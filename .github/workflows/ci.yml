@@ -175,7 +175,16 @@ jobs:
         with:
           bun-version: 1.3.9
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
+      # playwright.config.ts uses the runner's own Chrome when it is there, so
+      # Playwright's Chromium is only installed as a fallback. The playthrough
+      # compares no pixels, so the fonts that install adds do not matter here.
+      - name: Install Chromium if the runner has no Chrome
+        run: |
+          if [ -x /usr/bin/google-chrome ]; then
+            /usr/bin/google-chrome --version
+          else
+            bunx playwright install --with-deps chromium
+          fi
       - name: Production build and bot playthrough
         run: bun run test:e2e e2e/playthrough.spec.ts --reporter=list,json
       - name: Report slowest tests
