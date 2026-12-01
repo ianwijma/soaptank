@@ -529,13 +529,16 @@ export class World {
    * applied when that step ends, which is also where a replay applies it (first thing in the
    * next step). False means a `place-upgrade` was refused; a deferred one reports true.
    */
-  command(command: WorldCommand): boolean {
+  command(issued: WorldCommand): boolean {
+    // The record and the World each keep their own copy: later changes to the caller's design
+    // (its parts included) must not rewrite what was recorded or what the World holds.
+    const command = structuredClone(issued);
     if (this.stepping) {
       this.deferredCommands.push(command);
       return true;
     }
     this.pendingCommands.push(command);
-    return this.applyCommand(command);
+    return this.applyCommand(structuredClone(command));
   }
   private applyCommand(command: WorldCommand): boolean {
     switch (command.type) {
