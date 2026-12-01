@@ -92,9 +92,10 @@ After these, `input.ts` and `profile.ts` have every line reached.
 
 **Found while pinning.** Today's behavior where the plan's description (workstream B) is short or differs. The tests pin the code; nothing was changed.
 
-- **Turn rate of tiers 4 to 6.** It is the length of the current velocity ÷ 4 degrees per step, not the tier speed ÷ 4. A tank moving diagonally therefore turns faster. The plan's 34° and 22° per second hold for straight movement.
-- **Coast-down snap.** An axis that drops below 0.5 stops at once. That is why a tier 1 tank stops in 62 steps.
-- **Opposite keys.** Holding left and right together keeps the current speed, with no coast-down.
+- **Turn rate of tiers 4 to 6.** It is the length of the current velocity ÷ 4 degrees per step, not the tier speed ÷ 4. A tank moving diagonally therefore turns faster. The plan's 34° and 22° per second hold for straight movement at full speed, at 50 steps per second.
+- **Coast-down snap.** A coasting axis that drops below 0.5 stops at once. That is why a tier 1 tank stops in 62 steps from top speed.
+- **Opposite keys.** Holding left and right together keeps the current speed, with no coast-down. The speed cap still applies.
+- **Repeat batch.** The roster's repeating batch loads only on an exact multiple of 15 visited fields, at distance 30 or more.
 - **"Local" enemy sources.** The roster and the wave roll decide that local tanks exist from the length of the list they are given, avatars included. The game removes avatars before it creates the world (`src/components/game-shell.tsx`), so players do not meet this. Not pinned.
 
 ## Test kinds
