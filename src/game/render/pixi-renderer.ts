@@ -2,6 +2,7 @@ import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
 import { STAGE } from '../core/constants';
 import { DEG } from '../core/math';
+import { drawnShake, NO_SHAKE } from './drawn-shake';
 import { MainBackgroundView } from './main-background-view';
 import type { Field, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
@@ -161,11 +162,8 @@ export class GameRenderer {
       this.app.canvas.style.imageRendering = settings.quality === 'low' ? 'pixelated' : 'auto';
     }
     this.overlay.clear();
-    const main = world.mainEffects;
-    this.app.stage.position.set(
-      this.externalMainEffects ? 0 : main.position.x,
-      this.externalMainEffects ? 0 : main.position.y,
-    );
+    const offset = this.externalMainEffects ? NO_SHAKE : drawnShake(world, settings);
+    this.app.stage.position.set(offset.x, offset.y);
     this.root.position.set(STAGE.cx, STAGE.cy);
     this.root.scale.set(settings.zoom);
     const activeFields = world.attachedFields().map(({ field }) => field);
@@ -361,7 +359,7 @@ export class GameRenderer {
     this.hud?.update(world);
     this.editSlider?.update(world.editSlider);
     if (!this.externalMainEffects)
-      for (const flash of main.flashes)
+      for (const flash of world.mainEffects.flashes)
         this.overlay.rect(-40, -40, 630, 530).fill({
           color: flash.color,
           alpha: Math.max(0, flash.alpha) * flash.fillAlpha,

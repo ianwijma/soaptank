@@ -83,8 +83,8 @@ export function fieldStageShapeHit(
   return displayGeometryHit(
     readFieldGeometry(world, field, source),
     stagePoint,
-    world.worldDisplays.worldMatrix(world.mainEffects.position),
-    world.worldDisplays.worldAncestry(world.mainEffects.position),
+    world.worldDisplays.worldMatrix(world.shake.position),
+    world.worldDisplays.worldAncestry(world.shake.position),
   );
 }
 
@@ -98,7 +98,7 @@ export function fieldPlayerRootHitTestPoint(
   argument: Readonly<Vec>,
 ) {
   if (!world.fieldDisplays.readPose(field).rooted) return false;
-  const main = world.mainEffects.position;
+  const main = world.shake.position;
   return displayGeometryHitTestPoint(
     {
       node: readFieldGeometry(world, field, source),

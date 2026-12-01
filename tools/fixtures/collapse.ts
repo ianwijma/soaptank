@@ -120,7 +120,7 @@ export async function showCollapseProof(pack: AssetPack, host: HTMLElement) {
     const completed = {
       mode: world.mode,
       hasCollapse: world.effects.includes(effect),
-      shake: world.mainEffects.remaining,
+      shake: world.shake.remaining,
       flash: world.effects.some((e) => e.symbol === 114),
     };
     const synthetic = new AssetPack(),

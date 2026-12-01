@@ -13,11 +13,7 @@ import { World } from '../../src/game/simulation/world';
 
 function ClockViewport({ pack, world }: { pack: AssetPack; world: World }) {
   const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS }),
-    [stage] = useState(() => {
-      const stage = new StageRuntime(world.mainEffects);
-      stage.random = () => world.rng.next();
-      return stage;
-    }),
+    [stage] = useState(() => new StageRuntime(world.mainEffects)),
     [, render] = useState(0);
   return (
     <div className="site-shell" style={{ position: 'relative', width: 550, height: 450 }}>

@@ -21,7 +21,7 @@ test('the birth frame finishes World.Run once, and the new menu begins on the ne
   stage.subscribe({
     mainStep: () => {
       if (menu) world.advanceArtwork();
-      else world.step(emptyInput(), false);
+      else world.step(emptyInput());
     },
   });
   world.player.life = 50;

@@ -26,7 +26,7 @@ export function MainStage({
       previousY = NaN,
       paintedFlash = false;
     const presentTransform = () => {
-      const { x, y } = runtime.effects.position;
+      const { x, y } = runtime.shakeOffset();
       if (x === previousX && y === previousY) return;
       main.current!.style.transform = `translate(${x}px, ${y}px)`;
       previousX = x;

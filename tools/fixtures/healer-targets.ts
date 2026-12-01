@@ -83,9 +83,8 @@ export async function showHealerTargets(pack: AssetPack, host: HTMLElement) {
   importActorFixtures(fault);
   fault.rng.next = () => 1; // Inclusive1..length reads missing index2 in both part-call run attempts.
   const stage = new StageRuntime(fault.mainEffects);
-  stage.random = () => 0.5;
   let callbacks = 0;
-  stage.subscribe({ mainStep: () => fault.step(emptyInput(), false) });
+  stage.subscribe({ mainStep: () => fault.step(emptyInput()) });
   stage.subscribe({ step: () => callbacks++ });
   const read = () => ({
     frames: fault.stats.frames,

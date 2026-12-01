@@ -120,7 +120,7 @@ export function publicSequence(phase: (typeof directions)[number]) {
     world.step(input);
     if ([1, 2, 10, 20, 40].includes(age)) snapshot(phase, age);
   }
-  world.mainEffects.position = { x: 0.07, y: -0.07 };
+  world.shake.position = { x: 0.07, y: -0.07 };
   snapshot(phase + '-fraction', 40);
   if (phase === 'both') {
     const origin = world.actorParents.point(world.player, field)!;

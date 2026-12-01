@@ -15,40 +15,56 @@ test(`Main moves canvas and interface together and flashes fade after viewport u
   const bitmap = () => background.evaluate((node) => (node as HTMLCanvasElement).toDataURL());
   const pausedBackground = await bitmap();
   const read = async () => JSON.parse((await status.getAttribute('data-main-effects'))!);
+  // The shake is rule state: it holds while the world is paused.
   await page.getByRole('button', { name: 'Shake 12', exact: true }).click();
-  await expect
-    .poll(async () =>
-      (await read()).shakeSamples.some((s: { remaining: number }) => s.remaining === 9),
-    )
-    .toBe(true);
+  await expect.poll(async () => (await read()).samples.length).toBeGreaterThan(10);
+  const held = await read();
+  expect(held.remaining).toBe(12);
+  expect(held.gameFrames).toBe(0);
+  expect(held.mode).toBe('paused');
+  expect(await bitmap()).toBe(pausedBackground);
+  await page.getByRole('button', { name: 'Resume game', exact: true }).click();
   await expect.poll(async () => (await read()).remaining).toBe(0);
   const proof = await read();
-  const shifted = proof.shakeSamples.find((s: { remaining: number }) => s.remaining === 9);
+  // Sampled after a step: the picture still shows the offset presented before it.
+  const shifted = proof.shakeSamples.find((s: { remaining: number }) => s.remaining === 8);
   expect(shifted.position).toEqual({ x: 3.5, y: 3.5 });
   expect(shifted.main).toEqual(shifted.position);
   expect(shifted.canvas).toEqual(shifted.position);
   expect(shifted.ui).toEqual({ x: 73.5, y: 73.5 });
   expect(proof.main).toEqual({ x: 0, y: 0 });
-  expect(proof.gameFrames).toBe(0);
-  expect(proof.mode).toBe('paused');
-  expect(await bitmap()).toBe(pausedBackground);
-  await page.getByRole('button', { name: 'Resume game', exact: true }).click();
   const box = await page.locator('.game-canvas').boundingBox();
   await page.mouse.move(box!.x + 400, box!.y + 150);
-  const previousSamples = (await read()).samples.length;
+  const previousSamples = proof.shakeSamples.length;
   // Keyboard activation keeps the physical pointer stationary over the game.
   await page.getByRole('button', { name: 'Shake 12', exact: true }).press('Enter');
-  await expect.poll(async () => (await read()).samples.length).toBeGreaterThan(previousSamples);
+  await expect
+    .poll(async () => (await read()).shakeSamples.length)
+    .toBeGreaterThan(previousSamples);
   await expect.poll(async () => (await read()).remaining).toBe(0);
-  const aimSamples = (await read()).samples
+  // Input is read through the picture on screen when the step began.
+  const aimSamples = (await read()).shakeSamples
     .slice(previousSamples)
-    .filter((sample: { position: { x: number } }) => sample.position.x !== 0);
+    .filter((sample: { main: { x: number } }) => sample.main.x !== 0);
   expect(aimSamples.length).toBeGreaterThan(0);
   for (const sample of aimSamples) {
     const expected =
-      (Math.atan2(150 - sample.position.y - 225, 400 - sample.position.x - 275) * 180) / Math.PI;
+      (Math.atan2(150 - sample.main.y - 225, 400 - sample.main.x - 275) * 180) / Math.PI;
     expect(sample.rotation).toBeCloseTo(expected, 5);
   }
+  // With the setting off the rules shake just the same, and nothing moves on screen.
+  await page.getByRole('button', { name: 'Toggle shake setting', exact: true }).click();
+  const unshaken = (await read()).shakeSamples.length;
+  await page.getByRole('button', { name: 'Shake 12', exact: true }).click();
+  await expect.poll(async () => (await read()).shakeSamples.length).toBeGreaterThan(unshaken);
+  await expect.poll(async () => (await read()).remaining).toBe(0);
+  const off = (await read()).shakeSamples.slice(unshaken);
+  expect(off.some((s: { position: { x: number } }) => s.position.x !== 0)).toBe(true);
+  for (const sample of off) {
+    expect(sample.main).toEqual({ x: 0, y: 0 });
+    expect(sample.ui).toEqual({ x: 70, y: 70 });
+  }
+  await page.getByRole('button', { name: 'Toggle shake setting', exact: true }).click();
   await page.getByLabel('Effect FPS').selectOption('35');
   await page.getByRole('button', { name: 'Stack flashes', exact: true }).click();
   await expect
@@ -80,15 +96,14 @@ test(`Main moves canvas and interface together and flashes fade after viewport u
   expect((await read()).pixel).toEqual([0, 0, 0, 0]);
   await page.locator('#stage').screenshot();
   await page.getByLabel('Effect FPS').selectOption('90');
+  // Without a viewport nothing steps the world: the shake holds and none is drawn.
   await page.getByRole('button', { name: 'Shake 12', exact: true }).click();
-  await expect
-    .poll(async () =>
-      (await read()).shakeSamples.some(
-        (s: { remaining: number; canvas: object | null }) => s.remaining === 9 && s.canvas === null,
-      ),
-    )
-    .toBe(true);
-  await expect.poll(async () => (await read()).remaining).toBe(0);
+  const inMenu = async () =>
+    (await read()).samples.filter(
+      (s: { remaining: number; canvas: object | null }) => s.remaining === 12 && s.canvas === null,
+    );
+  await expect.poll(async () => (await inMenu()).length).toBeGreaterThan(10);
+  for (const sample of await inMenu()) expect(sample.main).toEqual({ x: 0, y: 0 });
   expect(errors).toEqual([]);
 });
 

@@ -68,7 +68,7 @@ test('new win waits for the next cohort, shares catch-up, and retains stopped Ru
       () => {},
     );
   };
-  stage.subscribe({ mainStep: () => world.step(emptyInput(), false) });
+  stage.subscribe({ mainStep: () => world.step(emptyInput()) });
   world.hitSoundTimer = 10;
   stage.advance(20, 50);
   expect(screen!.motion.age).toBe(0);

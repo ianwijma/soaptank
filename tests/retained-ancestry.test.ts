@@ -34,7 +34,7 @@ function setup(age: number) {
   world.beginCollapse(0);
   for (let i = 0; i < age; i++) world.step(emptyInput());
   // The synchronous shrink control never ticks Main between calls.
-  world.mainEffects.position = { x: 0, y: 0 };
+  world.shake.position = { x: 0, y: 0 };
   return { world, field, actor, bullet };
 }
 for (const age of [0, 1, 2, 51, 119])
@@ -54,7 +54,7 @@ for (const age of [0, 1, 2, 51, 119])
   });
 test('separate fractional Main and actual detach preserve recorded Point results', () => {
   const { world, field, actor, bullet } = setup(119);
-  world.mainEffects.position = { x: 0.07, y: -0.07 };
+  world.shake.position = { x: 0.07, y: -0.07 };
   for (const [role, point] of [
     ['root', world.actorParents.localToGlobal(actor, { x: 0, y: 0 })],
     ['avatar', world.actorParents.localToGlobal(world.player, { x: 100, y: 40 })],
@@ -105,7 +105,7 @@ for (const [phase, age] of [
 ] as const)
   test(`field Point inverses preserve recorded boundary losses: ${phase}/${age}`, () => {
     const { world, field } = setup(age);
-    if (phase !== 'collapse') world.mainEffects.position = { x: 0.07, y: -0.07 };
+    if (phase !== 'collapse') world.shake.position = { x: 0.07, y: -0.07 };
     if (phase === 'detach') world.fieldDisplays.detach(field);
     const rows = points.samples.filter(
       (row) =>
