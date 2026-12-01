@@ -1,6 +1,6 @@
 # Soap Tank: plan
 
-**Status: plan. Little of it is implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
+**Status: plan. Steps 0 to 3 of section 8 are done; the rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
 
 ## 1. What Soap Tank is
 
@@ -320,7 +320,7 @@ Declarations are counted from the source on 2026-11-17. The numbers of tests run
 ### Gaps
 
 1. **Nothing pins a whole run exactly.** The tests check individual rules and layouts. A restructure of `World` (1,483 lines) could change the order of one random draw, alter every later encounter, and still pass them all.
-2. **A run cannot be replayed exactly today.** Six things stand in the way. The last three were found on 2026-12-01:
+2. **A run cannot be replayed exactly today.** Six things stand in the way. The last three were found on 2026-12-01. This is the state on 2026-12-01; phase 2 removed all six on 2026-12-02:
    - **Shared random numbers.** The background particles draw from the same random-number generator as the rules (`src/components/game-shell.tsx`), so a visual effect changes which enemies appear.
    - **Rules that read the artwork.** In the browser, hits, tank widths, shield sizes and shot outlines come from the loaded artwork through six hooks (`src/components/game-viewport.tsx`), and hit tests also take the zoom setting. Without a browser the engine falls back to rough approximations, so it plays a slightly different game.
    - **Real time and side commands.** Some timers advance on real elapsed time, and choices such as an upgrade pick are sent outside the per-step input record.
@@ -383,24 +383,29 @@ The cause is in `playwright.config.ts`: one worker, on one machine. Times per te
 | Item                          | What is in place                                                                                                                                                                                                                              |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Separate random numbers       | The background has its own source. `World` has a second seeded generator for drawing-only rolls. A test shows the background cannot change what the rules draw.                                                                                |
-| Shapes from numbers           | All six hooks are gone. Hits, widths, shield sizes and shot outlines come from numeric shapes in `src/game/core/art`, the same in a browser and without one.                                                                                   |
-| Stepped time                  | The rocket volley counts steps (one shot every 5 steps). The rules run at 50 steps a second; the speed options are removed from the settings.                                                                                                  |
-| Commands in the record        | Every choice enters through `World.command` and belongs to a step; frames behind the upgrade menu are recorded as artwork-only frames. Tests replay a run from its per-frame input and commands. No recorder exists yet: that is phase 3.     |
+| Shapes from numbers           | Nothing in the game binds a hook any more; the four tank-shape queries stay replaceable for tests only. Hits, widths, shield sizes and shot outlines come from numeric shapes in `src/game/core/art`, the same in a browser and without one.                                                                                   |
+| Stepped time                  | The rocket volley counts steps (one shot every 5 steps while the world is running). The rules run at 50 steps a second; the speed options are removed from the settings.                                                                                                  |
+| Commands in the record        | Gameplay choices enter through `World.command` and belong to a step. Frames behind the upgrade menu are artwork-only frames (`World.artworkFrame`). Each frame exposes its kind and its commands for a later recorder. Tests replay a run from its per-frame input and commands. No recorder exists yet: that is phase 3.     |
 | Settings out of the rules     | Screen shake is simulation state, advanced in the step whatever the setting. No rule reads the zoom or a graphics setting.                                                                                                                     |
 | No memory-cleanup timing      | Playback runs from ordered lists with explicit removal. The bot's memory workaround is gone.                                                                                                                                                   |
-| Hits and animation pose       | The simulation creates every pose at a rule event and advances it once per frame. Drawing only reads.                                                                                                                                          |
+| Hits and animation pose       | The simulation creates every pose a rule reads at a rule event and advances it once per frame. Drawing only reads them. The editor keeps its own poses, outside the game.                                                                                                                                          |
 | Artwork code out of the rules | The numeric playback and geometry code lives in `src/game/core/art`, and the input listeners in `src/game/services/game-input.ts`. A test fails when simulation or core imports artwork, rendering, services or components.                    |
 | Size calculation              | `bodySize` in `src/game/simulation/body-size.ts`: a fixed grid, each cell counted once, the same on every JavaScript engine. It gives all 75 built-in tanks their stored tier. Nothing uses it yet (workstream K).                             |
 
 **Rule changes made on purpose.** Each is stated in its pull request.
 
-- A seed brings other enemies than before, because the background no longer draws from the rules' generator.
-- The rocket volley holds while the world is stopped, and its real duration no longer depends on frame length.
-- With screen shake switched off, a run uses the same random numbers and shake offsets as with it on. Enemy Spike's range check no longer scales with the zoom.
+- A seed brings other enemies than before, because the background, effect rotation and the collapse flash no longer draw from the rules' generator.
+- The rocket volley holds while the world is stopped. It lasts 50 steps, which is one second unless the page draws fewer than 10 frames a second: the stage catches up at most 100 ms of steps per drawn frame.
+- With screen shake switched off, a run uses the same random numbers and shake offsets as with it on. The shake holds while the world is stopped. Enemy Spike's range check and contact point no longer scale with the zoom.
 - A mounted part that was hidden used to get its pose late; it now has one from the moment its tank exists.
 - Without a browser the rules use the real shapes, not one circle per part.
 
-**What the player sees change.** The speed setting is gone. Pausing during a shake shows a centred picture. Nothing else is meant to look different.
+**What the player sees change.**
+
+- The speed setting is gone. The settings screens show a gap where its row was, and the paused settings rows slide in three steps earlier.
+- Efficiency Mode no longer speeds the game up: it ran the rules at 90 steps a second and now runs them at 50, like every other setting.
+- Pausing during a shake shows a centred picture, and the shake picks up again on resume. Menus draw no shake. The shake setting now hides every shake, the collapse ring's included.
+- Nothing else is meant to look different.
 
 **Found, not changed.** Two oddities of the current game came up and were left as they are:
 
@@ -408,6 +413,8 @@ The cause is in `playwright.config.ts`: one worker, on one machine. Times per te
 - An upgrade that opens on the frame a field crossing arrives can leave the flow in its crossing state with no crossing.
 
 **Still open.** Manual play by the maintainer, which this phase names as one of its guards, has not been done. The rule tests, the full browser suite and the bot playthrough pass.
+
+**The phase as it was planned.** The list below is kept as written before the work, so its "today" is 2026-12-01.
 
 The rules must give the same result in a browser, in a test and on a server. This phase removes the obstacles listed under the gaps.
 
@@ -897,7 +904,7 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 
 - Pass rates of the existing tests over many runs. One baseline run and the CI history are recorded in `docs/safety-net.md`.
 - The text counts of stage-size references and of presentation tests.
-- Whether the bot and the engine run identically inside and outside a browser once phase 2 is done, and how fast.
+- Whether the bot and the engine run identically inside and outside a browser now that phase 2 is done, and how fast. Tests replay short scripted runs from their input and commands; a whole bot run has not been compared.
 - Whether the bot wins a run without a browser today, and whether two such runs from one seed match.
 - Whether any rule treats off-screen enemies as inactive.
 - Pixi's default filter resolution, graphics-context recovery, and fullscreen on current iPhones.
