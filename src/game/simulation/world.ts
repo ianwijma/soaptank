@@ -520,9 +520,24 @@ export class World {
   private pendingCommands: WorldCommand[] = [];
   /** The latest step's commands, in the order applied; they belong beside its input. */
   lastStepCommands: readonly WorldCommand[] = [];
-  /** Applies a choice at once, between steps, and files it under the next step. */
+  /** True while a step runs; a command issued then waits for the step to end. */
+  private stepping = false;
+  private deferredCommands: WorldCommand[] = [];
+  /**
+   * Applies a choice at once, between steps, and files it under the next step. A step is never
+   * changed from the inside: a command issued while one runs (from a rule callback, say) is
+   * applied when that step ends, which is also where a replay applies it (first thing in the
+   * next step).
+   */
   command(command: WorldCommand) {
+    if (this.stepping) {
+      this.deferredCommands.push(command);
+      return;
+    }
     this.pendingCommands.push(command);
+    this.applyCommand(command);
+  }
+  private applyCommand(command: WorldCommand) {
     switch (command.type) {
       case 'pause':
         this.pause();
@@ -546,6 +561,17 @@ export class World {
     for (const command of commands) this.command(command);
     this.lastStepCommands = this.pendingCommands;
     this.pendingCommands = [];
+    this.stepping = true;
+    try {
+      this.runStep(input);
+    } finally {
+      this.stepping = false;
+      const deferred = this.deferredCommands;
+      this.deferredCommands = [];
+      for (const command of deferred) this.command(command);
+    }
+  }
+  private runStep(input: InputFrame) {
     this.actorArtwork.enterFrame();
     this.effectEngine.enterFrame();
     this.pickupDisplays.enterFrame();
