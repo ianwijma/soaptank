@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import { shapeHooks } from '@/game/core/art/tank-shapes';
 import type { Settings } from '@/game/core/types';
 import { drawnShake } from '@/game/render/drawn-shake';
 import { GameInput } from '@/game/services/game-input';
@@ -104,10 +105,11 @@ export function GameViewport({
           () => world.command({ type: 'release-fire' }),
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
-        world.hitTest = pack.hitTest;
-        world.protectionRadius = pack.protectionRadius;
-        world.displayWidth = pack.tankDisplayWidth;
-        world.hitPart = pack.hitPart;
+        const shapes = shapeHooks(world.poses);
+        world.hitTest = shapes.hitTest;
+        world.protectionRadius = shapes.protectionRadius;
+        world.displayWidth = shapes.displayWidth;
+        world.hitPart = shapes.hitPart;
         host.current.focus({ preventScroll: true });
         renderer.draw(world, settingsRef.current);
         releaseCapture = stage.capture.register({

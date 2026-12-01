@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
-import { AssetPack } from '../src/game/assets/asset-pack';
 import type { SpriteInfo } from '../src/game/core/art/art-types';
 import { ArtLibrary } from '../src/game/core/art/art-library';
+import { PoseStore } from '../src/game/core/art/pose-store';
 import { ClipTimeline } from '../src/game/core/art/clip-timeline';
 import { STARTER } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
@@ -19,7 +19,7 @@ const sprites: SpriteInfo[] = [
   { id: 720, frameCount: 27, placements: [{ charId: 718, depth: 1, matrix, frame: 2 }] },
 ];
 function setup(owned = false) {
-  const pack = new AssetPack(new ArtLibrary({ sprites: new Map(sprites.map((s) => [s.id, s])) }));
+  const poses = new PoseStore(new ArtLibrary({ sprites: new Map(sprites.map((s) => [s.id, s])) }));
   const world = new World([], [], 1);
   world.field.enemies = [];
   world.player = createTank(
@@ -36,9 +36,9 @@ function setup(owned = false) {
   );
   const tank = world.player;
   if (owned) world.actorArtwork.construct(tank); // Stage-owned test; other cases exercise explicit legacy ages.
-  const pose = (index = 0) => pack.partClip(tank, tank.guns[index].part).children.get(19)!.clip;
+  const pose = (index = 0) => poses.partClip(tank, tank.guns[index].part).children.get(19)!.clip;
   const fire = (index = 0) => world.fireGun(tank, tank.guns[index], emptyInput());
-  return { pack, world, tank, pose, fire };
+  return { poses, world, tank, pose, fire };
 }
 
 test('play resumes a stopped script without rerunning it or restarting an active frame', () => {
@@ -56,24 +56,24 @@ test('play resumes a stopped script without rerunning it or restarting an active
 });
 
 test('charge artwork uses the shared mounted timeline and removes particles on frame27', () => {
-  const assetPack = new AssetPack(
+  const poses = new PoseStore(
     new ArtLibrary({ sprites: new Map(timelineData.sprites.map((s) => [s.id, s as SpriteInfo])) }),
   );
   const { tank, fire } = setup(),
     part = tank.guns[0].part;
-  const charge = assetPack.partClip(tank, part).children.get(19)!.clip;
+  const charge = poses.partClip(tank, part).children.get(19)!.clip;
   expect(charge.placements).toHaveLength(0);
   fire();
   tank.artAge = 1;
-  assetPack.partClip(tank, part);
+  poses.partClip(tank, part);
   expect(charge.frame).toBe(2);
   expect(charge.placements.length).toBeGreaterThan(0);
   tank.artAge = 26;
-  assetPack.partClip(tank, part);
+  poses.partClip(tank, part);
   expect(charge.frame).toBe(27);
   expect(charge.placements).toHaveLength(0);
   tank.artAge = 27;
-  assetPack.partClip(tank, part);
+  poses.partClip(tank, part);
   expect(charge.frame).toBe(1);
 });
 
@@ -99,7 +99,7 @@ test('each mount resumes after its initialized frame1 and lazy/dense reads agree
 });
 
 test('overlapping play calls preserve phase, later episodes catch up and new tanks start idle', () => {
-  const { pack, tank, pose, fire } = setup();
+  const { poses, tank, pose, fire } = setup();
   fire();
   tank.artAge = 10;
   fire();
@@ -114,20 +114,22 @@ test('overlapping play calls preserve phase, later episodes catch up and new tan
   late.tank.artAge = 205;
   expect(late.pose().frame).toBe(6);
   const replacement = createTank(992, tank.design, 'player');
-  expect(pack.partClip(replacement, replacement.guns[0].part).children.get(19)!.clip.frame).toBe(1);
+  expect(poses.partClip(replacement, replacement.guns[0].part).children.get(19)!.clip.frame).toBe(
+    1,
+  );
   // A rewound query reconstructs instead of retaining the later episode's pose.
   tank.artAge = 202;
   expect(pose().frame).toBe(3);
 });
 
 test('pause and crossing keep mounted art advancing while forcefield copies stay idle', () => {
-  const { pack, world, tank, fire, pose } = setup(true);
+  const { poses, world, tank, fire, pose } = setup(true);
   world.advanceArtwork(); // Explicitly initialize the stopped frame before the play call.
   fire();
   world.pause();
   for (let i = 0; i < 8; i++) world.step(emptyInput());
   expect([tank.age, tank.artAge, pose().frame]).toEqual([0, 9, 9]);
-  const clone = pack.forcefieldPartClip(tank, tank.guns[0].part);
+  const clone = poses.forcefieldPartClip(tank, tank.guns[0].part);
   expect(clone.children.get(19)!.clip.frame).toBe(1);
   world.resume();
   world.jump({ x: 1, y: 0 });

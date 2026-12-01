@@ -10,6 +10,13 @@ export class ActorArtwork {
   private tanks = new Set<Tank>();
   private cohort?: Tank[];
   private epoch = 0;
+  /** Whatever holds poses for these tanks drops them where the artwork is released. */
+  constructor(
+    private poses?: {
+      release(tank: Tank): void;
+      releaseAllBut(kept: ReadonlySet<Tank>): void;
+    },
+  ) {}
 
   get clockCount() {
     return this.tanks.size;
@@ -23,10 +30,12 @@ export class ActorArtwork {
   /** The tank left the world; its pose stays at the last frame. */
   release(tank: Tank) {
     this.tanks.delete(tank);
+    this.poses?.release(tank);
   }
   /** Field unload: only the tanks the World still holds keep animating. */
   releaseAllBut(kept: ReadonlySet<Tank>) {
     for (const tank of this.tanks) if (!kept.has(tank)) this.tanks.delete(tank);
+    this.poses?.releaseAllBut(kept);
   }
   /** Timelines enter BEFORE Main reads geometry/paint or writes mounted placement. */
   enterFrame() {

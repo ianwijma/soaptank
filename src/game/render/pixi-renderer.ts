@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
 import { STAGE } from '../core/constants';
+import type { PoseStore } from '../core/art/pose-store';
 import { DEG } from '../core/math';
 import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
 import { MainBackgroundView } from './main-background-view';
@@ -137,7 +138,7 @@ export class GameRenderer {
     }
     return node;
   }
-  private tank(t: Tank, transform: FieldTransform, parent: Container) {
+  private tank(t: Tank, transform: FieldTransform, parent: Container, poses: PoseStore) {
     let node = this.tankNodes.get(t);
     if (node && node.design !== t.design) {
       node.destroy();
@@ -145,7 +146,7 @@ export class GameRenderer {
       node = undefined;
     }
     if (!node) {
-      node = new TankView(t.design, this.assets, this.rasterTextures);
+      node = new TankView(t.design, this.assets, this.rasterTextures, poses);
       this.tankNodes.set(t, node);
     }
     if (node.container.parent !== parent) parent.addChild(node.container);
@@ -225,13 +226,13 @@ export class GameRenderer {
       this.entities.setChildIndex(layer, index);
       layer.visible = (transform.alpha ?? 1) !== 0;
       return [...world.actorParents.owned(field)].map((tank, childIndex) => {
-        const view = this.tank(tank, transform, layer);
+        const view = this.tank(tank, transform, layer, world.poses);
         layer.setChildIndex(view.container, childIndex);
         return { tank, transform };
       });
     });
     const playerTransform = avatarTransform(world);
-    const playerNode = this.tank(world.player, playerTransform, this.entities);
+    const playerNode = this.tank(world.player, playerTransform, this.entities, world.poses);
     tanks.push({ tank: world.player, transform: playerTransform });
     const retained = new Set(tanks.map(({ tank }) => tank));
     for (const [tank, node] of this.tankNodes)

@@ -28,6 +28,7 @@ function PauseFixture({
     <>
       <PausePanel
         pack={pack}
+        poses={world.poses}
         tank={world.player}
         stage={stage}
         closeKey="KeyP"

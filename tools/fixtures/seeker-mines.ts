@@ -1,6 +1,7 @@
 import { importActorFixtures } from './actor-attachments';
 import { captureCanvas } from './pixi-capture';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import type { Projectile } from '../../src/game/core/types';
@@ -14,8 +15,9 @@ import { Rectangle } from 'pixi.js';
 export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 12),
     renderer = new GameRenderer(pack);
-  world.hitTest = pack.hitTest;
-  world.hitPart = pack.hitPart;
+  const shapes = shapeHooks(world.poses);
+  world.hitTest = shapes.hitTest;
+  world.hitPart = shapes.hitPart;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const owner = createTank(

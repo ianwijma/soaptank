@@ -170,6 +170,7 @@
     "world-display.test.ts": "presentation",
     "world-layer.test.ts": "presentation",
     "world-motion.test.ts": "presentation",
+    "world-poses.test.ts": "engine",
     "world.test.ts": "engine"
   },
   "e2e": {

@@ -1,16 +1,20 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import type { PoseStore } from '@/game/core/art/pose-store';
 import type { Tank } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 
 /** The current mounted tank above the blurred field; child clips keep their stage clock. */
 export function TankPortrait({
   pack,
+  poses,
   tank,
   stage,
 }: {
   pack: AssetPack;
+  /** The world's poses: the portrait reads the tank's pose and keeps none of its own. */
+  poses: PoseStore;
   tank: Tank;
   stage?: StageRuntime;
 }) {
@@ -44,7 +48,7 @@ export function TankPortrait({
         powerPreference: 'low-power',
         preserveDrawingBuffer: true,
       });
-      const view = new TankView(tank.design, pack, textures);
+      const view = new TankView(tank.design, pack, textures, poses);
       const unsubscribe = stage?.subscribe({
         draw: () => {
           view.update(tank);
@@ -78,7 +82,7 @@ export function TankPortrait({
       cancelled = true;
       release();
     };
-  }, [pack, tank, stage]);
+  }, [pack, poses, tank, stage]);
   return (
     <span
       ref={host}

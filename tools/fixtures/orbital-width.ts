@@ -1,5 +1,6 @@
 import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { WEAPONS } from '../../src/game/data/weapons';
@@ -12,8 +13,9 @@ import { World } from '../../src/game/simulation/world';
 export async function showOrbitalWidth(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 31);
   world.rng.next = () => 0.5;
-  world.displayWidth = pack.tankDisplayWidth;
-  world.protectionRadius = pack.protectionRadius;
+  const shapes = shapeHooks(world.poses);
+  world.displayWidth = shapes.displayWidth;
+  world.protectionRadius = shapes.protectionRadius;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const tank = createTank(
@@ -54,7 +56,7 @@ export async function showOrbitalWidth(pack: AssetPack, host: HTMLElement) {
     ctx.fillText(label, x + 6, y + 17);
   };
   const launch = () => {
-    const width = pack.tankDisplayWidth(tank);
+    const width = shapes.displayWidth(tank);
     world.spawnVolley(tank, tank.guns[0], WEAPONS[4010]);
     const shot = world.bullets.at(-1)!;
     return { width, distance: Math.sqrt((shot.x - tank.x) ** 2 + (shot.y - tank.y) ** 2) };
@@ -72,10 +74,10 @@ export async function showOrbitalWidth(pack: AssetPack, host: HTMLElement) {
     };
     tank.displayChildren.push('status');
     const read = () => {
-      const pose = pack.statusClip(tank, 0),
+      const pose = world.poses.statusClip(tank, 0),
         child = [...pose.children.values()][0]?.clip;
       return {
-        width: pack.tankDisplayWidth(tank),
+        width: shapes.displayWidth(tank),
         rootFrame: pose.frame,
         childAge: child?.age,
         childFrame: child?.frame,

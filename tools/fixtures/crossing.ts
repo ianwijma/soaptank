@@ -7,6 +7,7 @@ import { setFieldFixtureLayout } from './field-layout';
 import { importPickupFixtures } from './pickup-attachments';
 import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Projectile } from '../../src/game/core/types';
 import { STARTER } from '../../src/game/data/catalog';
@@ -104,8 +105,9 @@ export async function showCrossingProof(pack: AssetPack, host: HTMLElement) {
     },
     next,
   );
-  world.hitTest = pack.hitTest;
-  world.hitPart = pack.hitPart;
+  const shapes = shapeHooks(world.poses);
+  world.hitTest = shapes.hitTest;
+  world.hitPart = shapes.hitPart;
   importActorFixtures(world);
   await renderer.init(host, DEFAULT_SETTINGS);
   const snapshots = [];

@@ -3,6 +3,7 @@ import { importAvatarFixture } from './avatar-attachments';
 import { setFieldFixtureLayout } from './field-layout';
 import { Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { hitTest, shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
@@ -16,8 +17,9 @@ import { captureCanvas } from './pixi-capture';
 export async function showHomingProjectiles(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 31),
     renderer = new GameRenderer(pack);
-  world.displayWidth = pack.tankDisplayWidth;
-  world.hitTest = pack.hitTest;
+  const shapes = shapeHooks(world.poses);
+  world.displayWidth = shapes.displayWidth;
+  world.hitTest = shapes.hitTest;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const b = createProjectile(world.nextId(), {
@@ -88,7 +90,7 @@ export async function showHomingProjectiles(pack: AssetPack, host: HTMLElement) 
 
     // At <5px the authored latch hits even when the tiny tank has no painted point here.
     const close = new World([], [], 31);
-    close.hitTest = pack.hitTest;
+    close.hitTest = shapeHooks(close.poses).hitTest;
     close.player = createTank(
       close.nextId(),
       { ...STARTER, parts: [{ ...STARTER.parts[0], scale: 0.01 }] },
@@ -114,7 +116,7 @@ export async function showHomingProjectiles(pack: AssetPack, host: HTMLElement) 
     setFieldFixtureLayout(close);
     close.actorParents.sync(close);
     close.addBullet(seeker);
-    const paintedContact = pack.hitTest(close.player, 0, 0);
+    const paintedContact = hitTest(close.poses, close.player, 0, 0);
     tickBullet(close, seeker, emptyInput());
     return {
       radius: world.player.radius,

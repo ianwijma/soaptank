@@ -2,6 +2,7 @@ import { importAvatarFixture } from './avatar-attachments';
 import { captureCanvas } from './pixi-capture';
 import { Application, Container, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
 import type { Tank } from '../../src/game/core/types';
 import { TankView } from '../../src/game/render/tank-view';
@@ -27,7 +28,7 @@ export async function showTankArtProof(pack: AssetPack, host: HTMLElement) {
   host.appendChild(app.canvas);
   world.field.enemies = [];
   world.hitTest = () => false;
-  world.protectionRadius = pack.protectionRadius;
+  world.protectionRadius = shapeHooks(world.poses).protectionRadius;
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
@@ -62,7 +63,7 @@ export async function showTankArtProof(pack: AssetPack, host: HTMLElement) {
     for (let i = 0; i < count; i++) world.step(emptyInput());
   };
   const tankView = (tank: Tank) => {
-    const view = new TankView(tank.design, pack, textures);
+    const view = new TankView(tank.design, pack, textures, world.poses);
     app.stage.addChild(view.container);
     dispose.push(() => view.destroy());
     return view;
@@ -136,7 +137,7 @@ export async function showTankArtProof(pack: AssetPack, host: HTMLElement) {
     field.forcefieldFrame = 2;
     fieldView.update();
     capture('Forcefield · fresh full-design mask', fieldView.root);
-    const radius = pack.forcefieldRadius(field);
+    const radius = world.poses.forcefieldRadius(field);
     pause(12);
     fieldView.update();
     capture('Forcefield · paused mask and impact', fieldView.root);
@@ -145,7 +146,7 @@ export async function showTankArtProof(pack: AssetPack, host: HTMLElement) {
       artAge: field.artAge,
       frame: field.forcefieldFrame,
       radius,
-      cachedRadius: pack.forcefieldRadius(field),
+      cachedRadius: world.poses.forcefieldRadius(field),
     };
 
     let galleryHash = 2166136261;

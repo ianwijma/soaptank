@@ -1,6 +1,7 @@
 import { importAvatarFixture } from './avatar-attachments';
 import { importPickupFixtures } from './pickup-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { hitTest, shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
@@ -23,9 +24,9 @@ export async function showPickupProof(pack: AssetPack, host: HTMLElement) {
   importAvatarFixture(world);
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
-  world.hitTest = pack.hitTest;
+  world.hitTest = shapeHooks(world.poses).hitTest;
   let edge = 0;
-  for (let x = 0; x < 100; x += 0.5) if (pack.hitTest(world.player, x, 0)) edge = x;
+  for (let x = 0; x < 100; x += 0.5) if (hitTest(world.poses, world.player, x, 0)) edge = x;
   const pickup = {
     uid: world.nextId(),
     x: edge + 8,
@@ -68,7 +69,7 @@ export async function showPickupProof(pack: AssetPack, host: HTMLElement) {
         life: world.player.life,
         count: world.pickups.length,
         x: pickup.x,
-        contact: pack.hitTest(world.player, pickup.x, pickup.y),
+        contact: hitTest(world.poses, world.player, pickup.x, pickup.y),
       });
     }
     return { edge, snapshots };

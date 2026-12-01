@@ -14,15 +14,7 @@ import { partArt, partLeaf } from './part-art';
 import type { ContactMatrix } from '../core/art/contact-transform';
 import partTimelines from '../data/part-timelines.json';
 import { ArtLibrary, catalogArt } from '../core/art/art-library';
-import { PoseStore } from '../core/art/pose-store';
-import {
-  hitClip,
-  hitPart,
-  hitTest,
-  tankDisplayBounds,
-  tankDisplayWidth,
-  tankProtectionRadius,
-} from '../core/art/tank-shapes';
+import { hitClip } from '../core/art/tank-shapes';
 import { projectileContact } from '../core/art/projectile-art';
 import { authoredProjectileBounds } from '../core/art/projectile-geometry';
 
@@ -84,11 +76,8 @@ export class AssetPack {
   private positivePosters = new Map<number, Raster>();
   /** The numbers behind every pose and shape. Shared and stateless. */
   readonly art: ArtLibrary;
-  /** The animation poses the hit tests read, one set per pack for now. */
-  private poses: PoseStore;
   constructor(art: ArtLibrary = catalogArt) {
     this.art = art;
-    this.poses = new PoseStore(art);
   }
   static async build(onProgress: (n: number, label: string) => void = () => {}) {
     const pack = new AssetPack();
@@ -279,17 +268,8 @@ export class AssetPack {
   childAge(parentId: number, age: number, p: DisplayPlacement) {
     return this.art.childAge(parentId, age, p);
   }
-  partClip(tank: Tank, part: TankPart) {
-    return this.poses.partClip(tank, part);
-  }
   livePart(tank: Tank, part: TankPart) {
     return this.part(part.type, tank.artAge + tank.phase, part.y);
-  }
-  forcefieldRadius(tank: Tank) {
-    return this.poses.forcefieldRadius(tank);
-  }
-  forcefieldPartClip(tank: Tank, part: TankPart) {
-    return this.poses.forcefieldPartClip(tank, part);
   }
   /** Exact width/height bounds for a supported retained clip and its parent-space matrix.
    * Separate from the continuous metrics; field population/ownership is the caller's work.
@@ -300,20 +280,9 @@ export class AssetPack {
   clipScriptBounds(pose: ArtClip) {
     return scriptBounds(this.art, pose.id, pose.age, undefined, undefined, [], 0, pose);
   }
-  protectionRadius = (tank: Tank) => tankProtectionRadius(this.poses, tank);
-  tankDisplayBounds = (tank: Tank) => tankDisplayBounds(this.poses, tank);
-  tankDisplayWidth = (tank: Tank) => tankDisplayWidth(this.poses, tank);
-  statusClip(tank: Tank, index: number) {
-    return this.poses.statusClip(tank, index);
-  }
-  infectionClip(tank: Tank) {
-    return this.poses.infectionClip(tank);
-  }
   hitClip(clip: ArtClip, x: number, y: number, inverse?: ContactMatrix): boolean {
     return hitClip(this.art, clip, x, y, inverse);
   }
-  hitTest = (t: Tank, x: number, y: number) => hitTest(this.poses, t, x, y);
-  hitPart = (t: Tank, p: TankPart, x: number, y: number) => hitPart(this.poses, t, p, x, y);
   hitDesignPart(p: TankPart, x: number, y: number) {
     const local = rotate({ x: (x - p.x) / p.scale, y: (y - p.y) / p.scale }, -p.rotation);
     return alphaHit(this.part(p.type, 0, p.y), local.x, local.y);
@@ -351,7 +320,6 @@ export class AssetPack {
     this.classFrames.clear();
     this.classPoses.clear();
     this.positivePosters.clear();
-    this.poses.dispose();
   }
 }
 function alphaHit(r: Raster, x: number, y: number) {
