@@ -1,7 +1,7 @@
 import data from '../data/tank-viewer.json';
 import type { CreatorField } from './creator-palette';
 import type { CreatorPrimitive } from './creator-controls';
-import type { ArtMatrix } from '../assets/asset-pack';
+import type { ArtMatrix } from './art/art-types';
 import type { Rect, TankDesign } from './types';
 import { AVATARS, ENEMIES, costs, partById } from '../data/catalog';
 import { infoWeapons } from './tank-info';

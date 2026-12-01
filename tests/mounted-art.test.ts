@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
-import { AssetPack, type SpriteInfo } from '../src/game/assets/asset-pack';
-import { ClipTimeline } from '../src/game/assets/clip-timeline';
+import { AssetPack } from '../src/game/assets/asset-pack';
+import type { SpriteInfo } from '../src/game/core/art/art-types';
+import { ClipTimeline } from '../src/game/core/art/clip-timeline';
 import { STARTER } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';

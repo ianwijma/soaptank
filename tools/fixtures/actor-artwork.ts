@@ -1,6 +1,6 @@
 import { Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
-import type { ArtClip } from '../../src/game/assets/art-clip';
+import type { ArtClip } from '../../src/game/core/art/art-clip';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';

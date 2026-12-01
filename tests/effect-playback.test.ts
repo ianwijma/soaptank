@@ -7,7 +7,7 @@ import { RegisteredEffects } from '../src/game/simulation/registered-effects';
 import { combatEffect, type CombatEffect } from '../src/game/simulation/effects';
 import { readEffectPlayback, drawEffectLine } from '../src/game/simulation/effect-playback';
 import type { Effect, Field } from '../src/game/core/types';
-import type { ArtClip } from '../src/game/assets/art-clip';
+import type { ArtClip } from '../src/game/core/art/art-clip';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { RetainedTransform } from '../src/game/core/retained-transform';
 

@@ -69,7 +69,8 @@ The menu also opens the tank creator and the local tank library. Designs can be 
 | `src/game/core`       | Types, input, per-frame constants, math and seeded random numbers, screen models                                                         |
 | `src/game/data`       | Parts, built-in tanks, waves, rules and display layouts, as hand-maintained JSON                                                         |
 | `src/game/simulation` | World state, combat, projectiles, enemy behavior, pickups, progression, editor rules                                                     |
-| `src/game/assets`     | Stand-in artwork, part shapes and bounds, hit testing                                                                                    |
+| `src/game/assets`     | Stand-in artwork painting, raster assets, and artwork-backed tank and part hit testing                                                   |
+| `src/game/core/art`   | Artwork data types, clip playback, and numeric projectile, contact and tank-bounds geometry                                              |
 | `src/game/render`     | Pixi drawing; owns no game rules                                                                                                         |
 | `src/game/services`   | Profile storage, tank codes, audio, the stage clock and stubs for online services                                                        |
 | `tests`               | Rule and data tests, run by `bun run check`                                                                                              |

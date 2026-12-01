@@ -1,6 +1,6 @@
 import { Random } from '../core/math';
 import type { PartDefinition } from '../core/types';
-import { ArtClip, type ClipSource } from './art-clip';
+import { ArtClip, type ClipSource } from '../core/art/art-clip';
 
 /** Fresh poster construction and the separate body-only class capture. */
 export function partSnapshot(

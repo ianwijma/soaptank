@@ -1,6 +1,6 @@
 import { importAvatarFixture } from './avatar-attachments';
 import { setFieldFixtureLayout } from './field-layout';
-import type { ArtClip } from '../../src/game/assets/art-clip';
+import type { ArtClip } from '../../src/game/core/art/art-clip';
 import { Container, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';

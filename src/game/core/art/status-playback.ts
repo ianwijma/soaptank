@@ -1,6 +1,6 @@
-import type { StatusDecoration, Tank } from '../core/types';
-import { Random } from '../core/math';
-import { STATUS_ART } from '../data/status-art';
+import type { StatusDecoration, Tank } from '../types';
+import { Random } from '../math';
+import { STATUS_ART } from '../../data/status-art';
 import { ArtClip, type ClipSource } from './art-clip';
 
 /** The status effect holds only the root frame; descendants retain their own clocks. */
