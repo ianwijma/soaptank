@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openGame, watchForPageErrors } from './helpers/journey/app';
+import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import {
   chooseUpgrade,
   continueWithSavedAvatars,
@@ -17,6 +17,8 @@ import {
 import { chooseSetting, closeSettings, openSettings } from './helpers/journey/settings';
 
 test('journey: play, pause, upgrade, clear a field, quit and continue', async ({ page }) => {
+  // Playing to an upgrade and a cleared field takes a CI runner far longer than a desktop.
+  test.slow();
   const errors = watchForPageErrors(page);
   await openGame(page);
   // Efficiency Mode runs the game at 90 frames per second and draws cheaply, which keeps the
@@ -40,6 +42,8 @@ test('journey: play, pause, upgrade, clear a field, quit and continue', async ({
   await expectTankCanBeEdited(page);
 
   await quitToMainMenu(page);
+  // Reloading drops the profile from memory, so continuing reads the saved progression.
+  await reloadGame(page);
   await continueWithSavedAvatars(page);
   await expectPlayerTank(page, upgrade);
   expect(errors).toEqual([]);

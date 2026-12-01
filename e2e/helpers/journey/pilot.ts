@@ -8,6 +8,8 @@ import type { PilotKeys } from './pilot-browser';
 type PilotWindow = Window & {
   __soapTankJourneyPilot?: {
     world(): World | undefined;
+    frames(): number | undefined;
+    fieldClears(): { heldEnemies: boolean }[];
     start(keys: PilotKeys, speed: number): void;
     stop(): void;
   };
@@ -58,21 +60,19 @@ export async function letPilotPlay(page: Page, done: () => Promise<unknown>) {
   }
 }
 
-/** Fields the player has completed in this run, as the run's own statistics count them. */
-export async function completedFields(page: Page) {
+/** Simulation frames the current run has played, as the run's own statistics count them. */
+export async function playedFrames(page: Page) {
   await installPilot(page);
-  return page.evaluate(
-    () => (window as PilotWindow).__soapTankJourneyPilot!.world()?.stats.completed ?? 0,
-  );
+  return page.evaluate(() => (window as PilotWindow).__soapTankJourneyPilot!.frames() ?? 0);
 }
 
-export async function waitForCompletedFields(page: Page, count: number, timeout: number) {
-  await page.waitForFunction(
-    (count) =>
-      ((window as PilotWindow).__soapTankJourneyPilot!.world()?.stats.completed ?? 0) >= count,
-    count,
-    { timeout, polling: 100 },
-  );
+/**
+ * Field completions seen since the pilot was installed on this page, in order. Each tells
+ * whether the completed field held living enemies before it was cleared.
+ */
+export async function fieldClears(page: Page) {
+  await installPilot(page);
+  return page.evaluate(() => (window as PilotWindow).__soapTankJourneyPilot!.fieldClears());
 }
 
 /**

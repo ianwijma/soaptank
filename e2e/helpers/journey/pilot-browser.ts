@@ -4,6 +4,7 @@
  * The pilot only reads the world to decide; it never changes it.
  */
 import { STAGE } from '../../../src/game/core/constants';
+import type { Field } from '../../../src/game/core/types';
 import type { World } from '../../../src/game/simulation/world';
 import { PlaythroughPilot } from '../../../tools/playthrough/pilot';
 
@@ -55,9 +56,51 @@ class JourneyPilot {
   private held = new Set<string>();
   private firing = false;
   private frame = 0;
+  private occupied = new WeakSet<Field>();
+  private wasCleared = new WeakMap<Field, boolean>();
+  private watched?: World;
+  private completed = 0;
+  private clears: { heldEnemies: boolean }[] = [];
+
+  constructor() {
+    const watch = () => {
+      requestAnimationFrame(watch);
+      this.watch();
+    };
+    requestAnimationFrame(watch);
+  }
 
   world() {
     return currentWorld();
+  }
+  /** Simulation frames the current run has played. */
+  frames() {
+    return currentWorld()?.stats.frames;
+  }
+  /** One entry per field completion seen, telling whether that field held living enemies. */
+  fieldClears() {
+    return this.clears;
+  }
+  /**
+   * Runs every browser frame, whether or not the bot plays. When the run's completion count
+   * rises, the field that has just turned cleared is the one completed.
+   */
+  private watch() {
+    const world = currentWorld();
+    if (!world) return;
+    const fields = [world.transit?.next, world.currentWrapper].filter((f): f is Field => !!f);
+    for (const field of fields)
+      if (field.enemies.some((tank) => !tank.dead)) this.occupied.add(field);
+    if (world !== this.watched) {
+      this.watched = world;
+      this.completed = world.stats.completed;
+    }
+    if (world.stats.completed > this.completed) {
+      this.completed = world.stats.completed;
+      const done = fields.find((f) => f.cleared && this.wasCleared.get(f) !== true);
+      this.clears.push({ heldEnemies: !!done && this.occupied.has(done) });
+    }
+    for (const field of fields) this.wasCleared.set(field, field.cleared);
   }
   start(keys: PilotKeys, speed: number) {
     this.keys = keys;

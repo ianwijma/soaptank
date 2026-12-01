@@ -1,11 +1,21 @@
 import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from '../main-menu';
-import { completedFields, fixNextRunSeed, letPilotPlay } from './pilot';
+import { fieldClears, fixNextRunSeed, letPilotPlay, playedFrames } from './pilot';
 
 /** A fixed world. Tried seeds all reach the goals; this one reaches them early for the bot. */
 const RUN_SEED = 185;
-/** Longest the bot may play towards one goal. */
-const PLAY_TIMEOUT = 45000;
+/**
+ * Time all play goals of one page share, counted from the start of the first goal (so the
+ * dialogs between goals count too). Locally the first to the last goal takes 22-28 s and the
+ * rest of the journey about 12 s. A CI runner draws far fewer frames a second: there the bot
+ * had not reached the upgrade after 45 s. The play journey is therefore marked slow, which
+ * gives it 180 s. What the budget leaves of that covers the rest, so a slow run fails here,
+ * naming the goal, before the test timeout cuts it off.
+ */
+const PLAY_BUDGET = 140000;
+const playDeadlines = new WeakMap<Page, number>();
+/** How long a paused game is watched to show that it stands still. */
+const PAUSE_OBSERVATION = 500;
 
 const tankHealth = (page: Page) => page.getByLabel('Tank health');
 const mapDescription = (page: Page) => page.locator('#map-description');
@@ -37,8 +47,13 @@ async function closeSecondaryHelpIfOpen(page: Page) {
     await help.getByRole('button', { name: 'Close secondary weapon help' }).click();
 }
 
-/** Let the bot play until `reached` holds. */
-async function playUntil(page: Page, reached: () => Promise<boolean>) {
+/** Let the bot play until `reached` holds, within what is left of the page's play budget. */
+async function playUntil(page: Page, goal: string, reached: () => Promise<boolean>) {
+  let deadline = playDeadlines.get(page);
+  if (deadline === undefined) playDeadlines.set(page, (deadline = Date.now() + PLAY_BUDGET));
+  const left = deadline - Date.now();
+  const budget = `${PLAY_BUDGET / 1000} s play budget`;
+  if (left <= 0) throw new Error(`No play time left to reach "${goal}": the ${budget} is spent.`);
   await letPilotPlay(page, () =>
     expect
       .poll(
@@ -46,7 +61,11 @@ async function playUntil(page: Page, reached: () => Promise<boolean>) {
           await closeSecondaryHelpIfOpen(page);
           return reached();
         },
-        { timeout: PLAY_TIMEOUT, intervals: [250] },
+        {
+          message: `The bot did not reach "${goal}" in the ${(left / 1000).toFixed(1)} s left of its ${budget}`,
+          timeout: left,
+          intervals: [250],
+        },
       )
       .toBe(true),
   );
@@ -58,6 +77,7 @@ export async function playUntilNextField(page: Page) {
   const position = before!.match(/Position \(-?\d+, -?\d+\)/)![0];
   await playUntil(
     page,
+    'the next field',
     async () => !(await mapDescription(page).textContent())!.includes(position),
   );
 }
@@ -81,7 +101,7 @@ export async function expectKeyDrivesTank(page: Page, key: string, direction: ke
 }
 
 export async function playUntilUpgradeOffered(page: Page) {
-  await playUntil(page, () => upgradeDialog(page).isVisible());
+  await playUntil(page, 'an upgrade offer', () => upgradeDialog(page).isVisible());
 }
 
 /** Choose the first tank the upgrade offers and return its name. */
@@ -95,10 +115,15 @@ export async function chooseUpgrade(page: Page) {
   return name;
 }
 
-/** Play until every enemy of a field is gone, then stand still in it. */
+/**
+ * Play until the run completes a field, then stand still in it. The completed field must have
+ * held living enemies, so an empty field that completes on entry does not count as a clear.
+ */
 export async function playUntilFieldCleared(page: Page) {
-  const before = await completedFields(page);
-  await playUntil(page, async () => (await completedFields(page)) > before);
+  const before = (await fieldClears(page)).length;
+  await playUntil(page, 'a cleared field', async () => (await fieldClears(page)).length > before);
+  const [clear] = (await fieldClears(page)).slice(before);
+  expect(clear.heldEnemies, 'the cleared field held enemies before it was cleared').toBe(true);
 }
 
 /** From level one on, clearing a field slides in the edit control. */
@@ -115,18 +140,32 @@ export async function playerTankName(page: Page) {
   return text.slice(0, text.lastIndexOf(':'));
 }
 
-export async function pauseGame(page: Page) {
+async function openPauseMenu(page: Page) {
   await page.getByRole('button', { name: 'Pause game' }).click();
   await expect(pausedDialog(page)).toBeVisible();
 }
 
+/** Pause, and expect the game to stand still while the pause menu is open. */
+export async function pauseGame(page: Page) {
+  await openPauseMenu(page);
+  const frames = await playedFrames(page);
+  // Proving that nothing happens needs a short watch; at 90 frames a second it spans ~45 frames.
+  await page.waitForTimeout(PAUSE_OBSERVATION);
+  expect(await playedFrames(page), 'the game stands still while paused').toBe(frames);
+}
+
+/** Resume, and expect the game to run again. */
 export async function resumeGame(page: Page) {
+  const frames = await playedFrames(page);
   await pausedDialog(page).getByRole('button', { name: 'PLAY', exact: true }).click();
   await expect(pausedDialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => playedFrames(page), { message: 'the game runs again after resuming' })
+    .toBeGreaterThan(frames);
 }
 
 export async function quitToMainMenu(page: Page) {
-  await pauseGame(page);
+  await openPauseMenu(page);
   await pausedDialog(page).getByRole('button', { name: 'Main menu', exact: true }).click();
   await waitForMainMenu(page);
 }
