@@ -94,15 +94,15 @@ export function GameViewport({
           host.current,
           () => settingsRef.current,
           () => {
-            world.pause();
+            world.command({ type: 'pause' });
             input?.clear(false);
             changeRef.current();
           },
           () => {
-            world.cycleLock();
+            world.command({ type: 'cycle-lock' });
             changeRef.current();
           },
-          () => world.stopPrimaryFire(),
+          () => world.command({ type: 'release-fire' }),
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
         const shapes = shapeHooks(world.poses);

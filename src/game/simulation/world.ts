@@ -1,3 +1,4 @@
+import type { WorldCommand } from '../core/commands';
 import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, STAGE } from '../core/constants';
 import { clamp, direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
@@ -422,7 +423,6 @@ export class World {
   onProgression: (history: TankDesign[]) => void = () => {};
   onAchievement: (name: string) => void = () => {};
   onCameraMove: (x: number, y: number) => void = () => {};
-  secondaryHelpSeen = false;
   onSecondaryHelp: () => void = () => {};
   onUpgradeMenuOpen: () => void = () => {};
   /** Field completion notification, before the calling field completes its tail. */
@@ -445,6 +445,8 @@ export class World {
     readonly profileClass = new ProfileClassAllowance(),
     public avatarLibrary: readonly TankDesign[] = localTanks.filter((tank) => tank.avatar),
     underAvatarSizeResolver: UnderAvatarSizeResolver = resolveUnderAvatarSize,
+    /** True once the player has had the secondary weapon help, in any run. */
+    public secondaryHelpSeen = false,
   ) {
     this.fieldDisplays = new FieldDisplays(underAvatarSizeResolver);
     this.worldDisplays = new WorldDisplays(this.fieldDisplays, this.effectEngine);
@@ -519,7 +521,90 @@ export class World {
     this.targetLocks.cycle();
     this.revision++;
   }
-  step(input: InputFrame) {
+  /** Commands applied since the latest step began. The next step takes them as its own. */
+  private pendingCommands: WorldCommand[] = [];
+  /** The latest step's commands, in the order applied; they belong beside its input. */
+  lastStepCommands: readonly WorldCommand[] = [];
+  /** True while a step runs; a command issued then waits for the step to end. */
+  private stepping = false;
+  private deferredCommands: WorldCommand[] = [];
+  /**
+   * Applies a choice at once, between steps, and files it under the next step. A step is never
+   * changed from the inside: a command issued while one runs (from a rule callback, say) is
+   * applied when that step ends, which is also where a replay applies it (first thing in the
+   * next step). False means a `place-upgrade` was refused; a deferred one reports true.
+   */
+  command(issued: WorldCommand): boolean {
+    // The record and the World each keep their own copy: later changes to the caller's design
+    // (its parts included) must not rewrite what was recorded or what the World holds.
+    const command = structuredClone(issued);
+    if (this.stepping) {
+      this.deferredCommands.push(command);
+      return true;
+    }
+    this.pendingCommands.push(command);
+    return this.applyCommand(structuredClone(command));
+  }
+  private applyCommand(command: WorldCommand): boolean {
+    switch (command.type) {
+      case 'pause':
+        this.pause();
+        break;
+      case 'resume':
+        this.resume();
+        break;
+      case 'cycle-map':
+        this.cycleMap();
+        break;
+      case 'cycle-lock':
+        this.cycleLock();
+        break;
+      case 'release-fire':
+        this.stopPrimaryFire();
+        break;
+      case 'open-edit-offers':
+        this.offers = this.getOffers();
+        break;
+      case 'cancel-edit':
+        this.offers = [];
+        this.resume();
+        break;
+      case 'place-upgrade':
+        return this.placeUpgrade(command.design);
+      case 'edit-player':
+        this.editPlayer(command.design);
+        break;
+      case 'finish-upgrade':
+        this.finishUpgrade();
+        break;
+      case 'close-secondary-help':
+        this.closeSecondaryHelp();
+        break;
+      case 'continue-after-win':
+        this.continueAfterWin();
+        break;
+      case 'set-avatar-library':
+        this.avatarLibrary = command.designs;
+        break;
+    }
+    return true;
+  }
+  /** `commands` are the step's recorded ones; live play has already issued its own. */
+  step(input: InputFrame, commands: readonly WorldCommand[] = []) {
+    for (const command of commands) this.command(command);
+    this.lastStepCommands = this.pendingCommands;
+    this.pendingCommands = [];
+    this.stepping = true;
+    try {
+      this.runStep(input);
+    } finally {
+      this.stepping = false;
+      const deferred = this.deferredCommands;
+      this.deferredCommands = [];
+      for (const command of deferred) this.command(command);
+    }
+  }
+  private runStep(input: InputFrame) {
     this.actorArtwork.enterFrame();
     this.effectEngine.enterFrame();
     this.pickupDisplays.enterFrame();
