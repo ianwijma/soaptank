@@ -23,6 +23,7 @@
     "combat-effects.test.ts": "presentation",
     "combat-sound.test.ts": "engine",
     "combat-statistics.test.ts": "engine",
+    "command-channel.test.ts": "engine",
     "creator-alert.test.ts": "presentation",
     "creator-controls.test.ts": "presentation",
     "creator-details.test.ts": "presentation",
@@ -165,10 +166,11 @@
     "whip.test.ts": "engine",
     "win-lifecycle.test.ts": "engine",
     "win-screen.test.ts": "presentation",
-    "world-poses.test.ts": "engine",
+    "world-commands.test.ts": "engine",
     "world-display.test.ts": "presentation",
     "world-layer.test.ts": "presentation",
     "world-motion.test.ts": "presentation",
+    "world-poses.test.ts": "engine",
     "world.test.ts": "engine"
   },
   "e2e": {
