@@ -250,7 +250,7 @@ const passes: { file: string; receiver: string }[] = [
   { file: 'game/simulation/world.ts', receiver: 'this.effectEngine' },
   { file: 'game/simulation/world.ts', receiver: 'this.actorArtwork' },
   { file: 'game/core/actor-artwork.ts', receiver: 'playback' },
-  { file: 'game/assets/part-playback.ts', receiver: 'this' },
+  { file: 'game/core/art/part-playback.ts', receiver: 'this' },
 ];
 
 function artworkCalls(file: string, text: string): string[] {
