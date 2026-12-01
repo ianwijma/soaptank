@@ -201,6 +201,15 @@ jobs:
           path: timings/
           if-no-files-found: ignore
           retention-days: 7
+      # Frames, input digest, stats, upgrades and milestones, to compare runs.
+      - name: Retain playthrough evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playthrough-evidence
+          path: test-results/playwright/**/playthrough-evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Retain failed browser traces
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
