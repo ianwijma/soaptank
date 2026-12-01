@@ -109,6 +109,15 @@ test('sizes are exact cell counts', () => {
   ]);
 });
 
+test('the size does not depend on the engine or on raw coordinates', () => {
+  // With Math.sin and Math.cos this part gave 1900 in Bun and 1901 in Node: one cell center
+  // sits within a rounding error of a circle's edge.
+  expect(bodySize([part(1502, 0, 0, -172.3, 1.4632217083663475)])).toBe(1901);
+  // Positions are cut down to twips first, as the editor does: raw coordinates would give
+  // 326 here and rounding to the nearest twip 327.
+  expect(bodySize([part(1501, -0.49, -0.48, 30, 0.8)])).toBe(324);
+});
+
 test('only the covered area counts', () => {
   const parts = [part(1003), part(1501, 20.3, -7, 135, 0.7), part(1002, -18, 4)];
   const size = bodySize(parts);
