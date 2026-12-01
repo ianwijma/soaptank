@@ -2,7 +2,7 @@ import {
   CONTACT_IDENTITY,
   contactTransform,
   descendContact,
-} from '../src/game/assets/contact-transform';
+} from '../src/game/core/art/contact-transform';
 import { expect, test } from 'bun:test';
 import { AssetPack } from '../src/game/assets/asset-pack';
 import type { SpriteInfo } from '../src/game/core/art/art-types';

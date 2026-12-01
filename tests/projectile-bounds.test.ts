@@ -6,7 +6,7 @@ import {
   projectileScriptBounds,
   scriptBounds,
   type ScriptBoundsSource,
-} from '../src/game/assets/projectile-bounds';
+} from '../src/game/core/art/projectile-bounds';
 import type { Projectile } from '../src/game/core/types';
 import { overlaps } from '../src/game/simulation/mines';
 import { World } from '../src/game/simulation/world';

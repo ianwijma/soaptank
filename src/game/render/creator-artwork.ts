@@ -1,4 +1,4 @@
-import { CONTACT_IDENTITY, contactTransform, descendContact } from '../assets/contact-transform';
+import { CONTACT_IDENTITY, contactTransform, descendContact } from '../core/art/contact-transform';
 import { Application, ColorMatrixFilter, Container } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
 import type { TankPart } from '../core/types';

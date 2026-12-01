@@ -1,4 +1,4 @@
-import { CONTACT_IDENTITY, type ContactMatrix } from '../assets/contact-transform';
+import { CONTACT_IDENTITY, type ContactMatrix } from '../core/art/contact-transform';
 import {
   AlphaFilter,
   Container,

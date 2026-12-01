@@ -1,4 +1,4 @@
-import { DEG } from '../core/math';
+import { DEG } from '../math';
 
 /** Linear transform only; translations do not change geometric stroke widths. */
 export interface ContactMatrix {

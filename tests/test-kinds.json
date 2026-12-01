@@ -66,6 +66,7 @@
     "hotkeys.test.ts": "engine",
     "hud.test.ts": "presentation",
     "input.test.ts": "engine",
+    "layer-imports.test.ts": "engine",
     "live-actor-behaviors.test.ts": "engine",
     "main-background.test.ts": "presentation",
     "main-effects.test.ts": "presentation",

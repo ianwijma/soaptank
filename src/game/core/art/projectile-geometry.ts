@@ -1,9 +1,9 @@
-import type { Bounds, DisplayPlacement, SpriteInfo, ArtMatrix } from '../core/art/art-types';
-import type { Projectile, Vec } from '../core/types';
-import type { ArtClip } from '../core/art/art-clip';
-import { buildDisplayList } from '../core/art/display-list';
+import type { Bounds, DisplayPlacement, SpriteInfo, ArtMatrix } from './art-types';
+import type { Projectile, Vec } from '../types';
+import type { ArtClip } from './art-clip';
+import { buildDisplayList } from './display-list';
 import { projectileScriptBounds, scriptBounds, type ScriptBoundsSource } from './projectile-bounds';
-import data from '../data/projectile-geometry.json';
+import data from '../../data/projectile-geometry.json';
 
 export type { ScriptBoundsSource } from './projectile-bounds';
 interface TwipBounds {

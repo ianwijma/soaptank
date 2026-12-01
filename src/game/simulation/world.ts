@@ -81,8 +81,8 @@ import { projectileFlags } from './projectile-flags';
 import mineArt from '../data/mine-art.json';
 import { initializeSapper } from './sapper';
 import { initializeAvatarSeeker } from './avatar-seeker';
-import { projectileShapeBounds } from '../assets/projectile-bounds';
-import { authoredProjectileBounds } from '../assets/projectile-geometry';
+import { projectileShapeBounds } from '../core/art/projectile-bounds';
+import { authoredProjectileBounds } from '../core/art/projectile-geometry';
 import {
   WorldFlow,
   CrossingTargetReadError,
