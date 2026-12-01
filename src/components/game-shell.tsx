@@ -83,7 +83,7 @@ export default function GameShell() {
       setFullscreen(active);
       // Browsers can consume Escape before page key handlers when leaving fullscreen.
       if (wasFullscreen && !active) {
-        world?.pause();
+        world?.command({ type: 'pause' });
         refresh();
       }
       wasFullscreen = active;
@@ -215,7 +215,7 @@ export default function GameShell() {
         if (automatic) target.finishUpgrade();
         else {
           target.offers = [];
-          target.resume();
+          target.command({ type: 'resume' });
         }
         upgradeRef.current = null;
         setUpgrade(null);
@@ -234,7 +234,7 @@ export default function GameShell() {
     setUpgrade(context);
   }
   function menu() {
-    world?.pause();
+    world?.command({ type: 'pause' });
     if (world) {
       // Like the win screen's quit: drop the World so its registries can be collected.
       world.onWinScreenOpen = () => {};
@@ -245,7 +245,7 @@ export default function GameShell() {
     setOverlay(null);
   }
   function edit(initial: TankDesign, upgrade = false) {
-    world?.pause();
+    world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
     setEditor({
       initial,
@@ -265,7 +265,7 @@ export default function GameShell() {
     if (editor.returnTo === 'game' && world) {
       if (editor.upgrade) world.placeUpgrade(tank);
       else world.editPlayer(tank);
-      world.pause();
+      world.command({ type: 'pause' });
     }
     setEditor({ ...editor, saved: true });
     refresh();
@@ -289,7 +289,8 @@ export default function GameShell() {
       }
       showScreen(editor.returnTo);
       setEditor(null);
-      if (editor.returnTo === 'game' && (!editor.upgrade || editor.saved)) world?.resume();
+      if (editor.returnTo === 'game' && (!editor.upgrade || editor.saved))
+        world?.command({ type: 'resume' });
     }
   }
   function loadEditorTank(tank?: TankDesign) {
@@ -423,16 +424,16 @@ export default function GameShell() {
                 <GameHud
                   world={world}
                   onMap={() => {
-                    world.cycleMap();
+                    world.command({ type: 'cycle-map' });
                     refresh();
                   }}
                   onPause={() => {
-                    world.pause();
+                    world.command({ type: 'pause' });
                     refresh();
                   }}
                   onEdit={() => {
                     if (!world.canEdit) return;
-                    world.pause();
+                    world.command({ type: 'pause' });
                     openUpgradeMenu(world, false);
                     setOverlay('edit-confirm');
                     refresh();
@@ -446,7 +447,7 @@ export default function GameShell() {
                     pack={pack}
                     closeKey={profile.settings.h5}
                     onResume={() => {
-                      world.resume();
+                      world.command({ type: 'resume' });
                       refresh();
                     }}
                     onSettings={() => setOverlay('settings')}

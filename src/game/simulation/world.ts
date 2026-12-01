@@ -1,3 +1,4 @@
+import type { WorldCommand } from '../core/commands';
 import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, STAGE } from '../core/constants';
 import { clamp, direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
@@ -515,7 +516,36 @@ export class World {
     this.targetLocks.cycle();
     this.revision++;
   }
-  step(input: InputFrame) {
+  /** Commands applied since the latest step began. The next step takes them as its own. */
+  private pendingCommands: WorldCommand[] = [];
+  /** The latest step's commands, in the order applied; they belong beside its input. */
+  lastStepCommands: readonly WorldCommand[] = [];
+  /** Applies a choice at once, between steps, and files it under the next step. */
+  command(command: WorldCommand) {
+    this.pendingCommands.push(command);
+    switch (command.type) {
+      case 'pause':
+        this.pause();
+        break;
+      case 'resume':
+        this.resume();
+        break;
+      case 'cycle-map':
+        this.cycleMap();
+        break;
+      case 'cycle-lock':
+        this.cycleLock();
+        break;
+      case 'release-fire':
+        this.stopPrimaryFire();
+        break;
+    }
+  }
+  /** `commands` are the step's recorded ones; live play has already issued its own. */
+  step(input: InputFrame, commands: readonly WorldCommand[] = []) {
+    for (const command of commands) this.command(command);
+    this.lastStepCommands = this.pendingCommands;
+    this.pendingCommands = [];
     this.actorArtwork.enterFrame();
     this.effectEngine.enterFrame();
     this.pickupDisplays.enterFrame();
