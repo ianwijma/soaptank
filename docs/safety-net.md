@@ -18,6 +18,8 @@ The browser run set `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, as CI does. The bot playt
 - **One worker.** Every finished CI run of the full browser suite on `develop` and on pull requests up to `8481607` passed.
 - **Two workers per slice,** a separate trial that is not part of the baseline. Three of five CI runs failed on timing, in seven tests across six files (`docs/delivery.md`). It shows that the browser tests fail on timing under that setup. It says nothing about one worker.
 
+**Seen once since.** On 2026-12-02 `e2e/creator-palette-tabs.spec.ts` failed one CI run of pull request #31 on its tab paint comparison and passed when the same commit ran again. The change did not touch the editor.
+
 This does not rule out a test that fails now and then on one worker. If a test turns flaky later, it is fixed, or set aside with a note here. A flaky test of the editor or the tank viewer is set aside, not fixed (plan, section 5).
 
 **Slowest browser tests** in the baseline run. The other 135 tests took under 11 s each.
