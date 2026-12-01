@@ -100,7 +100,7 @@ After these, `input.ts` and `profile.ts` have every line reached.
 
 ## Player journeys
 
-A journey is a browser test written as what a player does, against the shipped app and its own artwork. The files are `e2e/journey-*.spec.ts`. They run with the rest of the browser suite, so on every pull request (`docs/delivery.md`).
+A journey is a browser test written as what a player does, against the shipped app and its own artwork. The files are `e2e/journey-*.spec.ts`. They run with the rest of the browser suite, so on every pull request that changes code. A change to documents only skips the browser jobs (`docs/delivery.md`).
 
 | Journey  | File                       | What the player does                                                                                                                                                                 | Local time |
 | -------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------: |
