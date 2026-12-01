@@ -163,6 +163,7 @@
     "whip.test.ts": "engine",
     "win-lifecycle.test.ts": "engine",
     "win-screen.test.ts": "presentation",
+    "world-commands.test.ts": "engine",
     "world-display.test.ts": "presentation",
     "world-layer.test.ts": "presentation",
     "world-motion.test.ts": "presentation",
