@@ -32,7 +32,9 @@ export class FieldRuntime {
     for (const request of this.effectRequests) register(request);
     this.clearEffectQueue();
   }
+  /** Dropped requests that never got a parent stop animating with the queue. */
   clearEffectQueue() {
+    this.releaseQueuedEffects();
     this.effectRequests = [];
   }
   /** This field never flushes again: its queued effects stop animating. */

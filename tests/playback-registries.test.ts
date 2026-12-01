@@ -67,6 +67,41 @@ test('field unload releases effects still queued for a field that never flushes 
   expect(counts(world).effects).toBe(before);
 });
 
+test('field unload also releases effects queued for a completed outgoing field', () => {
+  const world = new World([], [], 5),
+    before = counts(world).effects;
+  world.jump({ x: 1, y: 0 });
+  world.fieldVisit.completed = true;
+  const leaving = world.currentWrapper,
+    clear = world.effectEngine.clear.bind(world.effectEngine);
+  // An incoming repulsor queues a ripple after the leaving field's last flush.
+  world.effectEngine.clear = () => {
+    world.addCombatEffect(far, 'ripple', {}, false, leaving);
+    clear();
+  };
+  arrive(world);
+  steps(world, 20);
+  expect(counts(world).effects).toBe(before);
+});
+
+test('a disposed pack stops advancing the clips it registered on live tanks', () => {
+  const pack = new AssetPack();
+  Object.assign(pack, {
+    sprites: new Map((metadata.sprites as SpriteInfo[]).map((s) => [s.id, s])),
+  });
+  const design = { ...STARTER, parts: [{ ...STARTER.parts[0], type: 1501 }] };
+  const world = new World([], [], 5);
+  const tank: Tank = createTank(world.nextId(), design, 'enemy', 0, 0, undefined, undefined, world);
+  const clip = pack.partClip(tank, design.parts[0]);
+  steps(world, 3);
+  const age = clip.age;
+  expect(age).toBeGreaterThan(0);
+  pack.dispose();
+  expect(actorPlaybackCount(tank)).toBe(0);
+  steps(world, 5);
+  expect(clip.age).toBe(age);
+});
+
 test('a collected, escaped or cleared pickup releases its clock', () => {
   const world = new World([], [], 5);
   const spawn = () => {

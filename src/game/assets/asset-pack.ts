@@ -5,7 +5,11 @@ import { Random, rotate } from '../core/math';
 import { ArtClip } from './art-clip';
 import { partSnapshot } from './part-snapshot';
 import { MountedParts, PartPlayback } from './part-playback';
-import { observeActorArtwork, readActorArtworkPhase } from '../core/actor-artwork';
+import {
+  observeActorArtwork,
+  readActorArtworkPhase,
+  unobserveActorArtwork,
+} from '../core/actor-artwork';
 import {
   projectileShapeBounds,
   scriptBounds,
@@ -663,6 +667,7 @@ export class AssetPack {
     this.classPoses.clear();
     this.positivePosters.clear();
     this.partClips = new WeakMap();
+    unobserveActorArtwork(this);
     this.infections = new WeakMap();
     this.forcefieldClones = new WeakMap();
   }
