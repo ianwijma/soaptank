@@ -53,7 +53,15 @@ Each kind of test has its own job, so a failure names its kind.
 
 The slices and the playthrough together run every browser test once. The slices leave out the playthrough.
 
-The slice count is set in one place, the `Changed files` job (`SLICE_COUNT`). GitHub's free plan runs at most 20 jobs at once, and the slices, the playthrough and the rule tests start together, so keep the slice count at 16 or fewer (slices + 2 is at most 18). More jobs than that queue and make the run slower. Playwright cuts the tests, in file order, into one run of consecutive tests per slice. Equal test counts give very unequal times (one slice took 4.5 minutes of job time), so the `Changed files` job sets one weight per slice, the number of tests in it (`SHARD_WEIGHTS`, passed to Playwright as `PWTEST_SHARD_WEIGHTS`), and the number of weights is the slice count. The weights come from the per-test timings that every run uploads: the cut that makes the slowest slice shortest, about 2 minutes of tests with 13 slices. If the number of tests changes, Playwright scales the weights and every test still runs once, but the balance drifts. Re-measure from the `browser-timings-slice-*` artifacts when many tests are added or removed. The browser jobs use the runner's own Chrome when it has one (as `playwright.config.ts` does) and install Playwright's Chromium only as a fallback.
+### How the slices are cut
+
+- **One setting.** `SHARD_WEIGHTS` in the `Changed files` job holds one number per slice: how many tests that slice gets. The number of weights is the slice count.
+- **Why weights.** Playwright cuts the tests, in file order, into one run of consecutive tests per slice. Equal test counts gave very unequal times; one slice took 4.5 minutes. The weights are the cut that makes the slowest slice shortest, about 2 minutes of tests.
+- **At most 16 slices.** GitHub's free plan runs 20 jobs at once. The slices, the playthrough and the rule tests start together; more jobs than fit wait in a queue and slow the run.
+- **When tests are added or removed,** Playwright scales the weights. Every test still runs once, but the balance drifts. Re-measure from the `browser-timings-slice-*` artifacts when a slice gets slow.
+- **`PWTEST_SHARD_WEIGHTS` is an internal Playwright setting,** not a documented option. `@playwright/test` is pinned to an exact version. If an upgrade drops the setting, the slices fall back to equal test counts: slower, but still every test once. Check the slice times after an upgrade.
+
+The browser jobs use the runner's own Chrome when it has one, as `playwright.config.ts` does, and install Playwright's Chromium only as a fallback.
 
 A change that touches only documents (`docs/**`, `*.md`, `LICENSE`) skips the browser jobs. Format and rule tests still run, and the gate still reports. Manual runs never skip.
 
