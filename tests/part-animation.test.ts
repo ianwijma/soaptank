@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import data from '../src/game/data/part-timelines.json';
-import { ArtClip, type ClipSource } from '../src/game/assets/art-clip';
-import { buildDisplayList } from '../src/game/assets/display-list';
-import type { SpriteInfo } from '../src/game/assets/asset-pack';
+import { ArtClip, type ClipSource } from '../src/game/core/art/art-clip';
+import { buildDisplayList } from '../src/game/core/art/display-list';
+import type { SpriteInfo } from '../src/game/core/art/art-types';
 import { PARTS } from '../src/game/data/catalog';
 const sprites = new Map(data.sprites.map((s) => [s.id, s as SpriteInfo]));
 const source: ClipSource = {

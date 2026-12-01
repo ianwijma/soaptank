@@ -1,5 +1,5 @@
 import type { RetainedEffectPlayback } from '../simulation/effect-playback';
-import type { ArtClip } from '../assets/art-clip';
+import type { ArtClip } from './art/art-clip';
 
 export interface Vec {
   x: number;

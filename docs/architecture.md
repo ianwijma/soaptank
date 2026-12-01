@@ -12,9 +12,11 @@ Next.js supplies the application shell, the TypeScript build and static delivery
 
 | Layer | Where | Owns | Must not |
 | --- | --- | --- | --- |
-| Simulation | `src/game/simulation`, most of `src/game/core` | The rules: world state, combat, movement, enemy behavior, waves, pickups, progression, editor rules | Touch the DOM, Pixi, storage or audio |
-| Rendering | `src/game/render`, `src/game/assets` | Drawing the world, screens and HUD; the stand-in artwork and its shapes | Change game state |
+| Simulation | `src/game/simulation`, most of `src/game/core` | The rules: world state, combat, movement, enemy behavior, waves, pickups, progression, editor rules; the numeric artwork shapes and their playback (`src/game/core/art`) | Touch the DOM, Pixi, storage or audio |
+| Rendering | `src/game/render`, `src/game/assets` | Drawing the world, screens and HUD; painting the stand-in artwork | Change game state |
 | Browser services | `src/game/services`, `src/components` | Input, audio, profile storage, the stage clock, screen navigation, React UI | Run game rules |
+
+Simulation and core import nothing from the other two layers; `tests/layer-imports.test.ts` checks this.
 
 ## Flow
 
@@ -41,15 +43,15 @@ Next.js supplies the application shell, the TypeScript build and static delivery
   - **Plain properties**, set directly because they only affect drawing and the HUD: `viewZoom`, `mapHovered`, `editSlider.hovered` and the `on*` callbacks. The callbacks are the World telling the browser something, and they do more than draw: they also write the profile (progression, achievements, the help latch) and create the upgrade menu and win screen. The screen shake setting never reaches the World. The browser also still binds the four hit-test hooks (see "Hit testing").
   - **Not in the record yet.** While the upgrade menu or edit flow is open, `GameViewport` calls `World.advanceArtwork` instead of `World.step`. Those frames advance poses but are not steps, so commands sent meanwhile wait for the next step.
 - **Timers.** Rules count simulation steps and never read elapsed time. The rocket volley is a repeating step timer (`step-timers.ts`) that advances once per `World.step`, before the rules run, and holds while a dialog stops the world.
-- **Hit testing.** Shot contact and shot bounds are numeric (`projectile-art.ts`, `projectile-geometry.ts`) and the same everywhere. Tank hits, part hits, tank widths and shield sizes still come from the drawn artwork in the browser, through four hooks that `GameViewport` binds on `World` (`hitTest`, `hitPart`, `displayWidth`, `protectionRadius`); without a browser the engine falls back to numeric estimates. Zoom is not an input to hit tests. The plan replaces the hooks with numeric shapes (section 5, phase 2).
+- **Hit testing.** Shot contact and shot bounds are numeric (`projectile-art.ts`, `projectile-geometry.ts` in `src/game/core/art`) and the same everywhere. Tank hits, part hits and shield sizes still come from the drawn artwork in the browser, and tank widths still come through `AssetPack`, which computes them with the numeric `core/art/tank-bounds`. They reach the rules through four hooks that `GameViewport` binds on `World` (`hitTest`, `hitPart`, `displayWidth`, `protectionRadius`); without a browser the engine falls back to numeric estimates. Zoom is not an input to hit tests. The plan replaces the hooks with numeric shapes (section 5, phase 2).
 
 ## Stand-in artwork
 
-The game draws all of its artwork from numbers in `src/game/data`; no picture files are loaded.
+The game draws all of its artwork from numbers in `src/game/data`; no picture files are loaded. `src/game/core/art` owns the numeric shapes and their playback (clip timelines, display lists, part and status playback, projectile, contact and tank-bounds geometry), so the rules can read them without a browser. `src/game/assets` owns painting them.
 
 - **Bubbles.** `src/game/assets/part-art.ts` paints the 20 body parts from numeric circles in `part-leaves.json` and their animation from `part-timelines.json`.
 - **Weapons and modules.** The other 73 parts are painted from numeric layouts in `part-geometry.json`.
-- **Projectiles.** `src/game/assets/projectile-art.ts` builds cached polygons for each shot from `projectile-geometry.json`, and `src/game/render/projectile-view.ts` paints them. Painting and hit testing use the same polygons.
+- **Projectiles.** `src/game/core/art/projectile-art.ts` builds cached polygons for each shot from `projectile-geometry.json`, and `src/game/render/projectile-view.ts` paints them. Painting and hit testing use the same polygons.
 - **Screens.** The menu, HUD, minimap, pause, upgrade and win screens, the creator and the tank library draw simple shapes and text placed by the layout data in `src/game/data` (for example `hud-geometry.json`, `creator-palette.json`, `upgrade-screen.json`).
 - **Tier measurement.** The editor measures a tank's tier from the area its body parts cover in the drawn artwork (`src/game/assets/class-measurement.ts`). The plan replaces this with a numeric calculation (workstream K). That calculation now exists in `src/game/simulation/body-size.ts` and is not yet used by the editor.
 

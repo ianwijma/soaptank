@@ -1,4 +1,4 @@
-import type { ArtMatrix } from '../assets/asset-pack';
+import type { ArtMatrix } from './art/art-types';
 import { MAIN_MENU } from './main-menu';
 import type { Vec } from './types';
 

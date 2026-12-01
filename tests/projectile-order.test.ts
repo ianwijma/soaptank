@@ -11,7 +11,7 @@ import { tickGuns } from '../src/game/simulation/weapons';
 import { projectileTankCallback } from '../src/game/simulation/projectile-contact';
 import { tickPickups } from '../src/game/simulation/pickups';
 import type { Projectile } from '../src/game/core/types';
-import { projectileContact } from '../src/game/assets/projectile-art';
+import { projectileContact } from '../src/game/core/art/projectile-art';
 function setup() {
   const world = new World([], [], 10);
   world.hitTest = () => false;

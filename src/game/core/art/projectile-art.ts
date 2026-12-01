@@ -1,6 +1,6 @@
-import { rotate } from '../core/math';
-import type { Projectile, Vec } from '../core/types';
-import type { Bounds, ArtMatrix } from './asset-pack';
+import { rotate } from '../math';
+import type { Projectile, Vec } from '../types';
+import type { Bounds, ArtMatrix } from './art-types';
 import { projectileShapes } from './projectile-geometry';
 
 export interface ProjectilePolygon {

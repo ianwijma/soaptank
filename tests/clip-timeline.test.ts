@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { ClipTimeline, type FrameAction } from '../src/game/assets/clip-timeline';
+import { ClipTimeline, type FrameAction } from '../src/game/core/art/clip-timeline';
 import scripts from '../src/game/data/timeline-scripts.json';
 const actions = scripts as Record<number, Record<number, FrameAction>>;
 const advance = (clip: ClipTimeline, count: number, y = 0) => {
