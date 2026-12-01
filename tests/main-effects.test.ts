@@ -129,13 +129,10 @@ test('shared stage advances effects before transform/input/gameplay, once, and s
   const phases: string[] = [];
   stage.subscribe({ beforeStep: () => phases.push('transform') });
   const unsubscribe = stage.subscribe({
-    elapsed: (ms) => {
-      phases.push('elapsed');
-      world.advanceTime(ms);
-    },
+    elapsed: () => phases.push('elapsed'),
     mainStep: () => {
       phases.push('game');
-      world.step(emptyInput(), 0, false);
+      world.step(emptyInput(), false);
       seen.push([stage.effects.remaining, stage.effects.position.x]);
       if (seen.length === 1) stage.effects.flash();
     },
@@ -164,7 +161,7 @@ test('shared stage advances effects before transform/input/gameplay, once, and s
   expect(seen).toHaveLength(3);
 });
 
-test('stage uses selected FPS, limits catch-up and retains real elapsed time for Timer callbacks', () => {
+test('stage uses selected FPS, limits catch-up and reports real elapsed time to listeners', () => {
   const stage = new StageRuntime();
   let steps = 0,
     elapsed = 0;

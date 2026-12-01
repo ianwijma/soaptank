@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test(`production viewport releases a paused beam and continues the launcher's wall timer`, async ({
+test(`production viewport releases a paused beam and holds the launcher's volley`, async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -26,20 +26,26 @@ test(`production viewport releases a paused beam and continues the launcher's wa
   await expect.poll(async () => (await read()).beams).toBe(0);
   await page.getByRole('button', { name: 'Resume fixture' }).click();
   await expect.poll(async () => (await read()).mode).toBe('playing');
+  // The slowest speed leaves time to pause before the 50-step volley ends.
+  await page.getByLabel('Stage FPS').selectOption('35');
   await stage.focus();
+  const before = (await read()).shots;
   await page.keyboard.down('Space');
   await expect.poll(async () => (await read()).secondary).toBeGreaterThan(0);
   await page.keyboard.up('Space');
   await page.keyboard.press('KeyP');
   await expect.poll(async () => (await read()).mode).toBe('paused');
-  const paused = await read(),
-    pausedFrames = paused.frames;
-  await expect.poll(async () => (await read()).rockets, { timeout: 5000 }).toBe(10);
-  const final = await read();
-  expect(final.frames).toBe(pausedFrames);
-  expect(final.rocketAges.slice(paused.rockets).every((age: number) => age === 0)).toBe(true);
+  const paused = await read();
+  expect(paused.shots - before).toBeLessThan(10);
+  // Longer than the whole volley at this speed: nothing may fire while paused.
+  await page.waitForTimeout(2000);
+  const held = await read();
+  expect(held.frames).toBe(paused.frames);
+  expect(held.shots).toBe(paused.shots);
+  expect(held.rocketAges).toEqual(paused.rocketAges);
   await page.locator('#stage').screenshot();
   await page.getByRole('button', { name: 'Resume fixture' }).click();
+  await expect.poll(async () => (await read()).shots - before, { timeout: 5000 }).toBe(10);
   await expect.poll(async () => (await read()).trailSegments).toBeGreaterThan(0);
   await stage.focus();
   await page.keyboard.press('KeyP');
