@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import type { PoseStore } from '@/game/core/art/pose-store';
+import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank } from '@/game/core/types';
 import { TANK_INFO, TankInfoMotion, tankInfoFields } from '@/game/core/tank-info';
 import { BubbleText, Dialog } from './ui';
@@ -21,7 +21,7 @@ export function TankInfoPanel({
   frozen = false,
 }: {
   pack: AssetPack;
-  poses: PoseStore;
+  poses: PoseReader;
   tank: Tank;
   onClose: () => void;
   onExitStart?: () => void;

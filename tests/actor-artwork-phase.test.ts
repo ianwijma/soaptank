@@ -35,7 +35,8 @@ function setup() {
       undefined,
       world,
     );
-  const clips = (tank: Tank) => tank.design.parts.map((part) => world.poses.partClip(tank, part));
+  const clips = (tank: Tank) =>
+    tank.design.parts.map((part) => world.poseStore.partClip(tank, part));
   return { world, make, clips };
 }
 const frames = (clips: ArtClip[]) => clips.map((clip) => clip.frame);
@@ -156,7 +157,7 @@ test('the world update reads entered geometry; final own Y reaches the pending f
   world.step(emptyInput());
   expect(entered).toEqual([[1, 1, 1]]);
   expect(frames(roots)).toEqual([51, 1, 1]);
-  expect(world.poses.partClip(tank, tank.design.parts[0])).toBe(roots[0]);
+  expect(world.poseStore.partClip(tank, tank.design.parts[0])).toBe(roots[0]);
 });
 
 test('stage-owned roots ignore compatibility age edits and preserve mounted identities', () => {

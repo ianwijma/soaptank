@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { ArtClip } from '../src/game/core/art/art-clip';
+import type { ArtClipView } from '../src/game/core/art/art-clip';
 import { tankDisplayWidth } from '../src/game/core/art/tank-shapes';
 import type { Tank, TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
@@ -33,7 +33,7 @@ const still = (id: string, parts: TankDesign['parts']): TankDesign => ({
 const shielded = still('shielded', [part('wiggle', 1501, 0, -16), part('field', 5005, 0, 0)]);
 const victim = still('victim', [part('wiggle-a', 1501, 0, -16), part('wiggle-b', 1501, 0, 16)]);
 
-function clipDigest(clip: ArtClip): number[] {
+function clipDigest(clip: ArtClipView): number[] {
   return [clip.age, clip.frame, ...[...clip.children.values()].flatMap((c) => clipDigest(c.clip))];
 }
 function hash(values: unknown) {
@@ -128,6 +128,106 @@ test('stepped forcefield, status and infection poses equal what reading them use
   // A renderer that reads on every frame, then one that reads only at the sampled frames.
   expect(sampled(run(true).out)).toEqual(EXPECTED);
   expect(sampled(run(false).out)).toEqual(EXPECTED);
+});
+
+// A shielded avatar displays its forcefield from the start, so the field's mask is in contact
+// from the first frame. The scenario below was run against the code that caught the poses up
+// when they were read (origin/develop at 8c60bee) and its results are pinned as literals.
+const shieldedAvatar: TankDesign = {
+  ...STARTER,
+  id: 'shielded-avatar',
+  parts: [part('wiggle', 1501, 0, -16), part('field', 5005, 0, 0)],
+};
+// A grid of field points around the avatar, 3 pixels apart.
+const GRID: [number, number][] = [];
+for (let dx = -90; dx <= 90; dx += 3) for (let dy = -90; dy <= 90; dy += 3) GRID.push([dx, dy]);
+/** Four points whose hit result depends on the forcefield pose's frame: one digit per frame,
+ * 1 for a hit. The field is detached before frame 30 and set up again before frame 44. */
+const PHASE_POINTS: { at: [number, number]; hits: string }[] = [
+  {
+    at: [6, -24],
+    hits: '11111111100000000000000000000011011000111000000000000000000000000111001111111110',
+  },
+  {
+    at: [-18, -21],
+    hits: '11111111111111000000000000000011111111111111111110011111100000111111111111100000',
+  },
+  {
+    at: [-15, -27],
+    hits: '00000000000001111110000001111111111110000000000000000001111111111110011111111111',
+  },
+  {
+    at: [-18, -24],
+    hits: '00000000011100000000000000000000000001111000000000000000000001111111110000000000',
+  },
+];
+// Hash of the whole grid's hit results after each of the first 80 frames.
+const GRID_HASHES = [
+  2299406335, 2299406335, 4172126849, 2911101277, 2911101277, 3687740127, 3687740127, 2415259169,
+  2415259169, 670885856, 2717008978, 2473697685, 1603000846, 3110198023, 1697027909, 1266261889,
+  1583368324, 4137396178, 1386751492, 3776030023, 3888129773, 3888129773, 3924429842, 1444293049,
+  2951916709, 1810297219, 3967093551, 374983245, 4124955737, 3659817781, 4270365766, 4270365766,
+  65145186, 1824115333, 1824115333, 1421247575, 851757369, 2926495477, 3559388242, 3559388242,
+  2061066435, 491780990, 3326789461, 1714220597, 1714220597, 1814396355, 606789483, 970654848,
+  3910094747, 102648043, 3387785013, 2484044830, 433139962, 3976815633, 2117165669, 1994340915,
+  3307643830, 910919775, 744509481, 254267699, 1438876752, 2611478807, 4193671803, 3235303110,
+  3235303110, 1497827785, 1497827785, 2209411302, 3982967977, 1279502419, 307687947, 2341596664,
+  2341596664, 2332018080, 3753976837, 1546073136, 3238092439, 4026087555, 2429911807, 357973084,
+];
+const START_HITS = 93; // Grid points that hit the avatar before its first frame.
+const START_WIDTH = 94.302;
+
+function avatarRun(read: boolean) {
+  const world = new World([], [], 9);
+  world.secondaryHelpSeen = true;
+  world.editPlayer(shieldedAvatar);
+  const player = world.player;
+  const grid = () =>
+    GRID.map(([dx, dy]) => (world.hitTest(player, player.x + dx, player.y + dy) ? '1' : '0')).join(
+      '',
+    );
+  const start = {
+    displayed: player.forcefieldAttached,
+    hits: [...grid()].filter((c) => c === '1').length,
+    width: round(tankDisplayWidth(world.poses, player)),
+  };
+  const hashes: (number | undefined)[] = [];
+  const points: string[] = PHASE_POINTS.map(() => '');
+  for (let frame = 0; frame < 80; frame++) {
+    if (frame === 30) detachForcefield(player);
+    if (frame === 44) refreshForcefield(world, player);
+    world.step(emptyInput());
+    if (read || frame % 5 === 4) {
+      const cells = grid();
+      let h = 2166136261;
+      for (const c of cells) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+      hashes.push(h >>> 0);
+      PHASE_POINTS.forEach(({ at }, i) => {
+        const index = GRID.findIndex(([dx, dy]) => dx === at[0] && dy === at[1]);
+        points[i] += cells[index];
+      });
+    } else {
+      hashes.push(undefined);
+      points.forEach((_, i) => (points[i] += '-'));
+    }
+  }
+  return { start, hashes, points };
+}
+
+test('a shielded avatar keeps the hits and widths the read-time poses gave, through detach and refresh', () => {
+  const sampledAt = <T>(list: T[]) => list.map((v, i) => (i % 5 === 4 ? v : undefined));
+  for (const read of [true, false]) {
+    const { start, hashes, points } = avatarRun(read);
+    // Before the first frame the forcefield is displayed and its mask is in contact.
+    expect(start).toEqual({ displayed: true, hits: START_HITS, width: START_WIDTH });
+    expect(hashes).toEqual(read ? GRID_HASHES : sampledAt(GRID_HASHES));
+    PHASE_POINTS.forEach(({ hits }, i) => {
+      const expected = read ? hits : [...hits].map((c, f) => (f % 5 === 4 ? c : '-')).join('');
+      expect(points[i]).toBe(expected);
+    });
+  }
+  // The points are phase-sensitive: each flips while the field stays attached (frames 0-29).
+  for (const { hits } of PHASE_POINTS) expect(new Set(hits.slice(0, 30)).size).toBe(2);
 });
 
 test('the poses exist from their rule events and a read moves nothing', () => {

@@ -2,7 +2,7 @@ import type { Tank, TankPart } from '../types';
 import { rotate } from '../math';
 import { partById } from '../../data/catalog';
 import { protectionRadius } from '../protection-size';
-import type { ArtClip } from './art-clip';
+import type { ArtClipView } from './art-clip';
 import type { ArtLibrary } from './art-library';
 import type { DisplayPlacement } from './art-types';
 import {
@@ -12,7 +12,7 @@ import {
   type ContactMatrix,
 } from './contact-transform';
 import { scriptBounds } from './projectile-bounds';
-import type { PoseStore } from './pose-store';
+import type { PoseReader } from './pose-store';
 import { tankScriptBounds } from './tank-bounds';
 
 /*
@@ -24,7 +24,7 @@ import { tankScriptBounds } from './tank-bounds';
 /** Whether a point in the clip's own space touches any leaf below it, honoring clip masks. */
 export function hitClip(
   art: ArtLibrary,
-  clip: ArtClip,
+  clip: ArtClipView,
   x: number,
   y: number,
   inverse: ContactMatrix = CONTACT_IDENTITY,
@@ -62,7 +62,7 @@ export function hitClip(
 }
 
 /** Whether a field point touches one mounted part of the tank. */
-export function hitPart(poses: PoseStore, t: Tank, p: TankPart, x: number, y: number) {
+export function hitPart(poses: PoseReader, t: Tank, p: TankPart, x: number, y: number) {
   if (t.removedParts.has(p.key) || !t.displayChildren.includes(`part:${p.key}`)) return false;
   const pt = rotate({ x: x - t.x, y: y - t.y }, -t.rotation);
   const gun = t.guns.find((g) => g.part.key === p.key);
@@ -80,7 +80,7 @@ export function hitPart(poses: PoseStore, t: Tank, p: TankPart, x: number, y: nu
 
 /** Shield films, shield clips and the forcefield, in the tank's own space. */
 export function hitAttachments(
-  poses: PoseStore,
+  poses: PoseReader,
   tank: Tank,
   x: number,
   y: number,
@@ -126,7 +126,7 @@ export function hitAttachments(
 }
 
 /** Whether a field point touches the tank: any part, shield or forcefield. */
-export function hitTest(poses: PoseStore, t: Tank, x: number, y: number) {
+export function hitTest(poses: PoseReader, t: Tank, x: number, y: number) {
   if (!t.displayChildren.length) return false;
   const inverse = descendContact(CONTACT_IDENTITY, contactTransform(t.rotation));
   if (!inverse) return false;
@@ -142,7 +142,7 @@ export function partSize(
   art: ArtLibrary,
   tank: Tank,
   part: TankPart,
-  pose?: ArtClip,
+  pose?: ArtClipView,
   clone = false,
 ) {
   const angle =
@@ -174,7 +174,7 @@ export function partSize(
 }
 
 /** The radius of the player's shield: the farthest part plus its size. */
-export function tankProtectionRadius(poses: PoseStore, tank: Tank) {
+export function tankProtectionRadius(poses: PoseReader, tank: Tank) {
   return protectionRadius(
     tank.design.parts
       .filter((p) => !tank.removedParts.has(p.key))
@@ -192,7 +192,7 @@ export function tankProtectionRadius(poses: PoseStore, tank: Tank) {
 }
 
 /** Script bounds of everything the tank displays: parts, status marks, shields, forcefield. */
-export function tankDisplayBounds(poses: PoseStore, tank: Tank) {
+export function tankDisplayBounds(poses: PoseReader, tank: Tank) {
   return tankScriptBounds(tank, poses.art, {
     part: (t, p) => (poses.art.hasPartTimeline(p.type) ? poses.partClip(t, p) : undefined),
     status: (t, i) => poses.statusClip(t, i),
@@ -203,5 +203,5 @@ export function tankDisplayBounds(poses: PoseStore, tank: Tank) {
   });
 }
 
-export const tankDisplayWidth = (poses: PoseStore, tank: Tank) =>
+export const tankDisplayWidth = (poses: PoseReader, tank: Tank) =>
   tankDisplayBounds(poses, tank)?.width ?? 0;

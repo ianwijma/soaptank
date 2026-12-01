@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
-import type { PoseStore } from '../core/art/pose-store';
+import type { PoseReader } from '../core/art/pose-store';
 import { tankProtectionRadius } from '../core/art/tank-shapes';
 import type { Tank, TankChild, TankDesign } from '../core/types';
 import { partById } from '../data/catalog';
@@ -18,7 +18,7 @@ export class TankView {
     private assets: AssetPack,
     private textures: RasterTextures,
     /** The world's poses. Reading a pose creates and moves nothing; the pack holds none. */
-    private poses: PoseStore,
+    private poses: PoseReader,
   ) {
     this.parts = design.parts.map((p) => {
       const root = new Container(),

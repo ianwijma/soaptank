@@ -142,7 +142,7 @@ test('Setup replaces the clone and restarts its age without rewinding live mount
   expect(poses.forcefieldPartClip(tank, part)).toBe(old);
   expect(old.age).toBe(10);
   detachForcefield(tank);
-  refreshForcefield({ poses } as World, tank);
+  refreshForcefield({ poseStore: poses } as unknown as World, tank);
   const fresh = poses.forcefieldPartClip(tank, part);
   expect(fresh).not.toBe(old);
   expect(fresh.age).toBe(1);

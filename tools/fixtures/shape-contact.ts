@@ -135,7 +135,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
   };
   try {
     const world = new World([], [], 44);
-    poses = world.poses;
+    poses = world.poseStore;
     world.player = createTank(
       world.nextId(),
       {

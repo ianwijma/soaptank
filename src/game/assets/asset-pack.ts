@@ -3,7 +3,7 @@ import { svgMaskDefinition } from './svg-mask';
 import type { Projectile, Tank, TankDesign, TankPart } from '../core/types';
 import type { ArtMatrix, Bounds, DisplayPlacement } from '../core/art/art-types';
 import { rotate } from '../core/math';
-import type { ArtClip } from '../core/art/art-clip';
+import type { ArtClip, ArtClipView } from '../core/art/art-clip';
 import { partSnapshot } from './part-snapshot';
 import {
   projectileShapeBounds,
@@ -115,7 +115,7 @@ export class AssetPack {
     id: number,
     frame = 1,
     seen = new Set<number>(),
-    pose?: ArtClip,
+    pose?: ArtClipView,
   ): { body: string; bounds: Bounds } | null {
     if (seen.has(id) || seen.size > 24) return null;
     const next = new Set(seen);
@@ -210,7 +210,7 @@ export class AssetPack {
     return this.rasterCompiled(this.compile(id, frame));
   }
   /** Freeze each retained child at its own frame; raw rasterSymbol remains authored-frame access. */
-  async rasterClip(clip: ArtClip): Promise<Raster | null> {
+  async rasterClip(clip: ArtClipView): Promise<Raster | null> {
     return this.rasterCompiled(this.compile(clip.id, clip.frame, new Set(), clip));
   }
   private async rasterCompiled(compiled: { body: string; bounds: Bounds } | null) {
@@ -274,13 +274,13 @@ export class AssetPack {
   /** Exact width/height bounds for a supported retained clip and its parent-space matrix.
    * Separate from the continuous metrics; field population/ownership is the caller's work.
    */
-  clipScriptTwipBounds(pose: ArtClip, matrix?: ArtMatrix) {
+  clipScriptTwipBounds(pose: ArtClipView, matrix?: ArtMatrix) {
     return scriptTwipBounds(this.art, pose.id, pose.age, matrix, undefined, [], 0, pose);
   }
-  clipScriptBounds(pose: ArtClip) {
+  clipScriptBounds(pose: ArtClipView) {
     return scriptBounds(this.art, pose.id, pose.age, undefined, undefined, [], 0, pose);
   }
-  hitClip(clip: ArtClip, x: number, y: number, inverse?: ContactMatrix): boolean {
+  hitClip(clip: ArtClipView, x: number, y: number, inverse?: ContactMatrix): boolean {
     return hitClip(this.art, clip, x, y, inverse);
   }
   hitDesignPart(p: TankPart, x: number, y: number) {

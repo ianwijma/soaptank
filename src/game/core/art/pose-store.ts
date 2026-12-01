@@ -3,7 +3,7 @@ import { Random } from '../math';
 import { partById } from '../../data/catalog';
 import { INFECTED_ART } from '../../data/status-art';
 import { protectionRadius } from '../protection-size';
-import { ArtClip } from './art-clip';
+import { ArtClip, type ArtClipView } from './art-clip';
 import type { ArtLibrary } from './art-library';
 import { PartPlayback, type ActorArtworkPhase } from './part-playback';
 import { createStatusClips } from './status-playback';
@@ -29,6 +29,24 @@ interface TankPose extends Attachments {
 }
 
 /**
+ * What the renderer, the components and the shape queries may do with the world's poses: read
+ * them. Nothing here creates, advances or drops a pose, and the clips come as `ArtClipView`, so
+ * code typed with this cannot move one. Only the simulation holds the `PoseStore` itself
+ * (`World.poseStore`).
+ */
+export interface PoseReader {
+  readonly art: ArtLibrary;
+  readonly size: number;
+  has(tank: Tank): boolean;
+  phase(tank: Tank): Readonly<ActorArtworkPhase> | undefined;
+  partClip(tank: Tank, part: TankPart): ArtClipView;
+  statusClip(tank: Tank, index: number): ArtClipView;
+  infectionClip(tank: Tank): ArtClipView;
+  forcefieldRadius(tank: Tank): number;
+  forcefieldPartClip(tank: Tank, part: TankPart): ArtClipView;
+}
+
+/**
  * The animation poses of every tank. The simulation creates a tank's poses at the rule events
  * that give it one and advances them once per frame; reading a pose never creates or advances
  * one. Hit tests and sizes read these poses, so they decide what can be hit, the same with or
@@ -44,7 +62,7 @@ interface TankPose extends Attachments {
  * The world owns one store and holds its poses strongly until the tank's artwork is released
  * (`release`, `releaseAllBut`), so nothing depends on when memory is freed.
  */
-export class PoseStore {
+export class PoseStore implements PoseReader {
   private live = new Map<Tank, TankPose>();
   constructor(readonly art: ArtLibrary) {}
   /**

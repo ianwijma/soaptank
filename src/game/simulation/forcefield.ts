@@ -27,6 +27,6 @@ export function refreshForcefield(world: World, tank: Tank) {
   tank.forcefieldAngle = 0;
   tank.forcefieldReady = true;
   // Setup builds the fresh clone the field is measured and hit with.
-  world.poses.startForcefield(tank);
+  world.poseStore.startForcefield(tank);
   addTankChild(tank, 'forcefield');
 }

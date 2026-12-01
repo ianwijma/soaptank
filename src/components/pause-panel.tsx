@@ -1,7 +1,7 @@
 'use client';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import type { PoseStore } from '@/game/core/art/pose-store';
+import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank, Settings } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { PAUSE, PauseMotion } from '@/game/core/pause-motion';
@@ -54,7 +54,7 @@ export function PausePanel({
   onSettingsClose,
 }: {
   pack: AssetPack;
-  poses: PoseStore;
+  poses: PoseReader;
   tank: Tank;
   stage: StageRuntime;
   closeKey: string;
