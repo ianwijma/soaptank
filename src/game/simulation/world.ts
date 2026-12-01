@@ -520,6 +520,8 @@ export class World {
   private pendingCommands: WorldCommand[] = [];
   /** The latest step's commands, in the order applied; they belong beside its input. */
   lastStepCommands: readonly WorldCommand[] = [];
+  /** What the latest frame was: a full `step` or an `artwork`-only frame. */
+  lastFrameKind: 'step' | 'artwork' = 'step';
   /** True while a step runs; a command issued then waits for the step to end. */
   private stepping = false;
   private deferredCommands: WorldCommand[] = [];
@@ -586,18 +588,39 @@ export class World {
   }
   /** `commands` are the step's recorded ones; live play has already issued its own. */
   step(input: InputFrame, commands: readonly WorldCommand[] = []) {
-    for (const command of commands) this.command(command);
-    this.lastStepCommands = this.pendingCommands;
-    this.pendingCommands = [];
-    this.stepping = true;
+    this.beginFrame(commands, 'step');
     try {
       this.runStep(input);
     } finally {
-      this.stepping = false;
-      const deferred = this.deferredCommands;
-      this.deferredCommands = [];
-      for (const command of deferred) this.command(command);
+      this.endFrame();
     }
+  }
+  /**
+   * A frame that only advances artwork, for while the upgrade menu or edit flow is open. Poses
+   * advance (hit tests read them), but it reads no input and runs no rules: no shake, no step
+   * timers, no step tail. It takes and exposes commands like a step, and `lastFrameKind` says
+   * which kind of frame it was, so a record holds every frame that moved the world.
+   */
+  artworkFrame(commands: readonly WorldCommand[] = []) {
+    this.beginFrame(commands, 'artwork');
+    try {
+      this.advanceArtwork();
+    } finally {
+      this.endFrame();
+    }
+  }
+  private beginFrame(commands: readonly WorldCommand[], kind: 'step' | 'artwork') {
+    for (const command of commands) this.command(command);
+    this.lastStepCommands = this.pendingCommands;
+    this.lastFrameKind = kind;
+    this.pendingCommands = [];
+    this.stepping = true;
+  }
+  private endFrame() {
+    this.stepping = false;
+    const deferred = this.deferredCommands;
+    this.deferredCommands = [];
+    for (const command of deferred) this.command(command);
   }
   private runStep(input: InputFrame) {
     this.actorArtwork.enterFrame();

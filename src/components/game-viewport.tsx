@@ -118,7 +118,7 @@ export function GameViewport({
           mainStep: () => {
             world.viewZoom = settingsRef.current.zoom;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
-            if (upgradeOpenRef.current?.()) world.advanceArtwork();
+            if (upgradeOpenRef.current?.()) world.artworkFrame();
             else world.step(input!.frame());
             audio?.playEvents(world.drainEvents(), settingsRef.current);
           },
