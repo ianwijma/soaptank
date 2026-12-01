@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { actorPlaybackCount } from '../src/game/core/actor-artwork';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import type { Tank } from '../src/game/core/types';
 import { clearPickups } from '../src/game/simulation/pickup-display';
@@ -81,7 +80,7 @@ test('field unload also releases effects queued for a completed outgoing field',
   expect(counts(world).effects).toBe(before);
 });
 
-test('a disposed pose store stops advancing the clips it registered on live tanks', () => {
+test('a disposed pose store stops advancing the clips it created for live tanks', () => {
   const design = { ...STARTER, parts: [{ ...STARTER.parts[0], type: 1501 }] };
   const world = new World([], [], 5);
   const tank: Tank = createTank(world.nextId(), design, 'enemy', 0, 0, undefined, undefined, world);
@@ -89,8 +88,8 @@ test('a disposed pose store stops advancing the clips it registered on live tank
   steps(world, 3);
   const age = clip.age;
   expect(age).toBeGreaterThan(0);
-  world.poses.dispose();
-  expect(actorPlaybackCount(tank)).toBe(0);
+  world.poseStore.dispose();
+  expect(world.poses.size).toBe(0);
   steps(world, 5);
   expect(clip.age).toBe(age);
 });
@@ -158,19 +157,18 @@ test('field unload releases allies and replaced avatars but keeps cached enemies
   expect(enemy.artAge).toBe(age + 3);
 });
 
-test("the pose store replacing a tank's mounted playback drops the old one", () => {
+test("a tank's mounted pose belongs to the tank, not to the design object it holds", () => {
   const design = { ...STARTER, parts: [{ ...STARTER.parts[0], type: 1501 }] };
   const world = new World([], [], 5);
   const tank: Tank = createTank(world.nextId(), design, 'enemy', 0, 0, undefined, undefined, world);
-  const old = world.poses.partClip(tank, design.parts[0]);
+  const pose = world.poses.partClip(tank, design.parts[0]);
+  // The collapse rewrites an enemy's design object (its reward) without touching its parts.
   tank.design = { ...design };
-  const next = world.poses.partClip(tank, tank.design.parts[0]);
-  expect(next).not.toBe(old);
-  expect(actorPlaybackCount(tank)).toBe(1);
-  const age = old.age;
+  expect(world.poses.partClip(tank, tank.design.parts[0])).toBe(pose);
+  expect(world.poses.size).toBe(2); // The avatar and this tank, not a third.
+  const age = pose.age;
   steps(world, 5);
-  expect(old.age).toBe(age);
-  expect(next.age).toBeGreaterThan(0);
+  expect(pose.age).toBe(age + 5);
 });
 
 test('a long headless run keeps every registry bounded by what the world holds', () => {
@@ -204,6 +202,8 @@ test('a long headless run keeps every registry bounded by what the world holds',
         ]),
     ]);
     expect(counts(world).tanks).toBeLessThanOrEqual(held.size);
+    // A pose lives exactly as long as the tank's artwork clock: none is left over, none missing.
+    expect(world.poses.size).toBe(counts(world).tanks);
   }
   expect(world.stats.frames).toBeGreaterThan(3000);
   expect(world.stats.kills).toBeGreaterThan(10);

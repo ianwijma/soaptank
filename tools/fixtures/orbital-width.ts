@@ -69,6 +69,8 @@ export async function showOrbitalWidth(pack: AssetPack, host: HTMLElement) {
       marks: [{ x: 60, y: 0, angle: 0, frame: 3 }],
     };
     tank.displayChildren.push('status');
+    // The fixture supplies the rule event that begins the effect; reads only look.
+    world.poseStore.startStatus(tank);
     const read = () => {
       const pose = world.poses.statusClip(tank, 0),
         child = [...pose.children.values()][0]?.clip;
@@ -82,6 +84,7 @@ export async function showOrbitalWidth(pack: AssetPack, host: HTMLElement) {
     const first = read();
     draw(1, 'Stopped status root · age0');
     tank.statusDecoration.artAge = 10;
+    world.poseStore.advanceAttachments(tank); // What the artwork pass does once the age has moved.
     const later = read();
     draw(2, 'Same root · live child age10');
     tank.shield = 100;

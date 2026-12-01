@@ -91,7 +91,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
   try {
     panel('Actual enemy / ally / display-only order');
     const originals = actors.map(view);
-    const pose = world.poses.partClip(d, d.design.parts[0]);
+    const pose = world.poseStore.partClip(d, d.design.parts[0]);
     const poseState = (clip: ArtClip): unknown => ({
       age: clip.age,
       frame: clip.frame,
@@ -108,7 +108,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
     const pureReads =
       before ===
       JSON.stringify({
-        pose: poseState(world.poses.partClip(d, d.design.parts[0])),
+        pose: poseState(world.poseStore.partClip(d, d.design.parts[0])),
         rng: world.rng.state,
         age: d.artAge,
         children: d.displayChildren,

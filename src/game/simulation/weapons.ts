@@ -1,4 +1,3 @@
-import { readActorArtworkPhase } from '../core/actor-artwork';
 import { FIELD_RADIUS, STAGE } from '../core/constants';
 import { angleTo, direction, distance, length, rotate } from '../core/math';
 import { fireDamageBeam } from './beams';
@@ -92,7 +91,7 @@ export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: 
       world.spawnVolley(t, g, { ...spec, angles: [world.rng.int(-10, 10)] }, index);
     }
     if (id === 5005 && t.side === 'player') {
-      refreshForcefield(t);
+      refreshForcefield(world, t);
       continue;
     }
     if (!spec || category === 6) continue;
@@ -206,7 +205,7 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     return;
   }
   if (id === 3008) {
-    triggerMassiveCharge(gun, t.artAge, readActorArtworkPhase(t)?.frame);
+    triggerMassiveCharge(gun, t.artAge, world.poses.phase(t)?.frame);
     world.scheduleShot(t, gun, 26);
     gun.counter = spec.rate;
     return;

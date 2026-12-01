@@ -4,7 +4,7 @@ import { clamp, direction, distance, length, Random, rotate } from '../core/math
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
 import { catalogArt } from '../core/art/art-library';
-import { PoseStore } from '../core/art/pose-store';
+import { PoseStore, type PoseReader } from '../core/art/pose-store';
 import {
   hitPart as shapeHitPart,
   hitTest as shapeHitTest,
@@ -141,9 +141,13 @@ export class World {
   }
   hitSoundTimer = -1;
   readonly actorParents = new ActorParents();
-  /** The animation poses of every tank. Hits and sizes read them; the renderer reads them too. */
-  readonly poses = new PoseStore(catalogArt);
-  readonly actorArtwork = new ActorArtwork(this.poses);
+  /** The animation poses of every tank, for the simulation: only it creates and advances them. */
+  readonly poseStore = new PoseStore(catalogArt);
+  /** The same poses for readers: hits and sizes, the renderer and the components. */
+  get poses(): PoseReader {
+    return this.poseStore;
+  }
+  readonly actorArtwork = new ActorArtwork(this.poseStore);
   readonly pickupDisplays = new PickupDisplays();
   readonly effectEngine = new RegisteredEffects();
   player: Tank;

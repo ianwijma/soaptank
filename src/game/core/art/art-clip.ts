@@ -21,8 +21,27 @@ export interface ClipChild {
   born: number;
 }
 
+/**
+ * What a reader of a pose may see of a clip: its numbers, never the calls that advance it. The
+ * renderer and the components get clips of the world's poses as this view, so they cannot move
+ * one.
+ */
+export interface ArtClipView {
+  readonly id: number;
+  readonly age: number;
+  readonly revision: number;
+  readonly frame: number;
+  readonly lines: readonly ClipLine[];
+  readonly placements: readonly DisplayPlacement[];
+  readonly placement?: DisplayPlacement;
+  readonly children: ReadonlyMap<
+    number,
+    { readonly placement: DisplayPlacement; readonly clip: ArtClipView; readonly born: number }
+  >;
+}
+
 /** A retained clip tree shared by painting and geometric contact; no DOM or Pixi dependency. */
-export class ArtClip {
+export class ArtClip implements ArtClipView {
   age = 0;
   revision = 0;
   /** Numeric graphics owned by this exact child, never by its parent request. */

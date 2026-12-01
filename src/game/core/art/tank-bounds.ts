@@ -6,13 +6,13 @@ import { partById } from '../../data/catalog';
 import { INFECTED_ART, PROTECTION_ART, shieldClipSymbol } from '../../data/status-art';
 import type { Bounds, ArtMatrix } from './art-types';
 import { scriptBounds, type ScriptBoundsSource } from './projectile-bounds';
-import type { ArtClip } from './art-clip';
+import type { ArtClipView } from './art-clip';
 
 export interface TankBoundsClips {
-  part(tank: Tank, part: TankPart): ArtClip | undefined;
-  status(tank: Tank, index: number): ArtClip;
-  infection(tank: Tank): ArtClip;
-  forcefieldPart(tank: Tank, part: TankPart): ArtClip | undefined;
+  part(tank: Tank, part: TankPart): ArtClipView | undefined;
+  status(tank: Tank, index: number): ArtClipView;
+  infection(tank: Tank): ArtClipView;
+  forcefieldPart(tank: Tank, part: TankPart): ArtClipView | undefined;
   forcefieldRadius(tank: Tank): number;
   protectionRadius(tank: Tank): number;
 }
@@ -28,7 +28,7 @@ export function tankScriptBounds(tank: Tank, source: ScriptBoundsSource, clips: 
     angle = 0,
     sx = 1,
     sy = sx,
-    pose?: ArtClip,
+    pose?: ArtClipView,
   ) => {
     const position = rotate({ x, y }, tank.rotation),
       radians = ((tank.rotation + angle) * Math.PI) / 180,
@@ -43,7 +43,7 @@ export function tankScriptBounds(tank: Tank, source: ScriptBoundsSource, clips: 
     const bounds = scriptBounds(source, id, age, matrix, undefined, [], 0, pose);
     if (bounds) boxes.push(bounds);
   };
-  const addPart = (part: TankPart, pose: ArtClip | undefined, aimed: boolean) => {
+  const addPart = (part: TankPart, pose: ArtClipView | undefined, aimed: boolean) => {
     const id = partById(part.type)?.symbol;
     if (!id) return;
     add(

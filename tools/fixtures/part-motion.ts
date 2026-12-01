@@ -52,6 +52,9 @@ export async function showPartMotion(pack: AssetPack, host: HTMLElement, bodies 
         rotation: 0,
       };
       const tank = createTank(500, { ...STARTER, parts: [part] }, 'player');
+      // This fixture owns the pose, so it creates it and steps it, as the world's artwork pass does.
+      poses.create(tank);
+      poses.exit(tank, 1);
       const view = new TankView(tank.design, pack, textures, poses);
       app.stage.addChild(view.container);
       const bounds = pack.clipScriptBounds(poses.partClip(tank, part));
@@ -61,6 +64,7 @@ export async function showPartMotion(pack: AssetPack, host: HTMLElement, bodies 
       try {
         for (const age of phases) {
           tank.artAge = age - 1;
+          poses.exit(tank, age);
           view.update(tank);
           const frame = captureCanvas(app.renderer, {
             target: view.container,

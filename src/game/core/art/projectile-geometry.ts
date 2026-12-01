@@ -1,6 +1,6 @@
 import type { Bounds, DisplayPlacement, SpriteInfo, ArtMatrix } from './art-types';
 import type { Projectile, Vec } from '../types';
-import type { ArtClip } from './art-clip';
+import type { ArtClipView } from './art-clip';
 import { buildDisplayList } from './display-list';
 import { projectileScriptBounds, scriptBounds, type ScriptBoundsSource } from './projectile-bounds';
 import data from '../../data/projectile-geometry.json';
@@ -146,7 +146,7 @@ export function projectileShapes(b: Projectile, owner?: Vec): ProjectileShape[] 
     matrix: ArtMatrix,
     color: Color,
     ratio = 0,
-    pose?: ArtClip,
+    pose?: ArtClipView,
     path: string[] = [],
     masks: ProjectileMask[] = [],
     depth = 0,

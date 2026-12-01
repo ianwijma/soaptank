@@ -10,7 +10,7 @@ import {
 } from 'pixi.js';
 import type { AssetPack, Raster } from '../assets/asset-pack';
 import type { DisplayPlacement } from '../core/art/art-types';
-import { ArtClip, type ClipLine } from '../core/art/art-clip';
+import { ArtClip, type ArtClipView, type ClipLine } from '../core/art/art-clip';
 import {
   composeColor,
   fixedColorMultiplier,
@@ -34,7 +34,7 @@ export class SymbolView {
     {
       id: number;
       view: SymbolView;
-      pose?: ArtClip;
+      pose?: ArtClipView;
     }
   >();
   private lastFrame = -1;
@@ -56,7 +56,7 @@ export class SymbolView {
   private effectiveBlend: BLEND_MODES = 'normal';
   private localBlend: BLEND_MODES = 'inherit';
   private ownedPose?: ArtClip;
-  private renderedPose?: ArtClip;
+  private renderedPose?: ArtClipView;
   private drawnLines?: readonly ClipLine[];
   private drawing?: Graphics;
   constructor(
@@ -85,7 +85,7 @@ export class SymbolView {
     const frame = heldFrame ?? age;
     this.paint(age, frame, undefined, heldFrame !== undefined);
   }
-  updatePose(pose: ArtClip) {
+  updatePose(pose: ArtClipView) {
     if (this.drawnLines !== pose.lines) {
       this.drawnLines = pose.lines;
       if (pose.lines.length || this.drawing) {
@@ -103,7 +103,7 @@ export class SymbolView {
     }
     this.paint(pose.age, pose.frame, pose);
   }
-  private paint(age: number, frame: number, pose?: ArtClip, held = false) {
+  private paint(age: number, frame: number, pose?: ArtClipView, held = false) {
     if (
       this.assets.leaves.has(this.id) ||
       (this.lastFrame === frame &&
