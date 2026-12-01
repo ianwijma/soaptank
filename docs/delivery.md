@@ -55,7 +55,7 @@ The slices and the playthrough together run every browser test once. The slices 
 
 ### How the slices are cut
 
-- **One setting.** `SHARD_WEIGHTS` in the `Changed files` job holds one number per slice: how many tests that slice gets. The number of weights is the slice count.
+- **One setting.** `SHARD_WEIGHTS` in the `Changed files` job holds one number per slice: about how many tests that slice should get. Playwright keeps a file whole, so a slice can get a few more or fewer. The number of weights is the slice count.
 - **Why weights.** Playwright cuts the tests, in file order, into one run of consecutive tests per slice. Equal test counts gave very unequal times; one slice took 4.5 minutes. The weights are the cut that makes the slowest slice shortest, about 2 minutes of tests.
 - **At most 16 slices.** GitHub's free plan runs 20 jobs at once. The slices, the playthrough and the rule tests start together; more jobs than fit wait in a queue and slow the run.
 - **When tests are added or removed,** Playwright scales the weights. Every test still runs once, but the balance drifts. Re-measure from the `browser-timings-slice-*` artifacts when a slice gets slow.
