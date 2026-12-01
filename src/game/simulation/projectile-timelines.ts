@@ -1,6 +1,6 @@
 import { ArtClip } from '../assets/art-clip';
 import { buildDisplayList } from '../assets/display-list';
-import type { DisplayPlacement, SpriteInfo } from '../assets/asset-pack';
+import type { DisplayPlacement, SpriteInfo } from '../core/art/art-types';
 import data from '../data/projectile-clips.json';
 import mineArt from '../data/mine-art.json';
 import type { Projectile } from '../core/types';

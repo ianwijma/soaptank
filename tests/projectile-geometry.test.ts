@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { AssetPack, type Bounds, type SpriteInfo } from '../src/game/assets/asset-pack';
+import { AssetPack } from '../src/game/assets/asset-pack';
+import type { Bounds, SpriteInfo } from '../src/game/core/art/art-types';
 import {
   authoredProjectileBounds,
   projectileShapes,

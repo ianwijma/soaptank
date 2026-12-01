@@ -8,7 +8,8 @@ import {
   type Texture,
   type BLEND_MODES,
 } from 'pixi.js';
-import type { AssetPack, DisplayPlacement, Raster } from '../assets/asset-pack';
+import type { AssetPack, Raster } from '../assets/asset-pack';
+import type { DisplayPlacement } from '../core/art/art-types';
 import { ArtClip, type ClipLine } from '../assets/art-clip';
 import {
   composeColor,

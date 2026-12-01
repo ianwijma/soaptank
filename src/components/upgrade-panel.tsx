@@ -9,7 +9,8 @@ import {
 } from 'react';
 import type { UpgradeMenu } from '@/game/services/upgrade-menu';
 import type { UpgradeSlotId } from '@/game/core/upgrade-loading';
-import type { AssetPack, ArtMatrix } from '@/game/assets/asset-pack';
+import type { AssetPack } from '@/game/assets/asset-pack';
+import type { ArtMatrix } from '@/game/core/art/art-types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { TankDesign } from '@/game/core/types';
 import { UPGRADE_SCREEN, upgradeWidget, upgradeWeaponSummary } from '@/game/core/upgrade-screen';

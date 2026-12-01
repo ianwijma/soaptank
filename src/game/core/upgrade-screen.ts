@@ -1,7 +1,7 @@
 import geometry from '../data/upgrade-screen.json';
 import type { CreatorPrimitive } from './creator-controls';
 import type { CreatorField } from './creator-palette';
-import type { ArtMatrix } from '../assets/asset-pack';
+import type { ArtMatrix } from './art/art-types';
 import type { Rect, TankDesign, TankPart } from './types';
 import { partById } from '../data/catalog';
 import { displayPixel } from './display-values';

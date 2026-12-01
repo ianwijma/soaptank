@@ -6,7 +6,7 @@ import {
   type FilterSystem,
   type RenderSurface,
 } from 'pixi.js';
-import type { GlowFilter as GlowOptions } from '../assets/asset-pack';
+import type { GlowFilter as GlowOptions } from '../core/art/art-types';
 import { glowKernel, glowPadding, type BoxKernel } from '../assets/glow-kernel';
 
 import { filterVertex as vertex } from './filter-shaders';

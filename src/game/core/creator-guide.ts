@@ -1,6 +1,6 @@
 import data from '../data/creator-guide.json';
 import type { CreatorPrimitive } from './creator-controls';
-import type { ArtMatrix } from '../assets/asset-pack';
+import type { ArtMatrix } from './art/art-types';
 import type { Rect } from './types';
 
 export const CREATOR_GUIDE = data as {

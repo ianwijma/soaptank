@@ -1,7 +1,7 @@
 import data from '../data/creator-palette.json';
 import type { CreatorSliderLayout } from './creator-controls';
 import type { CreatorPrimitive } from './creator-controls';
-import type { ArtMatrix } from '../assets/asset-pack';
+import type { ArtMatrix } from './art/art-types';
 import type { TankDesign } from './types';
 import { partById } from '../data/catalog';
 export interface CreatorField {

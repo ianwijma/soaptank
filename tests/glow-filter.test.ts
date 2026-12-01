@@ -5,7 +5,7 @@ import {
   fixedColorMultiplier,
   IDENTITY_COLOR,
 } from '../src/game/assets/color-transform';
-import type { GlowFilter } from '../src/game/assets/asset-pack';
+import type { GlowFilter } from '../src/game/core/art/art-types';
 
 test('box kernels retain fractional edge quantization, no-op axes and the255px cap', () => {
   for (const n of [-4, 0, 0.5, 1]) expect(glowKernel(n)).toBeUndefined();

@@ -1,4 +1,4 @@
-import type { SpriteInfo } from '../assets/asset-pack';
+import type { SpriteInfo } from '../core/art/art-types';
 import { DisplayListCache } from '../assets/display-list';
 import { ArtClip, type ClipLine } from '../assets/art-clip';
 import type { Effect, Vec } from '../core/types';

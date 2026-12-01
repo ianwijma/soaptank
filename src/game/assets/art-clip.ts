@@ -1,4 +1,4 @@
-import type { DisplayPlacement } from './asset-pack';
+import type { DisplayPlacement } from '../core/art/art-types';
 import { ClipTimeline, type FrameAction } from './clip-timeline';
 import scripts from '../data/timeline-scripts.json';
 const actions = scripts as Record<number, Record<number, FrameAction>>;
