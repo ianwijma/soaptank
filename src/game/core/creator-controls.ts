@@ -1,5 +1,5 @@
 import data from '../data/creator-controls.json';
-import type { ArtMatrix } from '../assets/asset-pack';
+import type { ArtMatrix } from './art/art-types';
 export interface CreatorPrimitive {
   font?: string;
   bold?: boolean;

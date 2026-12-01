@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import fixture from './fixtures/script-bounds.json';
-import { AssetPack, type DisplayPlacement, type ArtMatrix } from '../src/game/assets/asset-pack';
+import { AssetPack } from '../src/game/assets/asset-pack';
+import type { DisplayPlacement, ArtMatrix } from '../src/game/core/art/art-types';
 import { scriptTwipBounds, type ScriptBoundsSource } from '../src/game/assets/projectile-bounds';
 import { ArtClip } from '../src/game/assets/art-clip';
 

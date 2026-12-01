@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { AssetPack, type SpriteInfo } from '../src/game/assets/asset-pack';
+import { AssetPack } from '../src/game/assets/asset-pack';
+import type { SpriteInfo } from '../src/game/core/art/art-types';
 import { actorPlaybackCount } from '../src/game/core/actor-artwork';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import metadata from '../src/game/data/part-timelines.json';

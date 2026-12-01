@@ -1,6 +1,7 @@
 import { PARTS, partById } from '../data/catalog';
 import { svgMaskDefinition } from './svg-mask';
-import type { Projectile, Rect, Tank, TankDesign, TankPart } from '../core/types';
+import type { Projectile, Tank, TankDesign, TankPart } from '../core/types';
+import type { ArtMatrix, Bounds, DisplayPlacement, SpriteInfo } from '../core/art/art-types';
 import { Random, rotate } from '../core/math';
 import { ArtClip } from './art-clip';
 import { partSnapshot } from './part-snapshot';
@@ -33,57 +34,13 @@ import { projectileContact } from './projectile-art';
 import { authoredProjectileBounds } from './projectile-geometry';
 import { INFECTED_ART } from '../data/status-art';
 
-export interface Bounds extends Rect {}
 export interface Raster extends Bounds {
   canvas: HTMLCanvasElement;
   pixels: Uint8ClampedArray;
   resolution: number;
   url: string;
 }
-export interface ArtMatrix {
-  a: number;
-  b: number;
-  c: number;
-  d: number;
-  tx: number;
-  ty: number;
-}
 type Matrix = ArtMatrix;
-export interface GlowFilter {
-  kind: 'glow';
-  color: number[];
-  blurX: number;
-  blurY: number;
-  strength: number;
-  inner: boolean;
-  knockout: boolean;
-  compositeSource: boolean;
-  passes: number;
-}
-export interface Placement {
-  depth: number;
-  charId?: number;
-  matrix?: Matrix;
-  color?: { mult: number[]; add: number[] };
-  frame: number;
-  remove?: boolean;
-  clipDepth?: number;
-  name?: string;
-  ratio?: number;
-  blendMode?: number;
-  cacheAsBitmap?: number;
-  filters?: GlowFilter[];
-}
-export interface DisplayPlacement extends Placement {
-  charId: number;
-  matrix: Matrix;
-  bornFrame: number;
-}
-export interface SpriteInfo {
-  id: number;
-  frameCount: number;
-  placements: Placement[];
-}
 interface ShapeInfo {
   id: number;
   bounds?: { xMin: number; yMin: number; xMax: number; yMax: number };

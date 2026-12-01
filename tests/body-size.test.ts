@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { ArtClip, ClipSource } from '../src/game/assets/art-clip';
 import { buildDisplayList } from '../src/game/assets/display-list';
-import type { ArtMatrix, SpriteInfo } from '../src/game/assets/asset-pack';
+import type { ArtMatrix, SpriteInfo } from '../src/game/core/art/art-types';
 import { partSnapshot } from '../src/game/assets/part-snapshot';
 import attachmentGeometry from '../src/game/data/attachment-geometry.json';
 import circles from '../src/game/data/body-circles.json';

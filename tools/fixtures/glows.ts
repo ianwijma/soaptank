@@ -1,11 +1,7 @@
 import { captureFrame } from './pixi-capture';
 import { Application, Container, Rectangle } from 'pixi.js';
-import {
-  AssetPack,
-  type Raster,
-  type SpriteInfo,
-  type GlowFilter,
-} from '../../src/game/assets/asset-pack';
+import { AssetPack, type Raster } from '../../src/game/assets/asset-pack';
+import type { SpriteInfo, GlowFilter } from '../../src/game/core/art/art-types';
 import { buildDisplayList } from '../../src/game/assets/display-list';
 import { IDENTITY_COLOR, type ColorTransform } from '../../src/game/assets/color-transform';
 import { SymbolView } from '../../src/game/render/symbol-view';

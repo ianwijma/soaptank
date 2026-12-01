@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { partSnapshot } from '../src/game/assets/part-snapshot';
 import { buildDisplayList } from '../src/game/assets/display-list';
-import { AssetPack, type SpriteInfo } from '../src/game/assets/asset-pack';
+import { AssetPack } from '../src/game/assets/asset-pack';
+import type { SpriteInfo } from '../src/game/core/art/art-types';
 import { STARTER } from '../src/game/data/catalog';
 import type { ClipSource } from '../src/game/assets/art-clip';
 

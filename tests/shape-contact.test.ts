@@ -4,7 +4,8 @@ import {
   descendContact,
 } from '../src/game/assets/contact-transform';
 import { expect, test } from 'bun:test';
-import { AssetPack, type SpriteInfo } from '../src/game/assets/asset-pack';
+import { AssetPack } from '../src/game/assets/asset-pack';
+import type { SpriteInfo } from '../src/game/core/art/art-types';
 import { ArtClip } from '../src/game/assets/art-clip';
 import { STARTER, partById } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';

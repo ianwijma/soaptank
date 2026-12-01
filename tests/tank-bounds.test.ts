@@ -1,6 +1,6 @@
 import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
-import type { Bounds, SpriteInfo } from '../src/game/assets/asset-pack';
+import type { Bounds, SpriteInfo } from '../src/game/core/art/art-types';
 import { StatusPlayback } from '../src/game/assets/status-playback';
 import { buildDisplayList } from '../src/game/assets/display-list';
 import type { ScriptBoundsSource } from '../src/game/assets/projectile-bounds';

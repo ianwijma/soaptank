@@ -1,4 +1,4 @@
-import type { GlowFilter } from '../assets/asset-pack';
+import type { GlowFilter } from './art/art-types';
 import type { TankDesign } from './types';
 import type { ViewerLimits } from './tank-viewer';
 import { tankLoadEligibility } from './tank-eligibility';

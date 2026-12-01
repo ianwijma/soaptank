@@ -4,7 +4,7 @@ import { shieldClipFrame } from '../core/shield-art';
 import type { Tank, TankPart } from '../core/types';
 import { partById } from '../data/catalog';
 import { INFECTED_ART, PROTECTION_ART, shieldClipSymbol } from '../data/status-art';
-import type { Bounds, ArtMatrix } from './asset-pack';
+import type { Bounds, ArtMatrix } from '../core/art/art-types';
 import { scriptBounds, type ScriptBoundsSource } from './projectile-bounds';
 import type { ArtClip } from './art-clip';
 

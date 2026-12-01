@@ -1,4 +1,4 @@
-import type { GlowFilter } from './asset-pack';
+import type { GlowFilter } from '../core/art/art-types';
 
 export interface BoxKernel {
   size: number;
