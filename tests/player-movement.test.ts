@@ -27,7 +27,11 @@ test.each(tiers)(
     const world = avatar(classId);
     steps(world, 1, { right: true });
     expect(world.player.velocity.x).toBeCloseTo(accel, 10);
-    steps(world, 11, { right: true });
+    steps(world, 8, { right: true });
+    // One step before the cap it is still climbing: 9 steps of accel, below the cap.
+    expect(world.player.velocity.x).toBeCloseTo(9 * accel, 10);
+    expect(world.player.velocity.x).toBeLessThan(max - 1e-9);
+    steps(world, 1, { right: true });
     expect(world.player.velocity.x).toBeCloseTo(max, 10);
     steps(world, 1);
     expect(world.player.velocity.x).toBeCloseTo(max - 0.09, 10);

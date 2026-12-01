@@ -21,6 +21,15 @@ const initialTable = {
   LightHeavy: ['Blind Wrath'],
   HeavyMiniBoss: ['Biomass'],
 };
+// The other repeat keys draw names they already hold, so only one key gains a name.
+const REPEAT_ADDED = { HeavyFighter: ['Icarus'] };
+// The names each key gained between two tables.
+const addedNames = (before: Record<string, string[]>, after: Record<string, string[]>) =>
+  Object.fromEntries(
+    Object.entries(after)
+      .map(([key, list]) => [key, list.filter((name) => !before[key]?.includes(name))])
+      .filter(([, list]) => list.length),
+  );
 function localEnemy(): TankDesign {
   const tank = { ...STARTER, id: 'L10000001', name: 'Local enemy', avatar: false };
   delete tank.sourceCode;
@@ -58,6 +67,27 @@ test('seed 781 loads the initial batch, then the seven and ten batches, then sev
   expect(after.HeavyFighter).toEqual(['Plan B', 'Incoming', 'Icarus']);
   // No Open* keys: they belong to the Local batches only.
   expect(Object.keys(after).some((key) => key.startsWith('Open'))).toBe(false);
+});
+
+test('the repeat batch loads only on a multiple of 15 visits and at distance 30 or more', () => {
+  // Visits 1 to 14 at distance 30 never trigger it: the visit count is not a multiple of 15.
+  const roster = new UnitRoster(new Random(781));
+  for (let visit = 1; visit <= 13; visit++) roster.update(30);
+  const before = table(roster);
+  roster.update(30);
+  expect(roster.traversed).toBe(14);
+  expect(table(roster)).toEqual(before);
+  // Visit 15 below distance 30 does not trigger it either.
+  roster.update(29);
+  expect(roster.traversed).toBe(15);
+  expect(table(roster)).toEqual(before);
+  // Visit 15 at distance 30 (both conditions) loads it.
+  const both = new UnitRoster(new Random(781));
+  for (let visit = 1; visit <= 14; visit++) both.update(30);
+  const beforeBoth = table(both);
+  both.update(30);
+  expect(both.traversed).toBe(15);
+  expect(addedNames(beforeBoth, table(both))).toEqual(REPEAT_ADDED);
 });
 
 test('saved enemy tanks switch to the Local batches and join only the keys they match', () => {
@@ -119,6 +149,17 @@ test('distance bands switch at 0, 10 and 20 and local-only options need saved en
     distance,
     availableWaves(distance).length,
     availableWaves(distance, true).length,
+  ]);
+  // Bounds compare the floored distance: 2.9 is still 2, so only the two maxDistance 2 options.
+  const optionKeys = (distance: number) =>
+    availableWaves(distance).map((option) => option.instructions.map((i) => i.key).join('+'));
+  expect(optionKeys(2.9)).toEqual([
+    'TinyDeadHead+SmallDeadHead',
+    'TinyDeadHead+SmallDeadHead+SmallDeadHead',
+  ]);
+  expect(optionKeys(3)).toEqual([
+    'TinyDeadHead+EarlyHeavy+SmallDeadHead+SmallDeadHead',
+    'TinyDeadHead+SmallFighter+SmallDeadHead',
   ]);
   expect(counts).toEqual([
     [-0.5, 1, 1],
