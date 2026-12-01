@@ -30,7 +30,7 @@ function caller(): TankDesign {
 function setup() {
   const world = new World([], [], 19);
   world.player.life = 40;
-  world.hitTest = world.hitProjectile = () => false;
+  world.hitTest = () => false;
   const design = caller();
   const owner = createTank(world.nextId(), still(design), 'enemy', -100, 0, 100, 100, world);
   for (const gun of owner.guns) gun.counter = Infinity;

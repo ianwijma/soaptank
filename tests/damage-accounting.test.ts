@@ -199,7 +199,6 @@ test('direct Damage, beam contact and turret interception record no damage accou
     stopped: true,
   });
   world.bullets.push(shot(world, { damage: 4 }));
-  world.hitProjectile = () => true;
   tickTurret(world, turret);
   expect(turret.health).toBe(16);
   expect(world.stats.damageDone).toBe(0);

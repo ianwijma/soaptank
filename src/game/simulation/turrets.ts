@@ -1,4 +1,5 @@
 import { projectileOutside } from './projectile-boundary';
+import { projectileContact } from '../assets/projectile-art';
 import { direction, distance } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import { actorAngle, actorHeading } from './actor-movement';
@@ -71,10 +72,10 @@ function touches(world: World, a: Projectile, b: Projectile) {
   const dx = (am.x + bm.x) / 2,
     dy = (am.y + bm.y) / 2;
   return (
-    world.hitProjectile(a, b.x, b.y) ||
-    world.hitProjectile(a, b.x - dx, b.y - dy) ||
-    world.hitProjectile(b, a.x, a.y) ||
-    world.hitProjectile(b, a.x - dx, a.y - dy)
+    projectileContact(a, b.x, b.y) ||
+    projectileContact(a, b.x - dx, b.y - dy) ||
+    projectileContact(b, a.x, a.y) ||
+    projectileContact(b, a.x - dx, a.y - dy)
   );
 }
 

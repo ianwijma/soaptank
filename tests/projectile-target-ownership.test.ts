@@ -12,7 +12,7 @@ import { World, emptyInput } from '../src/game/simulation/world';
 
 function setup() {
   const world = new World([], [], 29);
-  world.hitTest = world.hitProjectile = () => false;
+  world.hitTest = () => false;
   world.player.life = 40;
   world.field.enemies = [];
   return world;

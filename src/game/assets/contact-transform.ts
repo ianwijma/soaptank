@@ -15,7 +15,7 @@ export function contactTransform(angle: number, x = 1, y = x): ContactMatrix {
   return { a: c * x, b: s * x, c: -s * y, d: c * y };
 }
 
-/** Inverse(child-to-parent) × Stage-to-parent. Excludes CSS/DPR scaling. */
+/** Inverse(child-to-parent) × field-to-parent. Excludes zoom and CSS/DPR scaling. */
 export function descendContact(parent: ContactMatrix, child: ContactMatrix): ContactMatrix | null {
   const { a, b, c, d } = child,
     det = a * d - b * c;

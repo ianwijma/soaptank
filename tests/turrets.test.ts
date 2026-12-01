@@ -93,7 +93,6 @@ test('a builder finishing a turret enables its shield on the next owner Run', ()
   const builder = world.bullets.at(-1)!;
   builder.x = turret.x;
   builder.y = turret.y;
-  world.hitProjectile = (shot, x, y) => Math.hypot(x - shot.x, y - shot.y) < 5;
   frames(world, 1);
   expect(turret.build).toBe(4);
   expect(builder.dead).toBe(true);
