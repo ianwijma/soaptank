@@ -1,6 +1,6 @@
 import type { SpriteInfo } from '../core/art/art-types';
-import { DisplayListCache } from '../assets/display-list';
-import { ArtClip, type ClipLine } from '../assets/art-clip';
+import { DisplayListCache } from '../core/art/display-list';
+import { ArtClip, type ClipLine } from '../core/art/art-clip';
 import type { Effect, Vec } from '../core/types';
 import metadata from '../data/effect-clips.json';
 

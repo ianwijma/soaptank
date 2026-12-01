@@ -1,6 +1,6 @@
 import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
-import { ArtClip, type ClipSource } from '../src/game/assets/art-clip';
+import { ArtClip, type ClipSource } from '../src/game/core/art/art-clip';
 import type { DisplayPlacement, ArtMatrix } from '../src/game/core/art/art-types';
 import type { GunState, Projectile } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';

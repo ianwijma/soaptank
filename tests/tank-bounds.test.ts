@@ -1,10 +1,10 @@
 import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import type { Bounds, SpriteInfo } from '../src/game/core/art/art-types';
-import { StatusPlayback } from '../src/game/assets/status-playback';
-import { buildDisplayList } from '../src/game/assets/display-list';
+import { StatusPlayback } from '../src/game/core/art/status-playback';
+import { buildDisplayList } from '../src/game/core/art/display-list';
 import type { ScriptBoundsSource } from '../src/game/assets/projectile-bounds';
-import { ArtClip } from '../src/game/assets/art-clip';
+import { ArtClip } from '../src/game/core/art/art-clip';
 import { tankScriptBounds, type TankBoundsClips } from '../src/game/assets/tank-bounds';
 import { STARTER, partById } from '../src/game/data/catalog';
 import attachmentGeometry from '../src/game/data/attachment-geometry.json';

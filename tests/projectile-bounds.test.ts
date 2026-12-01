@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { ArtClip, type ClipSource } from '../src/game/assets/art-clip';
+import { ArtClip, type ClipSource } from '../src/game/core/art/art-clip';
 import { AssetPack } from '../src/game/assets/asset-pack';
 import type { Bounds, DisplayPlacement } from '../src/game/core/art/art-types';
 import {

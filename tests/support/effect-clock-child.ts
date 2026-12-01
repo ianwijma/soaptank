@@ -1,4 +1,4 @@
-import type { ArtClip } from '../../src/game/assets/art-clip';
+import type { ArtClip } from '../../src/game/core/art/art-clip';
 import type { DisplayPlacement } from '../../src/game/core/art/art-types';
 
 /** getChildAt paths follow render order, not a retained Map's insertion history.

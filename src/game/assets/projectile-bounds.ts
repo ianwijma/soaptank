@@ -1,5 +1,5 @@
 import { displayMatrixProduct, displayMatrixRectangle } from '../core/display-transform';
-import type { ArtClip } from './art-clip';
+import type { ArtClip } from '../core/art/art-clip';
 import type { Projectile, Vec } from '../core/types';
 import type { Bounds, DisplayPlacement, ArtMatrix } from '../core/art/art-types';
 

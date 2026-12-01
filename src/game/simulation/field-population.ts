@@ -1,4 +1,4 @@
-import type { ArtClip } from '../assets/art-clip';
+import type { ArtClip } from '../core/art/art-clip';
 import type { Field, Pickup, Tank } from '../core/types';
 import type { FieldInstanceRead } from './field-display';
 import { isArtwork, type EffectClip } from './registered-effects';

@@ -1,6 +1,6 @@
-import type { DisplayPlacement } from '../core/art/art-types';
+import type { DisplayPlacement } from './art-types';
 import { ClipTimeline, type FrameAction } from './clip-timeline';
-import scripts from '../data/timeline-scripts.json';
+import scripts from '../../data/timeline-scripts.json';
 const actions = scripts as Record<number, Record<number, FrameAction>>;
 
 export interface ClipSource {

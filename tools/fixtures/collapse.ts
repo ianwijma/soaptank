@@ -5,7 +5,7 @@ import { captureCanvas } from './pixi-capture';
 import { Container, Graphics, Point, Rectangle } from 'pixi.js';
 import { AssetPack, type Raster } from '../../src/game/assets/asset-pack';
 import type { SpriteInfo } from '../../src/game/core/art/art-types';
-import { buildDisplayList } from '../../src/game/assets/display-list';
+import { buildDisplayList } from '../../src/game/core/art/display-list';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
