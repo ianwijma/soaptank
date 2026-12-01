@@ -8,7 +8,9 @@ import type { PilotKeys } from './pilot-browser';
 type PilotWindow = Window & {
   __soapTankJourneyPilot?: {
     world(): World | undefined;
-    frames(): number | undefined;
+    played(): { run: number; frames: number } | undefined;
+    crossing(): boolean;
+    standsStill(): boolean;
     fieldClears(): { heldEnemies: boolean }[];
     start(keys: PilotKeys, speed: number, standStillAfterClears?: number): void;
     stop(): void;
@@ -70,10 +72,30 @@ export async function letPilotPlay(
   }
 }
 
-/** Simulation frames the current run has played, as the run's own statistics count them. */
+/**
+ * Simulation frames the current run has played, as the run's own statistics count them, and
+ * a number that names the run. Fails when the page holds no run: a pause is only shown by
+ * the same run standing still.
+ */
 export async function playedFrames(page: Page) {
   await installPilot(page);
-  return page.evaluate(() => (window as PilotWindow).__soapTankJourneyPilot!.frames() ?? 0);
+  const played = await page.evaluate(() =>
+    (window as PilotWindow).__soapTankJourneyPilot!.played(),
+  );
+  if (!played) throw new Error('The page holds no running game to count frames of.');
+  return played;
+}
+
+/** Whether the tank is between two fields. */
+export async function isCrossing(page: Page) {
+  await installPilot(page);
+  return page.evaluate(() => (window as PilotWindow).__soapTankJourneyPilot!.crossing());
+}
+
+/** Whether the pilot has parked the tank in the middle of the cleared field (see `letPilotPlay`). */
+export async function pilotStandsStill(page: Page) {
+  await installPilot(page);
+  return page.evaluate(() => (window as PilotWindow).__soapTankJourneyPilot!.standsStill());
 }
 
 /**

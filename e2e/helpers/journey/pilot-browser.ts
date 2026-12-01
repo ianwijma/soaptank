@@ -60,6 +60,9 @@ class JourneyPilot {
   private firing = false;
   private unsubscribe?: () => void;
   private standStillAfterClears = Infinity;
+  private standing = false;
+  private runs = new WeakMap<World, number>();
+  private runCount = 0;
   private occupied = new WeakSet<Field>();
   private wasCleared = new WeakMap<Field, boolean>();
   private watched?: World;
@@ -77,9 +80,23 @@ class JourneyPilot {
   world() {
     return currentWorld();
   }
-  /** Simulation frames the current run has played. */
-  frames() {
-    return currentWorld()?.stats.frames;
+  /**
+   * Simulation frames the current run has played, with a number that names the run. Nothing
+   * while no run is on the page, so a missing world never reads as a run that stands still.
+   */
+  played() {
+    const world = currentWorld();
+    if (!world) return undefined;
+    if (!this.runs.has(world)) this.runs.set(world, ++this.runCount);
+    return { run: this.runs.get(world)!, frames: world.stats.frames };
+  }
+  /** Whether the tank is between two fields. */
+  crossing() {
+    return !!currentWorld()?.transit;
+  }
+  /** Whether the pilot has brought the tank to the middle of the cleared field and let go. */
+  standsStill() {
+    return this.standing;
   }
   /** One entry per field completion seen, telling whether that field held living enemies. */
   fieldClears() {
@@ -117,6 +134,7 @@ class JourneyPilot {
   start(keys: PilotKeys, speed: number, standStillAfterClears = Infinity) {
     this.keys = keys;
     this.standStillAfterClears = standStillAfterClears;
+    this.standing = false;
     clock.setSpeed(speed);
     const { stage } = gameProps();
     if (!stage) throw new Error('The pilot found no game stage to play on.');
@@ -163,7 +181,10 @@ class JourneyPilot {
   /** Letting go near the wall can coast the tank into the next field, so drive to the middle. */
   private holdInField({ player }: World) {
     const gap = Math.hypot(player.x, player.y);
-    if (gap < 40) return this.release();
+    if (gap < 40) {
+      this.standing = true;
+      return this.release();
+    }
     const x = -player.x / gap,
       y = -player.y / gap;
     this.key(this.keys.up, y < -0.2);

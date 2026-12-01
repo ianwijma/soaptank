@@ -1,6 +1,13 @@
 import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from '../main-menu';
-import { fieldClears, fixNextRunSeed, letPilotPlay, playedFrames } from './pilot';
+import {
+  fieldClears,
+  fixNextRunSeed,
+  isCrossing,
+  letPilotPlay,
+  pilotStandsStill,
+  playedFrames,
+} from './pilot';
 
 /** A fixed world. Tried seeds all reach the goals; this one reaches them early for the bot. */
 const RUN_SEED = 185;
@@ -79,14 +86,18 @@ async function playUntil(
   );
 }
 
-/** Play until the tank has crossed into a neighbouring field. */
+/**
+ * Play until the tank has arrived in a neighbouring field. The map names the new field as
+ * soon as the crossing starts, so the crossing must be over as well.
+ */
 export async function playUntilNextField(page: Page) {
   const before = await mapDescription(page).textContent();
   const position = before!.match(/Position \(-?\d+, -?\d+\)/)![0];
   await playUntil(
     page,
     'the next field',
-    async () => !(await mapDescription(page).textContent())!.includes(position),
+    async () =>
+      !(await mapDescription(page).textContent())!.includes(position) && !(await isCrossing(page)),
   );
 }
 
@@ -129,11 +140,13 @@ export async function chooseUpgrade(page: Page) {
  */
 export async function playUntilFieldCleared(page: Page) {
   const before = (await fieldClears(page)).length;
-  // The pilot lets go at the clear itself: a slow page may notice it only after the tank left.
+  // The pilot stops fighting at the clear itself: a slow page may notice it only after the
+  // tank left. It keeps the keys until the tank is parked, since a tank let go near the wall
+  // coasts into the next field.
   await playUntil(
     page,
-    'a cleared field',
-    async () => (await fieldClears(page)).length > before,
+    'a cleared field with the tank parked in it',
+    async () => (await fieldClears(page)).length > before && (await pilotStandsStill(page)),
     before + 1,
   );
   const [clear] = (await fieldClears(page)).slice(before);
@@ -165,17 +178,20 @@ export async function pauseGame(page: Page) {
   const frames = await playedFrames(page);
   // Proving that nothing happens needs a short watch; at 90 frames a second it spans ~45 frames.
   await page.waitForTimeout(PAUSE_OBSERVATION);
-  expect(await playedFrames(page), 'the game stands still while paused').toBe(frames);
+  expect(await playedFrames(page), 'the game stands still while paused').toEqual(frames);
 }
 
-/** Resume, and expect the game to run again. */
+/** Resume, and expect the same run to go on. */
 export async function resumeGame(page: Page) {
-  const frames = await playedFrames(page);
+  const paused = await playedFrames(page);
   await pausedDialog(page).getByRole('button', { name: 'PLAY', exact: true }).click();
   await expect(pausedDialog(page)).toHaveCount(0);
   await expect
-    .poll(() => playedFrames(page), { message: 'the game runs again after resuming' })
-    .toBeGreaterThan(frames);
+    .poll(async () => (await playedFrames(page)).frames, {
+      message: 'the game runs again after resuming',
+    })
+    .toBeGreaterThan(paused.frames);
+  expect((await playedFrames(page)).run, 'resuming goes on with the paused run').toBe(paused.run);
 }
 
 export async function quitToMainMenu(page: Page) {
