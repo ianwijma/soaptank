@@ -83,7 +83,7 @@ export default function GameShell() {
       setFullscreen(active);
       // Browsers can consume Escape before page key handlers when leaving fullscreen.
       if (wasFullscreen && !active) {
-        world?.pause();
+        world?.command({ type: 'pause' });
         refresh();
       }
       wasFullscreen = active;
@@ -136,7 +136,11 @@ export default function GameShell() {
   );
   useEffect(() => {
     // The profile library stays live while creator/viewer children are open.
-    if (world && profile) world.avatarLibrary = profile.tanks.filter((tank) => tank.avatar);
+    if (world && profile)
+      world.command({
+        type: 'set-avatar-library',
+        designs: profile.tanks.filter((tank) => tank.avatar),
+      });
   }, [world, profile?.tanks]);
   function updateProfile(update: (p: Profile) => Profile, persist = true) {
     setProfile((previous) => {
@@ -171,9 +175,10 @@ export default function GameShell() {
       stage.effects,
       profileClass,
       profile.tanks.filter((tank) => tank.avatar),
+      undefined,
+      profile.secondaryHelpSeen,
     );
     startingWorld.current = next;
-    next.secondaryHelpSeen = profile.secondaryHelpSeen;
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
     next.onProgression = (history) => updateProfile((p) => ({ ...p, progression: history }));
     next.onAchievement = (name) =>
@@ -185,7 +190,7 @@ export default function GameShell() {
         if (winRef.current !== screen) return;
         winRef.current = null;
         setWin(null);
-        if (action === 'continue') next.continueAfterWin();
+        if (action === 'continue') next.command({ type: 'continue-after-win' });
         else {
           // Deactivation removes the World listener and all owned browser services.
           next.onWinScreenOpen = () => {};
@@ -212,11 +217,7 @@ export default function GameShell() {
       stage,
       () => {
         if (upgradeRef.current?.menu !== menu) return;
-        if (automatic) target.finishUpgrade();
-        else {
-          target.offers = [];
-          target.resume();
-        }
+        target.command({ type: automatic ? 'finish-upgrade' : 'cancel-edit' });
         upgradeRef.current = null;
         setUpgrade(null);
         setEditor(null);
@@ -234,7 +235,7 @@ export default function GameShell() {
     setUpgrade(context);
   }
   function menu() {
-    world?.pause();
+    world?.command({ type: 'pause' });
     if (world) {
       // Like the win screen's quit: drop the World so its registries can be collected.
       world.onWinScreenOpen = () => {};
@@ -245,7 +246,7 @@ export default function GameShell() {
     setOverlay(null);
   }
   function edit(initial: TankDesign, upgrade = false) {
-    world?.pause();
+    world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
     setEditor({
       initial,
@@ -263,9 +264,8 @@ export default function GameShell() {
     updateProfile(() => saved.profile);
     if (!tank) return;
     if (editor.returnTo === 'game' && world) {
-      if (editor.upgrade) world.placeUpgrade(tank);
-      else world.editPlayer(tank);
-      world.pause();
+      world.command({ type: editor.upgrade ? 'place-upgrade' : 'edit-player', design: tank });
+      world.command({ type: 'pause' });
     }
     setEditor({ ...editor, saved: true });
     refresh();
@@ -289,7 +289,8 @@ export default function GameShell() {
       }
       showScreen(editor.returnTo);
       setEditor(null);
-      if (editor.returnTo === 'game' && (!editor.upgrade || editor.saved)) world?.resume();
+      if (editor.returnTo === 'game' && (!editor.upgrade || editor.saved))
+        world?.command({ type: 'resume' });
     }
   }
   function loadEditorTank(tank?: TankDesign) {
@@ -423,16 +424,16 @@ export default function GameShell() {
                 <GameHud
                   world={world}
                   onMap={() => {
-                    world.cycleMap();
+                    world.command({ type: 'cycle-map' });
                     refresh();
                   }}
                   onPause={() => {
-                    world.pause();
+                    world.command({ type: 'pause' });
                     refresh();
                   }}
                   onEdit={() => {
                     if (!world.canEdit) return;
-                    world.pause();
+                    world.command({ type: 'pause' });
                     openUpgradeMenu(world, false);
                     setOverlay('edit-confirm');
                     refresh();
@@ -446,7 +447,7 @@ export default function GameShell() {
                     pack={pack}
                     closeKey={profile.settings.h5}
                     onResume={() => {
-                      world.resume();
+                      world.command({ type: 'resume' });
                       refresh();
                     }}
                     onSettings={() => setOverlay('settings')}
@@ -467,9 +468,8 @@ export default function GameShell() {
                     active={screen === 'game' && (upgrade.automatic || overlay === 'edit-choice')}
                     current={world.player.design}
                     onSelect={(tank) => {
-                      if (upgrade.automatic) {
-                        if (!world.placeUpgrade(tank)) return;
-                      } else world.editPlayer(tank);
+                      const type = upgrade.automatic ? 'place-upgrade' : 'edit-player';
+                      if (!world.command({ type, design: tank })) return;
                       upgrade.menu.beginClosing();
                       refresh();
                     }}
@@ -479,7 +479,7 @@ export default function GameShell() {
                 {screen === 'game' && world.mode === 'secondary-help' ? (
                   <SecondaryHelpPanel
                     onClose={() => {
-                      world.closeSecondaryHelp();
+                      world.command({ type: 'close-secondary-help' });
                       refresh();
                     }}
                   />
@@ -487,7 +487,7 @@ export default function GameShell() {
                 {screen === 'game' && overlay === 'edit-confirm' ? (
                   <EditConfirmPanel
                     onYes={() => {
-                      world.offers = world.getOffers();
+                      world.command({ type: 'open-edit-offers' });
                       upgradeRef.current?.menu.setupOffers(
                         world.player.design.classId,
                         world.offers,
