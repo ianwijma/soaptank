@@ -7,6 +7,8 @@ import { Random } from '../src/game/core/math';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { createTank } from '../src/game/simulation/tank';
 import { STARTER } from '../src/game/data/catalog';
+import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { changeSetting } from '../src/game/core/settings-screen';
 
 const ticks = (effects: MainEffects | ScreenShake, count: number, random = () => 1) => {
   for (let i = 0; i < count; i++) effects.tick(random);
@@ -131,7 +133,7 @@ test('the stage ages flashes once per frame and survives world unmount; only the
       if (seen.length === 1) stage.effects.flash();
     },
   });
-  stage.advance(60, 50);
+  stage.advance(60);
   expect(phases).toEqual([
     'elapsed',
     'transform',
@@ -149,22 +151,36 @@ test('the stage ages flashes once per frame and survives world unmount; only the
   expect(stage.effects.flashes[0].alpha).toBe(230 / 256);
   expect(world.stats.frames).toBe(3);
   unsubscribe();
-  for (let i = 0; i < 10; i++) stage.advance(40, 50);
+  for (let i = 0; i < 10; i++) stage.advance(40);
   expect(stage.effects.flashes).toEqual([]);
   expect(world.shake.remaining).toBe(9);
   expect(seen).toHaveLength(3);
 });
 
-test('stage uses selected FPS, limits catch-up and reports real elapsed time to listeners', () => {
+test('stage limits catch-up and reports real elapsed time to listeners', () => {
   const stage = new StageRuntime();
   let steps = 0,
     elapsed = 0;
   stage.subscribe({ step: () => steps++, elapsed: (ms) => (elapsed += ms) });
-  stage.advance(1000, 50);
+  stage.advance(1000);
   expect(steps).toBe(5);
   expect(elapsed).toBe(1000);
-  stage.advance(100, 90);
-  expect(steps).toBe(14);
+});
+
+test('stage advances the rules 50 steps a second at any frame rate, efficient or not', () => {
+  for (const efficient of [false, true])
+    for (const browserFrames of [30, 60, 144]) {
+      const stage = new StageRuntime(),
+        world = new World([], [], 1, stage.effects);
+      stage.background.efficient = changeSetting(
+        DEFAULT_SETTINGS,
+        'efficient',
+        efficient,
+      ).efficient;
+      stage.subscribe({ mainStep: () => world.step(emptyInput()) });
+      for (let i = 0; i < browserFrames; i++) stage.advance(1000 / browserFrames);
+      expect(world.stats.frames).toBe(50);
+    }
 });
 
 test('Main effects age through every world state; damage and avatar replacement do not invent effects', () => {

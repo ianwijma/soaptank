@@ -16,9 +16,7 @@ import {
   SETTING_ROWS,
   HOTKEYS,
   SettingsMotion,
-  MenuSettingsState,
   changeSetting,
-  settingSelection,
   type Hotkey,
 } from '@/game/core/settings-screen';
 import { canonicalHotkey, hotkeyLabel, validHotkey } from '@/game/core/hotkeys';
@@ -53,7 +51,6 @@ export function SettingsPanel({
   embedded = false,
   controller,
   onHotkeysChange,
-  menuState,
 }: {
   settings: Settings;
   onChange: (s: Settings, control?: 'shake' | 'efficiency') => void;
@@ -65,15 +62,11 @@ export function SettingsPanel({
   embedded?: boolean;
   controller?: Ref<{ back: () => void }>;
   onHotkeysChange?: (hotkeys: boolean) => void;
-  menuState?: MenuSettingsState;
 }) {
   const [binding, setBinding] = useState<Hotkey | null>(null),
     [hotkeys, setHotkeys] = useState(false),
     [draft, setDraft] = useState(settings);
   const [motion] = useState(() => new SettingsMotion());
-  const [ownMenuState] = useState(() => new MenuSettingsState(settings.mainFps));
-  const menu = menuState ?? ownMenuState;
-  const [hoverFps, setHoverFps] = useState('');
   const nodes = useRef(new Map<string, HTMLElement>());
   const layer = useRef<HTMLDivElement>(null);
   const current = useRef({ active, hotkeys, frozen });
@@ -130,7 +123,6 @@ export function SettingsPanel({
     if (active) layer.current?.focus();
   }, [active, hotkeys]);
   const choose = (key: (typeof SETTING_ROWS)[number]['key'], value: string | number | boolean) => {
-    if (!overPause) menu.change(key, value);
     onChange(
       changeSetting(settings, key, value),
       key === 'shake' ? 'shake' : key === 'efficient' ? 'efficiency' : undefined,
@@ -160,15 +152,11 @@ export function SettingsPanel({
     const index = names?.findIndex((n) => n === p.name) ?? -1;
     if (entry && index >= 0) {
       const value = entry.values[index],
-        selected = settingSelection(settings, entry.key, overPause, menu) === value;
+        selected = settings[entry.key] === value;
       const option = (
         <label
           className={`authored-option ${selected ? 'selected' : ''}`}
           style={{ transform: transform(p) }}
-          onPointerEnter={() => {
-            if (entry.key === 'fps') setHoverFps(String(value));
-          }}
-          onPointerLeave={() => setHoverFps('')}
         >
           <span className="settings-option" style={boundsStyle(p)}>
             {entry.labels[index]}
@@ -176,7 +164,7 @@ export function SettingsPanel({
           <input
             type="radio"
             name={`setting-${entry.key}`}
-            aria-label={entry.key === 'fps' ? `${value} FPS` : entry.labels[index]}
+            aria-label={entry.labels[index]}
             checked={selected}
             onChange={() => choose(entry.key, value)}
             onClick={() => {
@@ -239,7 +227,7 @@ export function SettingsPanel({
       );
     }
     if (p.field) {
-      const text = key ? hotkeyLabel(draft[key[0]]) : p.name === 'fps_txt' ? hoverFps : '';
+      const text = key ? hotkeyLabel(draft[key[0]]) : '';
       return (
         <span
           className="settings-field"
@@ -301,8 +289,6 @@ export function SettingsPanel({
     <div
       ref={layer}
       className={`settings-layers ${embedded ? 'authored-settings' : ''}`}
-      data-stage-fps={settings.fps}
-      data-configured-fps={settings.mainFps}
       tabIndex={-1}
       inert={embedded && !active}
       aria-hidden={(embedded && !active) || undefined}

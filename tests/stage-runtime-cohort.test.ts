@@ -21,10 +21,10 @@ describe('fixed stage-frame recipient cohorts', () => {
       },
       draw: () => seen.push('world.draw'),
     });
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual(['world.before', 'world.step', 'world.draw', 'menu.draw']);
     seen.length = 0;
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual([
       'world.before',
       'menu.before',
@@ -52,10 +52,10 @@ describe('fixed stage-frame recipient cohorts', () => {
       },
       step: () => seen.push('existing.step'),
     });
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual(['existing.before', 'existing.step', 'new.draw']);
     seen.length = 0;
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual([
       'existing.before',
       'new.before',
@@ -90,10 +90,10 @@ describe('fixed stage-frame recipient cohorts', () => {
       beforeStep: () => seen.push('existing.before'),
       step: () => seen.push('existing.step'),
     });
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual(['effects', 'existing.before', 'existing.step']);
     seen.length = 0;
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual(['effects', 'existing.before', 'new.before', 'existing.step', 'new.step']);
   });
 
@@ -114,10 +114,10 @@ describe('fixed stage-frame recipient cohorts', () => {
       step: () => seen.push('removed.step'),
       draw: () => seen.push('removed.draw'),
     });
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual(['owner.before', 'owner.step', 'owner.draw']);
     remove();
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual([
       'owner.before',
       'owner.step',
@@ -144,7 +144,7 @@ describe('fixed stage-frame recipient cohorts', () => {
       step: () => seen.push('removed.step'),
       draw: () => seen.push('removed.draw'),
     });
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual(['owner.before', 'removed.before', 'owner.step']);
   });
 
@@ -161,7 +161,7 @@ describe('fixed stage-frame recipient cohorts', () => {
       step: () => seen.push('self.step'),
       draw: () => seen.push('self.draw'),
     });
-    stage.advance(40, 50);
+    stage.advance(40);
     expect(seen).toEqual(['self.before']);
   });
 
@@ -185,7 +185,7 @@ describe('fixed stage-frame recipient cohorts', () => {
       },
       draw: () => seen.push(['world.draw', frame]),
     });
-    stage.advance(60, 50);
+    stage.advance(60);
     expect(seen).toEqual([
       ['world.before', 1],
       ['world.step', 1],
@@ -217,7 +217,7 @@ describe('fixed stage-frame recipient cohorts', () => {
         });
       },
     });
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual(['elapsed', 'new.before', 'new.step']);
   });
 
@@ -237,10 +237,10 @@ describe('fixed stage-frame recipient cohorts', () => {
         });
       },
     });
-    stage.advance(0, 50);
+    stage.advance(0);
     expect(seen).toEqual(['existing.draw', 'new.draw']);
     seen.length = 0;
-    stage.advance(20, 50);
+    stage.advance(20);
     expect(seen).toEqual(['new.before', 'new.step', 'existing.draw', 'new.draw']);
   });
 
@@ -257,7 +257,7 @@ describe('fixed stage-frame recipient cohorts', () => {
         removeMenu();
       },
     });
-    stage.advance(40, 50);
+    stage.advance(40);
     expect(seen).toEqual(['world.stopped', 'menu.finish', 'world.running']);
   });
 });

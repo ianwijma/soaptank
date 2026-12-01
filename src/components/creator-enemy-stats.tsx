@@ -13,6 +13,7 @@ import {
 } from '@/game/core/creator-enemy-stats';
 import { CreatorPrimitives, CreatorSlider } from './creator-controls';
 import { CreatorText } from './creator-text';
+import { STEPS_PER_SECOND } from '@/game/core/constants';
 const keys: EnemyStat[] = ['life', 'reward', 'speed'];
 export function CreatorStatsTab({
   basic = false,
@@ -63,7 +64,6 @@ export function CreatorEnemyStats({
   values,
   suggested,
   open,
-  fps,
   onOpen,
   onValues,
   onSuggested,
@@ -71,7 +71,6 @@ export function CreatorEnemyStats({
   values: EnemyStats;
   suggested: boolean;
   open: boolean;
-  fps: number;
   onOpen: () => void;
   onValues: (values: EnemyStats) => void;
   onSuggested: (enabled: boolean) => void;
@@ -98,16 +97,16 @@ export function CreatorEnemyStats({
     const tick = (now: number) => {
       accumulator += now - last;
       last = now;
-      const frames = Math.floor(accumulator / (1000 / fps));
+      const frames = Math.floor(accumulator / (1000 / STEPS_PER_SECOND));
       if (frames) {
         setConfirm((c) => advanceSuggestedConfirm(c, frames));
-        accumulator %= 1000 / fps;
+        accumulator %= 1000 / STEPS_PER_SECOND;
       }
       request = requestAnimationFrame(tick);
     };
     request = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(request);
-  }, [confirm.playing, open, fps]);
+  }, [confirm.playing, open]);
   const [draft, setDraft] = useState<{ value: string; key: EnemyStat } | null>(null);
   const bump = (key?: EnemyStat) =>
     setReset((r) =>

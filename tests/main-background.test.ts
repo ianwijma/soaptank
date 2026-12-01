@@ -143,7 +143,7 @@ test('stage runs the background after Main listeners, and movement reports no ar
       stage.background.move(1, 2);
     },
   });
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(stage.background.revision).toBe(1);
   const world = new World([], [], 123);
   const moves: { x: number; y: number }[] = [];

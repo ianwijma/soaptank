@@ -12,7 +12,6 @@ test(`production viewport releases a paused beam and holds the launcher's volley
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const read = async () => JSON.parse((await status.getAttribute('data-player-clocks'))!);
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
-  await page.getByLabel('Stage FPS').selectOption('90');
   const stage = page.locator('.game-canvas');
   await stage.focus();
   const box = await stage.boundingBox();
@@ -26,18 +25,21 @@ test(`production viewport releases a paused beam and holds the launcher's volley
   await expect.poll(async () => (await read()).beams).toBe(0);
   await page.getByRole('button', { name: 'Resume fixture' }).click();
   await expect.poll(async () => (await read()).mode).toBe('playing');
-  // The slowest speed leaves time to pause before the 50-step volley ends.
-  await page.getByLabel('Stage FPS').selectOption('35');
   await stage.focus();
   const before = (await read()).shots;
   await page.keyboard.down('Space');
-  await expect.poll(async () => (await read()).secondary).toBeGreaterThan(0);
+  // The 50-step volley lasts a second, so look often and pause as soon as its first rocket flies.
+  await expect
+    .poll(async () => (await read()).shots - before, { intervals: [20] })
+    .toBeGreaterThan(0);
   await page.keyboard.up('Space');
   await page.keyboard.press('KeyP');
   await expect.poll(async () => (await read()).mode).toBe('paused');
   const paused = await read();
+  // The pause caught the volley half way: rockets in flight, and more still to come.
   expect(paused.shots - before).toBeLessThan(10);
-  // Longer than the whole volley at this speed: nothing may fire while paused.
+  expect(paused.rocketAges.length).toBeGreaterThan(0);
+  // Longer than the whole volley: nothing may fire while paused.
   await page.waitForTimeout(2000);
   const held = await read();
   expect(held.frames).toBe(paused.frames);

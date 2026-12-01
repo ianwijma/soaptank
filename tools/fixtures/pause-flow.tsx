@@ -30,7 +30,6 @@ function PauseFixture({
         pack={pack}
         tank={world.player}
         stage={stage}
-        fps={50}
         closeKey="KeyP"
         covered={covered}
         onResume={onResume}
@@ -127,7 +126,7 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
     const button = document.createElement('button');
     button.textContent = `Advance${count} frames`;
     button.onclick = () => {
-      for (let i = 0; i < count; i++) stage.advance(20, 50);
+      for (let i = 0; i < count; i++) stage.advance(20);
     };
     controls.appendChild(button);
   }

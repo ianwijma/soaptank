@@ -57,7 +57,7 @@ function stageFor(world: World) {
   let callbacks = 0;
   stage.subscribe({ mainStep: () => world.step(emptyInput()) });
   stage.subscribe({ step: () => callbacks++ });
-  return { advance: () => stage.advance(20, 50), callbacks: () => callbacks };
+  return { advance: () => stage.advance(20), callbacks: () => callbacks };
 }
 
 test('queued outgoing patient data aborts the incoming Healer catch retry, while stage frames recover', () => {

@@ -176,7 +176,7 @@ export async function showHealerLifecycle(pack: AssetPack, host: HTMLElement) {
   let callbacks = 0;
   stage.subscribe({ mainStep: () => world.step(emptyInput()) });
   stage.subscribe({ step: () => callbacks++ });
-  stage.advance(20, 50);
+  stage.advance(20);
   const patientDeath = {
     dead: patient.dead,
     life: patient.life,
@@ -190,7 +190,7 @@ export async function showHealerLifecycle(pack: AssetPack, host: HTMLElement) {
     callbacks,
     beamPixels: await draw(world, 3, 'Patient killed: empty display, no AddLife'),
   };
-  stage.advance(20, 50);
+  stage.advance(20);
   const removal = {
     parented: world.actorParents.hasParent(patient),
     beamRetained: world.bullets.includes(beam),
@@ -199,7 +199,7 @@ export async function showHealerLifecycle(pack: AssetPack, host: HTMLElement) {
     callbacks,
   };
   await draw(world, 4, 'Next frame: detach and live-array removal');
-  stage.advance(20, 50);
+  stage.advance(20);
   const recovered = { laterBulletAge: sentinel.age, avatarAge: world.player.age, callbacks };
   await draw(world, 5, 'Later frame: ordinary Run continues');
   host.replaceChildren(gallery);

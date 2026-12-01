@@ -42,7 +42,7 @@ function play({ shake = true, zoom = 1, hosted = false }: Variant) {
     // The browser's wiring: the stage owns the clock and the viewport says what is drawn.
     stage.shakeOffset = () => drawnShake(world, settings);
     stage.subscribe({ mainStep: () => world.step(input) });
-    step = () => stage.advance(20, 50);
+    step = () => stage.advance(20);
   }
   let shaken = 0,
     drawn = 0;

@@ -8,7 +8,6 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { StageRuntime } from '../../src/game/services/stage-runtime';
 import { World } from '../../src/game/simulation/world';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
-import type { Settings } from '../../src/game/core/types';
 
 function MainEffectsFixture({
   pack,
@@ -24,7 +23,6 @@ function MainEffectsFixture({
   const upgrade = useRef<UpgradeMenu | null>(null);
   useEffect(() => () => upgrade.current?.dispose(), []);
   const [menu, setMenu] = useState(false),
-    [fps, setFps] = useState<Settings['fps']>(50),
     [shake, setShake] = useState(true);
   const stackFlashes = () => {
     runtime.effects.flash(0xff0000, 0.2);
@@ -42,7 +40,7 @@ function MainEffectsFixture({
         display: 'block',
       }}
     >
-      <MainStage runtime={runtime} fps={fps}>
+      <MainStage runtime={runtime}>
         {menu ? (
           <div
             className="fixture-menu"
@@ -55,7 +53,7 @@ function MainEffectsFixture({
             world={world}
             pack={pack}
             stage={runtime}
-            settings={{ ...DEFAULT_SETTINGS, fps, shake }}
+            settings={{ ...DEFAULT_SETTINGS, shake }}
             audio={null}
             isUpgradeOpen={() => upgrade.current !== null}
             onChange={() => {}}
@@ -109,15 +107,6 @@ function MainEffectsFixture({
           Flash into menu
         </button>
         <button onClick={() => setMenu(!menu)}>{menu ? 'Mount game' : 'Unmount game'}</button>
-        <select
-          aria-label="Effect FPS"
-          value={fps}
-          onChange={(event) => setFps(Number(event.target.value) as Settings['fps'])}
-        >
-          <option value={35}>35 FPS</option>
-          <option value={50}>50 FPS</option>
-          <option value={90}>90 FPS</option>
-        </select>
       </div>
     </div>
   );

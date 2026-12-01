@@ -5,19 +5,18 @@ import { GameViewport } from '../../src/components/game-viewport';
 import { MainStage } from '../../src/components/main-stage';
 import { StageRuntime } from '../../src/game/services/stage-runtime';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
-import type { Settings } from '../../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { createTank } from '../../src/game/simulation/tank';
 import { World } from '../../src/game/simulation/world';
 
 function ClockViewport({ pack, world }: { pack: AssetPack; world: World }) {
-  const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS }),
+  const [settings] = useState(() => ({ ...DEFAULT_SETTINGS })),
     [stage] = useState(() => new StageRuntime(world.mainEffects)),
     [, render] = useState(0);
   return (
     <div className="site-shell" style={{ position: 'relative', width: 550, height: 450 }}>
-      <MainStage runtime={stage} fps={settings.fps}>
+      <MainStage runtime={stage}>
         <GameViewport
           world={world}
           pack={pack}
@@ -27,23 +26,6 @@ function ClockViewport({ pack, world }: { pack: AssetPack; world: World }) {
           onChange={() => render((value) => value + 1)}
         />
         <div style={{ position: 'absolute', top: 0, right: 0, zIndex: 2 }}>
-          <label>
-            Stage FPS{' '}
-            <select
-              aria-label="Stage FPS"
-              value={settings.fps}
-              onChange={(event) =>
-                setSettings((old) => ({
-                  ...old,
-                  fps: Number(event.target.value) as Settings['fps'],
-                }))
-              }
-            >
-              <option value="35">35</option>
-              <option value="50">50</option>
-              <option value="90">90</option>
-            </select>
-          </label>
           <button
             onClick={() => {
               world.resume();

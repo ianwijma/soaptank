@@ -65,7 +65,6 @@ test(`Main moves canvas and interface together and flashes fade after viewport u
     expect(sample.ui).toEqual({ x: 70, y: 70 });
   }
   await page.getByRole('button', { name: 'Toggle shake setting', exact: true }).click();
-  await page.getByLabel('Effect FPS').selectOption('35');
   await page.getByRole('button', { name: 'Stack flashes', exact: true }).click();
   await expect
     .poll(async () => (await read()).samples.some((s: { alpha: number[] }) => s.alpha.length === 2))
@@ -95,7 +94,6 @@ test(`Main moves canvas and interface together and flashes fade after viewport u
   }
   expect((await read()).pixel).toEqual([0, 0, 0, 0]);
   await page.locator('#stage').screenshot();
-  await page.getByLabel('Effect FPS').selectOption('90');
   // Without a viewport nothing steps the world: the shake holds and none is drawn.
   await page.getByRole('button', { name: 'Shake 12', exact: true }).click();
   const inMenu = async () =>

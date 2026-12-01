@@ -2,15 +2,14 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CREATOR_DIALOGS } from '@/game/core/creator-dialogs';
 import { CreatorAlertClock } from '@/game/core/creator-alert';
+import { STEPS_PER_SECOND } from '@/game/core/constants';
 import { CreatorPrimitives } from './creator-controls';
 import { CreatorText } from './creator-text';
 
 export function CreatorAlert({
-  fps,
   request,
   onActiveChange,
 }: {
-  fps: number;
   request: { message: string } | null;
   onActiveChange: (active: boolean) => void;
 }) {
@@ -36,9 +35,9 @@ export function CreatorAlert({
     const tick = (now: number) => {
       accumulator += document.hidden ? 0 : Math.min(100, now - previous);
       previous = now;
-      const frames = Math.floor(accumulator / (1000 / fps));
+      const frames = Math.floor(accumulator / (1000 / STEPS_PER_SECOND));
       if (frames) {
-        accumulator %= 1000 / fps;
+        accumulator %= 1000 / STEPS_PER_SECOND;
         if (clock.fading) {
           const visible = clock.visible;
           clock.step(frames);
@@ -50,7 +49,7 @@ export function CreatorAlert({
     };
     handle = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(handle);
-  }, [clock, fps, onActiveChange]);
+  }, [clock, onActiveChange]);
   const visible = clock.visible;
   useEffect(() => {
     if (visible) root.current?.focus({ preventScroll: true });
