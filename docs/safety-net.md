@@ -16,9 +16,9 @@ The browser run set `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, as CI does. The bot playt
 **Flaky tests: none found, none set aside.** Playwright retries nothing here, so a flaky test shows as a failure, and there was none. One run cannot prove a test stable, so the CI history counts as well:
 
 - **One worker.** Every finished CI run of the full browser suite on `develop` and on pull requests up to `8481607` passed.
-- **Two workers per slice.** Three of five CI runs failed on timing, in seven tests across six files (`docs/delivery.md`). The browser tests depend on frame timing and are stable only with one worker and an otherwise idle machine. That is a limit of the suite, not a flaky test.
+- **Two workers per slice,** a separate trial that is not part of the baseline. Three of five CI runs failed on timing, in seven tests across six files (`docs/delivery.md`). It shows that the browser tests fail on timing under that setup. It says nothing about one worker.
 
-A red result on one worker therefore means something. If a test turns flaky later, it is fixed, or set aside with a note here. A flaky test of the editor or the tank viewer is set aside, not fixed (plan, section 5).
+This does not rule out a test that fails now and then on one worker. If a test turns flaky later, it is fixed, or set aside with a note here. A flaky test of the editor or the tank viewer is set aside, not fixed (plan, section 5).
 
 **Slowest browser tests** in the baseline run. The other 135 tests took under 11 s each.
 
@@ -39,4 +39,4 @@ A red result on one worker therefore means something. If a test turns flaky late
 | `creator-alert.spec.ts`        | empty-save alert                            |          12.3 |
 | `upgrade-loading.spec.ts`      | missing default retains loading             |          11.9 |
 
-CI is faster than this run because it splits the browser suite over 14 machines (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough about five times faster; no other test changed.
+CI is faster than this run because it splits the browser suite over 14 machines and runs the bot playthrough in a job of its own (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough faster (commit `db214ea` records 1.6 minutes to 26 seconds locally); no other test changed.
