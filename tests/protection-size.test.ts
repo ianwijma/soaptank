@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { protectionRadius } from '../src/game/core/protection-size';
 import { STARTER, partById } from '../src/game/data/catalog';
 import { AssetPack } from '../src/game/assets/asset-pack';
+import { ArtLibrary } from '../src/game/core/art/art-library';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { detachForcefield, refreshForcefield } from '../src/game/simulation/forcefield';
@@ -22,36 +23,31 @@ test('protection uses successive axis records and the last record child dimensio
 });
 
 function geometry() {
-  const pack = new AssetPack(),
-    id = partById(2001)!.symbol;
-  // Stand-in parts without a timeline are sized from their poster, here an empty one.
-  const poster = {
-    x: 0,
-    y: 0,
-    width: 0,
-    height: 0,
-    resolution: 1,
-    canvas: { width: 1, height: 1 } as HTMLCanvasElement,
-    pixels: new Uint8ClampedArray(4),
-    url: '',
-  };
-  Object.assign(pack, {
-    frames: new Map([[5005, [poster]]]),
-    shapes: new Map([[70001, { id: 70001, bounds: { xMin: 0, yMin: 0, xMax: 400, yMax: 800 } }]]),
-    sprites: new Map([
-      [
-        id,
-        {
+  const id = partById(2001)!.symbol;
+  // Parts without a timeline (here the forcefield part) have no size.
+  const pack = new AssetPack(
+    new ArtLibrary({
+      shapes: new Map([[70001, { id: 70001, bounds: { xMin: 0, yMin: 0, xMax: 400, yMax: 800 } }]]),
+      sprites: new Map([
+        [
           id,
-          frameCount: 2,
-          placements: [
-            { depth: 1, charId: 70001, matrix: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, frame: 1 },
-            { depth: 1, matrix: { a: 2, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, frame: 2 },
-          ],
-        },
-      ],
-    ]),
-  });
+          {
+            id,
+            frameCount: 2,
+            placements: [
+              {
+                depth: 1,
+                charId: 70001,
+                matrix: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
+                frame: 1,
+              },
+              { depth: 1, matrix: { a: 2, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, frame: 2 },
+            ],
+          },
+        ],
+      ]),
+    }),
+  );
   const part = { ...STARTER.parts[1], type: 2001, x: 10, y: 0, rotation: 0, scale: 2, radius: 999 };
   const tank = createTank(99, { ...STARTER, parts: [part] }, 'player');
   return { pack, tank, part };

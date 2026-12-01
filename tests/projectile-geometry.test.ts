@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { AssetPack } from '../src/game/assets/asset-pack';
+import { ArtLibrary } from '../src/game/core/art/art-library';
 import type { Bounds, SpriteInfo } from '../src/game/core/art/art-types';
 import {
   authoredProjectileBounds,
@@ -156,10 +157,11 @@ test('placement color transforms affect the mine palette and dynamic beam masks 
 });
 
 test('numeric child ages keep AssetPack single-frame child-age behavior and 40-frame phase', () => {
-  const pack = new AssetPack();
-  Object.assign(pack, {
-    sprites: new Map(Object.values(data.sprites).map((s) => [s.id, s as SpriteInfo])),
-  });
+  const pack = new AssetPack(
+    new ArtLibrary({
+      sprites: new Map(Object.values(data.sprites).map((s) => [s.id, s as SpriteInfo])),
+    }),
+  );
   // Keep AssetPack's established single-frame child-age behavior and 40-frame phase.
   const placement = {
     depth: 3,

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { AssetPack } from '../src/game/assets/asset-pack';
 import type { SpriteInfo } from '../src/game/core/art/art-types';
+import { ArtLibrary } from '../src/game/core/art/art-library';
 import { ClipTimeline } from '../src/game/core/art/clip-timeline';
 import { STARTER } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
@@ -18,8 +19,7 @@ const sprites: SpriteInfo[] = [
   { id: 720, frameCount: 27, placements: [{ charId: 718, depth: 1, matrix, frame: 2 }] },
 ];
 function setup(owned = false) {
-  const pack = new AssetPack();
-  Object.assign(pack, { sprites: new Map(sprites.map((s) => [s.id, s])) });
+  const pack = new AssetPack(new ArtLibrary({ sprites: new Map(sprites.map((s) => [s.id, s])) }));
   const world = new World([], [], 1);
   world.field.enemies = [];
   world.player = createTank(
@@ -56,8 +56,9 @@ test('play resumes a stopped script without rerunning it or restarting an active
 });
 
 test('charge artwork uses the shared mounted timeline and removes particles on frame27', () => {
-  const assetPack = new AssetPack();
-  Object.assign(assetPack, { sprites: new Map(timelineData.sprites.map((s) => [s.id, s])) });
+  const assetPack = new AssetPack(
+    new ArtLibrary({ sprites: new Map(timelineData.sprites.map((s) => [s.id, s as SpriteInfo])) }),
+  );
   const { tank, fire } = setup(),
     part = tank.guns[0].part;
   const charge = assetPack.partClip(tank, part).children.get(19)!.clip;

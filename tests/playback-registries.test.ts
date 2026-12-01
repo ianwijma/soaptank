@@ -1,15 +1,13 @@
 import { expect, test } from 'bun:test';
-import { AssetPack } from '../src/game/assets/asset-pack';
-import type { SpriteInfo } from '../src/game/core/art/art-types';
 import { actorPlaybackCount } from '../src/game/core/actor-artwork';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
-import metadata from '../src/game/data/part-timelines.json';
 import type { Tank } from '../src/game/core/types';
 import { clearPickups } from '../src/game/simulation/pickup-display';
 import { movePickup, spawnPickups, tickPickups } from '../src/game/simulation/pickups';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { setFieldFixtureLayout } from './fixtures/field-layout';
+import { timelinePack } from './support/timeline-pack';
 
 const counts = (world: World) => ({
   effects: world.effectEngine.artwork.clockCount,
@@ -86,10 +84,7 @@ test('field unload also releases effects queued for a completed outgoing field',
 });
 
 test('a disposed pack stops advancing the clips it registered on live tanks', () => {
-  const pack = new AssetPack();
-  Object.assign(pack, {
-    sprites: new Map((metadata.sprites as SpriteInfo[]).map((s) => [s.id, s])),
-  });
+  const pack = timelinePack();
   const design = { ...STARTER, parts: [{ ...STARTER.parts[0], type: 1501 }] };
   const world = new World([], [], 5);
   const tank: Tank = createTank(world.nextId(), design, 'enemy', 0, 0, undefined, undefined, world);
@@ -167,10 +162,7 @@ test('field unload releases allies and replaced avatars but keeps cached enemies
 });
 
 test("a pack replacing a tank's mounted playback drops the old one", () => {
-  const pack = new AssetPack();
-  Object.assign(pack, {
-    sprites: new Map((metadata.sprites as SpriteInfo[]).map((s) => [s.id, s])),
-  });
+  const pack = timelinePack();
   const design = { ...STARTER, parts: [{ ...STARTER.parts[0], type: 1501 }] };
   const world = new World([], [], 5);
   const tank: Tank = createTank(world.nextId(), design, 'enemy', 0, 0, undefined, undefined, world);

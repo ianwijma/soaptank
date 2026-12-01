@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { partSnapshot } from '../src/game/assets/part-snapshot';
 import { buildDisplayList } from '../src/game/core/art/display-list';
 import { AssetPack } from '../src/game/assets/asset-pack';
+import { ArtLibrary } from '../src/game/core/art/art-library';
 import type { SpriteInfo } from '../src/game/core/art/art-types';
 import { STARTER } from '../src/game/data/catalog';
 import type { ClipSource } from '../src/game/core/art/art-clip';
@@ -67,11 +68,12 @@ test('class bounds transform separate leaves before union for rotated fractional
         : [],
   };
   const pose = partSnapshot({ id: 1501, symbol: 20 }, clipSource, 'class');
-  const pack = new AssetPack();
-  Object.assign(pack, {
-    classPoses: new Map([[1501, pose]]),
-    shapes: new Map([[90001, { id: 90001, bounds: { xMin: 0, xMax: 200, yMin: 0, yMax: 40 } }]]),
-  });
+  const pack = new AssetPack(
+    new ArtLibrary({
+      shapes: new Map([[90001, { id: 90001, bounds: { xMin: 0, xMax: 200, yMin: 0, yMax: 40 } }]]),
+    }),
+  );
+  Object.assign(pack, { classPoses: new Map([[1501, pose]]) });
   const bounds = pack.classBodyBounds({
     ...STARTER.parts[0],
     type: 1501,
