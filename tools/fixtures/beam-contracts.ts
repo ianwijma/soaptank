@@ -1,7 +1,6 @@
 import { importAvatarFixture } from './avatar-attachments';
 import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
-import { hitTest } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
@@ -53,9 +52,11 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
   world.fireGun(world.player, world.player.guns[0], emptyInput());
   const beam = world.bullets.find((bullet) => bullet.kind === 'beam')!,
     samples: number[] = [];
+  // Sampling wraps the World's own default and is taken off again before the carrier steps.
+  const defaultHitTest = world.hitTest;
   world.hitTest = (tank, x, y) => {
     if (tank === healthy && victim.dead) samples.push(x);
-    return hitTest(world.poses, tank, x, y);
+    return defaultHitTest(tank, x, y);
   };
   const renderer = new GameRenderer(pack);
   await renderer.init(host, DEFAULT_SETTINGS);
@@ -121,6 +122,7 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
   }
   // A carrier-only enemy is a supported design. The excluded first raw
   // actor has no carrier refs, so filtered[0]'s real carrier pixels take damage.
+  world.hitTest = defaultHitTest;
   world.stopPrimaryFire();
   const excluded = createTank(world.nextId(), design, 'enemy', -100, 0),
     carrier = createTank(

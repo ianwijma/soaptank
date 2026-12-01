@@ -106,17 +106,61 @@ function shapeHookAssignments(file: string, source: string): string[] {
     file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
   const problems: string[] = [];
+  const report = (node: ts.Node, name: string) =>
+    problems.push(
+      `${file}:${sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1} assigns .${name}`,
+    );
+  const keyName = (name: ts.PropertyName | ts.Expression): string | undefined => {
+    if (ts.isComputedPropertyName(name)) return keyName(name.expression);
+    if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) return name.text;
+    return undefined;
+  };
+  // Every member an assignment target writes: `x.m`, `x['m']`, and the targets inside
+  // `({ k: x.m } = v)` and `[x.m] = v`. A shorthand `({ m } = v)` writes a local, not a member.
+  const writes = (target: ts.Node) => {
+    if (ts.isParenthesizedExpression(target)) return writes(target.expression);
+    if (ts.isPropertyAccessExpression(target)) {
+      if (shapeHooks.has(target.name.text)) report(target, target.name.text);
+    } else if (ts.isElementAccessExpression(target)) {
+      const name = keyName(target.argumentExpression);
+      if (name && shapeHooks.has(name)) report(target, name);
+    } else if (ts.isObjectLiteralExpression(target)) {
+      for (const property of target.properties) {
+        if (ts.isPropertyAssignment(property)) writes(property.initializer);
+        else if (ts.isSpreadAssignment(property)) writes(property.expression);
+      }
+    } else if (ts.isArrayLiteralExpression(target)) {
+      for (const element of target.elements)
+        writes(ts.isSpreadElement(element) ? element.expression : element);
+    }
+    // A default value (`{ k: x.m = d }`) is itself an assignment that `visit` reaches.
+  };
   const visit = (node: ts.Node) => {
     if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
-      ts.isPropertyAccessExpression(node.left) &&
-      shapeHooks.has(node.left.name.text)
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
     )
-      problems.push(
-        `${file}:${sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1} assigns .${node.left.name.text}`,
-      );
+      writes(node.left);
+    else if (
+      (ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
+      !ts.isVariableDeclarationList(node.initializer)
+    )
+      writes(node.initializer);
+    else if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === 'Object' &&
+      node.expression.name.text === 'assign'
+    )
+      for (const source of node.arguments.slice(1)) {
+        if (!ts.isObjectLiteralExpression(source)) continue;
+        for (const property of source.properties) {
+          const name = property.name && keyName(property.name);
+          if (name && shapeHooks.has(name)) report(property, name);
+        }
+      }
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
@@ -131,6 +175,27 @@ test('nothing under src or the playthrough assigns the world shape members', () 
   expect(shapeHookAssignments('probe.ts', 'const hitTest = 1; w.other = 2; w.hitTest(t)')).toEqual(
     [],
   );
+  const flagged = (code: string) => shapeHookAssignments('probe.ts', code).length;
+  // Every write form is seen: bracket, destructuring targets and Object.assign.
+  expect(flagged("w['hitTest'] = f;")).toBe(1);
+  expect(flagged('w[`hitPart`] ||= f;')).toBe(1);
+  expect(flagged('({ a: w.hitTest } = src);')).toBe(1);
+  expect(flagged("({ a: { b: w['displayWidth'] } } = src);")).toBe(1);
+  expect(flagged('({ a: w.protectionRadius = d } = src);')).toBe(1);
+  expect(flagged('({ ...w.hitTest } = src);')).toBe(1);
+  expect(flagged('[w.hitTest, w.hitPart] = [f, g];')).toBe(2);
+  expect(flagged('[...w.displayWidth] = [f];')).toBe(1);
+  expect(flagged('for (w.hitTest of fns) {}')).toBe(1);
+  expect(flagged('Object.assign(w, { hitTest: f });')).toBe(1);
+  expect(flagged("Object.assign(w, { 'hitPart': f }, { [`displayWidth`]: g });")).toBe(2);
+  expect(flagged('Object.assign(w, { hitTest });')).toBe(1);
+  // Reads, locals and unrelated members are not writes.
+  expect(flagged("w['hitTest'](t); const f = w['hitPart'];")).toBe(0);
+  expect(flagged("w['other'] = f; w[name] = f;")).toBe(0);
+  expect(flagged('({ hitTest } = src); [hitTest] = [f]; ({ hitTest: local } = src);')).toBe(0);
+  expect(flagged('({ a: w.other } = src); [w.other] = [f]; for (const hitTest of fns) {}')).toBe(0);
+  expect(flagged('Object.assign(w, { other: f }); Object.assign({ hitTest: f }, w);')).toBe(0);
+  expect(flagged('Other.assign(w, { hitTest: f }); const o = { hitTest: f };')).toBe(0);
   const found: string[] = [];
   for (const directory of [src, join(root, 'tools', 'playthrough')]) {
     const files = (readdirSync(directory, { recursive: true }) as string[]).filter((name) =>
