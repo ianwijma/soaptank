@@ -1,0 +1,157 @@
+import { expect, test } from 'bun:test';
+import type { TankDesign } from '../src/game/core/types';
+import { Random } from '../src/game/core/math';
+import { STARTER } from '../src/game/data/catalog';
+import { availableWaves, rollWave, UnitRoster } from '../src/game/simulation/waves';
+import { World } from '../src/game/simulation/world';
+
+// Characterization: these pin today's seeded selections exactly. A change in any
+// random draw, roster batch or wave table shows up here as a different name list.
+const names = (designs: readonly TankDesign[]) => designs.map((tank) => tank.name);
+const table = (roster: UnitRoster) =>
+  Object.fromEntries([...roster.units].map(([key, list]) => [key, names(list)]));
+const initialTable = {
+  TinyDeadHead: ['Whispy'],
+  SmallDeadHead: ['Swift', 'Squirt'],
+  SmallFighter: ['Pew Pew', 'Gnat'],
+  Balanced: ['Rockets'],
+  EarlyHeavy: ['Sticky Again', 'Returned'],
+  MediumDeadHead: ['Pillbug'],
+  Fighter: ['Double Blaster'],
+  LightHeavy: ['Blind Wrath'],
+  HeavyMiniBoss: ['Biomass'],
+};
+function localEnemy(): TankDesign {
+  const tank = { ...STARTER, id: 'L10000001', name: 'Local enemy', avatar: false };
+  delete tank.sourceCode;
+  return tank;
+}
+
+test('seed 781 loads the initial batch, then the seven and ten batches, then seventeen', () => {
+  const roster = new UnitRoster(new Random(781));
+  expect(table(roster)).toEqual(initialTable);
+  for (const distance of [1, 2, 3, 3, 5, 7, 8, 9, 10, 12]) roster.update(distance);
+  expect([roster.stage, roster.traversed]).toEqual([2, 10]);
+  expect(table(roster)).toEqual({
+    ...initialTable,
+    SmallFighter: ['Pew Pew', 'Gnat', 'Circle and Shoot', 'Decoy Tank'],
+    Fighter: ['Double Blaster', 'Repulsor', 'Double Barrel'],
+    LightHeavy: ['Blind Wrath', 'Rocketz'],
+    Heavy: ['Widower', 'Stun and Kill'],
+    VeryHeavy: ['Cruiser'],
+    SmallSupport: ['Healer'],
+    HeavyFighter: ['Plan B', 'Incoming'],
+    SuperFighter: ['Talon'],
+    FighterMiniBoss: ['Loki'],
+  });
+  for (const distance of [17, 18, 19, 20, 30]) roster.update(distance);
+  expect([roster.stage, roster.traversed]).toEqual([3, 15]);
+  const after = table(roster);
+  expect(after.Fighter).toEqual([
+    'Double Blaster',
+    'Repulsor',
+    'Double Barrel',
+    'Impaled',
+    'Blade Runner',
+  ]);
+  expect(after.HeavyMiniBoss).toEqual(['Biomass', 'Ajax']);
+  expect(after.HeavyFighter).toEqual(['Plan B', 'Incoming', 'Icarus']);
+  // No Open* keys: they belong to the Local batches only.
+  expect(Object.keys(after).some((key) => key.startsWith('Open'))).toBe(false);
+});
+
+test('saved enemy tanks switch to the Local batches and join only the keys they match', () => {
+  const local = localEnemy();
+  const roster = new UnitRoster(new Random(781), [local]);
+  // The starter matches no initial key, so no extra coin is drawn and the table is unchanged.
+  expect(table(roster)).toEqual(initialTable);
+  for (const distance of [1, 2, 3, 4, 5, 7, 8, 9, 10, 12]) roster.update(distance);
+  const after = table(roster);
+  expect(after.OpenEarlyUnit).toEqual(['Disgusted', 'Incoming', 'Repulsor', 'Rocketz']);
+  expect(after.OpenFighter).toEqual(['Healer', 'Local enemy', 'Returned']);
+  expect(after.OpenHeavy).toEqual(['Fully Loaded', 'Cruiser']);
+  expect(after.OpenMiniBoss).toEqual(['Ajax', 'Loki']);
+  expect(Object.entries(after).filter(([, list]) => list.includes('Local enemy'))).toEqual([
+    ['OpenFighter', ['Healer', 'Local enemy', 'Returned']],
+  ]);
+});
+
+test('seed 781 rolls these waves from its own roster at each distance', () => {
+  const rng = new Random(781);
+  const roster = new UnitRoster(rng);
+  const rolls = [-1, 0, 1, 2, 3, 5, 7, 9.5].map((distance) => {
+    const wave = rollWave(distance, rng, [], roster);
+    return [distance, wave.scale, names(wave.designs)];
+  });
+  expect(rolls).toEqual([
+    [-1, 1, ['Squirt', 'Squirt', 'Swift', 'Pillbug', 'Pillbug']],
+    [0, 1, ['Whispy', 'Whispy', 'Squirt', 'Squirt', 'Squirt', 'Swift', 'Swift']],
+    [1, 1, ['Whispy', 'Whispy', 'Squirt', 'Swift', 'Swift', 'Swift']],
+    [2, 1, ['Whispy', 'Swift', 'Swift', 'Swift', 'Swift']],
+    [3, 1.2, ['Whispy', 'Whispy', 'Sticky Again', 'Squirt', 'Squirt', 'Squirt', 'Squirt', 'Swift']],
+    [5, 1.2, ['Whispy', 'Whispy', 'Pew Pew', 'Pew Pew', 'Swift', 'Swift', 'Squirt']],
+    [7, 1, ['Whispy', 'Whispy', 'Whispy', 'Rockets', 'Returned']],
+    [
+      9.5,
+      1.2,
+      [
+        'Whispy',
+        'Whispy',
+        'Whispy',
+        'Rockets',
+        'Rockets',
+        'Rockets',
+        'Double Blaster',
+        'Whispy',
+        'Whispy',
+        'Whispy',
+      ],
+    ],
+  ]);
+});
+
+test('without a roster the wave draws straight from the built-in enemies', () => {
+  expect(names(rollWave(1, new Random(5)).designs)).toEqual(['Floaty', 'Swift', 'Swift']);
+});
+
+test('distance bands switch at 0, 10 and 20 and local-only options need saved enemies', () => {
+  const counts = [-0.5, 0, 2.9, 3, 9.99, 10, 19.99, 20].map((distance) => [
+    distance,
+    availableWaves(distance).length,
+    availableWaves(distance, true).length,
+  ]);
+  expect(counts).toEqual([
+    [-0.5, 1, 1],
+    [0, 2, 2],
+    [2.9, 2, 2],
+    [3, 2, 2],
+    [9.99, 6, 8],
+    [10, 5, 7],
+    [19.99, 6, 9],
+    [20, 7, 10],
+  ]);
+});
+
+test('a missing roster key cuts the wave short and never falls back to built-in enemies', () => {
+  const roster = new UnitRoster(new Random(781));
+  roster.units.delete('SmallDeadHead');
+  expect(names(rollWave(1, new Random(781), [], roster).designs)).toEqual(['Whispy']);
+  roster.units.delete('TinyDeadHead');
+  expect(rollWave(1, new Random(781), [], roster)).toEqual({ scale: 1, designs: [] });
+});
+
+test('a new seeded world fills its first field with these enemies, positions and facings', () => {
+  const world = new World([], [], 781);
+  expect(table(world.roster)).toEqual(initialTable);
+  world.jump({ x: 1, y: 0 });
+  const next = world.transit!.next;
+  expect(next.scale).toBe(1);
+  expect(next.enemies.map((tank) => [tank.design.name, tank.x, tank.y, tank.rotation])).toEqual([
+    ['Whispy', 62, 137, -34],
+    ['Swift', 127, 68, -156],
+    ['Swift', -151, -49, 46],
+    ['Squirt', -81, 82, 179],
+    ['Squirt', 119, -191, -58],
+    ['Squirt', 166, -119, -140],
+  ]);
+});

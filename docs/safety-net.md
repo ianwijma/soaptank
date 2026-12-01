@@ -83,6 +83,20 @@ High line coverage does not mean the behavior is pinned: a line can run in a tes
 
 After these, `input.ts` and `profile.ts` have every line reached.
 
+**Movement and facing, wave and roster selection.** These lines were already reached; the tests add exact numbers.
+
+| Area                      | Test file                        | What is pinned                                                                                                                                                                                    |
+| ------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Movement and facing       | `tests/player-movement.test.ts`  | Per tier: acceleration, top speed, coast-down and steps to stop. Diagonal speed, opposite keys, reversing, the sticky slow-down. Tiers 1 to 3 face the aim; tiers 4 to 6 turn with their movement |
+| Wave and roster selection | `tests/roster-selection.test.ts` | For fixed seeds: the roster's batches by name, with and without a saved enemy tank, the rolled waves by distance, the distance band edges, the fallbacks, and the first field of a new world      |
+
+**Found while pinning.** Today's behavior where the plan's description (workstream B) is short or differs. The tests pin the code; nothing was changed.
+
+- **Turn rate of tiers 4 to 6.** It is the length of the current velocity ÷ 4 degrees per step, not the tier speed ÷ 4. A tank moving diagonally therefore turns faster. The plan's 34° and 22° per second hold for straight movement.
+- **Coast-down snap.** An axis that drops below 0.5 stops at once. That is why a tier 1 tank stops in 62 steps.
+- **Opposite keys.** Holding left and right together keeps the current speed, with no coast-down.
+- **"Local" enemy sources.** The roster and the wave roll decide that local tanks exist from the length of the list they are given, avatars included. The game removes avatars before it creates the world (`src/components/game-shell.tsx`), so players do not meet this. Not pinned.
+
 ## Test kinds
 
 Every test file has one mark in `tests/test-kinds.json`. The mark decides what a failure means once Soap Tank replaces screens (plan, section 5).
