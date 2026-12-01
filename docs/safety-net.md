@@ -40,3 +40,21 @@ This does not rule out a test that fails now and then on one worker. If a test t
 | `upgrade-loading.spec.ts`      | missing default retains loading             |          11.9 |
 
 CI is faster than this run because it splits the browser suite over 14 machines and runs the bot playthrough in a job of its own (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough faster (commit `db214ea` records 1.6 minutes to 26 seconds locally); no other test changed.
+
+## Test kinds
+
+Every test file has one mark in `tests/test-kinds.json`. The mark decides what a failure means once Soap Tank replaces screens (plan, section 5).
+
+| Kind             | What the file pins                                                                                                    | A failure means                                                                                             |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **engine**       | Rules Soap Tank keeps: combat, movement, waves, progression, data, tank codes, the profile, the editor's rule modules | Something broke, unless the change was meant to alter that rule                                             |
+| **presentation** | Exact layouts, pixel comparisons, the 550×450 stage, artwork drawing, and the current editor and tank viewer screens  | Something broke, until the screen it covers is replaced on purpose. Then the test is retired in that change |
+
+| Directory             | Engine | Presentation |
+| --------------------- | -----: | -----------: |
+| `tests` (rule tests)  |     87 |           71 |
+| `e2e` (browser tests) |     36 |           75 |
+
+- **Sorted by file, not by test.** No test was rewritten. A file that mixes both is marked by what most of its tests pin.
+- **Sorted from test titles,** so a mark can be wrong. Change it in the JSON file when a failure shows it is.
+- **Guarded.** `tests/test-kinds.test.ts` fails when a test file has no mark, so a new test file gets one in the same change.
