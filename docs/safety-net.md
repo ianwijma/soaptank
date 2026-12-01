@@ -52,9 +52,13 @@ Every test file has one mark in `tests/test-kinds.json`. The mark decides what a
 
 | Directory             | Engine | Presentation |
 | --------------------- | -----: | -----------: |
-| `tests` (rule tests)  |     87 |           71 |
-| `e2e` (browser tests) |     36 |           75 |
+| `tests` (rule tests)  |     92 |           66 |
+| `e2e` (browser tests) |     41 |           70 |
 
-- **Sorted by file, not by test.** No test was rewritten. A file that mixes both is marked by what most of its tests pin.
+The counts are from the first sorting, on 2026-12-01.
+
+- **Sorted by file, not by test.** No test was rewritten. A file that mixes both is marked engine when it pins a rule that must survive its screen, so a rule regression is never read as an expected layout change.
 - **Sorted from test titles,** so a mark can be wrong. Change it in the JSON file when a failure shows it is.
-- **Guarded.** `tests/test-kinds.test.ts` fails when a test file has no mark, so a new test file gets one in the same change.
+- **Guarded.** `tests/test-kinds.test.ts` fails when a test file has no mark, so a new test file gets one in the same change. Files in subfolders are listed with their folder.
+- **Both kinds stay green through the code modernization** (plan, section 5, phase 4): nothing visible changes there, so nothing may fail.
+- **Retiring a presentation test** happens only when its screen is removed. The change that removes it names the test, and the replacement gets a journey or its own tests (plan, section 5, "During the workstreams").

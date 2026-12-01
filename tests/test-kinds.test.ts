@@ -2,15 +2,15 @@ import { expect, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import kinds from './test-kinds.json';
 
-const directories = {
-  tests: { path: import.meta.dir, suffix: '.test.ts' },
-  e2e: { path: `${import.meta.dir}/../e2e`, suffix: '.spec.ts' },
-};
+// Every name Bun or Playwright would pick up as a test file, in subfolders too.
+const testFile = /[._](test|spec)\.[cm]?[jt]sx?$/;
+const directories = { tests: import.meta.dir, e2e: `${import.meta.dir}/../e2e` };
 
-for (const [key, { path, suffix }] of Object.entries(directories)) {
+for (const [key, path] of Object.entries(directories)) {
   const listed = (kinds as Record<string, Record<string, string>>)[key]!;
-  const files = readdirSync(path)
-    .filter((name) => name.endsWith(suffix))
+  const files = (readdirSync(path, { recursive: true }) as string[])
+    .map((name) => name.replaceAll('\\', '/'))
+    .filter((name) => testFile.test(name))
     .sort();
 
   test(`${key} test files are all marked engine or presentation`, () => {
