@@ -26,6 +26,15 @@ export async function runPlaythrough(
         ? world.allTanks().find((tank) => tank.uid === bullet.owner)
         : undefined,
     );
+  const collectGarbage = (globalThis as { gc?: () => void }).gc;
+  // A task boundary without setTimeout's 4 ms clamp on nested timers, which alone
+  // cost about 5 seconds of idle time over the run's 1,300 yields.
+  const yields = new MessageChannel();
+  const nextTask = () =>
+    new Promise<void>((resolve) => {
+      yields.port1.onmessage = () => resolve();
+      yields.port2.postMessage(null);
+    });
   const renderer = new GameRenderer(pack),
     settings = { ...DEFAULT_SETTINGS, quality: 'low' as const };
   await renderer.init(host, settings);
@@ -105,8 +114,15 @@ export async function runPlaythrough(
       // short too: WeakRef.deref retains targets until synchronous work ends, so
       // 1,000-step jobs otherwise keep expired clip trees ticking for that batch.
       // This changes no input, simulated milliseconds, frame cap or test budget.
-      if (frame % 50 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      if (frame % 50 === 0) await nextTask();
+      // Expired effect, pickup and tank clocks keep ticking until a full collection
+      // clears their weak references, and V8 rarely runs one on its own: without this
+      // the run spends about two thirds of its time ticking artwork nobody can reach.
+      // Collection only frees unreachable objects, so the run itself is unchanged.
+      // The spec exposes gc(); without it this is a no-op.
+      if (frame % 1000 === 0) collectGarbage?.();
     }
+    yields.port1.close();
     if (world.mode !== 'won')
       throw new Error(
         `Pilot did not win after${frame} frames: level${world.progression.level}, life${world.player.life}, boss${world.bossTriggered}/${world.bossDefeated}`,
@@ -149,6 +165,7 @@ export async function runPlaythrough(
       },
     };
   } catch (error) {
+    yields.port1.close();
     renderer.destroy();
     throw error;
   }

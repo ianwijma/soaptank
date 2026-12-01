@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
+import config from '../playwright.config';
+// The runner calls gc() between batches so expired artwork clocks stop ticking.
+// Collection frees only unreachable objects; the run and its evidence are unchanged.
+const launchOptions = config.use!.launchOptions!;
+test.use({
+  launchOptions: { ...launchOptions, args: [...launchOptions.args!, '--js-flags=--expose-gc'] },
+});
 // The full post-merge suite has a larger hosted wall-clock budget. The pilot's
 // inputs, simulated frames, frame cap and all earned-progression assertions stay fixed.
 const playthroughTimeout = process.env.SOAPTANK_PLAYTHROUGH_LONG_RUN === '1' ? 600000 : 300000;
