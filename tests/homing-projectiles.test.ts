@@ -12,7 +12,7 @@ import { cacheEmptyField } from './fixtures/empty-field';
 
 function setup() {
   const world = new World([], [], 18);
-  world.hitTest = world.hitProjectile = () => false;
+  world.hitTest = () => false;
   world.player.life = world.player.maxLife = 100;
   return world;
 }
@@ -148,29 +148,35 @@ test('enemy seeker close latch uses strict5px and survives later steering away f
 });
 
 test('orbital interception samples retained movement before tank contact and leaves the intercepting shot intact', () => {
-  const world = setup(),
-    b = shot(world),
-    opposite = shot(world, { kind: 'shell', symbol: 1717, enemy: true });
-  opposite.dead = true; // Still in the bullet list until the field flushes its removal queue.
-  const point = { x: 32.35, y: 2.8 },
-    calls: number[][] = [];
-  world.hitProjectile = (target, x, y) => {
-    expect(target).toBe(opposite);
-    calls.push([x, y]);
-    return Math.abs(x - (point.x + 1.5)) < 0.001;
+  const point = { x: 32.35, y: 2.8 };
+  const intercept = (dx: number, dy: number) => {
+    const world = setup(),
+      b = shot(world),
+      // A real enemy shell with a 4.25px contact radius.
+      opposite = shot(world, { kind: 'shell', symbol: 1717, enemy: true });
+    opposite.dead = true; // Still in the bullet list until the field flushes its removal queue.
+    opposite.x = point.x + dx;
+    opposite.y = point.y + dy;
+    return { world, b, opposite };
   };
-  world.hitTest = () => {
-    throw new Error('shot interception must precede tank tests');
-  };
-  tick(world, b);
-  expect(b.dead).toBe(true);
-  expect(calls).toHaveLength(3);
-  for (const [i, offset] of [0, -1.5, 1.5].entries()) {
-    expect(calls[i][0]).toBeCloseTo(point.x + offset);
-    expect(calls[i][1]).toBeCloseTo(point.y);
+  // Each placement covers exactly one of the samples at offsets 0, -1.5 and +1.5.
+  for (const [dx, dy] of [
+    [0, 4.2],
+    [-5, 0],
+    [5, 0],
+  ]) {
+    const { world, b, opposite } = intercept(dx, dy);
+    world.hitTest = () => {
+      throw new Error('shot interception must precede tank tests');
+    };
+    tick(world, b);
+    expect(b.dead).toBe(true);
+    expect(world.bullets).toContain(opposite);
+    expect(effects(world).map((effect) => effect.symbol)).toEqual([1767]);
   }
-  expect(world.bullets).toContain(opposite);
-  expect(effects(world).map((effect) => effect.symbol)).toEqual([1767]);
+  const { world, b } = intercept(0, 4.4);
+  tick(world, b);
+  expect(b.dead).toBe(false);
 });
 
 test('owner detachment wipes orbitals before wall reporting; a dead but attached owner remains valid', () => {

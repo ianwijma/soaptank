@@ -152,7 +152,6 @@ export async function showArtworkProof(pack: AssetPack, host: HTMLElement) {
       world.player.x = -200;
       setFieldFixtureLayout(world);
       world.hitTest = () => false;
-      world.hitProjectile = pack.hitProjectile;
       const shell = make(world, { artScale: 2.5 });
       const seeker = make(world, {
         kind: 'seeker',

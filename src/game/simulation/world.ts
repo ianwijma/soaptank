@@ -80,7 +80,7 @@ import { projectileFlags } from './projectile-flags';
 import mineArt from '../data/mine-art.json';
 import { initializeSapper } from './sapper';
 import { initializeAvatarSeeker } from './avatar-seeker';
-import { projectileContact } from '../assets/projectile-art';
+import { projectileShapeBounds } from '../assets/projectile-bounds';
 import { authoredProjectileBounds } from '../assets/projectile-geometry';
 import {
   WorldFlow,
@@ -390,17 +390,12 @@ export class World {
         height: part.radius * 2,
       })),
     );
-  hitProjectile = projectileContact;
-  projectileBounds = (b: Projectile): Rect =>
-    authoredProjectileBounds(b) ?? {
-      x: b.x - b.radius,
-      y: b.y - b.radius,
-      width: b.radius * 2,
-      height: b.radius * 2,
-      ...(b.artPose && !b.artPose.placements.length
-        ? { x: b.x, y: b.y, width: 0, height: 0, empty: true }
-        : {}),
-    };
+  /** A stopped, finished turret is bounded with its gun aimed at its living owner. */
+  projectileBounds(b: Projectile): Rect {
+    const owner =
+      b.kind === 'turret' ? this.allTanks().find((tank) => tank.uid === b.owner) : undefined;
+    return authoredProjectileBounds(b, owner) ?? projectileShapeBounds(b);
+  }
   projectileWidth = (b: Projectile) => this.projectileBounds(b).width;
   hitPart = (t: Tank, p: TankPart, x: number, y: number) => {
     const pt = rotate({ x: x - t.x, y: y - t.y }, -t.rotation);

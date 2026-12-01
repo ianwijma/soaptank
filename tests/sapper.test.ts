@@ -15,7 +15,6 @@ function setup(playerX = 100) {
   setFieldFixtureLayout(world);
   world.player.life = 40;
   world.hitTest = () => false;
-  world.hitProjectile = () => false;
   const master = createTank(
     world.nextId(),
     {
@@ -82,40 +81,49 @@ test('sapper wall expiry precedes master lookup, shot tests, target contact and 
   bullet.x = 416;
   bullet.angle = 123;
   master.life = 8;
-  world.hitProjectile = () => {
-    throw new Error('wall must precede interception');
-  };
+  // A friendly shell on the sapper: only the wall expiry reports a miss.
+  world.bullets.push({ ...bullet, uid: world.nextId(), enemy: false, kind: 'shell', symbol: 1721 });
   world.hitTest = () => {
     throw new Error('wall must precede target contact');
   };
   tickSapper(world, bullet);
   expect(bullet.dead).toBe(true);
+  expect(world.stats.enemyMissed).toBe(1);
   expect([bullet.x, bullet.y, bullet.angle]).toEqual([416, 0, 123]);
   expect(effects(world).map((effect) => effect.symbol)).toEqual([1723]);
 });
 
 test('sapper intercepts the first friendly shell at its backward half-step without consuming it', () => {
-  const { world, bullet } = setup();
-  const incoming = { ...bullet, uid: world.nextId(), enemy: false, kind: 'shell' as const };
-  world.bullets.push(incoming);
-  const samples: [number, number][] = [];
-  world.hitProjectile = (shot, x, y) => {
-    expect(shot).toBe(incoming);
-    samples.push([x, y]);
-    return x === -3 && y === 0;
+  // A real friendly shell with a 6px contact radius. The sapper samples (0, 0) and (-3, 0).
+  const intercept = (x: number) => {
+    const { world, bullet } = setup();
+    const incoming: Projectile = {
+      ...bullet,
+      uid: world.nextId(),
+      enemy: false,
+      kind: 'shell',
+      symbol: 1721,
+      x,
+    };
+    world.bullets.push(incoming);
+    return { world, bullet, incoming };
   };
-  world.hitTest = () => {
-    throw new Error('shot interception precedes target contact');
-  };
+  // Covers only the backward half-step, then only the current position.
+  for (const x of [-8, 5]) {
+    const { world, bullet, incoming } = intercept(x);
+    world.hitTest = () => {
+      throw new Error('shot interception precedes target contact');
+    };
+    tickSapper(world, bullet);
+    expect(bullet.dead).toBe(true);
+    expect(incoming.dead).toBe(false);
+    expect(world.player.life).toBe(40);
+    expect(effects(world).map((effect) => effect.symbol)).toEqual([1723]);
+  }
+  // A shell reaching only the forward half-step (3, 0) is not sampled.
+  const { world, bullet } = intercept(8);
   tickSapper(world, bullet);
-  expect(samples).toEqual([
-    [0, 0],
-    [-3, 0],
-  ]);
-  expect(bullet.dead).toBe(true);
-  expect(incoming.dead).toBe(false);
-  expect(world.player.life).toBe(40);
-  expect(effects(world).map((effect) => effect.symbol)).toEqual([1723]);
+  expect(bullet.dead).toBe(false);
 });
 
 test('outbound sapper ignores allies and flips art immediately while preserving its old movement', () => {

@@ -96,16 +96,10 @@ export function GameViewport({
           () => world.stopPrimaryFire(),
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
-        world.hitTest = (t, x, y) => pack.hitTest(t, x, y, settingsRef.current.zoom);
+        world.hitTest = pack.hitTest;
         world.protectionRadius = pack.protectionRadius;
         world.displayWidth = pack.tankDisplayWidth;
-        world.hitPart = (t, p, x, y) => pack.hitPart(t, p, x, y, settingsRef.current.zoom);
-        world.hitProjectile = pack.hitProjectile;
-        world.projectileBounds = (b) =>
-          pack.projectileBounds(
-            b,
-            b.kind === 'turret' ? world.allTanks().find((t) => t.uid === b.owner) : undefined,
-          );
+        world.hitPart = pack.hitPart;
         host.current.focus({ preventScroll: true });
         renderer.draw(world, settingsRef.current);
         releaseCapture = stage.capture.register({

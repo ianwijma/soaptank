@@ -14,8 +14,6 @@ export async function showBubbleBusterProof(pack: AssetPack, host: HTMLElement) 
     renderer = new GameRenderer(pack);
   world.rng.next = () => 0.5;
   world.hitTest = () => false;
-  world.hitProjectile = pack.hitProjectile;
-  world.projectileBounds = (b) => pack.projectileBounds(b);
   world.field.enemies = [];
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);

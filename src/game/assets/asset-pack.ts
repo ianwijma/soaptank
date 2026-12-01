@@ -556,12 +556,12 @@ export class AssetPack {
     }
     return false;
   }
-  hitTest = (t: Tank, x: number, y: number, stageScale = 1) => {
+  hitTest = (t: Tank, x: number, y: number) => {
     if (!t.displayChildren.length) return false;
-    const inverse = descendContact(CONTACT_IDENTITY, contactTransform(t.rotation, stageScale));
+    const inverse = descendContact(CONTACT_IDENTITY, contactTransform(t.rotation));
     if (!inverse) return false;
     for (const p of t.design.parts) {
-      if (this.hitPart(t, p, x, y, stageScale)) return true;
+      if (this.hitPart(t, p, x, y)) return true;
     }
     const local = rotate({ x: x - t.x, y: y - t.y }, -t.rotation);
     return this.hitAttachments(t, local.x, local.y, inverse);
@@ -615,11 +615,11 @@ export class AssetPack {
   };
   projectileBounds = (b: Projectile, owner?: { x: number; y: number }): Bounds =>
     authoredProjectileBounds(b, owner) ?? projectileShapeBounds(b);
-  hitPart = (t: Tank, p: TankPart, x: number, y: number, stageScale = 1) => {
+  hitPart = (t: Tank, p: TankPart, x: number, y: number) => {
     if (t.removedParts.has(p.key) || !t.displayChildren.includes(`part:${p.key}`)) return false;
     const pt = rotate({ x: x - t.x, y: y - t.y }, -t.rotation);
     const gun = t.guns.find((g) => g.part.key === p.key);
-    const tankInverse = descendContact(CONTACT_IDENTITY, contactTransform(t.rotation, stageScale));
+    const tankInverse = descendContact(CONTACT_IDENTITY, contactTransform(t.rotation));
     const inverse =
       tankInverse &&
       descendContact(tankInverse, contactTransform(gun?.angle ?? p.rotation, p.scale));

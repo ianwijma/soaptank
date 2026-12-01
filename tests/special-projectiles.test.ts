@@ -14,7 +14,6 @@ import type { Projectile } from '../src/game/core/types';
 function setup() {
   const world = new World([], [], 3);
   world.hitTest = () => false;
-  world.hitProjectile = () => false;
   const enemy = createTank(
     world.nextId(),
     { ...STARTER, avatar: false, life: 100, speed: 0 },

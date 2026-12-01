@@ -106,7 +106,6 @@ export async function showCrossingProof(pack: AssetPack, host: HTMLElement) {
   );
   world.hitTest = pack.hitTest;
   world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
   importActorFixtures(world);
   await renderer.init(host, DEFAULT_SETTINGS);
   const snapshots = [];

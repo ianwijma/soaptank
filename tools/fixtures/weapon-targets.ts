@@ -14,7 +14,6 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
   world.rng.next = () => 0.99;
   world.hitTest = pack.hitTest;
   world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
   world.viewZoom = 0.75;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);

@@ -15,7 +15,6 @@ export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElemen
     renderer = new GameRenderer(pack);
   world.hitTest = pack.hitTest;
   world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
   world.projectileWidth = pack.projectileWidth;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);

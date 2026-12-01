@@ -7,6 +7,8 @@ import { tickBullet } from '../src/game/simulation/projectiles';
 import { ProjectileTimelines } from '../src/game/simulation/projectile-timelines';
 import { FieldVisit } from '../src/game/core/field-visit';
 import type { Projectile } from '../src/game/core/types';
+import { projectileContact } from '../src/game/assets/projectile-art';
+import { overlaps } from '../src/game/simulation/mines';
 const input = emptyInput();
 function setup(...weapons: number[]) {
   const world = new World([], [], 7);
@@ -119,9 +121,15 @@ test('allies neither trigger arming nor receive the avatar-only contact', () => 
 test('armed interception uses rectangle overlap even when all sampled pixel points miss', () => {
   const { world } = setup(),
     b = mine(world, { detonating: 1 });
-  const shot = mine(world, { kind: 'shell', symbol: 1721, enemy: false, x: 1.9, y: 1.9, speed: 0 });
-  world.projectileBounds = (shot) => ({ x: shot.x - 1, y: shot.y - 1, width: 2, height: 2 });
-  world.hitProjectile = () => false;
+  const shot = mine(world, { kind: 'shell', symbol: 1721, enemy: false, speed: 0 });
+  // Move the real shell diagonally until only the bounding rectangles' corners overlap.
+  const own = world.projectileBounds(b),
+    other = world.projectileBounds(shot);
+  shot.x = own.x - other.x - other.width + 0.1;
+  shot.y = own.y - other.y - other.height + 0.1;
+  expect(overlaps(own, world.projectileBounds(shot))).toBe(true);
+  for (const x of [-2, 0, 2]) expect(projectileContact(shot, x, 0)).toBe(false);
+  expect(projectileContact(b, shot.x, shot.y)).toBe(false);
   tick(world, b);
   expect(b.dead).toBe(true);
   expect(shot.dead).toBe(false);
