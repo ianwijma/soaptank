@@ -33,7 +33,7 @@ Next.js supplies the application shell, the TypeScript build and static delivery
 - **Weapons.** Each primary weapon has its own cooldown. Secondary weapons share the slowest mounted rate and fire together.
 - **Fields.** A visited field keeps its living enemies and their exact state (`field-cache.ts`, `field-runtime.ts`). Fields the player is not in do not simulate. Map connections record the paths traveled, each pair of fields once, and cleared fields stay reachable.
 - **Tanks.** Built-in designs in `src/game/data` are fixed templates. Health, timers, lost parts and hidden bubbles live on each `Tank` instance (`tank.ts`, `degradation.ts`).
-- **Random numbers.** Seeded and deterministic (`src/game/core/math.ts`). The background particles still share the generator with the rules; the plan separates them (section 5, phase 2).
+- **Random numbers.** Seeded and deterministic (`src/game/core/math.ts`). Drawing-only things never draw from the rules' generator: the background particles have their own source, and `World` has a second seeded generator for the collapse flash timing and effect rotation. Screen shake still draws from the rules' generator, because it is still part of a rule.
 - **Timers.** Rules count simulation steps and never read elapsed time. The rocket volley is a repeating step timer (`step-timers.ts`) that advances once per `World.step`, before the rules run, and holds while a dialog stops the world.
 - **Hit testing.** In the browser, hits, tank widths, shield sizes and shot outlines come from the drawn artwork through hooks that `GameViewport` binds on `World`. Without a browser the engine falls back to numeric estimates. The plan replaces the hooks with numeric shapes (section 5, phase 2).
 
@@ -45,7 +45,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 - **Weapons and modules.** The other 73 parts are painted from numeric layouts in `part-geometry.json`.
 - **Projectiles.** `src/game/assets/projectile-art.ts` builds cached polygons for each shot from `projectile-geometry.json`, and `src/game/render/projectile-view.ts` paints them. Painting and hit testing use the same polygons.
 - **Screens.** The menu, HUD, minimap, pause, upgrade and win screens, the creator and the tank library draw simple shapes and text placed by the layout data in `src/game/data` (for example `hud-geometry.json`, `creator-palette.json`, `upgrade-screen.json`).
-- **Tier measurement.** The editor measures a tank's tier from the area its body parts cover in the drawn artwork (`src/game/assets/class-measurement.ts`). The plan replaces this with a numeric calculation (workstream K).
+- **Tier measurement.** The editor measures a tank's tier from the area its body parts cover in the drawn artwork (`src/game/assets/class-measurement.ts`). The plan replaces this with a numeric calculation (workstream K). That calculation now exists in `src/game/simulation/body-size.ts` and is not yet used by the editor.
 
 `AssetPack` keeps the drawn parts, their poses per tank and the hit-test shapes. `GameRenderer` owns Pixi textures and display trees and releases them when a run ends or the viewport unmounts.
 
