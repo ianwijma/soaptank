@@ -16,11 +16,9 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   });
   await efficiency.getByRole('radio', { name: 'On', exact: true }).check();
   await expect(efficiency.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
-  await expect(dialog.getByRole('radio', { name: '65 FPS' })).toBeChecked();
   await efficiency.getByRole('radio', { name: 'Off', exact: true }).check();
   await expect(efficiency.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
-  await dialog.getByRole('radio', { name: '35 FPS' }).check();
-  await expect(dialog.getByRole('radio', { name: '35 FPS' })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /FPS/ })).toHaveCount(0);
   await dialog.screenshot();
   await dialog.getByRole('button', { name: 'HotKey Options' }).click();
   await expect(dialog.getByRole('button', { name: 'Change target lock key' })).toHaveCount(0);
@@ -82,7 +80,7 @@ test(`paused settings retain row identities and gate hotkeys on the shared stage
   const y = (selector: string) =>
     page.locator(selector).evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f);
   const title = '[data-settings-piece="settings:Title_mc"]',
-    rate = '[data-settings-piece="settings:FrameRate_mc"]';
+    quality = '[data-settings-piece="settings:Quality_mc"]';
   await advance(100);
   const originalDialog = await page
     .getByRole('dialog', { name: 'Paused', exact: true })
@@ -91,7 +89,7 @@ test(`paused settings retain row identities and gate hotkeys on the shared stage
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await advance(1);
   expect(await y(title)).toBe(289.4);
-  expect(await y(rate)).toBe(340.45);
+  expect(await y(quality)).toBe(340.45);
   await advance(100);
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
   expect(await dialog.evaluate((node, old) => node === old, originalDialog)).toBe(true);

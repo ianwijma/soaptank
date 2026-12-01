@@ -45,13 +45,13 @@ test('saved designs reject corrupt coordinates, unknown parts and oversized arra
   expect(validateDesign({ ...STARTER, parts: Array(401).fill(STARTER.parts[0]) })).toBe(false);
   expect(() => importDesign('{"name":"bad"}')).toThrow();
 });
-test('settings migrate safely without accepting arbitrary frame rates or hotkeys', () => {
+test('settings migrate safely without accepting unknown fields or arbitrary hotkeys', () => {
   expect(validateSettings({ fps: 10000, h1: 'eval()', sound: false })).toMatchObject({
-    fps: 50,
     h1: 'KeyW',
     sound: false,
   });
-  expect(validateSettings({ fps: 65, h1: 'ArrowUp' })).toMatchObject({ fps: 65, h1: 'ArrowUp' });
+  expect(validateSettings({ fps: 10000 })).not.toHaveProperty('fps');
+  expect(validateSettings({ h1: 'ArrowUp' }).h1).toBe('ArrowUp');
   expect(validateSettings({ zoom: 0.65 }).zoom).toBe(0.65);
   expect(validateSettings({ zoom: 20 }).zoom).toBe(1.5);
   expect(validateSettings({ zoom: NaN }).zoom).toBe(1);

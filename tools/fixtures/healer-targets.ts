@@ -97,11 +97,11 @@ export async function showHealerTargets(pack: AssetPack, host: HTMLElement) {
     beams: fault.bullets.filter((b) => b.kind === 'healBeam').length,
     target: owner.guns[0].behaviorTarget!.target === fault.player,
   });
-  stage.advance(20, 50);
+  stage.advance(20);
   const before = read();
   await draw(fault, 2, 'Failed target read: remaining Run aborted', 0);
   fault.player.life--;
-  for (let i = 0; i < 3; i++) stage.advance(20, 50);
+  for (let i = 0; i < 3; i++) stage.advance(20);
   const after = read();
   await draw(fault, 3, 'Later stage frames: resumed', 0);
   host.replaceChildren(gallery);

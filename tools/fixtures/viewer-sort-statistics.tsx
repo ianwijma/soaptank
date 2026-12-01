@@ -57,17 +57,17 @@ function Fixture({ stage, controls }: { stage: StageRuntime; controls: HTMLEleme
       </div>
       {createPortal(
         <>
-          <button onClick={() => stage.advance(20, 50)}>Advance one frame</button>
+          <button onClick={() => stage.advance(20)}>Advance one frame</button>
           <button
             onClick={() => {
-              for (let i = 0; i < 9; i++) stage.advance(20, 50);
+              for (let i = 0; i < 9; i++) stage.advance(20);
             }}
           >
             Advance nine frames
           </button>
           <button
             onClick={() => {
-              for (let i = 0; i < 20; i++) stage.advance(20, 50);
+              for (let i = 0; i < 20; i++) stage.advance(20);
             }}
           >
             Advance twenty frames

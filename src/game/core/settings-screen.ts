@@ -35,14 +35,6 @@ export const HOTKEYS = [
 export type Hotkey = (typeof HOTKEYS)[number][0];
 export const SETTING_ROWS = [
   {
-    name: 'FrameRate_mc',
-    key: 'fps',
-    label: 'Frame Rate',
-    names: ['gs1', 'gs2', 'gs3'],
-    values: [35, 50, 65],
-    labels: ['Slow', 'Regular', 'Fast'],
-  },
-  {
     name: 'Quality_mc',
     key: 'quality',
     label: 'Quality',
@@ -96,41 +88,8 @@ export function changeSetting(
       music: !value,
       shake: !value,
       quality: value ? 'low' : 'high',
-      fps: value ? 90 : 50,
     };
-  if (key === 'fps') {
-    if (![35, 50, 65].includes(value as number)) return settings;
-    return {
-      ...settings,
-      fps: value as Settings['mainFps'],
-      mainFps: value as Settings['mainFps'],
-    };
-  }
   return { ...settings, [key]: value };
-}
-/** The selector belongs to a menu instance, not its transient settings child. */
-export class MenuSettingsState {
-  selectedFps: Settings['mainFps'];
-  constructor(mainFps: Settings['mainFps']) {
-    this.selectedFps = mainFps;
-  }
-  change(key: (typeof SETTING_ROWS)[number]['key'], value: string | number | boolean) {
-    if (key === 'efficient') this.selectedFps = value ? 65 : 50;
-    else if (key === 'fps' && [35, 50, 65].includes(value as number))
-      this.selectedFps = value as Settings['mainFps'];
-  }
-}
-export function settingSelection(
-  settings: Settings,
-  key: (typeof SETTING_ROWS)[number]['key'],
-  overPause: boolean,
-  menu?: MenuSettingsState,
-) {
-  return key === 'fps'
-    ? !overPause
-      ? (menu?.selectedFps ?? settings.mainFps)
-      : settings.mainFps
-    : settings[key];
 }
 /** Gates see preceding setters in the same frame. */
 export class SettingsMotion {
@@ -188,7 +147,6 @@ export class SettingsMotion {
         SETTINGS_SCREEN.pause.settings.pieces,
         [
           'Title_mc',
-          'FrameRate_mc',
           'Quality_mc',
           'Music_mc',
           'Sounds_mc',

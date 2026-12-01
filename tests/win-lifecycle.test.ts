@@ -70,14 +70,14 @@ test('new win waits for the next cohort, shares catch-up, and retains stopped Ru
   };
   stage.subscribe({ mainStep: () => world.step(emptyInput(), false) });
   world.hitSoundTimer = 10;
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(screen!.motion.age).toBe(0);
   expect(world.hitSoundTimer).toBe(9);
   const age = world.player.age,
     frames = world.stats.frames,
     art = world.player.artAge;
   world.player.status.jam = 20;
-  stage.advance(100, 50);
+  stage.advance(100);
   expect(screen!.motion.age).toBe(5);
   expect(world.player.age).toBe(age);
   expect(world.stats.frames).toBe(frames);
@@ -108,9 +108,9 @@ test('win saves before nineteen blurs, raises frame2 on Run40 and tears down dir
     },
   );
   const initial = premultiplyBitmap(rgba);
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(screen.history!.savedFrames).toBe(0);
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(screen.history!.savedFrames).toBe(1);
   expect(screen.history!.pixels).toEqual(blurPauseBitmap(initial.slice(), 550, 450));
   // Reuse the bitmap primitive's reversal only to inspect the saved unfiltered slot.
@@ -118,25 +118,25 @@ test('win saves before nineteen blurs, raises frame2 on Run40 and tears down dir
   expect(history.index).toBe(1);
   const saved = (history as unknown as { history: Uint8ClampedArray[] }).history[0];
   expect(saved).toEqual(initial);
-  for (let i = 0; i < 37; i++) stage.advance(20, 50);
+  for (let i = 0; i < 37; i++) stage.advance(20);
   expect([screen.motion.age, history.savedFrames, screen.foregroundRaised]).toEqual([
     39,
     19,
     false,
   ]);
   const blurred = history.pixels.slice();
-  stage.advance(20, 50);
+  stage.advance(20);
   expect([screen.motion.contentFrame, screen.motion.alpha, screen.foregroundRaised]).toEqual([
     2,
     0,
     true,
   ]);
   expect(history.pixels).toEqual(blurred);
-  stage.advance(20, 50);
+  stage.advance(20);
   expect([screen.motion.contentFrame, screen.motion.alpha]).toEqual([3, 22 / 256]);
   screen.complete('continue');
   const age = screen.motion.age;
-  stage.advance(100, 50);
+  stage.advance(100);
   screen.complete('menu');
   expect([callbacks, captures, screen.motion.age]).toEqual([1, 1, age]);
 });

@@ -1,6 +1,7 @@
 import { MainEffects } from '../simulation/main-effects';
 import { StageCapture } from './stage-capture';
 import { MainBackground } from '../core/main-background';
+import { STEPS_PER_SECOND } from '../core/constants';
 
 interface StageListener {
   elapsed?: (milliseconds: number) => void;
@@ -25,11 +26,11 @@ export class StageRuntime {
       this.listeners.delete(listener);
     };
   }
-  advance(milliseconds: number, fps: number) {
+  advance(milliseconds: number) {
     const elapsed = Math.max(0, milliseconds);
     for (const listener of this.listeners) listener.elapsed?.(elapsed);
     this.accumulator += Math.min(elapsed, 100);
-    const step = 1000 / fps;
+    const step = 1000 / STEPS_PER_SECOND;
     while (this.accumulator + 1e-8 >= step) {
       // The broadcast fixes its recipient range before any listener runs.
       // New views can draw now, but begin frame callbacks in the next cohort.

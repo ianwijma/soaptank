@@ -36,12 +36,11 @@ async function installPilot(page: Page) {
 }
 
 /**
- * How many times faster than real time the game clock runs while the bot plays. Measured
- * locally with Efficiency Mode on: 48 s for the whole play journey at 1, 31 s at 2, 26 s at 3.
- * Kept at 2 to leave headroom on slower runners, where a busy page simply runs fewer frames:
- * below about 20 browser frames a second the stage's 100 ms catch-up cap limits it anyway.
+ * How many times faster than real time the game clock runs while the bot plays: 180 simulation
+ * frames a second. On slower runners a busy page simply runs fewer frames: below about 36
+ * browser frames a second the stage's 100 ms catch-up cap limits it anyway.
  */
-const PILOT_CLOCK_SPEED = 2;
+const PILOT_CLOCK_SPEED = 3.6;
 
 /**
  * The bot plays with the default movement keys until `done` resolves, then lets go. Given

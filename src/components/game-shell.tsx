@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
@@ -9,7 +9,6 @@ import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen, winShade } from '@/game/services/win-screen';
-import { MenuSettingsState } from '@/game/core/settings-screen';
 import { loadProfile, saveProfile, submitCreatedTank } from '@/game/services/profile';
 import { AssetGate } from './asset-gate';
 import { GameViewport } from './game-viewport';
@@ -64,15 +63,10 @@ export default function GameShell() {
   const upgradeRef = useRef<UpgradeContext | null>(null);
   const [win, setWin] = useState<WinScreen | null>(null);
   const winRef = useRef<WinScreen | null>(null);
-  const liveProfile = useRef(profile);
-  useLayoutEffect(() => {
-    liveProfile.current = profile;
-  }, [profile]);
   const [stage] = useState(() => new StageRuntime());
   const [profileClass] = useState(() => new ProfileClassAllowance());
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
   const menuOverlay = useRef<HTMLFieldSetElement>(null);
-  const [menuSettings, setMenuSettings] = useState(() => new MenuSettingsState(50));
   const frame = useRef<HTMLDivElement>(null),
     space = useRef<HTMLDivElement>(null),
     startingWorld = useRef<World | null>(null);
@@ -80,7 +74,6 @@ export default function GameShell() {
   useEffect(() => {
     const loaded = loadProfile();
     stage.background.efficient = loaded.settings.efficient;
-    setMenuSettings(new MenuSettingsState(loaded.settings.mainFps));
     setProfile(loaded);
   }, [stage]);
   useEffect(() => {
@@ -155,7 +148,6 @@ export default function GameShell() {
   }
   function showScreen(next: Screen) {
     if (next === 'menu' && screen !== 'menu' && profile) {
-      setMenuSettings(new MenuSettingsState(profile.settings.mainFps));
       setMenuMotion(new MainMenuMotion());
       setMusicRequest({ mode: 'menu' });
     }
@@ -206,7 +198,6 @@ export default function GameShell() {
           next.onWinScreenOpen = () => {};
           next.onUpgradeMenuOpen = () => {};
           setWorld(null);
-          setMenuSettings(new MenuSettingsState((liveProfile.current ?? profile).settings.mainFps));
           setMenuMotion(new MainMenuMotion());
           setMusicRequest({ mode: 'menu' });
           setScreen('menu');
@@ -371,13 +362,12 @@ export default function GameShell() {
       </header>
       <div ref={frame} className={`stage-frame ${actualSize ? 'actual-size' : ''}`}>
         <div ref={space} className="stage-space">
-          <MainStage runtime={stage} fps={profile?.settings.fps ?? 50}>
+          <MainStage runtime={stage}>
             {!pack ? (
               <AssetGate
                 onReady={(p) => {
                   setPack(p);
                   setMenuMotion(new MainMenuMotion());
-                  setMenuSettings(new MenuSettingsState(profile?.settings.mainFps ?? 50));
                   setMusicRequest({ mode: 'menu' });
                   showScreen('menu');
                 }}
@@ -463,7 +453,6 @@ export default function GameShell() {
                     onSettings={() => setOverlay('settings')}
                     tank={world.player}
                     stage={stage}
-                    fps={profile.settings.fps}
                     covered={overlay === 'settings'}
                     settings={profile.settings}
                     onSettingsChange={settingsChange}
@@ -520,7 +509,6 @@ export default function GameShell() {
               <TankCreator
                 key={editor.initial.id}
                 pack={pack}
-                fps={profile.settings.fps}
                 overGame={editor.returnTo === 'game'}
                 initial={editor.initial}
                 initialSaveName={editor.saveName}
@@ -588,7 +576,6 @@ export default function GameShell() {
             >
               {pack && settings && overlay === 'settings' && screen !== 'game' ? (
                 <SettingsPanel
-                  menuState={menuSettings}
                   settings={settings}
                   onChange={settingsChange}
                   onClose={closeOverlay}

@@ -27,7 +27,7 @@ Next.js supplies the application shell, the TypeScript build and static delivery
 
 ## Simulation
 
-- **Units.** Pixels per frame, degrees and frame counters. Constants are never multiplied by wall-clock time. The rules run at 50 steps a second by default; the 35 and 65 speed options, and the 90 that the "efficient" setting applies, still exist and are to be removed (plan, section 2).
+- **Units.** Pixels per frame, degrees and frame counters. Constants are never multiplied by wall-clock time. The rules always run at 50 steps a second (`STEPS_PER_SECOND` in `src/game/core/constants.ts`), whatever the frame rate or settings.
 - **Stage.** 550 × 450, with the world origin at (275, 225). Drawing scales the stage to fit without changing world dimensions.
 - **Health is progression.** One bar is both the tank's health and its progress: filling it upgrades the tank. The level health lengths are `[50, 100, 170, 250, 400, 800, 2000]` (`MAX_LIFE` in `src/game/core/constants.ts`). The plan splits this into a health bar and a growth bar (workstream K).
 - **Weapons.** Each primary weapon has its own cooldown. Secondary weapons share the slowest mounted rate and fire together.

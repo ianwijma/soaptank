@@ -22,7 +22,6 @@ test('smoke path: menu, local enemy creator, settings, exploration and pause', a
     .getByRole('group', { name: 'Sound effects' })
     .getByRole('radio', { name: 'Off', exact: true })
     .check();
-  await page.getByRole('radio', { name: '35 FPS' }).check();
   await page.screenshot();
   await page.getByRole('button', { name: 'DONE' }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();

@@ -16,14 +16,14 @@ test('one captured bitmap and its clock survive child visits and reverse before 
   };
   const menu = new UpgradeMenu(stage, () => completed++);
   expect(menu.captureCount).toBe(1);
-  stage.advance(100, 50);
+  stage.advance(100);
   expect(menu.motion.counter).toBe(5);
   menu.motion.showChild('creator');
-  for (let i = 0; i < 6; i++) stage.advance(100, 50);
+  for (let i = 0; i < 6; i++) stage.advance(100);
   expect(menu.motion.counter).toBe(35);
   expect(menu.motion.cardInputEnabled).toBe(false);
   menu.motion.showChild('viewer');
-  stage.advance(80, 50);
+  stage.advance(80);
   expect(menu.motion.counter).toBe(39);
   expect(menu.history?.savedFrames).toBe(19);
   const history = menu.history;
@@ -33,20 +33,20 @@ test('one captured bitmap and its clock survive child visits and reverse before 
   expect(captures).toBe(1);
   const blurred = history!.pixels.slice();
   menu.motion.beginClosing();
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(menu.motion.counter).toBe(38);
   expect(menu.history!.pixels).toEqual(blurred); // First reversal slot19 is transparent.
   expect(menu.motion.cardInputEnabled).toBe(false);
   expect(menu.motion.bottomInputEnabled).toBe(true);
-  for (let i = 0; i < 7; i++) stage.advance(100, 50);
-  stage.advance(80, 50);
+  for (let i = 0; i < 7; i++) stage.advance(100);
+  stage.advance(80);
   expect(menu.motion.counter).toBe(-1);
   expect(completed).toBe(0);
   expect(menu.motion.foregroundAlpha).toBeLessThan(0);
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(completed).toBe(1);
   expect(history!.retainedBytes).toBe(0);
-  stage.advance(100, 50);
+  stage.advance(100);
   menu.complete();
   expect(completed).toBe(1);
   expect(captures).toBe(1);
@@ -57,11 +57,11 @@ test('direct creator/confirmation completion skips reversal and releases its sub
   stage.capture.capture = () => undefined;
   let completed = 0;
   const menu = new UpgradeMenu(stage, () => completed++);
-  stage.advance(100, 50);
+  stage.advance(100);
   menu.motion.showChild('creator');
   const counter = menu.motion.counter;
   menu.complete();
-  stage.advance(100, 50);
+  stage.advance(100);
   expect(completed).toBe(1);
   expect(menu.motion.counter).toBe(counter);
   expect(menu.motion.closing).toBe(false);
@@ -124,10 +124,10 @@ test('browser menu preserves null slots until preview completion and reuses a pa
   const preview = left.previews[0];
   const originalX = left.x;
   menu.showChild('creator');
-  stage.advance(100, 50);
+  stage.advance(100);
   const frame = menu.loading.loadingAnimationFrame;
   menu.showChild('viewer');
-  stage.advance(100, 50);
+  stage.advance(100);
   expect(menu.loading.loadingAnimationFrame).toBeGreaterThan(frame);
   menu.returnToOffers(6); // Cached records, not a fresh class6 lookup.
   expect(menu.loading.rootFrame).toBe(2);
@@ -152,7 +152,7 @@ test('selection removes both card handlers while bottom input remains live durin
   menu.setupOffers(1, [STARTER, { ...STARTER, classId: 2 }]);
   menu.previewReady(2);
   menu.previewReady(3);
-  for (let i = 0; i < 8; i++) stage.advance(100, 50);
+  for (let i = 0; i < 8; i++) stage.advance(100);
   expect(menu.motion.bottomInputEnabled).toBe(true);
   expect(menu.beginClosing()).toBe(true);
   expect(
