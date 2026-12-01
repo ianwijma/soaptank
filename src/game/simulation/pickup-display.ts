@@ -1,8 +1,8 @@
 import type { Field, Pickup, Tank } from '../core/types';
 import metadata from '../data/pickup-display.json';
 import type { World } from './world';
-import { ArtClip } from '../assets/art-clip';
-import { DisplayListCache } from '../assets/display-list';
+import { ArtClip } from '../core/art/art-clip';
+import { DisplayListCache } from '../core/art/display-list';
 import type { SpriteInfo } from '../core/art/art-types';
 
 const sprites = metadata.sprites as unknown as Record<number, SpriteInfo>;

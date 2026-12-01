@@ -6,7 +6,7 @@ import { partById } from '../data/catalog';
 import { INFECTED_ART, PROTECTION_ART, shieldClipSymbol } from '../data/status-art';
 import type { Bounds, ArtMatrix } from '../core/art/art-types';
 import { scriptBounds, type ScriptBoundsSource } from './projectile-bounds';
-import type { ArtClip } from './art-clip';
+import type { ArtClip } from '../core/art/art-clip';
 
 export interface TankBoundsClips {
   part(tank: Tank, part: TankPart): ArtClip | undefined;

@@ -10,7 +10,7 @@ import {
 } from 'pixi.js';
 import type { AssetPack, Raster } from '../assets/asset-pack';
 import type { DisplayPlacement } from '../core/art/art-types';
-import { ArtClip, type ClipLine } from '../assets/art-clip';
+import { ArtClip, type ClipLine } from '../core/art/art-clip';
 import {
   composeColor,
   fixedColorMultiplier,

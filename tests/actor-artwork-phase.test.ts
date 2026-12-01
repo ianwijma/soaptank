@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { AssetPack } from '../src/game/assets/asset-pack';
 import type { SpriteInfo } from '../src/game/core/art/art-types';
-import type { ArtClip } from '../src/game/assets/art-clip';
+import type { ArtClip } from '../src/game/core/art/art-clip';
 import type { Tank, TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
 import metadata from '../src/game/data/part-timelines.json';

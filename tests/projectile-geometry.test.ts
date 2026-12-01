@@ -6,7 +6,7 @@ import {
   projectileShapes,
   projectileGeometrySource,
 } from '../src/game/assets/projectile-geometry';
-import { ArtClip } from '../src/game/assets/art-clip';
+import { ArtClip } from '../src/game/core/art/art-clip';
 import data from '../src/game/data/projectile-geometry.json';
 import type { Projectile } from '../src/game/core/types';
 import { createProjectile } from '../src/game/simulation/create-projectile';
