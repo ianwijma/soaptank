@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import type { ArtMatrix } from '@/game/assets/asset-pack';
+import type { ArtMatrix } from '@/game/core/art/art-types';
 import type { TankDesign, Rect } from '@/game/core/types';
 import { viewerWidget, viewerFit, type ViewerPiece } from '@/game/core/tank-viewer';
 import type { StageRuntime } from '@/game/services/stage-runtime';

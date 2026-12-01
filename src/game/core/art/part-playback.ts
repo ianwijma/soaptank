@@ -1,6 +1,6 @@
-import type { GunState, Tank, TankDesign, TankPart } from '../core/types';
+import type { GunState, Tank, TankDesign, TankPart } from '../types';
 import type { ArtClip } from './art-clip';
-import { readActorArtworkPhase, type ActorArtworkPhase } from '../core/actor-artwork';
+import { readActorArtworkPhase, type ActorArtworkPhase } from '../actor-artwork';
 
 /** Lazy mounted playback shared by painting/contact, with no simulation writes. */
 export class PartPlayback {

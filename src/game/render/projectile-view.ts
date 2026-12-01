@@ -1,6 +1,6 @@
 import type { Graphics } from 'pixi.js';
 import type { Projectile, Vec } from '../core/types';
-import { projectilePolygons } from '../assets/projectile-art';
+import { projectilePolygons } from '../core/art/projectile-art';
 
 /** Numeric authored layout, procedural bubbles: the same polygons supply point contact. */
 export function drawProjectile(graphics: Graphics, bullet: Projectile, owner?: Vec) {

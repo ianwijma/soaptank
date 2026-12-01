@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { ArtClip, type ClipSource } from '../src/game/assets/art-clip';
-import type { DisplayPlacement } from '../src/game/assets/asset-pack';
+import { ArtClip, type ClipSource } from '../src/game/core/art/art-clip';
+import type { DisplayPlacement } from '../src/game/core/art/art-types';
 const placement = (charId: number, bornFrame = 1, y = 0): DisplayPlacement => ({
   charId,
   depth: 1,

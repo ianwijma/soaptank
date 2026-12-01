@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { AssetPack } from '../src/game/assets/asset-pack';
-import { projectileContact, projectilePolygons } from '../src/game/assets/projectile-art';
+import { projectileContact, projectilePolygons } from '../src/game/core/art/projectile-art';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { tickBullet } from '../src/game/simulation/projectiles';
 import { World, emptyInput } from '../src/game/simulation/world';
