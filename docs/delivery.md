@@ -1,24 +1,44 @@
 # Delivery
 
-## Five-PR stacks
+## Small pull requests
 
-Work is delivered in batches of five dependent pull requests, merged into `develop` together. Keep each layer coherent and reviewable.
+Work is delivered as small pull requests, each merged into `develop` on its own. By default a pull request targets `develop`, not another pull request's branch.
+
+- **One coherent change per pull request.** A reviewer can read it in 5 to 10 minutes. A change that takes longer to review is split.
+- **Each pull request stands alone.** It passes CI and leaves `develop` working when merged, without waiting for a later one.
+- **Work that depends on an open pull request** waits for it to merge, then starts from the new `develop`.
+- **If `develop` moves** while a pull request is open, merge `develop` in and let CI run again before merging.
+
+## Stacks, when they help
+
+Stacking is allowed but is not the default. Use it only when one change is easier to review as a few dependent pull requests than as one.
 
 ```text
-develop ← PR1 ← PR2 ← PR3 ← PR4 ← PR5
+develop ← PR1 ← PR2 ← PR3
 ```
 
-The bottom PR targets `develop`. Each later PR targets the branch of the layer before it, so its review shows only that layer's change. Name batch branches `stack/<batch>-<layer>-<description>`, the first layer included.
+- Each later pull request targets the branch before it, so its review shows only its own change.
+- Every pull request in a stack gets CI and the second review, like any other.
+- Merge from the bottom up. When a pull request merges, point the next one at `develop`.
+- Keep stacks short. A fix goes on the branch that owns it and is carried into the branches above.
 
-While an earlier layer runs CI, build the next layer once its scope is clear. Up to five layers may be in flight at once. Make each fix on the branch that owns it, carry it through the layers above, and check each resulting head. Do not open a sixth layer, and do not fold a partial batch into `develop` just to avoid waiting.
+## Review
 
-For each finished PR, a separate agent inspects the current head's Actions and reviews, repairs concrete failures, and hands uncertain, fundamental changes back. Pending, missing or failed Actions are not green, but waiting on one layer does not block building the next.
+Every pull request gets a second review from a GPT model, Sol or Astra, before it merges. The author of the change does not count as its reviewer.
 
-The merge gate is the last PR's combined head: the `Rules, build and browser` job succeeds and no review finding needs action. Never remove assertions or test suites to get a green check.
+- **Feedback is addressed when it makes sense.** A finding is either fixed or answered on the pull request with the reason it was not followed. None is left without a reply.
+- **Uncertain, fundamental changes** that a review asks for go back to the maintainer. They are not decided in the pull request.
 
-Once five layers exist, gather every change on the last PR's branch and point that PR at `develop`. A top branch already contains the layers below it; check that ancestry and fold in any missing layer or fix. Validate the combined head once, rather than after every intermediate fold, and merge it to `develop` once. Earlier open layers can be pointed at `develop` so the combined merge accounts for their commits. If `develop` moves during the batch, merge it in and validate the result before the final merge. Check the fetched head and the resulting tree; do not assume an operation finished because it was queued.
+## Merge gate
 
-## Quick PR checks and full develop validation
+A pull request merges when both hold:
+
+- The `Rules, build and browser` job succeeds on its current head. Pending, missing or failed runs are not green.
+- The second review is done and no finding still needs action.
+
+Never remove assertions or test suites to get a green check. Check the fetched head and the resulting tree; do not assume an operation finished because it was queued.
+
+## What CI runs
 
 | Event | What runs | Time limit |
 | --- | --- | --- |
@@ -27,14 +47,23 @@ Once five layers exist, gather every change on the last PR's branch and point th
 
 On `develop` the job sets `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, which gives the bot playthrough a 10-minute budget instead of the local 5 minutes. Its inputs, simulation cap and assertions stay the same.
 
-A passing quick check allows the merge. After merging, inspect the `develop` run and repair any concrete regression it finds. A batch is not finished while that run is pending or failed.
+After merging, inspect the `develop` run and repair any concrete regression it finds. A change is not finished while that run is pending or failed.
 
-## Vercel preview builds
+Phase 0 of [the plan](v2-plan.md) (section 5) makes the full run fast and replaces this table. The full browser suite then runs on every pull request, if it takes under 5 minutes.
 
-Stacking alone does not stop preview builds. `vercel.json` sets `git.deploymentEnabled["stack/**"]` to false, so pushes to batch branches skip automatic Vercel deployments. Other branches, `develop` included, deploy as usual, which leaves the single `develop` merge as a batch's production deployment. A deliberate preview from another branch is still possible.
+## Vercel deployments
 
-Do not add a broad `true` rule that overlaps `stack/**`: Vercel deploys when any matching rule enables it. See [Vercel's Git configuration](https://vercel.com/docs/project-configuration/git-configuration).
+Pull requests and merges to `develop` do not deploy. Only releases do, so many small pull requests do not use up the daily deployment quota.
 
-A skipped preview on a batch branch is expected; Actions and reviews are still required. A failure caused by the daily deployment quota may be ignored. Investigate any other deployment failure. Do not retry deployments or change billing in response to quota exhaustion.
+| Event | Deployment |
+| --- | --- |
+| Pull request, push to any branch | None |
+| Merge to `develop` | None |
+| Release candidate | Preview |
+| Full release | Production |
 
-Validate repository configuration before pushing, and check the provider's feedback to confirm the skip happened. A valid configuration does not prove that Vercel honored the branch rule. This repository rule changes no provider account, production branch or billing setting.
+`vercel.json` sets `git.deploymentEnabled` to false, which switches off Vercel's automatic deployments for every branch. See [Vercel's Git configuration](https://vercel.com/docs/project-configuration/git-configuration).
+
+**Not set up yet.** The repository has no Vercel deployments today, and nothing deploys a release yet. The release deployment is still to be built: a job that runs when a release is published and deploys a preview for a release candidate or production for a full release.
+
+A valid configuration does not prove that Vercel honored it. Check the provider's feedback after the first pull request once the project is connected. A failure caused by the daily deployment quota may be ignored; investigate any other deployment failure. Do not retry deployments or change billing in response to quota exhaustion.
