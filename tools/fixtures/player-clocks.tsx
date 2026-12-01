@@ -101,6 +101,7 @@ export function showPlayerClocks(
       trailSegments: world.effects.filter((effect) => effect.symbol === 2175 && effect.line).length,
       secondary: world.secondaryCounter,
       frames: world.stats.frames,
+      shots: world.stats.shots,
     });
   const interval = setInterval(inspect, 20);
   inspect();
