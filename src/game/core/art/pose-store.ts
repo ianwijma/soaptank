@@ -24,15 +24,29 @@ interface ForcefieldClone {
 /**
  * The animation poses of every tank, created the first time something reads them and caught up
  * to the tank's art age on each read. Hit tests and sizes read these poses, so they decide what
- * can be hit. Holds a pose per tank only as long as the tank lives.
+ * can be hit. The world owns one store and holds its poses strongly until the tank's artwork is
+ * released (`release`, `releaseAllBut`), so nothing depends on when memory is freed.
  */
 export class PoseStore {
-  private partClips = new WeakMap<Tank, MountedParts>();
-  private infections = new WeakMap<Tank, { startedAt: number; clip: ArtClip }>();
+  private partClips = new Map<Tank, MountedParts>();
+  private infections = new Map<Tank, { startedAt: number; clip: ArtClip }>();
   private statuses: StatusPlayback;
-  private forcefieldClones = new WeakMap<Tank, ForcefieldClone>();
+  private forcefieldClones = new Map<Tank, ForcefieldClone>();
   constructor(readonly art: ArtLibrary) {
     this.statuses = new StatusPlayback(art);
+  }
+  /** The tank left the world: its poses are dropped, so nothing keeps the tank alive. */
+  release(tank: Tank) {
+    this.partClips.delete(tank);
+    this.infections.delete(tank);
+    this.forcefieldClones.delete(tank);
+    this.statuses.release(tank);
+  }
+  /** Field unload: only the tanks the world still holds keep their poses. */
+  releaseAllBut(kept: ReadonlySet<Tank>) {
+    for (const map of [this.partClips, this.infections, this.forcefieldClones])
+      for (const tank of map.keys()) if (!kept.has(tank)) map.delete(tank);
+    this.statuses.releaseAllBut(kept);
   }
   partClip(tank: Tank, part: TankPart) {
     let owner = this.partClips.get(tank);
@@ -117,9 +131,10 @@ export class PoseStore {
   }
   /** Every playback this store registered stops advancing; its poses are dropped. */
   dispose() {
-    this.partClips = new WeakMap();
+    this.partClips.clear();
     unobserveActorArtwork(this);
-    this.infections = new WeakMap();
-    this.forcefieldClones = new WeakMap();
+    this.infections.clear();
+    this.forcefieldClones.clear();
+    this.statuses = new StatusPlayback(this.art);
   }
 }

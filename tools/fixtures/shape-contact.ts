@@ -3,6 +3,9 @@ import { importAvatarFixture } from './avatar-attachments';
 import { setFieldFixtureLayout } from './field-layout';
 import { importActorFixtures } from './actor-attachments';
 import { Application, Graphics } from 'pixi.js';
+import { catalogArt } from '../../src/game/core/art/art-library';
+import { PoseStore } from '../../src/game/core/art/pose-store';
+import { hitPart, hitTest, shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
 import type { Tank, TankChild } from '../../src/game/core/types';
 import { rotate } from '../../src/game/core/math';
@@ -17,7 +20,8 @@ import { addTankChild, removeTankChild } from '../../src/game/simulation/tank-di
 
 export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
   const app = new Application(),
-    textures = new ArtTextures();
+    textures = new ArtTextures(),
+    poses = new PoseStore(catalogArt);
   await app.init({
     width: 250,
     height: 120,
@@ -52,7 +56,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
     logicalStateRetained: boolean;
   }[] = [];
   const checkMembership = (tank: Tank, kind: TankChild, point: { x: number; y: number }) => {
-    const view = new TankView(tank.design, pack, textures),
+    const view = new TankView(tank.design, pack, textures, poses),
       logical = () =>
         JSON.stringify({
           status: tank.status,
@@ -64,12 +68,12 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
     try {
       view.update(tank);
       const beforeViews = view.container.children.filter((child) => child.label === kind).length,
-        before = pack.hitTest(tank, point.x, point.y),
+        before = hitTest(poses, tank, point.x, point.y),
         state = logical();
       removeTankChild(tank, kind);
       view.update(tank);
       const afterViews = view.container.children.filter((child) => child.label === kind).length,
-        after = pack.hitTest(tank, point.x, point.y),
+        after = hitTest(poses, tank, point.x, point.y),
         logicalStateRetained = state === logical();
       addTankChild(tank, kind);
       view.update(tank);
@@ -77,7 +81,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
         kind,
         before,
         after,
-        restored: pack.hitTest(tank, point.x, point.y),
+        restored: hitTest(poses, tank, point.x, point.y),
         beforeViews,
         afterViews,
         logicalStateRetained,
@@ -92,8 +96,8 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
         const q = rotate({ x, y }, tank.rotation),
           global = { x: q.x + tank.x, y: q.y + tank.y };
         if (
-          !tank.design.parts.some((p) => pack.hitPart(tank, p, global.x, global.y)) &&
-          pack.hitTest(tank, global.x, global.y)
+          !tank.design.parts.some((p) => hitPart(poses, tank, p, global.x, global.y)) &&
+          hitTest(poses, tank, global.x, global.y)
         )
           return { local: { x, y }, global };
       }
@@ -105,7 +109,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
     p: ReturnType<typeof pointOutsideParts>,
     extra = {},
   ) => {
-    const view = new TankView(tank.design, pack, textures),
+    const view = new TankView(tank.design, pack, textures, poses),
       marker = new Graphics().circle(p.local.x, p.local.y, 2).fill(0xff7040);
     app.stage.addChild(view.container, marker);
     view.container.position.set(125, 60);
@@ -144,8 +148,9 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
       20,
     );
     importAvatarFixture(world);
-    world.hitTest = pack.hitTest;
-    world.protectionRadius = pack.protectionRadius;
+    const shapes = shapeHooks(world.poses);
+    world.hitTest = shapes.hitTest;
+    world.protectionRadius = shapes.protectionRadius;
     const t = world.player;
     world.fireGun(t, t.guns[0], emptyInput());
     const hit = (p: { x: number; y: number }) => {
@@ -196,7 +201,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
     capture('Forcefield · fresh clone mask contact', field, fieldPoint);
     checkMembership(field, 'forcefield', fieldPoint.global);
     detachForcefield(field);
-    panels.at(-1)!.detached = pack.hitTest(field, fieldPoint.global.x, fieldPoint.global.y);
+    panels.at(-1)!.detached = hitTest(poses, field, fieldPoint.global.x, fieldPoint.global.y);
     return { panels, membership };
   } finally {
     app.destroy({ removeView: true }, { children: true });

@@ -1,6 +1,7 @@
 'use client';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import type { PoseStore } from '@/game/core/art/pose-store';
 import type { Tank, Settings } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { PAUSE, PauseMotion } from '@/game/core/pause-motion';
@@ -40,6 +41,7 @@ const pauseMatrix = (m: (typeof PAUSE.root)[number]['matrix']) =>
 /** One retained button layer, shared alpha and stage clock for pause and Info. */
 export function PausePanel({
   pack,
+  poses,
   tank,
   stage,
   closeKey,
@@ -52,6 +54,7 @@ export function PausePanel({
   onSettingsClose,
 }: {
   pack: AssetPack;
+  poses: PoseStore;
   tank: Tank;
   stage: StageRuntime;
   closeKey: string;
@@ -304,6 +307,7 @@ export function PausePanel({
         />
         <TankInfoPanel
           pack={pack}
+          poses={poses}
           tank={tank}
           stage={stage}
           embedded

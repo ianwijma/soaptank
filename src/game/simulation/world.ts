@@ -3,6 +3,8 @@ import { clamp, direction, distance, length, Random, rotate } from '../core/math
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
 import { protectionRadius } from '../core/protection-size';
+import { catalogArt } from '../core/art/art-library';
+import { PoseStore } from '../core/art/pose-store';
 import { ActorArtwork } from './actor-artwork';
 import { detachForcefield } from './forcefield';
 import { removeTankChild } from './tank-display';
@@ -133,7 +135,9 @@ export class World {
   }
   hitSoundTimer = -1;
   readonly actorParents = new ActorParents();
-  readonly actorArtwork = new ActorArtwork();
+  /** The animation poses of every tank. Hits and sizes read them; the renderer reads them too. */
+  readonly poses = new PoseStore(catalogArt);
+  readonly actorArtwork = new ActorArtwork(this.poses);
   readonly pickupDisplays = new PickupDisplays();
   readonly effectEngine = new RegisteredEffects();
   player: Tank;

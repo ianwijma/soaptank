@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import type { PoseStore } from '@/game/core/art/pose-store';
 import type { Tank } from '@/game/core/types';
 import { TANK_INFO, TankInfoMotion, tankInfoFields } from '@/game/core/tank-info';
 import { BubbleText, Dialog } from './ui';
@@ -10,6 +11,7 @@ import { STEPS_PER_SECOND } from '@/game/core/constants';
 
 export function TankInfoPanel({
   pack,
+  poses,
   tank,
   onClose,
   onExitStart,
@@ -19,6 +21,7 @@ export function TankInfoPanel({
   frozen = false,
 }: {
   pack: AssetPack;
+  poses: PoseStore;
   tank: Tank;
   onClose: () => void;
   onExitStart?: () => void;
@@ -107,7 +110,9 @@ export function TankInfoPanel({
             {piece.fields.map((field) => (
               <InfoText key={field.name} field={field} text={fields[field.name]} />
             ))}
-            {image && !closing ? <TankPortrait tank={tank} pack={pack} stage={stage} /> : null}
+            {image && !closing ? (
+              <TankPortrait tank={tank} pack={pack} poses={poses} stage={stage} />
+            ) : null}
             {button ? (
               <button
                 className="tank-info-back"

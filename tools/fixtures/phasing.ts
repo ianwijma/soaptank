@@ -38,7 +38,7 @@ export async function showPhasing(pack: AssetPack, host: HTMLElement) {
   tank.guns[0].phasing!.counter = 0;
   // Retain one art pose: changing body geometry must not masquerade as an alpha change.
   const painted = { ...tank };
-  const view = new TankView(tank.design, pack, textures);
+  const view = new TankView(tank.design, pack, textures, world.poses);
   await app.init({
     width: 110,
     height: 110,

@@ -1,5 +1,7 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
+import type { PoseStore } from '../core/art/pose-store';
+import { tankProtectionRadius } from '../core/art/tank-shapes';
 import type { Tank, TankChild, TankDesign } from '../core/types';
 import { partById } from '../data/catalog';
 import { SymbolView, type RasterTextures } from './symbol-view';
@@ -15,6 +17,8 @@ export class TankView {
     readonly design: TankDesign,
     private assets: AssetPack,
     private textures: RasterTextures,
+    /** The world's poses. Reading them is lazy, as it always was; the pack holds none. */
+    private poses: PoseStore,
   ) {
     this.parts = design.parts.map((p) => {
       const root = new Container(),
@@ -49,7 +53,7 @@ export class TankView {
       view.root.angle = t.guns.find((g) => g.part.key === part.key)?.angle ?? part.rotation;
       if (view.root.visible) {
         view.animation?.setParentAlpha(t.alpha);
-        view.animation?.updatePose(this.assets.partClip(t, part));
+        view.animation?.updatePose(this.poses.partClip(t, part));
         if (view.sprite) {
           view.sprite.alpha = t.alpha;
           const raster = this.assets.livePart(t, part);
@@ -93,9 +97,9 @@ export class TankView {
     ) {
       const diameter = shieldFilm
         ? t.side === 'player'
-          ? (t.shieldDiameter ?? this.assets.protectionRadius(t) * 2)
+          ? (t.shieldDiameter ?? tankProtectionRadius(this.poses, t) * 2)
           : t.radius * 2
-        : this.assets.forcefieldRadius(t) * 2.1;
+        : this.poses.forcefieldRadius(t) * 2.1;
       this.shield
         .circle(0, 0, Number.isNaN(diameter) ? 65 : diameter / 2)
         .fill({ color: 0xaaddff, alpha: 0.07 })

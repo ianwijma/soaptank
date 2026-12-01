@@ -7,8 +7,6 @@ import { movePickup, spawnPickups, tickPickups } from '../src/game/simulation/pi
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { setFieldFixtureLayout } from './fixtures/field-layout';
-import { timelinePack } from './support/timeline-pack';
-
 const counts = (world: World) => ({
   effects: world.effectEngine.artwork.clockCount,
   pickups: world.pickupDisplays.clockCount,
@@ -83,16 +81,15 @@ test('field unload also releases effects queued for a completed outgoing field',
   expect(counts(world).effects).toBe(before);
 });
 
-test('a disposed pack stops advancing the clips it registered on live tanks', () => {
-  const pack = timelinePack();
+test('a disposed pose store stops advancing the clips it registered on live tanks', () => {
   const design = { ...STARTER, parts: [{ ...STARTER.parts[0], type: 1501 }] };
   const world = new World([], [], 5);
   const tank: Tank = createTank(world.nextId(), design, 'enemy', 0, 0, undefined, undefined, world);
-  const clip = pack.partClip(tank, design.parts[0]);
+  const clip = world.poses.partClip(tank, design.parts[0]);
   steps(world, 3);
   const age = clip.age;
   expect(age).toBeGreaterThan(0);
-  pack.dispose();
+  world.poses.dispose();
   expect(actorPlaybackCount(tank)).toBe(0);
   steps(world, 5);
   expect(clip.age).toBe(age);
@@ -161,14 +158,13 @@ test('field unload releases allies and replaced avatars but keeps cached enemies
   expect(enemy.artAge).toBe(age + 3);
 });
 
-test("a pack replacing a tank's mounted playback drops the old one", () => {
-  const pack = timelinePack();
+test("the pose store replacing a tank's mounted playback drops the old one", () => {
   const design = { ...STARTER, parts: [{ ...STARTER.parts[0], type: 1501 }] };
   const world = new World([], [], 5);
   const tank: Tank = createTank(world.nextId(), design, 'enemy', 0, 0, undefined, undefined, world);
-  const old = pack.partClip(tank, design.parts[0]);
+  const old = world.poses.partClip(tank, design.parts[0]);
   tank.design = { ...design };
-  const next = pack.partClip(tank, tank.design.parts[0]);
+  const next = world.poses.partClip(tank, tank.design.parts[0]);
   expect(next).not.toBe(old);
   expect(actorPlaybackCount(tank)).toBe(1);
   const age = old.age;

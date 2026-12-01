@@ -7,8 +7,6 @@ import { removeTankChild, addTankChild } from '../src/game/simulation/tank-displ
 import { World, emptyInput } from '../src/game/simulation/world';
 import { setFieldFixtureLayout } from './fixtures/field-layout';
 import { cacheEmptyField } from './fixtures/empty-field';
-import { timelinePack } from './support/timeline-pack';
-
 const design: TankDesign = {
   ...STARTER,
   avatar: false,
@@ -24,12 +22,11 @@ const design: TankDesign = {
   })),
 };
 function setup() {
-  const world = new World([], [], 47),
-    pack = timelinePack();
+  const world = new World([], [], 47);
   const make = (uid = world.nextId()) =>
     createTank(uid, design, 'enemy', 0, 0, undefined, undefined, world);
-  const pose = (tank: Tank, index = 0) => pack.partClip(tank, tank.design.parts[index]);
-  return { world, pack, make, pose };
+  const pose = (tank: Tank, index = 0) => world.poses.partClip(tank, tank.design.parts[index]);
+  return { world, make, pose };
 }
 function art(world: World, frames: number) {
   for (let i = 0; i < frames; i++) world.advanceArtwork();

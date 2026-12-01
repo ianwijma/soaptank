@@ -1,5 +1,7 @@
 import { Application, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { catalogArt } from '../../src/game/core/art/art-library';
+import { PoseStore } from '../../src/game/core/art/pose-store';
 import { PARTS, STARTER } from '../../src/game/data/catalog';
 import { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
@@ -9,6 +11,7 @@ import { captureCanvas } from './pixi-capture';
 /** Sampled procedural part trees, using production TankView. */
 export async function showPartMotion(pack: AssetPack, host: HTMLElement, bodies = false) {
   const textures = new ArtTextures();
+  const poses = new PoseStore(catalogArt);
   const app = new Application();
   await app.init({
     width: 142,
@@ -49,9 +52,9 @@ export async function showPartMotion(pack: AssetPack, host: HTMLElement, bodies 
         rotation: 0,
       };
       const tank = createTank(500, { ...STARTER, parts: [part] }, 'player');
-      const view = new TankView(tank.design, pack, textures);
+      const view = new TankView(tank.design, pack, textures, poses);
       app.stage.addChild(view.container);
-      const bounds = pack.clipScriptBounds(pack.partClip(tank, part));
+      const bounds = pack.clipScriptBounds(poses.partClip(tank, part));
       const previewScale = bounds ? Math.min(1, 48 / Math.max(bounds.width, bounds.height)) : 1;
       view.container.scale.set(previewScale);
       const frames = [];
@@ -93,7 +96,7 @@ export async function showPartMotion(pack: AssetPack, host: HTMLElement, bodies 
         },
         'player',
       );
-      const view = new TankView(tank.design, pack, textures);
+      const view = new TankView(tank.design, pack, textures, poses);
       app.stage.addChild(view.container);
       const sample = (alpha: number) => {
         tank.alpha = alpha;

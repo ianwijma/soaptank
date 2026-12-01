@@ -444,6 +444,7 @@ export default function GameShell() {
                 (overlay === null || overlay === 'settings') ? (
                   <PausePanel
                     pack={pack}
+                    poses={world.poses}
                     closeKey={profile.settings.h5}
                     onResume={() => {
                       world.resume();

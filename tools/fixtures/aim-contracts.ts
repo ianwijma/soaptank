@@ -2,6 +2,7 @@ import { setFieldFixtureLayout } from './field-layout';
 import { importAvatarFixture } from './avatar-attachments';
 import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { hitTest } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { World, emptyInput } from '../../src/game/simulation/world';
@@ -83,7 +84,7 @@ export async function showAimContracts(pack: AssetPack, host: HTMLElement) {
   setFieldFixtureLayout(contact);
   const successful: number[] = [];
   contact.hitTest = (tank, x, y) => {
-    const hit = pack.hitTest(tank, x, y);
+    const hit = hitTest(contact.poses, tank, x, y);
     if (hit)
       for (let i = 0; i < 7; i++) {
         const p = contact.muzzle(owner, gun, 13, i);

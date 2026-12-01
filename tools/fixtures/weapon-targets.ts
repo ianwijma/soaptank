@@ -1,6 +1,7 @@
 import { setFieldFixtureLayout } from './field-layout';
 import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { World, emptyInput } from '../../src/game/simulation/world';
@@ -12,8 +13,9 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 3),
     renderer = new GameRenderer(pack);
   world.rng.next = () => 0.99;
-  world.hitTest = pack.hitTest;
-  world.hitPart = pack.hitPart;
+  const shapes = shapeHooks(world.poses);
+  world.hitTest = shapes.hitTest;
+  world.hitPart = shapes.hitPart;
   world.viewZoom = 0.75;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);

@@ -1,4 +1,5 @@
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { World } from '../../src/game/simulation/world';
@@ -14,10 +15,11 @@ export async function runPlaythrough(
   const seed = 17,
     world = new World([], [], seed),
     pilot = new PlaythroughPilot();
-  world.hitTest = pack.hitTest;
-  world.hitPart = pack.hitPart;
-  world.protectionRadius = pack.protectionRadius;
-  world.displayWidth = pack.tankDisplayWidth;
+  const shapes = shapeHooks(world.poses);
+  world.hitTest = shapes.hitTest;
+  world.hitPart = shapes.hitPart;
+  world.protectionRadius = shapes.protectionRadius;
+  world.displayWidth = shapes.displayWidth;
   // A task boundary without setTimeout's 4 ms clamp on nested timers, which alone
   // cost about 5 seconds of idle time over the run's 1,300 yields.
   const yields = new MessageChannel();
