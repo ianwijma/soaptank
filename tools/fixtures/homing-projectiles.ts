@@ -18,7 +18,6 @@ export async function showHomingProjectiles(pack: AssetPack, host: HTMLElement) 
     renderer = new GameRenderer(pack);
   world.displayWidth = pack.tankDisplayWidth;
   world.hitTest = pack.hitTest;
-  world.hitProjectile = pack.hitProjectile;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const b = createProjectile(world.nextId(), {
@@ -90,7 +89,6 @@ export async function showHomingProjectiles(pack: AssetPack, host: HTMLElement) 
     // At <5px the authored latch hits even when the tiny tank has no painted point here.
     const close = new World([], [], 31);
     close.hitTest = pack.hitTest;
-    close.hitProjectile = pack.hitProjectile;
     close.player = createTank(
       close.nextId(),
       { ...STARTER, parts: [{ ...STARTER.parts[0], scale: 0.01 }] },

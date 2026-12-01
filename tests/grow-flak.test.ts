@@ -22,7 +22,6 @@ function setup(kind: 'grow' | 'flak') {
   world.field.enemies = [target];
   importActorFixtures(world);
   world.hitTest = () => false;
-  world.hitProjectile = () => false;
   const bullet = createProjectile(world.nextId(), {
     owner: world.player.uid,
     enemy: false,

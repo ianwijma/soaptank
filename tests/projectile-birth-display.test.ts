@@ -10,7 +10,7 @@ import { World, emptyInput } from '../src/game/simulation/world';
 
 function setup() {
   const world = new World([], [], 42);
-  world.hitTest = world.hitProjectile = () => false;
+  world.hitTest = () => false;
   world.player.x = world.player.y = 100;
   setFieldFixtureLayout(world);
   const enemy = createTank(

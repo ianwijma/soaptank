@@ -109,7 +109,6 @@ test('turret damage forwards its enemy flag and only the lethal turret callback 
     turretHome: tank,
   });
   world.bullets = [turret, shot()];
-  world.hitProjectile = () => true;
   tickTurret(world, turret);
   expect(turret.health).toBe(1);
   expect(hits()).toHaveLength(0);

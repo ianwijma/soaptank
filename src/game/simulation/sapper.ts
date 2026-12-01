@@ -1,4 +1,5 @@
 import { projectileOutside } from './projectile-boundary';
+import { projectileContact } from '../assets/projectile-art';
 import { actorAngle, actorDirection, actorHeading } from './actor-movement';
 import { displayPixel } from '../core/display-values';
 import type { GunState, Projectile, Tank, Vec } from '../core/types';
@@ -122,8 +123,8 @@ export function tickSapper(world: World, bullet: Projectile) {
   for (const incoming of world.bullets) {
     if (
       !incoming.enemy &&
-      (world.hitProjectile(incoming, bullet.x, bullet.y) ||
-        world.hitProjectile(incoming, half.x, half.y))
+      (projectileContact(incoming, bullet.x, bullet.y) ||
+        projectileContact(incoming, half.x, half.y))
     ) {
       impact();
       bullet.dead = true;

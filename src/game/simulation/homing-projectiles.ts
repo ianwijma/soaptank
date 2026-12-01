@@ -1,4 +1,5 @@
 import type { Projectile, Tank, Vec } from '../core/types';
+import { projectileContact } from '../assets/projectile-art';
 import { actorAngle, actorDirection, actorHeading } from './actor-movement';
 import { displayPixel } from '../core/display-values';
 import { tankHitDetail } from './hit-location';
@@ -117,7 +118,7 @@ function contact(world: World, b: Projectile) {
       shot.enemy !== b.enemy &&
       [0, -0.5, 0.5].some((offset) => {
         const p = at(offset);
-        return world.hitProjectile(shot, p.x, p.y);
+        return projectileContact(shot, p.x, p.y);
       })
     ) {
       projectileImpact(world, b);

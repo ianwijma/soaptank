@@ -488,12 +488,6 @@ async function reset() {
   world.hitTest = pack.hitTest;
   world.displayWidth = pack.tankDisplayWidth;
   world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
-  world.projectileBounds = (b) =>
-    pack!.projectileBounds(
-      b,
-      b.kind === 'turret' ? world!.allTanks().find((t) => t.uid === b.owner) : undefined,
-    );
   setFieldFixtureLayout(world);
   renderer = new GameRenderer(pack);
   await renderer.init(stage, DEFAULT_SETTINGS);
