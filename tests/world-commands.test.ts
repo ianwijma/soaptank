@@ -159,6 +159,34 @@ test('the avatar library arrives as a command and the help latch as a start opti
   expect(seen.mode).toBe('playing');
 });
 
+test('the avatar library is snapshotted with its parts and replays through JSON', () => {
+  const offeredBy = (world: World) => {
+    world.step(emptyInput());
+    return world;
+  };
+  const live = startBeforeUpgrade();
+  const [base] = offeredBy(startBeforeUpgrade()).offers;
+  const own: TankDesign = { ...structuredClone(base), id: 'own', name: 'Own' };
+  const library = [own];
+  live.command({ type: 'set-avatar-library', designs: library });
+  // The caller's list, designs and parts change afterwards; the record and the World do not follow.
+  own.name = 'Changed';
+  own.parts[0].x = 999;
+  library.push({ ...own, id: 'late' });
+  offeredBy(live);
+  const recorded = JSON.parse(JSON.stringify(live.lastStepCommands)) as WorldCommand[];
+  expect(recorded).toEqual([
+    { type: 'set-avatar-library', designs: [{ ...base, id: 'own', name: 'Own' }] },
+  ]);
+  expect(live.avatarLibrary).toEqual([{ ...base, id: 'own', name: 'Own' }]);
+
+  const replay = startBeforeUpgrade();
+  replay.step(emptyInput(), recorded);
+  expect(replay.offers).toEqual(live.offers);
+  expect(replay.offers.map((tank) => tank.id)).toContain('own');
+  expect(snapshot(replay)).toEqual(snapshot(live));
+});
+
 const beamer: TankDesign = {
   ...STARTER,
   id: 'beamer',
