@@ -46,7 +46,7 @@ Each kind of test has its own job, so a failure names its kind.
 | --- | --- | --- | --- |
 | Changed files | Every event | Decides whether any code changed | 5 minutes |
 | Format and rule tests | Every event | `bun run format:check` and `bun run check` | 10 minutes |
-| Browser slice 1 to 14 | Every event | A production build and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 10 minutes each |
+| Browser slice 1 to 15 | Every event | A production build and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 10 minutes each |
 | Bot playthrough | Every event | A production build and `e2e/playthrough.spec.ts` | 15 minutes |
 | Rules, build and browser | Every event | The merge gate. It succeeds only when every job above succeeded or was skipped on purpose | 5 minutes |
 
@@ -57,6 +57,8 @@ Events are pull requests, pushes to `develop` and manual runs. All three run the
 Runner speed varies. One earlier run took 6 minutes, because the two slowest pause tests shared a slice and both ran twice as slow as usual. They are now in separate slices. If a run goes over 5 minutes again, look at the slowest tests in its summary first.
 
 The slices and the playthrough together run every browser test once. The slices leave out the playthrough. The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
+
+**The player journeys run in the slices.** The three journeys (`e2e/journey-*.spec.ts`, see `docs/safety-net.md`) are ordinary browser tests, so every pull request that changes code runs them. They share a slice of their own with one small file, which is why there are 15 slices.
 
 **One worker per slice.** Two workers per slice were tried on 2026-12-01 over five full runs. Three of the five failed on timing, in seven tests across six files, so the trial was dropped.
 
