@@ -52,7 +52,9 @@ Each kind of test has its own job, so a failure names its kind.
 
 Events are pull requests, pushes to `develop` and manual runs. All three run the same jobs, so a pull request gets the full browser suite.
 
-**The whole run takes about 4 minutes.** The target is under 5 minutes (plan, section 5, phase 0). Measured on 2026-12-01 over four full runs: 3 min 28 s to 4 min 16 s. Before, the full run took 35.5 minutes.
+**The whole run takes about 3.5 minutes.** The target is under 5 minutes (plan, section 5, phase 0). Measured on 2026-12-01 over four full runs in a row: 3 min 12 s to 3 min 44 s. Before, the full run took 35.5 minutes.
+
+Runner speed varies. One earlier run took 6 minutes, because the two slowest pause tests shared a slice and both ran twice as slow as usual. They are now in separate slices. If a run goes over 5 minutes again, look at the slowest tests in its summary first.
 
 The slices and the playthrough together run every browser test once. The slices leave out the playthrough. The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
 
