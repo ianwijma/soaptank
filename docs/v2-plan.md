@@ -834,7 +834,7 @@ So a small tank with late-game weapons is already possible, within its smaller b
 
 **J. Own artwork and sound** runs alongside from step 6: the stand-in artwork stops being a fallback, own sound effects and music replace the placeholders, and new parts get artwork as they are added.
 
-Delivery follows the five-PR stacks in `docs/delivery.md`.
+Delivery follows `docs/delivery.md`: small pull requests, each merged into `develop` on its own after a second review.
 
 ## 9. Open questions
 
