@@ -39,7 +39,7 @@ This does not rule out a test that fails now and then on one worker. If a test t
 | `creator-alert.spec.ts`        | empty-save alert                            |          12.3 |
 | `upgrade-loading.spec.ts`      | missing default retains loading             |          11.9 |
 
-CI is faster than this run because it splits the browser suite over 14 machines and runs the bot playthrough in a job of its own (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough faster (commit `db214ea` records 1.6 minutes to 26 seconds locally); no other test changed.
+CI is faster than this run because it splits the browser suite over many machines and runs the bot playthrough in a job of its own (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough faster (commit `db214ea` records 1.6 minutes to 26 seconds locally); no other test changed.
 
 ## Coverage map
 
