@@ -98,13 +98,13 @@ export function showWinScreen(
     // Queue an unpainted Main flash. Setup's refresh must paint it ABOVE the shade.
     stage.effects.flash(0xff0000);
     world.hitSoundTimer = 10;
-    advance(20, 50);
+    advance(20);
     report();
   });
   for (const count of [1, 5, 20])
     button(`Win advance ${count}`, () => {
       for (let remaining = count; remaining > 0; remaining -= 5)
-        advance(Math.min(5, remaining) * 20, 50); // Shared catch-up cohorts.
+        advance(Math.min(5, remaining) * 20); // Shared catch-up cohorts.
       report();
     });
   button('Win save stopped return', () => {
@@ -149,7 +149,7 @@ export function showWinScreen(
       [],
     );
     return (
-      <MainStage runtime={stage} fps={50}>
+      <MainStage runtime={stage}>
         {world ? (
           <GameViewport
             key={generation}

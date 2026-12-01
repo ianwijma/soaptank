@@ -8,6 +8,7 @@ import { detachForcefield } from './forcefield';
 import { removeTankChild } from './tank-display';
 import { killMountedShield } from './shields';
 import { MainEffects } from './main-effects';
+import { ScreenShake } from './screen-shake';
 import { RunPartUnlocks } from '../core/part-unlocks';
 import { defaultUpgradeTank, upgradeClasses } from '../core/upgrade-offers';
 import { ProfileClassAllowance } from '../core/profile-class';
@@ -126,6 +127,10 @@ export class World {
   set mode(value: WorldMode) {
     this.flow.mode = value;
   }
+  /** A dialog (pause, upgrade, help, win) has stopped the rules. Drawing reads this. */
+  get halted() {
+    return this.flow.state === 'stopped';
+  }
   hitSoundTimer = -1;
   readonly actorParents = new ActorParents();
   readonly actorArtwork = new ActorArtwork();
@@ -184,7 +189,7 @@ export class World {
   bulletGlobal(bullet: Projectile) {
     const parent = this.projectileParents.get(bullet);
     return parent
-      ? this.worldDisplays.layerGlobal(bullet, parent.field, 'bullet', this.mainEffects.position)
+      ? this.worldDisplays.layerGlobal(bullet, parent.field, 'bullet', this.shake.position)
       : null;
   }
   get pickups() {
@@ -356,7 +361,8 @@ export class World {
   bossTriggered = false;
   bossDefeated = false;
   secondaryCounter = 0;
-  screenShake = true;
+  /** Rule state: hit tests read the offset. The shake setting only decides whether it is drawn. */
+  readonly shake = new ScreenShake();
   collapse: {
     age: number;
     angle: number;
@@ -365,6 +371,8 @@ export class World {
     flashTimer: number;
     effect: Effect;
     field: Field;
+    /** The offset baked into the ring's position. Drawing takes it out unless shake is drawn. */
+    shakeAtStart: Vec;
   } | null = null;
   hud = new HudState();
   tacticalHud = new TacticalHudState();
@@ -507,13 +515,19 @@ export class World {
     this.targetLocks.cycle();
     this.revision++;
   }
-  step(input: InputFrame, advanceMainEffects = true) {
+  step(input: InputFrame) {
     this.actorArtwork.enterFrame();
     this.effectEngine.enterFrame();
     this.pickupDisplays.enterFrame();
-    // Timers fire before this step's rules run, and hold while a dialog stops the world.
-    if (this.flow.state !== 'stopped') this.stepTimers.advance();
-    if (advanceMainEffects) this.mainEffects.tick(() => this.rng.next());
+    // The shake moves, then the timers fire, before this step's rules run (the browser's old
+    // order: the stage aged the shake before the world stepped). Both hold while a dialog
+    // stops the world, so how long it stays open changes neither. Paused steps still advance
+    // projectile poses, so pause length is not wholly free of effect.
+    if (this.flow.state !== 'stopped') {
+      this.shake.tick(() => this.rng.next());
+      this.stepTimers.advance();
+    }
+    if (!this.mainEffects.hosted) this.mainEffects.tick();
     try {
       this.stepFrame(input);
       // The tail follows the mode switch, including state1 pause.
@@ -744,8 +758,8 @@ export class World {
     this.runtime.apocalypse = false;
     const effect = this.addCombatEffect(
       {
-        x: -this.player.x * this.viewZoom + this.mainEffects.position.x,
-        y: -this.player.y * this.viewZoom + this.mainEffects.position.y,
+        x: -this.player.x * this.viewZoom + this.shake.position.x,
+        y: -this.player.y * this.viewZoom + this.shake.position.y,
       },
       'collapse',
       {
@@ -766,6 +780,7 @@ export class World {
       flashTimer: 0,
       effect,
       field: this.field,
+      shakeAtStart: { ...this.shake.position },
     };
     this.fieldDisplays.beginCollapse(this.field);
     this.flow.collapse();
@@ -777,7 +792,7 @@ export class World {
     c.age++;
     this.fieldDisplays.shrink(c.field, this.currentField);
     if (c.shakeTimer-- <= 0) {
-      this.mainEffects.shake(++c.shakeCount);
+      this.shake.shake(++c.shakeCount);
       c.shakeTimer = c.shakeCount;
     }
     if (c.flashTimer-- <= 0) {
@@ -926,7 +941,7 @@ export class World {
           return;
         if (carrier.kind === 'shield') killMountedShield(carrier.owner, carrier.gun);
         else {
-          if (this.screenShake) this.mainEffects.shake(20);
+          this.shake.shake(20);
           this.mainEffects.flash();
           this.spawnVolley(carrier.owner, carrier.gun, WEAPONS[3008]);
         }
@@ -1340,12 +1355,10 @@ export class World {
     // The marker belongs to next.BF_over_detail_mc; the avatar belongs to World.
     // Both Point calls truncate separately, including fractional Main motion.
     const stage = displayMatrixPoint(
-      this.worldDisplays.fieldMatrix(tr.next, this.mainEffects.position, 'detail'),
+      this.worldDisplays.fieldMatrix(tr.next, this.shake.position, 'detail'),
       { x: displayTwips(-317 * tr.direction.x), y: displayTwips(-317 * tr.direction.y) },
     );
-    const inverse = inverseDisplayMatrix(
-      this.worldDisplays.worldMatrix(this.mainEffects.position),
-    )!;
+    const inverse = inverseDisplayMatrix(this.worldDisplays.worldMatrix(this.shake.position))!;
     const target = displayMatrixPoint(inverse, stage);
     const avatar = this.fieldDisplays.readAvatar().pose;
     const dx = target.x / 20 - avatar.x,

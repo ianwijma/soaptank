@@ -87,7 +87,7 @@ export function showViewerFlow(
     const button = document.createElement('button');
     button.textContent = `Viewer advance ${count} frames`;
     button.onclick = () => {
-      for (let i = 0; i < count; i++) stage.advance(20, 50);
+      for (let i = 0; i < count; i++) stage.advance(20);
     };
     controls.append(button);
   }

@@ -118,6 +118,7 @@
     "settings-choices.test.ts": "engine",
     "settings-motion.test.ts": "presentation",
     "settings-session.test.ts": "engine",
+    "shake-state.test.ts": "engine",
     "shape-contact.test.ts": "engine",
     "shield-ownership.test.ts": "engine",
     "shield-turret-reachability.test.ts": "engine",

@@ -33,7 +33,7 @@ import { CreatorPartDetails } from './creator-part-details';
 import { CreatorSelectionInfo } from './creator-selection-info';
 import { creatorWeaponIcons, type CreatorWeaponIcon } from '@/game/core/creator-details';
 import { creatorThumbnailScale, type CreatorDetailFocus } from '@/game/core/creator-details';
-import { CLASS_RINGS } from '@/game/core/constants';
+import { CLASS_RINGS, STEPS_PER_SECOND } from '@/game/core/constants';
 import {
   placementParts,
   acceptedPlacement,
@@ -69,7 +69,6 @@ export function TankCreator({
   maxClass,
   unlockedParts,
   profileMaxClass,
-  fps,
   onSave,
   onExit,
   onLoad,
@@ -84,7 +83,6 @@ export function TankCreator({
   maxClass: number;
   unlockedParts?: readonly number[];
   profileMaxClass?: number;
-  fps: number;
   onSave: (tank: TankDesign) => TankDesign | undefined;
   onExit: () => void;
   onLoad: (limits: ViewerLimits & { avatar: boolean }) => void;
@@ -523,7 +521,7 @@ export function TankCreator({
           if (cancelled) return;
           accumulator += document.hidden ? 0 : Math.min(100, now - previous);
           previous = now;
-          const step = 1000 / fps;
+          const step = 1000 / STEPS_PER_SECOND;
           if (accumulator >= step) {
             const frames = Math.floor(accumulator / step);
             if (nudge.current) {
@@ -556,7 +554,7 @@ export function TankCreator({
       artwork.current = null;
       if (renderer) renderer.destroy();
     };
-  }, [pack, fps]);
+  }, [pack]);
   function hitPart(part: TankPart, x: number, y: number) {
     return artwork.current?.hitPart(part, x, y) ?? pack.hitDesignPart(part, x, y);
   }
@@ -880,7 +878,6 @@ export function TankCreator({
           values={design}
           suggested={suggested}
           open={advanced}
-          fps={fps}
           onOpen={() => {
             setAdvanced(true);
             if (suggested) setDesign({ ...design, ...creatorSuggestedStats(finalDesign) });
@@ -1131,7 +1128,7 @@ export function TankCreator({
       {guideActive ? (
         <CreatorGuide seen={false} onStart={onHelpStart} onClose={() => setGuideActive(false)} />
       ) : null}
-      <CreatorAlert fps={fps} request={alertRequest} onActiveChange={setAlertActive} />
+      <CreatorAlert request={alertRequest} onActiveChange={setAlertActive} />
       {saveDialog ? (
         <CreatorSaveDialog
           kind={saveDialog.kind}

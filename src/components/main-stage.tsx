@@ -4,21 +4,9 @@ import type { StageRuntime } from '@/game/services/stage-runtime';
 import { MainBackground } from './main-background';
 
 /** Main includes game pixels, HUD, menus and independent flash rectangles. */
-export function MainStage({
-  runtime,
-  fps,
-  children,
-}: {
-  runtime: StageRuntime;
-  fps: number;
-  children: ReactNode;
-}) {
+export function MainStage({ runtime, children }: { runtime: StageRuntime; children: ReactNode }) {
   const main = useRef<HTMLDivElement>(null),
-    canvas = useRef<HTMLCanvasElement>(null),
-    fpsRef = useRef(fps);
-  useEffect(() => {
-    fpsRef.current = fps;
-  }, [fps]);
+    canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
     if (!ctx || !main.current) return;
@@ -26,7 +14,7 @@ export function MainStage({
       previousY = NaN,
       paintedFlash = false;
     const presentTransform = () => {
-      const { x, y } = runtime.effects.position;
+      const { x, y } = runtime.shakeOffset();
       if (x === previousX && y === previousY) return;
       main.current!.style.transform = `translate(${x}px, ${y}px)`;
       previousX = x;
@@ -53,7 +41,7 @@ export function MainStage({
     let frame = 0,
       last = performance.now();
     const tick = (now: number) => {
-      runtime.advance(now - last, fpsRef.current);
+      runtime.advance(now - last);
       last = now;
       presentTransform();
       paintFlashes();
