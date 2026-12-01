@@ -1,16 +1,14 @@
 import { expect, test } from 'bun:test';
-import { AssetPack } from '../src/game/assets/asset-pack';
-import type { SpriteInfo } from '../src/game/core/art/art-types';
 import type { ArtClip } from '../src/game/core/art/art-clip';
 import type { Tank, TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
-import metadata from '../src/game/data/part-timelines.json';
 import { createTank } from '../src/game/simulation/tank';
 import { removeTankChild } from '../src/game/simulation/tank-display';
 import { World, emptyInput } from '../src/game/simulation/world';
 import first from './fixtures/actor-clock-a.json';
 import second from './fixtures/actor-clock-b.json';
 import { rows } from './support/actor-clock-rows.mjs';
+import { timelinePack } from './support/timeline-pack';
 
 const names = ['wiggle-negative', 'wiggle-positive', 'rotor'];
 const design: TankDesign = {
@@ -28,10 +26,7 @@ const design: TankDesign = {
 };
 function setup() {
   const world = new World([], [], 47),
-    pack = new AssetPack();
-  Object.assign(pack, {
-    sprites: new Map((metadata.sprites as SpriteInfo[]).map((s) => [s.id, s])),
-  });
+    pack = timelinePack();
   const make = () =>
     createTank(
       world.nextId(),

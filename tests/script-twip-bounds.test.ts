@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import fixture from './fixtures/script-bounds.json';
 import { AssetPack } from '../src/game/assets/asset-pack';
+import { ArtLibrary } from '../src/game/core/art/art-library';
 import type { DisplayPlacement, ArtMatrix } from '../src/game/core/art/art-types';
 import { scriptTwipBounds, type ScriptBoundsSource } from '../src/game/core/art/projectile-bounds';
 import { ArtClip } from '../src/game/core/art/art-clip';
@@ -68,11 +69,12 @@ test('all eight independently recorded field scale widths retain leaf-before-uni
 
 test('AssetPack retained clip boundary uses exact twips without mutating shared placements', () => {
   const placement = { ...child(1541, { ...I, a: 0.5, d: 0.5, tx: 1, ty: -1 }), clipDepth: 2 };
-  const pack = new AssetPack();
-  Object.assign(pack, {
-    shapes: new Map([[1541, { bounds: fixture.leafTwips }]]),
-    sprites: new Map([[1542, { id: 1542, frameCount: 1, placements: [placement] }]]),
-  });
+  const pack = new AssetPack(
+    new ArtLibrary({
+      shapes: new Map([[1541, { bounds: fixture.leafTwips }]]),
+      sprites: new Map([[1542, { id: 1542, frameCount: 1, placements: [placement] }]]),
+    }),
+  );
   const pose = new ArtClip(1542, pack);
   pose.start();
   expect(pack.clipScriptTwipBounds(pose)).toEqual({

@@ -1,38 +1,30 @@
-import { PARTS, partById } from '../data/catalog';
+import { PARTS } from '../data/catalog';
 import { svgMaskDefinition } from './svg-mask';
 import type { Projectile, Tank, TankDesign, TankPart } from '../core/types';
-import type { ArtMatrix, Bounds, DisplayPlacement, SpriteInfo } from '../core/art/art-types';
-import { Random, rotate } from '../core/math';
-import { ArtClip } from '../core/art/art-clip';
+import type { ArtMatrix, Bounds, DisplayPlacement } from '../core/art/art-types';
+import { rotate } from '../core/math';
+import type { ArtClip } from '../core/art/art-clip';
 import { partSnapshot } from './part-snapshot';
-import { MountedParts, PartPlayback } from '../core/art/part-playback';
-import {
-  observeActorArtwork,
-  readActorArtworkPhase,
-  unobserveActorArtwork,
-} from '../core/actor-artwork';
 import {
   projectileShapeBounds,
   scriptBounds,
   scriptTwipBounds,
-  type ScriptBoundsSource,
 } from '../core/art/projectile-bounds';
-import { protectionRadius } from '../core/protection-size';
-import { DisplayListCache } from '../core/art/display-list';
-import { partArt, partLeaf, partLeafContact } from './part-art';
-import {
-  CONTACT_IDENTITY,
-  contactTransform,
-  descendContact,
-  type ContactMatrix,
-} from '../core/art/contact-transform';
+import { partArt, partLeaf } from './part-art';
+import type { ContactMatrix } from '../core/art/contact-transform';
 import partTimelines from '../data/part-timelines.json';
-import attachmentGeometry from '../data/attachment-geometry.json';
-import { tankScriptBounds } from '../core/art/tank-bounds';
-import { StatusPlayback } from '../core/art/status-playback';
+import { ArtLibrary, catalogArt } from '../core/art/art-library';
+import { PoseStore } from '../core/art/pose-store';
+import {
+  hitClip,
+  hitPart,
+  hitTest,
+  tankDisplayBounds,
+  tankDisplayWidth,
+  tankProtectionRadius,
+} from '../core/art/tank-shapes';
 import { projectileContact } from '../core/art/projectile-art';
 import { authoredProjectileBounds } from '../core/art/projectile-geometry';
-import { INFECTED_ART } from '../data/status-art';
 
 export interface Raster extends Bounds {
   canvas: HTMLCanvasElement;
@@ -41,10 +33,6 @@ export interface Raster extends Bounds {
   url: string;
 }
 type Matrix = ArtMatrix;
-interface ShapeInfo {
-  id: number;
-  bounds?: { xMin: number; yMin: number; xMax: number; yMax: number };
-}
 const identity: Matrix = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 function union(bounds: Bounds[]): Bounds {
@@ -91,47 +79,19 @@ function matrixAttr(m: Matrix) {
 export class AssetPack {
   frames = new Map<number, Raster[]>();
   leaves = new Map<number, Raster>();
-  private sprites = new Map<number, SpriteInfo>();
-  private shapes = new Map<number, ShapeInfo>();
-  private displayCache = new DisplayListCache();
   private classFrames = new Map<number, Raster>();
   private classPoses = new Map<number, ArtClip>();
   private positivePosters = new Map<number, Raster>();
-  private partClips = new WeakMap<Tank, MountedParts>();
-  private infections = new WeakMap<Tank, { startedAt: number; clip: ArtClip }>();
-  private statuses = new StatusPlayback(this);
-  private forcefieldClones = new WeakMap<
-    Tank,
-    {
-      design: TankDesign;
-      generation: number;
-      parts: Map<string, ArtClip>;
-      radius: number;
-    }
-  >();
-  private scriptGeometry: ScriptBoundsSource = {
-    leafBounds: (id) => {
-      const rect = this.shapes.get(id)?.bounds;
-      return rect
-        ? {
-            x: rect.xMin / 20,
-            y: rect.yMin / 20,
-            width: (rect.xMax - rect.xMin) / 20,
-            height: (rect.yMax - rect.yMin) / 20,
-          }
-        : undefined;
-    },
-    displayList: (id, age) => this.displayList(id, age),
-    childAge: (id, age, p) => this.childAge(id, age, p),
-  };
+  /** The numbers behind every pose and shape. Shared and stateless. */
+  readonly art: ArtLibrary;
+  /** The animation poses the hit tests read, one set per pack for now. */
+  private poses: PoseStore;
+  constructor(art: ArtLibrary = catalogArt) {
+    this.art = art;
+    this.poses = new PoseStore(art);
+  }
   static async build(onProgress: (n: number, label: string) => void = () => {}) {
     const pack = new AssetPack();
-    pack.sprites = new Map(partTimelines.sprites.map((s) => [s.id, s as SpriteInfo]));
-    pack.shapes = new Map(partTimelines.shapes.map((s) => [s.id, s]));
-    // Numeric bounds/playback; procedural paint remains separate.
-    for (const sprite of attachmentGeometry.sprites)
-      pack.sprites.set(sprite.id, sprite as SpriteInfo);
-    for (const shape of attachmentGeometry.shapes) pack.shapes.set(shape.id, shape);
     for (const { id, bounds: b } of partTimelines.shapes) {
       const raster = partLeaf(id, {
         x: b.xMin / 20,
@@ -173,7 +133,7 @@ export class AssetPack {
     next.add(id);
     const procedural = this.leaves.get(id);
     if (procedural) {
-      const b = this.shapes.get(id)?.bounds;
+      const b = this.art.shapeBounds(id);
       return {
         body: `<image x="${procedural.x}" y="${procedural.y}" width="${procedural.width}" height="${procedural.height}" xlink:href="${procedural.url}"/>`,
         bounds: b
@@ -186,7 +146,7 @@ export class AssetPack {
           : procedural,
       };
     }
-    if (!this.sprites.has(id)) return null;
+    if (!this.art.spriteInfo(id)) return null;
     const placements = pose?.placements ?? this.displayList(id, frame);
     const children: { body: string; bounds: Bounds }[] = [];
     const masks: { id: string; depth: number; end: number; bounds: Bounds; body: string }[] = [];
@@ -294,8 +254,7 @@ export class AssetPack {
       ty: part.y * 20,
     };
     const pose = this.classPoses.get(part.type);
-    if (pose)
-      return scriptBounds(this.scriptGeometry, pose.id, pose.age, matrix, undefined, [], 0, pose);
+    if (pose) return scriptBounds(this.art, pose.id, pose.age, matrix, undefined, [], 0, pose);
     const raster = this.classBody(part.type),
       pad = 3;
     return transformBounds(
@@ -309,263 +268,52 @@ export class AssetPack {
     );
   }
   spriteInfo(id: number) {
-    return this.sprites.get(id);
+    return this.art.spriteInfo(id);
   }
   hasPartTimeline(id: number) {
-    const symbol = partById(id)?.symbol;
-    return symbol !== undefined && this.sprites.has(symbol);
+    return this.art.hasPartTimeline(id);
   }
   displayList(id: number, age: number): DisplayPlacement[] {
-    const sp = this.sprites.get(id);
-    if (!sp) return [];
-    return this.displayCache.get(sp, age);
+    return this.art.displayList(id, age);
   }
   childAge(parentId: number, age: number, p: DisplayPlacement) {
-    const count = this.sprites.get(parentId)?.frameCount ?? 1;
-    const local = count === 1 ? age : ((Math.max(1, Math.floor(age)) - 1) % count) + 1;
-    const phase = this.sprites.get(p.charId)?.frameCount === 40 ? (p.depth + p.charId) % 11 : 0;
-    return Math.max(1, local - p.bornFrame + 1) + phase;
+    return this.art.childAge(parentId, age, p);
   }
   partClip(tank: Tank, part: TankPart) {
-    let owner = this.partClips.get(tank);
-    if (!owner || owner.design !== tank.design) {
-      owner = new MountedParts(tank.design);
-      this.partClips.set(tank, owner);
-      observeActorArtwork(tank, this, owner);
-    }
-    const state = readActorArtworkPhase(tank);
-    const age = tank.artAge + 1;
-    let playback = owner.parts.get(part.key)?.playback;
-    if (!playback || (!state && playback.clip.age > age)) {
-      // Painting/contact queries share a private stream rather than consuming gameplay RNG.
-      playback = new PartPlayback(this.newPartClip(tank, part));
-      owner.parts.set(part.key, { part, playback });
-    }
-    const play = tank.guns.find((g) => g.part.key === part.key)?.mountedPlay;
-    if (state) return playback.present(state, part.y, play);
-    return playback.advance(
-      age,
-      part.y,
-      tank.guns.find((g) => g.part.key === part.key)?.mountedPlay,
-    );
+    return this.poses.partClip(tank, part);
   }
   livePart(tank: Tank, part: TankPart) {
     return this.part(part.type, tank.artAge + tank.phase, part.y);
   }
-  private newPartClip(tank: Tank, part: TankPart, clone = false) {
-    let seed = Math.imul(tank.uid + 1, 0x9e3779b1) ^ (clone ? 0x46f13d : 0);
-    if (clone) seed ^= Math.imul(tank.forcefieldGeneration, 0x85ebca6b);
-    for (const c of part.key) seed = Math.imul(seed, 31) + c.charCodeAt(0);
-    const random = new Random(seed >>> 0 || 1);
-    return new ArtClip(partById(part.type)!.symbol, this, () => random.next());
-  }
-  private partSize(tank: Tank, part: TankPart, pose?: ArtClip, clone = false) {
-    const angle =
-      ((clone
-        ? part.rotation
-        : (tank.guns.find((g) => g.part.key === part.key)?.angle ?? part.rotation)) *
-        Math.PI) /
-      180;
-    const matrix = {
-      a: Math.cos(angle) * part.scale,
-      b: Math.sin(angle) * part.scale,
-      c: -Math.sin(angle) * part.scale,
-      d: Math.cos(angle) * part.scale,
-      tx: 0,
-      ty: 0,
-    };
-    if (this.hasPartTimeline(part.type)) {
-      const bounds = scriptBounds(
-        this.scriptGeometry,
-        partById(part.type)!.symbol,
-        pose?.age ?? 1,
-        matrix,
-        undefined,
-        [],
-        0,
-        pose,
-      );
-      return { width: bounds?.width ?? 0, height: bounds?.height ?? 0 };
-    }
-    const bounds = clone ? this.part(part.type) : this.livePart(tank, part);
-    return {
-      width: Math.abs(matrix.a) * bounds.width + Math.abs(matrix.c) * bounds.height,
-      height: Math.abs(matrix.b) * bounds.width + Math.abs(matrix.d) * bounds.height,
-    };
-  }
-  protectionRadius = (tank: Tank) =>
-    protectionRadius(
-      tank.design.parts
-        .filter((p) => !tank.removedParts.has(p.key))
-        .map((p) => ({
-          x: p.x,
-          y: p.y,
-          ...this.partSize(
-            tank,
-            p,
-            this.hasPartTimeline(p.type) ? this.partClip(tank, p) : undefined,
-          ),
-        })),
-    );
-  private forcefieldClone(tank: Tank) {
-    let clone = this.forcefieldClones.get(tank);
-    if (!clone || clone.design !== tank.design || clone.generation !== tank.forcefieldGeneration) {
-      const parts = new Map<string, ArtClip>();
-      const children = tank.design.parts.map((part) => {
-        const pose = this.hasPartTimeline(part.type)
-          ? this.newPartClip(tank, part, true)
-          : undefined;
-        pose?.advance(1, part.y);
-        if (pose) parts.set(part.key, pose);
-        return { x: part.x, y: part.y, ...this.partSize(tank, part, pose, true) };
-      });
-      clone = {
-        design: tank.design,
-        generation: tank.forcefieldGeneration,
-        parts,
-        radius: protectionRadius(children),
-      };
-      this.forcefieldClones.set(tank, clone);
-    }
-    return clone;
-  }
   forcefieldRadius(tank: Tank) {
-    return this.forcefieldClone(tank).radius;
+    return this.poses.forcefieldRadius(tank);
   }
   forcefieldPartClip(tank: Tank, part: TankPart) {
-    const pose = this.forcefieldClone(tank).parts.get(part.key)!;
-    pose.advance(tank.artAge - tank.forcefieldStartedAt + 1, part.y);
-    return pose;
+    return this.poses.forcefieldPartClip(tank, part);
   }
   /** Exact width/height bounds for a supported retained clip and its parent-space matrix.
    * Separate from the continuous metrics; field population/ownership is the caller's work.
    */
   clipScriptTwipBounds(pose: ArtClip, matrix?: ArtMatrix) {
-    return scriptTwipBounds(this.scriptGeometry, pose.id, pose.age, matrix, undefined, [], 0, pose);
+    return scriptTwipBounds(this.art, pose.id, pose.age, matrix, undefined, [], 0, pose);
   }
   clipScriptBounds(pose: ArtClip) {
-    return scriptBounds(this.scriptGeometry, pose.id, pose.age, undefined, undefined, [], 0, pose);
+    return scriptBounds(this.art, pose.id, pose.age, undefined, undefined, [], 0, pose);
   }
-  tankDisplayBounds = (tank: Tank) =>
-    tankScriptBounds(tank, this.scriptGeometry, {
-      part: (t, p) => (this.hasPartTimeline(p.type) ? this.partClip(t, p) : undefined),
-      status: (t, i) => this.statusClip(t, i),
-      infection: (t) => this.infectionClip(t),
-      forcefieldPart: (t, p) => this.forcefieldPartClip(t, p),
-      forcefieldRadius: (t) => this.forcefieldRadius(t),
-      protectionRadius: (t) => this.protectionRadius(t),
-    });
-  tankDisplayWidth = (tank: Tank) => this.tankDisplayBounds(tank)?.width ?? 0;
-  /** Stopped root frames retain independent children; stun roots keep playing. */
+  protectionRadius = (tank: Tank) => tankProtectionRadius(this.poses, tank);
+  tankDisplayBounds = (tank: Tank) => tankDisplayBounds(this.poses, tank);
+  tankDisplayWidth = (tank: Tank) => tankDisplayWidth(this.poses, tank);
   statusClip(tank: Tank, index: number) {
-    return this.statuses.clip(tank, index);
+    return this.poses.statusClip(tank, index);
   }
-  /** Nine independently initialized infection-pop clips share paint/contact identity. */
   infectionClip(tank: Tank) {
-    const age = tank.artAge - tank.infectStartedAt + 1;
-    let state = this.infections.get(tank);
-    if (!state || state.startedAt !== tank.infectStartedAt || state.clip.age > age) {
-      const random = new Random(
-        (Math.imul(tank.uid + 1, 0x9e3779b1) ^ tank.infectStartedAt ^ 0x1f3ec7ed) >>> 0 || 1,
-      );
-      state = {
-        startedAt: tank.infectStartedAt,
-        clip: new ArtClip(INFECTED_ART, this, () => random.next()),
-      };
-      this.infections.set(tank, state);
-    }
-    state.clip.advance(age);
-    return state.clip;
+    return this.poses.infectionClip(tank);
   }
-  private leafContact(id: number, x: number, y: number): boolean | undefined {
-    const hit = partLeafContact(id, x, y);
-    if (hit !== undefined) return hit;
-    // Invisible green muzzle helper23 has geometry despite its zero-alpha placement.
-    if (id === 23) return Math.hypot(x, y) <= 1.45;
-    return undefined;
+  hitClip(clip: ArtClip, x: number, y: number, inverse?: ContactMatrix): boolean {
+    return hitClip(this.art, clip, x, y, inverse);
   }
-  hitClip(clip: ArtClip, x: number, y: number, inverse: ContactMatrix = CONTACT_IDENTITY): boolean {
-    const geometric = this.leafContact(clip.id, x, y);
-    if (geometric !== undefined) return geometric;
-    const leaf = this.leaves.get(clip.id);
-    if (leaf) return alphaHit(leaf, x, y);
-    const hit = (p: DisplayPlacement) => {
-      const child = clip.children.get(p.depth)?.clip;
-      if (!child) return false;
-      const m = p.matrix,
-        det = m.a * m.d - m.b * m.c,
-        childInverse = descendContact(inverse, m);
-      if (!childInverse) return false;
-      const dx = x - m.tx / 20,
-        dy = y - m.ty / 20;
-      return this.hitClip(
-        child,
-        (m.d * dx - m.c * dy) / det,
-        (-m.b * dx + m.a * dy) / det,
-        childInverse,
-      );
-    };
-    const masks: DisplayPlacement[] = [];
-    for (const p of clip.placements) {
-      if (p.clipDepth !== undefined) {
-        masks.push(p);
-        continue;
-      }
-      if (masks.some((mask) => p.depth > mask.depth && p.depth <= mask.clipDepth! && !hit(mask)))
-        continue;
-      if (hit(p)) return true;
-    }
-    return false;
-  }
-  hitTest = (t: Tank, x: number, y: number) => {
-    if (!t.displayChildren.length) return false;
-    const inverse = descendContact(CONTACT_IDENTITY, contactTransform(t.rotation));
-    if (!inverse) return false;
-    for (const p of t.design.parts) {
-      if (this.hitPart(t, p, x, y)) return true;
-    }
-    const local = rotate({ x: x - t.x, y: y - t.y }, -t.rotation);
-    return this.hitAttachments(t, local.x, local.y, inverse);
-  };
-  private hitAttachments(tank: Tank, x: number, y: number, inverse: ContactMatrix) {
-    const film = tank.displayChildren.includes('shield-film');
-    const diameter = !film
-      ? 0
-      : tank.side === 'player'
-        ? (tank.shieldDiameter ?? this.protectionRadius(tank) * 2)
-        : tank.radius * 2;
-    for (const clip of tank.shieldClips) {
-      if (!tank.displayChildren.includes(clip.key)) continue;
-      if (
-        clip.kind === 'film' &&
-        Math.hypot(x, y) <= (Number.isNaN(clip.diameter) ? 130 : clip.diameter) / 2
-      )
-        return true;
-    }
-    if (film && Math.hypot(x, y) <= (Number.isNaN(diameter) ? 130 : diameter) / 2) return true;
-    if (
-      tank.forcefieldAttached &&
-      tank.displayChildren.includes('forcefield') &&
-      tank.design.parts.some((part) => part.type === 5005)
-    ) {
-      const maskHit = tank.design.parts.some((part) => {
-        const point = rotate(
-          { x: (x - part.x) / part.scale, y: (y - part.y) / part.scale },
-          -part.rotation,
-        );
-        const childInverse = descendContact(inverse, contactTransform(part.rotation, part.scale));
-        return (
-          !!childInverse &&
-          this.hitClip(this.forcefieldPartClip(tank, part), point.x, point.y, childInverse)
-        );
-      });
-      if (maskHit) {
-        const diameter = this.forcefieldRadius(tank) * 2.1;
-        return Math.hypot(x, y) <= (Number.isNaN(diameter) ? 130 : diameter) / 2;
-      }
-    }
-    return false;
-  }
+  hitTest = (t: Tank, x: number, y: number) => hitTest(this.poses, t, x, y);
+  hitPart = (t: Tank, p: TankPart, x: number, y: number) => hitPart(this.poses, t, p, x, y);
   hitDesignPart(p: TankPart, x: number, y: number) {
     const local = rotate({ x: (x - p.x) / p.scale, y: (y - p.y) / p.scale }, -p.rotation);
     return alphaHit(this.part(p.type, 0, p.y), local.x, local.y);
@@ -573,23 +321,6 @@ export class AssetPack {
   hitProjectile = (b: Projectile, x: number, y: number) => projectileContact(b, x, y);
   projectileBounds = (b: Projectile, owner?: { x: number; y: number }): Bounds =>
     authoredProjectileBounds(b, owner) ?? projectileShapeBounds(b);
-  hitPart = (t: Tank, p: TankPart, x: number, y: number) => {
-    if (t.removedParts.has(p.key) || !t.displayChildren.includes(`part:${p.key}`)) return false;
-    const pt = rotate({ x: x - t.x, y: y - t.y }, -t.rotation);
-    const gun = t.guns.find((g) => g.part.key === p.key);
-    const tankInverse = descendContact(CONTACT_IDENTITY, contactTransform(t.rotation));
-    const inverse =
-      tankInverse &&
-      descendContact(tankInverse, contactTransform(gun?.angle ?? p.rotation, p.scale));
-    if (!inverse) return false;
-    const local = rotate(
-      { x: (pt.x - p.x) / p.scale, y: (pt.y - p.y) / p.scale },
-      -(gun?.angle ?? p.rotation),
-    );
-    if (this.hasPartTimeline(p.type))
-      return this.hitClip(this.partClip(t, p), local.x, local.y, inverse);
-    return alphaHit(this.livePart(t, p), local.x, local.y);
-  };
   preview(design: TankDesign, size = 130): string {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size * 2;
@@ -616,14 +347,11 @@ export class AssetPack {
   dispose() {
     this.frames.clear();
     this.leaves.clear();
-    this.displayCache.clear();
+    this.art.clearCache();
     this.classFrames.clear();
     this.classPoses.clear();
     this.positivePosters.clear();
-    this.partClips = new WeakMap();
-    unobserveActorArtwork(this);
-    this.infections = new WeakMap();
-    this.forcefieldClones = new WeakMap();
+    this.poses.dispose();
   }
 }
 function alphaHit(r: Raster, x: number, y: number) {

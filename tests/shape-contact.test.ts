@@ -4,9 +4,11 @@ import {
   descendContact,
 } from '../src/game/core/art/contact-transform';
 import { expect, test } from 'bun:test';
-import { AssetPack } from '../src/game/assets/asset-pack';
 import type { SpriteInfo } from '../src/game/core/art/art-types';
 import { ArtClip } from '../src/game/core/art/art-clip';
+import { ArtLibrary } from '../src/game/core/art/art-library';
+import { PoseStore } from '../src/game/core/art/pose-store';
+import { hitClip, hitPart, hitTest } from '../src/game/core/art/tank-shapes';
 import { STARTER, partById } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
 import { protectionScale } from '../src/game/core/protection-size';
@@ -24,7 +26,6 @@ test('the headless contact fallback keeps hidden attached parts hittable', () =>
 });
 
 test('zero-alpha children still contact through retained transforms, but masks do not hit independently', () => {
-  const pack = new AssetPack();
   const matrix = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
   const sprites: SpriteInfo[] = [
     {
@@ -54,105 +55,78 @@ test('zero-alpha children still contact through retained transforms, but masks d
       placements: [{ charId: 23, depth: 1, frame: 1, matrix, clipDepth: 2 }],
     },
   ];
-  Object.assign(pack, { sprites: new Map(sprites.map((s) => [s.id, s])) });
+  const art = new ArtLibrary({ sprites: new Map(sprites.map((s) => [s.id, s])) });
   const pose = (id: number) => {
-    const clip = new ArtClip(id, pack);
+    const clip = new ArtClip(id, art);
     clip.advance(1);
     return clip;
   };
-  expect(pack.hitClip(pose(90000), 10, 20)).toBe(true);
-  expect(pack.hitClip(pose(90000), 0, 0)).toBe(false);
-  expect(pack.hitClip(pose(90001), 0, 0)).toBe(true);
-  expect(pack.hitClip(pose(90001), 5, 5)).toBe(false);
-  expect(pack.hitClip(pose(90002), 0, 0)).toBe(false);
+  expect(hitClip(art, pose(90000), 10, 20)).toBe(true);
+  expect(hitClip(art, pose(90000), 0, 0)).toBe(false);
+  expect(hitClip(art, pose(90001), 0, 0)).toBe(true);
+  expect(hitClip(art, pose(90001), 5, 5)).toBe(false);
+  expect(hitClip(art, pose(90002), 0, 0)).toBe(false);
 });
 
 test('hidden and alpha-zero tank parts retain contact while removed parts do not', () => {
-  const pack = new AssetPack(),
-    body = { ...STARTER.parts[0], type: 1001, x: 0, y: 0, scale: 1 };
-  // Supply opaque paint so the pre-fix provider passes the visible baseline first.
-  Object.assign(pack, {
-    leaves: new Map([
-      [
-        679,
-        {
-          x: 6,
-          y: 6,
-          width: 1,
-          height: 1,
-          resolution: 1,
-          canvas: { width: 1, height: 1 } as HTMLCanvasElement,
-          pixels: new Uint8ClampedArray([7, 129, 180, 255]),
-          url: '',
-        },
-      ],
-    ]),
-    sprites: new Map([
-      [
-        partById(1001)!.symbol,
-        {
-          id: 680,
-          frameCount: 1,
-          placements: [
-            {
-              charId: 679,
-              depth: 2,
-              frame: 1,
-              matrix: { a: 1, b: 0, c: 0, d: 1, tx: -130, ty: -130 },
-            },
-          ],
-        },
-      ],
-    ]),
-  });
+  const body = { ...STARTER.parts[0], type: 1001, x: 0, y: 0, scale: 1 };
+  // Leaf 679 is an authored bubble: its circle decides, whatever it paints.
+  const poses = new PoseStore(
+    new ArtLibrary({
+      sprites: new Map([
+        [
+          partById(1001)!.symbol,
+          {
+            id: 680,
+            frameCount: 1,
+            placements: [
+              {
+                charId: 679,
+                depth: 2,
+                frame: 1,
+                matrix: { a: 1, b: 0, c: 0, d: 1, tx: -130, ty: -130 },
+              },
+            ],
+          },
+        ],
+      ]),
+    }),
+  );
   const tank = createTank(1, { ...STARTER, parts: [body] }, 'enemy');
-  expect(pack.hitTest(tank, 0, 0)).toBe(true);
+  expect(hitTest(poses, tank, 0, 0)).toBe(true);
   tank.hiddenParts.add(body.key);
   tank.alpha = 0;
-  expect(pack.hitTest(tank, 0, 0)).toBe(true);
+  expect(hitTest(poses, tank, 0, 0)).toBe(true);
   tank.removedParts.add(body.key);
-  expect(pack.hitTest(tank, 0, 0)).toBe(false);
+  expect(hitTest(poses, tank, 0, 0)).toBe(false);
 });
 
 test('a rotated, scaled part keeps the contact result it had at zoom 1, with no zoom input', () => {
-  const pack = new AssetPack(),
-    body = { ...STARTER.parts[0], type: 1001, x: 10, y: 0, scale: 2, rotation: 0 };
-  // One opaque pixel at the part origin: a 1px square, so 2px at the part's scale.
-  // Leaf 99000 has no numeric artwork, so the pixel alone decides.
-  Object.assign(pack, {
-    leaves: new Map([
-      [
-        99000,
-        {
-          x: 6,
-          y: 6,
-          width: 1,
-          height: 1,
-          resolution: 1,
-          canvas: { width: 1, height: 1 } as HTMLCanvasElement,
-          pixels: new Uint8ClampedArray([7, 129, 180, 255]),
-          url: '',
-        },
-      ],
-    ]),
-    sprites: new Map([
-      [
-        partById(1001)!.symbol,
-        {
-          id: 680,
-          frameCount: 1,
-          placements: [
-            {
-              charId: 99000,
-              depth: 2,
-              frame: 1,
-              matrix: { a: 1, b: 0, c: 0, d: 1, tx: -130, ty: -130 },
-            },
-          ],
-        },
-      ],
-    ]),
-  });
+  const body = { ...STARTER.parts[0], type: 1001, x: 10, y: 0, scale: 2, rotation: 0 };
+  // Leaf 99000 is a 1px square, placed so it is centered on the part origin (the leaf's own
+  // space starts 6.5px from it): 2px at the part's scale.
+  const poses = new PoseStore(
+    new ArtLibrary({
+      leafContact: (id, x, y) => (id === 99000 ? x >= 6 && x < 7 && y >= 6 && y < 7 : undefined),
+      sprites: new Map([
+        [
+          partById(1001)!.symbol,
+          {
+            id: 680,
+            frameCount: 1,
+            placements: [
+              {
+                charId: 99000,
+                depth: 2,
+                frame: 1,
+                matrix: { a: 1, b: 0, c: 0, d: 1, tx: -130, ty: -130 },
+              },
+            ],
+          },
+        ],
+      ]),
+    }),
+  );
   const tank = createTank(1, { ...STARTER, parts: [body] }, 'enemy', 100, 50);
   tank.rotation = 90; // The part center moves to (100, 60).
   for (const [x, y, expected] of [
@@ -162,8 +136,8 @@ test('a rotated, scaled part keeps the contact result it had at zoom 1, with no 
     [100, 60.8, true],
     [100, 61.2, false],
   ] as const) {
-    expect(pack.hitTest(tank, x, y)).toBe(expected);
-    expect(pack.hitPart(tank, tank.design.parts[0], x, y)).toBe(expected);
+    expect(hitTest(poses, tank, x, y)).toBe(expected);
+    expect(hitPart(poses, tank, tank.design.parts[0], x, y)).toBe(expected);
   }
 });
 
@@ -176,8 +150,7 @@ test('protection contact uses the same initial size assignment as painting', () 
 });
 
 test('infection retains independent scripted child phases and shares a stable stage-clock tree', () => {
-  const pack = new AssetPack(),
-    matrix = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+  const matrix = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
   const sprites: SpriteInfo[] = [
     {
       id: INFECTED_ART,
@@ -191,15 +164,15 @@ test('infection retains independent scripted child phases and shares a stable st
     },
     { id: 1737, frameCount: 18, placements: [] },
   ];
-  Object.assign(pack, { sprites: new Map(sprites.map((s) => [s.id, s])) });
+  const poses = new PoseStore(new ArtLibrary({ sprites: new Map(sprites.map((s) => [s.id, s])) }));
   const tank = createTank(14, STARTER, 'enemy'),
-    clip = pack.infectionClip(tank);
+    clip = poses.infectionClip(tank);
   expect(new Set([...clip.children.values()].map((c) => c.clip.frame)).size).toBeGreaterThan(1);
   tank.artAge = 12;
-  expect(pack.infectionClip(tank)).toBe(clip);
+  expect(poses.infectionClip(tank)).toBe(clip);
   expect(clip.age).toBe(13);
   tank.infectStartedAt = 12;
-  expect(pack.infectionClip(tank)).not.toBe(clip);
+  expect(poses.infectionClip(tank)).not.toBe(clip);
 });
 
 test('nested contact transforms retain anisotropic rotation instead of multiplying scalar maxima', () => {

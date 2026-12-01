@@ -1,6 +1,4 @@
 import { expect, test } from 'bun:test';
-import { AssetPack } from '../src/game/assets/asset-pack';
-import type { SpriteInfo } from '../src/game/core/art/art-types';
 import { STARTER } from '../src/game/data/catalog';
 import metadata from '../src/game/data/part-timelines.json';
 import type { Tank, TankDesign } from '../src/game/core/types';
@@ -9,6 +7,7 @@ import { removeTankChild, addTankChild } from '../src/game/simulation/tank-displ
 import { World, emptyInput } from '../src/game/simulation/world';
 import { setFieldFixtureLayout } from './fixtures/field-layout';
 import { cacheEmptyField } from './fixtures/empty-field';
+import { timelinePack } from './support/timeline-pack';
 
 const design: TankDesign = {
   ...STARTER,
@@ -26,10 +25,7 @@ const design: TankDesign = {
 };
 function setup() {
   const world = new World([], [], 47),
-    pack = new AssetPack();
-  Object.assign(pack, {
-    sprites: new Map((metadata.sprites as SpriteInfo[]).map((s) => [s.id, s])),
-  });
+    pack = timelinePack();
   const make = (uid = world.nextId()) =>
     createTank(uid, design, 'enemy', 0, 0, undefined, undefined, world);
   const pose = (tank: Tank, index = 0) => pack.partClip(tank, tank.design.parts[index]);
