@@ -347,9 +347,6 @@ export interface Settings {
   sound: boolean;
   music: boolean;
   shake: boolean;
-  fps: 35 | 50 | 65 | 90;
-  /** mainFps is saved separately from the live stage frame rate. */
-  mainFps: 35 | 50 | 65;
   quality: 'high' | 'medium' | 'low';
   efficient: boolean;
   h1: string;

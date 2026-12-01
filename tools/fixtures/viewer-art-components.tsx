@@ -150,15 +150,15 @@ function Fixture({
       </div>
       {createPortal(
         <>
-          <button onClick={() => stage.advance(20, 50)}>Advance one frame</button>
+          <button onClick={() => stage.advance(20)}>Advance one frame</button>
           <button
             onClick={() => {
-              for (let i = 0; i < 20; i++) stage.advance(20, 50);
+              for (let i = 0; i < 20; i++) stage.advance(20);
             }}
           >
             Advance twenty frames
           </button>
-          <button onClick={() => stage.advance(0, 50)}>Redraw held frame</button>
+          <button onClick={() => stage.advance(0)}>Redraw held frame</button>
           <button onClick={() => setFit((v) => !v)}>Toggle fit</button>
           <button onClick={() => setActive((v) => !v)}>Toggle animated job</button>
           <button onClick={() => setGeneration((v) => v + 1)}>Replace animated job</button>

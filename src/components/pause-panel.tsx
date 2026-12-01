@@ -42,7 +42,6 @@ export function PausePanel({
   pack,
   tank,
   stage,
-  fps,
   closeKey,
   onResume,
   onSettings,
@@ -55,7 +54,6 @@ export function PausePanel({
   pack: AssetPack;
   tank: Tank;
   stage: StageRuntime;
-  fps: number;
   closeKey: string;
   onResume: () => void;
   onSettings: () => void;
@@ -307,7 +305,6 @@ export function PausePanel({
         <TankInfoPanel
           pack={pack}
           tank={tank}
-          fps={fps}
           stage={stage}
           embedded
           frozen={closing || infoFrozen || !infoSeen.current}

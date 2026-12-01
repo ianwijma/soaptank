@@ -1,4 +1,6 @@
 // All units are per simulation frame.
+/** The rules always advance this many steps a second, whatever the frame rate or settings. */
+export const STEPS_PER_SECOND = 50;
 export const STAGE = { width: 550, height: 450, cx: 275, cy: 225 } as const;
 export const MAX_LIFE = [50, 100, 170, 250, 400, 800, 2000] as const;
 export const CLASS_SPEED = [1, 0.9, 0.8, 0.45, 0.4, 0.3] as const;
@@ -21,8 +23,6 @@ export const DEFAULT_SETTINGS = {
   sound: true,
   music: true,
   shake: true,
-  fps: 50,
-  mainFps: 50,
   quality: 'high',
   efficient: false,
   h1: 'KeyW',
