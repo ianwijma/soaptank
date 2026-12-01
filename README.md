@@ -4,6 +4,10 @@ Build a tank out of bubbles. Fight everyone else's.
 
 Soap Tank is a free, open-source arena shooter that runs in the browser. Every tank is built from bubbles: pop enemies, collect what they drop, and grow into something bigger. It is written in TypeScript with Bun, Next.js, Tailwind CSS and PixiJS.
 
+## Under construction
+
+**[Soap Tank Roadmap](https://claude.ai/artifact/9A7gH4u7mQgGkzkathCC88)**: the steps from today to the first release, with what each one delivers.
+
 **It is in development.** Today it runs on a fixed 550×450 stage with keyboard and mouse. Filling the screen, phone controls, save and resume, a new editor and a community workshop are planned in [the Soap Tank plan](docs/v2-plan.md).
 
 The game uses its own stand-in artwork, synthesized sound effects and placeholder music tones. It bundles no image, music or sound files from another game and never reads another game's files. Own music is still to be made.
