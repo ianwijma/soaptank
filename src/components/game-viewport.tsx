@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Settings } from '@/game/core/types';
-import { GameInput } from '@/game/core/input';
+import { GameInput } from '@/game/services/game-input';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
