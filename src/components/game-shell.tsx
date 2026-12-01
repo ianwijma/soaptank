@@ -136,7 +136,11 @@ export default function GameShell() {
   );
   useEffect(() => {
     // The profile library stays live while creator/viewer children are open.
-    if (world && profile) world.avatarLibrary = profile.tanks.filter((tank) => tank.avatar);
+    if (world && profile)
+      world.command({
+        type: 'set-avatar-library',
+        designs: profile.tanks.filter((tank) => tank.avatar),
+      });
   }, [world, profile?.tanks]);
   function updateProfile(update: (p: Profile) => Profile, persist = true) {
     setProfile((previous) => {
@@ -171,9 +175,10 @@ export default function GameShell() {
       stage.effects,
       profileClass,
       profile.tanks.filter((tank) => tank.avatar),
+      undefined,
+      profile.secondaryHelpSeen,
     );
     startingWorld.current = next;
-    next.secondaryHelpSeen = profile.secondaryHelpSeen;
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
     next.onProgression = (history) => updateProfile((p) => ({ ...p, progression: history }));
     next.onAchievement = (name) =>

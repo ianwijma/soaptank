@@ -419,7 +419,6 @@ export class World {
   onProgression: (history: TankDesign[]) => void = () => {};
   onAchievement: (name: string) => void = () => {};
   onCameraMove: (x: number, y: number) => void = () => {};
-  secondaryHelpSeen = false;
   onSecondaryHelp: () => void = () => {};
   onUpgradeMenuOpen: () => void = () => {};
   /** Field completion notification, before the calling field completes its tail. */
@@ -442,6 +441,8 @@ export class World {
     readonly profileClass = new ProfileClassAllowance(),
     public avatarLibrary: readonly TankDesign[] = localTanks.filter((tank) => tank.avatar),
     underAvatarSizeResolver: UnderAvatarSizeResolver = resolveUnderAvatarSize,
+    /** True once the player has had the secondary weapon help, in any run. */
+    public secondaryHelpSeen = false,
   ) {
     this.fieldDisplays = new FieldDisplays(underAvatarSizeResolver);
     this.worldDisplays = new WorldDisplays(this.fieldDisplays, this.effectEngine);
@@ -577,6 +578,9 @@ export class World {
         break;
       case 'continue-after-win':
         this.continueAfterWin();
+        break;
+      case 'set-avatar-library':
+        this.avatarLibrary = command.designs;
         break;
     }
     return true;

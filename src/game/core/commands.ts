@@ -17,4 +17,5 @@ export type WorldCommand =
   | { type: 'edit-player'; design: TankDesign }
   | { type: 'finish-upgrade' }
   | { type: 'close-secondary-help' }
-  | { type: 'continue-after-win' };
+  | { type: 'continue-after-win' }
+  | { type: 'set-avatar-library'; designs: readonly TankDesign[] };
