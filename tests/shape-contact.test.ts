@@ -13,16 +13,28 @@ import { STARTER, partById } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
 import { protectionScale } from '../src/game/core/protection-size';
 import { INFECTED_ART } from '../src/game/data/status-art';
-import { geometricHit } from '../src/game/simulation/world';
+import { World } from '../src/game/simulation/world';
 
-test('the headless contact fallback keeps hidden attached parts hittable', () => {
-  const tank = createTank(1, { ...STARTER, parts: [STARTER.parts[0]] }, 'enemy'),
+test("a world's own shapes keep hidden attached parts hittable, with no browser", () => {
+  const world = new World([], [], 1),
+    tank = createTank(
+      1,
+      { ...STARTER, parts: [STARTER.parts[0]] },
+      'enemy',
+      0,
+      0,
+      undefined,
+      undefined,
+      world,
+    ),
     part = tank.design.parts[0];
-  expect(geometricHit(tank, part.x, part.y)).toBe(true);
+  expect(world.hitTest(tank, part.x, part.y)).toBe(true);
+  expect(world.hitPart(tank, part, part.x, part.y)).toBe(true);
   tank.hiddenParts.add(part.key);
-  expect(geometricHit(tank, part.x, part.y)).toBe(true);
+  expect(world.hitTest(tank, part.x, part.y)).toBe(true);
   tank.removedParts = new Set(tank.design.parts.map((p) => p.key));
-  expect(geometricHit(tank, part.x, part.y)).toBe(false);
+  expect(world.hitTest(tank, part.x, part.y)).toBe(false);
+  expect(world.hitPart(tank, part, part.x, part.y)).toBe(false);
 });
 
 test('zero-alpha children still contact through retained transforms, but masks do not hit independently', () => {
