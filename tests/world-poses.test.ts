@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { actorPlaybackCount } from '../src/game/core/actor-artwork';
 import { STARTER } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
@@ -20,14 +21,23 @@ test('a pose read twice is the same clip, and a tank keeps its pose while the wo
   expect(world.poses.partClip(tank, part)).toBe(clip);
 });
 
-test('releasing a tank drops its poses; other tanks keep theirs', () => {
+test('releasing a tank freezes its pose and stops its playback; other tanks keep theirs', () => {
   const world = new World([], [], 5),
     leaving = spawn(world),
     staying = spawn(world);
   const before = [leaving, staying].map((t) => world.poses.partClip(t, t.design.parts[0]));
+  const observed = actorPlaybackCount(leaving);
+  expect(observed).toBe(1);
+  const frame = before[0].age;
   world.actorArtwork.release(leaving);
+  expect(actorPlaybackCount(leaving)).toBe(observed - 1);
   expect(world.poses.partClip(staying, staying.design.parts[0])).toBe(before[1]);
-  expect(world.poses.partClip(leaving, leaving.design.parts[0])).not.toBe(before[0]);
+  // A late read returns the frozen pose, not a new clip, and registers nothing.
+  for (let i = 0; i < 3; i++) world.step({ ...emptyInput() });
+  const late = world.poses.partClip(leaving, leaving.design.parts[0]);
+  expect(late).toBe(before[0]);
+  expect(late.age).toBe(frame);
+  expect(actorPlaybackCount(leaving)).toBe(0);
 });
 
 test('a field unload keeps only the poses of the tanks the world still holds', () => {
@@ -35,9 +45,17 @@ test('a field unload keeps only the poses of the tanks the world still holds', (
     kept = spawn(world),
     dropped = spawn(world);
   const before = [kept, dropped].map((t) => world.poses.partClip(t, t.design.parts[0]));
+  const frame = before[1].age;
   world.actorArtwork.releaseAllBut(new Set([kept]));
+  expect(actorPlaybackCount(dropped)).toBe(0);
+  expect(actorPlaybackCount(kept)).toBe(1);
   expect(world.poses.partClip(kept, kept.design.parts[0])).toBe(before[0]);
-  expect(world.poses.partClip(dropped, dropped.design.parts[0])).not.toBe(before[1]);
+  // The unloaded tank's late read is the same frozen pose and registers nothing.
+  for (let i = 0; i < 3; i++) world.step({ ...emptyInput() });
+  const late = world.poses.partClip(dropped, dropped.design.parts[0]);
+  expect(late).toBe(before[1]);
+  expect(late.age).toBe(frame);
+  expect(actorPlaybackCount(dropped)).toBe(0);
 });
 
 test('two worlds keep separate poses for separate tanks', () => {

@@ -31,6 +31,10 @@ export function observeActorArtwork(tank: Tank, source: object, playback: ActorA
   if (!observers) playbacks.set(tank, (observers = new Map()));
   observers.set(source, { playback, generation: generation(source) });
 }
+/** One source stops advancing its playback for one tank (the tank left the world). */
+export function unobserveActorArtworkFor(tank: Tank, source: object) {
+  playbacks.get(tank)?.delete(source);
+}
 /** The source is disposed: every playback it registered stops advancing, on any tank. */
 export function unobserveActorArtwork(source: object) {
   generations.set(source, generation(source) + 1);

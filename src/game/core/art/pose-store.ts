@@ -6,6 +6,7 @@ import {
   observeActorArtwork,
   readActorArtworkPhase,
   unobserveActorArtwork,
+  unobserveActorArtworkFor,
 } from '../actor-artwork';
 import { protectionRadius } from '../protection-size';
 import { ArtClip } from './art-clip';
@@ -35,8 +36,21 @@ export class PoseStore {
   constructor(readonly art: ArtLibrary) {
     this.statuses = new StatusPlayback(art);
   }
+  /**
+   * A released tank's mounted pose stops advancing and stays at its last frame for any reader
+   * that still holds the tank. The lookup is never iterated, so garbage collection cannot change
+   * what a read returns.
+   */
+  private frozenParts = new WeakMap<Tank, MountedParts>();
+  private freeze(tank: Tank) {
+    const owner = this.partClips.get(tank);
+    if (!owner) return;
+    this.frozenParts.set(tank, owner);
+    unobserveActorArtworkFor(tank, this);
+  }
   /** The tank left the world: its poses are dropped, so nothing keeps the tank alive. */
   release(tank: Tank) {
+    this.freeze(tank);
     this.partClips.delete(tank);
     this.infections.delete(tank);
     this.forcefieldClones.delete(tank);
@@ -44,11 +58,22 @@ export class PoseStore {
   }
   /** Field unload: only the tanks the world still holds keep their poses. */
   releaseAllBut(kept: ReadonlySet<Tank>) {
+    for (const tank of [...this.partClips.keys()]) if (!kept.has(tank)) this.freeze(tank);
     for (const map of [this.partClips, this.infections, this.forcefieldClones])
       for (const tank of map.keys()) if (!kept.has(tank)) map.delete(tank);
     this.statuses.releaseAllBut(kept);
   }
   partClip(tank: Tank, part: TankPart) {
+    const frozen = this.partClips.has(tank) ? undefined : this.frozenParts.get(tank);
+    if (frozen) {
+      const held = frozen.parts.get(part.key)?.playback;
+      if (held) return held.clip;
+      // A part nobody read before the release is built once, caught up to the frozen frame.
+      const state = readActorArtworkPhase(tank);
+      const playback = new PartPlayback(this.newPartClip(tank, part));
+      frozen.parts.set(part.key, { part, playback });
+      return state ? playback.present(state, part.y) : playback.advance(tank.artAge + 1, part.y);
+    }
     let owner = this.partClips.get(tank);
     if (!owner || owner.design !== tank.design) {
       owner = new MountedParts(tank.design);
@@ -132,6 +157,7 @@ export class PoseStore {
   /** Every playback this store registered stops advancing; its poses are dropped. */
   dispose() {
     this.partClips.clear();
+    this.frozenParts = new WeakMap();
     unobserveActorArtwork(this);
     this.infections.clear();
     this.forcefieldClones.clear();
