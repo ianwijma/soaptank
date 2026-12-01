@@ -672,6 +672,7 @@ export class World {
       if (index >= 0) {
         runtime.allies.splice(index, 1);
         this.actorParents.detach(tank);
+        this.actorArtwork.release(tank);
       }
     }
     runtime.allyRemovals = [];
@@ -1037,6 +1038,7 @@ export class World {
         throw new FieldChildRemovalError();
       this.actorParents.detach(tank);
       this.field.enemies.splice(index, 1);
+      this.actorArtwork.release(tank);
     }
     runtime.enemyRemovals = [];
   }
@@ -1394,6 +1396,7 @@ export class World {
       this.fieldDisplays.arrive(this.currentField);
       this.projectAvatar(this.currentField);
       this.flow.arrive();
+      this.stopUnloadedArtwork(outgoingField);
       this.revision++;
     } else {
       const angle = (360 * Math.atan2(dy, dx)) / (2 * Math.PI),
@@ -1407,6 +1410,22 @@ export class World {
       this.worldDisplays.follow(this.currentField, tr.next);
       this.fieldDisplays.updateMasks(this.currentField, tr.next);
     }
+  }
+  /** Field unload, on arrival. The outgoing wrapper is gone and superseded wrappers stay
+   * painted but never run: playback that nothing can advance into view again stops here.
+   */
+  private stopUnloadedArtwork(outgoing: Field) {
+    const attached = [this.currentField, ...this.orphaned.map(({ field }) => field)];
+    for (const field of [outgoing, ...this.orphaned.map(({ field }) => field)])
+      this.runtimeFor(field).releaseQueuedEffects();
+    this.pickupDisplays.unload(outgoing);
+    const kept = new Set<Tank>([this.player, ...this.cache.tanks()]);
+    for (const field of attached) {
+      for (const tank of this.actorParents.owned(field)) kept.add(tank);
+      for (const tank of field.enemies) kept.add(tank);
+      for (const tank of this.runtimeFor(field).allies) kept.add(tank);
+    }
+    this.actorArtwork.releaseAllBut(kept);
   }
   addEffect(pos: Vec, kind: Effect['kind'], radius: number, color: number, duration: number) {
     this.effectEngine.create(

@@ -18,7 +18,6 @@ export async function runPlaythrough(
   world.hitPart = pack.hitPart;
   world.protectionRadius = pack.protectionRadius;
   world.displayWidth = pack.tankDisplayWidth;
-  const collectGarbage = (globalThis as { gc?: () => void }).gc;
   // A task boundary without setTimeout's 4 ms clamp on nested timers, which alone
   // cost about 5 seconds of idle time over the run's 1,300 yields.
   const yields = new MessageChannel();
@@ -102,17 +101,10 @@ export async function runPlaythrough(
           `Run · frame${frame} · level${world.progression.level} · life${world.player.life} · ${world.stats.kills} kills`,
         );
       }
-      // The real viewport yields between stage callbacks. Keep accelerated jobs
-      // short too: WeakRef.deref retains targets until synchronous work ends, so
-      // 1,000-step jobs otherwise keep expired clip trees ticking for that batch.
+      // The real viewport yields between stage callbacks. Yield here too, so the page
+      // stays responsive and shows progress.
       // This changes no input, simulated milliseconds, frame cap or test budget.
       if (frame % 50 === 0) await nextTask();
-      // Expired effect, pickup and tank clocks keep ticking until a full collection
-      // clears their weak references, and V8 rarely runs one on its own: without this
-      // the run spends about two thirds of its time ticking artwork nobody can reach.
-      // Collection only frees unreachable objects, so the run itself is unchanged.
-      // The spec exposes gc(); without it this is a no-op.
-      if (frame % 1000 === 0) collectGarbage?.();
     }
     yields.port1.close();
     if (world.mode !== 'won')

@@ -166,6 +166,12 @@ for (const root of fixture.clips.roots)
           sample('post-register', tick);
         }
         if (tick >= 7) engine.poll();
+        // Completion releases the clock. The capture follows the removed clip, so hold it
+        // explicitly to keep comparing its timeline.
+        if (callbackTick === tick) {
+          expect(engine.artwork.clockCount).toBe(0);
+          engine.artwork.retain(effect!);
+        }
         engine.advanceArtwork();
         sample('exit', tick);
       }
