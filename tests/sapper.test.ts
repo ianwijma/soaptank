@@ -3,6 +3,7 @@ import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import type { Projectile } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
+import { createProjectile } from '../src/game/simulation/create-projectile';
 import { initializeSapper, tickSapper } from '../src/game/simulation/sapper';
 import { createTank } from '../src/game/simulation/tank';
 import { emptyInput, World } from '../src/game/simulation/world';
@@ -63,6 +64,20 @@ function setup(playerX = 100) {
   initializeSapper(world, bullet);
   return { world, master, bullet };
 }
+/** A fresh shell with its own shape and pose; nothing is copied from the sapper. */
+const friendlyShell = (world: World, changes: Partial<Projectile>) =>
+  createProjectile(world.nextId(), {
+    owner: world.player.uid,
+    enemy: false,
+    kind: 'shell',
+    symbol: 1721,
+    x: 0,
+    y: 0,
+    angle: 0,
+    speed: 0,
+    damage: 1,
+    ...changes,
+  });
 const effects = (world: World) => world.runtimeFor(world.field).effectQueue;
 
 test('sapper Setup stops at art3 and steers immediately without moving', () => {
@@ -82,7 +97,7 @@ test('sapper wall expiry precedes master lookup, shot tests, target contact and 
   bullet.angle = 123;
   master.life = 8;
   // A friendly shell on the sapper: only the wall expiry reports a miss.
-  world.bullets.push({ ...bullet, uid: world.nextId(), enemy: false, kind: 'shell', symbol: 1721 });
+  world.bullets.push(friendlyShell(world, { x: 416, radius: 6 }));
   world.hitTest = () => {
     throw new Error('wall must precede target contact');
   };
@@ -97,14 +112,8 @@ test('sapper intercepts the first friendly shell at its backward half-step witho
   // A real friendly shell with a 6px contact radius. The sapper samples (0, 0) and (-3, 0).
   const intercept = (x: number) => {
     const { world, bullet } = setup();
-    const incoming: Projectile = {
-      ...bullet,
-      uid: world.nextId(),
-      enemy: false,
-      kind: 'shell',
-      symbol: 1721,
-      x,
-    };
+    const incoming = friendlyShell(world, { x, radius: 6 });
+    expect(incoming.artPose).not.toBe(bullet.artPose);
     world.bullets.push(incoming);
     return { world, bullet, incoming };
   };

@@ -154,6 +154,8 @@ test('orbital interception samples retained movement before tank contact and lea
       b = shot(world),
       // A real enemy shell with a 4.25px contact radius.
       opposite = shot(world, { kind: 'shell', symbol: 1717, enemy: true });
+    // An attached enemy tank, so a shot test that ran after tank contact would reach hitTest.
+    enemy(world, 200);
     opposite.dead = true; // Still in the bullet list until the field flushes its removal queue.
     opposite.x = point.x + dx;
     opposite.y = point.y + dy;
@@ -175,8 +177,14 @@ test('orbital interception samples retained movement before tank contact and lea
     expect(effects(world).map((effect) => effect.symbol)).toEqual([1767]);
   }
   const { world, b } = intercept(0, 4.4);
+  let tested = 0;
+  world.hitTest = () => {
+    tested++;
+    return false;
+  };
   tick(world, b);
   expect(b.dead).toBe(false);
+  expect(tested).toBeGreaterThan(0); // The miss falls through to the enemy tank.
 });
 
 test('owner detachment wipes orbitals before wall reporting; a dead but attached owner remains valid', () => {

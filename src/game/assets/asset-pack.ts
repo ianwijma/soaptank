@@ -610,9 +610,6 @@ export class AssetPack {
     return alphaHit(this.part(p.type, 0, p.y), local.x, local.y);
   }
   hitProjectile = (b: Projectile, x: number, y: number) => projectileContact(b, x, y);
-  projectileWidth = (b: Projectile) => {
-    return this.projectileBounds(b).width;
-  };
   projectileBounds = (b: Projectile, owner?: { x: number; y: number }): Bounds =>
     authoredProjectileBounds(b, owner) ?? projectileShapeBounds(b);
   hitPart = (t: Tank, p: TankPart, x: number, y: number) => {

@@ -15,7 +15,6 @@ export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElemen
     renderer = new GameRenderer(pack);
   world.hitTest = pack.hitTest;
   world.hitPart = pack.hitPart;
-  world.projectileWidth = pack.projectileWidth;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const body = { ...STARTER.parts[0], type: 1003, x: 0, y: 0, scale: 1, radius: 22.5 };
@@ -109,7 +108,7 @@ export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElemen
     };
     tickBullet(world, buster, emptyInput());
     tickBullet(world, deflected, emptyInput());
-    const massiveWidth = pack.projectileWidth({ ...shot, symbol: 1794, angle: 0, artScale: 1 });
+    const massiveWidth = world.projectileWidth({ ...shot, symbol: 1794, angle: 0, artScale: 1 });
     return {
       edge,
       snapshots,
