@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { observeActorArtwork, unobserveActorArtwork } from '../src/game/core/actor-artwork';
 import type { WorldCommand } from '../src/game/core/commands';
 import type { InputFrame, TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
@@ -520,6 +521,35 @@ test('an artwork frame takes the pending commands and defers any issued inside i
   expect(world.lastStepCommands).toEqual([{ type: 'cycle-lock' }]);
   world.step(emptyInput());
   expect([world.lastFrameKind, world.lastStepCommands]).toEqual(['step', []]);
+});
+
+test('a command issued during the artwork pass takes effect after it and is filed under the next frame once', () => {
+  const { world } = start();
+  const source = {};
+  let issued = 0;
+  const modes: string[] = [];
+  observeActorArtwork(world.player, source, {
+    enterFrame() {},
+    advanceArtwork() {
+      // Runs inside the pass of an artwork frame (only the first time).
+      if (issued++) return;
+      world.command({ type: 'pause' });
+      modes.push(world.mode);
+    },
+  });
+  const before = world.mode;
+  world.artworkFrame();
+  expect(issued).toBe(1);
+  // Not applied while the pass ran, and not filed under this frame.
+  expect(modes).toEqual([before]);
+  expect(world.lastStepCommands).toEqual([]);
+  // Applied once the frame ended.
+  expect(world.mode).toBe('paused');
+  world.artworkFrame();
+  expect(world.lastStepCommands).toEqual([{ type: 'pause' }]);
+  world.artworkFrame();
+  expect(world.lastStepCommands).toEqual([]);
+  unobserveActorArtwork(source);
 });
 
 test('a command a step carries is not repeated by the artwork frame after it', () => {
