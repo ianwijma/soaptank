@@ -363,7 +363,7 @@ The cause is in `playwright.config.ts`: one worker, on one machine. Times per te
 
 ### Phase 1: safety net
 
-**Done on 2026-12-01.** The record is `docs/safety-net.md`: the baseline, the coverage map, the three journeys and the test kinds. The numbers under "What exists today" are from before this phase.
+**Done on 2026-12-01.** The record is `docs/safety-net.md`: the baseline, the coverage map, the three journeys and the test kinds. "What exists today" and "Gaps" describe the state before this phase: run times and coverage are now measured there, so gap 5 is closed.
 
 - **Baseline.** Run every test once on the repository's first commit. Record what passes, what is flaky and how long it takes. Flaky tests are fixed or set aside with a note, so that a red result later means something. A flaky test of a screen that Soap Tank replaces (the editor, the tank viewer) is set aside, not fixed: 42 of the 111 browser test files cover those two screens.
 - **Coverage map.** Measure which engine code the rule tests reach and add tests where Soap Tank will cut deepest: movement and facing, input, the profile, wave and roster selection.
@@ -479,7 +479,7 @@ The code is restructured so each workstream has a place to attach. Each item kee
 **How movement and aiming work today.**
 
 - **Large tanks face where they move.** Tiers 1 to 3 face the cursor. Tiers 4 to 6 turn the hull toward their velocity (`controlPlayerDirection` in `src/game/simulation/player-direction.ts`). Their turret weapons track the cursor on their own (`weaponAimFlags` in `src/game/core/weapon-aim.ts`); weapons fixed to the hull fire along it.
-- **The turn is slow.** Turn rate is the length of the current velocity ÷ 4 degrees per step, so a diagonal turns faster (`docs/safety-net.md`). Moving straight at full speed, at the default 50 steps per second, that is about 34° per second for tier 4 and 22° for tier 6, and zero when stationary.
+- **The turn is slow.** The hull turns at most the length of the current velocity ÷ 4 degrees per step, so a diagonal turns faster (`docs/safety-net.md`). Moving straight at full speed, at the default 50 steps per second, that is at most about 34° per second for tier 4 and 22° for tier 6, and zero when stationary.
 - **Tanks are floaty.** In `movePlayer` (`src/game/simulation/world.ts`), each axis accelerates by 0.6 × tier speed per step up to 6 × tier speed, and coasts down by only 0.09 per step. A tier 1 tank takes about 1.2 seconds to stop.
 - **Diagonals are faster.** Axes are independent, so diagonal movement is about 40% faster than straight movement.
 
