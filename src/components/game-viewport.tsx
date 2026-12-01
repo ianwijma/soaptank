@@ -111,13 +111,12 @@ export function GameViewport({
         readyRef.current?.();
         let lastRevision = -1;
         unsubscribe = stage.subscribe({
-          elapsed: (elapsed) => world.advanceTime(elapsed),
           mainStep: () => {
             world.viewZoom = settingsRef.current.zoom;
             world.screenShake = settingsRef.current.shake;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
             if (upgradeOpenRef.current?.()) world.advanceArtwork();
-            else world.step(input!.frame(), 0, false);
+            else world.step(input!.frame(), false);
             audio?.playEvents(world.drainEvents(), settingsRef.current);
           },
           draw: () => {

@@ -34,7 +34,7 @@ Next.js supplies the application shell, the TypeScript build and static delivery
 - **Fields.** A visited field keeps its living enemies and their exact state (`field-cache.ts`, `field-runtime.ts`). Fields the player is not in do not simulate. Map connections record the paths traveled, each pair of fields once, and cleared fields stay reachable.
 - **Tanks.** Built-in designs in `src/game/data` are fixed templates. Health, timers, lost parts and hidden bubbles live on each `Tank` instance (`tank.ts`, `degradation.ts`).
 - **Random numbers.** Seeded and deterministic (`src/game/core/math.ts`). The background particles still share the generator with the rules; the plan separates them (section 5, phase 2).
-- **Timers.** Most rules count frames. A few launcher and timeline callbacks run on elapsed milliseconds (`wall-timers.ts`); `World.step(input, milliseconds)` lets a test drive them without a browser.
+- **Timers.** Rules count simulation steps and never read elapsed time. The rocket volley is a repeating step timer (`step-timers.ts`) that advances once per `World.step`, before the rules run, and holds while a dialog stops the world.
 - **Hit testing.** Shot contact and shot bounds are numeric (`projectile-art.ts`, `projectile-geometry.ts`) and the same everywhere. Tank hits, part hits, tank widths and shield sizes still come from the drawn artwork in the browser, through four hooks that `GameViewport` binds on `World` (`hitTest`, `hitPart`, `displayWidth`, `protectionRadius`); without a browser the engine falls back to numeric estimates. Zoom is not an input to hit tests, except that Enemy Spike hits still read it. The plan replaces the hooks with numeric shapes (section 5, phase 2).
 
 ## Stand-in artwork

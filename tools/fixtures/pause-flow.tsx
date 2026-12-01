@@ -118,8 +118,7 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
     );
   };
   const unsubscribe = stage.subscribe({
-    elapsed: (milliseconds) => world.advanceTime(milliseconds),
-    step: () => world.step(emptyInput(), 0, false),
+    step: () => world.step(emptyInput(), false),
     draw: () => {
       renderer.draw(world, DEFAULT_SETTINGS);
       report();

@@ -150,11 +150,12 @@ test('before-ENTER and inside-ENTER construction preserve the recorded 1/2/3 and
     insideSamples.push(pose(inside).frame);
   };
   world.player.life = 50;
-  const advanceTime = world.advanceTime.bind(world);
-  world.advanceTime = (ms) => {
+  // The last ENTER pass of World.step, just before Main's work.
+  const enterFrame = world.pickupDisplays.enterFrame.bind(world.pickupDisplays);
+  world.pickupDisplays.enterFrame = () => {
+    enterFrame();
     samples.push(pose(before).frame);
     if (inside) insideSamples.push(pose(inside).frame);
-    advanceTime(ms);
   };
   for (let i = 0; i < 3; i++) world.step(emptyInput());
   expect(samples).toEqual([1, 2, 3]);
@@ -164,12 +165,12 @@ test('before-ENTER and inside-ENTER construction preserve the recorded 1/2/3 and
   const beforeFrames: number[] = [],
     insideFrames: number[] = [];
   let enter = 4;
-  world.advanceTime = (ms) => {
+  world.pickupDisplays.enterFrame = () => {
+    enterFrame();
     if (windows.includes(enter)) {
       beforeFrames.push(pose(before).frame);
       insideFrames.push(pose(inside!).frame);
     }
-    advanceTime(ms);
   };
   for (; enter <= 550; enter++) world.step(emptyInput());
   // Literal deterministic negative-Y windows from both captures; no
