@@ -7,7 +7,7 @@ import { tickBullet } from '../src/game/simulation/projectiles';
 import { ProjectileTimelines } from '../src/game/simulation/projectile-timelines';
 import { FieldVisit } from '../src/game/core/field-visit';
 import type { Projectile } from '../src/game/core/types';
-import { projectileContact } from '../src/game/assets/projectile-art';
+import { projectileContact } from '../src/game/core/art/projectile-art';
 import { overlaps } from '../src/game/simulation/mines';
 const input = emptyInput();
 function setup(...weapons: number[]) {

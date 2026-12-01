@@ -5,7 +5,7 @@ import fixture from './fixtures/script-bounds.json';
 import setters from './fixtures/field-setters.json';
 import { RetainedTransform } from '../src/game/core/retained-transform';
 import { displayMatrixProduct, type DisplayMatrix } from '../src/game/core/display-transform';
-import { scriptTwipBounds } from '../src/game/assets/projectile-bounds';
+import { scriptTwipBounds } from '../src/game/core/art/projectile-bounds';
 import {
   FieldDisplays,
   IncompleteFieldGeometryError,

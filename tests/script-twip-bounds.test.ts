@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import fixture from './fixtures/script-bounds.json';
 import { AssetPack } from '../src/game/assets/asset-pack';
 import type { DisplayPlacement, ArtMatrix } from '../src/game/core/art/art-types';
-import { scriptTwipBounds, type ScriptBoundsSource } from '../src/game/assets/projectile-bounds';
+import { scriptTwipBounds, type ScriptBoundsSource } from '../src/game/core/art/projectile-bounds';
 import { ArtClip } from '../src/game/core/art/art-clip';
 
 const matrix = ([a, b, c, d, tx, ty]: number[]): ArtMatrix => ({ a, b, c, d, tx, ty });

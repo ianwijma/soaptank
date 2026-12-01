@@ -16,7 +16,7 @@ import {
   scriptBounds,
   scriptTwipBounds,
   type ScriptBoundsSource,
-} from './projectile-bounds';
+} from '../core/art/projectile-bounds';
 import { protectionRadius } from '../core/protection-size';
 import { DisplayListCache } from '../core/art/display-list';
 import { partArt, partLeaf, partLeafContact } from './part-art';
@@ -25,13 +25,13 @@ import {
   contactTransform,
   descendContact,
   type ContactMatrix,
-} from './contact-transform';
+} from '../core/art/contact-transform';
 import partTimelines from '../data/part-timelines.json';
 import attachmentGeometry from '../data/attachment-geometry.json';
-import { tankScriptBounds } from './tank-bounds';
+import { tankScriptBounds } from '../core/art/tank-bounds';
 import { StatusPlayback } from '../core/art/status-playback';
-import { projectileContact } from './projectile-art';
-import { authoredProjectileBounds } from './projectile-geometry';
+import { projectileContact } from '../core/art/projectile-art';
+import { authoredProjectileBounds } from '../core/art/projectile-geometry';
 import { INFECTED_ART } from '../data/status-art';
 
 export interface Raster extends Bounds {

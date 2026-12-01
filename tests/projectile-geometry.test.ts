@@ -5,7 +5,7 @@ import {
   authoredProjectileBounds,
   projectileShapes,
   projectileGeometrySource,
-} from '../src/game/assets/projectile-geometry';
+} from '../src/game/core/art/projectile-geometry';
 import { ArtClip } from '../src/game/core/art/art-clip';
 import data from '../src/game/data/projectile-geometry.json';
 import type { Projectile } from '../src/game/core/types';
