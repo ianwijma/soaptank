@@ -97,6 +97,17 @@ After these, `input.ts` and `profile.ts` have every line reached.
 - **Opposite keys.** Holding left and right together keeps the current speed, with no coast-down.
 - **"Local" enemy sources.** The roster and the wave roll decide that local tanks exist from the length of the list they are given, avatars included. The game removes avatars before it creates the world (`src/components/game-shell.tsx`), so players do not meet this. Not pinned.
 
+## Player journeys
+
+A journey is a browser test written as what a player does, against the shipped app and its own artwork. The files are `e2e/journey-*.spec.ts`. They run with the rest of the browser suite, so on every pull request (`docs/delivery.md`).
+
+| Journey | File                     | What the player does                                                                                                            | Local time |
+| ------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ---------: |
+| Editor  | `journey-editor.spec.ts` | Builds a tank in the editor, saves it, finds it in My tanks, reloads the page, finds it again and loads it back into the editor |       16 s |
+
+- **Helpers hold the screen.** A journey file has no selectors, coordinates or storage keys. Those live in `e2e/helpers/journey/`. When Soap Tank replaces a screen, the helpers change and the journey stays.
+- **Marked engine** in `tests/test-kinds.json`: a failing journey means something broke for the player.
+
 ## Test kinds
 
 Every test file has one mark in `tests/test-kinds.json`. The mark decides what a failure means once Soap Tank replaces screens (plan, section 5).
