@@ -363,6 +363,8 @@ The cause is in `playwright.config.ts`: one worker, on one machine. Times per te
 
 ### Phase 1: safety net
 
+**Done on 2026-12-01.** The record is `docs/safety-net.md`: the baseline, the coverage map, the three journeys and the test kinds. The numbers under "What exists today" are from before this phase.
+
 - **Baseline.** Run every test once on the repository's first commit. Record what passes, what is flaky and how long it takes. Flaky tests are fixed or set aside with a note, so that a red result later means something. A flaky test of a screen that Soap Tank replaces (the editor, the tank viewer) is set aside, not fixed: 42 of the 111 browser test files cover those two screens.
 - **Coverage map.** Measure which engine code the rule tests reach and add tests where Soap Tank will cut deepest: movement and facing, input, the profile, wave and roster selection.
 - **Player journeys in the browser.** A small set of end-to-end tests written as what a player does, with the game's own artwork so they run in CI:
@@ -477,7 +479,7 @@ The code is restructured so each workstream has a place to attach. Each item kee
 **How movement and aiming work today.**
 
 - **Large tanks face where they move.** Tiers 1 to 3 face the cursor. Tiers 4 to 6 turn the hull toward their velocity (`controlPlayerDirection` in `src/game/simulation/player-direction.ts`). Their turret weapons track the cursor on their own (`weaponAimFlags` in `src/game/core/weapon-aim.ts`); weapons fixed to the hull fire along it.
-- **The turn is slow.** Turn rate is speed ÷ 4 degrees per step. Moving straight at full speed, at the default 50 steps per second, that is about 34° per second for tier 4 and 22° for tier 6, and zero when stationary.
+- **The turn is slow.** Turn rate is the length of the current velocity ÷ 4 degrees per step, so a diagonal turns faster (`docs/safety-net.md`). Moving straight at full speed, at the default 50 steps per second, that is about 34° per second for tier 4 and 22° for tier 6, and zero when stationary.
 - **Tanks are floaty.** In `movePlayer` (`src/game/simulation/world.ts`), each axis accelerates by 0.6 × tier speed per step up to 6 × tier speed, and coasts down by only 0.09 per step. A tier 1 tank takes about 1.2 seconds to stop.
 - **Diagonals are faster.** Axes are independent, so diagonal movement is about 40% faster than straight movement.
 
@@ -816,7 +818,7 @@ So a small tank with late-game weapons is already possible, within its smaller b
 
 0. **Fast CI** (section 5, phase 0). Nothing else starts before it, and nothing runs alongside it.
 1. **Name, license and repository** (section 3). Done on 2026-12-01. Soap Tank has its own name, the `LICENSE` file and the license field. The itch.io name is claimed and the repository is public. There is no contributor agreement for now (section 2).
-2. **Safety net** (section 5, phase 1), starting with the baseline.
+2. **Safety net** (section 5, phase 1). Done on 2026-12-01. The baseline found no flaky test. Rule tests now pin input, profile storage, movement and roster selection. Three player journeys run on every pull request that changes code, and every test file is marked engine or presentation (`docs/safety-net.md`).
 3. **Self-contained rules** (phase 2). Small deliberate rule changes; includes the size calculation.
 4. **Recorded runs** (phase 3).
 5. **Code modernization** (phase 4). Nothing visible changes.
@@ -863,7 +865,7 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 
 ## 10. Not verified
 
-- Pass rates and run times of the existing tests.
+- Pass rates of the existing tests over many runs. One baseline run and the CI history are recorded in `docs/safety-net.md`.
 - The text counts of stage-size references and of presentation tests.
 - Whether the bot and the engine run identically inside and outside a browser once phase 2 is done, and how fast.
 - Whether the bot wins a run without a browser today, and whether two such runs from one seed match.

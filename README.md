@@ -62,21 +62,21 @@ The menu also opens the tank creator and the local tank library. Designs can be 
 
 ## Repository layout
 
-| Directory             | What it holds                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------------------- |
-| `src/app`             | Next.js entry points, stage sizing and global styles                                               |
-| `src/components`      | React screens: menu, HUD, dialogs, settings, tank creator and tank library                         |
-| `src/game/core`       | Types, input, per-frame constants, math and seeded random numbers, screen models                   |
-| `src/game/data`       | Parts, built-in tanks, waves, rules and display layouts, as hand-maintained JSON                   |
-| `src/game/simulation` | World state, combat, projectiles, enemy behavior, pickups, progression, editor rules               |
-| `src/game/assets`     | Stand-in artwork, part shapes and bounds, hit testing                                              |
-| `src/game/render`     | Pixi drawing; owns no game rules                                                                   |
-| `src/game/services`   | Profile storage, tank codes, audio, the stage clock and stubs for online services                  |
-| `tests`               | Rule and data tests, run by `bun run check`                                                        |
-| `e2e`                 | Browser tests, run by Playwright                                                                   |
-| `tools`               | Test fixtures, the fixture server and the playthrough bot                                          |
-| `assets/branding`     | Icon files                                                                                         |
-| `docs`                | [Architecture](docs/architecture.md), [delivery](docs/delivery.md) and [the plan](docs/v2-plan.md) |
+| Directory             | What it holds                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app`             | Next.js entry points, stage sizing and global styles                                                                                     |
+| `src/components`      | React screens: menu, HUD, dialogs, settings, tank creator and tank library                                                               |
+| `src/game/core`       | Types, input, per-frame constants, math and seeded random numbers, screen models                                                         |
+| `src/game/data`       | Parts, built-in tanks, waves, rules and display layouts, as hand-maintained JSON                                                         |
+| `src/game/simulation` | World state, combat, projectiles, enemy behavior, pickups, progression, editor rules                                                     |
+| `src/game/assets`     | Stand-in artwork, part shapes and bounds, hit testing                                                                                    |
+| `src/game/render`     | Pixi drawing; owns no game rules                                                                                                         |
+| `src/game/services`   | Profile storage, tank codes, audio, the stage clock and stubs for online services                                                        |
+| `tests`               | Rule and data tests, run by `bun run check`                                                                                              |
+| `e2e`                 | Browser tests, run by Playwright                                                                                                         |
+| `tools`               | Test fixtures, the fixture server and the playthrough bot                                                                                |
+| `assets/branding`     | Icon files                                                                                                                               |
+| `docs`                | [Architecture](docs/architecture.md), [delivery](docs/delivery.md), [the safety net](docs/safety-net.md) and [the plan](docs/v2-plan.md) |
 
 The simulation advances in fixed steps, 50 a second by default, and React stays out of the frame loop. See [the architecture](docs/architecture.md).
 
