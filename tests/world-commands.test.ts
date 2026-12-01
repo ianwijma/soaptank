@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { observeActorArtwork, unobserveActorArtwork } from '../src/game/core/actor-artwork';
 import type { WorldCommand } from '../src/game/core/commands';
 import type { InputFrame, TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
@@ -423,6 +424,140 @@ test('edit offers match between live and replay before cancelling clears them', 
     expect(replay.rng.state).toEqual(liveRng[index]);
   });
   expect(snapshot(replay)).toEqual(snapshot(live));
+});
+
+interface Frame extends Step {
+  kind: 'step' | 'artwork';
+}
+
+/** What an artwork frame moves and a hit test reads, besides the rules' own state. */
+function poses(world: World) {
+  return {
+    ...snapshot(world),
+    stats: { ...world.stats },
+    frames: world.stats.frames,
+    age: world.player.age,
+    artAge: world.player.artAge,
+    enemyArt: world.field.enemies.map((enemy) => enemy.artAge),
+    hitSoundTimer: world.hitSoundTimer,
+  };
+}
+
+test('frames while the upgrade menu is open are in the record and replay to the same poses and hits', () => {
+  const MENU_FRAMES = 40;
+  const live = startBeforeUpgrade();
+  // The viewport's rule: the menu predicate is read once, at frame entry.
+  let menuOpen = false;
+  live.onUpgradeMenuOpen = () => (menuOpen = true);
+  const record: Frame[] = [];
+  const livePoses: ReturnType<typeof poses>[] = [];
+  let menuFrames = 0;
+  for (let index = 0; index < 160; index++) {
+    const artwork = menuOpen;
+    if (artwork && menuFrames === 6)
+      live.command({ type: 'place-upgrade', design: live.offers[0] });
+    if (artwork && menuFrames === MENU_FRAMES - 1) live.command({ type: 'finish-upgrade' });
+    const before = poses(live);
+    if (artwork) live.artworkFrame();
+    else live.step(input(index));
+    record.push({ kind: live.lastFrameKind, input: input(index), commands: live.lastStepCommands });
+    livePoses.push(poses(live));
+    if (artwork) {
+      menuFrames++;
+      // No rule moved: only poses did.
+      const after = poses(live);
+      expect([after.rng, after.frames, after.age, after.hitSoundTimer]).toEqual([
+        before.rng,
+        before.frames,
+        before.age,
+        before.hitSoundTimer,
+      ]);
+      expect(after.artAge).toBe(before.artAge + 1);
+      // The menu finishes after this frame; the next frame is a step again.
+      if (menuFrames === MENU_FRAMES) menuOpen = false;
+    }
+  }
+  expect(menuFrames).toBe(MENU_FRAMES);
+  const kinds = record.map((frame) => frame.kind);
+  expect(kinds.filter((kind) => kind === 'artwork')).toHaveLength(MENU_FRAMES);
+  expect(kinds.indexOf('artwork')).toBe(1);
+  expect(record.filter((frame) => frame.commands.length).map((frame) => frame.commands)).toEqual([
+    [{ type: 'place-upgrade', design: live.progression.history[1] }],
+    [{ type: 'finish-upgrade' }],
+  ]);
+  expect(record[1 + 6].kind).toBe('artwork');
+  expect(record[1 + 6].commands[0].type).toBe('place-upgrade');
+  expect(record[1 + MENU_FRAMES - 1].commands).toEqual([{ type: 'finish-upgrade' }]);
+  expect(record[1 + MENU_FRAMES].kind).toBe('step');
+
+  // The record is data: it goes through JSON, and replay needs no menu at all.
+  const frames = JSON.parse(JSON.stringify(record)) as Frame[];
+  const replay = startBeforeUpgrade();
+  frames.forEach((frame, index) => {
+    if (frame.kind === 'artwork') replay.artworkFrame(frame.commands);
+    else replay.step(frame.input, frame.commands);
+    expect(replay.lastFrameKind).toBe(frame.kind);
+    expect(replay.lastStepCommands).toEqual(frame.commands);
+    expect(poses(replay)).toEqual(livePoses[index]);
+  });
+  expect(replay.player.artAge).toBe(live.player.artAge);
+  // Hits after the menu closed are the same live and replayed.
+  expect(replay.player.life).toBe(live.player.life);
+  expect(replay.field.enemies.map((enemy) => enemy.life)).toEqual(
+    live.field.enemies.map((enemy) => enemy.life),
+  );
+  expect(replay.stats).toEqual(live.stats);
+});
+
+test('an artwork frame takes the pending commands and defers any issued inside it', () => {
+  const { world } = start();
+  world.command({ type: 'cycle-lock' });
+  world.artworkFrame();
+  expect([world.lastFrameKind, world.lastStepCommands]).toEqual([
+    'artwork',
+    [{ type: 'cycle-lock' }],
+  ]);
+  world.artworkFrame([{ type: 'cycle-lock' }]);
+  expect(world.lastStepCommands).toEqual([{ type: 'cycle-lock' }]);
+  world.step(emptyInput());
+  expect([world.lastFrameKind, world.lastStepCommands]).toEqual(['step', []]);
+});
+
+test('a command issued during the artwork pass takes effect after it and is filed under the next frame once', () => {
+  const { world } = start();
+  const source = {};
+  let issued = 0;
+  const modes: string[] = [];
+  observeActorArtwork(world.player, source, {
+    enterFrame() {},
+    advanceArtwork() {
+      // Runs inside the pass of an artwork frame (only the first time).
+      if (issued++) return;
+      world.command({ type: 'pause' });
+      modes.push(world.mode);
+    },
+  });
+  const before = world.mode;
+  world.artworkFrame();
+  expect(issued).toBe(1);
+  // Not applied while the pass ran, and not filed under this frame.
+  expect(modes).toEqual([before]);
+  expect(world.lastStepCommands).toEqual([]);
+  // Applied once the frame ended.
+  expect(world.mode).toBe('paused');
+  world.artworkFrame();
+  expect(world.lastStepCommands).toEqual([{ type: 'pause' }]);
+  world.artworkFrame();
+  expect(world.lastStepCommands).toEqual([]);
+  unobserveActorArtwork(source);
+});
+
+test('a command a step carries is not repeated by the artwork frame after it', () => {
+  const { world } = start();
+  world.command({ type: 'pause' });
+  world.step(emptyInput());
+  world.artworkFrame();
+  expect(world.lastStepCommands).toEqual([]);
 });
 
 test('a command takes effect at once and is filed under one step only', () => {
