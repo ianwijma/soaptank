@@ -315,7 +315,7 @@ Declarations are counted from the source on 2026-11-17. The numbers of tests run
 
 - **Rule tests.** About 1,050 test declarations in 157 files under `tests/`, run by `bun run check`, which runs 1,215 tests; some declarations are repeated over several inputs. They exercise the engine without a browser, and none import a React component.
 - **Browser tests.** 111 files under `e2e/`, run by `bun run test:e2e` one at a time against a production build. The full suite runs 150 tests, all on the stand-in artwork.
-- **CI.** On pull requests: the format check, the TypeScript check, the rule tests, a production build and a quick smoke of `e2e/game.spec.ts` (`bun run test:e2e:smoke`). On pushes to `develop` and on manual runs, the smoke is replaced by the full browser suite (`bun run test:e2e`), including the long bot playthrough.
+- **CI.** On pull requests: the format check, the TypeScript check, the rule tests, a production build and a quick smoke of `e2e/game.spec.ts` (`bun run test:e2e:smoke`). On pushes to `develop` and on manual runs, the smoke is replaced by the full browser suite (`bun run test:e2e`) split into slices, plus the long bot playthrough in its own job.
 - **A full playthrough.** A bot plays a fresh game through to the boss and the win screen from a fixed random seed (`tools/playthrough/`, `e2e/playthrough.spec.ts`). It runs in a browser and checks broad outcomes such as "won" and "reached every level", not the exact course of the run.
 - **Not present.** Coverage measurement and a linter. No development dependency is set to `latest`: `@playwright/test` and the type packages are pinned to exact versions in `package.json`, and the others use version ranges that the committed `bun.lock` and CI's `--frozen-lockfile` fix.
 
