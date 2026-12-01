@@ -175,7 +175,7 @@ jobs:
       - name: Production build and browser slice
         # The bot playthrough has its own job, which runs the file left out here.
         # Each slice runs one worker, as locally.
-        run: bun run test:e2e --shard=${{ matrix.slice }}/$SLICE_COUNT --grep-invert 'playthrough\.spec\.ts' --reporter=list,json
+        run: bun run test:e2e --shard=${{ matrix.slice }}/$SLICE_COUNT --workers=2 --grep-invert 'playthrough\.spec\.ts' --reporter=list,json
       - name: Report slowest tests
         if: always()
         run: |
