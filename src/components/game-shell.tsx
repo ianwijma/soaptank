@@ -185,7 +185,7 @@ export default function GameShell() {
         if (winRef.current !== screen) return;
         winRef.current = null;
         setWin(null);
-        if (action === 'continue') next.continueAfterWin();
+        if (action === 'continue') next.command({ type: 'continue-after-win' });
         else {
           // Deactivation removes the World listener and all owned browser services.
           next.onWinScreenOpen = () => {};
@@ -212,11 +212,7 @@ export default function GameShell() {
       stage,
       () => {
         if (upgradeRef.current?.menu !== menu) return;
-        if (automatic) target.finishUpgrade();
-        else {
-          target.offers = [];
-          target.command({ type: 'resume' });
-        }
+        target.command({ type: automatic ? 'finish-upgrade' : 'cancel-edit' });
         upgradeRef.current = null;
         setUpgrade(null);
         setEditor(null);
@@ -263,8 +259,7 @@ export default function GameShell() {
     updateProfile(() => saved.profile);
     if (!tank) return;
     if (editor.returnTo === 'game' && world) {
-      if (editor.upgrade) world.placeUpgrade(tank);
-      else world.editPlayer(tank);
+      world.command({ type: editor.upgrade ? 'place-upgrade' : 'edit-player', design: tank });
       world.command({ type: 'pause' });
     }
     setEditor({ ...editor, saved: true });
@@ -468,9 +463,8 @@ export default function GameShell() {
                     active={screen === 'game' && (upgrade.automatic || overlay === 'edit-choice')}
                     current={world.player.design}
                     onSelect={(tank) => {
-                      if (upgrade.automatic) {
-                        if (!world.placeUpgrade(tank)) return;
-                      } else world.editPlayer(tank);
+                      const type = upgrade.automatic ? 'place-upgrade' : 'edit-player';
+                      if (!world.command({ type, design: tank })) return;
                       upgrade.menu.beginClosing();
                       refresh();
                     }}
@@ -480,7 +474,7 @@ export default function GameShell() {
                 {screen === 'game' && world.mode === 'secondary-help' ? (
                   <SecondaryHelpPanel
                     onClose={() => {
-                      world.closeSecondaryHelp();
+                      world.command({ type: 'close-secondary-help' });
                       refresh();
                     }}
                   />
@@ -488,7 +482,7 @@ export default function GameShell() {
                 {screen === 'game' && overlay === 'edit-confirm' ? (
                   <EditConfirmPanel
                     onYes={() => {
-                      world.offers = world.getOffers();
+                      world.command({ type: 'open-edit-offers' });
                       upgradeRef.current?.menu.setupOffers(
                         world.player.design.classId,
                         world.offers,

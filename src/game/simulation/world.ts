@@ -527,17 +527,20 @@ export class World {
    * Applies a choice at once, between steps, and files it under the next step. A step is never
    * changed from the inside: a command issued while one runs (from a rule callback, say) is
    * applied when that step ends, which is also where a replay applies it (first thing in the
-   * next step).
+   * next step). False means a `place-upgrade` was refused; a deferred one reports true.
    */
-  command(command: WorldCommand) {
+  command(issued: WorldCommand): boolean {
+    // The record and the World each keep their own copy: later changes to the caller's design
+    // (its parts included) must not rewrite what was recorded or what the World holds.
+    const command = structuredClone(issued);
     if (this.stepping) {
       this.deferredCommands.push(command);
-      return;
+      return true;
     }
     this.pendingCommands.push(command);
-    this.applyCommand(command);
+    return this.applyCommand(structuredClone(command));
   }
-  private applyCommand(command: WorldCommand) {
+  private applyCommand(command: WorldCommand): boolean {
     switch (command.type) {
       case 'pause':
         this.pause();
@@ -554,7 +557,29 @@ export class World {
       case 'release-fire':
         this.stopPrimaryFire();
         break;
+      case 'open-edit-offers':
+        this.offers = this.getOffers();
+        break;
+      case 'cancel-edit':
+        this.offers = [];
+        this.resume();
+        break;
+      case 'place-upgrade':
+        return this.placeUpgrade(command.design);
+      case 'edit-player':
+        this.editPlayer(command.design);
+        break;
+      case 'finish-upgrade':
+        this.finishUpgrade();
+        break;
+      case 'close-secondary-help':
+        this.closeSecondaryHelp();
+        break;
+      case 'continue-after-win':
+        this.continueAfterWin();
+        break;
     }
+    return true;
   }
   /** `commands` are the step's recorded ones; live play has already issued its own. */
   step(input: InputFrame, commands: readonly WorldCommand[] = []) {
