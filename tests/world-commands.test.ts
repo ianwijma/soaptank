@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { WorldCommand } from '../src/game/core/commands';
-import type { InputFrame } from '../src/game/core/types';
+import type { InputFrame, TankDesign } from '../src/game/core/types';
+import { STARTER } from '../src/game/data/catalog';
 import { World, emptyInput } from '../src/game/simulation/world';
 
 interface Step {
@@ -77,6 +78,66 @@ test('commands issued between steps replay as the commands of the next step', ()
   expect(snapshot(replay.world)).toEqual(snapshot(live.world));
   expect(replay.lockCycles()).toBe(1);
   expect(live.lockCycles()).toBe(1);
+});
+
+const armed: TankDesign = {
+  ...STARTER,
+  id: 'armed',
+  name: 'Armed',
+  parts: [...STARTER.parts, { ...STARTER.parts[1], key: 'shield', type: 3010 }],
+};
+
+/** One step short of the first upgrade. */
+function startBeforeUpgrade() {
+  const { world } = start();
+  world.player.life = world.player.maxLife;
+  return world;
+}
+
+test('upgrade, edit and help choices replay to the same run', () => {
+  const live = startBeforeUpgrade();
+  const modes: string[] = [];
+  let picked: TankDesign | undefined;
+  const steps = record(live, 160, (index) => {
+    const send = (command: WorldCommand) => expect(live.command(command)).toBe(true);
+    if (index === 10) {
+      expect(live.mode).toBe('upgrade');
+      picked = live.offers[0];
+      send({ type: 'place-upgrade', design: picked });
+    }
+    if (index === 20) send({ type: 'finish-upgrade' });
+    if (index === 30) send({ type: 'pause' });
+    if (index === 35) send({ type: 'open-edit-offers' });
+    if (index === 40) send({ type: 'cancel-edit' });
+    if (index === 50) {
+      send({ type: 'pause' });
+      send({ type: 'open-edit-offers' });
+      send({ type: 'edit-player', design: armed });
+    }
+    // The edit menu finishes closing, then the player closes the help.
+    if (index === 55) send({ type: 'cancel-edit' });
+    if (index === 60) send({ type: 'close-secondary-help' });
+    if (index === 80) send({ type: 'cycle-lock' });
+    if (index === 90) send({ type: 'pause' });
+    if (index === 100) send({ type: 'resume' });
+    modes.push(live.mode);
+  });
+  expect(picked).toBeDefined();
+  expect([modes[50], modes[60], modes[110]]).toEqual(['secondary-help', 'playing', 'playing']);
+  expect(live.player.design.id).toBe('armed');
+
+  const replay = startBeforeUpgrade();
+  for (const step of steps) replay.step(step.input, step.commands);
+  expect(snapshot(replay)).toEqual(snapshot(live));
+  expect(replay.offers).toEqual(live.offers);
+});
+
+test('a refused upgrade pick and a win dialog that is not open change nothing', () => {
+  const { world } = start();
+  const before = JSON.stringify(snapshot(world));
+  expect(world.command({ type: 'place-upgrade', design: armed })).toBe(false);
+  world.command({ type: 'continue-after-win' });
+  expect(JSON.stringify(snapshot(world))).toBe(before);
 });
 
 test('a command takes effect at once and is filed under one step only', () => {

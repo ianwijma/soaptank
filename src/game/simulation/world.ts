@@ -520,8 +520,11 @@ export class World {
   private pendingCommands: WorldCommand[] = [];
   /** The latest step's commands, in the order applied; they belong beside its input. */
   lastStepCommands: readonly WorldCommand[] = [];
-  /** Applies a choice at once, between steps, and files it under the next step. */
-  command(command: WorldCommand) {
+  /**
+   * Applies a choice at once, between steps, and files it under the next step.
+   * False means a `place-upgrade` was refused.
+   */
+  command(command: WorldCommand): boolean {
     this.pendingCommands.push(command);
     switch (command.type) {
       case 'pause':
@@ -539,7 +542,29 @@ export class World {
       case 'release-fire':
         this.stopPrimaryFire();
         break;
+      case 'open-edit-offers':
+        this.offers = this.getOffers();
+        break;
+      case 'cancel-edit':
+        this.offers = [];
+        this.resume();
+        break;
+      case 'place-upgrade':
+        return this.placeUpgrade(command.design);
+      case 'edit-player':
+        this.editPlayer(command.design);
+        break;
+      case 'finish-upgrade':
+        this.finishUpgrade();
+        break;
+      case 'close-secondary-help':
+        this.closeSecondaryHelp();
+        break;
+      case 'continue-after-win':
+        this.continueAfterWin();
+        break;
     }
+    return true;
   }
   /** `commands` are the step's recorded ones; live play has already issued its own. */
   step(input: InputFrame, commands: readonly WorldCommand[] = []) {
