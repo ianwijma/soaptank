@@ -200,6 +200,8 @@ test('player launcher fires every 5 steps from current emitters through jam and 
   expect(born).toEqual([[57.05, -14.35, 0]]);
   frames(world, 45);
   expect(born).toHaveLength(10);
+  // Every rocket is seen at birth, before its first move.
+  expect(born.map(([, , age]) => age)).toEqual(Array(10).fill(0));
   frames(world, 50);
   expect(born).toHaveLength(10);
 });
@@ -223,14 +225,21 @@ test('the ten launcher shots land 5 steps apart however the steps are batched', 
 });
 
 test('normal crossing/replacement cancel timers; direct death/Destroy attachments consume rejected events', () => {
+  // Shot counts cannot show a cancel: a rejected callback fires nothing either. Count the timers.
+  const pending = (world: World) =>
+    (world as unknown as { stepTimers: { timers: unknown[] } }).stepTimers.timers.length;
   const normal = setup(3015);
   normal.fireGun(normal.player, normal.player.guns[0], emptyInput());
+  expect(pending(normal)).toBe(1);
   normal.jump({ x: 1, y: 0 });
+  expect(pending(normal)).toBe(0);
   frames(normal, 50);
   expect(normal.stats.shots).toBe(0);
   const replaced = setup(3015);
   replaced.fireGun(replaced.player, replaced.player.guns[0], emptyInput());
+  expect(pending(replaced)).toBe(1);
   replaced.editPlayer(STARTER);
+  expect(pending(replaced)).toBe(0);
   frames(replaced, 50);
   expect(replaced.stats.shots).toBe(0);
   for (const caller of ['death', 'Destroy']) {
