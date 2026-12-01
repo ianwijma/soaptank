@@ -47,7 +47,7 @@ Each kind of test has its own job, so a failure names its kind.
 | Changed files | Every event | Decides whether any code changed | 5 minutes |
 | Format and rule tests | Every event | `bun run format:check` and `bun run check` | 10 minutes |
 | Browser smoke | Pull requests | A production build and the quick browser check (`bun run test:e2e:smoke`) | 10 minutes |
-| Browser slice 1 to 12 | Push to `develop`, manual run | A production build and one twelfth of the browser suite, split by file (`--shard`). One worker per slice, as locally | 20 minutes each |
+| Browser slice 1 to 20 | Push to `develop`, manual run | A production build and one twentieth of the browser suite, split by file (`--shard`). One worker per slice, as locally | 20 minutes each |
 | Bot playthrough | Push to `develop`, manual run | A production build and `e2e/playthrough.spec.ts` | 20 minutes |
 | Rules, build and browser | Every event | The merge gate. It succeeds only when every job above succeeded or was skipped on purpose | 5 minutes |
 

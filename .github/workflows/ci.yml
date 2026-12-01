@@ -111,7 +111,7 @@ jobs:
           retention-days: 7
 
   slices:
-    name: Browser slice ${{ matrix.slice }} of 12
+    name: Browser slice ${{ matrix.slice }} of 20
     needs: changes
     if: github.event_name != 'pull_request' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
@@ -119,7 +119,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        slice: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        slice: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     env:
       PLAYWRIGHT_JSON_OUTPUT_NAME: timings/slice-${{ matrix.slice }}.json
     steps:
@@ -131,12 +131,12 @@ jobs:
       - run: bunx playwright install --with-deps chromium
       - name: Production build and browser slice
         # The bot playthrough has its own job. Each slice runs one worker, as locally.
-        run: bun run test:e2e --shard=${{ matrix.slice }}/12 --grep-invert 'fresh game reaches the boss and win' --reporter=list,json
+        run: bun run test:e2e --shard=${{ matrix.slice }}/20 --grep-invert 'fresh game reaches the boss and win' --reporter=list,json
       - name: Report slowest tests
         if: always()
         run: |
           if [ -f "$PLAYWRIGHT_JSON_OUTPUT_NAME" ]; then
-            bun tools/ci-timings.ts "$PLAYWRIGHT_JSON_OUTPUT_NAME" "Slowest tests: slice ${{ matrix.slice }} of 12" >> "$GITHUB_STEP_SUMMARY"
+            bun tools/ci-timings.ts "$PLAYWRIGHT_JSON_OUTPUT_NAME" "Slowest tests: slice ${{ matrix.slice }} of 20" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Retain per-test timings
         if: always()
