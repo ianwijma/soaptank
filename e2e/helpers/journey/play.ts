@@ -1,0 +1,132 @@
+import { expect, type Page } from '@playwright/test';
+import { waitForMainMenu } from '../main-menu';
+import { completedFields, fixNextRunSeed, letPilotPlay } from './pilot';
+
+/** A fixed world. Tried seeds all reach the goals; this one reaches them early for the bot. */
+const RUN_SEED = 185;
+/** Longest the bot may play towards one goal. */
+const PLAY_TIMEOUT = 45000;
+
+const tankHealth = (page: Page) => page.getByLabel('Tank health');
+const mapDescription = (page: Page) => page.locator('#map-description');
+const pausedDialog = (page: Page) => page.getByRole('dialog', { name: 'Paused', exact: true });
+const upgradeDialog = (page: Page) =>
+  page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+
+/** Main menu Play, then the tank sources dialog. */
+async function startRun(page: Page, savedAvatars: boolean) {
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const sources = page.getByRole('dialog', { name: 'Choose your tanks' });
+  const saved = sources.getByRole('checkbox', { name: 'Use saved avatars from previous game' });
+  if (savedAvatars) await saved.check();
+  else if (await saved.isChecked()) await saved.uncheck();
+  await fixNextRunSeed(page, RUN_SEED);
+  await sources.getByRole('button', { name: 'PLAY', exact: true }).click();
+  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  await expect(tankHealth(page)).toBeAttached();
+}
+
+export const startNewGame = (page: Page) => startRun(page, false);
+/** Today this restores the saved progression (the avatars), not the world. */
+export const continueWithSavedAvatars = (page: Page) => startRun(page, true);
+
+/** The first time a tank has a secondary weapon the game explains it; the player closes it. */
+async function closeSecondaryHelpIfOpen(page: Page) {
+  const help = page.getByRole('dialog', { name: 'Secondary weapon help', exact: true });
+  if (await help.isVisible())
+    await help.getByRole('button', { name: 'Close secondary weapon help' }).click();
+}
+
+/** Let the bot play until `reached` holds. */
+async function playUntil(page: Page, reached: () => Promise<boolean>) {
+  await letPilotPlay(page, () =>
+    expect
+      .poll(
+        async () => {
+          await closeSecondaryHelpIfOpen(page);
+          return reached();
+        },
+        { timeout: PLAY_TIMEOUT, intervals: [250] },
+      )
+      .toBe(true),
+  );
+}
+
+/** Play until the tank has crossed into a neighbouring field. */
+export async function playUntilNextField(page: Page) {
+  const before = await mapDescription(page).textContent();
+  const position = before!.match(/Position \(-?\d+, -?\d+\)/)![0];
+  await playUntil(
+    page,
+    async () => !(await mapDescription(page).textContent())!.includes(position),
+  );
+}
+
+const STEPS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
+/** Hold one key (a KeyboardEvent code) and expect the tank to drive into the next field that way. */
+export async function expectKeyDrivesTank(page: Page, key: string, direction: keyof typeof STEPS) {
+  const [, col, row] = (await mapDescription(page).textContent())!
+    .match(/Position \((-?\d+), (-?\d+)\)/)!
+    .map(Number);
+  const [dx, dy] = STEPS[direction];
+  await page.locator('.game-canvas').focus();
+  await page.keyboard.down(key);
+  try {
+    await expect(mapDescription(page)).toContainText(`Position (${col + dx}, ${row + dy})`, {
+      timeout: 20000,
+    });
+  } finally {
+    await page.keyboard.up(key);
+  }
+}
+
+export async function playUntilUpgradeOffered(page: Page) {
+  await playUntil(page, () => upgradeDialog(page).isVisible());
+}
+
+/** Choose the first tank the upgrade offers and return its name. */
+export async function chooseUpgrade(page: Page) {
+  const choice = upgradeDialog(page)
+    .getByRole('button', { name: /^Choose / })
+    .first();
+  const name = (await choice.getAttribute('aria-label'))!.replace(/^Choose /, '');
+  await choice.click();
+  await expect(upgradeDialog(page)).toHaveCount(0);
+  return name;
+}
+
+/** Play until every enemy of a field is gone, then stand still in it. */
+export async function playUntilFieldCleared(page: Page) {
+  const before = await completedFields(page);
+  await playUntil(page, async () => (await completedFields(page)) > before);
+}
+
+/** From level one on, clearing a field slides in the edit control. */
+export async function expectTankCanBeEdited(page: Page) {
+  await expect(page.getByRole('button', { name: 'Edit your tank', exact: true })).toBeEnabled();
+}
+
+export async function expectPlayerTank(page: Page, name: string) {
+  await expect(tankHealth(page)).toContainText(`${name}:`);
+}
+
+export async function playerTankName(page: Page) {
+  const text = (await tankHealth(page).textContent())!;
+  return text.slice(0, text.lastIndexOf(':'));
+}
+
+export async function pauseGame(page: Page) {
+  await page.getByRole('button', { name: 'Pause game' }).click();
+  await expect(pausedDialog(page)).toBeVisible();
+}
+
+export async function resumeGame(page: Page) {
+  await pausedDialog(page).getByRole('button', { name: 'PLAY', exact: true }).click();
+  await expect(pausedDialog(page)).toHaveCount(0);
+}
+
+export async function quitToMainMenu(page: Page) {
+  await pauseGame(page);
+  await pausedDialog(page).getByRole('button', { name: 'Main menu', exact: true }).click();
+  await waitForMainMenu(page);
+}

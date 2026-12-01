@@ -102,12 +102,23 @@ After these, `input.ts` and `profile.ts` have every line reached.
 
 A journey is a browser test written as what a player does, against the shipped app and its own artwork. The files are `e2e/journey-*.spec.ts`. They run with the rest of the browser suite, so on every pull request (`docs/delivery.md`).
 
-| Journey | File                     | What the player does                                                                                                            | Local time |
-| ------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ---------: |
-| Editor  | `journey-editor.spec.ts` | Builds a tank in the editor, saves it, finds it in My tanks, reloads the page, finds it again and loads it back into the editor |       16 s |
+| Journey  | File                       | What the player does                                                                                                                                                                 | Local time |
+| -------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------: |
+| Editor   | `journey-editor.spec.ts`   | Builds a tank in the editor, saves it, finds it in My tanks, reloads the page, finds it again and loads it back into the editor                                                      |       16 s |
+| Play     | `journey-play.spec.ts`     | Starts a game, plays into the next field, pauses and resumes, plays until an upgrade is offered and takes it, clears a field, quits to the menu and continues with the saved avatars |       31 s |
+| Settings | `journey-settings.spec.ts` | Changes four settings and rebinds "move right", reloads the page, finds them all kept, and drives the tank with the new key                                                          |       11 s |
 
 - **Helpers hold the screen.** A journey file has no selectors, coordinates or storage keys. Those live in `e2e/helpers/journey/`. When Soap Tank replaces a screen, the helpers change and the journey stays.
 - **Marked engine** in `tests/test-kinds.json`: a failing journey means something broke for the player.
+
+**How the play journey plays.** A player needs about a minute to reach an upgrade and clear a field, so the journey lets the bot's pilot (`tools/playthrough/pilot.ts`) hold the keys and the mouse. Everything else is done through the real buttons: pause, the upgrade choice, the help panel, quitting.
+
+- **Same input as a player.** The pilot sends key and pointer events to the game surface. It reads the world to decide and never changes it.
+- **No debug hook.** The shipped app has none, so the helper finds the world through React's internals on the game canvas. This is the most fragile part, and it sits in one function (`pilot-browser.ts`).
+- **Fixed world.** The world takes its seed from the first random number of a run. The helper fixes that one draw, for the click that starts the run.
+- **Faster, not different.** The journey switches Efficiency Mode on, as a player can, and the pilot runs the frame clock at twice real time. The rules still advance one frame at a time. Without both the journey takes about 48 s, too close to the 60 s limit.
+- **"Continue" is today's.** After quitting, the journey starts again with "Use saved avatars from previous game" and finds the upgraded tank back. That restores progression only. A true resume journey arrives with save and resume (plan, workstream C).
+- **These helpers change early.** The plan removes the speed options and Efficiency Mode's speed (section 2), and phase 2 separates the random numbers. Each is a helper change, not a journey change.
 
 ## Test kinds
 
