@@ -5,6 +5,7 @@ import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { STARTER } from '../src/game/data/catalog';
+import { StageRuntime } from '../src/game/services/stage-runtime';
 import { WEAPONS } from '../src/game/data/weapons';
 import { createTank } from '../src/game/simulation/tank';
 import { applyProjectileStatus } from '../src/game/simulation/status';
@@ -172,52 +173,88 @@ test('flak acquisition includes friendly infection shots and waits one part call
   expect(world.bullets.some((bullet) => bullet.kind === 'flak' && bullet.age === 0)).toBe(true);
 });
 
-test('player launcher uses 100ms Timer callbacks and current emitters through jam, stun and pause', () => {
+test('player launcher fires every 5 steps from current emitters through jam and stun, and holds in pause', () => {
   const world = setup(3015),
-    gun = world.player.guns[0];
+    gun = world.player.guns[0],
+    spawn = world.spawnVolley.bind(world),
+    born: number[][] = [];
+  world.spawnVolley = (...args) => {
+    const shots = spawn(...args);
+    const bullet = world.bullets.at(-1)!;
+    born.push([bullet.x, bullet.y, bullet.age]);
+    return shots;
+  };
   world.fireGun(world.player, gun, emptyInput());
-  world.advanceTime(99);
+  frames(world, 4);
   expect(world.bullets).toEqual([]);
   world.player.x = 50;
   setFieldFixtureLayout(world);
   world.pause();
   applyProjectileStatus(world, world.player, 'jam');
   applyProjectileStatus(world, world.player, 'stun');
-  world.advanceTime(1);
+  frames(world, 100);
+  expect(world.bullets).toEqual([]);
+  world.resume();
+  world.step(emptyInput());
   expect(world.bullets).toHaveLength(1);
-  expect([world.bullets[0].x, world.bullets[0].y]).toEqual([57.05, -14.35]);
-  world.advanceTime(900);
-  expect(world.bullets).toHaveLength(10);
-  expect(world.bullets.every((bullet) => bullet.age === 0)).toBe(true);
-  expect(world.stats.frames).toBe(0);
-  world.advanceTime(1000);
-  expect(world.bullets).toHaveLength(10);
+  expect(born).toEqual([[57.05, -14.35, 0]]);
+  frames(world, 45);
+  expect(born).toHaveLength(10);
+  // Every rocket is seen at birth, before its first move.
+  expect(born.map(([, , age]) => age)).toEqual(Array(10).fill(0));
+  frames(world, 50);
+  expect(born).toHaveLength(10);
+});
+
+test('the ten launcher shots land 5 steps apart however the steps are batched', () => {
+  for (const batches of [Array(60).fill(20), Array(12).fill(100), [7, 93, 41, 1, 100, 58, 900]]) {
+    const world = setup(3015),
+      stage = new StageRuntime(world.mainEffects),
+      shotSteps: number[] = [];
+    world.fireGun(world.player, world.player.guns[0], emptyInput());
+    stage.subscribe({
+      mainStep: () => {
+        const shots = world.stats.shots;
+        world.step(emptyInput(), false);
+        if (world.stats.shots > shots) shotSteps.push(world.stats.frames);
+      },
+    });
+    for (let i = 0; world.stats.frames < 60; i++) stage.advance(batches[i % batches.length], 50);
+    expect(shotSteps).toEqual([5, 10, 15, 20, 25, 30, 35, 40, 45, 50]);
+  }
 });
 
 test('normal crossing/replacement cancel timers; direct death/Destroy attachments consume rejected events', () => {
+  // Shot counts cannot show a cancel: a rejected callback fires nothing either. Count the timers.
+  const pending = (world: World) =>
+    (world as unknown as { stepTimers: { timers: unknown[] } }).stepTimers.timers.length;
   const normal = setup(3015);
   normal.fireGun(normal.player, normal.player.guns[0], emptyInput());
+  expect(pending(normal)).toBe(1);
   normal.jump({ x: 1, y: 0 });
-  normal.advanceTime(1000);
+  expect(pending(normal)).toBe(0);
+  frames(normal, 50);
   expect(normal.stats.shots).toBe(0);
   const replaced = setup(3015);
   replaced.fireGun(replaced.player, replaced.player.guns[0], emptyInput());
+  expect(pending(replaced)).toBe(1);
   replaced.editPlayer(STARTER);
-  replaced.advanceTime(1000);
+  expect(pending(replaced)).toBe(0);
+  frames(replaced, 50);
   expect(replaced.stats.shots).toBe(0);
   for (const caller of ['death', 'Destroy']) {
     const escaped = setup(3015);
     escaped.fireGun(escaped.player, escaped.player.guns[0], emptyInput());
     if (caller === 'death') escaped.damage(escaped.player, 5);
     else escaped.jump({ x: 1, y: 0 }, false, { finalizeParts: false });
-    escaped.advanceTime(200);
+    frames(escaped, 10); // Two shots come due and are rejected.
     expect(escaped.stats.shots).toBe(0);
     escaped.player.x = escaped.transit!.target.x;
     escaped.player.y = escaped.transit!.target.y;
     setFieldFixtureLayout(escaped);
-    escaped.step(emptyInput(), 0);
+    escaped.step(emptyInput());
     expect(escaped.mode).toBe('playing');
-    escaped.advanceTime(1000);
+    frames(escaped, 50);
     expect(escaped.stats.shots).toBe(8);
   }
 });
@@ -341,16 +378,20 @@ test('normal boundary FinalPartCall clears readouts before the initiation frame 
   expect(world.tacticalHud.passives).toBe(rebuilt);
 });
 
-test('field firing audio latches during pause while wall-timed rockets still count as shots', () => {
+test('field firing audio latches during pause, which also holds the rocket volley', () => {
   const world = setup(3015);
   world.fireGun(world.player, world.player.guns[0], emptyInput());
-  world.pause();
-  world.advanceTime(1000);
-  expect(world.stats.shots).toBe(10);
+  frames(world, 5);
+  expect(world.stats.shots).toBe(1);
   expect(world.drainEvents().filter((event) => event.type === 'shoot')).toHaveLength(1);
+  world.pause();
   const timer = world.runtimeFor(world.field).shootTimer;
   frames(world, 100);
+  expect(world.stats.shots).toBe(1);
   expect(world.runtimeFor(world.field).shootTimer).toBe(timer);
+  world.resume();
+  frames(world, 45);
+  expect(world.stats.shots).toBe(10);
 });
 
 test('heavy steering reads the previous movement vector while pointer steering continues during transit', () => {
@@ -377,6 +418,6 @@ test('shield and Massive Cannon retain their part counters; jam can suppress a n
   expect(massive.player.guns[0].counter).toBe(WEAPONS[3008].rate - 1);
   applyProjectileStatus(rockets, rockets.player, 'jam', 1);
   rockets.fireGun(rockets.player, rockets.player.guns[0], emptyInput());
-  rockets.advanceTime(1000);
+  frames(rockets, 50);
   expect(rockets.bullets).toEqual([]);
 });

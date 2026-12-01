@@ -156,7 +156,7 @@ test('a failed target read aborts the remaining world frame while stage callback
   const stage = new StageRuntime(world.mainEffects);
   stage.random = () => 0.5;
   let callbacks = 0;
-  stage.subscribe({ mainStep: () => world.step(emptyInput(), 0, false) });
+  stage.subscribe({ mainStep: () => world.step(emptyInput(), false) });
   stage.subscribe({ step: () => callbacks++ });
   stage.advance(20, 50);
   expect([

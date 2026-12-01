@@ -47,7 +47,7 @@ import { TurretTargetReadError } from './turrets';
 import { SpikeTargetReadError } from './spikes';
 import { initializeHomingProjectile, HomingTargetReadError } from './homing-projectiles';
 import { FieldRuntime } from './field-runtime';
-import { WallTimers } from './wall-timers';
+import { StepTimers } from './step-timers';
 import { controlPlayerDirection } from './player-direction';
 import {
   tickGuns,
@@ -371,7 +371,7 @@ export class World {
   editSlider = new EditSliderState();
   revision = 0;
   private uid = 1;
-  private wallTimers = new WallTimers();
+  private stepTimers = new StepTimers();
   projectileTimelines = new ProjectileTimelines(() => this.rng.next());
   get mineTimelines() {
     return this.projectileTimelines;
@@ -508,14 +508,12 @@ export class World {
     this.targetLocks.cycle();
     this.revision++;
   }
-  advanceTime(milliseconds: number) {
-    this.wallTimers.advance(milliseconds);
-  }
-  step(input: InputFrame, milliseconds = 20, advanceMainEffects = true) {
+  step(input: InputFrame, advanceMainEffects = true) {
     this.actorArtwork.enterFrame();
     this.effectEngine.enterFrame();
     this.pickupDisplays.enterFrame();
-    this.advanceTime(milliseconds);
+    // Timers fire before this step's rules run, and hold while a dialog stops the world.
+    if (this.flow.state !== 'stopped') this.stepTimers.advance();
     if (advanceMainEffects) this.mainEffects.tick(() => this.rng.next());
     try {
       this.stepFrame(input);
@@ -647,7 +645,7 @@ export class World {
     for (const gun of this.player.guns) if (gun.part.type === 2017) stopDamageBeam(this, gun);
   }
   startRocketTimer(owner: Tank, gun: GunState) {
-    this.wallTimers.repeat(owner.uid, 100, 10, (index) => {
+    this.stepTimers.repeat(owner.uid, 5, 10, (index) => {
       if (owner !== this.player || owner.dead) return;
       this.spawnVolley(
         owner,
@@ -1178,7 +1176,7 @@ export class World {
     this.tacticalHud.clear();
     const old = this.player,
       max = MAX_LIFE[this.progression.level];
-    this.wallTimers.cancel(old.uid);
+    this.stepTimers.cancel(old.uid);
     this.stopPrimaryFire();
     this.player = createTank(
       this.nextId(),
@@ -1326,7 +1324,7 @@ export class World {
     // and the birth gate enabled. Death and Destroy attach the field directly.
     if (!deadhead && finalizeParts) {
       this.transit.stopShoot = true;
-      this.wallTimers.cancel(this.player.uid);
+      this.stepTimers.cancel(this.player.uid);
       this.stopPrimaryFire();
       this.tacticalHud.clearPassives();
       detachForcefield(this.player);
