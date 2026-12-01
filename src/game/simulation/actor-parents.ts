@@ -71,7 +71,7 @@ export class ActorParents {
   private fieldMatrix(field: Field, actors = false) {
     return this.world?.worldDisplays.fieldMatrix(
       field,
-      this.world.mainEffects.position,
+      this.world.shake.position,
       actors ? 'actors' : undefined,
     );
   }
@@ -97,10 +97,7 @@ export class ActorParents {
     const pose = this.world?.fieldDisplays.readAvatar(tank);
     const own = pose?.pose.matrix ?? DISPLAY_IDENTITY;
     return pose?.rooted && this.world
-      ? displayMatrixProduct(
-          this.world.worldDisplays.worldMatrix(this.world.mainEffects.position),
-          own,
-        )
+      ? displayMatrixProduct(this.world.worldDisplays.worldMatrix(this.world.shake.position), own)
       : { ...own };
   }
   /** Local Point conversion follows actual actor ownership, including detached retained parents. */
@@ -129,7 +126,7 @@ export class ActorParents {
       const own = avatar?.pose;
       const worldPoint =
         this.world &&
-        this.project(this.world.worldDisplays.worldMatrix(this.world.mainEffects.position), {
+        this.project(this.world.worldDisplays.worldMatrix(this.world.shake.position), {
           x: point.x - target.x + (own?.x ?? 0),
           y: point.y - target.y + (own?.y ?? 0),
         });

@@ -173,9 +173,8 @@ export async function showHealerLifecycle(pack: AssetPack, host: HTMLElement) {
   world.addBullet(beam);
   world.addBullet(sentinel);
   const stage = new StageRuntime(world.mainEffects);
-  stage.random = () => 0.5;
   let callbacks = 0;
-  stage.subscribe({ mainStep: () => world.step(emptyInput(), false) });
+  stage.subscribe({ mainStep: () => world.step(emptyInput()) });
   stage.subscribe({ step: () => callbacks++ });
   stage.advance(20);
   const patientDeath = {

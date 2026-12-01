@@ -22,7 +22,8 @@ function MainEffectsFixture({
 }) {
   const upgrade = useRef<UpgradeMenu | null>(null);
   useEffect(() => () => upgrade.current?.dispose(), []);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState(false),
+    [shake, setShake] = useState(true);
   const stackFlashes = () => {
     runtime.effects.flash(0xff0000, 0.2);
     runtime.effects.flash(0x0000ff, 0.5);
@@ -52,7 +53,7 @@ function MainEffectsFixture({
             world={world}
             pack={pack}
             stage={runtime}
-            settings={{ ...DEFAULT_SETTINGS }}
+            settings={{ ...DEFAULT_SETTINGS, shake }}
             audio={null}
             isUpgradeOpen={() => upgrade.current !== null}
             onChange={() => {}}
@@ -73,7 +74,8 @@ function MainEffectsFixture({
         </div>
       </MainStage>
       <div style={{ position: 'absolute', right: 5, bottom: 5, zIndex: 40 }}>
-        <button onClick={() => runtime.effects.shake(12)}>Shake 12</button>
+        <button onClick={() => world.shake.shake(12)}>Shake 12</button>
+        <button onClick={() => setShake(!shake)}>Toggle shake setting</button>
         <button onClick={() => world.resume()}>Resume game</button>
         <button onClick={stackFlashes}>Stack flashes</button>
         <button
@@ -118,7 +120,7 @@ export function showMainEffects(
 ) {
   const runtime = new StageRuntime(),
     world = new World([], [], 1, runtime.effects);
-  runtime.random = () => 1;
+  world.rng.next = () => 1;
   world.pause();
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
@@ -149,8 +151,8 @@ export function showMainEffects(
       return { x: r.x - origin.x, y: r.y - origin.y };
     };
     return {
-      remaining: runtime.effects.remaining,
-      position: { ...runtime.effects.position },
+      remaining: world.shake.remaining,
+      position: { ...world.shake.position },
       main: offset(main),
       canvas: canvas ? offset(canvas) : null,
       ui: offset(ui),
@@ -161,7 +163,7 @@ export function showMainEffects(
   };
   const unsubscribe = runtime.subscribe({
     step: () => {
-      if (runtime.effects.remaining <= 0) return;
+      if (world.shake.remaining <= 0) return;
       const sample = capture();
       if (sample) shakeSamples.push(sample);
     },

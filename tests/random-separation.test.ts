@@ -13,12 +13,11 @@ function play(background: Background) {
   const input = { ...emptyInput(), right: true, fire: true, aim: { x: 100, y: 0 } };
   let step = () => world.step(input);
   if (background !== 'none') {
-    // The browser's wiring: the stage owns the clock and shake draws from the rules.
-    stage.random = () => world.rng.next();
+    // The browser's wiring: the stage owns the clock.
     world.onCameraMove = (x, y) => stage.background.move(x, y);
     if (background === 'efficient') stage.background.efficient = true;
     if (background === 'stopped') stage.background.stop();
-    stage.subscribe({ mainStep: () => world.step(input, false) });
+    stage.subscribe({ mainStep: () => world.step(input) });
     step = () => stage.advance(20);
   }
   world.damage(world.player, 2);
@@ -65,8 +64,7 @@ test('the collapse flash timer never draws from the rules', () => {
   tickBullet(world, bullet, emptyInput());
   const collapse = world.collapse!;
   expect(collapse.flashTimer).toBe(0);
-  // Shake off, as the setting allows: only the flash roll is left to draw.
-  world.mainEffects.setEnabled(false);
+  // The tick also starts a shake, which draws nothing until it moves: only the flash rolls here.
   world.visualRng.int = () => 25;
   const before = world.rng.state;
   (world as unknown as { tickCollapse(): void }).tickCollapse();

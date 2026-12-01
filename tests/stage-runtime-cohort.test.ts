@@ -69,10 +69,10 @@ describe('fixed stage-frame recipient cohorts', () => {
     const seen: string[] = [];
     class RegisteringEffects extends MainEffects {
       onTick = () => {};
-      override tick(random: () => number) {
+      override tick() {
         seen.push('effects');
         this.onTick();
-        super.tick(random);
+        super.tick();
       }
     }
     const effects = new RegisteringEffects();

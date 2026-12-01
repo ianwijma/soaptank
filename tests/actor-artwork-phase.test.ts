@@ -125,7 +125,7 @@ for (const [capture, fixture] of [
       }
       const gameplay = [world.rng.state, world.stats.frames, before.age];
       for (tick = 1; tick <= 550; tick++) {
-        if (mode === 'World.step') world.step(emptyInput(), false);
+        if (mode === 'World.step') world.step(emptyInput());
         else world.advanceArtwork();
         sample('exit');
       }
@@ -160,7 +160,7 @@ test('the world update reads entered geometry; final own Y reaches the pending f
     tank.design.parts[0].y = 20;
     tank.design.parts[1].y = -20;
   };
-  world.step(emptyInput(), false);
+  world.step(emptyInput());
   expect(entered).toEqual([[1, 1, 1]]);
   expect(frames(roots)).toEqual([51, 1, 1]);
   expect(pack.partClip(tank, tank.design.parts[0])).toBe(roots[0]);

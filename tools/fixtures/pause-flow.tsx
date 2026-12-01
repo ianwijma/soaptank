@@ -77,7 +77,6 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
   });
   const world = new World([], [], 5),
     stage = new StageRuntime(world.mainEffects);
-  stage.random = () => world.rng.next();
   world.pause();
   const renderer = new GameRenderer(pack);
   await renderer.init(host, DEFAULT_SETTINGS);
@@ -117,7 +116,7 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
     );
   };
   const unsubscribe = stage.subscribe({
-    step: () => world.step(emptyInput(), false),
+    step: () => world.step(emptyInput()),
     draw: () => {
       renderer.draw(world, DEFAULT_SETTINGS);
       report();

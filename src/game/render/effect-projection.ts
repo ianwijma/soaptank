@@ -1,4 +1,6 @@
+import type { Vec } from '../core/types';
 import type { World } from '../simulation/world';
+import { NO_SHAKE } from './drawn-shake';
 import { isArtwork } from '../simulation/registered-effects';
 import type { EffectPaint } from './combat-effects-view';
 import { bottomTransform, fieldPoint, worldLayerTransform } from './field-transform';
@@ -22,7 +24,10 @@ export function projectLowerEffectMasks(world: World): LowerEffectMaskPaint[] {
 }
 
 /** Physical children determine pose/alpha; completion context and request arrays are not parents. */
-export function projectEffects(world: World): EffectPaint[] {
+export function projectEffects(
+  world: World,
+  collapseCorrection: Readonly<Vec> = NO_SHAKE,
+): EffectPaint[] {
   const effects: EffectPaint[] = [];
   for (const { field } of world.attachedFields())
     for (const kind of ['bottom', 'top'] as const) {
@@ -46,6 +51,15 @@ export function projectEffects(world: World): EffectPaint[] {
     }
   if (world.effectEngine.layerAttached(world.effectEngine.screen))
     for (const clip of world.effectEngine.owned(world.effectEngine.screen))
-      if (isArtwork(clip)) effects.push({ ...clip, clip, layer: 'screen' });
+      if (isArtwork(clip))
+        effects.push({
+          ...clip,
+          clip,
+          layer: 'screen',
+          // Only the collapse ring has a shake offset baked into its position.
+          ...(clip === world.collapse?.effect
+            ? { x: clip.x + collapseCorrection.x, y: clip.y + collapseCorrection.y }
+            : {}),
+        });
   return effects;
 }

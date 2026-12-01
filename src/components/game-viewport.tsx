@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Settings } from '@/game/core/types';
+import { drawnShake } from '@/game/render/drawn-shake';
 import { GameInput } from '@/game/services/game-input';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
@@ -66,6 +67,13 @@ export function GameViewport({
     };
   }, [world, stage]);
   useLayoutEffect(() => {
+    const still = stage.shakeOffset;
+    stage.shakeOffset = () => drawnShake(world, settingsRef.current);
+    return () => {
+      stage.shakeOffset = still;
+    };
+  }, [world, stage]);
+  useLayoutEffect(() => {
     let cancelled = false,
       unsubscribe: (() => void) | undefined,
       releaseCapture: (() => void) | undefined,
@@ -113,10 +121,9 @@ export function GameViewport({
         unsubscribe = stage.subscribe({
           mainStep: () => {
             world.viewZoom = settingsRef.current.zoom;
-            world.screenShake = settingsRef.current.shake;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
             if (upgradeOpenRef.current?.()) world.advanceArtwork();
-            else world.step(input!.frame(), false);
+            else world.step(input!.frame());
             audio?.playEvents(world.drainEvents(), settingsRef.current);
           },
           draw: () => {

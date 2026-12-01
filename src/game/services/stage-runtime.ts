@@ -1,3 +1,5 @@
+import type { Vec } from '../core/types';
+import { NO_SHAKE } from '../render/drawn-shake';
 import { MainEffects } from '../simulation/main-effects';
 import { StageCapture } from './stage-capture';
 import { MainBackground } from '../core/main-background';
@@ -14,9 +16,11 @@ interface StageListener {
 
 /** One browser stage clock, including menus and a paused/absent game world. */
 export class StageRuntime {
-  constructor(readonly effects = new MainEffects()) {}
-  /** Screen shake only. A run hands it the rules' generator, because shake is still a rule. */
-  random: () => number = Math.random;
+  constructor(readonly effects = new MainEffects()) {
+    effects.hosted = true;
+  }
+  /** Where to draw the stage. The viewport supplies it while a run is on screen. */
+  shakeOffset: () => Readonly<Vec> = () => NO_SHAKE;
   /** Drawing only: it draws its own numbers, never the rules'. */
   readonly background = new MainBackground();
   readonly capture = new StageCapture();
@@ -38,7 +42,7 @@ export class StageRuntime {
       // New views can draw now, but begin frame callbacks in the next cohort.
       const frameListeners = [...this.listeners];
       // Main registers the effects run before its own run: existing effects age first.
-      this.effects.tick(this.random);
+      this.effects.tick();
       for (const listener of frameListeners)
         if (this.listeners.has(listener)) listener.beforeStep?.();
       for (const listener of frameListeners)

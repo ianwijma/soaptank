@@ -155,10 +155,6 @@ export default function GameShell() {
   }
   function settingsChange(settings: Settings, control?: 'shake' | 'efficiency') {
     if (control === 'efficiency') stage.background.efficient = settings.efficient;
-    // Pause's standalone toggle only gates Massive Cannon. Menu and efficiency
-    // controls also call the controller's enable/disable methods.
-    if (control === 'efficiency' || (control === 'shake' && screen === 'menu'))
-      stage.effects.setEnabled(settings.shake);
     // Efficiency saves the game data. Normal settings stay live until the settings close
     // (or another save); requested camera zoom saves immediately.
     updateProfile(
@@ -176,9 +172,6 @@ export default function GameShell() {
       profileClass,
       profile.tanks.filter((tank) => tank.avatar),
     );
-    const random = next.rng;
-    stage.random = () => random.next();
-    next.screenShake = profile.settings.shake;
     startingWorld.current = next;
     next.secondaryHelpSeen = profile.secondaryHelpSeen;
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
