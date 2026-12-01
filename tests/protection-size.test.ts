@@ -54,12 +54,26 @@ function geometry() {
   return { poses, tank, part };
 }
 
+/**
+ * The pose of a tank at an art age, stepped the way the world's artwork pass steps it. A pose
+ * moves only when it is stepped, so a test that reads at a later age steps first.
+ */
+function showAt(poses: PoseStore, tank: ReturnType<typeof createTank>, artAge: number) {
+  poses.create(tank);
+  tank.artAge = artAge;
+  poses.exit(tank, artAge + 1);
+}
+
 test('live sizing uses current gun angle, scale and retained Script bounds, not stored radius', () => {
   const { poses, tank } = geometry();
   tank.rotation = 85;
   tank.guns[0].angle = 45;
+  showAt(poses, tank, 0);
   expect(tankProtectionRadius(poses, tank)).toBeCloseTo(106);
+  // The pose does not move until it is stepped.
   tank.artAge = 1;
+  expect(tankProtectionRadius(poses, tank)).toBeCloseTo(106);
+  showAt(poses, tank, 1);
   expect(tankProtectionRadius(poses, tank)).toBeCloseTo(138);
   tank.age = 1000;
   expect(tankProtectionRadius(poses, tank)).toBeCloseTo(138); // active age is not a display clock.
@@ -115,9 +129,10 @@ test('player shields cache live diameter per mount, including NaN, and preserve 
 test('Setup replaces the clone and restarts its age without rewinding live mounted art', () => {
   const { poses, tank, part } = geometry();
   tank.design.parts.push({ ...part, key: 'forcefield', type: 5005, x: 0, y: 0 });
+  poses.create(tank);
   const old = poses.forcefieldPartClip(tank, part),
     live = poses.partClip(tank, part);
-  tank.artAge = 9;
+  showAt(poses, tank, 9);
   expect(poses.forcefieldPartClip(tank, part)).toBe(old);
   expect(old.age).toBe(10);
   detachForcefield(tank);
