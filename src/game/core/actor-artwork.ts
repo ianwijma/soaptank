@@ -17,21 +17,20 @@ export function readActorArtworkPhase(tank: Tank) {
 export function setActorArtworkPhase(tank: Tank, state: ActorArtworkPhase) {
   phases.set(tank, state);
 }
-// The AssetPack WeakMap owns playback records; this bridge never roots a pack/actor.
-const playbacks = new WeakMap<Tank, Set<WeakRef<ActorArtworkPlayback>>>();
-export function observeActorArtwork(tank: Tank, playback: ActorArtworkPlayback) {
+// One playback per source (an asset pack) and tank; records live exactly as long as the tank.
+const playbacks = new WeakMap<Tank, Map<object, ActorArtworkPlayback>>();
+/** A source's new playback for a tank replaces its previous one, which stops advancing. */
+export function observeActorArtwork(tank: Tank, source: object, playback: ActorArtworkPlayback) {
   let observers = playbacks.get(tank);
-  if (!observers) playbacks.set(tank, (observers = new Set()));
-  observers.add(new WeakRef(playback));
+  if (!observers) playbacks.set(tank, (observers = new Map()));
+  observers.set(source, playback);
+}
+export function actorPlaybackCount(tank: Tank) {
+  return playbacks.get(tank)?.size ?? 0;
 }
 export function advanceActorPlayback(tank: Tank, entering = false) {
-  const observers = playbacks.get(tank);
-  if (!observers) return;
-  for (const reference of observers) {
-    const playback = reference.deref();
-    if (playback) {
-      if (entering) playback.enterFrame(tank);
-      else playback.advanceArtwork(tank);
-    } else observers.delete(reference);
+  for (const playback of playbacks.get(tank)?.values() ?? []) {
+    if (entering) playback.enterFrame(tank);
+    else playback.advanceArtwork(tank);
   }
 }

@@ -370,7 +370,7 @@ export class AssetPack {
     if (!owner || owner.design !== tank.design) {
       owner = new MountedParts(tank.design);
       this.partClips.set(tank, owner);
-      observeActorArtwork(tank, owner);
+      observeActorArtwork(tank, this, owner);
     }
     const state = readActorArtworkPhase(tank);
     const age = tank.artAge + 1;
