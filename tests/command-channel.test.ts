@@ -239,6 +239,80 @@ test('components and services reach the World through commands', () => {
   expect(found).toEqual([]);
 });
 
+// The artwork-only frame is part of the record, so the World's artwork pass is reached only
+// through `World.artworkFrame` (tests may still call `advanceArtwork` on a World directly).
+// Only the simulation passes the pass on, and only these (file, receiver expression) pairs do:
+// the World to its own parts, and the actor playback loop to each registered playback.
+const passes: { file: string; receiver: string }[] = [
+  { file: 'game/simulation/world.ts', receiver: 'this' },
+  { file: 'game/simulation/world.ts', receiver: 'this.pickupDisplays' },
+  { file: 'game/simulation/world.ts', receiver: 'this.fieldDisplays' },
+  { file: 'game/simulation/world.ts', receiver: 'this.effectEngine' },
+  { file: 'game/simulation/world.ts', receiver: 'this.actorArtwork' },
+  { file: 'game/core/actor-artwork.ts', receiver: 'playback' },
+  { file: 'game/core/art/part-playback.ts', receiver: 'this' },
+];
+
+function artworkCalls(file: string, text: string): string[] {
+  const sourceFile = ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const problems: string[] = [];
+  const visit = (node: ts.Node) => {
+    const line = () => sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+    if (memberName(node) === 'advanceArtwork') {
+      const receiver = (node as ts.PropertyAccessExpression).expression.getText(sourceFile);
+      if (!passes.some((entry) => entry.file === file && entry.receiver === receiver))
+        problems.push(`${file}:${line()}: \`${receiver}.advanceArtwork\`; use World.artworkFrame`);
+    }
+    // Destructuring takes the pass out of its object, so no receiver is left to check.
+    if (ts.isBindingElement(node)) {
+      const key = node.propertyName ?? node.name;
+      const text = ts.isComputedPropertyName(key) ? key.expression : key;
+      if (ts.isIdentifier(text) || ts.isStringLiteralLike(text))
+        if (text.text === 'advanceArtwork')
+          problems.push(
+            `${file}:${line()}: \`${node.getText(sourceFile)}\` takes the artwork pass out`,
+          );
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return problems;
+}
+
+test('nothing under src runs the World artwork pass except as an artwork frame', () => {
+  for (const line of [
+    'world.advanceArtwork();',
+    "w['advanceArtwork']();",
+    'this.world.advanceArtwork();',
+    'const pass = world?.advanceArtwork;',
+    'this.game.advanceArtwork();',
+    'const { advanceArtwork } = world;',
+    'const { advanceArtwork: pass } = this.game;',
+    "const { ['advanceArtwork']: pass } = world;",
+  ])
+    expect(artworkCalls('components/x.tsx', line).length).toBe(1);
+  // The allow-list is by file: the same receiver elsewhere is a violation.
+  expect(artworkCalls('components/x.tsx', 'this.actorArtwork.advanceArtwork();').length).toBe(1);
+  expect(artworkCalls('game/simulation/world.ts', 'this.game.advanceArtwork();').length).toBe(1);
+  expect(artworkCalls('game/simulation/world.ts', 'this.actorArtwork.advanceArtwork();')).toEqual(
+    [],
+  );
+  for (const entry of passes)
+    expect(readFileSync(`${source}/${entry.file}`, 'utf8')).toContain(
+      `${entry.receiver}.advanceArtwork`,
+    );
+  const found = (readdirSync(source, { recursive: true }) as string[])
+    .filter((name) => /\.tsx?$/.test(name))
+    .flatMap((name) => artworkCalls(name, readFileSync(`${source}/${name}`, 'utf8')));
+  expect(found).toEqual([]);
+});
+
 test('every allow-list entry is still used', () => {
   for (const entry of allowed) {
     const text = readFileSync(`${source}/${entry.file}`, 'utf8');
