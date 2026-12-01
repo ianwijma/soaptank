@@ -5,7 +5,7 @@ import { importActorFixtures } from './actor-attachments';
 import { Application, Graphics } from 'pixi.js';
 import { catalogArt } from '../../src/game/core/art/art-library';
 import { PoseStore } from '../../src/game/core/art/pose-store';
-import { hitPart, hitTest, shapeHooks } from '../../src/game/core/art/tank-shapes';
+import { hitPart, hitTest } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
 import type { Tank, TankChild } from '../../src/game/core/types';
 import { rotate } from '../../src/game/core/math';
@@ -148,9 +148,6 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
       20,
     );
     importAvatarFixture(world);
-    const shapes = shapeHooks(world.poses);
-    world.hitTest = shapes.hitTest;
-    world.protectionRadius = shapes.protectionRadius;
     const t = world.player;
     world.fireGun(t, t.guns[0], emptyInput());
     const hit = (p: { x: number; y: number }) => {

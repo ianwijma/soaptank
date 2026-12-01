@@ -2,9 +2,14 @@ import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, STAGE } from '../core/constants';
 import { clamp, direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
-import { protectionRadius } from '../core/protection-size';
 import { catalogArt } from '../core/art/art-library';
 import { PoseStore } from '../core/art/pose-store';
+import {
+  hitPart as shapeHitPart,
+  hitTest as shapeHitTest,
+  tankDisplayWidth,
+  tankProtectionRadius,
+} from '../core/art/tank-shapes';
 import { ActorArtwork } from './actor-artwork';
 import { detachForcefield } from './forcefield';
 import { removeTankChild } from './tank-display';
@@ -392,18 +397,15 @@ export class World {
   /** For draws only the renderer sees. Nothing a rule reads may come from it. */
   visualRng: Random;
   roster: UnitRoster;
-  hitTest: CollisionTest = geometricHit;
-  /** Browser assets supply Script width; headless callers may inject geometry. */
-  displayWidth = (tank: Tank) => tank.radius * 2;
-  /** Browser geometry supplies transformed Script bounds; headless callers can inject it. */
-  protectionRadius = (tank: Tank) =>
-    protectionRadius(
-      tank.design.parts.map((part) => ({
-        ...part,
-        width: part.radius * 2,
-        height: part.radius * 2,
-      })),
-    );
+  /*
+   * The tank shapes, from the numbers in `src/game/data` and this world's animation poses
+   * (`core/art/tank-shapes.ts`). They are the same in a browser, in a test and on a server.
+   * They stay fields only so an existing test can stand in a shape; nothing under `src/`
+   * assigns them (`tests/layer-imports.test.ts`).
+   */
+  hitTest: CollisionTest = (t, x, y) => shapeHitTest(this.poses, t, x, y);
+  displayWidth = (tank: Tank) => tankDisplayWidth(this.poses, tank);
+  protectionRadius = (tank: Tank) => tankProtectionRadius(this.poses, tank);
   /** A stopped, finished turret is bounded with its gun aimed at its living owner. */
   projectileBounds(b: Projectile): Rect {
     const owner =
@@ -411,14 +413,7 @@ export class World {
     return authoredProjectileBounds(b, owner) ?? projectileShapeBounds(b);
   }
   projectileWidth = (b: Projectile) => this.projectileBounds(b).width;
-  hitPart = (t: Tank, p: TankPart, x: number, y: number) => {
-    const pt = rotate({ x: x - t.x, y: y - t.y }, -t.rotation);
-    return (
-      t.displayChildren.includes(`part:${p.key}`) &&
-      !t.removedParts.has(p.key) &&
-      distance(pt, p) <= p.radius * p.scale
-    );
-  };
+  hitPart = (t: Tank, p: TankPart, x: number, y: number) => shapeHitPart(this.poses, t, p, x, y);
   onProgression: (history: TankDesign[]) => void = () => {};
   onAchievement: (name: string) => void = () => {};
   onCameraMove: (x: number, y: number) => void = () => {};
@@ -1505,13 +1500,4 @@ export function nearestExit(pos: Vec): Vec {
   // Starts with left, then replaces only on a strictly shorter right/top/bottom distance.
   if (Math.abs(pos.x) >= Math.abs(pos.y)) return { x: Math.sign(pos.x) || -1, y: 0 };
   return { x: 0, y: Math.sign(pos.y) || 1 };
-}
-export function geometricHit(t: Tank, x: number, y: number) {
-  const local = rotate({ x: x - t.x, y: y - t.y }, -t.rotation);
-  return t.design.parts.some(
-    (p) =>
-      t.displayChildren.includes(`part:${p.key}`) &&
-      !t.removedParts.has(p.key) &&
-      Math.hypot(local.x - p.x, local.y - p.y) < p.radius * p.scale,
-  );
 }

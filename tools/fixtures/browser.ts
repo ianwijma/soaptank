@@ -33,7 +33,6 @@ import { showMainMenuFlow } from './main-menu';
 import { showHotkeyInput } from './hotkey-input';
 import { FieldVisit } from '../../src/game/core/field-visit';
 import { AssetPack } from '../../src/game/assets/asset-pack';
-import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import type { TankDesign } from '../../src/game/core/types';
@@ -486,10 +485,6 @@ async function reset() {
     createTank(1001, design('patient'), 'enemy', 90, 0, 100, 50),
   ];
   importActorFixtures(world);
-  const shapes = shapeHooks(world.poses);
-  world.hitTest = shapes.hitTest;
-  world.displayWidth = shapes.displayWidth;
-  world.hitPart = shapes.hitPart;
   setFieldFixtureLayout(world);
   renderer = new GameRenderer(pack);
   await renderer.init(stage, DEFAULT_SETTINGS);

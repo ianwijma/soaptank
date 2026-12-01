@@ -142,8 +142,8 @@ test('the shake offset still decides a Spike hit, and the zoom does not', () => 
 });
 
 /**
- * A Spike run through the World's own hit test (no stub). The player's parts are widened so
- * that the emitter, `along` pixels from the avatar toward the stage corner, is inside the body.
+ * A Spike run through the World's own hit test (no stub). The player's parts are scaled up
+ * (the shape comes from the part's art, not its stored radius) so that the emitter, `along` pixels from the avatar toward the stage corner, is inside the body.
  * The range gate is then the only thing that can still say no.
  */
 function realSpike(offset: { x: number; y: number }, zoom: number, along: number) {
@@ -171,7 +171,7 @@ function realSpike(offset: { x: number; y: number }, zoom: number, along: number
   // A copy: the catalog's parts are shared with every other test.
   world.player.design = {
     ...world.player.design,
-    parts: world.player.design.parts.map((part) => ({ ...part, radius: 40 })),
+    parts: world.player.design.parts.map((part) => ({ ...part, scale: 2 })),
   };
   world.viewZoom = zoom;
   const emitter = world.muzzle(owner, owner.guns[0], 13, emitters['4026'].length - 1),

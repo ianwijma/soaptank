@@ -2,7 +2,6 @@ import { importActorFixtures } from './actor-attachments';
 import { captureCanvas } from './pixi-capture';
 import { Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
-import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Projectile } from '../../src/game/core/types';
 import { STARTER } from '../../src/game/data/catalog';
@@ -17,9 +16,6 @@ import { World, emptyInput } from '../../src/game/simulation/world';
 export async function showSpecialProjectilesProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 23),
     renderer = new GameRenderer(pack);
-  const shapes = shapeHooks(world.poses);
-  world.hitTest = shapes.hitTest;
-  world.hitPart = shapes.hitPart;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   world.player.life = 40;

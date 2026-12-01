@@ -1,7 +1,7 @@
 import { importAvatarFixture } from './avatar-attachments';
 import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
-import { hitTest, shapeHooks } from '../../src/game/core/art/tank-shapes';
+import { hitTest } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
@@ -30,7 +30,6 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
   world.field.cleared = false;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
-  world.hitPart = shapeHooks(world.poses).hitPart;
   // A fixed emitter isolates the shared grid from the separate mounted-matrix check.
   world.muzzle = () => ({ x: 0, y: 0 });
   const victim = createTank(world.nextId(), design, 'enemy', 50, 0, 100, 1),
@@ -137,7 +136,6 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
   world.field.enemies = [excluded, carrier];
   importActorFixtures(world);
   importActorFixtures(world);
-  world.hitTest = shapeHooks(world.poses).hitTest;
   for (let i = 0; i < 2; i++) world.step({ ...emptyInput(), fire: true });
   const carrierProof = {
     life: carrier.life,

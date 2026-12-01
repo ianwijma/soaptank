@@ -1,6 +1,5 @@
 import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
-import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
@@ -19,7 +18,6 @@ export async function showHealerTargets(pack: AssetPack, host: HTMLElement) {
     world.progression.level = 6;
     world.player.life = 40;
     world.rng.next = () => 0.5;
-    world.hitTest = shapeHooks(world.poses).hitTest;
     world.field.tutorial = 0;
     world.fieldDisplays.selectTutorial(world.field, 0);
     world.field.cleared = false;

@@ -205,16 +205,3 @@ export function tankDisplayBounds(poses: PoseStore, tank: Tank) {
 
 export const tankDisplayWidth = (poses: PoseStore, tank: Tank) =>
   tankDisplayBounds(poses, tank)?.width ?? 0;
-
-/**
- * The four `World` hooks over one pose store. For callers that still bind them; the next
- * change makes these the World's own defaults.
- */
-export function shapeHooks(poses: PoseStore) {
-  return {
-    hitTest: (t: Tank, x: number, y: number) => hitTest(poses, t, x, y),
-    hitPart: (t: Tank, p: TankPart, x: number, y: number) => hitPart(poses, t, p, x, y),
-    protectionRadius: (t: Tank) => tankProtectionRadius(poses, t),
-    displayWidth: (t: Tank) => tankDisplayWidth(poses, t),
-  };
-}

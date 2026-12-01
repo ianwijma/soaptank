@@ -12,8 +12,8 @@ Next.js supplies the application shell, the TypeScript build and static delivery
 
 | Layer | Where | Owns | Must not |
 | --- | --- | --- | --- |
-| Simulation | `src/game/simulation`, most of `src/game/core` | The rules: world state, combat, movement, enemy behavior, waves, pickups, progression, editor rules; the numeric artwork shapes and their playback (`src/game/core/art`) | Touch the DOM, Pixi, storage or audio |
-| Rendering | `src/game/render`, `src/game/assets` | Drawing the world, screens and HUD; painting the stand-in artwork | Change game state |
+| Simulation | `src/game/simulation`, most of `src/game/core` | The rules: world state, combat, movement, enemy behavior, waves, pickups, progression, editor rules; the numeric artwork shapes, the animation poses and their playback (`src/game/core/art`, `World.poses`) | Touch the DOM, Pixi, storage or audio |
+| Rendering | `src/game/render`, `src/game/assets` | Drawing the world, screens and HUD; painting the stand-in artwork; reading the world's poses | Change game state or hold poses |
 | Browser services | `src/game/services`, `src/components` | Input, audio, profile storage, the stage clock, screen navigation, React UI | Run game rules |
 
 Simulation and core import nothing from the other two layers; `tests/layer-imports.test.ts` checks this.
@@ -38,7 +38,8 @@ Simulation and core import nothing from the other two layers; `tests/layer-impor
 - **Random numbers.** Seeded and deterministic (`src/game/core/math.ts`). Drawing-only things never draw from the rules' generator: the background particles have their own source, and `World` has a second seeded generator for the collapse flash timing and effect rotation. Screen shake draws from the rules' generator, because it is part of a rule.
 - **Screen shake.** The offset is rule state (`screen-shake.ts`, `World.shake`): rule events start it, `World.step` advances it once (before the step timers), and it holds while a dialog stops the world. Enemy Spike hit tests read it, at zoom 1 whatever the zoom setting. The shake setting only decides whether the offset is drawn (`drawn-shake.ts`), and the picture is centred while the world is stopped. A collapse ring keeps the offset it began with as a separate field, drawn only with the setting on. How long a dialog stays open changes neither the shake nor the step timers; paused steps still advance projectile poses. Screen flashes (`main-effects.ts`) are drawing only and age on the stage clock.
 - **Timers.** Rules count simulation steps and never read elapsed time. The rocket volley is a repeating step timer (`step-timers.ts`) that advances once per `World.step`, before the rules run, and holds while a dialog stops the world.
-- **Hit testing.** Shot contact and shot bounds are numeric (`projectile-art.ts`, `projectile-geometry.ts` in `src/game/core/art`) and the same everywhere. Tank hits, part hits and shield sizes still come from the drawn artwork in the browser, and tank widths still come through `AssetPack`, which computes them with the numeric `core/art/tank-bounds`. They reach the rules through four hooks that `GameViewport` binds on `World` (`hitTest`, `hitPart`, `displayWidth`, `protectionRadius`); without a browser the engine falls back to numeric estimates. Zoom is not an input to hit tests. The plan replaces the hooks with numeric shapes (section 5, phase 2).
+- **Hit testing.** Hits, sizes and outlines are numeric and the same in a browser, in a test and on a server. Shot contact and shot bounds come from `projectile-art.ts` and `projectile-geometry.ts` in `src/game/core/art`. Tank hits, part hits, shield sizes and tank widths come from `tank-shapes.ts` in the same folder: it reads each part's timeline numbers (`ArtLibrary`, built from `part-timelines.json` and `attachment-geometry.json`), the leaf circles in `part-leaves.json` and the tank's animation poses. `World` calls these functions itself (`hitTest`, `hitPart`, `displayWidth`, `protectionRadius`); nothing in `src/` binds them, and `tests/layer-imports.test.ts` fails if something does. They stay assignable fields only so an existing test can stand in a shape. Zoom is not an input.
+- **Animation poses.** A part's hit shape depends on the frame of its animation, so the pose is part of the state. `World.poses` (`PoseStore`) holds the poses of every tank. They are created the first time something reads them and caught up to the tank's art age on each read; the world holds them until the tank's artwork is released (`ActorArtwork`). The renderer (`TankView`, the portrait) reads the world's poses and keeps none. Making the poses advance eagerly in each step is the next change (plan, section 5, phase 2).
 
 ## Stand-in artwork
 
@@ -50,7 +51,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 - **Screens.** The menu, HUD, minimap, pause, upgrade and win screens, the creator and the tank library draw simple shapes and text placed by the layout data in `src/game/data` (for example `hud-geometry.json`, `creator-palette.json`, `upgrade-screen.json`).
 - **Tier measurement.** The editor measures a tank's tier from the area its body parts cover in the drawn artwork (`src/game/assets/class-measurement.ts`). The plan replaces this with a numeric calculation (workstream K). That calculation now exists in `src/game/simulation/body-size.ts` and is not yet used by the editor.
 
-`AssetPack` keeps the drawn parts, their poses per tank and the hit-test shapes. `GameRenderer` owns Pixi textures and display trees and releases them when a run ends or the viewport unmounts.
+`AssetPack` keeps the drawn parts and passes the shared `ArtLibrary` through; it holds no poses and decides no hit. `GameRenderer` owns Pixi textures and display trees and releases them when a run ends or the viewport unmounts.
 
 ## Audio
 
@@ -75,7 +76,7 @@ The JSON files in `src/game/data` are hand-maintained source: parts, built-in ta
 ## Extending
 
 - **A new part.** Add it to `parts.json`, implement it in the relevant combat or behavior system, and give it stand-in artwork data. Use a new, stable ID.
-- **A headless run.** A test or replay harness can construct a `World` and call `World.step` with seeded input, without a DOM.
+- **A headless run.** A test or replay harness can construct a `World` and call `World.step` with seeded input, without a DOM. It plays by the same hit shapes, sizes and poses as the browser; there is nothing to bind first.
 - **A different renderer** can read the same `World`.
 
 ## Test infrastructure

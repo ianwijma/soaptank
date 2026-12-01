@@ -2,7 +2,6 @@ import { importAvatarFixture } from './avatar-attachments';
 import { captureCanvas } from './pixi-capture';
 import { Application, Container, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
-import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
 import type { Tank } from '../../src/game/core/types';
 import { TankView } from '../../src/game/render/tank-view';
@@ -28,7 +27,6 @@ export async function showTankArtProof(pack: AssetPack, host: HTMLElement) {
   host.appendChild(app.canvas);
   world.field.enemies = [];
   world.hitTest = () => false;
-  world.protectionRadius = shapeHooks(world.poses).protectionRadius;
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;

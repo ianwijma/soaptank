@@ -1,7 +1,6 @@
 import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { STARTER } from '../../src/game/data/catalog';
-import { shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { createTank } from '../../src/game/simulation/tank';
@@ -14,9 +13,6 @@ import { tankHitDetail } from '../../src/game/simulation/hit-location';
 export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 4),
     renderer = new GameRenderer(pack);
-  const shapes = shapeHooks(world.poses);
-  world.hitTest = shapes.hitTest;
-  world.hitPart = shapes.hitPart;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const body = { ...STARTER.parts[0], type: 1003, x: 0, y: 0, scale: 1, radius: 22.5 };
@@ -31,7 +27,7 @@ export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElemen
   importActorFixtures(world);
   let edge = 100;
   for (let x = 50; x <= 100; x += 0.25)
-    if (shapes.hitTest(target, x, 0)) {
+    if (world.hitTest(target, x, 0)) {
       edge = x;
       break;
     }

@@ -92,3 +92,59 @@ test('simulation and core import nothing from drawing or browser layers', () => 
   }
   expect(found).toEqual([]);
 });
+
+// The tank shapes come from the world's own numbers. The four members stay assignable only as a
+// seam for tests and test fixtures; the shipped app and the bot playthrough never bind them.
+const shapeHooks = new Set(['hitTest', 'hitPart', 'protectionRadius', 'displayWidth']);
+
+function shapeHookAssignments(file: string, source: string): string[] {
+  const sourceFile = ts.createSourceFile(
+    file,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const problems: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      ts.isPropertyAccessExpression(node.left) &&
+      shapeHooks.has(node.left.name.text)
+    )
+      problems.push(
+        `${file}:${sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1} assigns .${node.left.name.text}`,
+      );
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return problems;
+}
+
+test('nothing under src or the playthrough assigns the world shape members', () => {
+  // The guard sees an assignment; a check that finds none in a known-bad snippet proves it works.
+  expect(
+    shapeHookAssignments('probe.ts', 'world.hitTest = pack.hitTest; w.displayWidth ??= f;'),
+  ).toHaveLength(2);
+  expect(shapeHookAssignments('probe.ts', 'const hitTest = 1; w.other = 2; w.hitTest(t)')).toEqual(
+    [],
+  );
+  const found: string[] = [];
+  for (const directory of [src, join(root, 'tools', 'playthrough')]) {
+    const files = (readdirSync(directory, { recursive: true }) as string[]).filter((name) =>
+      /\.tsx?$/.test(name),
+    );
+    expect(files.length).toBeGreaterThan(0);
+    for (const name of files) {
+      const file = join(directory, name);
+      found.push(
+        ...shapeHookAssignments(file, readFileSync(file, 'utf8')).map((m) =>
+          m.replace(`${root}/`, ''),
+        ),
+      );
+    }
+  }
+  expect(found).toEqual([]);
+});
