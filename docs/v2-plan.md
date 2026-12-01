@@ -414,11 +414,11 @@ The cause is in `playwright.config.ts`: one worker, on one machine. Times per te
 - Closing the secondary-weapon help while an edit is being reversed sets the world to playing behind the closing menu. Cancelling the edit can then leave the world stopped with no dialog open.
 - An upgrade that opens on the frame a field crossing arrives can leave the flow in its crossing state with no crossing.
 
-**Manual play.** The maintainer played a short session on 2026-12-02 and found the game playable. The session did not reach an upgrade; the maintainer accepted the rest on the rule tests, the full browser suite and the bot playthrough, which pass.
+**Manual play.** The maintainer played a short session on 2026-12-02. The game seemed playable. The maintainer stopped before reaching an upgrade and trusted the tests for the rest, for lack of time for a full playthrough. The rule tests, the full browser suite and the bot playthrough pass.
 
 **Noted in that session, for later.** None of these was changed. Whether they predate this phase was not checked; the start screen and the hotkey screen were not changed in it.
 
-- **Menu after loading.** The title shows for a moment without the menu, after a progress bar that is visible only briefly. If something really loads, the bar should stay until the menu is ready.
+- **Menu after loading.** The title shows for a moment without the menu, after a progress bar that is visible only briefly. If something needs to load, the bar should stay visible longer before the menu appears.
 - **Hotkey screen buttons.** "Save Settings" and "Restore defaults" sit close together and look different. They should sit side by side and look alike.
 - **No way back without saving.** The hotkey screen has no cancel button, so it cannot be left without saving the changes.
 
@@ -865,7 +865,7 @@ So a small tank with late-game weapons is already possible, within its smaller b
 0. **Fast CI** (section 5, phase 0). Nothing else starts before it, and nothing runs alongside it.
 1. **Name, license and repository** (section 3). Done on 2026-12-01. Soap Tank has its own name, the `LICENSE` file and the license field. The itch.io name is claimed and the repository is public. There is no contributor agreement for now (section 2).
 2. **Safety net** (section 5, phase 1). Done on 2026-12-01. The baseline found no flaky test. Rule tests now pin input, profile storage, movement and roster selection. Three player journeys run on every pull request that changes code, and every test file is marked engine or presentation (`docs/safety-net.md`).
-3. **Self-contained rules** (phase 2). Done on 2026-12-02. The rules no longer depend on the browser, the artwork, real time, settings or memory cleanup, and every choice enters through a recorded channel. The size calculation exists and is not yet used. The maintainer played a short session and found the game playable (section 5, phase 2).
+3. **Self-contained rules** (phase 2). Done on 2026-12-02. The rules no longer depend on the browser, the artwork, real time, settings or memory cleanup, and every choice enters through a recorded channel. The size calculation exists and is not yet used. The maintainer played a short session, in which the game seemed playable (section 5, phase 2).
 4. **Recorded runs** (phase 3).
 5. **Code modernization** (phase 4). Nothing visible changes.
 6. **Foundations:** the app frame, the new profile, and **K. Stats from the build** with the health and growth bars. K comes early because the editor, the tank code and the workshop all depend on it.
