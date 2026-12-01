@@ -1,36 +1,41 @@
 import { expect, type Page } from '@playwright/test';
+import type { TankDesign } from '../../../src/game/core/types';
 import { dropPreview, exitCreator, readCreatorDesign, saveCreator } from '../creator';
 import { waitForMainMenu } from '../main-menu';
 
-export type SavedTank = { name: string; parts: number };
+/** A tank as the editor held it when it was saved: every part with its type and placement. */
+export type SavedTank = { name: string; parts: TankDesign['parts'] };
 
-/** Free spots around the tank's centre, used in turn by `placePart`. */
+/** Free spots around the tank's centre; the tank's nth part goes on the nth spot. */
 const SPOTS = [
   [5, -10],
   [-30, 25],
   [35, 30],
   [0, 45],
 ] as const;
-const placed = new WeakMap<Page, number>();
+/** Spots taken in the editor a page has open. Only a freshly opened, empty editor has an entry. */
+const spotsUsed = new WeakMap<Page, number>();
 
 /** The main menu's enemy tank creator. */
 export async function openEditor(page: Page) {
   await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
   await expect(page.locator('.creator')).toBeVisible();
-  placed.set(page, 0);
+  spotsUsed.set(page, 0);
 }
 
 /** Pick a part from the palette and drag it onto the next free spot of the tank. */
 export async function placePart(page: Page, part: string) {
   const before = (await readCreatorDesign(page)).parts.length;
-  const index = placed.get(page) ?? 0;
-  placed.set(page, index + 1);
+  const used = spotsUsed.get(page);
+  const spot = used === undefined ? undefined : SPOTS[used];
+  if (!spot) throw new Error('placePart needs a freshly opened editor and has four free spots.');
   await page.getByRole('button', { name: `Place ${part}`, exact: true }).click();
-  const [x, y] = SPOTS[index % SPOTS.length];
-  await dropPreview(page, x, y);
+  await dropPreview(page, spot[0], spot[1]);
+  // A drop does not always add exactly one part, so the count only has to grow.
   await expect
     .poll(async () => (await readCreatorDesign(page)).parts.length)
     .toBeGreaterThan(before);
+  spotsUsed.set(page, used! + 1);
 }
 
 /** Save under `name`, leave the editor, and return what was saved. */
@@ -38,7 +43,7 @@ export async function saveTank(page: Page, name: string): Promise<SavedTank> {
   const design = await readCreatorDesign(page);
   await saveCreator(page, { name });
   await waitForMainMenu(page);
-  return { name, parts: design.parts.length };
+  return { name, parts: design.parts };
 }
 
 /** Leave the editor without saving; it returns to the screen it was opened from. */
@@ -64,9 +69,12 @@ export async function expectTankInLibrary(page: Page, name: string) {
 export async function loadTankFromLibrary(page: Page, name: string) {
   await libraryEntry(page, name).getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.locator('.creator')).toBeVisible();
+  spotsUsed.delete(page);
 }
 
+/** The editor holds the tank as it was saved: the same parts, of the same types, in the same places. */
 export async function expectEditorHolds(page: Page, tank: SavedTank) {
   await expect.poll(async () => (await readCreatorDesign(page)).name).toBe(tank.name);
-  expect((await readCreatorDesign(page)).parts).toHaveLength(tank.parts);
+  expect(tank.parts.length).toBeGreaterThan(0);
+  expect((await readCreatorDesign(page)).parts).toEqual(tank.parts);
 }
