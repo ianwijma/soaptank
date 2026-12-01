@@ -3,7 +3,9 @@ import type { ArtClip } from '../src/game/core/art/art-clip';
 import type { Tank, TankDesign } from '../src/game/core/types';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
+import { tankDisplayWidth, tankProtectionRadius } from '../src/game/core/art/tank-shapes';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { setFieldFixtureLayout } from './fixtures/field-layout';
 
 // The world owns the animation poses the shapes read. It creates a tank's mounted poses with the
 // tank and steps them in its artwork pass, holds them strongly, and drops them where the
@@ -139,15 +141,25 @@ function clipDigest(clip: ArtClip): number[] {
 function scenario(renderer: boolean) {
   const world = new World([], [], 31);
   const clips = new Map<Tank, ArtClip[]>();
+  const initial: unknown[] = [];
   const construct = world.actorArtwork.construct.bind(world.actorArtwork);
   world.actorArtwork.construct = (tank) => {
     construct(tank);
-    clips.set(
-      tank,
-      tank.design.parts.flatMap((part) =>
-        world.poses.art.hasPartTimeline(part.type) ? [world.poses.partClip(tank, part)] : [],
-      ),
-    );
+    // The clips are taken from the store's own tables, not through `partClip`, so nothing is
+    // read before the first frame. A pose that is created lazily is missing here.
+    const stored = (
+      world.poses as unknown as {
+        live: Map<Tank, { parts: Map<string, { playback: { clip: ArtClip } }> }>;
+      }
+    ).live.get(tank);
+    const list = tank.design.parts.flatMap((part) => {
+      if (!world.poses.art.hasPartTimeline(part.type)) return [];
+      const held = stored?.parts.get(part.key);
+      expect(held).toBeDefined();
+      return held ? [held.playback.clip] : [];
+    });
+    initial.push([tank.uid, ...list.map(clipDigest)]);
+    clips.set(tank, list);
   };
   world.secondaryHelpSeen = true; // No help dialog stops the run.
   world.editPlayer(fighter);
@@ -187,13 +199,16 @@ function scenario(renderer: boolean) {
       ]),
     });
   }
-  return { world, frames };
+  return { world, frames, initial };
 }
 
 test('a renderer that reads every pose every frame changes nothing: same poses, hits and random draws', () => {
   const drawn = scenario(true),
     blind = scenario(false);
   expect(drawn.frames.length).toBe(240);
+  // Before the first read (the constructor frame of every tank) the stored poses already match.
+  expect(blind.initial.length).toBeGreaterThanOrEqual(4);
+  expect(drawn.initial).toEqual(blind.initial);
   drawn.frames.forEach((frame, index) => expect(frame).toEqual(blind.frames[index]));
   // The scenario is not idle: shots hit both ways, the mounted gun played and the poses moved.
   expect(blind.world.stats.shots).toBeGreaterThan(10);
@@ -203,4 +218,87 @@ test('a renderer that reads every pose every frame changes nothing: same poses, 
   expect(
     new Set(blind.frames.map((frame) => JSON.stringify((frame as { poses: unknown }).poses))).size,
   ).toBeGreaterThan(100);
+});
+
+// Tank-code validation accepts parts that share a key. They share one pose, and the first
+// mount in design order owns it, as when the poses were created at the first read (that read
+// came from the parts in design order). So the later mount is shaped like the first one's
+// symbol, placed at the later mount's own position and scale.
+test('parts sharing a key use the first mount in design order for hits, width and shield size', () => {
+  const mount = { ...STARTER.parts[0], key: 'dup', scale: 1, rotation: 0 };
+  const shared = (secondType: number): TankDesign => ({
+    ...STARTER,
+    id: `dup-${secondType}`,
+    parts: [
+      { ...mount, type: 1501, x: 0, y: -14 },
+      { ...mount, type: secondType, x: 22, y: 12 },
+    ],
+  });
+  const world = new World([], [], 5);
+  const build = (d: TankDesign) =>
+    createTank(world.nextId(), d, 'enemy', 0, 0, undefined, undefined, world);
+  const measure = (tank: Tank) => {
+    const hits: boolean[] = [];
+    for (let x = -40; x <= 40; x += 4)
+      for (let y = -40; y <= 40; y += 4) hits.push(world.hitTest(tank, x, y));
+    return {
+      hits,
+      width: tankDisplayWidth(world.poses, tank),
+      shield: tankProtectionRadius(world.poses, tank),
+    };
+  };
+  expect(world.poses.art.hasPartTimeline(3008)).toBe(true);
+  const mixed = build(shared(3008)),
+    firstOnly = build(shared(1501));
+  // The second mount reads the first mount's pose, and only one pose exists for the key.
+  expect(world.poses.partClip(mixed, mixed.design.parts[1])).toBe(
+    world.poses.partClip(mixed, mixed.design.parts[0]),
+  );
+  // A different second symbol must not change anything: the first mount's symbol decides.
+  const expected = measure(firstOnly);
+  expect(expected.hits.filter(Boolean).length).toBeGreaterThan(20);
+  expect(measure(mixed)).toEqual(expected);
+  // And the symbol does matter when it is the first mount's (so the comparison can fail).
+  const reversed = build({ ...shared(3008), parts: [...shared(3008).parts].reverse() });
+  expect(measure(reversed)).not.toEqual(expected);
+});
+
+// The first-frame fallback of a tank without a World must never be reached from the game:
+// every tank the World creates is registered (and so advanced) in the pose store.
+test('every tank the world creates is registered in the pose store', () => {
+  const world = new World([], [], 9);
+  const registered = (tank: Tank) => {
+    expect(world.poses.has(tank)).toBe(true);
+    for (const part of tank.design.parts) world.poses.partClip(tank, part);
+    expect((world.poses as unknown as { unowned: WeakMap<Tank, unknown> }).unowned.has(tank)).toBe(
+      false,
+    );
+  };
+  world.secondaryHelpSeen = true;
+  registered(world.player);
+  registered(world.spawnEnemy(design, { x: 50, y: 0 }));
+  registered(world.spawnAlly(design, { x: -50, y: 0 }));
+  // The player rebuilt by an edit.
+  const before = world.player;
+  world.editPlayer(fighter);
+  expect(world.player).not.toBe(before);
+  registered(world.player);
+  // Wave enemies of a field the player arrives at.
+  const home = world.field;
+  home.cleared = false;
+  const wanderer = world.spawnEnemy(design, { x: 80, y: 0 });
+  world.jump({ x: 1, y: 0 });
+  const arrival = world.transit!.next;
+  expect(arrival.enemies.length).toBeGreaterThan(0);
+  for (const tank of arrival.enemies) registered(tank);
+  // A tank restored from the cache: it is stored, unloaded and comes back as the same tank.
+  world.player.x = world.transit!.target.x;
+  world.player.y = world.transit!.target.y;
+  setFieldFixtureLayout(world);
+  for (let i = 0; i < 3; i++) world.step({ ...emptyInput() });
+  expect(world.cache.get(0, 0)?.enemies.map((e) => e.tank)).toContain(wanderer);
+  world.jump({ x: -1, y: 0 });
+  const restored = world.transit!.next;
+  expect(restored.enemies).toContain(wanderer);
+  for (const tank of restored.enemies) registered(tank);
 });

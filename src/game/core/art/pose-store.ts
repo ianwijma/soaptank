@@ -63,6 +63,10 @@ export class PoseStore {
   get size() {
     return this.live.size;
   }
+  /** Whether the world advances this tank's poses (it was built by the world). */
+  has(tank: Tank) {
+    return this.live.has(tank);
+  }
   /** A tank's poses, with its artwork at the constructor frame, before any script runs. */
   create(tank: Tank) {
     if (this.live.has(tank)) return;
@@ -70,6 +74,8 @@ export class PoseStore {
     const parts = new Map<string, { part: TankPart; playback: PartPlayback }>();
     for (const part of tank.design.parts) {
       if (!this.art.hasPartTimeline(part.type)) continue;
+      // Parts sharing a key share one pose, and the first such mount in design order owns it.
+      if (parts.has(part.key)) continue;
       const playback = new PartPlayback(this.newPartClip(tank, part));
       playback.present(state, part.y);
       parts.set(part.key, { part, playback });
