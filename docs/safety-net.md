@@ -39,7 +39,7 @@ This does not rule out a test that fails now and then on one worker. If a test t
 | `creator-alert.spec.ts`        | empty-save alert                            |          12.3 |
 | `upgrade-loading.spec.ts`      | missing default retains loading             |          11.9 |
 
-CI is faster than this run because it splits the browser suite over 14 machines and runs the bot playthrough in a job of its own (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough faster (commit `db214ea` records 1.6 minutes to 26 seconds locally); no other test changed.
+CI is faster than this run because it splits the browser suite over many machines and runs the bot playthrough in a job of its own (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough faster (commit `db214ea` records 1.6 minutes to 26 seconds locally); no other test changed.
 
 ## Coverage map
 
@@ -97,6 +97,34 @@ After these, `input.ts` and `profile.ts` have every line reached.
 - **Opposite keys.** Holding left and right together keeps the current speed, with no coast-down. The speed cap still applies.
 - **Repeat batch.** The roster's repeating batch loads only on an exact multiple of 15 visited fields, at distance 30 or more.
 - **"Local" enemy sources.** The roster and the wave roll decide that local tanks exist from the length of the list they are given, avatars included. The game removes avatars before it creates the world (`src/components/game-shell.tsx`), so players do not meet this. Not pinned.
+
+## Player journeys
+
+A journey is a browser test written as what a player does, against the shipped app and its own artwork. The files are `e2e/journey-*.spec.ts`. They run with the rest of the browser suite, so on every pull request that changes code. A change to documents only skips the browser jobs (`docs/delivery.md`).
+
+| Journey  | File                       | What the player does                                                                                                                                                                                   | Local time |
+| -------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------: |
+| Editor   | `journey-editor.spec.ts`   | Builds a tank in the editor, saves it, finds it in My tanks, reloads the page, finds it again and loads it back into the editor                                                                        |       16 s |
+| Play     | `journey-play.spec.ts`     | Starts a game, plays into the next field, pauses and resumes, plays until an upgrade is offered and takes it, clears a field, quits to the menu, reloads the page and continues with the saved avatars |       32 s |
+| Settings | `journey-settings.spec.ts` | Changes four settings and rebinds "move right", reloads the page, finds them all kept, and drives the tank with the new key                                                                            |       11 s |
+
+- **Helpers hold the screen.** A journey file has no selectors, coordinates or storage keys. Those live in `e2e/helpers/journey/`. When Soap Tank replaces a screen, the helpers change and the journey stays.
+- **Marked engine** in `tests/test-kinds.json`: a failing journey means something broke for the player.
+
+**How the play journey plays.** A player needs about a minute to reach an upgrade and clear a field, so the journey lets the bot's pilot (`tools/playthrough/pilot.ts`) hold the keys and the mouse. Everything else is done through the real buttons: pause, the upgrade choice, the help panel, quitting.
+
+- **Same input as a player.** The pilot sends key and pointer events to the game surface. It reads the world to decide and never changes it.
+- **One decision per frame of the rules.** The pilot listens on the stage's clock and decides before every simulation frame, not once per browser frame. A slow page runs up to 9 frames per browser frame; deciding once per browser frame made the bot take so many hits on CI that it never earned an upgrade.
+- **No debug hook.** The shipped app has none, so the helper finds the world and the stage through React's internals on the game canvas. This is the most fragile part, and it sits in one function (`pilot-browser.ts`).
+- **Fixed world.** The world takes its seed from the first random number of a run. The helper fixes that one draw, for the click that starts the run.
+- **Faster, and a little different.** The journey switches Efficiency Mode on, as a player can, and the pilot runs the frame clock at twice real time. The rules still advance one frame at a time. Without both the journey takes about 48 s locally, and longer still in CI. Below about 20 browser frames a second the stage's 100 ms catch-up cap limits the warp anyway.
+- **Efficiency Mode changes the waves.** It skips the background's random draws, which share the generator with the rules, so the same seed brings other enemies than with it off (plan, section 5, "Gaps").
+- **The warp also speeds up wall timers.** Timers that run on elapsed time (the rocket volley) are not capped, while catch-up is capped at 100 ms of frames per browser frame. On a page that stalls, those timers run ahead of the frames, after half the stall it takes without the warp.
+- **Play has one budget.** All play goals share 120 s, counted from the start of the first. Locally they use 18-20 s. With the CPU throttled 20 times (about 15 browser frames a second, like CI) they use 63-73 s and the whole journey 107-117 s. The journey is marked slow, so its limit is 180 s, not 60 s. A slow run fails naming the goal, before the test limit.
+- **Pause and clear are checked in the world.** The run's frame count stands still while paused and moves again after resuming, in the same run; a page without a run fails the check. The cleared field must have held living enemies. "The next field" means the crossing is over, not only that the map names the new field.
+- **The bot stays in the field it cleared.** At the clear the pilot stops fighting and drives to the middle of the field, where it lets go. The journey goes on only once the tank is parked there. The test may notice the clear late on a slow page, and a tank let go near the wall coasts into the next field, which hides the edit control.
+- **"Continue" is today's.** After quitting, the journey reloads the page, starts again with "Use saved avatars from previous game" and finds the upgraded tank back. So the progression comes from storage, not from memory. That restores progression only. A true resume journey arrives with save and resume (plan, workstream C).
+- **These helpers change early.** The plan removes the speed options and Efficiency Mode's speed (section 2), and phase 2 separates the random numbers. Each is a helper change, not a journey change.
 
 ## Test kinds
 
