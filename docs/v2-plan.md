@@ -384,9 +384,9 @@ The rules must give the same result in a browser, in a test and on a server. Thi
 - **Shapes from numbers.** Hits, sizes and outlines come from each part's numeric data, not from drawn artwork or the zoom setting. All six hooks are listed and replaced. The stand-in artwork already describes bubbles as numeric circles (`src/game/data/part-leaves.json`), and 73 other parts have numeric layouts (`src/game/data/part-geometry.json`).
 - **Stepped time.** Timers count simulation steps, not real time. Game speed becomes fixed.
 - **Commands in the record.** Upgrade picks, closing a help panel and similar choices become recorded commands beside the per-step input.
-- **Settings out of the rules.** No rule reads the zoom or a graphics setting. **Settled on 2026-12-02: screen shake stays part of Enemy Spike hits.** The shake therefore becomes simulation state: it starts and advances in the rule steps, on the rules' random numbers, whatever the player's shake setting. The setting only decides whether the shake is drawn.
+- **Settings out of the rules.** No rule reads the zoom or a graphics setting. **Settled on 2026-12-02: screen shake stays part of Enemy Spike hits.** Enemy Spike hit tests use a shake offset that the simulation advances, whatever the player's shake setting. The setting only decides whether the shake is drawn.
 - **No memory-cleanup timing.** Playback inside the simulation advances the same objects on every machine, whenever the browser frees memory.
-- **Hits and animation pose.** **Settled on 2026-12-02: the pose is part of the recorded state.** The simulation owns each part's pose and advances it per step, so hits stay as they are today. Making hits independent of the pose was considered and dropped.
+- **Hits and animation pose.** **Settled on 2026-12-02: the pose is part of the recorded state.** The simulation advances each part's pose per step, and hit tests keep using that pose. Making hits independent of the pose was considered and dropped.
 - **Artwork code out of the rules.** The simulation imports artwork code in 8 places today (for example `src/game/simulation/world.ts`), and `src/game/core/input.ts` listens on the window. That code moves to the layer it belongs to, which the linter in phase 4 needs.
 
 These are small, deliberate rule changes: a hit decided by a numeric circle can differ by a pixel from one decided by drawn artwork, and enemies appear in a different order for a given seed. A player should notice nothing. They cannot be guarded by recordings, which do not exist yet. They are guarded by the rule tests, the bot playthrough and manual play. Tests that pin the old pixel behavior are updated in the same change, with the reason stated.
@@ -869,7 +869,7 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 - The text counts of stage-size references and of presentation tests.
 - Whether the bot and the engine run identically inside and outside a browser once phase 2 is done, and how fast.
 - Whether the bot wins a run without a browser today, and whether two such runs from one seed match.
-- Whether memory-cleanup timing or the animation pose can change a rule outcome.
+- Whether memory-cleanup timing can change a rule outcome.
 - Which built-in tanks change tier under a size calculation without artwork.
 - Whether any rule treats off-screen enemies as inactive.
 - Pixi's default filter resolution, graphics-context recovery, and fullscreen on current iPhones.
