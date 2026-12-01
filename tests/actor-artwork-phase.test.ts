@@ -110,10 +110,11 @@ for (const [capture, fixture] of [
       };
       world.pause();
       if (mode === 'World.step') {
-        const advanceTime = world.advanceTime.bind(world);
-        world.advanceTime = (ms) => {
+        // The last ENTER pass of World.step, just before Main's work.
+        const enter = world.pickupDisplays.enterFrame.bind(world.pickupDisplays);
+        world.pickupDisplays.enterFrame = () => {
+          enter();
           main();
-          advanceTime(ms);
         };
       } else {
         const enter = world.actorArtwork.enterFrame.bind(world.actorArtwork);
@@ -124,7 +125,7 @@ for (const [capture, fixture] of [
       }
       const gameplay = [world.rng.state, world.stats.frames, before.age];
       for (tick = 1; tick <= 550; tick++) {
-        if (mode === 'World.step') world.step(emptyInput(), 0, false);
+        if (mode === 'World.step') world.step(emptyInput(), false);
         else world.advanceArtwork();
         sample('exit');
       }
@@ -152,12 +153,14 @@ test('the world update reads entered geometry; final own Y reaches the pending f
     roots = clips(tank);
   world.pause();
   const entered: number[][] = [];
-  world.advanceTime = () => {
+  const enter = world.pickupDisplays.enterFrame.bind(world.pickupDisplays);
+  world.pickupDisplays.enterFrame = () => {
+    enter();
     entered.push(frames(clips(tank))); // Same contact/paint getter during Main.
     tank.design.parts[0].y = 20;
     tank.design.parts[1].y = -20;
   };
-  world.step(emptyInput(), 0, false);
+  world.step(emptyInput(), false);
   expect(entered).toEqual([[1, 1, 1]]);
   expect(frames(roots)).toEqual([51, 1, 1]);
   expect(pack.partClip(tank, tank.design.parts[0])).toBe(roots[0]);
