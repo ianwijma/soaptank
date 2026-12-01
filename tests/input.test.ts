@@ -23,13 +23,22 @@ class FakeTarget {
 }
 const plain = { closest: () => null };
 const formField = { closest: (selector: string) => (selector.includes('input') ? {} : null) };
+// An enclosing element the host finds with closest(); the game checks it for dialogs and focus.
+class FakeStage {
+  dialog = false;
+  nodes = new Set<unknown>();
+  querySelector = () => (this.dialog ? {} : null);
+  contains = (node: unknown) => this.nodes.has(node);
+}
 class FakeHost extends FakeTarget {
   dialog = false;
   focused: unknown[] = [];
   captured: number[] = [];
-  closest = () => null;
+  descendants = new Set<unknown>();
+  enclosing: Record<string, FakeStage> = {};
+  closest = (selector: string) => this.enclosing[selector] ?? null;
   querySelector = () => (this.dialog ? {} : null);
-  contains = (node: unknown) => node === this;
+  contains = (node: unknown) => node === this || this.descendants.has(node);
   focus = (options: unknown) => void this.focused.push(options);
   setPointerCapture = (id: number) => void this.captured.push(id);
   // The stage is drawn at twice its 550x450 size, offset by (100, 50).
@@ -181,6 +190,57 @@ test('keys are ignored in form fields, under a dialog and while focus is outside
   doc.activeElement = host;
   down('KeyD');
   expect(input.frame().right).toBe(true);
+});
+
+test('keys work while focus is on a descendant of the host', () => {
+  const child = {};
+  host.descendants.add(child);
+  doc.activeElement = child;
+  down('KeyW');
+  expect(input.frame().up).toBe(true);
+});
+
+test('the enclosing .site-shell, else .stage-space, is the stage that is checked for dialogs and focus', () => {
+  const shell = new FakeStage();
+  const space = new FakeStage();
+  const inside = {};
+  for (const stage of [shell, space]) [host, inside].forEach((node) => stage.nodes.add(node));
+  host.enclosing['.stage-space'] = space;
+  space.dialog = true;
+  down('KeyA');
+  expect(input.frame().left).toBe(false);
+  space.dialog = false;
+  // Focus anywhere inside the enclosing stage counts, even outside the host itself.
+  doc.activeElement = inside;
+  down('KeyA');
+  expect(input.frame().left).toBe(true);
+  up('KeyA');
+  // .site-shell wins over .stage-space; the host's own dialog is no longer consulted.
+  host.enclosing['.site-shell'] = shell;
+  shell.dialog = true;
+  down('KeyS');
+  expect(input.frame().down).toBe(false);
+  shell.dialog = false;
+  space.dialog = true;
+  host.dialog = true;
+  down('KeyS');
+  expect(input.frame().down).toBe(true);
+  up('KeyS');
+  // Focus outside the enclosing stage is ignored, even on the host.
+  shell.nodes.clear();
+  down('KeyD');
+  expect(input.frame().right).toBe(false);
+});
+
+test('clear(false) releases everything without stopping the fire; clear() stops it', () => {
+  down('KeyW');
+  down('Space');
+  host.emit('pointerdown', { button: 0, target: plain, pointerId: 1 });
+  input.clear(false);
+  expect(input.frame()).toMatchObject(idle);
+  expect(calls.stopFire).toBe(0);
+  input.clear();
+  expect(calls.stopFire).toBe(1);
 });
 
 test('dispose releases everything and stops listening', () => {

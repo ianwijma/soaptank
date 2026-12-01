@@ -47,7 +47,7 @@ Measured on 2026-12-01 with `bun test tests --coverage`, before any test was add
 
 | Measure                       | Value |
 | ----------------------------- | ----- |
-| Source files under `src`      | 222   |
+| TypeScript files under `src`  | 222   |
 | Loaded by a rule test         | 153   |
 | Lines reached in loaded files | 97.1% |
 | Functions reached in them     | 93.8% |

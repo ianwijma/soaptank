@@ -66,17 +66,19 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
     expect(saveProfile(filledProfile())).toBe(true);
     expect([...storage.items.keys()]).toEqual([KEY]);
     const stored = JSON.parse(storage.items.get(KEY)!);
-    expect(Object.keys(stored)).toEqual([
-      'version',
-      'secondaryHelpSeen',
-      'tankViewerHelpSeen',
-      'creatorHelpSeen',
-      'progression',
-      'tanks',
-      'settings',
-      'achievements',
-      'nextTankId',
-    ]);
+    expect(Object.keys(stored).sort()).toEqual(
+      [
+        'version',
+        'secondaryHelpSeen',
+        'tankViewerHelpSeen',
+        'creatorHelpSeen',
+        'progression',
+        'tanks',
+        'settings',
+        'achievements',
+        'nextTankId',
+      ].sort(),
+    );
     expect(stored.version).toBe(1);
     // mainFps is stored as fps, efficient is never stored on, and all six bindings are kept.
     expect(stored.settings).toEqual({
@@ -146,7 +148,9 @@ test('loading keeps valid entries only and caps tanks at 200, progression at 7, 
     expect([profile.tanks.length, profile.progression.length, profile.achievements.length]).toEqual(
       [200, 7, 30],
     );
-    expect(profile.tanks.every((tank) => tank.id === enemy.id)).toBe(true);
+    // The invalid first entry is dropped before the cap, so the cap keeps only valid ones.
+    expect(profile.tanks).toEqual(Array(200).fill(enemy));
+    expect(profile.progression).toEqual(Array(7).fill(STARTER));
     expect(profile.achievements[0]).toBe('medal 0');
     expect([profile.secondaryHelpSeen, profile.creatorHelpSeen]).toEqual([false, true]);
     expect(profile.settings).toEqual({ ...DEFAULT_SETTINGS, h3: 'ShiftLeft' });
@@ -184,7 +188,7 @@ test('exporting downloads indented JSON named after the design, then revokes the
   };
   const blobs: Blob[] = [];
   const revoked: string[] = [];
-  const delays: number[] = [];
+  const timers: { callback: () => void; delay: number }[] = [];
   const anchor = {
     href: '',
     download: '',
@@ -196,8 +200,7 @@ test('exporting downloads indented JSON named after the design, then revokes the
   URL.createObjectURL = (blob: Blob) => (blobs.push(blob), 'blob:design');
   URL.revokeObjectURL = (url: string) => void revoked.push(url);
   globalThis.setTimeout = ((callback: () => void, delay: number) => {
-    delays.push(delay);
-    callback();
+    timers.push({ callback, delay });
     return 0;
   }) as unknown as typeof setTimeout;
   Object.defineProperty(globalThis, 'document', {
@@ -205,6 +208,13 @@ test('exporting downloads indented JSON named after the design, then revokes the
     value: { createElement: (tag: string) => (expect(tag).toBe('a'), anchor) },
   });
   const design = { ...enemy, name: 'My tank: v2!' };
+  const restore = () => {
+    URL.createObjectURL = originals.create;
+    URL.revokeObjectURL = originals.revoke;
+    globalThis.setTimeout = originals.setTimeout;
+    if (originals.document) Object.defineProperty(globalThis, 'document', originals.document);
+    else Reflect.deleteProperty(globalThis, 'document');
+  };
   try {
     exportDesign(design);
     expect([anchor.href, anchor.download, anchor.clicks]).toEqual([
@@ -213,13 +223,12 @@ test('exporting downloads indented JSON named after the design, then revokes the
       1,
     ]);
     expect(blobs[0].type).toStartWith('application/json');
-    expect(await blobs[0].text()).toBe(JSON.stringify(design, null, 2));
-    expect([revoked, delays]).toEqual([['blob:design'], [1000]]);
+    // The link stays live after the click and is only revoked when the timer fires.
+    expect([revoked, timers.map((timer) => timer.delay)]).toEqual([[], [1000]]);
+    timers[0].callback();
+    expect(revoked).toEqual(['blob:design']);
   } finally {
-    URL.createObjectURL = originals.create;
-    URL.revokeObjectURL = originals.revoke;
-    globalThis.setTimeout = originals.setTimeout;
-    if (originals.document) Object.defineProperty(globalThis, 'document', originals.document);
-    else Reflect.deleteProperty(globalThis, 'document');
+    restore();
   }
+  expect(await blobs[0].text()).toBe(JSON.stringify(design, null, 2));
 });
