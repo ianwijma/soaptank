@@ -45,7 +45,7 @@ The full suite includes a bot that plays a fresh game through to the boss and th
 - `SOAPTANK_EFFECT_DIAGNOSTICS`: when set, `tests/effect-playback.test.ts` writes the frame differences of a failing comparison to `test-results/retained-effects/`.
 - `SOAPTANK_E2E_FRAME_DELAY_MS`: milliseconds to delay each game animation frame in the browser tests, to stress slow rendering. The default is 0.
 
-CI has one job per kind of test. Pull requests run formatting, the rule tests, a production build and the quick browser check. Pushes to `develop` and manual runs replace the quick check with the full browser suite, split over 16 slices that run at the same time, plus the bot playthrough in its own job. A change to documents only skips the browser jobs. See [delivery](docs/delivery.md).
+CI has one job per kind of test. Pull requests run formatting, the rule tests, a production build and the quick browser check. Pushes to `develop` and manual runs replace the quick check with the full browser suite, split over 14 slices that run at the same time, plus the bot playthrough in its own job. A change to documents only skips the browser jobs. See [delivery](docs/delivery.md).
 
 ## Play
 

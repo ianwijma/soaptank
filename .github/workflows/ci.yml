@@ -34,7 +34,7 @@ jobs:
       - name: Choose the number of browser slices
         id: slices
         env:
-          SLICE_COUNT: '16'
+          SLICE_COUNT: '14'
         run: |
           echo "count=$SLICE_COUNT" >> "$GITHUB_OUTPUT"
           echo "list=$(seq -s, 1 "$SLICE_COUNT" | sed 's/^/[/; s/$/]/')" >> "$GITHUB_OUTPUT"
