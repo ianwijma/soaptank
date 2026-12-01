@@ -144,7 +144,7 @@ All rows are decided.
 | Website               | `soaptank.net`                                                                                     |
 | Discord server        | Soap Tank                                                                                          |
 | Repository            | `soaptank` on the maintainer's personal GitHub account                                             |
-| itch.io               | Project "Soap Tank", identifier `soaptank`. Claimed by the maintainer                              |
+| itch.io               | Project "Soap Tank", identifier `soaptank` (claimed)                                               |
 | License               | `AGPL-3.0-only` for the code; `NOTICE.md` lists the content it does not cover                      |
 
 In prose the name is always two words, never joined.
@@ -176,12 +176,12 @@ For itch.io and the Discord server. itch.io allows 120 characters for the short 
 
 All rows are decided.
 
-| Item                  | Requirement                                                                                                                                                                                          |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| License               | The unmodified AGPL-3.0 text as `LICENSE`, and `"license": "AGPL-3.0-only"` in `package.json`. Both are in.                                                                                          |
-| Contributor agreement | None for now (section 2).                                                                                                                                                                            |
-| Default branch        | `develop`, which matches the CI trigger in `.github/workflows/ci.yml`.                                                                                                                               |
-| Public                | The repository is public. On 2026-12-01 the format check, `bun run check` and the full browser suite (`bun run test:e2e`, which includes the bot playthrough) passed in CI on the head of `develop`. |
+| Item                  | Requirement                                                                                                                                                                                                                                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| License               | The unmodified AGPL-3.0 text as `LICENSE`, and `"license": "AGPL-3.0-only"` in `package.json`. Both are in.                                                                                                                                                                                                                 |
+| Contributor agreement | None for now (section 2).                                                                                                                                                                                                                                                                                                   |
+| Default branch        | `develop`, which matches the CI trigger in `.github/workflows/ci.yml`.                                                                                                                                                                                                                                                      |
+| Public                | The repository is public and stays public. On 2026-12-01 the format check, `bun run check` and the full browser suite (`bun run test:e2e`, which includes the bot playthrough) passed in CI on `develop` at `f5e70d3`. The one commit after it, `6e07dcf`, changed only `AGENTS.md`, so CI skipped the browser jobs for it. |
 
 ### How the tests guard the engine
 
