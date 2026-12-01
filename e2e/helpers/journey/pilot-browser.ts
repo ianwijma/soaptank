@@ -5,24 +5,27 @@
  */
 import { STAGE } from '../../../src/game/core/constants';
 import type { Field } from '../../../src/game/core/types';
+import type { StageRuntime } from '../../../src/game/services/stage-runtime';
 import type { World } from '../../../src/game/simulation/world';
 import { PlaythroughPilot } from '../../../tools/playthrough/pilot';
 
 export type PilotKeys = { up: string; down: string; left: string; right: string };
-type Fiber = { memoizedProps?: { world?: World }; return?: Fiber };
+type Stage = Pick<StageRuntime, 'subscribe'>;
+type Fiber = { memoizedProps?: { world?: World; stage?: Stage }; return?: Fiber };
 
-/** The shipped app has no debug hook: read the world the game screen was given. */
-function currentWorld(): World | undefined {
+/** The shipped app has no debug hook: read the props the game screen was given. */
+function gameProps() {
   const host = document.querySelector('.game-canvas');
-  if (!host) return undefined;
+  if (!host) return {};
   const key = Object.keys(host).find((name) => name.startsWith('__reactFiber$'));
   let fiber = key ? (host as unknown as Record<string, Fiber>)[key] : undefined;
   for (; fiber; fiber = fiber.return) {
-    const world = fiber.memoizedProps?.world;
-    if (world && typeof world.step === 'function') return world;
+    const { world, stage } = fiber.memoizedProps ?? {};
+    if (world && typeof world.step === 'function') return { world, stage };
   }
-  return undefined;
+  return {};
 }
+const currentWorld = () => gameProps().world;
 
 /**
  * While the bot plays, frame timestamps run `speed` times faster. The stage turns elapsed
@@ -55,7 +58,8 @@ class JourneyPilot {
   private keys: PilotKeys = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' };
   private held = new Set<string>();
   private firing = false;
-  private frame = 0;
+  private unsubscribe?: () => void;
+  private standStillAfterClears = Infinity;
   private occupied = new WeakSet<Field>();
   private wasCleared = new WeakMap<Field, boolean>();
   private watched?: World;
@@ -82,8 +86,9 @@ class JourneyPilot {
     return this.clears;
   }
   /**
-   * Runs every browser frame, whether or not the bot plays. When the run's completion count
-   * rises, the field that has just turned cleared is the one completed.
+   * Runs every browser frame, whether or not the bot plays, and before every simulation frame
+   * while it plays. When the run's completion count rises, the field that has just turned
+   * cleared is the one completed.
    */
   private watch() {
     const world = currentWorld();
@@ -102,19 +107,29 @@ class JourneyPilot {
     }
     for (const field of fields) this.wasCleared.set(field, field.cleared);
   }
-  start(keys: PilotKeys, speed: number) {
+  /**
+   * The pilot decides before every simulation frame, as a player's held keys apply to every
+   * frame. A slow page runs several frames per browser frame; deciding once per browser frame
+   * left the tank steering blind for up to 9 frames, so it took far more hits on CI.
+   * With `standStillAfterClears`, the pilot lets go once that many clears are seen, so the
+   * tank stays in the field it cleared however late the test notices.
+   */
+  start(keys: PilotKeys, speed: number, standStillAfterClears = Infinity) {
     this.keys = keys;
+    this.standStillAfterClears = standStillAfterClears;
     clock.setSpeed(speed);
-    if (!this.frame) this.frame = requestAnimationFrame(this.tick);
+    const { stage } = gameProps();
+    if (!stage) throw new Error('The pilot found no game stage to play on.');
+    this.unsubscribe ??= stage.subscribe({ beforeStep: this.tick });
   }
   stop() {
-    cancelAnimationFrame(this.frame);
-    this.frame = 0;
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
     this.release();
     clock.setSpeed(1);
   }
   private tick = () => {
-    this.frame = requestAnimationFrame(this.tick);
+    this.watch();
     const world = currentWorld();
     if (world !== this.piloted) {
       this.piloted = world;
@@ -122,6 +137,7 @@ class JourneyPilot {
     }
     // Dialogs (upgrade, help, pause) belong to the journey, not to the pilot.
     if (!world || world.mode !== 'playing') return this.release();
+    if (this.clears.length >= this.standStillAfterClears) return this.holdInField(world);
     const input = this.pilot.input(world);
     this.key(this.keys.up, input.up);
     this.key(this.keys.down, input.down);
@@ -144,6 +160,19 @@ class JourneyPilot {
       this.pointer(host, input.fire ? 'pointerdown' : 'pointerup', at);
     }
   };
+  /** Letting go near the wall can coast the tank into the next field, so drive to the middle. */
+  private holdInField({ player }: World) {
+    const gap = Math.hypot(player.x, player.y);
+    if (gap < 40) return this.release();
+    const x = -player.x / gap,
+      y = -player.y / gap;
+    this.key(this.keys.up, y < -0.2);
+    this.key(this.keys.down, y > 0.2);
+    this.key(this.keys.left, x < -0.2);
+    this.key(this.keys.right, x > 0.2);
+    this.key('Space', false);
+    this.ceaseFire();
+  }
   private key(code: string, down: boolean) {
     if (down === this.held.has(code)) return;
     if (down) this.held.add(code);
@@ -168,6 +197,9 @@ class JourneyPilot {
   }
   private release() {
     for (const code of [...this.held]) this.key(code, false);
+    this.ceaseFire();
+  }
+  private ceaseFire() {
     const host = document.querySelector<HTMLElement>('.game-canvas');
     if (this.firing && host) {
       this.firing = false;

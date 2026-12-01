@@ -10,7 +10,7 @@ type PilotWindow = Window & {
     world(): World | undefined;
     frames(): number | undefined;
     fieldClears(): { heldEnemies: boolean }[];
-    start(keys: PilotKeys, speed: number): void;
+    start(keys: PilotKeys, speed: number, standStillAfterClears?: number): void;
     stop(): void;
   };
 };
@@ -36,12 +36,21 @@ async function installPilot(page: Page) {
 /**
  * How many times faster than real time the game clock runs while the bot plays. Measured
  * locally with Efficiency Mode on: 48 s for the whole play journey at 1, 31 s at 2, 26 s at 3.
- * Kept at 2 to leave headroom on slower runners, where a busy page simply runs fewer frames.
+ * Kept at 2 to leave headroom on slower runners, where a busy page simply runs fewer frames:
+ * below about 20 browser frames a second the stage's 100 ms catch-up cap limits it anyway.
  */
 const PILOT_CLOCK_SPEED = 2;
 
-/** The bot plays with the default movement keys until `done` resolves, then lets go. */
-export async function letPilotPlay(page: Page, done: () => Promise<unknown>) {
+/**
+ * The bot plays with the default movement keys until `done` resolves, then lets go. Given
+ * `standStillAfterClears`, it lets go as soon as that many field clears are seen (see
+ * `fieldClears`), without waiting for `done`.
+ */
+export async function letPilotPlay(
+  page: Page,
+  done: () => Promise<unknown>,
+  standStillAfterClears?: number,
+) {
   await installPilot(page);
   const keys: PilotKeys = {
     up: DEFAULT_SETTINGS.h1,
@@ -50,8 +59,9 @@ export async function letPilotPlay(page: Page, done: () => Promise<unknown>) {
     right: DEFAULT_SETTINGS.h4,
   };
   await page.evaluate(
-    ([keys, speed]) => (window as PilotWindow).__soapTankJourneyPilot!.start(keys, speed),
-    [keys, PILOT_CLOCK_SPEED] as const,
+    ([keys, speed, clears]) =>
+      (window as PilotWindow).__soapTankJourneyPilot!.start(keys, speed, clears ?? undefined),
+    [keys, PILOT_CLOCK_SPEED, standStillAfterClears ?? null] as const,
   );
   try {
     await done();

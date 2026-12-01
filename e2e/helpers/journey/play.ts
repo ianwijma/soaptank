@@ -6,13 +6,13 @@ import { fieldClears, fixNextRunSeed, letPilotPlay, playedFrames } from './pilot
 const RUN_SEED = 185;
 /**
  * Time all play goals of one page share, counted from the start of the first goal (so the
- * dialogs between goals count too). Locally the first to the last goal takes 22-28 s and the
- * rest of the journey about 12 s. A CI runner draws far fewer frames a second: there the bot
- * had not reached the upgrade after 45 s. The play journey is therefore marked slow, which
- * gives it 180 s. What the budget leaves of that covers the rest, so a slow run fails here,
- * naming the goal, before the test timeout cuts it off.
+ * dialogs between goals count too). Locally the first to the last goal takes 18-20 s and the
+ * whole journey about 32 s. With the CPU throttled 20 times (about 15 browser frames a second,
+ * like a CI runner) they take 63-73 s and 107-117 s. The play journey is therefore marked
+ * slow, which gives it 180 s. What the budget leaves of that covers the rest, so a slow run
+ * fails here, naming the goal, before the test timeout cuts it off.
  */
-const PLAY_BUDGET = 140000;
+const PLAY_BUDGET = 120000;
 const playDeadlines = new WeakMap<Page, number>();
 /** How long a paused game is watched to show that it stands still. */
 const PAUSE_OBSERVATION = 500;
@@ -48,26 +48,34 @@ async function closeSecondaryHelpIfOpen(page: Page) {
 }
 
 /** Let the bot play until `reached` holds, within what is left of the page's play budget. */
-async function playUntil(page: Page, goal: string, reached: () => Promise<boolean>) {
+async function playUntil(
+  page: Page,
+  goal: string,
+  reached: () => Promise<boolean>,
+  standStillAfterClears?: number,
+) {
   let deadline = playDeadlines.get(page);
   if (deadline === undefined) playDeadlines.set(page, (deadline = Date.now() + PLAY_BUDGET));
   const left = deadline - Date.now();
   const budget = `${PLAY_BUDGET / 1000} s play budget`;
   if (left <= 0) throw new Error(`No play time left to reach "${goal}": the ${budget} is spent.`);
-  await letPilotPlay(page, () =>
-    expect
-      .poll(
-        async () => {
-          await closeSecondaryHelpIfOpen(page);
-          return reached();
-        },
-        {
-          message: `The bot did not reach "${goal}" in the ${(left / 1000).toFixed(1)} s left of its ${budget}`,
-          timeout: left,
-          intervals: [250],
-        },
-      )
-      .toBe(true),
+  await letPilotPlay(
+    page,
+    () =>
+      expect
+        .poll(
+          async () => {
+            await closeSecondaryHelpIfOpen(page);
+            return reached();
+          },
+          {
+            message: `The bot did not reach "${goal}" in the ${(left / 1000).toFixed(1)} s left of its ${budget}`,
+            timeout: left,
+            intervals: [250],
+          },
+        )
+        .toBe(true),
+    standStillAfterClears,
   );
 }
 
@@ -121,7 +129,13 @@ export async function chooseUpgrade(page: Page) {
  */
 export async function playUntilFieldCleared(page: Page) {
   const before = (await fieldClears(page)).length;
-  await playUntil(page, 'a cleared field', async () => (await fieldClears(page)).length > before);
+  // The pilot lets go at the clear itself: a slow page may notice it only after the tank left.
+  await playUntil(
+    page,
+    'a cleared field',
+    async () => (await fieldClears(page)).length > before,
+    before + 1,
+  );
   const [clear] = (await fieldClears(page)).slice(before);
   expect(clear.heldEnemies, 'the cleared field held enemies before it was cleared').toBe(true);
 }
