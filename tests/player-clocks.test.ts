@@ -215,11 +215,11 @@ test('the ten launcher shots land 5 steps apart however the steps are batched', 
     stage.subscribe({
       mainStep: () => {
         const shots = world.stats.shots;
-        world.step(emptyInput(), false);
+        world.step(emptyInput());
         if (world.stats.shots > shots) shotSteps.push(world.stats.frames);
       },
     });
-    for (let i = 0; world.stats.frames < 60; i++) stage.advance(batches[i % batches.length], 50);
+    for (let i = 0; world.stats.frames < 60; i++) stage.advance(batches[i % batches.length]);
     expect(shotSteps).toEqual([5, 10, 15, 20, 25, 30, 35, 40, 45, 50]);
   }
 });

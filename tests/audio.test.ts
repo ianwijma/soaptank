@@ -30,7 +30,7 @@ test('sound slots recover after muting; music fades between tracks and restarts 
   const stage = new StageRuntime();
   const manager = new AudioManager(stage);
   function frames(count: number) {
-    for (let i = 0; i < count; i++) stage.advance(20, 50);
+    for (let i = 0; i < count; i++) stage.advance(20);
   }
   try {
     manager.playEvents(
@@ -104,7 +104,7 @@ test('music accepts steady-state route calls, remembers mute state, and uses the
   const stage = new StageRuntime();
   let manager = new AudioManager(stage);
   const frames = (n: number) => {
-    for (let i = 0; i < n; i++) stage.advance(1000 / 30, 30);
+    for (let i = 0; i < n; i++) stage.advance(20);
   };
   try {
     manager.requestMusic('menu');
@@ -174,7 +174,7 @@ test('new same-track scenes transition, while settings changes do not request mu
   const stage = new StageRuntime();
   const manager = new AudioManager(stage);
   const frames = (n: number) => {
-    for (let i = 0; i < n; i++) stage.advance(20, 50);
+    for (let i = 0; i < n; i++) stage.advance(20);
   };
   try {
     manager.setMusicEnabled(false);
@@ -232,7 +232,7 @@ test('music completion restores full volume without resetting a fade or reviving
   const stage = new StageRuntime();
   const manager = new AudioManager(stage);
   const frames = (n: number) => {
-    for (let i = 0; i < n; i++) stage.advance(20, 50);
+    for (let i = 0; i < n; i++) stage.advance(20);
   };
   const finish = (audio: FakeAudio) => {
     audio.paused = true;

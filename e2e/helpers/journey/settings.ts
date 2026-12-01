@@ -1,29 +1,16 @@
 import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from '../main-menu';
 
-type FrameRate = 'Slow' | 'Regular' | 'Fast';
-const FRAME_RATES: Record<FrameRate, string> = {
-  Slow: '35 FPS',
-  Regular: '50 FPS',
-  Fast: '65 FPS',
-};
 export type Setting =
-  | 'Frame Rate'
-  | 'Quality'
-  | 'Music'
-  | 'Sound effects'
-  | 'Screen Shake'
-  | 'Efficiency Mode (Slow Computers)';
+  'Quality' | 'Music' | 'Sound effects' | 'Screen Shake' | 'Efficiency Mode (Slow Computers)';
 
 const settingsDialog = (page: Page) => page.getByRole('dialog', { name: 'Settings', exact: true });
 
-/** The frame rate radios are named by their rate; the others sit in a group named by the setting. */
+/** Each setting's radios sit in a group named by the setting. */
 const option = (page: Page, setting: Setting, value: string) =>
-  setting === 'Frame Rate'
-    ? settingsDialog(page).getByRole('radio', { name: FRAME_RATES[value as FrameRate] })
-    : settingsDialog(page)
-        .getByRole('group', { name: setting, exact: true })
-        .getByRole('radio', { name: value, exact: true });
+  settingsDialog(page)
+    .getByRole('group', { name: setting, exact: true })
+    .getByRole('radio', { name: value, exact: true });
 
 export async function openSettings(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

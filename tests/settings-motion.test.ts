@@ -7,11 +7,11 @@ test('pause settings use sequential local-Y gates, same-frame setters and retain
   expect(m.settings.Title_mc.y).toBe(340.45);
   m.advance(true, false);
   expect(m.settings.Title_mc.y).toBe(289.4);
-  expect(m.settings.FrameRate_mc.y).toBe(340.45);
+  expect(m.settings.Quality_mc.y).toBe(340.45);
   for (let i = 0; i < 3; i++) m.advance(true, false);
   expect(m.settings.Title_mc.y).toBe(164.85);
-  expect(m.settings.FrameRate_mc.y).toBe(294.8);
-  expect(m.settings.Quality_mc.y).toBe(340.45);
+  expect(m.settings.Quality_mc.y).toBe(300);
+  expect(m.settings.Music_mc.y).toBe(340.45);
   const before = JSON.stringify(m.settings);
   m.advance(false, false, true);
   expect(JSON.stringify(m.settings)).toBe(before);

@@ -21,8 +21,8 @@ test('journey: play, pause, upgrade, clear a field, quit and continue', async ({
   test.slow();
   const errors = watchForPageErrors(page);
   await openGame(page);
-  // Efficiency Mode runs the game at 90 frames per second and draws cheaply, which keeps the
-  // journey short. The bot plays on a sped-up clock as well (see helpers/journey/pilot.ts).
+  // Efficiency Mode draws cheaply, which helps a slow runner. The bot plays on a sped-up clock,
+  // which keeps the journey short (see helpers/journey/pilot.ts).
   await openSettings(page);
   await chooseSetting(page, 'Efficiency Mode (Slow Computers)', 'On');
   await closeSettings(page);
