@@ -28,13 +28,17 @@ test(`production viewport releases a paused beam and holds the launcher's volley
   await stage.focus();
   const before = (await read()).shots;
   await page.keyboard.down('Space');
-  // The 50-step volley lasts a second, so look often and pause as soon as it starts.
-  await expect.poll(async () => (await read()).secondary, { intervals: [20] }).toBeGreaterThan(0);
+  // The 50-step volley lasts a second, so look often and pause as soon as its first rocket flies.
+  await expect
+    .poll(async () => (await read()).shots - before, { intervals: [20] })
+    .toBeGreaterThan(0);
   await page.keyboard.up('Space');
   await page.keyboard.press('KeyP');
   await expect.poll(async () => (await read()).mode).toBe('paused');
   const paused = await read();
+  // The pause caught the volley half way: rockets in flight, and more still to come.
   expect(paused.shots - before).toBeLessThan(10);
+  expect(paused.rocketAges.length).toBeGreaterThan(0);
   // Longer than the whole volley: nothing may fire while paused.
   await page.waitForTimeout(2000);
   const held = await read();
