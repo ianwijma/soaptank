@@ -249,7 +249,7 @@ test('a shield pushes its hit and film above the wrapper, then passive Run reuse
   expect(tank.displayChildren.at(-1)).toBe('forcefield');
   detachForcefield(tank);
   expect(tank.displayChildren).not.toContain('forcefield');
-  refreshForcefield(tank);
+  refreshForcefield(world, tank);
   expect(tank.displayChildren.at(-1)).toBe('forcefield');
   expect(tank.forcefieldGeneration).toBe(1);
 });

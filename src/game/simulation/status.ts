@@ -19,6 +19,8 @@ export function decorateStatus(world: World, tank: Tank, kind: DecoratedStatus, 
       return { x: part.x, y: part.y, angle: world.rng.int(-180, 180), frame: world.rng.int(1, 4) };
     }),
   };
+  // The marks' clips begin with the decoration, replacing the previous set.
+  world.poses.startStatus(tank);
   if (tank.statusDecoration.marks.length) addTankChild(tank, 'status');
 }
 
@@ -31,6 +33,7 @@ export function applyProjectileStatus(world: World, tank: Tank, status: Status, 
     tank.infectCounter = 0;
     tank.infectStartedAt = tank.artAge;
     tank.infectionAngle = world.rng.int(0, 360);
+    world.poses.startInfection(tank);
     addTankChild(tank, 'infection');
     return;
   }

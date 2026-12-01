@@ -91,7 +91,7 @@ export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: 
       world.spawnVolley(t, g, { ...spec, angles: [world.rng.int(-10, 10)] }, index);
     }
     if (id === 5005 && t.side === 'player') {
-      refreshForcefield(t);
+      refreshForcefield(world, t);
       continue;
     }
     if (!spec || category === 6) continue;

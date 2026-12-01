@@ -62,6 +62,7 @@ function showAt(poses: PoseStore, tank: ReturnType<typeof createTank>, artAge: n
   poses.create(tank);
   tank.artAge = artAge;
   poses.exit(tank, artAge + 1);
+  poses.advanceAttachments(tank);
 }
 
 test('live sizing uses current gun angle, scale and retained Script bounds, not stored radius', () => {
@@ -82,6 +83,8 @@ test('live sizing uses current gun angle, scale and retained Script bounds, not 
 test('forcefield uses a fresh full-design clone, cached initial sizing and independent retained part clips', () => {
   const { poses, tank, part } = geometry();
   tank.guns[0].angle = 45;
+  poses.create(tank);
+  poses.startForcefield(tank); // The field is set up as a rule event; the pass moves its clips.
   const initial = 10 + Math.hypot(40 / 1.25, 80 / 1.25);
   expect(poses.forcefieldRadius(tank)).toBeCloseTo(initial);
   const clone = poses.forcefieldPartClip(tank, part),
@@ -89,6 +92,9 @@ test('forcefield uses a fresh full-design clone, cached initial sizing and indep
   expect(clone).not.toBe(live);
   expect(clone.frame).toBe(1);
   tank.artAge = 1;
+  expect(poses.forcefieldPartClip(tank, part)).toBe(clone);
+  expect(clone.frame).toBe(1); // A read moves nothing.
+  showAt(poses, tank, 1);
   tank.hiddenParts.add(part.key);
   tank.removedParts.add(part.key);
   expect(poses.forcefieldPartClip(tank, part)).toBe(clone);
@@ -136,7 +142,7 @@ test('Setup replaces the clone and restarts its age without rewinding live mount
   expect(poses.forcefieldPartClip(tank, part)).toBe(old);
   expect(old.age).toBe(10);
   detachForcefield(tank);
-  refreshForcefield(tank);
+  refreshForcefield({ poses } as World, tank);
   const fresh = poses.forcefieldPartClip(tank, part);
   expect(fresh).not.toBe(old);
   expect(fresh.age).toBe(1);
@@ -144,6 +150,8 @@ test('Setup replaces the clone and restarts its age without rewinding live mount
   expect(poses.partClip(tank, part)).toBe(live);
   expect(live.age).toBe(10);
   tank.artAge++;
+  expect(fresh.age).toBe(1); // A read moves nothing.
+  poses.advanceAttachments(tank);
   expect(poses.forcefieldPartClip(tank, part)).toBe(fresh);
   expect(fresh.age).toBe(2);
   expect(fresh.frame).toBe(2);

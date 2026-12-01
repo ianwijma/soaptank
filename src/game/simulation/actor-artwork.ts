@@ -50,7 +50,10 @@ export class ActorArtwork {
     this.cohort = undefined;
     for (const tank of this.tanks) {
       const frame = this.poses.phase(tank)?.frame;
-      if (frame !== undefined) this.poses.exit(tank, frame || 1);
+      if (frame === undefined) continue;
+      this.poses.exit(tank, frame || 1);
+      // The art age has moved, so the field, the marks and the infection move with it.
+      this.poses.advanceAttachments(tank);
     }
   }
 }

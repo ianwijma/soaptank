@@ -1,7 +1,7 @@
 import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import type { Bounds, SpriteInfo } from '../src/game/core/art/art-types';
-import { StatusPlayback } from '../src/game/core/art/status-playback';
+import { createStatusClips } from '../src/game/core/art/status-playback';
 import { buildDisplayList } from '../src/game/core/art/display-list';
 import type { ScriptBoundsSource } from '../src/game/core/art/projectile-bounds';
 import { ArtClip } from '../src/game/core/art/art-clip';
@@ -126,32 +126,37 @@ test('status pose holds the selected root while its descendants keep playing', (
   const sprites = new Map<number, SpriteInfo>(
     attachmentGeometry.sprites.map((s) => [s.id, s as SpriteInfo]),
   );
-  const pack = new StatusPlayback({
-    spriteInfo: (id) => sprites.get(id),
-    displayList: (id, age) => (sprites.has(id) ? buildDisplayList(sprites.get(id)!, age) : []),
-  });
-  const { tank } = setup();
-  tank.statusDecoration = {
-    kind: 'sticky',
-    age: 0,
-    artAge: 0,
-    duration: 80,
-    marks: [{ x: 0, y: 0, angle: 0, frame: 3 }],
+  const source = {
+    spriteInfo: (id: number) => sprites.get(id),
+    displayList: (id: number, age: number) =>
+      sprites.has(id) ? buildDisplayList(sprites.get(id)!, age) : [],
   };
-  const pose = pack.clip(tank, 0),
+  const { tank } = setup();
+  const decorate = (kind: 'sticky' | 'stun') => {
+    tank.statusDecoration = {
+      kind,
+      age: 0,
+      artAge: 0,
+      duration: 80,
+      marks: [{ x: 0, y: 0, angle: 0, frame: 3 }],
+    };
+    return createStatusClips(tank, tank.statusDecoration, source)[0];
+  };
+  // The pose store moves the clips to the decoration's art age once per frame; so does this.
+  const step = (clip: ArtClip) => clip.advance(tank.statusDecoration!.artAge + 1, 0);
+  const pose = decorate('sticky'),
     child = [...pose.children.values()][0].clip;
   expect(pose.frame).toBe(3);
   const firstFrame = child.frame;
-  tank.statusDecoration.artAge = 10;
-  expect(pack.clip(tank, 0)).toBe(pose);
+  tank.statusDecoration!.artAge = 10;
+  step(pose);
   expect(pose.frame).toBe(3);
   expect(child.age).toBe(11);
   expect(child.frame).not.toBe(firstFrame);
-  tank.statusDecoration = { ...tank.statusDecoration, kind: 'stun', artAge: 0 };
-  const stun = pack.clip(tank, 0);
+  const stun = decorate('stun');
   expect(stun.frame).toBe(3);
-  tank.statusDecoration.artAge = 10;
-  pack.clip(tank, 0);
+  tank.statusDecoration!.artAge = 10;
+  step(stun);
   expect(stun.frame).toBe(13);
 });
 
