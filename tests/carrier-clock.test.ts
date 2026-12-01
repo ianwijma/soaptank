@@ -259,7 +259,7 @@ test('ordinary requests retain supplied coordinates, layer and rotation flag ind
   clip.y = 100;
   clip.layer = 'bottom';
   clip.randomRotation = false;
-  w.rng.next = () => 0.5;
+  w.visualRng.next = () => 0.5;
   frames(w, 1);
   expect(clip).toMatchObject({ x: 13, y: 23, rotation: 180 });
   expect(w.effectEngine.parent(clip)).toBe(w.effectEngine.layer(w.field, 'top'));
