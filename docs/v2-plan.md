@@ -56,7 +56,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | Screen                         | The game fills the window and shows more of the field. No letterboxed box.                                                                                                                       | Decided |
 | Order                          | Widescreen before mobile, because phones are wide and need the same view and HUD anchoring.                                                                                                      | Decided |
 | Frame rate                     | The picture is drawn at the screen's refresh rate by default, with a setting to limit it higher or lower.                                                                                        | Decided |
-| Game speed                     | The rules always advance at the same speed, whatever the frame rate. The 35, 65 and 90 speed options are removed.                                                                                | Decided |
+| Game speed                     | The rules always advance at the same speed, whatever the frame rate. The speed options are removed: 35 and 65 in the settings, and the 90 that the "efficient" setting applies.                  | Decided |
 | Pause, upgrade and win screens | Panels over the live game view, dimmed behind them, in place of today's frozen 550×450 picture.                                                                                                  | Decided |
 | Mobile controls                | Twin-stick: one side of the screen moves, the other aims.                                                                                                                                        | Decided |
 | Tank facing                    | Today's rule stays: small tanks face the aim, large tanks turn with their movement. The aim (mouse or aim stick) points the turrets. Turning the hull toward the aim was considered and dropped. | Decided |
@@ -318,41 +318,50 @@ Declarations are counted from the source on 2026-11-17. The numbers of tests run
 ### Gaps
 
 1. **Nothing pins a whole run exactly.** The tests check individual rules and layouts. A restructure of `World` (1,483 lines) could change the order of one random draw, alter every later encounter, and still pass them all.
-2. **A run cannot be replayed exactly today.** Three things stand in the way:
+2. **A run cannot be replayed exactly today.** Six things stand in the way. The last three were found on 2026-12-01:
    - **Shared random numbers.** The background particles draw from the same random-number generator as the rules (`src/components/game-shell.tsx`), so a visual effect changes which enemies appear.
    - **Rules that read the artwork.** In the browser, hits, tank widths, shield sizes and shot outlines come from the loaded artwork through six hooks (`src/components/game-viewport.tsx`), and hit tests also take the zoom setting. Without a browser the engine falls back to rough approximations, so it plays a slightly different game.
    - **Real time and side commands.** Some timers advance on real elapsed time, and choices such as an upgrade pick are sent outside the per-step input record.
-3. **Many tests pin the current presentation.** About 30 of the 111 browser test files refer to the 550×450 stage or the actual-size switch (a text count), and Soap Tank replaces those screens on purpose. A failing test must say clearly whether something broke or something was meant to change.
+   - **Settings that change the rules.** Enemy Spike hits read the camera zoom and the screen-shake offset (`src/game/simulation/spikes.ts`). The "efficient" setting skips the background's random draws (`src/game/core/main-background.ts`), so with the shared generator it changes which enemies appear.
+   - **Memory cleanup.** Effect, pickup and tank-artwork playback inside the simulation track objects through weak references (`effect-playback.ts`, `pickup-display.ts`, `actor-artwork.ts`), so what advances in a step depends on when the browser frees memory. The bot already works around this (`tools/playthrough/browser.ts`). Whether it can change a rule outcome is not verified.
+   - **Animation pose.** Whether a part can be hit depends on the animation frame its artwork is in (`src/game/assets/asset-pack.ts`).
+3. **Many tests pin the current presentation.** 27 of the 111 browser test files refer to the 550×450 stage or the actual-size switch (a text count), and Soap Tank replaces those screens on purpose. A failing test must say clearly whether something broke or something was meant to change.
 4. **Nothing covers what Soap Tank adds:** other window shapes, touch, gamepad, save and restore, the new tank code, the backend.
 5. **Coverage is unknown.** Nobody has measured which engine code no test reaches.
 
 ### Phase 1: safety net
 
-- **Baseline.** Run every test once on the repository's first commit. Record what passes, what is flaky and how long it takes. Flaky tests are fixed or set aside with a note, so that a red result later means something.
+- **Baseline.** Run every test once on the repository's first commit. Record what passes, what is flaky and how long it takes. Flaky tests are fixed or set aside with a note, so that a red result later means something. A flaky test of a screen that Soap Tank replaces (the editor, the tank viewer) is set aside, not fixed: 42 of the 111 browser test files cover those two screens.
 - **Coverage map.** Measure which engine code the rule tests reach and add tests where Soap Tank will cut deepest: movement and facing, input, the profile, wave and roster selection.
 - **Player journeys in the browser.** A small set of end-to-end tests written as what a player does, with the game's own artwork so they run in CI:
-  - Start a game, play, pause, upgrade, clear a field, quit and continue. "Continue" restores progression only today; a true resume journey arrives with workstream C.
+  - Start a game, play, pause, upgrade, clear a field, quit and continue. Today the menu's "Use saved avatars from previous game" checkbox restores progression only; a true resume journey arrives with workstream C.
   - Build a tank in the editor, save it and load it.
   - Change settings and key bindings, reload the page and find them kept.
   - Journeys reach the page through shared helpers. When Soap Tank replaces a screen, the helpers change and the journey stays.
-- **Sort the tests.** Mark each test file as **engine** (rules that Soap Tank keeps) or **presentation** (exact layouts, pixel comparisons, the 550×450 stage). The mark decides what a failure means later.
+- **Sort the tests.** Mark each test file as **engine** (rules that Soap Tank keeps) or **presentation** (exact layouts, pixel comparisons, the 550×450 stage). The mark decides what a failure means later. Sorting by file name is enough; no test is rewritten for it.
 - **CI.** Add the journeys to the pull-request run.
 - **The bot playthrough stays** as the only whole-run check until recorded runs exist.
 
 ### Phase 2: self-contained rules
 
-The rules must give the same result in a browser, in a test and on a server. This phase removes the three obstacles listed under the gaps.
+The rules must give the same result in a browser, in a test and on a server. This phase removes the obstacles listed under the gaps.
 
 - **Separate random numbers** for the rules and for visual effects.
 - **Shapes from numbers.** Hits, sizes and outlines come from each part's numeric data, not from drawn artwork or the zoom setting. All six hooks are listed and replaced. The stand-in artwork already describes bubbles as numeric circles (`src/game/data/part-leaves.json`), and 73 other parts have numeric layouts (`src/game/data/part-geometry.json`).
 - **Stepped time.** Timers count simulation steps, not real time. Game speed becomes fixed.
 - **Commands in the record.** Upgrade picks, closing a help panel and similar choices become recorded commands beside the per-step input.
+- **Settings out of the rules.** No rule reads the zoom, the screen-shake offset or a graphics setting. Whether screen shake stays part of Enemy Spike hits is settled here.
+- **No memory-cleanup timing.** Playback inside the simulation advances the same objects on every machine, whenever the browser frees memory.
+- **Hits and animation pose.** Either the pose is part of the recorded state, or hits stop depending on it. Settled here.
+- **Artwork code out of the rules.** The simulation imports artwork code in 8 places today (for example `src/game/simulation/world.ts`), and `src/game/core/input.ts` listens on the window. That code moves to the layer it belongs to, which the linter in phase 4 needs.
 
 These are small, deliberate rule changes: a hit decided by a numeric circle can differ by a pixel from one decided by drawn artwork, and enemies appear in a different order for a given seed. A player should notice nothing. They cannot be guarded by recordings, which do not exist yet. They are guarded by the rule tests, the bot playthrough and manual play. Tests that pin the old pixel behavior are updated in the same change, with the reason stated.
 
 This phase also delivers the size calculation that workstream K needs.
 
 ### Phase 3: recorded runs
+
+**Proposed: record before phase 2.** The engine can already be stepped without a browser from a seed, on its numeric approximations, and the bot imports rule code only. Runs recorded that way would guard stepped time, recorded commands and separate random numbers; only "shapes from numbers" would need a re-record. This depends on one test that has not been run: the bot wins a run without a browser, and two runs from the same seed give the same result. Until that passes and the maintainer confirms, the order in section 8 stands.
 
 - **What is recorded.** The starting configuration (seed, the settings that affect rules, the enemy sources), the per-step input, and the commands.
 - **What is compared.** A short fingerprint of the world state every few steps. A test replays each run and reports the first step that differs.
@@ -374,7 +383,7 @@ The code is restructured so each workstream has a place to attach. Each item kee
 | **Handling and tier tables as data.** Speed, armor and size tables stop assuming six tiers. Values stay the same.                                                                                                                                                                           | B, I, K  |
 | **World state inventory.** List everything a run holds and separate plain data from the callbacks and timers attached to it. Saving and restoring is workstream C, not this phase.                                                                                                          | C        |
 | **Tank code behind one interface** with a format version, so a second format can be added.                                                                                                                                                                                                  | D        |
-| **Module boundaries enforced by a linter.** Rendering, browser services and simulation are separate by convention today. A lint rule makes a wrong import fail the build.                                                                                                                   | All      |
+| **Module boundaries enforced by a linter.** Rendering, browser services and simulation are separate by convention today. A lint rule makes a wrong import fail the build. It lands last, after phase 2 has moved the artwork code out of the rules; today it would fail.                    | All      |
 
 **Rules for this phase.**
 
@@ -458,7 +467,7 @@ The code is restructured so each workstream has a place to attach. Each item kee
 
 ### C. Save and resume
 
-Today "Continue" restores design progression only. Soap Tank must resume the run.
+Today the menu has no Continue button. Its "Use saved avatars from previous game" checkbox restores design progression only. Soap Tank must resume the run.
 
 **Checkpoints.**
 
@@ -803,6 +812,7 @@ Delivery follows the five-PR stacks in `docs/delivery.md`.
 
 **Undecided, needed later:**
 
+- Whether contributors keep ownership of their code and license it to the maintainer, as section 2 says, or transfer the copyright. Raised on 2026-12-01; it decides which template fits.
 - The monthly cost ceiling for the VPS and CDN (section 4).
 - How tiers 7 and 8 open after the first boss: together, or tier 8 at a later level (section 2, workstream I).
 - What happens when health reaches zero at the lowest level (workstream K).
@@ -815,6 +825,7 @@ Delivery follows the five-PR stacks in `docs/delivery.md`.
 - The address spellings (section 4).
 - The new tank code format; its determinism is decided (workstream D).
 - The boss trigger moves from the old health bar to level and growth, with K.
+- Recorded runs move before the rule changes of phase 2, if the bot test without a browser passes (section 5, phase 3).
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 
@@ -827,6 +838,8 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 - Pass rates and run times of the existing tests.
 - The text counts of stage-size references and of presentation tests.
 - Whether the bot and the engine run identically inside and outside a browser once phase 2 is done, and how fast.
+- Whether the bot wins a run without a browser today, and whether two such runs from one seed match.
+- Whether memory-cleanup timing or the animation pose can change a rule outcome.
 - Which built-in tanks change tier under a size calculation without artwork.
 - Whether any rule treats off-screen enemies as inactive.
 - Pixi's default filter resolution, graphics-context recovery, and fullscreen on current iPhones.
