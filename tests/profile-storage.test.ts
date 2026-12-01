@@ -1,0 +1,225 @@
+import { expect, test } from 'bun:test';
+import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import type { Profile } from '../src/game/core/types';
+import { STARTER } from '../src/game/data/catalog';
+import {
+  defaultProfile,
+  exportDesign,
+  importDesign,
+  loadProfile,
+  saveProfile,
+} from '../src/game/services/profile';
+
+// Characterization of what `soaptank.profile.v1` holds today and how loading treats it.
+const KEY = 'soaptank.profile.v1';
+interface FakeStorage {
+  items: Map<string, string>;
+  failGet?: boolean;
+  failSet?: boolean;
+}
+function withStorage(run: (storage: FakeStorage) => void) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storage: FakeStorage = { items: new Map() };
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => {
+        if (storage.failGet) throw new Error('blocked');
+        return storage.items.get(key) ?? null;
+      },
+      setItem: (key: string, value: string) => {
+        if (storage.failSet) throw new Error('quota');
+        storage.items.set(key, value);
+      },
+    },
+  });
+  try {
+    run(storage);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+}
+const enemy = { ...STARTER, id: 'L10000001', name: 'Saved enemy', avatar: false };
+function filledProfile(): Profile {
+  return {
+    ...defaultProfile(),
+    creatorHelpSeen: true,
+    progression: [STARTER],
+    tanks: [STARTER, enemy],
+    settings: {
+      ...DEFAULT_SETTINGS,
+      zoom: 0.65,
+      mainFps: 65,
+      fps: 90,
+      efficient: true,
+      h1: 'ArrowUp',
+      h6: 'KeyE',
+    },
+    achievements: ['Tank Creator'],
+    nextTankId: 10000002,
+  };
+}
+
+test('saving writes one JSON record under soaptank.profile.v1 with these fields', () => {
+  withStorage((storage) => {
+    expect(saveProfile(filledProfile())).toBe(true);
+    expect([...storage.items.keys()]).toEqual([KEY]);
+    const stored = JSON.parse(storage.items.get(KEY)!);
+    expect(Object.keys(stored)).toEqual([
+      'version',
+      'secondaryHelpSeen',
+      'tankViewerHelpSeen',
+      'creatorHelpSeen',
+      'progression',
+      'tanks',
+      'settings',
+      'achievements',
+      'nextTankId',
+    ]);
+    expect(stored.version).toBe(1);
+    // mainFps is stored as fps, efficient is never stored on, and all six bindings are kept.
+    expect(stored.settings).toEqual({
+      zoom: 0.65,
+      sound: true,
+      music: true,
+      shake: true,
+      fps: 65,
+      quality: 'high',
+      efficient: false,
+      h1: 'ArrowUp',
+      h2: 'KeyS',
+      h3: 'KeyA',
+      h4: 'KeyD',
+      h5: 'KeyP',
+      h6: 'KeyE',
+    });
+    expect(stored.tanks.map((tank: { id: string }) => tank.id)).toEqual([STARTER.id, enemy.id]);
+  });
+});
+
+test('a saved profile loads back with its tanks, progression, achievements and bindings', () => {
+  withStorage(() => {
+    saveProfile(filledProfile());
+    expect(loadProfile()).toEqual({
+      ...filledProfile(),
+      settings: { ...filledProfile().settings, fps: 65, mainFps: 65, efficient: false },
+    });
+  });
+});
+
+test('missing, unreadable, invalid or other-version records reset to the default profile', () => {
+  withStorage((storage) => {
+    expect(loadProfile()).toEqual(defaultProfile());
+    for (const raw of ['', '{not json', 'null', '42', '[]']) {
+      storage.items.set(KEY, raw);
+      expect(loadProfile()).toEqual(defaultProfile());
+    }
+    // Any version other than 1 silently discards everything, including saved tanks.
+    for (const version of [0, 2, '1', undefined]) {
+      storage.items.set(KEY, JSON.stringify({ ...filledProfile(), version }));
+      expect(loadProfile()).toEqual(defaultProfile());
+    }
+    storage.items.set(KEY, JSON.stringify(filledProfile()));
+    storage.failGet = true;
+    expect(loadProfile()).toEqual(defaultProfile());
+  });
+});
+
+test('loading keeps valid entries only and caps tanks at 200, progression at 7, achievements at 30', () => {
+  withStorage((storage) => {
+    const broken = { ...STARTER, parts: [] };
+    storage.items.set(
+      KEY,
+      JSON.stringify({
+        version: 1,
+        secondaryHelpSeen: 1,
+        creatorHelpSeen: true,
+        tanks: [broken, ...Array(205).fill(enemy)],
+        progression: [broken, ...Array(9).fill(STARTER)],
+        achievements: [7, ...Array.from({ length: 35 }, (_, i) => `medal ${i}`)],
+        settings: { fps: 12, quality: 'ultra', h2: 'NotAKey', h3: 'ShiftRight', sound: 'no' },
+        nextTankId: 1.5,
+      }),
+    );
+    const profile = loadProfile();
+    expect([profile.tanks.length, profile.progression.length, profile.achievements.length]).toEqual(
+      [200, 7, 30],
+    );
+    expect(profile.tanks.every((tank) => tank.id === enemy.id)).toBe(true);
+    expect(profile.achievements[0]).toBe('medal 0');
+    expect([profile.secondaryHelpSeen, profile.creatorHelpSeen]).toEqual([false, true]);
+    expect(profile.settings).toEqual({ ...DEFAULT_SETTINGS, h3: 'ShiftLeft' });
+    expect(profile.nextTankId).toBe(10000001);
+    storage.items.set(
+      KEY,
+      JSON.stringify({ version: 1, tanks: 'x', progression: {}, achievements: null }),
+    );
+    expect(loadProfile()).toEqual(defaultProfile());
+  });
+});
+
+test('a storage failure on save reports false instead of throwing', () => {
+  withStorage((storage) => {
+    storage.failSet = true;
+    expect(saveProfile(defaultProfile())).toBe(false);
+    expect(storage.items.size).toBe(0);
+  });
+});
+
+test('importing returns the parsed design and rejects invalid JSON or designs', () => {
+  expect(importDesign(JSON.stringify(enemy))).toEqual(enemy);
+  expect(() => importDesign('{not json')).toThrow(SyntaxError);
+  expect(() => importDesign(JSON.stringify({ ...enemy, classId: 7 }))).toThrow(
+    'This file does not contain a valid local tank design.',
+  );
+});
+
+test('exporting downloads indented JSON named after the design, then revokes the link', async () => {
+  const originals = {
+    create: URL.createObjectURL,
+    revoke: URL.revokeObjectURL,
+    setTimeout: globalThis.setTimeout,
+    document: Object.getOwnPropertyDescriptor(globalThis, 'document'),
+  };
+  const blobs: Blob[] = [];
+  const revoked: string[] = [];
+  const delays: number[] = [];
+  const anchor = {
+    href: '',
+    download: '',
+    clicks: 0,
+    click() {
+      this.clicks++;
+    },
+  };
+  URL.createObjectURL = (blob: Blob) => (blobs.push(blob), 'blob:design');
+  URL.revokeObjectURL = (url: string) => void revoked.push(url);
+  globalThis.setTimeout = ((callback: () => void, delay: number) => {
+    delays.push(delay);
+    callback();
+    return 0;
+  }) as unknown as typeof setTimeout;
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: (tag: string) => (expect(tag).toBe('a'), anchor) },
+  });
+  const design = { ...enemy, name: 'My tank: v2!' };
+  try {
+    exportDesign(design);
+    expect([anchor.href, anchor.download, anchor.clicks]).toEqual([
+      'blob:design',
+      'My-tank--v2-.json',
+      1,
+    ]);
+    expect(blobs[0].type).toStartWith('application/json');
+    expect(await blobs[0].text()).toBe(JSON.stringify(design, null, 2));
+    expect([revoked, delays]).toEqual([['blob:design'], [1000]]);
+  } finally {
+    URL.createObjectURL = originals.create;
+    URL.revokeObjectURL = originals.revoke;
+    globalThis.setTimeout = originals.setTimeout;
+    if (originals.document) Object.defineProperty(globalThis, 'document', originals.document);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+});

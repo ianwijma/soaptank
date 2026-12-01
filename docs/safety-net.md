@@ -41,6 +41,48 @@ This does not rule out a test that fails now and then on one worker. If a test t
 
 CI is faster than this run because it splits the browser suite over 14 machines and runs the bot playthrough in a job of its own (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough faster (commit `db214ea` records 1.6 minutes to 26 seconds locally); no other test changed.
 
+## Coverage map
+
+Measured on 2026-12-01 with `bun test tests --coverage`, before any test was added. Bun reports only the files a test loads, so the files no test loads are listed apart.
+
+| Measure                       | Value |
+| ----------------------------- | ----- |
+| Source files under `src`      | 222   |
+| Loaded by a rule test         | 153   |
+| Lines reached in loaded files | 97.1% |
+| Functions reached in them     | 93.8% |
+
+The two percentages are Bun's totals, which also count 16 loaded helper files under `tests` and `tools`.
+
+**Loaded, but least reached** (lines):
+
+| File                                    | Lines reached | What it is                  |
+| --------------------------------------- | ------------: | --------------------------- |
+| `src/game/assets/svg-mask.ts`           |            0% | Artwork masks               |
+| `src/game/assets/part-art.ts`           |            9% | Stand-in artwork painting   |
+| `src/game/assets/asset-pack.ts`         |           58% | Artwork loading and caching |
+| `src/game/services/win-screen.ts`       |           69% | Win screen                  |
+| `src/game/render/effect-projection.ts`  |           71% | Effect drawing              |
+| `src/game/simulation/editor-palette.ts` |           72% | Editor palette rules        |
+| `src/game/core/math.ts`                 |           74% | Random numbers and helpers  |
+
+**Not loaded by any rule test: 69 files.**
+
+- **64 are in `src/app`, `src/components` and `src/game/render`:** React components and Pixi drawing code. The rule tests import no React component; the browser tests run this code.
+- **`src/game/core/input.ts`** (134 lines): keyboard and pointer input. Now covered, see below.
+- **`src/game/assets/class-measurement.ts`** (42 lines): the editor's tier measurement from drawn artwork. Left alone: the plan replaces it with a numeric calculation (workstream K).
+- **`src/game/services/menu-pointer.ts`** (79 lines) and **`src/game/services/extensions.ts`** (25 lines): menu pointer handling and the offline stub for online services.
+- **`src/game/core/types.ts`**: types only.
+
+High line coverage does not mean the behavior is pinned: a line can run in a test that asserts nothing about it. The tests below were added where Soap Tank cuts deepest (plan, section 5). They pin what the code does today and change nothing in `src`.
+
+| Area    | Test file                       | What is pinned                                                                                                                                                                                            |
+| ------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Input   | `tests/input.test.ts`           | Which keys and buttons fill which field of the per-step input record, rebinding, pointer mapping to the stage and zoom, pause and lock presses, clearing on blur, ignored keys in form fields and dialogs |
+| Profile | `tests/profile-storage.test.ts` | The exact record under `soaptank.profile.v1`, save then load, the reset on bad or mismatched data, load limits, failed saves, design import and export                                                    |
+
+After these, `input.ts` and `profile.ts` have every line reached.
+
 ## Test kinds
 
 Every test file has one mark in `tests/test-kinds.json`. The mark decides what a failure means once Soap Tank replaces screens (plan, section 5).
