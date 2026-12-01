@@ -47,11 +47,13 @@ Each kind of test has its own job, so a failure names its kind.
 | Changed files | Every event | Decides whether any code changed | 5 minutes |
 | Format and rule tests | Every event | `bun run format:check` and `bun run check` | 10 minutes |
 | Browser smoke | Pull requests | A production build and the quick browser check (`bun run test:e2e:smoke`) | 10 minutes |
-| Browser slice 1 to 20 | Push to `develop`, manual run | A production build and one twentieth of the browser suite, split by file (`--shard`). One worker per slice, as locally | 20 minutes each |
+| Browser slice 1 to 16 | Push to `develop`, manual run | A production build and one sixteenth of the browser suite, split by file (`--shard`). One worker per slice, as locally | 20 minutes each |
 | Bot playthrough | Push to `develop`, manual run | A production build and `e2e/playthrough.spec.ts` | 20 minutes |
 | Rules, build and browser | Every event | The merge gate. It succeeds only when every job above succeeded or was skipped on purpose | 5 minutes |
 
 The slices and the playthrough together run every browser test once. The slices leave out the playthrough.
+
+The slice count is set in one place, the `Changed files` job (`SLICE_COUNT`). GitHub's free plan runs at most 20 jobs at once, and the slices, the playthrough and the rule tests start together, so keep the slice count at 16 or fewer (slices + 2 is at most 18). More jobs than that queue and make the run slower. The browser jobs use the runner's own Chrome when it has one (as `playwright.config.ts` does) and install Playwright's Chromium only as a fallback.
 
 A change that touches only documents (`docs/**`, `*.md`, `LICENSE`) skips the browser jobs. Format and rule tests still run, and the gate still reports. Manual runs never skip.
 
