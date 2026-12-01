@@ -45,19 +45,26 @@ interface Clock {
 }
 
 /** All15 plain constructors and their numeric descendants. No asset/browser services.
- * Stage roots remain independent of queue/engine/physical parents. Weak references avoid
- * rooting expired objects; a retained Effect or playback handle retains its clock.
+ * Stage roots remain independent of queue/engine/physical parents. A clock advances, in
+ * insertion order, from construction until `release`; memory cleanup plays no part. A
+ * released Effect or playback handle stays readable at its last pose.
  */
 export class EffectPlayback {
   private cohort = 0;
-  private clocks = new Set<WeakRef<Clock>>();
+  private clocks = new Set<Clock>();
   private lifetimes = new WeakMap<ArtClip, Clock>();
-  private *live() {
-    for (const reference of this.clocks) {
-      const clock = reference.deref();
-      if (clock) yield clock;
-      else this.clocks.delete(reference);
-    }
+  get clockCount() {
+    return this.clocks.size;
+  }
+  /** The effect is back in the world; a clock already advancing keeps its place. */
+  retain(effect: Effect) {
+    const clock = effect.playback && this.lifetimes.get(effect.playback.pose);
+    if (clock) this.clocks.add(clock);
+  }
+  /** The effect left the world. */
+  release(effect: Effect) {
+    const clock = effect.playback && this.lifetimes.get(effect.playback.pose);
+    if (clock) this.clocks.delete(clock);
   }
   construct(effect: Effect): RetainedEffectPlayback {
     if (effect.playback) return effect.playback;
@@ -84,13 +91,13 @@ export class EffectPlayback {
       frame: { enumerable: true, get: () => clock.pose.frame },
     });
     this.lifetimes.set(pose, clock);
-    this.clocks.add(new WeakRef(clock));
+    this.clocks.add(clock);
     return playback;
   }
   /** Stage entry precedes Main and the world run, including current-frame completion reads. */
   enterFrame() {
     this.cohort++;
-    for (const clock of this.live()) {
+    for (const clock of this.clocks) {
       if (!clock.initialized) {
         clock.pose.enterFrame();
         clock.initialized = true;
@@ -101,7 +108,7 @@ export class EffectPlayback {
    * Every root constructor is plain; the existing2069 stop action runs normally.
    */
   exitFrame() {
-    for (const clock of this.live()) {
+    for (const clock of this.clocks) {
       if (!clock.initialized) {
         clock.pose.enterFrame();
         clock.initialized = true;
