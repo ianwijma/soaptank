@@ -20,6 +20,7 @@ export async function showScreenEffectsProof(pack: AssetPack, host: HTMLElement)
   world.fieldDisplays.selectTutorial(world.field, 0);
   world.hitTest = () => false;
   world.rng.next = () => 0;
+  world.visualRng.next = () => 0; // Effect rotation.
   await renderer.init(host, DEFAULT_SETTINGS);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
