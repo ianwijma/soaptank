@@ -32,8 +32,16 @@ export class FieldRuntime {
     for (const request of this.effectRequests) register(request);
     this.clearEffectQueue();
   }
+  /** Dropped requests that never got a parent stop animating with the queue. */
   clearEffectQueue() {
+    this.releaseQueuedEffects();
     this.effectRequests = [];
+  }
+  /** This field never flushes again: its queued effects stop animating. */
+  releaseQueuedEffects() {
+    for (const { clip } of this.effectRequests)
+      if (isArtwork(clip) && !this.effectsOwner.parent(clip))
+        this.effectsOwner.artwork.release(clip);
   }
   allies: Tank[] = [];
   get queuedCarriers() {

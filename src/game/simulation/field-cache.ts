@@ -31,6 +31,9 @@ export class FieldCache {
       })),
     });
   }
+  *tanks() {
+    for (const stored of this.cells.values()) for (const { tank } of stored.enemies) yield tank;
+  }
   restore(stored: StoredField) {
     return stored.enemies.map(({ tank, x, y, rotation }) => {
       tank.x = x;

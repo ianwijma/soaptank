@@ -244,6 +244,12 @@ export default function GameShell() {
   }
   function menu() {
     world?.pause();
+    if (world) {
+      // Like the win screen's quit: drop the World so its registries can be collected.
+      world.onWinScreenOpen = () => {};
+      world.onUpgradeMenuOpen = () => {};
+    }
+    setWorld(null);
     showScreen('menu');
     setOverlay(null);
   }
