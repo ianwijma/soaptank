@@ -57,7 +57,7 @@ A change that touches only documents (`docs/**`, `*.md`, `LICENSE`) skips the br
 
 The playthrough job sets `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, which gives the bot playthrough a 10-minute budget instead of the local 5 minutes. Its inputs, simulation cap and assertions stay the same.
 
-Every browser job writes its 15 slowest tests to the run summary and uploads the per-test timings (a Playwright JSON report) as an artifact. Failed runs also upload their traces. The playthrough job always uploads its evidence (`playthrough-evidence.json`), so runs can be compared. Artifacts are kept for 7 days.
+Every browser job writes its 15 slowest tests to the run summary and uploads the per-test timings (a Playwright JSON report) as an artifact. Failed runs also upload their traces. The playthrough job uploads its evidence (`playthrough-evidence.json`) whenever the run got far enough to write it, so runs can be compared. Artifacts are kept for 7 days.
 
 After merging, inspect the `develop` run and repair any concrete regression it finds. A change is not finished while that run is pending or failed.
 
