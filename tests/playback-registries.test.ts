@@ -88,7 +88,7 @@ test('a disposed pose store stops advancing the clips it created for live tanks'
   steps(world, 3);
   const age = clip.age;
   expect(age).toBeGreaterThan(0);
-  world.poses.dispose();
+  world.poseStore.dispose();
   expect(world.poses.size).toBe(0);
   steps(world, 5);
   expect(clip.age).toBe(age);

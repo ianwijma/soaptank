@@ -182,6 +182,8 @@ function scenario(renderer: boolean) {
           for (let x = -30; x <= 30; x += 15) world.hitTest(tank, tank.x + x, tank.y + x / 2);
         }
       world.protectionRadius(world.player);
+      // Widths read the status marks, infection and forcefield poses too.
+      for (const tank of [world.player, ...world.field.enemies]) world.displayWidth(tank);
     }
     frames.push({
       rng: world.rng.state,

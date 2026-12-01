@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import type { PoseStore } from '@/game/core/art/pose-store';
+import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 
@@ -14,7 +14,7 @@ export function TankPortrait({
 }: {
   pack: AssetPack;
   /** The world's poses: the portrait reads the tank's pose and keeps none of its own. */
-  poses: PoseStore;
+  poses: PoseReader;
   tank: Tank;
   stage?: StageRuntime;
 }) {

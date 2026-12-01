@@ -1,5 +1,5 @@
 import { displayMatrixProduct, displayMatrixRectangle } from '../display-transform';
-import type { ArtClip } from './art-clip';
+import type { ArtClipView } from './art-clip';
 import type { Projectile, Vec } from '../types';
 import type { Bounds, DisplayPlacement, ArtMatrix } from './art-types';
 
@@ -96,7 +96,7 @@ export function scriptBounds(
   override?: Override,
   path: readonly string[] = [],
   depth = 0,
-  pose?: ArtClip,
+  pose?: ArtClipView,
 ): Bounds | undefined {
   return visitBounds(continuousBounds, source, id, age, matrix, override, path, depth, pose);
 }
@@ -115,7 +115,7 @@ export function scriptTwipBounds(
   override?: Override,
   path: readonly string[] = [],
   depth = 0,
-  pose?: ArtClip,
+  pose?: ArtClipView,
 ): Bounds | undefined {
   const bounds = visitBounds(twipBounds, source, id, age, matrix, override, path, depth, pose);
   return (
@@ -137,7 +137,7 @@ function visitBounds(
   override?: Override,
   path: readonly string[] = [],
   depth = 0,
-  pose?: ArtClip,
+  pose?: ArtClipView,
 ): Bounds | undefined {
   if (depth > 24) return undefined;
   const leaf = source.leafBounds(id);

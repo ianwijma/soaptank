@@ -177,13 +177,21 @@ test('infection retains independent scripted child phases and shares a stable st
     { id: 1737, frameCount: 18, placements: [] },
   ];
   const poses = new PoseStore(new ArtLibrary({ sprites: new Map(sprites.map((s) => [s.id, s])) }));
-  const tank = createTank(14, STARTER, 'enemy'),
-    clip = poses.infectionClip(tank);
+  const tank = createTank(14, STARTER, 'enemy');
+  // The infection begins as a rule event and the artwork pass moves its clip with the art age.
+  poses.create(tank);
+  tank.status.infect = Infinity;
+  poses.startInfection(tank);
+  const clip = poses.infectionClip(tank);
   expect(new Set([...clip.children.values()].map((c) => c.clip.frame)).size).toBeGreaterThan(1);
   tank.artAge = 12;
   expect(poses.infectionClip(tank)).toBe(clip);
+  expect(clip.age).toBe(1); // A read moves nothing.
+  poses.advanceAttachments(tank);
+  expect(poses.infectionClip(tank)).toBe(clip);
   expect(clip.age).toBe(13);
   tank.infectStartedAt = 12;
+  poses.startInfection(tank);
   expect(poses.infectionClip(tank)).not.toBe(clip);
 });
 

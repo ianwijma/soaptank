@@ -46,7 +46,7 @@ export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
   const ctx = sheet.getContext('2d')!;
   ctx.fillStyle = '#0b3c5a';
   ctx.fillRect(0, 0, 550, 450);
-  const roots = tank.design.parts.map((part) => world.poses.partClip(tank, part)),
+  const roots = tank.design.parts.map((part) => world.poseStore.partClip(tank, part)),
     rotor = roots[2];
   const child = rotor.children.get(1)!;
   const draw = () => renderer.draw(world, DEFAULT_SETTINGS);

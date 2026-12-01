@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
 import { STAGE } from '../core/constants';
-import type { PoseStore } from '../core/art/pose-store';
+import type { PoseReader } from '../core/art/pose-store';
 import { DEG } from '../core/math';
 import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
 import { MainBackgroundView } from './main-background-view';
@@ -138,7 +138,7 @@ export class GameRenderer {
     }
     return node;
   }
-  private tank(t: Tank, transform: FieldTransform, parent: Container, poses: PoseStore) {
+  private tank(t: Tank, transform: FieldTransform, parent: Container, poses: PoseReader) {
     let node = this.tankNodes.get(t);
     if (node && node.design !== t.design) {
       node.destroy();
