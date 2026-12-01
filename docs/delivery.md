@@ -40,16 +40,28 @@ Never remove assertions or test suites to get a green check. Check the fetched h
 
 ## What CI runs
 
-| Event | What runs | Time limit |
-| --- | --- | --- |
-| Pull request | Formatting, `bun run check`, a production build and the quick browser check (`bun run test:e2e:smoke`) | 10 minutes |
-| Push to `develop`, manual run | Formatting, `bun run check`, a production build and the full browser suite (`bun run test:e2e`), including the bot playthrough | 45 minutes |
+Each kind of test has its own job, so a failure names its kind.
 
-On `develop` the job sets `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, which gives the bot playthrough a 10-minute budget instead of the local 5 minutes. Its inputs, simulation cap and assertions stay the same.
+| Job | Runs on | What it does | Time limit |
+| --- | --- | --- | --- |
+| Changed files | Every event | Decides whether any code changed | 5 minutes |
+| Format and rule tests | Every event | `bun run format:check` and `bun run check` | 10 minutes |
+| Browser smoke | Pull requests | A production build and the quick browser check (`bun run test:e2e:smoke`) | 10 minutes |
+| Browser slice 1 to 20 | Push to `develop`, manual run | A production build and one twentieth of the browser suite, split by file (`--shard`). One worker per slice, as locally | 20 minutes each |
+| Bot playthrough | Push to `develop`, manual run | A production build and `e2e/playthrough.spec.ts` | 20 minutes |
+| Rules, build and browser | Every event | The merge gate. It succeeds only when every job above succeeded or was skipped on purpose | 5 minutes |
+
+The slices and the playthrough together run every browser test once. The slices leave out the playthrough.
+
+A change that touches only documents (`docs/**`, `*.md`, `LICENSE`) skips the browser jobs. Format and rule tests still run, and the gate still reports. Manual runs never skip.
+
+The playthrough job sets `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, which gives the bot playthrough a 10-minute budget instead of the local 5 minutes. Its inputs, simulation cap and assertions stay the same.
+
+Every browser job writes its 15 slowest tests to the run summary and uploads the per-test timings (a Playwright JSON report) as an artifact. Failed runs also upload their traces. Artifacts are kept for 7 days.
 
 After merging, inspect the `develop` run and repair any concrete regression it finds. A change is not finished while that run is pending or failed.
 
-Phase 0 of [the plan](v2-plan.md) (section 5) makes the full run fast and replaces this table. The full browser suite then runs on every pull request, if it takes under 5 minutes.
+Phase 0 of [the plan](v2-plan.md) (section 5) makes the full run fast. The full browser suite then runs on every pull request, if it takes under 5 minutes.
 
 ## Vercel deployments
 
