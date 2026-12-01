@@ -2,12 +2,25 @@
 
 ## Small pull requests
 
-Work is delivered as small pull requests, each merged into `develop` on its own. There are no stacks: a pull request targets `develop`, not another pull request's branch.
+Work is delivered as small pull requests, each merged into `develop` on its own. By default a pull request targets `develop`, not another pull request's branch.
 
 - **One coherent change per pull request.** A reviewer can read it in 5 to 10 minutes. A change that takes longer to review is split.
 - **Each pull request stands alone.** It passes CI and leaves `develop` working when merged, without waiting for a later one.
 - **Work that depends on an open pull request** waits for it to merge, then starts from the new `develop`.
 - **If `develop` moves** while a pull request is open, merge `develop` in and let CI run again before merging.
+
+## Stacks, when they help
+
+Stacking is allowed but is not the default. Use it only when one change is easier to review as a few dependent pull requests than as one.
+
+```text
+develop ← PR1 ← PR2 ← PR3
+```
+
+- Each later pull request targets the branch before it, so its review shows only its own change.
+- Every pull request in a stack gets CI and the second review, like any other.
+- Merge from the bottom up. When a pull request merges, point the next one at `develop`.
+- Keep stacks short. A fix goes on the branch that owns it and is carried into the branches above.
 
 ## Review
 
