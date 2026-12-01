@@ -378,6 +378,37 @@ The cause is in `playwright.config.ts`: one worker, on one machine. Times per te
 
 ### Phase 2: self-contained rules
 
+**Done on 2026-12-02**, in pull requests #15 to #35. The six obstacles under gap 2 are removed; that list describes the state before this phase. `docs/architecture.md` describes the code as it is now.
+
+| Item                          | What is in place                                                                                                                                                                                                                              |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Separate random numbers       | The background has its own source. `World` has a second seeded generator for drawing-only rolls. A test shows the background cannot change what the rules draw.                                                                                |
+| Shapes from numbers           | All six hooks are gone. Hits, widths, shield sizes and shot outlines come from numeric shapes in `src/game/core/art`, the same in a browser and without one.                                                                                   |
+| Stepped time                  | The rocket volley counts steps (one shot every 5 steps). The rules run at 50 steps a second; the speed options are removed from the settings.                                                                                                  |
+| Commands in the record        | Every choice enters through `World.command` and belongs to a step; frames behind the upgrade menu are recorded as artwork-only frames. Tests replay a run from its per-frame input and commands. No recorder exists yet: that is phase 3.     |
+| Settings out of the rules     | Screen shake is simulation state, advanced in the step whatever the setting. No rule reads the zoom or a graphics setting.                                                                                                                     |
+| No memory-cleanup timing      | Playback runs from ordered lists with explicit removal. The bot's memory workaround is gone.                                                                                                                                                   |
+| Hits and animation pose       | The simulation creates every pose at a rule event and advances it once per frame. Drawing only reads.                                                                                                                                          |
+| Artwork code out of the rules | The numeric playback and geometry code lives in `src/game/core/art`, and the input listeners in `src/game/services/game-input.ts`. A test fails when simulation or core imports artwork, rendering, services or components.                    |
+| Size calculation              | `bodySize` in `src/game/simulation/body-size.ts`: a fixed grid, each cell counted once, the same on every JavaScript engine. It gives all 75 built-in tanks their stored tier. Nothing uses it yet (workstream K).                             |
+
+**Rule changes made on purpose.** Each is stated in its pull request.
+
+- A seed brings other enemies than before, because the background no longer draws from the rules' generator.
+- The rocket volley holds while the world is stopped, and its real duration no longer depends on frame length.
+- With screen shake switched off, a run uses the same random numbers and shake offsets as with it on. Enemy Spike's range check no longer scales with the zoom.
+- A mounted part that was hidden used to get its pose late; it now has one from the moment its tank exists.
+- Without a browser the rules use the real shapes, not one circle per part.
+
+**What the player sees change.** The speed setting is gone. Pausing during a shake shows a centred picture. Nothing else is meant to look different.
+
+**Found, not changed.** Two oddities of the current game came up and were left as they are:
+
+- Closing the secondary-weapon help while an edit is being reversed sets the world to playing behind the closing menu. Cancelling the edit can then leave the world stopped with no dialog open.
+- An upgrade that opens on the frame a field crossing arrives can leave the flow in its crossing state with no crossing.
+
+**Still open.** Manual play by the maintainer, which this phase names as one of its guards, has not been done. The rule tests, the full browser suite and the bot playthrough pass.
+
 The rules must give the same result in a browser, in a test and on a server. This phase removes the obstacles listed under the gaps.
 
 - **Separate random numbers** for the rules and for visual effects.
@@ -395,7 +426,7 @@ This phase also delivers the size calculation that workstream K needs.
 
 ### Phase 3: recorded runs
 
-**Proposed: record before phase 2.** The engine can already be stepped without a browser from a seed, on its numeric approximations, and the bot imports rule code only. Runs recorded that way would guard stepped time, recorded commands and separate random numbers; only "shapes from numbers" would need a re-record. This depends on one test that has not been run: the bot wins a run without a browser, and two runs from the same seed give the same result. Until that passes and the maintainer confirms, the order in section 8 stands.
+**Recording before phase 2 was proposed and has lapsed.** It was never confirmed, and phase 2 was done first, in the order of section 8 (2026-12-02). The test it depended on is still worth running at the start of this phase: the bot wins a run without a browser, and two runs from the same seed give the same result.
 
 - **What is recorded.** The starting configuration (seed, the settings that affect rules, the enemy sources), the per-step input, and the commands.
 - **What is compared.** A short fingerprint of the world state every few steps. A test replays each run and reports the first step that differs.
@@ -485,7 +516,7 @@ The code is restructured so each workstream has a place to attach. Each item kee
 
 **Work.**
 
-- **Input layer.** Keyboard, mouse, touch and gamepad become sources feeding one movement vector, one aim point and the fire states. Today `src/game/core/input.ts` reads browser events directly; touch can aim and fire but cannot move, and there is no gamepad support.
+- **Input layer.** Keyboard, mouse, touch and gamepad become sources feeding one movement vector, one aim point and the fire states. Today `src/game/services/game-input.ts` reads browser events directly; touch can aim and fire but cannot move, and there is no gamepad support.
 - **Facing.** Unchanged.
 - **Handling values.** Acceleration, braking, top speed and the hull's turn rate are calculated from the tank's build (workstream K) and shown in the editor. The starting values reproduce today's handling, and tuning happens through play in the test arena.
 - **One top speed in every direction.** Required for analog sticks, and applied to the keyboard too so all devices play alike.
@@ -516,7 +547,7 @@ Today the menu has no Continue button. Its "Use saved avatars from previous game
 - **Pickups in flight.** Clearing a field marks it cleared and pulls its remaining pickups toward the player in the same step (`src/game/simulation/world.ts`). The save either waits until they land or credits them at once. It must not do both.
 - **Crossing, upgrade screen, death.** A save is postponed until the game is back in ordinary play.
 
-**Why this is real work.** A running world holds links between objects, registered callbacks, target references and pending timers (`src/game/simulation/world.ts`, `src/game/simulation/wall-timers.ts`), none of which can be written to storage as they are. The first tasks are a defined save format and a restore routine that rebuilds those links. An exact freeze-frame was not chosen because it would need every timer and effect to be storable.
+**Why this is real work.** A running world holds links between objects, registered callbacks, target references and pending timers (`src/game/simulation/world.ts`, `src/game/simulation/step-timers.ts`), none of which can be written to storage as they are. The first tasks are a defined save format and a restore routine that rebuilds those links. An exact freeze-frame was not chosen because it would need every timer and effect to be storable.
 
 **Profile, same workstream.** Soap Tank stores its profile under its own key (`soaptank.profile.v1`) and upgrades it step by step between versions. Today a version mismatch silently resets everything (`loadProfile` in `src/game/services/profile.ts`). Add whole-profile export and import. Run saves, subscribed tanks and installed packs need larger storage than `localStorage`.
 
@@ -765,8 +796,8 @@ So the existing suggestion is a reasonable starting formula for life and reward,
 **Work.**
 
 - **One stats function.** It takes a build and returns size, tier, health, speed, turn rate, reward, weapon points and difficulty. It uses numbers only, so the editor, the game, the server and the tests all get the same answer.
-- **Size without artwork.** The area covered by the body parts is calculated from their outline numbers on a fixed grid, so every machine gets the same result. Overlapping bubbles count once. Delivered in phase 2 of section 5.
-- **Tiers of existing tanks.** The new size calculation will not match the old pixel count exactly. Before it is adopted, measure all 75 built-in tanks and see which would change tier. Thresholds can be adjusted, but if the new sizes put tanks in a different order, some will change tier. That is acceptable, since built-in tanks are recalculated anyway.
+- **Size without artwork.** The area covered by the body parts is calculated from their outline numbers on a fixed grid, so every machine gets the same result. Overlapping bubbles count once. Delivered in phase 2 of section 5 as `bodySize` (`src/game/simulation/body-size.ts`), which nothing uses yet.
+- **Tiers of existing tanks.** The new size calculation will not match the old pixel count exactly. Before it is adopted, measure all 75 built-in tanks and see which would change tier. Thresholds can be adjusted, but if the new sizes put tanks in a different order, some will change tier. That is acceptable, since built-in tanks are recalculated anyway. Measured in phase 2: with today's thresholds, `bodySize` gives all 75 their stored tier. The closest are within about 1% of a threshold.
 - **Health** from the number and size of bubbles, for player and enemy tanks alike.
 - **Speed and turn rate** from size and weight: bubbles and weapons both slow a tank down.
 - **Reward** from how hard the tank is to beat.
@@ -819,7 +850,7 @@ So a small tank with late-game weapons is already possible, within its smaller b
 0. **Fast CI** (section 5, phase 0). Nothing else starts before it, and nothing runs alongside it.
 1. **Name, license and repository** (section 3). Done on 2026-12-01. Soap Tank has its own name, the `LICENSE` file and the license field. The itch.io name is claimed and the repository is public. There is no contributor agreement for now (section 2).
 2. **Safety net** (section 5, phase 1). Done on 2026-12-01. The baseline found no flaky test. Rule tests now pin input, profile storage, movement and roster selection. Three player journeys run on every pull request that changes code, and every test file is marked engine or presentation (`docs/safety-net.md`).
-3. **Self-contained rules** (phase 2). Small deliberate rule changes; includes the size calculation.
+3. **Self-contained rules** (phase 2). Done on 2026-12-02. The rules no longer depend on the browser, the artwork, real time, settings or memory cleanup, and every choice enters through a recorded channel. The size calculation exists and is not yet used. Manual play by the maintainer is still open (section 5, phase 2).
 4. **Recorded runs** (phase 3).
 5. **Code modernization** (phase 4). Nothing visible changes.
 6. **Foundations:** the app frame, the new profile, and **K. Stats from the build** with the health and growth bars. K comes early because the editor, the tank code and the workshop all depend on it.
@@ -855,7 +886,6 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 - The address spellings (section 4).
 - The new tank code format; its determinism is decided (workstream D).
 - The boss trigger moves from the old health bar to level and growth, with K.
-- Recorded runs move before the rule changes of phase 2, if the bot test without a browser passes (section 5, phase 3).
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 
@@ -869,8 +899,6 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 - The text counts of stage-size references and of presentation tests.
 - Whether the bot and the engine run identically inside and outside a browser once phase 2 is done, and how fast.
 - Whether the bot wins a run without a browser today, and whether two such runs from one seed match.
-- Whether memory-cleanup timing can change a rule outcome.
-- Which built-in tanks change tier under a size calculation without artwork.
 - Whether any rule treats off-screen enemies as inactive.
 - Pixi's default filter resolution, graphics-context recovery, and fullscreen on current iPhones.
 - Whether the drawing code can run on a server.
