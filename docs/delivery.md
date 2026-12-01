@@ -46,12 +46,17 @@ Each kind of test has its own job, so a failure names its kind.
 | --- | --- | --- | --- |
 | Changed files | Every event | Decides whether any code changed | 5 minutes |
 | Format and rule tests | Every event | `bun run format:check` and `bun run check` | 10 minutes |
-| Browser smoke | Pull requests | A production build and the quick browser check (`bun run test:e2e:smoke`) | 10 minutes |
-| Browser slice 1 to 13 | Push to `develop`, manual run | A production build and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 20 minutes each |
-| Bot playthrough | Push to `develop`, manual run | A production build and `e2e/playthrough.spec.ts` | 20 minutes |
+| Browser slice 1 to 13 | Every event | A production build and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 10 minutes each |
+| Bot playthrough | Every event | A production build and `e2e/playthrough.spec.ts` | 10 minutes |
 | Rules, build and browser | Every event | The merge gate. It succeeds only when every job above succeeded or was skipped on purpose | 5 minutes |
 
-The slices and the playthrough together run every browser test once. The slices leave out the playthrough.
+Events are pull requests, pushes to `develop` and manual runs. All three run the same jobs, so a pull request gets the full browser suite.
+
+**The whole run takes about 4 minutes.** The target is under 5 minutes (plan, section 5, phase 0). Measured on 2026-12-01 over four full runs: 3 min 28 s to 4 min 16 s. Before, the full run took 35.5 minutes.
+
+The slices and the playthrough together run every browser test once. The slices leave out the playthrough. The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
+
+**One worker per slice.** Two workers per slice were tried on 2026-12-01 over five full runs. Three of the five failed on timing, in seven tests across six files, so the trial was dropped.
 
 ### How the slices are cut
 
@@ -70,8 +75,6 @@ The playthrough job sets `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, which gives the bot 
 Every browser job writes its 15 slowest tests to the run summary and uploads the per-test timings (a Playwright JSON report) as an artifact. Failed runs also upload their traces. The playthrough job uploads its evidence (`playthrough-evidence.json`) whenever the run got far enough to write it, so runs can be compared. Artifacts are kept for 7 days.
 
 After merging, inspect the `develop` run and repair any concrete regression it finds. A change is not finished while that run is pending or failed.
-
-Phase 0 of [the plan](v2-plan.md) (section 5) makes the full run fast. The full browser suite then runs on every pull request, if it takes under 5 minutes.
 
 ## Vercel deployments
 
