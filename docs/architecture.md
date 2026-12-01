@@ -33,7 +33,7 @@ Next.js supplies the application shell, the TypeScript build and static delivery
 - **Weapons.** Each primary weapon has its own cooldown. Secondary weapons share the slowest mounted rate and fire together.
 - **Fields.** A visited field keeps its living enemies and their exact state (`field-cache.ts`, `field-runtime.ts`). Fields the player is not in do not simulate. Map connections record the paths traveled, each pair of fields once, and cleared fields stay reachable.
 - **Tanks.** Built-in designs in `src/game/data` are fixed templates. Health, timers, lost parts and hidden bubbles live on each `Tank` instance (`tank.ts`, `degradation.ts`).
-- **Random numbers.** Seeded and deterministic (`src/game/core/math.ts`). The background particles still share the generator with the rules; the plan separates them (section 5, phase 2).
+- **Random numbers.** Seeded and deterministic (`src/game/core/math.ts`). Drawing-only things never draw from the rules' generator: the background particles have their own source, and `World` has a second seeded generator for the collapse flash timing and effect rotation. Screen shake still draws from the rules' generator, because it is still part of a rule.
 - **Timers.** Most rules count frames. A few launcher and timeline callbacks run on elapsed milliseconds (`wall-timers.ts`); `World.step(input, milliseconds)` lets a test drive them without a browser.
 - **Hit testing.** In the browser, hits, tank widths, shield sizes and shot outlines come from the drawn artwork through hooks that `GameViewport` binds on `World`. Without a browser the engine falls back to numeric estimates. The plan replaces the hooks with numeric shapes (section 5, phase 2).
 

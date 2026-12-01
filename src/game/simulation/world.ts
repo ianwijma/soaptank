@@ -377,6 +377,8 @@ export class World {
     return this.projectileTimelines;
   }
   rng: Random;
+  /** For draws only the renderer sees. Nothing a rule reads may come from it. */
+  visualRng: Random;
   roster: UnitRoster;
   hitTest: CollisionTest = geometricHit;
   /** Browser assets supply Script width; headless callers may inject geometry. */
@@ -444,6 +446,8 @@ export class World {
     this.fieldDisplays.onCollapseHighlightAlpha = (field, value) =>
       this.worldDisplays.setHighlightAlpha(field, value);
     this.rng = new Random(seed);
+    // Derived from the run's seed, so drawings repeat too. Zero would stall the generator.
+    this.visualRng = new Random((this.rng.state ^ 0x9e3779b9) >>> 0 || 1);
     this.roster = new UnitRoster(this.rng, localTanks);
     if (history.length)
       this.progression = {
@@ -784,7 +788,7 @@ export class World {
     }
     if (c.flashTimer-- <= 0) {
       this.mainEffects.flash();
-      c.flashTimer = this.rng.int(10, 40);
+      c.flashTimer = this.visualRng.int(10, 40);
     }
   }
   private finishCollapse() {
@@ -1459,7 +1463,7 @@ export class World {
     this.runtimeFor(field).queueEffect(this.effectRequest(effect));
   }
   private registerEffectRequest(request: EffectRequest) {
-    this.effectEngine.createRequest(request, this.currentField, () => this.rng.next());
+    this.effectEngine.createRequest(request, this.currentField, () => this.visualRng.next());
   }
   award(name: string) {
     if (this.achievements.has(name)) return;

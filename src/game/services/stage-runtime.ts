@@ -14,8 +14,10 @@ interface StageListener {
 /** One browser stage clock, including menus and a paused/absent game world. */
 export class StageRuntime {
   constructor(readonly effects = new MainEffects()) {}
+  /** Screen shake only. A run hands it the rules' generator, because shake is still a rule. */
   random: () => number = Math.random;
-  readonly background = new MainBackground(() => this.random());
+  /** Drawing only: it draws its own numbers, never the rules'. */
+  readonly background = new MainBackground();
   readonly capture = new StageCapture();
   private accumulator = 0;
   private listeners = new Set<StageListener>();
