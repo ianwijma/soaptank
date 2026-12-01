@@ -6,11 +6,11 @@ import { TANK_INFO, TankInfoMotion, tankInfoFields } from '@/game/core/tank-info
 import { BubbleText, Dialog } from './ui';
 import { TankPortrait } from './tank-portrait';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { STEPS_PER_SECOND } from '@/game/core/constants';
 
 export function TankInfoPanel({
   pack,
   tank,
-  fps,
   onClose,
   onExitStart,
   phase,
@@ -20,7 +20,6 @@ export function TankInfoPanel({
 }: {
   pack: AssetPack;
   tank: Tank;
-  fps: number;
   onClose: () => void;
   onExitStart?: () => void;
   phase?: 'closed' | 'open' | 'closing';
@@ -60,9 +59,9 @@ export function TankInfoPanel({
     const tick = (now: number) => {
       accumulator += Math.min(100, now - last);
       last = now;
-      while (accumulator >= 1000 / fps) {
+      while (accumulator >= 1000 / STEPS_PER_SECOND) {
         if (!frozen) motion.advance();
-        accumulator -= 1000 / fps;
+        accumulator -= 1000 / STEPS_PER_SECOND;
       }
       paint();
       if (motion.finished) {
@@ -72,7 +71,7 @@ export function TankInfoPanel({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [fps, motion, stage, frozen]);
+  }, [motion, stage, frozen]);
   const exit = () => {
     motion.exiting = true;
     setStartedExit(true);

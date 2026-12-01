@@ -50,8 +50,6 @@ function filledProfile(): Profile {
     settings: {
       ...DEFAULT_SETTINGS,
       zoom: 0.65,
-      mainFps: 65,
-      fps: 90,
       efficient: true,
       h1: 'ArrowUp',
       h6: 'KeyE',
@@ -80,13 +78,12 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
       ].sort(),
     );
     expect(stored.version).toBe(1);
-    // mainFps is stored as fps, efficient is never stored on, and all six bindings are kept.
+    // No speed is stored, efficient is never stored on, and all six bindings are kept.
     expect(stored.settings).toEqual({
       zoom: 0.65,
       sound: true,
       music: true,
       shake: true,
-      fps: 65,
       quality: 'high',
       efficient: false,
       h1: 'ArrowUp',
@@ -105,8 +102,25 @@ test('a saved profile loads back with its tanks, progression, achievements and b
     saveProfile(filledProfile());
     expect(loadProfile()).toEqual({
       ...filledProfile(),
-      settings: { ...filledProfile().settings, fps: 65, mainFps: 65, efficient: false },
+      settings: { ...filledProfile().settings, efficient: false },
     });
+  });
+});
+
+test('a record saved with the removed speed options keeps everything and saves without them', () => {
+  withStorage((storage) => {
+    const old = { ...filledProfile(), settings: { ...filledProfile().settings, fps: 65 } };
+    storage.items.set(KEY, JSON.stringify(old));
+    const profile = loadProfile();
+    expect(profile).toEqual({
+      ...filledProfile(),
+      settings: { ...filledProfile().settings, efficient: false },
+    });
+    expect(saveProfile(profile)).toBe(true);
+    const stored = JSON.parse(storage.items.get(KEY)!);
+    expect(stored.version).toBe(1);
+    expect(stored.settings).not.toHaveProperty('fps');
+    expect(stored.settings).not.toHaveProperty('mainFps');
   });
 });
 

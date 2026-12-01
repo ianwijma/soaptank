@@ -38,7 +38,6 @@ export function showUnlockRetention(pack: AssetPack, host: HTMLElement) {
         <TankCreator
           key={++generation}
           pack={pack}
-          fps={50}
           overGame
           initial={initial}
           level={world.progression.level}
@@ -86,7 +85,7 @@ export function showUnlockRetention(pack: AssetPack, host: HTMLElement) {
   const advance = document.createElement('button');
   advance.textContent = 'Unlock viewer advance 20 frames';
   advance.onclick = () => {
-    for (let i = 0; i < 20; i++) stage.advance(20, 50);
+    for (let i = 0; i < 20; i++) stage.advance(20);
   };
   const upgrade = document.createElement('button');
   upgrade.textContent = 'Re-earn next unlock level';

@@ -19,7 +19,7 @@ function play(background: Background) {
     if (background === 'efficient') stage.background.efficient = true;
     if (background === 'stopped') stage.background.stop();
     stage.subscribe({ mainStep: () => world.step(input, false) });
-    step = () => stage.advance(20, 50);
+    step = () => stage.advance(20);
   }
   world.damage(world.player, 2);
   const trace = [];

@@ -95,9 +95,6 @@ export function validateSettings(value: unknown): Settings {
   if (Number.isFinite(s.zoom)) d.zoom = Math.max(0.5, Math.min(1.5, s.zoom));
   for (const key of ['sound', 'music', 'shake', 'efficient'] as const)
     if (typeof s[key] === 'boolean') d[key] = s[key];
-  if ([35, 50, 65, 90].includes(s.fps)) d.fps = s.fps;
-  if ([35, 50, 65].includes(s.mainFps)) d.mainFps = s.mainFps;
-  else if ([35, 50, 65].includes(s.fps)) d.mainFps = s.fps as Settings['mainFps'];
   if (['low', 'medium', 'high'].includes(s.quality)) d.quality = s.quality;
   for (const key of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const)
     if (validHotkey(s[key])) d[key] = canonicalHotkey(s[key]);
@@ -130,20 +127,16 @@ export function loadProfile(): Profile {
 }
 export function saveProfile(profile: Profile): boolean {
   try {
-    // Saving writes mainFPS, not Stage.frameRate; the efficiency flag is session-only.
-    const { mainFps, ...settings } = profile.settings;
-    localStorage.setItem(
-      KEY,
-      JSON.stringify({ ...profile, settings: { ...settings, fps: mainFps, efficient: false } }),
-    );
+    // The efficiency flag is session-only.
+    const settings = { ...profile.settings, efficient: false };
+    localStorage.setItem(KEY, JSON.stringify({ ...profile, settings }));
     return true;
   } catch {
     return false;
   }
 }
 export function restoreSettings(value: unknown): Settings {
-  const settings = validateSettings(value);
-  return { ...settings, fps: settings.mainFps, efficient: false };
+  return { ...validateSettings(value), efficient: false };
 }
 export function exportDesign(design: TankDesign) {
   const url = URL.createObjectURL(

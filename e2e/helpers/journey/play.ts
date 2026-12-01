@@ -13,10 +13,10 @@ import {
 const RUN_SEED = 185;
 /**
  * Time all play goals of one page share, counted from the start of the first goal (so the
- * dialogs between goals count too). Locally the first to the last goal takes 18-20 s and the
- * whole journey about 32 s. With the CPU throttled 20 times (about 15 browser frames a second,
- * like a CI runner) they take 63-73 s and 107-117 s. The play journey is therefore marked
- * slow, which gives it 180 s. What the budget leaves of that covers the rest, so a slow run
+ * dialogs between goals count too). Locally the first to the last goal takes 20-25 s and the
+ * whole journey 33-38 s. With the CPU throttled 20 times (slower than the CI runners usually
+ * are) they take about 104 s and 130-145 s. The play journey is therefore marked slow, which
+ * gives it 180 s. What the budget leaves of that covers the rest, so a slow run
  * fails here, naming the goal, before the test timeout cuts it off.
  */
 const PLAY_BUDGET = 120000;
@@ -176,7 +176,7 @@ async function openPauseMenu(page: Page) {
 export async function pauseGame(page: Page) {
   await openPauseMenu(page);
   const frames = await playedFrames(page);
-  // Proving that nothing happens needs a short watch; at 90 frames a second it spans ~45 frames.
+  // Proving that nothing happens needs a short watch; at 50 frames a second it spans ~25 frames.
   await page.waitForTimeout(PAUSE_OBSERVATION);
   expect(await playedFrames(page), 'the game stands still while paused').toEqual(frames);
 }

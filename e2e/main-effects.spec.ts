@@ -49,7 +49,6 @@ test(`Main moves canvas and interface together and flashes fade after viewport u
       (Math.atan2(150 - sample.position.y - 225, 400 - sample.position.x - 275) * 180) / Math.PI;
     expect(sample.rotation).toBeCloseTo(expected, 5);
   }
-  await page.getByLabel('Effect FPS').selectOption('35');
   await page.getByRole('button', { name: 'Stack flashes', exact: true }).click();
   await expect
     .poll(async () => (await read()).samples.some((s: { alpha: number[] }) => s.alpha.length === 2))
@@ -79,7 +78,6 @@ test(`Main moves canvas and interface together and flashes fade after viewport u
   }
   expect((await read()).pixel).toEqual([0, 0, 0, 0]);
   await page.locator('#stage').screenshot();
-  await page.getByLabel('Effect FPS').selectOption('90');
   await page.getByRole('button', { name: 'Shake 12', exact: true }).click();
   await expect
     .poll(async () =>
