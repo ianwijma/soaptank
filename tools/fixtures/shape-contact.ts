@@ -3,8 +3,7 @@ import { importAvatarFixture } from './avatar-attachments';
 import { setFieldFixtureLayout } from './field-layout';
 import { importActorFixtures } from './actor-attachments';
 import { Application, Graphics } from 'pixi.js';
-import { catalogArt } from '../../src/game/core/art/art-library';
-import { PoseStore } from '../../src/game/core/art/pose-store';
+import type { PoseStore } from '../../src/game/core/art/pose-store';
 import { hitPart, hitTest, shapeHooks } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
 import type { Tank, TankChild } from '../../src/game/core/types';
@@ -20,8 +19,9 @@ import { addTankChild, removeTankChild } from '../../src/game/simulation/tank-di
 
 export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
   const app = new Application(),
-    textures = new ArtTextures(),
-    poses = new PoseStore(catalogArt);
+    textures = new ArtTextures();
+  // The poses the shot reads: assigned from the world as soon as it exists.
+  let poses!: PoseStore;
   await app.init({
     width: 250,
     height: 120,
@@ -135,6 +135,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
   };
   try {
     const world = new World([], [], 44);
+    poses = world.poses;
     world.player = createTank(
       world.nextId(),
       {
