@@ -1,4 +1,4 @@
-import { GameInput } from '../../src/game/core/input';
+import { GameInput } from '../../src/game/services/game-input';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { validateSettings } from '../../src/game/services/profile';
 
