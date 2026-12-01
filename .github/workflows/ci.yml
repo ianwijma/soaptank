@@ -27,17 +27,27 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
       slices: ${{ steps.slices.outputs.list }}
       slice_count: ${{ steps.slices.outputs.count }}
+      slice_weights: ${{ steps.slices.outputs.weights }}
     steps:
-      # The one place that sets how many browser slices run. GitHub's free plan
-      # runs at most 20 jobs at once. The slices, the playthrough and the rule
-      # tests start together, so keep slices + 2 at 18 or fewer to leave room.
-      - name: Choose the number of browser slices
+      # The one place that sets the browser slices. Playwright cuts the tests,
+      # in file order, into one run of consecutive tests per slice. The weights
+      # say how many tests each slice gets, so one weight per slice, and the
+      # number of weights is the number of slices. They were chosen from
+      # measured per-test timings, to make the slowest slice as short as
+      # possible (see docs/delivery.md). If they no longer match the number of
+      # tests, Playwright scales them, and every test still runs exactly once.
+      # GitHub's free plan runs at most 20 jobs at once. The slices, the
+      # playthrough and the rule tests start together, so keep slices + 2 at
+      # 18 or fewer to leave room.
+      - name: Choose the browser slices
         id: slices
         env:
-          SLICE_COUNT: '14'
+          SHARD_WEIGHTS: '21:10:4:12:15:16:19:7:11:3:10:8:13'
         run: |
-          echo "count=$SLICE_COUNT" >> "$GITHUB_OUTPUT"
-          echo "list=$(seq -s, 1 "$SLICE_COUNT" | sed 's/^/[/; s/$/]/')" >> "$GITHUB_OUTPUT"
+          count=$(echo "$SHARD_WEIGHTS" | tr ':' '\n' | wc -l)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "weights=$SHARD_WEIGHTS" >> "$GITHUB_OUTPUT"
+          echo "list=$(seq -s, 1 "$count" | sed 's/^/[/; s/$/]/')" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
@@ -146,6 +156,8 @@ jobs:
     env:
       PLAYWRIGHT_JSON_OUTPUT_NAME: timings/slice-${{ matrix.slice }}.json
       SLICE_COUNT: ${{ needs.changes.outputs.slice_count }}
+      # Playwright's own setting for the number of tests in each slice.
+      PWTEST_SHARD_WEIGHTS: ${{ needs.changes.outputs.slice_weights }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
