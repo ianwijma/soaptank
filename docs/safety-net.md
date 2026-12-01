@@ -69,7 +69,7 @@ The two percentages are Bun's totals, which also count 16 loaded helper files un
 **Not loaded by any rule test: 69 files.**
 
 - **64 are in `src/app`, `src/components` and `src/game/render`:** React components and Pixi drawing code. The rule tests import no React component; the browser tests run this code.
-- **`src/game/core/input.ts`** (134 lines): keyboard and pointer input. Now covered, see below.
+- **`src/game/core/input.ts`** (now `src/game/services/game-input.ts`; 134 lines): keyboard and pointer input. Now covered, see below.
 - **`src/game/assets/class-measurement.ts`** (42 lines): the editor's tier measurement from drawn artwork. Left alone: the plan replaces it with a numeric calculation (workstream K).
 - **`src/game/services/menu-pointer.ts`** (79 lines) and **`src/game/services/extensions.ts`** (25 lines): menu pointer handling and the offline stub for online services.
 - **`src/game/core/types.ts`**: types only.
