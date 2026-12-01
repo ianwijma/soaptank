@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { StageRuntime } from '../src/game/services/stage-runtime';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { createProjectile } from '../src/game/simulation/create-projectile';
+import { tickBullet } from '../src/game/simulation/projectiles';
 
 type Background = 'none' | 'drawn' | 'efficient' | 'stopped';
 
@@ -44,6 +46,32 @@ test('the stage background never changes what the rules draw', () => {
     expect(hosted.revision > 0).toBe(background === 'drawn');
     expect(hosted.trace).toEqual(bare.trace);
   }
+});
+
+test('the collapse flash timer never draws from the rules', () => {
+  const world = new World([], [], 17);
+  const bullet = createProjectile(world.nextId(), {
+    owner: world.player.uid,
+    enemy: false,
+    kind: 'apocalypse',
+    symbol: 2058,
+    x: 400,
+    y: 200,
+    angle: 90,
+    speed: 6,
+    damage: 0,
+  });
+  bullet.detonating = 53;
+  tickBullet(world, bullet, emptyInput());
+  const collapse = world.collapse!;
+  expect(collapse.flashTimer).toBe(0);
+  // Shake off, as the setting allows: only the flash roll is left to draw.
+  world.mainEffects.setEnabled(false);
+  world.visualRng.int = () => 25;
+  const before = world.rng.state;
+  (world as unknown as { tickCollapse(): void }).tickCollapse();
+  expect(collapse.flashTimer).toBe(25);
+  expect(world.rng.state).toBe(before);
 });
 
 test('effect rotation is seeded but never draws from the rules', () => {
