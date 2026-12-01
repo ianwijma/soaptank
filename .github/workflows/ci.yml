@@ -9,8 +9,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces its older run. Runs on develop and
+# manual runs each get their own group, so none cancels another.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -38,12 +40,14 @@ jobs:
         run: |
           # Manual runs never skip. Anything we cannot compare counts as code.
           code=true
+          # A pull request is compared with the point where it left its base, so
+          # later changes on the base do not count. A rename lists both paths.
           case "$EVENT" in
-            pull_request) base="$PR_BASE"; head="$PR_HEAD" ;;
-            push) base="$PUSH_BEFORE"; head="$PUSH_AFTER" ;;
-            *) base=""; head="" ;;
+            pull_request) range="$PR_BASE...$PR_HEAD" ;;
+            push) range="$PUSH_BEFORE..$PUSH_AFTER" ;;
+            *) range="" ;;
           esac
-          if [ -n "$base" ] && files=$(git diff --name-only "$base" "$head" 2>/dev/null) && [ -n "$files" ]; then
+          if [ -n "$range" ] && files=$(git diff --name-only --no-renames "$range" 2>/dev/null) && [ -n "$files" ]; then
             code=false
             while IFS= read -r file; do
               case "$file" in
@@ -130,8 +134,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - name: Production build and browser slice
-        # The bot playthrough has its own job. Each slice runs one worker, as locally.
-        run: bun run test:e2e --shard=${{ matrix.slice }}/20 --grep-invert 'fresh game reaches the boss and win' --reporter=list,json
+        # The bot playthrough has its own job, which runs the file left out here.
+        # Each slice runs one worker, as locally.
+        run: bun run test:e2e --shard=${{ matrix.slice }}/20 --grep-invert 'playthrough\.spec\.ts' --reporter=list,json
       - name: Report slowest tests
         if: always()
         run: |
