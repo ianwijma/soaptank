@@ -242,15 +242,13 @@ test('components and services reach the World through commands', () => {
 // The artwork-only frame is part of the record, so the World's artwork pass is reached only
 // through `World.artworkFrame` (tests may still call `advanceArtwork` on a World directly).
 // Only the simulation passes the pass on, and only these (file, receiver expression) pairs do:
-// the World to its own parts, and the actor playback loop to each registered playback.
+// the World to its own parts.
 const passes: { file: string; receiver: string }[] = [
   { file: 'game/simulation/world.ts', receiver: 'this' },
   { file: 'game/simulation/world.ts', receiver: 'this.pickupDisplays' },
   { file: 'game/simulation/world.ts', receiver: 'this.fieldDisplays' },
   { file: 'game/simulation/world.ts', receiver: 'this.effectEngine' },
   { file: 'game/simulation/world.ts', receiver: 'this.actorArtwork' },
-  { file: 'game/core/actor-artwork.ts', receiver: 'playback' },
-  { file: 'game/core/art/part-playback.ts', receiver: 'this' },
 ];
 
 function artworkCalls(file: string, text: string): string[] {

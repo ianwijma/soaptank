@@ -17,7 +17,7 @@ export class TankView {
     readonly design: TankDesign,
     private assets: AssetPack,
     private textures: RasterTextures,
-    /** The world's poses. Reading them is lazy, as it always was; the pack holds none. */
+    /** The world's poses. Reading a mounted pose creates and moves nothing; the pack holds none. */
     private poses: PoseStore,
   ) {
     this.parts = design.parts.map((p) => {

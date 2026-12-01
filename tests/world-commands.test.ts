@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
-import { observeActorArtwork, unobserveActorArtwork } from '../src/game/core/actor-artwork';
 import type { WorldCommand } from '../src/game/core/commands';
 import type { InputFrame, TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
 import { FieldVisit } from '../src/game/core/field-visit';
+import { spawnPickups } from '../src/game/simulation/pickups';
 import { World, emptyInput } from '../src/game/simulation/world';
 
 interface Step {
@@ -509,6 +509,106 @@ test('frames while the upgrade menu is open are in the record and replay to the 
   expect(replay.stats).toEqual(live.stats);
 });
 
+// A collision whose result depends on the artwork phase: a life bubble at the edge of the
+// upgraded avatar is touched only when the avatar's animated parts have moved there. The pose is
+// part of the recorded state, so the frames the menu ran decide on which step it is touched.
+const MENU_FRAMES = 40;
+const BUBBLE = { x: -6, y: -21 };
+
+/** Where the avatar's animated parts stand, as a hit test sees them. */
+function avatarPose(world: World) {
+  return world.player.design.parts
+    .filter((part) => world.poses.art.hasPartTimeline(part.type))
+    .map((part) => world.poses.partClip(world.player, part).frame);
+}
+
+function menuScenario() {
+  const world = startBeforeUpgrade();
+  world.field.enemies = [];
+  return world;
+}
+
+/** The bubble waits, still, at the avatar's edge, from the first step after the menu closes. */
+function placeBubble(world: World) {
+  spawnPickups(
+    world,
+    { x: world.player.x + BUBBLE.x, y: world.player.y + BUBBLE.y },
+    1,
+    world.pickups,
+  );
+  const bubble = world.pickups.at(-1)!;
+  bubble.scattering = false;
+  bubble.vx = bubble.vy = 0;
+}
+
+function frameState(world: World) {
+  return {
+    ...poses(world),
+    collected: world.stats.collected,
+    life: world.player.life,
+    avatar: avatarPose(world),
+  };
+}
+
+test('a hit after the upgrade menu depends on the artwork frames the menu ran, in live and in replay', () => {
+  const live = menuScenario();
+  let menuOpen = false;
+  live.onUpgradeMenuOpen = () => (menuOpen = true);
+  const record: Frame[] = [];
+  const liveStates: ReturnType<typeof frameState>[] = [];
+  let menuFrames = 0,
+    bubbleAt = -1;
+  for (let index = 0; index < 1 + MENU_FRAMES + 8; index++) {
+    const artwork = menuOpen;
+    if (artwork && menuFrames === 6)
+      live.command({ type: 'place-upgrade', design: live.offers[0] });
+    if (artwork && menuFrames === MENU_FRAMES - 1) live.command({ type: 'finish-upgrade' });
+    if (index === 1 + MENU_FRAMES) placeBubble(live);
+    if (artwork) live.artworkFrame();
+    else live.step(emptyInput()); // The avatar stands still, so only its parts move.
+    record.push({ kind: live.lastFrameKind, input: emptyInput(), commands: live.lastStepCommands });
+    liveStates.push(frameState(live));
+    if (live.stats.collected && bubbleAt < 0) bubbleAt = index;
+    if (artwork && ++menuFrames === MENU_FRAMES) menuOpen = false;
+  }
+  expect(menuFrames).toBe(MENU_FRAMES);
+  expect(record.filter((frame) => frame.kind === 'artwork')).toHaveLength(MENU_FRAMES);
+  // The post-menu hit: the first step after the menu touches the bubble.
+  expect(bubbleAt).toBe(1 + MENU_FRAMES);
+  expect(live.stats.collected).toBe(1);
+
+  const frames = JSON.parse(JSON.stringify(record)) as Frame[];
+  const play = (omit = -1) => {
+    const replay = menuScenario();
+    const states: ReturnType<typeof frameState>[] = [];
+    let hitAt = -1;
+    frames.forEach((frame, index) => {
+      if (index === 1 + MENU_FRAMES) placeBubble(replay);
+      if (index === omit) return;
+      if (frame.kind === 'artwork') replay.artworkFrame(frame.commands);
+      else replay.step(frame.input, frame.commands);
+      states.push(frameState(replay));
+      if (replay.stats.collected && hitAt < 0) hitAt = index;
+    });
+    return { replay, states, hitAt };
+  };
+  // Through step and artworkFrame, every frame matches: rules, poses and the hit.
+  const same = play();
+  expect(same.states).toEqual(liveStates);
+  expect(same.hitAt).toBe(bubbleAt);
+
+  // One artwork frame fewer (the omitted frame carries no command): the avatar's parts stand
+  // elsewhere when the first step runs, so the bubble is touched a step later.
+  const omit = 1 + 20;
+  expect(frames[omit].kind).toBe('artwork');
+  expect(frames[omit].commands).toEqual([]);
+  const fewer = play(omit);
+  expect(fewer.hitAt).toBe(bubbleAt + 1);
+  expect(fewer.replay.stats.collected).toBe(1);
+  expect(fewer.replay.player.artAge).toBe(live.player.artAge - 1);
+  expect(fewer.states.at(-1)!.avatar).not.toEqual(liveStates.at(-1)!.avatar);
+});
+
 test('an artwork frame takes the pending commands and defers any issued inside it', () => {
   const { world } = start();
   world.command({ type: 'cycle-lock' });
@@ -525,18 +625,16 @@ test('an artwork frame takes the pending commands and defers any issued inside i
 
 test('a command issued during the artwork pass takes effect after it and is filed under the next frame once', () => {
   const { world } = start();
-  const source = {};
   let issued = 0;
   const modes: string[] = [];
-  observeActorArtwork(world.player, source, {
-    enterFrame() {},
-    advanceArtwork() {
-      // Runs inside the pass of an artwork frame (only the first time).
-      if (issued++) return;
-      world.command({ type: 'pause' });
-      modes.push(world.mode);
-    },
-  });
+  // Stand in for a callback that runs inside the pass of an artwork frame (only the first time).
+  const advance = world.pickupDisplays.advanceArtwork.bind(world.pickupDisplays);
+  world.pickupDisplays.advanceArtwork = () => {
+    advance();
+    if (issued++) return;
+    world.command({ type: 'pause' });
+    modes.push(world.mode);
+  };
   const before = world.mode;
   world.artworkFrame();
   expect(issued).toBe(1);
@@ -549,7 +647,6 @@ test('a command issued during the artwork pass takes effect after it and is file
   expect(world.lastStepCommands).toEqual([{ type: 'pause' }]);
   world.artworkFrame();
   expect(world.lastStepCommands).toEqual([]);
-  unobserveActorArtwork(source);
 });
 
 test('a command a step carries is not repeated by the artwork frame after it', () => {

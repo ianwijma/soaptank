@@ -2,16 +2,10 @@ import type { Tank, TankDesign, TankPart } from '../types';
 import { Random } from '../math';
 import { partById } from '../../data/catalog';
 import { INFECTED_ART } from '../../data/status-art';
-import {
-  observeActorArtwork,
-  readActorArtworkPhase,
-  unobserveActorArtwork,
-  unobserveActorArtworkFor,
-} from '../actor-artwork';
 import { protectionRadius } from '../protection-size';
 import { ArtClip } from './art-clip';
 import type { ArtLibrary } from './art-library';
-import { MountedParts, PartPlayback } from './part-playback';
+import { PartPlayback, type ActorArtworkPhase } from './part-playback';
 import { StatusPlayback } from './status-playback';
 import { partSize } from './tank-shapes';
 
@@ -22,14 +16,24 @@ interface ForcefieldClone {
   radius: number;
 }
 
+/** One tank's mounted poses and where its artwork stands in the frame. */
+interface TankPose {
+  state: ActorArtworkPhase;
+  parts: Map<string, { part: TankPart; playback: PartPlayback }>;
+}
+
 /**
- * The animation poses of every tank, created the first time something reads them and caught up
- * to the tank's art age on each read. Hit tests and sizes read these poses, so they decide what
- * can be hit. The world owns one store and holds its poses strongly until the tank's artwork is
- * released (`release`, `releaseAllBut`), so nothing depends on when memory is freed.
+ * The animation poses of every tank. The simulation creates a tank's mounted poses with the
+ * tank (`create`) and advances them once per frame (`enter`, `exit`); reading a pose never
+ * creates or advances one. Hit tests and sizes read these poses, so they decide what can be
+ * hit, the same with or without a renderer. The world owns one store and holds its poses
+ * strongly until the tank's artwork is released (`release`, `releaseAllBut`), so nothing
+ * depends on when memory is freed.
+ *
+ * Forcefield, status and infection poses are still created and caught up when they are read.
  */
 export class PoseStore {
-  private partClips = new Map<Tank, MountedParts>();
+  private live = new Map<Tank, TankPose>();
   private infections = new Map<Tank, { startedAt: number; clip: ArtClip }>();
   private statuses: StatusPlayback;
   private forcefieldClones = new Map<Tank, ForcefieldClone>();
@@ -41,60 +45,89 @@ export class PoseStore {
    * that still holds the tank. The lookup is never iterated, so garbage collection cannot change
    * what a read returns.
    */
-  private frozenParts = new WeakMap<Tank, MountedParts>();
+  private frozen = new WeakMap<Tank, TankPose>();
+  /**
+   * A tank the world never built (a test's or a fixture's) has no animation: each part shows its
+   * first frame. That is a function of the tank and the part alone, so remembering it does not
+   * depend on when anything reads it.
+   */
+  private unowned = new WeakMap<Tank, Map<string, ArtClip>>();
+  /** The number of tanks whose mounted poses the world still advances. */
+  get size() {
+    return this.live.size;
+  }
+  /** Whether the world advances this tank's mounted poses (it was built by the world). */
+  has(tank: Tank) {
+    return this.live.has(tank);
+  }
+  /** A tank's mounted poses, with its artwork at the constructor frame, before any script runs. */
+  create(tank: Tank) {
+    if (this.live.has(tank)) return;
+    const state: ActorArtworkPhase = { frame: 0, phase: 'constructor' };
+    const parts = new Map<string, { part: TankPart; playback: PartPlayback }>();
+    for (const part of tank.design.parts) {
+      if (!this.art.hasPartTimeline(part.type)) continue;
+      // Parts sharing a key share one pose, and the first such mount in design order owns it.
+      if (parts.has(part.key)) continue;
+      const playback = new PartPlayback(this.newPartClip(tank, part));
+      playback.present(state, part.y);
+      parts.set(part.key, { part, playback });
+    }
+    this.live.set(tank, { state, parts });
+  }
+  /** Timelines enter before Main reads geometry or writes mounted placement. */
+  enter(tank: Tank, frame: number) {
+    this.step(tank, { frame, phase: 'enter' });
+  }
+  /** Current scripts run after Main. */
+  exit(tank: Tank, frame: number) {
+    this.step(tank, { frame, phase: 'exit' });
+  }
+  private step(tank: Tank, state: ActorArtworkPhase) {
+    const pose = this.live.get(tank);
+    if (!pose) return;
+    pose.state = state;
+    for (const { part, playback } of pose.parts.values()) {
+      const play = tank.guns.find((gun) => gun.part.key === part.key)?.mountedPlay;
+      playback.present(state, part.y, play);
+    }
+  }
+  /** The frame and half-frame the tank's artwork stands at, kept after a release. */
+  phase(tank: Tank) {
+    return (this.live.get(tank) ?? this.frozen.get(tank))?.state;
+  }
   private freeze(tank: Tank) {
-    const owner = this.partClips.get(tank);
-    if (!owner) return;
-    this.frozenParts.set(tank, owner);
-    unobserveActorArtworkFor(tank, this);
+    const pose = this.live.get(tank);
+    if (pose) this.frozen.set(tank, pose);
+    this.live.delete(tank);
   }
   /** The tank left the world: its poses are dropped, so nothing keeps the tank alive. */
   release(tank: Tank) {
     this.freeze(tank);
-    this.partClips.delete(tank);
     this.infections.delete(tank);
     this.forcefieldClones.delete(tank);
     this.statuses.release(tank);
   }
   /** Field unload: only the tanks the world still holds keep their poses. */
   releaseAllBut(kept: ReadonlySet<Tank>) {
-    for (const tank of [...this.partClips.keys()]) if (!kept.has(tank)) this.freeze(tank);
-    for (const map of [this.partClips, this.infections, this.forcefieldClones])
+    for (const tank of [...this.live.keys()]) if (!kept.has(tank)) this.freeze(tank);
+    for (const map of [this.infections, this.forcefieldClones])
       for (const tank of map.keys()) if (!kept.has(tank)) map.delete(tank);
     this.statuses.releaseAllBut(kept);
   }
+  /** Reads a part's mounted pose. It never creates or advances one. */
   partClip(tank: Tank, part: TankPart) {
-    const frozen = this.partClips.has(tank) ? undefined : this.frozenParts.get(tank);
-    if (frozen) {
-      const held = frozen.parts.get(part.key)?.playback;
-      if (held) return held.clip;
-      // A part nobody read before the release is built once, caught up to the frozen frame.
-      const state = readActorArtworkPhase(tank);
-      const playback = new PartPlayback(this.newPartClip(tank, part));
-      frozen.parts.set(part.key, { part, playback });
-      return state ? playback.present(state, part.y) : playback.advance(tank.artAge + 1, part.y);
+    const held = (this.live.get(tank) ?? this.frozen.get(tank))?.parts.get(part.key);
+    if (held) return held.playback.clip;
+    let first = this.unowned.get(tank);
+    if (!first) this.unowned.set(tank, (first = new Map()));
+    let clip = first.get(part.key);
+    if (!clip) {
+      clip = this.newPartClip(tank, part);
+      clip.advance(1, part.y);
+      first.set(part.key, clip);
     }
-    let owner = this.partClips.get(tank);
-    if (!owner || owner.design !== tank.design) {
-      owner = new MountedParts(tank.design);
-      this.partClips.set(tank, owner);
-      observeActorArtwork(tank, this, owner);
-    }
-    const state = readActorArtworkPhase(tank);
-    const age = tank.artAge + 1;
-    let playback = owner.parts.get(part.key)?.playback;
-    if (!playback || (!state && playback.clip.age > age)) {
-      // Painting/contact queries share a private stream rather than consuming gameplay RNG.
-      playback = new PartPlayback(this.newPartClip(tank, part));
-      owner.parts.set(part.key, { part, playback });
-    }
-    const play = tank.guns.find((g) => g.part.key === part.key)?.mountedPlay;
-    if (state) return playback.present(state, part.y, play);
-    return playback.advance(
-      age,
-      part.y,
-      tank.guns.find((g) => g.part.key === part.key)?.mountedPlay,
-    );
+    return clip;
   }
   newPartClip(tank: Tank, part: TankPart, clone = false) {
     let seed = Math.imul(tank.uid + 1, 0x9e3779b1) ^ (clone ? 0x46f13d : 0);
@@ -154,11 +187,11 @@ export class PoseStore {
     pose.advance(tank.artAge - tank.forcefieldStartedAt + 1, part.y);
     return pose;
   }
-  /** Every playback this store registered stops advancing; its poses are dropped. */
+  /** Every pose the store holds is dropped, so nothing advances. */
   dispose() {
-    this.partClips.clear();
-    this.frozenParts = new WeakMap();
-    unobserveActorArtwork(this);
+    this.live.clear();
+    this.frozen = new WeakMap();
+    this.unowned = new WeakMap();
     this.infections.clear();
     this.forcefieldClones.clear();
     this.statuses = new StatusPlayback(this.art);
