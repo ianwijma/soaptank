@@ -11,6 +11,7 @@ import { tickGuns } from '../src/game/simulation/weapons';
 import { projectileTankCallback } from '../src/game/simulation/projectile-contact';
 import { tickPickups } from '../src/game/simulation/pickups';
 import type { Projectile } from '../src/game/core/types';
+import { projectileContact } from '../src/game/assets/projectile-art';
 function setup() {
   const world = new World([], [], 10);
   world.hitTest = () => false;
@@ -239,7 +240,7 @@ test('friendly seekers/infection ignore shots, Sappers ignore enemy shots, and a
       b = bullet(world, { kind, symbol, targetId: target.uid });
     const opposite = bullet(world, { enemy: true, speed: 0 });
     world.bullets.push(b, opposite);
-    world.hitProjectile = () => true;
+    expect(projectileContact(opposite, b.x, b.y)).toBe(true);
     tick(world, b);
     expect(b.dead).toBe(false);
   }
@@ -251,7 +252,7 @@ test('friendly seekers/infection ignore shots, Sappers ignore enemy shots, and a
     const sapper = bullet(world, { kind: 'sapper', symbol: 1831, owner: target.uid, enemy: true });
     const enemyShot = bullet(world, { enemy: true, speed: 0 });
     world.bullets.push(sapper, enemyShot);
-    world.hitProjectile = () => true;
+    expect(projectileContact(enemyShot, sapper.x, sapper.y)).toBe(true);
     tick(world, sapper);
     expect(sapper.dead).toBe(false);
   }
@@ -267,7 +268,7 @@ test('friendly seekers/infection ignore shots, Sappers ignore enemy shots, and a
   });
   const incoming = bullet(world, { speed: 0 });
   world.bullets.push(mine, incoming);
-  world.hitProjectile = () => true;
+  expect(projectileContact(incoming, mine.x, mine.y)).toBe(true);
   tick(world, mine);
   expect(mine.dead).toBe(true);
   expect(incoming.dead).toBe(false);

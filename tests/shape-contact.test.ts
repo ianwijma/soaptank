@@ -113,6 +113,59 @@ test('hidden and alpha-zero tank parts retain contact while removed parts do not
   expect(pack.hitTest(tank, 0, 0)).toBe(false);
 });
 
+test('a rotated, scaled part keeps the contact result it had at zoom 1, with no zoom input', () => {
+  const pack = new AssetPack(),
+    body = { ...STARTER.parts[0], type: 1001, x: 10, y: 0, scale: 2, rotation: 0 };
+  // One opaque pixel at the part origin: a 1px square, so 2px at the part's scale.
+  // Leaf 99000 has no numeric artwork, so the pixel alone decides.
+  Object.assign(pack, {
+    leaves: new Map([
+      [
+        99000,
+        {
+          x: 6,
+          y: 6,
+          width: 1,
+          height: 1,
+          resolution: 1,
+          canvas: { width: 1, height: 1 } as HTMLCanvasElement,
+          pixels: new Uint8ClampedArray([7, 129, 180, 255]),
+          url: '',
+        },
+      ],
+    ]),
+    sprites: new Map([
+      [
+        partById(1001)!.symbol,
+        {
+          id: 680,
+          frameCount: 1,
+          placements: [
+            {
+              charId: 99000,
+              depth: 2,
+              frame: 1,
+              matrix: { a: 1, b: 0, c: 0, d: 1, tx: -130, ty: -130 },
+            },
+          ],
+        },
+      ],
+    ]),
+  });
+  const tank = createTank(1, { ...STARTER, parts: [body] }, 'enemy', 100, 50);
+  tank.rotation = 90; // The part center moves to (100, 60).
+  for (const [x, y, expected] of [
+    [100, 60, true],
+    [100.8, 60, true],
+    [101.2, 60, false],
+    [100, 60.8, true],
+    [100, 61.2, false],
+  ] as const) {
+    expect(pack.hitTest(tank, x, y)).toBe(expected);
+    expect(pack.hitPart(tank, tank.design.parts[0], x, y)).toBe(expected);
+  }
+});
+
 test('protection contact uses the same initial size assignment as painting', () => {
   const bounds = { width: 100, height: 80 };
   expect(protectionScale(bounds, 200)).toEqual({ x: 2, y: 2.5 });

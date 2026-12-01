@@ -16,16 +16,8 @@ export async function runPlaythrough(
     pilot = new PlaythroughPilot();
   world.hitTest = pack.hitTest;
   world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
   world.protectionRadius = pack.protectionRadius;
   world.displayWidth = pack.tankDisplayWidth;
-  world.projectileBounds = (bullet) =>
-    pack.projectileBounds(
-      bullet,
-      bullet.kind === 'turret'
-        ? world.allTanks().find((tank) => tank.uid === bullet.owner)
-        : undefined,
-    );
   // A task boundary without setTimeout's 4 ms clamp on nested timers, which alone
   // cost about 5 seconds of idle time over the run's 1,300 yields.
   const yields = new MessageChannel();

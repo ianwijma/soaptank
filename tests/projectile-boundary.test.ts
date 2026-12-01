@@ -9,7 +9,6 @@ import { World, emptyInput } from '../src/game/simulation/world';
 function setup() {
   const world = new World([], [], 12);
   world.hitTest = () => false;
-  world.hitProjectile = () => false;
   world.field.enemies = [];
   return world;
 }
@@ -212,10 +211,14 @@ test('deflected beams and stopped turrets drift past the wall without contacts o
         speed: 0,
         build: 4,
       });
-    w.hitProjectile = () => {
-      throw new Error('deflection must bypass interception');
-    };
-    for (let i = 0; i < 10; i++) tick(w, b);
+    // An opposing shot kept on top of it: deflection must bypass interception.
+    const opposing = shot(w, { enemy: true, speed: 0 });
+    w.bullets = [opposing];
+    for (let i = 0; i < 10; i++) {
+      Object.assign(opposing, { x: b.x, y: b.y });
+      tick(w, b);
+    }
+    expect([b.health, opposing.dead]).toEqual([undefined, false]);
     expect([b.x, b.y, b.dead]).toEqual([494, 20, false]);
     expect(misses(w)).toEqual([0, 0]);
     expect(w.player.shield).toBe(0);
@@ -259,9 +262,12 @@ test('turret interception includes Setup movement and the incoming deflected vec
         origin: { x: 0, y: 0 },
         speed: 10,
       });
+    // Placed so only the relative half-step, incoming minus (dx, dy), lands near the edge
+    // of the turret's real front contact circle: dx, dy = (8, 0) deflected, else (5, 1).
+    // Dropping the Setup movement or using the wrong incoming vector misses that circle.
     const incoming = shot(w, {
       enemy: true,
-      x: 20,
+      ...(deflected ? { x: 21.9, y: 0.05 } : { x: 14.85, y: 5 }),
       angle: 90,
       speed: 2,
       damage: 3,
@@ -270,9 +276,6 @@ test('turret interception includes Setup movement and the incoming deflected vec
     w.addBullet(turret, w.player);
     w.addBullet(incoming);
     expect(turret.motion).toEqual({ x: 10, y: 0 });
-    const expected = deflected ? { x: 12, y: 0 } : { x: 15, y: -1 };
-    w.hitProjectile = (b, x, y) =>
-      b === turret && Math.abs(x - expected.x) < 0.001 && Math.abs(y - expected.y) < 0.001;
     tick(w, turret);
     expect(turret.health).toBe(7);
     expect(incoming.dead).toBe(false);

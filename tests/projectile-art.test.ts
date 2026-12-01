@@ -70,7 +70,7 @@ test('a homing enemy shot can be intercepted outside the former tiny universal r
   world.addBullet(shell);
   world.addBullet(seeker);
   expect(Math.hypot(seeker.x - shell.x, seeker.y - shell.y)).toBeGreaterThan(shell.radius);
-  expect(world.hitProjectile(shell, seeker.x, seeker.y)).toBe(true);
+  expect(projectileContact(shell, seeker.x, seeker.y)).toBe(true);
   tickBullet(world, seeker, emptyInput());
   expect(seeker.dead).toBe(true);
   expect(shell.dead).toBe(false);
