@@ -37,6 +37,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | When Soap Tank work starts                 | After the repository meets the requirements in section 3, on a date the maintainer chooses.                                                                                                                                                                                                                                                                                      | Decided |
 | Compatibility with today's saves and codes | None required. Today's saves do not carry over, and Soap Tank gets its own tank code (workstream D).                                                                                                                                                                                                                                                                             | Decided |
 | Test safety net                            | Before Soap Tank changes the game, tests pin what it does today, both in the rules and in the browser.                                                                                                                                                                                                                                                                           | Decided |
+| Fast CI first                              | Before any other work, the full CI run is brought under 5 minutes, or under 10 if 5 needs fragile workarounds (section 5, phase 0).                                                                                                                                                                                                                                              | Decided |
 | Code modernization phase                   | After the safety net, the code is restructured so it can take the Soap Tank changes. Nothing the player can see changes in this phase, and the tests prove it.                                                                                                                                                                                                                   | Decided |
 | Name and branding                          | Soap Tank has its own name, documents and branding images (section 3). The artwork overhaul comes before the public launch.                                                                                                                                                                                                                                                      | Decided |
 | What is kept from the original             | The built-in tank designs, waves, part names, texts, and menu and editor layouts taken from the original game stay, and so do the rules rebuilt from its code (section 3). The maintainer accepts the risk of keeping this content.                                                                                                                                              | Decided |
@@ -303,7 +304,7 @@ To be designed before the backend is built:
 
 ## 5. Safety net and code modernization
 
-Four phases come before any Soap Tank feature. Tests first pin what the game does today. The rules are then made independent of the browser, so that whole runs can be recorded and replayed. With those recordings in place, the code is restructured for Soap Tank while everything stays green.
+Five phases come before any Soap Tank feature. CI is first made fast (phase 0). Tests then pin what the game does today. The rules are then made independent of the browser, so that whole runs can be recorded and replayed. With those recordings in place, the code is restructured for Soap Tank while everything stays green.
 
 ### What exists today
 
@@ -328,6 +329,36 @@ Declarations are counted from the source on 2026-11-17. The numbers of tests run
 3. **Many tests pin the current presentation.** 27 of the 111 browser test files refer to the 550×450 stage or the actual-size switch (a text count), and Soap Tank replaces those screens on purpose. A failing test must say clearly whether something broke or something was meant to change.
 4. **Nothing covers what Soap Tank adds:** other window shapes, touch, gamepad, save and restore, the new tank code, the backend.
 5. **Coverage is unknown.** Nobody has measured which engine code no test reaches.
+
+### Phase 0: fast CI
+
+This comes before everything else, because every later change waits for CI.
+
+**Measured on 2026-11-30 and 2026-12-01**, from one run of each kind:
+
+| Run                             | Time         | What takes the time                                                              |
+| ------------------------------- | ------------ | -------------------------------------------------------------------------------- |
+| Pull request                    | 2.5 minutes  | The smoke test only                                                              |
+| Full suite, after a merge       | 35.5 minutes | 149 browser tests in 28 minutes and the bot playthrough in 5.7 minutes           |
+| Everything else in the full run | 2 minutes    | Install, format, rule tests, browser install and the build (about half a minute) |
+
+The cause is in `playwright.config.ts`: one worker, on one machine. Times per test are not logged.
+
+**Work.**
+
+- **Slices.** The browser suite is split across several machines that run at the same time. Each slice runs its tests as today, so this adds no risk of flaky tests. More machines are fine: the repository is public, so the minutes cost nothing.
+- **One job per kind of test.** Format and rule tests, the browser slices, and the bot playthrough each get their own job, so a failure names its kind.
+- **The bot playthrough alone.** It is one test of 5.7 minutes, so slicing cannot shorten it. It runs in its own job, and making it faster is part of this phase.
+- **Changes that touch no code.** A change to documents only skips the browser tests.
+- **Several workers per machine.** Tried, and kept only if repeated runs stay green. The browser tests depend on frame timing.
+- **Times per test are reported,** so the slowest tests are known.
+- **No test is removed** to gain time. The restructure in phase 4 needs them.
+
+**Target (decided).** The full run takes under 5 minutes. If that needs fragile workarounds, under 10 minutes is accepted.
+
+**On pull requests (decided).** The full browser suite runs on every pull request only if it takes under 5 minutes. Otherwise pull requests keep the smoke test and the full suite runs after the merge, as today.
+
+**Done when** the target is met on repeated runs, and `docs/delivery.md` and `README.md` describe the new jobs and time limits.
 
 ### Phase 1: safety net
 
@@ -782,6 +813,7 @@ So a small tank with late-game weapons is already possible, within its smaller b
 
 ## 8. Order and dependencies
 
+0. **Fast CI** (section 5, phase 0). Nothing else starts before it, and nothing runs alongside it.
 1. **Name, license and repository** (section 3). Soap Tank has its own name, the `LICENSE` file and the license field. Still to come: claiming the itch.io name, the contributor license agreement in the repository's first commit, and going public once the checks in section 3 pass.
 2. **Safety net** (section 5, phase 1), starting with the baseline.
 3. **Self-contained rules** (phase 2). Small deliberate rule changes; includes the size calculation.
