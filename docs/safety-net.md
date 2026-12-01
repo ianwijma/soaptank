@@ -1,0 +1,42 @@
+# Safety net
+
+The record of phase 1 of [the plan](v2-plan.md) (section 5): what the tests did before Soap Tank changed the game.
+
+## Baseline
+
+Every test was run once on the repository's first commit, `fdd3922`, on 2026-12-01. The machine was a 16-core Linux desktop with the system Chrome, one Playwright worker, as `playwright.config.ts` sets it.
+
+| Suite         | Command            | Result                               | Time                                                          |
+| ------------- | ------------------ | ------------------------------------ | ------------------------------------------------------------- |
+| Rule tests    | `bun run check`    | 1,215 passed, 0 failed, in 157 files | 13 s, type check included                                     |
+| Browser tests | `bun run test:e2e` | 150 passed, 0 failed, in 111 files   | 16.2 minutes: 940 s of tests, the rest the build and start-up |
+
+The browser run set `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, as CI does. The bot playthrough took 204 s, so it would also have fitted the local 5-minute budget.
+
+**Flaky tests: none found, none set aside.** Playwright retries nothing here, so a flaky test shows as a failure, and there was none. One run cannot prove a test stable, so the CI history counts as well:
+
+- **One worker.** Every finished CI run of the full browser suite on `develop` and on pull requests up to `8481607` passed.
+- **Two workers per slice.** Three of five CI runs failed on timing, in seven tests across six files (`docs/delivery.md`). The browser tests depend on frame timing and are stable only with one worker and an otherwise idle machine. That is a limit of the suite, not a flaky test.
+
+A red result on one worker therefore means something. If a test turns flaky later, it is fixed, or set aside with a note here. A flaky test of the editor or the tank viewer is set aside, not fixed (plan, section 5).
+
+**Slowest browser tests** in the baseline run. The other 135 tests took under 11 s each.
+
+| Test file                      | Test                                        |       Seconds |
+| ------------------------------ | ------------------------------------------- | ------------: |
+| `playthrough.spec.ts`          | fresh game reaches the boss and win         |         204.0 |
+| `secondary-help.spec.ts`       | secondary help pauses on avatar replacement |          23.2 |
+| `upgrade-presentation.spec.ts` | upgrade screen three-card geometry          |          17.9 |
+| `game.spec.ts`                 | smoke path                                  |          17.5 |
+| `edit-flow.spec.ts`            | edit slider                                 |          16.3 |
+| `creator-point.spec.ts`        | public drag exports (two tests)             | 16.0 and 13.5 |
+| `settings-session.spec.ts`     | live FPS and saved preference               |          15.0 |
+| `pause-flow.spec.ts`           | pause and Info share transition frames      |          14.4 |
+| `settings-screen.spec.ts`      | paused settings                             |          14.2 |
+| `creator-enemy-stats.spec.ts`  | enemy info defaults and sliders             |          13.6 |
+| `upgrade-defaults.spec.ts`     | exact upgrade defaults                      |          13.6 |
+| `pause-bitmap.spec.ts`         | pause captures once                         |          12.4 |
+| `creator-alert.spec.ts`        | empty-save alert                            |          12.3 |
+| `upgrade-loading.spec.ts`      | missing default retains loading             |          11.9 |
+
+CI is faster than this run because it splits the browser suite over 14 machines (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough about five times faster; no other test changed.
