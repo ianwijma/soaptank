@@ -140,6 +140,24 @@ test('a refused upgrade pick and a win dialog that is not open change nothing', 
   expect(JSON.stringify(snapshot(world))).toBe(before);
 });
 
+test('the avatar library arrives as a command and the help latch as a start option', () => {
+  const offered = (designs: TankDesign[]) => {
+    const world = startBeforeUpgrade();
+    world.command({ type: 'set-avatar-library', designs });
+    world.step(emptyInput());
+    return world.offers;
+  };
+  const [base] = offered([]);
+  // The newest library tank that fits a slot wins over the built-in one.
+  const own: TankDesign = { ...base, id: 'own', name: 'Own' };
+  expect(offered([]).map((tank) => tank.id)).not.toContain('own');
+  expect(offered([own]).map((tank) => tank.id)).toContain('own');
+
+  const seen = new World([], [], 7, undefined, undefined, [], undefined, true);
+  seen.command({ type: 'edit-player', design: armed });
+  expect(seen.mode).toBe('playing');
+});
+
 test('a command takes effect at once and is filed under one step only', () => {
   const { world } = start();
   world.command({ type: 'pause' });

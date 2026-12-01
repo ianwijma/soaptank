@@ -22,6 +22,7 @@
     "combat-effects.test.ts": "presentation",
     "combat-sound.test.ts": "engine",
     "combat-statistics.test.ts": "engine",
+    "command-channel.test.ts": "engine",
     "creator-alert.test.ts": "presentation",
     "creator-controls.test.ts": "presentation",
     "creator-details.test.ts": "presentation",
