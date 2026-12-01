@@ -127,6 +127,10 @@ export class World {
   set mode(value: WorldMode) {
     this.flow.mode = value;
   }
+  /** A dialog (pause, upgrade, help, win) has stopped the rules. Drawing reads this. */
+  get halted() {
+    return this.flow.state === 'stopped';
+  }
   hitSoundTimer = -1;
   readonly actorParents = new ActorParents();
   readonly actorArtwork = new ActorArtwork();
@@ -367,6 +371,8 @@ export class World {
     flashTimer: number;
     effect: Effect;
     field: Field;
+    /** The offset baked into the ring's position. Drawing takes it out unless shake is drawn. */
+    shakeAtStart: Vec;
   } | null = null;
   hud = new HudState();
   tacticalHud = new TacticalHudState();
@@ -513,11 +519,13 @@ export class World {
     this.actorArtwork.enterFrame();
     this.effectEngine.enterFrame();
     this.pickupDisplays.enterFrame();
-    // Timers fire and the shake moves before this step's rules run. Both hold while a dialog
-    // stops the world, so how long it stays open never changes the run.
+    // The shake moves, then the timers fire, before this step's rules run (the browser's old
+    // order: the stage aged the shake before the world stepped). Both hold while a dialog
+    // stops the world, so how long it stays open changes neither. Paused steps still advance
+    // projectile poses, so pause length is not wholly free of effect.
     if (this.flow.state !== 'stopped') {
-      this.stepTimers.advance();
       this.shake.tick(() => this.rng.next());
+      this.stepTimers.advance();
     }
     if (!this.mainEffects.hosted) this.mainEffects.tick();
     try {
@@ -772,6 +780,7 @@ export class World {
       flashTimer: 0,
       effect,
       field: this.field,
+      shakeAtStart: { ...this.shake.position },
     };
     this.fieldDisplays.beginCollapse(this.field);
     this.flow.collapse();

@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
-import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { DEFAULT_SETTINGS, STAGE } from '../src/game/core/constants';
 import { STARTER } from '../src/game/data/catalog';
 import emitters from '../src/game/data/emitters.json';
-import { drawnShake } from '../src/game/render/drawn-shake';
+import { collapseShakeCorrection, drawnShake } from '../src/game/render/drawn-shake';
+import { projectEffects } from '../src/game/render/effect-projection';
 import { StageRuntime } from '../src/game/services/stage-runtime';
 import { createTank } from '../src/game/simulation/tank';
 import { tickGuns } from '../src/game/simulation/weapons';
@@ -138,4 +139,146 @@ test('the shake offset still decides a Spike hit, and the zoom does not', () => 
     expect(spike({ x: 0, y: 0 }, zoom)).toEqual(still);
     expect(spike({ x: -3.5, y: 0 }, zoom)).toEqual(shaken);
   }
+});
+
+/**
+ * A Spike run through the World's own hit test (no stub). The player's parts are widened so
+ * that the emitter, `along` pixels from the avatar toward the stage corner, is inside the body.
+ * The range gate is then the only thing that can still say no.
+ */
+function realSpike(offset: { x: number; y: number }, zoom: number, along: number) {
+  const world = new World([], [], 3),
+    owner = createTank(
+      world.nextId(),
+      {
+        ...STARTER,
+        id: 'E-spike',
+        avatar: false,
+        speed: 0,
+        parts: [STARTER.parts[0], { ...STARTER.parts[1], type: 4026, rotation: 0 }],
+      },
+      'enemy',
+      0,
+      0,
+      undefined,
+      undefined,
+      world,
+    );
+  world.field.enemies = [owner];
+  importActorFixtures(world);
+  world.player.life = 40;
+  world.player.radius = 0.1;
+  // A copy: the catalog's parts are shared with every other test.
+  world.player.design = {
+    ...world.player.design,
+    parts: world.player.design.parts.map((part) => ({ ...part, radius: 40 })),
+  };
+  world.viewZoom = zoom;
+  const emitter = world.muzzle(owner, owner.guns[0], 13, emitters['4026'].length - 1),
+    corner = Math.hypot(STAGE.cx, STAGE.cy);
+  Object.assign(world.player, {
+    x: emitter.x + (along * STAGE.cx) / corner,
+    y: emitter.y + (along * STAGE.cy) / corner,
+  });
+  setFieldFixtureLayout(world);
+  world.shake.position = offset;
+  world.actorParents.sync(world);
+  tickGuns(world, owner, emptyInput());
+  return { life: world.player.life, velocity: { ...world.player.velocity } };
+}
+
+test('with real collision geometry the shake offset decides a Spike hit and the zoom does not', () => {
+  // Without a shake the range gate stops this emitter (last hit at 33.10 px); this offset
+  // moves the stage far enough for it to pass (last hit at 33.49 px).
+  const along = 33.3,
+    still = realSpike({ x: 0, y: 0 }, 1, along),
+    shaken = realSpike({ x: 4, y: -4 }, 1, along);
+  expect(still.life).toBe(40);
+  expect(shaken.life).toBe(37);
+  expect(shaken.velocity).not.toEqual(still.velocity);
+  for (const zoom of [0.5, 1.5]) {
+    expect(realSpike({ x: 0, y: 0 }, zoom, along)).toEqual(still);
+    expect(realSpike({ x: 4, y: -4 }, zoom, along)).toEqual(shaken);
+  }
+});
+
+/** A step in which the rocket volley fires and the shake draws, with the draws labelled. */
+function drawOrder() {
+  const world = new World([], [], 5),
+    draws: string[] = [],
+    next = world.rng.next.bind(world.rng),
+    tick = world.shake.tick.bind(world.shake);
+  let source = 'rules';
+  world.rng.next = () => {
+    draws.push(source);
+    return next();
+  };
+  world.shake.tick = (random) => {
+    source = 'shake';
+    tick(random);
+    source = 'rules';
+  };
+  world.startRocketTimer(world.player, world.player.guns[0]);
+  const input = emptyInput();
+  world.step(input);
+  world.step(input);
+  // Three ticks later (the fifth step) the shake rolls and the first rocket is due.
+  world.shake.shake(20);
+  draws.length = 0;
+  for (let i = 0; i < 3; i++) world.step(input);
+  return draws;
+}
+
+test('the shake advances before the step timers draw from the rules generator', () => {
+  const draws = drawOrder();
+  expect(draws.filter((source) => source === 'rules').length).toBeGreaterThan(0);
+  expect(draws[0]).toBe('shake');
+  expect(draws.indexOf('shake')).toBeLessThan(draws.indexOf('rules'));
+});
+
+test('the picture is centred while the world is stopped, and the shake resumes where it was', () => {
+  const world = new World([], [], 7),
+    on = { ...DEFAULT_SETTINGS, shake: true },
+    off = { ...DEFAULT_SETTINGS, shake: false },
+    input = emptyInput();
+  world.shake.shake(40);
+  for (let i = 0; i < 6; i++) world.step(input);
+  const held = { ...world.shake.position },
+    remaining = world.shake.remaining;
+  expect(held.x || held.y).toBeTruthy();
+  expect(drawnShake(world, on)).toEqual(held);
+  expect(drawnShake(world, off)).toEqual({ x: 0, y: 0 });
+  world.pause();
+  expect(drawnShake(world, on)).toEqual({ x: 0, y: 0 });
+  for (let i = 0; i < 10; i++) world.step(input);
+  expect(world.shake.position).toEqual(held);
+  expect(world.shake.remaining).toBe(remaining);
+  world.resume();
+  expect(drawnShake(world, on)).toEqual(held);
+});
+
+test('a collapse ring is drawn with its starting shake offset only when the setting is on', () => {
+  const world = new World([], [], 9),
+    on = { ...DEFAULT_SETTINGS, shake: true },
+    off = { ...DEFAULT_SETTINGS, shake: false };
+  world.player.x = 100;
+  world.player.y = -50;
+  setFieldFixtureLayout(world);
+  world.shake.position = { x: 3, y: -2 };
+  world.beginCollapse(0);
+  const effect = world.collapse!.effect,
+    paint = (settings: typeof on) =>
+      projectEffects(world, collapseShakeCorrection(world, settings)).find(
+        (p) => p.clip === effect,
+      )!;
+  // The rules bake the offset into the ring's position and keep a copy beside it.
+  expect([effect.x, effect.y]).toEqual([-97, 48]);
+  expect(world.collapse!.shakeAtStart).toEqual({ x: 3, y: -2 });
+  expect([paint(off).x, paint(off).y]).toEqual([-100, 50]);
+  expect([paint(on).x, paint(on).y]).toEqual([-97, 48]);
+  // The drawing does not touch the rules' ring.
+  expect([effect.x, effect.y]).toEqual([-97, 48]);
+  // A stopped world is drawn centred, ring included.
+  world.mode = 'upgrade';
+  expect([paint(on).x, paint(on).y]).toEqual([-100, 50]);
 });

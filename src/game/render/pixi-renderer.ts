@@ -2,7 +2,7 @@ import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
 import { STAGE } from '../core/constants';
 import { DEG } from '../core/math';
-import { drawnShake, NO_SHAKE } from './drawn-shake';
+import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
 import { MainBackgroundView } from './main-background-view';
 import type { Field, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
@@ -353,7 +353,10 @@ export class GameRenderer {
         drawing.destroy();
         this.pickupNodes.delete(pickup);
       }
-    this.combatEffects?.update(projectEffects(world), projectLowerEffectMasks(world));
+    this.combatEffects?.update(
+      projectEffects(world, collapseShakeCorrection(world, settings)),
+      projectLowerEffectMasks(world),
+    );
     this.tacticalHud?.update(world.tacticalHud);
     this.minimap?.update(world);
     this.hud?.update(world);
