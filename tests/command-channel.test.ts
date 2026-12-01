@@ -239,6 +239,59 @@ test('components and services reach the World through commands', () => {
   expect(found).toEqual([]);
 });
 
+// The artwork-only frame is part of the record, so the World's artwork pass is reached only
+// through `World.artworkFrame` (tests may still call `advanceArtwork` on a World directly).
+// Inside the simulation each owner passes the pass to its own parts, on `this` or an allowed
+// receiver.
+const passes: { file: string; receiver: string }[] = [
+  { file: 'game/core/actor-artwork.ts', receiver: 'playback' },
+];
+
+function artworkCalls(file: string, text: string): string[] {
+  const sourceFile = ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const problems: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (memberName(node) === 'advanceArtwork') {
+      const receiver = (node as ts.PropertyAccessExpression).expression.getText(sourceFile);
+      if (
+        !/^this(\.(?!world\b)|$)/.test(receiver) &&
+        !passes.some((entry) => entry.file === file && entry.receiver === receiver)
+      ) {
+        const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+        problems.push(`${file}:${line}: \`${receiver}.advanceArtwork\`; use World.artworkFrame`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return problems;
+}
+
+test('nothing under src runs the World artwork pass except as an artwork frame', () => {
+  for (const line of [
+    'world.advanceArtwork();',
+    "w['advanceArtwork']();",
+    'this.world.advanceArtwork();',
+    'const pass = world?.advanceArtwork;',
+  ])
+    expect(artworkCalls('components/x.tsx', line).length).toBe(1);
+  expect(artworkCalls('components/x.tsx', 'this.pickups.advanceArtwork();')).toEqual([]);
+  for (const entry of passes)
+    expect(readFileSync(`${source}/${entry.file}`, 'utf8')).toContain(
+      `${entry.receiver}.advanceArtwork`,
+    );
+  const found = (readdirSync(source, { recursive: true }) as string[])
+    .filter((name) => /\.tsx?$/.test(name))
+    .flatMap((name) => artworkCalls(name, readFileSync(`${source}/${name}`, 'utf8')));
+  expect(found).toEqual([]);
+});
+
 test('every allow-list entry is still used', () => {
   for (const entry of allowed) {
     const text = readFileSync(`${source}/${entry.file}`, 'utf8');
