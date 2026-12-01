@@ -18,7 +18,7 @@ function play(background: Background) {
     world.onCameraMove = (x, y) => stage.background.move(x, y);
     if (background === 'efficient') stage.background.efficient = true;
     if (background === 'stopped') stage.background.stop();
-    stage.subscribe({ mainStep: () => world.step(input, 20, false) });
+    stage.subscribe({ mainStep: () => world.step(input, false) });
     step = () => stage.advance(20, 50);
   }
   world.damage(world.player, 2);
