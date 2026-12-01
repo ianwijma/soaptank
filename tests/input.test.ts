@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import { GameInput } from '../src/game/core/input';
+import { GameInput } from '../src/game/services/game-input';
 import type { Settings } from '../src/game/core/types';
 
 // Characterization of today's keyboard and mouse input. GameInput listens on the host,

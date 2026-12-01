@@ -1,6 +1,6 @@
-import { STAGE } from './constants';
-import { canonicalHotkey, hotkeyDirections } from './hotkeys';
-import type { InputFrame, Settings } from './types';
+import { STAGE } from '../core/constants';
+import { canonicalHotkey, hotkeyDirections } from '../core/hotkeys';
+import type { InputFrame, Settings } from '../core/types';
 export class GameInput {
   private keys = new Set<string>();
   private fire = false;
