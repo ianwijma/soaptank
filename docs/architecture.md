@@ -45,7 +45,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 - **Weapons and modules.** The other 73 parts are painted from numeric layouts in `part-geometry.json`.
 - **Projectiles.** `src/game/assets/projectile-art.ts` builds cached polygons for each shot from `projectile-geometry.json`, and `src/game/render/projectile-view.ts` paints them. Painting and hit testing use the same polygons.
 - **Screens.** The menu, HUD, minimap, pause, upgrade and win screens, the creator and the tank library draw simple shapes and text placed by the layout data in `src/game/data` (for example `hud-geometry.json`, `creator-palette.json`, `upgrade-screen.json`).
-- **Tier measurement.** The editor measures a tank's tier from the area its body parts cover in the drawn artwork (`src/game/assets/class-measurement.ts`). The plan replaces this with a numeric calculation (workstream K).
+- **Tier measurement.** The editor measures a tank's tier from the area its body parts cover in the drawn artwork (`src/game/assets/class-measurement.ts`). The plan replaces this with a numeric calculation (workstream K). That calculation now exists in `src/game/simulation/body-size.ts` and is not yet used by the editor.
 
 `AssetPack` keeps the drawn parts, their poses per tank and the hit-test shapes. `GameRenderer` owns Pixi textures and display trees and releases them when a run ends or the viewport unmounts.
 
