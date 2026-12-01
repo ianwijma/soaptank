@@ -159,7 +159,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # The test's own budget is 10 minutes; setup and uploads need room around it.
+    timeout-minutes: 15
     env:
       SOAPTANK_PLAYTHROUGH_LONG_RUN: '1'
       PLAYWRIGHT_JSON_OUTPUT_NAME: timings/playthrough.json
