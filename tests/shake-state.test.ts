@@ -236,7 +236,8 @@ test('the shake advances before the step timers draw from the rules generator', 
   expect(draws.indexOf('shake')).toBeLessThan(draws.indexOf('rules'));
 });
 
-test('the picture is centred while the world is stopped, and the shake resumes where it was', () => {
+// Maintainer decision of 2026-12-02: a paused picture shows the frozen offset, not a centred one.
+test('the picture shows the held offset while the world is stopped, and the shake resumes there', () => {
   const world = new World([], [], 7),
     on = { ...DEFAULT_SETTINGS, shake: true },
     off = { ...DEFAULT_SETTINGS, shake: false },
@@ -249,8 +250,10 @@ test('the picture is centred while the world is stopped, and the shake resumes w
   expect(drawnShake(world, on)).toEqual(held);
   expect(drawnShake(world, off)).toEqual({ x: 0, y: 0 });
   world.pause();
-  expect(drawnShake(world, on)).toEqual({ x: 0, y: 0 });
+  expect(drawnShake(world, on)).toEqual(held);
+  expect(drawnShake(world, off)).toEqual({ x: 0, y: 0 });
   for (let i = 0; i < 10; i++) world.step(input);
+  expect(drawnShake(world, on)).toEqual(held);
   expect(world.shake.position).toEqual(held);
   expect(world.shake.remaining).toBe(remaining);
   world.resume();
@@ -278,7 +281,8 @@ test('a collapse ring is drawn with its starting shake offset only when the sett
   expect([paint(on).x, paint(on).y]).toEqual([-97, 48]);
   // The drawing does not touch the rules' ring.
   expect([effect.x, effect.y]).toEqual([-97, 48]);
-  // A stopped world is drawn centred, ring included.
+  // A stopped world keeps the ring's starting offset when shake is drawn, and drops it when not.
   world.mode = 'upgrade';
-  expect([paint(on).x, paint(on).y]).toEqual([-100, 50]);
+  expect([paint(on).x, paint(on).y]).toEqual([-97, 48]);
+  expect([paint(off).x, paint(off).y]).toEqual([-100, 50]);
 });

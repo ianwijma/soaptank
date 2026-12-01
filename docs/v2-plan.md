@@ -404,8 +404,10 @@ The cause is in `playwright.config.ts`: one worker, on one machine. Times per te
 
 - The speed setting is gone. The settings screens show a gap where its row was, and the paused settings rows slide in three steps earlier.
 - Efficiency Mode no longer speeds the game up: it ran the rules at 90 steps a second and now runs them at 50, like every other setting.
-- Pausing during a shake shows a centred picture, and the shake picks up again on resume. Menus draw no shake. The shake setting now hides every shake, the collapse ring's included.
+- Pausing during a shake holds the picture where the shake stopped, and the shake picks up again on resume. Menus draw no shake. The shake setting now hides every shake, the collapse ring's included.
 - Nothing else is meant to look different.
+
+**Decided on 2026-12-02, after the work.** The maintainer settled three choices that came up: a paused picture shows the frozen shake offset, not a centred picture; the gap where the speed row was stays until the settings screens are rebuilt; a tank the game world did not create keeps the first-frame pose fallback, which only tests and fixtures reach.
 
 **Found, not changed.** Two oddities of the current game came up and were left as they are:
 

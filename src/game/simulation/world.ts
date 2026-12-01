@@ -135,10 +135,6 @@ export class World {
   set mode(value: WorldMode) {
     this.flow.mode = value;
   }
-  /** A dialog (pause, upgrade, help, win) has stopped the rules. Drawing reads this. */
-  get halted() {
-    return this.flow.state === 'stopped';
-  }
   hitSoundTimer = -1;
   readonly actorParents = new ActorParents();
   /** The animation poses of every tank, for the simulation: only it creates and advances them. */
