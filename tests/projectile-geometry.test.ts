@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
-import { AssetPack, type Bounds, type SpriteInfo } from '../src/game/assets/asset-pack';
+import { AssetPack } from '../src/game/assets/asset-pack';
+import type { Bounds, SpriteInfo } from '../src/game/core/art/art-types';
 import {
   authoredProjectileBounds,
   projectileShapes,
   projectileGeometrySource,
-} from '../src/game/assets/projectile-geometry';
-import { ArtClip } from '../src/game/assets/art-clip';
+} from '../src/game/core/art/projectile-geometry';
+import { ArtClip } from '../src/game/core/art/art-clip';
 import data from '../src/game/data/projectile-geometry.json';
 import type { Projectile } from '../src/game/core/types';
 import { createProjectile } from '../src/game/simulation/create-projectile';

@@ -1,4 +1,4 @@
-import type { DisplayPlacement, SpriteInfo } from './asset-pack';
+import type { DisplayPlacement, SpriteInfo } from './art-types';
 const identity = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 
 /** Authored placements only; never stores a live clip, age, random stream or parent.

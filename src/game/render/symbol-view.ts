@@ -1,4 +1,4 @@
-import { CONTACT_IDENTITY, type ContactMatrix } from '../assets/contact-transform';
+import { CONTACT_IDENTITY, type ContactMatrix } from '../core/art/contact-transform';
 import {
   AlphaFilter,
   Container,
@@ -8,8 +8,9 @@ import {
   type Texture,
   type BLEND_MODES,
 } from 'pixi.js';
-import type { AssetPack, DisplayPlacement, Raster } from '../assets/asset-pack';
-import { ArtClip, type ClipLine } from '../assets/art-clip';
+import type { AssetPack, Raster } from '../assets/asset-pack';
+import type { DisplayPlacement } from '../core/art/art-types';
+import { ArtClip, type ClipLine } from '../core/art/art-clip';
 import {
   composeColor,
   fixedColorMultiplier,

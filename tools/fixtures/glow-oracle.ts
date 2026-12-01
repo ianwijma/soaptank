@@ -1,4 +1,4 @@
-import type { GlowFilter } from '../../src/game/assets/asset-pack';
+import type { GlowFilter } from '../../src/game/core/art/art-types';
 import type { ColorTransform } from '../../src/game/assets/color-transform';
 
 /** Independent byte-image oracle, not part of the game. */

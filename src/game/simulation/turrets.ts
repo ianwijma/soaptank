@@ -1,5 +1,5 @@
 import { projectileOutside } from './projectile-boundary';
-import { projectileContact } from '../assets/projectile-art';
+import { projectileContact } from '../core/art/projectile-art';
 import { direction, distance } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import { actorAngle, actorHeading } from './actor-movement';

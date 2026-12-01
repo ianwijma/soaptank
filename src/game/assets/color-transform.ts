@@ -1,4 +1,4 @@
-import type { DisplayPlacement } from './asset-pack';
+import type { DisplayPlacement } from '../core/art/art-types';
 import { displayAlpha } from '../core/display-values';
 export type ColorTransform = NonNullable<DisplayPlacement['color']>;
 export const IDENTITY_COLOR: ColorTransform = { mult: [1, 1, 1, 1], add: [0, 0, 0, 0] };

@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
-import { ArtClip, type ClipSource } from '../src/game/assets/art-clip';
-import { AssetPack, type Bounds, type DisplayPlacement } from '../src/game/assets/asset-pack';
+import { ArtClip, type ClipSource } from '../src/game/core/art/art-clip';
+import { AssetPack } from '../src/game/assets/asset-pack';
+import type { Bounds, DisplayPlacement } from '../src/game/core/art/art-types';
 import {
   projectileScriptBounds,
   scriptBounds,
   type ScriptBoundsSource,
-} from '../src/game/assets/projectile-bounds';
+} from '../src/game/core/art/projectile-bounds';
 import type { Projectile } from '../src/game/core/types';
 import { overlaps } from '../src/game/simulation/mines';
 import { World } from '../src/game/simulation/world';

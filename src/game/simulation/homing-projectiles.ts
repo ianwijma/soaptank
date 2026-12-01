@@ -1,5 +1,5 @@
 import type { Projectile, Tank, Vec } from '../core/types';
-import { projectileContact } from '../assets/projectile-art';
+import { projectileContact } from '../core/art/projectile-art';
 import { actorAngle, actorDirection, actorHeading } from './actor-movement';
 import { displayPixel } from '../core/display-values';
 import { tankHitDetail } from './hit-location';
