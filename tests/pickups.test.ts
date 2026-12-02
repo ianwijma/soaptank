@@ -66,6 +66,16 @@ test('bubbles refill health first and only the overflow fills growth', () => {
   expect([world.player.life, world.growth]).toEqual([50, 100]);
 });
 
+test('a negative bubble value changes neither health nor growth', () => {
+  const world = new World([], [STARTER, STARTER], 1);
+  world.player.life = 40;
+  world.growth = 30;
+  collectBubble(world, -5);
+  expect([world.player.life, world.growth]).toEqual([40, 30]);
+  collectBubble(world, -1000);
+  expect([world.player.life, world.growth]).toEqual([40, 30]);
+});
+
 test('a collected pickup pays health first, then growth, through the field step', () => {
   const world = new World([], [], 1);
   world.player.life = 48;

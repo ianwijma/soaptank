@@ -538,7 +538,7 @@ The code is restructured so each workstream has a place to attach. Each item kee
 | One place that decides sharpness | `src/game/render/sharpness.ts`: the stage resolution per quality setting, the scale artwork is drawn at, and the resolution of the offscreen tank pictures. All are today's values. |
 | Split the asset loader | `stand-in-art.ts` decides what is drawn, `part-art.ts`, `svg-compose.ts` and `raster.ts` draw it, `part-cache.ts` keeps it. `AssetPack` is still the one object the rest of the code holds. |
 | Input as actions | `GameInput` builds the per-step input record from input devices. `KeyboardMouseDevice` is the only one. Tests written against the old code pin its frames and callbacks. |
-| Handling and tier tables as data | `src/game/data/tiers.json`: one row per tier (speed, armor, ring, size limit, weapon points) and one per level (health length). The counts come from the table (`src/game/core/tiers.ts`). |
+| Handling and tier tables as data | `src/game/data/tiers.json`: one row per tier (speed, armor, ring, size limit, weapon points) and one per level (length of the growth bar). The counts come from the table (`src/game/core/tiers.ts`). |
 | World state inventory | `docs/world-state.md` lists every field of `World` by kind, and the callbacks and timers attached to rule state. `tests/world-state.test.ts` fails when a field is added or removed without it. |
 | Tank code behind one interface | `TankCodeFormat` and a registry in `src/game/services/tank-code.ts`. Today's format is version 1 and the only one. |
 | Module boundaries enforced by a linter | `eslint.config.mjs`: a wrong import between layers fails `bun run lint`, which is part of `bun run check` and of CI. |
@@ -866,8 +866,8 @@ The direction is decided. The details are designed during implementation.
 
 **Upgrade protection.**
 
-- **Today.** A full health bar upgrades the tank. The new tank starts with about 1% of its new bar: 2 of 100 at level 1 and 27 of 2,000 at level 6 (`rebuildPlayer` in `src/game/simulation/world.ts`). One hit usually kills it. Death drops the player a level with the bar one point short of full, so the next pickup upgrades again and the cycle repeats.
-- **Change.** In Soap Tank an upgraded tank starts with a full health bar (workstream K). That ends the cycle. The intent is that a fresh tank survives several hits; whether it does depends on the health formulas and the enemies' weapons, which are tuned through play rather than guaranteed now.
+- **Before step 6.** A full health bar upgraded the tank. The new tank started with about 1% of its new bar: 2 of 100 at level 1 and 27 of 2,000 at level 6. One hit usually killed it. Death dropped the player a level with the bar one point short of full, so the next pickup upgraded again and the cycle repeated.
+- **Change.** In Soap Tank an upgraded tank starts with full health and an empty growth bar (workstream K; `rebuildPlayer` and `checkProgression` in `src/game/simulation/world.ts` do this now). That ends the cycle. The intent is that a fresh tank survives several hits; whether it does depends on the health formulas and the enemies' weapons, which are tuned through play rather than guaranteed now.
 - **No invulnerability.** The player can still be hit and can still lose the tank under heavy fire.
 - **Dropped.** A temporary buffer of extra health after an upgrade was considered. With full health on upgrade it is not needed.
 
@@ -906,7 +906,7 @@ A tank's stats are calculated from its parts. Nobody types them in, and no tank 
 
 - **Tier.** The editor calculates it: the area the body parts cover, counted in pixels of the drawn artwork against five thresholds (`measureClass` in `src/game/assets/class-measurement.ts`, `CLASS_PIXELS` in `src/game/core/constants.ts`). Imported codes and built-in tanks carry a stored tier that is trusted as it is. Weapons do not set the tier; the tier limits how many weapon points a tank may carry.
 - **A player tank's speed and armor** come from its tier. Its turn rate follows its speed.
-- **A player's health bar** comes from the run's level, not from the tank: 50, 100, 170, 250, 400, 800 and 2,000 for levels 0 to 6 (`MAX_LIFE`).
+- **A player's health bar** comes from the tank's build (`playerHealth` in `src/game/simulation/play-stats.ts`), not from the run's level. The run's level sets only the length of the growth bar: 50, 100, 170, 250, 400, 800 and 2,000 for levels 0 to 6 (`GROWTH_LENGTH`; this was `MAX_LIFE` before step 6).
 - **An enemy's life, reward and speed are typed in** by the creator, within 1 to 1000, 1 to 500 and 0 to 4.
 - **The editor already suggests values.** Its formula uses body points, weapon points and tier (`creatorSuggestedStats` in `src/game/core/creator-enemy-stats.ts`).
 - **Difficulty** is calculated from speed, weapon points, life and reward, and waves pick enemies by these numbers.
@@ -935,16 +935,25 @@ So the existing suggestion is a reasonable starting formula for life and reward,
 - **Built-in tanks follow the formulas.** 34 of the 43 built-in enemies have a life that differs from the editor's suggestion, so the campaign's balance changes at that point and the recorded runs are re-recorded with it.
 - **Bosses.** The game's own bosses keep hand-set stats. Published tanks never can.
 
-**Health and growth.** Today one bar does two jobs: it is the tank's health, and filling it upgrades the tank. Soap Tank splits them.
+**Health and growth.** Before step 6 one bar did two jobs: it was the tank's health, and filling it upgraded the tank. Soap Tank splits them, and the code now has two bars.
 
 - **Health bar.** Its length comes from the tank. Damage removes health and nothing else.
 - **Growth bar.** It fills from collected bubbles. When it is full the tank upgrades. Hits never reduce it. Its length depends on the run's level; the starting values are today's bar lengths (50, 100, 170, 250, 400, 800 and 2,000).
 - **Upgrade.** The new tank starts with full health and an empty growth bar.
 - **Health reaches zero.** The tank is downgraded one level. The earlier tank starts with full health and an empty growth bar.
-- **Boss trigger.** Today the boss appears once the player's health reaches 1,000 at level 5 or above (`src/game/simulation/world.ts`). With health from the build, a small late-game tank might never reach it. K replaces every progression check that reads the old bar, including this one, with level and growth. Decided on 2026-12-03: at level 6, the boss comes on the first field crossing with at least 1,000 of 2,000 growth. The bot playthrough must still reach the boss and the win screen.
-- **At the lowest level** there is nothing to downgrade to. Today the game moves the player to a neighboring field with one point of health. Decided on 2026-12-03: the tank is thrown into the field it came from, or the nearest neighboring field if it has not left the start field, and stays at level 0 with full health and a half-full growth bar.
+- **Boss trigger.** Before step 6 the boss appeared once the player's health reached 1,000 at level 5 or above. With health from the build, a small late-game tank might never reach it. K replaces every progression check that reads the old bar, including this one, with level and growth. Decided on 2026-12-03: at level 6, the boss comes on the first field crossing with at least 1,000 of 2,000 growth. The code now does this (`BOSS_TRIGGER_GROWTH`, and the level 6 as a number, in `src/game/simulation/world.ts`). The bot playthrough must still reach the boss and the win screen.
+- **At the lowest level** there is nothing to downgrade to. Before step 6 the game moved the player to a neighboring field with one point of health. Decided on 2026-12-03: the tank is thrown into the field it came from, or the nearest neighboring field if it has not left the start field, and stays at level 0 with full health and a half-full growth bar. The code now does this.
 
-**How bubbles are shared.** Enemies drop bubbles worth their reward, and each bubble heals by its value today. With two bars there are several ways to use them:
+**How the health and growth items were read.** These readings were made while doing the work. The maintainer has not confirmed them.
+
+- **A full growth bar loses the rest of a bubble.** Growth stops at the level's length, as health stops at its length. What a bubble has left over is gone.
+- **The field it came from.** It is the field the player was in right before arriving in the current one. The throw falls back to the nearest exit when there is no such field, and also when no jump lands in it: the field was destroyed, or a death in the middle of a crossing would need a diagonal step or no step at all.
+- **The throw is a deadhead jump.** It does not trigger the boss, as before.
+- **Player speed is not rewired in this step.** It still reads the tier table by class, which gives the same numbers as the build's speed.
+- **The HUD.** Both bars sit in one panel that slides in when either value changes. The growth bar is shown at level 6 too.
+- **"Bubbles left" at level 6** counts to the full length of the bar (2,000), although the boss needs 1,000 growth.
+
+**How bubbles are shared.** Enemies drop bubbles worth their reward. Before step 6 each bubble healed by its value; now it refills health first and the rest fills growth. With two bars there are several ways to use them:
 
 | Scheme                | How it works                                                                                      | Effect                                                                                                   |
 | --------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |

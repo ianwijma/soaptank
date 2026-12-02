@@ -11,6 +11,7 @@ import { availableWaves, matchesRule, rollWave } from '../src/game/simulation/wa
 import { Random } from '../src/game/core/math';
 import rules from '../src/game/data/rules.json';
 import { GROWTH_LENGTH } from '../src/game/core/constants';
+import { collectBubble } from '../src/game/simulation/pickups';
 const input = emptyInput;
 function finishTransit(world: World) {
   for (let i = 0; i < 300 && world.mode === 'transit'; i++) world.step(input());
@@ -95,6 +96,46 @@ describe('gameplay rules', () => {
     expect(w.player.life).toBe(w.player.maxLife);
     expect(w.growth).toBe(0);
   });
+  test('a bubble collected after the upgrade opens its menu stays in the new growth bar', () => {
+    const w = new World([], [], 1);
+    w.growth = 50;
+    step(w, 1);
+    expect(w.mode).toBe('upgrade');
+    expect(w.growth).toBe(0);
+    // The player is at full health, so all 5 go to the growth bar.
+    collectBubble(w, 5);
+    expect(w.growth).toBe(5);
+    w.selectUpgrade(w.offers[0]);
+    expect(w.mode).toBe('playing');
+    expect(w.growth).toBe(5);
+    expect(w.player.life).toBe(w.player.maxLife);
+  });
+  test('a bubble collected after a re-earned level (no menu) is kept as well', () => {
+    const w = new World([], [], 1);
+    w.growth = 50;
+    step(w, 1);
+    w.selectUpgrade(w.offers[0]);
+    w.damage(w.player, 1000);
+    step(w, 1);
+    expect(w.progression.level).toBe(0);
+    w.growth = 50;
+    step(w, 1);
+    expect(w.progression.level).toBe(1);
+    expect(w.mode).toBe('playing');
+    expect(w.growth).toBe(0);
+    collectBubble(w, 5);
+    expect(w.growth).toBe(5);
+  });
+  test('a full growth bar at level 6 does not upgrade', () => {
+    const w = new World([], [], 1);
+    w.progression.level = 6;
+    expect(w.growthLength).toBe(2000);
+    w.growth = 2000;
+    step(w, 1);
+    expect(w.mode).toBe('playing');
+    expect(w.progression.level).toBe(6);
+    expect(w.growth).toBe(2000);
+  });
   test('full health alone does not upgrade', () => {
     const w = new World([], [], 1);
     expect(w.player.life).toBe(w.player.maxLife);
@@ -159,6 +200,61 @@ describe('gameplay rules', () => {
     finishTransit(w);
     expect(w.mapPosition).toEqual({ col: 1, row: 0 });
     expect(w.cameFrom).toEqual({ col: 1, row: 1 });
+  });
+  describe('the throw falls back to the nearest exit', () => {
+    // Out east, then south: the tank is in (1,1) and came from (1,0).
+    const afterTwoJumps = () => {
+      const w = new World([], [], 8);
+      w.jump({ x: 1, y: 0 });
+      finishTransit(w);
+      w.jump({ x: 0, y: 1 });
+      finishTransit(w);
+      expect(w.mapPosition).toEqual({ col: 1, row: 1 });
+      expect(w.cameFrom).toEqual({ col: 1, row: 0 });
+      return w;
+    };
+    // The tank arrives at the north edge (y -321.75, x -1.1). Driving down for 80 frames brings it
+    // to y 131.25, so the nearest exit is south, away from the north the throw aims at.
+    const driveSouth = (w: World) => {
+      step(w, 80, { down: true });
+      expect(w.player.y).toBeCloseTo(131.25, 2);
+    };
+    test('when the field it came from was destroyed', () => {
+      const w = afterTwoJumps();
+      w.cache.get(1, 0)!.destroyed = true;
+      driveSouth(w);
+      w.damage(w.player, 1000);
+      // Without the fallback the throw would aim north, over the hole, at (1,-1).
+      expect(w.transit?.direction).toEqual({ x: 0, y: 1 });
+      expect(w.mapPosition).toEqual({ col: 1, row: 2 });
+      expect(w.player.life).toBe(w.player.maxLife);
+      expect(w.growth).toBe(25);
+    });
+    test('when a death mid-crossing would need a diagonal step', () => {
+      const w = afterTwoJumps();
+      driveSouth(w);
+      // Mid-crossing east: the map position is already (2,1); (1,0) is one west and one north.
+      w.jump({ x: 1, y: 0 });
+      expect(w.mapPosition).toEqual({ col: 2, row: 1 });
+      w.damage(w.player, 1000);
+      expect(w.transit?.direction).toEqual({ x: 0, y: 1 });
+      expect(w.mapPosition).toEqual({ col: 2, row: 2 });
+      expect(w.growth).toBe(25);
+    });
+    test('when a death mid-crossing would need a zero step', () => {
+      const w = new World([], [], 8);
+      w.jump({ x: 1, y: 0 });
+      finishTransit(w);
+      expect(w.cameFrom).toEqual({ col: 0, row: 0 });
+      // Mid-crossing back west: the map position is (0,0), the field it came from.
+      w.jump({ x: -1, y: 0 });
+      expect(w.mapPosition).toEqual({ col: 0, row: 0 });
+      w.damage(w.player, 1000);
+      // The tank arrived at the west edge, so that is the nearest exit; a zero step would stay put.
+      expect(w.transit?.direction).toEqual({ x: -1, y: 0 });
+      expect(w.mapPosition).toEqual({ col: -1, row: 0 });
+      expect(w.growth).toBe(25);
+    });
   });
   test('hits never reduce growth', () => {
     const w = new World([], [STARTER, STARTER], 1);

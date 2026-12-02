@@ -636,6 +636,30 @@ test('the fingerprint sees bullets, gun counters and cached fields', () => {
   expect(fingerprint(world)).toBe(before);
 });
 
+test('the fingerprint sees growth and the field the player came from, each on its own', () => {
+  const world = createWorld(botConfig);
+  const before = fingerprint(world);
+  expect(world.growth).toBe(0);
+  expect(world.cameFrom).toBeNull();
+  // Only growth differs.
+  world.growth = 1;
+  expect(fingerprint(world)).not.toBe(before);
+  world.growth = 0;
+  expect(fingerprint(world)).toBe(before);
+  // Only cameFrom differs: set, then each of its two numbers.
+  world.cameFrom = { col: 1, row: 0 };
+  const came = fingerprint(world);
+  expect(came).not.toBe(before);
+  world.cameFrom = { col: 2, row: 0 };
+  expect(fingerprint(world)).not.toBe(came);
+  world.cameFrom = { col: 1, row: 1 };
+  expect(fingerprint(world)).not.toBe(came);
+  world.cameFrom = { col: 1, row: 0 };
+  expect(fingerprint(world)).toBe(came);
+  world.cameFrom = null;
+  expect(fingerprint(world)).toBe(before);
+});
+
 test('the fingerprint sees a field the player has left, live and cached', () => {
   const world = createWorld(botConfig);
   for (let index = 0; index < 5; index++) world.step(emptyInput());

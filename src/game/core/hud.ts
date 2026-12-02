@@ -39,7 +39,7 @@ export function firePanelHeight(tank: Pick<Tank, 'guns'>) {
  * `maxLife`) and the growth bar (`growth` of `growthLength`); `bubblesLeft` is what the growth bar
  * still needs.
  */
-export function hudReadout(tank: Tank, counter: number, growth = 0, growthLength = 0) {
+export function hudReadout(tank: Tank, counter: number, growth: number, growthLength: number) {
   const rate = secondaryRate(tank);
   return {
     uid: tank.uid,
@@ -65,10 +65,10 @@ export class HudState {
   private lastLife: number | undefined;
   private lastGrowth: number | undefined;
   private snapshot?: HudReadout;
-  capture(tank: Tank, secondaryCounter: number, growth = 0, growthLength = 0) {
+  capture(tank: Tank, secondaryCounter: number, growth: number, growthLength: number) {
     this.snapshot = hudReadout(tank, secondaryCounter, growth, growthLength);
   }
-  readout(tank: Tank, secondaryCounter: number, growth = 0, growthLength = 0) {
+  readout(tank: Tank, secondaryCounter: number, growth: number, growthLength: number) {
     return this.snapshot?.uid === tank.uid
       ? this.snapshot
       : hudReadout(tank, secondaryCounter, growth, growthLength);

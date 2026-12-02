@@ -79,7 +79,8 @@ export function spawnPickups(
  */
 export function collectBubble(world: World, value: number) {
   const player = world.player,
-    amount = value | 0,
+    // A negative value changes nothing: it never lowers health or growth.
+    amount = Math.max(0, value | 0),
     toHealth = Math.max(0, Math.min(amount, player.maxLife - player.life));
   healTank(player, toHealth);
   world.growth = Math.min(world.growthLength, world.growth + amount - toHealth);

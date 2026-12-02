@@ -1240,15 +1240,17 @@ export class World {
       if (this.progression.level === 0) {
         this.escapeAtLevelZero();
       } else {
-        // The earlier tank starts with full health and an empty growth bar (`rebuildPlayer`).
+        // The earlier tank starts with full health and an empty growth bar.
         this.progression.level--;
+        this.growth = 0;
         this.rebuildPlayer(this.progression.history[this.progression.level]);
       }
       return;
     }
-    if (this.growth >= this.growthLength && this.progression.level < MAX_LEVEL) {
+    if (this.growth >= this.growthLength && this.progression.level < 6) {
       this.progression.level++;
-      // The new level's bar starts empty, also while the upgrade menu is open.
+      // The new level's bar empties here, once, also while the upgrade menu is open. What is
+      // collected after this moment stays, whether the tank is placed by the menu or re-earned.
       this.growth = 0;
       this.profileClass.recordUpgrade(this.progression.level);
       this.emit('upgrade');
@@ -1307,6 +1309,7 @@ export class World {
   }
   editPlayer(design: TankDesign) {
     this.progression.history[this.progression.level] = design;
+    this.growth = 0;
     this.rebuildPlayer(design);
     this.onProgression([...this.progression.history]);
     this.revision++;
@@ -1321,7 +1324,9 @@ export class World {
   }
   /**
    * After an upgrade, a downgrade or an edit: the new tank starts with full health (its build's
-   * player health) and the growth bar starts empty.
+   * player health). The growth bar is not touched here: the callers that restart it (a downgrade,
+   * an edit) empty it first, and an upgrade emptied it when it happened, so bubbles collected
+   * since then stay.
    */
   private rebuildPlayer(design: TankDesign) {
     this.targetLocks.clear(0);
@@ -1329,7 +1334,6 @@ export class World {
     const old = this.player;
     this.stepTimers.cancel(old.uid);
     this.stopPrimaryFire();
-    this.growth = 0;
     this.player = createTank(
       this.nextId(),
       design,
@@ -1422,7 +1426,7 @@ export class World {
       const boss =
         !deadhead &&
         !this.bossTriggered &&
-        this.progression.level === MAX_LEVEL &&
+        this.progression.level === 6 &&
         this.growth >= BOSS_TRIGGER_GROWTH;
       const wave = boss
         ? rollBossWave(this.rng)
