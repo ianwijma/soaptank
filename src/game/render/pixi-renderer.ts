@@ -4,6 +4,7 @@ import { VISIBLE_AREA } from '../core/constants';
 import type { PoseReader } from '../core/art/pose-store';
 import { DEG } from '../core/math';
 import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
+import { stageSharpness } from './sharpness';
 import { MainBackgroundView } from './main-background-view';
 import type { Field, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
@@ -70,8 +71,8 @@ export class GameRenderer {
       width: VISIBLE_AREA.width,
       height: VISIBLE_AREA.height,
       backgroundAlpha: 0,
-      antialias: settings.quality === 'high',
-      resolution: settings.quality === 'high' ? 2 : 1,
+      antialias: stageSharpness(settings.quality).antialias,
+      resolution: stageSharpness(settings.quality).resolution,
       autoDensity: true,
       autoStart: false,
       preference: 'webgl',
@@ -159,12 +160,9 @@ export class GameRenderer {
   draw(world: World, settings: Settings) {
     if (settings.quality !== this.quality) {
       this.quality = settings.quality;
-      this.app.renderer.resize(
-        VISIBLE_AREA.width,
-        VISIBLE_AREA.height,
-        settings.quality === 'high' ? 2 : 1,
-      );
-      this.app.canvas.style.imageRendering = settings.quality === 'low' ? 'pixelated' : 'auto';
+      const sharpness = stageSharpness(settings.quality);
+      this.app.renderer.resize(VISIBLE_AREA.width, VISIBLE_AREA.height, sharpness.resolution);
+      this.app.canvas.style.imageRendering = sharpness.imageRendering;
     }
     this.overlay.clear();
     const offset = this.externalMainEffects ? NO_SHAKE : drawnShake(world, settings);

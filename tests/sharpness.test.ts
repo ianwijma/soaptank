@@ -1,0 +1,183 @@
+import { expect, test } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import ts from 'typescript';
+import {
+  ARTWORK_SCALE,
+  OFFSCREEN_ART_RESOLUTION,
+  stageSharpness,
+} from '../src/game/render/sharpness';
+
+test("the stage sharpness is today's value for each quality", () => {
+  expect(stageSharpness('high')).toEqual({
+    resolution: 2,
+    antialias: true,
+    imageRendering: 'auto',
+  });
+  expect(stageSharpness('medium')).toEqual({
+    resolution: 1,
+    antialias: false,
+    imageRendering: 'auto',
+  });
+  expect(stageSharpness('low')).toEqual({
+    resolution: 1,
+    antialias: false,
+    imageRendering: 'pixelated',
+  });
+});
+
+test('the artwork scale and the offscreen resolution are the constant 2', () => {
+  expect(ARTWORK_SCALE).toBe(2);
+  expect(OFFSCREEN_ART_RESOLUTION).toBe(2);
+});
+
+// Sharpness is decided in src/game/render/sharpness.ts. The rendering layer and the components must
+// not write their own numbers: a `resolution:` that is a number or a choice between numbers, any use
+// of devicePixelRatio, or a hard-wired `scale(2, 2)` / `setTransform(2, ...)` for artwork.
+type Rule = 'resolution' | 'devicePixelRatio' | 'artwork-transform';
+interface Allowed {
+  file: string;
+  rule: Rule;
+  reason: string;
+}
+const allowed: Allowed[] = [
+  {
+    file: 'src/game/render/glow-filter.ts',
+    rule: 'resolution',
+    reason: 'glow filters and their scratch textures run at resolution 1 on purpose',
+  },
+  {
+    file: 'src/game/assets/raster.ts',
+    rule: 'resolution',
+    reason: 'emptyRaster is a 1x placeholder, not a sharpness choice',
+  },
+  {
+    file: 'src/components/stage-pointer.ts',
+    rule: 'devicePixelRatio',
+    reason: 'maps pointer positions to device pixels',
+  },
+  {
+    file: 'src/components/tank-creator.tsx',
+    rule: 'artwork-transform',
+    reason: 'the editor screen hard-wires 2 until workstream E',
+  },
+  {
+    file: 'src/components/tank-viewer-art.tsx',
+    rule: 'artwork-transform',
+    reason: 'the viewer screen hard-wires 2 until workstream E',
+  },
+];
+
+const root = resolve(import.meta.dir, '..');
+const directories = [
+  join('src', 'game', 'render'),
+  join('src', 'game', 'assets'),
+  join('src', 'components'),
+];
+
+function files(dir: string): string[] {
+  return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return files(path);
+    return /\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+const isNumber = (node: ts.Node) =>
+  ts.isNumericLiteral(node) ||
+  (ts.isPrefixUnaryExpression(node) && ts.isNumericLiteral(node.operand));
+function numeric(node: ts.Expression): boolean {
+  while (ts.isParenthesizedExpression(node)) node = node.expression;
+  if (isNumber(node)) return true;
+  return ts.isConditionalExpression(node) && (numeric(node.whenTrue) || numeric(node.whenFalse));
+}
+
+function check(file: string, source: string): { rule: Rule; where: string }[] {
+  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const found: { rule: Rule; where: string }[] = [];
+  const report = (node: ts.Node, rule: Rule) =>
+    found.push({
+      rule,
+      where: `${file}:${sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1}`,
+    });
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isPropertyAssignment(node) &&
+      (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
+      node.name.text === 'resolution' &&
+      numeric(node.initializer)
+    )
+      report(node, 'resolution');
+    // `const resolution = 2`
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === 'resolution' &&
+      node.initializer &&
+      numeric(node.initializer)
+    )
+      report(node, 'resolution');
+    // `renderer.resize(width, height, 2)`
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'resize' &&
+      node.arguments[2] &&
+      numeric(node.arguments[2])
+    )
+      report(node, 'resolution');
+    if (ts.isIdentifier(node) && node.text === 'devicePixelRatio') report(node, 'devicePixelRatio');
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const name = node.expression.name.text,
+        first = node.arguments[0];
+      if (
+        (name === 'scale' || name === 'setTransform') &&
+        first &&
+        ts.isNumericLiteral(first) &&
+        first.text === '2'
+      )
+        report(node, 'artwork-transform');
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+}
+
+test('sharpness numbers are decided in sharpness.ts, except the listed files', () => {
+  const problems: string[] = [];
+  const used = new Set<number>();
+  for (const dir of directories)
+    for (const file of files(dir)) {
+      const path = relative(root, join(root, file)).split('\\').join('/');
+      if (path === 'src/game/render/sharpness.ts') continue; // the one place that decides
+      for (const { rule, where } of check(path, readFileSync(join(root, file), 'utf8'))) {
+        const index = allowed.findIndex((entry) => entry.file === path && entry.rule === rule);
+        if (index < 0) problems.push(`${where} writes its own ${rule}`);
+        else used.add(index);
+      }
+    }
+  allowed.forEach((entry, index) => {
+    if (!used.has(index))
+      problems.push(`allow-list entry matches nothing: ${entry.file} (${entry.rule})`);
+  });
+  expect(problems).toEqual([]);
+});
+
+test('the guard flags what it should', () => {
+  const rules = (source: string) => check('x.ts', source).map((entry) => entry.rule);
+  expect(rules('const a = { resolution: 2 };')).toEqual(['resolution']);
+  expect(rules("const a = { resolution: q === 'high' ? 2 : 1 };")).toEqual(['resolution']);
+  expect(rules('const a = { resolution: s.resolution };')).toEqual([]);
+  expect(rules('const resolution = 2;')).toEqual(['resolution']);
+  expect(rules('const resolution = ARTWORK_SCALE;')).toEqual([]);
+  expect(rules("renderer.resize(w, h, quality === 'high' ? 2 : 1);")).toEqual(['resolution']);
+  expect(rules('renderer.resize(w, h, sharpness.resolution);')).toEqual([]);
+  expect(rules('renderer.resize(w, h);')).toEqual([]);
+  expect(rules('const r = window.devicePixelRatio;')).toEqual(['devicePixelRatio']);
+  expect(rules('ctx.scale(2, 2); ctx.setTransform(2, 0, 0, 2, 0, 0);')).toEqual([
+    'artwork-transform',
+    'artwork-transform',
+  ]);
+  expect(rules('ctx.scale(s, s);')).toEqual([]);
+});

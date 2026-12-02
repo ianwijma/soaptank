@@ -1,5 +1,6 @@
 import type { TankDesign, TankPart } from '../core/types';
 import type { Bounds } from '../core/art/art-types';
+import { ARTWORK_SCALE } from '../render/sharpness';
 
 export interface Raster extends Bounds {
   canvas: HTMLCanvasElement;
@@ -33,7 +34,7 @@ export function tankPreview(
   drawPart: (ctx: CanvasRenderingContext2D, p: TankPart) => void,
 ): string {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size * 2;
+  canvas.width = canvas.height = size * ARTWORK_SCALE;
   const ctx = canvas.getContext('2d')!;
   const extent = Math.max(
     24,
@@ -41,7 +42,7 @@ export function tankPreview(
   );
   const s = Math.min(1.5, (size - 16) / (extent * 2));
   ctx.translate(size, size);
-  ctx.scale(s * 2, s * 2);
+  ctx.scale(s * ARTWORK_SCALE, s * ARTWORK_SCALE);
   for (const p of design.parts) drawPart(ctx, p);
   return canvas.toDataURL('image/png');
 }
@@ -76,7 +77,7 @@ export async function rasterSvg(svg: string, bounds: Bounds): Promise<Raster> {
     img = new Image();
   img.src = url;
   await img.decode();
-  const resolution = 2,
+  const resolution = ARTWORK_SCALE,
     canvas = document.createElement('canvas');
   canvas.width = Math.ceil(bounds.width * resolution);
   canvas.height = Math.ceil(bounds.height * resolution);

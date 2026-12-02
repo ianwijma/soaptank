@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { PoseReader } from '@/game/core/art/pose-store';
 import { VISIBLE_AREA } from '@/game/core/constants';
+import { OFFSCREEN_ART_RESOLUTION } from '@/game/render/sharpness';
 import type { Tank } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 
@@ -41,7 +42,7 @@ export function TankPortrait({
       await app.init({
         width: VISIBLE_AREA.width,
         height: VISIBLE_AREA.height,
-        resolution: 2,
+        resolution: OFFSCREEN_ART_RESOLUTION,
         backgroundAlpha: 0,
         antialias: true,
         autoStart: false,

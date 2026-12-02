@@ -8,6 +8,7 @@ import { ArtTextures } from './art-textures';
 import { creatorThumbnailScale } from '../core/creator-details';
 import { rotate } from '../core/math';
 import { GlowFilter } from './glow-filter';
+import { OFFSCREEN_ART_RESOLUTION } from './sharpness';
 import { VIEWER_HOVER_GLOW } from '../core/viewer-highlights';
 
 type Layer = 'design' | 'draft' | 'preview' | 'details' | `viewer:${string}`;
@@ -43,7 +44,7 @@ export class CreatorArtwork {
     await this.app.init({
       width: this.size,
       height: this.size,
-      resolution: 2,
+      resolution: OFFSCREEN_ART_RESOLUTION,
       backgroundAlpha: 0,
       antialias: true,
       autoStart: false,

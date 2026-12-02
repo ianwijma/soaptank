@@ -5,6 +5,14 @@ import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { UpgradeMenu } from '@/game/services/upgrade-menu';
 import type { UpgradeSlotId } from '@/game/core/upgrade-loading';
 import { upgradePartBounds, upgradePreviewPlacement } from '@/game/core/upgrade-screen';
+import { OFFSCREEN_ART_RESOLUTION } from '@/game/render/sharpness';
+
+/** The artwork square of one upgrade preview, in stage units. */
+export const UPGRADE_ART_SIZE = 550;
+/** Its canvas in device pixels: the offscreen app draws at `OFFSCREEN_ART_RESOLUTION`. */
+export const UPGRADE_ART_CANVAS = UPGRADE_ART_SIZE * OFFSCREEN_ART_RESOLUTION;
+/** The canvas centre (550 today), where the tank's origin is drawn. */
+const UPGRADE_ART_CENTER = UPGRADE_ART_CANVAS / 2;
 
 /** One retained renderer supplies the three previews, including their independent art clocks. */
 export function useUpgradeArtwork(
@@ -23,7 +31,7 @@ export function useUpgradeArtwork(
     async function start() {
       const { CreatorArtwork } = await import('@/game/render/creator-artwork');
       if (cancelled) return;
-      renderer = new CreatorArtwork(pack, 550);
+      renderer = new CreatorArtwork(pack, UPGRADE_ART_SIZE);
       await renderer.init();
       if (cancelled) {
         renderer.destroy();
@@ -42,7 +50,14 @@ export function useUpgradeArtwork(
             parts = tank.parts.map((part) => ({ part }));
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.setTransform(2, 0, 0, 2, 550, 550);
+          ctx.setTransform(
+            OFFSCREEN_ART_RESOLUTION,
+            0,
+            0,
+            OFFSCREEN_ART_RESOLUTION,
+            UPGRADE_ART_CENTER,
+            UPGRADE_ART_CENTER,
+          );
           if (!placements.has(index)) {
             active.draw(ctx, layer, parts, age);
             placements.set(
@@ -58,7 +73,14 @@ export function useUpgradeArtwork(
             ctx.clearRect(0, 0, canvas.width, canvas.height);
           }
           const pose = placements.get(index)!;
-          ctx.setTransform(2, 0, 0, 2, 550 + pose.x * 2, 550 + pose.y * 2);
+          ctx.setTransform(
+            OFFSCREEN_ART_RESOLUTION,
+            0,
+            0,
+            OFFSCREEN_ART_RESOLUTION,
+            UPGRADE_ART_CENTER + pose.x * OFFSCREEN_ART_RESOLUTION,
+            UPGRADE_ART_CENTER + pose.y * OFFSCREEN_ART_RESOLUTION,
+          );
           active.draw(ctx, layer, parts, age, pose.scale);
           canvas.dataset.upgradeReady = 'true';
           canvas.dataset.upgradeAge = String(age);
