@@ -140,6 +140,7 @@
     "tactical-hud.test.ts": "presentation",
     "tank-art.test.ts": "presentation",
     "tank-bounds.test.ts": "engine",
+    "tank-code-format.test.ts": "engine",
     "tank-code.test.ts": "engine",
     "tank-eligibility.test.ts": "engine",
     "tank-info.test.ts": "presentation",
@@ -177,6 +178,7 @@
     "world-layer.test.ts": "presentation",
     "world-motion.test.ts": "presentation",
     "world-poses.test.ts": "engine",
+    "world-state.test.ts": "engine",
     "world.test.ts": "engine"
   },
   "e2e": {
