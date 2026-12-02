@@ -57,7 +57,7 @@ Events are pull requests, pushes to `develop` and manual runs. All three run the
 
 Runner speed varies. One earlier run took 6 minutes, because the two slowest pause tests shared a slice and both ran twice as slow as usual. They are now in separate slices. If a run goes over 5 minutes again, look at the slowest tests in its summary first.
 
-The slices and the playthrough job together run every browser test once. The recorded runs use no browser. The slices leave out the two files of the playthrough job (`--grep-invert`). The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
+The slices and the playthrough job together run every browser test once. The `Recorded runs` job uses no browser; the `Bot playthrough` job replays one of the recordings in a browser. The slices leave out the two files of the playthrough job (`--grep-invert`). The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
 
 **The player journeys run in the slices.** The three journeys (`e2e/journey-*.spec.ts`, see `docs/safety-net.md`) are ordinary browser tests, so every pull request that changes code runs them. They share a slice of their own with one small file, which is why there are 15 slices.
 

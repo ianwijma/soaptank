@@ -229,6 +229,40 @@ test('the async replay gives the sync result, for a whole and for a tampered rec
   expect(tamperedEnds).toBe(0);
 });
 
+test('onCheckpoint reports every comparison with the stored and the computed value', async () => {
+  const whole = scriptedRun();
+  const calls: [number, string, string][] = [];
+  const asyncCalls: [number, string, string][] = [];
+  replayRun(whole, { onCheckpoint: (...call) => calls.push(call) });
+  await replayRunAsync(whole, { onCheckpoint: (...call) => asyncCalls.push(call) });
+  expect(calls.map(([frame]) => frame)).toEqual(checkpointFrames(whole.frames.length));
+  expect(calls.map(([, , actual]) => actual)).toEqual(whole.fingerprints.map((f) => f.value));
+  for (const [, expected, actual] of calls) expect(actual).toBe(expected);
+  expect(asyncCalls).toEqual(calls);
+
+  const tampered = decodeRecording(encodeRecording(whole));
+  tampered.fingerprints[1].value = '0123456789abcdef';
+  const seen: [number, string, string][] = [];
+  const result = replayRun(tampered, { onCheckpoint: (...call) => seen.push(call) });
+  expect(seen).toHaveLength(2);
+  expect(seen.at(-1)).toEqual([100, '0123456789abcdef', whole.fingerprints[1].value]);
+  expect(result).toMatchObject({ ok: false, frame: 100, actual: whole.fingerprints[1].value });
+});
+
+test('an async replay stops when its yield hook rejects', async () => {
+  let frames = 0;
+  await expect(
+    replayRunAsync(scriptedRun(), {
+      yieldEvery: 10,
+      yieldNow: async () => {
+        if (frames >= 30) throw new Error('abandoned');
+      },
+      onFrame: () => frames++,
+    }),
+  ).rejects.toThrow('abandoned');
+  expect(frames).toBe(30);
+});
+
 test('the async replay refuses an inconsistent recording like the sync one', async () => {
   const recording = scriptedRun();
   recording.fingerprints.push({ frame: 999, value: '0123456789abcdef' });

@@ -100,7 +100,9 @@ function simulate(count: number) {
   const turrets = world.bullets.filter((b) => b.kind === 'turret');
   status.textContent = `Ready · frame ${world.stats.frames} · ${beams.length} beam(s) · ${turrets.length} turret(s) · builds ${turrets.map((b) => b.build).join(',')} · patients ${world.field.enemies.map((t) => Math.floor(t.life)).join(',')}`;
 }
+let resetSerial = 0;
 async function reset() {
+  resetSerial++;
   if (!pack) return;
   renderer?.destroy();
   unmountScreen?.();
@@ -290,11 +292,16 @@ async function reset() {
     return;
   }
   if (fixture.value === 'recorded-run' || fixture.value === 'recorded-run-tampered') {
+    // Each reset has its own number; a replay that is no longer the latest stops and writes nothing.
+    const mine = resetSerial;
+    delete status.dataset.recordedRun;
     const report = await replayStoredRun(
       'bot-seed-17',
       fixture.value === 'recorded-run-tampered',
       (text) => (status.textContent = text),
+      () => mine === resetSerial,
     );
+    if (!report) return;
     status.dataset.recordedRun = JSON.stringify(report);
     status.textContent = `Ready · replay of ${report.name}: ${report.ok ? 'every fingerprint matched' : `differs at frame ${report.mismatch?.frame}`}`;
     return;

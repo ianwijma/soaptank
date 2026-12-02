@@ -118,6 +118,11 @@ export type ReplayResult =
 export interface ReplayOptions {
   /** Called after each replayed frame, with the number of frames replayed so far. */
   onFrame?: (world: World, frame: number) => void;
+  /**
+   * Called for every checkpoint compared, the differing one included, with the frame count, the
+   * stored fingerprint and the one this replay computed.
+   */
+  onCheckpoint?: (frame: number, expected: string, actual: string) => void;
   /** Called once with the final world, when the whole replay had no difference. */
   onEnd?: (world: World) => void;
 }
@@ -125,7 +130,10 @@ export interface ReplayOptions {
 export interface ReplayAsyncOptions extends ReplayOptions {
   /** Yield after this many frames; the default is 50. */
   yieldEvery?: number;
-  /** Waits for a task boundary; the default is a zero-delay timeout. */
+  /**
+   * Waits for a task boundary; the default is a zero-delay timeout. It may reject to abandon the
+   * replay: the returned promise then rejects with the same error.
+   */
   yieldNow?: () => Promise<void>;
 }
 
@@ -164,6 +172,7 @@ function* replaySteps(
     if (fingerprints[next]?.frame === count) {
       const expected = fingerprints[next++].value,
         actual = fingerprint(world);
+      options.onCheckpoint?.(count, expected, actual);
       if (actual !== expected)
         return { ok: false, frame: count, expected, actual, lastMatchingFrame };
       lastMatchingFrame = count;
