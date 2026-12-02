@@ -1,5 +1,4 @@
 import type { Vec } from '../core/types';
-// eslint-disable-next-line no-restricted-imports -- Known exception: a constant (NO_SHAKE) lives in render; moving it is a separate change.
 import { NO_SHAKE } from '../render/drawn-shake';
 import { MainEffects } from '../simulation/main-effects';
 import { StageCapture } from './stage-capture';
