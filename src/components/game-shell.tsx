@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
+import { VISIBLE_AREA } from '@/game/core/constants';
 import { NEW_ENEMY_STATS } from '@/game/core/creator-enemy-stats';
 import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
@@ -99,10 +100,12 @@ export default function GameShell() {
       if (!space.current) return;
       const rect = entries[0].contentRect,
         full = document.fullscreenElement === el;
-      const scale = full ? Math.min(rect.width / 550, rect.height / 450) : rect.width / 550;
+      const scale = full
+        ? Math.min(rect.width / VISIBLE_AREA.width, rect.height / VISIBLE_AREA.height)
+        : rect.width / VISIBLE_AREA.width;
       space.current.style.transform = `scale(${scale})`;
-      space.current.style.left = full ? `${(rect.width - 550 * scale) / 2}px` : '0';
-      space.current.style.top = full ? `${(rect.height - 450 * scale) / 2}px` : '0';
+      space.current.style.left = full ? `${(rect.width - VISIBLE_AREA.width * scale) / 2}px` : '0';
+      space.current.style.top = full ? `${(rect.height - VISIBLE_AREA.height * scale) / 2}px` : '0';
     });
     observer.observe(el);
     return () => observer.disconnect();

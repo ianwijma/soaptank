@@ -5,6 +5,9 @@
   --cyan: #a6f3ff;
   --panel: #122b39;
   --stage-scale: 1;
+  /* The visible area; tests/stage-size.test.ts pins both to VISIBLE_AREA. */
+  --visible-width: 550px;
+  --visible-height: 450px;
   color-scheme: dark;
 }
 * {
@@ -177,28 +180,28 @@ p {
   align-self: center;
 }
 .stage-frame.actual-size {
-  max-width: 550px;
+  max-width: var(--visible-width);
 }
 .stage-space {
   position: absolute;
   left: 0;
   top: 0;
-  width: 550px;
-  height: 450px;
+  width: var(--visible-width);
+  height: var(--visible-height);
   transform-origin: top left;
   overflow: clip;
 }
 .main-stage {
   position: relative;
-  width: 550px;
-  height: 450px;
+  width: var(--visible-width);
+  height: var(--visible-height);
 }
 .main-flashes {
   position: absolute;
   left: -40px;
   top: -40px;
-  width: 630px;
-  height: 530px;
+  width: calc(var(--visible-width) + 80px);
+  height: calc(var(--visible-height) + 80px);
   z-index: 30;
   pointer-events: none;
 }
@@ -678,8 +681,8 @@ kbd {
 }
 .game-canvas canvas {
   display: block;
-  width: 550px !important;
-  height: 450px !important;
+  width: var(--visible-width) !important;
+  height: var(--visible-height) !important;
 }
 .graphics-error {
   position: absolute;
@@ -770,8 +773,8 @@ kbd {
 .stage-dialog {
   position: absolute;
   inset: 0;
-  width: 550px;
-  height: 450px;
+  width: var(--visible-width);
+  height: var(--visible-height);
   max-height: none;
   border: 0;
   border-radius: 0;
@@ -802,10 +805,10 @@ kbd {
 }
 .tank-portrait {
   position: absolute;
-  left: -275px;
-  top: -225px;
-  width: 550px;
-  height: 450px;
+  left: calc(var(--visible-width) / -2);
+  top: calc(var(--visible-height) / -2);
+  width: var(--visible-width);
+  height: var(--visible-height);
   pointer-events: none;
 }
 .tank-info-field {
@@ -895,8 +898,8 @@ kbd {
 .win-bitmap {
   position: absolute;
   inset: 0;
-  width: 550px;
-  height: 450px;
+  width: var(--visible-width);
+  height: var(--visible-height);
   z-index: 1;
   pointer-events: none;
 }
@@ -976,15 +979,15 @@ kbd {
 .pause-shade {
   position: absolute;
   inset: 0;
-  width: 550px;
-  height: 450px;
+  width: var(--visible-width);
+  height: var(--visible-height);
   pointer-events: none;
 }
 .pause-bitmap {
   position: absolute;
   inset: 0;
-  width: 550px;
-  height: 450px;
+  width: var(--visible-width);
+  height: var(--visible-height);
   pointer-events: none;
 }
 .modal-scrim.pause-bitmap-scrim {
@@ -1023,8 +1026,8 @@ kbd {
 .upgrade-bitmap {
   position: absolute;
   inset: 0;
-  width: 550px;
-  height: 450px;
+  width: var(--visible-width);
+  height: var(--visible-height);
   pointer-events: none;
   z-index: 9;
 }
@@ -1812,8 +1815,8 @@ kbd {
 }
 .main-background canvas {
   display: block;
-  width: 550px;
-  height: 450px;
+  width: var(--visible-width);
+  height: var(--visible-height);
 }
 .main-menu.stage-background {
   background: transparent;

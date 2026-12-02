@@ -10,11 +10,6 @@ export const SIMULATION_BOX = { width: 550, height: 450, cx: 275, cy: 225 } as c
  * separate numbers so one can change without the other (docs/v2-plan.md, section 5, phase 4).
  */
 export const VISIBLE_AREA = { width: 550, height: 450, cx: 275, cy: 225 } as const;
-/**
- * @deprecated Use SIMULATION_BOX or VISIBLE_AREA. Later pull requests of phase 4 remove this,
- * because the render, services and components layers still use it.
- */
-export const STAGE = { width: 550, height: 450, cx: 275, cy: 225 } as const;
 // The tier and level tables live in data/tiers.json; these keep their old names and indexing.
 /** Health length per level, indexed by level. */
 export const MAX_LIFE: readonly number[] = LEVELS.map((l) => l.maxLife);

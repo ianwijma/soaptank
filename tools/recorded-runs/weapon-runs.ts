@@ -1,4 +1,4 @@
-import { FIELD_RADIUS, STAGE } from '../../src/game/core/constants';
+import { FIELD_RADIUS, SIMULATION_BOX } from '../../src/game/core/constants';
 import type { InputFrame, TankDesign } from '../../src/game/core/types';
 import allyData from '../../src/game/data/allies.json';
 import { WEAPONS } from '../../src/game/data/weapons';
@@ -766,7 +766,7 @@ const NEUTRALIZER_RUN = source(
       return {
         ...emptyInput(),
         secondary: true,
-        aim: { x: STAGE.cx + 300, y: STAGE.cy },
+        aim: { x: SIMULATION_BOX.cx + 300, y: SIMULATION_BOX.cy },
       };
     };
     return {

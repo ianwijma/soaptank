@@ -1,4 +1,4 @@
-import { FIELD_RADIUS, STAGE } from '../../src/game/core/constants';
+import { FIELD_RADIUS, SIMULATION_BOX } from '../../src/game/core/constants';
 import { direction, distance } from '../../src/game/core/math';
 import type { InputFrame, TankDesign, Vec } from '../../src/game/core/types';
 import { WEAPONS } from '../../src/game/data/weapons';
@@ -102,8 +102,8 @@ export class PlaythroughPilot {
       const lead = direction(target.rotation, target.design.speed * Math.min(30, gap / 10));
       // Whole pixels keep a stored recording small; the aim stays a bot choice, not a rule.
       input.aim = {
-        x: Math.round(STAGE.cx + dx + lead.x),
-        y: Math.round(STAGE.cy + dy + lead.y),
+        x: Math.round(SIMULATION_BOX.cx + dx + lead.x),
+        y: Math.round(SIMULATION_BOX.cy + dy + lead.y),
       };
       input.fire = input.secondary = true;
       const radial = Math.hypot(player.x, player.y);

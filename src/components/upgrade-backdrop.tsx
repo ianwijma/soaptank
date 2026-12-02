@@ -1,6 +1,7 @@
 'use client';
 import { useLayoutEffect, useRef } from 'react';
 import type { UpgradeMenu } from '@/game/services/upgrade-menu';
+import { VISIBLE_AREA } from '@/game/core/constants';
 import { straightBitmap } from '@/game/core/bitmap-blur';
 
 /** Setup's single saved image stays outside the six foreground clips' alpha. */
@@ -9,9 +10,9 @@ export function UpgradeBackdrop({ menu }: { menu: UpgradeMenu }) {
   useLayoutEffect(() => {
     const target = canvas.current!,
       context = target.getContext('2d')!,
-      output = context.createImageData(550, 450);
-    target.width = 550;
-    target.height = 450;
+      output = context.createImageData(VISIBLE_AREA.width, VISIBLE_AREA.height);
+    target.width = VISIBLE_AREA.width;
+    target.height = VISIBLE_AREA.height;
     let previousCounter = NaN;
     const unsubscribe = menu.observe(() => {
       const { motion, history } = menu;
@@ -34,6 +35,12 @@ export function UpgradeBackdrop({ menu }: { menu: UpgradeMenu }) {
     };
   }, [menu]);
   return (
-    <canvas ref={canvas} className="upgrade-bitmap" width={550} height={450} aria-hidden="true" />
+    <canvas
+      ref={canvas}
+      className="upgrade-bitmap"
+      width={VISIBLE_AREA.width}
+      height={VISIBLE_AREA.height}
+      aria-hidden="true"
+    />
   );
 }
