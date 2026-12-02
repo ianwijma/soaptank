@@ -28,7 +28,8 @@ export const layerRows = [
 export default [
   { ignores: ['.next/**', 'node_modules/**', 'out/**', 'build/**', 'coverage/**'] },
   {
-    files: ['src/**/*.{ts,tsx}'],
+    // JavaScript files too: the project allows them (`allowJs`), though it has none today.
+    files: ['src/**/*.{ts,tsx,js,jsx,mjs,cjs}'],
     languageOptions: {
       parser: tsParser,
       parserOptions: { ecmaFeatures: { jsx: true } },
@@ -43,9 +44,9 @@ export default [
   // Simulation, core and data do not touch the DOM, browser storage, audio or frame callbacks.
   {
     files: [
-      'src/game/simulation/**/*.{ts,tsx}',
-      'src/game/core/**/*.{ts,tsx}',
-      'src/game/data/**/*.{ts,tsx}',
+      'src/game/simulation/**/*.{ts,tsx,js,jsx,mjs,cjs}',
+      'src/game/core/**/*.{ts,tsx,js,jsx,mjs,cjs}',
+      'src/game/data/**/*.{ts,tsx,js,jsx,mjs,cjs}',
     ],
     rules: {
       'no-restricted-globals': [
