@@ -1,4 +1,4 @@
-import { STAGE } from './constants';
+import { VISIBLE_AREA } from './constants';
 import { HUD } from './hud';
 import { angleTo, clamp } from './math';
 import type { Tank, Vec } from './types';
@@ -20,8 +20,8 @@ export interface RadarIndicator {
   angle: number;
 }
 export const stagePoint = (point: Vec, avatar: Vec, zoom = 1): Vec => ({
-  x: STAGE.cx + (point.x - avatar.x) * zoom,
-  y: STAGE.cy + (point.y - avatar.y) * zoom,
+  x: VISIBLE_AREA.cx + (point.x - avatar.x) * zoom,
+  y: VISIBLE_AREA.cy + (point.y - avatar.y) * zoom,
 });
 export const enemyHealthWidth = (classId: number) => (classId * 20 > 120 ? 100 : classId * 20);
 export const allyHealthFrame = (life: number, maxLife: number) =>
@@ -75,8 +75,8 @@ export class TacticalHudState {
             fill: enemy.life / enemy.maxLife,
           });
         } else if (
-          Math.abs(point.x - STAGE.cx) > STAGE.cx ||
-          Math.abs(point.y - STAGE.cy) > STAGE.cy
+          Math.abs(point.x - VISIBLE_AREA.cx) > VISIBLE_AREA.cx ||
+          Math.abs(point.y - VISIBLE_AREA.cy) > VISIBLE_AREA.cy
         ) {
           this.passives.push({ kind: 'radar', uid: enemy.uid, angle: angleTo(avatar, enemy) });
         }
