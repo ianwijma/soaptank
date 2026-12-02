@@ -72,7 +72,6 @@ export function TankCreator({
   onSave,
   onExit,
   exitGuard,
-  onExitDeclined,
   onLoad,
 }: {
   pack: AssetPack;
@@ -89,8 +88,6 @@ export function TankCreator({
   onExit: () => void;
   /** Holds the exit button's own request, for the browser's Back: it returns false when refused. */
   exitGuard?: { current: (() => boolean) | null };
-  /** The exit or save dialog was closed without leaving. */
-  onExitDeclined?: () => void;
   onLoad: (limits: ViewerLimits & { avatar: boolean }) => void;
 }) {
   const [design, setDesignState] = useState<TankDesign>(() => structuredClone(initial)),
@@ -1153,10 +1150,7 @@ export function TankCreator({
           initialName={initialSaveName}
           opener={dialogOpener.current}
           onSave={onSave}
-          onClose={() => {
-            setSaveDialog(null);
-            onExitDeclined?.();
-          }}
+          onClose={() => setSaveDialog(null)}
           onExit={onExit}
         />
       ) : null}

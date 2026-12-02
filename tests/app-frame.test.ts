@@ -4,8 +4,6 @@ import {
   entryScreen,
   parseAddress,
   popAction,
-  undoDelta,
-  undoesTraversal,
   type FrameScreen,
 } from '../src/game/core/app-frame';
 
@@ -80,18 +78,4 @@ test('the editor and its tank picker leave only toward where the editor came fro
 test('an unknown address is refused wherever the frame is', () => {
   for (const screen of ['menu', 'game', 'creator', 'library', 'viewer'] as const)
     expect(popAction(screen, 'menu', parseAddress('/arena'))).toBe('refuse');
-});
-
-test('a refusal, the editor request and the picker request put the browser back, never rewrite', () => {
-  for (const action of ['refuse', 'request-exit', 'close-picker'] as const)
-    expect(undoesTraversal(action)).toBe(true);
-  for (const action of ['none', 'open-menu', 'open-library', 'open-editor'] as const)
-    expect(undoesTraversal(action)).toBe(false);
-});
-
-test('the undo travels the opposite way of the traversal, by its full length', () => {
-  expect(undoDelta(3, 2)).toBe(1); // Back reached entry 2: Forward undoes it
-  expect(undoDelta(3, 4)).toBe(-1); // Forward reached entry 4: Back undoes it
-  expect(undoDelta(5, 2)).toBe(3); // a jump over several entries
-  expect(undoDelta(2, 2)).toBe(0);
 });

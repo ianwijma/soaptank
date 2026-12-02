@@ -15,20 +15,6 @@ export type PopAction =
   | 'close-picker' // the "load a tank" picker's own back
   | 'refuse'; // the screen cannot be entered from here: keep what is shown
 
-/**
- * Whether the browser must be put back on the entry the frame shows. True when the screen stays
- * as it is (a refusal) or only asks a question first (the editor's dialog, the picker's back):
- * the traversal is undone with `history.go`, so no entry is ever rewritten.
- */
-export function undoesTraversal(action: PopAction): boolean {
-  return action === 'refuse' || action === 'request-exit' || action === 'close-picker';
-}
-
-/** How far `history.go` must travel to return from the entry Back/Forward reached to the shown one. */
-export function undoDelta(shownIndex: number, reachedIndex: number): number {
-  return shownIndex - reachedIndex;
-}
-
 const ADDRESS: Record<FrameScreen, FrameAddress> = {
   menu: '/',
   game: '/',

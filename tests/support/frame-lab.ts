@@ -12,90 +12,104 @@ import {
 // A model of the browser's session history and of the shell around the sequencer, so that
 // event sequences can be replayed against something that behaves like the real thing:
 //
-//   FakeBrowser  entries with the frame's index in their state, a position, push cutting the
-//                entries ahead, and a queue of traversals. A traversal executes in order, moves
-//                the position (clamped to the ends) and fires one popstate unless it went nowhere.
-//                `go` is relative to the position when it executes, as in a real browser: it can
-//                run after traversals the user queued earlier.
+//   FakeBrowser  entries and a position. A push cuts the entries ahead and fires no popstate. A
+//                user traversal (Back, Forward, a jump from the history menu, `#a` added to the
+//                address) runs in order and fires one popstate when it lands on another entry; one
+//                that goes nowhere does nothing. The page may be entered with older entries in the
+//                stack, from this site or from another one (`null`). The frame can only push: it has
+//                no way to move the browser, so it can never take it out of the site. The user is
+//                modelled as staying on the site: a traversal onto another site's entry (which
+//                would unload the page) is not played.
 //   FrameLab     what `GameShell` does with the sequencer: feeds events, runs the commands, shows
-//                a screen only when React commits it, arms the undo timer on a `go`.
+//                a screen only when React commits it, and answers an exit request as the editor's
+//                `requestExit` does (it opens its dialog, unless a guide, an alert or a dialog,
+//                the exit dialog itself included, already has the editor inert).
 //
-// `check()` is the invariant every sequence must keep: when the sequencer is idle, the address it
-// believes the browser shows is the address of the area the frame shows (and, once nothing is in
-// flight, the browser really shows it, and every entry's index is its physical position).
+// `check()` is the invariant every sequence must keep, once the sequencer is idle: the browser's
+// current entry is a frame address whose area is the area the frame shows. Besides that the lab
+// checks at every step that the frame only ever issued the four commands there are, and that
+// unsaved editor work is only dropped after an exit that was confirmed (or Home, which drops it
+// by design).
 
 export interface Entry {
-  address: FrameAddress;
-  /** The frame's index in the entry's state; null: an entry the frame never wrote or stamped. */
-  key: number | null;
+  /** The frame address the entry's path belongs to; null: an entry of another site. */
+  address: FrameAddress | null;
 }
 
-type Traversal = { kind: 'go'; delta: number } | { kind: 'jump'; entry: Entry } | { kind: 'hash' };
+type Traversal =
+  { kind: 'step'; delta: number } | { kind: 'jump'; entry: Entry } | { kind: 'hash' };
 
 export class FakeBrowser {
   entries: Entry[];
-  position = 0;
+  position: number;
   queue: Traversal[] = [];
+  /** The popstates fired, for the lab's own checks. */
+  popstates = 0;
 
   constructor(
+    older: Entry[],
     address: FrameAddress,
-    key: number | null,
-    private popstate: (address: FrameAddress, index: number | null) => void,
+    private popstate: (address: FrameAddress) => void,
   ) {
-    this.entries = [{ address, key }];
+    this.entries = [...older, { address }];
+    this.position = this.entries.length - 1;
   }
 
   get current(): Entry {
     return this.entries[this.position]!;
   }
 
-  /** `pushAddress`: stamp an unindexed entry with `index - 1`, cut the entries ahead, add one. */
-  push(address: FrameAddress, index: number) {
-    if (this.current.key === null) this.current.key = index - 1;
+  /** `pushAddress`: cut the entries ahead, add one, stand on it. No popstate. */
+  push(address: FrameAddress) {
     this.entries.splice(this.position + 1);
-    this.entries.push({ address, key: index });
+    this.entries.push({ address });
     this.position += 1;
   }
 
-  /** `stampEntry`: only the state of the entry the browser is on. */
-  stamp(index: number) {
-    this.current.key = index;
-  }
-
-  go(delta: number) {
-    this.queue.push({ kind: 'go', delta });
+  /** The user's Back (-1), Forward (1) or `history.go` of the page's own script. */
+  traverse(delta: number) {
+    this.queue.push({ kind: 'step', delta });
   }
 
   jump(entry: Entry) {
     this.queue.push({ kind: 'jump', entry });
   }
 
-  /** The user adds `#a` to the address bar: a new entry, same path, no frame state. */
+  /** The user adds `#a` to the address bar: a new entry, same path. */
   addHash() {
     this.queue.push({ kind: 'hash' });
+  }
+
+  private land(position: number) {
+    const entry = this.entries[position];
+    // Out of range does nothing; so does leaving the site (not modelled: the page would unload).
+    if (!entry || entry.address === null || position === this.position) return;
+    this.position = position;
+    this.popstates += 1;
+    this.popstate(entry.address);
   }
 
   /** Run the oldest traversal. Returns false when none is waiting. */
   execute(): boolean {
     const next = this.queue.shift();
     if (!next) return false;
-    const before = this.position;
-    if (next.kind === 'go') {
-      this.position = Math.min(Math.max(this.position + next.delta, 0), this.entries.length - 1);
+    if (next.kind === 'step') {
+      this.land(this.position + next.delta);
     } else if (next.kind === 'jump') {
-      const at = this.entries.indexOf(next.entry);
-      if (at >= 0) this.position = at;
-    } else {
+      this.land(this.entries.indexOf(next.entry));
+    } else if (this.current.address !== null) {
       this.entries.splice(this.position + 1);
-      this.entries.push({ address: this.current.address, key: null });
+      this.entries.push({ address: this.current.address });
       this.position += 1;
-      this.popstate(this.current.address, null);
-      return true;
+      this.popstates += 1;
+      this.popstate(this.current.address);
     }
-    if (this.position !== before) this.popstate(this.current.address, this.current.key);
     return true;
   }
 }
+
+const COMMANDS = ['push', 'apply', 'ask-exit', 'close-picker'];
+const inEditor = (screen: FrameScreen) => screen === 'creator' || screen === 'viewer';
 
 export class FrameLab {
   browser: FakeBrowser;
@@ -107,25 +121,20 @@ export class FrameLab {
   busy = false;
   /** The editor's exit dialog (save or discard) is open. */
   editorDialog = false;
-  /** The editor refuses the exit request (a guide, an alert or a dialog has it inert). */
+  /** A guide or an alert has the editor inert: the exit request does nothing. */
   inert = false;
-  /** An `undo-lost` timer is running (armed by a `go`, cleared when the undo ends). */
-  timer = false;
   commands: FrameCommand[] = [];
-  stamps: number[] = [];
   trace: string[] = [];
-  /** How often the undo timer ran out. */
-  expired = 0;
+  /** Exits that were confirmed (or Home pressed) in the editor and not dropped yet. */
+  private allowDrop = false;
   private fresh = false;
   /** Screens that are set but not committed yet, oldest first. */
   private commits: { screen: FrameScreen; returnTo: FrameScreen | null }[] = [];
 
-  /** `stamped`: the page loaded on an entry that already carries index `key` (a reload). */
-  constructor(address: FrameAddress = '/', key: number | null = null) {
-    this.browser = new FakeBrowser(address, key, (a, index) =>
-      this.feed({ type: 'pop', address: a, index }),
-    );
-    this.state = createHistory(address, key ?? 0, key !== null);
+  /** The page loaded on `address`, with `older` entries (this site's or another's) before it. */
+  constructor(address: FrameAddress = '/', older: Entry[] = []) {
+    this.browser = new FakeBrowser(older, address, (a) => this.feed({ type: 'pop', address: a }));
+    this.state = createHistory(address);
   }
 
   get view(): FrameView {
@@ -141,6 +150,11 @@ export class FrameLab {
     return this.commands.filter((c) => c.type === 'push');
   }
 
+  /** A screen is set and React has not committed it yet. */
+  get committing() {
+    return this.commits.length > 0;
+  }
+
   /** Feed one event, as `GameShell.feed` does. */
   feed(event: FrameEvent) {
     const step = advance(this.state, event, this.view);
@@ -149,12 +163,6 @@ export class FrameLab {
       `${JSON.stringify(event)} -> ${step.state.phase}${step.command ? ' ' + JSON.stringify(step.command) : ''}`,
     );
     if (this.trace.length > 80) this.trace.shift();
-    if (step.state.phase !== 'undoing') this.timer = false;
-    else if (event.type === 'pop') this.timer = true; // the timer runs from the latest popstate
-    if (step.stamp !== null) {
-      this.stamps.push(step.stamp);
-      this.browser.stamp(step.stamp);
-    }
     if (step.command) this.runCommand(step.command);
     // The invariant that holds after every event.
     if (this.state.started && this.state.phase === 'idle') {
@@ -165,31 +173,41 @@ export class FrameLab {
   }
 
   private runCommand(command: FrameCommand) {
+    expect(COMMANDS, this.explain('the frame only issues the four commands')).toContain(
+      command.type,
+    );
     this.commands.push(command);
     if (command.type === 'push') {
-      this.browser.push(command.address, command.index);
+      this.browser.push(command.address);
       this.feed({ type: 'settled' });
-    } else if (command.type === 'go') {
-      this.timer = true;
-      this.browser.go(command.delta);
     } else if (command.type === 'apply') {
+      // A traversal never takes the editor away: only the editor's own exit does.
+      expect(inEditor(this.screen), this.explain('apply while the editor is open')).toBe(false);
       if (command.action === 'open-menu') this.show('menu', null);
       else if (command.action === 'open-library') this.show('library', null);
       else this.show('creator', this.screen);
     } else if (command.type === 'ask-exit') {
-      // The editor's own exit request: it opens its dialog unless something keeps it inert.
-      const accepted = this.screen === 'creator' && !this.inert;
-      if (accepted) this.editorDialog = true;
-      this.feed({ type: 'answered', accepted });
+      this.requestExit();
+      this.feed({ type: 'answered' });
     } else {
       this.show('creator', this.returnTo); // the picker's own back
-      this.feed({ type: 'answered', accepted: true });
+      this.feed({ type: 'answered' });
     }
   }
 
-  /** React state: the screen is set now and committed later (`commit`). */
+  /** The editor's `requestExit`: the dialog opens unless something already has the editor inert. */
+  private requestExit(): boolean {
+    if (this.screen !== 'creator' || this.inert || this.editorDialog) return false;
+    this.editorDialog = true;
+    return true;
+  }
+
+  /**
+   * React state: the screen is set now and committed later (`commit`). Screens set before React
+   * commits are one batch: the last one wins and the others are never shown.
+   */
   show(screen: FrameScreen, returnTo: FrameScreen | null) {
-    this.commits.push({ screen, returnTo });
+    this.commits = [{ screen, returnTo }];
   }
 
   // The player.
@@ -215,19 +233,20 @@ export class FrameLab {
   }
   /** The editor's exit button (the same request Back makes). */
   pressExit() {
-    if (this.screen === 'creator' && !this.inert) this.editorDialog = true;
+    if (this.screen === 'creator') this.requestExit();
   }
   confirmExit() {
     if (!this.editorDialog) return;
     this.editorDialog = false;
+    this.allowDrop = true;
     this.show(this.returnTo ?? 'menu', null);
   }
+  /** The dialog's cancel: the editor stays and nothing else happens. */
   cancelExit() {
-    if (!this.editorDialog) return;
     this.editorDialog = false;
-    this.feed({ type: 'declined' });
   }
   goHome() {
+    if (inEditor(this.screen)) this.allowDrop = true;
     this.editorDialog = false;
     this.dialogOpen = false;
     this.show('menu', null);
@@ -236,10 +255,10 @@ export class FrameLab {
     if (this.screen === 'menu' && !this.busy) this.dialogOpen = !this.dialogOpen;
   }
   back() {
-    this.browser.go(-1);
+    this.browser.traverse(-1);
   }
   forward() {
-    this.browser.go(1);
+    this.browser.traverse(1);
   }
 
   // Time passing, one thing at a time.
@@ -250,9 +269,17 @@ export class FrameLab {
     // The first commit after Play always runs the shell's effect (the asset pack just arrived).
     const changed = next.screen !== this.screen || this.fresh;
     this.fresh = false;
+    if (inEditor(this.screen) && !inEditor(next.screen)) {
+      expect(
+        this.allowDrop,
+        this.explain('unsaved editor work dropped without a confirmed exit'),
+      ).toBe(true);
+      this.allowDrop = false;
+    }
+    if (inEditor(next.screen)) this.allowDrop = false;
     this.screen = next.screen;
-    this.returnTo = next.screen === 'creator' || next.screen === 'viewer' ? next.returnTo : null;
-    if (next.screen !== 'creator' && next.screen !== 'viewer') this.editorDialog = false;
+    this.returnTo = inEditor(next.screen) ? next.returnTo : null;
+    if (!inEditor(next.screen)) this.editorDialog = false;
     if (next.screen === 'menu' && changed) this.busy = true;
     if (changed) this.feed({ type: 'screen' });
     return true;
@@ -262,15 +289,7 @@ export class FrameLab {
     this.busy = false;
     this.feed({ type: 'settled' });
   }
-  /** The undo's timer runs out. Returns false when none runs. */
-  expire(): boolean {
-    if (!this.timer) return false;
-    this.timer = false;
-    this.expired += 1;
-    this.feed({ type: 'undo-lost' });
-    return true;
-  }
-  /** Deliver everything that is in flight: the browser first, then React, the menu, the timer. */
+  /** Deliver everything that is in flight: the browser first, then React, the menu. */
   quiesce() {
     let stalled = false;
     for (let i = 0; i < 500; i++) {
@@ -280,7 +299,6 @@ export class FrameLab {
         this.settleMenu();
         continue;
       }
-      if (this.expire()) continue;
       if (this.state.phase === 'settling' && !this.state.applied && !stalled) {
         const before = JSON.stringify(this.state);
         this.feed({ type: 'settled' }); // a stage step
@@ -303,17 +321,13 @@ export class FrameLab {
     expect(state.started, why('started')).toBe(true);
     expect(state.phase, why('idle once nothing is in flight')).toBe('idle');
     expect(state.pending, why('nothing waits')).toBeNull();
-    expect(state.expect, why('no undo is expected')).toBeNull();
     expect(state.frame, why('the frame shows the area of the screen')).toBe(addressOf(this.screen));
+    expect(browser.current.address, why('the browser is on a frame address')).not.toBeNull();
     expect(browser.current.address, why('the browser shows the frame address')).toBe(state.frame);
     expect(state.browser, why('the sequencer knows the address')).toBe(state.frame);
-    // The index of every entry whose position is known is its physical position.
-    browser.entries.forEach((entry, position) => {
-      if (entry.key !== null && entry.key >= 0)
-        expect(entry.key, why(`entry ${position} carries its position`)).toBe(position);
-    });
-    const key = browser.current.key;
-    if (key !== null) expect(state.at, why('the sequencer knows the position')).toBe(key);
-    else expect(state.at, why('an unstamped first entry')).toBe(state.root);
+    expect(
+      this.commands.every((c) => COMMANDS.includes(c.type)),
+      why('only the four commands'),
+    ).toBe(true);
   }
 }

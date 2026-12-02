@@ -30,7 +30,8 @@ test('the editor has its own address and Back returns to the menu without a relo
   expect(path(page)).toBe('/');
   await expect(page.locator('.creator')).toHaveCount(0);
   expect(await marker(page)).toBe('same frame');
-  await page.goForward();
+  // Leaving the editor pushed "/", so the editor's own entry is one Back away: a new tank.
+  await page.goBack();
   await expect(page.locator('.creator')).toBeVisible();
   expect(path(page)).toBe('/editor');
   expect(await marker(page)).toBe('same frame');
@@ -113,6 +114,8 @@ const history = (page: Page) =>
       index: navigation.currentEntry.index as number,
     };
   });
+const canGoForward = (page: Page) =>
+  page.evaluate(() => (window as any).navigation.canGoForward as boolean);
 const exitDialog = (page: Page) =>
   page.getByRole('dialog', { name: 'Exit tank creator?', exact: true });
 
@@ -134,19 +137,22 @@ test('Back from the editor asks like the exit button; the address stays /editor 
   const parts = (await readCreatorDesign(page)).parts.length;
   await page.goBack();
   await expect(exitDialog(page)).toBeVisible();
-  // The frame is still in the editor, so the address reads /editor again, on the same entry.
+  // The frame is still in the editor, so its address was pushed again: /editor is the newest
+  // entry and nothing is ahead of it any more.
   await expect.poll(() => path(page)).toBe('/editor');
   expect(await history(page)).toEqual({ paths: ['/', '/editor'], index: 1 });
+  expect(await canGoForward(page)).toBe(false);
   await exitDialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.locator('.creator')).toBeVisible();
   expect((await readCreatorDesign(page)).parts.length).toBe(parts);
   expect(path(page)).toBe('/editor');
-  // Confirming leaves as the button does; then the Back completes and the address changes.
+  expect(await history(page)).toEqual({ paths: ['/', '/editor'], index: 1 });
+  // Confirming leaves as the button does: an ordinary move to the menu, which pushes "/".
   await page.goBack();
   await exitDialog(page).getByRole('button', { name: 'Exit without saving', exact: true }).click();
   await waitForMainMenu(page);
   await expect.poll(() => path(page)).toBe('/');
-  expect(await history(page)).toEqual({ paths: ['/', '/editor'], index: 0 });
+  expect(await history(page)).toEqual({ paths: ['/', '/editor', '/'], index: 2 });
 });
 
 test('Back while the "load a tank" picker is open does what the picker back does', async ({
@@ -192,24 +198,34 @@ test('Back then Forward in a row ends in My tanks with every entry kept', async 
   expect(await history(page)).toEqual({ paths: ['/', '/library'], index: 1 });
 });
 
-test('a refused Forward during a run puts the browser back and keeps every entry', async ({
+test('a refused Back or Forward during a run puts the address back and drops the entries ahead', async ({
   page,
 }) => {
   await openGame(page);
   await openEditor(page);
-  await backFromEditor(page);
+  await backFromEditor(page); // entries: /, /editor, /
   await startNewGame(page);
-  await page.goForward(); // /editor: a run in progress cannot enter it
-  await expect.poll(async () => (await history(page)).index).toBe(0);
-  expect(await history(page)).toEqual({ paths: ['/', '/editor'], index: 0 });
+  await page.goBack(); // /editor: a run in progress cannot enter it
+  await expect.poll(async () => (await history(page)).paths.length).toBe(3);
+  expect(await history(page)).toEqual({ paths: ['/', '/editor', '/'], index: 2 });
   expect(path(page)).toBe('/');
+  expect(await canGoForward(page)).toBe(false);
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
   await expect(page.locator('.creator')).toHaveCount(0);
-  // The entry still has its address: after the run, Forward finds the editor there.
-  await quitToMainMenu(page);
+  // The same for Forward: back to the first "/" (the run stays), then Forward to /editor.
+  await page.evaluate(() => window.history.go(-2));
+  await expect.poll(async () => (await history(page)).index).toBe(0);
+  await expect(page.locator('.game-canvas canvas')).toBeVisible();
   await page.goForward();
-  await expect(page.locator('.creator')).toBeVisible();
-  expect(path(page)).toBe('/editor');
+  await expect.poll(async () => (await history(page)).index).toBe(2);
+  expect(await history(page)).toEqual({ paths: ['/', '/editor', '/'], index: 2 });
+  expect(path(page)).toBe('/');
+  expect(await canGoForward(page)).toBe(false);
+  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  await expect(page.locator('.creator')).toHaveCount(0);
+  // The run goes on as before and quitting it still ends on the menu.
+  await quitToMainMenu(page);
+  expect(path(page)).toBe('/');
 });
 
 test('an unknown address shows only the 404, not the game', async ({ page }) => {
@@ -260,8 +276,9 @@ test('a history jump to an entry the frame never wrote still asks the editor to 
   // The browser's history menu jumps back two entries, to the original "/".
   await page.evaluate(() => window.history.go(-2));
   await expect(exitDialog(page)).toBeVisible();
-  // The direction of that entry is unknown, so the editor's address goes on top as the fallback.
+  // The editor stays, so its address goes on top; the entries that were ahead are dropped.
   await expect.poll(() => path(page)).toBe('/editor');
+  expect((await history(page)).paths).toEqual(['/', '/editor']);
   await exitDialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.locator('.creator')).toBeVisible();
   expect((await readCreatorDesign(page)).parts.length).toBe(parts);
@@ -269,6 +286,38 @@ test('a history jump to an entry the frame never wrote still asks the editor to 
   await leaveEditor(page);
   await waitForMainMenu(page);
   await expect.poll(() => path(page)).toBe('/');
+});
+
+test('entering the site with an older entry in the stack never takes the page or the editor away', async ({
+  page,
+}) => {
+  // The page's own entry is not the first one: an older entry (here another page) lies before it.
+  await page.goto('about:blank');
+  await page.goto('/');
+  await page.evaluate(() => {
+    location.hash = 'a';
+  });
+  await pressPlay(page);
+  await waitForMainMenu(page);
+  await markPage(page);
+  await openEditor(page);
+  await dismissCreatorGuide(page);
+  await placePart(page, 'Small Bubble');
+  const parts = (await readCreatorDesign(page)).parts.length;
+  // The navigation list holds this site's entries only; the whole stack has about:blank before.
+  expect((await history(page)).paths).toEqual(['/', '/', '/editor']);
+  expect(await page.evaluate(() => window.history.length)).toBe(4);
+  // Back to the entry before the hash: the editor stays and asks, on its own address.
+  await page.evaluate(() => window.history.go(-2));
+  await expect(exitDialog(page)).toBeVisible();
+  await expect(page.locator('.creator')).toBeAttached();
+  await expect.poll(() => path(page)).toBe('/editor');
+  expect(await marker(page)).toBe('same frame');
+  await exitDialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.locator('.creator')).toBeVisible();
+  expect((await readCreatorDesign(page)).parts.length).toBe(parts);
+  expect(path(page)).toBe('/editor');
+  expect(await marker(page)).toBe('same frame');
 });
 
 test('Home and Back before Play only move the address; Play shows the area it names then', async ({

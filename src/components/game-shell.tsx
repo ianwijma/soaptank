@@ -18,15 +18,7 @@ import {
   type FrameHistory,
   type FrameView,
 } from '@/game/core/app-history';
-import {
-  currentAddress,
-  entryIndex,
-  listenToAddress,
-  pushAddress,
-  stampEntry,
-  travel,
-  UNDO_LOST_MS,
-} from '@/game/services/app-address';
+import { currentAddress, listenToAddress, pushAddress } from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen, winShade } from '@/game/services/win-screen';
 import { loadProfile, saveProfile, submitCreatedTank } from '@/game/services/profile';
@@ -394,7 +386,6 @@ export default function GameShell() {
   // The editor's own exit request, the very function its "Exit tank creator" button calls.
   const exitGuard = useRef<(() => boolean) | null>(null);
   const feedLatest = useRef<(event: FrameEvent) => void>(() => {});
-  const undoTimer = useRef<number | null>(null);
   function currentView(): FrameView {
     return {
       screen,
@@ -403,30 +394,19 @@ export default function GameShell() {
       busy: menuMotion.busy,
     };
   }
-  // An undo must end even when the browser fires no popstate for it (a `go` that goes nowhere), and
-  // the sequencer waits for quiet while popstates keep arriving: the timer runs from the latest.
-  function armUndoTimer() {
-    if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
-    undoTimer.current = window.setTimeout(
-      () => feedLatest.current({ type: 'undo-lost' }),
-      UNDO_LOST_MS,
-    );
-  }
   function run(command: FrameCommand) {
     if (command.type === 'push') {
-      pushAddress(command.address, command.index);
+      pushAddress(command.address);
       feed({ type: 'settled' }); // a traversal that waited for the push may go on
-    } else if (command.type === 'go') {
-      armUndoTimer();
-      travel(command.delta);
     } else if (command.type === 'apply') {
       if (command.action === 'open-editor') edit(newEnemyTank(), false, true);
       else showScreen(command.action === 'open-library' ? 'library' : 'menu');
     } else if (command.type === 'ask-exit') {
-      feed({ type: 'answered', accepted: exitGuard.current?.() ?? false });
+      exitGuard.current?.(); // the editor opens its dialog, or stays inert: either way it stays
+      feed({ type: 'answered' });
     } else {
       loadEditorTank(); // the picker's own back
-      feed({ type: 'answered', accepted: true });
+      feed({ type: 'answered' });
     }
   }
   function feed(event: FrameEvent) {
@@ -434,23 +414,12 @@ export default function GameShell() {
     if (!current) return;
     const result = advance(current, event, currentView());
     sequence.current = result.state;
-    if (result.state.phase !== 'undoing' && undoTimer.current !== null) {
-      window.clearTimeout(undoTimer.current);
-      undoTimer.current = null;
-    } else if (result.state.phase === 'undoing' && event.type === 'pop') armUndoTimer();
-    if (result.stamp !== null) stampEntry(result.stamp);
     if (result.command) run(result.command);
   }
   feedLatest.current = feed;
   useEffect(() => {
-    // The entry the page loaded on has no index yet; the first push stamps it (not here: Next.js
-    // patches `replaceState` only after this effect, and an entry written before that would
-    // lack the router's state and reload the page when Back returns to it).
-    const loaded = entryIndex();
-    sequence.current = createHistory(currentAddress(), loaded ?? 0, loaded !== null);
-    const stop = listenToAddress((address, index) =>
-      feedLatest.current({ type: 'pop', address, index }),
-    );
+    sequence.current = createHistory(currentAddress());
+    const stop = listenToAddress((address) => feedLatest.current({ type: 'pop', address }));
     // The moving menu has no React state of its own, so the stage's steps look again.
     const unsubscribe = stage.subscribe({
       beforeStep: () => feedLatest.current({ type: 'settled' }),
@@ -458,7 +427,6 @@ export default function GameShell() {
     return () => {
       stop();
       unsubscribe();
-      if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
     };
   }, [stage]);
   useEffect(() => {
@@ -673,7 +641,6 @@ export default function GameShell() {
                 onSave={saveTank}
                 onExit={exitEditor}
                 exitGuard={exitGuard}
-                onExitDeclined={() => feed({ type: 'declined' })}
                 onLoad={(limits) => {
                   upgradeRef.current?.menu.showChild('viewer');
                   setViewer(limits);
