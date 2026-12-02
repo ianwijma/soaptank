@@ -70,6 +70,8 @@
     "homing-projectiles.test.ts": "engine",
     "hotkeys.test.ts": "engine",
     "hud.test.ts": "presentation",
+    "input-characterization.test.ts": "engine",
+    "input-devices.test.ts": "engine",
     "input.test.ts": "engine",
     "layer-imports.test.ts": "engine",
     "live-actor-behaviors.test.ts": "engine",
