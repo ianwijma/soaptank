@@ -1,6 +1,7 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
 import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, SIMULATION_BOX } from '../core/constants';
+import { LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
 import { clamp, direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
@@ -456,8 +457,8 @@ export class World {
     this.roster = new UnitRoster(this.rng, localTanks);
     if (history.length)
       this.progression = {
-        level: Math.min(6, history.length - 1),
-        history: [...history.slice(0, 7)],
+        level: Math.min(MAX_LEVEL, history.length - 1),
+        history: [...history.slice(0, LEVEL_COUNT)],
       };
     const level = this.progression.level,
       max = MAX_LIFE[level];

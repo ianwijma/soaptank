@@ -1,6 +1,7 @@
 import type { TankDesign } from './types';
 import { costs, gunBudget } from '../data/catalog';
 import { partUnlocked } from './part-unlocks';
+import { MAX_LEVEL } from './tiers';
 
 export interface TankLoadProfile {
   level: number;
@@ -13,7 +14,7 @@ export interface TankLoadProfile {
 }
 /** Whether the profile has all the parts for the tank, with the normal reason labels. */
 export function tankLoadEligibility(tank: TankDesign, profile: TankLoadProfile) {
-  const baseBudget = gunBudget(tank.classId, tank.avatar ? profile.level : 6),
+  const baseBudget = gunBudget(tank.classId, tank.avatar ? profile.level : MAX_LEVEL),
     budget = tank.avatar ? baseBudget : Math.floor(baseBudget * 1.5),
     classLimit = tank.avatar ? Math.min(6, profile.level + 1) : 6,
     overGunPoints = costs(tank.parts).gp > budget,
