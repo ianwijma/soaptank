@@ -246,3 +246,64 @@ test('exporting downloads indented JSON named after the design, then revokes the
   }
   expect(await blobs[0].text()).toBe(JSON.stringify(design, null, 2));
 });
+
+test('loading upgrades an older record step by step, then validates its fields', () => {
+  withStorage((storage) => {
+    const log: string[] = [];
+    const steps = [
+      (s: Record<string, unknown>) => {
+        log.push('1->2');
+        return { ...s, creatorHelpSeen: true };
+      },
+      (s: Record<string, unknown>) => {
+        log.push('2->3');
+        return { ...s, nextTankId: 10000042, junk: 1 };
+      },
+    ];
+    storage.items.set(
+      KEY,
+      JSON.stringify({ ...filledProfile(), version: 1, creatorHelpSeen: false }),
+    );
+    const loaded = loadProfile(steps, 3);
+    expect(log).toEqual(['1->2', '2->3']);
+    expect(loaded.version).toBe(3);
+    expect(loaded.creatorHelpSeen).toBe(true);
+    expect(loaded.nextTankId).toBe(10000042);
+    expect(loaded.tanks).toHaveLength(2);
+    expect('junk' in loaded).toBe(false);
+  });
+});
+
+test('a failing step gives the default profile and leaves the stored record untouched', () => {
+  withStorage((storage) => {
+    const raw = JSON.stringify(filledProfile());
+    storage.items.set(KEY, raw);
+    const error = console.error;
+    const reported: unknown[][] = [];
+    console.error = (...args: unknown[]) => void reported.push(args);
+    try {
+      const loaded = loadProfile(
+        [
+          () => {
+            throw new Error('boom');
+          },
+        ],
+        2,
+      );
+      expect(loaded).toEqual(defaultProfile());
+    } finally {
+      console.error = error;
+    }
+    expect(reported).toHaveLength(1);
+    expect(storage.items.get(KEY)).toBe(raw);
+  });
+});
+
+test('a record newer than the game knows loads as the default profile and is not written', () => {
+  withStorage((storage) => {
+    const raw = JSON.stringify({ ...filledProfile(), version: 2 });
+    storage.items.set(KEY, raw);
+    expect(loadProfile()).toEqual(defaultProfile());
+    expect(storage.items.get(KEY)).toBe(raw);
+  });
+});

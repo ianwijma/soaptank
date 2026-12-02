@@ -357,7 +357,7 @@ export interface Settings {
   h6: string;
 }
 export interface Profile {
-  version: 1;
+  version: number;
   secondaryHelpSeen: boolean;
   tankViewerHelpSeen: boolean;
   creatorHelpSeen: boolean;
