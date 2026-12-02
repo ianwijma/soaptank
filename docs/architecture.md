@@ -85,7 +85,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 
 ## Services
 
-- **Profile.** `src/game/services/profile.ts` validates versioned JSON in `localStorage` under `soaptank.profile.v1`. A version mismatch resets it today; the plan adds step-by-step upgrades (workstream C).
+- **Profile.** `src/game/services/profile.ts` validates versioned JSON in `localStorage` under `soaptank.profile.v1`. Loading first runs `upgradeProfile` (`src/game/core/profile-upgrade.ts`, pure, no storage), which applies the steps in `PROFILE_UPGRADES` from the stored version up to `PROFILE_VERSION`, in order, each once, and then the field-by-field validation runs on the result. Both are 1 and the step list is empty today. Unreadable JSON, a missing, non-integer or lower-than-1 version, a version newer than the game knows, or a step that throws (logged with `console.error`) gives the default profile in memory; loading never writes, so the stored record is untouched until the next save.
 - **Tank codes.** `src/game/services/tank-code.ts` is the entry point. To decode, it picks a format from a registry (`TANK_CODE_FORMATS`) by the shape of the text, never by trial decoding. To encode, it always uses the default format. Today's encrypted format (`tank-code-encrypted.ts`, AES-128-ECB with PKCS7 padding, built on Web Crypto) is version 1 and the only one. It is a compatibility format, not a security measure. The plan adds a new deterministic format (workstream D).
 - **Online services.** `src/game/services/extensions.ts` holds a typed interface for community tanks, with an offline stub. The workshop client replaces the community-tanks stub (workstream G). Gameplay code never calls an endpoint.
 

@@ -1,5 +1,11 @@
 import { DEFAULT_SETTINGS } from '../core/constants';
 import { LEVEL_COUNT, TIER_COUNT } from '../core/tiers';
+import {
+  PROFILE_UPGRADES,
+  PROFILE_VERSION,
+  upgradeProfile,
+  type ProfileUpgradeStep,
+} from '../core/profile-upgrade';
 import { validHotkey, canonicalHotkey } from '../core/hotkeys';
 import type { Profile, Settings, TankDesign, TankPart } from '../core/types';
 import { PART_BY_ID, AVATARS, ENEMIES, BOSSES, difficulty } from '../data/catalog';
@@ -101,12 +107,21 @@ export function validateSettings(value: unknown): Settings {
     if (validHotkey(s[key])) d[key] = canonicalHotkey(s[key]);
   return d;
 }
-export function loadProfile(): Profile {
+/** `steps` and `current` default to the real chain; tests pass their own. */
+export function loadProfile(
+  steps: readonly ProfileUpgradeStep[] = PROFILE_UPGRADES,
+  current: number = PROFILE_VERSION,
+): Profile {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaultProfile();
-    const p = JSON.parse(raw) as Partial<Profile>;
-    if (p.version !== 1) return defaultProfile();
+    const upgraded = upgradeProfile(JSON.parse(raw), steps, current);
+    if (!upgraded.ok) {
+      // A failed step is reported; the stored record is left as it is until the next save.
+      if (upgraded.reason === 'failed') console.error('Profile upgrade failed.', upgraded.error);
+      return defaultProfile();
+    }
+    const p = upgraded.value as Partial<Profile>;
     return {
       ...defaultProfile(),
       secondaryHelpSeen: p.secondaryHelpSeen === true,
