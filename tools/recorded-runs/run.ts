@@ -115,7 +115,14 @@ export type ReplayResult =
       lastMatchingFrame: number;
     };
 
-export function replayRun(recording: Recording): ReplayResult {
+export interface ReplayOptions {
+  /** Called after each replayed frame, with the number of frames replayed so far. */
+  onFrame?: (world: World, frame: number) => void;
+  /** Called once with the final world, when the whole replay had no difference. */
+  onEnd?: (world: World) => void;
+}
+
+export function replayRun(recording: Recording, options: ReplayOptions = {}): ReplayResult {
   const { frames, fingerprints } = recording;
   const expected = checkpointFrames(frames.length);
   for (let i = 0; i < Math.max(expected.length, fingerprints.length); i++) {
@@ -137,6 +144,7 @@ export function replayRun(recording: Recording): ReplayResult {
     else world.step(frame.input, frame.commands);
     world.drainEvents();
     const count = index + 1;
+    options.onFrame?.(world, count);
     if (fingerprints[next]?.frame !== count) continue;
     const expected = fingerprints[next++].value,
       actual = fingerprint(world);
@@ -144,6 +152,7 @@ export function replayRun(recording: Recording): ReplayResult {
       return { ok: false, frame: count, expected, actual, lastMatchingFrame };
     lastMatchingFrame = count;
   }
+  options.onEnd?.(world);
   return { ok: true, frames: frames.length };
 }
 

@@ -157,6 +157,43 @@ test('a scripted run with commands and artwork frames replays from its text', ()
   expect(result).toEqual({ ok: true, frames: 160 });
 });
 
+test('replay calls onFrame after each frame and onEnd once at the end', () => {
+  const recording = scriptedRun();
+  const seen: number[] = [];
+  const ended: World[] = [];
+  const result = replayRun(recording, {
+    onFrame: (_world, frame) => seen.push(frame),
+    onEnd: (world) => ended.push(world),
+  });
+  expect(result).toEqual({ ok: true, frames: 160 });
+  expect(seen).toEqual(Array.from({ length: 160 }, (_, index) => index + 1));
+  expect(ended).toHaveLength(1);
+  expect(ended[0].stats.frames).toBeGreaterThan(0);
+  // A recording without frames has an end too: the fresh world.
+  const empty: Recording = { config, frames: [], fingerprints: [] };
+  const fresh: World[] = [];
+  expect(replayRun(empty, { onEnd: (world) => fresh.push(world) })).toEqual({
+    ok: true,
+    frames: 0,
+  });
+  expect(fresh).toHaveLength(1);
+  expect(fresh[0].stats.frames).toBe(0);
+});
+
+test('replay calls onFrame up to a difference, and never onEnd after one', () => {
+  const tampered = decodeRecording(encodeRecording(scriptedRun()));
+  const frame = tampered.frames[10];
+  if (frame.kind !== 'step') throw new Error('expected a step frame');
+  tampered.frames[10] = { ...frame, input: { ...frame.input, right: !frame.input.right } };
+  tampered.fingerprints[0].value = '0123456789abcdef';
+  let frames = 0,
+    ends = 0;
+  const result = replayRun(tampered, { onFrame: () => frames++, onEnd: () => ends++ });
+  expect(result.ok).toBe(false);
+  expect(frames).toBe(50);
+  expect(ends).toBe(0);
+});
+
 test('a short bot run replays from its text', () => {
   const recording = botRun();
   expect(recording.frames).toHaveLength(1500);
@@ -386,6 +423,13 @@ test('only canonical text is accepted', () => {
   // A missing final newline.
   expect(() => decodeRecording(text.slice(0, -1))).toThrow(
     `not in canonical form (line ${lines.length})`,
+  );
+});
+
+test('a recording with Windows line endings is refused with a clear reason', () => {
+  const text = encodeRecording(scriptedRun());
+  expect(() => decodeRecording(text.replaceAll('\n', '\r\n'))).toThrow(
+    'Bad recording: Windows line endings; check out with LF',
   );
 });
 

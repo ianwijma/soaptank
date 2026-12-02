@@ -45,18 +45,19 @@ Each kind of test has its own job, so a failure names its kind.
 | Job | Runs on | What it does | Time limit |
 | --- | --- | --- | --- |
 | Changed files | Every event | Decides whether any code changed | 5 minutes |
-| Format and rule tests | Every event | `bun run format:check` and `bun run check` | 10 minutes |
+| Format and rule tests | Every event | `bun run format:check`, `bun run typecheck` and `bun run test` | 10 minutes |
+| Recorded runs | Every event | `bun run test:recorded`: replays the stored runs in `recordings/` without a browser or a build | 10 minutes |
 | Browser slice 1 to 15 | Every event | A production build and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 10 minutes each |
 | Bot playthrough | Every event | A production build and `e2e/playthrough.spec.ts` | 15 minutes |
 | Rules, build and browser | Every event | The merge gate. It succeeds only when every job above succeeded or was skipped on purpose | 5 minutes |
 
 Events are pull requests, pushes to `develop` and manual runs. All three run the same jobs, so a pull request gets the full browser suite.
 
-**The whole run takes about 3.5 minutes.** The target is under 5 minutes (plan, section 5, phase 0). Measured on 2026-12-01 over four full runs in a row: 3 min 12 s to 3 min 44 s. Before, the full run took 35.5 minutes.
+**The whole run takes about 3.5 minutes.** The target is under 5 minutes (plan, section 5, phase 0). Measured on 2026-12-01 over four full runs in a row: 3 min 12 s to 3 min 44 s. Before, the full run took 35.5 minutes. The first run with the Recorded runs job, on 2026-12-02, took 3 min 38 s; that job took 2 minutes of it, alongside the browser slices.
 
 Runner speed varies. One earlier run took 6 minutes, because the two slowest pause tests shared a slice and both ran twice as slow as usual. They are now in separate slices. If a run goes over 5 minutes again, look at the slowest tests in its summary first.
 
-The slices and the playthrough together run every browser test once. The slices leave out the playthrough. The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
+The slices and the playthrough together run every browser test once. The recorded runs use no browser. The slices leave out the playthrough. The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
 
 **The player journeys run in the slices.** The three journeys (`e2e/journey-*.spec.ts`, see `docs/safety-net.md`) are ordinary browser tests, so every pull request that changes code runs them. They share a slice of their own with one small file, which is why there are 15 slices.
 
@@ -66,7 +67,7 @@ The slices and the playthrough together run every browser test once. The slices 
 
 - **One setting.** `SHARD_WEIGHTS` in the `Changed files` job holds one number per slice: about how many tests that slice should get. Playwright keeps a file whole, so a slice can get a few more or fewer. The number of weights is the slice count.
 - **Why weights.** Playwright cuts the tests, in file order, into one run of consecutive tests per slice. Equal test counts gave very unequal times; one slice took 4.5 minutes. The weights are the cut that makes the slowest slice shortest, about 2 minutes of tests.
-- **At most 16 slices.** GitHub's free plan runs 20 jobs at once. The slices, the playthrough and the rule tests start together; more jobs than fit wait in a queue and slow the run.
+- **At most 15 slices.** GitHub's free plan runs 20 jobs at once. The slices, the playthrough, the rule tests and the recorded runs start together (15 + 3 = 18 jobs); more jobs than fit wait in a queue and slow the run.
 - **When tests are added or removed,** Playwright scales the weights. Every test still runs once, but the balance drifts. Re-measure from the `browser-timings-slice-*` artifacts when a slice gets slow.
 - **`PWTEST_SHARD_WEIGHTS` is an internal Playwright setting,** not a documented option. `@playwright/test` is pinned to an exact version. If an upgrade drops the setting, the slices fall back to equal test counts: slower, but still every test once. Check the slice times after an upgrade.
 
@@ -79,6 +80,16 @@ The playthrough job sets `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, which gives the bot 
 Every browser job writes its 15 slowest tests to the run summary and uploads the per-test timings (a Playwright JSON report) as an artifact. Failed runs also upload their traces. The playthrough job uploads its evidence (`playthrough-evidence.json`) whenever the run got far enough to write it, so runs can be compared. Artifacts are kept for 7 days.
 
 After merging, inspect the `develop` run and repair any concrete regression it finds. A change is not finished while that run is pending or failed.
+
+## Recorded runs
+
+A recorded run is a stored play of the game: its start, every input and the checkpoints along the way. The files are in `recordings/`, one `<name>.run.txt` per run. The sources are listed in `tools/recorded-runs/sources.ts`.
+
+- **What they check.** The test replays each run without a browser and compares a fingerprint of the world every 50 frames. A failing replay names the first frame that differs and the last frame that matched.
+- **Where they run.** The `Recorded runs` job in CI. `bun run check` also replays them locally, and `bun run test:recorded` runs only them. One replay takes about 30 to 40 seconds, measured locally on 2026-12-02.
+- **Re-recording.** `bun run record` is the one command that re-records. `bun run record <name>` re-records only the named runs. It prints for each run whether the file changed. A full re-record also deletes files that no source owns.
+- **A change that re-records must say why in its pull request description.** A rule change that moves a recording is allowed, but the reviewer has to see that it was meant.
+- **The limit.** They guard the rules only. They do not check drawing or sound.
 
 ## Vercel deployments
 

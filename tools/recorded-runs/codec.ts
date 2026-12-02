@@ -237,6 +237,8 @@ function json<T>(text: string, line: number): T {
 }
 
 export function decodeRecording(text: string): Recording {
+  if (text.includes('\r'))
+    throw new Error('Bad recording: Windows line endings; check out with LF');
   const lines = text.split('\n');
   if (lines.at(-1) === '') lines.pop();
   if (lines[0] !== `${RUN_FORMAT} ${RUN_VERSION}`)
