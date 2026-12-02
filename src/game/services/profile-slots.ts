@@ -90,30 +90,69 @@ function inspect(slot: number, chain: Chain): Inspection {
   }
 }
 
-/** A fresh profile id. The random source lives here because the core must stay pure. */
-const newId = () => crypto.randomUUID();
+/**
+ * A fresh profile id. The random source lives here because the core must stay pure.
+ * `crypto.randomUUID` is missing on a page served over plain http from another machine, so there
+ * is a fallback; an id only has to differ from the other profiles in this browser.
+ */
+function newId(): string {
+  try {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
 
-/** Writes a record; one without an id gets a fresh one (a save is the only time an id is stored). */
-function write(slot: number, profile: Profile): boolean {
+/**
+ * The id of a stored record that has none (one written before profiles had ids): made from its
+ * text, so two tabs that load the same record agree on it and both can keep saving.
+ */
+function idFromText(raw: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i++) hash = Math.imul(hash ^ raw.charCodeAt(i), 0x01000193);
+  return `stored-${(hash >>> 0).toString(16).padStart(8, '0')}-${raw.length.toString(36)}`;
+}
+
+/** The text stored for a profile; one without an id gets a fresh one. Null if it cannot be made. */
+function serialize(profile: Profile): string | null {
   try {
     const record = profile.id ? profile : { ...profile, id: newId() };
-    localStorage.setItem(slotKey(slot), JSON.stringify(profileRecord(record)));
+    return JSON.stringify(profileRecord(record));
+  } catch {
+    return null;
+  }
+}
+
+function store(slot: number, text: string): boolean {
+  try {
+    localStorage.setItem(slotKey(slot), text);
     return true;
   } catch {
     return false;
   }
 }
 
+/** Writes a record; one without an id gets a fresh one (a save is the only time an id is stored). */
+function write(slot: number, profile: Profile): boolean {
+  const text = serialize(profile);
+  return text !== null && store(slot, text);
+}
+
 const NOT_EMPTY = 'That slot is no longer empty.';
 
 /**
- * Writes a new record into a slot that must be empty: the slot is read again immediately before
- * the single `setItem`, and the write is refused if it is no longer empty. localStorage has no
- * transactions, so two tabs writing within the same instant can still race; that is accepted.
+ * Writes a new record into a slot that must be empty. The text is made first; the slot is then
+ * read again immediately before the single `setItem`, and the write is refused if it is no longer
+ * empty. localStorage has no transactions, so two tabs writing within the same instant can still
+ * race; that is accepted.
  */
 function writeIfEmpty(slot: number, profile: Profile, chain: Chain): SlotResult {
+  const text = serialize(profile);
+  if (text === null) return { ok: false, reason: NOT_STORED };
   if (inspect(slot, chain).state !== 'empty') return { ok: false, reason: NOT_EMPTY };
-  return write(slot, profile) ? { ok: true } : { ok: false, reason: NOT_STORED };
+  return store(slot, text) ? { ok: true } : { ok: false, reason: NOT_STORED };
 }
 
 /** The number stored as the selection, if it is a slot. It may point at a slot that is not ok. */
@@ -227,8 +266,9 @@ export function loadSelectedProfile(chain: Chain = REAL): {
   const active = activeSlot(chain);
   if (!active) return { profile: defaultProfile(), slot: null };
   const profile = active.found.state === 'ok' ? active.found.profile : defaultProfile();
-  // A record without an id gets one in memory only; it is stored with the first normal save.
-  const id = profile.id || newId();
+  // A record without an id gets one in memory only; it is stored with the first normal save. A
+  // stored record's id comes from its text, so a second tab on the same record gets the same one.
+  const id = profile.id || (active.found.state === 'ok' ? idFromText(active.found.raw) : newId());
   session = {
     slot: active.slot,
     hadRecord: active.found.state === 'ok',
@@ -248,21 +288,34 @@ export function loadSelectedProfile(chain: Chain = REAL): {
  */
 export function saveSelectedProfile(profile: Profile, chain: Chain = REAL): boolean {
   if (!session) return false;
+  // The text is made before the slot is read, so the read sits right before the write.
+  const text = serialize({ ...profile, id: session.id });
+  if (text === null) return false;
   const found = inspect(session.slot, chain);
   if (session.hadRecord) {
-    if (found.state !== 'ok' || found.profile.id !== session.storedId) return false;
+    if (found.state !== 'ok') return false;
+    // The stored record is the one this session loaded, or the same one saved by another tab of
+    // this game (which stored the id both tabs made from the old text).
+    const stored = found.profile.id;
+    if (stored !== session.storedId && stored !== session.id) return false;
   } else if (found.state !== 'empty') return false;
-  if (!write(session.slot, { ...profile, id: session.id })) return false;
+  if (!store(session.slot, text)) return false;
   session.hadRecord = true;
   session.storedId = session.id;
   return true;
 }
 
-/** Saves into a given slot; refused for a broken or unavailable slot or a bad number. */
+/**
+ * Saves into a given slot; refused for a broken or unavailable slot or a bad number. A profile
+ * given without an id keeps the id the slot's record already has, so its identity does not change.
+ */
 export function saveSlot(slot: number, profile: Profile, chain: Chain = REAL): boolean {
   if (!validSlot(slot)) return false;
-  const state = inspect(slot, chain).state;
-  return state === 'ok' || state === 'empty' ? write(slot, profile) : false;
+  const found = inspect(slot, chain);
+  if (found.state === 'empty') return write(slot, profile);
+  if (found.state !== 'ok') return false;
+  const id = profile.id || found.profile.id || idFromText(found.raw);
+  return write(slot, { ...profile, id });
 }
 
 /** Renames an `ok` slot. The name is trimmed and must be 1 to 40 characters. */

@@ -14,7 +14,7 @@ import type { Profile } from './types';
 
 /**
  * A file above this many characters is refused before it is parsed. It is the one import limit,
- * set so that whatever the validation accepts fits once exported (indented):
+ * set so that a profile fits once exported (indented), counting the fields the validation caps:
  *   designs   = 200 tanks + 7 progression entries (the caps in `validateProfile`)      = 207
  *   one part  = 5 numbers (at most 24 characters each, with key, indent and comma, ~46)
  *               + key, type and braces, budgeted at 400 characters in all

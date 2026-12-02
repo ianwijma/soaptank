@@ -766,6 +766,56 @@ test('a record that has no id yet is not overwritten by another profile either',
   });
 });
 
+test('two tabs on the same record without an id agree on its id, so both keep saving', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), v1());
+    const tabA = loadSelectedProfile();
+    // Tab B loaded the same text, got the same id and saved first.
+    const tabB = loadSelectedProfile();
+    expect(tabB.profile.id).toBe(tabA.profile.id);
+    expect(saveSelectedProfile({ ...tabB.profile, name: 'Saved by B' })).toBe(true);
+    // Tab A's session: the record had no id at load, and now holds the id A also made.
+    storage.items.set(slot(1), v1());
+    const again = loadSelectedProfile();
+    storage.items.set(
+      slot(1),
+      JSON.stringify(profile({ id: again.profile.id, name: 'Saved by B' })),
+    );
+    expect(saveSelectedProfile({ ...again.profile, name: 'Saved by A' })).toBe(true);
+    expect(JSON.parse(storage.items.get(slot(1))!).name).toBe('Saved by A');
+  });
+});
+
+test('a browser without crypto.randomUUID still loads, saves, copies and imports', () => {
+  withStorage((storage) => {
+    const original = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
+    try {
+      const fresh = loadSelectedProfile();
+      expect(fresh.profile.id.length).toBeGreaterThan(0);
+      expect(fresh.profile.id.length).toBeLessThanOrEqual(64);
+      expect(saveSelectedProfile(fresh.profile)).toBe(true);
+      const copy = duplicateSlot(1);
+      expect(copy.ok).toBe(true);
+      expect(importIntoSlot(3, profileToFile(profile({ id: 'file-id' })))).toEqual({ ok: true });
+      const ids = [1, 2, 3].map((n) => idOf(storage, slot(n)));
+      expect(new Set(ids).size).toBe(3);
+    } finally {
+      if (original) Object.defineProperty(crypto, 'randomUUID', original);
+    }
+  });
+});
+
+test('saving into a slot with a profile that has no id keeps the id stored there', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'first', name: 'First' })));
+    const loaded = loadSelectedProfile();
+    expect(saveSlot(1, { ...profile({ name: 'Updated' }), id: '' })).toBe(true);
+    expect(idOf(storage, slot(1))).toBe('first');
+    expect(saveSelectedProfile({ ...loaded.profile, name: 'Still mine' })).toBe(true);
+  });
+});
+
 test('duplicate and import always give the new record a fresh id', () => {
   withStorage((storage) => {
     storage.items.set(slot(1), JSON.stringify(profile({ id: 'source', name: 'Src' })));
