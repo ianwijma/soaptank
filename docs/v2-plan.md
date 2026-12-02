@@ -1,6 +1,6 @@
 # Soap Tank: plan
 
-**Status: plan. Steps 0 to 4 of section 8 are done; the rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
+**Status: plan. Steps 0 to 4 of section 8 are done. Step 5 has every item in place and waits for the maintainer's play session. The rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
 
 ## 1. What Soap Tank is
 
@@ -316,7 +316,7 @@ Declarations are counted from the source on 2026-11-17. The numbers of tests run
 - **Browser tests.** 111 files under `e2e/`, run by `bun run test:e2e` one at a time against a production build. The full suite runs 150 tests, all on the stand-in artwork.
 - **CI.** On pull requests, pushes to `develop` and manual runs: the format check, the TypeScript check, the rule tests, and the full browser suite (`bun run test:e2e`) split into slices, plus the bot playthrough in its own job. The whole run takes about 3.5 minutes (measured on 2026-12-01; see `docs/delivery.md`).
 - **A full playthrough.** A bot plays a fresh game through to the boss and the win screen from a fixed random seed (`tools/playthrough/`, `e2e/playthrough.spec.ts`). It runs in a browser and checks broad outcomes such as "won" and "reached every level", not the exact course of the run.
-- **Not present.** Coverage measurement and a linter. No development dependency is set to `latest`: `@playwright/test` and the type packages are pinned to exact versions in `package.json`, and the others use version ranges that the committed `bun.lock` and CI's `--frozen-lockfile` fix.
+- **Not present.** Coverage measurement and a linter (a linter for imports between layers exists since phase 4; coverage is measured in `docs/safety-net.md`). No development dependency is set to `latest`: `@playwright/test` and the type packages are pinned to exact versions in `package.json`, and the others use version ranges that the committed `bun.lock` and CI's `--frozen-lockfile` fix.
 
 ### Gaps
 
@@ -509,6 +509,43 @@ The code is restructured so each workstream has a place to attach. Each item kee
 
 **Done when** every item in the table is in place with unchanged defaults, CI is green, and a manual play session finds no difference.
 
+**In place on 2026-12-02**, in pull requests #49 to #60. **Still open: the manual play session.** `docs/architecture.md` describes the code as it is now.
+
+| Item | What is in place |
+| --- | --- |
+| One source for the stage size | `SIMULATION_BOX` and `VISIBLE_AREA` in `src/game/core/constants.ts`, both 550×450. The CSS takes the visible area from three custom properties. `tests/stage-size.test.ts` fails on a bare 550, 450, 275 or 225 outside its list of exceptions. |
+| One place that decides sharpness | `src/game/render/sharpness.ts`: the stage resolution per quality setting, the scale artwork is drawn at, and the resolution of the offscreen tank pictures. All are today's values. |
+| Split the asset loader | `stand-in-art.ts` decides what is drawn, `part-art.ts`, `svg-compose.ts` and `raster.ts` draw it, `part-cache.ts` keeps it. `AssetPack` is still the one object the rest of the code holds. |
+| Input as actions | `GameInput` builds the per-step input record from input devices. `KeyboardMouseDevice` is the only one. Tests written against the old code pin its frames and callbacks. |
+| Handling and tier tables as data | `src/game/data/tiers.json`: one row per tier (speed, armor, ring, size limit, weapon points) and one per level (health length). The counts come from the table (`src/game/core/tiers.ts`). |
+| World state inventory | `docs/world-state.md` lists every field of `World` by kind, and the callbacks and timers attached to rule state. `tests/world-state.test.ts` fails when a field is added or removed without it. |
+| Tank code behind one interface | `TankCodeFormat` and a registry in `src/game/services/tank-code.ts`. Today's format is version 1 and the only one. |
+| Module boundaries enforced by a linter | `eslint.config.mjs`: a wrong import between layers fails `bun run lint`, which is part of `bun run check` and of CI. |
+
+No recorded run was re-recorded.
+
+**How the items were read.** These readings were made while doing the work. The maintainer has not confirmed them.
+
+- **World state inventory.** A document and a test. `World` itself is unchanged: its callbacks are still plain fields.
+- **Sharpness.** The plan says "one service". It is a module of the rendering layer, so that rendering does not import the browser services.
+- **Tier tables.** The tables are data and no longer have six built in. The limits that decide who gets which tier stay as the number 6 in the code, because following the table would open a seventh tier before the first boss (section 2). Workstream I changes them: the tier cap of the allowance and of the editor, the upgrade offers, the level-up check, and the editor's ring and class gates. So do the rule formulas that contain a tier number (for example the spike and repulsor forces).
+- **Input.** There is one device. Which aim counts when two devices give one in the same step is not decided (workstream B).
+- **Stage size.** The editor and viewer screens keep their own numbers until workstream E replaces them. Numbers that are not the stage size stay numbers: the 550×550 artwork squares and one position in the pause layout.
+- **Linter.** It runs in `bun run check` and in CI, not inside `next build`. One import is exempt: `stage-runtime.ts` takes a constant from the rendering layer.
+- **Tank code.** The format of a code is told from the shape of its text. The second format is not designed. `profile.ts` and `tank-identity.ts` still accept only today's shape.
+
+**Found, not changed.** Reported by the agents that did the work and by the second reviews. Not every one was checked again.
+
+- **Armor does nothing in play.** The armor table is only shown in the tank info panel. No damage rule reads it.
+- **Quality setting.** A game started on low quality is not pixelated until the setting is changed once. Antialiasing is fixed when the game starts. Glow filters run at 1× when the stage runs at 2×.
+- **Tank codes.** A code typed in upper case passes the shape check and then fails as "invalid padding". A part key with a comma or semicolon gives a code that cannot be decoded. Copying a built-in tank from the viewer makes a new code, so it gets a different identity in the roster.
+- **Input.** Space bound to up or down still fires the secondary weapon. Escape always pauses. Releasing one Shift, Ctrl or Alt releases both. The lock key is stored in the profile but has no row in the settings.
+- **Randomness in drawing.** Pickup artwork draws from `Math.random`, so it does not repeat from a seed. Whether a rule reads a pickup's animation frame was not traced. A `World` built without a seed is not repeatable; the recorded runs always pass one.
+- **Layers.** `MainEffects` is drawing-only but lives in the simulation folder. `projectileWidth` is a fifth shape query that `tests/layer-imports.test.ts` does not guard.
+- **Editor rules.** A stale comment in `editor-validation.ts` says only five ring radii exist; there are six. Build validation ignores the level for enemy designs.
+- **Tests and tools** still write 550 and 450 as numbers. Workstream A has to change them.
+- **CI.** Three times on 2026-12-02 `bun install` hung on a CI machine until the job's time limit. A re-run passed each time.
+
 ### During the workstreams
 
 - **Engine tests and recorded runs** must stay green unless the change is meant to alter the rules. Then the test or recording is updated in the same change, with the reason stated. Workstream K is the first such change.
@@ -535,7 +572,7 @@ The code is restructured so each workstream has a place to attach. Each item kee
 
 1. The stage is stretched by a CSS `transform: scale()` (`src/components/game-shell.tsx`, the `ResizeObserver` effect), so every canvas is enlarged as a bitmap.
 2. The game canvas is 550×450 at 1× or 2× (`src/game/render/pixi-renderer.ts`, `init`). Fullscreen needs about 2.4× at 1080p and 4.8× at 4K, before device pixel ratio.
-3. Every vector shape is turned into pixels once, at 2× (`rasterSvg` in `src/game/assets/asset-pack.ts`), and textures have no per-scale variants.
+3. Every vector shape is turned into pixels once, at 2× (`rasterSvg` in `src/game/assets/raster.ts`, with the scale from `src/game/render/sharpness.ts`), and textures have no per-scale variants.
 
 **Work.**
 
@@ -901,7 +938,7 @@ So a small tank with late-game weapons is already possible, within its smaller b
 2. **Safety net** (section 5, phase 1). Done on 2026-12-01. The baseline found no flaky test. Rule tests now pin input, profile storage, movement and roster selection. Three player journeys run on every pull request that changes code, and every test file is marked engine or presentation (`docs/safety-net.md`).
 3. **Self-contained rules** (phase 2). Done on 2026-12-02. The rules no longer depend on the browser, the artwork, real time, settings or memory cleanup, and every choice enters through a recorded channel. The size calculation exists and is not yet used. The maintainer played a short session, in which the game seemed playable (section 5, phase 2).
 4. **Recorded runs** (phase 3). Done on 2026-12-02. 69 stored runs replay without a browser on every pull request, and one replays in a real browser. The rules got exact math first; the seed-17 recording matched every checkpoint in Bun and in Chromium (section 5, phase 3).
-5. **Code modernization** (phase 4). Nothing visible changes.
+5. **Code modernization** (phase 4). Nothing visible changes. Every item is in place since 2026-12-02 (pull requests #49 to #60). Still open: the maintainer's manual play session (section 5, phase 4).
 6. **Foundations:** the app frame, the new profile, and **K. Stats from the build** with the health and growth bars. K comes early because the editor, the tank code and the workshop all depend on it.
 7. **A. Fill the screen, sharp.**
 8. **B. Controls and mobile**, together with **C. Save and resume** and a basic test arena for tuning handling.
