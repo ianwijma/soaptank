@@ -90,6 +90,7 @@ A recorded run is a stored play of the game: its start, every input and the chec
 - **The bot runs.** `bot-seed-<n>`: the bot plays a whole game from an empty start, on three seeds.
 - **The targeted runs.** Short runs, each for one thing. They start from their configuration alone and end soon after they have seen what they are for (`tools/recorded-runs/targeted.ts`). The replay checks that too: the same facts are kept while a run is replayed, and a replay that does not reach them fails.
   - `tier-1` to `tier-6`: the bot fights for 1,500 frames as the built-in tank of that tier. The replay counts the frames and needs that tank on every one of them.
+  - `weapon-<family>`: one run for each weapon family, where the player's tank fires a weapon of that family. Weapons that only enemies carry get a custom enemy tank in the roster instead (`tools/recorded-runs/weapon-runs.ts`). The families are listed in `tools/recorded-runs/weapon-families.ts`; a family that the bot runs already meet says so there. A test checks that every part of the catalog is in a family and every family has a run or a reason.
   - `boss`: from level 6, until the boss is triggered and defeated. It is the longest run, about 15,000 frames.
   - `downgrade`: a level 2 avatar takes lethal damage and drops a level.
   - `escape-level-0`: the starter takes a lethal hit and is thrown into another field, and arrives there at level 0.
