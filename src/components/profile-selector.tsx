@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { PROFILE_FILE_MAX_CHARS } from '@/game/core/profile-file';
 import { PROFILE_NAME_MAX } from '@/game/core/profile-validation';
 import {
@@ -9,7 +9,6 @@ import {
   preselectedSlot,
   rowViews,
   type RowView,
-  type SlotState,
 } from '@/game/core/profile-selector';
 import { downloadSlot } from '@/game/services/profile-download';
 import {
@@ -17,27 +16,46 @@ import {
   duplicateSlot,
   getLastUsedSlot,
   importIntoSlot,
-  listSlots,
+  playSlot,
+  readSlots,
   renameSlot,
-  selectSlot,
+  type PlayChoice,
+  type SlotExpectation,
+  type SlotReading,
 } from '@/game/services/profile-slots';
 import { Dialog } from './ui';
 
 type Message = { kind: 'error' | 'info'; text: string };
-type Ask = { kind: 'delete' | 'rename'; slot: number } | null;
+/**
+ * A question the player is answering. It remembers what it named when it opened, not the row as it
+ * is now: a delete is only done to that profile (or that stored text), see `deleteSlot`.
+ */
+type Ask =
+  | {
+      kind: 'delete';
+      slot: number;
+      label: string;
+      title: string;
+      broken: boolean;
+      expect: SlotExpectation;
+    }
+  | { kind: 'rename'; slot: number; label: string; title: string }
+  | null;
 
 /** The six profile slots, their actions and Play. The list is read fresh each time it is shown. */
 export function ProfileSelector({
   onPlay,
   autoFocus = false,
 }: {
-  onPlay: () => void;
+  /** The slot the player chose (carried to the shell, which loads exactly it) and whether it was stamped. */
+  onPlay: (choice: PlayChoice) => void;
   autoFocus?: boolean;
 }) {
-  const [slots, setSlots] = useState<SlotState[] | null>(null),
+  const [readings, setReadings] = useState<SlotReading[] | null>(null),
     [selected, setSelected] = useState<number | null>(null),
     [message, setMessage] = useState<Message | null>(null),
     [ask, setAsk] = useState<Ask>(null);
+  const slots = useMemo(() => readings?.map((reading) => reading.info) ?? null, [readings]);
   const upload = useRef<HTMLInputElement>(null),
     uploadSlot = useRef(0),
     focusSlot = useRef<number | null>(null),
@@ -46,12 +64,13 @@ export function ProfileSelector({
 
   /** Reads the six slots again; `reselect` chooses the slot afresh instead of keeping the current one. */
   function refresh(reselect = false, startKeyboard = false) {
-    const next = listSlots(),
+    const read = readSlots(),
+      next = read.map((reading) => reading.info),
       lastUsed = getLastUsedSlot();
     const chosen = reselect
       ? preselectedSlot(next, lastUsed)
       : keepSelection(next, selected, lastUsed);
-    setSlots(next);
+    setReadings(read);
     setSelected(chosen);
     // Coming back from the menu, the keyboard starts on the chosen slot (the button that was
     // pressed is gone).
@@ -72,43 +91,60 @@ export function ProfileSelector({
     slots && withoutSaving
       ? 'The browser would not let any profile be read, so nothing can be saved.'
       : slots && selected === null
-        ? 'Choose a profile to play.'
+        ? 'Choose a profile.'
         : slots
           ? fullNotice(slots)
           : null;
 
   function play() {
     if (!slots || (selected === null && !withoutSaving)) return;
-    if (selected !== null) {
-      const picked = selectSlot(selected);
-      if (!picked.ok) {
-        setMessage({ kind: 'error', text: picked.reason });
-        refresh();
-        return;
-      }
+    // Every slot is unavailable: the game plays on an in-memory profile, as it always could.
+    if (selected === null) return onPlay({ slot: null, saved: false });
+    // A slot that loads always starts, even when the browser will not write the stamp; only a slot
+    // that cannot be played at all (it turned broken or unreadable meanwhile) is refused here.
+    const started = playSlot(selected);
+    if (!started.ok) {
+      setMessage({ kind: 'error', text: started.reason });
+      refresh();
+      return;
     }
-    onPlay();
+    onPlay(started.choice);
   }
   function choose(row: RowView) {
     if (!row.selectable) return;
     setSelected(row.slot);
     setMessage(null);
   }
+  /**
+   * Arrow keys move to the next profile that can be played and select it, as the arrow keys of a
+   * group of native radio buttons do (the previous one is no longer checked, so Play starts the
+   * one in focus). Home and End go to the first and last. Profiles that cannot be played are skipped.
+   */
   function moveFocus(event: KeyboardEvent<HTMLUListElement>) {
-    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
-    if (!keys.includes(event.key)) return;
+    const forward = ['ArrowDown', 'ArrowRight'],
+      backward = ['ArrowUp', 'ArrowLeft'];
+    if (![...forward, ...backward, 'Home', 'End'].includes(event.key)) return;
     const target = event.target;
     if (!(target instanceof HTMLElement) || !target.matches('[data-slot]')) return;
-    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-slot]'));
-    const at = buttons.indexOf(target);
+    const playable = rows.filter((row) => row.selectable);
+    if (!playable.length) return;
+    const at = playable.findIndex((row) => row.slot === Number(target.dataset.slot));
+    const step = forward.includes(event.key) ? 1 : -1;
     const to =
       event.key === 'Home'
         ? 0
         : event.key === 'End'
-          ? buttons.length - 1
-          : Math.min(buttons.length - 1, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1)));
+          ? playable.length - 1
+          : // From a profile that cannot be played, forward starts at the first and back at the last.
+            at === -1
+            ? step === 1
+              ? 0
+              : playable.length - 1
+            : (at + step + playable.length) % playable.length;
     event.preventDefault();
-    buttons[to]?.focus();
+    const row = playable[to];
+    choose(row);
+    list.current?.querySelector<HTMLElement>(`[data-slot="${row.slot}"]`)?.focus();
   }
   function download(row: RowView) {
     if (!downloadSlot(row.slot))
@@ -147,10 +183,11 @@ export function ProfileSelector({
     refresh();
   }
 
-  const asked = ask ? rows.find((row) => row.slot === ask.slot) : undefined;
+  // One tab stop for the group, as native radio buttons have: the checked one, else the first.
+  const tabStop = selected ?? rows.find((row) => row.selectable)?.slot ?? null;
   return (
     <div className="profile-selector">
-      {/* A labelled group of slots. Arrow keys and Tab move between them; Enter and Space select. */}
+      {/* A labelled group of slots. Tab enters it once; arrow keys move and select; Enter and Space select. */}
       <ul
         className="slot-list"
         role="radiogroup"
@@ -175,8 +212,10 @@ export function ProfileSelector({
                   role="radio"
                   data-slot={row.slot}
                   aria-checked={isSelected}
+                  aria-label={row.label}
                   aria-disabled={!row.selectable || undefined}
                   aria-describedby={detailId}
+                  tabIndex={row.slot === tabStop ? 0 : -1}
                   onClick={() => choose(row)}
                 >
                   {row.title}
@@ -206,7 +245,9 @@ export function ProfileSelector({
                 {actions.rename ? (
                   <button
                     className="slot-action"
-                    onClick={() => setAsk({ kind: 'rename', slot: row.slot })}
+                    onClick={() =>
+                      setAsk({ kind: 'rename', slot: row.slot, label: row.label, title: row.title })
+                    }
                   >
                     Rename
                   </button>
@@ -224,7 +265,19 @@ export function ProfileSelector({
                 {actions.delete ? (
                   <button
                     className="slot-action"
-                    onClick={() => setAsk({ kind: 'delete', slot: row.slot })}
+                    onClick={() => {
+                      // What the question names: this profile (its id) or this stored text.
+                      const expect = readings?.find((r) => r.info.slot === row.slot)?.expect;
+                      if (!expect) return;
+                      setAsk({
+                        kind: 'delete',
+                        slot: row.slot,
+                        label: row.label,
+                        title: row.title,
+                        broken: row.mark !== null,
+                        expect,
+                      });
+                    }}
                   >
                     Delete
                   </button>
@@ -264,30 +317,36 @@ export function ProfileSelector({
       >
         Play <span aria-hidden="true">→</span>
       </button>
-      {ask?.kind === 'delete' && asked ? (
+      {ask?.kind === 'delete' ? (
         <DeleteDialog
-          row={asked}
-          onDownload={() => download(asked)}
+          ask={ask}
+          onDownload={() => {
+            const row = rows.find((r) => r.slot === ask.slot);
+            if (row) download(row);
+          }}
           onClose={() => setAsk(null)}
           onDelete={() => {
-            const removed = deleteSlot(asked.slot);
+            const removed = deleteSlot(ask.slot, ask.expect);
             setMessage(
-              removed
-                ? { kind: 'info', text: `Deleted ${asked.title}.` }
-                : { kind: 'error', text: `The browser would not delete ${asked.title}.` },
+              removed.ok
+                ? { kind: 'info', text: `Deleted ${ask.label}.` }
+                : removed.changed
+                  ? { kind: 'error', text: removed.reason }
+                  : { kind: 'error', text: `The browser would not delete ${ask.label}.` },
             );
-            focusSlot.current = asked.slot;
+            focusSlot.current = ask.slot;
             setAsk(null);
-            refresh(asked.slot === selected);
+            // The list is read again either way: a slot that changed shows what is there now.
+            refresh(removed.ok && ask.slot === selected);
           }}
         />
       ) : null}
-      {ask?.kind === 'rename' && asked ? (
+      {ask?.kind === 'rename' ? (
         <RenameDialog
-          row={asked}
+          ask={ask}
           onClose={() => setAsk(null)}
           onRename={(name) => {
-            const result = renameSlot(asked.slot, name);
+            const result = renameSlot(ask.slot, name);
             if (!result.ok) return result.reason;
             setMessage(null);
             setAsk(null);
@@ -301,22 +360,22 @@ export function ProfileSelector({
 }
 
 function DeleteDialog({
-  row,
+  ask,
   onDownload,
   onDelete,
   onClose,
 }: {
-  row: RowView;
+  ask: Extract<NonNullable<Ask>, { kind: 'delete' }>;
   onDownload: () => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
   return (
-    <Dialog title={`Delete ${row.label}?`} onClose={onClose} className="profile-dialog">
+    <Dialog title={`Delete ${ask.label}?`} onClose={onClose} className="profile-dialog">
       <p>
-        {row.mark
+        {ask.broken
           ? 'This profile cannot be loaded. Deleting it removes it from this browser.'
-          : `“${row.title}” will be removed from this browser.`}{' '}
+          : `“${ask.label}” will be removed from this browser.`}{' '}
         This cannot be undone.
       </p>
       <p>Download a copy first if you may want it back.</p>
@@ -336,20 +395,20 @@ function DeleteDialog({
 }
 
 function RenameDialog({
-  row,
+  ask,
   onRename,
   onClose,
 }: {
-  row: RowView;
+  ask: Extract<NonNullable<Ask>, { kind: 'rename' }>;
   onRename: (name: string) => string | null;
   onClose: () => void;
 }) {
-  const [name, setName] = useState(row.title),
+  const [name, setName] = useState(ask.title),
     [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.select(), []);
   return (
-    <Dialog title={`Rename ${row.label}`} onClose={onClose} className="profile-dialog">
+    <Dialog title={`Rename ${ask.label}`} onClose={onClose} className="profile-dialog">
       <form
         onSubmit={(event) => {
           event.preventDefault();

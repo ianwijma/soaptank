@@ -5,23 +5,33 @@ import type { Profile } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
 import {
   SLOT_COUNT,
-  deleteSlot,
+  deleteSlot as deleteExpecting,
   duplicateSlot,
   endSession,
   exportSlot,
   getLastUsedSlot,
   getSelectedSlot,
+  getSessionId,
   importIntoSlot,
   listSlots,
+  loadInMemoryProfile,
   loadSelectedProfile,
+  loadSlot,
+  playSlot,
   profileFileName,
+  readSlots,
   renameSlot,
-  saveSelectedProfile,
+  saveSelectedProfile as saveBound,
   saveSlot,
   selectSlot,
+  slotExpectation,
 } from '../src/game/services/profile-slots';
 import { PROFILE_FILE_MAX_CHARS } from '../src/game/core/profile-file';
-import { loadProfile, saveProfile } from '../src/game/services/profile';
+import {
+  loadProfile,
+  loadProfileOfSlot,
+  saveProfile as saveBoundProfile,
+} from '../src/game/services/profile';
 
 // Slot 1 is stored under the original key; slots 2 to 6 append their number.
 const SLOT_1_KEY = 'soaptank.profile.v1';
@@ -75,6 +85,20 @@ const enemy = { ...STARTER, id: 'L10000001', name: 'Saved enemy', avatar: false 
 function profile(over: Partial<Profile> = {}): Profile {
   return { ...defaultProfile(), ...over };
 }
+// The older tests below hold a profile made by `profile()` (no id) and mean "the game's profile":
+// these stand-ins give it the id of the bound game, as the game's own copy has. What a profile of
+// ANOTHER id does is tested with `saveBound` itself, in the tests at the end of this file.
+const asMine = (p: Profile): Profile => ({ ...p, id: p.id || (getSessionId() ?? '') });
+const saveSelectedProfile = (p: Profile) => saveBound(asMine(p));
+const saveProfile = (p: Profile) => saveBoundProfile(asMine(p));
+// Deleting what the slot holds right now (an expectation made from the slot itself); false when
+// there is no such expectation (an unreadable or unknown slot) or the delete failed.
+const deleteSlot = (slotNumber: number) => {
+  const expected = slotExpectation(slotNumber);
+  return expected === null
+    ? deleteExpecting(slotNumber, { state: 'empty' }).ok
+    : deleteExpecting(slotNumber, expected).ok;
+};
 /** A loaded profile carries an id the service assigned: any string. */
 const withId = (p: Profile) => ({ ...p, id: expect.any(String) });
 const idOf = (storage: { items: Map<string, string> }, key: string): string =>
@@ -876,5 +900,198 @@ test('duplicate refuses when the target is filled between the check and the writ
     };
     expect(duplicateSlot(1)).toEqual({ ok: false, reason: 'That slot is no longer empty.' });
     expect(storage.items.get(slot(2))).toBe(mine);
+  });
+});
+
+// ---- Second review of the profile selector (2026-12-03) ----
+
+test('loadSlot loads exactly the slot it is given, whatever the shared selection says', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'one', name: 'One' })));
+    storage.items.set(slot(2), JSON.stringify(profile({ id: 'two', name: 'Two' })));
+    // The player pressed Play on slot 1 ...
+    expect(selectSlot(1).ok).toBe(true);
+    // ... and while the artwork loaded, another tab selected slot 2.
+    expect(selectSlot(2).ok).toBe(true);
+    // Re-reading the shared selection (what the shell did) would now open the wrong profile.
+    expect(loadSelectedProfile().slot).toBe(2);
+    // Loading the chosen slot opens slot 1 and binds the session to it.
+    const loaded = loadSlot(1);
+    expect(loaded).toMatchObject({ slot: 1, profile: { id: 'one', name: 'One' } });
+    expect(getSessionId()).toBe('one');
+    const two = storage.items.get(slot(2));
+    expect(saveBound({ ...loaded!.profile, achievements: ['mine'] })).toBe(true);
+    expect(JSON.parse(storage.items.get(slot(1))!).achievements).toEqual(['mine']);
+    expect(storage.items.get(slot(2))).toBe(two); // nothing of it went into the other tab's slot
+    // The same through the profile service the shell uses.
+    expect(loadProfileOfSlot(1)).toMatchObject({ id: 'one', name: 'One' });
+    expect(loadProfileOfSlot(2)).toMatchObject({ id: 'two', name: 'Two' });
+  });
+});
+
+test('loadSlot gives a new default profile for an empty slot, writes nothing and refuses the rest', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(2), BROKEN[0]);
+    storage.items.set(slot(4), JSON.stringify(profile({ id: 'four', name: 'Four' })));
+    storage.failGetKeys = new Set([slot(5)]);
+    expect(loadSlot(3)).toMatchObject({ slot: 3, profile: { name: 'Player' } });
+    expect(getSessionId()).not.toBeNull();
+    expect(storage.items.size).toBe(2); // loading wrote nothing
+    // A slot that does not load is refused and leaves nothing bound.
+    expect(loadSlot(2)).toBeNull();
+    expect(getSessionId()).toBeNull();
+    expect(loadSlot(3)).not.toBeNull();
+    expect(loadSlot(5)).toBeNull(); // unreadable
+    expect(getSessionId()).toBeNull();
+    for (const bad of [0, 7, 1.5, NaN]) expect(loadSlot(bad)).toBeNull();
+    expect(loadProfileOfSlot(2)).toBeNull();
+    expect(storage.items.get(slot(2))).toBe(BROKEN[0]);
+    // The in-memory profile never saves, whatever the storage does.
+    expect(loadProfileOfSlot(null)).toEqual(defaultProfile());
+    expect(getSessionId()).toBeNull();
+    expect(saveBound(loadInMemoryProfile())).toBe(false);
+  });
+});
+
+test('a save is refused for a profile whose id is not the id of the bound game', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'a', name: 'A' })));
+    storage.items.set(slot(2), JSON.stringify(profile({ id: 'b', name: 'B' })));
+    // A mutation (a tank import) started under profile A ...
+    const underA = loadSlot(1)!.profile;
+    // ... and the player switched to profile B before it finished.
+    const underB = loadSlot(2)!.profile;
+    const stored = storage.items.get(slot(2));
+    expect(saveBound({ ...underA, tanks: [enemy] })).toBe(false);
+    expect(saveBoundProfile({ ...underA, tanks: [enemy] })).toBe(false);
+    expect(storage.items.get(slot(2))).toBe(stored);
+    expect(JSON.parse(storage.items.get(slot(1))!).tanks).toEqual([]);
+    // A profile without an id is refused too: it is not the bound game's profile.
+    expect(saveBound({ ...underB, id: '' })).toBe(false);
+    expect(storage.items.get(slot(2))).toBe(stored);
+    // The bound game's own profile still saves.
+    expect(saveBound({ ...underB, tanks: [enemy] })).toBe(true);
+    expect(JSON.parse(storage.items.get(slot(2))!)).toMatchObject({ id: 'b' });
+    expect(JSON.parse(storage.items.get(slot(2))!).tanks).toHaveLength(1);
+  });
+});
+
+test('a delete is refused when the slot holds something else than what the dialog named', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(2), JSON.stringify(profile({ id: 'first', name: 'Ian' })));
+    const named = readSlots()[1].expect!;
+    expect(named).toEqual({ state: 'ok', id: 'first' });
+    // Another tab deleted "first" and uploaded another profile into the same slot.
+    storage.items.set(slot(2), JSON.stringify(profile({ id: 'second', name: 'Ian' })));
+    const replacement = storage.items.get(slot(2));
+    expect(deleteExpecting(2, named)).toEqual({
+      ok: false,
+      changed: true,
+      reason: 'That slot changed, so nothing was deleted.',
+    });
+    expect(storage.items.get(slot(2))).toBe(replacement);
+    // The same profile is deleted; so is one that only changed its contents (same id).
+    storage.items.set(slot(2), JSON.stringify(profile({ id: 'first', name: 'Renamed' })));
+    expect(deleteExpecting(2, named)).toEqual({ ok: true });
+    expect(storage.items.has(slot(2))).toBe(false);
+    // A slot that is empty now was changed too (the profile named is gone already).
+    expect(deleteExpecting(2, named)).toMatchObject({ ok: false, changed: true });
+  });
+});
+
+test('a broken slot is only deleted while it still holds the exact text the dialog named', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(3), BROKEN[0]);
+    const named = readSlots()[2].expect!;
+    expect(named).toEqual({ state: 'broken', raw: BROKEN[0] });
+    // Changed to other broken text, to a profile that loads, or emptied: refused each time.
+    storage.items.set(slot(3), BROKEN[1]);
+    expect(deleteExpecting(3, named)).toMatchObject({ ok: false, changed: true });
+    storage.items.set(slot(3), JSON.stringify(profile({ id: 'new', name: 'New' })));
+    expect(deleteExpecting(3, named)).toMatchObject({ ok: false, changed: true });
+    expect(storage.items.has(slot(3))).toBe(true);
+    storage.items.set(slot(3), BROKEN[0]);
+    expect(deleteExpecting(3, named)).toEqual({ ok: true });
+    expect(storage.items.has(slot(3))).toBe(false);
+  });
+});
+
+test('a failing delete is not reported as a changed slot, and an unreadable slot is refused', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'one', name: 'One' })));
+    const named = readSlots()[0].expect!;
+    storage.failRemoveKeys = new Set([slot(1)]);
+    expect(deleteExpecting(1, named)).toMatchObject({ ok: false, changed: false });
+    expect(storage.items.has(slot(1))).toBe(true);
+    storage.failRemoveKeys = undefined;
+    storage.failGetKeys = new Set([slot(1)]);
+    expect(readSlots()[0].expect).toBeNull(); // nothing can be expected of an unreadable slot
+    expect(deleteExpecting(1, named)).toMatchObject({ ok: false, changed: false });
+    expect(deleteExpecting(0, named)).toMatchObject({ ok: false, changed: false });
+  });
+});
+
+test('a record without an id is named by its text, and a delete of it goes through', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), v1());
+    const named = readSlots()[0].expect!;
+    expect(named).toMatchObject({ state: 'ok' });
+    expect(deleteExpecting(1, named)).toEqual({ ok: true });
+  });
+});
+
+test('Play starts a slot that loads even when the stamp cannot be written', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'one', name: 'One' })));
+    const before = storage.items.get(slot(1));
+    storage.failSet = true; // quota: every write fails
+    expect(playSlot(1)).toEqual({ ok: true, choice: { slot: 1, saved: false } });
+    expect(storage.items.get(slot(1))).toBe(before); // nothing was changed
+    // The shell then loads that slot, and its profile is the stored one.
+    expect(loadProfileOfSlot(1)).toMatchObject({ id: 'one', name: 'One' });
+    // With a working store the stamp is written.
+    storage.failSet = false;
+    expect(playSlot(1, 99)).toEqual({ ok: true, choice: { slot: 1, saved: true } });
+    expect(JSON.parse(storage.items.get(slot(1))!).lastPlayed).toBe(99);
+    expect(getLastUsedSlot()).toBe(1);
+  });
+});
+
+test('Play on an empty slot whose profile cannot be written starts in memory, and never saves', () => {
+  withStorage((storage) => {
+    storage.failSet = true;
+    expect(playSlot(3)).toEqual({ ok: true, choice: { slot: null, saved: false } });
+    expect(storage.items.size).toBe(0);
+    const inMemory = loadProfileOfSlot(null)!;
+    expect(inMemory).toEqual(defaultProfile());
+    storage.failSet = false;
+    expect(saveBoundProfile(inMemory)).toBe(false); // nothing is bound, so a later write is not made
+    expect(storage.items.size).toBe(0);
+  });
+});
+
+test('Play still refuses a slot that cannot be played at all', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(2), BROKEN[0]);
+    storage.failGetKeys = new Set([slot(4)]);
+    expect(playSlot(2)).toMatchObject({ ok: false });
+    expect(playSlot(4)).toMatchObject({ ok: false });
+    expect(playSlot(0)).toMatchObject({ ok: false });
+    expect(storage.items.get(slot(2))).toBe(BROKEN[0]);
+    expect(getLastUsedSlot()).toBeNull();
+  });
+});
+
+test('the summary shows the stored highest level, which a fresh run does not lower', () => {
+  withStorage((storage) => {
+    storage.items.set(
+      slot(1),
+      JSON.stringify(profile({ id: 'one', highestLevel: 4, progression: [STARTER] })),
+    );
+    expect(listSlots()[0]).toMatchObject({ summary: { highestLevel: 4 } });
+    // A record that never stored it shows what its progression shows.
+    const { highestLevel: _h, ...legacy } = profile({ progression: [STARTER, STARTER, STARTER] });
+    storage.items.set(slot(2), JSON.stringify(legacy));
+    expect(listSlots()[1]).toMatchObject({ summary: { highestLevel: 2 } });
   });
 });

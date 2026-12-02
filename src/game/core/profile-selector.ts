@@ -27,8 +27,8 @@ export const isSelectable = (info: SlotState) => info.state === 'ok' || info.sta
  * still loads, or null when nothing was ever selected or the selection was deleted.
  * - The last-used slot, if it loads.
  * - Nothing used yet: the first slot that loads, else the first empty one.
- * - The last-used slot is broken or unavailable: the first other slot that loads, else nothing, so
- *   the player chooses.
+ * - The last-used slot is broken or unavailable: nothing. It is marked and the player chooses
+ *   another slot; a different profile is never picked for them (decided 2026-12-03).
  */
 export function preselectedSlot(
   slots: readonly SlotState[],
@@ -36,8 +36,8 @@ export function preselectedSlot(
 ): number | null {
   const used = slots.find((info) => info.slot === lastUsed);
   if (used?.state === 'ok') return used.slot;
+  if (used && !isSelectable(used)) return null;
   const firstOk = slots.find((info) => info.state === 'ok');
-  if (used && !isSelectable(used)) return firstOk?.slot ?? null;
   return (firstOk ?? slots.find((info) => info.state === 'empty'))?.slot ?? null;
 }
 
@@ -78,9 +78,11 @@ export interface RowView {
   /** The profile's name, or "Slot n" when it has none to show. */
   title: string;
   /**
-   * Names the row's group of actions: "Profile Ian", "Slot 3", "Broken profile in slot 2". The
-   * buttons inside are named by their verb alone: a name such as "Delete profile Player" would
-   * also match `getByRole('button', { name: 'Play' })`, which every browser test uses to start.
+   * Names the row: its radio, its group of actions and the dialogs about it. It always holds the
+   * slot number, so two profiles with the same name stay apart ("Slot 2, Ian", "Slot 3",
+   * "Broken profile in slot 2"). The buttons inside the group are named by their verb alone: a name
+   * such as "Delete profile Player" would also match `getByRole('button', { name: 'Play' })`,
+   * which every browser test uses to start.
    */
   label: string;
   /** One line under the title. */
@@ -142,7 +144,7 @@ export function rowViews(slots: readonly SlotState[], offsetMinutes = 0): RowVie
       return {
         slot: info.slot,
         title: info.summary.name,
-        label: `Profile ${info.summary.name}`,
+        label: `Slot ${info.slot}, ${info.summary.name}`,
         detail: summaryText(info.summary, offsetMinutes),
         mark: null,
         selectable: true,

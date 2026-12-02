@@ -4,12 +4,15 @@ import {
   defaultProfile,
   importDesign,
   loadProfile,
-  saveProfile,
+  saveProfile as saveBoundProfile,
   saveCreatedTank,
   validateDesign,
   validateSettings,
 } from '../src/game/services/profile';
-import { endSession } from '../src/game/services/profile-slots';
+import { endSession, getSessionId } from '../src/game/services/profile-slots';
+import type { Profile } from '../src/game/core/types';
+// The profile here is made without an id and means "the game's profile": it gets the bound game's id.
+const saveProfile = (p: Profile) => saveBoundProfile({ ...p, id: p.id || (getSessionId() ?? '') });
 import { canPlacePart, classFromPixelCount, validateBuild } from '../src/game/simulation/designer';
 test('secondary help migrates unseen and persists only a real Boolean', () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');

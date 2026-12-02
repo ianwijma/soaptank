@@ -12,7 +12,12 @@ import {
 } from '../core/profile-validation';
 import type { Profile, TankDesign } from '../core/types';
 import { difficulty } from '../data/catalog';
-import { loadSelectedProfile, saveSelectedProfile } from './profile-slots';
+import {
+  loadInMemoryProfile,
+  loadSelectedProfile,
+  loadSlot,
+  saveSelectedProfile,
+} from './profile-slots';
 
 // The validation lives in the core so a `.soapprofile` import shares it; these stay importable here.
 export { defaultProfile, restoreSettings, validateDesign, validateSettings };
@@ -59,6 +64,23 @@ export function loadProfile(
     return defaultProfile();
   }
 }
+/**
+ * Exactly the given slot's profile (the one the player chose with Play), bound for saving; null
+ * when it no longer loads. A null slot is the in-memory profile that never saves.
+ */
+export function loadProfileOfSlot(
+  slot: number | null,
+  steps: readonly ProfileUpgradeStep[] = PROFILE_UPGRADES,
+  current: number = PROFILE_VERSION,
+): Profile | null {
+  try {
+    if (slot === null) return loadInMemoryProfile();
+    return loadSlot(slot, { steps, current })?.profile ?? null;
+  } catch {
+    return null;
+  }
+}
+/** Saves only a profile of the game that is bound (same id): a left game's callback is refused. */
 export function saveProfile(profile: Profile): boolean {
   try {
     return saveSelectedProfile(profile);

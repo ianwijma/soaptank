@@ -367,6 +367,11 @@ export interface Profile {
   name: string;
   /** Milliseconds since the epoch when the profile was last selected for play, or null. */
   lastPlayed: number | null;
+  /**
+   * The highest level the profile ever reached, an integer from 0 to `MAX_LEVEL`. It only goes up:
+   * a fresh run replaces `progression`, but never lowers this.
+   */
+  highestLevel: number;
   secondaryHelpSeen: boolean;
   tankViewerHelpSeen: boolean;
   creatorHelpSeen: boolean;

@@ -7,9 +7,14 @@ import {
   exportDesign,
   importDesign,
   loadProfile,
-  saveProfile,
+  saveProfile as saveBoundProfile,
 } from '../src/game/services/profile';
-import { endSession } from '../src/game/services/profile-slots';
+import { endSession, getSessionId } from '../src/game/services/profile-slots';
+
+// These tests hold a profile made without an id and mean "the game's profile": the stand-in gives it
+// the id of the bound game (what the game's own copy has). A profile of another id is refused (see
+// `tests/profile-slots.test.ts`).
+const saveProfile = (p: Profile) => saveBoundProfile({ ...p, id: p.id || (getSessionId() ?? '') });
 
 /** A loaded profile carries an id the service assigned: any string. */
 const withId = (p: Profile) => ({ ...p, id: expect.any(String) });
@@ -79,6 +84,7 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
         'id',
         'name',
         'lastPlayed',
+        'highestLevel',
         'secondaryHelpSeen',
         'tankViewerHelpSeen',
         'creatorHelpSeen',

@@ -21,8 +21,14 @@ import {
 import { currentAddress, listenToAddress, pushAddress } from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen, winShade } from '@/game/services/win-screen';
-import { loadProfile, saveProfile, submitCreatedTank } from '@/game/services/profile';
-import { endSession } from '@/game/services/profile-slots';
+import {
+  loadProfile,
+  loadProfileOfSlot,
+  saveProfile,
+  submitCreatedTank,
+} from '@/game/services/profile';
+import { endSession, type PlayChoice } from '@/game/services/profile-slots';
+import { recordProgression } from '@/game/core/profile-validation';
 import { AssetGate } from './asset-gate';
 import { GameViewport } from './game-viewport';
 import { MainStage } from './main-stage';
@@ -92,6 +98,13 @@ export default function GameShell() {
   const [profileClass, setProfileClass] = useState(() => new ProfileClassAllowance());
   // The start screen's profile selector is showing again (the profile is dropped until Play).
   const [selecting, setSelecting] = useState(false);
+  // Which Play the profile in state belongs to. Everything that changes the profile later (a tank
+  // file read after a slow disk, a world's progression callback) remembers the session it started
+  // in and is ignored once the player has switched: it must not reach the next profile.
+  const [session, setSession] = useState(0);
+  const liveSession = useRef(0);
+  // Play started without being able to write the profile: changes may not be saved.
+  const [startUnsaved, setStartUnsaved] = useState(false);
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
   const menuOverlay = useRef<HTMLFieldSetElement>(null);
   const frame = useRef<HTMLDivElement>(null),
@@ -171,11 +184,22 @@ export default function GameShell() {
         designs: profile.tanks.filter((tank) => tank.avatar),
       });
   }, [world, profile?.tanks]);
-  function updateProfile(update: (p: Profile) => Profile, persist = true) {
+  /** Saves the profile and shows whether the browser took it. */
+  function persist(next: Profile) {
+    const saved = saveProfile(next);
+    setStorageError(!saved);
+    if (saved) setStartUnsaved(false);
+  }
+  /**
+   * Changes the profile of this session. A call that belongs to an earlier session (this function
+   * was made while another profile was loaded) does nothing: it neither changes nor saves.
+   */
+  function updateProfile(update: (p: Profile) => Profile, save = true) {
+    if (session !== liveSession.current) return;
     setProfile((previous) => {
       if (!previous) return previous;
       const next = update(previous);
-      if (persist) setStorageError(!saveProfile(next));
+      if (save) persist(next);
       return next;
     });
   }
@@ -209,7 +233,8 @@ export default function GameShell() {
     );
     startingWorld.current = next;
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
-    next.onProgression = (history) => updateProfile((p) => ({ ...p, progression: history }));
+    // The highest level only goes up: a fresh run replaces the history and never lowers it.
+    next.onProgression = (history) => updateProfile((p) => recordProgression(p, history));
     next.onAchievement = (name) =>
       updateProfile((p) => ({ ...p, achievements: [...new Set([...p.achievements, name])] }));
     next.onUpgradeMenuOpen = () => openUpgradeMenu(next, true);
@@ -349,15 +374,26 @@ export default function GameShell() {
   }
   function closeOverlay() {
     if (screen === 'menu' && !menuMotion.back()) return;
-    if (overlay === 'settings' && screen === 'menu' && profile)
-      setStorageError(!saveProfile(profile));
+    if (overlay === 'settings' && screen === 'menu' && profile) persist(profile);
     setOverlay(null);
   }
-  /** Play was pressed on the start screen: the selected slot's profile is loaded and the menu shows. */
-  function startProfile(ready: AssetPack) {
-    const loaded = loadProfile();
+  /**
+   * Play was pressed on the start screen: exactly the slot the player chose then is loaded (not
+   * whatever the shared selection says now: another tab may have changed it while the artwork was
+   * built) and the menu shows. Answers with the reason when that slot can no longer be played.
+   */
+  function startProfile(ready: AssetPack, choice: PlayChoice): string | null {
+    const loaded = loadProfileOfSlot(choice.slot);
+    if (!loaded) {
+      // Nothing was started: the selector shows again, read afresh, and builds the artwork again.
+      if (!pack) ready.dispose();
+      return 'That profile changed and cannot be played now. Choose a profile.';
+    }
+    liveSession.current += 1;
+    setSession(liveSession.current);
     stage.background.efficient = loaded.settings.efficient;
     setStorageError(false);
+    setStartUnsaved(!choice.saved);
     setProfile(loaded);
     setPack(ready);
     setSelecting(false);
@@ -366,13 +402,17 @@ export default function GameShell() {
     // The start screen comes first whatever the address; then the area the address names at this
     // moment (Back, Forward and Home before Play only moved it). Later calls change nothing.
     feed({ type: 'start' });
+    return null;
   }
   /** The menu's way back to the profile selector: nothing of this profile stays in the frame. */
   function openProfiles() {
     if (screen !== 'menu' || !profile) return;
     // Settings stay live until they close; the profile is saved before it goes.
-    if (overlay === 'settings') setStorageError(!saveProfile(profile));
+    if (overlay === 'settings') persist(profile);
+    // Whatever of this profile is still on its way (a file being read) now belongs to a past session.
+    liveSession.current += 1;
     endSession();
+    setStartUnsaved(false);
     setOverlay(null);
     setLocalSources(false);
     setContinueRun(false);
@@ -390,7 +430,7 @@ export default function GameShell() {
     if (screen === 'menu') {
       // Whatever panel or dialog is open closes, as the reload it replaces did.
       if (overlay !== null) {
-        if (overlay === 'settings' && profile) setStorageError(!saveProfile(profile));
+        if (overlay === 'settings' && profile) persist(profile);
         setMenuMotion(new MainMenuMotion());
         setOverlay(null);
       }
@@ -496,11 +536,6 @@ export default function GameShell() {
           </span>
           SOAP TANK
         </a>
-        {pack && profile && screen === 'menu' ? (
-          <button className="header-profiles" onClick={openProfiles}>
-            Profiles
-          </button>
-        ) : null}
         <span className="header-caption">AN ARENA SHOOTER MADE OF BUBBLES</span>
         <div className="window-actions">
           <button
@@ -543,6 +578,7 @@ export default function GameShell() {
                   } else if (name === 'enemyCreator_btn') {
                     edit(newEnemyTank());
                   } else if (name === 'partsPacks_btn') showScreen('library');
+                  else if (name === 'profiles_btn') openProfiles();
                 }}
               />
             ) : null}
@@ -553,6 +589,7 @@ export default function GameShell() {
             world ? (
               <>
                 <GameViewport
+                  key={session}
                   world={world}
                   pack={pack}
                   settings={profile.settings}
@@ -652,7 +689,7 @@ export default function GameShell() {
             ) : null}
             {pack && profile && screen === 'creator' && editor ? (
               <TankCreator
-                key={editor.initial.id}
+                key={`${session}:${editor.initial.id}`}
                 pack={pack}
                 overGame={editor.returnTo === 'game'}
                 initial={editor.initial}
@@ -677,6 +714,7 @@ export default function GameShell() {
             ) : null}
             {pack && profile && screen === 'viewer' && viewer && editor ? (
               <TankViewer
+                key={session}
                 pack={pack}
                 stage={stage}
                 tanks={profile.tanks}
@@ -696,6 +734,7 @@ export default function GameShell() {
             ) : null}
             {pack && profile && screen === 'library' ? (
               <TankLibrary
+                key={session}
                 pack={pack}
                 tanks={profile.tanks}
                 onBack={() => showScreen('menu')}
@@ -775,7 +814,13 @@ export default function GameShell() {
           <kbd>D</kbd> move <b>·</b> mouse aim & fire <b>·</b> <kbd>SPACE</kbd> secondary <b>·</b>{' '}
           <kbd>P</kbd> / <kbd>ESC</kbd> pause
         </p>
-        <span>{storageError ? 'LOCAL SAVING UNAVAILABLE' : 'LOCAL SAVE'}</span>
+        <span aria-live="polite">
+          {storageError
+            ? 'LOCAL SAVING UNAVAILABLE'
+            : startUnsaved
+              ? 'CHANGES MAY NOT BE SAVED'
+              : 'LOCAL SAVE'}
+        </span>
       </footer>
       <details className="about-details">
         <summary>About Soap Tank</summary>

@@ -90,3 +90,59 @@ test(`menu picks shape contours, dispatches release actions once and retains key
   await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test(`the Profiles button is picked, hovered, pressed and focused like the other round buttons`, async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('http://127.0.0.1:3102');
+  await page.getByLabel('Fixture').selectOption('main-menu');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  const menu = page.locator('.main-menu'),
+    stage = page.locator('#stage');
+  await expect(menu).toHaveAttribute('data-menu-age', '0', { timeout: 60000 });
+  const advance = async (count: number) =>
+    page
+      .getByRole('button', { name: `Menu advance ${count} frames`, exact: true })
+      .evaluate((node) => (node as HTMLButtonElement).click());
+  const move = async (x: number, y: number) => {
+    const r = (await menu.boundingBox())!;
+    await page.mouse.move(r.x + (x * r.width) / 550, r.y + (y * r.height) / 450);
+  };
+  await advance(95);
+  await advance(1);
+  await advance(100);
+  const profiles = geometry.controls.find((c) => c.name === 'profiles_btn')!;
+  const centre = {
+    x:
+      profiles.matrix.tx / 20 + (profiles.bounds.x + profiles.bounds.width / 2) * profiles.matrix.a,
+    y:
+      profiles.matrix.ty / 20 +
+      (profiles.bounds.y + profiles.bounds.height / 2) * profiles.matrix.d,
+  };
+  const button = page.getByRole('button', { name: 'Profiles', exact: true });
+  await expect(button).toHaveAttribute('data-menu-control', 'profiles_btn');
+  // Hover names it in the caption; the press and release on it is one action.
+  await move(400, 410);
+  await move(centre.x, centre.y);
+  await expect(button).toHaveAttribute('data-menu-hovered', 'true');
+  await expect(page.locator('.menu-rollover-caption')).toContainText('Profiles');
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(stage).toHaveAttribute('data-menu-action-count', '1');
+  await expect(stage).toHaveAttribute('data-menu-action', 'profiles_btn');
+  // The other buttons still answer where they did: Settings sits at the same place.
+  await move(400, 410);
+  await move(203.9, 299.4);
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveAttribute(
+    'data-menu-hovered',
+    'true',
+  );
+  await expect(button).toHaveAttribute('data-menu-hovered', 'false');
+  // The keyboard reaches it with Enter.
+  await button.focus();
+  await button.press('Enter');
+  await expect(stage).toHaveAttribute('data-menu-action-count', '2');
+  expect(errors).toEqual([]);
+});

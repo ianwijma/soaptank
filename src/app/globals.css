@@ -498,17 +498,6 @@ kbd {
   background: #06273d99;
   color: #fff;
 }
-.header-profiles {
-  padding: 4px 10px;
-  border: 1px solid #a2d8e366;
-  border-radius: 4px;
-  font-size: 10px;
-  letter-spacing: 1.5px;
-  color: #b6d2d8;
-}
-.header-profiles:hover {
-  background: #25424b;
-}
 .gate-bubbles i {
   position: absolute;
   border-radius: 50%;
@@ -668,6 +657,12 @@ kbd {
 }
 .menu-settings {
   left: 184px;
+  top: 284px;
+  width: 40px;
+  height: 31px;
+}
+.menu-profiles {
+  left: 328px;
   top: 284px;
   width: 40px;
   height: 31px;

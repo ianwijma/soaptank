@@ -210,9 +210,9 @@ test('rename keeps 1 to 40 characters and need not be unique; duplicate fills th
   await openGame(page);
   await play(page);
   await switchProfile(page);
-  const rename = actions(page, 'Profile Player').getByRole('button', { name: 'Rename' });
+  const rename = actions(page, 'Slot 1, Player').getByRole('button', { name: 'Rename' });
   await rename.click();
-  const dialog = page.getByRole('dialog', { name: 'Rename Profile Player' });
+  const dialog = page.getByRole('dialog', { name: 'Rename Slot 1, Player' });
   await expect(dialog.getByLabel('Profile name')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -230,10 +230,14 @@ test('rename keeps 1 to 40 characters and need not be unique; duplicate fills th
   await expect(radio(page, 1)).toHaveText('Ian');
   expect(JSON.parse((await stored(page, 1))!).name).toBe('Ian');
 
-  await actions(page, 'Profile Ian').getByRole('button', { name: 'Duplicate' }).click();
+  await actions(page, 'Slot 1, Ian').getByRole('button', { name: 'Duplicate' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Copied into slot 2.' })).toBeVisible();
   await expect(radio(page, 2)).toHaveText('Ian'); // names need not be unique
-  await expect(actions(page, 'Profile Ian')).toHaveCount(2);
+  // Two profiles named Ian are told apart by their slot, for a screen reader too.
+  await expect(actions(page, 'Slot 1, Ian')).toHaveCount(1);
+  await expect(actions(page, 'Slot 2, Ian')).toHaveCount(1);
+  await expect(selector(page).getByRole('radio', { name: 'Slot 1, Ian' })).toHaveCount(1);
+  await expect(selector(page).getByRole('radio', { name: 'Slot 2, Ian' })).toHaveCount(1);
   const [one, two] = [JSON.parse((await stored(page, 1))!), JSON.parse((await stored(page, 2))!)];
   expect(two.name).toBe('Ian');
   expect(two.id).not.toBe(one.id); // a copy is a different profile
@@ -247,16 +251,13 @@ test('with no empty slot upload and duplicate are unavailable and a profile must
   await play(page);
   await switchProfile(page);
   for (let copy = 2; copy <= 6; copy++) {
-    await actions(page, 'Profile Player')
-      .first()
-      .getByRole('button', { name: 'Duplicate' })
-      .click();
+    await actions(page, 'Slot 1, Player').getByRole('button', { name: 'Duplicate' }).click();
     await expect(radio(page, copy)).toHaveText('Player');
   }
   const notice = 'Every slot is in use. Delete a profile to make room.';
   await expect(selector(page).locator('..').getByText(notice)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Upload' })).toHaveCount(0);
-  const duplicates = actions(page, 'Profile Player').getByRole('button', { name: 'Duplicate' });
+  const duplicates = page.locator('.slot-actions').getByRole('button', { name: 'Duplicate' });
   await expect(duplicates).toHaveCount(6);
   for (const button of await duplicates.all()) await expect(button).toBeDisabled();
   await expect(duplicates.first()).toHaveAccessibleDescription(notice);
@@ -264,7 +265,7 @@ test('with no empty slot upload and duplicate are unavailable and a profile must
   await expect(selector(page).getByText('Empty')).toHaveCount(0);
   await expectFitsStage(page);
   // Deleting one makes room again.
-  await actions(page, 'Profile Player').nth(5).getByRole('button', { name: 'Delete' }).click();
+  await actions(page, 'Slot 6, Player').getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'DELETE' }).click();
   await expect(radio(page, 6)).toHaveText('Slot 6');
   await expect(duplicates.first()).toBeEnabled();
@@ -279,7 +280,7 @@ test('a profile is downloaded as a .soapprofile file and uploaded into an empty 
   await switchProfile(page);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    actions(page, 'Profile Player').getByRole('button', { name: 'Download' }).click(),
+    actions(page, 'Slot 1, Player').getByRole('button', { name: 'Download' }).click(),
   ]);
   expect(download.suggestedFilename()).toBe('player.soapprofile');
   const path = (await download.path())!;
@@ -314,20 +315,28 @@ test('delete asks first, names the profile and offers the download', async ({ pa
   await openGame(page);
   await play(page);
   await switchProfile(page);
-  await actions(page, 'Profile Player').getByRole('button', { name: 'Duplicate' }).click();
+  await actions(page, 'Slot 1, Player').getByRole('button', { name: 'Duplicate' }).click();
   await expect(radio(page, 2)).toHaveText('Player');
   await radio(page, 2).click();
-  const remove = actions(page, 'Profile Player').nth(1).getByRole('button', { name: 'Delete' });
-  const dialog = page.getByRole('dialog', { name: 'Delete Profile Player?' });
+  const remove = actions(page, 'Slot 2, Player').getByRole('button', { name: 'Delete' });
+  const dialog = page.getByRole('dialog', { name: 'Delete Slot 2, Player?' });
   // Cancel keeps it.
   await remove.click();
-  await expect(dialog).toContainText('“Player” will be removed from this browser.');
+  await expect(dialog).toContainText('“Slot 2, Player” will be removed from this browser.');
   await dialog.getByRole('button', { name: 'CANCEL' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(remove).toBeFocused();
   expect(await stored(page, 2)).not.toBeNull();
   // Escape keeps it too, and Tab stays inside the dialog.
   await remove.click();
+  // Shift+Tab right after it opens (focus is on the dialog itself) must not leave it.
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'DELETE' })).toBeFocused();
+  await page.keyboard.press('Tab'); // past the last control: back to the first
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab'); // before the first control: to the last
+  await expect(dialog.getByRole('button', { name: 'DELETE' })).toBeFocused();
   for (let press = 0; press < 6; press++) {
     await page.keyboard.press('Tab');
     expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
@@ -403,7 +412,7 @@ test('when the last-used profile is broken it is marked and the player chooses',
   await expect(selector(page).getByText('BROKEN')).toBeVisible();
   await expect(selector(page).locator('[aria-checked="true"]')).toHaveCount(0);
   await expect(playButton(page)).toBeDisabled();
-  await expect(page.getByText('Choose a profile to play.')).toBeVisible();
+  await expect(page.getByText('Choose a profile.')).toBeVisible();
   await radio(page, 2).click();
   await expect(playButton(page)).toBeEnabled();
   await play(page);
@@ -426,24 +435,35 @@ test('the selector works by keyboard alone and keeps a visible focus', async ({ 
     () => getComputedStyle(document.querySelector('.slot-row')!).outlineStyle,
   );
   expect(outline).toBe('solid');
-  // Arrow keys move between the slots without selecting; Enter and Space select.
+  // Arrow keys move to the next slot and select it, as native radio buttons do: the previous one is
+  // no longer checked, so exactly one is, and it is the one in focus. Enter and Space select too.
+  const checked = selector(page).locator('[aria-checked="true"]');
   await page.keyboard.press('ArrowDown');
   await expect(radio(page, 2)).toBeFocused();
-  await expect(radio(page, 2)).toHaveAttribute('aria-checked', 'false');
-  await page.keyboard.press('Enter');
   await expect(radio(page, 2)).toHaveAttribute('aria-checked', 'true');
+  await expect(radio(page, 1)).toHaveAttribute('aria-checked', 'false');
+  await expect(checked).toHaveCount(1);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await expect(radio(page, 4)).toBeFocused();
-  await page.keyboard.press('Space');
   await expect(radio(page, 4)).toHaveAttribute('aria-checked', 'true');
+  await expect(checked).toHaveCount(1);
   await page.keyboard.press('ArrowUp');
   await expect(radio(page, 3)).toBeFocused();
+  await expect(radio(page, 3)).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('End');
   await expect(radio(page, 6)).toBeFocused();
+  await expect(radio(page, 6)).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowDown'); // past the last: around to the first, as native radios do
+  await expect(radio(page, 1)).toBeFocused();
+  await expect(radio(page, 1)).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('End');
   await page.keyboard.press('Home');
   await expect(radio(page, 1)).toBeFocused();
   await page.keyboard.press('Space');
+  await expect(radio(page, 1)).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowDown'); // Play now starts the slot that was moved to
+  await expect(radio(page, 2)).toHaveAttribute('aria-checked', 'true');
   // Tab goes on through the actions to Play, which has a visible focus too.
   for (let press = 0; press < 30 && !(await focused('.play-button')); press++)
     await page.keyboard.press('Tab');
@@ -453,4 +473,279 @@ test('the selector works by keyboard alone and keeps a visible focus', async ({ 
   );
   await page.keyboard.press('Enter');
   await waitForMainMenu(page);
+  // The slot that arrow keys moved to is the one that started, not the one that was checked first.
+  expect(await page.evaluate(() => localStorage.getItem('soaptank.profile.v1.selected'))).toBe('2');
+  expect(await stored(page, 2)).not.toBeNull();
+});
+
+// ---- Second review (2026-12-03) ----
+
+/** A stored profile of version 2 (the records above are version 1 and upgrade on load). */
+const profileV2 = (extra: object) => profileRecord({ version: 2, lastPlayed: null, ...extra });
+const selectedKey = 'soaptank.profile.v1.selected';
+const storedSelection = (page: Page) =>
+  page.evaluate((key) => localStorage.getItem(key), selectedKey);
+
+test('the menu offers the profiles as a fifth round button in the stage, in the menu only', async ({
+  page,
+}) => {
+  const errors = await openGame(page);
+  expect(await profilesButton(page).count()).toBe(0); // not on the start screen itself
+  await play(page);
+  const button = profilesButton(page);
+  await expect(button).toHaveCount(1);
+  // It is one of the menu's round buttons, inside the stage, in the same style as the others.
+  await expect(page.locator('[data-menu-control]')).toHaveCount(5);
+  await expect(page.locator('.main-stage [data-menu-control="profiles_btn"]')).toHaveCount(1);
+  await expect(button).toHaveClass(/menu-orb/);
+  const [profiles, settings] = await Promise.all([
+    button.boundingBox(),
+    page.getByRole('button', { name: 'Settings', exact: true }).boundingBox(),
+  ]);
+  const stage = (await page.locator('.main-menu').boundingBox())!;
+  expect(profiles!.width).toBeCloseTo(settings!.width, 0);
+  expect(profiles!.y).toBeCloseTo(settings!.y, 0); // the same height as Settings
+  expect(profiles!.x).toBeGreaterThan(stage.x + stage.width / 2); // on the right
+  expect(settings!.x).toBeLessThan(stage.x + stage.width / 2); // where Settings is on the left
+  // Hovering names it in the menu's caption like the other buttons.
+  await button.hover();
+  await expect(page.locator('.menu-rollover-caption')).toContainText('Profiles');
+  expect(errors).toEqual([]);
+});
+
+test('the menu button reaches the selector by pointer and by keyboard, in the stage and fullscreen', async ({
+  page,
+}) => {
+  const errors = await openGame(page);
+  await play(page);
+  await markPage(page);
+  await profilesButton(page).click(); // the pointer
+  await expect(selector(page)).toBeVisible();
+  expect(await marker(page)).toBe('same frame');
+  await play(page);
+  await profilesButton(page).focus(); // the keyboard
+  await page.keyboard.press('Enter');
+  await expect(selector(page)).toBeVisible();
+  await play(page);
+  // Fullscreen shows only the stage, which holds the button.
+  await page.getByRole('button', { name: 'Enter fullscreen' }).click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await expect(profilesButton(page)).toBeVisible();
+  await profilesButton(page).click();
+  await expect(selector(page)).toBeVisible();
+  await expect(selector(page)).toBeInViewport();
+  await play(page);
+  await page.evaluate(() => document.exitFullscreen());
+  expect(await marker(page)).toBe('same frame');
+  expect(errors).toEqual([]);
+});
+
+test('Play opens the slot that was chosen when it was pressed, whatever the shared selection says later', async ({
+  page,
+}) => {
+  await seed(page, {
+    [SLOT_KEY(1)]: profileV2({ id: 'ann', name: 'Ann', tanks: [localTank] }),
+    [SLOT_KEY(2)]: profileV2({ id: 'bob', name: 'Bob' }),
+  });
+  // Another tab selects slot 2 right after this tab's Play selected slot 1, while the artwork loads.
+  await page.addInitScript((key) => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name: string, value: string) {
+      write.call(this, name, value);
+      if (name === key && value === '1' && (window as any).otherTab) write.call(this, key, '2');
+    };
+  }, selectedKey);
+  const errors = await openGame(page);
+  await expect(radio(page, 1)).toHaveAttribute('aria-checked', 'true');
+  await page.evaluate(() => ((window as any).otherTab = true));
+  await play(page);
+  expect(await storedSelection(page)).toBe('2'); // the other tab's selection stands
+  // The menu is Ann's: her tank is there, and what is saved goes into her slot only.
+  const bob = await stored(page, 2);
+  await openMyTanks(page);
+  await expectTankInLibrary(page, 'AAA Local Tank');
+  await page.getByRole('button', { name: 'Back to main menu' }).click();
+  await waitForMainMenu(page);
+  await openSettings(page);
+  await chooseSetting(page, 'Music', 'Off');
+  await closeSettings(page);
+  expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ id: 'ann' });
+  expect(JSON.parse((await stored(page, 1))!).settings.music).toBe(false);
+  expect(await stored(page, 2)).toBe(bob);
+  expect(errors).toEqual([]);
+});
+
+test('a tank file that finishes loading after the player switched profile does not reach the new one', async ({
+  page,
+}) => {
+  await seed(page, {
+    [SLOT_KEY(1)]: profileV2({ id: 'ann', name: 'Ann' }),
+    [SLOT_KEY(2)]: profileV2({ id: 'bob', name: 'Bob' }),
+  });
+  // A file read the page can hold back, as a slow disk would.
+  await page.addInitScript(() => {
+    const read = Blob.prototype.text;
+    Blob.prototype.text = function () {
+      const w = window as any;
+      if (!w.holdFileRead) return read.call(this);
+      return new Promise((resolve) => (w.finishFileRead = () => resolve(read.call(this))));
+    };
+  });
+  const errors = await openGame(page);
+  await play(page); // Ann
+  await openMyTanks(page);
+  await page.evaluate(() => ((window as any).holdFileRead = true));
+  await page.getByLabel('Import tank design').setInputFiles({
+    name: 'tank.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(localTank)),
+  });
+  // While the file is being read the player leaves, switches to Bob and opens his tanks.
+  await page.getByRole('button', { name: 'Back to main menu' }).click();
+  await waitForMainMenu(page);
+  await switchProfile(page);
+  await radio(page, 2).click();
+  await play(page);
+  await openMyTanks(page);
+  await expect(page.locator('.saved-tanks article')).toHaveCount(0);
+  // The read finishes now: it belongs to Ann's session and changes nothing of Bob's.
+  await page.evaluate(() => (window as any).finishFileRead());
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 400)));
+  await expect(page.locator('.saved-tanks article')).toHaveCount(0);
+  expect(JSON.parse((await stored(page, 2))!).tanks).toEqual([]);
+  expect(JSON.parse((await stored(page, 1))!).tanks).toEqual([]); // and Ann's session is over
+  expect(errors).toEqual([]);
+});
+
+test('a delete only removes the profile the dialog named, not one that took its slot', async ({
+  page,
+}) => {
+  await seed(page, {
+    [SLOT_KEY(1)]: profileV2({ id: 'ann', name: 'Ann' }),
+    [SLOT_KEY(2)]: profileV2({ id: 'first', name: 'Ian' }),
+    [SLOT_KEY(3)]: FUTURE,
+  });
+  await openGame(page);
+  await actions(page, 'Slot 2, Ian').getByRole('button', { name: 'Delete' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete Slot 2, Ian?' });
+  await expect(dialog).toBeVisible();
+  // Another tab deletes that profile and uploads a different one, with the same name, into slot 2.
+  const replacement = profileV2({ id: 'second', name: 'Ian', tanks: [localTank] });
+  await page.evaluate(([key, text]) => localStorage.setItem(key, text), [SLOT_KEY(2), replacement]);
+  await dialog.getByRole('button', { name: 'DELETE' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.profile-selector').getByRole('alert')).toHaveText(
+    'That slot changed, so nothing was deleted.',
+  );
+  expect(await stored(page, 2)).toBe(replacement); // the replacement is still there
+  await expect(radio(page, 2)).toHaveText('Ian'); // and the list shows what is there now
+  await expect(selector(page)).toContainText('1 saved tank');
+  // A broken slot is named by its exact text: other text in its place is not deleted either.
+  await actions(page, 'Broken profile in slot 3').getByRole('button', { name: 'Delete' }).click();
+  const broken = page.getByRole('dialog', { name: 'Delete Broken profile in slot 3?' });
+  const other = JSON.stringify({ version: 999, name: 'Another from the future' });
+  await page.evaluate(([key, text]) => localStorage.setItem(key, text), [SLOT_KEY(3), other]);
+  await broken.getByRole('button', { name: 'DELETE' }).click();
+  expect(await stored(page, 3)).toBe(other);
+  await expect(page.locator('.profile-selector').getByRole('alert')).toHaveText(
+    'That slot changed, so nothing was deleted.',
+  );
+  // What the dialog named is deleted when nothing changed.
+  await actions(page, 'Slot 2, Ian').getByRole('button', { name: 'Delete' }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete Slot 2, Ian?' })
+    .getByRole('button', { name: 'DELETE' })
+    .click();
+  expect(await stored(page, 2)).toBeNull();
+});
+
+test('Play starts a profile that loads even when the browser will not write the stamp', async ({
+  page,
+}) => {
+  await seed(page, { [SLOT_KEY(1)]: profileV2({ id: 'ann', name: 'Ann', tanks: [localTank] }) });
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name: string, value: string) {
+      if ((window as any).quota && name.startsWith('soaptank.profile')) throw new Error('quota');
+      write.call(this, name, value);
+    };
+  });
+  const errors = await openGame(page);
+  const before = await stored(page, 1);
+  await page.evaluate(() => ((window as any).quota = true));
+  await play(page); // it starts
+  await expect(page.locator('.site-footer')).toContainText('CHANGES MAY NOT BE SAVED');
+  await openMyTanks(page);
+  await expectTankInLibrary(page, 'AAA Local Tank'); // Ann's profile, not another one
+  expect(await stored(page, 1)).toBe(before);
+  // Once the browser takes a write again the notice goes away.
+  await page.evaluate(() => ((window as any).quota = false));
+  await page.getByRole('button', { name: 'Back to main menu' }).click();
+  await waitForMainMenu(page);
+  await openSettings(page);
+  await chooseSetting(page, 'Music', 'Off');
+  await closeSettings(page);
+  await expect(page.locator('.site-footer')).not.toContainText('CHANGES MAY NOT BE SAVED');
+  expect(errors).toEqual([]);
+});
+
+test('a new profile that cannot be written starts in memory with the same notice', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name: string, value: string) {
+      if ((window as any).quota && name.startsWith('soaptank.profile')) throw new Error('quota');
+      write.call(this, name, value);
+    };
+  });
+  const errors = await openGame(page);
+  await page.evaluate(() => ((window as any).quota = true));
+  await play(page);
+  await expect(page.locator('.site-footer')).toContainText('CHANGES MAY NOT BE SAVED');
+  expect(await stored(page, 1)).toBeNull(); // nothing was written
+  await openSettings(page);
+  await chooseSetting(page, 'Music', 'Off');
+  await closeSettings(page);
+  expect(await stored(page, 1)).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('the summary shows the highest level reached, not the length of the stored run', async ({
+  page,
+}) => {
+  await seed(page, {
+    [SLOT_KEY(1)]: profileV2({ id: 'zed', name: 'Zed', highestLevel: 4, progression: [STARTER] }),
+    // A record from before the field existed shows what its progression shows.
+    [SLOT_KEY(2)]: profileV2({ id: 'old', name: 'Old', progression: [STARTER, STARTER, STARTER] }),
+  });
+  await openGame(page);
+  await expect(selector(page)).toContainText('Level 4 · 0 saved tanks');
+  await expect(selector(page)).toContainText('Level 2 · 0 saved tanks');
+});
+
+test('Tab and Shift+Tab stay inside any dialog, also right after it opens', async ({ page }) => {
+  await openGame(page);
+  await play(page);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const sources = page.getByRole('dialog', { name: 'Choose your tanks' });
+  await expect(sources).toBeVisible();
+  const inside = () =>
+    page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]')!;
+      return dialog.contains(document.activeElement) && dialog !== document.activeElement;
+    });
+  // The menu locks its overlay while it fades (31 frames); the keys count once it is free again.
+  await expect(page.locator('.main-menu-overlay')).not.toHaveAttribute('disabled', '');
+  await expect(sources).toBeFocused(); // a dialog opens with focus on itself
+  await page.keyboard.press('Shift+Tab');
+  expect(await inside()).toBe(true);
+  for (let press = 0; press < 8; press++) {
+    await page.keyboard.press('Tab');
+    expect(await inside()).toBe(true);
+  }
+  for (let press = 0; press < 8; press++) {
+    await page.keyboard.press('Shift+Tab');
+    expect(await inside()).toBe(true);
+  }
 });

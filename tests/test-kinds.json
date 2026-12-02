@@ -105,6 +105,7 @@
     "profile-slots.test.ts": "engine",
     "profile-storage.test.ts": "engine",
     "profile-upgrade.test.ts": "engine",
+    "profile-validation.test.ts": "engine",
     "random-separation.test.ts": "engine",
     "profile.test.ts": "engine",
     "progression-order.test.ts": "engine",

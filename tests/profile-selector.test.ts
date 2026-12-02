@@ -37,9 +37,12 @@ test('with nothing selected yet, the first profile that loads, else the first em
   expect(preselectedSlot(six('ubuebb'), null)).toBe(4);
 });
 
-test('a last-used profile that is broken or unreadable leaves only another one that loads', () => {
-  expect(preselectedSlot(six('boeeee'), 1)).toBe(2);
-  expect(preselectedSlot(six('eebooo'), 3)).toBe(4);
+// Decided 2026-12-03: "If it is broken, it is marked and the player chooses another slot." A
+// different profile is never picked for the player, even when another slot loads.
+test('a last-used profile that is broken or unreadable preselects nothing: the player chooses', () => {
+  expect(preselectedSlot(six('boeeee'), 1)).toBeNull(); // slot 2 loads, but it is not chosen for them
+  expect(preselectedSlot(six('eebooo'), 3)).toBeNull();
+  expect(preselectedSlot(six('uoeeee'), 1)).toBeNull(); // unreadable counts the same
   expect(preselectedSlot(six('ueeeee'), 1)).toBeNull(); // empty slots are not preselected here
   expect(preselectedSlot(six('bbbbbb'), 4)).toBeNull();
   expect(preselectedSlot(six('buuubb'), 1)).toBeNull();
@@ -64,7 +67,8 @@ test('the shown selection stays while it can be played and is chosen again when 
   expect(keepSelection(six('ooeeee'), 2, 1)).toBe(2);
   expect(keepSelection(six('oeeeee'), 2, 1)).toBe(2); // an empty slot can be played too
   expect(keepSelection(six('obeeee'), 2, 1)).toBe(1); // it turned broken: the last used one
-  expect(keepSelection(six('beoeee'), 1, 1)).toBe(3);
+  expect(keepSelection(six('beoeee'), 1, 1)).toBeNull(); // the last used one is broken: they choose
+  expect(keepSelection(six('beoeee'), 3, 1)).toBe(3); // what they chose stays
   expect(keepSelection(six('bbbbbb'), 1, 1)).toBeNull();
   expect(keepSelection(six('oeeeee'), null, null)).toBe(1);
 });
@@ -106,7 +110,7 @@ test('each state shows its own text, mark and actions', () => {
   const [good, blank, bad, blocked] = rows;
   expect(good).toMatchObject({
     title: 'Ian',
-    label: 'Profile Ian',
+    label: 'Slot 1, Ian',
     mark: null,
     selectable: true,
     detail: 'Level 2 · 3 saved tanks · Never played',
@@ -170,5 +174,17 @@ test('with an empty slot duplicate is enabled and there is no notice', () => {
 test('a profile name is shown as stored, whatever it holds', () => {
   const row = rowViews([ok(1, '  <b>x</b> "q" ')])[0];
   expect(row.title).toBe('  <b>x</b> "q" ');
-  expect(row.label).toBe('Profile   <b>x</b> "q" ');
+  expect(row.label).toBe('Slot 1,   <b>x</b> "q" ');
+});
+
+test('profiles with the same name have different names for a screen reader and in the dialog', () => {
+  const rows = rowViews([ok(1, 'Ian'), ok(2, 'Ian'), empty(3), broken(4), unavailable(5)]);
+  expect(rows.map((row) => row.label)).toEqual([
+    'Slot 1, Ian',
+    'Slot 2, Ian',
+    'Slot 3',
+    'Broken profile in slot 4',
+    'Unreadable slot 5',
+  ]);
+  expect(new Set(rows.map((row) => row.label)).size).toBe(rows.length);
 });
