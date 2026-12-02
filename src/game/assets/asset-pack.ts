@@ -1,75 +1,36 @@
-import { PARTS } from '../data/catalog';
-import type { Projectile, Tank, TankDesign, TankPart } from '../core/types';
+import type { Projectile, TankDesign, TankPart } from '../core/types';
 import type { ArtMatrix, Bounds, DisplayPlacement } from '../core/art/art-types';
 import { rotate } from '../core/math';
-import type { ArtClip, ArtClipView } from '../core/art/art-clip';
-import { partSnapshot } from './part-snapshot';
+import type { ArtClipView } from '../core/art/art-clip';
 import {
   projectileShapeBounds,
   scriptBounds,
   scriptTwipBounds,
 } from '../core/art/projectile-bounds';
-import { partArt, partLeaf } from './part-art';
 import type { ContactMatrix } from '../core/art/contact-transform';
-import partTimelines from '../data/part-timelines.json';
 import { ArtLibrary, catalogArt } from '../core/art/art-library';
 import { hitClip } from '../core/art/tank-shapes';
 import { projectileContact } from '../core/art/projectile-art';
 import { authoredProjectileBounds } from '../core/art/projectile-geometry';
 import { transformBounds } from './art-bounds';
 import { composeSymbol } from './svg-compose';
-import {
-  alphaHit,
-  drawPlacedRaster,
-  emptyRaster,
-  rasterComposed,
-  tankPreview,
-  type Raster,
-} from './raster';
+import { PartCache } from './part-cache';
+import { drawStandInArt } from './stand-in-art';
+import { alphaHit, drawPlacedRaster, rasterComposed, tankPreview, type Raster } from './raster';
 
 export type { Raster } from './raster';
 
-export class AssetPack {
-  frames = new Map<number, Raster[]>();
-  leaves = new Map<number, Raster>();
-  private classFrames = new Map<number, Raster>();
-  private classPoses = new Map<number, ArtClip>();
-  private positivePosters = new Map<number, Raster>();
+export class AssetPack extends PartCache {
   /** The numbers behind every pose and shape. Shared and stateless. */
   readonly art: ArtLibrary;
   constructor(art: ArtLibrary = catalogArt) {
+    super();
     this.art = art;
   }
   static async build(onProgress: (n: number, label: string) => void = () => {}) {
     const pack = new AssetPack();
-    for (const { id, bounds: b } of partTimelines.shapes) {
-      const raster = partLeaf(id, {
-        x: b.xMin / 20,
-        y: b.yMin / 20,
-        width: (b.xMax - b.xMin) / 20,
-        height: (b.yMax - b.yMin) / 20,
-      });
-      if (raster) pack.leaves.set(id, raster);
-    }
-    for (const [i, part] of PARTS.entries()) {
-      if (part.id < 2000) {
-        const pose = partSnapshot(part, pack),
-          poster = await pack.rasterClip(pose);
-        if (!poster && pose.placements.length)
-          throw new Error(`No procedural body poster for ${part.id}.`);
-        pack.frames.set(part.id, [poster ?? emptyRaster()]);
-        const positive = partSnapshot(part, pack, 'poster', 1);
-        if (positive.frame !== pose.frame) {
-          const variant = await pack.rasterClip(positive);
-          if (variant) pack.positivePosters.set(part.id, variant);
-        }
-        const classPose = partSnapshot(part, pack, 'class');
-        pack.classPoses.set(part.id, classPose);
-        const sample = await pack.rasterClip(classPose);
-        if (sample) pack.classFrames.set(part.id, sample);
-      } else pack.frames.set(part.id, [partArt(part.id)]);
-      onProgress((i + 1) / PARTS.length, 'Drawing bubbles');
-    }
+    const { classFrames, classPoses, positivePosters } = pack;
+    await drawStandInArt(pack, { classFrames, classPoses, positivePosters }, onProgress);
     return pack;
   }
   async rasterSymbol(id: number, frame = 1): Promise<Raster | null> {
@@ -78,16 +39,6 @@ export class AssetPack {
   /** Freeze each retained child at its own frame; raw rasterSymbol remains authored-frame access. */
   async rasterClip(clip: ArtClipView): Promise<Raster | null> {
     return rasterComposed(composeSymbol(this, clip.id, clip.frame, new Set(), clip));
-  }
-  part(id: number, frame = 0, y = 0): Raster {
-    id = id === 2013 ? 5003 : id;
-    const variant = y > 0 && this.positivePosters.get(id);
-    if (variant) return variant;
-    const frames = this.frames.get(id) ?? this.frames.get(1001)!;
-    return frames[Math.floor(frame / 5) % frames.length];
-  }
-  classBody(id: number) {
-    return this.classFrames.get(id) ?? this.part(id);
   }
   classBodyBounds(part: TankPart) {
     const angle = (part.rotation * Math.PI) / 180;
@@ -124,9 +75,6 @@ export class AssetPack {
   }
   childAge(parentId: number, age: number, p: DisplayPlacement) {
     return this.art.childAge(parentId, age, p);
-  }
-  livePart(tank: Tank, part: TankPart) {
-    return this.part(part.type, tank.artAge + tank.phase, part.y);
   }
   /** Exact width/height bounds for a supported retained clip and its parent-space matrix.
    * Separate from the continuous metrics; field population/ownership is the caller's work.
