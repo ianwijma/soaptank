@@ -5,9 +5,10 @@
   --cyan: #a6f3ff;
   --panel: #122b39;
   --stage-scale: 1;
-  /* The visible area; tests/stage-size.test.ts pins both to VISIBLE_AREA. */
+  /* The visible area; tests/stage-size.test.ts pins all three to VISIBLE_AREA. */
   --visible-width: 550px;
   --visible-height: 450px;
+  --visible-ratio: 550 / 450;
   color-scheme: dark;
 }
 * {
@@ -171,7 +172,7 @@ p {
 .stage-frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 11/9;
+  aspect-ratio: var(--visible-ratio);
   box-shadow:
     0 20px 70px #0005,
     0 0 0 1px #a3e5ee12;
