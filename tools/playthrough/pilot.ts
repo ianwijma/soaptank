@@ -67,11 +67,13 @@ export class PlaythroughPilot {
         id: selected.id,
         classId: selected.classId,
       });
-      world.selectUpgrade(selected);
+      // Every choice goes through the command channel, so that a recording holds it.
+      if (world.command({ type: 'place-upgrade', design: selected }))
+        world.command({ type: 'finish-upgrade' });
     }
     if (world.mode === 'secondary-help') {
       this.helpClosed++;
-      world.closeSecondaryHelp();
+      world.command({ type: 'close-secondary-help' });
     }
     const input = emptyInput(),
       player = world.player;
@@ -98,7 +100,11 @@ export class PlaythroughPilot {
         }
       }
       const lead = direction(target.rotation, target.design.speed * Math.min(30, gap / 10));
-      input.aim = { x: STAGE.cx + dx + lead.x, y: STAGE.cy + dy + lead.y };
+      // Whole pixels keep a stored recording small; the aim stays a bot choice, not a rule.
+      input.aim = {
+        x: Math.round(STAGE.cx + dx + lead.x),
+        y: Math.round(STAGE.cy + dy + lead.y),
+      };
       input.fire = input.secondary = true;
       const radial = Math.hypot(player.x, player.y);
       if (radial > radius - 90) {

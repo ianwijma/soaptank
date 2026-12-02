@@ -1,0 +1,166 @@
+import type { WorldCommand } from '../../src/game/core/commands';
+import type { InputFrame } from '../../src/game/core/types';
+import type { Fingerprint, RecordedFrame, Recording, RunConfig } from './recording';
+
+/*
+ * The text of a recording, one line per item:
+ *
+ *   soaptank-run 1
+ *   config {"seed":17,...}
+ *   S <count> <up><down><left><right><fire><secondary> <aim x> <aim y>
+ *   A <count>
+ *   C {"type":"pause"}
+ *   F <frame count> <hex>
+ *
+ * `S` is a run of `count` step frames with the same input, `A` a run of artwork frames. A `C`
+ * line is a command of the frame line above it; a frame with commands is a run of one. Numbers
+ * are written with `String`, which reads back as the same number.
+ */
+export const RUN_FORMAT = 'soaptank-run';
+export const RUN_VERSION = 1;
+export const RUN_EXTENSION = '.run.txt';
+
+const FLAGS = ['up', 'down', 'left', 'right', 'fire', 'secondary'] as const;
+
+const numberText = (value: number) => (Object.is(value, -0) ? '-0' : String(value));
+
+const inputText = (input: InputFrame) =>
+  `${FLAGS.map((flag) => (input[flag] ? '1' : '0')).join('')} ${numberText(input.aim.x)} ${numberText(input.aim.y)}`;
+
+/** The frame line without its count, which is what makes two frames the same run. */
+const frameKey = (frame: RecordedFrame) =>
+  frame.kind === 'artwork' ? 'A' : `S ${inputText(frame.input)}`;
+
+export function encodeRecording(recording: Recording): string {
+  const { config } = recording;
+  const lines = [
+    `${RUN_FORMAT} ${RUN_VERSION}`,
+    `config ${JSON.stringify({
+      seed: config.seed,
+      localTanks: config.localTanks,
+      history: config.history,
+      secondaryHelpSeen: config.secondaryHelpSeen,
+    })}`,
+  ];
+  const frames = recording.frames;
+  for (let index = 0; index < frames.length;) {
+    const frame = frames[index];
+    let count = 1;
+    if (!frame.commands.length) {
+      const key = frameKey(frame);
+      while (
+        index + count < frames.length &&
+        !frames[index + count].commands.length &&
+        frameKey(frames[index + count]) === key
+      )
+        count++;
+    }
+    const [head, ...rest] = frameKey(frame).split(' ');
+    lines.push([head, count, ...rest].join(' '));
+    for (const command of frame.commands) lines.push(`C ${JSON.stringify(command)}`);
+    index += count;
+  }
+  for (const { frame, value } of recording.fingerprints) lines.push(`F ${frame} ${value}`);
+  return lines.join('\n') + '\n';
+}
+
+function fail(line: number, message: string): never {
+  throw new Error(`Bad recording, line ${line}: ${message}`);
+}
+
+function count(text: string, line: number) {
+  if (!/^[1-9]\d*$/.test(text)) fail(line, `"${text}" is not a count`);
+  return Number(text);
+}
+
+function value(text: string, line: number) {
+  const parsed = Number(text);
+  if (!Number.isFinite(parsed) || (text !== '-0' && String(parsed) !== text))
+    fail(line, `"${text}" is not a number as the format writes it`);
+  return parsed;
+}
+
+function json<T>(text: string, line: number): T {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    fail(line, 'the JSON does not parse');
+  }
+}
+
+export function decodeRecording(text: string): Recording {
+  const lines = text.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  if (lines[0] !== `${RUN_FORMAT} ${RUN_VERSION}`)
+    throw new Error(
+      `Not a ${RUN_FORMAT} ${RUN_VERSION} recording (first line: "${(lines[0] ?? '').slice(0, 40)}")`,
+    );
+  if (!lines[1]?.startsWith('config ')) fail(2, 'expected the config line');
+  const config = json<RunConfig>(lines[1].slice(7), 2);
+  if (
+    typeof config?.seed !== 'number' ||
+    !Array.isArray(config.localTanks) ||
+    !Array.isArray(config.history) ||
+    typeof config.secondaryHelpSeen !== 'boolean'
+  )
+    fail(2, 'the config is not a run config');
+
+  const frames: RecordedFrame[] = [];
+  const fingerprints: Fingerprint[] = [];
+  // The frames of the latest frame line, which a C line adds a command to.
+  let open: RecordedFrame | undefined;
+  for (let index = 2; index < lines.length; index++) {
+    const number = index + 1,
+      line = lines[index];
+    const parts = line.split(' ');
+    switch (parts[0]) {
+      case 'S': {
+        if (parts.length !== 5) fail(number, 'expected "S count flags aim-x aim-y"');
+        if (!/^[01]{6}$/.test(parts[2])) fail(number, `"${parts[2]}" is not six 0/1 flags`);
+        const flags = parts[2];
+        const input = {
+          up: flags[0] === '1',
+          down: flags[1] === '1',
+          left: flags[2] === '1',
+          right: flags[3] === '1',
+          fire: flags[4] === '1',
+          secondary: flags[5] === '1',
+          aim: { x: value(parts[3], number), y: value(parts[4], number) },
+        } satisfies InputFrame;
+        const run = count(parts[1], number);
+        for (let i = 0; i < run; i++)
+          frames.push({
+            kind: 'step',
+            input: { ...input, aim: { ...input.aim } },
+            commands: [],
+          });
+        open = run === 1 ? frames.at(-1) : undefined;
+        break;
+      }
+      case 'A': {
+        if (parts.length !== 2) fail(number, 'expected "A count"');
+        const run = count(parts[1], number);
+        for (let i = 0; i < run; i++) frames.push({ kind: 'artwork', commands: [] });
+        open = run === 1 ? frames.at(-1) : undefined;
+        break;
+      }
+      case 'C': {
+        if (!open) fail(number, 'a command needs a single frame line above it');
+        const command = json<WorldCommand>(line.slice(2), number);
+        if (typeof command?.type !== 'string') fail(number, 'a command needs a type');
+        open.commands.push(command);
+        break;
+      }
+      case 'F': {
+        if (parts.length !== 3 || !/^[1-9]\d*$/.test(parts[1]) || !/^[0-9a-f]{16}$/.test(parts[2]))
+          fail(number, 'expected "F frame hex16"');
+        fingerprints.push({ frame: Number(parts[1]), value: parts[2] });
+        open = undefined;
+        break;
+      }
+      default:
+        fail(number, `unknown line "${line.slice(0, 40)}"`);
+    }
+  }
+  return { config, frames, fingerprints };
+}
