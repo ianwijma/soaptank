@@ -42,9 +42,13 @@ export function addressOf(screen: FrameScreen): FrameAddress {
   return ADDRESS[screen];
 }
 
-/** The frame address a path belongs to, or null for a path the frame has no area for. */
+/**
+ * The frame address a path belongs to, or null for a path the frame has no area for.
+ * Only the path counts: a query or hash on the address never changes the area.
+ */
 export function parseAddress(pathname: string): FrameAddress | null {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const bare = pathname.split(/[?#]/, 1)[0];
+  const path = bare.length > 1 ? bare.replace(/\/+$/, '') : bare;
   return path === '/' || path === '/editor' || path === '/library' ? path : null;
 }
 

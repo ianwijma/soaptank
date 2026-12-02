@@ -9,21 +9,21 @@ import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
 import { usePathname } from 'next/navigation';
+import { type FrameScreen } from '@/game/core/app-frame';
 import {
-  addressOf,
-  entryScreen,
-  type FrameAddress,
-  parseAddress,
-  popAction,
-  undoDelta,
-  undoesTraversal,
-  type FrameScreen,
-} from '@/game/core/app-frame';
+  advance,
+  createHistory,
+  type FrameCommand,
+  type FrameEvent,
+  type FrameHistory,
+  type FrameView,
+} from '@/game/core/app-history';
 import {
   currentAddress,
   entryIndex,
   listenToAddress,
   pushAddress,
+  stampEntry,
   travel,
 } from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
@@ -359,7 +359,7 @@ export default function GameShell() {
   function goHome() {
     if (!pack) {
       // The start screen: the address is all there is to change.
-      if (currentAddress() !== '/') pushAddress('/', (entryIndex() ?? 0) + 1);
+      feed({ type: 'navigate', address: '/' });
       return;
     }
     if (screen === 'menu') {
@@ -386,92 +386,66 @@ export default function GameShell() {
       setOverlay(null);
     }
   }
-  // The address follows the screen: a new history entry when the area changes. Every entry has
-  // the frame's own running index in `history.state`; `shownIndex` is the entry whose address the
-  // frame shows now.
-  const shownIndex = useRef(0);
-  // The entry a traversal of our own (an undo) will land on; its popstate is not a request.
-  const undoTarget = useRef<number | null>(null);
-  // A screen change from a Back/Forward that React has not committed yet.
-  const settling = useRef(false);
-  // The latest Back/Forward that waits for `settling` or the moving menu to finish.
-  const queuedPop = useRef<{ pathname: string; index: number } | null>(null);
-  const drainPops = useRef<() => void>(() => {});
-  // Set while the editor's dialog is open on a Back's behalf: the entry that Back reached.
-  const backExit = useRef<{ address: FrameAddress | null; index: number } | null>(null);
+  // The address follows the screen, and Back/Forward move between areas without loading anything.
+  // One sequencer (`core/app-history.ts`) owns every history write and every traversal; this
+  // component feeds it events and runs the one command each step may return.
+  const sequence = useRef<FrameHistory | null>(null);
+  // The editor's own exit request, the very function its "Exit tank creator" button calls.
+  const exitGuard = useRef<(() => boolean) | null>(null);
+  const feedLatest = useRef<(event: FrameEvent) => void>(() => {});
+  function currentView(): FrameView {
+    return {
+      screen,
+      returnTo: editor?.returnTo ?? null,
+      dialogOpen: screen === 'menu' && overlay !== null,
+      busy: menuMotion.busy,
+    };
+  }
+  function run(command: FrameCommand) {
+    if (command.type === 'push') {
+      pushAddress(command.address, command.index);
+      feed({ type: 'settled' }); // a traversal that waited for the push may go on
+    } else if (command.type === 'go') travel(command.delta);
+    else if (command.type === 'apply') {
+      if (command.action === 'open-editor') edit(newEnemyTank(), false, true);
+      else showScreen(command.action === 'open-library' ? 'library' : 'menu');
+    } else if (command.type === 'ask-exit') {
+      feed({ type: 'answered', accepted: exitGuard.current?.() ?? false });
+    } else {
+      loadEditorTank(); // the picker's own back
+      feed({ type: 'answered', accepted: true });
+    }
+  }
+  function feed(event: FrameEvent) {
+    const current = sequence.current;
+    if (!current) return;
+    const result = advance(current, event, currentView());
+    sequence.current = result.state;
+    if (result.stamp !== null) stampEntry(result.stamp);
+    if (result.command) run(result.command);
+  }
+  feedLatest.current = feed;
+  useEffect(() => {
+    // The entry the page loaded on has no index yet; the first push stamps it (not here: Next.js
+    // patches `replaceState` only after this effect, and an entry written before that would
+    // lack the router's state and reload the page when Back returns to it).
+    sequence.current = createHistory(currentAddress(), entryIndex() ?? 0);
+    const stop = listenToAddress((address, index) =>
+      feedLatest.current({ type: 'pop', address, index }),
+    );
+    // The moving menu has no React state of its own, so the stage's steps look again.
+    const unsubscribe = stage.subscribe({
+      beforeStep: () => feedLatest.current({ type: 'settled' }),
+    });
+    return () => {
+      stop();
+      unsubscribe();
+    };
+  }, [stage]);
   useEffect(() => {
     // Before the start screen is done a loaded address (such as /editor) waits for its area.
-    if (!pack) return;
-    settling.current = false;
-    // An undo in flight puts the address right by itself.
-    if (undoTarget.current === null && currentAddress() !== addressOf(screen)) {
-      const back = backExit.current;
-      if (back && back.address === addressOf(screen)) {
-        // The editor was left by the browser's Back (after its dialog): finish that Back.
-        travel(back.index - shownIndex.current);
-      } else {
-        shownIndex.current += 1;
-        pushAddress(addressOf(screen), shownIndex.current);
-      }
-    }
-    backExit.current = null;
-    drainPops.current();
+    if (pack) feedLatest.current({ type: 'screen' });
   }, [pack, screen]);
-  // The editor's "Exit tank creator" button, asked for by Back or Forward: it opens the same
-  // save/discard dialog.
-  const [exitRequest, setExitRequest] = useState(0);
-  // Put the browser back on the entry the frame shows, so that no entry changes its address.
-  function undoTraversal(reached: number) {
-    const delta = undoDelta(shownIndex.current, reached);
-    if (delta === 0) return;
-    undoTarget.current = shownIndex.current;
-    travel(delta);
-  }
-  // Back and Forward move between areas without loading anything. The listener is set once and
-  // calls the latest handler, which reads this render's state.
-  drainPops.current = () => {
-    const pop = queuedPop.current;
-    if (!pop || !pack || settling.current) return;
-    // A menu still moving keeps the menu's own buttons from acting: the move waits for it.
-    if (screen === 'menu' && overlay === null && menuMotion.busy) return;
-    queuedPop.current = null;
-    const action = popAction(screen, editor?.returnTo ?? null, parseAddress(pop.pathname));
-    if (action === 'none') {
-      shownIndex.current = pop.index;
-      return;
-    }
-    // A dialog on the menu keeps the menu's own buttons from acting; Back does the same.
-    if (undoesTraversal(action) || (screen === 'menu' && overlay !== null)) {
-      if (action === 'request-exit') {
-        backExit.current = { address: parseAddress(pop.pathname), index: pop.index };
-        setExitRequest((n) => n + 1);
-      } else if (action === 'close-picker') loadEditorTank();
-      undoTraversal(pop.index);
-      return;
-    }
-    shownIndex.current = pop.index;
-    settling.current = true;
-    if (action === 'open-editor') edit(newEnemyTank(), false, true);
-    else if (action === 'open-library') showScreen('library');
-    else showScreen('menu');
-  };
-  useEffect(
-    () =>
-      listenToAddress((pathname, index) => {
-        if (undoTarget.current !== null) {
-          const target = undoTarget.current;
-          undoTarget.current = null;
-          if (index === target) return; // the landing of our own undo
-        }
-        // An entry the frame never wrote is only possible before its first push: nothing to do.
-        if (index === null) return;
-        queuedPop.current = { pathname, index };
-        drainPops.current();
-      }),
-    [],
-  );
-  // The moving menu has no React state of its own, so the stage's steps look again.
-  useEffect(() => stage.subscribe({ beforeStep: () => drainPops.current() }), [stage]);
   const settings = profile?.settings;
   // The path Next.js's router holds, for tests: it must follow the address the frame writes.
   const routerPath = usePathname();
@@ -529,13 +503,11 @@ export default function GameShell() {
               <AssetGate
                 onReady={(p) => {
                   setPack(p);
-                  shownIndex.current = entryIndex() ?? 0;
                   setMenuMotion(new MainMenuMotion());
                   setMusicRequest({ mode: 'menu' });
-                  // The start screen comes first whatever the address; then the area it names.
-                  const entry = entryScreen(window.location.pathname);
-                  if (entry === 'creator') edit(newEnemyTank());
-                  else showScreen(entry);
+                  // The start screen comes first whatever the address; then the area the address
+                  // names at this moment (Back, Forward and Home before Play only moved it).
+                  feed({ type: 'start' });
                 }}
               />
             ) : null}
@@ -681,10 +653,8 @@ export default function GameShell() {
                 }
                 onSave={saveTank}
                 onExit={exitEditor}
-                exitRequest={exitRequest}
-                onExitDeclined={() => {
-                  backExit.current = null;
-                }}
+                exitGuard={exitGuard}
+                onExitDeclined={() => feed({ type: 'declined' })}
                 onLoad={(limits) => {
                   upgradeRef.current?.menu.showChild('viewer');
                   setViewer(limits);

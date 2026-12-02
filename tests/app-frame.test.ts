@@ -26,6 +26,13 @@ test('paths map to addresses, a trailing slash included, and unknown paths to no
   expect(parseAddress('/library/x')).toBeNull();
 });
 
+test('a hash or a query on the address never changes the area', () => {
+  expect(parseAddress('/editor#a')).toBe('/editor');
+  expect(parseAddress('/library?x=1#y')).toBe('/library');
+  expect(parseAddress('/#a')).toBe('/');
+  expect(parseAddress('/arena#a')).toBeNull();
+});
+
 test('a loaded page opens the area its path names, the menu for anything else', () => {
   expect(entryScreen('/')).toBe('menu');
   expect(entryScreen('/editor')).toBe('creator');

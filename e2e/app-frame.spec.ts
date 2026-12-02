@@ -244,3 +244,71 @@ test('the header link closes an open menu dialog', async ({ page }) => {
   await waitForMainMenu(page);
   expect(path(page)).toBe('/');
 });
+
+test('a history jump to an entry the frame never wrote still asks the editor to exit', async ({
+  page,
+}) => {
+  await openGame(page);
+  // The user adds "#a" in the address bar: an entry without the frame's index, same area.
+  await page.evaluate(() => (window.location.hash = 'a'));
+  expect(new URL(page.url()).hash).toBe('#a');
+  await openEditor(page);
+  await dismissCreatorGuide(page);
+  await placePart(page, 'Small Bubble');
+  const parts = (await readCreatorDesign(page)).parts.length;
+  expect((await history(page)).paths).toEqual(['/', '/', '/editor']);
+  // The browser's history menu jumps back two entries, to the original "/".
+  await page.evaluate(() => window.history.go(-2));
+  await expect(exitDialog(page)).toBeVisible();
+  // The direction of that entry is unknown, so the editor's address goes on top as the fallback.
+  await expect.poll(() => path(page)).toBe('/editor');
+  await exitDialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.locator('.creator')).toBeVisible();
+  expect((await readCreatorDesign(page)).parts.length).toBe(parts);
+  // Leaving by the button still ends on the menu at "/".
+  await leaveEditor(page);
+  await waitForMainMenu(page);
+  await expect.poll(() => path(page)).toBe('/');
+});
+
+test('Home and Back before Play only move the address; Play shows the area it names then', async ({
+  page,
+}) => {
+  await page.goto('/editor');
+  const home = page.getByRole('link', { name: 'Soap Tank home' });
+  await home.click();
+  await expect.poll(() => path(page)).toBe('/');
+  await page.goBack();
+  await expect.poll(() => path(page)).toBe('/editor');
+  await home.click();
+  await expect.poll(() => path(page)).toBe('/');
+  await pressPlay(page);
+  await waitForMainMenu(page);
+  // The stale Back must not open the editor after the menu has settled.
+  await expect(page.locator('.creator')).toHaveCount(0);
+  expect(path(page)).toBe('/');
+  expect((await history(page)).paths.at(-1)).toBe('/');
+});
+
+test('Back while the editor guide is open keeps the editor and the address, with no dialog', async ({
+  page,
+}) => {
+  // Not `openGame`: its helpers dismiss the guide on their own, and this test needs it open.
+  await page.goto('/');
+  await pressPlay(page);
+  await waitForMainMenu(page, { creatorGuide: 'keep' });
+  await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click(); // a fresh profile
+  const guide = page.getByRole('dialog', { name: 'Tank creator guide' });
+  await expect(guide).toBeVisible();
+  await page.goBack();
+  await expect.poll(() => path(page)).toBe('/editor');
+  expect(await history(page)).toEqual({ paths: ['/', '/editor'], index: 1 });
+  await expect(exitDialog(page)).toHaveCount(0);
+  await expect(guide).toBeVisible();
+  await expect(page.locator('.creator')).toBeAttached();
+  // Closing the guide leaves the editor as it was; the exit button still asks as before.
+  await dismissCreatorGuide(page);
+  await expect(guide).toHaveCount(0);
+  await page.getByRole('button', { name: 'Exit tank creator', exact: true }).click();
+  await expect(exitDialog(page)).toBeVisible();
+});
