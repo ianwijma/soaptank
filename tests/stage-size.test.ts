@@ -6,7 +6,9 @@ import { SIMULATION_BOX, VISIBLE_AREA } from '../src/game/core/constants';
 // The simulation box and the visible area start at the same size, but they are two separate
 // numbers so one can change without the other (docs/v2-plan.md, section 5, phase 4).
 const root = resolve(import.meta.dir, '..');
-const directories = ['simulation', 'core'].map((name) => join(root, 'src', 'game', name));
+const directories = ['simulation', 'core', 'render', 'services'].map((name) =>
+  join(root, 'src', 'game', name),
+);
 
 test.each([
   ['SIMULATION_BOX', SIMULATION_BOX],
@@ -29,7 +31,7 @@ function* sourceFiles(directory: string): Generator<string> {
   }
 }
 
-test('the rules and the core do not use the deprecated STAGE', () => {
+test('the rules, the core, rendering and services do not use the deprecated STAGE', () => {
   const offenders = directories
     .flatMap((directory) => [...sourceFiles(directory)])
     .filter((file) => file !== join(root, 'src', 'game', 'core', 'constants.ts'))

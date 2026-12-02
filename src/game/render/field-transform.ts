@@ -1,6 +1,6 @@
 import type { Field, Vec } from '../core/types';
 import type { World } from '../simulation/world';
-import { STAGE } from '../core/constants';
+import { SIMULATION_BOX } from '../core/constants';
 import {
   displayMatrixPoint,
   displayMatrixProduct,
@@ -19,7 +19,11 @@ export interface FieldTransform extends Vec {
 }
 /** Remove the fixed World origin from stage matrices; Main/zoom stay view ancestors. */
 export function matrixTransform(stage: Readonly<DisplayMatrix>, alpha = 1): FieldTransform {
-  const matrix = { ...stage, tx: stage.tx - STAGE.cx * 20, ty: stage.ty - STAGE.cy * 20 };
+  const matrix = {
+    ...stage,
+    tx: stage.tx - SIMULATION_BOX.cx * 20,
+    ty: stage.ty - SIMULATION_BOX.cy * 20,
+  };
   return {
     x: matrix.tx / 20,
     y: matrix.ty / 20,
@@ -59,8 +63,8 @@ export function avatarTransform(world: World): FieldTransform {
   const transform = matrixTransform(
     {
       ...pose.matrix,
-      tx: pose.matrix.tx + STAGE.cx * 20,
-      ty: pose.matrix.ty + STAGE.cy * 20,
+      tx: pose.matrix.tx + SIMULATION_BOX.cx * 20,
+      ty: pose.matrix.ty + SIMULATION_BOX.cy * 20,
     },
     pose.alpha,
   );

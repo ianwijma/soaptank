@@ -1,5 +1,5 @@
 import { Container, Graphics } from 'pixi.js';
-import { STAGE } from '../core/constants';
+import { VISIBLE_AREA } from '../core/constants';
 import { rotate } from '../core/math';
 import type { TacticalHudState } from '../core/tactical-hud';
 
@@ -42,7 +42,7 @@ export class TacticalHudView {
           { x: 200, y: 10 },
         ].flatMap((point) => {
           const p = rotate(point, indicator.angle);
-          return [STAGE.cx + p.x, STAGE.cy + p.y];
+          return [VISIBLE_AREA.cx + p.x, VISIBLE_AREA.cy + p.y];
         });
         g.poly(points).fill({ color: 0xffffff, alpha: 0.6 });
       }

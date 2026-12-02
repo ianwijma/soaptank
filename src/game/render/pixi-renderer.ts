@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
-import { STAGE } from '../core/constants';
+import { VISIBLE_AREA } from '../core/constants';
 import type { PoseReader } from '../core/art/pose-store';
 import { DEG } from '../core/math';
 import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
@@ -63,12 +63,12 @@ export class GameRenderer {
   /** WebGL's default framebuffer may clear between RAFs: render and copy synchronously. */
   capture(context: CanvasRenderingContext2D) {
     this.app.render();
-    context.drawImage(this.app.canvas, 0, 0, 550, 450);
+    context.drawImage(this.app.canvas, 0, 0, VISIBLE_AREA.width, VISIBLE_AREA.height);
   }
   async init(host: HTMLElement, settings: Settings) {
     await this.app.init({
-      width: 550,
-      height: 450,
+      width: VISIBLE_AREA.width,
+      height: VISIBLE_AREA.height,
       backgroundAlpha: 0,
       antialias: settings.quality === 'high',
       resolution: settings.quality === 'high' ? 2 : 1,
@@ -159,13 +159,17 @@ export class GameRenderer {
   draw(world: World, settings: Settings) {
     if (settings.quality !== this.quality) {
       this.quality = settings.quality;
-      this.app.renderer.resize(550, 450, settings.quality === 'high' ? 2 : 1);
+      this.app.renderer.resize(
+        VISIBLE_AREA.width,
+        VISIBLE_AREA.height,
+        settings.quality === 'high' ? 2 : 1,
+      );
       this.app.canvas.style.imageRendering = settings.quality === 'low' ? 'pixelated' : 'auto';
     }
     this.overlay.clear();
     const offset = this.externalMainEffects ? NO_SHAKE : drawnShake(world, settings);
     this.app.stage.position.set(offset.x, offset.y);
-    this.root.position.set(STAGE.cx, STAGE.cy);
+    this.root.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
     this.root.scale.set(settings.zoom);
     const activeFields = world.attachedFields().map(({ field }) => field);
     this.captions?.update(world);
@@ -364,7 +368,7 @@ export class GameRenderer {
     this.editSlider?.update(world.editSlider);
     if (!this.externalMainEffects)
       for (const flash of world.mainEffects.flashes)
-        this.overlay.rect(-40, -40, 630, 530).fill({
+        this.overlay.rect(-40, -40, VISIBLE_AREA.width + 80, VISIBLE_AREA.height + 80).fill({
           color: flash.color,
           alpha: Math.max(0, flash.alpha) * flash.fillAlpha,
         });

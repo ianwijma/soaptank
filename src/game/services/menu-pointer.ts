@@ -1,5 +1,6 @@
 import { sameMenuTarget, type MenuTarget } from '../core/menu-hit';
 import type { Vec } from '../core/types';
+import { VISIBLE_AREA } from '../core/constants';
 
 interface MenuPointerOptions {
   enabled: () => boolean;
@@ -57,10 +58,15 @@ export class MenuPointer {
     if (this.options.enabled() && this.client) {
       const r = this.root.getBoundingClientRect(),
         point = {
-          x: ((this.client.x - r.left) * 550) / r.width,
-          y: ((this.client.y - r.top) * 450) / r.height,
+          x: ((this.client.x - r.left) * VISIBLE_AREA.width) / r.width,
+          y: ((this.client.y - r.top) * VISIBLE_AREA.height) / r.height,
         };
-      if (point.x >= 0 && point.x <= 550 && point.y >= 0 && point.y <= 450)
+      if (
+        point.x >= 0 &&
+        point.x <= VISIBLE_AREA.width &&
+        point.y >= 0 &&
+        point.y <= VISIBLE_AREA.height
+      )
         target = this.options.pick(point);
     }
     const changed = !sameMenuTarget(target, this.target),

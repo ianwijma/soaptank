@@ -20,7 +20,7 @@ Simulation and core import nothing from the other two layers; `tests/layer-impor
 
 ## Flow
 
-1. The app builds the stand-in asset pack (`AssetPack` in `src/game/assets/asset-pack.ts`) before the menu appears.
+1. The app builds the stand-in asset pack (`AssetPack` in `src/game/assets/asset-pack.ts`; the recipe is in `stand-in-art.ts`, the drawn parts are kept in `part-cache.ts`) before the menu appears.
 2. `GameShell` (`src/components/game-shell.tsx`) owns the local profile, screen navigation, dialogs and a `World` instance.
 3. `GameViewport` owns input listeners, the Pixi renderer and their cleanup. `MainStage` drives the shared fixed-step clock, `StageRuntime` (`src/game/services/stage-runtime.ts`). Input is cleared when the window loses focus, and play pauses when the tab is hidden.
 4. `World.step` (`src/game/simulation/world.ts`) advances one game frame from one input record. The systems it calls live in their own files: `weapons.ts`, `projectiles.ts`, `actor-movement.ts`, `waves.ts`, `tank.ts`, `beams.ts`, `healing.ts`, `turrets.ts`, `status.ts`, `damage.ts`, `pickups.ts` and others in `src/game/simulation`.
@@ -63,7 +63,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 - **Screens.** The menu, HUD, minimap, pause, upgrade and win screens, the creator and the tank library draw simple shapes and text placed by the layout data in `src/game/data` (for example `hud-geometry.json`, `creator-palette.json`, `upgrade-screen.json`).
 - **Tier measurement.** The editor measures a tank's tier from the area its body parts cover in the drawn artwork (`src/game/assets/class-measurement.ts`). The plan replaces this with a numeric calculation (workstream K). That calculation now exists in `src/game/simulation/body-size.ts` and is not yet used by the editor.
 
-`AssetPack` keeps the drawn parts and passes the shared `ArtLibrary` through; it holds the editor's measurement poses and provides the creator's hit tests, and holds no live tank poses. `GameRenderer` owns Pixi textures and display trees and releases them when a run ends or the viewport unmounts.
+`src/game/assets/stand-in-art.ts` decides what is drawn. `part-art.ts`, `svg-compose.ts` and `raster.ts` draw it, and `part-cache.ts` keeps the drawn parts. `AssetPack` is the one object the rest of the code holds: it passes the shared `ArtLibrary` through, holds the editor's measurement poses and provides the creator's hit tests, and holds no live tank poses. `GameRenderer` owns Pixi textures and display trees and releases them when a run ends or the viewport unmounts.
 
 ## Audio
 
@@ -78,7 +78,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 ## Services
 
 - **Profile.** `src/game/services/profile.ts` validates versioned JSON in `localStorage` under `soaptank.profile.v1`. A version mismatch resets it today; the plan adds step-by-step upgrades (workstream C).
-- **Tank codes.** `src/game/services/tank-code.ts` reads and writes the current encrypted tank-code format (AES-128-ECB with PKCS7 padding, built on Web Crypto). It is a compatibility format, not a security measure. The plan adds a new deterministic format (workstream D).
+- **Tank codes.** `src/game/services/tank-code.ts` is the entry point. To decode, it picks a format from a registry (`TANK_CODE_FORMATS`) by the shape of the text, never by trial decoding. To encode, it always uses the default format. Today's encrypted format (`tank-code-encrypted.ts`, AES-128-ECB with PKCS7 padding, built on Web Crypto) is version 1 and the only one. It is a compatibility format, not a security measure. The plan adds a new deterministic format (workstream D).
 - **Online services.** `src/game/services/extensions.ts` holds a typed interface for community tanks, with an offline stub. The workshop client replaces the community-tanks stub (workstream G). Gameplay code never calls an endpoint.
 
 ## Data
@@ -98,6 +98,7 @@ The JSON files in `src/game/data` are hand-maintained source: parts, built-in ta
 - `tools/visual-fixtures.ts` serves a development page on port 3102 with deterministic world snapshots, built from the production asset pack, simulation and renderer. Most browser tests load it, so the shipped app needs no debug routes. `tools/fixtures/` holds the scenarios.
 - `tools/playthrough/` holds the bot that plays a fresh game to the boss and the win screen from a fixed seed (`e2e/playthrough.spec.ts`).
 - `tools/recorded-runs/` and `recordings/` hold the recorded runs.
+- `docs/world-state.md` lists everything a `World` holds, by kind; `tests/world-state.test.ts` fails when the list and the code differ.
 
 ## Recorded runs
 
