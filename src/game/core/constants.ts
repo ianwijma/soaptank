@@ -1,3 +1,5 @@
+import { LEVELS, TIERS } from './tiers';
+
 // All units are per simulation frame.
 /** The rules always advance this many steps a second, whatever the frame rate or settings. */
 export const STEPS_PER_SECOND = 50;
@@ -13,20 +15,19 @@ export const VISIBLE_AREA = { width: 550, height: 450, cx: 275, cy: 225 } as con
  * because the render, services and components layers still use it.
  */
 export const STAGE = { width: 550, height: 450, cx: 275, cy: 225 } as const;
-export const MAX_LIFE = [50, 100, 170, 250, 400, 800, 2000] as const;
-export const CLASS_SPEED = [1, 0.9, 0.8, 0.45, 0.4, 0.3] as const;
-export const CLASS_ARMOR = [1, 1.1, 1.2, 2, 2.5, 3] as const;
-export const GUN_BUDGET = [
-  [2, 3, 5, 7, 10, 13],
-  [2, 4, 6, 8, 11, 14],
-  [0, 5, 7, 10, 13, 16],
-  [0, 0, 10, 13, 16, 20],
-  [0, 0, 0, 15, 18, 22],
-  [0, 0, 0, 0, 20, 25],
-] as const;
-export const CLASS_PIXELS = [3465, 7600, 12370, 18850, 29700, Infinity];
+// The tier and level tables live in data/tiers.json; these keep their old names and indexing.
+/** Health length per level, indexed by level. */
+export const MAX_LIFE: readonly number[] = LEVELS.map((l) => l.maxLife);
+/** Speed factor per tier, indexed by `classId - 1`. */
+export const CLASS_SPEED: readonly number[] = TIERS.map((t) => t.speed);
+/** Armor factor per tier, indexed by `classId - 1`. */
+export const CLASS_ARMOR: readonly number[] = TIERS.map((t) => t.armor);
+/** Weapon points per tier (`classId - 1`), then per level (`level - 1`). */
+export const GUN_BUDGET: readonly (readonly number[])[] = TIERS.map((t) => t.gunPoints);
+/** The most body pixels per tier; the last tier has no limit. */
+export const CLASS_PIXELS: readonly number[] = TIERS.map((t) => t.maxBodyPixels ?? Infinity);
 // The creator's rings (symbol 819): authored radii.
-export const CLASS_RINGS = [35, 55, 75, 100, 137.5, 175] as const;
+export const CLASS_RINGS: readonly number[] = TIERS.map((t) => t.ring);
 export const FIELD_RADIUS = 423.75;
 export const BULLET_RADIUS = 415;
 export const DEFAULT_SETTINGS = {

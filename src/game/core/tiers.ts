@@ -1,0 +1,32 @@
+// The browser tests load this file in Node, which needs the attribute to import JSON.
+import tierData from '../data/tiers.json' with { type: 'json' };
+
+/** One row per tier. A tier is a tank's class (`classId`, 1 to 6 today); row 0 is tier 1. */
+export interface TierRow {
+  /** Movement speed factor. */
+  readonly speed: number;
+  /** Armor figure shown in the tank info panel. No damage rule reads it today. */
+  readonly armor: number;
+  /** Radius of the creator's ring for this tier. */
+  readonly ring: number;
+  /** The most body pixels a tank of this tier may have. Absent: no upper limit. */
+  readonly maxBodyPixels?: number;
+  /** Weapon points available at each level 1, 2, 3, … (one entry per level above 0). */
+  readonly gunPoints: readonly number[];
+}
+
+/** One row per level. A level is the run's progression (0 to 6 today), not a tank's tier. */
+export interface LevelRow {
+  /** Health length of the level. */
+  readonly maxLife: number;
+}
+
+/** The tier table, in tier order. The number of tiers is this table's length. */
+export const TIERS: readonly TierRow[] = tierData.tiers;
+/** The level table, in level order. The number of levels is this table's length. */
+export const LEVELS: readonly LevelRow[] = tierData.levels;
+
+export const TIER_COUNT = TIERS.length;
+export const LEVEL_COUNT = LEVELS.length;
+/** The highest level: levels count from 0. */
+export const MAX_LEVEL = LEVEL_COUNT - 1;
