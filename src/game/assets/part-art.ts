@@ -1,6 +1,6 @@
 import layouts from '../data/part-geometry.json';
 import leafFacts from '../data/part-leaves.json';
-import type { Raster } from './asset-pack';
+import type { Raster } from './raster';
 import type { Bounds, ArtMatrix } from '../core/art/art-types';
 
 interface LeafFacts {
