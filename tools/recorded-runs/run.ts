@@ -4,6 +4,7 @@ import type { World } from '../../src/game/simulation/world';
 import { fingerprint } from './fingerprint';
 import {
   FINGERPRINT_EVERY,
+  checkpointFrames,
   createWorld,
   type Fingerprint,
   type RecordedFrame,
@@ -27,24 +28,57 @@ export interface RecordOptions {
 }
 
 const copyCommands = (commands: readonly WorldCommand[]) =>
-  JSON.parse(JSON.stringify(commands)) as WorldCommand[];
+  structuredClone(commands) as WorldCommand[];
 
-export function recordRun(config: RunConfig, driver: Driver, options: RecordOptions): Recording {
+export function recordRun(runConfig: RunConfig, driver: Driver, options: RecordOptions): Recording {
+  // The recording holds its own copy: the caller changing theirs later changes nothing here.
+  const config = structuredClone(runConfig);
   const world = createWorld(config);
   const frames: RecordedFrame[] = [];
   const fingerprints: Fingerprint[] = [];
   let stopped = false;
+
+  // A recording holds each frame's commands beside its input, and a replay applies them first
+  // thing in the frame. Two kinds of command cannot be replayed that way, so they are refused:
+  // one issued while a frame runs (the World applies it after the frame but files it under the
+  // next), and one issued by a driver that then stops (it belongs to no frame). This wraps
+  // only this run's private world, never the one `replayRun` builds.
+  let inFrame = false;
+  let issued = 0;
+  const issue = world.command.bind(world);
+  world.command = (command) => {
+    if (inFrame)
+      throw new Error(
+        'A recorded run cannot take a command issued during a frame (from a World callback); issue it from the driver',
+      );
+    issued++;
+    return issue(command);
+  };
+  const frame = (run: () => void) => {
+    inFrame = true;
+    try {
+      run();
+    } finally {
+      inFrame = false;
+    }
+  };
+
   while (frames.length < options.maxFrames) {
+    issued = 0;
     const choice = driver(world, frames.length);
     if (choice === 'stop') {
+      if (issued)
+        throw new Error(
+          `The driver issued a command and then stopped at frame ${frames.length}; the command belongs to no frame`,
+        );
       stopped = true;
       break;
     }
     if (choice === 'artwork') {
-      world.artworkFrame();
+      frame(() => world.artworkFrame());
       frames.push({ kind: 'artwork', commands: copyCommands(world.lastStepCommands) });
     } else {
-      world.step(choice);
+      frame(() => world.step(choice));
       frames.push({
         kind: 'step',
         input: { ...choice, aim: { x: choice.aim.x, y: choice.aim.y } },
@@ -78,8 +112,19 @@ export type ReplayResult =
     };
 
 export function replayRun(recording: Recording): ReplayResult {
-  const world = createWorld(recording.config);
   const { frames, fingerprints } = recording;
+  const expected = checkpointFrames(frames.length);
+  for (let i = 0; i < Math.max(expected.length, fingerprints.length); i++) {
+    const want = expected[i],
+      have = fingerprints[i]?.frame;
+    if (want === have) continue;
+    throw new Error(
+      want !== undefined && (have === undefined || want < have)
+        ? `Checkpoint at frame ${want} is missing (${frames.length} frames)`
+        : `Unexpected checkpoint at frame ${have} (${frames.length} frames; expected ${want === undefined ? 'none' : `one at ${want}`})`,
+    );
+  }
+  const world = createWorld(recording.config);
   let next = 0,
     lastMatchingFrame = 0;
   for (let index = 0; index < frames.length; index++) {
@@ -95,10 +140,6 @@ export function replayRun(recording: Recording): ReplayResult {
       return { ok: false, frame: count, expected, actual, lastMatchingFrame };
     lastMatchingFrame = count;
   }
-  if (next < fingerprints.length)
-    throw new Error(
-      `Fingerprint at frame ${fingerprints[next].frame} is not on a frame of the run (${frames.length} frames)`,
-    );
   return { ok: true, frames: frames.length };
 }
 

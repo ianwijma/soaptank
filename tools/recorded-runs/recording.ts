@@ -32,6 +32,18 @@ export interface Recording {
 /** A fingerprint is taken after every frame whose count is a multiple of this, and at the end. */
 export const FINGERPRINT_EVERY = 50;
 
+/**
+ * The frame counts that carry a checkpoint in a run of `frameCount` frames: every multiple of
+ * `FINGERPRINT_EVERY`, and the end of the run. A recording with any other schedule is damaged.
+ */
+export function checkpointFrames(frameCount: number): number[] {
+  const frames: number[] = [];
+  for (let frame = FINGERPRINT_EVERY; frame <= frameCount; frame += FINGERPRINT_EVERY)
+    frames.push(frame);
+  if (frameCount > 0 && frameCount % FINGERPRINT_EVERY !== 0) frames.push(frameCount);
+  return frames;
+}
+
 /** The only place a recording makes a World. The config is copied, so a run cannot change it. */
 export function createWorld(config: RunConfig): World {
   return new World(

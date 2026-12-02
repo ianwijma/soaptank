@@ -11,6 +11,10 @@ import type { Fingerprint, RecordedFrame, Recording, RunConfig } from './recordi
  *   A <count>
  *   C {"type":"pause"}
  *   F <frame count> <hex>
+ *   end <frame count>
+ *
+ * The `end` line is last and holds the number of frames, so a cut-off file is told from a whole
+ * one. Every JSON line must read back as exactly the value that was written.
  *
  * `S` is a run of `count` step frames with the same input, `A` a run of artwork frames. A `C`
  * line is a command of the frame line above it; a frame with commands is a run of one. Numbers
@@ -20,9 +24,69 @@ export const RUN_FORMAT = 'soaptank-run';
 export const RUN_VERSION = 1;
 export const RUN_EXTENSION = '.run.txt';
 
+/** A recording longer than this is refused before any frame is made. */
+export const MAX_RUN_FRAMES = 10_000_000;
+
 const FLAGS = ['up', 'down', 'left', 'right', 'fire', 'secondary'] as const;
 
-const numberText = (value: number) => (Object.is(value, -0) ? '-0' : String(value));
+/** Every command type, as a record so that a new `WorldCommand` type fails to compile here. */
+const COMMAND_TYPES: Record<WorldCommand['type'], true> = {
+  pause: true,
+  resume: true,
+  'cycle-map': true,
+  'cycle-lock': true,
+  'release-fire': true,
+  'open-edit-offers': true,
+  'cancel-edit': true,
+  'place-upgrade': true,
+  'edit-player': true,
+  'finish-upgrade': true,
+  'close-secondary-help': true,
+  'continue-after-win': true,
+  'set-avatar-library': true,
+};
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function numberText(value: number) {
+  if (!Number.isFinite(value)) throw new Error(`An aim of ${value} cannot be recorded`);
+  return Object.is(value, -0) ? '-0' : String(value);
+}
+
+/** The first path where `value` is not what its JSON text reads back as, or undefined. */
+function inexact(value: unknown, back: unknown, path: string): string | undefined {
+  if (typeof value === 'number' || typeof back === 'number')
+    return Object.is(value, back) ? undefined : path;
+  if (Array.isArray(value)) {
+    if (!Array.isArray(back) || back.length !== value.length) return path;
+    for (let i = 0; i < value.length; i++) {
+      const found = inexact(value[i], back[i], `${path}[${i}]`);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const proto = Object.getPrototypeOf(value);
+    if (!isObject(back) || (proto !== Object.prototype && proto !== null)) return path;
+    const keys = Object.keys(value);
+    for (const key of keys) {
+      if (!Object.hasOwn(back, key)) return `${path}.${key}`;
+      const found = inexact((value as Record<string, unknown>)[key], back[key], `${path}.${key}`);
+      if (found) return found;
+    }
+    return keys.length === Object.keys(back).length ? undefined : path;
+  }
+  return value === back ? undefined : path;
+}
+
+/** The JSON of a value that the text reads back as exactly that value, or an error. */
+function exactJson(value: unknown, where: string): string {
+  const text = JSON.stringify(value);
+  const bad = text === undefined ? where : inexact(value, JSON.parse(text), where);
+  if (bad) throw new Error(`Cannot record ${bad}: it is not exactly representable as JSON`);
+  return text;
+}
 
 const inputText = (input: InputFrame) =>
   `${FLAGS.map((flag) => (input[flag] ? '1' : '0')).join('')} ${numberText(input.aim.x)} ${numberText(input.aim.y)}`;
@@ -35,12 +99,15 @@ export function encodeRecording(recording: Recording): string {
   const { config } = recording;
   const lines = [
     `${RUN_FORMAT} ${RUN_VERSION}`,
-    `config ${JSON.stringify({
-      seed: config.seed,
-      localTanks: config.localTanks,
-      history: config.history,
-      secondaryHelpSeen: config.secondaryHelpSeen,
-    })}`,
+    `config ${exactJson(
+      {
+        seed: config.seed,
+        localTanks: config.localTanks,
+        history: config.history,
+        secondaryHelpSeen: config.secondaryHelpSeen,
+      },
+      'the config',
+    )}`,
   ];
   const frames = recording.frames;
   for (let index = 0; index < frames.length;) {
@@ -57,10 +124,13 @@ export function encodeRecording(recording: Recording): string {
     }
     const [head, ...rest] = frameKey(frame).split(' ');
     lines.push([head, count, ...rest].join(' '));
-    for (const command of frame.commands) lines.push(`C ${JSON.stringify(command)}`);
+    frame.commands.forEach((command, at) =>
+      lines.push(`C ${exactJson(command, `frame ${index + 1} command ${at + 1}`)}`),
+    );
     index += count;
   }
   for (const { frame, value } of recording.fingerprints) lines.push(`F ${frame} ${value}`);
+  lines.push(`end ${frames.length}`);
   return lines.join('\n') + '\n';
 }
 
@@ -69,8 +139,23 @@ function fail(line: number, message: string): never {
 }
 
 function count(text: string, line: number) {
-  if (!/^[1-9]\d*$/.test(text)) fail(line, `"${text}" is not a count`);
+  if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(Number(text)))
+    fail(line, `"${text}" is not a count`);
   return Number(text);
+}
+
+function checkCommand(command: unknown, line: number): WorldCommand {
+  if (!isObject(command) || typeof command.type !== 'string') fail(line, 'a command needs a type');
+  if (!Object.hasOwn(COMMAND_TYPES, command.type))
+    fail(line, `"${command.type}" is not a command type`);
+  if (
+    (command.type === 'place-upgrade' || command.type === 'edit-player') &&
+    !isObject(command.design)
+  )
+    fail(line, `a ${command.type} command needs a design object`);
+  if (command.type === 'set-avatar-library' && !Array.isArray(command.designs))
+    fail(line, 'a set-avatar-library command needs a designs array');
+  return command as WorldCommand;
 }
 
 function value(text: string, line: number) {
@@ -109,6 +194,13 @@ export function decodeRecording(text: string): Recording {
   const fingerprints: Fingerprint[] = [];
   // The frames of the latest frame line, which a C line adds a command to.
   let open: RecordedFrame | undefined;
+  let ended = false;
+  // The frames the lines so far will expand to, checked before anything is expanded.
+  let total = 0;
+  const grow = (run: number, line: number) => {
+    total += run;
+    if (total > MAX_RUN_FRAMES) fail(line, `the recording has more than ${MAX_RUN_FRAMES} frames`);
+  };
   for (let index = 2; index < lines.length; index++) {
     const number = index + 1,
       line = lines[index];
@@ -128,6 +220,7 @@ export function decodeRecording(text: string): Recording {
           aim: { x: value(parts[3], number), y: value(parts[4], number) },
         } satisfies InputFrame;
         const run = count(parts[1], number);
+        grow(run, number);
         for (let i = 0; i < run; i++)
           frames.push({
             kind: 'step',
@@ -140,27 +233,41 @@ export function decodeRecording(text: string): Recording {
       case 'A': {
         if (parts.length !== 2) fail(number, 'expected "A count"');
         const run = count(parts[1], number);
+        grow(run, number);
         for (let i = 0; i < run; i++) frames.push({ kind: 'artwork', commands: [] });
         open = run === 1 ? frames.at(-1) : undefined;
         break;
       }
       case 'C': {
         if (!open) fail(number, 'a command needs a single frame line above it');
-        const command = json<WorldCommand>(line.slice(2), number);
-        if (typeof command?.type !== 'string') fail(number, 'a command needs a type');
-        open.commands.push(command);
+        open.commands.push(checkCommand(json<unknown>(line.slice(2), number), number));
         break;
       }
       case 'F': {
-        if (parts.length !== 3 || !/^[1-9]\d*$/.test(parts[1]) || !/^[0-9a-f]{16}$/.test(parts[2]))
+        if (
+          parts.length !== 3 ||
+          !/^[1-9]\d*$/.test(parts[1]) ||
+          !Number.isSafeInteger(Number(parts[1])) ||
+          !/^[0-9a-f]{16}$/.test(parts[2])
+        )
           fail(number, 'expected "F frame hex16"');
         fingerprints.push({ frame: Number(parts[1]), value: parts[2] });
         open = undefined;
+        break;
+      }
+      case 'end': {
+        if (parts.length !== 2) fail(number, 'expected "end frame-count"');
+        if (index !== lines.length - 1) fail(number, 'the end line must be the last line');
+        // A run with no frames has an end of 0, which no other count may be.
+        if (!/^(0|[1-9]\d*)$/.test(parts[1]) || Number(parts[1]) !== frames.length)
+          fail(number, `the end line says ${parts[1]} frames, the recording has ${frames.length}`);
+        ended = true;
         break;
       }
       default:
         fail(number, `unknown line "${line.slice(0, 40)}"`);
     }
   }
+  if (!ended) fail(lines.length + 1, 'there is no end line: the recording is cut off');
   return { config, frames, fingerprints };
 }

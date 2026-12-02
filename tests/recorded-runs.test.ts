@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import type { WorldCommand } from '../src/game/core/commands';
 import type { InputFrame } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
@@ -7,6 +8,7 @@ import { botDriver } from '../tools/recorded-runs/bot';
 import { decodeRecording, encodeRecording } from '../tools/recorded-runs/codec';
 import { fingerprint } from '../tools/recorded-runs/fingerprint';
 import {
+  checkpointFrames,
   createWorld,
   type RecordedFrame,
   type Recording,
@@ -138,7 +140,9 @@ test('a bad header, an unknown version and malformed lines are refused', () => {
   expect(() => decodeRecording(broken('S 5 000000 500 300\nC {"type":"pause"}'))).toThrow(
     'single frame line',
   );
-  expect(() => decodeRecording(`${text}F 3 xyz\n`)).toThrow('expected "F frame hex16"');
+  expect(() => decodeRecording(text.replace('end ', 'F 3 xyz\nend '))).toThrow(
+    'expected "F frame hex16"',
+  );
 });
 
 test('a scripted run with commands and artwork frames replays from its text', () => {
@@ -192,10 +196,206 @@ test('a changed input in the middle is the first difference that replay reports'
   expect(message).toContain('bun run record');
 });
 
-test('a fingerprint that is not on a frame of the run is refused', () => {
+test('a fingerprint that is not on the checkpoint schedule is refused', () => {
   const recording = scriptedRun();
   recording.fingerprints.push({ frame: 999, value: '0123456789abcdef' });
-  expect(() => replayRun(recording)).toThrow('not on a frame of the run');
+  expect(() => replayRun(recording)).toThrow('Unexpected checkpoint at frame 999');
+});
+
+test('the checkpoint schedule is every 50 frames and the end', () => {
+  expect(checkpointFrames(0)).toEqual([]);
+  expect(checkpointFrames(49)).toEqual([49]);
+  expect(checkpointFrames(50)).toEqual([50]);
+  expect(checkpointFrames(160)).toEqual([50, 100, 150, 160]);
+});
+
+test('a recording with missing checkpoints or a cut-off text does not replay', () => {
+  const text = encodeRecording(scriptedRun());
+  const lines = text.split('\n');
+  const withoutF = (keep: (line: string, nth: number) => boolean) => {
+    let nth = 0;
+    return lines.filter((line) => !line.startsWith('F ') || keep(line, nth++)).join('\n');
+  };
+  // Every checkpoint gone, then one gone (first, middle, last).
+  expect(() => replayRun(decodeRecording(withoutF(() => false)))).toThrow(
+    'Checkpoint at frame 50 is missing',
+  );
+  expect(() => replayRun(decodeRecording(withoutF((_, nth) => nth !== 0)))).toThrow(
+    'Checkpoint at frame 50 is missing',
+  );
+  expect(() => replayRun(decodeRecording(withoutF((_, nth) => nth !== 1)))).toThrow(
+    'Checkpoint at frame 100 is missing',
+  );
+  expect(() => replayRun(decodeRecording(withoutF((_, nth) => nth !== 3)))).toThrow(
+    'Checkpoint at frame 160 is missing',
+  );
+  // Cut off after a valid F line: there is no end line.
+  const firstF = lines.findIndex((line) => line.startsWith('F '));
+  expect(() => decodeRecording(lines.slice(0, firstF + 1).join('\n') + '\n')).toThrow('cut off');
+  // A wrong end count, and lines after the end.
+  expect(() => decodeRecording(text.replace('end 160', 'end 159'))).toThrow(
+    'the end line says 159 frames, the recording has 160',
+  );
+  expect(() => decodeRecording(text + 'A 1\n')).toThrow('the end line must be the last line');
+  expect(() => decodeRecording(text.replace('end 160\n', ''))).toThrow('cut off');
+});
+
+test('a recorded run refuses a command issued during a frame', () => {
+  let fired = 0;
+  const driver: Driver = (world, frame) => {
+    world.onCameraMove = () => {
+      fired++;
+      world.command({ type: 'pause' });
+    };
+    return { ...emptyInput(), right: true, aim: { x: 500, y: 300 + (frame % 2) } };
+  };
+  expect(() => recordRun(config, driver, { maxFrames: 30 })).toThrow(
+    'cannot take a command issued during a frame',
+  );
+  expect(fired).toBeGreaterThan(0);
+});
+
+test('a recorded run refuses a driver that issues a command and stops', () => {
+  const driver: Driver = (world, frame) => {
+    if (frame < 5) return emptyInput();
+    world.command({ type: 'pause' });
+    return 'stop';
+  };
+  expect(() => recordRun(config, driver, { maxFrames: 30 })).toThrow(
+    'issued a command and then stopped',
+  );
+  // Stopping without a command is fine.
+  const quiet: Driver = (_, frame) => (frame < 5 ? emptyInput() : 'stop');
+  expect(recordRun(config, quiet, { maxFrames: 30 }).frames).toHaveLength(5);
+});
+
+test('the recording keeps its own copy of the config', () => {
+  const design = { ...STARTER, id: 'armed', name: 'Armed' };
+  const mine: RunConfig = { seed: 5, localTanks: [design], history: [], secondaryHelpSeen: false };
+  const recording = recordRun(mine, scripted, { maxFrames: 60 });
+  const text = encodeRecording(recording);
+  const first = replayRun(recording);
+  expect(first).toEqual({ ok: true, frames: 60 });
+  mine.seed = 6;
+  mine.localTanks[0].life += 100;
+  mine.localTanks[0].name = 'Changed';
+  expect(encodeRecording(recording)).toBe(text);
+  expect(recording.config.seed).toBe(5);
+  expect(recording.config.localTanks[0].name).toBe('Armed');
+  expect(replayRun(recording)).toEqual(first);
+});
+
+test('the codec refuses what the text cannot hold exactly', () => {
+  const design = { ...STARTER, id: 'armed', name: 'Armed' };
+  const frameWith = (command: unknown) =>
+    ({ kind: 'step', input: emptyInput(), commands: [command] }) as RecordedFrame;
+  const encode = (frames: RecordedFrame[], run: RunConfig = config) =>
+    encodeRecording({ config: run, frames, fingerprints: [] });
+  expect(() =>
+    encode([step(), frameWith({ type: 'place-upgrade', design: { ...design, speed: -0 } })]),
+  ).toThrow('frame 2 command 1');
+  expect(() =>
+    encode([frameWith({ type: 'place-upgrade', design: { ...design, speed: NaN } })]),
+  ).toThrow('not exactly representable');
+  expect(() =>
+    encode([frameWith({ type: 'place-upgrade', design: { ...design, name: undefined } })]),
+  ).toThrow('.design.name');
+  expect(() => encode([frameWith({ type: 'place-upgrade', design: new Map() })])).toThrow(
+    'not exactly representable',
+  );
+  expect(() => encode([], { ...config, seed: Infinity })).toThrow('the config');
+  expect(() => encode([], { ...config, localTanks: [{ ...design, life: -0 }] })).toThrow(
+    'the config.localTanks[0].life',
+  );
+  expect(() => encode([step({ aim: { x: NaN, y: 0 } })])).toThrow('aim of NaN');
+  expect(() => encode([step({ aim: { x: 0, y: -Infinity } })])).toThrow('aim of -Infinity');
+  // An ordinary design survives.
+  expect(() =>
+    encode([frameWith({ type: 'place-upgrade', design }), step({ aim: { x: -0, y: 1 } })]),
+  ).not.toThrow();
+});
+
+test('the decoder refuses bad commands, counts and sizes', () => {
+  const [head, configLine] = encodeRecording({ config, frames: [], fingerprints: [] }).split('\n');
+  const text = (...rest: string[]) => [head, configLine, ...rest, ''].join('\n');
+  const frame = 'S 1 000000 500 300';
+  const refused = (body: string[], message: string) =>
+    expect(() => decodeRecording(text(...body))).toThrow(message);
+  refused([frame, 'C {"type":"teleport"}', 'end 1'], '"teleport" is not a command type');
+  refused([frame, 'C {"type":"__proto__"}', 'end 1'], 'is not a command type');
+  refused([frame, 'C {"type":"pause","x":1', 'end 1'], 'does not parse');
+  refused([frame, 'C []', 'end 1'], 'a command needs a type');
+  refused([frame, 'C {"type":"place-upgrade"}', 'end 1'], 'needs a design object');
+  refused([frame, 'C {"type":"edit-player","design":[]}', 'end 1'], 'needs a design object');
+  refused(
+    [frame, 'C {"type":"set-avatar-library","designs":{}}', 'end 1'],
+    'needs a designs array',
+  );
+  expect(
+    decodeRecording(
+      text(frame, 'C {"type":"set-avatar-library","designs":[]}', 'C {"type":"pause"}', 'end 1'),
+    ).frames[0].commands,
+  ).toHaveLength(2);
+  refused(['S 1.5 000000 500 300', 'end 1'], 'not a count');
+  refused(['S -2 000000 500 300', 'end 1'], 'not a count');
+  refused(['S 9007199254740993 000000 500 300', 'end 1'], 'not a count');
+  refused(['A 1e3', 'end 1'], 'not a count');
+  refused(['S 1 000000 Infinity 300', 'end 1'], 'not a number');
+  refused(['S 1 000000 NaN 300', 'end 1'], 'not a number');
+  refused(['S 10000001 000000 500 300', 'end 1'], 'more than 10000000 frames');
+  refused(['A 6000000', 'A 5000000', 'end 1'], 'more than 10000000 frames');
+  refused([frame, 'end 01'], 'the end line says 01 frames');
+  // At the bound it is accepted (the frames are made).
+  expect(decodeRecording(text('A 10000', 'end 10000')).frames).toHaveLength(10000);
+});
+
+test('the fingerprint sees bullets, gun counters and cached fields', () => {
+  const world = createWorld(botConfig);
+  for (let index = 0; index < 400 && !world.bullets.length; index++)
+    world.step({ ...emptyInput(), fire: true });
+  expect(world.bullets.length).toBeGreaterThan(0);
+  const before = fingerprint(world);
+  const bullet = world.bullets[0];
+  for (const key of ['damage', 'speed', 'owner', 'age', 'life'] as const) {
+    const was = bullet[key];
+    bullet[key] = Number.isFinite(was) ? was + 1 : 5; // a shell lives forever: life is Infinity
+    expect(fingerprint(world)).not.toBe(before);
+    bullet[key] = was;
+    expect(fingerprint(world)).toBe(before);
+  }
+  bullet.enemy = !bullet.enemy;
+  expect(fingerprint(world)).not.toBe(before);
+  bullet.enemy = !bullet.enemy;
+
+  const gun = world.player.guns[0];
+  gun.counter += 1;
+  expect(fingerprint(world)).not.toBe(before);
+  gun.counter -= 1;
+  world.player.status.stun += 1;
+  expect(fingerprint(world)).not.toBe(before);
+  world.player.status.stun -= 1;
+  expect(fingerprint(world)).toBe(before);
+});
+
+test('a bot run records the bot own choices and replays them', () => {
+  // The seed-17 bot first places an upgrade at frame 3069 (index 3068), from an empty start.
+  const recording = recordRun(botConfig, botDriver(), { maxFrames: 3200 });
+  const types = recording.frames.flatMap((frame) => frame.commands.map((command) => command.type));
+  expect(types).toEqual(['place-upgrade', 'finish-upgrade']);
+  const at = recording.frames.findIndex((frame) => frame.commands.length);
+  expect(at).toBeGreaterThan(0);
+  expect(recording.frames[at].commands.map((command) => command.type)).toEqual([
+    'place-upgrade',
+    'finish-upgrade',
+  ]);
+  // The pilot reaches the World through the command channel only.
+  const pilot = readFileSync(new URL('../tools/playthrough/pilot.ts', import.meta.url), 'utf8');
+  expect(pilot).not.toMatch(
+    /world\.(selectUpgrade|placeUpgrade|finishUpgrade|closeSecondaryHelp)\s*\(/,
+  );
+  expect(pilot).toContain("world.command({ type: 'place-upgrade'");
+  const result = replayRun(decodeRecording(encodeRecording(recording)));
+  expect(result).toEqual({ ok: true, frames: 3200 });
 });
 
 test('the fingerprint sees small changes and changes nothing itself', () => {
