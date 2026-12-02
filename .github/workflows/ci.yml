@@ -115,7 +115,10 @@ jobs:
   # The full browser suite runs on every event, pull requests included. The
   # quick smoke test is one of its tests (e2e/game.spec.ts).
   slices:
-    name: Browser slice ${{ matrix.slice }} of ${{ needs.changes.outputs.slice_count }}
+    # A fixed name: GitHub adds the slice number itself, as "Browser slice (3)".
+    # A skipped job never fills in a name built from the matrix, and showed the
+    # raw expression instead.
+    name: Browser slice
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
