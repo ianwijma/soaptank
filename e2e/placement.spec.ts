@@ -12,7 +12,7 @@ test(`creator uses preview placement, repeated drops, axis snap and cancellation
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy tank creator' }).click({ timeout: 60000 });
-  expect(await snapshot(page)).toMatchObject({ parts: [], life: 20, reward: 20, speed: 2 });
+  expect(await snapshot(page)).toMatchObject({ parts: [], life: 1, reward: 1, speed: 2.8 });
   const row = page.getByRole('button', { name: 'Place Medium Bubble', exact: true });
   await row.click();
   await expect(row).toHaveAttribute('aria-pressed', 'true');
