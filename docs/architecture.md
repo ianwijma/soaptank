@@ -20,7 +20,7 @@ Simulation and core import nothing from the other two layers; `tests/layer-impor
 
 ## Flow
 
-1. The app builds the stand-in asset pack (`AssetPack` in `src/game/assets/asset-pack.ts`) before the menu appears.
+1. The app builds the stand-in asset pack (`AssetPack` in `src/game/assets/asset-pack.ts`; the recipe is in `stand-in-art.ts`, the drawn parts are kept in `part-cache.ts`) before the menu appears.
 2. `GameShell` (`src/components/game-shell.tsx`) owns the local profile, screen navigation, dialogs and a `World` instance.
 3. `GameViewport` owns input listeners, the Pixi renderer and their cleanup. `MainStage` drives the shared fixed-step clock, `StageRuntime` (`src/game/services/stage-runtime.ts`). Input is cleared when the window loses focus, and play pauses when the tab is hidden.
 4. `World.step` (`src/game/simulation/world.ts`) advances one game frame from one input record. The systems it calls live in their own files: `weapons.ts`, `projectiles.ts`, `actor-movement.ts`, `waves.ts`, `tank.ts`, `beams.ts`, `healing.ts`, `turrets.ts`, `status.ts`, `damage.ts`, `pickups.ts` and others in `src/game/simulation`.
@@ -63,7 +63,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 - **Screens.** The menu, HUD, minimap, pause, upgrade and win screens, the creator and the tank library draw simple shapes and text placed by the layout data in `src/game/data` (for example `hud-geometry.json`, `creator-palette.json`, `upgrade-screen.json`).
 - **Tier measurement.** The editor measures a tank's tier from the area its body parts cover in the drawn artwork (`src/game/assets/class-measurement.ts`). The plan replaces this with a numeric calculation (workstream K). That calculation now exists in `src/game/simulation/body-size.ts` and is not yet used by the editor.
 
-`AssetPack` keeps the drawn parts and passes the shared `ArtLibrary` through; it holds the editor's measurement poses and provides the creator's hit tests, and holds no live tank poses. `GameRenderer` owns Pixi textures and display trees and releases them when a run ends or the viewport unmounts.
+`src/game/assets/stand-in-art.ts` decides what is drawn. `svg-compose.ts` and `raster.ts` draw it, and `part-cache.ts` keeps the drawn parts. `AssetPack` is the one object the rest of the code holds: it passes the shared `ArtLibrary` through, holds the editor's measurement poses and provides the creator's hit tests, and holds no live tank poses. `GameRenderer` owns Pixi textures and display trees and releases them when a run ends or the viewport unmounts.
 
 ## Audio
 
