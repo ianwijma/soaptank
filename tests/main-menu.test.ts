@@ -62,7 +62,28 @@ test('numeric registrations preserve authored placement/scale and stable symbol 
   expect(MAIN_MENU.background).toBe(487);
   expect(MAIN_MENU.title.symbol).toBe(545);
   expect(MAIN_MENU.title.matrix.tx / 20).toBe(55.3);
-  expect(MAIN_MENU.controls.map((p) => p.symbol)).toEqual([492, 494, 496, 500]);
+  // The fifth is the Profiles button of step 6 (a stand-in, not in the original artwork: its id is
+  // an invented 900); the four authored ones are where and what they always were.
+  expect(MAIN_MENU.controls.map((p) => p.symbol)).toEqual([492, 494, 496, 500, 900]);
+  expect(MAIN_MENU.controls.map((p) => p.name)).toEqual([
+    'play_btn',
+    'settings_btn',
+    'partsPacks_btn',
+    'enemyCreator_btn',
+    'profiles_btn',
+  ]);
   expect(MAIN_MENU.controls[0].matrix.a).toBe(3.399993896484375);
   expect(MAIN_MENU.controls[0].matrix.tx / 20).toBe(207.85);
+});
+test('the Profiles button mirrors Settings across Play, at the same size', () => {
+  const [play, settings, , , profiles] = MAIN_MENU.controls;
+  const middle = (p: (typeof MAIN_MENU.controls)[number]) => ({
+    x: p.matrix.tx / 20 + (p.bounds.x + p.bounds.width / 2) * p.matrix.a,
+    y: p.matrix.ty / 20 + (p.bounds.y + p.bounds.height / 2) * p.matrix.d,
+  });
+  const centre = middle(play);
+  // Lower right of Play where Settings is lower left: the same height, the same distance.
+  expect(middle(profiles).y).toBeCloseTo(middle(settings).y, 5);
+  expect(middle(profiles).x - centre.x).toBeCloseTo(centre.x - middle(settings).x, 1);
+  expect(profiles.bounds).toEqual(settings.bounds);
 });

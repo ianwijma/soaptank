@@ -25,7 +25,6 @@ import {
   profileRecord,
 } from '../core/profile-validation';
 import { profileFromFile, profileToFile, readProfileValue } from '../core/profile-file';
-import { MAX_LEVEL } from '../core/tiers';
 import type { Profile } from '../core/types';
 
 export const SLOT_COUNT = 6;
@@ -41,7 +40,7 @@ export type BrokenReason = 'unreadable' | 'newer' | 'failed';
 export interface SlotSummary {
   name: string;
   lastPlayed: number | null;
-  /** The level a run starts at: the progression history length minus 1, between 0 and MAX_LEVEL. */
+  /** The highest level the profile ever reached (stored with the profile; it never goes down). */
   highestLevel: number;
   /** The player's own saved tanks: the saved ones that are not built in. */
   savedTanks: number;
@@ -51,7 +50,22 @@ export type SlotInfo =
   | { slot: number; state: 'unavailable' }
   | { slot: number; state: 'ok'; summary: SlotSummary }
   | { slot: number; state: 'broken'; reason: BrokenReason };
-export type SlotResult = { ok: true } | { ok: false; reason: string };
+/** `changed` is set when the slot held something other than what the caller expected. */
+export type SlotResult = { ok: true } | { ok: false; reason: string; changed?: boolean };
+/**
+ * What a caller saw in a slot when it listed it, to hand back with every request that acts on the
+ * slot (play, rename, copy, download, delete): the request is refused when the slot holds something
+ * else by then (see `matches`).
+ * `ok` is a profile (by its id), `broken` is a stored text (byte for byte), `empty` is nothing.
+ */
+export type SlotExpectation =
+  { state: 'empty' } | { state: 'ok'; id: string } | { state: 'broken'; raw: string };
+export interface SlotReading {
+  info: SlotInfo;
+  /** Null for an unavailable slot: nothing is known about it, so nothing can be expected. */
+  expect: SlotExpectation | null;
+}
+export type DeleteResult = { ok: true } | { ok: false; changed: boolean; reason: string };
 
 /** Tests pass their own steps and version; the game uses the real chain. */
 export interface Chain {
@@ -141,6 +155,11 @@ function write(slot: number, profile: Profile): boolean {
 }
 
 const NOT_EMPTY = 'That slot is no longer empty.';
+/** Shown by the start screen when the slot Play was pressed on holds another profile by now. */
+export const PROFILE_CHANGED = 'That profile changed. Choose again.';
+const SLOT_CHANGED = 'That slot changed, so nothing was deleted.';
+const SLOT_CHANGED_RENAME = 'That slot changed, so nothing was renamed.';
+const SLOT_CHANGED_COPY = 'That slot changed, so nothing was copied.';
 
 /**
  * Writes a new record into a slot that must be empty. The text is made first; the slot is then
@@ -169,7 +188,9 @@ function storedSelection(): number | null {
  * The slot the game plays: the selected one if it is `ok`, else the first `ok` slot, else the
  * first empty one. Null when no slot can be used (all broken or unavailable).
  */
-function activeSlot(chain: Chain): { slot: number; found: Inspection } | null {
+function activeSlot(
+  chain: Chain,
+): { slot: number; found: { state: 'empty' } | Extract<Inspection, { state: 'ok' }> } | null {
   const selected = storedSelection();
   if (selected) {
     const found = inspect(selected, chain);
@@ -188,25 +209,63 @@ function summarize(profile: Profile): SlotSummary {
   return {
     name: profile.name,
     lastPlayed: profile.lastPlayed,
-    highestLevel: Math.min(MAX_LEVEL, Math.max(0, profile.progression.length - 1)),
+    highestLevel: profile.highestLevel,
     savedTanks: profile.tanks.filter((tank) => !BUILTIN_TANK_IDS.has(tank.id)).length,
   };
 }
 
+/** The identity of what an inspection found, in the form a caller hands back (see `deleteSlot`). */
+function expectationOf(found: Inspection): SlotExpectation | null {
+  if (found.state === 'empty') return { state: 'empty' };
+  if (found.state === 'ok') return { state: 'ok', id: found.profile.id || idFromText(found.raw) };
+  if (found.state === 'broken') return { state: 'broken', raw: found.raw };
+  return null;
+}
+
+/** Whether a slot's contents are what the caller expected (see `SlotExpectation`). */
+function matches(found: Inspection, expected: SlotExpectation): boolean {
+  const now = expectationOf(found);
+  if (!now || now.state !== expected.state) return false;
+  if (now.state === 'ok') return expected.state === 'ok' && now.id === expected.id;
+  if (now.state === 'broken') return expected.state === 'broken' && now.raw === expected.raw;
+  return true;
+}
+
+/** The six slots with their state and what a caller may expect of each, read fresh. Never throws. */
+export function readSlots(chain: Chain = REAL): SlotReading[] {
+  return SLOTS.map((slot): SlotReading => {
+    const found = inspect(slot, chain);
+    const expect = expectationOf(found);
+    if (found.state === 'ok')
+      return { info: { slot, state: 'ok', summary: summarize(found.profile) }, expect };
+    if (found.state === 'broken')
+      return { info: { slot, state: 'broken', reason: found.reason }, expect };
+    return { info: { slot, state: found.state }, expect };
+  });
+}
+
 /** The six slots with their state, read fresh. Never throws. */
 export function listSlots(chain: Chain = REAL): SlotInfo[] {
-  return SLOTS.map((slot): SlotInfo => {
-    const found = inspect(slot, chain);
-    if (found.state === 'ok') return { slot, state: 'ok', summary: summarize(found.profile) };
-    if (found.state === 'broken') return { slot, state: 'broken', reason: found.reason };
-    return { slot, state: found.state };
-  });
+  return readSlots(chain).map((reading) => reading.info);
+}
+
+/** What a slot holds right now, as an expectation; for a caller that did not list it before. */
+export function slotExpectation(slot: number, chain: Chain = REAL): SlotExpectation | null {
+  return validSlot(slot) ? expectationOf(inspect(slot, chain)) : null;
 }
 
 /** The selected slot, or null when none is selected or it is empty, broken or unavailable. */
 export function getSelectedSlot(chain: Chain = REAL): number | null {
   const selected = storedSelection();
   return selected && inspect(selected, chain).state === 'ok' ? selected : null;
+}
+
+/**
+ * The slot the player used last, even if it no longer loads (null: never selected, or deleted).
+ * The selector needs it to tell "last used, now broken" from "nothing selected yet".
+ */
+export function getLastUsedSlot(): number | null {
+  return storedSelection();
 }
 
 /**
@@ -220,13 +279,24 @@ export function selectSlot(
   now: number = Date.now(),
   chain: Chain = REAL,
 ): SlotResult {
+  const stamped = stampSlot(slot, now, chain);
+  return stamped.ok ? { ok: true } : stamped;
+}
+
+/** `selectSlot`, giving the id of the record it left in the slot (so a caller need not read it again). */
+function stampSlot(
+  slot: number,
+  now: number,
+  chain: Chain,
+): { ok: true; id: string } | { ok: false; reason: string } {
   if (!validSlot(slot)) return { ok: false, reason: 'There is no such slot.' };
   const found = inspect(slot, chain);
   if (found.state === 'unavailable') return { ok: false, reason: UNAVAILABLE };
   if (found.state === 'broken')
     return { ok: false, reason: 'This profile cannot be loaded, so it cannot be selected.' };
   const profile = found.state === 'ok' ? found.profile : defaultProfile();
-  if (!write(slot, { ...profile, lastPlayed: now })) return { ok: false, reason: NOT_STORED };
+  const id = profile.id || newId();
+  if (!write(slot, { ...profile, id, lastPlayed: now })) return { ok: false, reason: NOT_STORED };
   try {
     localStorage.setItem(SELECTED_KEY, String(slot));
   } catch {
@@ -238,7 +308,7 @@ export function selectSlot(
     }
     return { ok: false, reason: 'The browser would not store the selection.' };
   }
-  return { ok: true };
+  return { ok: true, id };
 }
 
 /**
@@ -265,17 +335,89 @@ export function loadSelectedProfile(chain: Chain = REAL): {
   session = null;
   const active = activeSlot(chain);
   if (!active) return { profile: defaultProfile(), slot: null };
-  const profile = active.found.state === 'ok' ? active.found.profile : defaultProfile();
+  return bind(active.slot, active.found);
+}
+
+/** Binds the session to a slot found `ok` or `empty` and returns what the game plays from it. */
+function bind(
+  slot: number,
+  found: { state: 'empty' } | { state: 'ok'; profile: Profile; raw: string },
+): { profile: Profile; slot: number } {
+  const profile = found.state === 'ok' ? found.profile : defaultProfile();
   // A record without an id gets one in memory only; it is stored with the first normal save. A
   // stored record's id comes from its text, so a second tab on the same record gets the same one.
-  const id = profile.id || (active.found.state === 'ok' ? idFromText(active.found.raw) : newId());
-  session = {
-    slot: active.slot,
-    hadRecord: active.found.state === 'ok',
-    storedId: profile.id,
-    id,
-  };
-  return { profile: { ...profile, id }, slot: active.slot };
+  const id = profile.id || (found.state === 'ok' ? idFromText(found.raw) : newId());
+  session = { slot, hadRecord: found.state === 'ok', storedId: profile.id, id };
+  return { profile: { ...profile, id }, slot };
+}
+
+/**
+ * Loads exactly the given slot and binds the game to it: its profile if it loads, a new default
+ * profile if it is empty. Null, and nothing bound, for a slot that is broken, unavailable, not a
+ * slot, or holds anything other than `expected` (the profile id, or empty) by now: Play on Ann must
+ * never open the Bob that replaced her. Unlike `loadSelectedProfile` it never looks at the shared
+ * selection, which another tab can change at any moment: the caller carries the slot and the record
+ * the player chose through whatever happens in between. Loading never writes.
+ */
+export function loadSlot(
+  slot: number,
+  expected: SlotExpectation,
+  chain: Chain = REAL,
+): { profile: Profile; slot: number } | null {
+  session = null;
+  if (!validSlot(slot)) return null;
+  const found = inspect(slot, chain);
+  if (found.state !== 'ok' && found.state !== 'empty') return null;
+  if (!matches(found, expected)) return null;
+  return bind(slot, found);
+}
+
+/** A game that plays on an in-memory default profile and never saves (nothing bound). */
+export function loadInMemoryProfile(): Profile {
+  session = null;
+  return defaultProfile();
+}
+
+/** The id the bound game plays under, or null when nothing is bound. */
+export function getSessionId(): string | null {
+  return session ? session.id : null;
+}
+
+/**
+ * The result of pressing Play on a slot. `saved` is false when the browser would not write the
+ * record that stamps `lastPlayed` (or creates the profile): the game starts anyway and the player
+ * is told that changes may not be saved. `slot` is null only when no slot can be read at all (an
+ * in-memory profile). `expect` is what the slot holds after Play (the profile's id, or empty when a
+ * new profile could not be written): the shell loads that record and nothing else.
+ */
+export type PlayChoice = { slot: number | null; saved: boolean; expect: SlotExpectation | null };
+
+/**
+ * Starts a slot from the selector, which names what it listed there (`expected`): selects it and
+ * stamps it, but a failure to write does not stop the player. A slot that loads plays anyway; an
+ * empty one whose creation cannot be written plays on, still bound to that empty slot, so a later
+ * save can create the profile (see `saveSelectedProfile`). A slot that holds something else than
+ * `expected` is refused (`changed`), and so are broken, unavailable and unknown slots.
+ */
+export function playSlot(
+  slot: number,
+  expected: SlotExpectation,
+  now: number = Date.now(),
+  chain: Chain = REAL,
+): { ok: true; choice: PlayChoice } | { ok: false; reason: string; changed?: boolean } {
+  if (!validSlot(slot)) return { ok: false, reason: 'There is no such slot.' };
+  const found = inspect(slot, chain);
+  if (found.state !== 'unavailable' && !matches(found, expected))
+    return { ok: false, changed: true, reason: PROFILE_CHANGED };
+  const picked = stampSlot(slot, now, chain);
+  if (picked.ok) {
+    // The record the stamp wrote, by the id it was written with (not read again: another tab may
+    // have replaced it since, and that one must not be what the shell opens).
+    return { ok: true, choice: { slot, saved: true, expect: { state: 'ok', id: picked.id } } };
+  }
+  if (found.state === 'ok' || found.state === 'empty')
+    return { ok: true, choice: { slot, saved: false, expect: expected } };
+  return picked;
 }
 
 /**
@@ -284,22 +426,32 @@ export function loadSelectedProfile(chain: Chain = REAL): {
  * same id, or, for a slot that was empty at load, still nothing. So a slot that is now broken,
  * unavailable, emptied elsewhere (a delete is respected), filled by someone else, or holding a
  * different profile (deleted and imported again) is never overwritten. Nothing was loaded or no
- * usable slot is also refused, and so is a storage failure. The session's id is what is stored.
+ * usable slot is also refused, and so is a storage failure. A profile whose `id` is not the
+ * session's is refused too: it belongs to another profile (a callback of a game that was left,
+ * finishing after the player switched), and must never be stored under this one.
+ *
+ * A session that started on an empty slot stays "empty at load" until a save succeeds (a new
+ * profile whose first write failed): a later save then creates the record if the slot is still
+ * empty, and is refused if someone filled it meanwhile.
+ *
+ * Known limit: two tabs playing the SAME profile overwrite each other's whole profile (last save
+ * wins), as before profile slots existed. The one exception is `highestLevel`, which a save never
+ * lowers: the stored value is kept when it is higher than the one given.
  */
 export function saveSelectedProfile(profile: Profile, chain: Chain = REAL): boolean {
-  if (!session) return false;
-  // The text is made before the slot is read, so the read sits right before the write.
-  const text = serialize({ ...profile, id: session.id });
-  if (text === null) return false;
+  if (!session || profile.id !== session.id) return false;
   const found = inspect(session.slot, chain);
+  let highest = profile.highestLevel;
   if (session.hadRecord) {
     if (found.state !== 'ok') return false;
     // The stored record is the one this session loaded, or the same one saved by another tab of
     // this game (which stored the id both tabs made from the old text).
     const stored = found.profile.id;
     if (stored !== session.storedId && stored !== session.id) return false;
+    highest = Math.max(highest, found.profile.highestLevel);
   } else if (found.state !== 'empty') return false;
-  if (!store(session.slot, text)) return false;
+  const text = serialize({ ...profile, highestLevel: highest });
+  if (text === null || !store(session.slot, text)) return false;
   session.hadRecord = true;
   session.storedId = session.id;
   return true;
@@ -318,13 +470,22 @@ export function saveSlot(slot: number, profile: Profile, chain: Chain = REAL): b
   return write(slot, { ...profile, id });
 }
 
-/** Renames an `ok` slot. The name is trimmed and must be 1 to 40 characters. */
-export function renameSlot(slot: number, name: string, chain: Chain = REAL): SlotResult {
+/**
+ * Renames an `ok` slot, but only the profile the caller named (`expected`): a replacement put in
+ * the slot since is left alone (`changed`). The name is trimmed and must be 1 to 40 characters.
+ */
+export function renameSlot(
+  slot: number,
+  name: string,
+  expected: SlotExpectation,
+  chain: Chain = REAL,
+): SlotResult {
   const trimmed = name.trim();
   if (trimmed.length < 1 || trimmed.length > PROFILE_NAME_MAX)
     return { ok: false, reason: `A name has 1 to ${PROFILE_NAME_MAX} characters.` };
   if (!validSlot(slot)) return { ok: false, reason: 'There is no such slot.' };
   const found = inspect(slot, chain);
+  if (!matches(found, expected)) return { ok: false, changed: true, reason: SLOT_CHANGED_RENAME };
   if (found.state !== 'ok')
     return { ok: false, reason: 'Only a profile that loads can be renamed.' };
   return write(slot, { ...found.profile, name: trimmed })
@@ -332,13 +493,18 @@ export function renameSlot(slot: number, name: string, chain: Chain = REAL): Slo
     : { ok: false, reason: NOT_STORED };
 }
 
-/** Copies an `ok` slot into the first empty slot. Refused when none is empty. */
+/**
+ * Copies an `ok` slot into the first empty slot, but only the profile the caller named
+ * (`expected`). Refused when none is empty.
+ */
 export function duplicateSlot(
   slot: number,
+  expected: SlotExpectation,
   chain: Chain = REAL,
-): { ok: true; slot: number } | { ok: false; reason: string } {
+): { ok: true; slot: number } | { ok: false; reason: string; changed?: boolean } {
   if (!validSlot(slot)) return { ok: false, reason: 'There is no such slot.' };
   const source = inspect(slot, chain);
+  if (!matches(source, expected)) return { ok: false, changed: true, reason: SLOT_CHANGED_COPY };
   if (source.state !== 'ok')
     return { ok: false, reason: 'Only a profile that loads can be copied.' };
   const target = SLOTS.find((n) => inspect(n, chain).state === 'empty');
@@ -350,12 +516,22 @@ export function duplicateSlot(
 
 /**
  * Deletes a slot's record, whatever its state except unavailable (refused: nothing is known about
- * it). Deleting the selected slot unselects it first; if that fails nothing is removed. If the
- * removal of the record then fails, the selection is put back (best effort) and this returns false.
+ * it), but only if it still holds what the caller named: the profile id for an `ok` slot, the exact
+ * stored text for a broken one. The player confirmed deleting that, not whatever another tab put
+ * there since (a replacement uploaded into the same slot); the result then says `changed` and
+ * nothing is removed. Deleting the selected slot unselects it first; if that fails nothing is
+ * removed. If the removal of the record then fails, the selection is put back (best effort) and
+ * the result is a failure.
  */
-export function deleteSlot(slot: number, chain: Chain = REAL): boolean {
-  if (!validSlot(slot)) return false;
-  if (inspect(slot, chain).state === 'unavailable') return false;
+export function deleteSlot(
+  slot: number,
+  expected: SlotExpectation,
+  chain: Chain = REAL,
+): DeleteResult {
+  if (!validSlot(slot)) return { ok: false, changed: false, reason: 'There is no such slot.' };
+  const found = inspect(slot, chain);
+  if (found.state === 'unavailable') return { ok: false, changed: false, reason: UNAVAILABLE };
+  if (!matches(found, expected)) return { ok: false, changed: true, reason: SLOT_CHANGED };
   let unselected = false;
   try {
     if (Number(localStorage.getItem(SELECTED_KEY)) === slot) {
@@ -363,7 +539,7 @@ export function deleteSlot(slot: number, chain: Chain = REAL): boolean {
       unselected = true;
     }
     localStorage.removeItem(slotKey(slot));
-    return true;
+    return { ok: true };
   } catch {
     if (unselected) {
       try {
@@ -372,7 +548,7 @@ export function deleteSlot(slot: number, chain: Chain = REAL): boolean {
         // Best effort: the profile stays, unselected.
       }
     }
-    return false;
+    return { ok: false, changed: false, reason: 'The browser would not delete the profile.' };
   }
 }
 
@@ -388,14 +564,18 @@ export function profileFileName(name: string): string {
 /**
  * The file for an `ok` slot. A `broken` slot gives its stored text byte for byte, named
  * `profile-<slot>-broken.soapprofile`, so it can be kept before it is deleted. Null for an
- * empty or unavailable slot. The browser download itself is not done here.
+ * empty or unavailable slot, and for a slot that holds something else than the caller named
+ * (`expected`): a download never gives the file of a replacement. The browser download itself is
+ * not done here.
  */
 export function exportSlot(
   slot: number,
+  expected: SlotExpectation,
   chain: Chain = REAL,
 ): { filename: string; text: string } | null {
   if (!validSlot(slot)) return null;
   const found = inspect(slot, chain);
+  if (!matches(found, expected)) return null;
   if (found.state === 'broken')
     return { filename: `profile-${slot}-broken.soapprofile`, text: found.raw };
   if (found.state !== 'ok') return null;

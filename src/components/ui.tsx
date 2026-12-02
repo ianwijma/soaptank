@@ -34,7 +34,8 @@ export function Icon({
     | 'close'
     | 'trash'
     | 'quit'
-    | 'undo';
+    | 'undo'
+    | 'profile';
   size?: number;
 }) {
   const paths = {
@@ -77,6 +78,13 @@ export function Icon({
       </>
     ),
     undo: <path d="m8 3-5 5 5 5M3 8h10a7 7 0 0 1 0 14" />,
+    // A head and shoulders: the stand-in glyph of the menu's Profiles button.
+    profile: (
+      <>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4.5 21a7.5 7.5 0 0 1 15 0" />
+      </>
+    ),
   };
   return (
     <svg
@@ -187,10 +195,13 @@ export function Dialog({
             if (!nodes?.length) return;
             const first = nodes[0],
               last = nodes[nodes.length - 1];
-            if (e.shiftKey && document.activeElement === first) {
+            // A dialog opens with focus on its own container, which is before `first`: Shift+Tab
+            // from there would leave the dialog, so it counts as the start like `first` does.
+            const active = document.activeElement;
+            if (e.shiftKey && (active === first || active === ref.current)) {
               e.preventDefault();
               last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
+            } else if (!e.shiftKey && active === last) {
               e.preventDefault();
               first.focus();
             }

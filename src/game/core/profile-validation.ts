@@ -3,7 +3,7 @@
  * the `.soapprofile` import share this one validation.
  */
 import { DEFAULT_SETTINGS } from './constants';
-import { LEVEL_COUNT, TIER_COUNT } from './tiers';
+import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
 import { validHotkey, canonicalHotkey } from './hotkeys';
 import type { Profile, Settings, TankDesign, TankPart } from './types';
@@ -24,6 +24,7 @@ export function defaultProfile(): Profile {
     id: '',
     name: DEFAULT_PROFILE_NAME,
     lastPlayed: null,
+    highestLevel: 0,
     secondaryHelpSeen: false,
     tankViewerHelpSeen: false,
     creatorHelpSeen: false,
@@ -103,6 +104,44 @@ export function validName(value: unknown): string {
   return name.length >= 1 && name.length <= PROFILE_NAME_MAX ? name : DEFAULT_PROFILE_NAME;
 }
 
+/** The level a progression history has reached: its length minus 1, between 0 and `MAX_LEVEL`. */
+export function levelOfProgression(progression: readonly unknown[]): number {
+  return Math.min(MAX_LEVEL, Math.max(0, progression.length - 1));
+}
+
+/**
+ * The highest level of a stored record: the stored number if it is an integer from 0 to
+ * `MAX_LEVEL`, else (a record from before the field existed) what the progression shows. Never
+ * lower than the progression shows, so the number can only be at least what is known to be true.
+ */
+export function validHighestLevel(value: unknown, progression: readonly unknown[]): number {
+  const reached = levelOfProgression(progression);
+  return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_LEVEL
+    ? Math.max(value as number, reached)
+    : reached;
+}
+
+/**
+ * The profile after its progression history changed (a level was reached, or a fresh run began):
+ * the history is replaced, `highestLevel` is raised to what it shows and is never lowered.
+ */
+export function recordProgression(profile: Profile, progression: TankDesign[]): Profile {
+  return {
+    ...profile,
+    progression,
+    highestLevel: Math.max(profile.highestLevel, levelOfProgression(progression)),
+  };
+}
+
+/**
+ * The profile once a run's level goes up to `level` (before its tank is chosen): `highestLevel` is
+ * raised to it (capped at `MAX_LEVEL`) and never lowered; nothing else changes.
+ */
+export function recordLevelReached(profile: Profile, level: number): Profile {
+  const reached = Math.min(MAX_LEVEL, Math.max(0, Math.floor(level)));
+  return reached > profile.highestLevel ? { ...profile, highestLevel: reached } : profile;
+}
+
 export const PROFILE_ID_MAX = 64;
 
 /** An id is a string of 1 to 64 characters; anything else counts as missing (the empty string). */
@@ -118,6 +157,9 @@ export function validId(value: unknown): string {
  */
 export function validateProfile(record: Record<string, unknown>, version: number): Profile {
   const p = record as Partial<Profile>;
+  const progression = Array.isArray(p.progression)
+    ? p.progression.filter(validateDesign).slice(0, LEVEL_COUNT)
+    : [];
   return {
     ...defaultProfile(),
     // The version the record was upgraded to, so a save does not write an older number.
@@ -126,14 +168,13 @@ export function validateProfile(record: Record<string, unknown>, version: number
     name: validName(p.name),
     lastPlayed:
       typeof p.lastPlayed === 'number' && Number.isFinite(p.lastPlayed) ? p.lastPlayed : null,
+    highestLevel: validHighestLevel(p.highestLevel, progression),
     secondaryHelpSeen: p.secondaryHelpSeen === true,
     tankViewerHelpSeen: p.tankViewerHelpSeen === true,
     creatorHelpSeen: p.creatorHelpSeen === true,
     settings: restoreSettings(p.settings),
     tanks: Array.isArray(p.tanks) ? p.tanks.filter(validateDesign).slice(0, 200) : [],
-    progression: Array.isArray(p.progression)
-      ? p.progression.filter(validateDesign).slice(0, LEVEL_COUNT)
-      : [],
+    progression,
     achievements: Array.isArray(p.achievements)
       ? p.achievements.filter((n) => typeof n === 'string').slice(0, 30)
       : [],
