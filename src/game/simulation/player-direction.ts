@@ -1,6 +1,6 @@
 import { angleTo, length } from '../core/math';
 import type { InputFrame, Tank, Vec } from '../core/types';
-import { STAGE } from '../core/constants';
+import { SIMULATION_BOX } from '../core/constants';
 
 /** The turn step, including its positive/negative exact-opposite tie choices. */
 export function movementTurn(rotation: number, velocity: Vec) {
@@ -21,7 +21,7 @@ export function controlPlayerDirection(tank: Tank, input: InputFrame) {
   if (tank.design.classId <= 3)
     tank.rotation = angleTo(
       { x: 0, y: 0 },
-      { x: input.aim.x - STAGE.cx, y: input.aim.y - STAGE.cy },
+      { x: input.aim.x - SIMULATION_BOX.cx, y: input.aim.y - SIMULATION_BOX.cy },
     );
   else {
     tank.rotation += movementTurn(tank.rotation, tank.velocity);

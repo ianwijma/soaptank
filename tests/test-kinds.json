@@ -135,6 +135,7 @@
     "spinner.test.ts": "engine",
     "stage-capture.test.ts": "presentation",
     "stage-runtime-cohort.test.ts": "engine",
+    "stage-size.test.ts": "engine",
     "status.test.ts": "engine",
     "tactical-hud.test.ts": "presentation",
     "tank-art.test.ts": "presentation",
