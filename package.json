@@ -10,12 +10,14 @@
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test": "bun test tests",
-    "check": "bun run typecheck && bun run test",
+    "test:recorded": "bun test ./recordings",
+    "record": "bun tools/recorded-runs/record.ts",
+    "check": "bun run typecheck && bun run test && bun run test:recorded",
     "test:e2e": "bun run build && playwright test",
     "test:e2e:smoke": "bun run test:e2e e2e/game.spec.ts --grep 'smoke path:'",
     "fixtures": "bun tools/visual-fixtures.ts",
-    "format": "prettier --write --ignore-unknown src tests e2e tools *.ts *.json *.mjs",
-    "format:check": "prettier --check --ignore-unknown src tests e2e tools *.ts *.json *.mjs"
+    "format": "prettier --write --ignore-unknown src tests e2e tools recordings *.ts *.json *.mjs",
+    "format:check": "prettier --check --ignore-unknown src tests e2e tools recordings *.ts *.json *.mjs"
   },
   "dependencies": {
     "next": "16.4.6",

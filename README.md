@@ -26,7 +26,9 @@ Open [localhost:3000](http://localhost:3000).
 ## Test and build
 
 ```sh
-bun run check            # TypeScript and the rule tests in tests/
+bun run check            # TypeScript, the rule tests in tests/ and the recorded runs
+bun run test:recorded    # Replay the stored runs in recordings/ without a browser
+bun run record           # Re-record the stored runs (say why in the pull request)
 bun run format:check     # Formatting
 bun run test:e2e         # Production build, then the full Playwright browser suite in e2e/, as CI runs it
 bun run test:e2e:smoke   # Production build and one quick browser check, for local use
@@ -45,7 +47,7 @@ The full suite includes a bot that plays a fresh game through to the boss and th
 - `SOAPTANK_EFFECT_DIAGNOSTICS`: when set, `tests/effect-playback.test.ts` writes the frame differences of a failing comparison to `test-results/retained-effects/`.
 - `SOAPTANK_E2E_FRAME_DELAY_MS`: milliseconds to delay each game animation frame in the browser tests, to stress slow rendering. The default is 0.
 
-CI has one job per kind of test and takes about 3.5 minutes. Pull requests, pushes to `develop` and manual runs all run formatting, the rule tests and the full browser suite: 15 balanced slices that run at the same time, plus the bot playthrough in its own job. A browser slice has a 10-minute limit and the playthrough job 15 minutes. A change to documents only skips the browser jobs. See [delivery](docs/delivery.md).
+CI has one job per kind of test and takes about 3.5 minutes. Pull requests, pushes to `develop` and manual runs all run formatting, the rule tests, the recorded runs (their own job) and the full browser suite: 15 balanced slices that run at the same time, plus the bot playthrough in its own job. A browser slice has a 10-minute limit and the playthrough job 15 minutes. A change to documents only skips the browser jobs. See [delivery](docs/delivery.md).
 
 ## Play
 
@@ -75,7 +77,8 @@ The menu also opens the tank creator and the local tank library. Designs can be 
 | `src/game/services`   | Profile storage, tank codes, audio, the stage clock and stubs for online services                                                        |
 | `tests`               | Rule and data tests, run by `bun run check`                                                                                              |
 | `e2e`                 | Browser tests, run by Playwright                                                                                                         |
-| `tools`               | Test fixtures, the fixture server and the playthrough bot                                                                                |
+| `recordings`          | Stored recorded runs and the test that replays them                                                                                      |
+| `tools`               | Test fixtures, the fixture server, the playthrough bot and the recorded-run harness                                                      |
 | `assets/branding`     | Icon files                                                                                                                               |
 | `docs`                | [Architecture](docs/architecture.md), [delivery](docs/delivery.md), [the safety net](docs/safety-net.md) and [the plan](docs/v2-plan.md) |
 
