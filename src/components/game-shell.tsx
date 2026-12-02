@@ -25,6 +25,7 @@ import {
   pushAddress,
   stampEntry,
   travel,
+  UNDO_LOST_MS,
 } from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen, winShade } from '@/game/services/win-screen';
@@ -393,6 +394,7 @@ export default function GameShell() {
   // The editor's own exit request, the very function its "Exit tank creator" button calls.
   const exitGuard = useRef<(() => boolean) | null>(null);
   const feedLatest = useRef<(event: FrameEvent) => void>(() => {});
+  const undoTimer = useRef<number | null>(null);
   function currentView(): FrameView {
     return {
       screen,
@@ -401,12 +403,23 @@ export default function GameShell() {
       busy: menuMotion.busy,
     };
   }
+  // An undo must end even when the browser fires no popstate for it (a `go` that goes nowhere), and
+  // the sequencer waits for quiet while popstates keep arriving: the timer runs from the latest.
+  function armUndoTimer() {
+    if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(
+      () => feedLatest.current({ type: 'undo-lost' }),
+      UNDO_LOST_MS,
+    );
+  }
   function run(command: FrameCommand) {
     if (command.type === 'push') {
       pushAddress(command.address, command.index);
       feed({ type: 'settled' }); // a traversal that waited for the push may go on
-    } else if (command.type === 'go') travel(command.delta);
-    else if (command.type === 'apply') {
+    } else if (command.type === 'go') {
+      armUndoTimer();
+      travel(command.delta);
+    } else if (command.type === 'apply') {
       if (command.action === 'open-editor') edit(newEnemyTank(), false, true);
       else showScreen(command.action === 'open-library' ? 'library' : 'menu');
     } else if (command.type === 'ask-exit') {
@@ -421,6 +434,10 @@ export default function GameShell() {
     if (!current) return;
     const result = advance(current, event, currentView());
     sequence.current = result.state;
+    if (result.state.phase !== 'undoing' && undoTimer.current !== null) {
+      window.clearTimeout(undoTimer.current);
+      undoTimer.current = null;
+    } else if (result.state.phase === 'undoing' && event.type === 'pop') armUndoTimer();
     if (result.stamp !== null) stampEntry(result.stamp);
     if (result.command) run(result.command);
   }
@@ -429,7 +446,8 @@ export default function GameShell() {
     // The entry the page loaded on has no index yet; the first push stamps it (not here: Next.js
     // patches `replaceState` only after this effect, and an entry written before that would
     // lack the router's state and reload the page when Back returns to it).
-    sequence.current = createHistory(currentAddress(), entryIndex() ?? 0);
+    const loaded = entryIndex();
+    sequence.current = createHistory(currentAddress(), loaded ?? 0, loaded !== null);
     const stop = listenToAddress((address, index) =>
       feedLatest.current({ type: 'pop', address, index }),
     );
@@ -440,6 +458,7 @@ export default function GameShell() {
     return () => {
       stop();
       unsubscribe();
+      if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
     };
   }, [stage]);
   useEffect(() => {

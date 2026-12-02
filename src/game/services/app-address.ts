@@ -36,6 +36,13 @@ export function pushAddress(address: FrameAddress, index: number) {
   window.history.pushState({ [KEY]: index }, '', address);
 }
 
+/**
+ * How long our own `history.go` may take to deliver its popstate. The browser fires none when
+ * the move goes nowhere (a distance past either end), so the shell waits this long and then
+ * tells the sequencer the undo is lost.
+ */
+export const UNDO_LOST_MS = 1000;
+
 /** Put the browser on another entry of the frame (negative: Back, positive: Forward). */
 export function travel(delta: number) {
   window.history.go(delta);
