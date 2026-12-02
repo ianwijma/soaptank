@@ -16,7 +16,14 @@ Next.js supplies the application shell, the TypeScript build and static delivery
 | Rendering | `src/game/render`, `src/game/assets` | Drawing the world, screens and HUD; painting the stand-in artwork. Rendering reads world-owned poses and owns editor playback and measurement | Change game state or create or advance world-owned poses |
 | Browser services | `src/game/services`, `src/components` | Input, audio, profile storage, the stage clock, screen navigation, React UI | Run game rules |
 
-Simulation and core import nothing from the other two layers; `tests/layer-imports.test.ts` checks this.
+Two import rules hold the layers apart:
+
+- The rule layers (`src/game/simulation`, `src/game/core`, `src/game/data`) import nothing from rendering (`src/game/render`, `src/game/assets`) or browser services (`src/game/services`, `src/components`, `src/app`), and nothing from Pixi, React or Next.
+- Rendering (`src/game/render`, `src/game/assets`) imports nothing from browser services (`src/game/services`, `src/components`, `src/app`), and nothing from React or Next.
+
+Browser services have no import rule, because the components host the renderer. `src/app` is the Next.js shell on top.
+
+`bun run lint` enforces both rules. The rule in `eslint.config.mjs` resolves every import to a path (relative, `@/` alias, static, dynamic, `require`, re-export, `import type` and type-position `import("…")`), so a roundabout spelling counts like a plain one. In the layers that have a rule, a dynamic import or `require` whose path is worked out at run time fails too, because it cannot be checked. It runs in `bun run check` and in CI, not inside `next build`. `tests/lint-boundaries.test.ts` checks that the rule still fails on a wrong import, and `tests/layer-imports.test.ts` stays as a second guard.
 
 ## Flow
 

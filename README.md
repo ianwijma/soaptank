@@ -26,7 +26,8 @@ Open [localhost:3000](http://localhost:3000).
 ## Test and build
 
 ```sh
-bun run check            # TypeScript, the rule tests in tests/ and the recorded runs
+bun run check            # TypeScript, import boundaries, the rule tests in tests/ and the recorded runs
+bun run lint             # Import boundaries between the layers (docs/architecture.md)
 bun run test:recorded    # Replay the stored runs in recordings/ without a browser
 bun run record           # Re-record the stored runs (say why in the pull request)
 bun run format:check     # Formatting
@@ -47,7 +48,7 @@ The full suite includes a bot that plays a fresh game through to the boss and th
 - `SOAPTANK_EFFECT_DIAGNOSTICS`: when set, `tests/effect-playback.test.ts` writes the frame differences of a failing comparison to `test-results/retained-effects/`.
 - `SOAPTANK_E2E_FRAME_DELAY_MS`: milliseconds to delay each game animation frame in the browser tests, to stress slow rendering. The default is 0.
 
-CI has one job per kind of test. The whole run takes about 3.5 minutes. Pull requests, pushes to `develop` and manual runs all run formatting, the rule tests, the recorded runs (their own job) and the full browser suite: 15 balanced slices that run at the same time, plus the bot playthrough in its own job, which also replays one stored recording in the browser. A browser slice has a 10-minute limit and the playthrough job 15 minutes. A change to documents only skips the browser jobs. See [delivery](docs/delivery.md).
+CI has one job per kind of test. The whole run takes about 3.5 minutes. Pull requests, pushes to `develop` and manual runs all run formatting, the import boundary lint, the rule tests, the recorded runs (their own job) and the full browser suite: 15 balanced slices that run at the same time, plus the bot playthrough in its own job, which also replays one stored recording in the browser. A browser slice has a 10-minute limit and the playthrough job 15 minutes. A change to documents only skips the browser jobs. See [delivery](docs/delivery.md).
 
 ## Play
 
