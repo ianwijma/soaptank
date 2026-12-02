@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { PoseReader } from '@/game/core/art/pose-store';
+import { VISIBLE_AREA } from '@/game/core/constants';
 import type { Tank } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 
@@ -38,8 +39,8 @@ export function TankPortrait({
       const app = new Application(),
         textures = new ArtTextures();
       await app.init({
-        width: 550,
-        height: 450,
+        width: VISIBLE_AREA.width,
+        height: VISIBLE_AREA.height,
         resolution: 2,
         backgroundAlpha: 0,
         antialias: true,
@@ -66,10 +67,10 @@ export function TankPortrait({
         return;
       }
       app.canvas.setAttribute('aria-hidden', 'true');
-      app.canvas.style.width = '550px';
-      app.canvas.style.height = '450px';
+      app.canvas.style.width = `${VISIBLE_AREA.width}px`;
+      app.canvas.style.height = `${VISIBLE_AREA.height}px`;
       host.current?.appendChild(app.canvas);
-      view.container.position.set(275, 225);
+      view.container.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
       view.update(tank);
       app.stage.addChild(view.container);
       app.render();

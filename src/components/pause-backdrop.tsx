@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { PauseMotion } from '@/game/core/pause-motion';
+import { VISIBLE_AREA } from '@/game/core/constants';
 import { PauseBitmapHistory, straightBitmap } from '@/game/core/bitmap-blur';
 
 /** The backdrop captures once; only its own saved bitmap history changes thereafter. */
@@ -11,16 +12,16 @@ export function PauseBackdrop({ stage, motion }: { stage: StageRuntime; motion: 
     const target = canvas.current!,
       context = target.getContext('2d')!;
     // Effect replay reuses the canvas after cleanup has released its backing store.
-    target.width = 550;
-    target.height = 450;
-    const output = context.createImageData(550, 450);
+    target.width = VISIBLE_AREA.width;
+    target.height = VISIBLE_AREA.height;
+    const output = context.createImageData(VISIBLE_AREA.width, VISIBLE_AREA.height);
     let history: PauseBitmapHistory | undefined,
       dirty = false,
       peak = 0;
     const initialize = () => {
       const capture = stage.capture.capture();
       if (!capture) return false;
-      history = new PauseBitmapHistory(550, 450, capture.data);
+      history = new PauseBitmapHistory(VISIBLE_AREA.width, VISIBLE_AREA.height, capture.data);
       // Scene setup can be asynchronous. Reconstruct elapsed history without sampling it again.
       for (let frame = 1; frame <= peak; frame++) history.advance(frame, false);
       if (motion.phase === 'closing')
@@ -60,6 +61,12 @@ export function PauseBackdrop({ stage, motion }: { stage: StageRuntime; motion: 
     };
   }, [motion, stage]);
   return (
-    <canvas ref={canvas} className="pause-bitmap" width={550} height={450} aria-hidden="true" />
+    <canvas
+      ref={canvas}
+      className="pause-bitmap"
+      width={VISIBLE_AREA.width}
+      height={VISIBLE_AREA.height}
+      aria-hidden="true"
+    />
   );
 }

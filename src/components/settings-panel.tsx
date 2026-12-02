@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type Ref,
 } from 'react';
-import { DEFAULT_SETTINGS } from '@/game/core/constants';
+import { DEFAULT_SETTINGS, VISIBLE_AREA } from '@/game/core/constants';
 import type { Settings } from '@/game/core/types';
 import { BubbleText, Dialog } from './ui';
 import type { StageRuntime } from '@/game/services/stage-runtime';
@@ -312,9 +312,9 @@ export function SettingsPanel({
                   (p) =>
                     p.name !== 'Locked_mc' &&
                     (overPause ||
-                      (layout.origin.x + p.x + p.bounds.x * p.scaleX < 550 &&
+                      (layout.origin.x + p.x + p.bounds.x * p.scaleX < VISIBLE_AREA.width &&
                         layout.origin.x + p.x + (p.bounds.x + p.bounds.width) * p.scaleX > 0 &&
-                        layout.origin.y + p.y + p.bounds.y * p.scaleY < 450 &&
+                        layout.origin.y + p.y + p.bounds.y * p.scaleY < VISIBLE_AREA.height &&
                         layout.origin.y + p.y + (p.bounds.y + p.bounds.height) * p.scaleY > 0)),
                 )
                 .map((piece) => {

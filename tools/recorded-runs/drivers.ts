@@ -1,4 +1,4 @@
-import { STAGE } from '../../src/game/core/constants';
+import { SIMULATION_BOX } from '../../src/game/core/constants';
 import type { InputFrame } from '../../src/game/core/types';
 import { WEAPONS } from '../../src/game/data/weapons';
 import { emptyInput, type World } from '../../src/game/simulation/world';
@@ -82,7 +82,7 @@ export const chargeSteer = (keys: { fire?: boolean; secondary?: boolean }): Stee
       down: dy > 8,
       fire: !!keys.fire,
       secondary: !!keys.secondary,
-      aim: { x: Math.round(STAGE.cx + dx), y: Math.round(STAGE.cy + dy) },
+      aim: { x: Math.round(SIMULATION_BOX.cx + dx), y: Math.round(SIMULATION_BOX.cy + dy) },
     };
   };
 };
