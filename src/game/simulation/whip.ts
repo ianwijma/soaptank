@@ -1,4 +1,4 @@
-import { STAGE } from '../core/constants';
+import { SIMULATION_BOX } from '../core/constants';
 import { rotate } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import type { Projectile, Vec } from '../core/types';
@@ -48,8 +48,8 @@ export function tickWhip(world: World, b: Projectile) {
     // A global point is passed directly into the field-local effect queue.
     world.addCombatEffect(
       {
-        x: STAGE.cx + (point.x - world.player.x) * world.viewZoom,
-        y: STAGE.cy + (point.y - world.player.y) * world.viewZoom,
+        x: SIMULATION_BOX.cx + (point.x - world.player.x) * world.viewZoom,
+        y: SIMULATION_BOX.cy + (point.y - world.player.y) * world.viewZoom,
       },
       'impact',
     );

@@ -1,3 +1,4 @@
+import { VISIBLE_AREA } from './constants';
 import type { Vec } from './types';
 
 export interface BackgroundParticle extends Vec {
@@ -25,8 +26,8 @@ export class BackgroundParticles {
     const vx = this.random() * 0.5 - 0.25,
       vy = this.random() * 0.5 - 0.25,
       color = this.integer(1, 17),
-      x = this.random() * 550,
-      y = this.random() * 450;
+      x = this.random() * VISIBLE_AREA.width,
+      y = this.random() * VISIBLE_AREA.height;
     const particle = {
       x,
       y,
@@ -68,7 +69,8 @@ export class BackgroundParticles {
       p.y += this.shift.y / (1 + p.z / 2);
       p.x += p.vx;
       p.y += p.vy;
-      if (p.x < 0 || p.x > 550 || p.y < 0 || p.y > 450) p.dead = true;
+      if (p.x < 0 || p.x > VISIBLE_AREA.width || p.y < 0 || p.y > VISIBLE_AREA.height)
+        p.dead = true;
       if (p.alpha < 136) p.dead = true;
     }
     // Keep this frame's painted pixels even when the first particle is unlinked below.

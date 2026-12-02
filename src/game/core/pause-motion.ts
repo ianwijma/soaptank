@@ -1,3 +1,4 @@
+import { VISIBLE_AREA } from './constants';
 import { HUD } from './hud';
 import { displayAlpha, displayPixel } from './display-values';
 
@@ -52,7 +53,7 @@ export class PauseMotion {
         const target = this.hovered === piece.name ? base + (base === 4 ? 0.5 : 0.25) : base;
         this.scales[piece.name] = this.scales[piece.name] * 0.8 + target * 0.2;
       }
-      this.positions.btnPlay_mc = { x: 275, y: this.playAlpha <= 0 ? -72 : 232.4 };
+      this.positions.btnPlay_mc = { x: VISIBLE_AREA.cx, y: this.playAlpha <= 0 ? -72 : 232.4 };
     }
     const rate = this.phase === 'menu' ? 0.1 : 0.07,
       retain = this.phase === 'menu' ? 0.9 : 0.93;

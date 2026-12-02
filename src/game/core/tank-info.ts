@@ -1,4 +1,4 @@
-import { CLASS_ARMOR, CLASS_SPEED } from './constants';
+import { CLASS_ARMOR, CLASS_SPEED, VISIBLE_AREA } from './constants';
 import type { TankDesign } from './types';
 import { partById } from '../data/catalog';
 import { HUD } from './hud';
@@ -96,8 +96,8 @@ export class TankInfoMotion {
         return (
           p.x + b.x + b.width <= 0 ||
           p.y + b.y + b.height <= 0 ||
-          p.x + b.x >= 550 ||
-          p.y + b.y >= 450
+          p.x + b.x >= VISIBLE_AREA.width ||
+          p.y + b.y >= VISIBLE_AREA.height
         );
       })
     );

@@ -1,6 +1,6 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
-import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, STAGE } from '../core/constants';
+import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, SIMULATION_BOX } from '../core/constants';
 import { clamp, direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
@@ -126,7 +126,7 @@ export const emptyInput = (): InputFrame => ({
   right: false,
   fire: false,
   secondary: false,
-  aim: { x: STAGE.cx + 100, y: STAGE.cy },
+  aim: { x: SIMULATION_BOX.cx + 100, y: SIMULATION_BOX.cy },
 });
 export class World {
   private flow = new WorldFlow();
