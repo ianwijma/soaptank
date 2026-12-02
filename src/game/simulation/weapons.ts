@@ -30,6 +30,7 @@ import { convertDrones } from './converter';
 import { tickBehavior } from './behaviors';
 import { weaponAimPoint, finishWeaponAim } from './weapon-targets';
 import { actorAngle, actorHeading } from './actor-movement';
+import { actorSpeed } from './play-stats';
 import { weaponAimFlags } from '../core/weapon-aim';
 import { tickSpike } from './spikes';
 
@@ -166,7 +167,7 @@ function tickAutomatic(world: World, tank: Tank, gun: GunState, pos: Vec, input:
         enemy.rotation,
         enemy.status.stun > 0
           ? 0
-          : enemy.design.speed * (enemy.status.sticky > 0 ? 0.3 : 1) * frames,
+          : actorSpeed(enemy) * (enemy.status.sticky > 0 ? 0.3 : 1) * frames,
       );
       gun.angle =
         angleTo(pos, { x: enemy.x + offset.x + lead.x, y: enemy.y + offset.y + lead.y }) -

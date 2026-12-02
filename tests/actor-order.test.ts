@@ -7,7 +7,10 @@ import { WEAPONS } from '../src/game/data/weapons';
 import { FIELD_RADIUS } from '../src/game/core/constants';
 import { applyProjectileStatus } from '../src/game/simulation/status';
 
-function setup(weapon = 4001, speed = 0) {
+// An enemy's life, speed and reward come from its build, so the fixture sets its own: 100 life
+// and no bubbles. It stands still (the stationary flag) unless `moving`, and then moves by the
+// calculated tier 1 speed, 2.8 pixels a frame.
+function setup(weapon = 4001, moving = false) {
   const world = new World([], [], 1);
   world.player.life = 40;
   world.hitTest = () => false;
@@ -15,25 +18,24 @@ function setup(weapon = 4001, speed = 0) {
   const design = {
     ...STARTER,
     avatar: false,
-    speed,
-    life: 100,
-    reward: 0,
     parts: [STARTER.parts[0], { ...STARTER.parts[1], type: weapon }],
   };
-  const tank = createTank(world.nextId(), design, 'enemy', 100, 0);
+  const tank = createTank(world.nextId(), design, 'enemy', 100, 0, 100);
+  tank.reward = 0;
+  tank.movement.stationary = !moving;
   world.field.enemies = [tank];
   importActorFixtures(world);
   return { world, tank };
 }
 
 test('an infected enemy moves and fires before its final infection tick', () => {
-  const { world, tank } = setup(4001, 1);
+  const { world, tank } = setup(4001, true);
   tank.life = 1;
   tank.status.infect = Infinity;
   tank.infectCounter = 11;
   tank.guns[0].counter = WEAPONS[4001].rate - 1;
   world.step(emptyInput());
-  expect(tank.x).toBe(101);
+  expect(tank.x).toBe(102.8);
   expect(tank.dead).toBe(true);
   const bullet = world.bullets.find((bullet) => bullet.owner === tank.uid)!;
   expect(bullet).toBeDefined();
@@ -41,7 +43,7 @@ test('an infected enemy moves and fires before its final infection tick', () => 
 });
 
 test('jam and sticky reset before parts and movement, while weaken still covers infection that frame', () => {
-  const { world, tank } = setup(4001, 1);
+  const { world, tank } = setup(4001, true);
   tank.status.jam = 1;
   tank.status.sticky = 1;
   tank.status.weaken = 1;
@@ -49,7 +51,7 @@ test('jam and sticky reset before parts and movement, while weaken still covers 
   tank.infectCounter = 11;
   tank.guns[0].counter = WEAPONS[4001].rate - 1;
   world.step(emptyInput());
-  expect(tank.x).toBe(101);
+  expect(tank.x).toBe(102.8);
   expect(tank.life).toBe(98);
   expect(tank.status.weaken).toBe(0);
   expect(world.bullets.some((bullet) => bullet.owner === tank.uid)).toBe(true);
@@ -155,7 +157,7 @@ test('destination enemy boundaries and death drops intentionally use the outgoin
   const next = world.transit!.next;
   next.scale = 2;
   tank.x = 250;
-  tank.design = { ...tank.design, reward: 5 };
+  tank.reward = 5;
   next.enemies = [tank];
   world.step(emptyInput());
   expect(tank.dead).toBe(true);

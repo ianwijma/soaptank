@@ -43,8 +43,15 @@ function setup(side: 'enemy' | 'ally', outside = false, pods = 1) {
     side,
     outside ? 440 : 100,
     0,
+    100,
   );
-  const survivor = createTank(world.nextId(), body, 'enemy', -150, 100);
+  // An enemy's life, speed and reward come from its build, so the fixture sets its own: 100 life
+  // (above), held in place, and the bubbles the test names. An ally keeps the stored numbers.
+  victim.reward = 3;
+  victim.movement.stationary = side === 'enemy';
+  const survivor = createTank(world.nextId(), body, 'enemy', -150, 100, 100);
+  survivor.reward = 0;
+  survivor.movement.stationary = true;
   world.field.enemies = side === 'enemy' ? [victim, survivor] : [survivor];
   importActorFixtures(world);
   world.allies = side === 'ally' ? [victim] : [];
@@ -129,7 +136,7 @@ test('enemy lethal damage drops and sounds before infection births, primary fina
 test('infection Setup draws precede mine heading/scatter rolls without filtering queued enemies', () => {
   const { world, victim } = setup('enemy');
   applyProjectileStatus(world, victim, 'infect');
-  victim.design = { ...victim.design, reward: 0 };
+  victim.reward = 0;
   const ranges: number[][] = [];
   world.rng.int = (min, max) => {
     ranges.push([min, max]);
@@ -224,7 +231,7 @@ test('transit rejects births after evaluating all final-callback arguments and s
   const { world, victim } = setup('enemy', false, 2);
   cacheEmptyField(world);
   applyProjectileStatus(world, victim, 'infect');
-  victim.design = { ...victim.design, reward: 0 };
+  victim.reward = 0;
   world.jump({ x: 1, y: 0 });
   expect(world.transit).not.toBeNull();
   const ranges: number[][] = [];

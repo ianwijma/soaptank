@@ -7,6 +7,7 @@ import { Random } from '../core/math';
 import type { World } from './world';
 import { createPhasing } from './phasing';
 import { createActorMovement } from './actor-movement';
+import { playStats } from './play-stats';
 import { createWallFlower, setupSkittish } from './behavior-destinations';
 import { acquireBehaviorTarget, createBehaviorTarget } from './behavior-targets';
 import { acquireHealerTarget, requireHealerData } from './healer-target';
@@ -17,7 +18,7 @@ export function createTank(
   side: Tank['side'],
   x = 0,
   y = 0,
-  maxLife = design.life,
+  maxLife = side === 'enemy' ? playStats(design).life : design.life,
   life = maxLife,
   world?: World,
 ): Tank {
@@ -35,6 +36,7 @@ export function createTank(
     rotation: 0,
     life,
     maxLife,
+    reward: side === 'enemy' ? playStats(design).reward : design.reward,
     radius: tankRadius(design),
     velocity: { x: 0, y: 0 },
     guns: [],

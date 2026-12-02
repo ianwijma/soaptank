@@ -5,6 +5,9 @@ import { createTank, healTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
 import type { TankDesign } from '../src/game/core/types';
 
+/** An enemy's health comes from its build, so the enemies of these tests are given their own. */
+const LIFE = 100;
+
 function design(): TankDesign {
   return {
     ...STARTER,
@@ -27,7 +30,7 @@ function design(): TankDesign {
 
 test('body loss uses all mounts in its budget and picks an affordable body rather than overspending', () => {
   const world = new World(),
-    tank = createTank(50, design(), 'enemy');
+    tank = createTank(50, design(), 'enemy', 0, 0, LIFE);
   expect(bodyWeights(tank.design).map((entry) => entry.weight)).toEqual([9, 4, 1]);
   expect(tank.degradation.total).toBe(3.5);
   world.damage(tank, 50);
@@ -49,7 +52,7 @@ test('the outermost affordable body wins over a cheaper inner body, with guns re
     { ...data.parts[1], key: 'outside', radius: 100 },
     data.parts[3],
   ];
-  const tank = createTank(51, data, 'enemy');
+  const tank = createTank(51, data, 'enemy', 0, 0, LIFE);
   world.damage(tank, 50);
   expect([...tank.hiddenParts]).toEqual(['outside']);
   expect(tank.hiddenParts.has('cheap')).toBe(false);
@@ -72,7 +75,7 @@ test('player construction, damage and healing keep the complete tank body', () =
 
 test('enemy healing restores bodies but retains debt and the previously stored minimum', () => {
   const world = new World(),
-    tank = createTank(53, design(), 'enemy');
+    tank = createTank(53, design(), 'enemy', 0, 0, LIFE);
   world.damage(tank, 50);
   healTank(tank, 10);
   expect(tank.life).toBe(60);
@@ -94,7 +97,7 @@ test('ally healing leaves its damaged bodies hidden, and only avatar designs cap
   expect(ally.life).toBe(110);
   expect([...ally.hiddenParts]).toEqual(['b2']);
   expect(ally.degradation.debt).toBeCloseTo(0.75);
-  const enemy = createTank(55, design(), 'enemy');
+  const enemy = createTank(55, design(), 'enemy', 0, 0, LIFE);
   healTank(enemy, 1.9);
   expect(enemy.life).toBe(101);
 });

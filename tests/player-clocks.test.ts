@@ -8,6 +8,7 @@ import { STARTER } from '../src/game/data/catalog';
 import { StageRuntime } from '../src/game/services/stage-runtime';
 import { WEAPONS } from '../src/game/data/weapons';
 import { createTank } from '../src/game/simulation/tank';
+import { fixtureEnemy } from './fixtures/fixture-enemy';
 import { applyProjectileStatus } from '../src/game/simulation/status';
 import type { Projectile } from '../src/game/core/types';
 
@@ -120,8 +121,8 @@ test('secondary readiness includes its separate zero reset frame and advances du
 test('auto cannon acquires after its first attempt and retains the last equally close target', () => {
   const world = setup(5003);
   const design = { ...STARTER, avatar: false, speed: 0, parts: [STARTER.parts[0]] };
-  const left = createTank(world.nextId(), design, 'enemy', -100, 0),
-    right = createTank(world.nextId(), design, 'enemy', 100, 0);
+  const left = fixtureEnemy(world.nextId(), design, -100, 0),
+    right = fixtureEnemy(world.nextId(), design, 100, 0);
   world.field.enemies = [left, right];
   importActorFixtures(world);
   world.player.guns[0].part = { ...world.player.guns[0].part, x: 0, y: 0 };

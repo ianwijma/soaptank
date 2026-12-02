@@ -27,6 +27,11 @@ export function gunBudget(classId: number, level: number) {
 export function isSupport(t: TankDesign) {
   return t.parts.some((p) => [4003, 4024, 6002].includes(p.type));
 }
+/**
+ * The formula for the stored `difficulty` field of a saved or decoded design, fed with its stored
+ * life, reward and speed. It is not what the game plays with: the wave rules and the viewer read
+ * the difficulty `playStats` calculates from the parts.
+ */
 export function difficulty(t: TankDesign) {
   return Math.round(
     (1 / (5 - t.speed) + 1) * (costs(t.parts).gp / 2 - 0.2) +

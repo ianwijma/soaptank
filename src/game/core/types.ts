@@ -144,6 +144,11 @@ export interface Tank extends Vec {
   rotation: number;
   life: number;
   maxLife: number;
+  /**
+   * Bubbles dropped when it is destroyed. An enemy's comes from its build (`playStats`); the
+   * player's and an ally's from the design. A field collapse divides it by 3.
+   */
+  reward: number;
   radius: number;
   velocity: Vec;
   guns: GunState[];

@@ -17,10 +17,12 @@ function setup() {
   world.hitTest = () => false;
   const target = createTank(
     world.nextId(),
-    { ...STARTER, avatar: false, life: 100, speed: 0 },
+    { ...STARTER, avatar: false },
     'enemy',
     100,
     0,
+    // An enemy's health comes from its build, so the test gives the fixture its own.
+    100,
   );
   world.field.enemies = [target];
   importActorFixtures(world);
@@ -102,7 +104,7 @@ test('friendly half-step contact needs a current-point layer hit; ordinary enemy
   world.hitTest = (t, x) => Math.abs(x - t.x) < 0.01;
   tick(world, b);
   expect(target.life).toBe(100); // Backward point alone cannot open the layer gate.
-  const blocker = createTank(world.nextId(), { ...target.design }, 'enemy', 10, 0);
+  const blocker = createTank(world.nextId(), { ...target.design }, 'enemy', 10, 0, 100);
   world.field.enemies.push(blocker);
   importActorFixtures(world);
   b.x = 10;

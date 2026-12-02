@@ -213,7 +213,9 @@ test('a renderer that reads every pose every frame changes nothing: same poses, 
   // The scenario is not idle: shots hit both ways, the mounted gun played and the poses moved.
   expect(blind.world.stats.shots).toBeGreaterThan(10);
   expect(blind.world.stats.damageDone).toBeGreaterThan(100);
-  expect(blind.world.stats.enemyShots).toBeGreaterThan(30);
+  // The enemies have the life their parts calculate (Loki 99, not 200), so they die sooner and
+  // shoot less: 19 shots, where they used to shoot more than 30.
+  expect(blind.world.stats.enemyShots).toBeGreaterThan(15);
   expect(blind.world.player.guns.some((gun) => gun.mountedPlay)).toBe(true);
   expect(
     new Set(blind.frames.map((frame) => JSON.stringify((frame as { poses: unknown }).poses))).size,

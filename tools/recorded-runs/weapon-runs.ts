@@ -301,7 +301,11 @@ interface EnemyRun {
   wait?: boolean;
 }
 
-/** A "Returned" (slow, 14 life, a gun of cost 2) with another weapon: the roster takes it as EarlyHeavy. */
+/**
+ * A "Returned" (slow, a gun of cost 2: its build calculates 19 life) with another weapon: the
+ * roster takes it as EarlyHeavy. The `reward` given to a pod is stored on the design only; an
+ * enemy's reward in play comes from its parts.
+ */
 const pod = (n: number, name: string, weapon: number, extra: { reward?: number } = {}) =>
   variant(enemy('Returned'), `E91000${String(n).padStart(2, '0')}`, name, {
     swap: { 4016: weapon },
@@ -381,7 +385,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         c.shots(w, (b) => b.kind === 'seekerMine' && b.partType === 4021 && !!b.mineState?.armed)
           .length > 0,
     }),
-    seed: 7,
+    seed: 8,
   },
   {
     family: 'mine-pod',
@@ -413,7 +417,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     facts: (c) => ({
       acted: (w) => c.shots(w, (b) => b.kind === 'sapper' && b.returning === true).length > 0,
     }),
-    seed: 12,
+    seed: 10,
   },
   {
     family: 'turret',
@@ -513,7 +517,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     family: 'jam',
     design: JAM_POD,
     facts: (c) => ({ acted: statusFrom(c, 4025, 'jam') }),
-    seed: 2,
+    seed: 3,
   },
   {
     family: 'enemy-seeker',
@@ -632,7 +636,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         },
       };
     },
-    seed: 4,
+    seed: 5,
   },
   {
     family: 'skittish',
@@ -685,7 +689,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     design: STICKY_POD,
     // The aimed sticky shot of the tracked carrier reached the avatar and the avatar is sticky.
     facts: (c) => ({ acted: statusFrom(c, 4011, 'sticky') }),
-    seed: 2,
+    seed: 3,
   },
   {
     family: 'shell-fixed-aim',
@@ -750,7 +754,7 @@ const enemyRun = ({ family, design, facts, seed, dash, wait }: EnemyRun): RunSou
  */
 const NEUTRALIZER_RUN = source(
   'weapon-neutralizer',
-  configOf(6, historyTo(variant(avatar('Infiltrator'), 'A903017', 'Doom Test', { add: [3017] })), [
+  configOf(7, historyTo(variant(avatar('Infiltrator'), 'A903017', 'Doom Test', { add: [3017] })), [
     NEUTRAL_POD,
   ]),
   30000,

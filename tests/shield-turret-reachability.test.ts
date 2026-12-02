@@ -37,25 +37,30 @@ test('4032 is an unlocked enemy creator row, absent from all builtin tank catalo
   expect(validateBuild(design, 6, 6)).toEqual([]);
 });
 
-test('a valid creator save reaches the optional local roster and a literal Balanced wave', () => {
+test('a valid creator save reaches the optional local roster and a literal OpenFighter wave', () => {
   const result = submitCreatedTank(defaultProfile(), shieldTurretCaller());
   expect(result.tank).not.toBeNull();
   const saved = JSON.parse(JSON.stringify(result.profile)).tanks.filter(validateDesign);
   expect(saved).toHaveLength(1);
   expect(saved[0].id).toBe('L10000001');
   expect(saved[0].avatar).toBe(false);
-  expect(matchesRule(saved[0], rules.Balanced)).toBe(true);
+  // The typed life 20, reward 5 and speed 2 are ignored in play: the build calculates life 56 and
+  // reward 14, which no longer fit Balanced (life < 45, reward < 11) but fit OpenFighter.
+  expect(matchesRule(saved[0], rules.Balanced)).toBe(false);
+  expect(matchesRule(saved[0], rules.OpenFighter)).toBe(true);
   // GameShell.startRun passes precisely these records only when My enemy tanks is enabled.
-  // A real seeded route under count preparation/rejection; no RNG override.
-  const seed = 10;
+  // A real seeded route under count preparation/rejection; no RNG override. Seed 38 at distance
+  // 10 (the ten-visit batch has loaded) rolls this tank into a wave once.
+  const seed = 38;
   const world = new World(
     saved.filter((tank: { avatar: boolean }) => !tank.avatar),
     [],
     seed,
   );
-  expect(world.roster.units.get('Balanced')).toEqual([saved[0]]);
-  const wave = rollWave(7, world.rng, saved, world.roster);
-  expect(wave.designs.filter((tank) => tank.id === saved[0].id)).toHaveLength(2);
+  world.roster.update(10);
+  expect(world.roster.units.get('OpenFighter')!.some((tank) => tank.id === saved[0].id)).toBe(true);
+  const wave = rollWave(10, world.rng, saved, world.roster);
+  expect(wave.designs.filter((tank) => tank.id === saved[0].id)).toHaveLength(1);
   expect(wave.designs.find((tank) => tank.id === saved[0].id)!.parts.at(-1)!.type).toBe(4032);
   const builtinOnly = new World([], [], seed);
   expect(

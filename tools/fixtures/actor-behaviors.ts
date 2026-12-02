@@ -28,8 +28,6 @@ export async function showActorBehaviors(pack: AssetPack, host: HTMLElement) {
         ...STARTER,
         id: `E-behavior-${type}`,
         avatar: false,
-        speed: 2,
-        life: 100,
         parts: [
           { ...STARTER.parts[0], type: 1003, x: 0, y: 0, scale: 1, radius: 22.5 },
           { ...STARTER.parts[1], type, x: 0, y: -25 },
@@ -38,7 +36,9 @@ export async function showActorBehaviors(pack: AssetPack, host: HTMLElement) {
       'enemy',
       x,
       y,
-      undefined,
+      // An enemy moves by the speed its parts calculate (2.8 here, a tier 1 build) and has the
+      // life they calculate; the fixture gives its own 100 life.
+      100,
       undefined,
       world,
     ),

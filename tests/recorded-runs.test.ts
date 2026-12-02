@@ -721,8 +721,9 @@ test('fingerprinting every frame leaves a run identical to one never fingerprint
 });
 
 test('a bot run records the bot own choices and replays them', () => {
-  // The seed-17 bot first places an upgrade at frame 3069 (index 3068), from an empty start.
-  const recording = recordRun(botConfig, botDriver(), { maxFrames: 3200 });
+  // The seed-17 bot first places an upgrade at frame 5303 (index 5302), from an empty start. It
+  // was frame 3069 before enemies dropped the bubbles their builds calculate (step K2).
+  const recording = recordRun(botConfig, botDriver(), { maxFrames: 5400 });
   const types = recording.frames.flatMap((frame) => frame.commands.map((command) => command.type));
   expect(types).toEqual(['place-upgrade', 'finish-upgrade']);
   const at = recording.frames.findIndex((frame) => frame.commands.length);
@@ -738,7 +739,7 @@ test('a bot run records the bot own choices and replays them', () => {
   );
   expect(pilot).toContain("world.command({ type: 'place-upgrade'");
   const result = replayRun(decodeRecording(encodeRecording(recording)));
-  expect(result).toEqual({ ok: true, frames: 3200 });
+  expect(result).toEqual({ ok: true, frames: 5400 });
 });
 
 const targeted = RUN_SOURCES.filter((source) => !source.name.startsWith('bot-seed-'));

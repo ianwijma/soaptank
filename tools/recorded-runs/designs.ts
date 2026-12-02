@@ -19,7 +19,8 @@ export function enemy(name: string): TankDesign {
 /**
  * A new design made of a built-in one: another id and name, some part types swapped for others
  * (`swap`), parts of the new types added on the spot of the last part (`add`) and some numbers
- * changed. It has no `sourceCode`, because it was not made in the creator, so the roster knows
+ * changed (stored on the design only: an enemy's life, reward and speed in play come from its
+ * parts). It has no `sourceCode`, because it was not made in the creator, so the roster knows
  * it by its id, name, numbers and parts.
  */
 export function variant(

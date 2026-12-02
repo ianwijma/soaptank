@@ -1,15 +1,32 @@
 import { expect, test } from 'bun:test';
-import { STARTER } from '../src/game/data/catalog';
+import { BOSSES, STARTER } from '../src/game/data/catalog';
+import { FIELD_RADIUS } from '../src/game/core/constants';
 import { Random } from '../src/game/core/math';
 import { createTank } from '../src/game/simulation/tank';
 import { actorAngle, createActorMovement, moveActor } from '../src/game/simulation/actor-movement';
+import { playStats } from '../src/game/simulation/play-stats';
+
+// An enemy moves by the speed and turn rate its parts give it (`playStats`): the STARTER's parts
+// are a tier 1 build, so 2.8 pixels and 4.2 degrees per frame. An ally keeps its stored speed,
+// which the tests that use one set to 2 (turn rate 3).
+const SPEED = 2.8;
+const TURN = 4.2;
+const ENEMY_DESIGN = { ...STARTER, id: 'E-motion-test', avatar: false };
+const ALLY_DESIGN = { ...ENEMY_DESIGN, speed: 2 };
 
 function actor() {
   return {
-    ...createTank(10, { ...STARTER, id: 'E-motion-test', avatar: false, speed: 2 }, 'enemy'),
+    ...createTank(10, ENEMY_DESIGN, 'enemy'),
     movement: createActorMovement(),
   };
 }
+function allyActor() {
+  return { ...createTank(10, ALLY_DESIGN, 'ally'), movement: createActorMovement() };
+}
+
+test('the enemy under test moves by the calculated tier 1 speed', () => {
+  expect(playStats(ENEMY_DESIGN)).toMatchObject({ speed: SPEED, turnRate: TURN });
+});
 function quietRandom() {
   const rng = new Random(1);
   rng.next = () => 0.5;
@@ -22,7 +39,7 @@ test('translation stores twips before applying the preceding turn and damps forc
   tank.movement.rate = 3;
   tank.velocity = { x: 0.08, y: 0.08 };
   moveActor(tank, 1, quietRandom());
-  expect([tank.x, tank.y, tank.rotation]).toEqual([2.05, 0.05, 3]);
+  expect([tank.x, tank.y, tank.rotation]).toEqual([2.85, 0.05, 3]);
   expect(tank.movement.frames).toBe(1);
   expect(tank.velocity.x).toBeCloseTo(0.072);
   expect(tank.velocity.y).toBeCloseTo(0.072);
@@ -53,24 +70,25 @@ test('safety turns use radial history and reversed rolls without rotating on the
   const tank = actor();
   tank.x = 390;
   moveActor(tank, 1, quietRandom());
-  expect([tank.x, tank.y, tank.rotation]).toEqual([392, 0, 0]);
+  expect([tank.x, tank.y, tank.rotation]).toEqual([392.8, 0, 0]);
+  // The quiet roll is a 150 degree turn.
   expect(tank.movement).toMatchObject({
-    frames: 50,
-    rate: -3,
+    frames: Math.round(150 / TURN),
+    rate: -TURN,
     hold: 29,
     safety: true,
     lastAngle: 0,
   });
   moveActor(tank, 1, quietRandom());
-  expect(tank.rotation).toBe(-3);
-  expect(tank.movement).toMatchObject({ frames: 49, hold: 28 });
+  expect(tank.rotation).toBe(-TURN);
+  expect(tank.movement).toMatchObject({ frames: Math.round(150 / TURN) - 1, hold: 28 });
   const crossing = actor();
   crossing.x = -390;
   crossing.y = 1;
   crossing.rotation = 180;
   crossing.movement.lastAngle = -179;
   moveActor(crossing, 1, quietRandom());
-  expect(crossing.movement.rate).toBe(-3);
+  expect(crossing.movement.rate).toBe(-TURN);
 });
 
 test('Skittish intentionally keeps the halved fractional counter and negative countdown', () => {
@@ -80,7 +98,13 @@ test('Skittish intentionally keeps the halved fractional counter and negative co
   tank.movement.skittish = true;
   rng.next = () => 0;
   moveActor(tank, 1, rng);
-  expect(tank.movement).toMatchObject({ frames: 20, rate: -3, hold: 9, safety: true });
+  // A roll of 0 is a 120 degree turn; Skittish halves its frame count.
+  expect(tank.movement).toMatchObject({
+    frames: Math.round(120 / TURN) / 2,
+    rate: -TURN,
+    hold: 9,
+    safety: true,
+  });
   tank.movement.frames = 0.5;
   moveActor(tank, 1, rng);
   expect(tank.movement.frames).toBe(-0.5);
@@ -89,8 +113,7 @@ test('Skittish intentionally keeps the halved fractional counter and negative co
 });
 
 test('pursuit samples the translated position with a strict 200px gate and Wall Flower bypass', () => {
-  const tank = actor();
-  tank.side = 'ally';
+  const tank = allyActor();
   moveActor(tank, 1, quietRandom());
   expect(tank.movement.swarmPoint).toBeNull();
   tank.movement.swarmPoint = { x: 2, y: 200 };
@@ -117,24 +140,25 @@ test('stationary enemies apply only force while allies ignore the stationary fla
   expect(tank.movement.frames).toBe(4);
   moveActor(tank, 1, quietRandom());
   expect(tank.velocity).toEqual({ x: 0, y: 0 });
-  const ally = actor();
-  ally.side = 'ally';
+  const ally = allyActor();
   ally.movement.stationary = true;
   moveActor(ally, 1, quietRandom());
   expect(ally.x).toBe(2);
 });
 
 test('boss B1 centers, advances the previous turn then plans from the avatar; other boss branches do nothing', () => {
-  const tank = actor();
-  tank.design = { ...tank.design, id: 'B1-test' };
+  // The game's own boss (B1...) turns by its hand-set stored speed, 0.1: 0.15 degrees a frame.
+  const boss = BOSSES[0];
+  expect(boss.id.startsWith('B1')).toBe(true);
+  const tank = { ...createTank(10, boss, 'enemy'), movement: createActorMovement() };
   tank.x = tank.y = 100;
   tank.status.sticky = 5;
   tank.velocity = { x: 0.2, y: 0 };
   moveActor(tank, 1, quietRandom(), { x: 0, y: 400 });
-  expect([tank.x, tank.y, tank.rotation, tank.movement.frames]).toEqual([0, 0, 0, 30]);
+  expect([tank.x, tank.y, tank.rotation, tank.movement.frames]).toEqual([0, 0, 0, 600]);
   expect(tank.velocity.x).toBeCloseTo(0.18);
   moveActor(tank, 1, quietRandom(), { x: 0, y: 400 });
-  expect(tank.rotation).toBe(3);
+  expect(tank.rotation).toBeCloseTo(0.15);
   const other = actor();
   other.design = { ...other.design, id: 'B2-test' };
   other.x = 100;
@@ -150,11 +174,12 @@ test('opposite-direction planning keeps signed 180-degree ties', () => {
   const positive = actor();
   positive.movement.swarmPoint = { x: -400, y: 0 };
   moveActor(positive, 1, quietRandom());
-  expect(positive.movement).toMatchObject({ frames: 60, rate: 3 });
+  const frames = Math.round(180 / TURN);
+  expect(positive.movement).toMatchObject({ frames, rate: 180 / frames });
   const negative = actor();
   negative.movement.swarmPoint = { x: -400, y: -0 };
   moveActor(negative, 1, quietRandom());
-  expect(negative.movement).toMatchObject({ frames: 60, rate: -3 });
+  expect(negative.movement).toMatchObject({ frames, rate: -180 / frames });
 });
 
 test('the length read of an outer-ring wanderer keeps its wandering unbiased', () => {
@@ -166,13 +191,14 @@ test('the length read of an outer-ring wanderer keeps its wandering unbiased', (
   let index = 0;
   rng.next = () => draws[index++] ?? 0.5;
   moveActor(tank, 1, rng);
-  expect(tank.movement).toMatchObject({ frames: 33, rate: 3 });
+  expect(tank.movement).toMatchObject({ frames: Math.round(100 / TURN), rate: TURN });
   expect(tank.rotation).toBe(180);
   expect(index).toBe(2);
 });
 
 test('zero-speed pursuit and a zero wander roll keep their Infinity/NaN state', () => {
-  const stopped = actor();
+  // No calculated enemy stands still, so the zero speed is an ally's stored one.
+  const stopped = allyActor();
   stopped.design = { ...stopped.design, speed: 0 };
   stopped.movement.swarmPoint = { x: 0, y: 400 };
   moveActor(stopped, 1, quietRandom());
@@ -190,14 +216,15 @@ test('zero-speed pursuit and a zero wander roll keep their Infinity/NaN state', 
 });
 
 test('safety lookahead keeps the exact scaled radius boundary and sticky speed', () => {
+  // After its step the tank looks 30 speeds and its radius ahead: x + 31 * 2.8 reaches the wall.
   const exact = actor();
   exact.radius = 0;
-  exact.x = 361.75;
+  exact.x = FIELD_RADIUS - 31 * SPEED;
   moveActor(exact, 1, quietRandom());
   expect(exact.movement.safety).toBe(false);
   const outside = actor();
   outside.radius = 0;
-  outside.x = 361.85;
+  outside.x = FIELD_RADIUS - 31 * SPEED + 0.1;
   moveActor(outside, 1, quietRandom());
   expect(outside.movement.safety).toBe(true);
   const scaled = actor();
@@ -207,5 +234,5 @@ test('safety lookahead keeps the exact scaled radius boundary and sticky speed',
   const sticky = actor();
   sticky.status.sticky = 1;
   moveActor(sticky, 1, quietRandom());
-  expect(sticky.x).toBe(0.6);
+  expect(sticky.x).toBe(0.8);
 });
