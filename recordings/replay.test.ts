@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { World } from '../src/game/simulation/world';
 import { RUN_EXTENSION, decodeRecording } from '../tools/recorded-runs/codec';
 import { describeReplayFailure, replayRun } from '../tools/recorded-runs/run';
 import { RUN_SOURCES } from '../tools/recorded-runs/sources';
@@ -19,18 +21,26 @@ for (const source of RUN_SOURCES) {
   test(
     `recorded run ${source.name} replays without a difference`,
     () => {
-      const file = `${import.meta.dir}/${source.name}${RUN_EXTENSION}`;
+      const file = join(import.meta.dir, `${source.name}${RUN_EXTENSION}`);
       if (!existsSync(file))
         throw new Error(
           `No recording for ${source.name}. Run \`bun run record ${source.name}\` to make it.`,
         );
       const recording = decodeRecording(readFileSync(file, 'utf8'));
       expect(recording.config).toEqual(source.config);
+      const end: { world?: World } = {};
       const started = performance.now();
-      const result = replayRun(recording);
+      const result = replayRun(recording, { onEnd: (world) => (end.world = world) });
       const seconds = ((performance.now() - started) / 1000).toFixed(1);
       console.log(`replayed ${source.name}: ${recording.frames.length} frames in ${seconds} s`);
       if (!result.ok) throw new Error(describeReplayFailure(source.name, result));
+      // A replay that matches its fingerprints is not yet the run: it must also reach the end.
+      expect(recording.frames.length).toBeGreaterThan(0);
+      expect(recording.frames.length).toBeLessThanOrEqual(source.maxFrames);
+      if (source.reached && (!end.world || !source.reached(end.world)))
+        throw new Error(
+          `Recorded run ${source.name} replays but does not reach its end state; re-record with \`bun run record ${source.name}\` and check the run.`,
+        );
     },
     REPLAY_TIMEOUT_MS,
   );
