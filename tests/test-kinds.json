@@ -151,6 +151,7 @@
     "tank-code.test.ts": "engine",
     "tank-eligibility.test.ts": "engine",
     "tank-info.test.ts": "presentation",
+    "tank-stats.test.ts": "engine",
     "tank-shapes.test.ts": "engine",
     "tank-viewer-layout.test.ts": "presentation",
     "tank-viewer.test.ts": "engine",

@@ -39,14 +39,17 @@ function sinCos(degrees: number): { sin: number; cos: number } {
   }
 }
 
+/** The part fields the size depends on. */
+export type SizedPart = Pick<TankPart, 'type' | 'x' | 'y' | 'rotation' | 'scale'>;
+
 /**
- * The area the body parts cover, without artwork: the number of 1-unit grid cells, anchored
- * at (0, 0), whose center lies inside any body circle. Overlapping circles count once.
+ * Grid cells, anchored at (0, 0), whose center lies inside a body circle. `covered` counts
+ * overlapping circles once (the body size). `summed` adds up every circle's own cells, so
+ * overlaps count each time; `summed / covered` is how much the circles are stacked.
  */
-export function bodySize(
-  parts: readonly Pick<TankPart, 'type' | 'x' | 'y' | 'rotation' | 'scale'>[],
-): number {
+export function bodyCells(parts: readonly SizedPart[]): { covered: number; summed: number } {
   const covered = new Set<string>();
+  let summed = 0;
   for (const part of parts) {
     const { sin, cos } = sinCos(displayRotation(part.rotation));
     for (const circle of circles[part.type] ?? []) {
@@ -58,9 +61,20 @@ export function bodySize(
         for (let column = Math.ceil(x - r - 0.5); column <= Math.floor(x + r - 0.5); column++) {
           const dx = column + 0.5 - x,
             dy = row + 0.5 - y;
-          if (dx * dx + dy * dy <= r * r) covered.add(`${column},${row}`);
+          if (dx * dx + dy * dy <= r * r) {
+            covered.add(`${column},${row}`);
+            summed++;
+          }
         }
     }
   }
-  return covered.size;
+  return { covered: covered.size, summed };
+}
+
+/**
+ * The area the body parts cover, without artwork: the number of 1-unit grid cells, anchored
+ * at (0, 0), whose center lies inside any body circle. Overlapping circles count once.
+ */
+export function bodySize(parts: readonly SizedPart[]): number {
+  return bodyCells(parts).covered;
 }
