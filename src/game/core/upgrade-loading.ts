@@ -1,5 +1,3 @@
-import { TIER_COUNT } from './tiers';
-
 export type UpgradeSlotId = 1 | 2 | 3;
 export type UpgradeRootFrame = 1 | 2 | 3 | 4;
 
@@ -103,7 +101,7 @@ export class UpgradeLoadingState<T extends UpgradeLoadingTank = UpgradeLoadingTa
 
   /** The second setup counts using the constructor cache; its requests read the LIVE avatar class. */
   requestLiveClassOffers(liveAvatarClass: number): UpgradeLoadRequest[] {
-    this.pending = this.cachedAvatarClass === 1 || this.cachedAvatarClass === TIER_COUNT ? 2 : 3;
+    this.pending = this.cachedAvatarClass === 1 || this.cachedAvatarClass === 6 ? 2 : 3;
     if (this.initialized) {
       this.pending = 0;
       this.finishResults(); // An empty result array: no lookup, RNG draw, preview or card replacement.
@@ -122,8 +120,7 @@ export class UpgradeLoadingState<T extends UpgradeLoadingTank = UpgradeLoadingTa
     const requests: UpgradeLoadRequest[] = [];
     for (const slot of this.slots) {
       const classId = liveAvatarClass + slot.id - 2;
-      if (classId <= 0 || classId > TIER_COUNT || (onlyWithoutClick && slot.card.clickListener))
-        continue;
+      if (classId <= 0 || classId >= 7 || (onlyWithoutClick && slot.card.clickListener)) continue;
       slot.requestedClass = classId;
       requests.push({ slotId: slot.id, classId, tag: `${classId}${slot.id}` });
     }
