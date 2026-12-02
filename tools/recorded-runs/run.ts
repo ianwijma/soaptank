@@ -122,7 +122,23 @@ export interface ReplayOptions {
   onEnd?: (world: World) => void;
 }
 
-export function replayRun(recording: Recording, options: ReplayOptions = {}): ReplayResult {
+export interface ReplayAsyncOptions extends ReplayOptions {
+  /** Yield after this many frames; the default is 50. */
+  yieldEvery?: number;
+  /** Waits for a task boundary; the default is a zero-delay timeout. */
+  yieldNow?: () => Promise<void>;
+}
+
+/**
+ * The one implementation of a replay. It runs one frame per step and yields the number of frames
+ * replayed, so a caller can pause between frames; its return value is the result. `replayRun`
+ * and `replayRunAsync` only drive it, so they cannot drift apart. A recording that is not
+ * consistent throws on the first step.
+ */
+function* replaySteps(
+  recording: Recording,
+  options: ReplayOptions,
+): Generator<number, ReplayResult, undefined> {
   const { frames, fingerprints } = recording;
   const expected = checkpointFrames(frames.length);
   for (let i = 0; i < Math.max(expected.length, fingerprints.length); i++) {
@@ -145,15 +161,36 @@ export function replayRun(recording: Recording, options: ReplayOptions = {}): Re
     world.drainEvents();
     const count = index + 1;
     options.onFrame?.(world, count);
-    if (fingerprints[next]?.frame !== count) continue;
-    const expected = fingerprints[next++].value,
-      actual = fingerprint(world);
-    if (actual !== expected)
-      return { ok: false, frame: count, expected, actual, lastMatchingFrame };
-    lastMatchingFrame = count;
+    if (fingerprints[next]?.frame === count) {
+      const expected = fingerprints[next++].value,
+        actual = fingerprint(world);
+      if (actual !== expected)
+        return { ok: false, frame: count, expected, actual, lastMatchingFrame };
+      lastMatchingFrame = count;
+    }
+    yield count;
   }
   options.onEnd?.(world);
   return { ok: true, frames: frames.length };
+}
+
+export function replayRun(recording: Recording, options: ReplayOptions = {}): ReplayResult {
+  const steps = replaySteps(recording, options);
+  for (let step = steps.next(); ; step = steps.next()) if (step.done) return step.value;
+}
+
+/** The same replay as `replayRun`, but it lets other tasks run every `yieldEvery` frames. */
+export async function replayRunAsync(
+  recording: Recording,
+  options: ReplayAsyncOptions = {},
+): Promise<ReplayResult> {
+  const { yieldEvery = 50, yieldNow = () => new Promise<void>((r) => setTimeout(r, 0)) } = options;
+  if (!(yieldEvery >= 1)) throw new Error(`yieldEvery ${yieldEvery} must be at least 1`);
+  const steps = replaySteps(recording, options);
+  for (let step = steps.next(); ; step = steps.next()) {
+    if (step.done) return step.value;
+    if (step.value % yieldEvery === 0) await yieldNow();
+  }
 }
 
 /** One line for a failing replay. */
