@@ -139,6 +139,7 @@
     "tactical-hud.test.ts": "presentation",
     "tank-art.test.ts": "presentation",
     "tank-bounds.test.ts": "engine",
+    "tank-code-format.test.ts": "engine",
     "tank-code.test.ts": "engine",
     "tank-eligibility.test.ts": "engine",
     "tank-info.test.ts": "presentation",
