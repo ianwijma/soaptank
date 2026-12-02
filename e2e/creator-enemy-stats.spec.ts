@@ -125,7 +125,7 @@ test(`enemy info keeps its defaults, quadratic sliders, confirmation and manual 
   await saveCreator(page);
   const read = () =>
     page.evaluate(
-      () => JSON.parse(localStorage.getItem('soaptank.profile.v1') ?? '{"tanks":[]}').tanks,
+      () => JSON.parse(localStorage.getItem('soaptank.profile.v1.1') ?? '{"tanks":[]}').tanks,
     );
   await expect.poll(async () => (await read()).length).toBe(1);
   expect((await read())[0]).toMatchObject({ life: 333, reward: 77, speed: 2.75 });

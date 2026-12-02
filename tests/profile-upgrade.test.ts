@@ -19,9 +19,26 @@ function chain(log: string[]): ProfileUpgradeStep[] {
   ];
 }
 
-test('the real chain is empty at version 1', () => {
-  expect(PROFILE_VERSION).toBe(1);
+test('the real chain has one step per version below the current one', () => {
+  expect(PROFILE_VERSION).toBe(2);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
+});
+
+test('step 1 -> 2 adds the default name and no last-played time, and keeps the rest', () => {
+  const stored = { version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 };
+  const result = upgradeProfile(stored);
+  expect(result).toEqual({
+    ok: true,
+    value: {
+      version: 2,
+      name: 'Player',
+      lastPlayed: null,
+      creatorHelpSeen: true,
+      tanks: [],
+      nextTankId: 10000005,
+    },
+  });
+  expect(stored).toEqual({ version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 });
 });
 
 test('steps run in order, each once, and the version follows', () => {

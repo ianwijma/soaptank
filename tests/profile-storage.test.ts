@@ -10,8 +10,10 @@ import {
   saveProfile,
 } from '../src/game/services/profile';
 
-// Characterization of what `soaptank.profile.v1` holds today and how loading treats it.
+// Characterization of what a profile record holds and how loading treats it. The tests seed the
+// old single key `soaptank.profile.v1`, which loading moves to slot 1 (`SLOT_1`), where saves go.
 const KEY = 'soaptank.profile.v1';
+const SLOT_1 = 'soaptank.profile.v1.1';
 interface FakeStorage {
   items: Map<string, string>;
   failGet?: boolean;
@@ -31,6 +33,7 @@ function withStorage(run: (storage: FakeStorage) => void) {
         if (storage.failSet) throw new Error('quota');
         storage.items.set(key, value);
       },
+      removeItem: (key: string) => void storage.items.delete(key),
     },
   });
   try {
@@ -39,6 +42,11 @@ function withStorage(run: (storage: FakeStorage) => void) {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   }
+}
+/** Starts again with only the old key, as a browser that has not met the slots yet. */
+function seed(storage: FakeStorage, raw: string) {
+  storage.items.clear();
+  storage.items.set(KEY, raw);
 }
 const enemy = { ...STARTER, id: 'L10000001', name: 'Saved enemy', avatar: false };
 function filledProfile(): Profile {
@@ -59,14 +67,16 @@ function filledProfile(): Profile {
   };
 }
 
-test('saving writes one JSON record under soaptank.profile.v1 with these fields', () => {
+test('saving writes one JSON record under the slot key with these fields', () => {
   withStorage((storage) => {
     expect(saveProfile(filledProfile())).toBe(true);
-    expect([...storage.items.keys()]).toEqual([KEY]);
-    const stored = JSON.parse(storage.items.get(KEY)!);
+    expect([...storage.items.keys()]).toEqual([SLOT_1]);
+    const stored = JSON.parse(storage.items.get(SLOT_1)!);
     expect(Object.keys(stored).sort()).toEqual(
       [
         'version',
+        'name',
+        'lastPlayed',
         'secondaryHelpSeen',
         'tankViewerHelpSeen',
         'creatorHelpSeen',
@@ -77,7 +87,7 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
         'nextTankId',
       ].sort(),
     );
-    expect(stored.version).toBe(1);
+    expect(stored.version).toBe(2);
     // No speed is stored, efficient is never stored on, and all six bindings are kept.
     expect(stored.settings).toEqual({
       zoom: 0.65,
@@ -117,8 +127,8 @@ test('a record saved with the removed speed options keeps everything and saves w
       settings: { ...filledProfile().settings, efficient: false },
     });
     expect(saveProfile(profile)).toBe(true);
-    const stored = JSON.parse(storage.items.get(KEY)!);
-    expect(stored.version).toBe(1);
+    const stored = JSON.parse(storage.items.get(SLOT_1)!);
+    expect(stored.version).toBe(2);
     expect(stored.settings).not.toHaveProperty('fps');
     expect(stored.settings).not.toHaveProperty('mainFps');
   });
@@ -128,15 +138,15 @@ test('missing, unreadable, invalid or other-version records reset to the default
   withStorage((storage) => {
     expect(loadProfile()).toEqual(defaultProfile());
     for (const raw of ['', '{not json', 'null', '42', '[]']) {
-      storage.items.set(KEY, raw);
+      seed(storage, raw);
       expect(loadProfile()).toEqual(defaultProfile());
     }
-    // Any version other than 1 silently discards everything, including saved tanks.
-    for (const version of [0, 2, '1', undefined]) {
-      storage.items.set(KEY, JSON.stringify({ ...filledProfile(), version }));
+    // Any version other than 1 or 2 gives the default profile in memory (the stored text stays).
+    for (const version of [0, 3, '1', undefined]) {
+      seed(storage, JSON.stringify({ ...filledProfile(), version }));
       expect(loadProfile()).toEqual(defaultProfile());
     }
-    storage.items.set(KEY, JSON.stringify(filledProfile()));
+    seed(storage, JSON.stringify(filledProfile()));
     storage.failGet = true;
     expect(loadProfile()).toEqual(defaultProfile());
   });
@@ -169,10 +179,7 @@ test('loading keeps valid entries only and caps tanks at 200, progression at 7, 
     expect([profile.secondaryHelpSeen, profile.creatorHelpSeen]).toEqual([false, true]);
     expect(profile.settings).toEqual({ ...DEFAULT_SETTINGS, h3: 'ShiftLeft' });
     expect(profile.nextTankId).toBe(10000001);
-    storage.items.set(
-      KEY,
-      JSON.stringify({ version: 1, tanks: 'x', progression: {}, achievements: null }),
-    );
+    seed(storage, JSON.stringify({ version: 1, tanks: 'x', progression: {}, achievements: null }));
     expect(loadProfile()).toEqual(defaultProfile());
   });
 });
@@ -276,7 +283,8 @@ test('loading upgrades an older record step by step, then validates its fields',
 
 test('a failing step gives the default profile and leaves the stored record untouched', () => {
   withStorage((storage) => {
-    const raw = JSON.stringify(filledProfile());
+    // A version-1 record, so the failing step 1 -> 2 is the one that runs.
+    const raw = JSON.stringify({ ...filledProfile(), version: 1 });
     storage.items.set(KEY, raw);
     const error = console.error;
     const reported: unknown[][] = [];
@@ -295,15 +303,15 @@ test('a failing step gives the default profile and leaves the stored record unto
       console.error = error;
     }
     expect(reported).toHaveLength(1);
-    expect(storage.items.get(KEY)).toBe(raw);
+    expect(storage.items.get(SLOT_1)).toBe(raw);
   });
 });
 
 test('a record newer than the game knows loads as the default profile and is not written', () => {
   withStorage((storage) => {
-    const raw = JSON.stringify({ ...filledProfile(), version: 2 });
+    const raw = JSON.stringify({ ...filledProfile(), version: 3 });
     storage.items.set(KEY, raw);
     expect(loadProfile()).toEqual(defaultProfile());
-    expect(storage.items.get(KEY)).toBe(raw);
+    expect(storage.items.get(SLOT_1)).toBe(raw);
   });
 });

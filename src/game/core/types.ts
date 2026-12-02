@@ -358,6 +358,10 @@ export interface Settings {
 }
 export interface Profile {
   version: number;
+  /** A label, 1 to 40 characters. Not unique. */
+  name: string;
+  /** Milliseconds since the epoch when the profile was last selected for play, or null. */
+  lastPlayed: number | null;
   secondaryHelpSeen: boolean;
   tankViewerHelpSeen: boolean;
   creatorHelpSeen: boolean;

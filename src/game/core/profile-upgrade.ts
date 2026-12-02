@@ -4,13 +4,16 @@
  */
 
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 1;
+export const PROFILE_VERSION = 2;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
 
 /** Upgrade steps in order: `PROFILE_UPGRADES[0]` is 1 -> 2, `[1]` is 2 -> 3, and so on. */
-export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [];
+export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
+  // 1 -> 2: a profile gains a name and the time it was last played.
+  (stored) => ({ ...stored, name: 'Player', lastPlayed: null }),
+];
 
 export type ProfileUpgrade =
   | { ok: true; value: Record<string, unknown> }

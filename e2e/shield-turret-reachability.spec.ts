@@ -27,7 +27,7 @@ test(`valid Shield Turrets creator save enables the optional local-enemy caller`
   await page.locator('.creator').screenshot();
   await saveCreator(page, { name: 'Saved Shield Caller' });
   const saved = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks.find(
+    JSON.parse(localStorage.getItem('soaptank.profile.v1.1')!).tanks.find(
       (tank: { id: string }) => tank.id === 'L10000001',
     ),
   );
