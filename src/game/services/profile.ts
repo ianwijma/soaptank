@@ -13,7 +13,7 @@ const KEY = 'soaptank.profile.v1';
 const builtinIds = new Set([...AVATARS, ...ENEMIES, ...BOSSES].map((tank) => tank.id));
 export function defaultProfile(): Profile {
   return {
-    version: 1,
+    version: PROFILE_VERSION,
     secondaryHelpSeen: false,
     tankViewerHelpSeen: false,
     creatorHelpSeen: false,
@@ -124,6 +124,8 @@ export function loadProfile(
     const p = upgraded.value as Partial<Profile>;
     return {
       ...defaultProfile(),
+      // The version the record was upgraded to, so a save does not write an older number.
+      version: current,
       secondaryHelpSeen: p.secondaryHelpSeen === true,
       tankViewerHelpSeen: p.tankViewerHelpSeen === true,
       creatorHelpSeen: p.creatorHelpSeen === true,

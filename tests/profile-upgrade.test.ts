@@ -63,6 +63,23 @@ test('a step that throws reports the error and returns no data; the input is unt
   expect(stored).toEqual({ version: 1, keep: 'x' });
 });
 
+test('a step that changes its argument and then throws does not reach the input', () => {
+  const stored = { version: 1, tanks: [{ id: 'L1' }] };
+  const result = upgradeProfile(
+    stored,
+    [
+      (s) => {
+        (s.tanks as unknown[]).length = 0;
+        s.tanks = [];
+        throw new Error('boom');
+      },
+    ],
+    2,
+  );
+  expect(result.ok).toBe(false);
+  expect(stored).toEqual({ version: 1, tanks: [{ id: 'L1' }] });
+});
+
 test('a step that returns no object, or a missing step, counts as failed', () => {
   expect(upgradeProfile({ version: 1 }, [() => null as never], 2).ok).toBe(false);
   expect(upgradeProfile({ version: 1 }, [], 2)).toMatchObject({ ok: false, reason: 'failed' });

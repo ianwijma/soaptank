@@ -266,7 +266,7 @@ test('loading upgrades an older record step by step, then validates its fields',
     );
     const loaded = loadProfile(steps, 3);
     expect(log).toEqual(['1->2', '2->3']);
-    expect(loaded.version).toBe(1);
+    expect(loaded.version).toBe(3);
     expect(loaded.creatorHelpSeen).toBe(true);
     expect(loaded.nextTankId).toBe(10000042);
     expect(loaded.tanks).toHaveLength(2);
