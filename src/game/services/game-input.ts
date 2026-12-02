@@ -6,9 +6,11 @@ export class GameInput {
   private fire = false;
   private secondary = false;
   private lockHeld = false;
+  /** Where the pointer is, in pixels of the visible area. `frame()` turns it into the aim of the
+   * input record, which is in pixels of the simulation box. */
   private aim: { x: number; y: number } = {
-    x: SIMULATION_BOX.cx + 100,
-    y: SIMULATION_BOX.cy,
+    x: VISIBLE_AREA.cx + 100,
+    y: VISIBLE_AREA.cy,
   };
   private pointer: { x: number; y: number } | null = null;
   private abort = new AbortController();
@@ -118,8 +120,8 @@ export class GameInput {
       fire: this.fire,
       secondary: this.secondary,
       aim: {
-        x: SIMULATION_BOX.cx + (this.aim.x - SIMULATION_BOX.cx) / s.zoom,
-        y: SIMULATION_BOX.cy + (this.aim.y - SIMULATION_BOX.cy) / s.zoom,
+        x: SIMULATION_BOX.cx + (this.aim.x - VISIBLE_AREA.cx) / s.zoom,
+        y: SIMULATION_BOX.cy + (this.aim.y - VISIBLE_AREA.cy) / s.zoom,
       },
     };
   }
