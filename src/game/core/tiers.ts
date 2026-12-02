@@ -1,10 +1,11 @@
-import tierData from '../data/tiers.json';
+// The browser tests load this file in Node, which needs the attribute to import JSON.
+import tierData from '../data/tiers.json' with { type: 'json' };
 
 /** One row per tier. A tier is a tank's class (`classId`, 1 to 6 today); row 0 is tier 1. */
 export interface TierRow {
   /** Movement speed factor. */
   readonly speed: number;
-  /** Damage-taking factor. */
+  /** Armor figure shown in the tank info panel. No damage rule reads it today. */
   readonly armor: number;
   /** Radius of the creator's ring for this tier. */
   readonly ring: number;

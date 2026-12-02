@@ -7,7 +7,7 @@ import {
   GUN_BUDGET,
   MAX_LIFE,
 } from '../src/game/core/constants';
-import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT, TIERS } from '../src/game/core/tiers';
+import { LEVEL_COUNT, LEVELS, MAX_LEVEL, TIER_COUNT, TIERS } from '../src/game/core/tiers';
 
 // A frozen copy of the values the tables held before they moved into data/tiers.json.
 const FROZEN = {
@@ -42,7 +42,10 @@ describe('tier and level tables', () => {
     FROZEN.gunBudget.forEach((row, i) => sameNumbers(GUN_BUDGET[i], row));
   });
 
-  test('the counts come from the table', () => {
+  test('the counts come from the table and are 6 tiers and 7 levels today', () => {
+    expect(TIER_COUNT).toBe(TIERS.length);
+    expect(LEVEL_COUNT).toBe(LEVELS.length);
+    expect(MAX_LEVEL).toBe(LEVELS.length - 1);
     expect(TIER_COUNT).toBe(6);
     expect(LEVEL_COUNT).toBe(7);
     expect(MAX_LEVEL).toBe(6);

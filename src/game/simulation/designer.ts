@@ -3,6 +3,7 @@ import { creatorSavePrerequisite } from '../core/creator-save';
 import { CLASS_PIXELS, CLASS_RINGS } from '../core/constants';
 import { costs, gunBudget, partById } from '../data/catalog';
 import { partUnlocked } from '../core/part-unlocks';
+import { MAX_LEVEL, TIER_COUNT } from '../core/tiers';
 import type { TankDesign, TankPart } from '../core/types';
 // Placement checks the rectangular selection area for classes 5/6; save validation
 // separately checks the max-class ring for classes 1..5.
@@ -27,12 +28,12 @@ export function validateBuild(
   const prerequisite = creatorSavePrerequisite(design);
   if (prerequisite) errors.push(prerequisite);
   if (design.classId > maxClass) errors.push(`This build exceeds class ${maxClass}.`);
-  if (maxClass < 6 && design.parts.some((p) => partExtent(p) > CLASS_RINGS[maxClass - 1]))
+  if (maxClass < TIER_COUNT && design.parts.some((p) => partExtent(p) > CLASS_RINGS[maxClass - 1]))
     errors.push(`Place every part inside the class ${maxClass} ring.`);
   if (bp > 100) errors.push('Exceeds maximum complexity (100 BP).');
   const budget = design.avatar
     ? gunBudget(design.classId, level)
-    : Math.floor(gunBudget(design.classId, 6) * 1.5);
+    : Math.floor(gunBudget(design.classId, MAX_LEVEL) * 1.5);
   if (gp > budget) errors.push(`Not enough Gun Points: ${gp} / ${budget}.`);
   const behaviors = new Set(
     design.parts.filter((p) => p.type >= 6000 && p.type < 7000).map((p) => p.type),

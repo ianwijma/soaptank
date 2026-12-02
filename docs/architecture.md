@@ -31,7 +31,7 @@ Simulation and core import nothing from the other two layers; `tests/layer-impor
 ## Simulation
 
 - **Units.** Pixels per frame, degrees and frame counters. Constants are never multiplied by wall-clock time. The rules always run at 50 steps a second (`STEPS_PER_SECOND` in `src/game/core/constants.ts`), whatever the frame rate or settings. One exception: the stage catches up at most 100 ms of steps per drawn frame (`stage-runtime.ts`), so a page that draws fewer than 10 frames a second runs the rules slower than real time.
-- **Stage.** 550 × 450, with the world origin at (275, 225). Drawing scales the stage to fit without changing world dimensions.
+- **Stage.** 550 × 450, with the world origin at (275, 225). Drawing scales the stage to fit without changing world dimensions. The stage size has one source in `src/game/core/constants.ts`: `SIMULATION_BOX` is what the rules compute in and `VISIBLE_AREA` is what is drawn, both 550 × 450 today. The CSS takes the visible area from two custom properties that `tests/stage-size.test.ts` pins to `VISIBLE_AREA`; the editor and viewer screens still carry their own numbers until workstream E replaces them.
 - **Health is progression.** One bar is both the tank's health and its progress: filling it upgrades the tank. The level health lengths are `[50, 100, 170, 250, 400, 800, 2000]` (`MAX_LIFE` in `src/game/core/constants.ts`, from `tiers.json`). The plan splits this into a health bar and a growth bar (workstream K).
 - **Weapons.** Each primary weapon has its own cooldown. Secondary weapons share the slowest mounted rate and fire together.
 - **Fields.** A visited field keeps its living enemies and their exact state (`field-cache.ts`, `field-runtime.ts`). Fields the player is not in do not simulate: cached fields skip gameplay updates while their retained tank artwork advances (`tests/actor-artwork-lifetime.test.ts`). Map connections record the paths traveled, each pair of fields once, and cleared fields stay reachable.
@@ -83,7 +83,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 
 ## Data
 
-The JSON files in `src/game/data` are hand-maintained source: parts, built-in tanks, waves, the enemy roster, rules, and the layout and geometry data the artwork and screens are drawn from. `catalog.ts` and `weapons.ts` expose them to the code. The per-tier and per-level tables (speed, armor, ring, size limit, weapon points; level health lengths) are in `tiers.json`, read through `src/game/core/tiers.ts`, and the number of tiers and levels comes from that table. Edit the files directly and cover changes that affect rules with tests. Keep part IDs stable, because tank codes refer to them. Much of this content comes from the original game; see `NOTICE.md`.
+The JSON files in `src/game/data` are hand-maintained source: parts, built-in tanks, waves, the enemy roster, rules, and the layout and geometry data the artwork and screens are drawn from. `catalog.ts` and `weapons.ts` expose them to the code. The per-tier and per-level tables (speed, armor, ring, size limit, weapon points; level health lengths) are in `tiers.json`, read through `src/game/core/tiers.ts`, which also gives the number of tiers and levels (`TIER_COUNT`, `LEVEL_COUNT`, `MAX_LEVEL`). Edit the files directly and cover changes that affect rules with tests. Keep part IDs stable, because tank codes refer to them. Much of this content comes from the original game; see `NOTICE.md`.
 
 ## Extending
 

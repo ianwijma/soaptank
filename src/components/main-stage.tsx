@@ -1,7 +1,12 @@
 'use client';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { VISIBLE_AREA } from '@/game/core/constants';
 import { MainBackground } from './main-background';
+
+// The flash canvas reaches 40 pixels past the visible area on every side, for the shake.
+const FLASH_WIDTH = VISIBLE_AREA.width + 80;
+const FLASH_HEIGHT = VISIBLE_AREA.height + 80;
 
 /** Main includes game pixels, HUD, menus and independent flash rectangles. */
 export function MainStage({ runtime, children }: { runtime: StageRuntime; children: ReactNode }) {
@@ -22,11 +27,11 @@ export function MainStage({ runtime, children }: { runtime: StageRuntime; childr
     };
     const paintFlashes = () => {
       const { flashes } = runtime.effects;
-      if (paintedFlash || flashes.length) ctx.clearRect(0, 0, 630, 530);
+      if (paintedFlash || flashes.length) ctx.clearRect(0, 0, FLASH_WIDTH, FLASH_HEIGHT);
       for (const flash of flashes) {
         ctx.globalAlpha = Math.max(0, flash.alpha) * flash.fillAlpha;
         ctx.fillStyle = `#${(flash.color & 0xffffff).toString(16).padStart(6, '0')}`;
-        ctx.fillRect(0, 0, 630, 530);
+        ctx.fillRect(0, 0, FLASH_WIDTH, FLASH_HEIGHT);
       }
       ctx.globalAlpha = 1;
       paintedFlash = flashes.length > 0;
@@ -36,7 +41,7 @@ export function MainStage({ runtime, children }: { runtime: StageRuntime; childr
     const releaseCapture = runtime.capture.register({
       order: 10,
       prepare: paintFlashes,
-      draw: (context) => context.drawImage(canvas.current!, -40, -40, 630, 530),
+      draw: (context) => context.drawImage(canvas.current!, -40, -40, FLASH_WIDTH, FLASH_HEIGHT),
     });
     let frame = 0,
       last = performance.now();
@@ -58,7 +63,13 @@ export function MainStage({ runtime, children }: { runtime: StageRuntime; childr
     <div ref={main} className="main-stage">
       <MainBackground stage={runtime} />
       {children}
-      <canvas ref={canvas} className="main-flashes" width={630} height={530} aria-hidden="true" />
+      <canvas
+        ref={canvas}
+        className="main-flashes"
+        width={FLASH_WIDTH}
+        height={FLASH_HEIGHT}
+        aria-hidden="true"
+      />
     </div>
   );
 }
