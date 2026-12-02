@@ -12,7 +12,7 @@ export const AVATARS: readonly TankDesign[] = tankData.avatar_defaults;
 export const ENEMIES: readonly TankDesign[] = tankData.enemy_tanks;
 export const BOSSES: readonly TankDesign[] = tankData.bosses;
 export const STARTER = AVATARS[0];
-export function costs(parts: readonly TankPart[]) {
+export function costs(parts: readonly Pick<TankPart, 'type'>[]) {
   return parts.reduce(
     (v, p) => ({ bp: v.bp + (partById(p.type)?.bp ?? 0), gp: v.gp + (partById(p.type)?.gp ?? 0) }),
     { bp: 0, gp: 0 },
