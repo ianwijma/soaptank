@@ -1,5 +1,4 @@
 import { GUN_BUDGET } from './constants';
-import { TIER_COUNT } from './tiers';
 import type { TankDesign } from './types';
 import { costs, PART_BY_ID } from '../data/catalog';
 
@@ -19,9 +18,7 @@ export function avatarLibraryTier(tank: TankDesign) {
 
 /** Adjacent class order is preserved, including empty slots. */
 export function upgradeClasses(currentClass: number) {
-  return [currentClass - 1, currentClass, currentClass + 1].filter(
-    (id) => id > 0 && id <= TIER_COUNT,
-  );
+  return [currentClass - 1, currentClass, currentClass + 1].filter((id) => id > 0 && id < 7);
 }
 
 /** Default-tank lookup: exact class/GP/tier, newest matching profile record first. */

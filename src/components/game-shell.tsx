@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
-import { VISIBLE_AREA } from '@/game/core/constants';
 import { NEW_ENEMY_STATS } from '@/game/core/creator-enemy-stats';
 import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
@@ -23,7 +22,6 @@ import { TankLibrary } from './tank-library';
 import { TankViewer } from './tank-viewer';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
-import { MAX_LEVEL, TIER_COUNT } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
 import { UpgradePanel, EditConfirmPanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel } from './pause-panel';
@@ -100,12 +98,10 @@ export default function GameShell() {
       if (!space.current) return;
       const rect = entries[0].contentRect,
         full = document.fullscreenElement === el;
-      const scale = full
-        ? Math.min(rect.width / VISIBLE_AREA.width, rect.height / VISIBLE_AREA.height)
-        : rect.width / VISIBLE_AREA.width;
+      const scale = full ? Math.min(rect.width / 550, rect.height / 450) : rect.width / 550;
       space.current.style.transform = `scale(${scale})`;
-      space.current.style.left = full ? `${(rect.width - VISIBLE_AREA.width * scale) / 2}px` : '0';
-      space.current.style.top = full ? `${(rect.height - VISIBLE_AREA.height * scale) / 2}px` : '0';
+      space.current.style.left = full ? `${(rect.width - 550 * scale) / 2}px` : '0';
+      space.current.style.top = full ? `${(rect.height - 450 * scale) / 2}px` : '0';
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -518,13 +514,11 @@ export default function GameShell() {
                 initialSaveName={editor.saveName}
                 helpSeen={profile.creatorHelpSeen}
                 onHelpStart={() => updateProfile((p) => ({ ...p, creatorHelpSeen: true }))}
-                level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : MAX_LEVEL}
+                level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : 6}
                 unlockedParts={editor.returnTo === 'game' ? world?.unlockedParts : undefined}
                 profileMaxClass={profileClass.value}
                 maxClass={
-                  editor.returnTo === 'game'
-                    ? Math.min(TIER_COUNT, (world?.progression.level ?? 0) + 1)
-                    : TIER_COUNT
+                  editor.returnTo === 'game' ? Math.min(6, (world?.progression.level ?? 0) + 1) : 6
                 }
                 onSave={saveTank}
                 onExit={exitEditor}

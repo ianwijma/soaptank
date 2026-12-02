@@ -1225,7 +1225,7 @@ export class World {
       }
       return;
     }
-    if (p.life === p.maxLife && this.progression.level < MAX_LEVEL) {
+    if (p.life === p.maxLife && this.progression.level < 6) {
       this.progression.level++;
       this.profileClass.recordUpgrade(this.progression.level);
       this.emit('upgrade');
