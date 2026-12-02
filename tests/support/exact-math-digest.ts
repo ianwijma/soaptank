@@ -28,6 +28,20 @@ export const wideAngles = (count = SAMPLES) => {
   const next = mulberry32(0x5eed0002);
   return Array.from({ length: count }, () => symmetric(next, 1e4));
 };
+// Seeded angles spread over the exponents 2^20 to 2^1023, both signs: all of them take the
+// large-argument reduction. The power of two is built from its exponent bits.
+export const HUGE_SAMPLES = 20_000;
+const scale = new DataView(new ArrayBuffer(8));
+export const hugeAngles = (count = HUGE_SAMPLES) => {
+  const next = mulberry32(0x5eed0005);
+  return Array.from({ length: count }, () => {
+    const exponent = 20 + Math.floor(next() * 1004);
+    scale.setUint32(0, 0, true);
+    scale.setUint32(4, (exponent + 1023) << 20, true);
+    const sign = next() < 0.5 ? -1 : 1;
+    return sign * (1 + next()) * scale.getFloat64(0, true);
+  });
+};
 export const coordinatePairs = (count = SAMPLES): [number, number][] => {
   const next = mulberry32(0x5eed0003);
   return Array.from({ length: count }, () => [symmetric(next, 1200), symmetric(next, 1200)]);
@@ -58,6 +72,7 @@ export function digest(values: Iterable<number>): string {
 export function digests(): Record<string, string> {
   const game = gameAngles(),
     wide = wideAngles(),
+    huge = hugeAngles(),
     pairs = coordinatePairs(),
     ratios = slopes();
   return {
@@ -65,6 +80,8 @@ export function digests(): Record<string, string> {
     sinWide: digest(wide.map(sin)),
     cosGame: digest(game.map(cos)),
     cosWide: digest(wide.map(cos)),
+    sinHuge: digest(huge.map(sin)),
+    cosHuge: digest(huge.map(cos)),
     atan: digest(ratios.map(atan)),
     atan2: digest(pairs.map(([y, x]) => atan2(y, x))),
     hypot: digest(pairs.map(([x, y]) => hypot(x, y))),

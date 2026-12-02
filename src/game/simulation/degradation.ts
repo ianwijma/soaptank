@@ -9,7 +9,7 @@ export function bodyWeights(design: TankDesign) {
     .map((part) => ({
       part,
       weight:
-        ((part.type % 10) * part.scale) ** 2 /
+        ((part.type % 10) * part.scale * ((part.type % 10) * part.scale)) /
         Math.max(
           1,
           ...(weapons.length

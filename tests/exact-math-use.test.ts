@@ -50,6 +50,13 @@ function check(file: string, source: string): string[] {
       `${file}:${sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1} ${what}`,
     );
   const visit = (node: ts.Node) => {
+    // The specification lets engines approximate `**`, so a power is written as multiplication.
+    if (
+      ts.isBinaryExpression(node) &&
+      (node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken ||
+        node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskEqualsToken)
+    )
+      report(node.operatorToken, `uses the ${node.operatorToken.getText(sourceFile)} operator`);
     if (ts.isIdentifier(node) && node.text === 'Math') {
       const parent = node.parent;
       if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
@@ -137,6 +144,15 @@ test('the scanner flags engine-dependent use and passes exact use', () => {
   expect(flagged('window.Math.hypot(x, y);')).toBe(1);
   expect(flagged('Math.sin.call(null, x);')).toBe(1);
   expect(flagged('Reflect.get(Math, "sin");')).toBe(1);
+  // The exponent operators, plain and compound, with any exponent.
+  expect(flagged('const a = x ** 2;')).toBe(1);
+  expect(flagged('const a = distance ** 0.3;')).toBe(1);
+  expect(flagged('const a = 2 ** -23;')).toBe(1);
+  expect(flagged('const a = (x ** 2) + (y ** n);')).toBe(2);
+  expect(flagged('x **= 2;')).toBe(1);
+  expect(flagged('a.b **= c;')).toBe(1);
+  expect(flagged('const a = x * x; const b = "x ** 2"; // x ** 2')).toBe(0);
+  expect(flagged('const a = x * x * x; const b = `${y} ** 2`; x *= 2;')).toBe(0);
   // Math.random only as a parameter default.
   expect(flagged('class A { constructor(public r = (Math.random() * 9) >>> 0) {} }')).toBe(0);
   expect(flagged('function f(random: () => number = Math.random) {}')).toBe(0);

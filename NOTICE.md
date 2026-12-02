@@ -27,7 +27,35 @@ Runtime dependencies:
 
 Code adapted from other software:
 
-- `src/game/core/exact-math.ts` is a TypeScript port of the sin, cos, atan and atan2 routines of fdlibm (as kept in musl). Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed at SunSoft, a Sun Microsystems, Inc. business. Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is preserved.
+- `src/game/core/exact-math.ts` is a TypeScript port of the sin, cos, atan and atan2 routines of fdlibm as kept in musl (`__sin.c`, `__cos.c`, `__rem_pio2.c`, `__rem_pio2_large.c`, `atan.c`, `atan2.c`; originally FreeBSD's `k_sin.c`, `k_cos.c`, `e_rem_pio2.c`, `k_rem_pio2.c`, `s_atan.c` and `e_atan2.c`). Two upstream notices apply, each kept as given.
+
+  For `__sin.c`, `__cos.c`, `__rem_pio2.c`, `__rem_pio2_large.c` and `atan2.c`:
+
+  ```text
+  ====================================================
+  Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+  Developed at SunSoft, a Sun Microsystems, Inc. business.
+  Permission to use, copy, modify, and distribute this
+  software is freely granted, provided that this notice
+  is preserved.
+  ====================================================
+  ```
+
+  `__rem_pio2.c` also says "Optimized by Bruce D. Evans."
+
+  For `atan.c`:
+
+  ```text
+  ====================================================
+  Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+  Developed at SunPro, a Sun Microsystems, Inc. business.
+  Permission to use, copy, modify, and distribute this
+  software is freely granted, provided that this notice
+  is preserved.
+  ====================================================
+  ```
 
 Development dependencies, used to build, check and test the game:
 

@@ -123,7 +123,8 @@ export function movePickup(world: World, pickup: Pickup) {
   // Acquisition is always 100px. Class changes pull speed, not acquisition range.
   if (!pickup.forced && gap >= 100) return;
   if (gap < 10) pickup.collected = true;
-  const speed = pickup.forced ? 14 : (1 - gap / (100 * world.player.design.classId ** 3)) * 7;
+  const classId = world.player.design.classId;
+  const speed = pickup.forced ? 14 : (1 - gap / (100 * (classId * classId * classId))) * 7;
   if (gap) {
     pickup.vx = ((world.player.x - pickup.x) / gap) * speed;
     pickup.vy = ((world.player.y - pickup.y) / gap) * speed;

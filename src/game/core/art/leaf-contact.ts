@@ -12,7 +12,9 @@ export function partLeafContact(id: number, x: number, y: number): boolean | und
   return facts?.circles.some((circle) => {
     const rx = circle.rx + circle.lineWidth / 2,
       ry = circle.ry + circle.lineWidth / 2;
-    return ((x - circle.x) / rx) ** 2 + ((y - circle.y) / ry) ** 2 <= 1;
+    const u = (x - circle.x) / rx,
+      v = (y - circle.y) / ry;
+    return u * u + v * v <= 1;
   });
 }
 
