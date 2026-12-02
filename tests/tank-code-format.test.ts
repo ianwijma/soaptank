@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test';
-import { encodeTankCode } from '../src/game/services/tank-code';
-import { STARTER } from '../src/game/data/catalog';
+import {
+  DEFAULT_TANK_CODE_FORMAT,
+  TANK_CODE_FORMATS,
+  decodeTankCode,
+  encodeTankCode,
+  encryptedTankCode,
+  tankCodeFormatFor,
+  type TankCodeFormat,
+} from '../src/game/services/tank-code';
+import { AVATARS, BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
 
 const FIXED_BYTES = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc];
 /** Recorded from the encoder before the format interface existed. */
@@ -23,7 +31,61 @@ async function withFixedRandom<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+const builtin = () => [AVATARS, ENEMIES, BOSSES].flat();
+
 test('encoding the starter tank with fixed random bytes gives the stored code', async () => {
   const code = await withFixedRandom(() => encodeTankCode(STARTER));
   expect(code).toBe(GOLDEN);
+  expect(await withFixedRandom(() => encryptedTankCode.encode(STARTER))).toBe(GOLDEN);
+});
+
+test('the registry holds one format, which is the default and version 1', () => {
+  expect(TANK_CODE_FORMATS).toEqual([encryptedTankCode]);
+  expect(TANK_CODE_FORMATS).toHaveLength(1);
+  expect(DEFAULT_TANK_CODE_FORMAT).toBe(encryptedTankCode);
+  expect(encryptedTankCode.version).toBe(1);
+});
+
+test('every built-in code is recognised by exactly one registered format', () => {
+  for (const design of builtin()) {
+    const matches = TANK_CODE_FORMATS.filter((f) => f.recognises(design.sourceCode!));
+    expect(matches).toHaveLength(1);
+    expect(tankCodeFormatFor(design.sourceCode!)).toBe(encryptedTankCode);
+  }
+});
+
+test('the entry point decodes like the format itself', async () => {
+  for (const design of builtin()) {
+    const code = design.sourceCode!;
+    expect(await decodeTankCode(code)).toEqual(await encryptedTankCode.decode(code));
+  }
+});
+
+test('malformed codes still fail with the same message', async () => {
+  await expect(decodeTankCode('')).rejects.toThrow('Paste a complete tank code.');
+  await expect(decodeTankCode('bad')).rejects.toThrow('Paste a complete tank code.');
+  await expect(decodeTankCode('bad')).rejects.toBeInstanceOf(Error);
+});
+
+test('surrounding whitespace is ignored and the trimmed code is kept', async () => {
+  const code = AVATARS[0].sourceCode!;
+  const decoded = await decodeTankCode(`  \n${code}\t `);
+  expect(decoded.sourceCode).toBe(code);
+  expect(decoded).toEqual(await decodeTankCode(code));
+});
+
+test('a second format is chosen by the shape of the text', async () => {
+  const fakeDesign = { ...STARTER, id: 'fake' };
+  const fake: TankCodeFormat = {
+    version: 2,
+    recognises: (code) => /^[^a-f0-9]/i.test(code),
+    decode: async () => fakeDesign,
+    encode: async () => 'zzz',
+  };
+  const formats = [encryptedTankCode, fake];
+  for (const design of builtin()) {
+    expect(tankCodeFormatFor(design.sourceCode!, formats)).toBe(encryptedTankCode);
+  }
+  expect(tankCodeFormatFor('  zzz-text ', formats)).toBe(fake);
+  expect(tankCodeFormatFor('bad', formats)).toBeUndefined();
 });
