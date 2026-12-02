@@ -1,0 +1,609 @@
+import { expect, test } from 'bun:test';
+import type { FrameAddress, FrameScreen } from '../src/game/core/app-frame';
+import {
+  advance,
+  createHistory,
+  type FrameCommand,
+  type FrameEvent,
+  type FrameHistory,
+  type FrameView,
+} from '../src/game/core/app-history';
+import { FrameLab, type Entry } from './support/frame-lab';
+
+// The sequencer is pure, so the races that Playwright cannot force are replayed here as event
+// sequences. `Run` plays them and records every command. An `answered` event stands for the
+// shell having run `ask-exit` or `close-picker`: the editor has answered, whatever it said.
+const view = (screen: FrameScreen, extra: Partial<FrameView> = {}): FrameView => ({
+  screen,
+  returnTo: null,
+  dialogOpen: false,
+  busy: false,
+  ...extra,
+});
+
+class Run {
+  state: FrameHistory;
+  commands: FrameCommand[] = [];
+  constructor(
+    address: FrameAddress,
+    public current: FrameView = view('menu'),
+  ) {
+    this.state = createHistory(address);
+  }
+  send(event: FrameEvent, shows: FrameView = this.current) {
+    this.current = shows;
+    const step = advance(this.state, event, shows);
+    this.state = step.state;
+    if (step.command) this.commands.push(step.command);
+    return step.command;
+  }
+  pop(address: FrameAddress | null) {
+    return this.send({ type: 'pop', address });
+  }
+  start() {
+    return this.send({ type: 'start' });
+  }
+  /** The screen React committed after an `apply`. */
+  commit(shows: FrameView) {
+    return this.send({ type: 'screen' }, shows);
+  }
+  pushes() {
+    return this.commands.filter((c) => c.type === 'push');
+  }
+}
+
+/** A frame that is started on the menu and then shows My tanks (entries `/`, `/library`). */
+function onLibrary() {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  run.commands.length = 0;
+  run.commit(view('library')); // in-app: My tanks opens
+  expect(run.commands).toEqual([{ type: 'push', address: '/library' }]);
+  run.commands.length = 0;
+  return run;
+}
+
+/** A frame in the editor, opened from the menu (entries `/`, `/editor`). */
+function inEditor() {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  run.commit(view('creator', { returnTo: 'menu' }));
+  run.commands.length = 0;
+  return run;
+}
+
+test('an area change made while idle pushes its address once', () => {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  expect(run.commands).toEqual([{ type: 'apply', action: 'open-menu' }]);
+  run.commit(view('creator', { returnTo: 'menu' }));
+  expect(run.commands.at(-1)).toEqual({ type: 'push', address: '/editor' });
+  expect(run.state.phase).toBe('idle');
+});
+
+// A: the old effect pushed whatever address differed from the screen, also for a screen that a
+// traversal caused, so Back-then-Forward before the menu commit pushed "/" and cut the stack.
+test('A: Back then Forward before the menu commits never pushes; the stack stays [/, /library]', () => {
+  const run = onLibrary();
+  // Back: the browser is on "/" while the library is still shown.
+  expect(run.pop('/')).toEqual({ type: 'apply', action: 'open-menu' });
+  // Forward arrives before React commits the menu: the browser is on "/library" again.
+  expect(run.pop('/library')).toBeNull();
+  expect(run.state.pending).toEqual({ address: '/library' });
+  // The menu commits; the browser's address is "/library" now. Old code pushed "/" here.
+  expect(run.commit(view('menu', { busy: true }))).toBeNull(); // the menu still moves: waits
+  expect(run.state.phase).toBe('settling');
+  expect(run.send({ type: 'settled' }, view('menu'))).toEqual({
+    type: 'apply',
+    action: 'open-library',
+  });
+  expect(run.commit(view('library'))).toBeNull();
+  expect(run.pushes()).toEqual([]);
+  expect(run.state).toMatchObject({ phase: 'idle', frame: '/library', browser: '/library' });
+});
+
+test('A: a screen change that a traversal caused is never pushed, even with nothing queued', () => {
+  const run = onLibrary();
+  expect(run.pop('/')).toEqual({ type: 'apply', action: 'open-menu' });
+  expect(run.commit(view('menu'))).toBeNull();
+  expect(run.pushes()).toEqual([]);
+  expect(run.state).toMatchObject({ phase: 'idle', frame: '/', browser: '/' });
+});
+
+// The one rule: a traversal the frame does not follow gets the shown area's address pushed.
+test('a Forward the screen cannot enter pushes the address of the area it shows', () => {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  run.commit(view('game')); // a run on "/": no push
+  run.commands.length = 0;
+  expect(run.pop('/editor')).toEqual({ type: 'push', address: '/' });
+  expect(run.state).toMatchObject({ phase: 'idle', browser: '/' });
+  // The player opens the editor from the run afterwards: an ordinary push.
+  expect(run.commit(view('creator', { returnTo: 'game' }))).toEqual({
+    type: 'push',
+    address: '/editor',
+  });
+  expect(run.pushes()).toHaveLength(2);
+});
+
+test('an unknown path is refused with the same push', () => {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  run.commands.length = 0;
+  expect(run.pop(null)).toEqual({ type: 'push', address: '/' });
+  expect(run.state).toMatchObject({ phase: 'idle', browser: '/' });
+});
+
+test('a dialog on the menu refuses the traversal: the menu address is pushed', () => {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  run.commands.length = 0;
+  run.current = view('menu', { dialogOpen: true });
+  expect(run.pop('/library')).toEqual({ type: 'push', address: '/' });
+});
+
+test('of the traversals that arrive while one is applied only the latest is handled, once', () => {
+  const run = new Run('/library');
+  run.start();
+  run.commit(view('library'));
+  run.commands.length = 0;
+  expect(run.pop('/')).toEqual({ type: 'apply', action: 'open-menu' });
+  // Two more arrive while the commit is awaited: the browser stands on the last one, and the
+  // earlier one is history (it is not replayed, nothing is applied for it).
+  run.pop('/library');
+  expect(run.state.pending).toEqual({ address: '/library' });
+  run.pop('/');
+  expect(run.state.pending).toEqual({ address: '/' });
+  // The menu commits; the one traversal is judged from the menu to "/": nothing to do.
+  expect(run.commit(view('menu'))).toBeNull();
+  expect(run.commands.map((c) => c.type)).toEqual(['apply']);
+  expect(run.state).toMatchObject({ phase: 'idle', pending: null });
+});
+
+test('traversals that arrive while the menu moves collapse into the latest one', () => {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu', { busy: true }));
+  run.commands.length = 0;
+  run.pop('/editor');
+  run.pop('/library');
+  run.pop('/editor');
+  run.pop('/');
+  expect(run.state.pending).toEqual({ address: '/' });
+  expect(run.send({ type: 'settled' }, view('menu'))).toBeNull();
+  expect(run.commands).toEqual([]);
+  expect(run.state).toMatchObject({ phase: 'idle', pending: null });
+});
+
+// The editor: Back asks, the answer puts the editor's address back, and nothing else happens.
+test('Back from the editor asks once; the editor’s own address goes on top', () => {
+  const run = inEditor();
+  expect(run.pop('/')).toEqual({ type: 'ask-exit' });
+  expect(run.state.phase).toBe('handling');
+  expect(run.send({ type: 'answered' })).toEqual({ type: 'push', address: '/editor' });
+  expect(run.state).toMatchObject({ phase: 'idle', browser: '/editor' });
+  expect(run.commands.map((c) => c.type)).toEqual(['ask-exit', 'push']);
+});
+
+test('confirming the exit is an ordinary area change: the destination is pushed', () => {
+  const run = inEditor();
+  run.pop('/');
+  run.send({ type: 'answered' });
+  expect(run.commit(view('menu'))).toEqual({ type: 'push', address: '/' });
+  expect(run.commands.map((c) => c.type)).toEqual(['ask-exit', 'push', 'push']);
+});
+
+test('a refused or repeated exit request leaves the same push and nothing else', () => {
+  // Whether the editor opened its dialog, kept it, or stayed inert, the sequencer cannot tell
+  // and needs not: the editor's address goes back on top.
+  const run = inEditor();
+  for (let i = 0; i < 3; i++) {
+    expect(run.pop('/')).toEqual({ type: 'ask-exit' });
+    expect(run.send({ type: 'answered' })).toEqual({ type: 'push', address: '/editor' });
+  }
+  expect(run.state.phase).toBe('idle');
+});
+
+test('a traversal that arrives before the editor has answered is handled from the editor', () => {
+  const run = inEditor();
+  run.pop('/');
+  expect(run.pop('/library')).toBeNull();
+  expect(run.state.pending).toEqual({ address: '/library' });
+  // The editor can only return to where it was opened from: the address is refused.
+  expect(run.send({ type: 'answered' })).toEqual({ type: 'push', address: '/editor' });
+  expect(run.state).toMatchObject({ phase: 'idle', pending: null });
+});
+
+test('the picker back is run once and the editor’s address goes on top', () => {
+  const run = inEditor();
+  run.commit(view('viewer', { returnTo: 'menu' })); // same address: no push
+  run.commands.length = 0;
+  expect(run.pop('/')).toEqual({ type: 'close-picker' });
+  expect(run.send({ type: 'answered' }, view('creator', { returnTo: 'menu' }))).toEqual({
+    type: 'push',
+    address: '/editor',
+  });
+});
+
+test('from the menu or My tanks Back/Forward to /editor opens a new tank', () => {
+  const menu = new Run('/');
+  menu.start();
+  menu.commit(view('menu'));
+  expect(menu.pop('/editor')).toEqual({ type: 'apply', action: 'open-editor' });
+  const library = onLibrary();
+  expect(library.pop('/editor')).toEqual({ type: 'apply', action: 'open-editor' });
+  expect(library.commit(view('creator', { returnTo: 'library' }))).toBeNull();
+  expect(library.pushes()).toEqual([]);
+});
+
+// D: the old frame queued the Back that arrived on the start screen and ran it after Play.
+test('D: before Play Home and Back only move the address; Play shows the area it names then', () => {
+  // Loaded on /editor: Home, Back, Home again.
+  const run = new Run('/editor');
+  expect(run.send({ type: 'navigate', address: '/' })).toEqual({ type: 'push', address: '/' });
+  expect(run.pop('/editor')).toBeNull(); // nothing queued, nothing applied
+  expect(run.state.pending).toBeNull();
+  expect(run.send({ type: 'navigate', address: '/' })).toEqual({ type: 'push', address: '/' });
+  // Play at "/": the menu, not the editor the stale Back would have opened.
+  expect(run.start()).toEqual({ type: 'apply', action: 'open-menu' });
+  expect(run.commit(view('menu'))).toBeNull();
+  expect(run.commands.filter((c) => c.type === 'apply')).toEqual([
+    { type: 'apply', action: 'open-menu' },
+  ]);
+  expect(run.state).toMatchObject({ phase: 'idle', started: true, pending: null });
+});
+
+test('D: Play at /editor or /library opens that area, and a traversal before Play is not queued', () => {
+  const editor = new Run('/editor');
+  editor.pop('/');
+  editor.pop('/editor');
+  expect(editor.state.pending).toBeNull();
+  expect(editor.start()).toEqual({ type: 'apply', action: 'open-editor' });
+  const library = new Run('/library');
+  expect(library.start()).toEqual({ type: 'apply', action: 'open-library' });
+});
+
+test('Home clicked on the menu before Play at "/" pushes nothing', () => {
+  const run = new Run('/');
+  expect(run.send({ type: 'navigate', address: '/' })).toBeNull();
+});
+
+// The fake browser: every sequence ends with the invariant checked.
+function lab(address: FrameAddress = '/', older: Entry[] = []) {
+  const l = new FrameLab(address, older);
+  l.play();
+  l.quiesce();
+  return l;
+}
+const addresses = (l: FrameLab) => l.browser.entries.map((e) => e.address);
+
+test('lab: the first screen follows the address and the invariant holds', () => {
+  for (const address of ['/', '/library', '/editor'] as const) {
+    const l = lab(address);
+    l.check();
+    expect(l.screen).toBe(
+      address === '/' ? 'menu' : address === '/library' ? 'library' : 'creator',
+    );
+    expect(l.pushes).toEqual([]);
+  }
+});
+
+test('lab A: Back then Forward before the menu commits leaves My tanks and the stack alone', () => {
+  const l = lab();
+  l.openLibrary();
+  l.quiesce();
+  l.back();
+  l.forward();
+  while (l.browser.execute()); // both popstates arrive before React commits anything
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('library');
+  expect(addresses(l)).toEqual(['/', '/library']);
+  expect(l.pushes).toHaveLength(1);
+});
+
+// The editor was opened from the menu and Home clicked; while the menu moves the user traverses
+// Back, Back, Forward, Forward. The browser stands on the last "/" and nothing is pending: no
+// exit request, no editor under "/".
+test('lab B: Back, Back, Forward, Forward while the menu moves ends on the menu, nothing pending', () => {
+  const l = lab();
+  l.openEditor();
+  l.quiesce();
+  l.goHome();
+  l.commit(); // the menu shows (moving) and its address is pushed
+  expect(l.busy).toBe(true);
+  expect(addresses(l)).toEqual(['/', '/editor', '/']);
+  l.commands.length = 0;
+  l.back();
+  l.back();
+  l.forward();
+  l.forward();
+  while (l.browser.execute());
+  expect(l.browser.position).toBe(2);
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('menu');
+  expect(l.editorDialog).toBe(false);
+  expect(l.commands).toEqual([]); // no exit request, no apply, no push
+  expect(l.browser.position).toBe(2);
+});
+
+test('lab: Back from the editor asks; the address reads /editor at once; Forward is gone; cancel keeps the draft', () => {
+  const l = lab();
+  l.openEditor();
+  l.quiesce();
+  l.back();
+  l.quiesce();
+  expect(l.editorDialog).toBe(true);
+  expect(addresses(l)).toEqual(['/', '/editor']);
+  expect(l.browser.position).toBe(1);
+  l.check();
+  l.forward(); // nothing ahead any more
+  l.quiesce();
+  expect(l.browser.position).toBe(1);
+  l.cancelExit();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('creator');
+  expect(l.commands.map((c) => c.type)).toEqual(['apply', 'push', 'ask-exit', 'push']);
+});
+
+test('lab: Back then confirm leaves the editor with an ordinary push of the destination', () => {
+  const l = lab();
+  l.openEditor();
+  l.quiesce();
+  l.back();
+  l.quiesce();
+  l.confirmExit();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('menu');
+  expect(addresses(l)).toEqual(['/', '/editor', '/']);
+  expect(l.browser.position).toBe(2);
+});
+
+test('lab: Back while the exit dialog is open pushes /editor and nothing else; no second dialog', () => {
+  const l = lab();
+  l.openEditor();
+  l.quiesce();
+  l.back();
+  l.quiesce();
+  expect(l.editorDialog).toBe(true);
+  l.back(); // the editor answers "not now": its dialog has it inert
+  l.quiesce();
+  l.check();
+  expect(l.editorDialog).toBe(true);
+  expect(l.screen).toBe('creator');
+  expect(addresses(l)).toEqual(['/', '/editor']);
+  expect(l.commands.slice(-2).map((c) => c.type)).toEqual(['ask-exit', 'push']);
+});
+
+test('lab: Back while a guide or alert has the editor inert pushes /editor and opens no dialog', () => {
+  const l = lab();
+  l.openEditor();
+  l.quiesce();
+  l.inert = true;
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.editorDialog).toBe(false);
+  expect(l.screen).toBe('creator');
+  expect(addresses(l)).toEqual(['/', '/editor']);
+});
+
+test('lab: a refused Back during a run puts the address back at once and keeps the run', () => {
+  const l = lab();
+  l.openLibrary();
+  l.quiesce();
+  l.goHome();
+  l.quiesce();
+  l.startRun(); // a run on "/": no push
+  l.quiesce();
+  expect(addresses(l)).toEqual(['/', '/library', '/']);
+  l.back(); // "/library" cannot be entered from a run
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('game');
+  expect(addresses(l)).toEqual(['/', '/library', '/']);
+  expect(l.browser.position).toBe(2);
+  expect(l.commands.at(-1)).toEqual({ type: 'push', address: '/' });
+});
+
+test('lab: a refused Forward during a run drops the entry ahead; Forward is gone afterwards', () => {
+  const l = lab();
+  l.openEditor();
+  l.quiesce();
+  l.pressExit();
+  l.confirmExit();
+  l.quiesce();
+  l.startRun();
+  l.quiesce();
+  expect(addresses(l)).toEqual(['/', '/editor', '/']);
+  l.back();
+  l.quiesce(); // refused: "/" pushed after "/editor"
+  l.back();
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('game');
+  l.forward();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('game');
+  expect(l.browser.position).toBe(l.browser.entries.length - 1);
+});
+
+// Older entries: the site may be entered with a stack from this site or from another one. The
+// frame never moves the browser, so it never leaves the site and never loses the editor's work.
+test('lab: a jump to an older entry asks the editor to exit and keeps it; the foreign entry stays', () => {
+  const l = lab('/', [{ address: null }, { address: '/' }]);
+  l.openEditor();
+  l.quiesce();
+  expect(addresses(l)).toEqual([null, '/', '/', '/editor']);
+  l.browser.jump(l.browser.entries[1]!); // the older "/" before the page's own entry
+  l.quiesce();
+  l.check();
+  expect(l.editorDialog).toBe(true);
+  expect(l.screen).toBe('creator');
+  expect(l.browser.current.address).toBe('/editor');
+  expect(l.browser.entries[0]!.address).toBeNull();
+  // Back all the way: the foreign entry is not entered (the page would unload), the rest asks.
+  l.back();
+  l.back();
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('creator');
+  l.cancelExit();
+  l.pressExit();
+  l.confirmExit();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('menu');
+});
+
+test('lab: an older entry with a foreign neighbour and an address added with #a behave like any other', () => {
+  const l = lab('/', [{ address: null }]);
+  l.browser.addHash(); // #a on "/"
+  l.quiesce();
+  l.openEditor();
+  l.quiesce();
+  l.browser.jump(l.browser.entries[1]!); // the page's first entry
+  l.quiesce();
+  l.check();
+  expect(l.editorDialog).toBe(true);
+  l.cancelExit();
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('creator');
+  expect(l.editorDialog).toBe(true);
+});
+
+// The invariant over a random walk of user actions, on the fake browser. The seeds are fixed.
+function mulberry32(seed: number) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const SETS_SCREEN = [
+  'openLibrary',
+  'openEditor',
+  'startRun',
+  'toMenu',
+  'openPicker',
+  'closePicker',
+  'confirmExit',
+  'goHome',
+];
+
+function walk(seed: number, steps: number) {
+  const random = mulberry32(seed);
+  const below = (n: number) => Math.floor(random() * n);
+  const first = (['/', '/', '/library', '/editor'] as const)[below(4)]!;
+  // 0 to 3 older entries: another site's, or this site's at any address.
+  const older: Entry[] = Array.from({ length: below(4) }, () => ({
+    address: [null, '/', '/', '/library', '/editor'][below(5)] as FrameAddress | null,
+  }));
+  const l = new FrameLab(first, older);
+  // Before Play: the header link, Back, Forward and `#a` only move the address.
+  for (let i = below(6); i > 0; i--) {
+    [() => l.homeBeforePlay(), () => l.back(), () => l.forward(), () => l.browser.addHash()][
+      below(4)
+    ]!();
+    while (l.browser.execute());
+  }
+  l.play();
+  l.quiesce();
+  l.check();
+  const actions: Record<string, () => void> = {
+    openLibrary: () => l.openLibrary(),
+    openEditor: () => l.openEditor(),
+    startRun: () => l.startRun(),
+    toggleDialog: () => l.toggleDialog(),
+    toMenu: () => l.show('menu', null),
+    openPicker: () => l.openPicker(),
+    closePicker: () => l.show('creator', l.returnTo),
+    pressExit: () => l.pressExit(),
+    confirmExit: () => l.confirmExit(),
+    cancelExit: () => l.cancelExit(),
+    toggleInert: () => (l.inert = !l.inert),
+    goHome: () => l.goHome(),
+    back: () => l.back(),
+    forward: () => l.forward(),
+    back2: () => (l.back(), l.back()),
+    jump: () => l.browser.jump(l.browser.entries[below(l.browser.entries.length)]!),
+    addHash: () => l.browser.addHash(),
+  };
+  const names = Object.keys(actions);
+  const weight = (name: string) =>
+    ({ back: 4, forward: 3, back2: 2, jump: 2, addHash: 1, toggleInert: 1 })[name] ?? 3;
+  const bag = names.flatMap((name) => Array<string>(weight(name)).fill(name));
+  const done: string[] = [];
+  for (let i = 0; i < steps; i++) {
+    // Only what the committed screen offers.
+    const name = bag[below(bag.length)]!;
+    const menuActs = l.screen === 'menu' && !l.busy && !l.dialogOpen;
+    const allowed: Record<string, boolean> = {
+      openLibrary: menuActs,
+      openEditor: menuActs || l.screen === 'library' || l.screen === 'game',
+      startRun: menuActs,
+      toggleDialog: l.screen === 'menu',
+      toMenu: l.screen === 'library' || l.screen === 'game',
+      openPicker: l.screen === 'creator',
+      closePicker: l.screen === 'viewer',
+      pressExit: l.screen === 'creator',
+      confirmExit: l.editorDialog,
+      cancelExit: l.editorDialog,
+    };
+    if (allowed[name] === false) continue;
+    // A click comes after React has committed what the one before set.
+    if (SETS_SCREEN.includes(name) && l.committing) continue;
+    done.push(name);
+    actions[name]!();
+    // Time passes unevenly: a few things happen, the rest stays in flight.
+    for (let t = below(4); t > 0; t--) {
+      const kind = below(4);
+      if (kind === 0) l.browser.execute();
+      else if (kind === 1) l.commit();
+      else if (kind === 2 && l.busy) l.settleMenu();
+      else l.feed({ type: 'settled' });
+    }
+    if (random() < 0.2) {
+      l.quiesce();
+      try {
+        l.check();
+      } catch (error) {
+        throw new Error(`seed ${seed}, step ${i}: ${done.slice(-12).join(', ')}\n${error}`);
+      }
+    }
+  }
+  l.quiesce();
+  l.check();
+  return l;
+}
+
+test('a random walk of user actions keeps the address and the frame in step (seed 20261203)', () => {
+  const l = walk(20261203, 4000);
+  const count = (type: string) => l.commands.filter((c) => c.type === type).length;
+  // The walk is not idle: it pushes, asks the editor, applies areas.
+  expect(count('push')).toBeGreaterThan(100);
+  expect(count('ask-exit')).toBeGreaterThan(20);
+  expect(count('apply')).toBeGreaterThan(20);
+  expect(l.browser.popstates).toBeGreaterThan(100);
+});
+
+test('random walks from 300 other seeds keep the invariant too', () => {
+  for (let seed = 1; seed <= 300; seed++) walk(seed, 500);
+});

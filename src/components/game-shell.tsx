@@ -8,6 +8,17 @@ import { NEW_ENEMY_STATS } from '@/game/core/creator-enemy-stats';
 import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
+import { usePathname } from 'next/navigation';
+import { type FrameScreen } from '@/game/core/app-frame';
+import {
+  advance,
+  createHistory,
+  type FrameCommand,
+  type FrameEvent,
+  type FrameHistory,
+  type FrameView,
+} from '@/game/core/app-history';
+import { currentAddress, listenToAddress, pushAddress } from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen, winShade } from '@/game/services/win-screen';
 import { loadProfile, saveProfile, submitCreatedTank } from '@/game/services/profile';
@@ -30,7 +41,7 @@ import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
 import { Dialog, Icon } from './ui';
 
-type Screen = 'menu' | 'game' | 'creator' | 'library' | 'viewer';
+type Screen = FrameScreen;
 type Overlay = 'settings' | 'sources' | 'edit-confirm' | 'edit-choice' | null;
 interface EditorContext {
   initial: TankDesign;
@@ -43,6 +54,17 @@ interface UpgradeContext {
   menu: UpgradeMenu;
   world: World;
   automatic: boolean;
+}
+/** The empty design the menu's "Enemy tank creator" opens. */
+function newEnemyTank(): TankDesign {
+  return {
+    ...STARTER,
+    id: 'new',
+    name: 'My Enemy Tank',
+    avatar: false,
+    ...NEW_ENEMY_STATS,
+    parts: [],
+  };
 }
 export default function GameShell() {
   const [pack, setPack] = useState<AssetPack | null>(null),
@@ -248,12 +270,12 @@ export default function GameShell() {
     showScreen('menu');
     setOverlay(null);
   }
-  function edit(initial: TankDesign, upgrade = false) {
+  function edit(initial: TankDesign, upgrade = false, blankName = screen === 'menu') {
     world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
     setEditor({
       initial,
-      saveName: screen === 'menu' ? '' : initial.name,
+      saveName: blankName ? '' : initial.name,
       returnTo: screen,
       upgrade,
     });
@@ -327,15 +349,113 @@ export default function GameShell() {
       setStorageError(!saveProfile(profile));
     setOverlay(null);
   }
+  function goHome() {
+    if (!pack) {
+      // The start screen: the address is all there is to change.
+      feed({ type: 'navigate', address: '/' });
+      return;
+    }
+    if (screen === 'menu') {
+      // Whatever panel or dialog is open closes, as the reload it replaces did.
+      if (overlay !== null) {
+        if (overlay === 'settings' && profile) setStorageError(!saveProfile(profile));
+        setMenuMotion(new MainMenuMotion());
+        setOverlay(null);
+      }
+      return;
+    }
+    // What a reload did before: whatever was open or running is gone, and the menu shows.
+    upgradeRef.current?.menu.dispose();
+    upgradeRef.current = null;
+    setUpgrade(null);
+    winRef.current?.dispose();
+    winRef.current = null;
+    setWin(null);
+    setEditor(null);
+    setViewer(null);
+    if (world) menu();
+    else {
+      showScreen('menu');
+      setOverlay(null);
+    }
+  }
+  // The address follows the screen, and Back/Forward move between areas without loading anything.
+  // One sequencer (`core/app-history.ts`) owns every history write and every traversal; this
+  // component feeds it events and runs the one command each step may return.
+  const sequence = useRef<FrameHistory | null>(null);
+  // The editor's own exit request, the very function its "Exit tank creator" button calls.
+  const exitGuard = useRef<(() => boolean) | null>(null);
+  const feedLatest = useRef<(event: FrameEvent) => void>(() => {});
+  function currentView(): FrameView {
+    return {
+      screen,
+      returnTo: editor?.returnTo ?? null,
+      dialogOpen: screen === 'menu' && overlay !== null,
+      busy: menuMotion.busy,
+    };
+  }
+  function run(command: FrameCommand) {
+    if (command.type === 'push') {
+      pushAddress(command.address);
+      feed({ type: 'settled' }); // a traversal that waited for the push may go on
+    } else if (command.type === 'apply') {
+      if (command.action === 'open-editor') edit(newEnemyTank(), false, true);
+      else showScreen(command.action === 'open-library' ? 'library' : 'menu');
+    } else if (command.type === 'ask-exit') {
+      exitGuard.current?.(); // the editor opens its dialog, or stays inert: either way it stays
+      feed({ type: 'answered' });
+    } else {
+      loadEditorTank(); // the picker's own back
+      feed({ type: 'answered' });
+    }
+  }
+  function feed(event: FrameEvent) {
+    const current = sequence.current;
+    if (!current) return;
+    const result = advance(current, event, currentView());
+    sequence.current = result.state;
+    if (result.command) run(result.command);
+  }
+  feedLatest.current = feed;
+  useEffect(() => {
+    sequence.current = createHistory(currentAddress());
+    const stop = listenToAddress((address) => feedLatest.current({ type: 'pop', address }));
+    // The moving menu has no React state of its own, so the stage's steps look again.
+    const unsubscribe = stage.subscribe({
+      beforeStep: () => feedLatest.current({ type: 'settled' }),
+    });
+    return () => {
+      stop();
+      unsubscribe();
+    };
+  }, [stage]);
+  useEffect(() => {
+    // Before the start screen is done a loaded address (such as /editor) waits for its area.
+    if (pack) feedLatest.current({ type: 'screen' });
+  }, [pack, screen]);
   const settings = profile?.settings;
+  // The path Next.js's router holds, for tests: it must follow the address the frame writes.
+  const routerPath = usePathname();
   return (
     <main
       className="site-shell"
+      data-router-path={routerPath}
       onPointerDownCapture={() => audio?.unlock()}
       onKeyDownCapture={() => audio?.unlock()}
     >
       <header className="site-header">
-        <a className="project-name" href="/" aria-label="Soap Tank home">
+        <a
+          className="project-name"
+          href="/"
+          aria-label="Soap Tank home"
+          onClick={(event) => {
+            // A plain click stays in the frame; the href still serves a new tab or window.
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+            if (event.altKey) return;
+            event.preventDefault();
+            goHome();
+          }}
+        >
           <span className="brand-bubbles" aria-hidden="true">
             <i />
             <i />
@@ -372,7 +492,9 @@ export default function GameShell() {
                   setPack(p);
                   setMenuMotion(new MainMenuMotion());
                   setMusicRequest({ mode: 'menu' });
-                  showScreen('menu');
+                  // The start screen comes first whatever the address; then the area the address
+                  // names at this moment (Back, Forward and Home before Play only moved it).
+                  feed({ type: 'start' });
                 }}
               />
             ) : null}
@@ -392,14 +514,7 @@ export default function GameShell() {
                     if (!menuMotion.open()) return;
                     setOverlay('settings');
                   } else if (name === 'enemyCreator_btn') {
-                    edit({
-                      ...STARTER,
-                      id: 'new',
-                      name: 'My Enemy Tank',
-                      avatar: false,
-                      ...NEW_ENEMY_STATS,
-                      parts: [],
-                    });
+                    edit(newEnemyTank());
                   } else if (name === 'partsPacks_btn') showScreen('library');
                 }}
               />
@@ -525,6 +640,7 @@ export default function GameShell() {
                 }
                 onSave={saveTank}
                 onExit={exitEditor}
+                exitGuard={exitGuard}
                 onLoad={(limits) => {
                   upgradeRef.current?.menu.showChild('viewer');
                   setViewer(limits);

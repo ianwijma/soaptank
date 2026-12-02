@@ -49,7 +49,8 @@ test(`creator saves fresh edited copies and persists the third-tank medal`, asyn
   expect(profile.tanks[0].name).toBe('Imported 0');
   expect(profile.achievements).toContain('Tank Creator');
   expect(profile.nextTankId).toBe(10000002);
-  await page.reload();
+  // A reload would reopen the editor at /editor; the test starts the page again from the menu.
+  await page.goto('/');
   expect((await read()).achievements).toContain('Tank Creator');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
