@@ -2,7 +2,7 @@ import { Container, Graphics } from 'pixi.js';
 import type { Effect, Field } from '../core/types';
 import { FieldLowerEffectsView, type LowerEffectMaskPaint } from './field-lower-effects-view';
 import { readEffectPlayback } from '../simulation/effect-playback';
-import { STAGE } from '../core/constants';
+import { VISIBLE_AREA } from '../core/constants';
 import screenArt from '../data/screen-effect-art.json';
 
 /** Paint projection retains the actual engine object independently of its transformed values. */
@@ -20,7 +20,7 @@ export class CombatEffectsView {
   private effectNodes = new Map<Effect, Graphics>();
   private lowerViews = new Map<Field, FieldLowerEffectsView>();
   constructor() {
-    this.screen.position.set(STAGE.cx, STAGE.cy);
+    this.screen.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
   }
   lower(field: Field) {
     return this.lowerViews.get(field);
@@ -81,10 +81,12 @@ export class CombatEffectsView {
           width: Math.max(1, 35 * (1 - progress)),
         });
       } else if (screenClip) {
-        graphics.rect(-STAGE.cx, -STAGE.cy, STAGE.width, STAGE.height).fill({
-          color: effect.symbol === screenArt.ink.symbol ? 0x101c36 : 0xffffff,
-          alpha: screenClip.opacity[age] * (effect.symbol === screenArt.ink.symbol ? 0.85 : 1),
-        });
+        graphics
+          .rect(-VISIBLE_AREA.cx, -VISIBLE_AREA.cy, VISIBLE_AREA.width, VISIBLE_AREA.height)
+          .fill({
+            color: effect.symbol === screenArt.ink.symbol ? 0x101c36 : 0xffffff,
+            alpha: screenClip.opacity[age] * (effect.symbol === screenArt.ink.symbol ? 0.85 : 1),
+          });
       } else if (effect.symbol === 2175) {
         const placement =
           playback.status === 'retained'

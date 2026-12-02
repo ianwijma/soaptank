@@ -1,5 +1,6 @@
 import { PauseBitmapHistory, straightBitmap } from '../core/bitmap-blur';
 import { WinScreenState } from '../core/win-screen';
+import { VISIBLE_AREA } from '../core/constants';
 import type { StageRuntime } from './stage-runtime';
 
 export type WinAction = 'continue' | 'menu';
@@ -30,7 +31,11 @@ export class WinScreen {
     try {
       const capture = stage.capture.capture({ refresh: true });
       if (capture) {
-        this.history = new PauseBitmapHistory(550, 450, capture.data);
+        this.history = new PauseBitmapHistory(
+          VISIBLE_AREA.width,
+          VISIBLE_AREA.height,
+          capture.data,
+        );
         this.captureCount = 1;
       }
     } catch (error) {
@@ -68,10 +73,10 @@ export class WinScreen {
     if (!this.history) return; // Setup's capture sees a transparent working bitmap.
     const surface = (this.surface ??= document.createElement('canvas'));
     if (this.paintedAge !== this.motion.age) {
-      surface.width = 550;
-      surface.height = 450;
+      surface.width = VISIBLE_AREA.width;
+      surface.height = VISIBLE_AREA.height;
       const paint = surface.getContext('2d')!;
-      const image = paint.createImageData(550, 450);
+      const image = paint.createImageData(VISIBLE_AREA.width, VISIBLE_AREA.height);
       straightBitmap(this.history.pixels, image.data);
       paint.putImageData(image, 0, 0);
       this.paintedAge = this.motion.age;
@@ -100,6 +105,6 @@ export class WinScreen {
 export function winShade() {
   return (context: CanvasRenderingContext2D) => {
     context.fillStyle = '#00000040';
-    context.fillRect(0, 0, 550, 450);
+    context.fillRect(0, 0, VISIBLE_AREA.width, VISIBLE_AREA.height);
   };
 }
