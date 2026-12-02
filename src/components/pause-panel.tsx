@@ -5,6 +5,7 @@ import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank, Settings } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { PAUSE, PauseMotion } from '@/game/core/pause-motion';
+import { VISIBLE_AREA } from '@/game/core/constants';
 import { BubbleText, Dialog, Icon } from './ui';
 import { cssFontFamily } from './font-family';
 import { TankInfoPanel } from './tank-info-panel';
@@ -35,6 +36,7 @@ const buttons = [
     action: 'settings',
   },
 ] as const;
+const VISIBLE_VIEW_BOX = `0 0 ${VISIBLE_AREA.width} ${VISIBLE_AREA.height}`;
 const pauseMatrix = (m: (typeof PAUSE.root)[number]['matrix']) =>
   `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.tx / 20} ${m.ty / 20})`;
 
@@ -171,7 +173,7 @@ export function PausePanel({
       onShortcutClose={resume}
       scrimClassName="pause-bitmap-scrim"
     >
-      <svg className="pause-root" viewBox="0 0 550 450" aria-hidden="true">
+      <svg className="pause-root" viewBox={VISIBLE_VIEW_BOX} aria-hidden="true">
         {PAUSE.root.map((piece) => {
           return (
             <g key={piece.depth} transform={pauseMatrix(piece.matrix)}>
@@ -198,7 +200,7 @@ export function PausePanel({
       <svg
         ref={shade}
         className="pause-shade"
-        viewBox="0 0 550 450"
+        viewBox={VISIBLE_VIEW_BOX}
         aria-hidden="true"
         style={{ opacity: (PAUSE.shade.color[3] / 255) * motion.layerAlpha }}
       >
