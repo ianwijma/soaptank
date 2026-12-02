@@ -71,6 +71,7 @@ export function TankCreator({
   profileMaxClass,
   onSave,
   onExit,
+  exitGuard,
   onLoad,
 }: {
   pack: AssetPack;
@@ -85,6 +86,8 @@ export function TankCreator({
   profileMaxClass?: number;
   onSave: (tank: TankDesign) => TankDesign | undefined;
   onExit: () => void;
+  /** Holds the exit button's own request, for the browser's Back: it returns false when refused. */
+  exitGuard?: { current: (() => boolean) | null };
   onLoad: (limits: ViewerLimits & { avatar: boolean }) => void;
 }) {
   const [design, setDesignState] = useState<TankDesign>(() => structuredClone(initial)),
@@ -672,6 +675,25 @@ export function TankCreator({
     }
     draw();
   }
+  // The one exit request: the exit button and the browser's Back both call it, so they cannot
+  // diverge. The save/discard dialog asks before anything is lost. While the guide, an alert or
+  // a dialog has the editor inert, the request does nothing and says so (false).
+  function requestExit(): boolean {
+    if (saveDialog || guideActive || alertActive) return false;
+    setDetails(null);
+    dialogOpener.current = document.activeElement as HTMLElement | null;
+    setSaveDialog({ kind: 'exit', tank: finalDesign });
+    return true;
+  }
+  useEffect(() => {
+    if (exitGuard) exitGuard.current = requestExit;
+  });
+  useEffect(
+    () => () => {
+      if (exitGuard) exitGuard.current = null;
+    },
+    [exitGuard],
+  );
   const editor = (
     <div
       className={`creator stage-background ${overGame ? 'over-game' : ''}`}
@@ -736,15 +758,7 @@ export function TankCreator({
           });
         }}
       />
-      <CreatorButton
-        name="Exit_mc"
-        label="Exit tank creator"
-        onClick={() => {
-          setDetails(null);
-          dialogOpener.current = document.activeElement as HTMLElement | null;
-          setSaveDialog({ kind: 'exit', tank: finalDesign });
-        }}
-      />
+      <CreatorButton name="Exit_mc" label="Exit tank creator" onClick={() => void requestExit()} />
       <div className="creator-meters">
         <div>
           Class {classId}
