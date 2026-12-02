@@ -19,6 +19,27 @@ function finishTransit(world: World) {
 function step(world: World, n: number, change: Partial<ReturnType<typeof input>> = {}) {
   for (let i = 0; i < n; i++) world.step({ ...input(), ...change });
 }
+/**
+ * A throw that replaces a crossing in progress has to end in a normal, playable state: the throw
+ * arrives, the tank plays, and a later crossing over the east edge starts and arrives like any other.
+ */
+function playOnAfterThrow(world: World) {
+  finishTransit(world);
+  expect(world.mode).toBe('playing');
+  expect(world.transit).toBeNull();
+  const from = { ...world.mapPosition };
+  // Line up on the middle row, then drive east out of the field.
+  for (let i = 0; i < 900 && !world.transit; i++) {
+    const { y } = world.player;
+    step(world, 1, { up: y > 40, down: y < -40, right: Math.abs(y) <= 40 });
+  }
+  expect(world.mode).toBe('transit');
+  expect(world.transit?.direction).toEqual({ x: 1, y: 0 });
+  finishTransit(world);
+  expect(world.mode).toBe('playing');
+  expect(world.transit).toBeNull();
+  expect(world.mapPosition).toEqual({ col: from.col + 1, row: from.row });
+}
 
 describe('gameplay rules', () => {
   test('new game starts in an empty tutorial field with full health and an empty growth bar', () => {
@@ -229,6 +250,7 @@ describe('gameplay rules', () => {
       expect(w.mapPosition).toEqual({ col: 1, row: 2 });
       expect(w.player.life).toBe(w.player.maxLife);
       expect(w.growth).toBe(25);
+      playOnAfterThrow(w);
     });
     test('when a death mid-crossing would need a diagonal step', () => {
       const w = afterTwoJumps();
@@ -240,6 +262,7 @@ describe('gameplay rules', () => {
       expect(w.transit?.direction).toEqual({ x: 0, y: 1 });
       expect(w.mapPosition).toEqual({ col: 2, row: 2 });
       expect(w.growth).toBe(25);
+      playOnAfterThrow(w);
     });
     test('when a death mid-crossing would need a zero step', () => {
       const w = new World([], [], 8);
@@ -254,6 +277,7 @@ describe('gameplay rules', () => {
       expect(w.transit?.direction).toEqual({ x: -1, y: 0 });
       expect(w.mapPosition).toEqual({ col: -1, row: 0 });
       expect(w.growth).toBe(25);
+      playOnAfterThrow(w);
     });
   });
   test('hits never reduce growth', () => {
@@ -306,6 +330,25 @@ describe('gameplay rules', () => {
     finishTransit(w);
     w.growth = 1000;
     w.jump({ x: 1, y: 0 });
+    expect(w.transit?.next.boss).toBe(true);
+    expect(w.bossTriggered).toBe(true);
+  });
+  test('boss gate today: a crossing into a cached field never brings the boss, the next new field does', () => {
+    // As on `develop` before the health and growth split: the boss is rolled where a field is
+    // created, so a qualifying crossing into a field the player has seen is not "the first
+    // crossing". The plan lists this as an open point for the maintainer (section K).
+    const w = new World([], [], 1);
+    w.progression.level = 6;
+    w.growth = 999;
+    w.jump({ x: 1, y: 0 });
+    finishTransit(w);
+    w.growth = 1000;
+    w.jump({ x: -1, y: 0 });
+    expect(w.transit?.next).toBe(w.fields.get('0,0'));
+    expect(w.transit?.next.boss).toBe(false);
+    expect(w.bossTriggered).toBe(false);
+    finishTransit(w);
+    w.jump({ x: -1, y: 0 });
     expect(w.transit?.next.boss).toBe(true);
     expect(w.bossTriggered).toBe(true);
   });

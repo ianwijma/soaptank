@@ -52,7 +52,6 @@ test(`secondary help pauses on avatar replacement and persists before closing`, 
     await visitAdjacentFieldAndReturn(page);
     await page.keyboard.up('Space');
     await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
-    await page.getByRole('button', { name: 'YES', exact: true }).click();
     await page.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
     await saveCreator(page);
   };

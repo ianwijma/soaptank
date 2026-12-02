@@ -45,38 +45,5 @@ export function SecondaryHelpPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function EditConfirmPanel({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
-  return (
-    <Dialog title="Edit your tank?" className="stage-dialog edit-confirm-screen" onClose={onNo}>
-      <p className="sr-only">
-        Are you sure you want to edit your tank? Your health and growth stay as they are.
-      </p>
-      {HUD.editConfirm.map((piece) => {
-        const label = piece.name === 'yes_btn' ? 'YES' : piece.name === 'no_btn' ? 'NO' : '';
-        return label ? (
-          <button
-            key={piece.symbol}
-            className="edit-confirm-button"
-            aria-label={label}
-            onClick={label === 'YES' ? onYes : onNo}
-            style={{
-              left: piece.x + piece.bounds.x,
-              top: piece.y + piece.bounds.y,
-              width: piece.bounds.width,
-              height: piece.bounds.height,
-            }}
-          >
-            {label}
-          </button>
-        ) : null;
-      })}
-      <div className="edit-confirm-copy" aria-hidden="true">
-        <p>Are you sure you want to edit your tank?</p>
-        <p>Your health and growth stay as they are.</p>
-      </div>
-    </Dialog>
-  );
-}
-
 export { UpgradePanel } from './upgrade-panel';
 export { upgradeWeaponSummary as weaponSummary } from '@/game/core/upgrade-screen';

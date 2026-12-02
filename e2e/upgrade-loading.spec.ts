@@ -53,10 +53,6 @@ test(`missing class-three level-one default retains loading and stable offstage 
   await page.locator('.game-canvas').focus();
   await visitAdjacentFieldAndReturn(page);
   await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
   const foreground = menu.locator('.upgrade-foreground');
   await expect(foreground).toHaveAttribute('data-upgrade-pending', '1');

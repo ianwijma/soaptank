@@ -55,10 +55,6 @@ test(`upgrade screen preserves authored three-card geometry, summaries and live 
   await page.locator('.game-canvas').focus();
   await visitAdjacentFieldAndReturn(page);
   await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true }),
     cards = menu.locator('.upgrade-card'),
     canvases = cards.locator('canvas');
@@ -152,10 +148,6 @@ test(`upgrade screen preserves authored three-card geometry, summaries and live 
   const disposedAge = await retainedPreview!.getAttribute('data-upgrade-age');
   const disposedDraws = await retainedPreview!.getAttribute('data-observed-upgrade-draws');
   await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   await expect(bitmap).toHaveAttribute('data-upgrade-counter', '39');
   expect(await retainedPreview!.getAttribute('data-upgrade-age')).toBe(disposedAge);
   expect(await retainedPreview!.getAttribute('data-observed-upgrade-draws')).toBe(disposedDraws);

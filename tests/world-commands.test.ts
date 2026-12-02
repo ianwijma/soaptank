@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import type { WorldCommand } from '../src/game/core/commands';
 import type { InputFrame, TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
@@ -360,6 +360,119 @@ test('a refused upgrade pick is recorded and refused again on replay', () => {
   expect(replay.lastStepCommands).toEqual(steps[5].commands);
   steps.slice(6).forEach((step) => replay.step(step.input, step.commands));
   expect(snapshot(replay)).toEqual(snapshot(live));
+});
+
+/** Level 1, the upgrade placed and finished, in a field with enemies. */
+function atLevelOne() {
+  const world = startBeforeUpgrade();
+  world.step(emptyInput());
+  world.selectUpgrade(world.offers[0]);
+  expect(world.progression.level).toBe(1);
+  expect(world.mode).toBe('playing');
+  return world;
+}
+
+// The editor opens while the world is playing and then paused, the way the browser opens it
+// (`canEdit`, then a `pause`). An edit command anywhere else is refused: the browser would not
+// have opened the editor there (an unconfirmed reading, plan section K).
+describe('an edit command is ignored where the browser does not open the editor', () => {
+  const refusedIn: [string, (world: World) => void][] = [
+    ['during a crossing', (world) => world.jump({ x: 1, y: 0 })],
+    [
+      'while the upgrade menu is open',
+      (world) => {
+        world.growth = world.growthLength;
+        world.step(emptyInput());
+      },
+    ],
+    [
+      'while the secondary help is open',
+      (world) => {
+        world.mode = 'secondary-help';
+      },
+    ],
+    [
+      'on the win screen',
+      (world) => {
+        world.mode = 'won';
+      },
+    ],
+    [
+      'while a field collapses',
+      (world) => {
+        world.mode = 'collapse';
+      },
+    ],
+    [
+      'while the tank is dying, before the downgrade',
+      (world) => {
+        world.damage(world.player, 1000);
+        expect(world.player.life).toBeLessThanOrEqual(0);
+      },
+    ],
+  ];
+  for (const [name, prepare] of refusedIn)
+    test(name, () => {
+      const world = atLevelOne();
+      prepare(world);
+      const before = {
+        mode: world.mode,
+        level: world.progression.level,
+        life: world.player.life,
+        growth: world.growth,
+        design: world.player.design,
+        saved: world.progression.history[world.progression.level],
+        history: world.progression.history.map((design) => design?.id),
+      };
+      expect(world.command({ type: 'edit-player', design: armed })).toBe(false);
+      expect({
+        mode: world.mode,
+        level: world.progression.level,
+        life: world.player.life,
+        growth: world.growth,
+        design: world.player.design,
+        saved: world.progression.history[world.progression.level],
+        history: world.progression.history.map((design) => design?.id),
+      }).toEqual(before);
+      expect(world.player.design.id).not.toBe('armed');
+    });
+  test('a dying tank is downgraded, and the refused edit saved nothing nor opened the help', () => {
+    const world = atLevelOne();
+    world.damage(world.player, 1000);
+    world.command({ type: 'edit-player', design: armed });
+    world.step(emptyInput());
+    expect(world.progression.level).toBe(0);
+    expect(world.mode).toBe('playing');
+    expect(world.progression.history.map((design) => design?.id)).not.toContain('armed');
+  });
+  test('a refused edit is recorded and refused again on replay', () => {
+    const make = () => {
+      const world = atLevelOne();
+      world.damage(world.player, 1000);
+      return world;
+    };
+    const live = make();
+    const steps = record(live, 5, (index) => {
+      if (index === 0) expect(live.command({ type: 'edit-player', design: armed })).toBe(false);
+    });
+    expect(steps[0].commands).toEqual([{ type: 'edit-player', design: armed }]);
+    const replay = make();
+    for (const step of steps) replay.step(step.input, step.commands);
+    expect(snapshot(replay)).toEqual(snapshot(live));
+  });
+  test('it is accepted while playing and in the paused edit flow', () => {
+    for (const paused of [false, true]) {
+      const world = atLevelOne();
+      if (paused) {
+        world.command({ type: 'pause' });
+        world.command({ type: 'open-edit-offers' });
+        expect(world.mode).toBe('paused');
+      }
+      expect(world.command({ type: 'edit-player', design: armed })).toBe(true);
+      expect(world.player.design.id).toBe('armed');
+      expect(world.progression.history[1]?.id).toBe('armed');
+    }
+  });
 });
 
 test('continuing after a win replays to the same run', () => {

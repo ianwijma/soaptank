@@ -551,7 +551,7 @@ export class World {
    * Applies a choice at once, between steps, and files it under the next step. A step is never
    * changed from the inside: a command issued while one runs (from a rule callback, say) is
    * applied when that step ends, which is also where a replay applies it (first thing in the
-   * next step). False means a `place-upgrade` was refused; a deferred one reports true.
+   * next step). False means a `place-upgrade` or `edit-player` was refused; a deferred one reports true.
    */
   command(issued: WorldCommand): boolean {
     // The record and the World each keep their own copy: later changes to the caller's design
@@ -591,6 +591,7 @@ export class World {
       case 'place-upgrade':
         return this.placeUpgrade(command.design);
       case 'edit-player':
+        if (!this.editOpen) return false;
         this.editPlayer(command.design);
         break;
       case 'finish-upgrade':
@@ -755,7 +756,15 @@ export class World {
         }
       }
     }
-    this.hud.advance(tank.life, this.growth, firePanelHeight(tank));
+    this.hud.advance(
+      {
+        life: tank.life,
+        maxLife: tank.maxLife,
+        growth: this.growth,
+        growthLength: this.growthLength,
+      },
+      firePanelHeight(tank),
+    );
     this.hud.capture(tank, this.secondaryCounter, this.growth, this.growthLength);
     if (tank.status.sticky > 0) tank.status.sticky--;
     this.checkProgression();
@@ -1319,6 +1328,17 @@ export class World {
     this.player.life = Math.min(kept, this.player.maxLife);
     this.onProgression([...this.progression.history]);
     this.revision++;
+  }
+  /**
+   * Where an `edit-player` command is accepted: playing, or paused by the edit flow (the browser
+   * checks `canEdit`, then pauses before it offers the editor). Not during a crossing, not in the
+   * upgrade menu, the help, the win screen or a collapse, and not while the tank is dying (health
+   * at or below 0 with its downgrade pending). An unconfirmed reading, plan section K.
+   */
+  private get editOpen() {
+    return (
+      (this.mode === 'playing' || this.mode === 'paused') && !this.transit && this.player.life > 0
+    );
   }
   get canEdit() {
     return (

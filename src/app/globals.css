@@ -898,46 +898,6 @@ kbd {
   padding: 0;
   background: transparent;
 }
-.edit-confirm-screen {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-.edit-confirm-button {
-  position: absolute;
-  border: 0;
-  padding: 0;
-  border-radius: 12px;
-  color: #fff;
-  background: #ffffff33;
-  font:
-    15px Arial,
-    sans-serif;
-}
-.edit-confirm-copy {
-  position: absolute;
-  left: 32.5px;
-  top: 163.9px;
-  width: 484.95px;
-  height: 112px;
-  border-block: 1px dashed #ffffff88;
-  text-align: center;
-  pointer-events: none;
-}
-.edit-confirm-copy p:first-child {
-  margin-top: 16px;
-  font:
-    17px 'Arial Narrow',
-    Arial,
-    sans-serif;
-}
-.edit-confirm-copy p:last-child {
-  margin-top: 8px;
-  font:
-    12px 'Arial Narrow',
-    Arial,
-    sans-serif;
-}
 .stage-dialog {
   position: absolute;
   inset: 0;
@@ -1082,8 +1042,7 @@ kbd {
   background: transparent;
   backdrop-filter: none;
 }
-.secondary-help-screen img,
-.edit-confirm-screen img {
+.secondary-help-screen img {
   max-width: none;
 }
 .secondary-help-copy {
@@ -1187,9 +1146,6 @@ kbd {
 }
 .modal-scrim.upgrade-retained-child {
   z-index: 9;
-}
-.modal-scrim:has(.edit-confirm-screen) {
-  backdrop-filter: none;
 }
 .upgrade-bitmap {
   position: absolute;

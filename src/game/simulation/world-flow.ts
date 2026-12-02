@@ -73,7 +73,9 @@ export class WorldFlow {
     return true;
   }
   cross() {
-    this.saved = this.state;
+    // A crossing that replaces one in progress (the death throw) keeps the mode the first one
+    // was going to return to; saving 'transit' would leave the arrival in transit with no crossing.
+    if (this.state !== 'transit') this.saved = this.state;
     this.state = 'transit';
   }
   arrive() {

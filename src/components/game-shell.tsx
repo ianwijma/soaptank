@@ -42,14 +42,14 @@ import { TankViewer } from './tank-viewer';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
-import { UpgradePanel, EditConfirmPanel, SecondaryHelpPanel } from './game-panels';
+import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
 import { Dialog, Icon } from './ui';
 
 type Screen = FrameScreen;
-type Overlay = 'settings' | 'sources' | 'edit-confirm' | 'edit-choice' | null;
+type Overlay = 'settings' | 'sources' | 'edit-choice' | null;
 interface EditorContext {
   initial: TankDesign;
   saveName: string;
@@ -287,8 +287,8 @@ export default function GameShell() {
       },
       target.player.design.classId,
     );
-    if (automatic) menu.setupOffers(target.player.design.classId, target.offers);
-    else menu.showConfirmation();
+    // An upgrade has its offers already; an edit asks the World for them (`open-edit-offers`).
+    menu.setupOffers(target.player.design.classId, target.offers);
     const context = { menu, world: target, automatic };
     upgradeRef.current = context;
     setUpgrade(context);
@@ -621,8 +621,9 @@ export default function GameShell() {
                   onEdit={() => {
                     if (!world.canEdit) return;
                     world.command({ type: 'pause' });
+                    world.command({ type: 'open-edit-offers' });
                     openUpgradeMenu(world, false);
-                    setOverlay('edit-confirm');
+                    setOverlay('edit-choice');
                     refresh();
                   }}
                 />
@@ -669,21 +670,6 @@ export default function GameShell() {
                     onClose={() => {
                       world.command({ type: 'close-secondary-help' });
                       refresh();
-                    }}
-                  />
-                ) : null}
-                {screen === 'game' && overlay === 'edit-confirm' ? (
-                  <EditConfirmPanel
-                    onYes={() => {
-                      world.command({ type: 'open-edit-offers' });
-                      upgradeRef.current?.menu.setupOffers(
-                        world.player.design.classId,
-                        world.offers,
-                      );
-                      setOverlay('edit-choice');
-                    }}
-                    onNo={() => {
-                      upgradeRef.current?.menu.complete();
                     }}
                   />
                 ) : null}

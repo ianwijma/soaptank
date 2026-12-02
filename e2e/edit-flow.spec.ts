@@ -62,17 +62,19 @@ test(`edit slider: map variants, confirmation, same-level choice and editor canc
   await expect.poll(async () => (await edit.boundingBox())!.width).toBeCloseTo(24, 0);
   await map.click();
   await expect.poll(async () => (await edit.boundingBox())!.width).toBeCloseTo(122, 0);
+  // There is no confirm dialog (maintainer, 2026-12-03): Edit opens the edit menu straight away,
+  // by click and by the keyboard alike.
+  const choice = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
   await edit.click();
-  const confirm = page.getByRole('dialog', { name: 'Edit your tank?', exact: true });
-  await expect(confirm).toContainText('Your health and growth stay as they are.');
+  await expect(choice).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Edit your tank?', exact: true })).toHaveCount(0);
   await page.screenshot();
-  await confirm.getByRole('button', { name: 'NO', exact: true }).click();
+  await choice.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
+  await exitCreator(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(edit).toBeEnabled();
   await edit.focus();
   await edit.press('Space');
-  await confirm.getByRole('button', { name: 'YES', exact: true }).click();
-  const choice = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
   await expect(choice).toBeVisible();
   await choice.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Exit tank creator', exact: true })).toBeVisible();
@@ -113,7 +115,6 @@ test(`edit slider: map variants, confirmation, same-level choice and editor canc
     'Guarded Minnow: 50 of 50 health. Growth 0 of 2000. 2000 Bubbles left.',
   );
   await edit.click();
-  await confirm.getByRole('button', { name: 'YES', exact: true }).click();
   await choice
     .getByRole('button', { name: /^Choose / })
     .first()

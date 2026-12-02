@@ -77,10 +77,6 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
   };
   const start = await readHealth();
   await edit.click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
   await expect(menu.locator('.upgrade-pick')).toHaveCount(2);
   await expect(menu.locator('canvas[data-upgrade-ready="true"]')).toHaveCount(2);
@@ -100,20 +96,12 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
   await expectKept(start);
   const second = await readHealth();
   await edit.click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   await menu.getByRole('button', { name: 'Edit Latest saved avatar', exact: true }).click();
   await saveCreator(page, { name: 'Saved during this run' });
   await expect(page.getByLabel('Tank health')).toContainText('Saved during this run');
   await expectKept(second);
   const third = await readHealth();
   await edit.click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   await expect(menu.locator('.upgrade-pick').first()).toHaveAttribute(
     'aria-label',
     'Choose Saved during this run',

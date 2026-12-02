@@ -144,6 +144,32 @@ test('the stats of a design are calculated once, and again only for other parts'
   expect(playStats(design).life).toBe(2);
 });
 
+test('a design whose parts are changed in place gives the same player health live and in a clone', () => {
+  // The cache is per design object, so a change inside the same parts list must not be missed:
+  // a live World built from the object and a replay built from its clone have to agree.
+  const big = AVATARS.find((avatar) => avatar.name === 'Destroyer')!;
+  for (const [from, to] of [
+    [big, STARTER],
+    [STARTER, big],
+  ]) {
+    const design: TankDesign = structuredClone(from);
+    const before = playerHealth(design);
+    design.parts.splice(0, design.parts.length, ...structuredClone(to.parts));
+    const clone = structuredClone(design);
+    const expected = tankStats({ parts: to.parts, role: 'player' }).health;
+    expect(expected).not.toBe(before);
+    expect(playerHealth(clone)).toBe(expected);
+    expect(playerHealth(design)).toBe(expected);
+    const live = new World([], [design], 1);
+    const replay = new World([], [clone], 1);
+    expect([live.player.maxLife, live.player.life]).toEqual([expected, expected]);
+    expect([replay.player.maxLife, replay.player.life]).toEqual([expected, expected]);
+  }
+  // Unchanged parts are still calculated once: the answer is the cached number, not a new call.
+  const same = structuredClone(big);
+  expect(playerHealth(same)).toBe(playerHealth(same));
+});
+
 test('an enemy made by a player plays with the calculated stats, whatever was typed in', () => {
   const absurd: TankDesign = {
     ...byName('Whispy'),

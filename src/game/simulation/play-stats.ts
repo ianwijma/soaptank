@@ -77,18 +77,30 @@ export function playStats(design: TankDesign, boss = false): PlayStats {
   return stats;
 }
 
-const playerCache = new WeakMap<TankDesign, { parts: TankDesign['parts']; health: number }>();
+const playerCache = new WeakMap<TankDesign, { build: string; health: number }>();
+
+/** The build as the stats read it, as one string: what a cached answer is checked against. */
+function buildKey(parts: TankDesign['parts']): string {
+  let key = '';
+  for (const p of parts)
+    key += `${p.type},${p.x},${p.y},${p.rotation},${p.scale},${p.radius},${p.twin};`;
+  return key;
+}
 
 /**
  * The health bar's length of a design driven by the player: `tankStats` with role `'player'`, for
  * built-in and player-made tanks alike (plan: "One stat system"; the health bar comes from the
- * tank). Calculated once per design object, like `playStats`.
+ * tank). The expensive part is calculated once per design object; each call checks the cached
+ * answer against the parts' own numbers (a short string), so a design whose parts were changed in
+ * place never answers with an old number, live or in a replay. Called when a tank is created, never
+ * per frame.
  */
 export function playerHealth(design: TankDesign): number {
+  const build = buildKey(design.parts);
   const hit = playerCache.get(design);
-  if (hit && hit.parts === design.parts) return hit.health;
+  if (hit && hit.build === build) return hit.health;
   const health = tankStats({ parts: design.parts, role: 'player' }).health;
-  playerCache.set(design, { parts: design.parts, health });
+  playerCache.set(design, { build, health });
   return health;
 }
 

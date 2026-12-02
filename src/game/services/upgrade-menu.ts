@@ -98,11 +98,6 @@ export class UpgradeMenu {
     this.changed();
   }
 
-  showConfirmation() {
-    this.loading.setRootFrame(4);
-    this.changed();
-  }
-
   beginClosing() {
     if (!this.motion.beginClosing()) return false;
     for (const { card } of this.loading.slots) {
