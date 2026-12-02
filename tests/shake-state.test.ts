@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { DEFAULT_SETTINGS, STAGE } from '../src/game/core/constants';
+import { DEFAULT_SETTINGS, SIMULATION_BOX } from '../src/game/core/constants';
 import { STARTER } from '../src/game/data/catalog';
 import emitters from '../src/game/data/emitters.json';
 import { collapseShakeCorrection, drawnShake } from '../src/game/render/drawn-shake';
@@ -175,10 +175,10 @@ function realSpike(offset: { x: number; y: number }, zoom: number, along: number
   };
   world.viewZoom = zoom;
   const emitter = world.muzzle(owner, owner.guns[0], 13, emitters['4026'].length - 1),
-    corner = Math.hypot(STAGE.cx, STAGE.cy);
+    corner = Math.hypot(SIMULATION_BOX.cx, SIMULATION_BOX.cy);
   Object.assign(world.player, {
-    x: emitter.x + (along * STAGE.cx) / corner,
-    y: emitter.y + (along * STAGE.cy) / corner,
+    x: emitter.x + (along * SIMULATION_BOX.cx) / corner,
+    y: emitter.y + (along * SIMULATION_BOX.cy) / corner,
   });
   setFieldFixtureLayout(world);
   world.shake.position = offset;

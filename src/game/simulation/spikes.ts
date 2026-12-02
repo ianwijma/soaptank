@@ -1,4 +1,4 @@
-import { STAGE } from '../core/constants';
+import { SIMULATION_BOX } from '../core/constants';
 import type { GunState, Tank, Vec } from '../core/types';
 import emitters from '../data/emitters.json';
 import { actorDirection } from './actor-movement';
@@ -26,8 +26,8 @@ export function tickSpike(world: World, owner: Tank, gun: GunState) {
   if (!avatar) throw new SpikeTargetReadError('Spike read an unparented avatar');
   // The stage at zoom 1, moved by the run's shake. The zoom setting is not a rule.
   const global = (point: Vec) => ({
-    x: displayPixel(STAGE.cx + (point.x - avatar.x) + world.shake.position.x),
-    y: displayPixel(STAGE.cy + (point.y - avatar.y) + world.shake.position.y),
+    x: displayPixel(SIMULATION_BOX.cx + (point.x - avatar.x) + world.shake.position.x),
+    y: displayPixel(SIMULATION_BOX.cy + (point.y - avatar.y) + world.shake.position.y),
   });
   const vectorLength = (v: Vec) => Math.sqrt(v.x * v.x + v.y * v.y);
   const candidates = [...allies, world.player];
