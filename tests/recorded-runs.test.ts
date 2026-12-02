@@ -6,6 +6,7 @@ import { STARTER } from '../src/game/data/catalog';
 import { emptyInput, type World } from '../src/game/simulation/world';
 import { botDriver } from '../tools/recorded-runs/bot';
 import { decodeRecording, encodeRecording } from '../tools/recorded-runs/codec';
+import { botSteer, leaveToward, scenario } from '../tools/recorded-runs/drivers';
 import { fingerprint } from '../tools/recorded-runs/fingerprint';
 import {
   checkpointFrames,
@@ -21,6 +22,7 @@ import {
   replayRunAsync,
   type Driver,
 } from '../tools/recorded-runs/run';
+import { RUN_SOURCES, type RunSource } from '../tools/recorded-runs/sources';
 
 const config: RunConfig = { seed: 7, localTanks: [], history: [], secondaryHelpSeen: false };
 
@@ -734,6 +736,162 @@ test('a bot run records the bot own choices and replays them', () => {
   expect(pilot).toContain("world.command({ type: 'place-upgrade'");
   const result = replayRun(decodeRecording(encodeRecording(recording)));
   expect(result).toEqual({ ok: true, frames: 3200 });
+});
+
+const targeted = RUN_SOURCES.filter((source) => !source.name.startsWith('bot-seed-'));
+const sourceNamed = (name: string) => RUN_SOURCES.find((source) => source.name === name);
+const TARGETED_NAME = /^(tier-[1-6]|boss|downgrade|escape-level-0|field-crossing|custom-enemies)$/;
+
+test('every run source has a unique kebab-case name', () => {
+  const names = RUN_SOURCES.map((source) => source.name);
+  expect(new Set(names).size).toBe(names.length);
+  for (const name of names) expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+  for (const source of targeted) expect(source.name).toMatch(TARGETED_NAME);
+});
+
+test('the targeted runs cover every tier, the boss, death, crossing and custom enemies', () => {
+  for (const tier of [1, 2, 3, 4, 5, 6]) {
+    const top = sourceNamed(`tier-${tier}`)?.config.history.at(-1);
+    expect(top?.classId).toBe(tier);
+    expect(top?.avatar).toBe(true);
+  }
+  for (const name of ['boss', 'downgrade', 'escape-level-0', 'field-crossing', 'custom-enemies'])
+    expect(sourceNamed(name)).toBeDefined();
+  // The boss starts at the top level, and the escape at the bottom one.
+  expect(sourceNamed('boss')?.config.history).toHaveLength(7);
+  expect(sourceNamed('escape-level-0')?.config.history).toEqual([]);
+  expect(sourceNamed('downgrade')?.config.history.length).toBeGreaterThan(2);
+  // Custom enemy tanks are enemies, and the custom avatar is one.
+  const custom = sourceNamed('custom-enemies')?.config.localTanks ?? [];
+  expect(custom.filter((tank) => !tank.avatar).length).toBeGreaterThanOrEqual(2);
+  expect(custom.some((tank) => tank.avatar)).toBe(true);
+});
+
+/** Records a source, and replays the recording the way the replay test does. */
+function recordAndReplay(name: string) {
+  const source = sourceNamed(name)!;
+  const run = source.start();
+  const recording = recordRun(source.config, run.driver, {
+    maxFrames: source.maxFrames,
+    reached: run.reached,
+    onFrame: run.observe,
+  });
+  const text = encodeRecording(recording);
+  const replayed = source.start();
+  let end: World | undefined;
+  const result = replayRun(decodeRecording(text), {
+    onFrame: replayed.observe,
+    onEnd: (world) => (end = world),
+  });
+  return { source, recording, text, result, reachedOnReplay: !!end && replayed.reached(end) };
+}
+
+test('a targeted run records, ends by itself, and reaches its end on replay', () => {
+  const { source, recording, text, result, reachedOnReplay } = recordAndReplay('escape-level-0');
+  expect(result).toEqual({ ok: true, frames: recording.frames.length });
+  expect(recording.frames.length).toBeGreaterThan(100);
+  expect(recording.frames.length).toBeLessThan(source.maxFrames);
+  expect(reachedOnReplay).toBe(true);
+  // Each recording gets a driver and a memory of its own: the same source gives the same bytes.
+  expect(recordAndReplay('escape-level-0').text).toBe(text);
+});
+
+test('a shorter valid recording of a targeted run does not reach its facts on replay', () => {
+  const { source, recording } = recordAndReplay('escape-level-0');
+  const cut = Math.floor(recording.frames.length / 3);
+  // A run of the same start that simply stands still: valid, replays without a difference.
+  const short = recordRun(source.config, (_world, frame) => (frame < cut ? emptyInput() : 'stop'), {
+    maxFrames: source.maxFrames,
+  });
+  const replayed = source.start();
+  let end: World | undefined;
+  const result = replayRun(decodeRecording(encodeRecording(short)), {
+    onFrame: replayed.observe,
+    onEnd: (world) => (end = world),
+  });
+  expect(result).toEqual({ ok: true, frames: cut });
+  expect(replayed.reached(end!)).toBe(false);
+});
+
+/** Does a valid recording, replayed with the source's own `observe`, reach the source's end? */
+function reachesOnReplay(source: RunSource, recording: Recording) {
+  const replayed = source.start();
+  let end: World | undefined;
+  const result = replayRun(decodeRecording(encodeRecording(recording)), {
+    onFrame: replayed.observe,
+    onEnd: (world) => (end = world),
+  });
+  expect(result).toEqual({ ok: true, frames: recording.frames.length });
+  return replayed.reached(end!);
+}
+
+/** The first `frames` frames of a source's own run, recorded through the harness. */
+function cutRun(name: string, frames: number) {
+  const source = sourceNamed(name)!;
+  const run = source.start();
+  const recording = recordRun(source.config, run.driver, {
+    maxFrames: frames,
+    onFrame: run.observe,
+  });
+  return { source, recording, reached: reachesOnReplay(source, recording) };
+}
+
+test('a tier run cut short does not reach its end, the whole one does', () => {
+  expect(cutRun('tier-1', 174).reached).toBe(false);
+  expect(cutRun('tier-1', 1499).reached).toBe(false);
+  expect(cutRun('tier-1', 1500).reached).toBe(true);
+});
+
+test('runs that end on an event do not reach their end when cut short', () => {
+  for (const [name, frames] of [
+    ['downgrade', 800],
+    ['custom-enemies', 1500],
+    ['boss', 1500],
+  ] as const) {
+    const { source, recording, reached } = cutRun(name, frames);
+    expect(recording.frames).toHaveLength(frames);
+    expect(reachesOnReplay(source, recording)).toBe(false);
+    expect(reached).toBe(false);
+  }
+});
+
+test('an escape cut before its arrival does not reach its end', () => {
+  const { source, recording } = recordAndReplay('escape-level-0');
+  // The run goes on 100 frames after the arrival was seen.
+  const arrival = recording.frames.length - 100;
+  expect(cutRun('escape-level-0', arrival - 1).reached).toBe(false);
+  expect(cutRun('escape-level-0', arrival).reached).toBe(true);
+  expect(source.maxFrames).toBeGreaterThan(recording.frames.length);
+});
+
+test('an ordinary crossing is not taken for the escape', () => {
+  // The bot leaves fields by their edge for 2,000 frames; none of it is a level 0 escape.
+  const source = sourceNamed('escape-level-0')!;
+  const run = scenario(() => ({ steer: botSteer(), frames: 2000 }))();
+  const recording = recordRun({ ...source.config, history: [STARTER] }, run.driver, {
+    maxFrames: 2000,
+  });
+  expect(reachesOnReplay(source, recording)).toBe(false);
+});
+
+test('a crossing through two new fields and home without damage does not reach its end', () => {
+  const source = sourceNamed('field-crossing')!;
+  let phase = 0,
+    calm = 0;
+  const driver: Driver = (world) => {
+    if (world.mode !== 'playing' || world.transit) return emptyInput();
+    const { col, row } = world.mapPosition;
+    if (phase === 0 && col === 1) phase = 1;
+    if (phase === 1 && col === 0) phase = 2;
+    if (phase === 2 && row === -1) phase = 3;
+    if (phase === 3 && row === 0) phase = 4;
+    if (phase === 4 && calm++ > 150) return 'stop';
+    if (phase === 4) return { ...emptyInput(), fire: true };
+    return leaveToward(world, ['right', 'left', 'up', 'down'][phase] as 'right');
+  };
+  const recording = recordRun(source.config, driver, { maxFrames: 6000 });
+  expect(phase).toBe(4);
+  expect(reachesOnReplay(source, recording)).toBe(false);
 });
 
 test('the fingerprint sees small changes and changes nothing itself', () => {
