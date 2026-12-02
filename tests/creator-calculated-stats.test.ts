@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { CLASS_SPEED } from '../src/game/core/constants';
 import { AVATARS, BOSSES, ENEMIES } from '../src/game/data/catalog';
 import { defaultProfile, submitCreatedTank } from '../src/game/services/profile';
 import {
@@ -80,11 +81,11 @@ test('every built-in enemy saves with its calculated difficulty', () => {
   }
 });
 
-test('a player design takes only its tier', () => {
+test('a player design takes only its tier and the tier’s speed', () => {
   const basic = byId('A10000063'),
     stats = tankStats({ parts: basic.parts, role: 'player' });
   const odd = { ...basic, life: 7, reward: 3, speed: 9, difficulty: 4, classId: 5 };
-  expect(withCalculatedFields(odd, stats)).toEqual({ ...odd, classId: 1 });
+  expect(withCalculatedFields(odd, stats)).toEqual({ ...odd, classId: 1, speed: CLASS_SPEED[0] });
 });
 
 test('a new enemy tank starts from the calculated numbers of an empty build', () => {

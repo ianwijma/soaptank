@@ -21,8 +21,8 @@ export interface WaveOption {
  * Whether an enemy design fits a wave rule. Life, speed, reward and difficulty are the ones the
  * design has in play (`playStats`: calculated from its parts, stored only for a boss), so a rule
  * picks exactly the tanks that would meet the player. The tier is still the design's `classId`:
- * for every built-in tank it equals the calculated tier (`tests/tank-stats.test.ts`), and
- * rewiring it belongs to the tier workstream.
+ * for every built-in tank it equals the calculated tier (`tests/tank-stats.test.ts`), and every
+ * other design is normalised at its door (`normalizeDesign`), so it is the calculated tier too.
  */
 export function matchesRule(tank: TankDesign, rule: string): boolean {
   const c = costs(tank.parts);

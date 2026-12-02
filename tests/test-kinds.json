@@ -85,6 +85,7 @@
     "menu-hit.test.ts": "presentation",
     "minimap.test.ts": "presentation",
     "mounted-art.test.ts": "presentation",
+    "normalize-design.test.ts": "engine",
     "npc-deactivation.test.ts": "engine",
     "part-animation.test.ts": "presentation",
     "part-snapshot.test.ts": "presentation",

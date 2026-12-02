@@ -13,6 +13,23 @@ export const CREATOR_EDIT_ERRORS = {
   7: 'You may only place one type of Behavior Part.',
 } as const;
 
+/**
+ * What the SAVE click checks of a build the player did not edit (a tank loaded into the creator
+ * already over the level's limits): only the calculated tier and the weapon points against what
+ * the level allows, with the codes and order `creatorEditError` uses for them (1 or 5 for the
+ * class, 2 for the gun points). 0 means the build may be saved.
+ */
+export function creatorSaveLimitError(
+  parts: readonly TankPart[],
+  classId: number,
+  maxClass: number,
+  budget: number,
+): CreatorEditError {
+  if (maxClass < 6 && classId > maxClass) return 1;
+  if (((budget - Math.max(0, costs(parts).gp)) | 0) < 0) return 2;
+  return classId > maxClass ? 5 : 0;
+}
+
 /** The caller supplies the retained class and budget values. */
 export function creatorEditError(
   parts: readonly TankPart[],

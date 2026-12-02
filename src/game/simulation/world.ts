@@ -41,6 +41,7 @@ import type {
   WorldMode,
 } from '../core/types';
 import { AVATARS, STARTER } from '../data/catalog';
+import { normalizeDesign } from './design-stats';
 import { WEAPONS, type WeaponSpec } from '../data/weapons';
 import emitterData from '../data/emitters.json';
 import { moveActor } from './actor-movement';
@@ -454,11 +455,15 @@ export class World {
     this.rng = new Random(seed);
     // Derived from the run's seed, so drawings repeat too. Zero would stall the generator.
     this.visualRng = new Random((this.rng.state ^ 0x9e3779b9) >>> 0 || 1);
-    this.roster = new UnitRoster(this.rng, localTanks);
+    // Door: every design the run is given is normalised (`normalizeDesign`), so what the rules
+    // read as `classId` and as a player tank's speed is calculated from the build.
+    this.localTanks = localTanks.map(normalizeDesign);
+    this.avatarLibrary = this.avatarLibrary.map(normalizeDesign);
+    this.roster = new UnitRoster(this.rng, this.localTanks);
     if (history.length)
       this.progression = {
         level: Math.min(MAX_LEVEL, history.length - 1),
-        history: [...history.slice(0, LEVEL_COUNT)],
+        history: history.slice(0, LEVEL_COUNT).map(normalizeDesign),
       };
     const level = this.progression.level,
       max = MAX_LIFE[level];
@@ -568,10 +573,12 @@ export class World {
         this.offers = [];
         this.resume();
         break;
+      // Doors: a design a command carries is normalised here, so a recorded run and a live run
+      // (which issues the same command) see the same design.
       case 'place-upgrade':
-        return this.placeUpgrade(command.design);
+        return this.placeUpgrade(normalizeDesign(command.design));
       case 'edit-player':
-        this.editPlayer(command.design);
+        this.editPlayer(normalizeDesign(command.design));
         break;
       case 'finish-upgrade':
         this.finishUpgrade();
@@ -583,7 +590,7 @@ export class World {
         this.continueAfterWin();
         break;
       case 'set-avatar-library':
-        this.avatarLibrary = command.designs;
+        this.avatarLibrary = command.designs.map(normalizeDesign);
         break;
     }
     return true;

@@ -81,6 +81,7 @@ export function CreatorSaveDialog({
   initialName,
   opener,
   authorName = 'Soap Tank',
+  limitError = '',
   onSave,
   onClose,
   onExit,
@@ -90,6 +91,8 @@ export function CreatorSaveDialog({
   initialName: string;
   opener: HTMLElement | null;
   authorName?: string;
+  /** When not empty, the save is refused with this message (the build exceeds the level). */
+  limitError?: string;
   onSave: (tank: TankDesign) => TankDesign | undefined;
   onClose: () => void;
   onExit: () => void;
@@ -144,6 +147,13 @@ export function CreatorSaveDialog({
             ? error
             : initial;
   function submit() {
+    // The build is over what the level allows (a loaded tank, never edited): the same
+    // submission-error pose, with the editor's own message for it.
+    if (limitError) {
+      setError(limitError);
+      setFrame(7);
+      return;
+    }
     const result = onSave({ ...tank, author, name });
     if (!result) {
       setError(EMPTY_CREATOR_SUBMISSION);

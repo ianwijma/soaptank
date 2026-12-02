@@ -12,6 +12,7 @@ import {
 } from '../core/profile-validation';
 import type { Profile, TankDesign } from '../core/types';
 import { difficulty } from '../data/catalog';
+import { normalizeDesign } from '../simulation/design-stats';
 import {
   loadInMemoryProfile,
   loadSelectedProfile,
@@ -106,5 +107,5 @@ export function importDesign(text: string): TankDesign {
   const value = JSON.parse(text);
   if (!validateDesign(value))
     throw new Error('This file does not contain a valid local tank design.');
-  return value;
+  return normalizeDesign(value);
 }

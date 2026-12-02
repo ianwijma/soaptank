@@ -5,10 +5,13 @@ import type { TankDesign, TankPart } from '@/game/core/types';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
 import { costs, gunBudget, PARTS, partById } from '@/game/data/catalog';
 import { canPlacePart } from '@/game/simulation/designer';
-import { withCalculatedFields } from '@/game/simulation/design-stats';
-import { tankStats } from '@/game/simulation/tank-stats';
+import { createStatsMemo, withCalculatedFields } from '@/game/simulation/design-stats';
 import { creatorSavePrerequisite } from '@/game/core/creator-save';
-import { CREATOR_EDIT_ERRORS, creatorEditError } from '@/game/simulation/editor-validation';
+import {
+  CREATOR_EDIT_ERRORS,
+  creatorEditError,
+  creatorSaveLimitError,
+} from '@/game/simulation/editor-validation';
 import {
   initialEditorSnapshots,
   acceptedEditorParts,
@@ -98,7 +101,10 @@ export function TankCreator({
   // (`tankStats`); nothing is typed in or measured from drawn pixels. Every read below (palette
   // gates, build validation, the class meter, the save) takes the same numbers.
   const role = design.avatar ? 'player' : 'enemy';
-  const stats = useMemo(() => tankStats({ parts: design.parts, role }), [design.parts, role]);
+  // A drag or a held nudge gives `design.parts` a new list every frame while the committed
+  // geometry is unchanged; the memo recounts only when a release saves new geometry.
+  const [statsOf] = useState(createStatsMemo);
+  const stats = statsOf(design.parts, role);
   const classId = stats.tier;
   const [guideActive, setGuideActive] = useState(() => !helpSeen),
     [alertRequest, setAlertRequest] = useState<{ message: string } | null>(null),
@@ -106,6 +112,11 @@ export function TankCreator({
   const finalDesign = useMemo(() => withCalculatedFields(design, stats), [design, stats]);
   const { gp, bp } = costs(design.parts),
     budget = design.avatar ? gunBudget(classId, level) : Math.floor(gunBudget(classId, 6) * 1.5);
+  // In a run the level caps the class and the gun points. A tank loaded into the creator is not
+  // checked by an edit, so a build over the cap (a code that declared a smaller class) is refused
+  // when it is saved, with the editor's own messages.
+  const saveLimit = overGame ? creatorSaveLimitError(design.parts, classId, maxClass, budget) : 0,
+    saveLimitMessage = saveLimit ? CREATOR_EDIT_ERRORS[saveLimit] : null;
   const paletteContext = { avatar: design.avatar, level, classId, budget, gp, bp, unlockedParts };
   const [category, setCategory] = useState(1),
     [chosen, setChosen] = useState<number | null>(() =>
@@ -216,7 +227,8 @@ export function TankCreator({
     setAlertRequest({ message });
   }
   function commit(next: TankDesign) {
-    const nextClass = tankStats({ parts: next.parts, role }).tier,
+    // The render that follows takes the same stats from the memo.
+    const nextClass = statsOf(next.parts, role).tier,
       nextBudget = next.avatar
         ? gunBudget(nextClass, level)
         : Math.floor(gunBudget(nextClass, 6) * 1.5),
@@ -717,7 +729,7 @@ export function TankCreator({
         label="SAVE"
         onClick={() => {
           setDetails(null);
-          const error = creatorSavePrerequisite(finalDesign);
+          const error = creatorSavePrerequisite(finalDesign) ?? saveLimitMessage;
           if (error) {
             showEditorAlert(error);
             return;
@@ -1105,6 +1117,7 @@ export function TankCreator({
           tank={saveDialog.tank}
           initialName={initialSaveName}
           opener={dialogOpener.current}
+          limitError={saveLimitMessage ?? ''}
           onSave={onSave}
           onClose={() => setSaveDialog(null)}
           onExit={onExit}

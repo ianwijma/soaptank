@@ -3,6 +3,7 @@ import { profileFromFile, profileToFile } from '../src/game/core/profile-file';
 import { defaultProfile } from '../src/game/core/profile-validation';
 import type { Profile } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 import {
   SLOT_COUNT,
   deleteSlot as deleteExpecting,
@@ -97,7 +98,13 @@ function withStorage(run: (storage: Fake) => void) {
     else Reflect.deleteProperty(globalThis, 'localStorage');
   }
 }
-const enemy = { ...STARTER, id: 'L10000001', name: 'Saved enemy', avatar: false };
+// What the game stores: a design always carries the numbers calculated from its parts.
+const enemy = normalizeDesign({
+  ...STARTER,
+  id: 'L10000001',
+  name: 'Saved enemy',
+  avatar: false,
+});
 function profile(over: Partial<Profile> = {}): Profile {
   return { ...defaultProfile(), ...over };
 }

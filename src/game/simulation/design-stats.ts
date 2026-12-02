@@ -1,5 +1,5 @@
 import type { TankDesign } from '../core/types';
-import { tankStats, type TankStats } from './tank-stats';
+import { tankStats, type StatPart, type TankRole, type TankStats } from './tank-stats';
 
 /** The fields of a stored design that the build decides (plan, section 2: "Stats come from the build"). */
 export type CalculatedFields = Pick<
@@ -26,11 +26,64 @@ export function calculatedFields(stats: TankStats): CalculatedFields {
 /**
  * The design the editor shows, hands to the save and exports: the tier always comes from the
  * build, and an enemy design also takes the calculated life, reward, speed and difficulty, so
- * whatever was stored or typed before is replaced. A player design (`avatar`) keeps its other
- * stored numbers.
+ * whatever was stored or typed before is replaced. A player design (`avatar`) takes the tier and
+ * the tier's player speed (`stats` is then the player-role result); its life, reward and
+ * difficulty are placeholders today and stay as they are.
+ *
+ * `normalizeDesign` and the creator both end here, so every door writes the same fields.
  */
 export function withCalculatedFields(design: TankDesign, stats: TankStats): TankDesign {
-  return { ...design, ...(design.avatar ? { classId: stats.tier } : calculatedFields(stats)) };
+  return {
+    ...design,
+    ...(design.avatar ? { classId: stats.tier, speed: stats.speed } : calculatedFields(stats)),
+  };
+}
+
+/**
+ * Everything `tankStats` reads of a build: each part's type and committed geometry. Two lists
+ * with the same key have the same stats, whatever their keys, links or order of objects.
+ */
+export function buildKey(parts: readonly StatPart[]): string {
+  let key = '';
+  for (const p of parts) key += `${p.type},${p.x},${p.y},${p.rotation},${p.scale};`;
+  return key;
+}
+
+/**
+ * `tankStats` remembered for the last build: while its key is unchanged (a drag or a held nudge
+ * hands the editor a new parts list every frame, but only a release saves new geometry) the same
+ * result comes back without a recount. A recount on the 227-part boss costs about a millisecond.
+ */
+export function createStatsMemo(): (parts: readonly StatPart[], role: TankRole) => TankStats {
+  let last: { key: string; role: TankRole; stats: TankStats } | null = null;
+  return (parts, role) => {
+    const key = buildKey(parts);
+    if (last && last.key === key && last.role === role) return last.stats;
+    const stats = tankStats({ parts, role });
+    last = { key, role, stats };
+    return stats;
+  };
+}
+
+/**
+ * The design as play and the screens must read it: its derived fields (`classId` for every
+ * design; life, reward, speed and difficulty for an enemy; `speed` for a player) are the ones
+ * calculated from its parts, whatever was stored, typed in or declared by a tank code. A copy;
+ * parts, name, author, id, role and `sourceCode` are never changed.
+ *
+ * This is the one function every door of a design that did not come out of the creator goes
+ * through: profile validation (a stored or `.soapprofile` tank or progression entry), tank code
+ * and design file import, the creator's output and the `World` (its constructor inputs and the
+ * commands that carry a design). The game's own tanks in `tanks.json` are never passed through
+ * it: the table is not rewritten. On a copy of one, only the fields that play recalculates anyway
+ * can change (`tests/normalize-design.test.ts`): their stored tier is the calculated one, an
+ * avatar's stored speed is its tier's, and their identity is their `sourceCode`.
+ */
+export function normalizeDesign(design: TankDesign): TankDesign {
+  return withCalculatedFields(
+    design,
+    tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }),
+  );
 }
 
 /** The stored numbers of an enemy design with no parts: the starting point of a new enemy tank. */
