@@ -33,6 +33,9 @@ const DEFAULT_AIM: Vec = { x: VISIBLE_AREA.cx + 100, y: VISIBLE_AREA.cy };
  * Turns the devices' contributions into the per-step input record: each button is on when any
  * device holds it, the aim is the last one a device gave (zoom then maps it from pixels of the
  * visible area to pixels of the simulation box), and a device with no aim leaves it as it was.
+ *
+ * There is one device today. Which aim counts when two devices give one in the same step is not
+ * decided; that belongs to the controls work (plan, workstream B), and nothing may rely on it.
  */
 export class DeviceCombiner {
   private aim: Vec = { ...DEFAULT_AIM };

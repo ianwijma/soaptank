@@ -23,7 +23,6 @@ import { TankLibrary } from './tank-library';
 import { TankViewer } from './tank-viewer';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
-import { MAX_LEVEL, TIER_COUNT } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
 import { UpgradePanel, EditConfirmPanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel } from './pause-panel';
@@ -518,13 +517,11 @@ export default function GameShell() {
                 initialSaveName={editor.saveName}
                 helpSeen={profile.creatorHelpSeen}
                 onHelpStart={() => updateProfile((p) => ({ ...p, creatorHelpSeen: true }))}
-                level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : MAX_LEVEL}
+                level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : 6}
                 unlockedParts={editor.returnTo === 'game' ? world?.unlockedParts : undefined}
                 profileMaxClass={profileClass.value}
                 maxClass={
-                  editor.returnTo === 'game'
-                    ? Math.min(TIER_COUNT, (world?.progression.level ?? 0) + 1)
-                    : TIER_COUNT
+                  editor.returnTo === 'game' ? Math.min(6, (world?.progression.level ?? 0) + 1) : 6
                 }
                 onSave={saveTank}
                 onExit={exitEditor}
