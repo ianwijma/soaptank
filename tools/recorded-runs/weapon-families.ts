@@ -10,7 +10,8 @@
  *   with a rule of its own) and `spawnVolley` (every plain shot).
  * - `projectiles.ts`: `tickBullet` dispatches on `Projectile.kind` and `releaseCarrier`.
  * - `behaviors.ts`: `tickBehavior` dispatches the parts of category 6.
- * - `status.ts` and `projectile-contact.ts`: what a status does to its target.
+ * - `status.ts` and `projectile-contact.ts`: what a status does to its target. No weapon applies
+ *   the status `weaken`: damage reads it (`damage.ts`) and `tickStatusTail` counts it down.
  *
  * `bun test tests/recorded-runs.test.ts` checks that every part from 2000 up is in exactly one
  * family, that every family has a recorded run (`weapon-<family>`), and that the only parts left
@@ -21,6 +22,11 @@ export interface WeaponFamily {
   parts: number[];
   /** Who carries it in the run: the player (a built-in or a small custom avatar), or a custom enemy tank. */
   carrier: 'player' | 'enemy';
+  /**
+   * Parts the run's carrier design equips instead of the family's own, when the family's part
+   * is carried by something that the equipped part makes (an ally's gun, made by an ally bay).
+   */
+  equipped?: number[];
   /** The code that only this family runs. */
   code: string;
 }
@@ -30,9 +36,14 @@ const range = (from: number, to: number) =>
 
 export const WEAPON_FAMILIES: Record<string, WeaponFamily> = {
   shell: {
-    parts: [...range(2001, 2008), 2014, 2022, 4001, ...range(4004, 4008), 4016],
+    parts: [...range(2001, 2008), 2014, 2022, 4001, ...range(4004, 4007), 4016],
     carrier: 'player',
-    code: 'spawnVolley (weapons.ts): kind shell, whatever the rate, count and spread',
+    code: 'spawnVolley (weapons.ts): kind shell, whatever the rate, count and spread. The enemy parts turn toward their target like the player aims: one branch of tickGuns, data only',
+  },
+  'shell-fixed-aim': {
+    parts: [4008],
+    carrier: 'enemy',
+    code: 'weaponAimFlags (core/weapon-aim.ts): 4008 is in fixedNpc, so the gun never turns to its target',
   },
   'rotating-gun': {
     parts: [4015],
@@ -110,14 +121,33 @@ export const WEAPON_FAMILIES: Record<string, WeaponFamily> = {
     carrier: 'player',
     code: 'fireGun 3003: damage in 145 and the removal of destroyable bullets',
   },
-  sticky: { parts: [3001, 4011], carrier: 'player', code: 'the sticky status (status.ts)' },
+  sticky: {
+    parts: [3001],
+    carrier: 'player',
+    code: "the player's radial volley of 36 sticky shots: fixedAvatar aim, angles of spawnVolley",
+  },
+  'sticky-shot': {
+    parts: [4011],
+    carrier: 'enemy',
+    code: 'an enemy shot aimed at the avatar (weaponAimPoint) that applies the sticky status',
+  },
   ink: { parts: [4018], carrier: 'enemy', code: 'the ink status (status.ts)' },
   jam: { parts: [4025], carrier: 'enemy', code: 'the jam status: tickGuns skips a jammed avatar' },
   converter: { parts: [3006], carrier: 'player', code: 'convertDrones (converter.ts)' },
-  allies: { parts: [3007, 3016], carrier: 'player', code: 'fireGun 3007/3016: spawnAlly' },
+  'ally-swarm': {
+    parts: [3007],
+    carrier: 'player',
+    code: 'fireGun 3007: spawnAlly with the swarm design, which carries 6001 and 7001',
+  },
+  'ally-mine-layer': {
+    parts: [3016],
+    carrier: 'player',
+    code: 'fireGun 3016: spawnAlly with the mine layer design, which carries 4009',
+  },
   'ally-auto-cannon': {
     parts: [7001],
     carrier: 'player',
+    equipped: [3007],
     code: "an ally's auto cannon: the aim of weapon-targets.ts for 7001",
   },
   shield: {
@@ -126,9 +156,14 @@ export const WEAPON_FAMILIES: Record<string, WeaponFamily> = {
     code: 'fireGun 3010: attachMountedShield (shields.ts)',
   },
   teleport: {
-    parts: [3011, 3012],
+    parts: [3011],
     carrier: 'player',
-    code: 'fireGun 3011/3012 and orderSecondaries',
+    code: 'fireGun 3011/3012 and orderSecondaries, which puts 3011 first',
+  },
+  'teleport-after': {
+    parts: [3012],
+    carrier: 'player',
+    code: 'orderSecondaries puts 3012 last, so it goes off after the other secondaries',
   },
   apocalypse: {
     parts: [3017],

@@ -1,10 +1,11 @@
 import { FIELD_RADIUS, STAGE } from '../../src/game/core/constants';
 import type { InputFrame, TankDesign } from '../../src/game/core/types';
+import allyData from '../../src/game/data/allies.json';
 import { WEAPONS } from '../../src/game/data/weapons';
 import { emptyInput, type World } from '../../src/game/simulation/world';
 import { avatar, enemy, historyTo, variant } from './designs';
 import { botSteer, chargeSteer, dashSteer, eastBotSteer, playerShot, type Steer } from './drivers';
-import { Carrier, Damage, Turning } from './facts';
+import { Carrier, Consumed, Damage, Turning } from './facts';
 import type { RunSource } from './sources';
 import { configOf, source } from './targeted';
 import { WEAPON_FAMILIES } from './weapon-families';
@@ -29,6 +30,9 @@ const armed = (part: number, name: string) =>
   variant(avatar('Infiltrator'), `A90${part}`, name, { swap: { 2003: part } });
 
 const shellParts = [2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2014, 2022];
+
+/** The reach of the area burst: a literal in `fireGun` (weapons.ts), not in the weapon data. */
+const BURST_RADIUS = 145;
 
 /** An enemy of two seeker drones, which the flak shoots down and the converter takes over. */
 const SEEKER_POD = variant(enemy('Returned'), 'E9000001', 'Seeker Pod', { swap: { 4016: 4002 } });
@@ -98,7 +102,9 @@ const PLAYER_RUNS: PlayerRun[] = [
     },
   },
   {
-    // The avatar runs into an enemy and fires: the infection is on the enemy it touched.
+    // The avatar runs into an enemy and fires: the infection is on an enemy. The shot has no
+    // target and is removed after one contact check (projectile-contact.ts), but that check can
+    // infect an enemy it overlaps, which is what happens here.
     family: 'infect',
     top: armed(3013, 'Infector Test'),
     steer: () => chargeSteer({ secondary: true }),
@@ -116,15 +122,31 @@ const PLAYER_RUNS: PlayerRun[] = [
     facts: one((w) => w.field.enemies.some((e) => e.status.stun > 0)),
   },
   {
-    // The tank has no other gun: an enemy that loses life on the frame the burst goes off, loses
-    // it to the burst. (The burst's cooldown alone does not hurt anything.)
+    // The tank has no other gun: on the frame the burst goes off (the secondary counter is set to
+    // the burst's rate), an enemy that stood inside the burst's radius loses life, and no enemy
+    // is thrown out by the wall of the field in that frame. The cooldown alone hurts nothing.
     family: 'area-burst',
     top: armed(3003, 'Burst Test'),
     steer: () => chargeSteer({ secondary: true }),
     facts: () => {
       const damage = new Damage();
+      let counter = 0;
       return {
-        acted: (w) => damage.dealt(w) && w.secondaryCounter === WEAPONS[3003].rate,
+        acted: (w) => {
+          const { hurt, sumo } = damage.frame(w);
+          const fired = counter < WEAPONS[3003].rate && w.secondaryCounter === WEAPONS[3003].rate;
+          counter = w.secondaryCounter;
+          return (
+            fired &&
+            !sumo &&
+            hurt.some(
+              (enemy) =>
+                // The rule's radius is the literal 145 in fireGun (weapons.ts); 25 for the step
+                // the avatar made in the frame.
+                Math.hypot(enemy.x - w.player.x, enemy.y - w.player.y) <= BURST_RADIUS + 25,
+            )
+          );
+        },
       };
     },
   },
@@ -143,7 +165,29 @@ const PLAYER_RUNS: PlayerRun[] = [
     enemies: [SEEKER_POD],
     seed: 2,
   },
-  { family: 'allies', top: avatar('Imperator'), facts: one((w) => w.allies.length > 0) },
+  {
+    // The cannon ally (swarm): the ally made is the swarm design.
+    family: 'ally-swarm',
+    top: avatar('Imperator'),
+    facts: one((w) => w.allies.some((a) => a.design.id === allyData.swarm.id)),
+  },
+  {
+    // The mine-layer ally: the ally made is the mine design, and it has laid a mine of the
+    // player's side.
+    family: 'ally-mine-layer',
+    top: variant(avatar('Infiltrator'), 'A903016', 'Mine Layer Test', { add: [3016] }),
+    facts: () => ({
+      made: (w) => w.allies.some((a) => a.design.id === allyData.mine.id),
+      acted: (w) =>
+        w.bullets.some(
+          (b) =>
+            !b.dead &&
+            !b.enemy &&
+            b.kind === 'mine' &&
+            w.allies.some((a) => a.uid === b.owner && a.design.id === allyData.mine.id),
+        ),
+    }),
+  },
   {
     // The ally's gun, not the avatar's: a projectile of the player's side from the part 7001.
     family: 'ally-auto-cannon',
@@ -154,6 +198,12 @@ const PLAYER_RUNS: PlayerRun[] = [
   {
     family: 'teleport',
     top: avatar('Inferno'),
+    facts: one((w) => w.player.teleportReady === false),
+  },
+  {
+    // The part that `orderSecondaries` puts last: it too clears `teleportReady` when it goes off.
+    family: 'teleport-after',
+    top: armed(3012, 'Teleport After Test'),
     facts: one((w) => w.player.teleportReady === false),
   },
   {
@@ -182,14 +232,29 @@ const PLAYER_RUNS: PlayerRun[] = [
     seed: 3,
   },
   {
-    // An orbital-only avatar: the orbitals are the only thing that can hurt, so an enemy that
-    // loses life lost it to an orbital.
+    // An orbital-only avatar: nothing else of the avatar can hurt. An enemy lost life in the frame
+    // while an orbital of the avatar stood where it was (within its size and a step of it), and
+    // no enemy was thrown out by the wall of the field in that frame (that death is also counted
+    // as life lost). An orbital that reaches an enemy is removed in the frame it does, so the
+    // orbitals are remembered from the frame before.
     family: 'orbital',
     top: armed(5006, 'Orbital Test'),
     steer: () => chargeSteer({}),
     facts: () => {
       const damage = new Damage();
-      return { acted: (w) => damage.dealt(w) };
+      let orbitals: { x: number; y: number }[] = [];
+      return {
+        acted: (w) => {
+          const { hurt, sumo } = damage.frame(w);
+          const hit = hurt.some((enemy) =>
+            orbitals.some((o) => Math.hypot(o.x - enemy.x, o.y - enemy.y) <= enemy.radius + 25),
+          );
+          orbitals = w.bullets
+            .filter((b) => !b.dead && !b.enemy && b.kind === 'orbital')
+            .map((b) => ({ x: b.x, y: b.y }));
+          return hit && !sumo;
+        },
+      };
     },
   },
   {
@@ -279,22 +344,23 @@ const CHASER = walker(24, 'Chaser', 6001);
 const SKITTER = walker(25, 'Skitter', 6003);
 const WALLFLOWER = walker(26, 'Wallflower', 6005);
 
-/** The status started on the frame after a shot of the carrier was alive: the carrier's own shot did it. */
-const statusFrom = (carrier: Carrier, part: number, status: 'ink' | 'jam') => {
-  let shot = false,
-    had = false;
-  return (w: World) => {
-    const started = shot && !had && w.player.status[status] > 0;
-    had = w.player.status[status] > 0;
-    shot = carrier.shots(w, (b) => b.partType === part).length > 0;
-    return started;
-  };
-};
+const STICKY_POD = pod(27, 'Sticky Pod', 4011);
+const FIXED_SPREAD_POD = pod(28, 'Fixed Spread Pod', 4008);
 
-/** How far the carrier is from the avatar. */
-const gap = (carrier: Carrier, w: World) => {
-  const tank = carrier.tank(w);
-  return tank ? Math.hypot(tank.x - w.player.x, tank.y - w.player.y) : undefined;
+/**
+ * The status starts in a frame in which a shot of the tracked carrier (its owner is the carrier's
+ * uid, the part is the carrier's) reached the avatar: it was within reach of the avatar a frame
+ * ago and is gone now. A shot of another tank cannot be that shot.
+ */
+const statusFrom = (carrier: Carrier, part: number, status: 'ink' | 'jam' | 'sticky') => {
+  const hits = new Consumed();
+  let had = false;
+  return (w: World) => {
+    const reached = hits.hitAvatar(w, (b) => b.owner === carrier.uid && b.partType === part);
+    const started = !had && w.player.status[status] > 0;
+    had = w.player.status[status] > 0;
+    return started && reached;
+  };
 };
 
 const ENEMY_RUNS: EnemyRun[] = [
@@ -367,13 +433,24 @@ const ENEMY_RUNS: EnemyRun[] = [
   {
     family: 'spawner',
     design: SPAWNER_POD,
-    // A tank made after the carrier, while it lives, and then that tank fires.
+    // The tracked carrier's spawner mount went off (its counter was reset) in the frame a new
+    // tank of that mount's own `spawnDesign` stood in the field: that tank is the mount's child.
+    // Then that child fires. (The rules keep no owner field for a spawned tank.)
     facts: (c) => {
-      let child: number | undefined;
+      let child: number | undefined,
+        counter = 0,
+        known = new Set<number>();
       return {
         spawned: (w) => {
-          if (child === undefined && c.tank(w))
-            child = w.field.enemies.find((e) => e.uid > c.newest)?.uid;
+          const gun = c.tank(w)?.guns.find((g) => g.part.type === 4003);
+          if (child === undefined && gun && gun.counter < counter) {
+            const made = w.field.enemies.find(
+              (e) => !known.has(e.uid) && e.design.id === gun.spawnDesign?.id,
+            );
+            child = made?.uid;
+          }
+          counter = gun ? gun.counter : counter;
+          known = new Set(w.field.enemies.map((e) => e.uid));
           return child !== undefined;
         },
         acted: (w) =>
@@ -385,16 +462,22 @@ const ENEMY_RUNS: EnemyRun[] = [
   {
     family: 'ripple',
     design: RIPPLE_POD,
-    // The ripple went off (its counter was reset) and the avatar's velocity jumped that frame.
+    // The tracked ripple went off (its counter was reset), the avatar was inside its reach of 120
+    // (the gap between the edges of the two tanks), and the avatar's velocity jumped that frame.
     facts: (c) => {
       let was = 0,
         vx = 0,
         vy = 0;
       return {
         acted: (w) => {
-          const gun = c.tank(w)?.guns.find((g) => g.part.type === 4024);
+          const tank = c.tank(w);
+          const gun = tank?.guns.find((g) => g.part.type === 4024);
           const jump = Math.hypot(w.player.velocity.x - vx, w.player.velocity.y - vy);
-          const fired = !!gun && was > 0 && gun.counter === 0 && jump > 2;
+          const near =
+            !!tank &&
+            Math.hypot(tank.x - w.player.x, tank.y - w.player.y) - tank.radius - w.player.radius <
+              120 + 25;
+          const fired = !!gun && was > 0 && gun.counter === 0 && jump > 2 && near;
           vx = w.player.velocity.x;
           vy = w.player.velocity.y;
           was = gun ? gun.counter : was;
@@ -484,17 +567,22 @@ const ENEMY_RUNS: EnemyRun[] = [
   {
     family: 'healer',
     design: HEALER_POD,
-    // An enemy other than the healer gains life: nothing else in the game heals an enemy.
+    // The tracked healer has a beam (owner = its uid), and the patient that beam keeps
+    // (`healingTarget`) gains life in that frame: nothing else heals an enemy.
     facts: (c) => {
       let lives = new Map<number, number>();
       return {
         acted: (w) => {
+          const patients = new Set(
+            c
+              .shots(w, (b) => b.kind === 'healBeam')
+              .flatMap((b) => (b.healingTarget ? [b.healingTarget.uid] : [])),
+          );
           let healed = false;
           const next = new Map<number, number>();
           for (const e of w.field.enemies) {
             const before = lives.get(e.uid);
-            if (before !== undefined && e.uid !== c.uid && e.life > before && c.tank(w))
-              healed = true;
+            if (before !== undefined && patients.has(e.uid) && e.life > before) healed = true;
             next.set(e.uid, e.life);
           }
           lives = next;
@@ -528,18 +616,19 @@ const ENEMY_RUNS: EnemyRun[] = [
   {
     family: 'aggressor',
     design: CHASER,
-    // Its pursuit point is the avatar, and it came 100 closer than where it started.
+    // Its pursuit point was the avatar, and the tank's own movement took it 100 toward that
+    // point (the sum of its steps along the direction to the point), whatever the avatar did.
     facts: (c) => {
-      let first: number | undefined;
+      const approach = new Approach();
+      let atAvatar = false;
       return {
         acted: (w) => {
-          const tank = c.tank(w),
-            point = tank?.movement.swarmPoint,
-            now = gap(c, w);
-          if (!point || now === undefined) return false;
-          if (Math.hypot(point.x - w.player.x, point.y - w.player.y) > 60) return false;
-          first ??= now;
-          return now < first - 100;
+          const tank = c.tank(w);
+          if (!tank) return false;
+          const point = tank.movement.swarmPoint;
+          if (point && Math.hypot(point.x - w.player.x, point.y - w.player.y) <= 60)
+            atAvatar = true;
+          return approach.step(tank, point) >= 100 && atAvatar;
         },
       };
     },
@@ -548,15 +637,23 @@ const ENEMY_RUNS: EnemyRun[] = [
   {
     family: 'skittish',
     design: SKITTER,
-    // It has a flight point, and it got 50 farther from the avatar than when the point was first set.
+    // It has a flight point, which lies farther from the avatar than the tank does, and the
+    // tank's own movement took it 100 toward that point.
     facts: (c) => {
-      let first: number | undefined;
+      const approach = new Approach();
+      let away = false;
       return {
         acted: (w) => {
-          const now = gap(c, w);
-          if (!c.tank(w)?.movement.swarmPoint || now === undefined) return false;
-          first ??= now;
-          return now > first + 50;
+          const tank = c.tank(w);
+          if (!tank) return false;
+          const point = tank.movement.swarmPoint;
+          if (
+            point &&
+            Math.hypot(point.x - w.player.x, point.y - w.player.y) >
+              Math.hypot(tank.x - w.player.x, tank.y - w.player.y) + 100
+          )
+            away = true;
+          return approach.step(tank, point) >= 100 && away;
         },
       };
     },
@@ -565,22 +662,63 @@ const ENEMY_RUNS: EnemyRun[] = [
   {
     family: 'wall-flower',
     design: WALLFLOWER,
-    // It reached the wall of the field and went on circling it.
-    facts: (c) => ({
-      acted: (w) => {
-        const tank = c.tank(w),
-          state = tank?.guns.find((g) => g.part.type === 6005)?.wallFlower;
-        return (
-          !!tank &&
-          !!state?.point &&
-          state.age >= 60 &&
-          Math.hypot(tank.x, tank.y) > 0.8 * FIELD_RADIUS * w.field.scale
-        );
-      },
-    }),
+    // It reached the wall of the field and went on circling it: its waypoint on the wall moved
+    // on (the state replaces the point each time the tank gets there) after it was at the wall.
+    facts: (c) => {
+      let point: unknown,
+        advances = 0;
+      return {
+        acted: (w) => {
+          const tank = c.tank(w),
+            state = tank?.guns.find((g) => g.part.type === 6005)?.wallFlower;
+          if (!tank || !state?.point) return false;
+          if (point !== undefined && state.point !== point) advances++;
+          point = state.point;
+          return advances >= 1 && Math.hypot(tank.x, tank.y) > 0.8 * FIELD_RADIUS * w.field.scale;
+        },
+      };
+    },
     seed: 2,
   },
+  {
+    family: 'sticky-shot',
+    design: STICKY_POD,
+    // The aimed sticky shot of the tracked carrier reached the avatar and the avatar is sticky.
+    facts: (c) => ({ acted: statusFrom(c, 4011, 'sticky') }),
+    seed: 2,
+  },
+  {
+    family: 'shell-fixed-aim',
+    design: FIXED_SPREAD_POD,
+    // The 360 spread goes off: shots of the carrier go out in at least 8 different directions at
+    // once (it does not turn toward the avatar, so they are spread around).
+    facts: (c) => ({
+      acted: (w) => {
+        const angles = c.shots(w, (b) => b.partType === 4008).map((b) => Math.round(b.angle / 20));
+        return new Set(angles).size >= 8;
+      },
+    }),
+    seed: 11,
+    dash: true,
+  },
 ];
+
+/** The sum of a tank's steps along the direction to its movement point: its own progress toward it. */
+class Approach {
+  private last: { x: number; y: number } | undefined;
+  private total = 0;
+  step(tank: { x: number; y: number }, point: { x: number; y: number } | null | undefined) {
+    if (this.last && point) {
+      const dx = point.x - this.last.x,
+        dy = point.y - this.last.y,
+        length = Math.hypot(dx, dy);
+      if (length > 1)
+        this.total += ((tank.x - this.last.x) * dx + (tank.y - this.last.y) * dy) / length;
+    }
+    this.last = { x: tank.x, y: tank.y };
+    return this.total;
+  }
+}
 
 const enemyRun = ({ family, design, facts, seed, dash, wait }: EnemyRun): RunSource =>
   source(
@@ -606,7 +744,9 @@ const enemyRun = ({ family, design, facts, seed, dash, wait }: EnemyRun): RunSou
 /**
  * The neutralizer destroys an apocalypse shot before it collapses the field. The avatar keeps its
  * secondary until the custom tank is in the field, then stands and fires only that. The fact:
- * an apocalypse shot of the avatar was detonating, and then was gone with no collapse.
+ * the tracked carrier's neutralizer mount went off (its counter was reset), in that frame the
+ * particular apocalypse shot of the avatar that was detonating a frame ago was gone, and the
+ * field did not collapse.
  */
 const NEUTRALIZER_RUN = source(
   'weapon-neutralizer',
@@ -617,7 +757,8 @@ const NEUTRALIZER_RUN = source(
   () => {
     const carrier = new Carrier(NEUTRAL_POD.id);
     const walk = dashSteer(() => carrier.uid !== undefined, botSteer());
-    let detonating = false,
+    let detonating: number | undefined,
+      counter = 0,
       collapsed = false;
     const steer: Steer = (world, frame): InputFrame => {
       const input = walk(world, frame);
@@ -634,9 +775,15 @@ const NEUTRALIZER_RUN = source(
         appeared: carrier.appeared,
         acted: (w) => {
           if (w.mode === 'collapse') collapsed = true;
+          const gun = carrier.tank(w)?.guns.find((g) => g.part.type === 4023);
+          const triggered = !!gun && counter > 0 && gun.counter === 0;
+          counter = gun ? gun.counter : counter;
+          const target = detonating;
           const shot = w.bullets.find((b) => !b.dead && !b.enemy && b.kind === 'apocalypse');
-          if (shot?.detonating) detonating = true;
-          return detonating && !shot && !collapsed && !!carrier.tank(w);
+          if (shot?.detonating) detonating = shot.uid;
+          const removed =
+            target !== undefined && !w.bullets.some((b) => !b.dead && b.uid === target);
+          return triggered && removed && !collapsed;
         },
       },
     };

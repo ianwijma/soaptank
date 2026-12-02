@@ -4,13 +4,13 @@ import type { World } from '../../src/game/simulation/world';
 /*
  * Facts for the weapon runs. Each is a function of the world after a frame that may keep memory,
  * and is called once a frame in the recording and in the replay. A fact must be something that
- * only the weapon's own rule can cause: not a cooldown, and not the work of another gun.
+ * only the weapon's own rule can cause: not a cooldown, and not the work of another gun or tank.
  */
 
 /** Smallest turn of a projectile's angle, in degrees, that counts as steering. */
 const TURN = 3;
 
-/** Does a projectile of the player's, or an enemy's, turn after it was made? Only homing and wobbling ones do. */
+/** Does a projectile turn after it was made? Only homing and wobbling ones do. */
 export class Turning {
   private readonly first = new Map<number, number>();
   seen(world: World, matches: (bullet: Projectile) => boolean) {
@@ -25,21 +25,67 @@ export class Turning {
   }
 }
 
-/** Did an enemy lose life, or die, since this was last asked? */
+export interface Hurt {
+  uid: number;
+  /** Where the enemy stood, and how big it was, before the frame (when the weapons went off). */
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/**
+ * Which enemies lost life in the frame, with their place before it, and whether an enemy was
+ * thrown out by the wall of the field in it (`stats.sumo`, which also counts as a kill and as
+ * life lost, and has nothing to do with any weapon).
+ */
 export class Damage {
-  private lives = new Map<number, number>();
+  private seen = new Map<number, { life: number; x: number; y: number; radius: number }>();
+  private field: unknown;
+  private sumo = 0;
   private kills = 0;
-  dealt(world: World) {
-    let hurt = world.stats.kills > this.kills;
-    this.kills = world.stats.kills;
-    const lives = new Map<number, number>();
-    for (const enemy of world.field.enemies) {
-      const before = this.lives.get(enemy.uid);
-      if (before !== undefined && enemy.life < before) hurt = true;
-      lives.set(enemy.uid, enemy.life);
+  frame(world: World): { hurt: Hurt[]; sumo: boolean } {
+    const sumo = world.stats.sumo !== this.sumo;
+    const hurt: Hurt[] = [];
+    if (world.field === this.field) {
+      const now = new Map(world.field.enemies.map((enemy) => [enemy.uid, enemy]));
+      let gone = 0;
+      for (const [uid, before] of this.seen) {
+        const enemy = now.get(uid);
+        if (!enemy) gone++;
+        if (!enemy || enemy.life < before.life) hurt.push({ uid, ...before });
+      }
+      // An enemy that is no longer in the field was killed only if a kill was counted.
+      if (gone && world.stats.kills === this.kills)
+        hurt.splice(0, hurt.length, ...hurt.filter(({ uid }) => now.has(uid)));
     }
-    this.lives = lives;
-    return hurt;
+    this.field = world.field;
+    this.sumo = world.stats.sumo;
+    this.kills = world.stats.kills;
+    this.seen = new Map(
+      world.field.enemies.map((e) => [e.uid, { life: e.life, x: e.x, y: e.y, radius: e.radius }]),
+    );
+    return { hurt, sumo };
+  }
+}
+
+/**
+ * Shots of one kind that were alive a frame ago, remembered with their place. A shot "hit the
+ * avatar" when it is gone now and was within reach of the avatar a frame ago: a shot that
+ * reaches its target is removed in the frame it does.
+ */
+export class Consumed {
+  private shots: { uid: number; x: number; y: number }[] = [];
+  hitAvatar(world: World, matches: (bullet: Projectile) => boolean) {
+    const alive = new Set(world.bullets.filter((b) => !b.dead).map((b) => b.uid));
+    const hit = this.shots.some(
+      (shot) =>
+        !alive.has(shot.uid) &&
+        Math.hypot(shot.x - world.player.x, shot.y - world.player.y) <= world.player.radius + 15,
+    );
+    this.shots = world.bullets
+      .filter((b) => !b.dead && matches(b))
+      .map((b) => ({ uid: b.uid, x: b.x, y: b.y }));
+    return hit;
   }
 }
 

@@ -24,6 +24,7 @@ import {
   type Driver,
 } from '../tools/recorded-runs/run';
 import { RUN_SOURCES, type RunSource } from '../tools/recorded-runs/sources';
+import { Damage } from '../tools/recorded-runs/facts';
 import { NO_RULE_PARTS, WEAPON_FAMILIES } from '../tools/recorded-runs/weapon-families';
 
 const config: RunConfig = { seed: 7, localTanks: [], history: [], secondaryHelpSeen: false };
@@ -806,13 +807,52 @@ test('every weapon family has a recorded run with its carrier', () => {
   const expected = Object.keys(WEAPON_FAMILIES).map((family) => `weapon-${family}`);
   // A run for each family, and a family for each run: nothing is left out by a note.
   expect([...weaponRuns].sort()).toEqual(expected.sort());
-  for (const [family, { carrier, code }] of Object.entries(WEAPON_FAMILIES)) {
+  for (const [family, { carrier, code, parts, equipped }] of Object.entries(WEAPON_FAMILIES)) {
     expect(code.length).toBeGreaterThan(10);
     const config = sourceNamed(`weapon-${family}`)?.config;
-    // An enemy weapon has a custom enemy tank; a player weapon has an avatar above level 0.
-    if (carrier === 'enemy') expect(config?.localTanks.length).toBeGreaterThan(0);
+    // The carrier is equipped with a part of the family (or the part that makes it): the avatar
+    // at the top of the progression for a player weapon, the first custom tank for an enemy one.
+    const carrierDesign = carrier === 'enemy' ? config?.localTanks[0] : config?.history.at(-1);
+    const wanted = equipped ?? parts;
+    expect({
+      family,
+      equips: carrierDesign?.parts.some((part) => wanted.includes(part.type)),
+    }).toEqual({ family, equips: true });
+    if (carrier === 'enemy') expect(carrierDesign?.avatar).toBe(false);
     else expect(config?.history.length).toBeGreaterThan(1);
   }
+});
+
+test('only the radar and the health readout are exempt from the weapon families', () => {
+  expect(Object.keys(NO_RULE_PARTS).map(Number)).toEqual([5001, 5002]);
+});
+
+test('an enemy thrown out by the wall of the field is not damage by a weapon', () => {
+  // The area burst and the orbitals credit life lost by an enemy. An enemy that leaves the field
+  // loses all its life, and is counted as a kill and as `sumo`, so the tracker must say so. This
+  // is the reviewer's case, made from a synthetic world, as the harness cannot make an enemy
+  // leave the field at will.
+  const enemy = (life: number, x = 0) => ({ uid: 9, life, x, y: 0, radius: 20 });
+  const field = { enemies: [] as ReturnType<typeof enemy>[] };
+  const world = (life: number | undefined, sumo: number, kills: number) => {
+    field.enemies = life === undefined ? [] : [enemy(life)];
+    return { field, stats: { sumo, kills } } as unknown as World;
+  };
+  const damage = new Damage();
+  damage.frame(world(5, 0, 0));
+  // Thrown out: gone from the field, one more kill, one more sumo.
+  const thrown = damage.frame(world(undefined, 1, 1));
+  expect(thrown.sumo).toBe(true);
+  expect(thrown.hurt.map((e) => e.uid)).toEqual([9]);
+  // Killed by a weapon: the same, without sumo.
+  const again = new Damage();
+  again.frame(world(5, 0, 0));
+  const shot = again.frame(world(undefined, 0, 1));
+  expect(shot.sumo).toBe(false);
+  expect(shot.hurt.map((e) => e.uid)).toEqual([9]);
+  // Hurt and alive, and a quiet frame.
+  expect(again.frame(world(5, 0, 1)).hurt).toEqual([]);
+  expect(again.frame(world(3, 0, 1)).hurt.map((e) => e.uid)).toEqual([9]);
 });
 
 test('a weapon run counts when its fact is seen, not the frames after it', () => {
