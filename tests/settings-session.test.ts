@@ -8,8 +8,10 @@ import {
   saveProfile,
   validateSettings,
 } from '../src/game/services/profile';
+import { endSession } from '../src/game/services/profile-slots';
 
 test('SaveGameData persists lower-level flags without mutating live settings', () => {
+  endSession();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   let stored: string | null = null;
   Object.defineProperty(globalThis, 'localStorage', {
@@ -23,6 +25,7 @@ test('SaveGameData persists lower-level flags without mutating live settings', (
   });
   try {
     const settings = changeSetting({ ...DEFAULT_SETTINGS, zoom: 0.65 }, 'efficient', true);
+    loadProfile();
     expect(saveProfile({ ...defaultProfile(), settings })).toBe(true);
     const saved = JSON.parse(stored!).settings;
     expect([
@@ -37,6 +40,7 @@ test('SaveGameData persists lower-level flags without mutating live settings', (
     const reloaded = loadProfile().settings;
     expect([reloaded.efficient, reloaded.quality, reloaded.music]).toEqual([false, 'low', false]);
   } finally {
+    endSession();
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   }

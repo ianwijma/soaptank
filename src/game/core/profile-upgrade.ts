@@ -1,0 +1,60 @@
+/**
+ * Step-by-step upgrades of a stored profile. Pure: no storage, no browser code, so the
+ * profile service and a later whole-profile import can share it.
+ */
+
+/** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
+export const PROFILE_VERSION = 2;
+
+/** Turns a stored profile of version N into version N + 1. Never mutates its input. */
+export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
+
+/** Upgrade steps in order: `PROFILE_UPGRADES[0]` is 1 -> 2, `[1]` is 2 -> 3, and so on. */
+export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
+  // 1 -> 2: a profile gains a name, the time it was last played and an id. Pure code has no random
+  // source, so the id is left empty here and the profile service assigns a fresh one.
+  (stored) => ({ ...stored, name: 'Player', lastPlayed: null, id: '' }),
+];
+
+export type ProfileUpgrade =
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; reason: 'unreadable' | 'newer' | 'failed'; error?: unknown };
+
+/**
+ * Applies every step from the stored version up to `current`, each once, in order. The runner
+ * sets `version` after each step. The input is never changed; on any failure nothing is returned
+ * but the reason, so the caller still holds the untouched stored data.
+ */
+export function upgradeProfile(
+  stored: unknown,
+  steps: readonly ProfileUpgradeStep[] = PROFILE_UPGRADES,
+  current: number = PROFILE_VERSION,
+): ProfileUpgrade {
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored))
+    return { ok: false, reason: 'unreadable' };
+  // The steps work on a copy, so a step that changes its argument cannot reach the caller's data.
+  // The clone throws on input it cannot copy (such as 10,000 nested arrays): that is unreadable.
+  let value: Record<string, unknown>;
+  try {
+    value = structuredClone(stored) as Record<string, unknown>;
+  } catch {
+    return { ok: false, reason: 'unreadable' };
+  }
+  const version = value.version;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1)
+    return { ok: false, reason: 'unreadable' };
+  if (version > current) return { ok: false, reason: 'newer' };
+  try {
+    for (let from = version; from < current; from++) {
+      const step = steps[from - 1];
+      if (!step) throw new Error(`No profile upgrade from version ${from} to ${from + 1}.`);
+      const next = step(value);
+      if (!next || typeof next !== 'object' || Array.isArray(next))
+        throw new Error(`Profile upgrade from version ${from} did not return an object.`);
+      value = { ...next, version: from + 1 };
+    }
+  } catch (error) {
+    return { ok: false, reason: 'failed', error };
+  }
+  return { ok: true, value };
+}

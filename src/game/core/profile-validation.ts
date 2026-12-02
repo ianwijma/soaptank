@@ -1,0 +1,147 @@
+/**
+ * What a stored profile record must look like, field by field. Pure: the profile service and
+ * the `.soapprofile` import share this one validation.
+ */
+import { DEFAULT_SETTINGS } from './constants';
+import { LEVEL_COUNT, TIER_COUNT } from './tiers';
+import { PROFILE_VERSION } from './profile-upgrade';
+import { validHotkey, canonicalHotkey } from './hotkeys';
+import type { Profile, Settings, TankDesign, TankPart } from './types';
+import { PART_BY_ID, AVATARS, ENEMIES, BOSSES } from '../data/catalog';
+
+/** IDs of the built-in tanks; a saved tank with another ID is the player's own. */
+export const BUILTIN_TANK_IDS: ReadonlySet<string> = new Set(
+  [...AVATARS, ...ENEMIES, ...BOSSES].map((tank) => tank.id),
+);
+
+/** The name of a new profile and of an upgraded one that had none. */
+export const DEFAULT_PROFILE_NAME = 'Player';
+export const PROFILE_NAME_MAX = 40;
+
+export function defaultProfile(): Profile {
+  return {
+    version: PROFILE_VERSION,
+    id: '',
+    name: DEFAULT_PROFILE_NAME,
+    lastPlayed: null,
+    secondaryHelpSeen: false,
+    tankViewerHelpSeen: false,
+    creatorHelpSeen: false,
+    progression: [],
+    tanks: [],
+    settings: { ...DEFAULT_SETTINGS },
+    achievements: [],
+    nextTankId: 10000001,
+  };
+}
+
+export function validateDesign(value: unknown): value is TankDesign {
+  if (!value || typeof value !== 'object') return false;
+  const t = value as TankDesign;
+  return (
+    (t.sourceCode === undefined ||
+      (typeof t.sourceCode === 'string' &&
+        t.sourceCode.length <= 200000 &&
+        /^([a-f0-9]{3})(?:[a-f0-9]{32})+([a-f0-9]{3})$/i.test(t.sourceCode))) &&
+    typeof t.name === 'string' &&
+    t.name.length <= 100 &&
+    typeof t.id === 'string' &&
+    typeof t.author === 'string' &&
+    typeof t.avatar === 'boolean' &&
+    Number.isInteger(t.classId) &&
+    t.classId >= 1 &&
+    t.classId <= TIER_COUNT &&
+    Number.isFinite(t.life) &&
+    t.life > 0 &&
+    t.life <= 100000 &&
+    Number.isFinite(t.speed) &&
+    t.speed >= 0 &&
+    t.speed <= 4 &&
+    Number.isFinite(t.reward) &&
+    t.reward >= 0 &&
+    t.reward <= 10000 &&
+    Array.isArray(t.parts) &&
+    t.parts.length > 0 &&
+    t.parts.length <= 400 &&
+    t.parts.every(
+      (p: TankPart) =>
+        p &&
+        typeof p.key === 'string' &&
+        PART_BY_ID.has(p.type) &&
+        [p.x, p.y, p.rotation, p.scale, p.radius].every(Number.isFinite) &&
+        Math.abs(p.x) <= 2000 &&
+        Math.abs(p.y) <= 2000 &&
+        p.scale > 0 &&
+        p.scale <= 3 &&
+        p.radius > 0 &&
+        p.radius <= 200,
+    )
+  );
+}
+
+export function validateSettings(value: unknown): Settings {
+  const d = { ...DEFAULT_SETTINGS } as Settings;
+  if (!value || typeof value !== 'object') return d;
+  const s = value as Settings;
+  if (Number.isFinite(s.zoom)) d.zoom = Math.max(0.5, Math.min(1.5, s.zoom));
+  for (const key of ['sound', 'music', 'shake', 'efficient'] as const)
+    if (typeof s[key] === 'boolean') d[key] = s[key];
+  if (['low', 'medium', 'high'].includes(s.quality)) d.quality = s.quality;
+  for (const key of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const)
+    if (validHotkey(s[key])) d[key] = canonicalHotkey(s[key]);
+  return d;
+}
+
+export function restoreSettings(value: unknown): Settings {
+  return { ...validateSettings(value), efficient: false };
+}
+
+/** A name is trimmed and 1 to 40 characters; anything else is the default name. */
+export function validName(value: unknown): string {
+  if (typeof value !== 'string') return DEFAULT_PROFILE_NAME;
+  const name = value.trim();
+  return name.length >= 1 && name.length <= PROFILE_NAME_MAX ? name : DEFAULT_PROFILE_NAME;
+}
+
+export const PROFILE_ID_MAX = 64;
+
+/** An id is a string of 1 to 64 characters; anything else counts as missing (the empty string). */
+export function validId(value: unknown): string {
+  return typeof value === 'string' && value.length >= 1 && value.length <= PROFILE_ID_MAX
+    ? value
+    : '';
+}
+
+/**
+ * Turns an upgraded stored record into a `Profile`, field by field. Every field that is missing
+ * or wrong falls back to its default. `version` is the version the record was upgraded to.
+ */
+export function validateProfile(record: Record<string, unknown>, version: number): Profile {
+  const p = record as Partial<Profile>;
+  return {
+    ...defaultProfile(),
+    // The version the record was upgraded to, so a save does not write an older number.
+    version,
+    id: validId(p.id),
+    name: validName(p.name),
+    lastPlayed:
+      typeof p.lastPlayed === 'number' && Number.isFinite(p.lastPlayed) ? p.lastPlayed : null,
+    secondaryHelpSeen: p.secondaryHelpSeen === true,
+    tankViewerHelpSeen: p.tankViewerHelpSeen === true,
+    creatorHelpSeen: p.creatorHelpSeen === true,
+    settings: restoreSettings(p.settings),
+    tanks: Array.isArray(p.tanks) ? p.tanks.filter(validateDesign).slice(0, 200) : [],
+    progression: Array.isArray(p.progression)
+      ? p.progression.filter(validateDesign).slice(0, LEVEL_COUNT)
+      : [],
+    achievements: Array.isArray(p.achievements)
+      ? p.achievements.filter((n) => typeof n === 'string').slice(0, 30)
+      : [],
+    nextTankId: Number.isSafeInteger(p.nextTankId) ? p.nextTankId! : 10000001,
+  };
+}
+
+/** The record that is stored and exported. The efficiency flag is session-only. */
+export function profileRecord(profile: Profile): Profile {
+  return { ...profile, settings: { ...profile.settings, efficient: false } };
+}

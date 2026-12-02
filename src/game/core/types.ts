@@ -357,7 +357,16 @@ export interface Settings {
   h6: string;
 }
 export interface Profile {
-  version: 1;
+  version: number;
+  /**
+   * Identity of this profile, 1 to 64 characters; the empty string means "none yet". Pure code never
+   * makes one: the profile service assigns a fresh id when it first loads or creates the record.
+   */
+  id: string;
+  /** A label, 1 to 40 characters. Not unique. */
+  name: string;
+  /** Milliseconds since the epoch when the profile was last selected for play, or null. */
+  lastPlayed: number | null;
   secondaryHelpSeen: boolean;
   tankViewerHelpSeen: boolean;
   creatorHelpSeen: boolean;

@@ -75,7 +75,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | What "tier" means             | The tank's class, currently 1 to 6.                                                                                                                                                                                                                                                                                                                   | Decided |
 | What sets the tier            | The tank's size alone. Size also limits how many weapon points a tank can carry.                                                                                                                                                                                                                                                                      | Decided |
 | Tier is calculated            | A tank's tier is worked out from its build. No code or publisher can set it.                                                                                                                                                                                                                                                                          | Decided |
-| Stats come from the build     | Health, speed, turn rate and reward are calculated from the parts: few small bubbles make a light, fast tank, and many large bubbles and weapons make a tough, slow one. Nobody types them in.                                                                                                                                                        | Decided |
+| Stats come from the build     | Health, speed, turn rate and reward are calculated from the parts: few small bubbles make a light, fast tank, and many large bubbles and weapons make a tough, slow one. Nobody types them in. The starting values are in "Decided on 2026-12-03" below: weapons do not slow a tank yet.                                                                                                                                                       | Decided |
 | One stat system               | Player tanks and enemy tanks use the same system, including for health.                                                                                                                                                                                                                                                                               | Decided |
 | Health and growth             | Two bars. The health bar comes from the tank and is what damage removes. The growth bar fills from collected bubbles and triggers the upgrade. Hits never reduce growth.                                                                                                                                                                              | Decided |
 | After an upgrade or downgrade | The new tank starts with full health. A downgrade also empties the growth bar.                                                                                                                                                                                                                                                                        | Decided |
@@ -98,6 +98,26 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | No codes in links             | A link names a tank by its id and never carries a tank code, because the code of a large tank is too long for an address. A code is entered through an "enter tank code" window in the game.                                                                                                                                                          | Decided |
 | Share button                  | On tank, publisher and pack pages, in the editor, the arena and the library. A phone opens its share window; a desktop shows a link to copy. A tank that is not published has no link, so it is shared as a code to copy.                                                                                                                             | Decided |
 | Community enemies             | Supported, with the player choosing which sources appear.                                                                                                                                                                                                                                                                                             | Decided |
+
+### Decided on 2026-12-03, for step 6
+
+The maintainer settled these while step 6 of section 8 was being worked on.
+
+| Topic | Decision | State |
+| --- | --- | --- |
+| Health from weapons | Health comes mostly from the bubbles, plus a bounded bonus for weapon points. Bubbles alone was considered and dropped: it left today's heavily armed enemies far weaker (Loki 200 to 40). | Decided |
+| Player health | The same formula as for enemy tanks, then one stated factor per tier for the player role, so that each tier starts near today's bar length. | Decided |
+| Lowest player health | A player tank has at least 50 health, the length of today's first bar. This lifts the starting tank, a single bubble. Leaving it weak and redesigning the tank were considered. | Decided |
+| Speed at the start | Starting speed comes from size (the tier) alone, so the built-in player tanks move exactly as today. Any slowdown from weapon load is tuned through play later. The turn rules stay as they are: the turn rate follows the speed. | Decided |
+| Waves after the recalculation | The bounds in `rules.json` are widened just enough that every rule still matches every built-in tank it matches today. A rule may gain tanks. A test checks those earlier matches, and fails when a rule matches no built-in tank. | Decided |
+| Boss trigger | At level 6, the boss comes on the first field crossing with at least 1,000 of 2,000 growth. Today's check is the same number on the old bar. | Decided |
+| Health zero at the lowest level | The tank is thrown into the field it came from, or into the nearest neighboring field if it has not left the start field. It stays at level 0, with full health and a half-full growth bar. | Decided |
+| Stats in today's creator | Until the new editor (workstream E), the enemy stats panel shows the calculated life, reward and speed as numbers. The sliders and the "suggested" switch are removed. | Decided |
+| Several profiles | A browser holds 6 profile slots. A profile's name is a label: it can be changed and need not be unique. | Decided |
+| Profile selector | The start screen lists the slots. The profile used last is selected if it loads, so Play stays one click. If it is broken, it is marked and the player chooses another slot. A menu button returns to the selector without reloading. | Decided |
+| A profile that cannot be loaded | It is marked broken and is never overwritten. This covers a profile written by a newer game and one whose upgrade step fails. The player picks another slot, and can try the broken one again later. | Decided |
+| Profile file | A profile is downloaded and uploaded as a file ending in `.soapprofile`. Its content is readable JSON text, so people can edit it and build tools for it. | Decided |
+| Selector actions | Download, upload into an empty slot, rename, duplicate into an empty slot, and delete. With no empty slot, a profile must be deleted first. Delete asks first and offers the download. Each slot shows the highest level reached, the number of saved tanks and when it was last played. | Decided |
 
 ### Workshop
 
@@ -657,7 +677,7 @@ Today the menu has no Continue button. Its "Use saved avatars from previous game
 
 **Why this is real work.** A running world holds links between objects, registered callbacks, target references and pending timers (`src/game/simulation/world.ts`, `src/game/simulation/step-timers.ts`), none of which can be written to storage as they are. The first tasks are a defined save format and a restore routine that rebuilds those links. An exact freeze-frame was not chosen because it would need every timer and effect to be storable.
 
-**Profile, same workstream.** Soap Tank stores its profile under its own key (`soaptank.profile.v1`) and upgrades it step by step between versions. Today a version mismatch silently resets everything (`loadProfile` in `src/game/services/profile.ts`). Add whole-profile export and import. Run saves, subscribed tanks and installed packs need larger storage than `localStorage`.
+**Profile, same workstream.** Soap Tank stores its profile under its own key (`soaptank.profile.v1`) and upgrades it step by step between versions. Today a version mismatch silently resets everything (`loadProfile` in `src/game/services/profile.ts`). Add whole-profile export and import. Since 2026-12-03 this is decided in more detail (section 2): six profile slots with a selector on the start screen, a `.soapprofile` file to download and upload, and a profile that cannot be loaded is marked broken instead of being overwritten. Run saves, subscribed tanks and installed packs need larger storage than `localStorage`.
 
 ### D. Tank renderer, codes and links
 
@@ -824,7 +844,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 - **Mix.** Built-in only, mixed or community only.
 - **Per run.** Chosen when starting a run and fixed for that run.
 - **Gaps.** A wave whose rule no enabled tank matches must fall back to a built-in tank. Today a missing match can cut a wave short.
-- **Stat changes move tanks.** Because waves pick by stats, recalculating stats (workstream K) changes which tanks fit which waves, not only how tough they are.
+- **Stat changes move tanks.** Because waves pick by stats, recalculating stats (workstream K) changes which tanks fit which waves, not only how tough they are. Step 6 widens the wave bounds so that every rule keeps its built-in tanks (section 2, decided on 2026-12-03); the new stats and bounds still decide which other tanks qualify.
 
 **As the player's tank.** The upgrade screen is rebuilt.
 
@@ -906,8 +926,8 @@ So the existing suggestion is a reasonable starting formula for life and reward,
 - **One stats function.** It takes a build and returns size, tier, health, speed, turn rate, reward, weapon points and difficulty. It uses numbers only, so the editor, the game, the server and the tests all get the same answer.
 - **Size without artwork.** The area covered by the body parts is calculated from their outline numbers on a fixed grid, so every machine gets the same result. Overlapping bubbles count once. Delivered in phase 2 of section 5 as `bodySize` (`src/game/simulation/body-size.ts`), which nothing uses yet.
 - **Tiers of existing tanks.** The new size calculation will not match the old pixel count exactly. Before it is adopted, measure all 75 built-in tanks and see which would change tier. Thresholds can be adjusted, but if the new sizes put tanks in a different order, some will change tier. That is acceptable, since built-in tanks are recalculated anyway. Measured in phase 2: with today's thresholds, `bodySize` gives all 75 their stored tier. The closest are within about 1% of a threshold.
-- **Health** from the number and size of bubbles, for player and enemy tanks alike.
-- **Speed and turn rate** from size and weight: bubbles and weapons both slow a tank down.
+- **Health** from the number and size of bubbles, for player and enemy tanks alike. Decided on 2026-12-03 (section 2): weapon points add a bounded bonus, player tanks get one stated factor per tier, and no player tank goes below 50.
+- **Speed and turn rate** from size and weight: bubbles and weapons both slow a tank down. Decided on 2026-12-03 (section 2): the starting values use size alone, and weapon load slows nothing until it is tuned.
 - **Reward** from how hard the tank is to beat.
 - **One system, two roles.** The same build analysis serves player and enemy tanks. Where the roles differ today (weapon handling, player armor), the difference stays explicit until it has been worked through.
 - **Abusive builds.** Calculated stats do not make every build fair. Stacking many bubbles on one spot would give health without size, and scattering tiny bubbles would give size without substance. The formulas are tested against such builds.
@@ -921,8 +941,8 @@ So the existing suggestion is a reasonable starting formula for life and reward,
 - **Growth bar.** It fills from collected bubbles. When it is full the tank upgrades. Hits never reduce it. Its length depends on the run's level; the starting values are today's bar lengths (50, 100, 170, 250, 400, 800 and 2,000).
 - **Upgrade.** The new tank starts with full health and an empty growth bar.
 - **Health reaches zero.** The tank is downgraded one level. The earlier tank starts with full health and an empty growth bar.
-- **Boss trigger.** Today the boss appears once the player's health reaches 1,000 at level 5 or above (`src/game/simulation/world.ts`). With health from the build, a small late-game tank might never reach it. K replaces every progression check that reads the old bar, including this one, with level and growth (proposed, section 9). The bot playthrough must still reach the boss and the win screen.
-- **At the lowest level** there is nothing to downgrade to. Today the game moves the player to a neighboring field with one point of health. What Soap Tank does there is settled during implementation.
+- **Boss trigger.** Today the boss appears once the player's health reaches 1,000 at level 5 or above (`src/game/simulation/world.ts`). With health from the build, a small late-game tank might never reach it. K replaces every progression check that reads the old bar, including this one, with level and growth. Decided on 2026-12-03: at level 6, the boss comes on the first field crossing with at least 1,000 of 2,000 growth. The bot playthrough must still reach the boss and the win screen.
+- **At the lowest level** there is nothing to downgrade to. Today the game moves the player to a neighboring field with one point of health. Decided on 2026-12-03: the tank is thrown into the field it came from, or the nearest neighboring field if it has not left the start field, and stays at level 0 with full health and a half-full growth bar.
 
 **How bubbles are shared.** Enemies drop bubbles worth their reward, and each bubble heals by its value today. With two bars there are several ways to use them:
 
@@ -984,7 +1004,6 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 
 - The monthly cost ceiling for the VPS and CDN (section 4).
 - How tiers 7 and 8 open after the first boss: together, or tier 8 at a later level (section 2, workstream I).
-- What happens when health reaches zero at the lowest level (workstream K).
 - How the test arena's mode without waves and progression is built (workstream F).
 - How link preview pages are routed on the same site address (workstream D).
 
@@ -993,7 +1012,8 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 - The store texts and tags (section 3).
 - The address spellings (section 4).
 - The new tank code format; its determinism is decided (workstream D).
-- The boss trigger moves from the old health bar to level and growth, with K.
+
+Decided on 2026-12-03 and recorded in section 2: what happens when health reaches zero at the lowest level, the boss trigger (level 6 with the growth bar half full), health from weapons, the player health factors and the lowest player health, speed from size alone at the start, the widened wave bounds, the stats panel of today's creator, and the profiles (six slots, the selector, broken profiles and the `.soapprofile` file).
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 

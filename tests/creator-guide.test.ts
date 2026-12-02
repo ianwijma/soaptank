@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { CREATOR_GUIDE, advanceCreatorGuide } from '../src/game/core/creator-guide';
 import { defaultProfile, loadProfile } from '../src/game/services/profile';
+import { endSession } from '../src/game/services/profile-slots';
 
 test('creator tutorial keeps six authored pages, offscreen initial Back, and its parent offset', () => {
   expect(CREATOR_GUIDE.symbol).toBe(968);
@@ -53,6 +54,7 @@ test('new and legacy profiles default creator entry latch off and retain only a 
     seen = 'true';
     expect(loadProfile().creatorHelpSeen).toBe(false);
   } finally {
+    endSession();
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   }

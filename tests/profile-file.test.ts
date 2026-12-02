@@ -1,0 +1,184 @@
+import { expect, test } from 'bun:test';
+import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import {
+  PROFILE_FILE_MAX_CHARS,
+  profileFromFile,
+  profileToFile,
+} from '../src/game/core/profile-file';
+import { defaultProfile, validName } from '../src/game/core/profile-validation';
+import type { Profile } from '../src/game/core/types';
+import { PART_BY_ID, STARTER } from '../src/game/data/catalog';
+
+const enemy = { ...STARTER, id: 'L10000001', name: 'Saved enemy', avatar: false };
+function filled(): Profile {
+  return {
+    ...defaultProfile(),
+    id: 'ada-id',
+    name: 'Ada',
+    lastPlayed: 1_700_000_000_000,
+    creatorHelpSeen: true,
+    progression: [STARTER, STARTER, STARTER],
+    tanks: [enemy],
+    settings: { ...DEFAULT_SETTINGS, zoom: 0.65, h1: 'ArrowUp' },
+    achievements: ['Tank Creator'],
+    nextTankId: 10000002,
+  };
+}
+
+test('the file is the stored record as 2-space indented JSON', () => {
+  const text = profileToFile({ ...filled(), settings: { ...filled().settings, efficient: true } });
+  expect(text).toStartWith('{\n  "version": 2,\n  "id": "ada-id",\n  "name": "Ada",');
+  const record = JSON.parse(text);
+  expect(record.version).toBe(2);
+  expect(record.settings.efficient).toBe(false);
+  expect(Object.keys(record)).toContain('lastPlayed');
+});
+
+test('an id is 1 to 64 characters, anything else counts as missing', () => {
+  const read = (id: unknown) => {
+    const result = profileFromFile(JSON.stringify({ ...JSON.parse(profileToFile(filled())), id }));
+    return result.ok ? result.profile.id : null;
+  };
+  expect(read('a')).toBe('a');
+  expect(read('x'.repeat(64))).toBe('x'.repeat(64));
+  for (const bad of ['', 'x'.repeat(65), 7, null, ['a']]) expect(read(bad)).toBe('');
+  const absent = JSON.parse(profileToFile(filled()));
+  delete absent.id;
+  const result = profileFromFile(JSON.stringify(absent));
+  expect(result.ok && result.profile.id).toBe('');
+});
+
+test('a file round trip gives an equal profile', () => {
+  const read = profileFromFile(profileToFile(filled()));
+  expect(read).toEqual({ ok: true, profile: filled() });
+});
+
+test('a version 1 file upgrades to the default name and no last-played time', () => {
+  // A real version 1 file has no name, no last-played time and no id.
+  const { name: _n, lastPlayed: _l, id: _i, ...v1 } = { ...filled(), version: 1 };
+  const read = profileFromFile(JSON.stringify(v1, null, 2));
+  expect(read).toEqual({
+    ok: true,
+    profile: { ...filled(), name: 'Player', lastPlayed: null, id: '' },
+  });
+});
+
+test('a hand-edited file is validated like a stored record', () => {
+  const edited = { ...filled(), name: '   ', lastPlayed: 'yesterday', tanks: [{ id: 'x' }, enemy] };
+  const read = profileFromFile(JSON.stringify(edited));
+  expect(read.ok && read.profile.name).toBe('Player');
+  expect(read.ok && read.profile.lastPlayed).toBeNull();
+  expect(read.ok && read.profile.tanks).toEqual([enemy]);
+});
+
+test('names are trimmed, 1 to 40 characters, else the default', () => {
+  expect(validName('  Ada  ')).toBe('Ada');
+  expect(validName('x'.repeat(40))).toBe('x'.repeat(40));
+  expect(validName('x'.repeat(41))).toBe('Player');
+  expect([validName(''), validName('  '), validName(7), validName(undefined)]).toEqual(
+    Array(4).fill('Player'),
+  );
+});
+
+test('last-played is a finite number or null', () => {
+  const read = (lastPlayed: unknown) => {
+    const result = profileFromFile(JSON.stringify({ ...filled(), lastPlayed }));
+    return result.ok ? result.profile.lastPlayed : 'refused';
+  };
+  expect([read(5), read(0), read(null), read('5'), read(undefined), read(true)]).toEqual([
+    5,
+    0,
+    null,
+    null,
+    null,
+    null,
+  ]);
+  // JSON has no Infinity; a huge exponent parses to one and is not finite.
+  expect(profileFromFile('{"version":2,"lastPlayed":1e999}')).toMatchObject({
+    ok: true,
+    profile: { lastPlayed: null },
+  });
+});
+
+test('each bad input gives its reason', () => {
+  const reason = (text: string) => {
+    const read = profileFromFile(text);
+    return read.ok ? 'accepted' : read.reason;
+  };
+  expect(reason('{not json')).toContain('not valid JSON');
+  expect(reason('')).toContain('not valid JSON');
+  for (const text of ['null', '42', '[]', '"x"', '{}', '{"version":"2"}', '{"version":0}'])
+    expect(reason(text)).toBe('This file is not a profile.');
+  expect(reason(JSON.stringify({ ...filled(), version: 3 }))).toContain('newer version');
+});
+
+test('a step that fails gives the failed-upgrade reason', () => {
+  const read = profileFromFile(JSON.stringify({ version: 1 }), [
+    () => {
+      throw new Error('boom');
+    },
+  ]);
+  expect(read).toEqual({
+    ok: false,
+    reason: 'This profile is from an older version and could not be upgraded.',
+  });
+});
+
+test('a maximal valid profile exported with indentation fits the import limit and reads back', () => {
+  const part = {
+    key: 'k'.repeat(16),
+    type: PART_BY_ID.keys().next().value!,
+    twin: '',
+    x: -1999.9999999999998,
+    y: -1999.9999999999998,
+    rotation: -1.2345678901234567e-7,
+    scale: 2.9999999999999996,
+    radius: 199.99999999999997,
+  };
+  // The longest source code the validation accepts: 3 + 32 x 6249 + 3 = 199,998 hex characters.
+  const sourceCode = 'abc' + 'd'.repeat(32 * 6249) + 'abc';
+  const design = {
+    ...STARTER,
+    sourceCode,
+    name: 'n'.repeat(100),
+    author: 'a'.repeat(100),
+    parts: Array.from({ length: 400 }, () => part),
+  };
+  const maximal: Profile = {
+    ...filled(),
+    name: 'x'.repeat(40),
+    tanks: Array.from({ length: 200 }, (_, i) => ({ ...design, id: `L${10000001 + i}` })),
+    progression: Array.from({ length: 7 }, (_, i) => ({ ...design, id: `P${i}` })),
+    achievements: Array.from({ length: 30 }, (_, i) => `medal number ${i}`),
+  };
+  const text = profileToFile(maximal);
+  expect(text.length).toBeLessThanOrEqual(PROFILE_FILE_MAX_CHARS);
+  const read = profileFromFile(text);
+  expect(read.ok).toBe(true);
+  expect(read.ok && read.profile.tanks).toHaveLength(200);
+  expect(read.ok && read.profile.progression).toHaveLength(7);
+  expect(read).toEqual({ ok: true, profile: maximal });
+}, 60000);
+
+test('deeply nested JSON is a plain refusal, not an exception', () => {
+  const depth = 200_000;
+  const text = `{"version":2,"extra":${'['.repeat(depth)}${']'.repeat(depth)}}`;
+  const read = profileFromFile(text);
+  expect(read.ok).toBe(false);
+  expect(!read.ok && typeof read.reason).toBe('string');
+});
+
+test('text above the one import limit is refused before it is parsed, the limit itself is not', () => {
+  expect(PROFILE_FILE_MAX_CHARS).toBe(80_000_000);
+  const base = JSON.stringify({ ...filled(), pad: '' });
+  const padded = (size: number) =>
+    base.replace('"pad":""', `"pad":"${'x'.repeat(size - base.length + 0)}"`);
+  const atLimit = padded(PROFILE_FILE_MAX_CHARS);
+  expect(atLimit.length).toBe(PROFILE_FILE_MAX_CHARS);
+  expect(profileFromFile(atLimit).ok).toBe(true);
+  const over = profileFromFile(atLimit + ' ');
+  expect(over).toEqual({
+    ok: false,
+    reason: 'This file is too big to be a profile (the limit is 80 MB).',
+  });
+});
