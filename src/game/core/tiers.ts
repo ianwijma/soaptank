@@ -4,7 +4,7 @@ import tierData from '../data/tiers.json';
 export interface TierRow {
   /** Movement speed factor. */
   readonly speed: number;
-  /** Damage-taking factor. */
+  /** Armor figure shown in the tank info panel. No damage rule reads it today. */
   readonly armor: number;
   /** Radius of the creator's ring for this tier. */
   readonly ring: number;
