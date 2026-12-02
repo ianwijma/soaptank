@@ -1,4 +1,4 @@
-import { FIELD_RADIUS, STAGE } from '../core/constants';
+import { FIELD_RADIUS, SIMULATION_BOX } from '../core/constants';
 import * as exactMath from '../core/exact-math';
 import { angleTo, direction, distance, length, rotate } from '../core/math';
 import { fireDamageBeam } from './beams';
@@ -73,7 +73,7 @@ export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: 
     }
     const aim =
       t.side === 'player'
-        ? { x: input.aim.x - STAGE.cx + t.x, y: input.aim.y - STAGE.cy + t.y }
+        ? { x: input.aim.x - SIMULATION_BOX.cx + t.x, y: input.aim.y - SIMULATION_BOX.cy + t.y }
         : id === 4032
           ? null
           : weaponAimPoint(world, t, g);
@@ -222,7 +222,10 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
       t.rotation + gun.angle,
     );
     const start = { x: t.x + mount.x + local.x, y: t.y + mount.y + local.y };
-    const dest = { x: t.x + input.aim.x - STAGE.cx, y: t.y + input.aim.y - STAGE.cy };
+    const dest = {
+      x: t.x + input.aim.x - SIMULATION_BOX.cx,
+      y: t.y + input.aim.y - SIMULATION_BOX.cy,
+    };
     const limit = FIELD_RADIUS * world.currentWrapper.scale,
       l = length(dest);
     if (l > limit) {

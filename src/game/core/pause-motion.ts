@@ -52,6 +52,7 @@ export class PauseMotion {
         const target = this.hovered === piece.name ? base + (base === 4 ? 0.5 : 0.25) : base;
         this.scales[piece.name] = this.scales[piece.name] * 0.8 + target * 0.2;
       }
+      // 275 is the Play button's place in the pause layout, like 232.4, not the stage size.
       this.positions.btnPlay_mc = { x: 275, y: this.playAlpha <= 0 ? -72 : 232.4 };
     }
     const rate = this.phase === 'menu' ? 0.1 : 0.07,

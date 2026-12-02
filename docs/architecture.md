@@ -78,7 +78,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 ## Services
 
 - **Profile.** `src/game/services/profile.ts` validates versioned JSON in `localStorage` under `soaptank.profile.v1`. A version mismatch resets it today; the plan adds step-by-step upgrades (workstream C).
-- **Tank codes.** `src/game/services/tank-code.ts` reads and writes the current encrypted tank-code format (AES-128-ECB with PKCS7 padding, built on Web Crypto). It is a compatibility format, not a security measure. The plan adds a new deterministic format (workstream D).
+- **Tank codes.** `src/game/services/tank-code.ts` is the entry point. To decode, it picks a format from a registry (`TANK_CODE_FORMATS`) by the shape of the text, never by trial decoding. To encode, it always uses the default format. Today's encrypted format (`tank-code-encrypted.ts`, AES-128-ECB with PKCS7 padding, built on Web Crypto) is version 1 and the only one. It is a compatibility format, not a security measure. The plan adds a new deterministic format (workstream D).
 - **Online services.** `src/game/services/extensions.ts` holds a typed interface for community tanks, with an offline stub. The workshop client replaces the community-tanks stub (workstream G). Gameplay code never calls an endpoint.
 
 ## Data
@@ -98,6 +98,7 @@ The JSON files in `src/game/data` are hand-maintained source: parts, built-in ta
 - `tools/visual-fixtures.ts` serves a development page on port 3102 with deterministic world snapshots, built from the production asset pack, simulation and renderer. Most browser tests load it, so the shipped app needs no debug routes. `tools/fixtures/` holds the scenarios.
 - `tools/playthrough/` holds the bot that plays a fresh game to the boss and the win screen from a fixed seed (`e2e/playthrough.spec.ts`).
 - `tools/recorded-runs/` and `recordings/` hold the recorded runs.
+- `docs/world-state.md` lists everything a `World` holds, by kind; `tests/world-state.test.ts` fails when the list and the code differ.
 
 ## Recorded runs
 
