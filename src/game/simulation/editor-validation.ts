@@ -1,5 +1,6 @@
 import type { TankPart } from '../core/types';
 import { CLASS_RINGS } from '../core/constants';
+import { TIER_COUNT } from '../core/tiers';
 import { costs, partById } from '../data/catalog';
 
 export type CreatorEditError = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -22,7 +23,7 @@ export function creatorEditError(
 ): CreatorEditError {
   const total = costs(parts);
   if (Math.max(0, total.bp) > 100) return 6;
-  if (maxClass < 6 && classId > maxClass) return 1;
+  if (maxClass < TIER_COUNT && classId > maxClass) return 1;
   if (((budget - Math.max(0, total.gp)) | 0) < 0) return 2;
   if (classId > maxClass) return 5;
   let behavior: number | undefined;
@@ -41,7 +42,7 @@ export function creatorEditError(
     }
   }
   // Only five radii are built. Index5 is undefined/NaN, so class6 has no final radial gate.
-  const radius = maxClass < 6 ? CLASS_RINGS[maxClass - 1] : undefined;
+  const radius = maxClass < TIER_COUNT ? CLASS_RINGS[maxClass - 1] : undefined;
   if (radius !== undefined)
     for (const part of parts) {
       let extent = Math.sqrt(part.x * part.x + part.y * part.y);

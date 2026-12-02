@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS } from '../core/constants';
+import { LEVEL_COUNT, TIER_COUNT } from '../core/tiers';
 import { validHotkey, canonicalHotkey } from '../core/hotkeys';
 import type { Profile, Settings, TankDesign, TankPart } from '../core/types';
 import { PART_BY_ID, AVATARS, ENEMIES, BOSSES, difficulty } from '../data/catalog';
@@ -60,7 +61,7 @@ export function validateDesign(value: unknown): value is TankDesign {
     typeof t.avatar === 'boolean' &&
     Number.isInteger(t.classId) &&
     t.classId >= 1 &&
-    t.classId <= 6 &&
+    t.classId <= TIER_COUNT &&
     Number.isFinite(t.life) &&
     t.life > 0 &&
     t.life <= 100000 &&
@@ -114,7 +115,7 @@ export function loadProfile(): Profile {
       settings: restoreSettings(p.settings),
       tanks: Array.isArray(p.tanks) ? p.tanks.filter(validateDesign).slice(0, 200) : [],
       progression: Array.isArray(p.progression)
-        ? p.progression.filter(validateDesign).slice(0, 7)
+        ? p.progression.filter(validateDesign).slice(0, LEVEL_COUNT)
         : [],
       achievements: Array.isArray(p.achievements)
         ? p.achievements.filter((n) => typeof n === 'string').slice(0, 30)
