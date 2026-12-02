@@ -189,7 +189,7 @@ All rows are decided.
 - **Browser tests.** Each browser test runs once, on Soap Tank's own stand-in artwork.
 - **Rule tests.** They read the data in `src/game/data`; `tank-code.test.ts` and `roster-identity.test.ts` check the built-in tanks' codes against the designs stored beside them.
 - **Music.** No test covers own music, which does not exist yet. `e2e/feedback.spec.ts` checks that the placeholder tones play.
-- **The whole game.** The stand-in tests, the bot playthrough and the recorded runs (section 5, phase 3): 69 stored runs that must replay to the same state, frame for frame.
+- **The whole game.** The stand-in tests, the bot playthrough and the recorded runs (section 5, phase 3): 69 stored runs. A replay checks a fingerprint of the rule state every 50 frames and at the end.
 
 ## 4. Architecture and hosting
 
@@ -320,6 +320,8 @@ Declarations are counted from the source on 2026-11-17. The numbers of tests run
 
 ### Gaps
 
+This list describes the state before the phases below. Phase 1 closed gap 5, phase 2 removed the obstacles of gap 2, and phase 3 closed gap 1 with the recorded runs.
+
 1. **Nothing pins a whole run exactly.** The tests check individual rules and layouts. A restructure of `World` (1,483 lines) could change the order of one random draw, alter every later encounter, and still pass them all.
 2. **A run cannot be replayed exactly today.** Six things stand in the way. The last three were found on 2026-12-01. This is the state on 2026-12-01; phase 2 removed all six on 2026-12-02:
    - **Shared random numbers.** The background particles draw from the same random-number generator as the rules (`src/components/game-shell.tsx`), so a visual effect changes which enemies appear.
@@ -375,7 +377,7 @@ The cause is in `playwright.config.ts`: one worker, on one machine. Times per te
   - Journeys reach the page through shared helpers. When Soap Tank replaces a screen, the helpers change and the journey stays.
 - **Sort the tests.** Mark each test file as **engine** (rules that Soap Tank keeps) or **presentation** (exact layouts, pixel comparisons, the 550×450 stage). The mark decides what a failure means later. Sorting by file name is enough; no test is rewritten for it.
 - **CI.** Add the journeys to the pull-request run.
-- **The bot playthrough stays** as the only whole-run check until recorded runs exist.
+- **The bot playthrough stays** as the only whole-run check until recorded runs exist. They exist since phase 3.
 
 ### Phase 2: self-contained rules
 
@@ -386,7 +388,7 @@ The cause is in `playwright.config.ts`: one worker, on one machine. Times per te
 | Separate random numbers       | The background has its own source. `World` has a second seeded generator for drawing-only rolls. A test shows the background cannot change what the rules draw.                                                                                |
 | Shapes from numbers           | Nothing in the game binds a hook any more; the four tank-shape queries stay replaceable for tests only. Hits, widths, shield sizes and shot outlines come from numeric shapes in `src/game/core/art`, the same in a browser and without one.                                                                                   |
 | Stepped time                  | The rocket volley counts steps (one shot every 5 steps while the world is running). The rules run at 50 steps a second; the speed options are removed from the settings.                                                                                                  |
-| Commands in the record        | Gameplay choices enter through `World.command` and belong to a step. Frames behind the upgrade menu are artwork-only frames (`World.artworkFrame`). Each frame exposes its kind and its commands for a later recorder. Tests replay a run from its per-frame input and commands. No recorder exists yet: that is phase 3.     |
+| Commands in the record        | Gameplay choices enter through `World.command` and belong to a step. Frames behind the upgrade menu are artwork-only frames (`World.artworkFrame`). Each frame exposes its kind and its commands. At the end of phase 2, tests replayed scripted frames; phase 3 added the recorder.                                          |
 | Settings out of the rules     | Screen shake is simulation state, advanced in the step whatever the setting. No rule reads the zoom or a graphics setting.                                                                                                                     |
 | No memory-cleanup timing      | Playback runs from ordered lists with explicit removal. The bot's memory workaround is gone.                                                                                                                                                   |
 | Hits and animation pose       | The simulation creates every pose a rule reads at a rule event and advances it once per frame. Drawing only reads them. The editor keeps its own poses, outside the game.                                                                                                                                          |
@@ -436,13 +438,13 @@ The rules must give the same result in a browser, in a test and on a server. Thi
 - **Hits and animation pose.** **Settled on 2026-12-02: the pose is part of the recorded state.** The simulation advances each part's pose per step, and hit tests keep using that pose. Making hits independent of the pose was considered and dropped.
 - **Artwork code out of the rules.** The simulation imports artwork code in 8 places today (for example `src/game/simulation/world.ts`), and `src/game/core/input.ts` listens on the window. That code moves to the layer it belongs to, which the linter in phase 4 needs.
 
-These are small, deliberate rule changes: a hit decided by a numeric circle can differ by a pixel from one decided by drawn artwork, and enemies appear in a different order for a given seed. A player should notice nothing. They cannot be guarded by recordings, which do not exist yet. They are guarded by the rule tests, the bot playthrough and manual play. Tests that pin the old pixel behavior are updated in the same change, with the reason stated.
+These are small, deliberate rule changes: a hit decided by a numeric circle can differ by a pixel from one decided by drawn artwork, and enemies appear in a different order for a given seed. A player should notice nothing. They cannot be guarded by recordings, which did not exist in this phase. They are guarded by the rule tests, the bot playthrough and manual play. Tests that pin the old pixel behavior are updated in the same change, with the reason stated.
 
 This phase also delivers the size calculation that workstream K needs.
 
 ### Phase 3: recorded runs
 
-**Recording before phase 2 was proposed and has lapsed.** It was never confirmed, and phase 2 was done first, in the order of section 8 (2026-12-02). The test it depended on is still worth running at the start of this phase: the bot wins a run without a browser, and two runs from the same seed give the same result.
+**Recording before phase 2 was proposed and has lapsed.** It was never confirmed, and phase 2 was done first, in the order of section 8 (2026-12-02). The test it depended on was run at the start of this phase: the bot wins a run without a browser, and two runs from the same seed give the same result.
 
 **Exact math came first.** On 2026-12-02 Bun and V8 were found to differ in the last bits of `sin`, `cos`, `atan2`, `hypot` and `pow`, so a recording made in one engine could not match a replay in another. The rules now use their own exact math (`src/game/core/exact-math.ts`, one pull request before this phase). It is a deliberate, small rule change: results move in the last digit, and the rule tests and the bot playthrough guard it. Identical results are verified for Bun and V8 only.
 
@@ -450,14 +452,14 @@ This phase also delivers the size calculation that workstream K needs.
 
 | Item                 | What is in place                                                                                                                                                                                                                                                                                                                                    |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The check at the start | Without a browser the bot won from seeds 17, 1, 2, 3, 5, 7 and 11, and two runs from seed 17 ended in the same state.                                                                                                                                                                                                                             |
-| What is recorded     | The start configuration (seed, custom tanks, starting progression, whether the secondary help was seen), every frame's input and commands, and its kind (step or artwork-only). No setting is stored, because none changes a rule since phase 2. A recording is a text file in `recordings/`.                                                          |
-| What is compared     | A fingerprint of the rule state every 50 frames and after the last one (`tools/recorded-runs/fingerprint.ts`). A failing replay names the first differing checkpoint and the last matching one, so the difference lies within 50 frames.                                                                                                              |
+| The check at the start | Without a browser the bot won from seeds 17, 1, 2, 3, 5, 7 and 11, and two runs from seed 17 ended with the same frame count, random state and stats.                                                                                                                                                                                             |
+| What is recorded     | The start configuration (seed, custom tanks, starting progression, whether the secondary help was seen), and every frame's kind (step or artwork-only) and commands; a step frame also keeps its input. No setting is stored, because none changes a rule since phase 2. A recording is a text file in `recordings/`.                                                          |
+| What is compared     | A fingerprint of selected rule state every 50 frames and after the last one (`tools/recorded-runs/fingerprint.ts`). A failing replay names the first differing checkpoint and the last matching one.                                                                                                              |
 | Sources              | 69 runs: the bot's whole game from seeds 17, 1 and 2; one run for each tier 1 to 6; one run for each of the 55 weapon families (a family is one weapon rule; weapons only enemies carry come in on a custom enemy tank); the boss; a downgrade; the escape at level 0; a field crossing with a return; custom enemy tanks and a custom avatar.           |
 | What a run must reach | Each run states what only its subject can cause (a weapon's own effect, an arrival, a level drop), and the replay checks it too: a file that replays cleanly but stops short fails.                                                                                                                                                                |
 | Without a browser    | `bun run test:recorded`, also part of `bun run check`, and a CI job of its own. All 69 replay in about 2 minutes 15 seconds locally; one whole bot run takes 30 to 40 seconds, and the 66 short runs together about 25.                                                                                                                             |
-| In a real browser    | The Bot playthrough job replays the stored seed-17 run in Chrome and compares all 1,376 fingerprints (`e2e/recorded-run.spec.ts`). It takes about 22 seconds locally. The three bot runs also replayed without a difference under Node 22.                                                                                                           |
-| Re-recording         | `bun run record`. A change that re-records says why in its description (`docs/delivery.md`).                                                                                                                                                                                                                                                        |
+| In a real browser    | The Bot playthrough job replays the stored seed-17 run in Chrome (Chromium when the runner has no Chrome) and compares all 1,376 fingerprints (`e2e/recorded-run.spec.ts`). A copy with one fingerprint changed must fail at that checkpoint. It takes about 22 seconds locally. Like the other browser jobs, it is skipped for a change to documents only. The three bot runs also replayed without a difference under Node 22, checked once by hand.                                                                                                           |
+| Re-recording         | `bun run record`. A change that re-records says why in its pull request description (`docs/delivery.md`).                                                                                                                                                                                                                                                        |
 
 **Changed on purpose in this phase.**
 
@@ -466,10 +468,10 @@ This phase also delivers the size calculation that workstream K needs.
 
 **Found, not changed.**
 
-- Nothing applies the `weaken` status; damage only reads it.
+- Nothing applies the `weaken` status. Damage reads it, and the status tick counts it down.
 - The player's infect shot is removed after one contact check. It infects an enemy it overlaps in that check and does nothing at range.
-- Some short runs need a seed that brings their enemy early; the jam and sticky-shot runs worked on one seed of the first sixteen. A change that moves the random draws may need a new seed for them.
-- The fingerprint leaves out each mounted part's own animation frame, the World's next id and the target locks, for lack of a reader that creates nothing. It covers the tank's artwork phase.
+- Some short runs need a seed that brings their enemy early; the jam and sticky-shot recordings use seed 2. A change that moves the random draws may need a new seed for them.
+- The fingerprint leaves out three things. Each mounted part's own animation frame: the pose reader can create a fallback pose. The World's next id: reading it advances it. The target locks: they are hooks, not data. It covers the tank's artwork phase.
 - The editor's tier measurement uses the browser's own math, so two engines may give a hand-built tank a different tier until the numeric size calculation replaces it (workstream K).
 - On the fixtures page, switching fixture during the bot playthrough lets the old run overwrite the status later. Only the test page is affected.
 
@@ -898,7 +900,7 @@ So a small tank with late-game weapons is already possible, within its smaller b
 1. **Name, license and repository** (section 3). Done on 2026-12-01. Soap Tank has its own name, the `LICENSE` file and the license field. The itch.io name is claimed and the repository is public. There is no contributor agreement for now (section 2).
 2. **Safety net** (section 5, phase 1). Done on 2026-12-01. The baseline found no flaky test. Rule tests now pin input, profile storage, movement and roster selection. Three player journeys run on every pull request that changes code, and every test file is marked engine or presentation (`docs/safety-net.md`).
 3. **Self-contained rules** (phase 2). Done on 2026-12-02. The rules no longer depend on the browser, the artwork, real time, settings or memory cleanup, and every choice enters through a recorded channel. The size calculation exists and is not yet used. The maintainer played a short session, in which the game seemed playable (section 5, phase 2).
-4. **Recorded runs** (phase 3). Done on 2026-12-02. 69 stored runs replay without a browser on every pull request, and one replays in a real browser. The rules got exact math first, so a run gives the same result in Bun and in Chrome (section 5, phase 3).
+4. **Recorded runs** (phase 3). Done on 2026-12-02. 69 stored runs replay without a browser on every pull request, and one replays in a real browser. The rules got exact math first; the seed-17 recording matched every checkpoint in Bun and in Chromium (section 5, phase 3).
 5. **Code modernization** (phase 4). Nothing visible changes.
 6. **Foundations:** the app frame, the new profile, and **K. Stats from the build** with the health and growth bars. K comes early because the editor, the tank code and the workshop all depend on it.
 7. **A. Fill the screen, sharp.**
@@ -944,7 +946,7 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 
 - Pass rates of the existing tests over many runs. One baseline run and the CI history are recorded in `docs/safety-net.md`.
 - The text counts of stage-size references and of presentation tests.
-- Whether a run gives the same result in Safari, on an iPhone and on ARM devices. It does in Bun and in Chrome on x86 (section 5, phase 3).
+- Whether a run gives the same result in Safari, on an iPhone and on ARM devices. The seed-17 recording matched every checkpoint in Bun and in Chromium on x86 (section 5, phase 3).
 - Whether any rule treats off-screen enemies as inactive.
 - Pixi's default filter resolution, graphics-context recovery, and fullscreen on current iPhones.
 - Whether the drawing code can run on a server.
