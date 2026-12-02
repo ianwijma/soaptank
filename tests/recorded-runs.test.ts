@@ -18,6 +18,7 @@ import {
   describeReplayFailure,
   recordRun,
   replayRun,
+  replayRunAsync,
   type Driver,
 } from '../tools/recorded-runs/run';
 
@@ -192,6 +193,81 @@ test('replay calls onFrame up to a difference, and never onEnd after one', () =>
   expect(result.ok).toBe(false);
   expect(frames).toBe(50);
   expect(ends).toBe(0);
+});
+
+test('the async replay gives the sync result, for a whole and for a tampered recording', async () => {
+  const whole = scriptedRun();
+  const yields: number[] = [];
+  let frames = 0,
+    ends = 0;
+  const result = await replayRunAsync(whole, {
+    yieldEvery: 25,
+    yieldNow: async () => void yields.push(frames),
+    onFrame: () => frames++,
+    onEnd: () => ends++,
+  });
+  expect(result).toEqual(replayRun(whole));
+  expect(result.ok).toBe(true);
+  expect(ends).toBe(1);
+  expect(yields).toEqual(
+    Array.from({ length: Math.floor(whole.frames.length / 25) }, (_, i) => (i + 1) * 25),
+  );
+  expect(yields.length).toBeGreaterThan(1);
+
+  const tampered = decodeRecording(encodeRecording(whole));
+  tampered.fingerprints[1].value = '0123456789abcdef';
+  let tamperedFrames = 0,
+    tamperedEnds = 0;
+  const failed = await replayRunAsync(tampered, {
+    yieldEvery: 10,
+    onFrame: () => tamperedFrames++,
+    onEnd: () => tamperedEnds++,
+  });
+  expect(failed).toEqual(replayRun(tampered));
+  expect(failed).toMatchObject({ ok: false, frame: 100, lastMatchingFrame: 50 });
+  expect(tamperedFrames).toBe(100);
+  expect(tamperedEnds).toBe(0);
+});
+
+test('onCheckpoint reports every comparison with the stored and the computed value', async () => {
+  const whole = scriptedRun();
+  const calls: [number, string, string][] = [];
+  const asyncCalls: [number, string, string][] = [];
+  replayRun(whole, { onCheckpoint: (...call) => calls.push(call) });
+  await replayRunAsync(whole, { onCheckpoint: (...call) => asyncCalls.push(call) });
+  expect(calls.map(([frame]) => frame)).toEqual(checkpointFrames(whole.frames.length));
+  expect(calls.map(([, , actual]) => actual)).toEqual(whole.fingerprints.map((f) => f.value));
+  for (const [, expected, actual] of calls) expect(actual).toBe(expected);
+  expect(asyncCalls).toEqual(calls);
+
+  const tampered = decodeRecording(encodeRecording(whole));
+  tampered.fingerprints[1].value = '0123456789abcdef';
+  const seen: [number, string, string][] = [];
+  const result = replayRun(tampered, { onCheckpoint: (...call) => seen.push(call) });
+  expect(seen).toHaveLength(2);
+  expect(seen.at(-1)).toEqual([100, '0123456789abcdef', whole.fingerprints[1].value]);
+  expect(result).toMatchObject({ ok: false, frame: 100, actual: whole.fingerprints[1].value });
+});
+
+test('an async replay stops when its yield hook rejects', async () => {
+  let frames = 0;
+  await expect(
+    replayRunAsync(scriptedRun(), {
+      yieldEvery: 10,
+      yieldNow: async () => {
+        if (frames >= 30) throw new Error('abandoned');
+      },
+      onFrame: () => frames++,
+    }),
+  ).rejects.toThrow('abandoned');
+  expect(frames).toBe(30);
+});
+
+test('the async replay refuses an inconsistent recording like the sync one', async () => {
+  const recording = scriptedRun();
+  recording.fingerprints.push({ frame: 999, value: '0123456789abcdef' });
+  await expect(replayRunAsync(recording)).rejects.toThrow('Unexpected checkpoint at frame 999');
+  await expect(replayRunAsync(scriptedRun(), { yieldEvery: 0 })).rejects.toThrow('yieldEvery');
 });
 
 test('a short bot run replays from its text', () => {

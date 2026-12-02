@@ -143,9 +143,10 @@ jobs:
             bunx playwright install --with-deps chromium
           fi
       - name: Production build and browser slice
-        # The bot playthrough has its own job, which runs the file left out here.
-        # Each slice runs one worker, as locally.
-        run: bun run test:e2e --shard=${{ matrix.slice }}/$SLICE_COUNT --grep-invert 'playthrough\.spec\.ts' --reporter=list,json
+        # The bot playthrough job runs the two long files left out here (the
+        # playthrough and the recorded-run replay). Each slice runs one worker,
+        # as locally.
+        run: bun run test:e2e --shard=${{ matrix.slice }}/$SLICE_COUNT --grep-invert 'playthrough\.spec\.ts|recorded-run\.spec\.ts' --reporter=list,json
       - name: Report slowest tests
         if: always()
         run: |
@@ -174,7 +175,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    # The test's own budget is 10 minutes; setup and uploads need room around it.
+    # The two tests have a budget of 10 minutes each, but the playthrough takes
+    # about 1.5 minutes on a runner and the replay about 25 seconds locally;
+    # setup and uploads need room around them.
     timeout-minutes: 15
     env:
       SOAPTANK_PLAYTHROUGH_LONG_RUN: '1'
@@ -195,8 +198,10 @@ jobs:
           else
             bunx playwright install --with-deps chromium
           fi
-      - name: Production build and bot playthrough
-        run: bun run test:e2e e2e/playthrough.spec.ts --reporter=list,json
+      # One build, then both files one after the other: the bot playthrough
+      # and the replay of one stored recording in the browser.
+      - name: Production build, bot playthrough and recorded-run replay
+        run: bun run test:e2e e2e/playthrough.spec.ts e2e/recorded-run.spec.ts --reporter=list,json
       - name: Report slowest tests
         if: always()
         run: |
@@ -211,13 +216,16 @@ jobs:
           path: timings/
           if-no-files-found: ignore
           retention-days: 7
-      # Frames, input digest, stats, upgrades and milestones, to compare runs.
+      # Frames, input digest, stats, upgrades and milestones, to compare runs;
+      # and the replay's result, fingerprints and milliseconds.
       - name: Retain playthrough evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playthrough-evidence
-          path: test-results/playwright/**/playthrough-evidence.json
+          path: |
+            test-results/playwright/**/playthrough-evidence.json
+            test-results/playwright/**/recorded-run-evidence.json
           if-no-files-found: ignore
           retention-days: 7
       - name: Retain failed browser traces
