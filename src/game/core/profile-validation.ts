@@ -133,6 +133,15 @@ export function recordProgression(profile: Profile, progression: TankDesign[]): 
   };
 }
 
+/**
+ * The profile once a run's level goes up to `level` (before its tank is chosen): `highestLevel` is
+ * raised to it (capped at `MAX_LEVEL`) and never lowered; nothing else changes.
+ */
+export function recordLevelReached(profile: Profile, level: number): Profile {
+  const reached = Math.min(MAX_LEVEL, Math.max(0, Math.floor(level)));
+  return reached > profile.highestLevel ? { ...profile, highestLevel: reached } : profile;
+}
+
 export const PROFILE_ID_MAX = 64;
 
 /** An id is a string of 1 to 64 characters; anything else counts as missing (the empty string). */

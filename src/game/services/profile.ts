@@ -17,6 +17,7 @@ import {
   loadSelectedProfile,
   loadSlot,
   saveSelectedProfile,
+  type SlotExpectation,
 } from './profile-slots';
 
 // The validation lives in the core so a `.soapprofile` import shares it; these stay importable here.
@@ -65,17 +66,20 @@ export function loadProfile(
   }
 }
 /**
- * Exactly the given slot's profile (the one the player chose with Play), bound for saving; null
- * when it no longer loads. A null slot is the in-memory profile that never saves.
+ * Exactly the given slot's profile (the one the player chose with Play: the slot and the record it
+ * held), bound for saving; null when it no longer loads or holds something else. A null slot is the
+ * in-memory profile that never saves.
  */
 export function loadProfileOfSlot(
   slot: number | null,
+  expected: SlotExpectation | null,
   steps: readonly ProfileUpgradeStep[] = PROFILE_UPGRADES,
   current: number = PROFILE_VERSION,
 ): Profile | null {
   try {
     if (slot === null) return loadInMemoryProfile();
-    return loadSlot(slot, { steps, current })?.profile ?? null;
+    if (!expected) return null;
+    return loadSlot(slot, expected, { steps, current })?.profile ?? null;
   } catch {
     return null;
   }

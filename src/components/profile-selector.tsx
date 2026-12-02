@@ -17,6 +17,7 @@ import {
   getLastUsedSlot,
   importIntoSlot,
   playSlot,
+  PROFILE_CHANGED,
   readSlots,
   renameSlot,
   type PlayChoice,
@@ -39,7 +40,7 @@ type Ask =
       broken: boolean;
       expect: SlotExpectation;
     }
-  | { kind: 'rename'; slot: number; label: string; title: string }
+  | { kind: 'rename'; slot: number; label: string; title: string; expect: SlotExpectation }
   | null;
 
 /** The six profile slots, their actions and Play. The list is read fresh each time it is shown. */
@@ -99,16 +100,23 @@ export function ProfileSelector({
   function play() {
     if (!slots || (selected === null && !withoutSaving)) return;
     // Every slot is unavailable: the game plays on an in-memory profile, as it always could.
-    if (selected === null) return onPlay({ slot: null, saved: false });
+    if (selected === null) return onPlay({ slot: null, saved: false, expect: null });
     // A slot that loads always starts, even when the browser will not write the stamp; only a slot
     // that cannot be played at all (it turned broken or unreadable meanwhile) is refused here.
-    const started = playSlot(selected);
-    if (!started.ok) {
-      setMessage({ kind: 'error', text: started.reason });
+    // Play names the record the list showed; the slot may hold another one by now.
+    const expect = expectOf(selected);
+    const started = expect ? playSlot(selected, expect) : null;
+    if (!started?.ok) {
+      const reason = started ? started.reason : PROFILE_CHANGED;
+      setMessage({ kind: 'error', text: reason });
       refresh();
       return;
     }
     onPlay(started.choice);
+  }
+  /** What the list shown right now says a slot holds (null: unknown, so nothing can be expected). */
+  function expectOf(slot: number): SlotExpectation | null {
+    return readings?.find((r) => r.info.slot === slot)?.expect ?? null;
   }
   function choose(row: RowView) {
     if (!row.selectable) return;
@@ -146,12 +154,24 @@ export function ProfileSelector({
     choose(row);
     list.current?.querySelector<HTMLElement>(`[data-slot="${row.slot}"]`)?.focus();
   }
-  function download(row: RowView) {
-    if (!downloadSlot(row.slot))
-      setMessage({ kind: 'error', text: `The browser would not download ${row.title}.` });
+  /** Downloads the record named by `expect`; says so and reads the list again when it changed. */
+  function download(row: RowView, expect: SlotExpectation | null) {
+    const done = expect ? downloadSlot(row.slot, expect) : 'changed';
+    if (done === 'ok') return;
+    setMessage({
+      kind: 'error',
+      text:
+        done === 'changed'
+          ? 'That slot changed, so nothing was downloaded.'
+          : `The browser would not download ${row.title}.`,
+    });
+    if (done === 'changed') refresh();
   }
   function duplicate(row: RowView) {
-    const copy = duplicateSlot(row.slot);
+    const expect = expectOf(row.slot);
+    const copy = expect
+      ? duplicateSlot(row.slot, expect)
+      : { ok: false as const, reason: 'That slot changed, so nothing was copied.' };
     setMessage(
       copy.ok
         ? { kind: 'info', text: `Copied into slot ${copy.slot}.` }
@@ -238,16 +258,25 @@ export function ProfileSelector({
                   </button>
                 ) : null}
                 {actions.download ? (
-                  <button className="slot-action" onClick={() => download(row)}>
+                  <button className="slot-action" onClick={() => download(row, expectOf(row.slot))}>
                     Download
                   </button>
                 ) : null}
                 {actions.rename ? (
                   <button
                     className="slot-action"
-                    onClick={() =>
-                      setAsk({ kind: 'rename', slot: row.slot, label: row.label, title: row.title })
-                    }
+                    onClick={() => {
+                      // What the question names: this profile (its id).
+                      const expect = expectOf(row.slot);
+                      if (!expect) return;
+                      setAsk({
+                        kind: 'rename',
+                        slot: row.slot,
+                        label: row.label,
+                        title: row.title,
+                        expect,
+                      });
+                    }}
                   >
                     Rename
                   </button>
@@ -321,8 +350,23 @@ export function ProfileSelector({
         <DeleteDialog
           ask={ask}
           onDownload={() => {
+            // The record the question names, not whatever is in the slot now.
             const row = rows.find((r) => r.slot === ask.slot);
-            if (row) download(row);
+            if (!row) return;
+            const done = downloadSlot(ask.slot, ask.expect);
+            if (done === 'ok') return;
+            setMessage({
+              kind: 'error',
+              text:
+                done === 'changed'
+                  ? 'That slot changed, so nothing was downloaded.'
+                  : `The browser would not download ${row.title}.`,
+            });
+            if (done === 'changed') {
+              focusSlot.current = ask.slot;
+              setAsk(null);
+              refresh();
+            }
           }}
           onClose={() => setAsk(null)}
           onDelete={() => {
@@ -346,7 +390,14 @@ export function ProfileSelector({
           ask={ask}
           onClose={() => setAsk(null)}
           onRename={(name) => {
-            const result = renameSlot(ask.slot, name);
+            const result = renameSlot(ask.slot, name, ask.expect);
+            if (!result.ok && result.changed) {
+              // Another profile is in the slot now: nothing was renamed; show what is there.
+              setMessage({ kind: 'error', text: result.reason });
+              setAsk(null);
+              refresh();
+              return null;
+            }
             if (!result.ok) return result.reason;
             setMessage(null);
             setAsk(null);

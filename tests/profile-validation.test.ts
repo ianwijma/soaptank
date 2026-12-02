@@ -3,6 +3,7 @@ import { MAX_LEVEL } from '../src/game/core/tiers';
 import {
   defaultProfile,
   levelOfProgression,
+  recordLevelReached,
   recordProgression,
   validHighestLevel,
   validateProfile,
@@ -66,4 +67,16 @@ test('the selector summary shows the stored highest level, not the length of the
   expect(
     summaryText({ lastPlayed: null, highestLevel: afterFreshRun.highestLevel, savedTanks: 0 }),
   ).toBe('Level 4 · 0 saved tanks · Never played');
+});
+
+test('reaching a level raises the highest level at once, never lowers it, and changes nothing else', () => {
+  // Level 1 is reached while the upgrade choices are still open: the history has no tank for it yet.
+  const reached = recordLevelReached(recordProgression(defaultProfile(), history(0)), 1);
+  expect(reached.highestLevel).toBe(1);
+  expect(reached.progression).toHaveLength(1);
+  expect(recordLevelReached(reached, 0).highestLevel).toBe(1);
+  expect(recordLevelReached(reached, 1)).toBe(reached);
+  expect(recordLevelReached(reached, 3)).toEqual({ ...reached, highestLevel: 3 });
+  expect(recordLevelReached(reached, MAX_LEVEL + 5).highestLevel).toBe(MAX_LEVEL);
+  expect(recordLevelReached(reached, -2).highestLevel).toBe(1);
 });

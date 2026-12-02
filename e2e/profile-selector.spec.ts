@@ -617,6 +617,34 @@ test('a tank file that finishes loading after the player switched profile does n
   expect(errors).toEqual([]);
 });
 
+test('Play never opens a profile that replaced the one it was pressed on', async ({ page }) => {
+  await seed(page, { [SLOT_KEY(1)]: profileV2({ id: 'ann', name: 'Ann', tanks: [localTank] }) });
+  const bob = profileV2({ id: 'bob', name: 'Bob' });
+  // While the artwork loads, another tab deletes Ann and imports Bob into the same slot.
+  await page.addInitScript(
+    ([selected, key, replacement]) => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name: string, value: string) {
+        write.call(this, name, value);
+        if (name === selected && (window as any).otherTab) write.call(this, key, replacement);
+      };
+    },
+    [selectedKey, SLOT_KEY(1), bob],
+  );
+  const errors = await openGame(page);
+  await page.evaluate(() => ((window as any).otherTab = true));
+  await playButton(page).click();
+  // The player is back at the selector with one line and the list as it is now.
+  await expect(page.locator('.asset-panel').getByRole('alert')).toHaveText(
+    'That profile changed. Choose again.',
+  );
+  await expect(selector(page)).toBeVisible();
+  await expect(radio(page, 1)).toHaveText('Bob');
+  await expect(page.locator('.site-footer')).not.toContainText('CHANGES MAY NOT BE SAVED');
+  expect(await stored(page, 1)).toBe(bob); // Bob was never opened, stamped or saved
+  expect(errors).toEqual([]);
+});
+
 test('a delete only removes the profile the dialog named, not one that took its slot', async ({
   page,
 }) => {
@@ -708,6 +736,13 @@ test('a new profile that cannot be written starts in memory with the same notice
   await chooseSetting(page, 'Music', 'Off');
   await closeSettings(page);
   expect(await stored(page, 1)).toBeNull();
+  // The session stays bound to its empty slot: once the browser takes a write, a save creates it.
+  await page.evaluate(() => ((window as any).quota = false));
+  await openSettings(page);
+  await chooseSetting(page, 'Music', 'Off');
+  await closeSettings(page);
+  expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ name: 'Player' });
+  await expect(page.locator('.site-footer')).not.toContainText('CHANGES MAY NOT BE SAVED');
   expect(errors).toEqual([]);
 });
 

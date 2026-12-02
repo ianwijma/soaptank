@@ -27,8 +27,8 @@ import {
   saveProfile,
   submitCreatedTank,
 } from '@/game/services/profile';
-import { endSession, type PlayChoice } from '@/game/services/profile-slots';
-import { recordProgression } from '@/game/core/profile-validation';
+import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
+import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
 import { AssetGate } from './asset-gate';
 import { GameViewport } from './game-viewport';
 import { MainStage } from './main-stage';
@@ -237,7 +237,12 @@ export default function GameShell() {
     next.onProgression = (history) => updateProfile((p) => recordProgression(p, history));
     next.onAchievement = (name) =>
       updateProfile((p) => ({ ...p, achievements: [...new Set([...p.achievements, name])] }));
-    next.onUpgradeMenuOpen = () => openUpgradeMenu(next, true);
+    next.onUpgradeMenuOpen = () => {
+      // A level counts once it is reached, not once its tank is chosen: a reload while the choices
+      // are open must still show it.
+      updateProfile((p) => recordLevelReached(p, next.progression.level));
+      openUpgradeMenu(next, true);
+    };
     next.onWinScreenOpen = () => {
       if (!pack || winRef.current) return;
       const screen = new WinScreen(stage, winShade(), (action) => {
@@ -383,11 +388,11 @@ export default function GameShell() {
    * built) and the menu shows. Answers with the reason when that slot can no longer be played.
    */
   function startProfile(ready: AssetPack, choice: PlayChoice): string | null {
-    const loaded = loadProfileOfSlot(choice.slot);
+    const loaded = loadProfileOfSlot(choice.slot, choice.expect);
     if (!loaded) {
       // Nothing was started: the selector shows again, read afresh, and builds the artwork again.
       if (!pack) ready.dispose();
-      return 'That profile changed and cannot be played now. Choose a profile.';
+      return PROFILE_CHANGED;
     }
     liveSession.current += 1;
     setSession(liveSession.current);

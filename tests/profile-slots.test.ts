@@ -6,9 +6,9 @@ import { STARTER } from '../src/game/data/catalog';
 import {
   SLOT_COUNT,
   deleteSlot as deleteExpecting,
-  duplicateSlot,
+  duplicateSlot as duplicateExpecting,
   endSession,
-  exportSlot,
+  exportSlot as exportExpecting,
   getLastUsedSlot,
   getSelectedSlot,
   getSessionId,
@@ -16,22 +16,38 @@ import {
   listSlots,
   loadInMemoryProfile,
   loadSelectedProfile,
-  loadSlot,
-  playSlot,
+  loadSlot as loadExpecting,
+  playSlot as playExpecting,
   profileFileName,
   readSlots,
-  renameSlot,
+  renameSlot as renameExpecting,
   saveSelectedProfile as saveBound,
   saveSlot,
   selectSlot,
   slotExpectation,
+  type Chain,
+  type SlotExpectation,
 } from '../src/game/services/profile-slots';
 import { PROFILE_FILE_MAX_CHARS } from '../src/game/core/profile-file';
 import {
   loadProfile,
-  loadProfileOfSlot,
+  loadProfileOfSlot as loadOfSlotExpecting,
   saveProfile as saveBoundProfile,
 } from '../src/game/services/profile';
+
+// Most tests act on what the slot holds right now. These wrappers name exactly that; the tests of
+// the "expected record" rule (the end of this file) pass their own expectation to the real functions.
+const nowOf = (n: number, chain?: Chain): SlotExpectation =>
+  slotExpectation(n, chain) ?? { state: 'empty' };
+const renameSlot = (n: number, name: string, chain?: Chain) =>
+  renameExpecting(n, name, nowOf(n, chain), chain);
+const duplicateSlot = (n: number, chain?: Chain) => duplicateExpecting(n, nowOf(n, chain), chain);
+const exportSlot = (n: number, chain?: Chain) => exportExpecting(n, nowOf(n, chain), chain);
+const loadSlot = (n: number, chain?: Chain) => loadExpecting(n, nowOf(n, chain), chain);
+const playSlot = (n: number, now?: number, chain?: Chain) =>
+  playExpecting(n, nowOf(n, chain), now, chain);
+const loadProfileOfSlot = (n: number | null) =>
+  loadOfSlotExpecting(n, n === null ? null : nowOf(n));
 
 // Slot 1 is stored under the original key; slots 2 to 6 append their number.
 const SLOT_1_KEY = 'soaptank.profile.v1';
@@ -1045,27 +1061,29 @@ test('Play starts a slot that loads even when the stamp cannot be written', () =
     storage.items.set(slot(1), JSON.stringify(profile({ id: 'one', name: 'One' })));
     const before = storage.items.get(slot(1));
     storage.failSet = true; // quota: every write fails
-    expect(playSlot(1)).toEqual({ ok: true, choice: { slot: 1, saved: false } });
+    expect(playSlot(1)).toEqual({
+      ok: true,
+      choice: { slot: 1, saved: false, expect: { state: 'ok', id: 'one' } },
+    });
     expect(storage.items.get(slot(1))).toBe(before); // nothing was changed
     // The shell then loads that slot, and its profile is the stored one.
     expect(loadProfileOfSlot(1)).toMatchObject({ id: 'one', name: 'One' });
     // With a working store the stamp is written.
     storage.failSet = false;
-    expect(playSlot(1, 99)).toEqual({ ok: true, choice: { slot: 1, saved: true } });
+    expect(playSlot(1, 99)).toEqual({
+      ok: true,
+      choice: { slot: 1, saved: true, expect: { state: 'ok', id: 'one' } },
+    });
     expect(JSON.parse(storage.items.get(slot(1))!).lastPlayed).toBe(99);
     expect(getLastUsedSlot()).toBe(1);
   });
 });
 
-test('Play on an empty slot whose profile cannot be written starts in memory, and never saves', () => {
+test('an in-memory game (no slot can be read) never saves', () => {
   withStorage((storage) => {
-    storage.failSet = true;
-    expect(playSlot(3)).toEqual({ ok: true, choice: { slot: null, saved: false } });
-    expect(storage.items.size).toBe(0);
     const inMemory = loadProfileOfSlot(null)!;
     expect(inMemory).toEqual(defaultProfile());
-    storage.failSet = false;
-    expect(saveBoundProfile(inMemory)).toBe(false); // nothing is bound, so a later write is not made
+    expect(saveBoundProfile(inMemory)).toBe(false); // nothing is bound, so no write is made
     expect(storage.items.size).toBe(0);
   });
 });
@@ -1079,6 +1097,138 @@ test('Play still refuses a slot that cannot be played at all', () => {
     expect(playSlot(0)).toMatchObject({ ok: false });
     expect(storage.items.get(slot(2))).toBe(BROKEN[0]);
     expect(getLastUsedSlot()).toBeNull();
+  });
+});
+
+// ---- Every action names the record it means (third review, 2026-12-03) ----
+
+const ANN: SlotExpectation = { state: 'ok', id: 'ann' };
+const putAnn = (storage: Fake) =>
+  storage.items.set(slot(1), JSON.stringify(profile({ id: 'ann', name: 'Ann' })));
+/** Another tab deletes Ann and imports Bob into the same slot. */
+const replaceWithBob = (storage: Fake) =>
+  storage.items.set(slot(1), JSON.stringify(profile({ id: 'bob', name: 'Bob' })));
+
+test('Play and the load behind it refuse a replacement profile', () => {
+  withStorage((storage) => {
+    putAnn(storage);
+    const choice = playExpecting(1, ANN, 5);
+    expect(choice).toMatchObject({ ok: true, choice: { slot: 1, saved: true, expect: ANN } });
+    // While the artwork loads, another tab puts Bob into slot 1.
+    replaceWithBob(storage);
+    const bob = storage.items.get(slot(1));
+    expect(loadOfSlotExpecting(1, ANN)).toBeNull();
+    expect(getSessionId()).toBeNull();
+    expect(loadExpecting(1, ANN)).toBeNull();
+    // Pressing Play on the stale row is refused too, and nothing is stamped or selected.
+    expect(playExpecting(1, ANN, 9)).toEqual({
+      ok: false,
+      changed: true,
+      reason: 'That profile changed. Choose again.',
+    });
+    expect(storage.items.get(slot(1))).toBe(bob);
+    // An empty slot that was filled meanwhile is refused as well.
+    expect(playExpecting(2, { state: 'empty' })).toMatchObject({ ok: true });
+    storage.items.set(slot(3), JSON.stringify(profile({ id: 'x', name: 'X' })));
+    expect(loadExpecting(3, { state: 'empty' })).toBeNull();
+    expect(playExpecting(3, { state: 'empty' })).toMatchObject({ ok: false, changed: true });
+  });
+});
+
+test('Rename changes only the profile it was asked about', () => {
+  withStorage((storage) => {
+    putAnn(storage);
+    replaceWithBob(storage);
+    const bob = storage.items.get(slot(1));
+    expect(renameExpecting(1, 'Renamed', ANN)).toMatchObject({ ok: false, changed: true });
+    expect(storage.items.get(slot(1))).toBe(bob);
+    expect(renameExpecting(1, 'Robert', { state: 'ok', id: 'bob' })).toEqual({ ok: true });
+    expect(JSON.parse(storage.items.get(slot(1))!).name).toBe('Robert');
+  });
+});
+
+test('Duplicate copies only the profile it was asked about', () => {
+  withStorage((storage) => {
+    putAnn(storage);
+    replaceWithBob(storage);
+    expect(duplicateExpecting(1, ANN)).toMatchObject({ ok: false, changed: true });
+    expect(storage.items.has(slot(2))).toBe(false);
+    expect(duplicateExpecting(1, { state: 'ok', id: 'bob' })).toEqual({ ok: true, slot: 2 });
+    expect(JSON.parse(storage.items.get(slot(2))!).name).toBe('Bob');
+  });
+});
+
+test('Download gives the file of the profile it was asked about, not of a replacement', () => {
+  withStorage((storage) => {
+    putAnn(storage);
+    expect(exportExpecting(1, ANN)).toMatchObject({ filename: 'ann.soapprofile' });
+    replaceWithBob(storage);
+    expect(exportExpecting(1, ANN)).toBeNull();
+    expect(exportExpecting(1, { state: 'ok', id: 'bob' })).toMatchObject({
+      filename: 'bob.soapprofile',
+    });
+    // A broken slot is named by its exact text; another broken text is refused.
+    storage.items.set(slot(2), BROKEN[0]);
+    expect(exportExpecting(2, { state: 'broken', raw: BROKEN[0] })).toMatchObject({
+      text: BROKEN[0],
+    });
+    expect(exportExpecting(2, { state: 'broken', raw: `${BROKEN[0]} ` })).toBeNull();
+    expect(exportExpecting(3, ANN)).toBeNull();
+  });
+});
+
+test('a save never lowers the stored highest level (a stale tab on the same profile)', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'ann', highestLevel: 0 })));
+    // Two tabs on the same profile: the session is the one of tab A.
+    const tabA = loadExpecting(1, ANN)!.profile;
+    // Tab B reaches level 2 and saves.
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'ann', highestLevel: 2 })));
+    // Tab A saves its older snapshot: the rest of its profile is stored, the level stays.
+    expect(saveBound({ ...tabA, achievements: ['A'], highestLevel: 1 })).toBe(true);
+    const stored = JSON.parse(storage.items.get(slot(1))!);
+    expect(stored.highestLevel).toBe(2);
+    expect(stored.achievements).toEqual(['A']);
+    // A higher level is stored as given.
+    expect(saveBound({ ...tabA, highestLevel: 3 })).toBe(true);
+    expect(JSON.parse(storage.items.get(slot(1))!).highestLevel).toBe(3);
+  });
+});
+
+test('a new profile that could not be written is created by a later save, if the slot is still empty', () => {
+  withStorage((storage) => {
+    storage.failSet = true;
+    const played = playExpecting(3, { state: 'empty' });
+    expect(played).toEqual({
+      ok: true,
+      choice: { slot: 3, saved: false, expect: { state: 'empty' } },
+    });
+    expect(storage.items.size).toBe(0);
+    // The game starts on that empty slot and stays bound to it.
+    const loaded = loadOfSlotExpecting(3, { state: 'empty' })!;
+    expect(loaded).toMatchObject({ name: 'Player' });
+    expect(saveBoundProfile(loaded)).toBe(false); // storage still fails: the notice stays
+    storage.failSet = false;
+    expect(saveBoundProfile({ ...loaded, achievements: ['kept'] })).toBe(true);
+    expect(JSON.parse(storage.items.get(slot(3))!)).toMatchObject({
+      id: loaded.id,
+      achievements: ['kept'],
+    });
+    // After that the slot holds the record and further saves go on.
+    expect(saveBoundProfile({ ...loaded, achievements: ['more'] })).toBe(true);
+  });
+});
+
+test('a new profile that could not be written is not saved over someone else who filled the slot', () => {
+  withStorage((storage) => {
+    storage.failSet = true;
+    expect(playExpecting(3, { state: 'empty' })).toMatchObject({ ok: true });
+    const loaded = loadOfSlotExpecting(3, { state: 'empty' })!;
+    storage.failSet = false;
+    storage.items.set(slot(3), JSON.stringify(profile({ id: 'other', name: 'Other' })));
+    const other = storage.items.get(slot(3));
+    expect(saveBoundProfile(loaded)).toBe(false);
+    expect(storage.items.get(slot(3))).toBe(other);
   });
 });
 
