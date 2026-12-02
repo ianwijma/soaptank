@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { WorldCommand } from '../src/game/core/commands';
 import type { InputFrame } from '../src/game/core/types';
 import { PARTS, PART_BY_ID, STARTER } from '../src/game/data/catalog';
@@ -24,7 +24,7 @@ import {
   type Driver,
 } from '../tools/recorded-runs/run';
 import { RUN_SOURCES, type RunSource } from '../tools/recorded-runs/sources';
-import { WEAPON_FAMILIES } from '../tools/recorded-runs/weapon-families';
+import { NO_RULE_PARTS, WEAPON_FAMILIES } from '../tools/recorded-runs/weapon-families';
 
 const config: RunConfig = { seed: 7, localTanks: [], history: [], secondaryHelpSeen: false };
 
@@ -774,42 +774,75 @@ test('every part of the catalog from 2000 up is in exactly one weapon family', (
   const owners = new Map<number, string[]>();
   for (const [family, { parts }] of Object.entries(WEAPON_FAMILIES))
     for (const part of parts) owners.set(part, [...(owners.get(part) ?? []), family]);
-  for (const { id } of PARTS.filter((part) => part.id >= 2000))
+  for (const { id } of PARTS.filter((part) => part.id >= 2000 && !(part.id in NO_RULE_PARTS)))
     expect({ id, families: owners.get(id) ?? [] }).toEqual({ id, families: [expect.any(String)] });
   // Nothing in a family is a part that does not exist, and every weapon has a family.
   for (const id of owners.keys()) expect(PART_BY_ID.has(id)).toBe(true);
   for (const id of Object.keys(WEAPONS)) expect(owners.has(Number(id))).toBe(true);
 });
 
-test('every weapon family has a recorded run, or says why it has none', () => {
+test('the only parts without a weapon family have no rule of their own', () => {
+  const simulation = new URL('../src/game/simulation/', import.meta.url);
+  const code = readdirSync(simulation)
+    .filter((entry) => entry.endsWith('.ts'))
+    .map((entry) => readFileSync(new URL(entry, simulation), 'utf8'))
+    .join('\n');
+  for (const [id, reason] of Object.entries(NO_RULE_PARTS)) {
+    expect(reason.length).toBeGreaterThan(10);
+    expect(WEAPONS[Number(id)]).toBeUndefined();
+    expect(PART_BY_ID.has(Number(id))).toBe(true);
+    expect(Object.values(WEAPON_FAMILIES).some((family) => family.parts.includes(Number(id)))).toBe(
+      false,
+    );
+    // No rule code names the part.
+    expect(code).not.toMatch(new RegExp(`\\b${id}\\b`));
+  }
+});
+
+test('every weapon family has a recorded run with its carrier', () => {
   const weaponRuns = new Set(
     targeted.filter((source) => source.name.startsWith('weapon-')).map((source) => source.name),
   );
-  const expected = new Set<string>();
-  for (const [family, { run, note }] of Object.entries(WEAPON_FAMILIES)) {
-    if (run === 'player' || run === 'enemy') {
-      expect(weaponRuns.has(`weapon-${family}`)).toBe(true);
-      expected.add(`weapon-${family}`);
-    } else expect(note?.length).toBeGreaterThan(10);
-  }
-  // A weapon run is for a family of the list.
-  expect([...weaponRuns].sort()).toEqual([...expected].sort());
-  // An enemy-only family has a custom enemy; a player family has an avatar of level 1 or more.
-  for (const [family, { run }] of Object.entries(WEAPON_FAMILIES)) {
+  const expected = Object.keys(WEAPON_FAMILIES).map((family) => `weapon-${family}`);
+  // A run for each family, and a family for each run: nothing is left out by a note.
+  expect([...weaponRuns].sort()).toEqual(expected.sort());
+  for (const [family, { carrier, code }] of Object.entries(WEAPON_FAMILIES)) {
+    expect(code.length).toBeGreaterThan(10);
     const config = sourceNamed(`weapon-${family}`)?.config;
-    if (run === 'enemy') expect(config?.localTanks.length).toBeGreaterThan(0);
-    if (run === 'player') expect(config?.history.length).toBeGreaterThan(1);
+    // An enemy weapon has a custom enemy tank; a player weapon has an avatar above level 0.
+    if (carrier === 'enemy') expect(config?.localTanks.length).toBeGreaterThan(0);
+    else expect(config?.history.length).toBeGreaterThan(1);
   }
 });
 
 test('a weapon run counts when its fact is seen, not the frames after it', () => {
   // The run goes on 100 frames after the fact. The fact is what is proven, so a recording that
   // ends on the frame of the fact reaches its end, and one that ends a frame before does not.
-  for (const name of ['weapon-shell', 'weapon-leech', 'weapon-flak']) {
+  for (const name of [
+    'weapon-shell',
+    'weapon-orbital',
+    'weapon-infect',
+    'weapon-area-burst',
+    'weapon-jam',
+  ]) {
     const { recording } = recordAndReplay(name);
     const atFact = recording.frames.length - 100;
     expect(cutRun(name, atFact).reached).toBe(true);
     expect(cutRun(name, atFact - 1).reached).toBe(false);
+  }
+});
+
+test('the weapons of the reviewed bypasses need their own effect', () => {
+  // A recording of the same start that only waits, and holds the secondary key: the bursts, the
+  // infector and the orbitals go off or stay on cooldown, but hurt nothing.
+  for (const name of ['weapon-orbital', 'weapon-infect', 'weapon-area-burst']) {
+    const source = sourceNamed(name)!;
+    const idle = recordRun(
+      source.config,
+      (_world, frame) => (frame < 600 ? { ...emptyInput(), fire: true, secondary: true } : 'stop'),
+      { maxFrames: 600 },
+    );
+    expect(reachesOnReplay(source, idle)).toBe(false);
   }
 });
 

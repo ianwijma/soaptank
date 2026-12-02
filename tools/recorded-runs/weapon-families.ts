@@ -1,97 +1,212 @@
 /**
- * What the game calls a weapon family: a group of parts that the simulation runs through the
- * same code. There is no such list in the data, so this is it, read off the code:
+ * What the game calls a weapon family: parts that run the same code and no other. The data has no
+ * such list, so this is it, read off the code by going through every catalog part from 2000 up
+ * and asking "does this part run code that no other part of its family runs?". If it does, it is
+ * a family of its own. `code` names the code that sets a family apart.
  *
- * - `ProjectileKind` (`src/game/core/types.ts`) names the kinds of projectile, and each
- *   `WEAPONS` entry (`src/game/data/weapons.ts`) says which kind it fires.
- * - `fireGun` (`src/game/simulation/weapons.ts`) is a chain of `if (id === ...)` branches. Each
- *   branch that does something of its own (shield, teleport, the bursts, the converter, the ally
- *   bays, the spawner, the neutralizer, the ripple, the spike, the turrets, the sapper) is a family.
- * - `tickGuns` (same file) runs the auto cannon and the seeker flak through `tickAutomatic`,
- *   the forcefield through `refreshForcefield`, and every behavior part (category 6) through
- *   `tickBehavior`.
- * - Status effects (`Status` in `types.ts`) are applied by the bullets that carry one: stun by the
- *   stun burst, sticky by `sticky`, ink by `ink`, jam by `jam`, infect by `infect`. Nothing in the
- *   game applies `weaken`; the damage code only reads it.
+ * Where the code is, in `src/game/simulation`:
+ * - `weapons.ts`: `tickGuns` (the per-category and per-part branches before the common timer),
+ *   `tickAutomatic` (auto cannon and flak), `fireGun` (one `if (id === ...)` branch for each part
+ *   with a rule of its own) and `spawnVolley` (every plain shot).
+ * - `projectiles.ts`: `tickBullet` dispatches on `Projectile.kind` and `releaseCarrier`.
+ * - `behaviors.ts`: `tickBehavior` dispatches the parts of category 6.
+ * - `status.ts` and `projectile-contact.ts`: what a status does to its target.
  *
- * `bun test tests/recorded-runs.test.ts` checks that every part of the catalog from 2000 up is in
- * exactly one family, and that every family has a recorded run (`weapon-<family>`) or says why not.
+ * `bun test tests/recorded-runs.test.ts` checks that every part from 2000 up is in exactly one
+ * family, that every family has a recorded run (`weapon-<family>`), and that the only parts left
+ * out are those in `NO_RULE_PARTS`, which no weapon or behavior code reads.
  */
 export interface WeaponFamily {
   /** Every part id of the family. */
   parts: number[];
-  /**
-   * `player`: a built-in avatar or a small custom one fires it. `enemy`: only enemy tanks carry
-   * it, so the run has a custom enemy tank. `bot`: only enemies carry it, and the stored bot runs
-   * already meet it. `none`: nothing in a recorded run can reach it, see the note.
-   */
-  run: 'player' | 'enemy' | 'bot' | 'none';
-  /** What the bot runs show, or why there is no run. Required unless the run is `player`/`enemy`. */
-  note?: string;
+  /** Who carries it in the run: the player (a built-in or a small custom avatar), or a custom enemy tank. */
+  carrier: 'player' | 'enemy';
+  /** The code that only this family runs. */
+  code: string;
 }
 
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 export const WEAPON_FAMILIES: Record<string, WeaponFamily> = {
-  // Plain shots: `spawnVolley` with the kind `shell`, whatever the rate, count or spread.
   shell: {
-    parts: [...range(2001, 2008), 2014, 2022, 4001, ...range(4004, 4008), 4015, 4016, 4017],
-    run: 'player',
+    parts: [...range(2001, 2008), 2014, 2022, 4001, ...range(4004, 4008), 4016],
+    carrier: 'player',
+    code: 'spawnVolley (weapons.ts): kind shell, whatever the rate, count and spread',
   },
-  pierce: { parts: [2009, 2010], run: 'player' },
-  'area-cannon': { parts: [3004], run: 'player' },
-  leech: { parts: [2011], run: 'player' },
-  buster: { parts: [2012], run: 'player' },
-  bubble: { parts: [2015], run: 'player' },
-  ricochet: { parts: [2016], run: 'player' },
-  beam: { parts: [2017], run: 'player' },
-  repulsor: { parts: [2018], run: 'player' },
-  'star-burst': { parts: [3005], run: 'player' },
-  seeker: { parts: [3009, 4002], run: 'player' },
-  rocket: { parts: [3015, 4020], run: 'player' },
-  infect: { parts: [3013], run: 'player' },
-  whip: { parts: [3014], run: 'player' },
-  'massive-cannon': { parts: [3008], run: 'player' },
-  'stun-burst': { parts: [3002], run: 'player' },
-  'area-burst': { parts: [3003], run: 'player' },
-  sticky: { parts: [3001, 4011], run: 'player' },
-  converter: { parts: [3006], run: 'player' },
-  allies: { parts: [3007, 3016, 7001], run: 'player' },
-  shield: { parts: [3010], run: 'player' },
-  teleport: { parts: [3011, 3012], run: 'player' },
-  apocalypse: { parts: [3017, 4023], run: 'player' },
-  'auto-cannon': { parts: [5003], run: 'player' },
-  flak: { parts: [5004], run: 'player' },
-  orbital: { parts: [5006, 4010], run: 'player' },
-  forcefield: { parts: [5005], run: 'player' },
-  // Enemy tanks only.
-  mine: { parts: [4009, 4021, 4022], run: 'enemy' },
-  jam: { parts: [4025], run: 'enemy' },
-  healer: { parts: [6002], run: 'enemy' },
-  phasing: { parts: [6004], run: 'enemy' },
-  turret: { parts: [4032], run: 'enemy' },
-  sapper: { parts: [4012], run: 'enemy' },
-  // What the three stored bot runs (seeds 17, 1 and 2) show, measured on 2026-12-02 by looking at
-  // the enemies of the field and at the projectiles of every frame.
-  spin: { parts: [4019], run: 'bot', note: 'Fired in all three bot runs.' },
-  ink: { parts: [4018], run: 'bot', note: 'Fired in all three bot runs; seed 1 inked the player.' },
-  spawner: {
-    parts: [4003, 4013],
-    run: 'bot',
-    note: 'The spawner (4003) was in the field in all three bot runs, the carrier (4013) in two. Neither fires a projectile.',
+  'rotating-gun': {
+    parts: [4015],
+    carrier: 'enemy',
+    code: 'advanceRotatingCycle (weapon-cycles.ts), called from tickGuns for the enemy part 4015',
   },
-  ripple: { parts: [4024], run: 'bot', note: 'In the field in two bot runs (seeds 17 and 1).' },
-  spike: { parts: [4026], run: 'bot', note: 'In the field in all three bot runs.' },
-  behavior: {
-    parts: [6001, 6003, 6005],
-    run: 'bot',
-    note: 'Aggressor, skittish and wall flower enemies appear in all three bot runs.',
+  'suppression-gun': {
+    parts: [4017],
+    carrier: 'enemy',
+    code: 'triggerSuppressionCycle (weapon-cycles.ts), called from fireGun for 4017',
   },
-  // Parts that fire nothing.
-  display: {
-    parts: [5001, 5002],
-    run: 'none',
-    note: 'Radar and health readout only draw on the HUD; they have no effect on the rules.',
+  pierce: { parts: [2009, 2010], carrier: 'player', code: 'kind pierce with explode (tickBullet)' },
+  'area-cannon': {
+    parts: [3004],
+    carrier: 'player',
+    code: 'explode on contact for a shell (projectile-contact.ts)',
   },
+  leech: {
+    parts: [2011],
+    carrier: 'player',
+    code: 'kind leech: spawnPickups on contact (projectile-contact.ts)',
+  },
+  buster: { parts: [2012], carrier: 'player', code: 'kind buster: deflectFirstEnemy' },
+  bubble: { parts: [2015], carrier: 'player', code: 'kind grow: tickGrow (grow.ts)' },
+  ricochet: {
+    parts: [2016],
+    carrier: 'player',
+    code: 'kind ricochet: the wall bounce in tickBullet',
+  },
+  beam: { parts: [2017], carrier: 'player', code: 'fireDamageBeam and tickDamageBeam (beams.ts)' },
+  repulsor: { parts: [2018], carrier: 'player', code: 'kind push: tickRepulsor (repulsor.ts)' },
+  'star-burst': {
+    parts: [3005],
+    carrier: 'player',
+    code: 'kind star: tickStarburst (starburst.ts)',
+  },
+  seeker: {
+    parts: [3009],
+    carrier: 'player',
+    code: "the player's seeker: tickAvatarSeeker (avatar-seeker.ts)",
+  },
+  'enemy-seeker': {
+    parts: [4002],
+    carrier: 'enemy',
+    code: "the enemy's seeker: tickHomingProjectile (homing-projectiles.ts)",
+  },
+  rocket: {
+    parts: [3015],
+    carrier: 'player',
+    code: "the player's rocket launcher: startRocketTimer (fireGun, 3015) and the rocket wobble",
+  },
+  'rocket-burst': {
+    parts: [4020],
+    carrier: 'enemy',
+    code: 'g.burst: five rockets six frames apart (fireGun 4020 and tickGuns)',
+  },
+  infect: {
+    parts: [3013],
+    carrier: 'player',
+    code: 'kind infect and the infect status (status.ts)',
+  },
+  whip: { parts: [3014], carrier: 'player', code: 'kind whip: tickWhip (whip.ts)' },
+  'massive-cannon': {
+    parts: [3008],
+    carrier: 'player',
+    code: 'fireGun 3008: the charge and scheduleShot after 26 frames',
+  },
+  'stun-burst': {
+    parts: [3002],
+    carrier: 'player',
+    code: 'fireGun 3002: stun of every enemy in 145',
+  },
+  'area-burst': {
+    parts: [3003],
+    carrier: 'player',
+    code: 'fireGun 3003: damage in 145 and the removal of destroyable bullets',
+  },
+  sticky: { parts: [3001, 4011], carrier: 'player', code: 'the sticky status (status.ts)' },
+  ink: { parts: [4018], carrier: 'enemy', code: 'the ink status (status.ts)' },
+  jam: { parts: [4025], carrier: 'enemy', code: 'the jam status: tickGuns skips a jammed avatar' },
+  converter: { parts: [3006], carrier: 'player', code: 'convertDrones (converter.ts)' },
+  allies: { parts: [3007, 3016], carrier: 'player', code: 'fireGun 3007/3016: spawnAlly' },
+  'ally-auto-cannon': {
+    parts: [7001],
+    carrier: 'player',
+    code: "an ally's auto cannon: the aim of weapon-targets.ts for 7001",
+  },
+  shield: {
+    parts: [3010],
+    carrier: 'player',
+    code: 'fireGun 3010: attachMountedShield (shields.ts)',
+  },
+  teleport: {
+    parts: [3011, 3012],
+    carrier: 'player',
+    code: 'fireGun 3011/3012 and orderSecondaries',
+  },
+  apocalypse: {
+    parts: [3017],
+    carrier: 'player',
+    code: 'kind apocalypse: beginCollapse (tickBullet)',
+  },
+  neutralizer: {
+    parts: [4023],
+    carrier: 'enemy',
+    code: 'fireGun 4023: removes the apocalypse projectile before it collapses the field',
+  },
+  'auto-cannon': { parts: [5003], carrier: 'player', code: 'tickAutomatic: target a tank' },
+  flak: {
+    parts: [5004],
+    carrier: 'player',
+    code: 'tickAutomatic: target a seeker, and kind flak (flak.ts)',
+  },
+  orbital: {
+    parts: [5006],
+    carrier: 'player',
+    code: "the player's orbitals: tickGuns keeps up to six per gun (5006)",
+  },
+  'enemy-orbital': {
+    parts: [4010],
+    carrier: 'enemy',
+    code: "the enemy's orbitals: tickGuns fires 4010 by counter, without aim",
+  },
+  forcefield: {
+    parts: [5005],
+    carrier: 'player',
+    code: 'refreshForcefield and damageTank (damage.ts)',
+  },
+  mine: { parts: [4009], carrier: 'enemy', code: 'kind mine: tickStaticMine (mines.ts)' },
+  'seeker-mine': {
+    parts: [4021],
+    carrier: 'enemy',
+    code: 'kind seekerMine: tickSeekerMine arms near the avatar and homes (mines.ts)',
+  },
+  'mine-pod': {
+    parts: [4022],
+    carrier: 'enemy',
+    code: 'deactivateNpc (world.ts): six seeker mines when the tank dies',
+  },
+  spin: { parts: [4019], carrier: 'enemy', code: 'kind spin: tickSpinner (spinner.ts)' },
+  sapper: { parts: [4012], carrier: 'enemy', code: 'fireSapper and tickSapper (sapper.ts)' },
+  turret: { parts: [4032], carrier: 'enemy', code: 'kind turret and builder: turrets.ts' },
+  carrier: {
+    parts: [4013],
+    carrier: 'enemy',
+    code: 'releaseCarrier (projectiles.ts): six seekers when a shot hits the part',
+  },
+  spawner: { parts: [4003], carrier: 'enemy', code: 'fireGun 4003: spawnEnemy' },
+  ripple: {
+    parts: [4024],
+    carrier: 'enemy',
+    code: 'fireGun 4024: a push on the avatar and allies',
+  },
+  spike: {
+    parts: [4026],
+    carrier: 'enemy',
+    code: 'tickSpike (spikes.ts): contact damage and knockback',
+  },
+  healer: { parts: [6002], carrier: 'enemy', code: 'tickHealer and tickHealingBeam (healing.ts)' },
+  phasing: { parts: [6004], carrier: 'enemy', code: 'tickPhasing (phasing.ts)' },
+  aggressor: { parts: [6001], carrier: 'enemy', code: 'tickBehavior 6001: setPursuitPoint' },
+  skittish: { parts: [6003], carrier: 'enemy', code: 'tickSkittish (behavior-destinations.ts)' },
+  'wall-flower': {
+    parts: [6005],
+    carrier: 'enemy',
+    code: 'tickWallFlower (behavior-destinations.ts)',
+  },
+};
+
+/**
+ * The parts that have no rule of their own: no weapon table and no simulation code reads them,
+ * and nothing that a recorded run could see changes with them. This is the only exemption.
+ */
+export const NO_RULE_PARTS: Record<number, string> = {
+  5001: 'Radar: it only points at enemies off screen on the HUD (tactical-hud.ts reads the part, not the rules).',
+  5002: 'Health readout: it only shows the health bars of enemies on the HUD.',
 };

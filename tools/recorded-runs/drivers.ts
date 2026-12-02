@@ -1,3 +1,4 @@
+import { STAGE } from '../../src/game/core/constants';
 import type { InputFrame } from '../../src/game/core/types';
 import { WEAPONS } from '../../src/game/data/weapons';
 import { emptyInput, type World } from '../../src/game/simulation/world';
@@ -53,6 +54,47 @@ export const eastBotSteer = (): Steer => {
     return { ...input, left: false, up: false, down: false, right: true };
   };
 };
+
+/**
+ * Runs at the nearest enemy until the muzzle touches it, holding the keys given: for weapons
+ * with a short reach, which the bot (it keeps its distance) hardly ever uses on a target.
+ */
+export const chargeSteer = (keys: { fire?: boolean; secondary?: boolean }): Steer => {
+  const pilot = new PlaythroughPilot();
+  return (world) => {
+    const input = pilot.input(world);
+    if (world.mode !== 'playing') return input;
+    const target = world.field.enemies
+      .filter((enemy) => !enemy.dead)
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - world.player.x, a.y - world.player.y) -
+          Math.hypot(b.x - world.player.x, b.y - world.player.y),
+      )[0];
+    if (!target) return input;
+    const dx = target.x - world.player.x,
+      dy = target.y - world.player.y;
+    return {
+      ...emptyInput(),
+      left: dx < -8,
+      right: dx > 8,
+      up: dy < -8,
+      down: dy > 8,
+      fire: !!keys.fire,
+      secondary: !!keys.secondary,
+      aim: { x: Math.round(STAGE.cx + dx), y: Math.round(STAGE.cy + dy) },
+    };
+  };
+};
+
+/** Walks east through the fields without fighting until `here` holds, and then plays `then`. */
+export const dashSteer =
+  (here: (world: World) => boolean, then: Steer): Steer =>
+  (world, frame) => {
+    const input = then(world, frame);
+    if (world.mode !== 'playing' || world.transit || here(world)) return input;
+    return leaveToward(world, 'right');
+  };
 
 /** Marks the first frame at which each named fact held. */
 export class Seen {
