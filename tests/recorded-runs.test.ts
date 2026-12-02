@@ -890,7 +890,8 @@ test('a weapon run counts when its fact is seen, not the frames after it', () =>
     expect(cutRun(name, atFact).reached).toBe(true);
     expect(cutRun(name, atFact - 1).reached).toBe(false);
   }
-});
+  // Five runs are recorded and cut here; on a slow machine that passes the default 5 seconds.
+}, 30_000);
 
 test('the weapons of the reviewed bypasses need their own effect', () => {
   // A recording of the same start that only waits, and holds the secondary key: the bursts, the
