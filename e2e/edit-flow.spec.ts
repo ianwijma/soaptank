@@ -64,7 +64,7 @@ test(`edit slider: map variants, confirmation, same-level choice and editor canc
   await expect.poll(async () => (await edit.boundingBox())!.width).toBeCloseTo(122, 0);
   await edit.click();
   const confirm = page.getByRole('dialog', { name: 'Edit your tank?', exact: true });
-  await expect(confirm).toContainText('Your bubble total will restart at the last upgrade point.');
+  await expect(confirm).toContainText('Your health and growth stay as they are.');
   await page.screenshot();
   await confirm.getByRole('button', { name: 'NO', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -107,6 +107,11 @@ test(`edit slider: map variants, confirmation, same-level choice and editor canc
   await exitCreator(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(edit).toBeEnabled();
+  // The guarded tank is full at 50 health. The edit keeps that number and growth as they are; only
+  // the maximum becomes the chosen build's (the first offer, Assassin, has 180).
+  await expect(page.getByLabel('Tank health')).toContainText(
+    'Guarded Minnow: 50 of 50 health. Growth 0 of 2000. 2000 Bubbles left.',
+  );
   await edit.click();
   await confirm.getByRole('button', { name: 'YES', exact: true }).click();
   await choice
@@ -114,9 +119,8 @@ test(`edit slider: map variants, confirmation, same-level choice and editor canc
     .first()
     .click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // The edited tank starts with full health (its build's) and an empty level-6 growth bar.
   await expect(page.getByLabel('Tank health')).toContainText(
-    /: (\d+) of \1 health\. Growth 0 of 2000\. 2000 Bubbles left\./,
+    'Assassin: 50 of 180 health. Growth 0 of 2000. 2000 Bubbles left.',
   );
   expect(errors).toEqual([]);
 });

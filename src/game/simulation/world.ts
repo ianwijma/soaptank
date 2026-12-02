@@ -1307,10 +1307,16 @@ export class World {
     this.backgroundState(true);
     this.revision++;
   }
+  /**
+   * An in-run edit changes the build and nothing else (maintainer, 2026-12-03): growth is kept, and
+   * health keeps its number while its maximum becomes the new build's. Health never goes over its
+   * maximum, so a smaller maximum caps it (an unconfirmed reading in the plan, section K).
+   */
   editPlayer(design: TankDesign) {
+    const kept = this.player.life;
     this.progression.history[this.progression.level] = design;
-    this.growth = 0;
     this.rebuildPlayer(design);
+    this.player.life = Math.min(kept, this.player.maxLife);
     this.onProgression([...this.progression.history]);
     this.revision++;
   }
@@ -1324,9 +1330,9 @@ export class World {
   }
   /**
    * After an upgrade, a downgrade or an edit: the new tank starts with full health (its build's
-   * player health). The growth bar is not touched here: the callers that restart it (a downgrade,
-   * an edit) empty it first, and an upgrade emptied it when it happened, so bubbles collected
-   * since then stay.
+   * player health); an edit sets health back to what it was, capped. The growth bar is not touched
+   * here: a downgrade empties it first, an upgrade emptied it when it happened (so bubbles
+   * collected since then stay), and an edit keeps it.
    */
   private rebuildPlayer(design: TankDesign) {
     this.targetLocks.clear(0);

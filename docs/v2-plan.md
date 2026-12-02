@@ -112,6 +112,7 @@ The maintainer settled these while step 6 of section 8 was being worked on.
 | Waves after the recalculation | The bounds in `rules.json` are widened just enough that every rule still matches every built-in tank it matches today. A rule may gain tanks. A test checks those earlier matches, and fails when a rule matches no built-in tank. | Decided |
 | Boss trigger | At level 6, the boss comes on the first field crossing with at least 1,000 of 2,000 growth. Today's check is the same number on the old bar. | Decided |
 | Health zero at the lowest level | The tank is thrown into the field it came from, or into the nearest neighboring field if it has not left the start field. It stays at level 0, with full health and a half-full growth bar. | Decided |
+| Editing the tank in a run | The player may change their tank during a run, and an edit resets nothing. It keeps the growth bar as it is. It keeps health at its current number, not its percentage: the maximum becomes the new build's health, so a build with less total health leaves a higher percentage and one with more leaves a lower percentage. Upgrade, downgrade and the throw at level 0 are unchanged. | Decided |
 | Stats in today's creator | Until the new editor (workstream E), the enemy stats panel shows the calculated life, reward and speed as numbers. The sliders and the "suggested" switch are removed. | Decided |
 | Several profiles | A browser holds 6 profile slots. A profile's name is a label: it can be changed and need not be unique. | Decided |
 | Profile selector | The start screen lists the slots. The profile used last is selected if it loads, so Play stays one click. If it is broken, it is marked and the player chooses another slot. A menu button returns to the selector without reloading. | Decided |
@@ -941,6 +942,7 @@ So the existing suggestion is a reasonable starting formula for life and reward,
 - **Growth bar.** It fills from collected bubbles. When it is full the tank upgrades. Hits never reduce it. Its length depends on the run's level; the starting values are today's bar lengths (50, 100, 170, 250, 400, 800 and 2,000).
 - **Upgrade.** The new tank starts with full health and an empty growth bar.
 - **Health reaches zero.** The tank is downgraded one level. The earlier tank starts with full health and an empty growth bar.
+- **Editing in a run.** Decided on 2026-12-03: an edit keeps the growth bar as it is and keeps health at its current number, with the maximum becoming the new build's health. The code now does this (`editPlayer` in `src/game/simulation/world.ts`); the confirm text of the edit dialog says so.
 - **Boss trigger.** Before step 6 the boss appeared once the player's health reached 1,000 at level 5 or above. With health from the build, a small late-game tank might never reach it. K replaces every progression check that reads the old bar, including this one, with level and growth. Decided on 2026-12-03: at level 6, the boss comes on the first field crossing with at least 1,000 of 2,000 growth. The code now does this (`BOSS_TRIGGER_GROWTH`, and the level 6 as a number, in `src/game/simulation/world.ts`). The bot playthrough must still reach the boss and the win screen.
 - **At the lowest level** there is nothing to downgrade to. Before step 6 the game moved the player to a neighboring field with one point of health. Decided on 2026-12-03: the tank is thrown into the field it came from, or the nearest neighboring field if it has not left the start field, and stays at level 0 with full health and a half-full growth bar. The code now does this.
 
@@ -952,6 +954,7 @@ So the existing suggestion is a reasonable starting formula for life and reward,
 - **Player speed is not rewired in this step.** It still reads the tier table by class, which gives the same numbers as the build's speed.
 - **The HUD.** Both bars sit in one panel that slides in when either value changes. The growth bar is shown at level 6 too.
 - **"Bubbles left" at level 6** counts to the full length of the bar (2,000), although the boss needs 1,000 growth.
+- **An edit to a build with less total health than the tank's current health.** Health never goes over its maximum, so it becomes the new maximum (a tank at 150 health edited into a build of 93 has 93 of 93). The decision says only that health keeps its number.
 
 **How bubbles are shared.** Enemies drop bubbles worth their reward. Before step 6 each bubble healed by its value; now it refills health first and the rest fills growth. With two bars there are several ways to use them:
 
@@ -1022,7 +1025,7 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 - The address spellings (section 4).
 - The new tank code format; its determinism is decided (workstream D).
 
-Decided on 2026-12-03 and recorded in section 2: what happens when health reaches zero at the lowest level, the boss trigger (level 6 with the growth bar half full), health from weapons, the player health factors and the lowest player health, speed from size alone at the start, the widened wave bounds, the stats panel of today's creator, and the profiles (six slots, the selector, broken profiles and the `.soapprofile` file).
+Decided on 2026-12-03 and recorded in section 2: what happens when health reaches zero at the lowest level, what editing the tank in a run keeps (health and growth), the boss trigger (level 6 with the growth bar half full), health from weapons, the player health factors and the lowest player health, speed from size alone at the start, the widened wave bounds, the stats panel of today's creator, and the profiles (six slots, the selector, broken profiles and the `.soapprofile` file).
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 

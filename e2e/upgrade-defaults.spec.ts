@@ -60,6 +60,22 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
   await visitAdjacentFieldAndReturn(page);
   const edit = page.getByRole('button', { name: 'Edit your tank', exact: true });
   await expect(edit).toBeEnabled();
+  // An edit keeps growth and the health number; the maximum becomes the new build's (capped).
+  const readHealth = async () => {
+    const text = (await page.getByLabel('Tank health').textContent()) ?? '';
+    const match = /: (\d+) of (\d+) health\. Growth (\d+) of/.exec(text);
+    if (!match) throw new Error(`unreadable health label: ${text}`);
+    return { life: Number(match[1]), max: Number(match[2]), growth: Number(match[3]) };
+  };
+  const expectKept = async (before: Awaited<ReturnType<typeof readHealth>>) => {
+    await expect
+      .poll(async () => {
+        const after = await readHealth();
+        return [after.life, after.growth];
+      })
+      .toEqual([Math.min(before.life, (await readHealth()).max), before.growth]);
+  };
+  const start = await readHealth();
   await edit.click();
   await page
     .getByRole('dialog', { name: 'Edit your tank?', exact: true })
@@ -80,9 +96,9 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
   await menu
     .getByRole('button', { name: 'Choose Latest saved avatar', exact: true })
     .click({ position: { x: 88, y: 190 } });
-  await expect(page.getByLabel('Tank health')).toContainText(
-    /Latest saved avatar: (\d+) of \1 health\. Growth 0 of 2000\./,
-  );
+  await expect(page.getByLabel('Tank health')).toContainText('Latest saved avatar:');
+  await expectKept(start);
+  const second = await readHealth();
   await edit.click();
   await page
     .getByRole('dialog', { name: 'Edit your tank?', exact: true })
@@ -91,6 +107,8 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
   await menu.getByRole('button', { name: 'Edit Latest saved avatar', exact: true }).click();
   await saveCreator(page, { name: 'Saved during this run' });
   await expect(page.getByLabel('Tank health')).toContainText('Saved during this run');
+  await expectKept(second);
+  const third = await readHealth();
   await edit.click();
   await page
     .getByRole('dialog', { name: 'Edit your tank?', exact: true })
@@ -101,8 +119,7 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
     'Choose Saved during this run',
   );
   await menu.getByRole('button', { name: 'Choose Saved during this run', exact: true }).click();
-  await expect(page.getByLabel('Tank health')).toContainText(
-    /Saved during this run: (\d+) of \1 health\. Growth 0 of 2000\./,
-  );
+  await expect(page.getByLabel('Tank health')).toContainText('Saved during this run:');
+  await expectKept(third);
   expect(errors).toEqual([]);
 });

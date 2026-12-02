@@ -2,7 +2,9 @@ import { FieldVisit } from '../src/game/core/field-visit';
 import { expect, test } from 'bun:test';
 import { EditSliderState } from '../src/game/core/edit-slider';
 import { World, emptyInput } from '../src/game/simulation/world';
-import { STARTER } from '../src/game/data/catalog';
+import { AVATARS, STARTER } from '../src/game/data/catalog';
+import { playerHealth } from '../src/game/simulation/play-stats';
+import { collectBubble } from '../src/game/simulation/pickups';
 
 test('edit variants use compact, large and hidden map geometry', () => {
   const state = new EditSliderState();
@@ -74,17 +76,68 @@ test('clearing and reentering fields trigger the slider, crossings keep its cloc
   expect(world.canEdit).toBe(true);
   expect(world.editSlider.atRest).toBe(true);
 });
-test('editing replaces the current progression tank: full health, growth restarts at 0', () => {
-  const world = new World([], [STARTER, STARTER], 50);
-  world.player.life = 13;
+// An in-run edit changes the build and nothing else (maintainer, 2026-12-03): growth stays, health
+// keeps its number, and the maximum becomes the new build's player health.
+const avatar = (name: string) => AVATARS.find((a) => a.name === name)!;
+const striker = avatar('Striker'), // player health 93
+  assassin = avatar('Assassin'), // 180
+  insidious = avatar('Insidious'); // 62
+test('the builds the edit tests use have the player health they are named for', () => {
+  expect([striker, assassin, insidious].map(playerHealth)).toEqual([93, 180, 62]);
+});
+test('editing replaces the current progression tank and keeps growth', () => {
+  const world = new World([], [STARTER, striker], 50);
   world.growth = 83;
-  const replacement = { ...STARTER, id: 'replacement', name: 'Edited Tank' };
+  const replacement = { ...assassin, id: 'replacement', name: 'Edited Tank' };
   world.editPlayer(replacement);
   expect(world.player.design).toBe(replacement);
-  // Replaces the old floor(max/75)+1 restart: full health of the edited build, empty growth.
-  expect(world.player.life).toBe(world.player.maxLife);
-  expect(world.player.maxLife).toBe(50);
-  expect(world.growth).toBe(0);
+  expect(world.growth).toBe(83);
   expect(world.progression.level).toBe(1);
   expect(world.progression.history[1]).toBe(replacement);
+});
+test('an edit to a build with a higher maximum keeps the health number, so the percentage drops', () => {
+  const world = new World([], [STARTER, striker], 50);
+  world.player.life = 70;
+  world.growth = 83;
+  world.editPlayer(assassin);
+  expect([world.player.life, world.player.maxLife]).toEqual([70, 180]);
+  expect(world.growth).toBe(83);
+});
+test('an edit to a build with a lower maximum, still above the health, keeps the number', () => {
+  const world = new World([], [STARTER, assassin], 50);
+  world.player.life = 70;
+  world.growth = 83;
+  world.editPlayer(striker);
+  expect([world.player.life, world.player.maxLife]).toEqual([70, 93]);
+  expect(world.growth).toBe(83);
+});
+test('an edit to a build whose maximum is below the health caps it at that maximum', () => {
+  // The cap is an unconfirmed reading of the decision (plan, section K).
+  const world = new World([], [STARTER, assassin], 50);
+  world.player.life = 150;
+  world.growth = 83;
+  world.editPlayer(striker);
+  expect([world.player.life, world.player.maxLife]).toEqual([93, 93]);
+  expect(world.growth).toBe(83);
+  world.editPlayer(insidious);
+  expect([world.player.life, world.player.maxLife]).toEqual([62, 62]);
+});
+test('an edit right after an upgrade changes nothing but the build', () => {
+  const world = new World([], [], 50);
+  world.growth = 50;
+  world.step(emptyInput());
+  expect(world.mode).toBe('upgrade');
+  world.selectUpgrade(insidious);
+  collectBubble(world, 7);
+  expect([world.player.life, world.player.maxLife, world.growth]).toEqual([62, 62, 7]);
+  world.editPlayer(assassin);
+  expect(world.player.design).toBe(assassin);
+  expect([world.player.life, world.player.maxLife, world.growth]).toEqual([62, 180, 7]);
+  expect(world.progression.level).toBe(1);
+});
+test('an edit at full health to a bigger build leaves the health at its old number', () => {
+  const world = new World([], [STARTER, striker], 50);
+  expect(world.player.life).toBe(93);
+  world.editPlayer(assassin);
+  expect([world.player.life, world.player.maxLife]).toEqual([93, 180]);
 });

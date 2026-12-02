@@ -49,8 +49,7 @@ export function EditConfirmPanel({ onYes, onNo }: { onYes: () => void; onNo: () 
   return (
     <Dialog title="Edit your tank?" className="stage-dialog edit-confirm-screen" onClose={onNo}>
       <p className="sr-only">
-        Are you sure you want to edit your tank? Your bubble total will restart at the last upgrade
-        point.
+        Are you sure you want to edit your tank? Your health and growth stay as they are.
       </p>
       {HUD.editConfirm.map((piece) => {
         const label = piece.name === 'yes_btn' ? 'YES' : piece.name === 'no_btn' ? 'NO' : '';
@@ -73,7 +72,7 @@ export function EditConfirmPanel({ onYes, onNo }: { onYes: () => void; onNo: () 
       })}
       <div className="edit-confirm-copy" aria-hidden="true">
         <p>Are you sure you want to edit your tank?</p>
-        <p>Your bubble total will restart at the last upgrade point.</p>
+        <p>Your health and growth stay as they are.</p>
       </div>
     </Dialog>
   );
