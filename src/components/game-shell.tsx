@@ -4,7 +4,7 @@ import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
 import { VISIBLE_AREA } from '@/game/core/constants';
-import { NEW_ENEMY_STATS } from '@/game/core/creator-enemy-stats';
+import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
@@ -62,7 +62,7 @@ function newEnemyTank(): TankDesign {
     id: 'new',
     name: 'My Enemy Tank',
     avatar: false,
-    ...NEW_ENEMY_STATS,
+    ...EMPTY_ENEMY_FIELDS,
     parts: [],
   };
 }
@@ -332,7 +332,7 @@ export default function GameShell() {
             id: 'new',
             name: 'My Enemy Tank',
             avatar: false,
-            ...NEW_ENEMY_STATS,
+            ...EMPTY_ENEMY_FIELDS,
             parts: [],
           });
     setEditor({

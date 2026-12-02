@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import { measureClass } from '@/game/assets/class-measurement';
 import type { TankDesign, TankPart } from '@/game/core/types';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
 import { costs, gunBudget, PARTS, partById } from '@/game/data/catalog';
 import { canPlacePart } from '@/game/simulation/designer';
+import { withCalculatedFields } from '@/game/simulation/design-stats';
+import { tankStats } from '@/game/simulation/tank-stats';
 import { creatorSavePrerequisite } from '@/game/core/creator-save';
 import { CREATOR_EDIT_ERRORS, creatorEditError } from '@/game/simulation/editor-validation';
 import {
@@ -14,13 +15,12 @@ import {
   appendEditorSnapshot,
   undoEditorSnapshot,
 } from '@/game/simulation/editor-history';
-import { creatorSuggestedStats, creatorImportedSuggested } from '@/game/core/creator-enemy-stats';
 import { firstAffordablePart, orderedPalette } from '@/game/simulation/editor-palette';
 import { CreatorButton, CreatorSlider } from './creator-controls';
 import { CREATOR_CONTROLS } from '@/game/core/creator-controls';
 import { EditorDisplayState, editorDisplayTopology } from '@/game/simulation/editor-display';
 import { DISPLAY_IDENTITY, displayMatrixProduct } from '@/game/core/display-transform';
-import { displayPixel, displayRotation, displayTwips } from '@/game/core/display-values';
+import { displayTwips } from '@/game/core/display-values';
 import { stageDisplayPoint } from './stage-pointer';
 import { CreatorSaveDialog } from './creator-save-dialog';
 import { CreatorGuide } from './creator-guide';
@@ -94,22 +94,16 @@ export function TankCreator({
     designLive = useRef(design);
   const [displayState] = useState(() => new EditorDisplayState(initial.parts));
   const displayedParts = displayState.present(design.parts);
-  // Class measurement constructs fresh clips from the tank detail metadata.
-  const measuredDesign = (tank: TankDesign) => ({
-    ...tank,
-    parts: tank.parts.map((part) => ({
-      ...part,
-      x: displayPixel(part.x),
-      y: displayPixel(part.y),
-      rotation: displayRotation(part.rotation),
-    })),
-  });
-  const [classId, setClassState] = useState(() => measureClass(measuredDesign(initial), pack)),
-    classLive = useRef(classId);
+  // The tier, and for an enemy tank life, reward and speed, are calculated from the parts
+  // (`tankStats`); nothing is typed in or measured from drawn pixels. Every read below (palette
+  // gates, build validation, the class meter, the save) takes the same numbers.
+  const role = design.avatar ? 'player' : 'enemy';
+  const stats = useMemo(() => tankStats({ parts: design.parts, role }), [design.parts, role]);
+  const classId = stats.tier;
   const [guideActive, setGuideActive] = useState(() => !helpSeen),
     [alertRequest, setAlertRequest] = useState<{ message: string } | null>(null),
     [alertActive, setAlertActive] = useState(false);
-  const finalDesign = useMemo(() => ({ ...design, classId }), [design, classId]);
+  const finalDesign = useMemo(() => withCalculatedFields(design, stats), [design, stats]);
   const { gp, bp } = costs(design.parts),
     budget = design.avatar ? gunBudget(classId, level) : Math.floor(gunBudget(classId, 6) * 1.5);
   const paletteContext = { avatar: design.avatar, level, classId, budget, gp, bp, unlockedParts };
@@ -132,11 +126,6 @@ export function TankCreator({
     releasedEvents = useRef(new WeakSet<Event>());
   const [history, setHistory] = useState(() => initialEditorSnapshots(initial.parts)),
     historyLive = useRef(history);
-  const [suggested, setSuggested] = useState(
-    () =>
-      !initial.avatar &&
-      (initial.id === 'new' || creatorImportedSuggested(initial, { parts: [], classId: 1 })),
-  );
   const [saveDialog, setSaveDialog] = useState<{ kind: 'save' | 'exit'; tank: TankDesign } | null>(
     null,
   );
@@ -206,10 +195,6 @@ export function TankCreator({
     selectionLive.current = next;
     setSelectionState(next);
   }
-  function setMeasuredClass(value: number) {
-    classLive.current = value;
-    setClassState(value);
-  }
   function setSnapshots(next: typeof history) {
     historyLive.current = next;
     setHistory(next);
@@ -219,7 +204,6 @@ export function TankCreator({
     const restored = { ...designLive.current, parts: acceptedEditorParts(historyLive.current) };
     displayState.reset(restored.parts);
     setDesign(restored);
-    setMeasuredClass(measureClass(measuredDesign(restored), pack));
     setSelection(emptySelection());
     setDetails(null);
     placement.current = null;
@@ -231,8 +215,8 @@ export function TankCreator({
     setAlertActive(true);
     setAlertRequest({ message });
   }
-  function commit(next: TankDesign, updateClass = true) {
-    const nextClass = updateClass ? measureClass(measuredDesign(next), pack) : classLive.current,
+  function commit(next: TankDesign) {
+    const nextClass = tankStats({ parts: next.parts, role }).tier,
       nextBudget = next.avatar
         ? gunBudget(nextClass, level)
         : Math.floor(gunBudget(nextClass, 6) * 1.5),
@@ -242,7 +226,6 @@ export function TankCreator({
       return false;
     }
     setDesign({ ...next, classId: nextClass });
-    setMeasuredClass(nextClass);
     setSnapshots(appendEditorSnapshot(historyLive.current, next.parts));
     setMessage('');
     return true;
@@ -272,17 +255,14 @@ export function TankCreator({
       displayState.adopt(before.displayed);
       setDesign(before.saved);
     } else
-      commit(
-        {
-          ...designLive.current,
-          parts: displayState.saveTransform(
-            designLive.current.parts,
-            selectionLive.current.keys,
-            before.field,
-          ),
-        },
-        before.field === 'scale',
-      );
+      commit({
+        ...designLive.current,
+        parts: displayState.saveTransform(
+          designLive.current.parts,
+          selectionLive.current.keys,
+          before.field,
+        ),
+      });
   }
   function nudgedDesign(direction: number, selected: PartSelection, frames = 1) {
     displayState.nudge(selected.keys, direction, frames);
@@ -300,7 +280,7 @@ export function TankCreator({
     if (!current) return;
     // Target MOUSE_UP records held motion before stage selection callbacks.
     // The separate CLICK reads the surviving selection after those callbacks.
-    commit(designLive.current, false);
+    commit(designLive.current);
   }
   function changePart(change: { rotation?: number; scale?: number }) {
     const saved = designLive.current;
@@ -318,10 +298,7 @@ export function TankCreator({
       // Accessible range input commits immediately; pointer gestures wait for release.
       marqueePending.current = false;
       const field = change.scale !== undefined ? 'scale' : 'rotation';
-      commit(
-        { ...next, parts: displayState.saveTransform(next.parts, selection.keys, field) },
-        field === 'scale',
-      );
+      commit({ ...next, parts: displayState.saveTransform(next.parts, selection.keys, field) });
     }
   }
   function draw() {
@@ -531,7 +508,6 @@ export function TankCreator({
               const { selection, direction } = nudge.current;
               const next = nudgedDesign(direction, selection, frames);
               setDesign(next);
-              setMeasuredClass(measureClass(measuredDesign(next), pack));
             }
             artworkFrame.current += frames;
             accumulator %= step;
@@ -746,10 +722,7 @@ export function TankCreator({
             showEditorAlert(error);
             return;
           }
-          const tank = {
-            ...finalDesign,
-            ...(!design.avatar && suggested ? creatorSuggestedStats(finalDesign, 'save') : {}),
-          };
+          const tank = finalDesign;
           setDesign(tank);
           dialogOpener.current = document.activeElement as HTMLElement | null;
           setSaveDialog({
@@ -889,18 +862,9 @@ export function TankCreator({
       </div>
       {!design.avatar ? (
         <CreatorEnemyStats
-          values={design}
-          suggested={suggested}
+          values={{ life: stats.health, reward: stats.reward, speed: stats.speed }}
           open={advanced}
-          onOpen={() => {
-            setAdvanced(true);
-            if (suggested) setDesign({ ...design, ...creatorSuggestedStats(finalDesign) });
-          }}
-          onValues={(values) => setDesign({ ...design, ...values })}
-          onSuggested={(enabled) => {
-            setSuggested(enabled);
-            if (enabled) setDesign({ ...design, ...creatorSuggestedStats(finalDesign) });
-          }}
+          onOpen={() => setAdvanced(true)}
         />
       ) : null}
       {/* Source hides these clips without removing their later CLICK listeners. */}
@@ -924,26 +888,20 @@ export function TankCreator({
           name="BringFront_mc"
           label="To front"
           onClick={() =>
-            commit(
-              {
-                ...designLive.current,
-                parts: orderSelection(designLive.current.parts, selectionLive.current, true),
-              },
-              false,
-            )
+            commit({
+              ...designLive.current,
+              parts: orderSelection(designLive.current.parts, selectionLive.current, true),
+            })
           }
         />
         <CreatorButton
           name="SendBack_mc"
           label="To back"
           onClick={() =>
-            commit(
-              {
-                ...designLive.current,
-                parts: orderSelection(designLive.current.parts, selectionLive.current, false),
-              },
-              false,
-            )
+            commit({
+              ...designLive.current,
+              parts: orderSelection(designLive.current.parts, selectionLive.current, false),
+            })
           }
         />
         <CreatorButton
@@ -974,7 +932,6 @@ export function TankCreator({
             onClick={() => {
               const next = nudgedDesign(direction, selectionLive.current);
               setDesign(next);
-              setMeasuredClass(measureClass(measuredDesign(next), pack));
             }}
             onKeyboardClick={() => commit(nudgedDesign(direction, selectionLive.current))}
             onHoldStart={() => beginNudge(direction)}
@@ -1035,7 +992,6 @@ export function TankCreator({
           setSnapshots(next);
           displayState.reset(restored.parts);
           setDesign(restored);
-          setMeasuredClass(measureClass(measuredDesign(restored), pack));
           artwork.current?.clearLayer('design');
           setSelection(emptySelection());
           setMessage('');
