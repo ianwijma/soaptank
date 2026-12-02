@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { WorldCommand } from '../src/game/core/commands';
 import type { InputFrame } from '../src/game/core/types';
-import { STARTER } from '../src/game/data/catalog';
+import { PARTS, PART_BY_ID, STARTER } from '../src/game/data/catalog';
+import { WEAPONS } from '../src/game/data/weapons';
 import { emptyInput, type World } from '../src/game/simulation/world';
 import { botDriver } from '../tools/recorded-runs/bot';
 import { decodeRecording, encodeRecording } from '../tools/recorded-runs/codec';
@@ -23,6 +24,8 @@ import {
   type Driver,
 } from '../tools/recorded-runs/run';
 import { RUN_SOURCES, type RunSource } from '../tools/recorded-runs/sources';
+import { Damage } from '../tools/recorded-runs/facts';
+import { NO_RULE_PARTS, WEAPON_FAMILIES } from '../tools/recorded-runs/weapon-families';
 
 const config: RunConfig = { seed: 7, localTanks: [], history: [], secondaryHelpSeen: false };
 
@@ -740,7 +743,8 @@ test('a bot run records the bot own choices and replays them', () => {
 
 const targeted = RUN_SOURCES.filter((source) => !source.name.startsWith('bot-seed-'));
 const sourceNamed = (name: string) => RUN_SOURCES.find((source) => source.name === name);
-const TARGETED_NAME = /^(tier-[1-6]|boss|downgrade|escape-level-0|field-crossing|custom-enemies)$/;
+const TARGETED_NAME =
+  /^(tier-[1-6]|weapon-[a-z-]+|boss|downgrade|escape-level-0|field-crossing|custom-enemies)$/;
 
 test('every run source has a unique kebab-case name', () => {
   const names = RUN_SOURCES.map((source) => source.name);
@@ -765,6 +769,133 @@ test('the targeted runs cover every tier, the boss, death, crossing and custom e
   const custom = sourceNamed('custom-enemies')?.config.localTanks ?? [];
   expect(custom.filter((tank) => !tank.avatar).length).toBeGreaterThanOrEqual(2);
   expect(custom.some((tank) => tank.avatar)).toBe(true);
+});
+
+test('every part of the catalog from 2000 up is in exactly one weapon family', () => {
+  const owners = new Map<number, string[]>();
+  for (const [family, { parts }] of Object.entries(WEAPON_FAMILIES))
+    for (const part of parts) owners.set(part, [...(owners.get(part) ?? []), family]);
+  for (const { id } of PARTS.filter((part) => part.id >= 2000 && !(part.id in NO_RULE_PARTS)))
+    expect({ id, families: owners.get(id) ?? [] }).toEqual({ id, families: [expect.any(String)] });
+  // Nothing in a family is a part that does not exist, and every weapon has a family.
+  for (const id of owners.keys()) expect(PART_BY_ID.has(id)).toBe(true);
+  for (const id of Object.keys(WEAPONS)) expect(owners.has(Number(id))).toBe(true);
+});
+
+test('the only parts without a weapon family have no rule of their own', () => {
+  const simulation = new URL('../src/game/simulation/', import.meta.url);
+  const code = readdirSync(simulation)
+    .filter((entry) => entry.endsWith('.ts'))
+    .map((entry) => readFileSync(new URL(entry, simulation), 'utf8'))
+    .join('\n');
+  for (const [id, reason] of Object.entries(NO_RULE_PARTS)) {
+    expect(reason.length).toBeGreaterThan(10);
+    expect(WEAPONS[Number(id)]).toBeUndefined();
+    expect(PART_BY_ID.has(Number(id))).toBe(true);
+    expect(Object.values(WEAPON_FAMILIES).some((family) => family.parts.includes(Number(id)))).toBe(
+      false,
+    );
+    // No rule code names the part.
+    expect(code).not.toMatch(new RegExp(`\\b${id}\\b`));
+  }
+});
+
+test('every weapon family has a recorded run with its carrier', () => {
+  const weaponRuns = new Set(
+    targeted.filter((source) => source.name.startsWith('weapon-')).map((source) => source.name),
+  );
+  const expected = Object.keys(WEAPON_FAMILIES).map((family) => `weapon-${family}`);
+  // A run for each family, and a family for each run: nothing is left out by a note.
+  expect([...weaponRuns].sort()).toEqual(expected.sort());
+  for (const [family, { carrier, code, parts, equipped }] of Object.entries(WEAPON_FAMILIES)) {
+    expect(code.length).toBeGreaterThan(10);
+    const config = sourceNamed(`weapon-${family}`)?.config;
+    // The carrier is equipped with a part of the family (or the part that makes it): the avatar
+    // at the top of the progression for a player weapon, the first custom tank for an enemy one.
+    const carrierDesign = carrier === 'enemy' ? config?.localTanks[0] : config?.history.at(-1);
+    const wanted = equipped ?? parts;
+    expect({
+      family,
+      equips: carrierDesign?.parts.some((part) => wanted.includes(part.type)),
+    }).toEqual({ family, equips: true });
+    if (carrier === 'enemy') expect(carrierDesign?.avatar).toBe(false);
+    else expect(config?.history.length).toBeGreaterThan(1);
+  }
+});
+
+test('only the radar and the health readout are exempt from the weapon families', () => {
+  expect(Object.keys(NO_RULE_PARTS).map(Number)).toEqual([5001, 5002]);
+});
+
+test('an enemy thrown out by the wall of the field is not damage by a weapon', () => {
+  // The area burst and the orbitals credit life lost by an enemy. An enemy that leaves the field
+  // loses all its life, and is counted as a kill and as `sumo`, so the tracker must say so. This
+  // is the reviewer's case, made from a synthetic world, as the harness cannot make an enemy
+  // leave the field at will.
+  const enemy = (life: number, x = 0) => ({ uid: 9, life, x, y: 0, radius: 20 });
+  const field = { enemies: [] as ReturnType<typeof enemy>[] };
+  const world = (life: number | undefined, sumo: number, kills: number) => {
+    field.enemies = life === undefined ? [] : [enemy(life)];
+    return { field, stats: { sumo, kills } } as unknown as World;
+  };
+  const damage = new Damage();
+  damage.frame(world(5, 0, 0));
+  // Thrown out: gone from the field, one more kill, one more sumo.
+  const thrown = damage.frame(world(undefined, 1, 1));
+  expect(thrown.sumo).toBe(true);
+  expect(thrown.hurt.map((e) => e.uid)).toEqual([9]);
+  // Killed by a weapon: the same, without sumo.
+  const again = new Damage();
+  again.frame(world(5, 0, 0));
+  const shot = again.frame(world(undefined, 0, 1));
+  expect(shot.sumo).toBe(false);
+  expect(shot.hurt.map((e) => e.uid)).toEqual([9]);
+  // Hurt and alive, and a quiet frame.
+  expect(again.frame(world(5, 0, 1)).hurt).toEqual([]);
+  expect(again.frame(world(3, 0, 1)).hurt.map((e) => e.uid)).toEqual([9]);
+});
+
+test('a weapon run counts when its fact is seen, not the frames after it', () => {
+  // The run goes on 100 frames after the fact. The fact is what is proven, so a recording that
+  // ends on the frame of the fact reaches its end, and one that ends a frame before does not.
+  for (const name of [
+    'weapon-shell',
+    'weapon-orbital',
+    'weapon-infect',
+    'weapon-area-burst',
+    'weapon-jam',
+  ]) {
+    const { recording } = recordAndReplay(name);
+    const atFact = recording.frames.length - 100;
+    expect(cutRun(name, atFact).reached).toBe(true);
+    expect(cutRun(name, atFact - 1).reached).toBe(false);
+  }
+});
+
+test('the weapons of the reviewed bypasses need their own effect', () => {
+  // A recording of the same start that only waits, and holds the secondary key: the bursts, the
+  // infector and the orbitals go off or stay on cooldown, but hurt nothing.
+  for (const name of ['weapon-orbital', 'weapon-infect', 'weapon-area-burst']) {
+    const source = sourceNamed(name)!;
+    const idle = recordRun(
+      source.config,
+      (_world, frame) => (frame < 600 ? { ...emptyInput(), fire: true, secondary: true } : 'stop'),
+      { maxFrames: 600 },
+    );
+    expect(reachesOnReplay(source, idle)).toBe(false);
+  }
+});
+
+test('a weapon run that never sees its fact fails when it is recorded', () => {
+  const source = sourceNamed('weapon-shell')!;
+  const run = scenario(() => ({ steer: botSteer(), facts: { never: () => false } }))();
+  expect(() =>
+    recordRun(source.config, run.driver, {
+      maxFrames: 120,
+      reached: run.reached,
+      onFrame: run.observe,
+    }),
+  ).toThrow('did not reach its end state');
 });
 
 /** Records a source, and replays the recording the way the replay test does. */

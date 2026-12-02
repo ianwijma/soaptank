@@ -2,6 +2,7 @@ import { botDriver } from './bot';
 import type { Start } from './drivers';
 import type { RunConfig } from './recording';
 import { TARGETED_SOURCES } from './targeted';
+import { WEAPON_SOURCES } from './weapon-runs';
 
 /** One stored run: how it starts, who plays it, and how long it may last. */
 export interface RunSource {
@@ -30,4 +31,5 @@ export const RUN_SOURCES: RunSource[] = [
   botFromEmptyStart(1),
   botFromEmptyStart(2),
   ...TARGETED_SOURCES,
+  ...WEAPON_SOURCES,
 ];
