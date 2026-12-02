@@ -28,12 +28,30 @@ Browser services have no import rule, because the components host the renderer. 
 ## Flow
 
 1. The app builds the stand-in asset pack (`AssetPack` in `src/game/assets/asset-pack.ts`; the recipe is in `stand-in-art.ts`, the drawn parts are kept in `part-cache.ts`) before the menu appears.
-2. `GameShell` (`src/components/game-shell.tsx`) owns the local profile, screen navigation, dialogs and a `World` instance.
+2. `GameShell` (`src/components/game-shell.tsx`) owns the local profile, screen navigation, dialogs and a `World` instance. The root layout (`src/app/layout.tsx`) renders it, so it stays mounted while the address changes (see "App frame and addresses").
 3. `GameViewport` owns input listeners, the Pixi renderer and their cleanup. `MainStage` drives the shared fixed-step clock, `StageRuntime` (`src/game/services/stage-runtime.ts`). Input is cleared when the window loses focus, and play pauses when the tab is hidden. `GameInput` (`src/game/services/game-input.ts`) combines input devices into the one per-step input record; `KeyboardMouseDevice` (`keyboard-mouse-device.ts`) is the only device today, and the interface is in `input-device.ts`. Pause, lock and release-fire leave a device as actions, not as part of the record, and reach the World through `World.command` as before.
 4. `World.step` (`src/game/simulation/world.ts`) advances one game frame from one input record. The systems it calls live in their own files: `weapons.ts`, `projectiles.ts`, `actor-movement.ts`, `waves.ts`, `tank.ts`, `beams.ts`, `healing.ts`, `turrets.ts`, `status.ts`, `damage.ts`, `pickups.ts` and others in `src/game/simulation`.
 5. `GameRenderer` (`src/game/render/pixi-renderer.ts`) centers the camera on the player, draws fields, tanks, projectiles, pickups and effects, and keeps one `TankView` per live tank.
 6. React observes a revision counter, about ten updates a second. It does not render every frame.
 7. Choices go the other way through `World.command` (see "Commands" below). `GameShell` and `GameViewport` do not call the World's mutating methods themselves; while a menu is open `GameViewport` runs `World.artworkFrame` instead of `World.step`.
+
+## App frame and addresses
+
+The game frame is loaded once and stays mounted; moving between areas never reloads it (plan, section 4, "One app frame"). Three addresses exist today:
+
+| Address    | Screen of `GameShell`                                                   |
+| ---------- | ----------------------------------------------------------------------- |
+| `/`        | `menu` and `game`: a run in progress has no address of its own          |
+| `/editor`  | `creator`, and `viewer` (the "load a tank" picker has no address)        |
+| `/library` | `library` (My tanks)                                                    |
+
+- **Static pages, one frame.** `src/app/layout.tsx` renders `GameShell`. The pages for `/`, `/editor` and `/library` render nothing: each only gives its address a prerendered static page, so delivery stays static and `output` and rewrites are untouched. Layouts keep their state across navigation and pages do not, which is why the frame sits in the layout.
+- **Address follows the screen.** `addressOf` in `src/game/core/app-frame.ts` maps a screen to its address. When the screen changes and the address differs, `GameShell` pushes a history entry with the native history API (`src/game/services/app-address.ts`), not `<Link>` or `router.push`. Next.js keeps `usePathname` in step with it.
+- **Back and Forward.** `popAction` (same core file) decides what a change of address does: open the menu, My tanks or a new tank in the editor from the menu, or the editor's own exit (`exitEditor`, which returns where the editor came from, a live run included). An address the current screen cannot enter is refused: nothing changes and the entry is corrected to the shown screen. The same goes while a dialog or the menu's motion holds the menu.
+- **Load.** The start screen (Play) always comes first, because loading needs a click. When it is done the frame shows the area the address names (`entryScreen`): `/editor` opens a new tank like the menu button, `/library` My tanks. Leaving either goes to the menu at `/`.
+- **Header link.** "Soap Tank home" keeps `href="/"` for a new tab; a plain click calls `goHome`, which drops whatever is open or running and shows the menu, as the reload it replaces did.
+
+`tests/app-frame.test.ts` covers the mapping and `e2e/app-frame.spec.ts` the browser flows, with a marker on `window` to show that no page load happens.
 
 ## Simulation
 

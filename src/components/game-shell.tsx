@@ -8,6 +8,19 @@ import { NEW_ENEMY_STATS } from '@/game/core/creator-enemy-stats';
 import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
+import {
+  addressOf,
+  entryScreen,
+  parseAddress,
+  popAction,
+  type FrameScreen,
+} from '@/game/core/app-frame';
+import {
+  currentAddress,
+  listenToAddress,
+  pushAddress,
+  replaceAddress,
+} from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen, winShade } from '@/game/services/win-screen';
 import { loadProfile, saveProfile, submitCreatedTank } from '@/game/services/profile';
@@ -30,7 +43,7 @@ import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
 import { Dialog, Icon } from './ui';
 
-type Screen = 'menu' | 'game' | 'creator' | 'library' | 'viewer';
+type Screen = FrameScreen;
 type Overlay = 'settings' | 'sources' | 'edit-confirm' | 'edit-choice' | null;
 interface EditorContext {
   initial: TankDesign;
@@ -43,6 +56,17 @@ interface UpgradeContext {
   menu: UpgradeMenu;
   world: World;
   automatic: boolean;
+}
+/** The empty design the menu's "Enemy tank creator" opens. */
+function newEnemyTank(): TankDesign {
+  return {
+    ...STARTER,
+    id: 'new',
+    name: 'My Enemy Tank',
+    avatar: false,
+    ...NEW_ENEMY_STATS,
+    parts: [],
+  };
 }
 export default function GameShell() {
   const [pack, setPack] = useState<AssetPack | null>(null),
@@ -327,6 +351,61 @@ export default function GameShell() {
       setStorageError(!saveProfile(profile));
     setOverlay(null);
   }
+  function goHome() {
+    if (!pack) {
+      // The start screen: the address is all there is to change.
+      if (currentAddress() !== '/') pushAddress('/');
+      return;
+    }
+    if (screen === 'menu') return;
+    // What a reload did before: whatever was open or running is gone, and the menu shows.
+    upgradeRef.current?.menu.dispose();
+    upgradeRef.current = null;
+    setUpgrade(null);
+    winRef.current?.dispose();
+    winRef.current = null;
+    setWin(null);
+    setEditor(null);
+    setViewer(null);
+    if (world) menu();
+    else {
+      showScreen('menu');
+      setOverlay(null);
+    }
+  }
+  // The address follows the screen: a new history entry when the area changes. A change that
+  // came from Back or Forward corrects the entry the browser is already on instead.
+  const addressFromPop = useRef(false);
+  useEffect(() => {
+    // Before the start screen is done a loaded address (such as /editor) waits for its area.
+    if (!pack) return;
+    const address = addressOf(screen);
+    if (currentAddress() !== address)
+      (addressFromPop.current ? replaceAddress : pushAddress)(address);
+    addressFromPop.current = false;
+  }, [pack, screen]);
+  // Back and Forward move between areas without loading anything. The listener is set once and
+  // calls the latest handler, which reads this render's state.
+  const onAddressPop = useRef<(pathname: string) => void>(() => {});
+  onAddressPop.current = (pathname) => {
+    if (!pack) return; // the start screen reads the address when it finishes
+    const action = popAction(screen, editor?.returnTo ?? null, parseAddress(pathname));
+    if (action === 'none') return;
+    // A dialog or a menu still moving keeps the menu's own buttons from acting; Back does the same.
+    const menuBusy = screen === 'menu' && (overlay !== null || menuMotion.busy);
+    if (action === 'refuse' || (menuBusy && action !== 'open-menu')) {
+      replaceAddress(addressOf(screen));
+      return;
+    }
+    addressFromPop.current = true;
+    if (action === 'exit-editor') {
+      if (screen === 'viewer') setViewer(null);
+      exitEditor();
+    } else if (action === 'open-editor') edit(newEnemyTank());
+    else if (action === 'open-library') showScreen('library');
+    else showScreen('menu');
+  };
+  useEffect(() => listenToAddress((pathname) => onAddressPop.current(pathname)), []);
   const settings = profile?.settings;
   return (
     <main
@@ -335,7 +414,18 @@ export default function GameShell() {
       onKeyDownCapture={() => audio?.unlock()}
     >
       <header className="site-header">
-        <a className="project-name" href="/" aria-label="Soap Tank home">
+        <a
+          className="project-name"
+          href="/"
+          aria-label="Soap Tank home"
+          onClick={(event) => {
+            // A plain click stays in the frame; the href still serves a new tab or window.
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+            if (event.altKey) return;
+            event.preventDefault();
+            goHome();
+          }}
+        >
           <span className="brand-bubbles" aria-hidden="true">
             <i />
             <i />
@@ -372,7 +462,10 @@ export default function GameShell() {
                   setPack(p);
                   setMenuMotion(new MainMenuMotion());
                   setMusicRequest({ mode: 'menu' });
-                  showScreen('menu');
+                  // The start screen comes first whatever the address; then the area it names.
+                  const entry = entryScreen(window.location.pathname);
+                  if (entry === 'creator') edit(newEnemyTank());
+                  else showScreen(entry);
                 }}
               />
             ) : null}
@@ -392,14 +485,7 @@ export default function GameShell() {
                     if (!menuMotion.open()) return;
                     setOverlay('settings');
                   } else if (name === 'enemyCreator_btn') {
-                    edit({
-                      ...STARTER,
-                      id: 'new',
-                      name: 'My Enemy Tank',
-                      avatar: false,
-                      ...NEW_ENEMY_STATS,
-                      parts: [],
-                    });
+                    edit(newEnemyTank());
                   } else if (name === 'partsPacks_btn') showScreen('library');
                 }}
               />
