@@ -41,6 +41,7 @@ import { createTank } from '../../src/game/simulation/tank';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { showTacticalHudProof } from './tactical-hud';
 import { runPlaythrough } from '../playthrough/browser';
+import { replayStoredRun } from './recorded-run';
 import { showPauseFlow } from './pause-flow';
 import { showWinScreen } from './screens';
 import { showDegradationProof } from './degradation';
@@ -99,7 +100,9 @@ function simulate(count: number) {
   const turrets = world.bullets.filter((b) => b.kind === 'turret');
   status.textContent = `Ready · frame ${world.stats.frames} · ${beams.length} beam(s) · ${turrets.length} turret(s) · builds ${turrets.map((b) => b.build).join(',')} · patients ${world.field.enemies.map((t) => Math.floor(t.life)).join(',')}`;
 }
+let resetSerial = 0;
 async function reset() {
+  resetSerial++;
   if (!pack) return;
   renderer?.destroy();
   unmountScreen?.();
@@ -286,6 +289,21 @@ async function reset() {
     unmountScreen = run.unmount;
     status.dataset.playthrough = JSON.stringify(run.proof);
     status.textContent = 'Ready · complete control-only run through boss and win';
+    return;
+  }
+  if (fixture.value === 'recorded-run' || fixture.value === 'recorded-run-tampered') {
+    // Each reset has its own number; a replay that is no longer the latest stops and writes nothing.
+    const mine = resetSerial;
+    delete status.dataset.recordedRun;
+    const report = await replayStoredRun(
+      'bot-seed-17',
+      fixture.value === 'recorded-run-tampered',
+      (text) => (status.textContent = text),
+      () => mine === resetSerial,
+    );
+    if (!report) return;
+    status.dataset.recordedRun = JSON.stringify(report);
+    status.textContent = `Ready · replay of ${report.name}: ${report.ok ? 'every fingerprint matched' : `differs at frame ${report.mismatch?.frame}`}`;
     return;
   }
   if (fixture.value === 'part-motion') {

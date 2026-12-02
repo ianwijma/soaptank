@@ -48,7 +48,7 @@ Each kind of test has its own job, so a failure names its kind.
 | Format and rule tests | Every event | `bun run format:check`, `bun run typecheck` and `bun run test` | 10 minutes |
 | Recorded runs | Every event | `bun run test:recorded`: replays the stored runs in `recordings/` without a browser or a build | 10 minutes |
 | Browser slice 1 to 15 | Every event | A production build and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 10 minutes each |
-| Bot playthrough | Every event | A production build and `e2e/playthrough.spec.ts` | 15 minutes |
+| Bot playthrough | Every event | A production build, then `e2e/playthrough.spec.ts` and `e2e/recorded-run.spec.ts` (one stored recording replayed in the browser) | 15 minutes |
 | Rules, build and browser | Every event | The merge gate. It succeeds only when every job above succeeded or was skipped on purpose | 5 minutes |
 
 Events are pull requests, pushes to `develop` and manual runs. All three run the same jobs, so a pull request gets the full browser suite.
@@ -57,7 +57,7 @@ Events are pull requests, pushes to `develop` and manual runs. All three run the
 
 Runner speed varies. One earlier run took 6 minutes, because the two slowest pause tests shared a slice and both ran twice as slow as usual. They are now in separate slices. If a run goes over 5 minutes again, look at the slowest tests in its summary first.
 
-The slices and the playthrough together run every browser test once. The recorded runs use no browser. The slices leave out the playthrough. The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
+The slices and the playthrough job together run every browser test once. The `Recorded runs` job uses no browser; the `Bot playthrough` job replays one of the recordings in a browser. The slices leave out the two files of the playthrough job (`--grep-invert`). The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
 
 **The player journeys run in the slices.** The three journeys (`e2e/journey-*.spec.ts`, see `docs/safety-net.md`) are ordinary browser tests, so every pull request that changes code runs them. They share a slice of their own with one small file, which is why there are 15 slices.
 
@@ -77,7 +77,7 @@ A change that touches only documents (`docs/**`, `*.md`, `LICENSE`) skips the br
 
 The playthrough job sets `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, which gives the bot playthrough a 10-minute budget instead of the local 5 minutes. Its inputs, simulation cap and assertions stay the same.
 
-Every browser job writes its 15 slowest tests to the run summary and uploads the per-test timings (a Playwright JSON report) as an artifact. Failed runs also upload their traces. The playthrough job uploads its evidence (`playthrough-evidence.json`) whenever the run got far enough to write it, so runs can be compared. Artifacts are kept for 7 days.
+Every browser job writes its 15 slowest tests to the run summary and uploads the per-test timings (a Playwright JSON report) as an artifact. Failed runs also upload their traces. The playthrough job uploads its evidence (`playthrough-evidence.json` and the replay's `recorded-run-evidence.json`) whenever the run got far enough to write it, so runs can be compared. Artifacts are kept for 7 days.
 
 After merging, inspect the `develop` run and repair any concrete regression it finds. A change is not finished while that run is pending or failed.
 
@@ -95,6 +95,7 @@ A recorded run is a stored play of the game: its start, every input and the chec
   - `escape-level-0`: the starter takes a lethal hit and is thrown into another field, and arrives there at level 0.
   - `field-crossing`: out of the start field into a new field, damage there, back into the start field from the cache, into a second new field, damage there. The replay follows these steps in order.
   - `custom-enemies`: two custom enemy tanks are in the roster and are both hurt, and the bot picks a custom avatar at its first upgrade.
+- **One replay in a real browser.** The `Bot playthrough` job also replays `recordings/bot-seed-17.run.txt` on the fixtures page (`e2e/recorded-run.spec.ts`) and compares every fingerprint with the stored ones. The page gets the committed file itself from the fixture server. The test reads the expected frame count, checkpoint count and first and last fingerprint from the same file, so a re-record needs no edit to it. Why: the Bun test runs on JavaScriptCore and Chrome runs V8, and the rules use their own exact math so both give the same bits; this check makes a difference between the two engines fail CI. A second test replays a copy with one fingerprint changed in memory and must fail at that frame, so the check cannot pass for nothing. The replay yields to the page every 50 frames (`replayRunAsync`, which shares its code with `replayRun`). Measured locally on 2026-12-02, in Chromium 156 (headless): 21.8 s and 24.0 s for the 68,800 frames; the test takes about 25 s with its page load. The CI time is not measured yet.
 - **Re-recording.** `bun run record` is the one command that re-records. `bun run record <name>` re-records only the named runs. It prints for each run whether the file changed. A full re-record also deletes files that no source owns.
 - **A change that re-records must say why in its pull request description.** A rule change that moves a recording is allowed, but the reviewer has to see that it was meant.
 - **The limit.** They guard the rules only. They do not check drawing or sound.
