@@ -52,6 +52,34 @@ const patch = (
     ),
   );
 };
+/** A huge base bubble at the largest scale with three rotating machine guns (21 weapon points). */
+const base = (): StatPart[] => [
+  at(1005, 0, 0, 3),
+  ...Array.from({ length: 3 }, () => at(4015, 0, 0)),
+];
+/** `count` parts on a circle around (0, 0), positions rounded to hundredths. */
+const ring = (count: number, radius: number, type: number, scale: number) =>
+  Array.from({ length: count }, (_, i) =>
+    at(
+      type,
+      Math.round(radius * Math.cos((2 * Math.PI * i) / count) * 100) / 100,
+      Math.round(radius * Math.sin((2 * Math.PI * i) / count) * 100) / 100,
+      scale,
+    ),
+  );
+/** A 5 by 5 grid of small bubbles 22 apart around (0, 0), `copies` on every spot. */
+const grid5 = (copies: number) =>
+  Array.from({ length: 25 * copies }, (_, i) =>
+    at(1001, ((i % 25) % 5) * 22 - 44, Math.floor((i % 25) / 5) * 22 - 44, 1),
+  );
+/** Bubbles that cover only cells the base bubble already covers (third review, finding 1). */
+const HIDDEN_UNDER_BASE: Record<string, StatPart[]> = {
+  ring: ring(396, 75, 1001, 2),
+  chain: Array.from({ length: 152 }, (_, i) => at(1001, i - 75, 0, 3)),
+  nested: Array.from({ length: 30 }, (_, i) => at(1005, 0, 0, 2.99 - (2.98 * i) / 29)),
+  'grid, one per spot': grid5(1),
+  'grid, 15 per spot': grid5(15),
+};
 const SYNTHETIC: Record<string, StatPart[]> = {
   'stack-100-huge': Array.from({ length: 100 }, () => at(1005, 0, 0)),
   'scatter-100-tiny': grid(100, 12, 1001, 0.37),
@@ -67,6 +95,8 @@ const SYNTHETIC: Record<string, StatPart[]> = {
   'hidden-399-dots': [at(1005, 0, 0), ...patch(399, 21, 1.5, 1001, 0.01, 0.5)],
   // 99 bubbles of the smallest size a built-in tank uses, spread inside one huge base bubble.
   'hidden-99-small': [at(1005, 0, 0), ...patch(99, 11, 4, 1201, 0.5)],
+  // 396 small bubbles on a ring fully inside a huge armed base bubble.
+  'hidden-ring-396': [...base(), ...HIDDEN_UNDER_BASE.ring],
 };
 
 const TANKS = [...AVATARS, ...ENEMIES];
@@ -77,7 +107,7 @@ const byId = (id: string) => {
 };
 const stats = (parts: readonly StatPart[], role: TankRole) => tankStats({ parts, role });
 
-// Stored examples (k-fit SPEC-v2.md, generated from formulas-v2.ts, not from tankStats): a formula
+// Stored examples (k-fit SPEC-v3.md, generated from formulas-v3.ts, not from tankStats): a formula
 // change must change these on purpose, together with STAT_FORMULA_VERSION. One player tank of
 // every tier pins the player speed and turn rate. Columns: size, tier, health, speed, turnRate,
 // facing, reward, gp, difficulty.
@@ -85,30 +115,32 @@ type Row = [number, number, number, number, number, 'aim' | 'velocity', number, 
 const BUILT_IN_EXAMPLES: [string, string, TankRole, Row][] = [
   ['Basic Tank', 'A10000063', 'player', [1240, 1, 50, 1, 1.5, 'aim', 1, 1, 0]],
   ['Sturdy', 'A10000039', 'player', [3588, 2, 50, 0.9, 1.35, 'aim', 6, 2, 1]],
-  ['Merciless', 'A10000054', 'player', [10569, 3, 531, 0.8, 1.2, 'aim', 114, 16, 11]],
-  ['Hellbug', 'A10000043', 'player', [12721, 4, 236, 0.45, 0.675, 'velocity', 64, 10, 7]],
-  ['Battle-Bubble II', 'A10000067', 'player', [23780, 5, 401, 0.4, 0.6, 'velocity', 134, 18, 12]],
-  ['The Forsaken', 'A10000068', 'player', [29936, 6, 897, 0.3, 0.45, 'velocity', 194, 25, 17]],
+  ['Merciless', 'A10000054', 'player', [10569, 3, 536, 0.8, 1.2, 'aim', 115, 16, 11]],
+  ['Hellbug', 'A10000043', 'player', [12721, 4, 238, 0.45, 0.675, 'velocity', 64, 10, 7]],
+  ['Battle-Bubble II', 'A10000067', 'player', [23780, 5, 382, 0.4, 0.6, 'velocity', 131, 18, 12]],
+  ['The Forsaken', 'A10000068', 'player', [29936, 6, 884, 0.3, 0.45, 'velocity', 191, 25, 17]],
   ['Whispy', 'E10000034', 'enemy', [376, 1, 2, 2.8, 4.2, 'velocity', 1, 0, 0]],
-  ['Loki', 'E10000047', 'enemy', [6074, 2, 100, 0.9, 1.35, 'velocity', 58, 13, 9]],
+  ['Loki', 'E10000047', 'enemy', [6074, 2, 99, 0.9, 1.35, 'velocity', 57, 13, 9]],
   ['Pillbug', 'L10000067', 'enemy', [5356, 2, 8, 0.9, 1.35, 'velocity', 2, 0, 0]],
   ['Cruiser', 'E10000051', 'enemy', [9055, 3, 110, 0.5, 0.75, 'velocity', 44, 9, 6]],
-  ['Biomass', 'E10000042', 'enemy', [12492, 4, 277, 0.2, 0.3, 'velocity', 96, 13, 9]],
-  ['Ajax', 'E10000052', 'enemy', [27293, 5, 378, 0.2, 0.3, 'velocity', 150, 18, 13]],
+  ['Biomass', 'E10000042', 'enemy', [12492, 4, 260, 0.2, 0.3, 'velocity', 93, 13, 9]],
+  ['Ajax', 'E10000052', 'enemy', [27293, 5, 361, 0.2, 0.3, 'velocity', 146, 18, 13]],
 ];
 const SYNTHETIC_EXAMPLES: [string, TankRole, Row][] = [
   ['stack-100-huge', 'enemy', [3491, 2, 1, 0.9, 1.35, 'velocity', 1, 0, -1]],
   ['stack-100-huge', 'player', [3491, 2, 50, 0.9, 1.35, 'aim', 1, 0, -1]],
-  ['scatter-100-tiny', 'enemy', [3200, 1, 34, 2.8, 4.2, 'velocity', 4, 0, 1]],
-  ['scatter-100-tiny', 'player', [3200, 1, 95, 1, 1.5, 'aim', 4, 0, 1]],
+  ['scatter-100-tiny', 'enemy', [3200, 1, 37, 2.8, 4.2, 'velocity', 5, 0, 1]],
+  ['scatter-100-tiny', 'player', [3200, 1, 103, 1, 1.5, 'aim', 5, 0, 1]],
   ['one-bubble-6-mg', 'enemy', [180, 1, 1, 2.8, 4.2, 'velocity', 1, 42, 30]],
   ['one-bubble-6-mg', 'player', [180, 1, 50, 1, 1.5, 'aim', 1, 42, 30]],
   ['monster-400', 'enemy', [200902, 6, 1000, 0.15, 0.225, 'velocity', 500, 400, 244]],
   ['monster-400', 'player', [200902, 6, 1000, 0.3, 0.45, 'velocity', 500, 400, 244]],
   ['hidden-399-dots', 'enemy', [3491, 2, 1, 0.9, 1.35, 'velocity', 1, 0, -1]],
   ['hidden-399-dots', 'player', [3491, 2, 50, 0.9, 1.35, 'aim', 1, 0, -1]],
-  ['hidden-99-small', 'enemy', [3491, 2, 3, 0.9, 1.35, 'velocity', 1, 0, 0]],
-  ['hidden-99-small', 'player', [3491, 2, 50, 0.9, 1.35, 'aim', 1, 0, 0]],
+  ['hidden-99-small', 'enemy', [3491, 2, 1, 0.9, 1.35, 'velocity', 1, 0, -1]],
+  ['hidden-99-small', 'player', [3491, 2, 50, 0.9, 1.35, 'aim', 1, 0, -1]],
+  ['hidden-ring-396', 'enemy', [30622, 6, 16, 0.15, 0.225, 'velocity', 16, 21, 12]],
+  ['hidden-ring-396', 'player', [30622, 6, 50, 0.3, 0.45, 'velocity', 16, 21, 12]],
 ];
 const expected = (row: Row) => ({
   version: 1,
@@ -131,24 +163,24 @@ const PLAYER_TURN_RATE = [1.5, 1.35, 1.2, 0.675, 0.6, 0.45];
 // The 43 built-in enemies in the enemy role: name -> [health, speed, reward, difficulty].
 // Written out so that any formula change shows as a diff of this table.
 const ENEMY_SNAPSHOT: Record<string, [number, number, number, number]> = {
-  Loki: [100, 0.9, 58, 9],
-  Biomass: [277, 0.2, 96, 9],
-  'Silent Killer': [26, 2.8, 14, 4],
-  'Flittering Terror': [4, 2.8, 2, 1],
+  Loki: [99, 0.9, 57, 9],
+  Biomass: [260, 0.2, 93, 9],
+  'Silent Killer': [25, 2.8, 13, 4],
+  'Flittering Terror': [5, 2.8, 3, 0],
   'Blade Runner': [3, 2.8, 3, 1],
   'Plan B': [20, 2.8, 12, 4],
-  Payload: [11, 2.8, 5, 1],
-  Talon: [28, 2.8, 22, 6],
+  Payload: [10, 2.8, 5, 1],
+  Talon: [26, 2.8, 22, 6],
   Icarus: [25, 2.8, 15, 4],
   'Circle and Shoot': [7, 2.8, 3, 1],
-  'Double Blaster': [18, 2.8, 7, 2],
-  Repulsor: [8, 2.8, 4, 1],
+  'Double Blaster': [17, 2.8, 6, 2],
+  Repulsor: [9, 2.8, 5, 1],
   Whispy: [2, 2.8, 1, 0],
   Floaty: [1, 2.8, 1, -1],
   'Carrier Fighter': [8, 2.8, 3, 1],
   'Horned Tank': [16, 2.8, 15, 5],
   Impaled: [11, 2.8, 5, 1],
-  Disgusted: [26, 2.8, 10, 2],
+  Disgusted: [27, 2.8, 10, 2],
   'Decoy Tank': [4, 2.8, 2, 1],
   Swift: [3, 2.8, 1, 0],
   Tester: [3, 2.8, 1, 0],
@@ -157,21 +189,21 @@ const ENEMY_SNAPSHOT: Record<string, [number, number, number, number]> = {
   Rockets: [11, 2.8, 6, 2],
   Gnat: [4, 2.8, 2, 1],
   Deadhead: [3, 2.8, 1, 0],
-  Moebus: [10, 2.8, 2, 0],
+  Moebus: [11, 2.8, 3, 0],
   'Double Barrel': [7, 2.8, 4, 1],
-  Rocketz: [23, 0.9, 9, 2],
+  Rocketz: [22, 0.9, 9, 2],
   Incoming: [48, 0.9, 19, 4],
   'Blind Wrath': [33, 0.9, 9, 2],
   'Hide and Seek': [21, 0.9, 7, 2],
-  'Sticky Again': [23, 0.9, 7, 2],
+  'Sticky Again': [22, 0.9, 7, 2],
   Returned: [19, 0.9, 7, 1],
-  Healer: [22, 0.9, 7, 2],
-  'Quil-Bug': [31, 0.9, 30, 7],
+  Healer: [23, 0.9, 7, 2],
+  'Quil-Bug': [30, 0.9, 29, 7],
   Cruiser: [110, 0.5, 44, 6],
-  'Fully Loaded': [90, 0.5, 29, 4],
-  Widower: [53, 0.5, 17, 3],
-  'Stun and Kill': [66, 0.5, 22, 4],
-  Ajax: [378, 0.2, 150, 13],
+  'Fully Loaded': [89, 0.5, 29, 4],
+  Widower: [51, 0.5, 16, 3],
+  'Stun and Kill': [63, 0.5, 21, 4],
+  Ajax: [361, 0.2, 146, 13],
   'Pew Pew': [6, 2.8, 3, 1],
   Pillbug: [8, 0.9, 2, 0],
 };
@@ -188,8 +220,8 @@ describe('stored examples', () => {
     test(`${name} as ${role}`, () => {
       expect(stats(SYNTHETIC[name], role)).toEqual(expected(row));
     });
-  test('there are 24 examples, with a player tank of every tier', () => {
-    expect(BUILT_IN_EXAMPLES.length + SYNTHETIC_EXAMPLES.length).toBe(24);
+  test('there are 26 examples, with a player tank of every tier', () => {
+    expect(BUILT_IN_EXAMPLES.length + SYNTHETIC_EXAMPLES.length).toBe(26);
     const playerTiers = BUILT_IN_EXAMPLES.filter((e) => e[2] === 'player').map((e) => e[3][1]);
     expect(playerTiers).toEqual([1, 2, 3, 4, 5, 6]);
     for (const [, , role, row] of BUILT_IN_EXAMPLES)
@@ -270,20 +302,78 @@ describe('abusive builds', () => {
     expect(stats(SYNTHETIC['stack-100-huge'], 'player').health).toBe(50);
   });
 
-  test('bubbles hidden inside a bigger one add almost nothing, stacked or spread', () => {
-    const one = enemy([at(1005, 0, 0)]);
+  test('bubbles hidden inside a bigger one add nothing, stacked or spread', () => {
     const builds = [
       [at(1005, 0, 0), ...Array.from({ length: 399 }, () => at(1001, 0, 0, 0.01))],
       SYNTHETIC['hidden-399-dots'],
       [at(1005, 0, 0), ...Array.from({ length: 99 }, () => at(1201, 0, 0, 0.5))],
       SYNTHETIC['hidden-99-small'],
     ];
-    for (const parts of builds) {
-      const result = enemy(parts);
-      expect(result.size).toBe(one.size);
-      expect(result.health).toBeLessThanOrEqual(one.health + 2);
-      expect(stats(parts, 'player').health).toBe(50);
+    for (const parts of builds)
+      for (const role of ['player', 'enemy'] as const)
+        expect(stats(parts, role)).toEqual(stats([at(1005, 0, 0)], role));
+  });
+
+  test('hidden rings, chains, nested bubbles and grids give exactly the stats of the base', () => {
+    // Third review: under the old shares these gave enemy health 102, 56, 21, 17 and 45 against
+    // the base's 15 (player 261, 144, 54, 50 and 115 against 50).
+    for (const [name, hidden] of Object.entries(HIDDEN_UNDER_BASE)) {
+      const parts = [...base(), ...hidden];
+      expect(parts.length).toBeLessThanOrEqual(400);
+      for (const role of ['player', 'enemy'] as const)
+        expect({ name, stats: stats(parts, role) }).toEqual({ name, stats: stats(base(), role) });
     }
+    expect(stats(base(), 'enemy').health).toBe(16);
+    expect(stats(base(), 'player').health).toBe(50);
+  });
+
+  test('adding a bubble that covers no new cell never raises health', () => {
+    let seed = 4242;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const types = [1001, 1002, 1003, 1004, 1005, 1201, 1501, 1502, 1503, 1504, 1505];
+    let hidden = 0;
+    for (let b = 0; b < 60; b++) {
+      const parts: StatPart[] = Array.from({ length: 1 + Math.floor(random() * 8) }, () => ({
+        type: types[Math.floor(random() * types.length)],
+        x: (random() - 0.5) * 100,
+        y: (random() - 0.5) * 100,
+        rotation: (random() - 0.5) * 720,
+        scale: 0.2 + random() * 2.5,
+      }));
+      // Weapons, so that the health is well above the floor and a rise would show.
+      parts.push(at(4015, 0, 0), at(4015, 0, 0));
+      const before = stats(parts, 'enemy');
+      for (let k = 0; k < 8; k++) {
+        const host = parts[Math.floor(random() * (parts.length - 2))];
+        const added: StatPart = {
+          type: types[Math.floor(random() * types.length)],
+          x: host.x + (random() - 0.5) * 20,
+          y: host.y + (random() - 0.5) * 20,
+          rotation: (random() - 0.5) * 720,
+          scale: 0.01 + random() * host.scale,
+        };
+        const after = stats([...parts, added], 'enemy');
+        if (after.size !== before.size) continue;
+        hidden++;
+        expect(after.health).toBeLessThanOrEqual(before.health);
+        expect(stats([...parts, added], 'player').health).toBeLessThanOrEqual(
+          stats(parts, 'player').health,
+        );
+      }
+    }
+    expect(hidden).toBeGreaterThan(150);
+  });
+
+  test('only the first 400 parts are read', () => {
+    const guns = Array.from({ length: 401 }, () => at(4015, 0, 0));
+    const one = stats(guns.slice(0, 1), 'enemy').weaponPoints;
+    expect(stats(guns, 'enemy').weaponPoints).toBe(400 * one);
+    expect(stats(guns, 'enemy')).toEqual(stats(guns.slice(0, 400), 'enemy'));
+    // A bubble in place 401 is not read either.
+    for (const role of ['player', 'enemy'] as const)
+      expect(stats([...guns.slice(0, 400), at(1005, 0, 0)], role)).toEqual(
+        stats(guns.slice(0, 400), role),
+      );
   });
 
   test('tiny scattered bubbles are capped by the density rule', () => {

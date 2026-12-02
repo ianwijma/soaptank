@@ -105,21 +105,32 @@ export interface BodyCells {
   /** Grid cells covered by any body circle: the body size. */
   covered: number;
   /**
-   * The effective number of body parts. Every covered cell is worth 1, split among the parts
-   * covering it in proportion to their own cell counts; a part's share is what it receives over
-   * its own cell count. A part nothing overlaps adds 1, n identical parts on one spot add 1 in
-   * total, and a small part inside a big one adds about small / big.
+   * The effective number of body parts (bubbles; a part with several circles is one bubble).
+   * Every covered cell is owned by the largest bubble covering it, largest meaning the most own
+   * cells; bubbles that tie for largest on a cell share it equally. A bubble's share is the cells
+   * it owns over its own cell count, and this is the sum of the shares.
+   *
+   * So the count depends only on which cells each bubble owns, and adding a bubble that covers
+   * no new cell never raises it: on every cell the largest bubble stays or gets larger. A bubble
+   * hidden under a larger one owns nothing and adds 0, n identical bubbles on one spot add 1 in
+   * total, a small bubble half outside a big one adds about a half, and two equal bubbles share
+   * their overlap.
    */
   effectiveBubbles: number;
 }
 
 /**
  * The body cells of a build, by scanline: per grid row, the columns each circle covers are merged
- * per part, then swept across the parts. A part with several circles counts once per cell.
+ * per part; then the parts' runs are painted largest part first, so each cell is counted once,
+ * for its largest covering part.
  *
- * Exact and independent of the part order: the sweep only adds integers (each cell's number of
- * parts k and the sum W of their own cell counts), counted per (W, k) pair. A cell then adds
- * k / W, so the divisions are done once per pair, in ascending W and then k.
+ * Exact and independent of the part order. The owners of a cell all have the same own cell
+ * count M (ties are equal by definition), so the shares they take from that cell add up to
+ * exactly 1 / M, and the sum of all shares is the sum over the covered cells of 1 / M. The scan
+ * only adds integers: the number of cells per M. Then it divides once per M, in ascending M.
+ * That table of integers depends only on which parts there are, not on their order, so neither
+ * does a single bit of the result. n identical bubbles of s cells give s cells at M = s: s / s,
+ * exactly 1.
  *
  * Inputs are expected within the limits of profile validation: finite numbers, |x| and |y| at
  * most 2000, a scale above 0 and at most 3, at most 400 parts. Outside them the result equals
@@ -159,39 +170,39 @@ export function bodyCells(parts: readonly SizedPart[]): BodyCells {
     own.push(count);
   });
 
-  // Pass 2: per row, sweep the parts' runs; count cells per (W, k).
+  // Pass 2: per row, paint the runs largest part first; the cells a run paints first are the
+  // cells whose largest covering part has that run's own count M. Count cells per M.
   let covered = 0;
-  const cellsByWeight = new Map<number, Map<number, number>>(); // W -> k -> cells
+  const cellsByLargest = new Map<number, number>(); // M -> cells
   for (const flat of rows.values()) {
-    const events: [column: number, parts: number, weight: number][] = [];
-    for (let i = 0; i < flat.length; i += 3) {
-      const weight = own[flat[i]];
-      events.push([flat[i + 1], 1, weight], [flat[i + 2] + 1, -1, -weight]);
-    }
-    events.sort((a, b) => a[0] - b[0]);
-    let k = 0,
-      weight = 0;
-    for (let i = 0; i < events.length;) {
-      const column = events[i][0];
-      for (; i < events.length && events[i][0] === column; i++) {
-        k += events[i][1];
-        weight += events[i][2];
-      }
-      if (k === 0) continue;
-      const length = events[i][0] - column;
-      covered += length;
-      let byK = cellsByWeight.get(weight);
-      if (!byK) cellsByWeight.set(weight, (byK = new Map()));
-      byK.set(k, (byK.get(k) ?? 0) + length);
+    const runs: [size: number, first: number, last: number][] = [];
+    for (let i = 0; i < flat.length; i += 3) runs.push([own[flat[i]], flat[i + 1], flat[i + 2]]);
+    // Runs of equal size may come in any order: they paint for the same M.
+    runs.sort((a, b) => b[0] - a[0]);
+    let painted: [first: number, last: number][] = []; // disjoint
+    for (const [size, first, last] of runs) {
+      let fresh = last - first + 1,
+        low = first,
+        high = last;
+      const apart: [number, number][] = [];
+      for (const segment of painted)
+        if (segment[1] < first - 1 || segment[0] > last + 1) apart.push(segment);
+        else {
+          fresh -= Math.max(0, Math.min(segment[1], last) - Math.max(segment[0], first) + 1);
+          low = Math.min(low, segment[0]);
+          high = Math.max(high, segment[1]);
+        }
+      apart.push([low, high]);
+      painted = apart;
+      if (fresh === 0) continue;
+      covered += fresh;
+      cellsByLargest.set(size, (cellsByLargest.get(size) ?? 0) + fresh);
     }
   }
 
   let effectiveBubbles = 0;
-  for (const weight of [...cellsByWeight.keys()].sort((a, b) => a - b)) {
-    const byK = cellsByWeight.get(weight)!;
-    for (const k of [...byK.keys()].sort((a, b) => a - b))
-      effectiveBubbles += (byK.get(k)! * k) / weight;
-  }
+  for (const size of [...cellsByLargest.keys()].sort((a, b) => a - b))
+    effectiveBubbles += cellsByLargest.get(size)! / size;
   return { covered, effectiveBubbles };
 }
 

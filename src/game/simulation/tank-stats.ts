@@ -18,7 +18,7 @@ export const STAT_FORMULA_VERSION = 1;
 /** The effective bubble count may not exceed this times the root of the size (tiny-bubble guard). */
 export const DENSITY_CAP = 0.5;
 /** Turns the bubble part into health points; starting value fitted to the 43 built-in enemies. */
-export const HEALTH_DIVISOR = 47;
+export const HEALTH_DIVISOR = 43;
 /** How fast the weapon bonus grows with the share of the tier's weapon load; starting value, fitted. */
 export const WEAPON_BONUS_SLOPE = 5;
 /** The most the weapon bonus adds (health at most 4 times the bubble part); starting value, fitted. */
@@ -26,7 +26,7 @@ export const WEAPON_BONUS_MAX = 3;
 /** Weapon points a tier is built to carry (tiers 1 to 6): today's level-6 gun budgets, stated. */
 export const WEAPON_LOAD_CAP: readonly number[] = [13, 14, 16, 20, 22, 25];
 /** Player role: health factor per tier (1 to 6), the tier's bar over the median built-in health; fitted. */
-export const PLAYER_HEALTH_FACTOR: readonly number[] = [2.78, 2.38, 1.95, 1.24, 1.32, 2.56];
+export const PLAYER_HEALTH_FACTOR: readonly number[] = [2.78, 2.38, 1.95, 1.23, 1.32, 2.61];
 /** Lowest health of an enemy tank. */
 export const MIN_ENEMY_HEALTH = 1;
 /** Lowest health of a player tank: the length of today's first bar. */
@@ -37,7 +37,11 @@ export const MAX_HEALTH = 1000;
 export const REWARD_DIVISOR = 2.6;
 /** Highest reward. */
 export const MAX_REWARD = 500;
-/** Enemy speed per tier (1 to 6) in pixels per frame: medians of the built-in enemies, tier 6 extrapolated. */
+/**
+ * Enemy speed per tier (1 to 6) in pixels per frame. Tiers 1 to 3: medians of the built-in enemies
+ * of the tier. Tier 4: its one built-in enemy's 0.19, rounded to 0.2. Tier 5: its one built-in
+ * enemy's 0.2. Tier 6: no built-in enemy has it, so the value is extrapolated.
+ */
 export const ENEMY_TIER_SPEED: readonly number[] = [2.8, 0.9, 0.5, 0.2, 0.2, 0.15];
 /**
  * Nominal turn rate per unit of speed. Enemies turn by 1.5 times their speed per frame today.
@@ -51,6 +55,8 @@ export const PLAYER_AIM_FACING_MAX_TIER = 3;
 /** Profile validation's limits for a part: larger or non-finite numbers are not a valid build. */
 const MAX_PART_OFFSET = 2000;
 const MAX_PART_SCALE = 3;
+/** Profile validation's limit on the parts of a build; only the first this many are read. */
+export const MAX_PARTS = 400;
 
 export type TankRole = 'player' | 'enemy';
 export type StatPart = Pick<TankPart, 'type' | 'x' | 'y' | 'rotation' | 'scale'>;
@@ -101,9 +107,10 @@ function validPart(part: StatPart): boolean {
 }
 
 /**
- * The bubble part of health: the effective bubbles (`bodyCells`: a bubble hidden under others
- * adds about its share of the cells, stacked copies count once), at most DENSITY_CAP per root
- * cell so tiny scattered ones are bounded, times the root of the size. 0 without bubbles.
+ * The bubble part of health: the effective bubbles (`bodyCells`: each covered cell belongs to its
+ * largest covering bubble, so a bubble hidden under a larger one adds nothing and stacked copies
+ * count once), at most DENSITY_CAP per root cell so tiny scattered ones are bounded, times the
+ * root of the size. 0 without bubbles.
  */
 function bubblePart(effective: number, size: number): number {
   if (size === 0) return 0;
@@ -114,13 +121,14 @@ function bubblePart(effective: number, size: number): number {
 /**
  * Stats of a build. Inputs are expected within profile validation's limits (finite numbers,
  * |x| and |y| at most 2000, a scale above 0 and at most 3, at most 400 parts). The function is
- * total anyway: a part outside those limits is ignored entirely, for size, health and weapon
- * points alike, as if it were not in the list. A build without bubbles has enemy health 1
- * (player 50) and tier 1. Bosses are not run through this.
+ * total anyway: only the first MAX_PARTS (400) parts of the list are read, and among those a part
+ * outside the limits is ignored entirely, for size, health and weapon points alike, as if it were
+ * not in the list. A build without bubbles has enemy health 1 (player 50) and tier 1. Bosses are
+ * not run through this.
  */
 export function tankStats(build: StatBuild): TankStats {
   const { role } = build;
-  const parts = build.parts.filter(validPart);
+  const parts = build.parts.slice(0, MAX_PARTS).filter(validPart);
   const { covered: size, effectiveBubbles } = bodyCells(parts);
   const tier = classFromPixelCount(size);
   const weaponPoints = costs(parts).gp;

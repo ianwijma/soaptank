@@ -166,16 +166,25 @@ function referenceCells(parts: readonly SizedPart[]) {
     }
     return cells;
   });
-  const partsPerCell = new Map<string, number>(),
-    weight = new Map<string, number>();
+  // Ownership, bubble by bubble: a cell belongs to its largest covering bubbles (most own cells),
+  // shared equally among them; a bubble's share is what it owns over its own cell count.
+  const largest = new Map<string, number>(),
+    owners = new Map<string, number>();
   for (const cells of own)
     for (const cell of cells) {
-      partsPerCell.set(cell, (partsPerCell.get(cell) ?? 0) + 1);
-      weight.set(cell, (weight.get(cell) ?? 0) + cells.size);
+      const size = largest.get(cell) ?? 0;
+      if (cells.size > size) {
+        largest.set(cell, cells.size);
+        owners.set(cell, 1);
+      } else if (cells.size === size) owners.set(cell, owners.get(cell)! + 1);
     }
   let effective = 0;
-  for (const [cell, k] of partsPerCell) effective += k / weight.get(cell)!;
-  return { covered: partsPerCell.size, effective };
+  for (const cells of own) {
+    let owned = 0;
+    for (const cell of cells) if (largest.get(cell) === cells.size) owned += 1 / owners.get(cell)!;
+    if (cells.size) effective += owned / cells.size;
+  }
+  return { covered: largest.size, effective };
 }
 
 /** Seeded random builds: rotations, scales and overlaps, body parts and a few weapons. */
@@ -197,6 +206,14 @@ function randomBuilds(count: number) {
   });
 }
 
+test('a cell center exactly on a circle’s edge is covered', () => {
+  // Radius 7 * 0.1285714285714286 + 0.6 = 1.5 around (0, 0.5): the cell centers (±1.5, 0.5) lie
+  // exactly 1.5 away, so 2 of the 8 cells are tangent.
+  const tangent = [part(1001, 0, 0.5, 0, 0.1285714285714286)];
+  expect(bodySize(tangent)).toBe(8);
+  expect(referenceCells(tangent).covered).toBe(8);
+});
+
 test('the scanline gives exactly the sizes of the cell-by-cell loop', () => {
   const builds = [...TANKS.map((t) => t.parts), ...randomBuilds(300)];
   for (const parts of builds) {
@@ -209,7 +226,7 @@ test('the scanline gives exactly the sizes of the cell-by-cell loop', () => {
   }
 });
 
-test('the effective bubble count splits shared cells by the parts’ own sizes', () => {
+test('a covered cell belongs to its largest bubble; ties share it', () => {
   const big = part(1005),
     small = part(1201, 3, -2, 0, 0.5);
   expect(bodyCells([big]).effectiveBubbles).toBe(1);
@@ -217,14 +234,65 @@ test('the effective bubble count splits shared cells by the parts’ own sizes',
   for (const n of [2, 3, 7, 100]) expect(bodyCells(Array(n).fill(small)).effectiveBubbles).toBe(1);
   // Parts that do not touch count fully.
   expect(bodyCells([part(1001, -50), part(1001, 50)]).effectiveBubbles).toBe(2);
-  // A small part inside a big one adds about its size over the big one's.
-  const inside = bodyCells([big, small]);
-  expect(inside.covered).toBe(bodySize([big]));
-  expect(inside.effectiveBubbles).toBeGreaterThan(1);
-  expect(inside.effectiveBubbles).toBeLessThan(1.02);
+  // A small part inside a big one owns nothing and adds exactly nothing; so do smaller ones
+  // hidden inside it in turn, and a medium one with smalls hidden under it.
+  expect(bodyCells([big, small])).toEqual(bodyCells([big]));
+  expect(bodyCells([big, part(1003, 0, 0, 0, 0.7), small, small, part(1001, -3, 4)])).toEqual(
+    bodyCells([big]),
+  );
+  // A small part half outside a big one adds about a half.
+  const half = bodyCells([part(1003), part(1001, 22.5)]).effectiveBubbles;
+  expect(half).toBeGreaterThan(1.4);
+  expect(half).toBeLessThan(1.6);
+  // Two equal parts share their overlap: together they count as the area over one's own.
+  const pair = bodyCells([part(1003), part(1003, 15)]);
+  expect(pair.effectiveBubbles).toBe(pair.covered / bodySize([part(1003)]));
+  // A part with several circles is one bubble.
+  expect(bodyCells([part(1502, 0, 0, 30)]).effectiveBubbles).toBe(1);
   // Weapons have no circles and add nothing.
   expect(bodyCells([big, part(2001), part(4015)]).effectiveBubbles).toBe(1);
   expect(bodyCells([])).toEqual({ covered: 0, effectiveBubbles: 0 });
+});
+
+test('adding a bubble that covers no new cell never raises the effective count', () => {
+  let seed = 777;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const types = Object.keys(circles).map(Number);
+  let hidden = 0,
+    lowered = 0;
+  for (let b = 0; b < 150; b++) {
+    const spread = random() * 120;
+    const parts = Array.from({ length: 1 + Math.floor(random() * 12) }, () =>
+      part(
+        types[Math.floor(random() * types.length)],
+        (random() - 0.5) * spread,
+        (random() - 0.5) * spread,
+        (random() - 0.5) * 720,
+        0.05 + random() * 2.5,
+      ),
+    );
+    const before = bodyCells(parts);
+    for (let k = 0; k < 15; k++) {
+      const host = parts[Math.floor(random() * parts.length)];
+      const after = bodyCells([
+        ...parts,
+        part(
+          types[Math.floor(random() * types.length)],
+          host.x + (random() - 0.5) * 20,
+          host.y + (random() - 0.5) * 20,
+          (random() - 0.5) * 720,
+          0.01 + random() * host.scale,
+        ),
+      ]);
+      if (after.covered !== before.covered) continue;
+      hidden++;
+      expect(after.effectiveBubbles).toBeLessThanOrEqual(before.effectiveBubbles);
+      if (after.effectiveBubbles < before.effectiveBubbles) lowered++;
+    }
+  }
+  expect(hidden).toBeGreaterThan(1000);
+  // A larger hidden bubble can take cells over from smaller ones, which lowers the count.
+  expect(lowered).toBeGreaterThan(0);
 });
 
 test('the effective bubble count does not depend on the part order, to the last bit', () => {
@@ -234,6 +302,10 @@ test('the effective bubble count does not depend on the part order, to the last 
     ...TANKS.map((t) => t.parts),
     ...randomBuilds(60),
     [part(1005), ...Array.from({ length: 99 }, (_, i) => part(1201, (i % 11) * 4 - 20, 0, 0, 0.5))],
+    // Equal and unequal sizes overlapping, many copies per spot: ties and owners in every order.
+    Array.from({ length: 120 }, (_, i) =>
+      part([1001, 1002, 1003][i % 3], (i % 5) * 9, Math.floor(i / 40) * 7, 0, 1 + (i % 2) / 100),
+    ),
   ];
   for (const parts of builds) {
     const expected = bodyCells(parts);
