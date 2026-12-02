@@ -108,6 +108,24 @@ function check(file: string, source: string): { rule: Rule; where: string }[] {
       numeric(node.initializer)
     )
       report(node, 'resolution');
+    // `const resolution = 2`
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === 'resolution' &&
+      node.initializer &&
+      numeric(node.initializer)
+    )
+      report(node, 'resolution');
+    // `renderer.resize(width, height, 2)`
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'resize' &&
+      node.arguments[2] &&
+      numeric(node.arguments[2])
+    )
+      report(node, 'resolution');
     if (ts.isIdentifier(node) && node.text === 'devicePixelRatio') report(node, 'devicePixelRatio');
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
       const name = node.expression.name.text,
@@ -151,6 +169,11 @@ test('the guard flags what it should', () => {
   expect(rules('const a = { resolution: 2 };')).toEqual(['resolution']);
   expect(rules("const a = { resolution: q === 'high' ? 2 : 1 };")).toEqual(['resolution']);
   expect(rules('const a = { resolution: s.resolution };')).toEqual([]);
+  expect(rules('const resolution = 2;')).toEqual(['resolution']);
+  expect(rules('const resolution = ARTWORK_SCALE;')).toEqual([]);
+  expect(rules("renderer.resize(w, h, quality === 'high' ? 2 : 1);")).toEqual(['resolution']);
+  expect(rules('renderer.resize(w, h, sharpness.resolution);')).toEqual([]);
+  expect(rules('renderer.resize(w, h);')).toEqual([]);
   expect(rules('const r = window.devicePixelRatio;')).toEqual(['devicePixelRatio']);
   expect(rules('ctx.scale(2, 2); ctx.setTransform(2, 0, 0, 2, 0, 0);')).toEqual([
     'artwork-transform',
