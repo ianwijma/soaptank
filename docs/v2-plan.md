@@ -1,6 +1,6 @@
 # Soap Tank: plan
 
-**Status: plan. Steps 0 to 4 of section 8 are done. Step 5 has every item in place. It waits for a green CI run on `develop` with all of it merged, and for the maintainer's play session. The rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
+**Status: plan. Steps 0 to 5 of section 8 are done. The rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
 
 ## 1. What Soap Tank is
 
@@ -509,7 +509,7 @@ The code is restructured so each workstream has a place to attach. Each item kee
 
 **Done when** every item in the table is in place with unchanged defaults, CI is green, and a manual play session finds no difference.
 
-**In place on 2026-12-02**, in pull requests #49 to #60. **Still open:** a green CI run on `develop` with all of it merged, and the manual play session. `docs/architecture.md` describes the code as it is now.
+**Done on 2026-12-02**, in pull requests #49 to #61. Every item is in place, CI was green on each pull request, and the maintainer played a session (below). `docs/architecture.md` describes the code as it is now.
 
 | Item | What is in place |
 | --- | --- |
@@ -536,6 +536,18 @@ No recorded run was re-recorded.
 - **Stage size.** The editor and viewer screens keep their own numbers until workstream E replaces them. Numbers that are not the stage size stay numbers: the 550×550 artwork squares and one position in the pause layout.
 - **Linter.** "Fail the build" is read as: fail `bun run check` and CI. `next build` does not lint. Two rules, taken from `docs/architecture.md`: simulation, core and data import nothing from rendering or the browser services; rendering imports nothing from the browser services. The browser services have no import rule, because the components hold the renderer.
 - **Tank code.** The format of a code is told from the shape of its text. The second format is not designed. `profile.ts` still accepts only today's shape for a stored design.
+
+**Manual play.** The maintainer played a session on 2026-12-02 with `bun run dev`, on `develop` with all the game code of this phase merged (`0db7f41`; the linter and this record change no game code). Verdict: no large change. Two things stood out, and both were then compared with the build from before this phase (`0ba479b`), in a browser, with a production build and with `bun run dev`. They are the same there, so this phase did not cause them:
+
+- **Start screen after a load.** For a moment the start screen is drawn at 550×450 in the top-left corner of the larger stage frame, with a greyed Play button. Then it fills the frame.
+- **After Play.** For a moment the title shows without the menu. This was already noted in the phase 2 session.
+
+**Noted in that session, for later.** None of these was changed.
+
+- **Both moments above** should not be visible: the start screen should fill the frame from the first frame, and the menu should fade in.
+- **"temporary text" on the pause screen.** A dark line of text behind the Play button. The words are not in the repository, before or after this phase. Where they come from was not traced.
+- **Bubbles lost outside the field.** A bubble a tank drops can land outside the playable area and is then removed. The maintainer would have it bounce back in. This is a rule change.
+- **Fire cannot be rebound.** Primary and secondary fire have no row in the settings. The maintainer wants both bindable to a mouse button or a key, for example secondary fire on the right mouse button. Section 2 already decides that every action can be rebound, mouse buttons included (workstream B).
 
 **Found, not changed.** Reported by the agents that did the work and by the second reviews. Not every one was checked again.
 
@@ -941,7 +953,7 @@ So a small tank with late-game weapons is already possible, within its smaller b
 2. **Safety net** (section 5, phase 1). Done on 2026-12-01. The baseline found no flaky test. Rule tests now pin input, profile storage, movement and roster selection. Three player journeys run on every pull request that changes code, and every test file is marked engine or presentation (`docs/safety-net.md`).
 3. **Self-contained rules** (phase 2). Done on 2026-12-02. The rules no longer depend on the browser, the artwork, real time, settings or memory cleanup, and every choice enters through a recorded channel. The size calculation exists and is not yet used. The maintainer played a short session, in which the game seemed playable (section 5, phase 2).
 4. **Recorded runs** (phase 3). Done on 2026-12-02. 69 stored runs replay without a browser on every pull request, and one replays in a real browser. The rules got exact math first; the seed-17 recording matched every checkpoint in Bun and in Chromium (section 5, phase 3).
-5. **Code modernization** (phase 4). Nothing visible changes. Every item is in place since 2026-12-02 (pull requests #49 to #60). Still open: a green CI run on `develop` with all of it merged, and the maintainer's manual play session (section 5, phase 4).
+5. **Code modernization** (phase 4). Nothing visible changes. Done on 2026-12-02 (pull requests #49 to #61). Every item is in place, and the maintainer played a session and saw no large change (section 5, phase 4).
 6. **Foundations:** the app frame, the new profile, and **K. Stats from the build** with the health and growth bars. K comes early because the editor, the tank code and the workshop all depend on it.
 7. **A. Fill the screen, sharp.**
 8. **B. Controls and mobile**, together with **C. Save and resume** and a basic test arena for tuning handling.
