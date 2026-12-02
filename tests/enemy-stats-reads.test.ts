@@ -106,7 +106,7 @@ function readsIn(program: ts.Program, files: ReadonlySet<string>) {
         node.left.properties.some(
           (property) =>
             (ts.isShorthandPropertyAssignment(property) || ts.isPropertyAssignment(property)) &&
-            STAT_NAMES.has(property.name.getText()),
+            STAT_NAMES.has(property.name.getText().replace(/['"]/g, '')),
         ) &&
         isDesign(checker, node.right)
       )
@@ -146,6 +146,7 @@ test('the scan sees destructuring of stored numbers: variables, parameters, nest
     'export const { life: variableLife } = design; // READ variable',
     'export let assigned = 0;',
     '({ reward: assigned } = design); // READ destructuring assignment',
+    "({ 'reward': assigned } = design); // READ destructuring assignment with a quoted key",
     'export class Holder { method({ difficulty }: TankDesign) { return difficulty; } } // READ method parameter',
     'export function fine({ name, parts }: TankDesign) { return [name, parts]; } // fine: no stored number',
     'export function other({ reward, life }: { reward: number; life: number }) { return reward + life; } // fine: not a design',
@@ -160,6 +161,6 @@ test('the scan sees destructuring of stored numbers: variables, parameters, nest
       : original(name, languageVersion, ...rest);
   const reads = readsIn(ts.createProgram([probe], options, host), new Set([probe]));
   const marked = source.flatMap((line, index) => (line.includes('// READ') ? [index + 1] : []));
-  expect(marked).toHaveLength(10);
+  expect(marked).toHaveLength(11);
   expect(reads.map((read) => read.line).sort((a, b) => a - b)).toEqual(marked);
 }, 60_000);
