@@ -25,8 +25,9 @@ test('SaveGameData persists lower-level flags without mutating live settings', (
   });
   try {
     const settings = changeSetting({ ...DEFAULT_SETTINGS, zoom: 0.65 }, 'efficient', true);
-    loadProfile();
-    expect(saveProfile({ ...defaultProfile(), settings })).toBe(true);
+    // The game's own profile (it carries the id of the bound game, which a save requires).
+    const loaded = loadProfile();
+    expect(saveProfile({ ...defaultProfile(), id: loaded.id, settings })).toBe(true);
     const saved = JSON.parse(stored!).settings;
     expect([
       saved.efficient,
