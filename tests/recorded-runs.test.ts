@@ -675,6 +675,25 @@ test('the fingerprint sees a field the player has left, live and cached', () => 
   }
 });
 
+test('the fingerprint sees a tank`s maximum life, reward and boss flag', () => {
+  const world = createWorld(botConfig);
+  for (let index = 0; index < 5; index++) world.step(emptyInput());
+  const enemy = world.spawnEnemy(STARTER, { x: 100, y: 0 });
+  const before = fingerprint(world);
+  const maxLife = enemy.maxLife,
+    reward = enemy.reward;
+  for (const [change, undo] of [
+    [() => (enemy.maxLife = maxLife + 1), () => (enemy.maxLife = maxLife)],
+    [() => (enemy.reward = reward + 1), () => (enemy.reward = reward)],
+    [() => (enemy.boss = true), () => (enemy.boss = false)],
+  ]) {
+    change();
+    expect(fingerprint(world)).not.toBe(before);
+    undo();
+    expect(fingerprint(world)).toBe(before);
+  }
+});
+
 test('the fingerprint sees lost parts and makes no pose', () => {
   const world = createWorld(botConfig);
   for (let index = 0; index < 5; index++) world.step(emptyInput());

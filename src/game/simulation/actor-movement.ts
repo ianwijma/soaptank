@@ -17,7 +17,7 @@ const vectorLength = (v: Vec) => Math.sqrt(v.x * v.x + v.y * v.y);
 
 export type MovingActor = Pick<
   Tank,
-  'x' | 'y' | 'side' | 'design' | 'rotation' | 'radius' | 'velocity' | 'status'
+  'x' | 'y' | 'side' | 'design' | 'boss' | 'rotation' | 'radius' | 'velocity' | 'status'
 > & { movement: ActorMovementState; guns?: Tank['guns'] };
 export const createActorMovement = (point: Vec = { x: 0, y: 0 }): ActorMovementState => ({
   frames: 0,
@@ -92,7 +92,8 @@ export function moveActor(t: MovingActor, fieldScale: number, rng: Random, avata
     sticky = t.status.sticky > 0 ? 0.3 : 1,
     speed = actorSpeed(t) * sticky,
     turn = turnRate(t, sticky, speed);
-  if (t.side === 'enemy' && t.design.id.startsWith('B')) {
+  // The game's own boss only: the flag set by its encounter, never the shape of the id.
+  if (t.boss) {
     if (t.design.id.charAt(1) !== '1') return;
     t.x = t.y = 0;
     const primaries = t.guns?.filter((gun) => Math.floor(gun.part.type / 1000) === 4) ?? [];

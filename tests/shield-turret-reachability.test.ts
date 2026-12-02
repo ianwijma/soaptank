@@ -62,7 +62,10 @@ test('a valid creator save reaches the optional local roster and a literal OpenF
   const wave = rollWave(10, world.rng, saved, world.roster);
   expect(wave.designs.filter((tank) => tank.id === saved[0].id)).toHaveLength(1);
   expect(wave.designs.find((tank) => tank.id === saved[0].id)!.parts.at(-1)!.type).toBe(4032);
+  // The control is advanced the same way (distance 10) before it is compared.
   const builtinOnly = new World([], [], seed);
+  builtinOnly.roster.update(10);
+  expect(builtinOnly.roster.units.size).toBeGreaterThan(0);
   expect(
     [...builtinOnly.roster.units.values()]
       .flat()

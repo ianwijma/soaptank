@@ -2,7 +2,7 @@ import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { createTank } from '../src/game/simulation/tank';
-import { STARTER } from '../src/game/data/catalog';
+import { BOSSES, STARTER } from '../src/game/data/catalog';
 import { WEAPONS } from '../src/game/data/weapons';
 import { FIELD_RADIUS } from '../src/game/core/constants';
 import { applyProjectileStatus } from '../src/game/simulation/status';
@@ -55,6 +55,49 @@ test('jam and sticky reset before parts and movement, while weaken still covers 
   expect(tank.life).toBe(98);
   expect(tank.status.weaken).toBe(0);
   expect(world.bullets.some((bullet) => bullet.owner === tank.uid)).toBe(true);
+});
+
+test('an ordinary enemy with a B id counts sticky down, moves and is bound by the field edge', () => {
+  // Boss treatment comes from `Tank.boss` (the game's own boss encounter), not from the id.
+  for (const id of ['B2-local', 'B1-local']) {
+    const { world, tank } = setup(4001, true);
+    tank.design = { ...tank.design, id };
+    tank.status.sticky = 3;
+    world.step(emptyInput());
+    expect(tank.status.sticky).toBe(2);
+    expect(tank.boss).toBe(false);
+    // It moves by its calculated speed, slowed to 30% by the sticky shot (0.84, in twips 0.8).
+    expect(tank.x).toBe(100.8);
+    tank.x = FIELD_RADIUS + 10;
+    world.step(emptyInput());
+    expect(tank.dead).toBe(true);
+    expect(world.stats.sumo).toBe(1);
+  }
+});
+
+test('the game`s own boss keeps its sticky shot, is held at the centre and leaves no sumo', () => {
+  const { world, tank } = setup(4001, true);
+  const boss = createTank(
+    world.nextId(),
+    BOSSES[0],
+    'enemy',
+    100,
+    0,
+    undefined,
+    undefined,
+    world,
+    true,
+  );
+  world.field.enemies = [boss];
+  importActorFixtures(world);
+  boss.status.sticky = 3;
+  world.step(emptyInput());
+  expect(tank.boss).toBe(false);
+  expect(boss.status.sticky).toBe(3);
+  expect([boss.x, boss.y]).toEqual([0, 0]);
+  boss.x = FIELD_RADIUS + 10;
+  world.step(emptyInput());
+  expect(world.stats.sumo).toBe(0);
 });
 
 test('stun recovery skips boundary checks for the entire reset frame and keeps protection maintenance active', () => {

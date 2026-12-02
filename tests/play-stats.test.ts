@@ -1,6 +1,11 @@
 import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import { FieldVisit } from '../src/game/core/field-visit';
+import { Random } from '../src/game/core/math';
+import rules from '../src/game/data/rules.json';
+import { FieldCache } from '../src/game/simulation/field-cache';
+import { UnitRoster, matchesRule } from '../src/game/simulation/waves';
+import { validateDesign } from '../src/game/services/profile';
 import type { TankDesign } from '../src/game/core/types';
 import { BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
 import { actorSpeed, enemyStats, playStats } from '../src/game/simulation/play-stats';
@@ -15,8 +20,8 @@ import { World } from '../src/game/simulation/world';
 const byName = (name: string) => ENEMIES.find((tank) => tank.name === name)!;
 const boss = BOSSES[0];
 
-test('a boss keeps its hand-set stored stats, and a copy of the boss is still the boss', () => {
-  expect(playStats(boss)).toEqual({
+test('only a tank marked boss keeps its hand-set stored stats', () => {
+  expect(playStats(boss, true)).toEqual({
     life: 1000,
     speed: 0.1,
     turnRate: 0.1 * 1.5,
@@ -25,12 +30,12 @@ test('a boss keeps its hand-set stored stats, and a copy of the boss is still th
     tier: 6,
     weaponPoints: expect.any(Number),
   });
-  // The world copies designs it is given (World.command, the field cache); a copy is the boss.
-  expect(playStats(structuredClone(boss)).life).toBe(1000);
-  expect(playStats({ ...boss }).reward).toBe(200);
+  // The same design looked up without the flag (waves, roster, viewer) is calculated.
+  expect(playStats(boss)).toMatchObject({ life: 1000, speed: 0.15, reward: 414, difficulty: 22 });
+  expect(playStats(boss, true)).not.toBe(playStats(boss));
 });
 
-test('a design that only borrows the boss id is not a boss', () => {
+test('a design that borrows the boss id, or copies the boss exactly, is not a boss', () => {
   const imposter: TankDesign = {
     ...STARTER,
     id: boss.id,
@@ -40,6 +45,66 @@ test('a design that only borrows the boss id is not a boss', () => {
     speed: 0.1,
   };
   expect(playStats(imposter)).toMatchObject({ life: 1, reward: 1, speed: 2.8 });
+  // Boss treatment is how a tank entered the game, not what its design looks like.
+  expect(playStats(structuredClone(boss))).toEqual(playStats(boss));
+  expect(playStats({ ...boss }).reward).toBe(414);
+});
+
+test('an exact copy of the boss design from a profile file spawns with calculated stats', () => {
+  // The profile validation accepts it (a boss id is only reserved for the built-ins' own
+  // records, not checked in a file); the copy then matches a wave rule like any local tank.
+  const copy = JSON.parse(JSON.stringify(boss)) as TankDesign;
+  expect(validateDesign(copy)).toBe(true);
+  expect(matchesRule(copy, rules.OpenMiniBoss)).toBe(true);
+  const roster = new UnitRoster(new Random(3), [copy]);
+  for (const pool of roster.units.values()) for (const tank of pool) expect(tank).not.toBe(boss);
+
+  const world = new World([copy], [], 4);
+  world.field.cleared = false;
+  world.fieldVisit = new FieldVisit();
+  world.field.enemies = [];
+  const tank = world.spawnEnemy(copy, { x: 200, y: 0 });
+  importActorFixtures(world);
+  expect(tank.boss).toBe(false);
+  expect([tank.maxLife, tank.life, tank.reward]).toEqual([1000, 1000, 414]);
+  expect(actorSpeed(tank)).toBe(0.15);
+  const drops: number[] = [];
+  const drop = world.dropBubbles.bind(world);
+  world.dropBubbles = (pos, amount) => {
+    drops.push(amount);
+    drop(pos, amount);
+  };
+  world.damage(tank, 5000);
+  expect(drops).toEqual([414]);
+});
+
+test('the real boss encounter spawns the boss: reward 200, speed 0.1, life 1000, kept on revisit', () => {
+  const world = new World([], [], 11);
+  world.progression.level = 5;
+  world.player.life = 1000;
+  world.jump({ x: 1, y: 0 });
+  expect(world.transit!.next.boss).toBe(true);
+  const [tank] = world.transit!.next.enemies;
+  expect(tank.design).toBe(BOSSES[0]);
+  expect(tank.boss).toBe(true);
+  expect([tank.maxLife, tank.life, tank.reward, actorSpeed(tank)]).toEqual([1000, 1000, 200, 0.1]);
+  expect(enemyStats(tank)).toEqual(playStats(boss, true));
+  // The field cache keeps the tank itself, so its flag survives a revisit.
+  const cache = new FieldCache();
+  cache.store(world.transit!.next, 1, 0);
+  expect(cache.restore(cache.get(1, 0)!)[0].boss).toBe(true);
+  // Nothing else in the world is a boss, and wave enemies never are.
+  expect([world.player, ...world.field.enemies, ...world.allies].some((t) => t.boss)).toBe(false);
+});
+
+test('a wave enemy is never a boss, whatever its id', () => {
+  const world = new World([], [], 4);
+  const tank = createTank(1, { ...byName('Loki'), id: 'B1-local' }, 'enemy', 0, 0, 5, 5, world);
+  expect(tank.boss).toBe(false);
+  expect([tank.maxLife, tank.life]).toEqual([5, 5]);
+  // Only the encounter's explicit flag makes a boss, and only for an enemy.
+  expect(createTank(2, boss, 'enemy', 0, 0, undefined, undefined, undefined, true).boss).toBe(true);
+  expect(createTank(3, boss, 'ally', 0, 0, 15, undefined, undefined, true).boss).toBe(false);
 });
 
 test('a built-in enemy gets the stats its parts calculate, not the stored ones', () => {

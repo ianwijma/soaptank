@@ -146,11 +146,16 @@ test('stationary enemies apply only force while allies ignore the stationary fla
   expect(ally.x).toBe(2);
 });
 
-test('boss B1 centers, advances the previous turn then plans from the avatar; other boss branches do nothing', () => {
-  // The game's own boss (B1...) turns by its hand-set stored speed, 0.1: 0.15 degrees a frame.
+test('the game`s own boss centers, advances the previous turn then plans from the avatar; a boss of another kind stays put', () => {
+  // The game's own boss (the tank its encounter spawns, `boss: true`) turns by its hand-set
+  // stored speed, 0.1: 0.15 degrees a frame.
   const boss = BOSSES[0];
   expect(boss.id.startsWith('B1')).toBe(true);
-  const tank = { ...createTank(10, boss, 'enemy'), movement: createActorMovement() };
+  const tank = {
+    ...createTank(10, boss, 'enemy', 0, 0, undefined, undefined, undefined, true),
+    movement: createActorMovement(),
+  };
+  expect(tank.boss).toBe(true);
   tank.x = tank.y = 100;
   tank.status.sticky = 5;
   tank.velocity = { x: 0.2, y: 0 };
@@ -159,12 +164,30 @@ test('boss B1 centers, advances the previous turn then plans from the avatar; ot
   expect(tank.velocity.x).toBeCloseTo(0.18);
   moveActor(tank, 1, quietRandom(), { x: 0, y: 400 });
   expect(tank.rotation).toBeCloseTo(0.15);
+  // A boss whose id is not B1... holds still (no such boss is in the game: a flagged fixture).
   const other = actor();
+  other.boss = true;
   other.design = { ...other.design, id: 'B2-test' };
   other.x = 100;
   other.velocity = { x: 0.2, y: 0 };
   moveActor(other, 1, quietRandom(), { x: 0, y: 400 });
   expect([other.x, other.y, other.rotation, other.velocity.x]).toEqual([100, 0, 0, 0.2]);
+});
+
+test('an ordinary enemy whose design id starts with B moves like any enemy', () => {
+  // Boss treatment comes from how the tank entered the game (`Tank.boss`), not from its id.
+  for (const id of ['B2-local', 'B1-local', 'B10000001']) {
+    const tank = actor();
+    tank.design = { ...tank.design, id };
+    expect(tank.boss).toBe(false);
+    tank.x = 100;
+    tank.y = 50;
+    tank.velocity = { x: 0.2, y: 0 };
+    moveActor(tank, 1, quietRandom(), { x: 0, y: 400 });
+    // It moved forward by its calculated speed (not stuck, not snapped to the origin).
+    expect(tank.x).toBeCloseTo(100 + SPEED + 0.2 * 1);
+    expect([tank.y, tank.velocity.x]).toEqual([50, expect.closeTo(0.18)]);
+  }
 });
 
 test('opposite-direction planning keeps signed 180-degree ties', () => {

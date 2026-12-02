@@ -1,6 +1,5 @@
 import type { Tank, TankDesign } from '../core/types';
-import { tankRosterIdentity } from '../core/tank-identity';
-import { BOSSES, costs } from '../data/catalog';
+import { costs } from '../data/catalog';
 import { TURN_PER_SPEED, tankStats } from './tank-stats';
 
 /**
@@ -24,28 +23,25 @@ export interface PlayStats {
   weaponPoints: number;
 }
 
-/**
- * The game's own bosses: a design that is, field for field, one of `BOSSES`. They keep their
- * hand-set stored stats (plan: "Boss stats: Hand-set, for the game's own bosses only"). Matching
- * the whole design (`tankRosterIdentity`: id, name, numbers and parts, or the encoded source)
- * and not just the id means a copy of a boss is still the boss, and a player's tank that merely
- * borrows a boss's id is not.
- */
-const BOSS_IDENTITIES = new Set(BOSSES.map(tankRosterIdentity));
-
 const cache = new WeakMap<TankDesign, { parts: TankDesign['parts']; stats: PlayStats }>();
 
+/**
+ * The hand-set stored stats of one of the game's own bosses (plan: "Boss stats: Hand-set, for
+ * the game's own bosses only"). Only a `Tank` marked `boss` reads these.
+ */
+function bossStats(design: TankDesign): PlayStats {
+  return {
+    life: design.life,
+    speed: design.speed,
+    turnRate: design.speed * TURN_PER_SPEED,
+    reward: design.reward,
+    difficulty: design.difficulty,
+    tier: design.classId,
+    weaponPoints: costs(design.parts).gp,
+  };
+}
+
 function compute(design: TankDesign): PlayStats {
-  if (BOSS_IDENTITIES.has(tankRosterIdentity(design)))
-    return {
-      life: design.life,
-      speed: design.speed,
-      turnRate: design.speed * TURN_PER_SPEED,
-      reward: design.reward,
-      difficulty: design.difficulty,
-      tier: design.classId,
-      weaponPoints: costs(design.parts).gp,
-    };
   const s = tankStats({ parts: design.parts, role: 'enemy' });
   return {
     life: s.health,
@@ -59,14 +55,21 @@ function compute(design: TankDesign): PlayStats {
 }
 
 /**
- * The stats of a design in play as an enemy: stored for a boss, calculated from the parts
- * (`tankStats`, role `'enemy'`) for every other design, built-in or made by a player. The stored
- * `life`, `reward`, `speed` and `difficulty` of such a design are never read. Calculated once
- * per design object (and again if its `parts` list is replaced): a huge build takes tens of
- * milliseconds, and a wave must not pay that again every frame. A design's parts are not edited
- * in place once it is in play.
+ * The stats of a design in play as an enemy: calculated from the parts (`tankStats`, role
+ * `'enemy'`) for every design, built-in or made by a player, whatever its id, name or parts. The
+ * stored `life`, `reward`, `speed` and `difficulty` of such a design are never read.
+ *
+ * `boss` is true only for the tank the game's own boss encounter creates (`World` spawning a
+ * `rollBossWave` design; `Tank.boss`). Boss treatment is a property of how a tank entered the
+ * game, never of what its design looks like: a copy of a boss design that arrives any other way
+ * (a profile file, a wave, the roster, the viewer) is calculated like every other design.
+ *
+ * Calculated once per design object (and again if its `parts` list is replaced): a huge build
+ * takes tens of milliseconds, and a wave must not pay that again every frame. A design's parts
+ * are not edited in place once it is in play.
  */
-export function playStats(design: TankDesign): PlayStats {
+export function playStats(design: TankDesign, boss = false): PlayStats {
+  if (boss) return bossStats(design);
   const hit = cache.get(design);
   if (hit && hit.parts === design.parts) return hit.stats;
   const stats = compute(design);
@@ -75,14 +78,14 @@ export function playStats(design: TankDesign): PlayStats {
 }
 
 /**
- * The calculated stats of a tank that fights as an enemy; `null` for the player and for allies,
- * which keep their stored numbers (allies' life is a fixed 15).
+ * The stats of a tank that fights as an enemy; `null` for the player and for allies, which keep
+ * their stored numbers (allies' life is a fixed 15).
  */
-export function enemyStats(tank: Pick<Tank, 'side' | 'design'>): PlayStats | null {
-  return tank.side === 'enemy' ? playStats(tank.design) : null;
+export function enemyStats(tank: Pick<Tank, 'side' | 'design' | 'boss'>): PlayStats | null {
+  return tank.side === 'enemy' ? playStats(tank.design, tank.boss) : null;
 }
 
 /** An actor's speed in pixels per frame, before any status slows it. */
-export function actorSpeed(tank: Pick<Tank, 'side' | 'design'>): number {
+export function actorSpeed(tank: Pick<Tank, 'side' | 'design' | 'boss'>): number {
   return enemyStats(tank)?.speed ?? tank.design.speed;
 }

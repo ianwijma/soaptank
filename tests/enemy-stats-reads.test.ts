@@ -46,17 +46,25 @@ function isDesign(checker: ts.TypeChecker, node: ts.Node) {
   );
 }
 
-function storedStatReads() {
-  const files = sourceFiles(join(root, 'src'));
+const compilerOptions = () => {
   const config = ts.getParsedCommandLineOfConfigFile(join(root, 'tsconfig.json'), {}, {
     ...ts.sys,
     onUnRecoverableConfigFileDiagnostic: () => {},
   } as never)!;
-  const program = ts.createProgram(files, { ...config.options, incremental: false, noEmit: true });
+  return { ...config.options, incremental: false, noEmit: true };
+};
+
+function storedStatReads() {
+  const files = sourceFiles(join(root, 'src'));
+  return readsIn(ts.createProgram(files, compilerOptions()), new Set(files));
+}
+
+/** The reads in the listed files of a program, found through its type checker. */
+function readsIn(program: ts.Program, files: ReadonlySet<string>) {
   const checker = program.getTypeChecker();
   const reads: { file: string; line: number; text: string }[] = [];
   for (const sf of program.getSourceFiles()) {
-    if (!files.includes(sf.fileName)) continue;
+    if (!files.has(sf.fileName)) continue;
     const found = (node: ts.Node) =>
       reads.push({
         file: relative(root, sf.fileName),
@@ -78,13 +86,29 @@ function storedStatReads() {
       )
         found(node);
       else if (
-        ts.isVariableDeclaration(node) &&
-        ts.isObjectBindingPattern(node.name) &&
-        node.initializer &&
-        isDesign(checker, node.initializer) &&
-        node.name.elements.some((element) =>
-          STAT_NAMES.has((element.propertyName ?? element.name).getText()),
-        )
+        // Every object destructuring pattern, wherever it is: a variable, a typed or untyped
+        // parameter (function, arrow, method, callback), or nested inside another pattern. The
+        // type of the pattern is the type of the value it takes apart.
+        ts.isObjectBindingPattern(node) &&
+        node.elements.some(
+          (element) =>
+            !element.dotDotDotToken &&
+            STAT_NAMES.has((element.propertyName ?? element.name).getText().replace(/['"]/g, '')),
+        ) &&
+        isDesign(checker, node)
+      )
+        found(node);
+      else if (
+        // `({ reward } = design)`: a destructuring assignment.
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isObjectLiteralExpression(node.left) &&
+        node.left.properties.some(
+          (property) =>
+            (ts.isShorthandPropertyAssignment(property) || ts.isPropertyAssignment(property)) &&
+            STAT_NAMES.has(property.name.getText()),
+        ) &&
+        isDesign(checker, node.right)
       )
         found(node);
       ts.forEachChild(node, visit);
@@ -102,4 +126,40 @@ test('nothing outside the listed files reads a design`s stored life, reward, spe
   // reads anything is removed, and the scan is proven to see through the types.
   const files = new Set(reads.map((read) => read.file));
   expect([...Object.keys(ALLOWED)].filter((file) => !files.has(file))).toEqual([]);
+}, 60_000);
+
+test('the scan sees destructuring of stored numbers: variables, parameters, nested, assigned', () => {
+  // A virtual file in `src`, checked with the same type checker. Each line says what it is; the
+  // reads must be found on exactly the lines marked READ, and nowhere else.
+  const probe = join(root, 'src', '__stored_stat_probe__.ts');
+  const source = [
+    "import type { TankDesign } from './game/core/types';",
+    'declare const design: TankDesign;',
+    'declare const designs: TankDesign[];',
+    'export function payout({ reward }: TankDesign) { return reward; } // READ typed parameter',
+    'export const speedOf = ({ speed }: TankDesign) => speed; // READ typed arrow parameter',
+    'export const lives = designs.map(({ life }) => life); // READ untyped callback parameter',
+    'export const renamed = designs.map(({ reward: r }) => r); // READ renamed in a parameter',
+    'export function nested({ design: { difficulty } }: { design: TankDesign }) { return difficulty; } // READ nested pattern',
+    'export const deep = ({ a: { b: { life } } }: { a: { b: TankDesign } }) => life; // READ deeply nested',
+    "export const quoted = ({ 'speed': s }: TankDesign) => s; // READ quoted key",
+    'export const { life: variableLife } = design; // READ variable',
+    'export let assigned = 0;',
+    '({ reward: assigned } = design); // READ destructuring assignment',
+    'export class Holder { method({ difficulty }: TankDesign) { return difficulty; } } // READ method parameter',
+    'export function fine({ name, parts }: TankDesign) { return [name, parts]; } // fine: no stored number',
+    'export function other({ reward, life }: { reward: number; life: number }) { return reward + life; } // fine: not a design',
+    'export function rest({ ...everything }: TankDesign) { return everything; } // fine: no named stat',
+  ];
+  const options = compilerOptions();
+  const host = ts.createCompilerHost(options);
+  const original = host.getSourceFile.bind(host);
+  host.getSourceFile = (name, languageVersion, ...rest) =>
+    name === probe
+      ? ts.createSourceFile(name, source.join('\n'), languageVersion, true)
+      : original(name, languageVersion, ...rest);
+  const reads = readsIn(ts.createProgram([probe], options, host), new Set([probe]));
+  const marked = source.flatMap((line, index) => (line.includes('// READ') ? [index + 1] : []));
+  expect(marked).toHaveLength(10);
+  expect(reads.map((read) => read.line).sort((a, b) => a - b)).toEqual(marked);
 }, 60_000);

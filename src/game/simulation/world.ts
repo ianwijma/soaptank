@@ -830,7 +830,7 @@ export class World {
       this.tickProtection(tank);
       return;
     }
-    const boss = tank.side === 'enemy' && tank.design.id.startsWith('B');
+    const boss = tank.boss;
     if (!boss && tank.status.sticky > 0) tank.status.sticky--;
     tank.teleportReady = true;
     if (!tank.dataActive) {
@@ -1382,7 +1382,18 @@ export class World {
       next.scale = wave.scale;
       next.boss = boss;
       for (const design of wave.designs) {
-        const t = createTank(this.nextId(), design, 'enemy', 0, 0, undefined, undefined, this);
+        // Only the boss encounter's designs (the built-in `BOSSES` table) make a boss tank.
+        const t = createTank(
+          this.nextId(),
+          design,
+          'enemy',
+          0,
+          0,
+          undefined,
+          undefined,
+          this,
+          boss,
+        );
         // Setup finishes, then samples with the field background at scale 1.
         t.x = this.rng.int(-200, 200);
         t.y = this.rng.int(-200, 200);
