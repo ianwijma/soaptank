@@ -1,3 +1,4 @@
+import { hypot } from '../core/exact-math';
 import partData from './parts.json';
 import tankData from './tanks.json';
 import type { PartDefinition, TankDesign, TankPart } from '../core/types';
@@ -18,7 +19,7 @@ export function costs(parts: readonly TankPart[]) {
   );
 }
 export function tankRadius(design: TankDesign) {
-  return Math.max(10, ...design.parts.map((p) => Math.hypot(p.x, p.y) + p.radius));
+  return Math.max(10, ...design.parts.map((p) => hypot(p.x, p.y) + p.radius));
 }
 export function gunBudget(classId: number, level: number) {
   return GUN_BUDGET[classId - 1]?.[Math.max(0, level - 1)] ?? 0;

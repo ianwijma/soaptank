@@ -1,3 +1,4 @@
+import * as exactMath from '../exact-math';
 import { rotate } from '../math';
 import { protectionScale } from '../protection-size';
 import { shieldClipFrame } from '../shield-art';
@@ -33,10 +34,10 @@ export function tankScriptBounds(tank: Tank, source: ScriptBoundsSource, clips: 
     const position = rotate({ x, y }, tank.rotation),
       radians = ((tank.rotation + angle) * Math.PI) / 180,
       matrix: ArtMatrix = {
-        a: Math.cos(radians) * sx,
-        b: Math.sin(radians) * sx,
-        c: -Math.sin(radians) * sy,
-        d: Math.cos(radians) * sy,
+        a: exactMath.cos(radians) * sx,
+        b: exactMath.sin(radians) * sx,
+        c: -exactMath.sin(radians) * sy,
+        d: exactMath.cos(radians) * sy,
         tx: position.x * 20,
         ty: position.y * 20,
       };

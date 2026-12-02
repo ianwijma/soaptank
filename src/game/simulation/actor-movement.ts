@@ -1,15 +1,16 @@
 import type { ActorMovementState, Tank, Vec } from '../core/types';
 import type { Random } from '../core/math';
+import * as exactMath from '../core/exact-math';
 import { displayPixel } from '../core/display-values';
 import { FIELD_RADIUS } from '../core/constants';
 
 /** Vector arithmetic order, before display coordinate assignment. */
 export function actorHeading(from: Vec, to: Vec) {
-  return (360 * Math.atan2(to.y - from.y, to.x - from.x)) / (2 * Math.PI);
+  return (360 * exactMath.atan2(to.y - from.y, to.x - from.x)) / (2 * Math.PI);
 }
 export function actorDirection(angle: number, speed: number) {
   const radians = (angle * Math.PI) / 180;
-  return { x: Math.cos(radians) * speed, y: Math.sin(radians) * speed };
+  return { x: exactMath.cos(radians) * speed, y: exactMath.sin(radians) * speed };
 }
 const vectorLength = (v: Vec) => Math.sqrt(v.x * v.x + v.y * v.y);
 

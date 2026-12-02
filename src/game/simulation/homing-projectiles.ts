@@ -58,7 +58,8 @@ function orbit(world: World, b: Projectile, home: Tank) {
   const center = world.actorParents.point(home, world.field);
   if (!center) throw new HomingTargetReadError('Orbital read its home parent');
   const delta = { x: center.x - b.x, y: center.y - b.y };
-  if (delta.x * delta.x + delta.y * delta.y > Math.pow(home.radius + 20, 2)) {
+  const reach = home.radius + 20;
+  if (delta.x * delta.x + delta.y * delta.y > reach * reach) {
     const heading = actorHeading({ x: 0, y: 0 }, actorDirection(b.angle, 1));
     let turn = actorHeading({ x: 0, y: 0 }, delta) - heading;
     if (turn > 180) turn -= 360;

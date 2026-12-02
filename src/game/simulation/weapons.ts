@@ -1,4 +1,5 @@
 import { FIELD_RADIUS, STAGE } from '../core/constants';
+import * as exactMath from '../core/exact-math';
 import { angleTo, direction, distance, length, rotate } from '../core/math';
 import { fireDamageBeam } from './beams';
 import { triggerMassiveCharge } from '../core/mounted-art';
@@ -471,8 +472,8 @@ export function spawnVolley(
       if (kind === 'orbital') {
         const radius = (gun.part.type === 4010 ? world.displayWidth(t) / 2 : t.radius) + 10;
         const radians = (world.rng.int(0, 360) * Math.PI) / 180;
-        b.x = t.x + Math.cos(radians) * radius;
-        b.y = t.y + Math.sin(radians) * radius;
+        b.x = t.x + exactMath.cos(radians) * radius;
+        b.y = t.y + exactMath.sin(radians) * radius;
         // Radians + 90 are passed into the degree-based spawn API.
         b.angle = radians + 90;
         b.targetId = null;

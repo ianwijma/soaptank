@@ -1,4 +1,5 @@
 import type { Tank, TankPart } from '../types';
+import * as exactMath from '../exact-math';
 import { rotate } from '../math';
 import { partById } from '../../data/catalog';
 import { protectionRadius } from '../protection-size';
@@ -96,11 +97,11 @@ export function hitAttachments(
     if (!tank.displayChildren.includes(clip.key)) continue;
     if (
       clip.kind === 'film' &&
-      Math.hypot(x, y) <= (Number.isNaN(clip.diameter) ? 130 : clip.diameter) / 2
+      exactMath.hypot(x, y) <= (Number.isNaN(clip.diameter) ? 130 : clip.diameter) / 2
     )
       return true;
   }
-  if (film && Math.hypot(x, y) <= (Number.isNaN(diameter) ? 130 : diameter) / 2) return true;
+  if (film && exactMath.hypot(x, y) <= (Number.isNaN(diameter) ? 130 : diameter) / 2) return true;
   if (
     tank.forcefieldAttached &&
     tank.displayChildren.includes('forcefield') &&
@@ -119,7 +120,7 @@ export function hitAttachments(
     });
     if (maskHit) {
       const diameter = poses.forcefieldRadius(tank) * 2.1;
-      return Math.hypot(x, y) <= (Number.isNaN(diameter) ? 130 : diameter) / 2;
+      return exactMath.hypot(x, y) <= (Number.isNaN(diameter) ? 130 : diameter) / 2;
     }
   }
   return false;
@@ -152,10 +153,10 @@ export function partSize(
       Math.PI) /
     180;
   const matrix = {
-    a: Math.cos(angle) * part.scale,
-    b: Math.sin(angle) * part.scale,
-    c: -Math.sin(angle) * part.scale,
-    d: Math.cos(angle) * part.scale,
+    a: exactMath.cos(angle) * part.scale,
+    b: exactMath.sin(angle) * part.scale,
+    c: -exactMath.sin(angle) * part.scale,
+    d: exactMath.cos(angle) * part.scale,
     tx: 0,
     ty: 0,
   };

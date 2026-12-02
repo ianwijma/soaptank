@@ -1,5 +1,6 @@
 import { rotate } from '../math';
 import type { Projectile, Vec } from '../types';
+import * as exactMath from '../exact-math';
 import type { Bounds, ArtMatrix } from './art-types';
 import { projectileShapes } from './projectile-geometry';
 
@@ -30,8 +31,8 @@ function ellipse(bounds: Bounds, matrix: ArtMatrix): Vec[] {
     cy = bounds.y + bounds.height / 2;
   return Array.from({ length: segments }, (_, index) => {
     const angle = (index * Math.PI * 2) / segments;
-    const x = cx + (Math.cos(angle) * bounds.width) / 2,
-      y = cy + (Math.sin(angle) * bounds.height) / 2;
+    const x = cx + (exactMath.cos(angle) * bounds.width) / 2,
+      y = cy + (exactMath.sin(angle) * bounds.height) / 2;
     return {
       x: matrix.a * x + matrix.c * y + matrix.tx / 20,
       y: matrix.b * x + matrix.d * y + matrix.ty / 20,
@@ -224,7 +225,7 @@ export function projectileContact(b: Projectile, x: number, y: number) {
   const polygons = projectilePolygons(b);
   if (polygons === undefined)
     return (
-      (!b.artPose || !!b.artPose.placements.length) && Math.hypot(x - b.x, y - b.y) <= b.radius
+      (!b.artPose || !!b.artPose.placements.length) && exactMath.hypot(x - b.x, y - b.y) <= b.radius
     );
   return polygons.some(
     ({ points, bounds: r }) =>

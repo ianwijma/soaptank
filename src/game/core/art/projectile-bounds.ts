@@ -1,5 +1,6 @@
 import { displayMatrixProduct, displayMatrixRectangle } from '../display-transform';
 import type { ArtClipView } from './art-clip';
+import * as exactMath from '../exact-math';
 import type { Projectile, Vec } from '../types';
 import type { Bounds, DisplayPlacement, ArtMatrix } from './art-types';
 
@@ -176,10 +177,10 @@ export function projectileScriptBounds(
     scale = bullet.artScale ?? 1,
     angle = ((bullet.kind === 'grow' ? bullet.heading : bullet.angle) * Math.PI) / 180,
     matrix: ArtMatrix = {
-      a: Math.cos(angle) * scale,
-      b: Math.sin(angle) * scale,
-      c: -Math.sin(angle) * scale,
-      d: Math.cos(angle) * scale,
+      a: exactMath.cos(angle) * scale,
+      b: exactMath.sin(angle) * scale,
+      c: -exactMath.sin(angle) * scale,
+      d: exactMath.cos(angle) * scale,
       tx: bullet.x * 20,
       ty: bullet.y * 20,
     };
@@ -205,16 +206,16 @@ export function projectileScriptBounds(
         bullet.stopped &&
         owner
       ) {
-        const rotation = Math.atan2(owner.y - bullet.y, owner.x - bullet.x) - angle,
-          sx = Math.hypot(p.matrix.a, p.matrix.b),
-          sy = Math.hypot(p.matrix.c, p.matrix.d);
+        const rotation = exactMath.atan2(owner.y - bullet.y, owner.x - bullet.x) - angle,
+          sx = exactMath.hypot(p.matrix.a, p.matrix.b),
+          sy = exactMath.hypot(p.matrix.c, p.matrix.d);
         return {
           matrix: {
             ...p.matrix,
-            a: Math.cos(rotation) * sx,
-            b: Math.sin(rotation) * sx,
-            c: -Math.sin(rotation) * sy,
-            d: Math.cos(rotation) * sy,
+            a: exactMath.cos(rotation) * sx,
+            b: exactMath.sin(rotation) * sx,
+            c: -exactMath.sin(rotation) * sy,
+            d: exactMath.cos(rotation) * sy,
           },
         };
       }
@@ -233,10 +234,10 @@ export function projectileShapeBounds(bullet: Projectile): Bounds {
     return transformed(
       { x: 0, y: -1, width: Math.max(0, bullet.beamLength ?? bullet.speed), height: 2 },
       {
-        a: Math.cos(angle),
-        b: Math.sin(angle),
-        c: -Math.sin(angle),
-        d: Math.cos(angle),
+        a: exactMath.cos(angle),
+        b: exactMath.sin(angle),
+        c: -exactMath.sin(angle),
+        d: exactMath.cos(angle),
         tx: bullet.x * 20,
         ty: bullet.y * 20,
       },

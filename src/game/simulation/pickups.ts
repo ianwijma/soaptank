@@ -1,4 +1,5 @@
 import { BULLET_RADIUS } from '../core/constants';
+import * as exactMath from '../core/exact-math';
 import { direction, distance, length } from '../core/math';
 import type { Field, Pickup, Vec } from '../core/types';
 import { healTank } from './tank';
@@ -115,14 +116,15 @@ export function movePickup(world: World, pickup: Pickup) {
     pickup.vy *= 0.9;
     pickup.x += pickup.vx;
     pickup.y += pickup.vy;
-    if (Math.hypot(pickup.vx, pickup.vy) < 0.5) pickup.scattering = false;
+    if (exactMath.hypot(pickup.vx, pickup.vy) < 0.5) pickup.scattering = false;
   }
   if (pickup.scattering) return;
   const gap = distance(pickup, world.player);
   // Acquisition is always 100px. Class changes pull speed, not acquisition range.
   if (!pickup.forced && gap >= 100) return;
   if (gap < 10) pickup.collected = true;
-  const speed = pickup.forced ? 14 : (1 - gap / (100 * world.player.design.classId ** 3)) * 7;
+  const classId = world.player.design.classId;
+  const speed = pickup.forced ? 14 : (1 - gap / (100 * (classId * classId * classId))) * 7;
   if (gap) {
     pickup.vx = ((world.player.x - pickup.x) / gap) * speed;
     pickup.vy = ((world.player.y - pickup.y) / gap) * speed;

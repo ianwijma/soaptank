@@ -1,4 +1,5 @@
 import type { WorldCommand } from '../core/commands';
+import * as exactMath from '../core/exact-math';
 import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, STAGE } from '../core/constants';
 import { clamp, direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
@@ -1370,7 +1371,12 @@ export class World {
         !deadhead && !this.bossTriggered && this.player.life >= 1000 && this.progression.level >= 5;
       const wave = boss
         ? rollBossWave(this.rng)
-        : rollWave(deadhead ? -1 : Math.hypot(col, row), this.rng, this.localTanks, this.roster);
+        : rollWave(
+            deadhead ? -1 : exactMath.hypot(col, row),
+            this.rng,
+            this.localTanks,
+            this.roster,
+          );
       if (boss) this.bossTriggered = true;
       next.scale = wave.scale;
       next.boss = boss;
@@ -1412,7 +1418,7 @@ export class World {
       fieldGeometry.transitDiameter * next.scale +
       Math.trunc((fieldGeometry.transitDiameter * (this.currentField.scale - next.scale)) / 2) -
       4;
-    this.roster.update(Math.hypot(col, row));
+    this.roster.update(exactMath.hypot(col, row));
     const offset = { x: dir.x * spacing, y: dir.y * spacing };
     const entry = 317 * next.scale; // BF_over_detail_mc markers: ±6340 twips.
     if (this.transit) {
@@ -1519,10 +1525,10 @@ export class World {
       this.stopUnloadedArtwork(outgoingField);
       this.revision++;
     } else {
-      const angle = (360 * Math.atan2(dy, dx)) / (2 * Math.PI),
+      const angle = (360 * exactMath.atan2(dy, dx)) / (2 * Math.PI),
         speed = (Math.sqrt(dx * dx + dy * dy) / 10) * 0.9,
-        moveX = Math.cos((Math.PI * angle) / 180) * speed,
-        moveY = Math.sin((Math.PI * angle) / 180) * speed;
+        moveX = exactMath.cos((Math.PI * angle) / 180) * speed,
+        moveY = exactMath.sin((Math.PI * angle) / 180) * speed;
       this.fieldDisplays.moveCurrent(this.currentField, { x: moveX, y: moveY });
       this.projectAvatar(this.currentField);
       this.onCameraMove(moveX, moveY);
