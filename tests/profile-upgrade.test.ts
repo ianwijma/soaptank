@@ -19,9 +19,28 @@ function chain(log: string[]): ProfileUpgradeStep[] {
   ];
 }
 
-test('the real chain is empty at version 1', () => {
-  expect(PROFILE_VERSION).toBe(1);
+test('the real chain has one step per version below the current one', () => {
+  expect(PROFILE_VERSION).toBe(2);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
+});
+
+test('step 1 -> 2 adds the default name, no last-played time and an empty id, and keeps the rest', () => {
+  const stored = { version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 };
+  const result = upgradeProfile(stored);
+  expect(result).toEqual({
+    ok: true,
+    value: {
+      version: 2,
+      name: 'Player',
+      lastPlayed: null,
+      // Pure code has no random source: the profile service assigns the id.
+      id: '',
+      creatorHelpSeen: true,
+      tanks: [],
+      nextTankId: 10000005,
+    },
+  });
+  expect(stored).toEqual({ version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 });
 });
 
 test('steps run in order, each once, and the version follows', () => {
@@ -83,6 +102,21 @@ test('a step that changes its argument and then throws does not reach the input'
 test('a step that returns no object, or a missing step, counts as failed', () => {
   expect(upgradeProfile({ version: 1 }, [() => null as never], 2).ok).toBe(false);
   expect(upgradeProfile({ version: 1 }, [], 2)).toMatchObject({ ok: false, reason: 'failed' });
+});
+
+test('input that cannot be copied is unreadable, not an exception', () => {
+  // 200,000 nested arrays make structuredClone throw a RangeError.
+  const deep = [] as unknown[];
+  let inner = deep;
+  for (let i = 0; i < 200_000; i++) {
+    const next: unknown[] = [];
+    inner.push(next);
+    inner = next;
+  }
+  expect(upgradeProfile({ version: 1, extra: deep }, [], 1)).toEqual({
+    ok: false,
+    reason: 'unreadable',
+  });
 });
 
 test('newer, unreadable and invalid versions are refused without running steps', () => {
