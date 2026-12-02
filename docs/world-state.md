@@ -104,7 +104,9 @@ Notes on the table:
 
 ## Getters
 
-Views on the fields above, not state of their own: `mode` (`flow.mode`, also has a setter), `poses` (`poseStore`), `currentWrapper` and `field` (`fieldContext ?? currentField`, `field` also has a setter), `bullets`, `pickups`, `effects`, `allies` (the current field's `FieldRuntime`; `bullets`, `pickups` and `allies` also have setters), `unlockedParts` (`partUnlocks.parts`), `mineTimelines` (`projectileTimelines`), `backgroundRunning` (`backgroundActive`), `canEdit`. There is also a private getter `runtime`. Reading `bullets`, `pickups`, `effects` or `allies` makes the current field's `FieldRuntime` if it does not exist yet.
+Views on the fields above, not state of their own: `mode` (`flow.mode`, also has a setter), `poses` (`poseStore`), `currentWrapper` (always `currentField`), `field` (`fieldContext ?? currentField`; its setter writes `currentField`), `bullets`, `pickups`, `effects`, `allies` (the `FieldRuntime` of `field`; `bullets`, `pickups` and `allies` also have setters), `unlockedParts` (`partUnlocks.parts`), `mineTimelines` (`projectileTimelines`), `backgroundRunning` (`backgroundActive`), `canEdit`. There is also a private getter `runtime`. Reading `bullets`, `pickups`, `effects` or `allies` makes that field's `FieldRuntime` if it does not exist yet.
+
+While `inField` runs a callback, `field` and the runtime getters answer for `fieldContext`, and `currentWrapper` still answers for `currentField`. During a crossing these are two different fields. Between frames `fieldContext` is not set, so the fingerprint, which reads `world.field`, sees `currentField`.
 
 ## Objects the World owns
 
@@ -135,6 +137,9 @@ Two links go from a helper back to the `World`: `ActorParents.sync` stores the `
 | `EffectRequest.callback`, a shield end or volley | Ends a shield or fires the volley after the carrier plays | The `PendingEffect` (owner, gun) and the `World` | `World.carrierRequest`, from `scheduleShield` and `scheduleShot` |
 | `EffectRequest.callback`, collapse | Calls `finishCollapse` when the collapse effect completes | The `World` | `World.beginCollapse`, through `addCombatEffect` |
 | `RegisteredEffects` completions | Each queued request's callback waits here once the request is registered | As above | `RegisteredEffects.create` |
+| `PendingEffect.frame` (accessor) | The carrier's clock: a getter and setter put on the carrier object. `RegisteredEffects.poll` reads it to decide when the callback above fires | The effect engine (its `cohort`) and two local counters | `RegisteredEffects.constructCarrier` |
+| `Effect.frame` and `playback.currentFrame` (getters) | The artwork clock of a playing effect. `RegisteredEffects.poll` reads `currentFrame` to decide when a completion fires | The effect's clock record and its `ArtClip` | `EffectPlayback.construct` |
+| `FieldDisplays` transform write function | Each display transform gets a function that counts a revision and calls `onWrite` | The `FieldDisplays` | `FieldDisplays`, when it builds a transform (`RetainedTransform`) |
 | `FieldDisplays.onCollapseSiblingScale`, `onCollapseHighlightAlpha` | Forward collapse display changes to `WorldDisplays` | The `World`'s `worldDisplays` | The `World` constructor |
 | `FieldDisplays` `underAvatarSizeResolver` | Function that gives the size under the avatar | Nothing in `World` | A constructor argument, default `resolveUnderAvatarSize` |
 | `ActorParents.hasParent`, `onStage`, `inField` | Arrow function fields | The helper's own maps and its `world` | `ActorParents` |
@@ -146,9 +151,11 @@ Two links go from a helper back to the `World`: `ActorParents.sync` stores the `
 
 Open questions this inventory raises. None is answered here.
 
-- What happens to running step timers and to pending effect callbacks (shield end, volley, collapse) at a save?
-- How are the links between tanks, shots and guns written, given `graph` fields and the `uid`s that exist?
-- How is state held in `runtimes` (shots, pickups, allies, removal queues, timers, queued effect requests) saved and rebuilt, given a `WeakMap` cannot be listed?
+The plan already decides that a checkpoint does not hold shots in flight or running effects (`docs/v2-plan.md`, workstream C). The questions below are about what is left.
+
+- A running step timer or a pending effect callback (shield end, volley, collapse) still owes the game a consequence. What happens to that consequence at a save?
+- How are the links between tanks and guns written, given `graph` fields and the `uid`s that exist?
+- `runtimes` also holds state that is neither a shot nor an effect: pickups, allies, removal queues, `collectTimer`, `shootTimer`, `apocalypse`. Which of it does a checkpoint need, and how is it rebuilt, given a `WeakMap` cannot be listed?
 - Are display transforms (`fieldDisplays`, `worldDisplays`, `actorParents`) and animation poses (`poseStore`, `ArtClip`) saved, or rebuilt from rule state? Rules read some of them (the transit target, `bulletGlobal`, `ActorParents.onStage`, the field root pose).
 - Which fields belong to the profile and not to the run (`achievements`, `secondaryHelpSeen`, `localTanks`, `avatarLibrary`, `profileClass`)?
 - Which run state is outside the fingerprint, and does a restored run then need a wider fingerprint to prove it matches (the `no` and `partly` rows above)?
