@@ -25,7 +25,7 @@ test(`efficiency lasts for the session and its coupled settings are saved`, asyn
       .evaluate((node) => (node as HTMLCanvasElement).toDataURL());
   const efficientBackground = await backgroundBitmap();
   const saved = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1.1')!).settings);
+    page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings);
   expect((await saved()).efficient).toBe(false);
   expect(await saved()).not.toHaveProperty('fps');
   await page.getByRole('button', { name: 'DONE' }).click();

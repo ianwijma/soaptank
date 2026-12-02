@@ -62,7 +62,7 @@ test(`secondary help pauses on avatar replacement and persists before closing`, 
   await expect(help).toContainText('You have a secondary weapon');
   expect(
     await page.evaluate(
-      () => JSON.parse(localStorage.getItem('soaptank.profile.v1.1')!).secondaryHelpSeen,
+      () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).secondaryHelpSeen,
     ),
   ).toBe(true);
   await page.keyboard.press('Escape');

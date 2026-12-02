@@ -7,7 +7,7 @@ import {
 } from '../src/game/core/profile-file';
 import { defaultProfile, validName } from '../src/game/core/profile-validation';
 import type { Profile } from '../src/game/core/types';
-import { STARTER } from '../src/game/data/catalog';
+import { PART_BY_ID, STARTER } from '../src/game/data/catalog';
 
 const enemy = { ...STARTER, id: 'L10000001', name: 'Saved enemy', avatar: false };
 function filled(): Profile {
@@ -108,8 +108,52 @@ test('a step that fails gives the failed-upgrade reason', () => {
   });
 });
 
-test('text above 5 MB is refused before it is parsed, 5 MB itself is not', () => {
-  expect(PROFILE_FILE_MAX_CHARS).toBe(5 * 1024 * 1024);
+test('a maximal valid profile exported with indentation fits the import limit and reads back', () => {
+  const part = {
+    key: 'k'.repeat(16),
+    type: PART_BY_ID.keys().next().value!,
+    twin: '',
+    x: -1999.9999999999998,
+    y: -1999.9999999999998,
+    rotation: -1.2345678901234567e-7,
+    scale: 2.9999999999999996,
+    radius: 199.99999999999997,
+  };
+  // The longest source code the validation accepts: 3 + 32 x 6249 + 3 = 199,998 hex characters.
+  const sourceCode = 'abc' + 'd'.repeat(32 * 6249) + 'abc';
+  const design = {
+    ...STARTER,
+    sourceCode,
+    name: 'n'.repeat(100),
+    author: 'a'.repeat(100),
+    parts: Array.from({ length: 400 }, () => part),
+  };
+  const maximal: Profile = {
+    ...filled(),
+    name: 'x'.repeat(40),
+    tanks: Array.from({ length: 200 }, (_, i) => ({ ...design, id: `L${10000001 + i}` })),
+    progression: Array.from({ length: 7 }, (_, i) => ({ ...design, id: `P${i}` })),
+    achievements: Array.from({ length: 30 }, (_, i) => `medal number ${i}`),
+  };
+  const text = profileToFile(maximal);
+  expect(text.length).toBeLessThanOrEqual(PROFILE_FILE_MAX_CHARS);
+  const read = profileFromFile(text);
+  expect(read.ok).toBe(true);
+  expect(read.ok && read.profile.tanks).toHaveLength(200);
+  expect(read.ok && read.profile.progression).toHaveLength(7);
+  expect(read).toEqual({ ok: true, profile: maximal });
+}, 60000);
+
+test('deeply nested JSON is a plain refusal, not an exception', () => {
+  const depth = 200_000;
+  const text = `{"version":2,"extra":${'['.repeat(depth)}${']'.repeat(depth)}}`;
+  const read = profileFromFile(text);
+  expect(read.ok).toBe(false);
+  expect(!read.ok && typeof read.reason).toBe('string');
+});
+
+test('text above the one import limit is refused before it is parsed, the limit itself is not', () => {
+  expect(PROFILE_FILE_MAX_CHARS).toBe(80_000_000);
   const base = JSON.stringify({ ...filled(), pad: '' });
   const padded = (size: number) =>
     base.replace('"pad":""', `"pad":"${'x'.repeat(size - base.length + 0)}"`);
@@ -119,6 +163,6 @@ test('text above 5 MB is refused before it is parsed, 5 MB itself is not', () =>
   const over = profileFromFile(atLimit + ' ');
   expect(over).toEqual({
     ok: false,
-    reason: 'This file is too big to be a profile (the limit is 5 MB).',
+    reason: 'This file is too big to be a profile (the limit is 80 MB).',
   });
 });

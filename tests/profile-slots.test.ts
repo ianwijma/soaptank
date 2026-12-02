@@ -7,25 +7,34 @@ import {
   SLOT_COUNT,
   deleteSlot,
   duplicateSlot,
+  endSession,
   exportSlot,
   getSelectedSlot,
   importIntoSlot,
   listSlots,
+  loadSelectedProfile,
   profileFileName,
   renameSlot,
+  saveSelectedProfile,
   saveSlot,
   selectSlot,
 } from '../src/game/services/profile-slots';
+import { PROFILE_FILE_MAX_CHARS } from '../src/game/core/profile-file';
 import { loadProfile, saveProfile } from '../src/game/services/profile';
 
-const LEGACY = 'soaptank.profile.v1';
-const SELECTED = `${LEGACY}.selected`;
-const slot = (n: number) => `${LEGACY}.${n}`;
+// Slot 1 is stored under the original key; slots 2 to 6 append their number.
+const SLOT_1_KEY = 'soaptank.profile.v1';
+const SELECTED = `${SLOT_1_KEY}.selected`;
+const slot = (n: number) => (n === 1 ? SLOT_1_KEY : `${SLOT_1_KEY}.${n}`);
 interface Fake {
   items: Map<string, string>;
   failGet?: boolean;
   failSet?: boolean;
   failRemove?: boolean;
+  /** Only these keys fail (a read that throws, a write or a removal that throws). */
+  failGetKeys?: Set<string>;
+  failSetKeys?: Set<string>;
+  failRemoveKeys?: Set<string>;
 }
 function withStorage(run: (storage: Fake) => void) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -34,21 +43,22 @@ function withStorage(run: (storage: Fake) => void) {
     configurable: true,
     value: {
       getItem: (key: string) => {
-        if (storage.failGet) throw new Error('blocked');
+        if (storage.failGet || storage.failGetKeys?.has(key)) throw new Error('blocked');
         return storage.items.get(key) ?? null;
       },
       setItem: (key: string, value: string) => {
-        if (storage.failSet) throw new Error('quota');
+        if (storage.failSet || storage.failSetKeys?.has(key)) throw new Error('quota');
         storage.items.set(key, value);
       },
       removeItem: (key: string) => {
-        if (storage.failRemove) throw new Error('blocked');
+        if (storage.failRemove || storage.failRemoveKeys?.has(key)) throw new Error('blocked');
         storage.items.delete(key);
       },
     },
   });
   const error = console.error;
   console.error = () => {};
+  endSession();
   try {
     run(storage);
   } finally {
@@ -79,47 +89,31 @@ test('an empty store lists six empty slots and reads nothing as selected', () =>
   });
 });
 
-test('the old key moves to slot 1 unchanged, then is removed, and upgrades on load', () => {
+test('an existing profile under the original key is slot 1 and upgrades on load, nothing moves', () => {
   withStorage((storage) => {
     const raw = v1();
-    storage.items.set(LEGACY, raw);
-    const loaded = loadProfile();
-    expect(storage.items.get(slot(1))).toBe(raw);
-    expect(storage.items.has(LEGACY)).toBe(false);
-    expect(loaded).toEqual({ ...profile({ progression: [STARTER] }), name: 'Player' });
+    storage.items.set(SLOT_1_KEY, raw);
+    const loaded = loadSelectedProfile();
+    expect(loaded.slot).toBe(1);
+    expect(loaded.profile).toEqual({ ...profile({ progression: [STARTER] }), name: 'Player' });
+    expect(listSlots()[0]).toMatchObject({ slot: 1, state: 'ok' });
+    // Reading copied, moved and wrote nothing; the first save writes version 2 to the same key.
+    expect([...storage.items.keys()]).toEqual([SLOT_1_KEY]);
+    expect(storage.items.get(SLOT_1_KEY)).toBe(raw);
+    expect(saveSelectedProfile(loaded.profile)).toBe(true);
+    expect([...storage.items.keys()]).toEqual([SLOT_1_KEY]);
+    expect(JSON.parse(storage.items.get(SLOT_1_KEY)!).version).toBe(2);
   });
 });
 
-test('the old key is left alone while slot 1 is occupied', () => {
+test('deleting slot 1 leaves nothing behind that could come back', () => {
   withStorage((storage) => {
-    const mine = JSON.stringify(profile({ name: 'Mine' }));
-    storage.items.set(slot(1), mine);
-    storage.items.set(LEGACY, v1());
-    expect(loadProfile().name).toBe('Mine');
-    expect(listSlots()[0]).toMatchObject({ state: 'ok' });
-    expect(storage.items.get(slot(1))).toBe(mine);
-    expect(storage.items.get(LEGACY)).toBe(v1());
-  });
-});
-
-test('the old key stays when the write to slot 1 fails', () => {
-  withStorage((storage) => {
-    storage.items.set(LEGACY, v1());
-    storage.failSet = true;
-    listSlots();
-    expect(storage.items.has(LEGACY)).toBe(true);
-    expect(storage.items.has(slot(1))).toBe(false);
-  });
-});
-
-test('a failed removal of the old key is harmless', () => {
-  withStorage((storage) => {
-    storage.items.set(LEGACY, v1());
-    storage.failRemove = true;
-    expect(listSlots()[0]).toMatchObject({ state: 'ok' });
-    storage.failRemove = false;
-    expect(listSlots()[0]).toMatchObject({ state: 'ok' });
-    expect(storage.items.get(slot(1))).toBe(v1());
+    storage.items.set(SLOT_1_KEY, v1());
+    expect(deleteSlot(1)).toBe(true);
+    expect(storage.items.size).toBe(0);
+    expect(listSlots()[0]).toEqual({ slot: 1, state: 'empty' });
+    expect(loadSelectedProfile()).toEqual({ profile: defaultProfile(), slot: 1 });
+    expect(storage.items.size).toBe(0);
   });
 });
 
@@ -190,8 +184,8 @@ test('a broken slot is never changed by list, select-other, save-other, load or 
       listSlots();
       expect(selectSlot(2).ok).toBe(true);
       expect(saveSlot(2, profile({ name: 'Two', achievements: ['x'] }))).toBe(true);
-      expect(saveProfile(profile({ name: 'Two', achievements: ['y'] }))).toBe(true);
       expect(loadProfile().name).toBe('Two');
+      expect(saveProfile(profile({ name: 'Two', achievements: ['y'] }))).toBe(true);
       expect(renameSlot(2, 'Deux').ok).toBe(true);
       expect(duplicateSlot(2)).toEqual({ ok: true, slot: 3 });
       expect(deleteSlot(3)).toBe(true);
@@ -207,7 +201,6 @@ test('selecting, saving into, renaming, copying or exporting a broken slot is re
       expect(saveSlot(1, profile())).toBe(false);
       expect(renameSlot(1, 'New').ok).toBe(false);
       expect(duplicateSlot(1).ok).toBe(false);
-      expect(exportSlot(1)).toBeNull();
       expect(importIntoSlot(1, profileToFile(profile())).ok).toBe(false);
       expect(getSelectedSlot()).toBeNull();
       expect(storage.items.get(slot(1))).toBe(raw);
@@ -229,6 +222,7 @@ test('selecting an empty slot makes a default profile there and stamps the time'
   withStorage((storage) => {
     expect(selectSlot(3, 1234)).toEqual({ ok: true });
     expect(getSelectedSlot()).toBe(3);
+    expect(loadSelectedProfile().slot).toBe(3);
     expect(storage.items.get(SELECTED)).toBe('3');
     expect(JSON.parse(storage.items.get(slot(3))!)).toMatchObject({
       version: 2,
@@ -395,6 +389,7 @@ test('export then import gives an equal profile in another slot', () => {
     storage.items.set(slot(1), JSON.stringify(original));
     const file = exportSlot(1)!;
     expect(importIntoSlot(5, file.text)).toEqual({ ok: true });
+    expect(storage.items.has(slot(5))).toBe(true);
     expect(exportSlot(5)!.text).toBe(file.text);
     expect(listSlots()[4]).toEqual({
       slot: 5,
@@ -423,7 +418,7 @@ test('a bad file or a used slot changes nothing and gives the reason', () => {
       ['{nope', 'not valid JSON'],
       ['[1]', 'not a profile'],
       [JSON.stringify({ ...profile(), version: 9 }), 'newer version'],
-      ['x'.repeat(5 * 1024 * 1024 + 1), 'too big'],
+      ['x'.repeat(PROFILE_FILE_MAX_CHARS + 1), 'too big'],
     ];
     for (const [text, reason] of cases) {
       const result = importIntoSlot(2, text);
@@ -436,25 +431,253 @@ test('a bad file or a used slot changes nothing and gives the reason', () => {
   });
 });
 
-test('blocked storage: reads count as empty, the game runs on a default, writes return false', () => {
+test('a read that throws makes the slot unavailable: no write, import, select, copy or delete', () => {
+  withStorage((storage) => {
+    // Slot 2 holds a record from a newer game; its reads throw while writes would work.
+    const hidden = JSON.stringify({ ...profile({ name: 'Hidden' }), version: 3 });
+    storage.items.set(slot(2), hidden);
+    storage.items.set(slot(1), JSON.stringify(profile({ name: 'One' })));
+    storage.failGetKeys = new Set([slot(2)]);
+    expect(states()).toEqual(['ok', 'unavailable', 'empty', 'empty', 'empty', 'empty']);
+    expect(saveSlot(2, profile())).toBe(false);
+    expect(importIntoSlot(2, profileToFile(profile())).ok).toBe(false);
+    expect(selectSlot(2).ok).toBe(false);
+    expect(renameSlot(2, 'x').ok).toBe(false);
+    expect(duplicateSlot(2).ok).toBe(false);
+    expect(deleteSlot(2)).toBe(false);
+    expect(exportSlot(2)).toBeNull();
+    // A copy never lands in an unavailable slot: the first empty one is slot 3.
+    expect(duplicateSlot(1)).toEqual({ ok: true, slot: 3 });
+    expect(storage.items.get(slot(2))).toBe(hidden);
+    expect(storage.items.has(SELECTED)).toBe(false);
+  });
+});
+
+test('with every read throwing, the game runs on a default, never saves and writes nothing', () => {
   withStorage((storage) => {
     storage.items.set(slot(1), JSON.stringify(profile({ name: 'Hidden' })));
+    const before = new Map(storage.items);
     storage.failGet = true;
-    expect(states()).toEqual(Array(6).fill('empty'));
+    expect(states()).toEqual(Array(6).fill('unavailable'));
     expect(getSelectedSlot()).toBeNull();
+    expect(loadSelectedProfile()).toEqual({ profile: defaultProfile(), slot: null });
     expect(loadProfile()).toEqual(defaultProfile());
-    storage.failSet = true;
-    expect(saveProfile(profile())).toBe(false);
+    expect(saveProfile(profile({ name: 'Overwrite' }))).toBe(false);
     expect(saveSlot(1, profile())).toBe(false);
     expect(selectSlot(1).ok).toBe(false);
     expect(renameSlot(1, 'x').ok).toBe(false);
     expect(importIntoSlot(1, profileToFile(profile())).ok).toBe(false);
     expect(exportSlot(1)).toBeNull();
+    expect(deleteSlot(1)).toBe(false);
+    expect(storage.items).toEqual(before);
+  });
+});
+
+test('blocked writes and removals return failure', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ name: 'One' })));
+    storage.failSet = true;
+    expect(loadProfile().name).toBe('One');
+    expect(saveProfile(profile())).toBe(false);
+    expect(saveSlot(1, profile())).toBe(false);
+    expect(selectSlot(1).ok).toBe(false);
+    expect(renameSlot(1, 'x').ok).toBe(false);
+    expect(importIntoSlot(2, profileToFile(profile())).ok).toBe(false);
     storage.failRemove = true;
     expect(deleteSlot(1)).toBe(false);
     expect(storage.items.size).toBe(1);
   });
 });
+
+test('a game is bound to the slot it loaded: a tab that changes the selection does not redirect saves', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ name: 'One' })));
+    storage.items.set(slot(2), JSON.stringify(profile({ name: 'Two' })));
+    selectSlot(1);
+    expect(loadSelectedProfile()).toMatchObject({ slot: 1, profile: { name: 'One' } });
+    // Another tab selects slot 2.
+    selectSlot(2);
+    const two = storage.items.get(slot(2));
+    expect(saveSelectedProfile(profile({ name: 'One', achievements: ['m'] }))).toBe(true);
+    expect(JSON.parse(storage.items.get(slot(1))!).achievements).toEqual(['m']);
+    expect(storage.items.get(slot(2))).toBe(two);
+    // A fresh load rebinds to the new selection.
+    expect(loadSelectedProfile()).toMatchObject({ slot: 2, profile: { name: 'Two' } });
+    expect(saveProfile(profile({ name: 'Two', achievements: ['n'] }))).toBe(true);
+    expect(JSON.parse(storage.items.get(slot(2))!).achievements).toEqual(['n']);
+    expect(JSON.parse(storage.items.get(slot(1))!).achievements).toEqual(['m']);
+  });
+});
+
+test('a save is refused when its slot was deleted elsewhere, and the delete stays', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ name: 'One' })));
+    storage.items.set(slot(2), JSON.stringify(profile({ name: 'Two' })));
+    selectSlot(1);
+    loadSelectedProfile();
+    // Another tab deletes slot 1 (and so unselects it) and selects slot 2.
+    expect(deleteSlot(1)).toBe(true);
+    selectSlot(2);
+    const two = storage.items.get(slot(2));
+    expect(saveSelectedProfile(profile({ name: 'One' }))).toBe(false);
+    expect(saveProfile(profile({ name: 'One' }))).toBe(false);
+    expect(storage.items.has(slot(1))).toBe(false);
+    expect(storage.items.get(slot(2))).toBe(two);
+  });
+});
+
+test('a save is refused when its slot turned broken, became unreadable, or nothing was loaded', () => {
+  withStorage((storage) => {
+    expect(saveProfile(profile())).toBe(false);
+    expect(saveSelectedProfile(profile())).toBe(false);
+    storage.items.set(slot(1), JSON.stringify(profile({ name: 'One' })));
+    loadSelectedProfile();
+    storage.items.set(slot(1), BROKEN[1]);
+    expect(saveSelectedProfile(profile())).toBe(false);
+    expect(storage.items.get(slot(1))).toBe(BROKEN[1]);
+    storage.items.set(slot(1), JSON.stringify(profile({ name: 'One' })));
+    storage.failGetKeys = new Set([slot(1)]);
+    expect(saveSelectedProfile(profile())).toBe(false);
+    storage.failGetKeys = undefined;
+    expect(saveSelectedProfile(profile())).toBe(true);
+    // After a session ends nothing saves until the next load.
+    endSession();
+    expect(saveSelectedProfile(profile())).toBe(false);
+  });
+});
+
+test('an in-memory default session never saves, even when a slot frees up later', () => {
+  withStorage((storage) => {
+    for (let n = 1; n <= 6; n++) storage.items.set(slot(n), BROKEN[0]);
+    expect(loadSelectedProfile()).toEqual({ profile: defaultProfile(), slot: null });
+    deleteSlot(3);
+    expect(saveSelectedProfile(profile())).toBe(false);
+    expect(storage.items.has(slot(3))).toBe(false);
+  });
+});
+
+test('a new profile is created by the first save into the empty slot it loaded, once', () => {
+  withStorage((storage) => {
+    expect(loadSelectedProfile().slot).toBe(1);
+    expect(saveSelectedProfile(profile({ name: 'Fresh' }))).toBe(true);
+    expect(saveSelectedProfile(profile({ name: 'Fresh', achievements: ['a'] }))).toBe(true);
+    // Deleted elsewhere after it existed: refused.
+    deleteSlot(1);
+    expect(saveSelectedProfile(profile())).toBe(false);
+    expect(storage.items.size).toBe(0);
+    // Loaded empty, but another tab filled the slot before the first save: refused.
+    expect(loadSelectedProfile().slot).toBe(1);
+    storage.items.set(slot(1), JSON.stringify(profile({ name: 'Theirs' })));
+    expect(saveSelectedProfile(profile({ name: 'Mine' }))).toBe(false);
+    expect(JSON.parse(storage.items.get(slot(1))!).name).toBe('Theirs');
+  });
+});
+
+test('selecting an empty slot whose selection cannot be written leaves the slot empty', () => {
+  withStorage((storage) => {
+    storage.failSetKeys = new Set([SELECTED]);
+    const result = selectSlot(3, 5);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toContain('selection');
+    expect(storage.items.size).toBe(0);
+    expect(states()[2]).toBe('empty');
+  });
+});
+
+test('selecting an ok slot whose selection cannot be written puts its record back', () => {
+  withStorage((storage) => {
+    const raw = JSON.stringify(profile({ name: 'Two', lastPlayed: 1 }));
+    storage.items.set(slot(2), raw);
+    storage.failSetKeys = new Set([SELECTED]);
+    expect(selectSlot(2, 99).ok).toBe(false);
+    expect(storage.items.get(slot(2))).toBe(raw);
+    expect(storage.items.has(SELECTED)).toBe(false);
+  });
+});
+
+test('deleting the selected slot clears the selection first; if that fails nothing is removed', () => {
+  withStorage((storage) => {
+    selectSlot(2);
+    const raw = storage.items.get(slot(2));
+    storage.failRemoveKeys = new Set([SELECTED]);
+    expect(deleteSlot(2)).toBe(false);
+    expect(storage.items.get(slot(2))).toBe(raw);
+    expect(getSelectedSlot()).toBe(2);
+    // If the record removal then fails, the selection is already cleared and the profile stays.
+    storage.failRemoveKeys = new Set([slot(2)]);
+    expect(deleteSlot(2)).toBe(false);
+    expect(storage.items.get(slot(2))).toBe(raw);
+    expect(storage.items.has(SELECTED)).toBe(false);
+    storage.failRemoveKeys = undefined;
+    expect(deleteSlot(2)).toBe(true);
+    expect(storage.items.size).toBe(0);
+  });
+});
+
+test('the selected slot is never reported when it is empty, broken, unavailable or out of range', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(2), JSON.stringify(profile()));
+    storage.items.set(slot(4), BROKEN[0]);
+    storage.items.set(slot(5), JSON.stringify(profile()));
+    const pick = (value: string) => {
+      storage.items.set(SELECTED, value);
+      return getSelectedSlot();
+    };
+    expect(pick('2')).toBe(2);
+    expect(pick('3')).toBeNull();
+    expect(pick('4')).toBeNull();
+    expect(pick('0')).toBeNull();
+    expect(pick('7')).toBeNull();
+    expect(pick('abc')).toBeNull();
+    storage.failGetKeys = new Set([slot(5)]);
+    expect(pick('5')).toBeNull();
+  });
+});
+
+test('a broken slot is exported byte for byte under a broken file name', () => {
+  withStorage((storage) => {
+    const texts = [
+      '  {not json é\n',
+      '',
+      JSON.stringify({ ...profile(), version: 3 }, null, 4),
+      JSON.stringify({ ...profile(), version: 1, tanks: 'x' }) + '\n\n',
+    ];
+    texts.forEach((text, i) => storage.items.set(slot(i + 1), text));
+    // The last one is version 1 with an upgrade chain that throws, so it is broken (failed).
+    const failing = {
+      steps: [
+        () => {
+          throw new Error('boom');
+        },
+      ],
+      current: 2,
+    };
+    for (let n = 1; n <= 4; n++) {
+      expect(exportSlot(n, failing)).toEqual({
+        filename: `profile-${n}-broken.soapprofile`,
+        text: texts[n - 1],
+      });
+    }
+    expect(exportSlot(5, failing)).toBeNull();
+  });
+});
+
+test('a stored value nested 200,000 deep never makes listing or loading throw', () => {
+  withStorage((storage) => {
+    const depth = 200_000;
+    const deep = `${'['.repeat(depth)}${']'.repeat(depth)}`;
+    storage.items.set(slot(1), `{"version":2,"extra":${deep}}`);
+    storage.items.set(slot(2), deep);
+    storage.items.set(slot(3), JSON.stringify(profile({ name: 'Three' })));
+    expect(() => listSlots()).not.toThrow();
+    expect(states().slice(0, 3)).toEqual(['broken', 'broken', 'ok']);
+    expect(loadSelectedProfile()).toMatchObject({ slot: 3 });
+    const imported = importIntoSlot(4, `{"version":2,"extra":${deep}}`);
+    expect(imported.ok).toBe(false);
+    expect(!imported.ok && typeof imported.reason).toBe('string');
+    expect(storage.items.has(slot(4))).toBe(false);
+  });
+}, 30000);
 
 test('writes that fail leave the stored text as it was', () => {
   withStorage((storage) => {

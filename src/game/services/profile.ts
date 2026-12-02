@@ -54,7 +54,7 @@ export function loadProfile(
   current: number = PROFILE_VERSION,
 ): Profile {
   try {
-    return loadSelectedProfile({ steps, current });
+    return loadSelectedProfile({ steps, current }).profile;
   } catch {
     return defaultProfile();
   }

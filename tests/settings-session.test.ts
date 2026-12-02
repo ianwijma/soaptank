@@ -23,6 +23,7 @@ test('SaveGameData persists lower-level flags without mutating live settings', (
   });
   try {
     const settings = changeSetting({ ...DEFAULT_SETTINGS, zoom: 0.65 }, 'efficient', true);
+    loadProfile();
     expect(saveProfile({ ...defaultProfile(), settings })).toBe(true);
     const saved = JSON.parse(stored!).settings;
     expect([

@@ -7,7 +7,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 const enemy: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
   .enemy_tanks[0];
 const savedTanks = (page: Page): Promise<TankDesign[]> =>
-  page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1.1')!).tanks);
+  page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks);
 test(`viewer save keeps its button states, suppresses geometry duplicates and preserves shared-ID designs`, async ({
   page,
 }) => {

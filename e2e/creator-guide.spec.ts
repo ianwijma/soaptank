@@ -15,7 +15,7 @@ test(`creator guide follows its six pages and latches on entry`, async ({ page }
   await expect(guide.getByRole('button', { name: 'Previous creator guide page' })).toHaveCount(0);
   expect(
     await page.evaluate(
-      () => JSON.parse(localStorage.getItem('soaptank.profile.v1.1')!).creatorHelpSeen,
+      () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).creatorHelpSeen,
     ),
   ).toBe(true);
   await page.locator('.creator').screenshot();

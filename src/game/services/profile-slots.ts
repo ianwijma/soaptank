@@ -1,12 +1,17 @@
 /**
- * Profile slots in `localStorage`. A browser holds `SLOT_COUNT` profiles: slot n is stored under
- * `soaptank.profile.v1.<n>` (the `.v1` is the key family, not the profile version), the slot
- * picked for play under `soaptank.profile.v1.selected`.
+ * Profile slots in `localStorage`. A browser holds `SLOT_COUNT` profiles: slot 1 is stored under
+ * the key `soaptank.profile.v1` (the key the single profile always used, so an existing player's
+ * profile simply is slot 1), slots 2 to 6 under `soaptank.profile.v1.2` .. `.6`, and the slot
+ * picked for play under `soaptank.profile.v1.selected`. Nothing is ever copied or moved.
  *
- * A slot's state is derived on every read and never stored: `empty` (no record), `ok` (it
- * loads) or `broken` (it does not, with the reason). A broken slot's text is never written by
- * anything here except an explicit delete. Every storage access sits in try/catch: a read that
- * throws counts as empty, a write that throws returns a failure.
+ * A slot's state is derived on every read and never stored: `empty` (a read succeeded and found
+ * no record), `ok` (it loads), `broken` (it does not, with the reason) or `unavailable` (the read
+ * itself threw, so nothing is known). Only `empty` allows a new record. A broken slot's text is
+ * never written by anything here except an explicit delete; an unavailable slot is never written
+ * or deleted. Every storage access sits in try/catch: a write that throws returns a failure.
+ *
+ * A running game is bound to the slot it loaded (see `loadSelectedProfile`): saves go there and
+ * nowhere else, so another tab changing the selection cannot make this one overwrite a profile.
  */
 import {
   PROFILE_UPGRADES,
@@ -24,9 +29,10 @@ import { MAX_LEVEL } from '../core/tiers';
 import type { Profile } from '../core/types';
 
 export const SLOT_COUNT = 6;
-const LEGACY_KEY = 'soaptank.profile.v1';
-const SELECTED_KEY = `${LEGACY_KEY}.selected`;
-const slotKey = (slot: number) => `${LEGACY_KEY}.${slot}`;
+const BASE_KEY = 'soaptank.profile.v1';
+const SELECTED_KEY = `${BASE_KEY}.selected`;
+/** Slot 1 keeps the original key; the others append their number. */
+const slotKey = (slot: number) => (slot === 1 ? BASE_KEY : `${BASE_KEY}.${slot}`);
 const SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => i + 1);
 const validSlot = (slot: unknown): slot is number =>
   typeof slot === 'number' && Number.isInteger(slot) && slot >= 1 && slot <= SLOT_COUNT;
@@ -42,6 +48,7 @@ export interface SlotSummary {
 }
 export type SlotInfo =
   | { slot: number; state: 'empty' }
+  | { slot: number; state: 'unavailable' }
   | { slot: number; state: 'ok'; summary: SlotSummary }
   | { slot: number; state: 'broken'; reason: BrokenReason };
 export type SlotResult = { ok: true } | { ok: false; reason: string };
@@ -55,43 +62,31 @@ const REAL: Chain = { steps: PROFILE_UPGRADES, current: PROFILE_VERSION };
 
 type Inspection =
   | { state: 'empty' }
-  | { state: 'ok'; profile: Profile }
-  | { state: 'broken'; reason: BrokenReason };
+  | { state: 'unavailable' }
+  | { state: 'ok'; profile: Profile; raw: string }
+  | { state: 'broken'; reason: BrokenReason; raw: string };
 
+const UNAVAILABLE = 'The browser would not let this profile be read.';
+const NOT_STORED = 'The browser would not store the profile.';
+
+/** Never throws, whatever the stored text is. */
 function inspect(slot: number, chain: Chain): Inspection {
   let raw: string | null;
   try {
     raw = localStorage.getItem(slotKey(slot));
   } catch {
-    return { state: 'empty' };
+    return { state: 'unavailable' };
   }
   if (raw === null) return { state: 'empty' };
-  let value: unknown;
+  if (typeof raw !== 'string') return { state: 'broken', reason: 'unreadable', raw: String(raw) };
   try {
-    value = JSON.parse(raw);
+    const read = readProfileValue(JSON.parse(raw), chain.steps, chain.current);
+    if (read.ok) return { state: 'ok', profile: read.profile, raw };
+    // A failed step is reported; the stored record is left as it is.
+    if (read.reason === 'failed') console.error('Profile upgrade failed.', read.error);
+    return { state: 'broken', reason: read.reason, raw };
   } catch {
-    return { state: 'broken', reason: 'unreadable' };
-  }
-  const read = readProfileValue(value, chain.steps, chain.current);
-  if (read.ok) return { state: 'ok', profile: read.profile };
-  // A failed step is reported; the stored record is left as it is.
-  if (read.reason === 'failed') console.error('Profile upgrade failed.', read.error);
-  return { state: 'broken', reason: read.reason };
-}
-
-/** The old single-profile key moves to slot 1 once, unchanged, and is removed after that write. */
-function adoptLegacy() {
-  try {
-    const legacy = localStorage.getItem(LEGACY_KEY);
-    if (legacy === null || localStorage.getItem(slotKey(1)) !== null) return;
-    localStorage.setItem(slotKey(1), legacy);
-  } catch {
-    return;
-  }
-  try {
-    localStorage.removeItem(LEGACY_KEY);
-  } catch {
-    // The copy in slot 1 is what counts from now on; the next read leaves the old key alone.
+    return { state: 'broken', reason: 'unreadable', raw };
   }
 }
 
@@ -104,7 +99,7 @@ function write(slot: number, profile: Profile): boolean {
   }
 }
 
-/** The number stored as the selection, if it is a slot. It may point at a broken slot. */
+/** The number stored as the selection, if it is a slot. It may point at a slot that is not ok. */
 function storedSelection(): number | null {
   try {
     const n = Number(localStorage.getItem(SELECTED_KEY));
@@ -115,14 +110,14 @@ function storedSelection(): number | null {
 }
 
 /**
- * The slot the game plays: the selected one unless it is broken, else the first `ok` slot, else
- * the first empty one. Null only when all six are broken.
+ * The slot the game plays: the selected one if it is `ok`, else the first `ok` slot, else the
+ * first empty one. Null when no slot can be used (all broken or unavailable).
  */
 function activeSlot(chain: Chain): { slot: number; found: Inspection } | null {
   const selected = storedSelection();
   if (selected) {
     const found = inspect(selected, chain);
-    if (found.state !== 'broken') return { slot: selected, found };
+    if (found.state === 'ok') return { slot: selected, found };
   }
   let empty: number | null = null;
   for (const slot of SLOTS) {
@@ -142,28 +137,27 @@ function summarize(profile: Profile): SlotSummary {
   };
 }
 
-/** The six slots with their state, read fresh. */
+/** The six slots with their state, read fresh. Never throws. */
 export function listSlots(chain: Chain = REAL): SlotInfo[] {
-  adoptLegacy();
   return SLOTS.map((slot): SlotInfo => {
     const found = inspect(slot, chain);
     if (found.state === 'ok') return { slot, state: 'ok', summary: summarize(found.profile) };
-    return found.state === 'broken'
-      ? { slot, state: 'broken', reason: found.reason }
-      : { slot, state: 'empty' };
+    if (found.state === 'broken') return { slot, state: 'broken', reason: found.reason };
+    return { slot, state: found.state };
   });
 }
 
-/** The selected slot, or null when none is selected (or it is broken). */
+/** The selected slot, or null when none is selected or it is empty, broken or unavailable. */
 export function getSelectedSlot(chain: Chain = REAL): number | null {
-  adoptLegacy();
   const selected = storedSelection();
-  return selected && inspect(selected, chain).state !== 'broken' ? selected : null;
+  return selected && inspect(selected, chain).state === 'ok' ? selected : null;
 }
 
 /**
  * Selects a slot for play and stamps `lastPlayed`. An empty slot gets a new default profile.
- * A broken slot is refused and left as it is.
+ * Broken and unavailable slots are refused and left as they are. The record is written first,
+ * then the selection; if the selection cannot be written the record is put back as it was (an
+ * empty slot is emptied again) and the result is a failure.
  */
 export function selectSlot(
   slot: number,
@@ -171,43 +165,73 @@ export function selectSlot(
   chain: Chain = REAL,
 ): SlotResult {
   if (!validSlot(slot)) return { ok: false, reason: 'There is no such slot.' };
-  adoptLegacy();
   const found = inspect(slot, chain);
+  if (found.state === 'unavailable') return { ok: false, reason: UNAVAILABLE };
   if (found.state === 'broken')
     return { ok: false, reason: 'This profile cannot be loaded, so it cannot be selected.' };
   const profile = found.state === 'ok' ? found.profile : defaultProfile();
-  if (!write(slot, { ...profile, lastPlayed: now }))
-    return { ok: false, reason: 'The browser would not store the profile.' };
+  if (!write(slot, { ...profile, lastPlayed: now })) return { ok: false, reason: NOT_STORED };
   try {
     localStorage.setItem(SELECTED_KEY, String(slot));
   } catch {
+    try {
+      if (found.state === 'ok') localStorage.setItem(slotKey(slot), found.raw);
+      else localStorage.removeItem(slotKey(slot));
+    } catch {
+      // Best effort: the slot keeps what was written, and the selection is unchanged.
+    }
     return { ok: false, reason: 'The browser would not store the selection.' };
   }
   return { ok: true };
 }
 
+/** The slot a loaded game is bound to, and whether that slot held a record when it loaded. */
+let session: { slot: number; hadRecord: boolean } | null = null;
+
+/** Forgets the bound slot: nothing is saved until the next load. For a fresh start and tests. */
+export function endSession() {
+  session = null;
+}
+
 /**
- * The profile the game plays (see `activeSlot`); a default one in memory when the slot is empty,
- * all slots are broken or storage is blocked. Loading never writes (but see `adoptLegacy`).
+ * The profile the game plays and the slot it came from (see `activeSlot`), which the game is then
+ * bound to until the next load. A default profile in memory, with slot null, when no slot can be
+ * used or storage is blocked; such a session never saves. Loading never writes.
  */
-export function loadSelectedProfile(chain: Chain = REAL): Profile {
-  adoptLegacy();
+export function loadSelectedProfile(chain: Chain = REAL): {
+  profile: Profile;
+  slot: number | null;
+} {
+  session = null;
   const active = activeSlot(chain);
-  return active?.found.state === 'ok' ? active.found.profile : defaultProfile();
+  if (!active) return { profile: defaultProfile(), slot: null };
+  session = { slot: active.slot, hadRecord: active.found.state === 'ok' };
+  return {
+    profile: active.found.state === 'ok' ? active.found.profile : defaultProfile(),
+    slot: active.slot,
+  };
 }
 
-/** Saves into the slot the game plays. False when storage fails or every slot is broken. */
+/**
+ * Saves into the slot the last load bound to, and only there. Refused (false) when nothing was
+ * loaded, the load found no usable slot, or that slot changed since: it is broken, unavailable or
+ * was emptied elsewhere (a delete is respected), or it was empty at load and someone else has
+ * filled it since. False too when storage fails.
+ */
 export function saveSelectedProfile(profile: Profile, chain: Chain = REAL): boolean {
-  adoptLegacy();
-  const active = activeSlot(chain);
-  return active ? write(active.slot, profile) : false;
+  if (!session) return false;
+  const found = inspect(session.slot, chain);
+  if (found.state !== (session.hadRecord ? 'ok' : 'empty')) return false;
+  if (!write(session.slot, profile)) return false;
+  session.hadRecord = true;
+  return true;
 }
 
-/** Saves into a given slot; refused for a broken slot or a bad number. */
+/** Saves into a given slot; refused for a broken or unavailable slot or a bad number. */
 export function saveSlot(slot: number, profile: Profile, chain: Chain = REAL): boolean {
   if (!validSlot(slot)) return false;
-  adoptLegacy();
-  return inspect(slot, chain).state === 'broken' ? false : write(slot, profile);
+  const state = inspect(slot, chain).state;
+  return state === 'ok' || state === 'empty' ? write(slot, profile) : false;
 }
 
 /** Renames an `ok` slot. The name is trimmed and must be 1 to 40 characters. */
@@ -216,13 +240,12 @@ export function renameSlot(slot: number, name: string, chain: Chain = REAL): Slo
   if (trimmed.length < 1 || trimmed.length > PROFILE_NAME_MAX)
     return { ok: false, reason: `A name has 1 to ${PROFILE_NAME_MAX} characters.` };
   if (!validSlot(slot)) return { ok: false, reason: 'There is no such slot.' };
-  adoptLegacy();
   const found = inspect(slot, chain);
   if (found.state !== 'ok')
     return { ok: false, reason: 'Only a profile that loads can be renamed.' };
   return write(slot, { ...found.profile, name: trimmed })
     ? { ok: true }
-    : { ok: false, reason: 'The browser would not store the profile.' };
+    : { ok: false, reason: NOT_STORED };
 }
 
 /** Copies an `ok` slot into the first empty slot. Refused when none is empty. */
@@ -231,7 +254,6 @@ export function duplicateSlot(
   chain: Chain = REAL,
 ): { ok: true; slot: number } | { ok: false; reason: string } {
   if (!validSlot(slot)) return { ok: false, reason: 'There is no such slot.' };
-  adoptLegacy();
   const source = inspect(slot, chain);
   if (source.state !== 'ok')
     return { ok: false, reason: 'Only a profile that loads can be copied.' };
@@ -239,15 +261,19 @@ export function duplicateSlot(
   if (!target) return { ok: false, reason: 'Every slot is in use.' };
   return write(target, source.profile)
     ? { ok: true, slot: target }
-    : { ok: false, reason: 'The browser would not store the profile.' };
+    : { ok: false, reason: NOT_STORED };
 }
 
-/** Deletes a slot's record, whatever its state. Deleting the selected slot unselects it. */
-export function deleteSlot(slot: number): boolean {
+/**
+ * Deletes a slot's record, whatever its state except unavailable (refused: nothing is known about
+ * it). Deleting the selected slot unselects it first; if that fails nothing is removed.
+ */
+export function deleteSlot(slot: number, chain: Chain = REAL): boolean {
   if (!validSlot(slot)) return false;
+  if (inspect(slot, chain).state === 'unavailable') return false;
   try {
+    if (Number(localStorage.getItem(SELECTED_KEY)) === slot) localStorage.removeItem(SELECTED_KEY);
     localStorage.removeItem(slotKey(slot));
-    if (storedSelection() === slot) localStorage.removeItem(SELECTED_KEY);
     return true;
   } catch {
     return false;
@@ -263,14 +289,19 @@ export function profileFileName(name: string): string {
   return `${safe || 'profile'}.soapprofile`;
 }
 
-/** The file for an `ok` slot, or null. The browser download itself is not done here. */
+/**
+ * The file for an `ok` slot. A `broken` slot gives its stored text byte for byte, named
+ * `profile-<slot>-broken.soapprofile`, so it can be kept before it is deleted. Null for an
+ * empty or unavailable slot. The browser download itself is not done here.
+ */
 export function exportSlot(
   slot: number,
   chain: Chain = REAL,
 ): { filename: string; text: string } | null {
   if (!validSlot(slot)) return null;
-  adoptLegacy();
   const found = inspect(slot, chain);
+  if (found.state === 'broken')
+    return { filename: `profile-${slot}-broken.soapprofile`, text: found.raw };
   if (found.state !== 'ok') return null;
   return { filename: profileFileName(found.profile.name), text: profileToFile(found.profile) };
 }
@@ -278,12 +309,11 @@ export function exportSlot(
 /** Stores a `.soapprofile` text in an empty slot. A bad file or a used slot changes nothing. */
 export function importIntoSlot(slot: number, text: string, chain: Chain = REAL): SlotResult {
   if (!validSlot(slot)) return { ok: false, reason: 'There is no such slot.' };
-  adoptLegacy();
-  if (inspect(slot, chain).state !== 'empty')
+  const state = inspect(slot, chain).state;
+  if (state === 'unavailable') return { ok: false, reason: UNAVAILABLE };
+  if (state !== 'empty')
     return { ok: false, reason: 'A file can only be loaded into an empty slot.' };
   const read = profileFromFile(text, chain.steps, chain.current);
   if (!read.ok) return read;
-  return write(slot, read.profile)
-    ? { ok: true }
-    : { ok: false, reason: 'The browser would not store the profile.' };
+  return write(slot, read.profile) ? { ok: true } : { ok: false, reason: NOT_STORED };
 }

@@ -102,6 +102,21 @@ test('a step that returns no object, or a missing step, counts as failed', () =>
   expect(upgradeProfile({ version: 1 }, [], 2)).toMatchObject({ ok: false, reason: 'failed' });
 });
 
+test('input that cannot be copied is unreadable, not an exception', () => {
+  // 200,000 nested arrays make structuredClone throw a RangeError.
+  const deep = [] as unknown[];
+  let inner = deep;
+  for (let i = 0; i < 200_000; i++) {
+    const next: unknown[] = [];
+    inner.push(next);
+    inner = next;
+  }
+  expect(upgradeProfile({ version: 1, extra: deep }, [], 1)).toEqual({
+    ok: false,
+    reason: 'unreadable',
+  });
+});
+
 test('newer, unreadable and invalid versions are refused without running steps', () => {
   const log: string[] = [];
   expect(upgradeProfile({ version: 4 }, chain(log), 3)).toEqual({ ok: false, reason: 'newer' });

@@ -12,8 +12,19 @@ import {
 import { profileRecord, validateProfile } from './profile-validation';
 import type { Profile } from './types';
 
-/** A file above this many characters is refused before it is parsed. */
-export const PROFILE_FILE_MAX_CHARS = 5 * 1024 * 1024;
+/**
+ * A file above this many characters is refused before it is parsed. It is the one import limit,
+ * set so that whatever the validation accepts fits once exported (indented):
+ *   designs   = 200 tanks + 7 progression entries (the caps in `validateProfile`)      = 207
+ *   one part  = 5 numbers (at most 24 characters each, with key, indent and comma, ~46)
+ *               + key, type and braces, budgeted at 400 characters in all
+ *   one design = 400 parts x 400 + sourceCode (at most 200,000) + id, name, author and
+ *               the other fields (budgeted 4,096)                                       = 364,096
+ *   total     = 207 x 364,096 = 75.4 million characters, so 80 million.
+ * Strings the validation does not cap (id, author, a part's key) and extra fields it keeps are
+ * bounded by what `localStorage` can hold, which is far below this.
+ */
+export const PROFILE_FILE_MAX_CHARS = 80 * 1000 * 1000;
 
 export type ProfileRead =
   | { ok: true; profile: Profile }
@@ -44,7 +55,10 @@ export function profileFromFile(
   current: number = PROFILE_VERSION,
 ): ProfileFileRead {
   if (text.length > PROFILE_FILE_MAX_CHARS)
-    return { ok: false, reason: 'This file is too big to be a profile (the limit is 5 MB).' };
+    return {
+      ok: false,
+      reason: `This file is too big to be a profile (the limit is ${PROFILE_FILE_MAX_CHARS / 1_000_000} MB).`,
+    };
   let value: unknown;
   try {
     value = JSON.parse(text);

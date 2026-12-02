@@ -32,7 +32,13 @@ export function upgradeProfile(
   if (!stored || typeof stored !== 'object' || Array.isArray(stored))
     return { ok: false, reason: 'unreadable' };
   // The steps work on a copy, so a step that changes its argument cannot reach the caller's data.
-  let value = structuredClone(stored) as Record<string, unknown>;
+  // The clone throws on input it cannot copy (such as 10,000 nested arrays): that is unreadable.
+  let value: Record<string, unknown>;
+  try {
+    value = structuredClone(stored) as Record<string, unknown>;
+  } catch {
+    return { ok: false, reason: 'unreadable' };
+  }
   const version = value.version;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1)
     return { ok: false, reason: 'unreadable' };

@@ -70,7 +70,7 @@ test('sound, gesture resume, P/Escape, zoom, guide and centered creator button',
   );
   expect(
     await page.evaluate(
-      () => JSON.parse(localStorage.getItem('soaptank.profile.v1.1')!).settings.zoom,
+      () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings.zoom,
     ),
   ).toBe(0.65);
 });
