@@ -43,9 +43,11 @@ const results: Result[] = [];
 for (const source of sources) {
   const started = performance.now();
   try {
-    const recording = recordRun(source.config, source.driver(), {
+    const { driver, observe, reached } = source.start();
+    const recording = recordRun(source.config, driver, {
       maxFrames: source.maxFrames,
-      reached: source.reached,
+      reached,
+      onFrame: observe,
     });
     const file = join(folder, `${source.name}${RUN_EXTENSION}`);
     const text = encodeRecording(recording);

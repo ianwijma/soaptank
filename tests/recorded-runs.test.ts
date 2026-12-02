@@ -20,6 +20,7 @@ import {
   replayRun,
   type Driver,
 } from '../tools/recorded-runs/run';
+import { RUN_SOURCES } from '../tools/recorded-runs/sources';
 
 const config: RunConfig = { seed: 7, localTanks: [], history: [], secondaryHelpSeen: false };
 
@@ -658,6 +659,81 @@ test('a bot run records the bot own choices and replays them', () => {
   expect(pilot).toContain("world.command({ type: 'place-upgrade'");
   const result = replayRun(decodeRecording(encodeRecording(recording)));
   expect(result).toEqual({ ok: true, frames: 3200 });
+});
+
+const targeted = RUN_SOURCES.filter((source) => !source.name.startsWith('bot-seed-'));
+const sourceNamed = (name: string) => RUN_SOURCES.find((source) => source.name === name);
+const TARGETED_NAME = /^(tier-[1-6]|boss|downgrade|escape-level-0|field-crossing|custom-enemies)$/;
+
+test('every run source has a unique kebab-case name', () => {
+  const names = RUN_SOURCES.map((source) => source.name);
+  expect(new Set(names).size).toBe(names.length);
+  for (const name of names) expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+  for (const source of targeted) expect(source.name).toMatch(TARGETED_NAME);
+});
+
+test('the targeted runs cover every tier, the boss, death, crossing and custom enemies', () => {
+  for (const tier of [1, 2, 3, 4, 5, 6]) {
+    const top = sourceNamed(`tier-${tier}`)?.config.history.at(-1);
+    expect(top?.classId).toBe(tier);
+    expect(top?.avatar).toBe(true);
+  }
+  for (const name of ['boss', 'downgrade', 'escape-level-0', 'field-crossing', 'custom-enemies'])
+    expect(sourceNamed(name)).toBeDefined();
+  // The boss starts at the top level, and the escape at the bottom one.
+  expect(sourceNamed('boss')?.config.history).toHaveLength(7);
+  expect(sourceNamed('escape-level-0')?.config.history).toEqual([]);
+  expect(sourceNamed('downgrade')?.config.history.length).toBeGreaterThan(2);
+  // Custom enemy tanks are enemies, and the custom avatar is one.
+  const custom = sourceNamed('custom-enemies')?.config.localTanks ?? [];
+  expect(custom.filter((tank) => !tank.avatar).length).toBeGreaterThanOrEqual(2);
+  expect(custom.some((tank) => tank.avatar)).toBe(true);
+});
+
+/** Records a source, and replays the recording the way the replay test does. */
+function recordAndReplay(name: string) {
+  const source = sourceNamed(name)!;
+  const run = source.start();
+  const recording = recordRun(source.config, run.driver, {
+    maxFrames: source.maxFrames,
+    reached: run.reached,
+    onFrame: run.observe,
+  });
+  const text = encodeRecording(recording);
+  const replayed = source.start();
+  let end: World | undefined;
+  const result = replayRun(decodeRecording(text), {
+    onFrame: replayed.observe,
+    onEnd: (world) => (end = world),
+  });
+  return { source, recording, text, result, reachedOnReplay: !!end && replayed.reached(end) };
+}
+
+test('a targeted run records, ends by itself, and reaches its end on replay', () => {
+  const { source, recording, text, result, reachedOnReplay } = recordAndReplay('escape-level-0');
+  expect(result).toEqual({ ok: true, frames: recording.frames.length });
+  expect(recording.frames.length).toBeGreaterThan(100);
+  expect(recording.frames.length).toBeLessThan(source.maxFrames);
+  expect(reachedOnReplay).toBe(true);
+  // Each recording gets a driver and a memory of its own: the same source gives the same bytes.
+  expect(recordAndReplay('escape-level-0').text).toBe(text);
+});
+
+test('a shorter valid recording of a targeted run does not reach its facts on replay', () => {
+  const { source, recording } = recordAndReplay('escape-level-0');
+  const cut = Math.floor(recording.frames.length / 3);
+  // A run of the same start that simply stands still: valid, replays without a difference.
+  const short = recordRun(source.config, (_world, frame) => (frame < cut ? emptyInput() : 'stop'), {
+    maxFrames: source.maxFrames,
+  });
+  const replayed = source.start();
+  let end: World | undefined;
+  const result = replayRun(decodeRecording(encodeRecording(short)), {
+    onFrame: replayed.observe,
+    onEnd: (world) => (end = world),
+  });
+  expect(result).toEqual({ ok: true, frames: cut });
+  expect(replayed.reached(end!)).toBe(false);
 });
 
 test('the fingerprint sees small changes and changes nothing itself', () => {

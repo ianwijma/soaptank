@@ -87,6 +87,14 @@ A recorded run is a stored play of the game: its start, every input and the chec
 
 - **What they check.** The test replays each run without a browser and compares a fingerprint of the world every 50 frames. A failing replay names the first frame that differs and the last frame that matched.
 - **Where they run.** The `Recorded runs` job in CI. `bun run check` also replays them locally, and `bun run test:recorded` runs only them. One replay takes about 30 to 40 seconds, measured locally on 2026-12-02.
+- **The bot runs.** `bot-seed-<n>`: the bot plays a whole game from an empty start, on three seeds.
+- **The targeted runs.** Short runs, each for one thing. They start from their configuration alone and end soon after they have seen what they are for (`tools/recorded-runs/targeted.ts`). The replay checks that too: the same facts are kept while a run is replayed, and a replay that does not reach them fails.
+  - `tier-1` to `tier-6`: the bot fights for 1,500 frames as the built-in tank of that tier.
+  - `boss`: from level 6, until the boss is triggered and defeated. It is the longest run, about 15,000 frames.
+  - `downgrade`: a level 2 avatar takes lethal damage and drops a level.
+  - `escape-level-0`: the starter takes a lethal hit and is thrown into another field.
+  - `field-crossing`: out of the start field, back into it from the cache, and into a second new field.
+  - `custom-enemies`: custom enemy tanks and a custom avatar in the roster.
 - **Re-recording.** `bun run record` is the one command that re-records. `bun run record <name>` re-records only the named runs. It prints for each run whether the file changed. A full re-record also deletes files that no source owns.
 - **A change that re-records must say why in its pull request description.** A rule change that moves a recording is allowed, but the reviewer has to see that it was meant.
 - **The limit.** They guard the rules only. They do not check drawing or sound.
