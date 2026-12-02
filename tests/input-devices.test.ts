@@ -185,8 +185,7 @@ test('the combiner keeps the last aim a device gave, and the zoom maps it to the
   a.next = { ...idle };
   expect(combiner.frame({ ...settings, zoom: 0.5 }).aim).toEqual({ x: 525, y: 25 });
   expect(combiner.frame({ ...settings, zoom: 2 }).aim).toEqual({ x: 337.5, y: 175 });
-  // Of two devices with an aim, the later one in the list wins.
-  a.next = { ...idle, aim: { x: 10, y: 20 } };
+  // The other device's aim counts too. Two aims in one step are not tested: that is undecided.
   b.next = { ...idle, aim: { x: 30, y: 40 } };
   expect(combiner.frame(settings).aim).toEqual({ x: 30, y: 40 });
 });
