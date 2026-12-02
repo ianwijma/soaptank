@@ -1,6 +1,6 @@
 # Soap Tank: plan
 
-**Status: plan. Steps 0 to 4 of section 8 are done. Step 5 has every item in place and waits for the maintainer's play session. The rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
+**Status: plan. Steps 0 to 4 of section 8 are done. Step 5 has every item in place. It waits for a green CI run on `develop` with all of it merged, and for the maintainer's play session. The rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
 
 ## 1. What Soap Tank is
 
@@ -314,7 +314,7 @@ Declarations are counted from the source on 2026-11-17. The numbers of tests run
 
 - **Rule tests.** About 1,050 test declarations in 157 files under `tests/`, run by `bun run check`, which runs 1,215 tests; some declarations are repeated over several inputs. They exercise the engine without a browser, and none import a React component.
 - **Browser tests.** 111 files under `e2e/`, run by `bun run test:e2e` one at a time against a production build. The full suite runs 150 tests, all on the stand-in artwork.
-- **CI.** On pull requests, pushes to `develop` and manual runs: the format check, the TypeScript check, the rule tests, and the full browser suite (`bun run test:e2e`) split into slices, plus the bot playthrough in its own job. The whole run takes about 3.5 minutes (measured on 2026-12-01; see `docs/delivery.md`).
+- **CI.** On pull requests, pushes to `develop` and manual runs: the format check, the TypeScript check, the lint for imports between layers (since phase 4), the rule tests, and the full browser suite (`bun run test:e2e`) split into slices, plus the bot playthrough in its own job. The whole run takes about 3.5 minutes (measured on 2026-12-01; see `docs/delivery.md`).
 - **A full playthrough.** A bot plays a fresh game through to the boss and the win screen from a fixed random seed (`tools/playthrough/`, `e2e/playthrough.spec.ts`). It runs in a browser and checks broad outcomes such as "won" and "reached every level", not the exact course of the run.
 - **Not present.** Coverage measurement and a linter (a linter for imports between layers exists since phase 4; coverage is measured in `docs/safety-net.md`). No development dependency is set to `latest`: `@playwright/test` and the type packages are pinned to exact versions in `package.json`, and the others use version ranges that the committed `bun.lock` and CI's `--frozen-lockfile` fix.
 
@@ -509,7 +509,7 @@ The code is restructured so each workstream has a place to attach. Each item kee
 
 **Done when** every item in the table is in place with unchanged defaults, CI is green, and a manual play session finds no difference.
 
-**In place on 2026-12-02**, in pull requests #49 to #60. **Still open: the manual play session.** `docs/architecture.md` describes the code as it is now.
+**In place on 2026-12-02**, in pull requests #49 to #60. **Still open:** a green CI run on `develop` with all of it merged, and the manual play session. `docs/architecture.md` describes the code as it is now.
 
 | Item | What is in place |
 | --- | --- |
@@ -528,23 +528,26 @@ No recorded run was re-recorded.
 
 - **World state inventory.** A document and a test. `World` itself is unchanged: its callbacks are still plain fields.
 - **Sharpness.** The plan says "one service". It is a module of the rendering layer, so that rendering does not import the browser services.
-- **Tier tables.** The tables are data and no longer have six built in. The limits that decide who gets which tier stay as the number 6 in the code, because following the table would open a seventh tier before the first boss (section 2). Workstream I changes them: the tier cap of the allowance and of the editor, the upgrade offers, the level-up check, and the editor's ring and class gates. So do the rule formulas that contain a tier number (for example the spike and repulsor forces).
+- **Tier tables.** The tables are data and no longer have six built in. Adding a row alone does not open a seventh tier.
+  - **Follows the table:** which class a stored design may have (`TIER_COUNT`), the length of the saved history (`LEVEL_COUNT`), the level a run starts at from its history, and the level of the enemy weapon budget (`MAX_LEVEL`).
+  - **Stays a number in the code:** the limits that decide who gets which tier. Following the table there would open a seventh tier before the first boss (section 2). These are the tier cap of the allowance, of tank eligibility and of the editor, the upgrade offers and their loading, the level-up check, and the editor's ring and class gates. Workstream I changes them when it builds the unlock.
+  - **For workstream I to look at:** the rule formulas that contain a tier number, for example the spike and repulsor forces.
 - **Input.** There is one device. Which aim counts when two devices give one in the same step is not decided (workstream B).
 - **Stage size.** The editor and viewer screens keep their own numbers until workstream E replaces them. Numbers that are not the stage size stay numbers: the 550×550 artwork squares and one position in the pause layout.
-- **Linter.** It runs in `bun run check` and in CI, not inside `next build`. One import is exempt: `stage-runtime.ts` takes a constant from the rendering layer.
-- **Tank code.** The format of a code is told from the shape of its text. The second format is not designed. `profile.ts` and `tank-identity.ts` still accept only today's shape.
+- **Linter.** "Fail the build" is read as: fail `bun run check` and CI. `next build` does not lint. Two rules, taken from `docs/architecture.md`: simulation, core and data import nothing from rendering or the browser services; rendering imports nothing from the browser services. The browser services have no import rule, because the components hold the renderer.
+- **Tank code.** The format of a code is told from the shape of its text. The second format is not designed. `profile.ts` still accepts only today's shape for a stored design.
 
 **Found, not changed.** Reported by the agents that did the work and by the second reviews. Not every one was checked again.
 
 - **Armor does nothing in play.** The armor table is only shown in the tank info panel. No damage rule reads it.
-- **Quality setting.** A game started on low quality is not pixelated until the setting is changed once. Antialiasing is fixed when the game starts. Glow filters run at 1× when the stage runs at 2×.
-- **Tank codes.** A code typed in upper case passes the shape check and then fails as "invalid padding". A part key with a comma or semicolon gives a code that cannot be decoded. Copying a built-in tank from the viewer makes a new code, so it gets a different identity in the roster.
-- **Input.** Space bound to up or down still fires the secondary weapon. Escape always pauses. Releasing one Shift, Ctrl or Alt releases both. The lock key is stored in the profile but has no row in the settings.
+- **Quality setting.** A game started on low quality is not pixelated until the setting is switched away and back to low. Antialiasing is fixed when the game starts. Glow filters run at 1× when the stage runs at 2×.
+- **Tank codes.** A code typed in upper case passes the shape check, and can then fail as "invalid padding" when its first or last three characters changed. A part key with a comma or semicolon gives a code that cannot be decoded. Copying a built-in tank from the viewer makes a new code, so entering that code gives a tank with a different identity in the roster.
+- **Input.** Space bound to up or down still fires the secondary weapon. Escape pauses whatever key pause is bound to. Releasing one Shift, Ctrl or Alt releases both. The lock key is stored in the profile but has no row in the settings.
 - **Randomness in drawing.** Pickup artwork draws from `Math.random`, so it does not repeat from a seed. Whether a rule reads a pickup's animation frame was not traced. A `World` built without a seed is not repeatable; the recorded runs always pass one.
 - **Layers.** `MainEffects` is drawing-only but lives in the simulation folder. `projectileWidth` is a fifth shape query that `tests/layer-imports.test.ts` does not guard.
 - **Editor rules.** A stale comment in `editor-validation.ts` says only five ring radii exist; there are six. Build validation ignores the level for enemy designs.
-- **Tests and tools** still write 550 and 450 as numbers. Workstream A has to change them.
-- **CI.** Three times on 2026-12-02 `bun install` hung on a CI machine until the job's time limit. A re-run passed each time.
+- **Tests and tools** still write 550 and 450 as numbers in places. Some pin the size on purpose. Workstream A has to go through them.
+- **CI.** On 2026-12-02 `bun install` failed on a CI machine several times: with a tarball integrity error, or by running into the job's time limit. A re-run passed each time.
 
 ### During the workstreams
 
@@ -938,7 +941,7 @@ So a small tank with late-game weapons is already possible, within its smaller b
 2. **Safety net** (section 5, phase 1). Done on 2026-12-01. The baseline found no flaky test. Rule tests now pin input, profile storage, movement and roster selection. Three player journeys run on every pull request that changes code, and every test file is marked engine or presentation (`docs/safety-net.md`).
 3. **Self-contained rules** (phase 2). Done on 2026-12-02. The rules no longer depend on the browser, the artwork, real time, settings or memory cleanup, and every choice enters through a recorded channel. The size calculation exists and is not yet used. The maintainer played a short session, in which the game seemed playable (section 5, phase 2).
 4. **Recorded runs** (phase 3). Done on 2026-12-02. 69 stored runs replay without a browser on every pull request, and one replays in a real browser. The rules got exact math first; the seed-17 recording matched every checkpoint in Bun and in Chromium (section 5, phase 3).
-5. **Code modernization** (phase 4). Nothing visible changes. Every item is in place since 2026-12-02 (pull requests #49 to #60). Still open: the maintainer's manual play session (section 5, phase 4).
+5. **Code modernization** (phase 4). Nothing visible changes. Every item is in place since 2026-12-02 (pull requests #49 to #60). Still open: a green CI run on `develop` with all of it merged, and the maintainer's manual play session (section 5, phase 4).
 6. **Foundations:** the app frame, the new profile, and **K. Stats from the build** with the health and growth bars. K comes early because the editor, the tank code and the workshop all depend on it.
 7. **A. Fill the screen, sharp.**
 8. **B. Controls and mobile**, together with **C. Save and resume** and a basic test arena for tuning handling.
