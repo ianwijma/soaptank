@@ -123,6 +123,10 @@ test(':root carries the visible area, equal to VISIBLE_AREA', () => {
     .join(';');
   expect(declared).toContain(`--visible-width: ${VISIBLE_AREA.width}px;`);
   expect(declared).toContain(`--visible-height: ${VISIBLE_AREA.height}px;`);
+  expect(declared).toContain(`--visible-ratio: ${VISIBLE_AREA.width} / ${VISIBLE_AREA.height};`);
+  // Declared once in the whole file, so no later rule can set another size.
+  for (const name of ['--visible-width', '--visible-height', '--visible-ratio'])
+    expect(css.split(`${name}:`).length - 1).toBe(1);
 });
 
 // CSS rules outside :root that keep a bare stage number.
