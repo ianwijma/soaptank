@@ -316,7 +316,8 @@ Declarations are counted from the source on 2026-11-17. The numbers of tests run
 - **Browser tests.** 111 files under `e2e/`, run by `bun run test:e2e` one at a time against a production build. The full suite runs 150 tests, all on the stand-in artwork.
 - **CI.** On pull requests, pushes to `develop` and manual runs: the format check, the TypeScript check, the lint for imports between layers (since phase 4), the rule tests, and the full browser suite (`bun run test:e2e`) split into slices, plus the bot playthrough in its own job. The whole run takes about 3.5 minutes (measured on 2026-12-01; see `docs/delivery.md`).
 - **A full playthrough.** A bot plays a fresh game through to the boss and the win screen from a fixed random seed (`tools/playthrough/`, `e2e/playthrough.spec.ts`). It runs in a browser and checks broad outcomes such as "won" and "reached every level", not the exact course of the run.
-- **Not present.** Coverage measurement and a linter (a linter for imports between layers exists since phase 4; coverage is measured in `docs/safety-net.md`). No development dependency is set to `latest`: `@playwright/test` and the type packages are pinned to exact versions in `package.json`, and the others use version ranges that the committed `bun.lock` and CI's `--frozen-lockfile` fix.
+- **Added since.** `docs/safety-net.md` records which rule code the tests reach (phase 1). CI checks the imports between layers with a linter (phase 4). There is no linter for anything else.
+- **Dependencies.** No development dependency is set to `latest`: `@playwright/test` and the type packages are pinned to exact versions in `package.json`, and the others use version ranges that the committed `bun.lock` and CI's `--frozen-lockfile` fix.
 
 ### Gaps
 
@@ -509,7 +510,7 @@ The code is restructured so each workstream has a place to attach. Each item kee
 
 **Done when** every item in the table is in place with unchanged defaults, CI is green, and a manual play session finds no difference.
 
-**Done on 2026-12-02**, in pull requests #49 to #61. Every item is in place, CI was green on each pull request, and the maintainer played a session (below). `docs/architecture.md` describes the code as it is now.
+**Done on 2026-12-02.** The items are in pull requests #49 to #60; #61 is this record. CI was green on each of them and on `develop` after the last item (`e45c920`). The maintainer played a session (below). `docs/architecture.md` describes the code as it is now.
 
 | Item | What is in place |
 | --- | --- |
@@ -537,16 +538,22 @@ No recorded run was re-recorded.
 - **Linter.** "Fail the build" is read as: fail `bun run check` and CI. `next build` does not lint. Two rules, taken from `docs/architecture.md`: simulation, core and data import nothing from rendering or the browser services; rendering imports nothing from the browser services. The browser services have no import rule, because the components hold the renderer.
 - **Tank code.** The format of a code is told from the shape of its text. The second format is not designed. `profile.ts` still accepts only today's shape for a stored design.
 
-**Manual play.** The maintainer played a session on 2026-12-02 with `bun run dev`, on `develop` with all the game code of this phase merged (`0db7f41`; the linter and this record change no game code). Verdict: no large change. Two things stood out, and both were then compared with the build from before this phase (`0ba479b`), in a browser, with a production build and with `bun run dev`. They are the same there, so this phase did not cause them:
+**Manual play.** The maintainer played a session on 2026-12-02.
+
+- **What was played.** `develop` with all the game code of this phase merged (`0db7f41`), run with `bun run dev`. The linter and this record change no game code.
+- **Verdict.** No large change.
+- **Two things stood out** (below). Both were compared in a browser with the build from before this phase (`0ba479b`), as a production build and with `bun run dev`. Both also appear there, so this phase did not cause them.
+
+The two things:
 
 - **Start screen after a load.** For a moment the start screen is drawn at 550×450 in the top-left corner of the larger stage frame, with a greyed Play button. Then it fills the frame.
 - **After Play.** For a moment the title shows without the menu. This was already noted in the phase 2 session.
 
 **Noted in that session, for later.** None of these was changed.
 
-- **Both moments above** should not be visible: the start screen should fill the frame from the first frame, and the menu should fade in.
+- **Both moments above.** Ideas for later: the start screen fills the frame from its first frame, and the menu fades in.
 - **"temporary text" on the pause screen.** A dark line of text behind the Play button. The words are not in the repository, before or after this phase. Where they come from was not traced.
-- **Bubbles lost outside the field.** A bubble a tank drops can land outside the playable area and is then removed. The maintainer would have it bounce back in. This is a rule change.
+- **Bubbles lost outside the field.** A bubble a tank drops can land outside the playable area and is then removed. Proposed by the maintainer, not decided: the bubble bounces back in. That would be a rule change.
 - **Fire cannot be rebound.** Primary and secondary fire have no row in the settings. The maintainer wants both bindable to a mouse button or a key, for example secondary fire on the right mouse button. Section 2 already decides that every action can be rebound, mouse buttons included (workstream B).
 
 **Found, not changed.** Reported by the agents that did the work and by the second reviews. Not every one was checked again.
