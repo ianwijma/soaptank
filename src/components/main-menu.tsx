@@ -32,6 +32,16 @@ const controls = [
     icon: 'library',
     size: 26,
   },
+  // Added in step 6: the way back to the profile selector. Not in the original artwork, so it has a
+  // stand-in glyph drawn from shapes like the other icons, and sits where it mirrors Settings.
+  {
+    name: 'profiles_btn',
+    label: 'Profiles',
+    hint: 'Profiles',
+    css: 'profiles',
+    icon: 'profile',
+    size: 22,
+  },
 ] as const;
 
 export function MainMenu({

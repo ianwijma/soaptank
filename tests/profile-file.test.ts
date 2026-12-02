@@ -18,6 +18,7 @@ function filled(): Profile {
     lastPlayed: 1_700_000_000_000,
     creatorHelpSeen: true,
     progression: [STARTER, STARTER, STARTER],
+    highestLevel: 2, // what a progression of three levels shows (the length minus 1)
     tanks: [enemy],
     settings: { ...DEFAULT_SETTINGS, zoom: 0.65, h1: 'ArrowUp' },
     achievements: ['Tank Creator'],
@@ -149,6 +150,7 @@ test('a maximal valid profile exported with indentation fits the import limit an
     name: 'x'.repeat(40),
     tanks: Array.from({ length: 200 }, (_, i) => ({ ...design, id: `L${10000001 + i}` })),
     progression: Array.from({ length: 7 }, (_, i) => ({ ...design, id: `P${i}` })),
+    highestLevel: 6,
     achievements: Array.from({ length: 30 }, (_, i) => `medal number ${i}`),
   };
   const text = profileToFile(maximal);
