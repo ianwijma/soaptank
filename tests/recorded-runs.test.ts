@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { WorldCommand } from '../src/game/core/commands';
 import type { InputFrame } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
-import { emptyInput } from '../src/game/simulation/world';
+import { emptyInput, type World } from '../src/game/simulation/world';
 import { botDriver } from '../tools/recorded-runs/bot';
 import { decodeRecording, encodeRecording } from '../tools/recorded-runs/codec';
 import { fingerprint } from '../tools/recorded-runs/fingerprint';
@@ -250,9 +250,143 @@ test('a recorded run refuses a command issued during a frame', () => {
     return { ...emptyInput(), right: true, aim: { x: 500, y: 300 + (frame % 2) } };
   };
   expect(() => recordRun(config, driver, { maxFrames: 30 })).toThrow(
-    'cannot take a command issued during a frame',
+    'takes commands only from the driver',
   );
   expect(fired).toBeGreaterThan(0);
+});
+
+test('a recorded run takes commands only from the driver, not from onFrame or reached', () => {
+  const quiet: Driver = () => emptyInput();
+  let called = 0;
+  expect(() =>
+    recordRun(config, quiet, {
+      maxFrames: 10,
+      onFrame: (world) => {
+        called++;
+        world.command({ type: 'pause' });
+      },
+    }),
+  ).toThrow('takes commands only from the driver');
+  expect(called).toBe(1);
+  expect(() =>
+    recordRun(config, quiet, {
+      maxFrames: 10,
+      reached: (world) => {
+        world.command({ type: 'pause' });
+        return true;
+      },
+    }),
+  ).toThrow('takes commands only from the driver');
+  expect(() => recordRun(config, quiet, { maxFrames: 10_000_001 })).toThrow('above the limit');
+});
+
+test('a creator tank with an undefined sourceCode records, and records the same as without', () => {
+  // A creator tank has no encoded source: the member is absent, or present as undefined.
+  const { sourceCode: _source, ...rest } = { ...STARTER, id: 'made', name: 'Made' };
+  const plain: typeof STARTER = rest;
+  const withUndefined = { ...plain, sourceCode: undefined };
+  const record = (design: typeof plain) => {
+    const driver: Driver = (world, frame) => {
+      if (frame === 5) world.command({ type: 'edit-player', design });
+      return { ...emptyInput(), right: true };
+    };
+    return recordRun(
+      { seed: 9, localTanks: [design], history: [STARTER], secondaryHelpSeen: false },
+      driver,
+      { maxFrames: 60 },
+    );
+  };
+  const a = record(withUndefined),
+    b = record(plain);
+  expect(encodeRecording(a)).toBe(encodeRecording(b));
+  expect(a.frames[5].commands[0]).toEqual({ type: 'edit-player', design: plain });
+  expect(Object.hasOwn(a.config.localTanks[0], 'sourceCode')).toBe(false);
+  expect(replayRun(decodeRecording(encodeRecording(a)))).toEqual({ ok: true, frames: 60 });
+  // An undefined array element cannot be left out, so the encoder still refuses it.
+  expect(() =>
+    encodeRecording({
+      config: { ...config, localTanks: [undefined as never] },
+      frames: [],
+      fingerprints: [],
+    }),
+  ).toThrow('not exactly representable');
+});
+
+test('the encoder refuses more frames than the limit', () => {
+  const frames = { length: 10_000_001 } as RecordedFrame[];
+  expect(() => encodeRecording({ config, frames, fingerprints: [] })).toThrow(
+    'more than 10000000 frames',
+  );
+});
+
+test('the decoder checks the shape of every design and the config, and refuses -0', () => {
+  const design = { ...STARTER, id: 'armed', name: 'Armed' };
+  const header = 'soaptank-run 1';
+  const configWith = (patch: object) =>
+    `config ${JSON.stringify({ seed: 1, localTanks: [], history: [], secondaryHelpSeen: false, ...patch })}`;
+  const refused = (lines: string[], message: string) =>
+    expect(() => decodeRecording([header, ...lines, ''].join('\n'))).toThrow(message);
+  const frame = 'S 1 000000 500 300';
+  refused([configWith({ seed: 'x' }), 'end 0'], 'seed must be a finite number');
+  refused([configWith({ seed: 1e400 }).replace('null', '1e400'), 'end 0'], 'seed');
+  refused([configWith({ secondaryHelpSeen: 1 }), 'end 0'], 'secondaryHelpSeen must be a boolean');
+  refused([configWith({ localTanks: {} }), 'end 0'], 'localTanks must be an array');
+  refused([configWith({ history: [{}] }), 'end 0'], 'the config.history[0].classId must be');
+  refused(
+    [configWith({ localTanks: [{ ...design, parts: [{}] }] }), 'end 0'],
+    'the config.localTanks[0].parts[0].type must be a finite number',
+  );
+  refused([configWith({ localTanks: [{ ...design, avatar: 1 }] }), 'end 0'], '.avatar must be');
+  refused([configWith({ localTanks: [{ ...design, sourceCode: 5 }] }), 'end 0'], '.sourceCode');
+  refused([configWith({ localTanks: [{ ...design, id: 5 }] }), 'end 0'], '.id must be a string');
+  refused([configWith({ localTanks: [{ ...design, parts: 5 }] }), 'end 0'], '.parts must be');
+  // -0 and out-of-range numbers in the config text, as hand-edited text would carry them.
+  refused(
+    [configWith({}).replace('"seed":1', '"seed":-0'), 'end 0'],
+    'the config.seed is not exactly representable',
+  );
+  const bad = (command: string) => [configWith({}), frame, `C ${command}`, 'end 1'];
+  refused(bad('{"type":"edit-player","design":{}}'), 'the command.design.classId must be');
+  refused(bad('{"type":"edit-player"}'), 'must be a design object');
+  refused(
+    bad(JSON.stringify({ type: 'place-upgrade', design }).replace('"life":', '"life":-0,"x":')),
+    'not exactly representable',
+  );
+  refused(
+    bad(`{"type":"set-avatar-library","designs":[{"id":"a"}]}`),
+    'the command.designs[0].classId must be a finite number',
+  );
+  refused(
+    bad(JSON.stringify({ type: 'pause', extra: 1 }).replace('1}', '1e400}')),
+    'not exactly representable',
+  );
+  // A real design is accepted, in a command and in the config.
+  const good = [
+    configWith({ localTanks: [design], history: [design] }),
+    frame,
+    `C ${JSON.stringify({ type: 'place-upgrade', design })}`,
+    `C ${JSON.stringify({ type: 'set-avatar-library', designs: [design] })}`,
+    'end 1',
+  ];
+  expect(decodeRecording([header, ...good, ''].join('\n')).frames[0].commands).toHaveLength(2);
+});
+
+test('only canonical text is accepted', () => {
+  const text = encodeRecording(scriptedRun());
+  expect(decodeRecording(text).frames).toHaveLength(160);
+  const lines = text.split('\n');
+  // Two adjacent runs that the encoder would have merged.
+  const adjacent = ['soaptank-run 1', lines[1], 'A 1', 'A 1', 'end 2', ''].join('\n');
+  expect(() => decodeRecording(adjacent)).toThrow('not in canonical form (line 3)');
+  // Extra whitespace in a JSON line.
+  const spaced = text.replace('"seed":7,', '"seed": 7,');
+  expect(() => decodeRecording(spaced)).toThrow('not in canonical form (line 2)');
+  const command = text.replace('{"type":"pause"}', '{ "type":"pause" }');
+  expect(() => decodeRecording(command)).toThrow('not in canonical form');
+  // A missing final newline.
+  expect(() => decodeRecording(text.slice(0, -1))).toThrow(
+    `not in canonical form (line ${lines.length})`,
+  );
 });
 
 test('a recorded run refuses a driver that issues a command and stops', () => {
@@ -325,8 +459,8 @@ test('the decoder refuses bad commands, counts and sizes', () => {
   refused([frame, 'C {"type":"__proto__"}', 'end 1'], 'is not a command type');
   refused([frame, 'C {"type":"pause","x":1', 'end 1'], 'does not parse');
   refused([frame, 'C []', 'end 1'], 'a command needs a type');
-  refused([frame, 'C {"type":"place-upgrade"}', 'end 1'], 'needs a design object');
-  refused([frame, 'C {"type":"edit-player","design":[]}', 'end 1'], 'needs a design object');
+  refused([frame, 'C {"type":"place-upgrade"}', 'end 1'], 'must be a design object');
+  refused([frame, 'C {"type":"edit-player","design":[]}', 'end 1'], 'must be a design object');
   refused(
     [frame, 'C {"type":"set-avatar-library","designs":{}}', 'end 1'],
     'needs a designs array',
@@ -375,6 +509,90 @@ test('the fingerprint sees bullets, gun counters and cached fields', () => {
   expect(fingerprint(world)).not.toBe(before);
   world.player.status.stun -= 1;
   expect(fingerprint(world)).toBe(before);
+});
+
+test('the fingerprint sees a field the player has left, live and cached', () => {
+  const world = createWorld(botConfig);
+  for (let index = 0; index < 5; index++) world.step(emptyInput());
+  const away = { col: 1, row: 0, scale: 1, enemies: [], cleared: false, boss: false, tutorial: 1 };
+  world.fields.set('1,0', away);
+  const base = fingerprint(world);
+  const enemy = structuredClone(world.player);
+  enemy.uid = 999;
+  away.enemies.push(enemy as never);
+  const live = fingerprint(world);
+  expect(live).not.toBe(base);
+  // Removing the enemy from the live list changes it again, with the cache untouched.
+  world.cache.store(away);
+  const cached = fingerprint(world);
+  expect(cached).not.toBe(live);
+  away.enemies.pop();
+  const removed = fingerprint(world);
+  expect(removed).not.toBe(cached);
+  away.enemies.push(enemy as never);
+  expect(fingerprint(world)).toBe(cached);
+  // A cached restore coordinate, the scale and the destroyed flag.
+  const stored = world.cache.get(1, 0)!;
+  for (const change of [
+    () => (stored.enemies[0].x += 1),
+    () => (stored.enemies[0].rotation += 1),
+    () => (stored.scale += 1),
+    () => (stored.destroyed = !stored.destroyed),
+  ]) {
+    change();
+    expect(fingerprint(world)).not.toBe(cached);
+    change();
+    if (typeof stored.destroyed === 'boolean') stored.destroyed = false;
+    stored.scale = 1;
+    stored.enemies[0].x = enemy.x;
+    stored.enemies[0].rotation = enemy.rotation;
+    expect(fingerprint(world)).toBe(cached);
+  }
+});
+
+test('the fingerprint sees lost parts and makes no pose', () => {
+  const world = createWorld(botConfig);
+  for (let index = 0; index < 5; index++) world.step(emptyInput());
+  const before = fingerprint(world);
+  const player = world.player;
+  const key = player.design.parts[0].key;
+  player.removedParts.add(key);
+  const removed = fingerprint(world);
+  expect(removed).not.toBe(before);
+  player.removedParts.delete(key);
+  player.hiddenParts.add(key);
+  expect(fingerprint(world)).not.toBe(before);
+  player.hiddenParts.delete(key);
+  expect(fingerprint(world)).toBe(before);
+  // A part key the world holds no pose for must not make a fallback pose when it is read.
+  const unowned = (world.poseStore as unknown as { unowned: WeakMap<object, unknown> }).unowned;
+  expect(unowned.has(player)).toBe(false);
+  player.design = {
+    ...player.design,
+    parts: player.design.parts.map((part, at) => (at ? part : { ...part, key: 'replaced' })),
+  };
+  fingerprint(world);
+  expect(unowned.has(player)).toBe(false);
+});
+
+test('fingerprinting every frame leaves a run identical to one never fingerprinted', () => {
+  const run = (extra: boolean) => {
+    let world: World | undefined;
+    const driver: Driver = (w, frame) => {
+      world = w;
+      if (extra) fingerprint(w);
+      return scripted(w, frame);
+    };
+    const recording = recordRun(config, driver, { maxFrames: 120 });
+    return { last: recording.fingerprints.at(-1), rng: world!.rng.state };
+  };
+  // A fresh world's first read creates its field runtime, the same one its first step makes.
+  const fresh = createWorld(config);
+  const runtimes = (fresh as unknown as { runtimes: WeakMap<object, unknown> }).runtimes;
+  expect(runtimes.has(fresh.field)).toBe(false);
+  fingerprint(fresh);
+  expect(runtimes.has(fresh.field)).toBe(true);
+  expect(run(true)).toEqual(run(false));
 });
 
 test('a bot run records the bot own choices and replays them', () => {

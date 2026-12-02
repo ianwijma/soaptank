@@ -32,6 +32,27 @@ export interface Recording {
 /** A fingerprint is taken after every frame whose count is a multiple of this, and at the end. */
 export const FINGERPRINT_EVERY = 50;
 
+/** A recording longer than this is refused, when it is made, written and read. */
+export const MAX_RUN_FRAMES = 10_000_000;
+
+/**
+ * A copy of plain objects and arrays without the members whose value is `undefined`, which the
+ * text cannot hold. An `undefined` array element stays: it cannot be left out without moving
+ * the others, and the encoder refuses it.
+ */
+export function withoutUndefined<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((item) => withoutUndefined(item)) as T;
+  if (typeof value === 'object' && value !== null) {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return value;
+    const copy: Record<string, unknown> = {};
+    for (const [key, member] of Object.entries(value))
+      if (member !== undefined) copy[key] = withoutUndefined(member);
+    return copy as T;
+  }
+  return value;
+}
+
 /**
  * The frame counts that carry a checkpoint in a run of `frameCount` frames: every multiple of
  * `FINGERPRINT_EVERY`, and the end of the run. A recording with any other schedule is damaged.

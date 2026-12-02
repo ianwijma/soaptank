@@ -1,6 +1,12 @@
 import type { WorldCommand } from '../../src/game/core/commands';
 import type { InputFrame } from '../../src/game/core/types';
-import type { Fingerprint, RecordedFrame, Recording, RunConfig } from './recording';
+import {
+  MAX_RUN_FRAMES,
+  type Fingerprint,
+  type RecordedFrame,
+  type Recording,
+  type RunConfig,
+} from './recording';
 
 /*
  * The text of a recording, one line per item:
@@ -23,9 +29,6 @@ import type { Fingerprint, RecordedFrame, Recording, RunConfig } from './recordi
 export const RUN_FORMAT = 'soaptank-run';
 export const RUN_VERSION = 1;
 export const RUN_EXTENSION = '.run.txt';
-
-/** A recording longer than this is refused before any frame is made. */
-export const MAX_RUN_FRAMES = 10_000_000;
 
 const FLAGS = ['up', 'down', 'left', 'right', 'fire', 'secondary'] as const;
 
@@ -97,6 +100,8 @@ const frameKey = (frame: RecordedFrame) =>
 
 export function encodeRecording(recording: Recording): string {
   const { config } = recording;
+  if (recording.frames.length > MAX_RUN_FRAMES)
+    throw new Error(`Cannot record more than ${MAX_RUN_FRAMES} frames`);
   const lines = [
     `${RUN_FORMAT} ${RUN_VERSION}`,
     `config ${exactJson(
@@ -144,18 +149,76 @@ function count(text: string, line: number) {
   return Number(text);
 }
 
+/** What the encoder refuses, refused on the way in: `-0`, and numbers JSON reads as `null`. */
+function exact(value: unknown, line: number, where: string) {
+  const bad = inexact(value, JSON.parse(JSON.stringify(value)), where);
+  if (bad) fail(line, `${bad} is not exactly representable (-0, or a number out of range)`);
+}
+
+/** The members a design must have, with their types, as `TankDesign` and `TankPart` say. */
+const DESIGN_NUMBERS = ['classId', 'life', 'reward', 'speed', 'difficulty'] as const;
+const DESIGN_STRINGS = ['id', 'name', 'author'] as const;
+const PART_NUMBERS = ['type', 'x', 'y', 'rotation', 'scale', 'radius'] as const;
+const PART_STRINGS = ['key', 'twin'] as const;
+
+function checkMembers(
+  value: Record<string, unknown>,
+  numbers: readonly string[],
+  strings: readonly string[],
+  line: number,
+  path: string,
+) {
+  for (const key of numbers)
+    if (typeof value[key] !== 'number' || !Number.isFinite(value[key]))
+      fail(line, `${path}.${key} must be a finite number`);
+  for (const key of strings)
+    if (typeof value[key] !== 'string') fail(line, `${path}.${key} must be a string`);
+}
+
+/** One validator for every design a recording carries: its config's and its commands'. */
+function checkDesign(design: unknown, line: number, path: string) {
+  if (!isObject(design)) fail(line, `${path} must be a design object`);
+  checkMembers(design, DESIGN_NUMBERS, DESIGN_STRINGS, line, path);
+  if (typeof design.avatar !== 'boolean') fail(line, `${path}.avatar must be a boolean`);
+  if (design.sourceCode !== undefined && typeof design.sourceCode !== 'string')
+    fail(line, `${path}.sourceCode must be a string when present`);
+  if (!Array.isArray(design.parts)) fail(line, `${path}.parts must be an array`);
+  design.parts.forEach((part: unknown, at) => {
+    if (!isObject(part)) fail(line, `${path}.parts[${at}] must be a part object`);
+    checkMembers(part, PART_NUMBERS, PART_STRINGS, line, `${path}.parts[${at}]`);
+  });
+}
+
+function checkDesigns(designs: unknown, line: number, path: string) {
+  if (!Array.isArray(designs)) fail(line, `${path} must be an array`);
+  designs.forEach((design, at) => checkDesign(design, line, `${path}[${at}]`));
+}
+
 function checkCommand(command: unknown, line: number): WorldCommand {
   if (!isObject(command) || typeof command.type !== 'string') fail(line, 'a command needs a type');
   if (!Object.hasOwn(COMMAND_TYPES, command.type))
     fail(line, `"${command.type}" is not a command type`);
-  if (
-    (command.type === 'place-upgrade' || command.type === 'edit-player') &&
-    !isObject(command.design)
-  )
-    fail(line, `a ${command.type} command needs a design object`);
-  if (command.type === 'set-avatar-library' && !Array.isArray(command.designs))
-    fail(line, 'a set-avatar-library command needs a designs array');
+  exact(command, line, 'the command');
+  if (command.type === 'place-upgrade' || command.type === 'edit-player')
+    checkDesign(command.design, line, 'the command.design');
+  if (command.type === 'set-avatar-library') {
+    if (!Array.isArray(command.designs))
+      fail(line, 'a set-avatar-library command needs a designs array');
+    checkDesigns(command.designs, line, 'the command.designs');
+  }
   return command as WorldCommand;
+}
+
+function checkConfig(config: unknown, line: number): RunConfig {
+  if (!isObject(config)) fail(line, 'the config is not a run config');
+  exact(config, line, 'the config');
+  if (typeof config.seed !== 'number' || !Number.isFinite(config.seed))
+    fail(line, 'the config.seed must be a finite number');
+  if (typeof config.secondaryHelpSeen !== 'boolean')
+    fail(line, 'the config.secondaryHelpSeen must be a boolean');
+  checkDesigns(config.localTanks, line, 'the config.localTanks');
+  checkDesigns(config.history, line, 'the config.history');
+  return config as unknown as RunConfig;
 }
 
 function value(text: string, line: number) {
@@ -181,14 +244,7 @@ export function decodeRecording(text: string): Recording {
       `Not a ${RUN_FORMAT} ${RUN_VERSION} recording (first line: "${(lines[0] ?? '').slice(0, 40)}")`,
     );
   if (!lines[1]?.startsWith('config ')) fail(2, 'expected the config line');
-  const config = json<RunConfig>(lines[1].slice(7), 2);
-  if (
-    typeof config?.seed !== 'number' ||
-    !Array.isArray(config.localTanks) ||
-    !Array.isArray(config.history) ||
-    typeof config.secondaryHelpSeen !== 'boolean'
-  )
-    fail(2, 'the config is not a run config');
+  const config = checkConfig(json<unknown>(lines[1].slice(7), 2), 2);
 
   const frames: RecordedFrame[] = [];
   const fingerprints: Fingerprint[] = [];
@@ -269,5 +325,12 @@ export function decodeRecording(text: string): Recording {
     }
   }
   if (!ended) fail(lines.length + 1, 'there is no end line: the recording is cut off');
-  return { config, frames, fingerprints };
+  const recording = { config, frames, fingerprints };
+  // Only the text the encoder writes is accepted, so that one recording has one text.
+  const canonical = encodeRecording(recording).split('\n');
+  const given = text.split('\n');
+  for (let i = 0; i < Math.max(canonical.length, given.length); i++)
+    if (canonical[i] !== given[i])
+      throw new Error(`Bad recording: not in canonical form (line ${i + 1})`);
+  return recording;
 }

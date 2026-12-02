@@ -117,18 +117,23 @@ export function fingerprint(world: World): string {
       hash.number(gun.burst);
       hash.number(gun.burstTimer);
     }
-    // The frame of each mounted part's animation, which hit tests read. Only a tank whose poses
-    // the world advances is read (`has`), so reading creates nothing. Parts that share a key
-    // share one pose, and a part without a timeline has none. Status, infection and forcefield
-    // clips are not read: a read of one that is not held would make a fallback pose.
-    if (poses.has(t)) {
-      const seen = new Set<string>();
-      for (const part of t.design.parts) {
-        if (seen.has(part.key) || !poses.art.hasPartTimeline(part.type)) continue;
-        seen.add(part.key);
-        hash.number(poses.partClip(t, part).frame);
-      }
-    }
+    // What hit tests read of the parts: which are lost or hidden (Set order is insertion order)
+    // and which are mounted as display children.
+    hash.number(t.removedParts.size);
+    for (const key of t.removedParts) hash.string(key);
+    hash.number(t.hiddenParts.size);
+    for (const key of t.hiddenParts) hash.string(key);
+    hash.number(t.displayChildren.length);
+    for (const child of t.displayChildren) hash.string(child);
+    hash.number(t.degradation.debt);
+    // Where the tank's artwork stands in its frame. Only `phase` is read: it never creates a
+    // pose. `partClip` and the other clip reads make a fallback pose for a part, status or
+    // field the world holds none for, and the PoseReader has no public way to ask first, so the
+    // frame of each part's own clip is not hashed.
+    const phase = poses.phase(t);
+    hash.bool(phase !== undefined);
+    hash.number(phase?.frame ?? -1);
+    hash.string(phase?.phase ?? '');
   };
   const tanks = (list: readonly Tank[]) => {
     hash.number(list.length);
@@ -139,8 +144,9 @@ export function fingerprint(world: World): string {
   tanks(field.enemies);
   tanks(world.allies);
 
-  // `world.fields` is a Map: its order is insertion order, the same in every run. Enemies of a
-  // field the player has left wait in the field cache, which has public readers.
+  // `world.fields` is a Map: its order is insertion order, the same in every run. A field's own
+  // live enemies are hashed (the current field's are above), and so is its field cache entry,
+  // which a revisit restores from: the scale, `destroyed`, and each enemy's restore position.
   hash.number(world.fields.size);
   for (const [key, other] of world.fields) {
     hash.string(key);
@@ -148,15 +154,27 @@ export function fingerprint(world: World): string {
     hash.bool(other.boss);
     maybeBool(hash, other.destroyed);
     hash.number(other.scale);
-    if (other === field) {
-      hash.bool(true);
-      continue;
-    }
+    hash.number(other.tutorial);
+    if (other !== field) tanks(other.enemies);
     const stored = world.cache.get(other.col, other.row);
     hash.bool(stored !== undefined);
-    tanks(stored ? stored.enemies.map((entry) => entry.tank) : other.enemies);
+    if (!stored) continue;
+    hash.number(stored.scale);
+    hash.bool(stored.destroyed);
+    hash.number(stored.enemies.length);
+    for (const entry of stored.enemies) {
+      hash.number(entry.x);
+      hash.number(entry.y);
+      hash.number(entry.rotation);
+      tank(entry.tank);
+    }
   }
 
+  // `world.bullets`, `pickups` and `allies` read the current field's runtime, which the World
+  // makes on first use and offers no way to look at without making. On a world that has not
+  // stepped, that is one FieldRuntime of empty arrays, timers at -1 and a field reference: no
+  // rule state, no rng, and the first step makes the same object anyway. A test proves a run
+  // that is fingerprinted every frame ends identical to one that never is.
   hash.number(world.bullets.length);
   for (const bullet of world.bullets) {
     hash.number(bullet.uid);

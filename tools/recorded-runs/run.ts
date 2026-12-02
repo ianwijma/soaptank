@@ -4,8 +4,10 @@ import type { World } from '../../src/game/simulation/world';
 import { fingerprint } from './fingerprint';
 import {
   FINGERPRINT_EVERY,
+  MAX_RUN_FRAMES,
   checkpointFrames,
   createWorld,
+  withoutUndefined,
   type Fingerprint,
   type RecordedFrame,
   type Recording,
@@ -31,41 +33,43 @@ const copyCommands = (commands: readonly WorldCommand[]) =>
   structuredClone(commands) as WorldCommand[];
 
 export function recordRun(runConfig: RunConfig, driver: Driver, options: RecordOptions): Recording {
+  if (!(options.maxFrames <= MAX_RUN_FRAMES))
+    throw new Error(`maxFrames ${options.maxFrames} is above the limit of ${MAX_RUN_FRAMES}`);
   // The recording holds its own copy: the caller changing theirs later changes nothing here.
-  const config = structuredClone(runConfig);
+  // Members that are `undefined` (a creator's `sourceCode`) are left out: the only reader,
+  // `tankRosterIdentity`, tests `typeof === 'string'`, so absent and undefined are the same.
+  const config = withoutUndefined(structuredClone(runConfig));
   const world = createWorld(config);
   const frames: RecordedFrame[] = [];
   const fingerprints: Fingerprint[] = [];
   let stopped = false;
 
   // A recording holds each frame's commands beside its input, and a replay applies them first
-  // thing in the frame. Two kinds of command cannot be replayed that way, so they are refused:
-  // one issued while a frame runs (the World applies it after the frame but files it under the
-  // next), and one issued by a driver that then stops (it belongs to no frame). This wraps
-  // only this run's private world, never the one `replayRun` builds.
-  let inFrame = false;
+  // thing in the frame. A command can only be replayed that way if it is issued by the driver
+  // before the frame, so any other (in a frame, `onFrame`, `reached`, after the loop) is
+  // refused, and so is one issued by a driver that then stops (it belongs to no frame). This
+  // wraps only this run's private world, never the one `replayRun` builds; calling
+  // `World.prototype.command` directly is out of scope.
+  let driving = false;
   let issued = 0;
   const issue = world.command.bind(world);
   world.command = (command) => {
-    if (inFrame)
-      throw new Error(
-        'A recorded run cannot take a command issued during a frame (from a World callback); issue it from the driver',
-      );
+    if (!driving)
+      throw new Error('A recorded run takes commands only from the driver, before a frame');
     issued++;
-    return issue(command);
-  };
-  const frame = (run: () => void) => {
-    inFrame = true;
-    try {
-      run();
-    } finally {
-      inFrame = false;
-    }
+    // Absent and undefined members are the same to the World; the record holds the absent form.
+    return issue(withoutUndefined(command));
   };
 
   while (frames.length < options.maxFrames) {
     issued = 0;
-    const choice = driver(world, frames.length);
+    driving = true;
+    let choice: ReturnType<Driver>;
+    try {
+      choice = driver(world, frames.length);
+    } finally {
+      driving = false;
+    }
     if (choice === 'stop') {
       if (issued)
         throw new Error(
@@ -75,10 +79,10 @@ export function recordRun(runConfig: RunConfig, driver: Driver, options: RecordO
       break;
     }
     if (choice === 'artwork') {
-      frame(() => world.artworkFrame());
+      world.artworkFrame();
       frames.push({ kind: 'artwork', commands: copyCommands(world.lastStepCommands) });
     } else {
-      frame(() => world.step(choice));
+      world.step(choice);
       frames.push({
         kind: 'step',
         input: { ...choice, aim: { x: choice.aim.x, y: choice.aim.y } },
