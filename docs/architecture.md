@@ -63,7 +63,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 - **Screens.** The menu, HUD, minimap, pause, upgrade and win screens, the creator and the tank library draw simple shapes and text placed by the layout data in `src/game/data` (for example `hud-geometry.json`, `creator-palette.json`, `upgrade-screen.json`).
 - **Tier measurement.** The editor measures a tank's tier from the area its body parts cover in the drawn artwork (`src/game/assets/class-measurement.ts`). The plan replaces this with a numeric calculation (workstream K). That calculation now exists in `src/game/simulation/body-size.ts` and is not yet used by the editor.
 
-`src/game/assets/stand-in-art.ts` decides what is drawn. `svg-compose.ts` and `raster.ts` draw it, and `part-cache.ts` keeps the drawn parts. `AssetPack` is the one object the rest of the code holds: it passes the shared `ArtLibrary` through, holds the editor's measurement poses and provides the creator's hit tests, and holds no live tank poses. `GameRenderer` owns Pixi textures and display trees and releases them when a run ends or the viewport unmounts.
+`src/game/assets/stand-in-art.ts` decides what is drawn. `part-art.ts`, `svg-compose.ts` and `raster.ts` draw it, and `part-cache.ts` keeps the drawn parts. `AssetPack` is the one object the rest of the code holds: it passes the shared `ArtLibrary` through, holds the editor's measurement poses and provides the creator's hit tests, and holds no live tank poses. `GameRenderer` owns Pixi textures and display trees and releases them when a run ends or the viewport unmounts.
 
 ## Audio
 

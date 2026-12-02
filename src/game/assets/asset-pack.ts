@@ -29,7 +29,8 @@ export class AssetPack extends PartCache {
   }
   static async build(onProgress: (n: number, label: string) => void = () => {}) {
     const pack = new AssetPack();
-    await drawStandInArt(pack, onProgress);
+    const { classFrames, classPoses, positivePosters } = pack;
+    await drawStandInArt(pack, { classFrames, classPoses, positivePosters }, onProgress);
     return pack;
   }
   async rasterSymbol(id: number, frame = 1): Promise<Raster | null> {
