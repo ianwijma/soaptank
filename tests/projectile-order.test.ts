@@ -218,6 +218,7 @@ test('Leech creates an attracted avatar pickup before shield-blocked damage; it 
     );
   world.allies.push(owner);
   importActorFixtures(world);
+  world.player.life = 1;
   target.shield = 10;
   const b = bullet(world, { kind: 'leech', symbol: 1813, owner: owner.uid, x: 100, speed: 0 });
   world.hitTest = (t) => t === target;
@@ -229,8 +230,23 @@ test('Leech creates an attracted avatar pickup before shield-blocked damage; it 
   world.hitTest = () => false;
   for (let i = 0; i < 12; i++) tickPickups(world);
   expect(world.player.life).toBe(2);
+  expect(world.growth).toBe(0);
   expect(world.stats.collected).toBe(1);
   expect(world.pickups).toEqual([]);
+});
+
+test("the Leech's forced bubble is a bubble: with full health it fills the growth bar", () => {
+  const { world, target } = setup();
+  expect(world.player.life).toBe(world.player.maxLife);
+  const b = bullet(world, { kind: 'leech', symbol: 1813, owner: world.player.uid, x: 100 });
+  b.speed = 0;
+  world.hitTest = (t) => t === target;
+  tick(world, b);
+  expect(world.pickups.map((p) => [p.value, p.forced])).toEqual([[1, true]]);
+  world.hitTest = () => false;
+  for (let i = 0; i < 12; i++) tickPickups(world);
+  expect(world.player.life).toBe(world.player.maxLife);
+  expect(world.growth).toBe(1);
 });
 
 test('friendly seekers/infection ignore shots, Sappers ignore enemy shots, and armed mines preserve incoming shells', () => {

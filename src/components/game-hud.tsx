@@ -25,8 +25,9 @@ export function GameHud({
         {tutorialDescription(world.field.tutorial)}
       </p>
       <p className="sr-only" aria-label="Tank health">
-        {world.player.design.name}: {world.player.life} of {world.player.maxLife} health.
-        {world.player.maxLife - world.player.life} Bubbles left.
+        {`${world.player.design.name}: ${world.player.life} of ${world.player.maxLife} health. ` +
+          `Growth ${world.growth} of ${world.growthLength}. ` +
+          `${Math.max(0, world.growthLength - world.growth)} Bubbles left.`}
       </p>
       <p className="sr-only" aria-label="Field readouts">
         Allies: {world.tacticalHud.allies.length}. Enemy health readouts:{' '}

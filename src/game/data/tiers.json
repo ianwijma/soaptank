@@ -8,12 +8,12 @@
     { "speed": 0.3, "armor": 3, "ring": 175, "gunPoints": [0, 0, 0, 0, 20, 25] }
   ],
   "levels": [
-    { "maxLife": 50 },
-    { "maxLife": 100 },
-    { "maxLife": 170 },
-    { "maxLife": 250 },
-    { "maxLife": 400 },
-    { "maxLife": 800 },
-    { "maxLife": 2000 }
+    { "growth": 50 },
+    { "growth": 100 },
+    { "growth": 170 },
+    { "growth": 250 },
+    { "growth": 400 },
+    { "growth": 800 },
+    { "growth": 2000 }
   ]
 }

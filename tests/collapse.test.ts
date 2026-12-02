@@ -94,6 +94,7 @@ test('collapse birth finishes the selected frame even when that frame opens an u
     { ...STARTER, parts: [STARTER.parts[0], { ...STARTER.parts[1], type: 5006 }] },
     'player',
   );
+  w.growth = w.growthLength;
   importAvatarFixture(w);
   const apocalypse = createProjectile(w.nextId(), {
     owner: w.player.uid,

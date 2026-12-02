@@ -26,28 +26,35 @@ function player(...ids: number[]) {
 }
 test('HUD motion uses frame easing and detects health changes after motion', () => {
   const hud = new HudState();
-  hud.advance(1, 54);
+  hud.advance(1, 0, 54);
   expect(hud.lifeY).toBeCloseTo(496.04, 8);
   expect(hud.lifeIdle).toBe(0);
-  hud.advance(1, 54);
+  hud.advance(1, 0, 54);
   expect(hud.lifeY).toBeCloseTo(476.072, 8);
-  for (let i = 0; i < 74; i++) hud.advance(1, 54);
+  for (let i = 0; i < 74; i++) hud.advance(1, 0, 54);
   expect(hud.lifeIdle).toBe(75);
   const visibleY = hud.lifeY;
-  hud.advance(2, 54);
+  hud.advance(2, 0, 54);
   expect(hud.lifeY).toBeGreaterThan(visibleY);
   expect(hud.lifeIdle).toBe(0);
   const retreatY = hud.lifeY;
-  hud.advance(2, 54);
+  hud.advance(2, 0, 54);
   expect(hud.lifeY).toBeLessThan(retreatY);
+});
+test('a growth change alone also slides the health and growth panel in', () => {
+  const hud = new HudState();
+  for (let i = 0; i < 80; i++) hud.advance(5, 0, 54);
+  expect(hud.lifeIdle).toBe(75);
+  hud.advance(5, 3, 54);
+  expect(hud.lifeIdle).toBe(0);
 });
 test('fire panel retreats by its full authored height after 75 idle frames', () => {
   const hud = new HudState();
   hud.revealFire();
-  for (let i = 0; i < 75; i++) hud.advance(1, 54);
+  for (let i = 0; i < 75; i++) hud.advance(1, 0, 54);
   expect(hud.fireIdle).toBe(75);
   expect(hud.fireY).toBeCloseTo(HUD.fire.y, 4);
-  for (let i = 0; i < 100; i++) hud.advance(1, 54);
+  for (let i = 0; i < 100; i++) hud.advance(1, 0, 54);
   expect(hud.fireY).toBeCloseTo(-141.5, 6);
   expect(fireLayout(9).height).toBe(177);
 });

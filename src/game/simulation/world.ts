@@ -1,6 +1,12 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
-import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, SIMULATION_BOX } from '../core/constants';
+import {
+  BOSS_TRIGGER_GROWTH,
+  CLASS_SPEED,
+  FIELD_RADIUS,
+  GROWTH_LENGTH,
+  SIMULATION_BOX,
+} from '../core/constants';
 import { LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
 import { clamp, direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
@@ -345,6 +351,20 @@ export class World {
   mapMode: MapMode = 1;
   mapHovered = false;
   progression: Progression = { level: 0, history: [STARTER] };
+  /**
+   * The player's growth bar, from 0 to `growthLength`: the part of each collected bubble that
+   * health has no room for. Filling it upgrades the tank; hits never reduce it.
+   */
+  growth = 0;
+  /** The length of the growth bar at the run's level. */
+  get growthLength() {
+    return GROWTH_LENGTH[this.progression.level];
+  }
+  /**
+   * The field the player was in before it arrived in the current one, or null while it has not
+   * left the start field. A lethal hit at level 0 throws the tank back there.
+   */
+  cameFrom: { col: number; row: number } | null = null;
   private readonly partUnlocks = new RunPartUnlocks();
   get unlockedParts() {
     return this.partUnlocks.parts;
@@ -460,20 +480,20 @@ export class World {
         level: Math.min(MAX_LEVEL, history.length - 1),
         history: [...history.slice(0, LEVEL_COUNT)],
       };
-    const level = this.progression.level,
-      max = MAX_LIFE[level];
+    const level = this.progression.level;
     this.field = { col: 0, row: 0, scale: 1, enemies: [], cleared: true, boss: false, tutorial: 1 };
     this.fieldDisplays.create(this.field, true);
     this.fieldDisplays.attach(this.field, { x: 0, y: 0 });
     this.fieldDisplays.attachBottom(this.field);
+    // A new or continued run starts with full health and an empty growth bar.
     this.player = createTank(
       this.nextId(),
       this.progression.history[level],
       'player',
       0,
       0,
-      max,
-      Math.floor(max / 75) + 1,
+      undefined,
+      undefined,
       this,
     );
     this.fieldDisplays.updateAvatar(this.player, this.field, undefined, this.stats.frames);
@@ -735,8 +755,8 @@ export class World {
         }
       }
     }
-    this.hud.advance(tank.life, firePanelHeight(tank));
-    this.hud.capture(tank, this.secondaryCounter);
+    this.hud.advance(tank.life, this.growth, firePanelHeight(tank));
+    this.hud.capture(tank, this.secondaryCounter, this.growth, this.growthLength);
     if (tank.status.sticky > 0) tank.status.sticky--;
     this.checkProgression();
     this.editSlider.advance();
@@ -1220,13 +1240,16 @@ export class World {
       if (this.progression.level === 0) {
         this.escapeAtLevelZero();
       } else {
+        // The earlier tank starts with full health and an empty growth bar (`rebuildPlayer`).
         this.progression.level--;
-        this.rebuildPlayer(this.progression.history[this.progression.level], true);
+        this.rebuildPlayer(this.progression.history[this.progression.level]);
       }
       return;
     }
-    if (p.life === p.maxLife && this.progression.level < 6) {
+    if (this.growth >= this.growthLength && this.progression.level < MAX_LEVEL) {
       this.progression.level++;
+      // The new level's bar starts empty, also while the upgrade menu is open.
+      this.growth = 0;
       this.profileClass.recordUpgrade(this.progression.level);
       this.emit('upgrade');
       const design = this.progression.history[this.progression.level];
@@ -1296,21 +1319,25 @@ export class World {
       this.mode === 'playing'
     );
   }
-  private rebuildPlayer(design: TankDesign, death = false) {
+  /**
+   * After an upgrade, a downgrade or an edit: the new tank starts with full health (its build's
+   * player health) and the growth bar starts empty.
+   */
+  private rebuildPlayer(design: TankDesign) {
     this.targetLocks.clear(0);
     this.tacticalHud.clear();
-    const old = this.player,
-      max = MAX_LIFE[this.progression.level];
+    const old = this.player;
     this.stepTimers.cancel(old.uid);
     this.stopPrimaryFire();
+    this.growth = 0;
     this.player = createTank(
       this.nextId(),
       design,
       'player',
       old.x,
       old.y,
-      max,
-      death ? max - 1 : Math.floor(max / 75) + 1,
+      undefined,
+      undefined,
       this,
     );
     this.actorParents.setAvatar(this.player);
@@ -1337,10 +1364,34 @@ export class World {
   closeSecondaryHelp() {
     if (this.flow.closeSecondaryHelp()) this.revision++;
   }
-  /** Damage handles a level-zero lethal hit synchronously, before pickups run. */
+  /**
+   * Health zero at level 0: the tank stays at level 0 with full health and a half-full growth bar,
+   * and is thrown into the field it came from, or into the nearest neighbouring field when it has
+   * not left the start field (or that field is gone). Damage handles it synchronously, before
+   * pickups run.
+   */
   escapeAtLevelZero() {
-    this.player.life = 1;
-    this.jump(nearestExit(this.avatarPosition()), true);
+    this.player.life = this.player.maxLife;
+    this.growth = Math.floor(this.growthLength / 2);
+    this.jump(this.throwDirection() ?? nearestExit(this.avatarPosition()), true);
+  }
+  /** The jump direction that lands exactly in `cameFrom`, or null if no jump does. */
+  private throwDirection(): Vec | null {
+    const target = this.cameFrom;
+    if (!target) return null;
+    const dir = {
+      x: Math.sign(target.col - this.mapPosition.col),
+      y: Math.sign(target.row - this.mapPosition.row),
+    };
+    if ((dir.x === 0) === (dir.y === 0)) return null;
+    // A jump passes over destroyed fields; see where this one would land.
+    let col = this.mapPosition.col + dir.x,
+      row = this.mapPosition.row + dir.y;
+    while (this.cache.get(col, row)?.destroyed) {
+      col += dir.x;
+      row += dir.y;
+    }
+    return col === target.col && row === target.row ? dir : null;
   }
   jump(dir: Vec, deadhead = false, { finalizeParts = true }: { finalizeParts?: boolean } = {}) {
     const stopShoot = this.transit?.stopShoot ?? false;
@@ -1369,7 +1420,10 @@ export class World {
     this.fieldDisplays.create(next);
     if (!stored) {
       const boss =
-        !deadhead && !this.bossTriggered && this.player.life >= 1000 && this.progression.level >= 5;
+        !deadhead &&
+        !this.bossTriggered &&
+        this.progression.level === MAX_LEVEL &&
+        this.growth >= BOSS_TRIGGER_GROWTH;
       const wave = boss
         ? rollBossWave(this.rng)
         : rollWave(
@@ -1519,6 +1573,7 @@ export class World {
         this.previousMapPosition.col,
         this.previousMapPosition.row,
       );
+      this.cameFrom = { col: outgoingField.col, row: outgoingField.row };
       this.field = tr.next;
       this.effectEngine.register(this.effectEngine.layer(this.field, 'top')!);
       this.effectEngine.register(this.effectEngine.layer(this.field, 'bottom')!);

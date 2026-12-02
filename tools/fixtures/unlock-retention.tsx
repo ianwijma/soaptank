@@ -18,7 +18,7 @@ export function showUnlockRetention(pack: AssetPack, host: HTMLElement) {
   let world = new World([], [], 1),
     generation = 0;
   for (let upgrade = 0; upgrade < 3; upgrade++) {
-    world.player.life = world.player.maxLife;
+    world.growth = world.growthLength;
     world.step(emptyInput());
     world.selectUpgrade(STARTER);
   }
@@ -77,7 +77,7 @@ export function showUnlockRetention(pack: AssetPack, host: HTMLElement) {
   fresh.textContent = 'Start fresh unlock session';
   fresh.onclick = () => {
     world = new World([], [], 1, undefined, world.profileClass);
-    world.player.life = world.player.maxLife;
+    world.growth = world.growthLength;
     world.step(emptyInput()); // First upgrade creates its menu and unlocks tier1.
     world.selectUpgrade(STARTER);
     editor();
@@ -90,7 +90,7 @@ export function showUnlockRetention(pack: AssetPack, host: HTMLElement) {
   const upgrade = document.createElement('button');
   upgrade.textContent = 'Re-earn next unlock level';
   upgrade.onclick = () => {
-    world.player.life = world.player.maxLife;
+    world.growth = world.growthLength;
     world.step(emptyInput());
     if (world.mode === 'upgrade') world.selectUpgrade(STARTER);
     editor();

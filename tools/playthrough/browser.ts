@@ -37,6 +37,7 @@ export async function runPlaythrough(
     frame: number;
     level: number;
     life: number;
+    growth: number;
     tank: string;
     field: string;
   }[] = [];
@@ -54,12 +55,17 @@ export async function runPlaythrough(
     ctx.drawImage(renderer.app.canvas, x, y, 275, 225);
     ctx.fillStyle = '#e7f7ff';
     ctx.font = '11px Arial';
-    ctx.fillText(`${label} · f${frame} · HP${world.player.life}`, x + 8, y + 243);
+    ctx.fillText(
+      `${label} · f${frame} · HP${world.player.life} · G${world.growth}`,
+      x + 8,
+      y + 243,
+    );
     milestones.push({
       label,
       frame,
       level: world.progression.level,
       life: world.player.life,
+      growth: world.growth,
       tank: world.player.design.id,
       field: `${world.field.col},${world.field.row}`,
     });
@@ -94,7 +100,7 @@ export async function runPlaythrough(
       }
       if (frame % 1000 === 0) {
         progress(
-          `Run · frame${frame} · level${world.progression.level} · life${world.player.life} · ${world.stats.kills} kills`,
+          `Run · frame${frame} · level${world.progression.level} · life${world.player.life} · growth${world.growth} · ${world.stats.kills} kills`,
         );
       }
       // The real viewport yields between stage callbacks. Yield here too, so the page
@@ -105,7 +111,7 @@ export async function runPlaythrough(
     yields.port1.close();
     if (world.mode !== 'won')
       throw new Error(
-        `Pilot did not win after${frame} frames: level${world.progression.level}, life${world.player.life}, boss${world.bossTriggered}/${world.bossDefeated}`,
+        `Pilot did not win after${frame} frames: level${world.progression.level}, life${world.player.life}, growth${world.growth}, boss${world.bossTriggered}/${world.bossDefeated}`,
       );
     capture('Boss defeated · won');
     const panel = document.createElement('div');

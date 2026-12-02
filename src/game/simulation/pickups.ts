@@ -73,6 +73,18 @@ export function spawnPickups(
   }
 }
 
+/**
+ * A collected bubble refills the player's health first; only the part health has no room for
+ * fills the growth bar, which stops at its length (plan: "Health first").
+ */
+export function collectBubble(world: World, value: number) {
+  const player = world.player,
+    amount = value | 0,
+    toHealth = Math.max(0, Math.min(amount, player.maxLife - player.life));
+  healTank(player, toHealth);
+  world.growth = Math.min(world.growthLength, world.growth + amount - toHealth);
+}
+
 /** Field collision runs before any pickup movement, even during scattering. */
 export function collectPickups(world: World) {
   const runtime = world.runtimeFor(world.field);
@@ -82,7 +94,7 @@ export function collectPickups(world: World) {
   );
   for (const pickup of contacts) {
     pickup.dead = true;
-    healTank(world.player, pickup.value);
+    collectBubble(world, pickup.value);
     world.stats.collected++;
     if (runtime.collectTimer === -1) {
       world.emit('collect');

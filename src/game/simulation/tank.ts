@@ -7,7 +7,7 @@ import { Random } from '../core/math';
 import type { World } from './world';
 import { createPhasing } from './phasing';
 import { createActorMovement } from './actor-movement';
-import { playStats } from './play-stats';
+import { playerHealth, playStats } from './play-stats';
 import { createWallFlower, setupSkittish } from './behavior-destinations';
 import { acquireBehaviorTarget, createBehaviorTarget } from './behavior-targets';
 import { acquireHealerTarget, requireHealerData } from './healer-target';
@@ -26,7 +26,9 @@ export function createTank(
 ): Tank {
   const isBoss = boss && side === 'enemy',
     stats = side === 'enemy' ? playStats(design, isBoss) : undefined,
-    maxLife = maxLifeOverride ?? stats?.life ?? design.life,
+    // A player tank's health bar comes from its build (`playerHealth`); an ally keeps its own.
+    maxLife =
+      maxLifeOverride ?? stats?.life ?? (side === 'player' ? playerHealth(design) : design.life),
     life = lifeOverride ?? maxLife;
   const cats = side === 'player' ? [2, 3, 5] : side === 'ally' ? [4, 6, 7] : [4, 6];
   const rng = world?.rng ?? new Random(uid || 1),
@@ -147,7 +149,9 @@ export function healTank(t: Tank, value: number) {
   t.life = (t.life + (value | 0)) | 0;
   // Adding life increments its int property before the first life read.
   const data = requireHealerData(t);
-  if (t.life > data.maxLife && data.design.avatar) t.life = data.maxLife | 0;
+  // The player's health never goes over its bar, whatever the design (an avatar's never did).
+  if (t.life > data.maxLife && (data.design.avatar || t.side === 'player'))
+    t.life = data.maxLife | 0;
   if (t.side === 'enemy') {
     // AddLife restores bodies, then adds missing-health debt without clearing old debt/minimum.
     t.hiddenParts.clear();

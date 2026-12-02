@@ -81,7 +81,7 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
     .getByRole('button', { name: 'Choose Latest saved avatar', exact: true })
     .click({ position: { x: 88, y: 190 } });
   await expect(page.getByLabel('Tank health')).toContainText(
-    'Latest saved avatar: 27 of 2000 health',
+    /Latest saved avatar: (\d+) of \1 health\. Growth 0 of 2000\./,
   );
   await edit.click();
   await page
@@ -102,7 +102,7 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
   );
   await menu.getByRole('button', { name: 'Choose Saved during this run', exact: true }).click();
   await expect(page.getByLabel('Tank health')).toContainText(
-    'Saved during this run: 27 of 2000 health',
+    /Saved during this run: (\d+) of \1 health\. Growth 0 of 2000\./,
   );
   expect(errors).toEqual([]);
 });

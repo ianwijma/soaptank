@@ -77,9 +77,24 @@ export function playStats(design: TankDesign, boss = false): PlayStats {
   return stats;
 }
 
+const playerCache = new WeakMap<TankDesign, { parts: TankDesign['parts']; health: number }>();
+
 /**
- * The stats of a tank that fights as an enemy; `null` for the player and for allies, which keep
- * their stored numbers (allies' life is a fixed 15).
+ * The health bar's length of a design driven by the player: `tankStats` with role `'player'`, for
+ * built-in and player-made tanks alike (plan: "One stat system"; the health bar comes from the
+ * tank). Calculated once per design object, like `playStats`.
+ */
+export function playerHealth(design: TankDesign): number {
+  const hit = playerCache.get(design);
+  if (hit && hit.parts === design.parts) return hit.health;
+  const health = tankStats({ parts: design.parts, role: 'player' }).health;
+  playerCache.set(design, { parts: design.parts, health });
+  return health;
+}
+
+/**
+ * The stats of a tank that fights as an enemy; `null` for the player (whose health is
+ * `playerHealth`) and for allies, which keep their stored numbers (allies' life is a fixed 15).
  */
 export function enemyStats(tank: Pick<Tank, 'side' | 'design' | 'boss'>): PlayStats | null {
   return tank.side === 'enemy' ? playStats(tank.design, tank.boss) : null;

@@ -91,7 +91,7 @@ function MainEffectsFixture({
                 capturedHudLife: world.hud.readout(world.player, world.secondaryCounter).life,
               });
             };
-            world.player.life = 50;
+            world.growth = world.growthLength;
             runtime.effects.flash(0xff0000, 1);
             world.resume();
           }}

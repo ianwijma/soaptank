@@ -14,6 +14,8 @@ const INVENTORY: Record<string, Kind> = {
   previousMapPosition: 'plain',
   mapMode: 'plain',
   progression: 'plain',
+  growth: 'plain',
+  cameFrom: 'plain',
   offers: 'plain',
   stats: 'plain',
   achievements: 'plain',

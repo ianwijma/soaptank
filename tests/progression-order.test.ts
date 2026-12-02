@@ -47,12 +47,15 @@ function incoming(world: World, damage: number) {
   bullet.y = world.player.y;
 }
 
-test('a collected bubble fills health in the field phase and opens upgrades on the next interface frame', () => {
+test('a collected bubble fills growth in the field phase and opens upgrades on the next interface frame', () => {
   const world = new World([], [], 1);
   world.player.life = 49;
-  pickup(world, 1);
+  world.growth = 46;
+  // One point refills health; the other four fill growth.
+  pickup(world, 5);
   world.step(emptyInput());
   expect(world.player.life).toBe(50);
+  expect(world.growth).toBe(50);
   expect(world.mode).toBe('playing');
   expect(world.progression.level).toBe(0);
   world.step(emptyInput());
@@ -63,15 +66,19 @@ test('a collected bubble fills health in the field phase and opens upgrades on t
 test('higher-level projectile deaths wait for the next interface frame before replacing the tank', () => {
   const world = new World([], [STARTER, { ...STARTER, id: 'higher' }], 1);
   const old = world.player;
+  old.life = 5;
+  world.growth = 70;
   incoming(world, 5);
   world.step(emptyInput());
   expect(world.player).toBe(old);
   expect(old.life).toBeLessThanOrEqual(0);
   expect(world.progression.level).toBe(1);
+  expect(world.growth).toBe(70);
   world.step(emptyInput());
   expect(world.player).not.toBe(old);
   expect(world.player.design.id).toBe(STARTER.id);
-  expect(world.player.life).toBe(49);
+  expect(world.player.life).toBe(50);
+  expect(world.growth).toBe(0);
   expect(world.progression.level).toBe(0);
 });
 
@@ -90,8 +97,10 @@ test('a pickup after a higher-level lethal hit can recover health before the nex
 
 test('a level-zero lethal impact starts escape immediately and center/diagonal ties prefer horizontal markers', () => {
   const world = new World([], [], 1);
+  world.player.life = 2;
   world.damage(world.player, 2);
-  expect(world.player.life).toBe(1);
+  expect(world.player.life).toBe(50);
+  expect(world.growth).toBe(25);
   expect(world.mode).toBe('transit');
   expect(world.transit?.direction).toEqual({ x: -1, y: 0 });
   expect(nearestExit({ x: 10, y: 10 })).toEqual({ x: 1, y: 0 });
@@ -102,7 +111,7 @@ test('upgrading during travel restores the same crossing after choosing a design
   const world = new World([], [], 1);
   world.jump({ x: 1, y: 0 });
   const crossing = world.transit;
-  world.player.life = 50;
+  world.growth = 50;
   world.step(emptyInput());
   expect(world.mode).toBe('upgrade');
   expect(crossing!.age).toBe(1);
@@ -124,7 +133,7 @@ test('secondary-help Close selects ordinary mode while retaining the pending fie
   world.player.life = 0;
   world.step(emptyInput());
   expect(world.mode).toBe('secondary-help');
-  expect(world.player.life).toBe(49);
+  expect(world.player.life).toBe(50);
   world.closeSecondaryHelp();
   expect(world.mode).toBe('playing');
   expect(world.transit).toBe(crossing);
@@ -164,7 +173,8 @@ test('infection follows the interface check, so higher-level infection deaths re
   expect(world.player).toBe(old);
   world.step(emptyInput());
   expect(world.player).not.toBe(old);
-  expect(world.player.life).toBe(49);
+  expect(world.player.life).toBe(50);
+  expect(world.growth).toBe(0);
 });
 
 test('avatar stun suspends part clocks while interface movement and a ready manual trigger still run', () => {
@@ -187,7 +197,7 @@ test('level-zero escape preserves an already visited destination instead of repl
   world.jump({ x: 1, y: 0 });
   for (let i = 0; i < 300 && world.mode === 'transit'; i++) world.step(emptyInput());
   expect(world.field.col).toBe(1);
-  world.damage(world.player, 2); // The left entry marker is nearest: return to cached home.
+  world.damage(world.player, 50); // Thrown back into the field it came from: the cached home.
   expect(world.mode).toBe('transit');
   expect(world.transit?.next === home).toBe(false);
   expect(world.transit?.next).toBe(world.fields.get('0,0')!);

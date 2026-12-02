@@ -114,6 +114,9 @@ test(`edit slider: map variants, confirmation, same-level choice and editor canc
     .first()
     .click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByLabel('Tank health')).toContainText('27 of 2000 health');
+  // The edited tank starts with full health (its build's) and an empty level-6 growth bar.
+  await expect(page.getByLabel('Tank health')).toContainText(
+    /: (\d+) of \1 health\. Growth 0 of 2000\. 2000 Bubbles left\./,
+  );
   expect(errors).toEqual([]);
 });

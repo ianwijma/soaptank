@@ -5,12 +5,12 @@ import { FieldVisit } from '../src/game/core/field-visit';
 import { describe, expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { createTank } from '../src/game/simulation/tank';
-import { playStats } from '../src/game/simulation/play-stats';
-import { ENEMIES, STARTER, costs, PARTS } from '../src/game/data/catalog';
+import { playerHealth, playStats } from '../src/game/simulation/play-stats';
+import { AVATARS, ENEMIES, STARTER, costs, PARTS } from '../src/game/data/catalog';
 import { availableWaves, matchesRule, rollWave } from '../src/game/simulation/waves';
 import { Random } from '../src/game/core/math';
 import rules from '../src/game/data/rules.json';
-import { MAX_LIFE } from '../src/game/core/constants';
+import { GROWTH_LENGTH } from '../src/game/core/constants';
 const input = emptyInput;
 function finishTransit(world: World) {
   for (let i = 0; i < 300 && world.mode === 'transit'; i++) world.step(input());
@@ -20,10 +20,13 @@ function step(world: World, n: number, change: Partial<ReturnType<typeof input>>
 }
 
 describe('gameplay rules', () => {
-  test('new game starts in an empty tutorial field with 1 of 50 life', () => {
+  test('new game starts in an empty tutorial field with full health and an empty growth bar', () => {
     const w = new World([], [], 1);
-    expect(w.player.life).toBe(1);
+    // The starter's build gives the lowest player health, 50; growth is 0 of 50.
+    expect(w.player.life).toBe(50);
     expect(w.player.maxLife).toBe(50);
+    expect(w.growth).toBe(0);
+    expect(w.growthLength).toBe(50);
     expect(w.field.enemies).toHaveLength(0);
     expect(w.field.tutorial).toBe(1);
   });
@@ -63,9 +66,9 @@ describe('gameplay rules', () => {
     w.fieldVisit = new FieldVisit();
     w.field.enemies = [enemy];
     importActorFixtures(w);
-    const life = w.player.life;
+    w.player.life = 1;
     w.damage(enemy, 1000);
-    expect(w.player.life).toBe(life);
+    expect(w.player.life).toBe(1);
     expect(w.pickups.reduce((sum, p) => sum + p.value, 0)).toBe(5);
     const pickupCount = w.pickups.length;
     step(w, 1);
@@ -76,43 +79,103 @@ describe('gameplay rules', () => {
     expect(w.player.life).toBe(6);
     expect(w.stats.collected).toBe(pickupCount);
   });
-  test('filling health opens the upgrade choice and choosing starts at floor(max/75)+1', () => {
+  test('filling growth opens the upgrade choice; the chosen tank starts full, growth empty', () => {
     const w = new World([], [], 1);
-    w.player.life = 50;
+    w.growth = 50;
     step(w, 1);
     expect(w.mode).toBe('upgrade');
     expect(w.progression.level).toBe(1);
+    expect(w.growth).toBe(0);
+    expect(w.growthLength).toBe(100);
     expect(w.offers.length).toBeGreaterThan(0);
     w.selectUpgrade(w.offers[0]);
     expect(w.mode).toBe('playing');
-    expect(w.player.maxLife).toBe(100);
-    expect(w.player.life).toBe(2);
+    // Replaces the old floor(max/75)+1 start: the new tank has its build's full health.
+    expect(w.player.maxLife).toBe(playerHealth(w.player.design));
+    expect(w.player.life).toBe(w.player.maxLife);
+    expect(w.growth).toBe(0);
+  });
+  test('full health alone does not upgrade', () => {
+    const w = new World([], [], 1);
+    expect(w.player.life).toBe(w.player.maxLife);
+    w.growth = 49;
+    step(w, 1);
+    expect(w.mode).toBe('playing');
+    expect(w.progression.level).toBe(0);
   });
   test('death loses a level; re-earning it restores the same design without another menu', () => {
     const w = new World([], [], 1);
-    w.player.life = 50;
+    w.growth = 50;
     step(w, 1);
     const chosen = w.offers[0];
     w.selectUpgrade(chosen);
+    w.growth = 30;
     w.damage(w.player, 1000);
     step(w, 1);
+    // Replaces the old max - 1 after a downgrade: full health, empty growth, one level down.
     expect(w.progression.level).toBe(0);
-    expect(w.player.life).toBe(49);
-    w.player.life = 50;
+    expect(w.player.life).toBe(w.player.maxLife);
+    expect(w.player.maxLife).toBe(50);
+    expect(w.growth).toBe(0);
+    // Re-earning the level means filling the whole growth bar again, not one bubble.
+    w.growth = 50;
     step(w, 1);
     expect(w.mode).toBe('playing');
     expect(w.progression.level).toBe(1);
     expect(w.player.design.id).toBe(chosen.id);
-    expect(w.player.life).toBe(2);
+    expect(w.player.life).toBe(w.player.maxLife);
+    expect(w.growth).toBe(0);
   });
-  test('level-zero death escapes into a deadhead field instead of ending the game', () => {
+  test('level-zero death in the start field escapes into a deadhead field, full and half grown', () => {
     const w = new World([], [], 1);
-    w.damage(w.player, 2);
+    w.growth = 10;
+    w.damage(w.player, 50);
     step(w, 1);
     expect(w.mode).toBe('transit');
-    expect(w.player.life).toBe(1);
+    expect(w.progression.level).toBe(0);
+    expect(w.player.life).toBe(w.player.maxLife);
+    expect(w.growth).toBe(25);
     expect(w.transit?.next.enemies.length).toBeGreaterThan(0);
     expect(w.transit?.next.enemies.every((e) => costs(e.design.parts).gp === 0)).toBe(true);
+  });
+  test('level-zero death throws the tank back into the field it came from', () => {
+    const w = new World([], [], 8);
+    expect(w.cameFrom).toBeNull();
+    w.jump({ x: 1, y: 0 });
+    finishTransit(w);
+    w.jump({ x: 0, y: 1 });
+    finishTransit(w);
+    expect(w.mapPosition).toEqual({ col: 1, row: 1 });
+    expect(w.cameFrom).toEqual({ col: 1, row: 0 });
+    const triggered = w.bossTriggered;
+    w.damage(w.player, 1000);
+    expect(w.transit?.next.col).toBe(1);
+    expect(w.transit?.next.row).toBe(0);
+    expect(w.mapPosition).toEqual({ col: 1, row: 0 });
+    expect(w.progression.level).toBe(0);
+    expect(w.player.life).toBe(w.player.maxLife);
+    expect(w.growth).toBe(25);
+    expect(w.bossTriggered).toBe(triggered);
+    finishTransit(w);
+    expect(w.mapPosition).toEqual({ col: 1, row: 0 });
+    expect(w.cameFrom).toEqual({ col: 1, row: 1 });
+  });
+  test('hits never reduce growth', () => {
+    const w = new World([], [STARTER, STARTER], 1);
+    w.growth = 60;
+    w.damage(w.player, 10);
+    expect(w.growth).toBe(60);
+    w.damage(w.player, 10_000);
+    expect(w.growth).toBe(60);
+  });
+  test('a continued run starts at its level with full health and an empty growth bar', () => {
+    const top = AVATARS.find((a) => a.name === 'Destroyer')!;
+    const w = new World([], [STARTER, STARTER, STARTER, STARTER, STARTER, STARTER, top], 1);
+    expect(w.progression.level).toBe(6);
+    expect(w.player.maxLife).toBe(playerHealth(top));
+    expect(w.player.life).toBe(w.player.maxLife);
+    expect(w.growth).toBe(0);
+    expect(w.growthLength).toBe(2000);
   });
   test('visited enemies retain position and damage; cleared fields remain reachable', () => {
     const w = new World([], [], 8);
@@ -138,17 +201,26 @@ describe('gameplay rules', () => {
     w.jump({ x: -1, y: 0 });
     expect(w.transit?.next).toBe(w.fields.get('0,0'));
   });
-  test('boss gate uses current health and latches for the session', () => {
+  test('boss gate: level 6 and 1000 of 2000 growth at a crossing, latched for the session', () => {
     const w = new World([], [], 1);
     w.progression.level = 6;
-    w.player.life = 999;
+    w.growth = 999;
     w.jump({ x: 1, y: 0 });
     expect(w.transit?.next.boss).toBe(false);
     finishTransit(w);
-    w.player.life = 1000;
+    w.growth = 1000;
     w.jump({ x: 1, y: 0 });
     expect(w.transit?.next.boss).toBe(true);
     expect(w.bossTriggered).toBe(true);
+  });
+  test('boss gate ignores health and levels below the top', () => {
+    const w = new World([], [], 1);
+    w.progression.level = 5;
+    w.growth = 1000;
+    w.player.life = 5000;
+    w.jump({ x: 1, y: 0 });
+    expect(w.transit?.next.boss).toBe(false);
+    expect(w.bossTriggered).toBe(false);
   });
   test('maps record attached crossings once, without connecting adjacent untraveled fields', () => {
     const w = new World([], [], 8);
@@ -215,7 +287,11 @@ describe('gameplay rules', () => {
     step(w, 1);
     expect(w.player.uid).not.toBe(previous);
     expect(w.player.design).toBe(lower);
-    expect(w.player.maxLife).toBe(100);
+    // The health bar comes from the build (a single bubble: the lowest, 50), full after a downgrade.
+    expect(w.player.maxLife).toBe(playerHealth(lower));
+    expect(w.player.maxLife).toBe(50);
+    expect(w.player.life).toBe(50);
+    expect(w.growth).toBe(0);
     expect(w.player.guns.map((gun) => gun.part.type)).toContain(3010);
     expect(w.mode).toBe('secondary-help');
     w.closeSecondaryHelp();
@@ -276,7 +352,7 @@ describe('catalog and wave tables', () => {
     expect(ENEMIES.every((t) => t.parts.length > 0 && t.parts.every((p) => ids.has(p.type)))).toBe(
       true,
     );
-    expect(MAX_LIFE).toEqual([50, 100, 170, 250, 400, 800, 2000]);
+    expect(GROWTH_LENGTH).toEqual([50, 100, 170, 250, 400, 800, 2000]);
   });
   test('early wave options select by the distance branch', () => {
     expect(availableWaves(1)).toHaveLength(2);

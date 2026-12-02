@@ -12,7 +12,7 @@ test('the selected crossing frame still moves after its interface opens an upgra
   const world = new World([], [], 1);
   world.jump({ x: 1, y: 0 });
   const crossing = world.transit!;
-  world.player.life = world.player.maxLife;
+  world.growth = world.growthLength;
   const before = world.player.x;
   world.step(emptyInput());
   expect(world.mode).toBe('upgrade');
@@ -33,7 +33,7 @@ test('arrival in the upgrade-opening frame retains the menu and shared crossing 
   world.player.x = crossing.target.x;
   world.player.y = crossing.target.y;
   setFieldFixtureLayout(world);
-  world.player.life = world.player.maxLife;
+  world.growth = world.growthLength;
   world.step(emptyInput());
   expect(world.transit === null).toBe(true);
   expect(world.currentWrapper).toBe(crossing.next);
@@ -95,7 +95,7 @@ test('a repeated escape replaces the next wrapper from logical destination coord
   world.actorArtwork.construct(actor);
   world.attachActor(actor, abandoned);
   const frozen = { x: world.transit!.offset.x - world.player.x, y: 0 };
-  world.damage(world.player, 2);
+  world.damage(world.player, world.player.maxLife);
   expect(world.transit!.next !== abandoned).toBe(true);
   expect([world.transit!.next.col, world.transit!.next.row]).toEqual([2, 0]);
   world.player.x += 25;
@@ -145,6 +145,7 @@ test('a cached attachment restores actor references and frozen poses into a fres
 
 test('next-field damage uses current-wrapper marker geometry and its old invocation finishes', () => {
   const world = new World([], [], 1);
+  world.player.life = 2;
   world.player.x = 400;
   setFieldFixtureLayout(world);
   world.jump({ x: 1, y: 0 });
@@ -279,7 +280,7 @@ test('a cache alias reparents the actor without erasing older array references o
   world.player.x = -10;
   setFieldFixtureLayout(world);
   world.jump({ x: 1, y: 0 });
-  world.damage(world.player, 2);
+  world.damage(world.player, world.player.maxLife);
   const next = world.transit!.next;
   expect([next.col, next.row]).toEqual([0, 0]);
   expect(next !== current).toBe(true);
@@ -329,7 +330,7 @@ test('an older removal queue cannot detach a cached actor from its new layer', (
   setFieldFixtureLayout(world);
   world.jump({ x: 1, y: 0 });
   world.damage(actor, 1000);
-  world.damage(world.player, 2);
+  world.damage(world.player, world.player.maxLife);
   const next = world.transit!.next;
   world.hitSoundTimer = 4;
   world.step(emptyInput());
@@ -385,14 +386,14 @@ test('completed-wrapper deactivation clears its shots and pickups before detachm
 
 test('direct escape/Destroy attachments retain the caller shooting gate', () => {
   const world = new World([], [], 1);
-  world.damage(world.player, 2);
+  world.damage(world.player, world.player.maxLife);
   expect(world.transit!.stopShoot).toBe(false);
-  world.damage(world.player, 2);
+  world.damage(world.player, world.player.maxLife);
   expect(world.transit!.stopShoot).toBe(false);
   const ordinary = new World([], [], 1);
   ordinary.jump({ x: 1, y: 0 });
   expect(ordinary.transit!.stopShoot).toBe(true);
-  ordinary.damage(ordinary.player, 2);
+  ordinary.damage(ordinary.player, ordinary.player.maxLife);
   expect(ordinary.transit!.stopShoot).toBe(true);
   const direct = new World([], [], 1);
   direct.jump({ x: 1, y: 0 }, false, { finalizeParts: false });

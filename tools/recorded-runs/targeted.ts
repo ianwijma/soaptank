@@ -52,7 +52,7 @@ const TIER_FRAMES = 1500;
  * counts the frames and requires the intended design (its id and class) on every one of them, so
  * a shorter recording fails, and so does one in which the avatar was changed by an upgrade or a
  * death (all combat then happened as the intended design). 1,500 frames is too short for an
- * upgrade: the life it needs is far above what the bot collects in that time.
+ * upgrade: the growth it needs is far above what the bot collects in that time.
  */
 const tierRun = (tier: number): RunSource => {
   const top = tierAvatar(tier);
@@ -77,14 +77,28 @@ const tierRun = (tier: number): RunSource => {
 // ---------------------------------------------------------------- The boss
 
 /**
- * From level 6 with 27 life. The boss comes in the first new field once the avatar has 1000 life,
- * and that takes a long time: the bot has to collect it. Walking east meets richer enemies sooner.
+ * From level 6 with full health and an empty growth bar. The boss comes in the first new field
+ * once the growth bar holds 1000 of its 2000, and that takes a long time: the bot has to collect
+ * it. Walking east meets richer enemies sooner. `trigger` checks the crossing that brought the
+ * boss: level 6 and at least 1000 growth.
  */
-const BOSS = source('boss', configOf(1, historyTo(avatar('Assassin'), 6)), 25000, () => ({
-  steer: eastBotSteer(),
-  facts: { won: (w) => w.bossTriggered && w.bossDefeated && w.mode === 'won' },
-  settle: 0,
-}));
+const BOSS = source('boss', configOf(1, historyTo(avatar('Assassin'), 6)), 25000, () => {
+  let before = { triggered: false, growth: 0, level: 0 },
+    trigger = false;
+  return {
+    steer: eastBotSteer(),
+    facts: {
+      trigger: (w) => {
+        if (w.bossTriggered && !before.triggered)
+          trigger = before.level === 6 && w.progression.level === 6 && before.growth >= 1000;
+        before = { triggered: w.bossTriggered, growth: w.growth, level: w.progression.level };
+        return trigger;
+      },
+      won: (w) => w.bossTriggered && w.bossDefeated && w.mode === 'won',
+    },
+    settle: 0,
+  };
+});
 
 // ---------------------------------------------------------------- Death
 
@@ -99,18 +113,36 @@ const waitForShooter = (): Steer => (world) => {
 /** The level the downgrade run starts at. */
 const DOWNGRADE_LEVEL = 2;
 
-const DOWNGRADE = source('downgrade', configOf(1, historyTo(avatar('Punisher'))), 9000, () => ({
-  steer: waitForShooter(),
-  facts: { downgraded: (w) => w.progression.level < DOWNGRADE_LEVEL },
-}));
+/**
+ * A level 2 avatar takes lethal damage and drops a level. `downgraded` checks the frame the level
+ * dropped: one level down, the earlier tank with full health and an empty growth bar.
+ */
+const DOWNGRADE = source('downgrade', configOf(1, historyTo(avatar('Punisher'))), 9000, () => {
+  let dropped: boolean | undefined;
+  return {
+    steer: waitForShooter(),
+    facts: {
+      downgraded: (w) => {
+        if (dropped === undefined && w.progression.level < DOWNGRADE_LEVEL)
+          dropped =
+            w.progression.level === DOWNGRADE_LEVEL - 1 &&
+            w.player.life === w.player.maxLife &&
+            w.growth === 0;
+        return dropped === true;
+      },
+    },
+  };
+});
 
 /**
- * At level 0 a lethal hit does not downgrade: the avatar keeps 1 life and is thrown into another
- * field (`escapeAtLevelZero`, which calls `jump(..., deadhead = true)`). The direct sign is the
- * new transit's `stopShoot`: an ordinary exit sets it to true as it starts, while the escape
- * skips that step and keeps the false of an avatar that was not crossing. The run must see the
- * escape start (level 0, 1 life) and then the arrival: the transit over, in another field than
- * the one the avatar left, still at level 0.
+ * At level 0 a lethal hit does not downgrade: the avatar gets full health and a half-full growth
+ * bar and is thrown into the field it came from, or the nearest neighbouring field if it has not
+ * left the start field (`escapeAtLevelZero`, which calls `jump(..., deadhead = true)`). The
+ * direct sign is the new transit's `stopShoot`: an ordinary exit sets it to true as it starts,
+ * while the escape skips that step and keeps the false of an avatar that was not crossing. The
+ * run must see the escape start (level 0, full health, half growth) and then the arrival: the
+ * transit over, in another field than the one the avatar left, still at level 0 with full health
+ * and half growth.
  */
 const ESCAPE_AT_LEVEL_0 = source('escape-level-0', configOf(1, []), 9000, () => {
   let transit: unknown = null,
@@ -120,15 +152,19 @@ const ESCAPE_AT_LEVEL_0 = source('escape-level-0', configOf(1, []), 9000, () => 
     steer: waitForShooter(),
     facts: {
       escaped: (w) => {
-        const level0 = w.progression.level === 0;
+        const level0 = w.progression.level === 0,
+          full = w.player.life === w.player.maxLife,
+          half = w.growth === Math.floor(w.growthLength / 2);
         let arrived = false;
         if (w.transit === null) {
           arrived =
             left !== undefined &&
             level0 &&
+            full &&
+            half &&
             (w.mapPosition.col !== left.col || w.mapPosition.row !== left.row);
           home = { ...w.mapPosition };
-        } else if (w.transit !== transit && !w.transit.stopShoot && level0 && w.player.life === 1)
+        } else if (w.transit !== transit && !w.transit.stopShoot && level0 && full && half)
           left = home;
         transit = w.transit;
         return arrived;

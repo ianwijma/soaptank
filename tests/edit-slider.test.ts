@@ -74,13 +74,17 @@ test('clearing and reentering fields trigger the slider, crossings keep its cloc
   expect(world.canEdit).toBe(true);
   expect(world.editSlider.atRest).toBe(true);
 });
-test('editing replaces the current progression tank and restarts health at its upgrade point', () => {
+test('editing replaces the current progression tank: full health, growth restarts at 0', () => {
   const world = new World([], [STARTER, STARTER], 50);
-  world.player.life = 83;
+  world.player.life = 13;
+  world.growth = 83;
   const replacement = { ...STARTER, id: 'replacement', name: 'Edited Tank' };
   world.editPlayer(replacement);
   expect(world.player.design).toBe(replacement);
-  expect(world.player.life).toBe(2);
+  // Replaces the old floor(max/75)+1 restart: full health of the edited build, empty growth.
+  expect(world.player.life).toBe(world.player.maxLife);
+  expect(world.player.maxLife).toBe(50);
+  expect(world.growth).toBe(0);
   expect(world.progression.level).toBe(1);
   expect(world.progression.history[1]).toBe(replacement);
 });

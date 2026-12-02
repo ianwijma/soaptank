@@ -7,8 +7,8 @@ import { FieldCache } from '../src/game/simulation/field-cache';
 import { UnitRoster, matchesRule } from '../src/game/simulation/waves';
 import { validateDesign } from '../src/game/services/profile';
 import type { TankDesign } from '../src/game/core/types';
-import { BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
-import { actorSpeed, enemyStats, playStats } from '../src/game/simulation/play-stats';
+import { AVATARS, BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
+import { actorSpeed, enemyStats, playerHealth, playStats } from '../src/game/simulation/play-stats';
 import { createTank } from '../src/game/simulation/tank';
 import { tankStats } from '../src/game/simulation/tank-stats';
 import { World } from '../src/game/simulation/world';
@@ -80,8 +80,8 @@ test('an exact copy of the boss design from a profile file spawns with calculate
 
 test('the real boss encounter spawns the boss: reward 200, speed 0.1, life 1000, kept on revisit', () => {
   const world = new World([], [], 11);
-  world.progression.level = 5;
-  world.player.life = 1000;
+  world.progression.level = 6;
+  world.growth = 1000;
   world.jump({ x: 1, y: 0 });
   expect(world.transit!.next.boss).toBe(true);
   const [tank] = world.transit!.next.enemies;
@@ -200,17 +200,50 @@ test('a field collapse divides the reward the build calculates by 3', () => {
   expect(drops).toEqual([14]);
 });
 
-test('the player and an ally keep their stored numbers', () => {
+test('an ally keeps its stored numbers; the player keeps them except health, from its build', () => {
   const design: TankDesign = { ...byName('Loki'), life: 77, reward: 8, speed: 1.25 };
   const ally = createTank(1, design, 'ally', 0, 0, 15);
   expect(enemyStats(ally)).toBeNull();
   expect([ally.maxLife, ally.reward, actorSpeed(ally)]).toEqual([15, 8, 1.25]);
-  const player = createTank(2, { ...design, avatar: true }, 'player');
+  const playerDesign = { ...design, avatar: true };
+  const player = createTank(2, playerDesign, 'player');
   expect(enemyStats(player)).toBeNull();
-  expect([player.maxLife, player.reward, actorSpeed(player)]).toEqual([77, 8, 1.25]);
+  const health = tankStats({ parts: design.parts, role: 'player' }).health;
+  expect(health).not.toBe(77);
+  expect([player.maxLife, player.life, player.reward, actorSpeed(player)]).toEqual([
+    health,
+    health,
+    8,
+    1.25,
+  ]);
+  expect(playerHealth(playerDesign)).toBe(health);
   const enemy = createTank(3, design, 'enemy');
   expect(enemyStats(enemy)).toEqual(playStats(design));
   expect([enemy.maxLife, enemy.reward, actorSpeed(enemy)]).toEqual([99, 57, 0.9]);
+});
+
+test("every built-in player tank's health is its player-role build health; the starter's is 50", () => {
+  for (const design of [STARTER, ...AVATARS]) {
+    const expected = tankStats({ parts: design.parts, role: 'player' }).health;
+    expect(playerHealth(design)).toBe(expected);
+    const world = new World([], [design], 1);
+    expect([world.player.maxLife, world.player.life]).toEqual([expected, expected]);
+  }
+  expect(playerHealth(STARTER)).toBe(50);
+});
+
+test('a player-made avatar gets its calculated health, whatever its stored life', () => {
+  const made: TankDesign = {
+    ...byName('Loki'),
+    id: 'A9999001',
+    name: 'Home Made',
+    avatar: true,
+    life: 5,
+  };
+  const world = new World([], [STARTER, made], 1);
+  const health = tankStats({ parts: made.parts, role: 'player' }).health;
+  expect(world.player.design).toBe(world.progression.history[1]);
+  expect([world.player.maxLife, world.player.life]).toEqual([health, health]);
 });
 
 test('the viewer shows the calculated numbers of an enemy design', async () => {

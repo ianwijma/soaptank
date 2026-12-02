@@ -92,7 +92,7 @@ const armed: TankDesign = {
 /** One step short of the first upgrade. */
 function startBeforeUpgrade() {
   const { world } = start();
-  world.player.life = world.player.maxLife;
+  world.growth = world.growthLength;
   return world;
 }
 
@@ -278,7 +278,7 @@ test('a command issued inside a step waits for the step to end', () => {
     // Nothing moved mid-step: the beam fired this frame is still there.
     seen.push(beamOf(world) !== undefined);
   };
-  world.player.life = world.player.maxLife;
+  world.growth = world.growthLength;
   world.step({ ...emptyInput(), fire: true });
   expect(seen).toEqual([true]);
   expect(world.mode).toBe('upgrade');
@@ -294,7 +294,7 @@ test('a command issued inside a step waits for the step to end', () => {
 test('an in-step command replays: each step starts from the same state live and replayed', () => {
   const make = () => {
     const world = startBeaming();
-    world.player.life = world.player.maxLife;
+    world.growth = world.growthLength;
     return world;
   };
   const live = make();
