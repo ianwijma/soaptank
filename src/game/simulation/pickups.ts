@@ -1,4 +1,5 @@
 import { BULLET_RADIUS } from '../core/constants';
+import * as exactMath from '../core/exact-math';
 import { direction, distance, length } from '../core/math';
 import type { Field, Pickup, Vec } from '../core/types';
 import { healTank } from './tank';
@@ -115,7 +116,7 @@ export function movePickup(world: World, pickup: Pickup) {
     pickup.vy *= 0.9;
     pickup.x += pickup.vx;
     pickup.y += pickup.vy;
-    if (Math.hypot(pickup.vx, pickup.vy) < 0.5) pickup.scattering = false;
+    if (exactMath.hypot(pickup.vx, pickup.vy) < 0.5) pickup.scattering = false;
   }
   if (pickup.scattering) return;
   const gap = distance(pickup, world.player);

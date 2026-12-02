@@ -25,6 +25,10 @@ Runtime dependencies:
 - React and React DOM, MIT License
 - PixiJS, MIT License
 
+Code adapted from other software:
+
+- `src/game/core/exact-math.ts` is a TypeScript port of the sin, cos, atan and atan2 routines of fdlibm (as kept in musl). Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed at SunSoft, a Sun Microsystems, Inc. business. Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is preserved.
+
 Development dependencies, used to build, check and test the game:
 
 - Tailwind CSS and its PostCSS plugin, MIT License. The stylesheet it generates is part of the built game.

@@ -1,5 +1,6 @@
 import { projectileOutside } from './projectile-boundary';
 import { projectileContact } from '../core/art/projectile-art';
+import * as exactMath from '../core/exact-math';
 import { direction, distance } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import { actorAngle, actorHeading } from './actor-movement';
@@ -52,7 +53,7 @@ export function tickTurretBehavior(world: World, owner: Tank, gun: GunState) {
     if (!point) throw new Error('Turret mount has no current field transform');
     const scale = -world.rng.next();
     gun.angle = actorAngle(
-      (360 * Math.atan2(point.y * scale, point.x * scale)) / (2 * Math.PI) - owner.rotation,
+      (360 * exactMath.atan2(point.y * scale, point.x * scale)) / (2 * Math.PI) - owner.rotation,
     );
   }
 }

@@ -1,3 +1,4 @@
+import * as exactMath from '../core/exact-math';
 import { creatorSavePrerequisite } from '../core/creator-save';
 import { CLASS_PIXELS, CLASS_RINGS } from '../core/constants';
 import { costs, gunBudget, partById } from '../data/catalog';
@@ -10,7 +11,7 @@ export function canPlacePart(part: TankPart, currentClass: number, maxClass: num
   return partExtent(part) <= CLASS_RINGS[maxClass - 1];
 }
 function partExtent(part: TankPart) {
-  return Math.hypot(part.x, part.y) + (part.type < 2000 ? part.radius * part.scale : 0);
+  return exactMath.hypot(part.x, part.y) + (part.type < 2000 ? part.radius * part.scale : 0);
 }
 export function classFromPixelCount(count: number) {
   return CLASS_PIXELS.findIndex((max) => count <= max) + 1;

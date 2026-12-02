@@ -1,5 +1,6 @@
 import { angleTo, DEG, direction, distance } from '../core/math';
 import { displayPixel } from '../core/display-values';
+import * as exactMath from '../core/exact-math';
 import type { GunState, InputFrame, Projectile, Tank } from '../core/types';
 import type { World } from './world';
 import { removeTankChild } from './tank-display';
@@ -77,7 +78,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
       b.artFrame = ++b.detonating + 1;
       if (b.detonating >= 54) {
         const next = direction(b.angle, b.speed);
-        world.beginCollapse(Math.atan2(b.y + next.y, b.x + next.x) / DEG);
+        world.beginCollapse(exactMath.atan2(b.y + next.y, b.x + next.x) / DEG);
         b.dead = true;
       }
       return;
@@ -137,7 +138,9 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
   if (b.kind === 'rocket') {
     b.angle =
       b.heading +
-      (Math.sin((45 + b.age) * (b.wobbleFrequency ?? 0.15)) * (b.wobbleAmplitude ?? 0.4) * 180) /
+      (exactMath.sin((45 + b.age) * (b.wobbleFrequency ?? 0.15)) *
+        (b.wobbleAmplitude ?? 0.4) *
+        180) /
         Math.PI;
   }
   const velocity = direction(b.angle, b.speed);

@@ -1,4 +1,5 @@
 import type { Field, Tank, Vec } from '../core/types';
+import * as exactMath from '../core/exact-math';
 import { displayTwips } from '../core/display-values';
 import {
   DISPLAY_IDENTITY,
@@ -103,8 +104,8 @@ export class ActorParents {
   /** Local Point conversion follows actual actor ownership, including detached retained parents. */
   localToGlobal(tank: Tank, point: Readonly<Vec>): Vec {
     const radians = tank.rotation * (Math.PI / 180),
-      cos = Math.fround(Math.cos(radians)),
-      sin = Math.fround(Math.sin(radians));
+      cos = Math.fround(exactMath.cos(radians)),
+      sin = Math.fround(exactMath.sin(radians));
     const own: DisplayMatrix = { a: cos, b: sin, c: -sin, d: cos, tx: 0, ty: 0 };
     let parent: Readonly<DisplayMatrix> = DISPLAY_IDENTITY;
     if (tank.side === 'player') parent = this.avatarMatrix(tank);

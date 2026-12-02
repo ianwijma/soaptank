@@ -54,6 +54,8 @@
     "effect-playback.test.ts": "presentation",
     "effect-projection.test.ts": "presentation",
     "encounter-selection.test.ts": "engine",
+    "exact-math-use.test.ts": "engine",
+    "exact-math.test.ts": "engine",
     "field-birth-order.test.ts": "engine",
     "field-display.test.ts": "presentation",
     "field-population.test.ts": "presentation",

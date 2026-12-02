@@ -1,5 +1,6 @@
 import type { Bounds, DisplayPlacement, SpriteInfo, ArtMatrix } from './art-types';
 import type { Projectile, Vec } from '../types';
+import * as exactMath from '../exact-math';
 import type { ArtClipView } from './art-clip';
 import { buildDisplayList } from './display-list';
 import { projectileScriptBounds, scriptBounds, type ScriptBoundsSource } from './projectile-bounds';
@@ -219,15 +220,15 @@ export function projectileShapes(b: Projectile, owner?: Vec): ProjectileShape[] 
           b.stopped &&
           owner
         ) {
-          const angle = Math.atan2(owner.y - b.y, owner.x - b.x) - (b.angle * Math.PI) / 180,
-            sx = Math.hypot(local.a, local.b),
-            sy = Math.hypot(local.c, local.d);
+          const angle = exactMath.atan2(owner.y - b.y, owner.x - b.x) - (b.angle * Math.PI) / 180,
+            sx = exactMath.hypot(local.a, local.b),
+            sy = exactMath.hypot(local.c, local.d);
           local = {
             ...local,
-            a: Math.cos(angle) * sx,
-            b: Math.sin(angle) * sx,
-            c: -Math.sin(angle) * sy,
-            d: Math.cos(angle) * sy,
+            a: exactMath.cos(angle) * sx,
+            b: exactMath.sin(angle) * sx,
+            c: -exactMath.sin(angle) * sy,
+            d: exactMath.cos(angle) * sy,
           };
         }
       }

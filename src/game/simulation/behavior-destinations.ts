@@ -1,3 +1,4 @@
+import * as exactMath from '../core/exact-math';
 import type { Vec, WallFlowerState } from '../core/types';
 import type { Random } from '../core/math';
 import { actorAngle, actorDirection, actorHeading, type MovingActor } from './actor-movement';
@@ -45,10 +46,11 @@ export function tickWallFlower(tank: MovingActor, state: WallFlowerState, fieldS
   state.age = (state.age + 1) | 0;
   const dx = state.point.x - tank.x,
     dy = state.point.y - tank.y;
-  if (dx * dx + dy * dy > Math.pow(30 + tank.radius, 2)) return;
+  const reach = 30 + tank.radius;
+  if (dx * dx + dy * dy > reach * reach) return;
   state.point = actorDirection(
     actorHeading({ x: 0, y: 0 }, state.point) + state.direction!,
-    state.radius! - Math.sin(state.frequency * state.age) * state.amplitude,
+    state.radius! - exactMath.sin(state.frequency * state.age) * state.amplitude,
   );
   tank.movement.swarmPoint = { ...state.point };
 }

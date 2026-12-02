@@ -25,7 +25,7 @@ export function createDegradation(design: TankDesign): Tank['degradation'] {
   return {
     debt: 0,
     total: weights.reduce(
-      (sum, entry) => sum + (entry.weight * Math.pow(count, -1) * Math.sqrt(count)) / 2,
+      (sum, entry) => sum + (entry.weight * (1 / count) * Math.sqrt(count)) / 2,
       0,
     ),
     minimum: Math.min(999999999, ...weights.map((entry) => entry.weight)),

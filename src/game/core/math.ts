@@ -1,19 +1,20 @@
+import { atan2, cos, hypot, sin } from './exact-math';
 import type { Vec } from './types';
 export const DEG = Math.PI / 180;
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
-export const length = (v: Vec) => Math.hypot(v.x, v.y);
-export const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
-export const angleTo = (a: Vec, b: Vec) => Math.atan2(b.y - a.y, b.x - a.x) / DEG;
+export const length = (v: Vec) => hypot(v.x, v.y);
+export const distance = (a: Vec, b: Vec) => hypot(a.x - b.x, a.y - b.y);
+export const angleTo = (a: Vec, b: Vec) => atan2(b.y - a.y, b.x - a.x) / DEG;
 export const deltaAngle = (a: number, b: number) => ((((b - a + 540) % 360) + 360) % 360) - 180;
 export const toward = (a: number, b: number, step: number) =>
   a + clamp(deltaAngle(a, b), -step, step);
 export function rotate(v: Vec, angle: number): Vec {
-  const c = Math.cos(angle * DEG),
-    s = Math.sin(angle * DEG);
+  const c = cos(angle * DEG),
+    s = sin(angle * DEG);
   return { x: v.x * c - v.y * s, y: v.x * s + v.y * c };
 }
 export function direction(angle: number, speed = 1): Vec {
-  return { x: Math.cos(angle * DEG) * speed, y: Math.sin(angle * DEG) * speed };
+  return { x: cos(angle * DEG) * speed, y: sin(angle * DEG) * speed };
 }
 export class Random {
   constructor(public state = (Math.random() * 0xffffffff) >>> 0) {}

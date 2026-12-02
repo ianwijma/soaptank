@@ -1,3 +1,4 @@
+import * as exactMath from '../exact-math';
 import { DEG } from '../math';
 
 /** Linear transform only; translations do not change geometric stroke widths. */
@@ -10,8 +11,8 @@ export interface ContactMatrix {
 export const CONTACT_IDENTITY: ContactMatrix = { a: 1, b: 0, c: 0, d: 1 };
 
 export function contactTransform(angle: number, x = 1, y = x): ContactMatrix {
-  const c = Math.cos(angle * DEG),
-    s = Math.sin(angle * DEG);
+  const c = exactMath.cos(angle * DEG),
+    s = exactMath.sin(angle * DEG);
   return { a: c * x, b: s * x, c: -s * y, d: c * y };
 }
 
