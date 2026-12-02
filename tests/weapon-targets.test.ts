@@ -142,7 +142,7 @@ test('allied autocannon predicts from the closest detail and preserves the doubl
   world.rng.next = () => 0.5;
   const target = createTank(
     world.nextId(),
-    { ...design([]), speed: 2, parts: [{ ...STARTER.parts[0], x: 10, y: 0 }] },
+    { ...design([]), parts: [{ ...STARTER.parts[0], x: 10, y: 0 }] },
     'enemy',
     100,
     30,
@@ -165,7 +165,8 @@ test('allied autocannon predicts from the closest detail and preserves the doubl
   world.actorParents.sync(world);
   const point = weaponAimPoint(world, ally, ally.guns[0]);
   expect(point!.x).toBeCloseTo(100);
-  expect(point!.y).toBeCloseTo(82); // round(hypot(200,70)/10)=21; projected motion42px.
+  // round(hypot(200,70)/10)=21; projected motion 21 x 2.8 = 58.8 px, the calculated tier 1 speed.
+  expect(point!.y).toBeCloseTo(98.8);
   target.stunned = true;
   expect(weaponAimPoint(world, ally, ally.guns[0])!.y).toBeCloseTo(40);
 });
@@ -225,14 +226,14 @@ test('ally prediction uses base speed despite sticky, then clears a deactivated 
   owner.x = 100;
   owner.y = 30;
   owner.rotation = 90;
-  owner.design = { ...owner.design, speed: 2 };
   owner.status.sticky = 100;
   const ally = createTank(world.nextId(), design([7001]), 'ally', 0, 0, 100, 100, world);
   world.allies = [ally];
   importActorFixtures(world);
   world.actorParents.sync(world);
   const point = weaponAimPoint(world, ally, ally.guns[0]);
-  expect(point!.y).toBe(72); // round(sqrt(200²+60²)/10)=21, two Scale calls.
+  // round(sqrt(200²+60²)/10)=21, two Scale calls; 30 + 21 x 2.8 (base speed, not the sticky one).
+  expect(point!.y).toBeCloseTo(88.8);
   owner.status.stun = 1;
   expect(weaponAimPoint(world, ally, ally.guns[0])!.y).toBe(30);
   owner.dead = true;

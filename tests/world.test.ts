@@ -5,6 +5,7 @@ import { FieldVisit } from '../src/game/core/field-visit';
 import { describe, expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { createTank } from '../src/game/simulation/tank';
+import { playStats } from '../src/game/simulation/play-stats';
 import { ENEMIES, STARTER, costs, PARTS } from '../src/game/data/catalog';
 import { availableWaves, matchesRule, rollWave } from '../src/game/simulation/waves';
 import { Random } from '../src/game/core/math';
@@ -52,7 +53,8 @@ describe('gameplay rules', () => {
     const w = new World([], [], 4),
       enemy = createTank(
         100,
-        ENEMIES.find((e) => e.reward === 5)!,
+        // The bubbles an enemy drops are the reward its build calculates, not its stored one.
+        ENEMIES.find((e) => playStats(e).reward === 5)!,
         'enemy',
         200,
         0,
@@ -286,12 +288,14 @@ describe('catalog and wave tables', () => {
   });
   test('local fallback evaluates strict RULE conditions, including EarlyHeavy GP == 2', () => {
     const pool = ENEMIES.filter((e) => matchesRule(e, rules.EarlyHeavy));
-    expect(pool.map((t) => t.name).sort()).toEqual(['Returned', 'Sticky Again']);
+    // Hide and Seek joined with the widened bounds (life < 23 instead of < 19).
+    expect(pool.map((t) => t.name).sort()).toEqual(['Hide and Seek', 'Returned', 'Sticky Again']);
     expect(
       ENEMIES.filter((e) => matchesRule(e, rules.TinyDeadHead))
         .map((t) => t.name)
         .sort(),
-    ).toEqual(['Floaty', 'Whispy']);
+    ).toEqual(['Deadhead', 'Floaty', 'Squirt', 'Swift', 'Tester', 'Tester Tiny', 'Whispy']);
+    // The five joined with the widened bounds (speed < 2.9 instead of < 1.1).
   });
   test('seeded waves are deterministic and have valid scales in every distance band', () => {
     for (const d of [-1, 1, 3, 7, 9, 10, 15, 19, 20, 28, 50]) {
@@ -386,14 +390,15 @@ describe('advanced parts', () => {
         ...STARTER,
         id: 'turret-tank',
         avatar: false,
-        life: 100,
-        speed: 0,
         parts: [...STARTER.parts.filter((p) => p.type < 2000), part],
       },
       'enemy',
       200,
       200,
+      100,
     );
+    // No calculated enemy stands still, so the builder is held in place by the stationary flag.
+    enemy.movement.stationary = true;
     w.field.cleared = false;
     w.fieldVisit = new FieldVisit();
     w.field.enemies = [enemy];

@@ -6,6 +6,7 @@ import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { beamWallDistance, tickDamageBeam } from '../src/game/simulation/beams';
 import type { TankDesign } from '../src/game/core/types';
+import { fixtureEnemy } from './fixtures/fixture-enemy';
 
 const body = { ...STARTER.parts[0], x: 0, y: 0 };
 const healerDesign: TankDesign = {
@@ -29,8 +30,8 @@ function frames(world: World, count: number, fire = false) {
 }
 function healingWorld() {
   const world = new World([], [], 10);
-  const healer = createTank(100, healerDesign, 'enemy', -100, 0);
-  const patient = createTank(101, patientDesign, 'enemy', 100, 0, 100, 50);
+  const healer = fixtureEnemy(100, healerDesign, -100, 0);
+  const patient = fixtureEnemy(101, patientDesign, 100, 0, 100, 50);
   world.field.cleared = false;
   world.fieldVisit = new FieldVisit();
   world.field.enemies = [healer, patient];
@@ -103,7 +104,7 @@ test('damage beams count contact frames and stop at the bubble wall', () => {
     50,
     1,
   );
-  const patient = createTank(101, patientDesign, 'enemy', 100, 0);
+  const patient = fixtureEnemy(101, patientDesign, 100, 0);
   world.field.cleared = false;
   world.fieldVisit = new FieldVisit();
   world.field.enemies = [patient];
@@ -135,8 +136,8 @@ test('damage beams sample every target on the shared minimum-distance grid', () 
     50,
     1,
   );
-  const near = createTank(101, patientDesign, 'enemy', 100, -20);
-  const far = createTank(102, patientDesign, 'enemy', 200, -20);
+  const near = fixtureEnemy(101, patientDesign, 100, -20);
+  const far = fixtureEnemy(102, patientDesign, 200, -20);
   near.radius = far.radius = 20;
   world.field.cleared = false;
   world.fieldVisit = new FieldVisit();

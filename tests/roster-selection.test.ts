@@ -7,22 +7,29 @@ import { World } from '../src/game/simulation/world';
 
 // Characterization: these pin today's seeded selections exactly. A change in any
 // random draw, roster batch or wave table shows up here as a different name list.
+// Re-pinned for step K2 (enemy stats from the build, the widened bounds of `rules.json`): a rule
+// whose pool gained tanks draws from a larger pool, so the same seed picks other names. Every
+// value below is the new output of the same seeded code; the structure of each test is unchanged.
 const names = (designs: readonly TankDesign[]) => designs.map((tank) => tank.name);
 const table = (roster: UnitRoster) =>
   Object.fromEntries([...roster.units].map(([key, list]) => [key, names(list)]));
 const initialTable = {
-  TinyDeadHead: ['Whispy'],
-  SmallDeadHead: ['Swift', 'Squirt'],
+  TinyDeadHead: ['Whispy', 'Floaty'],
+  SmallDeadHead: ['Whispy', 'Squirt'],
   SmallFighter: ['Pew Pew', 'Gnat'],
   Balanced: ['Rockets'],
   EarlyHeavy: ['Sticky Again', 'Returned'],
   MediumDeadHead: ['Pillbug'],
   Fighter: ['Double Blaster'],
-  LightHeavy: ['Blind Wrath'],
+  LightHeavy: ['Hide and Seek'],
   HeavyMiniBoss: ['Biomass'],
 };
-// The other repeat keys draw names they already hold, so only one key gains a name.
-const REPEAT_ADDED = { HeavyFighter: ['Icarus'] };
+// The other repeat keys draw names they already hold, so three keys gain a name.
+const REPEAT_ADDED = {
+  SmallDeadHead: ['Swift'],
+  LightHeavy: ['Rocketz'],
+  HeavyFighter: ['Icarus'],
+};
 // The names each key gained between two tables.
 const addedNames = (before: Record<string, string[]>, after: Record<string, string[]>) =>
   Object.fromEntries(
@@ -43,9 +50,10 @@ test('seed 781 loads the initial batch, then the seven and ten batches, then sev
   expect([roster.stage, roster.traversed]).toEqual([2, 10]);
   expect(table(roster)).toEqual({
     ...initialTable,
+    SmallDeadHead: ['Whispy', 'Squirt', 'Swift'],
     SmallFighter: ['Pew Pew', 'Gnat', 'Circle and Shoot', 'Decoy Tank'],
     Fighter: ['Double Blaster', 'Repulsor', 'Double Barrel'],
-    LightHeavy: ['Blind Wrath', 'Rocketz'],
+    LightHeavy: ['Hide and Seek', 'Blind Wrath'],
     Heavy: ['Widower', 'Stun and Kill'],
     VeryHeavy: ['Cruiser'],
     SmallSupport: ['Healer'],
@@ -97,12 +105,12 @@ test('saved enemy tanks switch to the Local batches and join only the keys they 
   expect(table(roster)).toEqual(initialTable);
   for (const distance of [1, 2, 3, 4, 5, 7, 8, 9, 10, 12]) roster.update(distance);
   const after = table(roster);
-  expect(after.OpenEarlyUnit).toEqual(['Disgusted', 'Incoming', 'Repulsor', 'Rocketz']);
-  expect(after.OpenFighter).toEqual(['Healer', 'Local enemy', 'Returned']);
+  expect(after.OpenEarlyUnit).toEqual(['Disgusted', 'Incoming', 'Double Blaster']);
+  expect(after.OpenFighter).toEqual(['Quil-Bug', 'Local enemy', 'Returned']);
   expect(after.OpenHeavy).toEqual(['Fully Loaded', 'Cruiser']);
   expect(after.OpenMiniBoss).toEqual(['Ajax', 'Loki']);
   expect(Object.entries(after).filter(([, list]) => list.includes('Local enemy'))).toEqual([
-    ['OpenFighter', ['Healer', 'Local enemy', 'Returned']],
+    ['OpenFighter', ['Quil-Bug', 'Local enemy', 'Returned']],
   ]);
 });
 
@@ -114,25 +122,26 @@ test('seed 781 rolls these waves from its own roster at each distance', () => {
     return [distance, wave.scale, names(wave.designs)];
   });
   expect(rolls).toEqual([
-    [-1, 1, ['Squirt', 'Squirt', 'Swift', 'Pillbug', 'Pillbug']],
-    [0, 1, ['Whispy', 'Whispy', 'Squirt', 'Squirt', 'Squirt', 'Swift', 'Swift']],
-    [1, 1, ['Whispy', 'Whispy', 'Squirt', 'Swift', 'Swift', 'Swift']],
-    [2, 1, ['Whispy', 'Swift', 'Swift', 'Swift', 'Swift']],
-    [3, 1.2, ['Whispy', 'Whispy', 'Sticky Again', 'Squirt', 'Squirt', 'Squirt', 'Squirt', 'Swift']],
-    [5, 1.2, ['Whispy', 'Whispy', 'Pew Pew', 'Pew Pew', 'Swift', 'Swift', 'Squirt']],
-    [7, 1, ['Whispy', 'Whispy', 'Whispy', 'Rockets', 'Returned']],
+    [-1, 1, ['Squirt', 'Squirt', 'Whispy', 'Pillbug', 'Pillbug']],
+    [0, 1, ['Floaty', 'Floaty', 'Whispy', 'Whispy', 'Whispy', 'Squirt', 'Squirt']],
+    [1, 1, ['Floaty', 'Whispy', 'Whispy', 'Whispy', 'Whispy']],
+    [2, 1, ['Floaty', 'Whispy', 'Whispy', 'Whispy']],
+    [3, 1, ['Whispy', 'Pew Pew', 'Pew Pew', 'Whispy']],
+    [5, 1.2, ['Floaty', 'Pew Pew', 'Pew Pew', 'Pew Pew', 'Squirt', 'Squirt', 'Squirt', 'Whispy']],
+    [7, 1.2, ['Floaty', 'Floaty', 'Gnat', 'Gnat', 'Squirt', 'Squirt', 'Rockets']],
     [
       9.5,
-      1.2,
+      1.3,
       [
-        'Whispy',
-        'Whispy',
-        'Whispy',
+        'Floaty',
+        'Floaty',
+        'Floaty',
         'Rockets',
         'Rockets',
         'Rockets',
-        'Double Blaster',
-        'Whispy',
+        'Rockets',
+        'Hide and Seek',
+        'Hide and Seek',
         'Whispy',
         'Whispy',
       ],
@@ -141,7 +150,7 @@ test('seed 781 rolls these waves from its own roster at each distance', () => {
 });
 
 test('without a roster the wave draws straight from the built-in enemies', () => {
-  expect(names(rollWave(1, new Random(5)).designs)).toEqual(['Floaty', 'Swift', 'Swift']);
+  expect(names(rollWave(1, new Random(5)).designs)).toEqual(['Deadhead', 'Tester', 'Tester']);
 });
 
 test('distance bands switch at 0, 10 and 20 and local-only options need saved enemies', () => {
@@ -189,8 +198,8 @@ test('a new seeded world fills its first field with these enemies, positions and
   expect(next.scale).toBe(1);
   expect(next.enemies.map((tank) => [tank.design.name, tank.x, tank.y, tank.rotation])).toEqual([
     ['Whispy', 62, 137, -34],
-    ['Swift', 127, 68, -156],
-    ['Swift', -151, -49, 46],
+    ['Whispy', 127, 68, -156],
+    ['Whispy', -151, -49, 46],
     ['Squirt', -81, 82, 179],
     ['Squirt', 119, -191, -58],
     ['Squirt', 166, -119, -140],

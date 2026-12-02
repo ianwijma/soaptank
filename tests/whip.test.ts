@@ -69,7 +69,8 @@ function setup(artPose = pose(), values: Partial<Projectile> = {}) {
   return { world, b, artPose };
 }
 function enemy(world: World, x = 0) {
-  const tank = createTank(world.nextId(), { ...STARTER, life: 200 }, 'enemy', x, 0);
+  // An enemy's life comes from its build, so the fixture is given its own 200.
+  const tank = createTank(world.nextId(), { ...STARTER }, 'enemy', x, 0, 200);
   world.field.enemies.push(tank);
   importActorFixtures(world);
   return tank;

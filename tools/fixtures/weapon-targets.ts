@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { createTank } from '../../src/game/simulation/tank';
+import { fixtureEnemy } from './fixture-enemy';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { WEAPONS } from '../../src/game/data/weapons';
 
@@ -22,7 +23,7 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
   const body = { ...STARTER.parts[0], type: 1003, radius: 22.5 },
     base = { ...STARTER, avatar: false, speed: 0, life: 100, parts: [body] },
     ally = createTank(world.nextId(), base, 'ally', 80, 100, undefined, undefined, world),
-    owner = createTank(
+    owner = fixtureEnemy(
       world.nextId(),
       {
         ...base,
@@ -33,7 +34,6 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
           { ...STARTER.parts[1], type: 4001, key: 'bottom', x: 0, y: 10 },
         ],
       },
-      'enemy',
       -100,
       0,
       undefined,

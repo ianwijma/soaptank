@@ -28,6 +28,10 @@ function setup(forcefield = false) {
         : STARTER.parts,
     },
     'enemy',
+    0,
+    0,
+    // An enemy's health comes from its build, so the test gives the fixture its own.
+    100,
   );
   world.field.enemies = [target];
   importActorFixtures(world);
@@ -74,7 +78,7 @@ test('recursive forcefield overflow does not add a second counter entry', () => 
 
 test('callback-triggered area damage happens before counting and contributes no splash amount', () => {
   const { world, target } = setup();
-  const neighbor = createTank(world.nextId(), { ...target.design }, 'enemy', 20, 0);
+  const neighbor = createTank(world.nextId(), { ...target.design }, 'enemy', 20, 0, 100);
   world.field.enemies.push(neighbor);
   importActorFixtures(world);
   const events: [number, number, number][] = [];

@@ -23,6 +23,7 @@ import {
   type ViewerPiece,
 } from '@/game/core/tank-viewer';
 import { costs, AVATARS, ENEMIES } from '@/game/data/catalog';
+import { playStats } from '@/game/simulation/play-stats';
 import { removeViewerTank, viewerTankExists } from '@/game/core/viewer-storage';
 import { decodeTankCode, encodeTankCode } from '@/game/services/tank-code';
 import { community } from '@/game/services/extensions';
@@ -51,6 +52,27 @@ import {
   type ViewerJob,
 } from './tank-viewer-art';
 const builtinIds = new Set([...AVATARS, ...ENEMIES].map((t) => t.id));
+/**
+ * The detail screen's enemy numbers: the ones the tank has in play (`playStats`: calculated from
+ * its parts, stored only for a boss), never the stored ones. A player's tank has none.
+ */
+function enemyDetailFields(design: TankDesign) {
+  if (design.avatar)
+    return {
+      txtHealth_txt: '',
+      txtBubblesReturned_txt: '',
+      txtSpeed_txt: '',
+      txtDiffRating_txt: '',
+    };
+  const play = playStats(design);
+  return {
+    txtHealth_txt: `Health: ${play.life}`,
+    txtBubblesReturned_txt: `Bubbles Returned: ${play.reward}`,
+    txtSpeed_txt: `Speed: ${play.speed}`,
+    txtDiffRating_txt: `Difficulty Rating: ${play.difficulty}`,
+  };
+}
+
 function SourceModal({
   label,
   onClose,
@@ -557,14 +579,7 @@ export function TankViewer({
                   largeAuthor_txt: `By ${selected.author}`,
                   txtTankID_txt: `Tank ID: ${selected.id}`,
                   txtTankData_txt: viewerPartSummary(selected),
-                  txtHealth_txt: selected.avatar ? '' : `Health: ${selected.life}`,
-                  txtBubblesReturned_txt: selected.avatar
-                    ? ''
-                    : `Bubbles Returned: ${selected.reward}`,
-                  txtSpeed_txt: selected.avatar ? '' : `Speed: ${selected.speed}`,
-                  txtDiffRating_txt: selected.avatar
-                    ? ''
-                    : `Difficulty Rating: ${selected.difficulty}`,
+                  ...enemyDetailFields(selected),
                 }}
               />
               <TankViewerStatistics stage={stage} tank={selected} onHover={setDescription} />

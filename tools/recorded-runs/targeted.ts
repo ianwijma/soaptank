@@ -190,7 +190,11 @@ const FIELD_CROSSING = source(
 
 // ---------------------------------------------------------------- Custom enemy tanks
 
-/** A deadhead (taken as SmallDeadHead: it has 3 life, so a hit does not kill it) and a drifter. */
+/**
+ * A deadhead (taken as SmallDeadHead: its build calculates 3 life, so a hit does not kill it) and
+ * a drifter. The `reward` and `life` given here are stored on the design only; an enemy's life,
+ * reward and speed in play come from its parts.
+ */
 const RUSTBUCKET = variant(enemy('Deadhead'), 'E9000020', 'Rustbucket', { reward: 2, life: 3 });
 const DRIFTWOOD = variant(enemy('Floaty'), 'E9000021', 'Driftwood');
 /** A custom avatar that the first upgrade offers, in place of the built-in one of its class. */
@@ -199,7 +203,7 @@ const TWIN_INFILTRATOR = variant(avatar('Infiltrator'), 'A9000020', 'Twin Infilt
 });
 
 const hurt = (id: string) => (world: World) =>
-  world.field.enemies.some((e) => e.design.id === id && (e.life < e.design.life || e.dead));
+  world.field.enemies.some((e) => e.design.id === id && (e.life < e.maxLife || e.dead));
 
 /**
  * From level 0, with two custom enemies that the first fields can hold (TinyDeadHead and
@@ -210,7 +214,7 @@ const hurt = (id: string) => (world: World) =>
  */
 const CUSTOM_ENEMIES = source(
   'custom-enemies',
-  configOf(5, [], [RUSTBUCKET, DRIFTWOOD, TWIN_INFILTRATOR]),
+  configOf(6, [], [RUSTBUCKET, DRIFTWOOD, TWIN_INFILTRATOR]),
   9000,
   () => ({
     steer: botSteer(),

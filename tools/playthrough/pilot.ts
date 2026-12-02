@@ -2,6 +2,7 @@ import { FIELD_RADIUS, SIMULATION_BOX } from '../../src/game/core/constants';
 import { direction, distance } from '../../src/game/core/math';
 import type { InputFrame, TankDesign, Vec } from '../../src/game/core/types';
 import { WEAPONS } from '../../src/game/data/weapons';
+import { actorSpeed } from '../../src/game/simulation/play-stats';
 import { World, emptyInput } from '../../src/game/simulation/world';
 
 /** Test pilot observes state but can only issue ordinary controls and offered upgrade choices. */
@@ -99,7 +100,7 @@ export class PlaythroughPilot {
           movement.y += (((player.y - other.y) / d) * (120 - d)) / 35;
         }
       }
-      const lead = direction(target.rotation, target.design.speed * Math.min(30, gap / 10));
+      const lead = direction(target.rotation, actorSpeed(target) * Math.min(30, gap / 10));
       // Whole pixels keep a stored recording small; the aim stays a bot choice, not a rule.
       input.aim = {
         x: Math.round(SIMULATION_BOX.cx + dx + lead.x),
