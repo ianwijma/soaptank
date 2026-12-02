@@ -83,7 +83,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 
 ## Data
 
-The JSON files in `src/game/data` are hand-maintained source: parts, built-in tanks, waves, the enemy roster, rules, and the layout and geometry data the artwork and screens are drawn from. `catalog.ts` and `weapons.ts` expose them to the code. The per-tier and per-level tables (speed, armor, ring, size limit, weapon points; level health lengths) are in `tiers.json`, read through `src/game/core/tiers.ts`, and the number of tiers and levels comes from that table. Edit the files directly and cover changes that affect rules with tests. Keep part IDs stable, because tank codes refer to them. Much of this content comes from the original game; see `NOTICE.md`.
+The JSON files in `src/game/data` are hand-maintained source: parts, built-in tanks, waves, the enemy roster, rules, and the layout and geometry data the artwork and screens are drawn from. `catalog.ts` and `weapons.ts` expose them to the code. The per-tier and per-level tables (speed, armor, ring, size limit, weapon points; level health lengths) are in `tiers.json`, read through `src/game/core/tiers.ts`, which also gives the number of tiers and levels (`TIER_COUNT`, `LEVEL_COUNT`, `MAX_LEVEL`). Edit the files directly and cover changes that affect rules with tests. Keep part IDs stable, because tank codes refer to them. Much of this content comes from the original game; see `NOTICE.md`.
 
 ## Extending
 
