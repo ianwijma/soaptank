@@ -98,6 +98,7 @@ The JSON files in `src/game/data` are hand-maintained source: parts, built-in ta
 - `tools/visual-fixtures.ts` serves a development page on port 3102 with deterministic world snapshots, built from the production asset pack, simulation and renderer. Most browser tests load it, so the shipped app needs no debug routes. `tools/fixtures/` holds the scenarios.
 - `tools/playthrough/` holds the bot that plays a fresh game to the boss and the win screen from a fixed seed (`e2e/playthrough.spec.ts`).
 - `tools/recorded-runs/` and `recordings/` hold the recorded runs.
+- `docs/world-state.md` lists everything a `World` holds, by kind; `tests/world-state.test.ts` fails when the list and the code differ.
 
 ## Recorded runs
 
