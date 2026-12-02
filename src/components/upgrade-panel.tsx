@@ -16,7 +16,7 @@ import type { TankDesign } from '@/game/core/types';
 import { UPGRADE_SCREEN, upgradeWidget, upgradeWeaponSummary } from '@/game/core/upgrade-screen';
 import { CreatorPrimitives } from './creator-controls';
 import { CreatorText } from './creator-text';
-import { useUpgradeArtwork } from './upgrade-artwork';
+import { UPGRADE_ART_CANVAS, useUpgradeArtwork } from './upgrade-artwork';
 import { Dialog } from './ui';
 
 const transform = (m: ArtMatrix) => `matrix(${m.a},${m.b},${m.c},${m.d},${m.tx / 20},${m.ty / 20})`;
@@ -276,8 +276,8 @@ export function UpgradePanel({
                       <Art symbol={edit.symbol} frame={editHovered === index ? 2 : 1} />
                     </Group>
                     <canvas
-                      width={1100}
-                      height={1100}
+                      width={UPGRADE_ART_CANVAS}
+                      height={UPGRADE_ART_CANVAS}
                       className="upgrade-tank-art"
                       aria-label={`${tank.name} animated tank preview`}
                       ref={(node) => {

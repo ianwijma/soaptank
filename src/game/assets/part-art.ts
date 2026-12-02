@@ -1,6 +1,7 @@
 import layouts from '../data/part-geometry.json';
 import leafFacts from '../data/part-leaves.json';
 import type { Raster } from './raster';
+import { ARTWORK_SCALE } from '../render/sharpness';
 import type { Bounds, ArtMatrix } from '../core/art/art-types';
 
 interface LeafFacts {
@@ -151,16 +152,16 @@ export function partLeaf(id: number, bounds: Bounds): Raster | undefined {
 
 function proceduralRaster(bounds: Bounds, paint: (ctx: CanvasRenderingContext2D) => void): Raster {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(bounds.width * 2);
-  canvas.height = Math.ceil(bounds.height * 2);
+  canvas.width = Math.ceil(bounds.width * ARTWORK_SCALE);
+  canvas.height = Math.ceil(bounds.height * ARTWORK_SCALE);
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.scale(2, 2);
+  ctx.scale(ARTWORK_SCALE, ARTWORK_SCALE);
   ctx.translate(-bounds.x, -bounds.y);
   paint(ctx);
   return {
     ...bounds,
     canvas,
-    resolution: 2,
+    resolution: ARTWORK_SCALE,
     pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data,
     url: canvas.toDataURL('image/png'),
   };
