@@ -139,6 +139,7 @@
     "status.test.ts": "engine",
     "tactical-hud.test.ts": "presentation",
     "tank-art.test.ts": "presentation",
+    "tier-table.test.ts": "engine",
     "tank-bounds.test.ts": "engine",
     "tank-code.test.ts": "engine",
     "tank-eligibility.test.ts": "engine",
