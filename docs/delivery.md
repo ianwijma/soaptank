@@ -89,12 +89,12 @@ A recorded run is a stored play of the game: its start, every input and the chec
 - **Where they run.** The `Recorded runs` job in CI. `bun run check` also replays them locally, and `bun run test:recorded` runs only them. One replay takes about 30 to 40 seconds, measured locally on 2026-12-02.
 - **The bot runs.** `bot-seed-<n>`: the bot plays a whole game from an empty start, on three seeds.
 - **The targeted runs.** Short runs, each for one thing. They start from their configuration alone and end soon after they have seen what they are for (`tools/recorded-runs/targeted.ts`). The replay checks that too: the same facts are kept while a run is replayed, and a replay that does not reach them fails.
-  - `tier-1` to `tier-6`: the bot fights for 1,500 frames as the built-in tank of that tier.
+  - `tier-1` to `tier-6`: the bot fights for 1,500 frames as the built-in tank of that tier. The replay counts the frames and needs that tank on every one of them.
   - `boss`: from level 6, until the boss is triggered and defeated. It is the longest run, about 15,000 frames.
   - `downgrade`: a level 2 avatar takes lethal damage and drops a level.
-  - `escape-level-0`: the starter takes a lethal hit and is thrown into another field.
-  - `field-crossing`: out of the start field, back into it from the cache, and into a second new field.
-  - `custom-enemies`: custom enemy tanks and a custom avatar in the roster.
+  - `escape-level-0`: the starter takes a lethal hit and is thrown into another field, and arrives there at level 0.
+  - `field-crossing`: out of the start field into a new field, damage there, back into the start field from the cache, into a second new field, damage there. The replay follows these steps in order.
+  - `custom-enemies`: two custom enemy tanks are in the roster and are both hurt, and the bot picks a custom avatar at its first upgrade.
 - **Re-recording.** `bun run record` is the one command that re-records. `bun run record <name>` re-records only the named runs. It prints for each run whether the file changed. A full re-record also deletes files that no source owns.
 - **A change that re-records must say why in its pull request description.** A rule change that moves a recording is allowed, but the reviewer has to see that it was meant.
 - **The limit.** They guard the rules only. They do not check drawing or sound.

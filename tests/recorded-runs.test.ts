@@ -6,6 +6,7 @@ import { STARTER } from '../src/game/data/catalog';
 import { emptyInput, type World } from '../src/game/simulation/world';
 import { botDriver } from '../tools/recorded-runs/bot';
 import { decodeRecording, encodeRecording } from '../tools/recorded-runs/codec';
+import { botSteer, leaveToward, scenario } from '../tools/recorded-runs/drivers';
 import { fingerprint } from '../tools/recorded-runs/fingerprint';
 import {
   checkpointFrames,
@@ -20,7 +21,7 @@ import {
   replayRun,
   type Driver,
 } from '../tools/recorded-runs/run';
-import { RUN_SOURCES } from '../tools/recorded-runs/sources';
+import { RUN_SOURCES, type RunSource } from '../tools/recorded-runs/sources';
 
 const config: RunConfig = { seed: 7, localTanks: [], history: [], secondaryHelpSeen: false };
 
@@ -734,6 +735,87 @@ test('a shorter valid recording of a targeted run does not reach its facts on re
   });
   expect(result).toEqual({ ok: true, frames: cut });
   expect(replayed.reached(end!)).toBe(false);
+});
+
+/** Does a valid recording, replayed with the source's own `observe`, reach the source's end? */
+function reachesOnReplay(source: RunSource, recording: Recording) {
+  const replayed = source.start();
+  let end: World | undefined;
+  const result = replayRun(decodeRecording(encodeRecording(recording)), {
+    onFrame: replayed.observe,
+    onEnd: (world) => (end = world),
+  });
+  expect(result).toEqual({ ok: true, frames: recording.frames.length });
+  return replayed.reached(end!);
+}
+
+/** The first `frames` frames of a source's own run, recorded through the harness. */
+function cutRun(name: string, frames: number) {
+  const source = sourceNamed(name)!;
+  const run = source.start();
+  const recording = recordRun(source.config, run.driver, {
+    maxFrames: frames,
+    onFrame: run.observe,
+  });
+  return { source, recording, reached: reachesOnReplay(source, recording) };
+}
+
+test('a tier run cut short does not reach its end, the whole one does', () => {
+  expect(cutRun('tier-1', 174).reached).toBe(false);
+  expect(cutRun('tier-1', 1499).reached).toBe(false);
+  expect(cutRun('tier-1', 1500).reached).toBe(true);
+});
+
+test('runs that end on an event do not reach their end when cut short', () => {
+  for (const [name, frames] of [
+    ['downgrade', 800],
+    ['custom-enemies', 1500],
+    ['boss', 1500],
+  ] as const) {
+    const { source, recording, reached } = cutRun(name, frames);
+    expect(recording.frames).toHaveLength(frames);
+    expect(reachesOnReplay(source, recording)).toBe(false);
+    expect(reached).toBe(false);
+  }
+});
+
+test('an escape cut before its arrival does not reach its end', () => {
+  const { source, recording } = recordAndReplay('escape-level-0');
+  // The run goes on 100 frames after the arrival was seen.
+  const arrival = recording.frames.length - 100;
+  expect(cutRun('escape-level-0', arrival - 1).reached).toBe(false);
+  expect(cutRun('escape-level-0', arrival).reached).toBe(true);
+  expect(source.maxFrames).toBeGreaterThan(recording.frames.length);
+});
+
+test('an ordinary crossing is not taken for the escape', () => {
+  // The bot leaves fields by their edge for 2,000 frames; none of it is a level 0 escape.
+  const source = sourceNamed('escape-level-0')!;
+  const run = scenario(() => ({ steer: botSteer(), frames: 2000 }))();
+  const recording = recordRun({ ...source.config, history: [STARTER] }, run.driver, {
+    maxFrames: 2000,
+  });
+  expect(reachesOnReplay(source, recording)).toBe(false);
+});
+
+test('a crossing through two new fields and home without damage does not reach its end', () => {
+  const source = sourceNamed('field-crossing')!;
+  let phase = 0,
+    calm = 0;
+  const driver: Driver = (world) => {
+    if (world.mode !== 'playing' || world.transit) return emptyInput();
+    const { col, row } = world.mapPosition;
+    if (phase === 0 && col === 1) phase = 1;
+    if (phase === 1 && col === 0) phase = 2;
+    if (phase === 2 && row === -1) phase = 3;
+    if (phase === 3 && row === 0) phase = 4;
+    if (phase === 4 && calm++ > 150) return 'stop';
+    if (phase === 4) return { ...emptyInput(), fire: true };
+    return leaveToward(world, ['right', 'left', 'up', 'down'][phase] as 'right');
+  };
+  const recording = recordRun(source.config, driver, { maxFrames: 6000 });
+  expect(phase).toBe(4);
+  expect(reachesOnReplay(source, recording)).toBe(false);
 });
 
 test('the fingerprint sees small changes and changes nothing itself', () => {

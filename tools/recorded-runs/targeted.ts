@@ -4,7 +4,6 @@ import { avatar, defaultAvatar, enemy, historyTo, variant } from './designs';
 import {
   botSteer,
   eastBotSteer,
-  edgeRatio,
   fought,
   leaveToward,
   scenario,
@@ -45,13 +44,35 @@ export const present = (id: string) => (world: World) =>
 /** The built-in avatar of a tier (class) at the lowest level that has one. */
 const tierAvatar = (tier: number) => defaultAvatar(tier, Math.max(1, tier - 1))!;
 
-/** The bot plays a fixed time as the built-in tank of the tier, and really fights. */
-const tierRun = (tier: number): RunSource =>
-  source(`tier-${tier}`, configOf(1, historyTo(tierAvatar(tier))), 3000, () => ({
-    steer: botSteer(),
-    frames: 1500,
-    final: (world) => world.player.design.classId === tier && fought(world),
-  }));
+/** How many frames a tier run lasts. */
+const TIER_FRAMES = 1500;
+
+/**
+ * The bot plays a fixed time as the built-in tank of the tier, and really fights. The replay
+ * counts the frames and requires the intended design (its id and class) on every one of them, so
+ * a shorter recording fails, and so does one in which the avatar was changed by an upgrade or a
+ * death (all combat then happened as the intended design). 1,500 frames is too short for an
+ * upgrade: the life it needs is far above what the bot collects in that time.
+ */
+const tierRun = (tier: number): RunSource => {
+  const top = tierAvatar(tier);
+  return source(`tier-${tier}`, configOf(1, historyTo(top)), TIER_FRAMES + 500, () => {
+    let seen = 0,
+      other = 0;
+    return {
+      steer: botSteer(),
+      frames: TIER_FRAMES,
+      facts: {
+        wholeCourse: (w) => {
+          seen++;
+          if (w.player.design.id !== top.id || w.player.design.classId !== tier) other++;
+          return seen >= TIER_FRAMES && other === 0;
+        },
+      },
+      final: fought,
+    };
+  });
+};
 
 // ---------------------------------------------------------------- The boss
 
@@ -85,17 +106,32 @@ const DOWNGRADE = source('downgrade', configOf(1, historyTo(avatar('Punisher')))
 
 /**
  * At level 0 a lethal hit does not downgrade: the avatar keeps 1 life and is thrown into another
- * field. That is a crossing that starts well inside the field, not at its edge.
+ * field (`escapeAtLevelZero`, which calls `jump(..., deadhead = true)`). The direct sign is the
+ * new transit's `stopShoot`: an ordinary exit sets it to true as it starts, while the escape
+ * skips that step and keeps the false of an avatar that was not crossing. The run must see the
+ * escape start (level 0, 1 life) and then the arrival: the transit over, in another field than
+ * the one the avatar left, still at level 0.
  */
 const ESCAPE_AT_LEVEL_0 = source('escape-level-0', configOf(1, []), 9000, () => {
-  let before = 0;
+  let transit: unknown = null,
+    home = { col: 0, row: 0 },
+    left: { col: number; row: number } | undefined;
   return {
     steer: waitForShooter(),
     facts: {
       escaped: (w) => {
-        const thrown = w.transit !== null && before < 0.8 && w.progression.level === 0;
-        before = edgeRatio(w);
-        return thrown && w.player.life === 1;
+        const level0 = w.progression.level === 0;
+        let arrived = false;
+        if (w.transit === null) {
+          arrived =
+            left !== undefined &&
+            level0 &&
+            (w.mapPosition.col !== left.col || w.mapPosition.row !== left.row);
+          home = { ...w.mapPosition };
+        } else if (w.transit !== transit && !w.transit.stopShoot && level0 && w.player.life === 1)
+          left = home;
+        transit = w.transit;
+        return arrived;
       },
     },
   };
@@ -104,9 +140,10 @@ const ESCAPE_AT_LEVEL_0 = source('escape-level-0', configOf(1, []), 9000, () => 
 // ---------------------------------------------------------------- Field crossing
 
 /**
- * Out of the start field to the east (a new field), a short fight there, back west into the
- * start field (restored from the cache), then north into a second new field and a short fight.
- * The facts keep where the avatar has been; the steering only reads them.
+ * Out of the start field to the east into a new field A, damage dealt there, back west into the
+ * start field (restored from the cache), then north into a second new field B and damage dealt
+ * there. `reached` is the last step of that story, which `observe` follows in order, so a replay
+ * that skips a step does not pass. The steering only reads the stage.
  */
 const FIELD_CROSSING = source(
   'field-crossing',
@@ -114,41 +151,39 @@ const FIELD_CROSSING = source(
   9000,
   () => {
     const bot = botSteer();
-    let away = false,
-      returned = false,
-      arrivedAtSecond = -1,
-      shotsAtSecond = 0;
-    let fightFrames = 0;
-    const at = (w: World, col: number, row: number) =>
-      !w.transit && w.mapPosition.col === col && w.mapPosition.row === row;
+    // The story in order: 0 at home, 1 arrived in A, 2 damage dealt in A, 3 arrived home again
+    // (a cached field), 4 arrived in B (new, not A, not home), 5 damage dealt in B.
+    let stage = 0;
+    let fieldA = { col: 0, row: 0 },
+      damageThen = 0;
+    const same = (w: World, field: { col: number; row: number }) =>
+      w.mapPosition.col === field.col && w.mapPosition.row === field.row;
     const steer: Steer = (world, frame): InputFrame => {
       if (world.mode !== 'playing' || world.transit) return bot(world, frame);
-      if (!away) return leaveToward(world, 'right');
-      if (!returned)
-        return !world.field.cleared && fightFrames++ < 300
-          ? bot(world, frame)
-          : leaveToward(world, 'left');
-      if (world.stats.visited < 2) return leaveToward(world, 'up');
+      if (stage === 0) return leaveToward(world, 'right');
+      if (stage === 2) return leaveToward(world, 'left');
+      if (stage === 3) return leaveToward(world, 'up');
       return bot(world, frame);
     };
     return {
       steer,
       facts: {
-        returned: (w) => {
-          if (!w.transit && !at(w, 0, 0)) away = true;
-          if (away && at(w, 0, 0)) returned = true;
-          return returned;
+        story: (w) => {
+          if (w.transit) return false;
+          const home = { col: 0, row: 0 };
+          if (stage === 0 && !same(w, home)) {
+            fieldA = { ...w.mapPosition };
+            damageThen = w.stats.damageDone;
+            stage = 1;
+          } else if (stage === 1 && same(w, fieldA) && w.stats.damageDone > damageThen) stage = 2;
+          else if (stage === 2 && same(w, home)) stage = 3;
+          else if (stage === 3 && !same(w, home) && !same(w, fieldA)) {
+            damageThen = w.stats.damageDone;
+            stage = 4;
+          } else if (stage === 4 && w.stats.damageDone > damageThen) stage = 5;
+          return stage === 5;
         },
-        second: (w) => {
-          if (returned && w.stats.visited >= 2 && !w.transit && arrivedAtSecond < 0) {
-            arrivedAtSecond = w.stats.frames;
-            shotsAtSecond = w.stats.shots;
-          }
-          return arrivedAtSecond >= 0;
-        },
-        fought: (w) => arrivedAtSecond >= 0 && w.stats.shots > shotsAtSecond + 5,
       },
-      final: (w) => w.stats.visited >= 2,
     };
   },
 );
@@ -158,10 +193,6 @@ const FIELD_CROSSING = source(
 /** A deadhead (taken as SmallDeadHead: it has 3 life, so a hit does not kill it) and a drifter. */
 const RUSTBUCKET = variant(enemy('Deadhead'), 'E9000020', 'Rustbucket', { reward: 2, life: 3 });
 const DRIFTWOOD = variant(enemy('Floaty'), 'E9000021', 'Driftwood');
-/** A small fighter with a mine dropper, for the fields after the first ones. */
-export const MINE_GNAT = variant(enemy('Gnat'), 'E9000006', 'Mine Gnat', {
-  swap: { 4001: 4009 },
-});
 /** A custom avatar that the first upgrade offers, in place of the built-in one of its class. */
 const TWIN_INFILTRATOR = variant(avatar('Infiltrator'), 'A9000020', 'Twin Infiltrator', {
   swap: { 2003: 2006 },
@@ -172,12 +203,14 @@ const hurt = (id: string) => (world: World) =>
 
 /**
  * From level 0, with two custom enemies that the first fields can hold (TinyDeadHead and
- * SmallDeadHead roster entries), a third for the fields after them, and a custom avatar. The
- * bot fights both enemies and chooses the avatar at its first upgrade.
+ * SmallDeadHead roster entries) and a custom avatar. `reached` is exactly this: both custom
+ * enemies were in the field and were hurt, and the bot chose the custom avatar at its first
+ * upgrade (the last, around frame 2,800, so a shorter recording fails). A third enemy, for the
+ * later fields, never turned up in so short a run, so it was dropped from the roster.
  */
 const CUSTOM_ENEMIES = source(
   'custom-enemies',
-  configOf(5, [], [RUSTBUCKET, DRIFTWOOD, MINE_GNAT, TWIN_INFILTRATOR]),
+  configOf(5, [], [RUSTBUCKET, DRIFTWOOD, TWIN_INFILTRATOR]),
   9000,
   () => ({
     steer: botSteer(),

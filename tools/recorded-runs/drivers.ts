@@ -1,4 +1,3 @@
-import { FIELD_RADIUS } from '../../src/game/core/constants';
 import type { InputFrame } from '../../src/game/core/types';
 import { WEAPONS } from '../../src/game/data/weapons';
 import { emptyInput, type World } from '../../src/game/simulation/world';
@@ -151,7 +150,3 @@ export const shootingEnemyPresent = (world: World) =>
 /** Has the player some real combat behind them? */
 export const fought = (world: World) =>
   world.stats.kills > 0 && world.stats.shots > 0 && world.stats.damageDone > 0;
-
-/** How far the player is from the middle of the field, as a part of the field's radius. */
-export const edgeRatio = (world: World) =>
-  Math.hypot(world.player.x, world.player.y) / (FIELD_RADIUS * world.field.scale);
