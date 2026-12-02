@@ -18,7 +18,7 @@ export const STAT_FORMULA_VERSION = 1;
 /** The effective bubble count may not exceed this times the root of the size (tiny-bubble guard). */
 export const DENSITY_CAP = 0.5;
 /** Turns the bubble part into health points; starting value fitted to the 43 built-in enemies. */
-export const HEALTH_DIVISOR = 54;
+export const HEALTH_DIVISOR = 47;
 /** How fast the weapon bonus grows with the share of the tier's weapon load; starting value, fitted. */
 export const WEAPON_BONUS_SLOPE = 5;
 /** The most the weapon bonus adds (health at most 4 times the bubble part); starting value, fitted. */
@@ -26,7 +26,7 @@ export const WEAPON_BONUS_MAX = 3;
 /** Weapon points a tier is built to carry (tiers 1 to 6): today's level-6 gun budgets, stated. */
 export const WEAPON_LOAD_CAP: readonly number[] = [13, 14, 16, 20, 22, 25];
 /** Player role: health factor per tier (1 to 6), the tier's bar over the median built-in health; fitted. */
-export const PLAYER_HEALTH_FACTOR: readonly number[] = [2.78, 2.38, 1.83, 1.17, 1.08, 2.44];
+export const PLAYER_HEALTH_FACTOR: readonly number[] = [2.78, 2.38, 1.95, 1.24, 1.32, 2.56];
 /** Lowest health of an enemy tank. */
 export const MIN_ENEMY_HEALTH = 1;
 /** Lowest health of a player tank: the length of today's first bar. */
@@ -39,10 +39,18 @@ export const REWARD_DIVISOR = 2.6;
 export const MAX_REWARD = 500;
 /** Enemy speed per tier (1 to 6) in pixels per frame: medians of the built-in enemies, tier 6 extrapolated. */
 export const ENEMY_TIER_SPEED: readonly number[] = [2.8, 0.9, 0.5, 0.2, 0.2, 0.15];
-/** Turn rate per unit of speed, as today's rule (the turn rate follows the speed). */
+/**
+ * Nominal turn rate per unit of speed. Enemies turn by 1.5 times their speed per frame today.
+ * Players of tiers 4 to 6 turn by a quarter of their velocity per frame, which is 1.5 times the
+ * speed factor at top straight-line speed (and more on a diagonal).
+ */
 export const TURN_PER_SPEED = 1.5;
 /** Player tanks up to this tier face the aim; larger ones face their movement (today's rule). */
 export const PLAYER_AIM_FACING_MAX_TIER = 3;
+
+/** Profile validation's limits for a part: larger or non-finite numbers are not a valid build. */
+const MAX_PART_OFFSET = 2000;
+const MAX_PART_SCALE = 3;
 
 export type TankRole = 'player' | 'enemy';
 export type StatPart = Pick<TankPart, 'type' | 'x' | 'y' | 'rotation' | 'scale'>;
@@ -64,7 +72,11 @@ export interface TankStats {
   health: number;
   /** Enemy: pixels per frame. Player: the tier's speed factor, as today. */
   speed: number;
-  /** 1.5 times the speed, 3 decimals. */
+  /**
+   * Nominal turn rate in degrees per frame: 1.5 times the speed, 3 decimals. Enemies: their
+   * actual turn rate. Players of tiers 4 to 6: the turn at top straight-line speed (on a
+   * diagonal they turn faster). Players of tiers 1 to 3 face the aim and do not turn by it.
+   */
   turnRate: number;
   facing: 'aim' | 'velocity';
   /** Integer, 1 to min(500, enemy-role health); the same for both roles. */
@@ -74,43 +86,47 @@ export interface TankStats {
   difficulty: number;
 }
 
+/** Whether a part lies within profile validation's limits; other parts are ignored entirely. */
+function validPart(part: StatPart): boolean {
+  return (
+    Number.isFinite(part.x) &&
+    Number.isFinite(part.y) &&
+    Number.isFinite(part.rotation) &&
+    Number.isFinite(part.scale) &&
+    Math.abs(part.x) <= MAX_PART_OFFSET &&
+    Math.abs(part.y) <= MAX_PART_OFFSET &&
+    part.scale > 0 &&
+    part.scale <= MAX_PART_SCALE
+  );
+}
+
 /**
- * The bubble part of health: effective bubbles (stacked ones count once, so a pile in one spot
- * adds nothing, and at most DENSITY_CAP per root cell, so tiny scattered ones are bounded)
- * times the root of the size. 0 for a build without bubbles.
+ * The bubble part of health: the effective bubbles (`bodyCells`: a bubble hidden under others
+ * adds about its share of the cells, stacked copies count once), at most DENSITY_CAP per root
+ * cell so tiny scattered ones are bounded, times the root of the size. 0 without bubbles.
  */
-function bubblePart(bubbles: number, size: number, summed: number): number {
-  if (bubbles === 0 || summed === 0) return 0;
+function bubblePart(effective: number, size: number): number {
+  if (size === 0) return 0;
   const root = Math.sqrt(size);
-  const effective = Math.min(bubbles, (bubbles * size) / summed);
   return Math.min(effective, DENSITY_CAP * root) * root;
 }
 
-/** Health from bubbles and weapons before any rounding; the same for both roles. */
-function rawHealth(
-  parts: readonly StatPart[],
-  tier: number,
-  weaponPoints: number,
-  size: number,
-  summed: number,
-) {
-  let bubbles = 0;
-  for (const part of parts) if (part.type < 2000) bubbles++;
-  const weaponFactor =
-    1 + Math.min(WEAPON_BONUS_MAX, (WEAPON_BONUS_SLOPE * weaponPoints) / WEAPON_LOAD_CAP[tier - 1]);
-  return (bubblePart(bubbles, size, summed) * weaponFactor) / HEALTH_DIVISOR;
-}
-
 /**
- * Stats of a build. Never throws for a list of parts that profile validation accepts; a build
- * without bubbles has enemy health 1 (player 50) and tier 1. Bosses are not run through this.
+ * Stats of a build. Inputs are expected within profile validation's limits (finite numbers,
+ * |x| and |y| at most 2000, a scale above 0 and at most 3, at most 400 parts). The function is
+ * total anyway: a part outside those limits is ignored entirely, for size, health and weapon
+ * points alike, as if it were not in the list. A build without bubbles has enemy health 1
+ * (player 50) and tier 1. Bosses are not run through this.
  */
 export function tankStats(build: StatBuild): TankStats {
-  const { parts, role } = build;
-  const { covered: size, summed } = bodyCells(parts);
+  const { role } = build;
+  const parts = build.parts.filter(validPart);
+  const { covered: size, effectiveBubbles } = bodyCells(parts);
   const tier = classFromPixelCount(size);
   const weaponPoints = costs(parts).gp;
-  const raw = rawHealth(parts, tier, weaponPoints, size, summed);
+  const weaponFactor =
+    1 + Math.min(WEAPON_BONUS_MAX, (WEAPON_BONUS_SLOPE * weaponPoints) / WEAPON_LOAD_CAP[tier - 1]);
+  const raw = (bubblePart(effectiveBubbles, size) * weaponFactor) / HEALTH_DIVISOR;
 
   // Reward and difficulty describe the build, so both roles use the enemy-role health and speed.
   const enemyHealth = Math.min(MAX_HEALTH, Math.max(MIN_ENEMY_HEALTH, Math.round(raw)));

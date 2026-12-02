@@ -4,6 +4,8 @@ import { AVATARS, BOSSES, ENEMIES } from '../src/game/data/catalog';
 import { bodySize } from '../src/game/simulation/body-size';
 import { difficulty } from '../src/game/data/catalog';
 import {
+  DENSITY_CAP,
+  HEALTH_DIVISOR,
   MAX_HEALTH,
   MAX_REWARD,
   STAT_FORMULA_VERSION,
@@ -31,6 +33,25 @@ const grid = (count: number, spacing: number, type: number, scale: number) => {
     ),
   );
 };
+/** `count` parts on a grid `columns` wide, centered on (0, 0), moved by `offset`. */
+const patch = (
+  count: number,
+  columns: number,
+  spacing: number,
+  type: number,
+  scale: number,
+  offset = 0,
+) => {
+  const rows = Math.ceil(count / columns);
+  return Array.from({ length: count }, (_, i) =>
+    at(
+      type,
+      ((i % columns) - (columns - 1) / 2) * spacing + offset,
+      (Math.floor(i / columns) - (rows - 1) / 2) * spacing + offset,
+      scale,
+    ),
+  );
+};
 const SYNTHETIC: Record<string, StatPart[]> = {
   'stack-100-huge': Array.from({ length: 100 }, () => at(1005, 0, 0)),
   'scatter-100-tiny': grid(100, 12, 1001, 0.37),
@@ -42,6 +63,10 @@ const SYNTHETIC: Record<string, StatPart[]> = {
     })),
     ...Array.from({ length: 100 }, (_, i) => at(i % 2 ? 2001 : 4015, 0, 0)),
   ],
+  // 399 near-invisible bubbles spread inside one huge base bubble.
+  'hidden-399-dots': [at(1005, 0, 0), ...patch(399, 21, 1.5, 1001, 0.01, 0.5)],
+  // 99 bubbles of the smallest size a built-in tank uses, spread inside one huge base bubble.
+  'hidden-99-small': [at(1005, 0, 0), ...patch(99, 11, 4, 1201, 0.5)],
 };
 
 const TANKS = [...AVATARS, ...ENEMIES];
@@ -52,34 +77,41 @@ const byId = (id: string) => {
 };
 const stats = (parts: readonly StatPart[], role: TankRole) => tankStats({ parts, role });
 
-// Stored examples (SPEC.md section G): a formula change must change these on purpose, together
-// with STAT_FORMULA_VERSION. Columns: size, tier, health, speed, turnRate, facing, reward, gp, difficulty.
+// Stored examples (k-fit SPEC-v2.md, generated from formulas-v2.ts, not from tankStats): a formula
+// change must change these on purpose, together with STAT_FORMULA_VERSION. One player tank of
+// every tier pins the player speed and turn rate. Columns: size, tier, health, speed, turnRate,
+// facing, reward, gp, difficulty.
 type Row = [number, number, number, number, number, 'aim' | 'velocity', number, number, number];
 const BUILT_IN_EXAMPLES: [string, string, TankRole, Row][] = [
   ['Basic Tank', 'A10000063', 'player', [1240, 1, 50, 1, 1.5, 'aim', 1, 1, 0]],
-  ['Sturdy', 'A10000039', 'player', [3588, 2, 50, 0.9, 1.35, 'aim', 7, 2, 1]],
-  ['Merciless', 'A10000054', 'player', [10569, 3, 479, 0.8, 1.2, 'aim', 112, 16, 11]],
-  ['Hellbug', 'A10000043', 'player', [12721, 4, 206, 0.45, 0.675, 'velocity', 61, 10, 7]],
-  ['The Forsaken', 'A10000068', 'player', [29936, 6, 928, 0.3, 0.45, 'velocity', 202, 25, 17]],
+  ['Sturdy', 'A10000039', 'player', [3588, 2, 50, 0.9, 1.35, 'aim', 6, 2, 1]],
+  ['Merciless', 'A10000054', 'player', [10569, 3, 531, 0.8, 1.2, 'aim', 114, 16, 11]],
+  ['Hellbug', 'A10000043', 'player', [12721, 4, 236, 0.45, 0.675, 'velocity', 64, 10, 7]],
+  ['Battle-Bubble II', 'A10000067', 'player', [23780, 5, 401, 0.4, 0.6, 'velocity', 134, 18, 12]],
+  ['The Forsaken', 'A10000068', 'player', [29936, 6, 897, 0.3, 0.45, 'velocity', 194, 25, 17]],
   ['Whispy', 'E10000034', 'enemy', [376, 1, 2, 2.8, 4.2, 'velocity', 1, 0, 0]],
-  ['Loki', 'E10000047', 'enemy', [6074, 2, 95, 0.9, 1.35, 'velocity', 56, 13, 9]],
-  ['Pillbug', 'L10000067', 'enemy', [5356, 2, 9, 0.9, 1.35, 'velocity', 2, 0, 0]],
-  ['Cruiser', 'E10000051', 'enemy', [9055, 3, 117, 0.5, 0.75, 'velocity', 46, 9, 6]],
-  ['Biomass', 'E10000042', 'enemy', [12492, 4, 298, 0.2, 0.3, 'velocity', 100, 13, 9]],
-  ['Ajax', 'E10000052', 'enemy', [27293, 5, 368, 0.2, 0.3, 'velocity', 148, 18, 13]],
+  ['Loki', 'E10000047', 'enemy', [6074, 2, 100, 0.9, 1.35, 'velocity', 58, 13, 9]],
+  ['Pillbug', 'L10000067', 'enemy', [5356, 2, 8, 0.9, 1.35, 'velocity', 2, 0, 0]],
+  ['Cruiser', 'E10000051', 'enemy', [9055, 3, 110, 0.5, 0.75, 'velocity', 44, 9, 6]],
+  ['Biomass', 'E10000042', 'enemy', [12492, 4, 277, 0.2, 0.3, 'velocity', 96, 13, 9]],
+  ['Ajax', 'E10000052', 'enemy', [27293, 5, 378, 0.2, 0.3, 'velocity', 150, 18, 13]],
 ];
 const SYNTHETIC_EXAMPLES: [string, TankRole, Row][] = [
   ['stack-100-huge', 'enemy', [3491, 2, 1, 0.9, 1.35, 'velocity', 1, 0, -1]],
   ['stack-100-huge', 'player', [3491, 2, 50, 0.9, 1.35, 'aim', 1, 0, -1]],
-  ['scatter-100-tiny', 'enemy', [3200, 1, 30, 2.8, 4.2, 'velocity', 4, 0, 1]],
-  ['scatter-100-tiny', 'player', [3200, 1, 82, 1, 1.5, 'aim', 4, 0, 1]],
+  ['scatter-100-tiny', 'enemy', [3200, 1, 34, 2.8, 4.2, 'velocity', 4, 0, 1]],
+  ['scatter-100-tiny', 'player', [3200, 1, 95, 1, 1.5, 'aim', 4, 0, 1]],
   ['one-bubble-6-mg', 'enemy', [180, 1, 1, 2.8, 4.2, 'velocity', 1, 42, 30]],
   ['one-bubble-6-mg', 'player', [180, 1, 50, 1, 1.5, 'aim', 1, 42, 30]],
   ['monster-400', 'enemy', [200902, 6, 1000, 0.15, 0.225, 'velocity', 500, 400, 244]],
   ['monster-400', 'player', [200902, 6, 1000, 0.3, 0.45, 'velocity', 500, 400, 244]],
+  ['hidden-399-dots', 'enemy', [3491, 2, 1, 0.9, 1.35, 'velocity', 1, 0, -1]],
+  ['hidden-399-dots', 'player', [3491, 2, 50, 0.9, 1.35, 'aim', 1, 0, -1]],
+  ['hidden-99-small', 'enemy', [3491, 2, 3, 0.9, 1.35, 'velocity', 1, 0, 0]],
+  ['hidden-99-small', 'player', [3491, 2, 50, 0.9, 1.35, 'aim', 1, 0, 0]],
 ];
 const expected = (row: Row) => ({
-  version: STAT_FORMULA_VERSION,
+  version: 1,
   size: row[0],
   tier: row[1],
   health: row[2],
@@ -91,55 +123,63 @@ const expected = (row: Row) => ({
   difficulty: row[8],
 });
 
+// Today's player speed factor per tier (tiers.json), written out: changing it changes the stats
+// of formula version 1, so it must show here.
+const PLAYER_SPEED = [1, 0.9, 0.8, 0.45, 0.4, 0.3];
+const PLAYER_TURN_RATE = [1.5, 1.35, 1.2, 0.675, 0.6, 0.45];
+
 // The 43 built-in enemies in the enemy role: name -> [health, speed, reward, difficulty].
 // Written out so that any formula change shows as a diff of this table.
 const ENEMY_SNAPSHOT: Record<string, [number, number, number, number]> = {
-  Loki: [95, 0.9, 56, 9],
-  Biomass: [298, 0.2, 100, 9],
-  'Silent Killer': [24, 2.8, 13, 4],
+  Loki: [100, 0.9, 58, 9],
+  Biomass: [277, 0.2, 96, 9],
+  'Silent Killer': [26, 2.8, 14, 4],
   'Flittering Terror': [4, 2.8, 2, 1],
   'Blade Runner': [3, 2.8, 3, 1],
-  'Plan B': [19, 2.8, 12, 4],
+  'Plan B': [20, 2.8, 12, 4],
   Payload: [11, 2.8, 5, 1],
-  Talon: [30, 2.8, 23, 6],
+  Talon: [28, 2.8, 22, 6],
   Icarus: [25, 2.8, 15, 4],
   'Circle and Shoot': [7, 2.8, 3, 1],
-  'Double Blaster': [21, 2.8, 7, 2],
-  Repulsor: [9, 2.8, 5, 1],
+  'Double Blaster': [18, 2.8, 7, 2],
+  Repulsor: [8, 2.8, 4, 1],
   Whispy: [2, 2.8, 1, 0],
   Floaty: [1, 2.8, 1, -1],
-  'Carrier Fighter': [7, 2.8, 3, 1],
-  'Horned Tank': [15, 2.8, 15, 5],
+  'Carrier Fighter': [8, 2.8, 3, 1],
+  'Horned Tank': [16, 2.8, 15, 5],
   Impaled: [11, 2.8, 5, 1],
-  Disgusted: [24, 2.8, 9, 2],
+  Disgusted: [26, 2.8, 10, 2],
   'Decoy Tank': [4, 2.8, 2, 1],
   Swift: [3, 2.8, 1, 0],
   Tester: [3, 2.8, 1, 0],
-  'Tester Tiny': [3, 2.8, 1, 0],
+  'Tester Tiny': [2, 2.8, 1, 0],
   Squirt: [2, 2.8, 1, 0],
-  Rockets: [12, 2.8, 7, 2],
-  Gnat: [5, 2.8, 3, 0],
-  Deadhead: [2, 2.8, 1, 0],
-  Moebus: [9, 2.8, 2, 0],
-  'Double Barrel': [8, 2.8, 4, 1],
-  Rocketz: [22, 0.9, 9, 2],
-  Incoming: [45, 0.9, 18, 4],
-  'Blind Wrath': [35, 0.9, 9, 2],
-  'Hide and Seek': [22, 0.9, 7, 2],
-  'Sticky Again': [26, 0.9, 8, 2],
-  Returned: [22, 0.9, 7, 2],
+  Rockets: [11, 2.8, 6, 2],
+  Gnat: [4, 2.8, 2, 1],
+  Deadhead: [3, 2.8, 1, 0],
+  Moebus: [10, 2.8, 2, 0],
+  'Double Barrel': [7, 2.8, 4, 1],
+  Rocketz: [23, 0.9, 9, 2],
+  Incoming: [48, 0.9, 19, 4],
+  'Blind Wrath': [33, 0.9, 9, 2],
+  'Hide and Seek': [21, 0.9, 7, 2],
+  'Sticky Again': [23, 0.9, 7, 2],
+  Returned: [19, 0.9, 7, 1],
   Healer: [22, 0.9, 7, 2],
-  'Quil-Bug': [34, 0.9, 31, 7],
-  Cruiser: [117, 0.5, 46, 6],
-  'Fully Loaded': [88, 0.5, 29, 4],
-  Widower: [51, 0.5, 16, 3],
-  'Stun and Kill': [79, 0.5, 24, 4],
-  Ajax: [368, 0.2, 148, 13],
+  'Quil-Bug': [31, 0.9, 30, 7],
+  Cruiser: [110, 0.5, 44, 6],
+  'Fully Loaded': [90, 0.5, 29, 4],
+  Widower: [53, 0.5, 17, 3],
+  'Stun and Kill': [66, 0.5, 22, 4],
+  Ajax: [378, 0.2, 150, 13],
   'Pew Pew': [6, 2.8, 3, 1],
-  Pillbug: [9, 0.9, 2, 0],
+  Pillbug: [8, 0.9, 2, 0],
 };
 
 describe('stored examples', () => {
+  test('the formula version is 1', () => {
+    expect(STAT_FORMULA_VERSION).toBe(1);
+  });
   for (const [name, id, role, row] of BUILT_IN_EXAMPLES)
     test(`${name} as ${role}`, () => {
       expect(stats(byId(id), role)).toEqual(expected(row));
@@ -148,8 +188,15 @@ describe('stored examples', () => {
     test(`${name} as ${role}`, () => {
       expect(stats(SYNTHETIC[name], role)).toEqual(expected(row));
     });
-  test('there are 19 examples', () => {
-    expect(BUILT_IN_EXAMPLES.length + SYNTHETIC_EXAMPLES.length).toBe(19);
+  test('there are 24 examples, with a player tank of every tier', () => {
+    expect(BUILT_IN_EXAMPLES.length + SYNTHETIC_EXAMPLES.length).toBe(24);
+    const playerTiers = BUILT_IN_EXAMPLES.filter((e) => e[2] === 'player').map((e) => e[3][1]);
+    expect(playerTiers).toEqual([1, 2, 3, 4, 5, 6]);
+    for (const [, , role, row] of BUILT_IN_EXAMPLES)
+      if (role === 'player') {
+        expect(row[3]).toBe(PLAYER_SPEED[row[1] - 1]);
+        expect(row[4]).toBe(PLAYER_TURN_RATE[row[1] - 1]);
+      }
   });
 });
 
@@ -163,11 +210,13 @@ describe('built-in tanks', () => {
       expect(result.size).toBe(bodySize(tank.parts));
     }
   });
-  test('players move at today’s tier speed', () => {
+  test('players move at the player speed of their tier, which is today’s', () => {
+    expect(TIERS.map((t) => t.speed)).toEqual(PLAYER_SPEED);
     expect(AVATARS.length).toBe(31);
     for (const tank of AVATARS) {
       const result = stats(tank.parts, 'player');
-      expect(result.speed).toBe(TIERS[tank.classId - 1].speed);
+      expect(result.speed).toBe(PLAYER_SPEED[tank.classId - 1]);
+      expect(result.turnRate).toBe(PLAYER_TURN_RATE[tank.classId - 1]);
       expect(result.facing).toBe(tank.classId <= 3 ? 'aim' : 'velocity');
     }
   });
@@ -221,13 +270,29 @@ describe('abusive builds', () => {
     expect(stats(SYNTHETIC['stack-100-huge'], 'player').health).toBe(50);
   });
 
+  test('bubbles hidden inside a bigger one add almost nothing, stacked or spread', () => {
+    const one = enemy([at(1005, 0, 0)]);
+    const builds = [
+      [at(1005, 0, 0), ...Array.from({ length: 399 }, () => at(1001, 0, 0, 0.01))],
+      SYNTHETIC['hidden-399-dots'],
+      [at(1005, 0, 0), ...Array.from({ length: 99 }, () => at(1201, 0, 0, 0.5))],
+      SYNTHETIC['hidden-99-small'],
+    ];
+    for (const parts of builds) {
+      const result = enemy(parts);
+      expect(result.size).toBe(one.size);
+      expect(result.health).toBeLessThanOrEqual(one.health + 2);
+      expect(stats(parts, 'player').health).toBe(50);
+    }
+  });
+
   test('tiny scattered bubbles are capped by the density rule', () => {
     const result = enemy(SYNTHETIC['scatter-100-tiny']);
-    // At most 0.5 effective bubbles per root cell: health <= 0.5 * size / 54 (before rounding).
-    expect(result.health).toBeLessThanOrEqual(Math.round((0.5 * result.size) / 54));
+    // At most DENSITY_CAP effective bubbles per root cell: health <= cap * size / divisor.
+    expect(result.health).toBe(Math.round((DENSITY_CAP * result.size) / HEALTH_DIVISOR));
     expect(result.health).toBeLessThan(
       // Without the cap: 100 effective bubbles.
-      Math.round((100 * Math.sqrt(result.size)) / 54),
+      Math.round((100 * Math.sqrt(result.size)) / HEALTH_DIVISOR),
     );
   });
 
@@ -290,13 +355,18 @@ describe('abusive builds', () => {
     }
   });
 
-  test('the order of the parts does not matter', () => {
-    for (const parts of [...Object.values(SYNTHETIC), byId('E10000047'), byId('A10000054')])
+  test('the order of the parts does not matter, to the last bit', () => {
+    let seed = 2024;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (const parts of [...Object.values(SYNTHETIC), ...TANKS.map((t) => t.parts)])
       for (const role of ['player', 'enemy'] as const) {
-        const reversed = [...parts].reverse();
-        const rotated = [...parts.slice(7), ...parts.slice(0, 7)];
-        expect(stats(reversed, role)).toEqual(stats(parts, role));
-        expect(stats(rotated, role)).toEqual(stats(parts, role));
+        const shuffled = [...parts];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        expect(stats(shuffled, role)).toEqual(stats(parts, role));
+        expect(stats([...parts].reverse(), role)).toEqual(stats(parts, role));
       }
   });
 
@@ -310,6 +380,29 @@ describe('abusive builds', () => {
       );
       expect(many).toEqual(one);
     }
+  });
+
+  test('a part outside profile validation’s limits is ignored entirely', () => {
+    const build = byId('E10000047'); // Loki
+    const invalid: StatPart[] = [
+      at(1005, 0, 0, 1e20), // would take forever to scan
+      at(1005, 0, 0, 3.01),
+      at(1005, 0, 0, 0),
+      at(1005, 0, 0, -1),
+      at(1005, 2000.5, 0),
+      at(1005, 0, -2001),
+      at(1005, Number.NaN, 0),
+      at(1005, 0, Number.POSITIVE_INFINITY),
+      { ...at(1005, 0, 0), rotation: Number.NaN },
+      { ...at(4015, 0, 0), scale: Number.NaN }, // a weapon: its points do not count either
+      { ...at(2001, 0, 0), x: 1e9 },
+    ];
+    for (const role of ['player', 'enemy'] as const) {
+      expect(stats([...build, ...invalid], role)).toEqual(stats(build, role));
+      expect(stats(invalid, role)).toEqual(stats([], role));
+    }
+    // Exactly on the limits is valid.
+    expect(stats([at(1001, 2000, -2000, 3)], 'enemy').size).toBeGreaterThan(0);
   });
 });
 

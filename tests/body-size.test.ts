@@ -8,7 +8,8 @@ import circles from '../src/game/data/body-circles.json';
 import { AVATARS, BOSSES, ENEMIES, PARTS } from '../src/game/data/catalog';
 import partLeaves from '../src/game/data/part-leaves.json';
 import partTimelines from '../src/game/data/part-timelines.json';
-import { bodySize } from '../src/game/simulation/body-size';
+import { displayPixel, displayRotation } from '../src/game/core/display-values';
+import { bodyCells, bodySize, type SizedPart } from '../src/game/simulation/body-size';
 import { classFromPixelCount } from '../src/game/simulation/designer';
 
 const TANKS = [...AVATARS, ...ENEMIES, ...BOSSES];
@@ -125,4 +126,137 @@ test('only the covered area counts', () => {
   expect(bodySize([...parts, part(2001, 90, 90), part(6002, -90, -90)])).toBe(size);
   expect(bodySize([...parts, ...parts])).toBe(size);
   expect(bodySize([])).toBe(0);
+});
+
+// The cell-by-cell loop bodySize used before the scanline, kept here as the reference. It also
+// gives each part's own cells, from which the effective bubble count follows cell by cell.
+const RADIANS = 0.017453292519943295;
+function referenceSinCos(degrees: number) {
+  const quarter = Math.round(degrees / 90),
+    x = (degrees - quarter * 90) * RADIANS,
+    xx = x * x;
+  let sin = 0,
+    cos = 0;
+  for (let n = 17; n >= 3; n -= 2) sin = (sin + 1) * (-xx / (n * (n - 1)));
+  sin = (sin + 1) * x;
+  for (let n = 16; n >= 2; n -= 2) cos = (cos + 1) * (-xx / (n * (n - 1)));
+  cos = cos + 1;
+  return [
+    { sin, cos },
+    { sin: cos, cos: -sin },
+    { sin: -sin, cos: -cos },
+    { sin: -cos, cos: sin },
+  ][((quarter % 4) + 4) % 4];
+}
+function referenceCells(parts: readonly SizedPart[]) {
+  const table = circles as Record<string, { x: number; y: number; r: number }[]>;
+  const own = parts.map((part) => {
+    const cells = new Set<string>();
+    const { sin, cos } = referenceSinCos(displayRotation(part.rotation));
+    for (const circle of table[part.type] ?? []) {
+      const x = displayPixel(part.x) + (circle.x * cos - circle.y * sin) * part.scale,
+        y = displayPixel(part.y) + (circle.x * sin + circle.y * cos) * part.scale,
+        r = circle.r * part.scale + 0.6;
+      for (let row = Math.ceil(y - r - 0.5); row <= Math.floor(y + r - 0.5); row++)
+        for (let column = Math.ceil(x - r - 0.5); column <= Math.floor(x + r - 0.5); column++) {
+          const dx = column + 0.5 - x,
+            dy = row + 0.5 - y;
+          if (dx * dx + dy * dy <= r * r) cells.add(`${column},${row}`);
+        }
+    }
+    return cells;
+  });
+  const partsPerCell = new Map<string, number>(),
+    weight = new Map<string, number>();
+  for (const cells of own)
+    for (const cell of cells) {
+      partsPerCell.set(cell, (partsPerCell.get(cell) ?? 0) + 1);
+      weight.set(cell, (weight.get(cell) ?? 0) + cells.size);
+    }
+  let effective = 0;
+  for (const [cell, k] of partsPerCell) effective += k / weight.get(cell)!;
+  return { covered: partsPerCell.size, effective };
+}
+
+/** Seeded random builds: rotations, scales and overlaps, body parts and a few weapons. */
+function randomBuilds(count: number) {
+  let seed = 12345;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const types = [...Object.keys(circles).map(Number), 2001, 4015];
+  return Array.from({ length: count }, () => {
+    const spread = random() * 150;
+    return Array.from({ length: 1 + Math.floor(random() * 25) }, () =>
+      part(
+        types[Math.floor(random() * types.length)],
+        (random() - 0.5) * spread,
+        (random() - 0.5) * spread,
+        (random() - 0.5) * 720,
+        0.01 + random() * 2.99,
+      ),
+    );
+  });
+}
+
+test('the scanline gives exactly the sizes of the cell-by-cell loop', () => {
+  const builds = [...TANKS.map((t) => t.parts), ...randomBuilds(300)];
+  for (const parts of builds) {
+    const reference = referenceCells(parts);
+    const cells = bodyCells(parts);
+    expect(cells.covered).toBe(reference.covered);
+    expect(bodySize(parts)).toBe(reference.covered);
+    // The reference adds the cells in a different order, so only the last bits may differ.
+    expect(Math.abs(cells.effectiveBubbles - reference.effective)).toBeLessThan(1e-9);
+  }
+});
+
+test('the effective bubble count splits shared cells by the parts’ own sizes', () => {
+  const big = part(1005),
+    small = part(1201, 3, -2, 0, 0.5);
+  expect(bodyCells([big]).effectiveBubbles).toBe(1);
+  // n identical parts on one spot are exactly one bubble, without rounding.
+  for (const n of [2, 3, 7, 100]) expect(bodyCells(Array(n).fill(small)).effectiveBubbles).toBe(1);
+  // Parts that do not touch count fully.
+  expect(bodyCells([part(1001, -50), part(1001, 50)]).effectiveBubbles).toBe(2);
+  // A small part inside a big one adds about its size over the big one's.
+  const inside = bodyCells([big, small]);
+  expect(inside.covered).toBe(bodySize([big]));
+  expect(inside.effectiveBubbles).toBeGreaterThan(1);
+  expect(inside.effectiveBubbles).toBeLessThan(1.02);
+  // Weapons have no circles and add nothing.
+  expect(bodyCells([big, part(2001), part(4015)]).effectiveBubbles).toBe(1);
+  expect(bodyCells([])).toEqual({ covered: 0, effectiveBubbles: 0 });
+});
+
+test('the effective bubble count does not depend on the part order, to the last bit', () => {
+  let seed = 99;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const builds = [
+    ...TANKS.map((t) => t.parts),
+    ...randomBuilds(60),
+    [part(1005), ...Array.from({ length: 99 }, (_, i) => part(1201, (i % 11) * 4 - 20, 0, 0, 0.5))],
+  ];
+  for (const parts of builds) {
+    const expected = bodyCells(parts);
+    for (let round = 0; round < 3; round++) {
+      const shuffled = [...parts];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      expect(bodyCells(shuffled)).toEqual(expected);
+    }
+  }
+});
+
+test('the largest valid build is scanned quickly', () => {
+  // 400 huge base bubbles at the largest scale, spread over the whole editor area. The old cell
+  // loop took seconds for half of them and kept millions of keys.
+  const parts = Array.from({ length: 400 }, (_, i) =>
+    part(1005, (i % 20) * 200 - 2000, Math.floor(i / 20) * 200 - 2000, 0, 3),
+  );
+  const start = performance.now();
+  const cells = bodyCells(parts);
+  expect(performance.now() - start).toBeLessThan(1500);
+  expect(cells.covered).toBe(400 * bodySize([part(1005, 0, 0, 0, 3)]));
+  expect(cells.effectiveBubbles).toBe(400);
 });
