@@ -22,6 +22,7 @@ import { currentAddress, listenToAddress, pushAddress } from '@/game/services/ap
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen, winShade } from '@/game/services/win-screen';
 import { loadProfile, saveProfile, submitCreatedTank } from '@/game/services/profile';
+import { endSession } from '@/game/services/profile-slots';
 import { AssetGate } from './asset-gate';
 import { GameViewport } from './game-viewport';
 import { MainStage } from './main-stage';
@@ -87,7 +88,10 @@ export default function GameShell() {
   const [win, setWin] = useState<WinScreen | null>(null);
   const winRef = useRef<WinScreen | null>(null);
   const [stage] = useState(() => new StageRuntime());
-  const [profileClass] = useState(() => new ProfileClassAllowance());
+  // Session-only: a new profile starts with a new allowance.
+  const [profileClass, setProfileClass] = useState(() => new ProfileClassAllowance());
+  // The start screen's profile selector is showing again (the profile is dropped until Play).
+  const [selecting, setSelecting] = useState(false);
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
   const menuOverlay = useRef<HTMLFieldSetElement>(null);
   const frame = useRef<HTMLDivElement>(null),
@@ -95,9 +99,9 @@ export default function GameShell() {
     startingWorld = useRef<World | null>(null);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
   useEffect(() => {
-    const loaded = loadProfile();
-    stage.background.efficient = loaded.settings.efficient;
-    setProfile(loaded);
+    // The start screen draws with the efficiency setting of the profile that will be preselected.
+    // The game loads its profile when Play is pressed (`startProfile`).
+    stage.background.efficient = loadProfile().settings.efficient;
   }, [stage]);
   useEffect(() => {
     let wasFullscreen = document.fullscreenElement === frame.current;
@@ -349,6 +353,34 @@ export default function GameShell() {
       setStorageError(!saveProfile(profile));
     setOverlay(null);
   }
+  /** Play was pressed on the start screen: the selected slot's profile is loaded and the menu shows. */
+  function startProfile(ready: AssetPack) {
+    const loaded = loadProfile();
+    stage.background.efficient = loaded.settings.efficient;
+    setStorageError(false);
+    setProfile(loaded);
+    setPack(ready);
+    setSelecting(false);
+    setMenuMotion(new MainMenuMotion());
+    setMusicRequest({ mode: 'menu' });
+    // The start screen comes first whatever the address; then the area the address names at this
+    // moment (Back, Forward and Home before Play only moved it). Later calls change nothing.
+    feed({ type: 'start' });
+  }
+  /** The menu's way back to the profile selector: nothing of this profile stays in the frame. */
+  function openProfiles() {
+    if (screen !== 'menu' || !profile) return;
+    // Settings stay live until they close; the profile is saved before it goes.
+    if (overlay === 'settings') setStorageError(!saveProfile(profile));
+    endSession();
+    setOverlay(null);
+    setLocalSources(false);
+    setContinueRun(false);
+    setProfileClass(new ProfileClassAllowance());
+    setMenuMotion(new MainMenuMotion());
+    setProfile(null);
+    setSelecting(true);
+  }
   function goHome() {
     if (!pack) {
       // The start screen: the address is all there is to change.
@@ -390,7 +422,8 @@ export default function GameShell() {
     return {
       screen,
       returnTo: editor?.returnTo ?? null,
-      dialogOpen: screen === 'menu' && overlay !== null,
+      // The selector has no address of its own: it counts like a dialog on the menu.
+      dialogOpen: screen === 'menu' && (overlay !== null || selecting),
       busy: menuMotion.busy,
     };
   }
@@ -463,6 +496,11 @@ export default function GameShell() {
           </span>
           SOAP TANK
         </a>
+        {pack && profile && screen === 'menu' ? (
+          <button className="header-profiles" onClick={openProfiles}>
+            Profiles
+          </button>
+        ) : null}
         <span className="header-caption">AN ARENA SHOOTER MADE OF BUBBLES</span>
         <div className="window-actions">
           <button
@@ -486,18 +524,7 @@ export default function GameShell() {
       <div ref={frame} className={`stage-frame ${actualSize ? 'actual-size' : ''}`}>
         <div ref={space} className="stage-space">
           <MainStage runtime={stage}>
-            {!pack ? (
-              <AssetGate
-                onReady={(p) => {
-                  setPack(p);
-                  setMenuMotion(new MainMenuMotion());
-                  setMusicRequest({ mode: 'menu' });
-                  // The start screen comes first whatever the address; then the area the address
-                  // names at this moment (Back, Forward and Home before Play only moved it).
-                  feed({ type: 'start' });
-                }}
-              />
-            ) : null}
+            {!pack || selecting ? <AssetGate pack={pack} onReady={startProfile} /> : null}
             {pack && profile && screen === 'menu' ? (
               <MainMenu
                 stage={stage}

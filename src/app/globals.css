@@ -292,13 +292,13 @@ kbd {
 .gate-wordmark {
   position: relative;
   z-index: 1;
-  margin-top: 20px;
+  margin-top: 12px;
   text-align: center;
 }
 .asset-panel {
   position: relative;
   z-index: 1;
-  margin-top: 14px;
+  margin-top: 8px;
   width: 366px;
   padding: 16px 30px 14px;
   border-radius: 13px;
@@ -336,6 +336,178 @@ kbd {
 }
 .play-button span {
   padding-left: 9px;
+}
+/* The profile selector sits in the start panel: six slots and Play inside the 550 x 450 stage. */
+.asset-panel {
+  width: 510px;
+  padding: 12px 16px 8px;
+}
+.asset-panel:has(.profile-selector) .eyebrow {
+  margin-bottom: 5px;
+}
+.asset-panel:has(.profile-selector) h1 {
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+.slot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+}
+.slot-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 2px 6px 2px 9px;
+  border: 1px solid #c7f4ff26;
+  border-radius: 7px;
+  background: #06273d55;
+}
+.slot-row.selected {
+  border-color: #d2fbff;
+  background: #1b6a80aa;
+}
+.slot-row:has(.slot-select:focus-visible) {
+  outline: 2px solid #d2fbff;
+  outline-offset: 1px;
+}
+.slot-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid #bfeaf3;
+  border-radius: 50%;
+}
+.slot-row.selected .slot-dot {
+  background: #e8fcff;
+  box-shadow: 0 0 0 2px #1b6a80aa inset;
+}
+.slot-row.unplayable .slot-dot {
+  border-style: dotted;
+  opacity: 0.6;
+}
+.slot-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.slot-select {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.25;
+  color: #e8fcff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The whole row is the hit area of the select button; the actions sit above it. */
+.slot-select::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.slot-select:focus-visible {
+  outline: none;
+}
+.slot-select[aria-disabled='true'] {
+  cursor: default;
+}
+.slot-detail {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #b9e5ef;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slot-mark {
+  margin-right: 6px;
+  padding: 0 4px;
+  border: 1px solid #ffd1ba;
+  border-radius: 3px;
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: #ffd1ba;
+}
+.slot-actions {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+.slot-action {
+  min-height: 24px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  color: #bfe7f1;
+}
+.slot-action:hover:not([aria-disabled='true']) {
+  background: #9cdceb26;
+}
+.slot-action[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.45;
+}
+.slot-notice,
+.profile-selector .form-error {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.4;
+}
+.slot-notice.shown,
+.profile-selector .form-error {
+  margin-top: 5px;
+}
+.slot-notice {
+  color: #d3edf3;
+}
+.profile-selector .play-button {
+  margin-top: 4px;
+}
+.profile-selector .play-button[disabled] {
+  cursor: default;
+  opacity: 0.45;
+}
+.profile-dialog {
+  width: 400px;
+}
+.profile-dialog .dialog-actions {
+  justify-content: center;
+}
+.profile-name-field {
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+  text-align: left;
+}
+.profile-name-field input {
+  padding: 8px;
+  border: 1px solid #b6e8f455;
+  border-radius: 5px;
+  background: #06273d99;
+  color: #fff;
+}
+.header-profiles {
+  padding: 4px 10px;
+  border: 1px solid #a2d8e366;
+  border-radius: 4px;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #b6d2d8;
+}
+.header-profiles:hover {
+  background: #25424b;
 }
 .gate-bubbles i {
   position: absolute;

@@ -1,23 +1,38 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AssetPack } from '@/game/assets/asset-pack';
 import { BubbleText } from './ui';
-export function AssetGate({ onReady }: { onReady: (pack: AssetPack) => void }) {
+import { ProfileSelector } from './profile-selector';
+/**
+ * The start screen: the profile slots and Play. Play builds the artwork the first time; when the
+ * artwork is already there (the player came back from the menu to pick another profile) it goes on
+ * at once. The selector has already selected the slot when Play starts anything.
+ */
+export function AssetGate({
+  pack,
+  onReady,
+}: {
+  pack: AssetPack | null;
+  onReady: (pack: AssetPack) => void;
+}) {
   const [progress, setProgress] = useState<number | null>(null),
     [label, setLabel] = useState(''),
     [error, setError] = useState('');
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
   async function load() {
-    if (!ready || progress !== null) return;
+    if (progress !== null) return;
     setError('');
+    if (pack) {
+      onReady(pack);
+      return;
+    }
     setProgress(0);
     try {
-      const pack = await AssetPack.build((n, text) => {
-        setProgress(n);
-        setLabel(text);
-      });
-      onReady(pack);
+      onReady(
+        await AssetPack.build((n, text) => {
+          setProgress(n);
+          setLabel(text);
+        }),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to prepare the artwork.');
       setProgress(null);
@@ -37,9 +52,7 @@ export function AssetGate({ onReady }: { onReady: (pack: AssetPack) => void }) {
         <div className="eyebrow">ARENA SHOOTER</div>
         <h1>Build a tank out of bubbles.</h1>
         {progress === null ? (
-          <button className="play-button" disabled={!ready} onClick={() => void load()}>
-            Play <span aria-hidden="true">→</span>
-          </button>
+          <ProfileSelector autoFocus={pack !== null} onPlay={() => void load()} />
         ) : (
           <div className="asset-progress" role="status">
             <div className="loading-bubble">

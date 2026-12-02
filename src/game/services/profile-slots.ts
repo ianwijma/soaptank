@@ -210,6 +210,14 @@ export function getSelectedSlot(chain: Chain = REAL): number | null {
 }
 
 /**
+ * The slot the player used last, even if it no longer loads (null: never selected, or deleted).
+ * The selector needs it to tell "last used, now broken" from "nothing selected yet".
+ */
+export function getLastUsedSlot(): number | null {
+  return storedSelection();
+}
+
+/**
  * Selects a slot for play and stamps `lastPlayed`. An empty slot gets a new default profile.
  * Broken and unavailable slots are refused and left as they are. The record is written first,
  * then the selection; if the selection cannot be written the record is put back as it was (an

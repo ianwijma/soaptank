@@ -9,6 +9,7 @@ import {
   duplicateSlot,
   endSession,
   exportSlot,
+  getLastUsedSlot,
   getSelectedSlot,
   importIntoSlot,
   listSlots,
@@ -251,6 +252,19 @@ test('selecting an ok slot stamps the time and keeps the rest; bad numbers are r
     );
     for (const n of [0, 7, 1.5, NaN]) expect(selectSlot(n).ok).toBe(false);
     expect(getSelectedSlot()).toBe(2);
+  });
+});
+
+test('the last-used slot is still reported when that profile no longer loads', () => {
+  withStorage((storage) => {
+    expect(getLastUsedSlot()).toBeNull();
+    expect(selectSlot(2).ok).toBe(true);
+    expect(getLastUsedSlot()).toBe(2);
+    storage.items.set(slot(2), JSON.stringify({ ...profile(), version: 999 }));
+    expect(getSelectedSlot()).toBeNull();
+    expect(getLastUsedSlot()).toBe(2);
+    expect(deleteSlot(2)).toBe(true);
+    expect(getLastUsedSlot()).toBeNull();
   });
 });
 
