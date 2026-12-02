@@ -115,9 +115,20 @@ export interface BodyCells {
    * hidden under a larger one owns nothing and adds 0, n identical bubbles on one spot add 1 in
    * total, a small bubble half outside a big one adds about a half, and two equal bubbles share
    * their overlap.
+   *
+   * A bubble smaller than FULL_BUBBLE_CELLS counts for less than one: its share is the cells it
+   * owns over FULL_BUBBLE_CELLS. So dots that cover the same cells as one small bubble count the
+   * same as that bubble, not once each.
    */
   effectiveBubbles: number;
 }
+
+/**
+ * A bubble with at least this many own cells counts as a whole bubble; a smaller one counts in
+ * proportion. 52 is the smallest bubble any built-in tank uses (the small bubble at half scale),
+ * so no built-in tank is affected. A starting value, like the other stat constants.
+ */
+export const FULL_BUBBLE_CELLS = 52;
 
 /**
  * The body cells of a build, by scanline: per grid row, the columns each circle covers are merged
@@ -202,7 +213,7 @@ export function bodyCells(parts: readonly SizedPart[]): BodyCells {
 
   let effectiveBubbles = 0;
   for (const size of [...cellsByLargest.keys()].sort((a, b) => a - b))
-    effectiveBubbles += cellsByLargest.get(size)! / size;
+    effectiveBubbles += cellsByLargest.get(size)! / Math.max(size, FULL_BUBBLE_CELLS);
   return { covered, effectiveBubbles };
 }
 

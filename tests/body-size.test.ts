@@ -182,10 +182,49 @@ function referenceCells(parts: readonly SizedPart[]) {
   for (const cells of own) {
     let owned = 0;
     for (const cell of cells) if (largest.get(cell) === cells.size) owned += 1 / owners.get(cell)!;
-    if (cells.size) effective += owned / cells.size;
+    // A bubble under 52 cells (FULL_BUBBLE_CELLS, written out here on purpose) counts in proportion.
+    if (cells.size) effective += owned / Math.max(cells.size, 52);
   }
   return { covered: largest.size, effective };
 }
+
+test('dots that cover the cells of one small bubble count like that bubble, not once each', () => {
+  const base: SizedPart = { type: 1005, x: 0, y: 0, rotation: 0, scale: 3 };
+  const rim: SizedPart = { type: 1001, x: 104.5, y: 0.5, rotation: 0, scale: 0.4 };
+  const alone = bodyCells([base]);
+  const withRim = bodyCells([base, rim]);
+  // The rim bubble is under 52 cells, so it adds less than one bubble.
+  const added = withRim.covered - alone.covered;
+  expect(added).toBeGreaterThan(0);
+  expect(withRim.effectiveBubbles - alone.effectiveBubbles).toBeLessThan(1);
+  // One dot on every cell the rim bubble covered: the same footprint, in dozens of parts.
+  const dots: SizedPart[] = [];
+  for (let column = 90; column <= 120; column++)
+    for (let row = -15; row <= 15; row++) {
+      const dot: SizedPart = {
+        type: 1001,
+        x: column + 0.5,
+        y: row + 0.5,
+        rotation: 0,
+        scale: 0.01,
+      };
+      const one = bodyCells([dot]).covered;
+      if (one === 1 && bodyCells([base, rim, dot]).covered === withRim.covered) dots.push(dot);
+    }
+  const dotted = bodyCells([base, ...dots]);
+  expect(dots.length).toBeGreaterThan(20);
+  expect(dotted.covered).toBeLessThanOrEqual(withRim.covered);
+  expect(dotted.effectiveBubbles).toBeLessThanOrEqual(withRim.effectiveBubbles + 1e-9);
+  // Four single-cell dots outside a bare base add four cells, not four bubbles.
+  const four = [0, 1, 2, 3].map((i): SizedPart => ({
+    type: 1001,
+    x: 300.5 + 10 * i,
+    y: 0.5,
+    rotation: 0,
+    scale: 0.01,
+  }));
+  expect(bodyCells([base, ...four]).effectiveBubbles - alone.effectiveBubbles).toBeLessThan(0.1);
+});
 
 /** Seeded random builds: rotations, scales and overlaps, body parts and a few weapons. */
 function randomBuilds(count: number) {
