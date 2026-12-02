@@ -51,7 +51,8 @@ export async function showDegradationProof(pack: AssetPack, host: HTMLElement) {
       })),
     ],
   };
-  const enemy = createTank(500, design, 'enemy'),
+  // An enemy's life comes from its build, so the fixture gives the enemy its own 100.
+  const enemy = createTank(500, design, 'enemy', 0, 0, design.life),
     player = createTank(501, { ...design, avatar: true }, 'player');
   const view = new TankView(design, pack, textures, world.poses);
   view.container.position.set(275, 225);

@@ -5,6 +5,7 @@ import { World, emptyInput } from '../src/game/simulation/world';
 import { STARTER } from '../src/game/data/catalog';
 import { WEAPONS } from '../src/game/data/weapons';
 import { createTank } from '../src/game/simulation/tank';
+import { fixtureEnemy } from './fixtures/fixture-enemy';
 import { orderSecondaries, tickGuns } from '../src/game/simulation/weapons';
 import { tickBullet } from '../src/game/simulation/projectiles';
 import { projectileImpact } from '../src/game/simulation/effects';
@@ -155,7 +156,7 @@ test('burst damage and its clip share the emitter center and exact 145px radius'
     gun = world.player.guns[0],
     pos = world.muzzle(world.player, gun);
   const enemies = [145, 145.01].map((offset, i) =>
-    createTank(100 + i, { ...STARTER, avatar: false, life: 100 }, 'enemy', pos.x + offset, pos.y),
+    fixtureEnemy(100 + i, { ...STARTER, avatar: false, life: 100 }, pos.x + offset, pos.y),
   );
   world.field.enemies = enemies;
   importActorFixtures(world);
@@ -270,7 +271,7 @@ test('Area Stun changes state immediately through shields and forcefields, with 
     gun = world.player.guns[0],
     pos = world.muzzle(world.player, gun);
   const enemies = [0, 145, 145.01, NaN].map((offset, i) =>
-    createTank(
+    fixtureEnemy(
       100 + i,
       {
         ...STARTER,
@@ -278,7 +279,6 @@ test('Area Stun changes state immediately through shields and forcefields, with 
         life: 100,
         parts: [STARTER.parts[0], ...(i === 1 ? [{ ...STARTER.parts[1], type: 5005 }] : [])],
       },
-      'enemy',
       pos.x + offset,
       pos.y,
     ),

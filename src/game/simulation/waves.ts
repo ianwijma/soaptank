@@ -1,10 +1,11 @@
 import data from '../data/waves.json';
 import rules from '../data/rules.json';
 import batches from '../data/roster.json';
-import { BOSSES, ENEMIES, costs, difficulty, isSupport } from '../data/catalog';
+import { BOSSES, ENEMIES, costs, isSupport } from '../data/catalog';
 import type { TankDesign } from '../core/types';
 import { Random } from '../core/math';
 import { tankRosterIdentity } from '../core/tank-identity';
+import { playStats } from './play-stats';
 
 export interface WaveOption {
   chance: number;
@@ -16,17 +17,25 @@ export interface WaveOption {
   needsLocalTanks?: boolean;
   instructions: { key: string; min: number; max: number }[];
 }
+/**
+ * Whether an enemy design fits a wave rule. Life, speed, reward and difficulty are the ones the
+ * design has in play (`playStats`: calculated from its parts, stored only for a boss), so a rule
+ * picks exactly the tanks that would meet the player. The tier is still the design's `classId`:
+ * for every built-in tank it equals the calculated tier (`tests/tank-stats.test.ts`), and
+ * rewiring it belongs to the tier workstream.
+ */
 export function matchesRule(tank: TankDesign, rule: string): boolean {
   const c = costs(tank.parts);
+  const play = playStats(tank);
   const stats: Record<string, number | boolean> = {
     6: tank.classId,
     7: c.gp,
     8: c.bp,
-    11: difficulty(tank),
-    12: tank.speed,
-    13: tank.reward,
+    11: play.difficulty,
+    12: play.speed,
+    13: play.reward,
     15: isSupport(tank),
-    16: tank.life,
+    16: play.life,
   };
   return rule.split(';').every((clause) => {
     const [field, op, raw] = clause.split(',');

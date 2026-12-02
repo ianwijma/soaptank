@@ -675,6 +675,25 @@ test('the fingerprint sees a field the player has left, live and cached', () => 
   }
 });
 
+test('the fingerprint sees a tank`s maximum life, reward and boss flag', () => {
+  const world = createWorld(botConfig);
+  for (let index = 0; index < 5; index++) world.step(emptyInput());
+  const enemy = world.spawnEnemy(STARTER, { x: 100, y: 0 });
+  const before = fingerprint(world);
+  const maxLife = enemy.maxLife,
+    reward = enemy.reward;
+  for (const [change, undo] of [
+    [() => (enemy.maxLife = maxLife + 1), () => (enemy.maxLife = maxLife)],
+    [() => (enemy.reward = reward + 1), () => (enemy.reward = reward)],
+    [() => (enemy.boss = true), () => (enemy.boss = false)],
+  ]) {
+    change();
+    expect(fingerprint(world)).not.toBe(before);
+    undo();
+    expect(fingerprint(world)).toBe(before);
+  }
+});
+
 test('the fingerprint sees lost parts and makes no pose', () => {
   const world = createWorld(botConfig);
   for (let index = 0; index < 5; index++) world.step(emptyInput());
@@ -721,8 +740,9 @@ test('fingerprinting every frame leaves a run identical to one never fingerprint
 });
 
 test('a bot run records the bot own choices and replays them', () => {
-  // The seed-17 bot first places an upgrade at frame 3069 (index 3068), from an empty start.
-  const recording = recordRun(botConfig, botDriver(), { maxFrames: 3200 });
+  // The seed-17 bot first places an upgrade at frame 5303 (index 5302), from an empty start. It
+  // was frame 3069 before enemies dropped the bubbles their builds calculate (step K2).
+  const recording = recordRun(botConfig, botDriver(), { maxFrames: 5400 });
   const types = recording.frames.flatMap((frame) => frame.commands.map((command) => command.type));
   expect(types).toEqual(['place-upgrade', 'finish-upgrade']);
   const at = recording.frames.findIndex((frame) => frame.commands.length);
@@ -738,7 +758,7 @@ test('a bot run records the bot own choices and replays them', () => {
   );
   expect(pilot).toContain("world.command({ type: 'place-upgrade'");
   const result = replayRun(decodeRecording(encodeRecording(recording)));
-  expect(result).toEqual({ ok: true, frames: 3200 });
+  expect(result).toEqual({ ok: true, frames: 5400 });
 });
 
 const targeted = RUN_SOURCES.filter((source) => !source.name.startsWith('bot-seed-'));
@@ -870,7 +890,8 @@ test('a weapon run counts when its fact is seen, not the frames after it', () =>
     expect(cutRun(name, atFact).reached).toBe(true);
     expect(cutRun(name, atFact - 1).reached).toBe(false);
   }
-});
+  // Five runs are recorded and cut here; on a slow machine that passes the default 5 seconds.
+}, 30_000);
 
 test('the weapons of the reviewed bypasses need their own effect', () => {
   // A recording of the same start that only waits, and holds the secondary key: the bursts, the

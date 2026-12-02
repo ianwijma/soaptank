@@ -2,6 +2,7 @@ import { setFieldFixtureLayout } from './fixtures/field-layout';
 import { expect, test } from 'bun:test';
 import { STARTER } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
+import { fixtureEnemy } from './fixtures/fixture-enemy';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { cacheEmptyField } from './fixtures/empty-field';
 import allyData from '../src/game/data/allies.json';
@@ -10,7 +11,7 @@ function scenario() {
   cacheEmptyField(world);
   world.rng.next = () => 0.5;
   const make = () =>
-    createTank(world.nextId(), { ...STARTER, avatar: false, speed: 0, parts: [] }, 'enemy', 10, 20);
+    fixtureEnemy(world.nextId(), { ...STARTER, avatar: false, speed: 0, parts: [] }, 10, 20);
   const old = world.field,
     outgoing = make();
   old.enemies = [outgoing];

@@ -97,6 +97,8 @@ export function fingerprint(world: World): string {
     hash.number(t.velocity.y);
     hash.number(t.life);
     hash.number(t.maxLife);
+    hash.number(t.reward);
+    hash.bool(t.boss);
     hash.bool(t.dead);
     hash.bool(t.dataActive);
     hash.string(t.design.id);

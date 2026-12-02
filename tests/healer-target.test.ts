@@ -16,7 +16,7 @@ function actor(
   life = 100,
   painted = false,
 ) {
-  return createTank(
+  const tank = createTank(
     uid,
     {
       ...STARTER,
@@ -31,6 +31,9 @@ function actor(
     100,
     life,
   );
+  // No calculated enemy stands still, so an enemy is held in place by the stationary flag.
+  tank.movement.stationary = side === 'enemy';
+  return tank;
 }
 function population() {
   const owner = actor(2),

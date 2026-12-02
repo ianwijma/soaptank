@@ -10,21 +10,18 @@ import {
 import { tickRepulsor } from '../src/game/simulation/repulsor';
 import { tickSpinner } from '../src/game/simulation/spinner';
 import { createTank } from '../src/game/simulation/tank';
+import { fixtureEnemy } from './fixtures/fixture-enemy';
 import { tickWhip } from '../src/game/simulation/whip';
 import { World } from '../src/game/simulation/world';
 
 function setup(carrier = false) {
   const world = new World([], [], 10);
-  const target = createTank(
-    world.nextId(),
-    {
-      ...STARTER,
-      avatar: false,
-      life: 100,
-      parts: carrier ? [STARTER.parts[0], { ...STARTER.parts[1], type: 4013 }] : STARTER.parts,
-    },
-    'enemy',
-  );
+  const target = fixtureEnemy(world.nextId(), {
+    ...STARTER,
+    avatar: false,
+    life: 100,
+    parts: carrier ? [STARTER.parts[0], { ...STARTER.parts[1], type: 4013 }] : STARTER.parts,
+  });
   world.field.enemies = [target];
   importActorFixtures(world);
   world.hitTest = (tank) => tank === target;

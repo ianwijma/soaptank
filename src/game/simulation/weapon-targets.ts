@@ -3,6 +3,7 @@ import type { World } from './world';
 import { acquireBehaviorTarget, createBehaviorTarget } from './behavior-targets';
 import { tankHitLocation } from './hit-location';
 import { actorDirection } from './actor-movement';
+import { actorSpeed } from './play-stats';
 
 /** Run and enemy aim acquire separately; an aim retry never aims until the next Run. */
 export function weaponAimPoint(world: World, owner: Tank, gun: GunState): Vec | null {
@@ -34,7 +35,7 @@ export function weaponAimPoint(world: World, owner: Tank, gun: GunState): Vec | 
   }
   const movement = actorDirection(
     target.rotation,
-    target.stunned || target.status.stun > 0 ? 0 : target.design.speed,
+    target.stunned || target.status.stun > 0 ? 0 : actorSpeed(target),
   );
   movement.x *= frames;
   movement.y *= frames;

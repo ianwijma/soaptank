@@ -830,7 +830,7 @@ export class World {
       this.tickProtection(tank);
       return;
     }
-    const boss = tank.side === 'enemy' && tank.design.id.startsWith('B');
+    const boss = tank.boss;
     if (!boss && tank.status.sticky > 0) tank.status.sticky--;
     tank.teleportReady = true;
     if (!tank.dataActive) {
@@ -857,7 +857,7 @@ export class World {
     } else {
       // The base outside check deactivates allies directly, bypassing shield/forcefield damage.
       tank.life = 0;
-      this.dropBubbles(tank, tank.design.reward);
+      this.dropBubbles(tank, tank.reward);
       this.emit('pop');
       this.deactivateNpc(tank);
     }
@@ -913,7 +913,7 @@ export class World {
     this.fieldDisplays.finishCollapse(this.collapse!.field, this.currentField);
     for (const ally of this.allies) this.damage(ally, ally.life);
     for (const enemy of this.field.enemies) {
-      enemy.design = { ...enemy.design, reward: Math.floor(enemy.design.reward / 3) };
+      enemy.reward = Math.floor(enemy.reward / 3);
       this.damage(enemy, enemy.life);
     }
     // Destroy replaces the enemy list without flushing its deletion queue or medal checks.
@@ -1077,7 +1077,7 @@ export class World {
   }
   kill(t: Tank) {
     if (t.dead) return;
-    if (t.side === 'enemy') this.dropBubbles(t, t.design.reward);
+    if (t.side === 'enemy') this.dropBubbles(t, t.reward);
     this.emit(t.side === 'ally' ? 'death' : 'pop');
     if (t.side === 'enemy' && t.status.infect > 0)
       for (let i = 0; i < 2; i++)
@@ -1382,7 +1382,18 @@ export class World {
       next.scale = wave.scale;
       next.boss = boss;
       for (const design of wave.designs) {
-        const t = createTank(this.nextId(), design, 'enemy', 0, 0, undefined, undefined, this);
+        // Only the boss encounter's designs (the built-in `BOSSES` table) make a boss tank.
+        const t = createTank(
+          this.nextId(),
+          design,
+          'enemy',
+          0,
+          0,
+          undefined,
+          undefined,
+          this,
+          boss,
+        );
         // Setup finishes, then samples with the field background at scale 1.
         t.x = this.rng.int(-200, 200);
         t.y = this.rng.int(-200, 200);

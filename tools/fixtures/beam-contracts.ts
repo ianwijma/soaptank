@@ -6,6 +6,7 @@ import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
 import { createTank } from '../../src/game/simulation/tank';
+import { fixtureEnemy } from './fixture-enemy';
 import { World, emptyInput } from '../../src/game/simulation/world';
 
 /** Real shell/primary/field dispatch with production asset contact and beam painting. */
@@ -31,8 +32,8 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
   world.fieldDisplays.selectTutorial(world.field, 0);
   // A fixed emitter isolates the shared grid from the separate mounted-matrix check.
   world.muzzle = () => ({ x: 0, y: 0 });
-  const victim = createTank(world.nextId(), design, 'enemy', 50, 0, 100, 1),
-    healthy = createTank(world.nextId(), design, 'enemy', 100, 0);
+  const victim = fixtureEnemy(world.nextId(), design, 50, 0, 100, 1),
+    healthy = fixtureEnemy(world.nextId(), design, 100, 0);
   world.field.enemies = [victim, healthy];
   importActorFixtures(world);
   importActorFixtures(world);
@@ -124,14 +125,13 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
   // actor has no carrier refs, so filtered[0]'s real carrier pixels take damage.
   world.hitTest = defaultHitTest;
   world.stopPrimaryFire();
-  const excluded = createTank(world.nextId(), design, 'enemy', -100, 0),
-    carrier = createTank(
+  const excluded = fixtureEnemy(world.nextId(), design, -100, 0),
+    carrier = fixtureEnemy(
       world.nextId(),
       {
         ...design,
         parts: [{ ...STARTER.parts[1], type: 4013, x: 0, y: 0, scale: 1 }],
       },
-      'enemy',
       100,
       0,
     );

@@ -6,6 +6,7 @@ import { STARTER } from '../src/game/data/catalog';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { tickBullet } from '../src/game/simulation/projectiles';
 import { createTank } from '../src/game/simulation/tank';
+import { fixtureEnemy } from './fixtures/fixture-enemy';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { HomingTargetReadError } from '../src/game/simulation/homing-projectiles';
 import { cacheEmptyField } from './fixtures/empty-field';
@@ -17,10 +18,9 @@ function setup() {
   return world;
 }
 function enemy(world: World, x: number, y = 0) {
-  const tank = createTank(
+  const tank = fixtureEnemy(
     world.nextId(),
     { ...STARTER, avatar: false, life: 100, speed: 0, parts: [STARTER.parts[0]] },
-    'enemy',
     x,
     y,
   );

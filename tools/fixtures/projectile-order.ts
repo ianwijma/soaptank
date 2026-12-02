@@ -3,7 +3,7 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { STARTER } from '../../src/game/data/catalog';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { World, emptyInput } from '../../src/game/simulation/world';
-import { createTank } from '../../src/game/simulation/tank';
+import { fixtureEnemy } from './fixture-enemy';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { tickBullet } from '../../src/game/simulation/projectiles';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
@@ -16,10 +16,9 @@ export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElemen
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const body = { ...STARTER.parts[0], type: 1003, x: 0, y: 0, scale: 1, radius: 22.5 };
-  const target = createTank(
+  const target = fixtureEnemy(
     world.nextId(),
     { ...STARTER, avatar: false, life: 100, speed: 0, parts: [body] },
-    'enemy',
     100,
     0,
   );

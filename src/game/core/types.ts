@@ -144,6 +144,18 @@ export interface Tank extends Vec {
   rotation: number;
   life: number;
   maxLife: number;
+  /**
+   * Bubbles dropped when it is destroyed. An enemy's comes from its build (`playStats`); the
+   * player's and an ally's from the design. A field collapse divides it by 3.
+   */
+  reward: number;
+  /**
+   * Set at creation, for the one tank the game's own boss encounter spawns (a design from the
+   * built-in `BOSSES` table, via `rollBossWave`). It keeps its hand-set stored stats and the
+   * boss movement and status rules. Never derived from a design's id, name or parts; the field
+   * cache keeps the tank itself, so the flag survives a revisit.
+   */
+  boss: boolean;
   radius: number;
   velocity: Vec;
   guns: GunState[];

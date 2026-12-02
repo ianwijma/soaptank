@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { STARTER } from '../src/game/data/catalog';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { createTank, healTank } from '../src/game/simulation/tank';
+import { fixtureEnemy } from './fixtures/fixture-enemy';
 import { tickHealer } from '../src/game/simulation/healing';
 import { StageRuntime } from '../src/game/services/stage-runtime';
 import { createBehaviorTarget } from '../src/game/simulation/behavior-targets';
@@ -63,14 +64,14 @@ function stageFor(world: World) {
 test('queued outgoing patient data aborts the incoming Healer catch retry, while stage frames recover', () => {
   const world = setup();
   const outgoing = world.field;
-  const patient = createTank(world.nextId(), design, 'enemy', 350, 0, 100, 1);
+  const patient = fixtureEnemy(world.nextId(), design, 350, 0, 100, 1);
   outgoing.enemies = [patient];
   world.attachActor(patient, outgoing);
-  const owner = createTank(world.nextId(), healer, 'enemy', -250, 0, 100, 100, world);
+  const owner = fixtureEnemy(world.nextId(), healer, -250, 0, 100, 100, world);
   const gun = owner.guns.find((gun) => gun.part.type === 6002)!;
   owner.rotation = 30;
   gun.counter = 2;
-  const sentinel = createTank(world.nextId(), design, 'enemy', -100, 150);
+  const sentinel = fixtureEnemy(world.nextId(), design, -100, 150);
   world.actorArtwork.construct(patient);
   world.actorArtwork.construct(sentinel);
   world.fields.set('1,0', {

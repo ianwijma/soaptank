@@ -2,12 +2,15 @@ import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { createTank } from '../src/game/simulation/tank';
-import { STARTER } from '../src/game/data/catalog';
+import { BOSSES, STARTER } from '../src/game/data/catalog';
 import { WEAPONS } from '../src/game/data/weapons';
 import { FIELD_RADIUS } from '../src/game/core/constants';
 import { applyProjectileStatus } from '../src/game/simulation/status';
 
-function setup(weapon = 4001, speed = 0) {
+// An enemy's life, speed and reward come from its build, so the fixture sets its own: 100 life
+// and no bubbles. It stands still (the stationary flag) unless `moving`, and then moves by the
+// calculated tier 1 speed, 2.8 pixels a frame.
+function setup(weapon = 4001, moving = false) {
   const world = new World([], [], 1);
   world.player.life = 40;
   world.hitTest = () => false;
@@ -15,25 +18,24 @@ function setup(weapon = 4001, speed = 0) {
   const design = {
     ...STARTER,
     avatar: false,
-    speed,
-    life: 100,
-    reward: 0,
     parts: [STARTER.parts[0], { ...STARTER.parts[1], type: weapon }],
   };
-  const tank = createTank(world.nextId(), design, 'enemy', 100, 0);
+  const tank = createTank(world.nextId(), design, 'enemy', 100, 0, 100);
+  tank.reward = 0;
+  tank.movement.stationary = !moving;
   world.field.enemies = [tank];
   importActorFixtures(world);
   return { world, tank };
 }
 
 test('an infected enemy moves and fires before its final infection tick', () => {
-  const { world, tank } = setup(4001, 1);
+  const { world, tank } = setup(4001, true);
   tank.life = 1;
   tank.status.infect = Infinity;
   tank.infectCounter = 11;
   tank.guns[0].counter = WEAPONS[4001].rate - 1;
   world.step(emptyInput());
-  expect(tank.x).toBe(101);
+  expect(tank.x).toBe(102.8);
   expect(tank.dead).toBe(true);
   const bullet = world.bullets.find((bullet) => bullet.owner === tank.uid)!;
   expect(bullet).toBeDefined();
@@ -41,7 +43,7 @@ test('an infected enemy moves and fires before its final infection tick', () => 
 });
 
 test('jam and sticky reset before parts and movement, while weaken still covers infection that frame', () => {
-  const { world, tank } = setup(4001, 1);
+  const { world, tank } = setup(4001, true);
   tank.status.jam = 1;
   tank.status.sticky = 1;
   tank.status.weaken = 1;
@@ -49,10 +51,53 @@ test('jam and sticky reset before parts and movement, while weaken still covers 
   tank.infectCounter = 11;
   tank.guns[0].counter = WEAPONS[4001].rate - 1;
   world.step(emptyInput());
-  expect(tank.x).toBe(101);
+  expect(tank.x).toBe(102.8);
   expect(tank.life).toBe(98);
   expect(tank.status.weaken).toBe(0);
   expect(world.bullets.some((bullet) => bullet.owner === tank.uid)).toBe(true);
+});
+
+test('an ordinary enemy with a B id counts sticky down, moves and is bound by the field edge', () => {
+  // Boss treatment comes from `Tank.boss` (the game's own boss encounter), not from the id.
+  for (const id of ['B2-local', 'B1-local']) {
+    const { world, tank } = setup(4001, true);
+    tank.design = { ...tank.design, id };
+    tank.status.sticky = 3;
+    world.step(emptyInput());
+    expect(tank.status.sticky).toBe(2);
+    expect(tank.boss).toBe(false);
+    // It moves by its calculated speed, slowed to 30% by the sticky shot (0.84, in twips 0.8).
+    expect(tank.x).toBe(100.8);
+    tank.x = FIELD_RADIUS + 10;
+    world.step(emptyInput());
+    expect(tank.dead).toBe(true);
+    expect(world.stats.sumo).toBe(1);
+  }
+});
+
+test('the game`s own boss keeps its sticky shot, is held at the centre and leaves no sumo', () => {
+  const { world, tank } = setup(4001, true);
+  const boss = createTank(
+    world.nextId(),
+    BOSSES[0],
+    'enemy',
+    100,
+    0,
+    undefined,
+    undefined,
+    world,
+    true,
+  );
+  world.field.enemies = [boss];
+  importActorFixtures(world);
+  boss.status.sticky = 3;
+  world.step(emptyInput());
+  expect(tank.boss).toBe(false);
+  expect(boss.status.sticky).toBe(3);
+  expect([boss.x, boss.y]).toEqual([0, 0]);
+  boss.x = FIELD_RADIUS + 10;
+  world.step(emptyInput());
+  expect(world.stats.sumo).toBe(0);
 });
 
 test('stun recovery skips boundary checks for the entire reset frame and keeps protection maintenance active', () => {
@@ -155,7 +200,7 @@ test('destination enemy boundaries and death drops intentionally use the outgoin
   const next = world.transit!.next;
   next.scale = 2;
   tank.x = 250;
-  tank.design = { ...tank.design, reward: 5 };
+  tank.reward = 5;
   next.enemies = [tank];
   world.step(emptyInput());
   expect(tank.dead).toBe(true);

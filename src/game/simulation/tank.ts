@@ -7,6 +7,7 @@ import { Random } from '../core/math';
 import type { World } from './world';
 import { createPhasing } from './phasing';
 import { createActorMovement } from './actor-movement';
+import { playStats } from './play-stats';
 import { createWallFlower, setupSkittish } from './behavior-destinations';
 import { acquireBehaviorTarget, createBehaviorTarget } from './behavior-targets';
 import { acquireHealerTarget, requireHealerData } from './healer-target';
@@ -17,10 +18,16 @@ export function createTank(
   side: Tank['side'],
   x = 0,
   y = 0,
-  maxLife = design.life,
-  life = maxLife,
+  maxLifeOverride?: number,
+  lifeOverride?: number,
   world?: World,
+  /** True only for the game's own boss encounter's tank (see `Tank.boss`); enemies only. */
+  boss = false,
 ): Tank {
+  const isBoss = boss && side === 'enemy',
+    stats = side === 'enemy' ? playStats(design, isBoss) : undefined,
+    maxLife = maxLifeOverride ?? stats?.life ?? design.life,
+    life = lifeOverride ?? maxLife;
   const cats = side === 'player' ? [2, 3, 5] : side === 'ally' ? [4, 6, 7] : [4, 6];
   const rng = world?.rng ?? new Random(uid || 1),
     registeredBehaviors = new Set<number>();
@@ -35,6 +42,8 @@ export function createTank(
     rotation: 0,
     life,
     maxLife,
+    reward: stats?.reward ?? design.reward,
+    boss: isBoss,
     radius: tankRadius(design),
     velocity: { x: 0, y: 0 },
     guns: [],
