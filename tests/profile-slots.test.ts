@@ -35,6 +35,8 @@ interface Fake {
   failGetKeys?: Set<string>;
   failSetKeys?: Set<string>;
   failRemoveKeys?: Set<string>;
+  /** Runs before every read, so a test can let "another tab" act between two reads. */
+  onGet?: (key: string) => void;
 }
 function withStorage(run: (storage: Fake) => void) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -43,6 +45,7 @@ function withStorage(run: (storage: Fake) => void) {
     configurable: true,
     value: {
       getItem: (key: string) => {
+        storage.onGet?.(key);
         if (storage.failGet || storage.failGetKeys?.has(key)) throw new Error('blocked');
         return storage.items.get(key) ?? null;
       },
@@ -71,6 +74,10 @@ const enemy = { ...STARTER, id: 'L10000001', name: 'Saved enemy', avatar: false 
 function profile(over: Partial<Profile> = {}): Profile {
   return { ...defaultProfile(), ...over };
 }
+/** A loaded profile carries an id the service assigned: any string. */
+const withId = (p: Profile) => ({ ...p, id: expect.any(String) });
+const idOf = (storage: { items: Map<string, string> }, key: string): string =>
+  JSON.parse(storage.items.get(key)!).id;
 const v1 = (over: Record<string, unknown> = {}) => {
   const { name: _n, lastPlayed: _l, ...rest } = profile({ progression: [STARTER] });
   return JSON.stringify({ ...rest, version: 1, ...over });
@@ -95,7 +102,9 @@ test('an existing profile under the original key is slot 1 and upgrades on load,
     storage.items.set(SLOT_1_KEY, raw);
     const loaded = loadSelectedProfile();
     expect(loaded.slot).toBe(1);
-    expect(loaded.profile).toEqual({ ...profile({ progression: [STARTER] }), name: 'Player' });
+    expect(loaded.profile).toEqual(
+      withId({ ...profile({ progression: [STARTER] }), name: 'Player' }),
+    );
     expect(listSlots()[0]).toMatchObject({ slot: 1, state: 'ok' });
     // Reading copied, moved and wrote nothing; the first save writes version 2 to the same key.
     expect([...storage.items.keys()]).toEqual([SLOT_1_KEY]);
@@ -112,7 +121,7 @@ test('deleting slot 1 leaves nothing behind that could come back', () => {
     expect(deleteSlot(1)).toBe(true);
     expect(storage.items.size).toBe(0);
     expect(listSlots()[0]).toEqual({ slot: 1, state: 'empty' });
-    expect(loadSelectedProfile()).toEqual({ profile: defaultProfile(), slot: 1 });
+    expect(loadSelectedProfile()).toEqual({ profile: withId(defaultProfile()), slot: 1 });
     expect(storage.items.size).toBe(0);
   });
 });
@@ -237,7 +246,9 @@ test('selecting an ok slot stamps the time and keeps the rest; bad numbers are r
   withStorage((storage) => {
     storage.items.set(slot(2), JSON.stringify(profile({ name: 'Two', achievements: ['m'] })));
     expect(selectSlot(2, 55).ok).toBe(true);
-    expect(loadProfile()).toEqual(profile({ name: 'Two', achievements: ['m'], lastPlayed: 55 }));
+    expect(loadProfile()).toEqual(
+      withId(profile({ name: 'Two', achievements: ['m'], lastPlayed: 55 })),
+    );
     for (const n of [0, 7, 1.5, NaN]) expect(selectSlot(n).ok).toBe(false);
     expect(getSelectedSlot()).toBe(2);
   });
@@ -257,7 +268,7 @@ test('load and save use the selected slot', () => {
 
 test('with nothing selected, load takes the first ok slot, else slot 1, never a broken one', () => {
   withStorage((storage) => {
-    expect(loadProfile()).toEqual(defaultProfile());
+    expect(loadProfile()).toEqual(withId(defaultProfile()));
     expect(saveProfile(profile({ achievements: ['a'] }))).toBe(true);
     expect(JSON.parse(storage.items.get(slot(1))!).achievements).toEqual(['a']);
     storage.items.clear();
@@ -268,7 +279,7 @@ test('with nothing selected, load takes the first ok slot, else slot 1, never a 
     expect(saveProfile(profile({ name: 'Three', achievements: ['b'] }))).toBe(true);
     expect(storage.items.get(slot(1))).toBe(BROKEN[0]);
     storage.items.delete(slot(3));
-    expect(loadProfile()).toEqual(defaultProfile());
+    expect(loadProfile()).toEqual(withId(defaultProfile()));
     expect(saveProfile(profile({ achievements: ['c'] }))).toBe(true);
     expect(storage.items.get(slot(1))).toBe(BROKEN[0]);
     expect(JSON.parse(storage.items.get(slot(2))!).achievements).toEqual(['c']);
@@ -309,9 +320,11 @@ test('duplicate copies an ok slot into the first empty slot', () => {
     storage.items.set(slot(1), JSON.stringify(profile({ name: 'Src', tanks: [enemy] })));
     storage.items.set(slot(2), BROKEN[0]);
     expect(duplicateSlot(1)).toEqual({ ok: true, slot: 3 });
-    expect(JSON.parse(storage.items.get(slot(3))!)).toEqual(
-      JSON.parse(storage.items.get(slot(1))!),
-    );
+    const copy = JSON.parse(storage.items.get(slot(3))!);
+    expect(copy).toEqual({ ...JSON.parse(storage.items.get(slot(1))!), id: copy.id });
+    // A copy is a different profile.
+    expect(copy.id.length).toBeGreaterThan(0);
+    expect(copy.id).not.toBe(idOf(storage, slot(1)));
     expect(duplicateSlot(4).ok).toBe(false);
   });
 });
@@ -353,7 +366,7 @@ test('deleting the selected slot with every other slot empty makes load start at
     selectSlot(4);
     deleteSlot(4);
     expect(states()).toEqual(Array(6).fill('empty'));
-    expect(loadProfile()).toEqual(defaultProfile());
+    expect(loadProfile()).toEqual(withId(defaultProfile()));
     expect(saveProfile(profile({ name: 'Fresh' }))).toBe(true);
     expect(listSlots()[0]).toMatchObject({ state: 'ok', summary: { name: 'Fresh' } });
   });
@@ -390,7 +403,10 @@ test('export then import gives an equal profile in another slot', () => {
     const file = exportSlot(1)!;
     expect(importIntoSlot(5, file.text)).toEqual({ ok: true });
     expect(storage.items.has(slot(5))).toBe(true);
-    expect(exportSlot(5)!.text).toBe(file.text);
+    // Equal except the id: an import is a different profile.
+    const imported = JSON.parse(exportSlot(5)!.text);
+    expect(imported).toEqual({ ...JSON.parse(file.text), id: imported.id });
+    expect(imported.id).not.toBe(JSON.parse(file.text).id);
     expect(listSlots()[4]).toEqual({
       slot: 5,
       state: 'ok',
@@ -603,11 +619,12 @@ test('deleting the selected slot clears the selection first; if that fails nothi
     expect(deleteSlot(2)).toBe(false);
     expect(storage.items.get(slot(2))).toBe(raw);
     expect(getSelectedSlot()).toBe(2);
-    // If the record removal then fails, the selection is already cleared and the profile stays.
+    // If the record removal then fails, the selection is put back and the failure is reported.
     storage.failRemoveKeys = new Set([slot(2)]);
     expect(deleteSlot(2)).toBe(false);
     expect(storage.items.get(slot(2))).toBe(raw);
-    expect(storage.items.has(SELECTED)).toBe(false);
+    expect(storage.items.get(SELECTED)).toBe('2');
+    expect(getSelectedSlot()).toBe(2);
     storage.failRemoveKeys = undefined;
     expect(deleteSlot(2)).toBe(true);
     expect(storage.items.size).toBe(0);
@@ -688,5 +705,112 @@ test('writes that fail leave the stored text as it was', () => {
     expect(renameSlot(1, 'Other').ok).toBe(false);
     expect(duplicateSlot(1).ok).toBe(false);
     expect(storage.items.get(slot(1))).toBe(raw);
+  });
+});
+
+test('a save never overwrites a different profile that now sits in the slot', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'first', name: 'First' })));
+    const tabA = loadSelectedProfile();
+    expect(tabA.profile.id).toBe('first');
+    // Tab B deletes slot 1 and imports another profile into it.
+    const other = profile({ id: 'file-id', name: 'Other', achievements: ['kept'] });
+    expect(deleteSlot(1)).toBe(true);
+    expect(importIntoSlot(1, profileToFile(other))).toEqual({ ok: true });
+    const stored = storage.items.get(slot(1))!;
+    // Tab A's next save is refused: the slot is ok, but it holds a different profile.
+    expect(saveSelectedProfile({ ...tabA.profile, name: 'Overwrite' })).toBe(false);
+    expect(storage.items.get(slot(1))).toBe(stored);
+    expect(JSON.parse(stored).name).toBe('Other');
+  });
+});
+
+test('a save of the same profile goes through and keeps its id', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'first', name: 'First' })));
+    const loaded = loadSelectedProfile();
+    expect(saveSelectedProfile({ ...loaded.profile, name: 'Renamed in play' })).toBe(true);
+    expect(saveSelectedProfile({ ...loaded.profile, name: 'Again' })).toBe(true);
+    expect(JSON.parse(storage.items.get(slot(1))!)).toMatchObject({ id: 'first', name: 'Again' });
+  });
+});
+
+test('a record without an id gets one in memory at load and stores it only with a save', () => {
+  withStorage((storage) => {
+    const raw = v1();
+    storage.items.set(slot(1), raw);
+    const loaded = loadSelectedProfile();
+    expect(loaded.profile.id.length).toBeGreaterThan(0);
+    expect(loaded.profile.id.length).toBeLessThanOrEqual(64);
+    // Loading wrote nothing, and a second tab replacing the record is still caught.
+    expect(storage.items.get(slot(1))).toBe(raw);
+    expect(saveSelectedProfile(loaded.profile)).toBe(true);
+    expect(idOf(storage, slot(1))).toBe(loaded.profile.id);
+    // A new profile in an empty slot gets an id at load, stored by the first save.
+    storage.items.clear();
+    const fresh = loadSelectedProfile();
+    expect(fresh.profile.id.length).toBeGreaterThan(0);
+    expect(storage.items.size).toBe(0);
+    expect(saveSelectedProfile(fresh.profile)).toBe(true);
+    expect(idOf(storage, slot(1))).toBe(fresh.profile.id);
+  });
+});
+
+test('a record that has no id yet is not overwritten by another profile either', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), v1());
+    const loaded = loadSelectedProfile();
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'someone-else', name: 'Else' })));
+    expect(saveSelectedProfile(loaded.profile)).toBe(false);
+    expect(idOf(storage, slot(1))).toBe('someone-else');
+  });
+});
+
+test('duplicate and import always give the new record a fresh id', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'source', name: 'Src' })));
+    expect(duplicateSlot(1)).toEqual({ ok: true, slot: 2 });
+    const file = exportSlot(1)!;
+    expect(JSON.parse(file.text).id).toBe('source');
+    expect(importIntoSlot(3, file.text)).toEqual({ ok: true });
+    const ids = [1, 2, 3].map((n) => idOf(storage, slot(n)));
+    expect(ids[0]).toBe('source');
+    expect(new Set(ids).size).toBe(3);
+    expect(ids.every((id) => id.length >= 1 && id.length <= 64)).toBe(true);
+  });
+});
+
+test('import refuses when the slot is filled while the file is being read', () => {
+  withStorage((storage) => {
+    const mine = JSON.stringify(profile({ id: 'mine', name: 'Mine' }));
+    // A version 1 file runs the upgrade step, which is where "another tab" fills the slot.
+    const chain = {
+      steps: [
+        (stored: Record<string, unknown>) => {
+          storage.items.set(slot(3), mine);
+          return { ...stored, name: 'Imported', lastPlayed: null };
+        },
+      ],
+      current: 2,
+    };
+    expect(importIntoSlot(3, v1(), chain)).toEqual({
+      ok: false,
+      reason: 'That slot is no longer empty.',
+    });
+    expect(storage.items.get(slot(3))).toBe(mine);
+  });
+});
+
+test('duplicate refuses when the target is filled between the check and the write', () => {
+  withStorage((storage) => {
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'source', name: 'Src' })));
+    const mine = JSON.stringify(profile({ id: 'mine', name: 'Mine' }));
+    let reads = 0;
+    storage.onGet = (key) => {
+      // The first read of slot 2 finds the empty target; the next one is right before the write.
+      if (key === slot(2) && ++reads === 2) storage.items.set(slot(2), mine);
+    };
+    expect(duplicateSlot(1)).toEqual({ ok: false, reason: 'That slot is no longer empty.' });
+    expect(storage.items.get(slot(2))).toBe(mine);
   });
 });

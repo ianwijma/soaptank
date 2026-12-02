@@ -9,6 +9,7 @@ import {
   validateDesign,
   validateSettings,
 } from '../src/game/services/profile';
+import { endSession } from '../src/game/services/profile-slots';
 import { canPlacePart, classFromPixelCount, validateBuild } from '../src/game/simulation/designer';
 test('secondary help migrates unseen and persists only a real Boolean', () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -34,6 +35,7 @@ test('secondary help migrates unseen and persists only a real Boolean', () => {
     expect(saveProfile({ ...defaultProfile(), tankViewerHelpSeen: true })).toBe(true);
     expect(loadProfile().tankViewerHelpSeen).toBe(true);
   } finally {
+    endSession();
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   }

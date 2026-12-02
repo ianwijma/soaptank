@@ -13,6 +13,7 @@ const enemy = { ...STARTER, id: 'L10000001', name: 'Saved enemy', avatar: false 
 function filled(): Profile {
   return {
     ...defaultProfile(),
+    id: 'ada-id',
     name: 'Ada',
     lastPlayed: 1_700_000_000_000,
     creatorHelpSeen: true,
@@ -26,11 +27,25 @@ function filled(): Profile {
 
 test('the file is the stored record as 2-space indented JSON', () => {
   const text = profileToFile({ ...filled(), settings: { ...filled().settings, efficient: true } });
-  expect(text).toStartWith('{\n  "version": 2,\n  "name": "Ada",');
+  expect(text).toStartWith('{\n  "version": 2,\n  "id": "ada-id",\n  "name": "Ada",');
   const record = JSON.parse(text);
   expect(record.version).toBe(2);
   expect(record.settings.efficient).toBe(false);
   expect(Object.keys(record)).toContain('lastPlayed');
+});
+
+test('an id is 1 to 64 characters, anything else counts as missing', () => {
+  const read = (id: unknown) => {
+    const result = profileFromFile(JSON.stringify({ ...JSON.parse(profileToFile(filled())), id }));
+    return result.ok ? result.profile.id : null;
+  };
+  expect(read('a')).toBe('a');
+  expect(read('x'.repeat(64))).toBe('x'.repeat(64));
+  for (const bad of ['', 'x'.repeat(65), 7, null, ['a']]) expect(read(bad)).toBe('');
+  const absent = JSON.parse(profileToFile(filled()));
+  delete absent.id;
+  const result = profileFromFile(JSON.stringify(absent));
+  expect(result.ok && result.profile.id).toBe('');
 });
 
 test('a file round trip gives an equal profile', () => {
@@ -39,11 +54,12 @@ test('a file round trip gives an equal profile', () => {
 });
 
 test('a version 1 file upgrades to the default name and no last-played time', () => {
-  const { name: _name, lastPlayed: _lastPlayed, ...v1 } = { ...filled(), version: 1 };
+  // A real version 1 file has no name, no last-played time and no id.
+  const { name: _n, lastPlayed: _l, id: _i, ...v1 } = { ...filled(), version: 1 };
   const read = profileFromFile(JSON.stringify(v1, null, 2));
   expect(read).toEqual({
     ok: true,
-    profile: { ...filled(), name: 'Player', lastPlayed: null },
+    profile: { ...filled(), name: 'Player', lastPlayed: null, id: '' },
   });
 });
 

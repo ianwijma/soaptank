@@ -24,7 +24,7 @@ test('the real chain has one step per version below the current one', () => {
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
 });
 
-test('step 1 -> 2 adds the default name and no last-played time, and keeps the rest', () => {
+test('step 1 -> 2 adds the default name, no last-played time and an empty id, and keeps the rest', () => {
   const stored = { version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 };
   const result = upgradeProfile(stored);
   expect(result).toEqual({
@@ -33,6 +33,8 @@ test('step 1 -> 2 adds the default name and no last-played time, and keeps the r
       version: 2,
       name: 'Player',
       lastPlayed: null,
+      // Pure code has no random source: the profile service assigns the id.
+      id: '',
       creatorHelpSeen: true,
       tanks: [],
       nextTankId: 10000005,

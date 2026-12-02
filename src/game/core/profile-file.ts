@@ -21,8 +21,11 @@ import type { Profile } from './types';
  *   one design = 400 parts x 400 + sourceCode (at most 200,000) + id, name, author and
  *               the other fields (budgeted 4,096)                                       = 364,096
  *   total     = 207 x 364,096 = 75.4 million characters, so 80 million.
- * Strings the validation does not cap (id, author, a part's key) and extra fields it keeps are
- * bounded by what `localStorage` can hold, which is far below this.
+ * Known limit: this bound covers only the fields the validation caps. Extra fields are not
+ * capped (a hand-edited design may carry large ones; the validation keeps a design as it is), nor
+ * are strings it leaves open (design id, author, a part's key). So a hand-edited file within the
+ * limit can still hold more than the estimate, and a file near 80 million characters is slow to
+ * parse. What gets stored is bounded in practice by the `localStorage` quota.
  */
 export const PROFILE_FILE_MAX_CHARS = 80 * 1000 * 1000;
 

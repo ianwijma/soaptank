@@ -90,13 +90,30 @@ function inspect(slot: number, chain: Chain): Inspection {
   }
 }
 
+/** A fresh profile id. The random source lives here because the core must stay pure. */
+const newId = () => crypto.randomUUID();
+
+/** Writes a record; one without an id gets a fresh one (a save is the only time an id is stored). */
 function write(slot: number, profile: Profile): boolean {
   try {
-    localStorage.setItem(slotKey(slot), JSON.stringify(profileRecord(profile)));
+    const record = profile.id ? profile : { ...profile, id: newId() };
+    localStorage.setItem(slotKey(slot), JSON.stringify(profileRecord(record)));
     return true;
   } catch {
     return false;
   }
+}
+
+const NOT_EMPTY = 'That slot is no longer empty.';
+
+/**
+ * Writes a new record into a slot that must be empty: the slot is read again immediately before
+ * the single `setItem`, and the write is refused if it is no longer empty. localStorage has no
+ * transactions, so two tabs writing within the same instant can still race; that is accepted.
+ */
+function writeIfEmpty(slot: number, profile: Profile, chain: Chain): SlotResult {
+  if (inspect(slot, chain).state !== 'empty') return { ok: false, reason: NOT_EMPTY };
+  return write(slot, profile) ? { ok: true } : { ok: false, reason: NOT_STORED };
 }
 
 /** The number stored as the selection, if it is a slot. It may point at a slot that is not ok. */
@@ -185,8 +202,12 @@ export function selectSlot(
   return { ok: true };
 }
 
-/** The slot a loaded game is bound to, and whether that slot held a record when it loaded. */
-let session: { slot: number; hadRecord: boolean } | null = null;
+/**
+ * The slot a loaded game is bound to and which profile it holds there: `hadRecord` is whether the
+ * slot held a record when it loaded, `storedId` the id that record had ('' for one without), and
+ * `id` the id the session plays under (assigned at load when the record had none).
+ */
+let session: { slot: number; hadRecord: boolean; storedId: string; id: string } | null = null;
 
 /** Forgets the bound slot: nothing is saved until the next load. For a fresh start and tests. */
 export function endSession() {
@@ -205,25 +226,35 @@ export function loadSelectedProfile(chain: Chain = REAL): {
   session = null;
   const active = activeSlot(chain);
   if (!active) return { profile: defaultProfile(), slot: null };
-  session = { slot: active.slot, hadRecord: active.found.state === 'ok' };
-  return {
-    profile: active.found.state === 'ok' ? active.found.profile : defaultProfile(),
+  const profile = active.found.state === 'ok' ? active.found.profile : defaultProfile();
+  // A record without an id gets one in memory only; it is stored with the first normal save.
+  const id = profile.id || newId();
+  session = {
     slot: active.slot,
+    hadRecord: active.found.state === 'ok',
+    storedId: profile.id,
+    id,
   };
+  return { profile: { ...profile, id }, slot: active.slot };
 }
 
 /**
- * Saves into the slot the last load bound to, and only there. Refused (false) when nothing was
- * loaded, the load found no usable slot, or that slot changed since: it is broken, unavailable or
- * was emptied elsewhere (a delete is respected), or it was empty at load and someone else has
- * filled it since. False too when storage fails.
+ * Saves into the slot the last load bound to, and only there. The slot is read immediately before
+ * the write and the save is refused (false) unless it still holds the profile the load found: the
+ * same id, or, for a slot that was empty at load, still nothing. So a slot that is now broken,
+ * unavailable, emptied elsewhere (a delete is respected), filled by someone else, or holding a
+ * different profile (deleted and imported again) is never overwritten. Nothing was loaded or no
+ * usable slot is also refused, and so is a storage failure. The session's id is what is stored.
  */
 export function saveSelectedProfile(profile: Profile, chain: Chain = REAL): boolean {
   if (!session) return false;
   const found = inspect(session.slot, chain);
-  if (found.state !== (session.hadRecord ? 'ok' : 'empty')) return false;
-  if (!write(session.slot, profile)) return false;
+  if (session.hadRecord) {
+    if (found.state !== 'ok' || found.profile.id !== session.storedId) return false;
+  } else if (found.state !== 'empty') return false;
+  if (!write(session.slot, { ...profile, id: session.id })) return false;
   session.hadRecord = true;
+  session.storedId = session.id;
   return true;
 }
 
@@ -259,23 +290,35 @@ export function duplicateSlot(
     return { ok: false, reason: 'Only a profile that loads can be copied.' };
   const target = SLOTS.find((n) => inspect(n, chain).state === 'empty');
   if (!target) return { ok: false, reason: 'Every slot is in use.' };
-  return write(target, source.profile)
-    ? { ok: true, slot: target }
-    : { ok: false, reason: NOT_STORED };
+  // A copy is a different profile: it always gets a fresh id.
+  const written = writeIfEmpty(target, { ...source.profile, id: newId() }, chain);
+  return written.ok ? { ok: true, slot: target } : written;
 }
 
 /**
  * Deletes a slot's record, whatever its state except unavailable (refused: nothing is known about
- * it). Deleting the selected slot unselects it first; if that fails nothing is removed.
+ * it). Deleting the selected slot unselects it first; if that fails nothing is removed. If the
+ * removal of the record then fails, the selection is put back (best effort) and this returns false.
  */
 export function deleteSlot(slot: number, chain: Chain = REAL): boolean {
   if (!validSlot(slot)) return false;
   if (inspect(slot, chain).state === 'unavailable') return false;
+  let unselected = false;
   try {
-    if (Number(localStorage.getItem(SELECTED_KEY)) === slot) localStorage.removeItem(SELECTED_KEY);
+    if (Number(localStorage.getItem(SELECTED_KEY)) === slot) {
+      localStorage.removeItem(SELECTED_KEY);
+      unselected = true;
+    }
     localStorage.removeItem(slotKey(slot));
     return true;
   } catch {
+    if (unselected) {
+      try {
+        localStorage.setItem(SELECTED_KEY, String(slot));
+      } catch {
+        // Best effort: the profile stays, unselected.
+      }
+    }
     return false;
   }
 }
@@ -313,7 +356,10 @@ export function importIntoSlot(slot: number, text: string, chain: Chain = REAL):
   if (state === 'unavailable') return { ok: false, reason: UNAVAILABLE };
   if (state !== 'empty')
     return { ok: false, reason: 'A file can only be loaded into an empty slot.' };
+  // All parsing and validation first; `writeIfEmpty` then looks at the slot again right before the
+  // write, because the parse above can take long enough for another tab to fill the slot.
   const read = profileFromFile(text, chain.steps, chain.current);
   if (!read.ok) return read;
-  return write(slot, read.profile) ? { ok: true } : { ok: false, reason: NOT_STORED };
+  // An imported profile is a different profile, whatever id the file carries: a fresh one.
+  return writeIfEmpty(slot, { ...read.profile, id: newId() }, chain);
 }

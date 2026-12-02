@@ -21,6 +21,7 @@ export const PROFILE_NAME_MAX = 40;
 export function defaultProfile(): Profile {
   return {
     version: PROFILE_VERSION,
+    id: '',
     name: DEFAULT_PROFILE_NAME,
     lastPlayed: null,
     secondaryHelpSeen: false,
@@ -102,6 +103,15 @@ export function validName(value: unknown): string {
   return name.length >= 1 && name.length <= PROFILE_NAME_MAX ? name : DEFAULT_PROFILE_NAME;
 }
 
+export const PROFILE_ID_MAX = 64;
+
+/** An id is a string of 1 to 64 characters; anything else counts as missing (the empty string). */
+export function validId(value: unknown): string {
+  return typeof value === 'string' && value.length >= 1 && value.length <= PROFILE_ID_MAX
+    ? value
+    : '';
+}
+
 /**
  * Turns an upgraded stored record into a `Profile`, field by field. Every field that is missing
  * or wrong falls back to its default. `version` is the version the record was upgraded to.
@@ -112,6 +122,7 @@ export function validateProfile(record: Record<string, unknown>, version: number
     ...defaultProfile(),
     // The version the record was upgraded to, so a save does not write an older number.
     version,
+    id: validId(p.id),
     name: validName(p.name),
     lastPlayed:
       typeof p.lastPlayed === 'number' && Number.isFinite(p.lastPlayed) ? p.lastPlayed : null,

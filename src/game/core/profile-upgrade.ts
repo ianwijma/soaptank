@@ -11,8 +11,9 @@ export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<str
 
 /** Upgrade steps in order: `PROFILE_UPGRADES[0]` is 1 -> 2, `[1]` is 2 -> 3, and so on. */
 export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
-  // 1 -> 2: a profile gains a name and the time it was last played.
-  (stored) => ({ ...stored, name: 'Player', lastPlayed: null }),
+  // 1 -> 2: a profile gains a name, the time it was last played and an id. Pure code has no random
+  // source, so the id is left empty here and the profile service assigns a fresh one.
+  (stored) => ({ ...stored, name: 'Player', lastPlayed: null, id: '' }),
 ];
 
 export type ProfileUpgrade =

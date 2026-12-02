@@ -9,6 +9,10 @@ import {
   loadProfile,
   saveProfile,
 } from '../src/game/services/profile';
+import { endSession } from '../src/game/services/profile-slots';
+
+/** A loaded profile carries an id the service assigned: any string. */
+const withId = (p: Profile) => ({ ...p, id: expect.any(String) });
 
 // Characterization of what `soaptank.profile.v1` holds today and how loading treats it.
 const KEY = 'soaptank.profile.v1';
@@ -33,9 +37,12 @@ function withStorage(run: (storage: FakeStorage) => void) {
       },
     },
   });
+  // The module's session stays bound across tests unless it is reset: start and end unbound.
+  endSession();
   try {
     run(storage);
   } finally {
+    endSession();
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   }
@@ -69,6 +76,7 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
     expect(Object.keys(stored).sort()).toEqual(
       [
         'version',
+        'id',
         'name',
         'lastPlayed',
         'secondaryHelpSeen',
@@ -105,10 +113,12 @@ test('a saved profile loads back with its tanks, progression, achievements and b
   withStorage(() => {
     loadProfile();
     saveProfile(filledProfile());
-    expect(loadProfile()).toEqual({
-      ...filledProfile(),
-      settings: { ...filledProfile().settings, efficient: false },
-    });
+    expect(loadProfile()).toEqual(
+      withId({
+        ...filledProfile(),
+        settings: { ...filledProfile().settings, efficient: false },
+      }),
+    );
   });
 });
 
@@ -119,10 +129,12 @@ test('a record saved with the removed speed options keeps everything and saves w
     const old = { ...rest, version: 1, settings: { ...filledProfile().settings, fps: 65 } };
     storage.items.set(KEY, JSON.stringify(old));
     const profile = loadProfile();
-    expect(profile).toEqual({
-      ...filledProfile(),
-      settings: { ...filledProfile().settings, efficient: false },
-    });
+    expect(profile).toEqual(
+      withId({
+        ...filledProfile(),
+        settings: { ...filledProfile().settings, efficient: false },
+      }),
+    );
     expect(saveProfile(profile)).toBe(true);
     const stored = JSON.parse(storage.items.get(KEY)!);
     // The version 1 save upgrades on load and is written as version 2.
@@ -134,18 +146,19 @@ test('a record saved with the removed speed options keeps everything and saves w
 
 test('missing, unreadable, invalid or other-version records reset to the default profile', () => {
   withStorage((storage) => {
-    expect(loadProfile()).toEqual(defaultProfile());
+    expect(loadProfile()).toEqual(withId(defaultProfile()));
     for (const raw of ['', '{not json', 'null', '42', '[]']) {
       storage.items.set(KEY, raw);
-      expect(loadProfile()).toEqual(defaultProfile());
+      expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
     // Any version other than 1 or 2 gives the default profile in memory (the stored text stays).
     for (const version of [0, 3, '1', undefined]) {
       storage.items.set(KEY, JSON.stringify({ ...filledProfile(), version }));
-      expect(loadProfile()).toEqual(defaultProfile());
+      expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
     storage.items.set(KEY, JSON.stringify(filledProfile()));
     storage.failGet = true;
+    // Nothing can be read: the default in memory, with no slot and so no id.
     expect(loadProfile()).toEqual(defaultProfile());
   });
 });
@@ -181,7 +194,7 @@ test('loading keeps valid entries only and caps tanks at 200, progression at 7, 
       KEY,
       JSON.stringify({ version: 1, tanks: 'x', progression: {}, achievements: null }),
     );
-    expect(loadProfile()).toEqual(defaultProfile());
+    expect(loadProfile()).toEqual(withId(defaultProfile()));
   });
 });
 
@@ -300,7 +313,7 @@ test('a failing step gives the default profile and leaves the stored record unto
         ],
         2,
       );
-      expect(loaded).toEqual(defaultProfile());
+      expect(loaded).toEqual(withId(defaultProfile()));
     } finally {
       console.error = error;
     }
@@ -313,7 +326,7 @@ test('a record newer than the game knows loads as the default profile and is not
   withStorage((storage) => {
     const raw = JSON.stringify({ ...filledProfile(), version: 3 });
     storage.items.set(KEY, raw);
-    expect(loadProfile()).toEqual(defaultProfile());
+    expect(loadProfile()).toEqual(withId(defaultProfile()));
     expect(storage.items.get(KEY)).toBe(raw);
   });
 });
