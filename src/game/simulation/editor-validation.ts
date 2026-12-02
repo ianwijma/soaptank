@@ -1,6 +1,7 @@
 import type { TankPart } from '../core/types';
 import { CLASS_RINGS } from '../core/constants';
-import { costs, partById } from '../data/catalog';
+import { costs, gunBudget, partById } from '../data/catalog';
+import { MAX_LEVEL } from '../core/tiers';
 
 export type CreatorEditError = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const CREATOR_EDIT_ERRORS = {
@@ -12,6 +13,16 @@ export const CREATOR_EDIT_ERRORS = {
   6: 'Exceeds max complexity.',
   7: 'You may only place one type of Behavior Part.',
 } as const;
+
+/**
+ * The weapon points the creator allows a build of this class. A tank that is played as the
+ * player's (a design flagged `avatar`, or any design edited in a run, whatever its stored flag
+ * says) has the level's budget; an enemy being built has one and a half times the top level's.
+ * The budget follows how the design is used, never only its stored field.
+ */
+export function creatorBudget(classId: number, level: number, asPlayer: boolean): number {
+  return asPlayer ? gunBudget(classId, level) : Math.floor(gunBudget(classId, MAX_LEVEL) * 1.5);
+}
 
 /**
  * What the SAVE click checks of a build the player did not edit (a tank loaded into the creator

@@ -14,13 +14,16 @@ import {
   calculatedFields,
   createStatsMemo,
   normalizeDesign,
+  statsCacheCounters,
   withCalculatedFields,
 } from '../src/game/simulation/design-stats';
 import { actorSpeed } from '../src/game/simulation/play-stats';
 import { tankStats } from '../src/game/simulation/tank-stats';
 import { matchesRule } from '../src/game/simulation/waves';
 import { World } from '../src/game/simulation/world';
-import { creatorSaveLimitError } from '../src/game/simulation/editor-validation';
+import { creatorBudget, creatorSaveLimitError } from '../src/game/simulation/editor-validation';
+import { classLimitForLevel } from '../src/game/core/tiers';
+import { gunBudget } from '../src/game/data/catalog';
 
 // `normalizeDesign` is the one function every door of a design that never passed through the
 // creator goes through (plan, section 2: "Tier is calculated" and "Stats come from the build").
@@ -101,6 +104,8 @@ test('an avatar’s speed is the tier’s speed `tankStats` calculates', () => {
 // The doors. Each one gets a design with an absurd stored class, speed, life and reward and must
 // hand back the calculated ones. A new door that skips `normalizeDesign` is noticed here when it
 // is added to this list (and the architecture note lists the same doors).
+// A level high enough (5: class limit 6) that the class limit does not interfere with a door test.
+const HIGH_LEVEL = Array.from({ length: 6 }, () => STARTER);
 const WRONG_ENEMY = absurd(enemyOfClass(2), 'L10000001');
 const WRONG_AVATAR = absurd(avatarOfClass(3), 'L10000002');
 const DOORS: [string, (design: TankDesign) => Promise<TankDesign> | TankDesign][] = [
@@ -136,18 +141,44 @@ const DOORS: [string, (design: TankDesign) => Promise<TankDesign> | TankDesign][
   [
     'World command: upgrade choice',
     (d) => {
-      const world = new World([], [STARTER], 1);
+      const world = new World([], HIGH_LEVEL, 1);
       world.mode = 'upgrade';
       world.command({ type: 'place-upgrade', design: d });
-      return world.progression.history[0];
+      return world.progression.history[world.progression.level];
     },
   ],
   [
     'World command: edit result',
     (d) => {
-      const world = new World([], [STARTER], 1);
+      const world = new World([], HIGH_LEVEL, 1);
       world.command({ type: 'edit-player', design: d });
-      return world.progression.history[0];
+      return world.progression.history[world.progression.level];
+    },
+  ],
+  [
+    'World.placeUpgrade called directly',
+    (d) => {
+      const world = new World([], HIGH_LEVEL, 1);
+      world.mode = 'upgrade';
+      expect(world.placeUpgrade(d)).toBe(true);
+      return world.progression.history[world.progression.level];
+    },
+  ],
+  [
+    'World.selectUpgrade called directly (headless adapter)',
+    (d) => {
+      const world = new World([], HIGH_LEVEL, 1);
+      world.mode = 'upgrade';
+      world.selectUpgrade(d);
+      return world.progression.history[world.progression.level];
+    },
+  ],
+  [
+    'World.editPlayer called directly',
+    (d) => {
+      const world = new World([], HIGH_LEVEL, 1);
+      expect(world.editPlayer(d)).toBe(true);
+      return world.progression.history[world.progression.level];
     },
   ],
   [
@@ -244,7 +275,8 @@ test('B: the creator’s save refuses a build over the level’s class or gun po
 
 // Finding C: enemy aim leads the player by the speed it moves with after an edit.
 test('C: after an edit that changes tier the player’s aim-lead speed is the new tier’s', () => {
-  const world = new World([], [STARTER], 1);
+  // Level 2: the level allows class 3.
+  const world = new World([], [STARTER, STARTER, STARTER], 1);
   const bigger = avatarOfClass(3);
   // What the creator used to hand over: the new tier, the old tank's speed.
   world.command({ type: 'edit-player', design: { ...bigger, speed: STARTER.speed } });
@@ -272,4 +304,152 @@ test('the stats memo recounts only when committed geometry changes', () => {
   const moved = boss.parts.map((p, i) => (i === 0 ? { ...p, x: p.x + 1 } : p));
   expect(buildKey(moved)).not.toBe(buildKey(boss.parts));
   expect(memo(moved, 'player')).toEqual(tankStats({ parts: moved, role: 'player' }));
+});
+
+// Third review, finding 5: a held nudge changes the saved `x` every tick; the numbers wait for the
+// release (the stats do depend on where the selection sits, so the key cannot ignore it).
+test('a held nudge does not recount per tick; the numbers are right once it ends', () => {
+  const boss = [...BOSSES].sort((a, b) => b.parts.length - a.parts.length)[0];
+  const memo = createStatsMemo();
+  const first = memo(boss.parts, 'enemy');
+  const selected = new Set(boss.parts.slice(0, 20).map((p) => p.key));
+  let parts = boss.parts;
+  for (let tick = 1; tick <= 200; tick++) {
+    parts = parts.map((p) => (selected.has(p.key) ? { ...p, x: p.x + 1 } : p));
+    // Held: the answer is the last one, whatever the geometry did.
+    expect(memo(parts, 'enemy', true)).toBe(first);
+  }
+  // Released: the final geometry is counted, and equals a count from scratch.
+  const after = memo(parts, 'enemy', false);
+  expect(after).not.toBe(first);
+  expect(after).toEqual(tankStats({ parts, role: 'enemy' }));
+  // Held with nothing remembered for the role (or nothing yet) still counts.
+  expect(memo(parts, 'player', true)).toEqual(tankStats({ parts, role: 'player' }));
+  expect(createStatsMemo()(parts, 'enemy', true)).toEqual(tankStats({ parts, role: 'enemy' }));
+});
+
+// Third review, finding 1: the level's class limit applies to the offers and to the install.
+const bubbles = (t: TankDesign) => t.parts.filter((p) => p.type >= 1000 && p.type <= 1999);
+function bodyOnlyOfClass3(id: string): TankDesign {
+  const base = avatarOfClass(3);
+  return { ...base, id, sourceCode: undefined, classId: 3, parts: bubbles(base) };
+}
+
+test('F1: at level 1 a saved tier 3 body-only tank is neither offered nor installable', () => {
+  const tank = bodyOnlyOfClass3('L10000010'),
+    sturdy = avatarOfClass(2);
+  expect(tankStats({ parts: tank.parts, role: 'player' }).tier).toBe(3);
+  expect(costs(tank.parts).gp).toBe(0);
+  expect(classLimitForLevel(1)).toBe(2);
+  const world = new World([], [STARTER, sturdy], 1, undefined, undefined, [tank]);
+  expect(world.progression.level).toBe(1);
+  // Offers: the saved tank matches class, gun points and tier of class 3's slot, but class 3 is
+  // above the level's limit. The class 1 and 2 offers stay.
+  world.command({ type: 'open-edit-offers' });
+  expect(world.offers.map((o) => o.id)).not.toContain(tank.id);
+  expect(world.offers.every((o) => o.classId <= 2)).toBe(true);
+  expect(world.offers.length).toBeGreaterThan(0);
+  // Install: refused by the command and by the direct call, nothing changes.
+  const history = [...world.progression.history],
+    player = world.player;
+  expect(world.command({ type: 'edit-player', design: tank })).toBe(false);
+  expect(world.editPlayer(tank)).toBe(false);
+  world.mode = 'upgrade';
+  expect(world.command({ type: 'place-upgrade', design: tank })).toBe(false);
+  expect(world.placeUpgrade(tank)).toBe(false);
+  expect(world.mode).toBe('upgrade');
+  expect(world.player).toBe(player);
+  expect(world.progression.history).toEqual(history);
+  // A tank within the limit still installs.
+  expect(world.placeUpgrade(sturdy)).toBe(true);
+});
+
+test('F1: the same body-only tank is installable where the level allows its class', () => {
+  const tank = bodyOnlyOfClass3('L10000011');
+  const world = new World([], [STARTER, STARTER, STARTER], 1);
+  expect(classLimitForLevel(world.progression.level)).toBe(3);
+  expect(world.editPlayer(tank)).toBe(true);
+  expect(world.player.design.id).toBe(tank.id);
+});
+
+// Third review, finding 2: an enemy-flagged design in the player's progression is judged by the
+// player's budget in the creator's in-run save, whatever its stored role says.
+test('F2: an enemy-flagged design edited in a run gets the player budget, not the enemy one', () => {
+  const talon = ENEMIES.find((t) => t.id === 'E10000046')!;
+  expect(talon.avatar).toBe(false);
+  const stats = tankStats({ parts: talon.parts, role: 'enemy' }),
+    gp = costs(talon.parts).gp;
+  expect(stats.tier).toBe(1);
+  expect(gp).toBeGreaterThan(gunBudget(1, 1));
+  // What the creator used to compute in a run for a design flagged enemy: 19 points at level 1.
+  expect(creatorBudget(1, 1, false)).toBe(Math.floor(gunBudget(1, 6) * 1.5));
+  expect(creatorSaveLimitError(talon.parts, 1, 2, creatorBudget(1, 1, false))).toBe(0);
+  // In a run the design is played as the player's tank (`asPlayer`): 2 points at level 1.
+  expect(creatorBudget(1, 1, true)).toBe(gunBudget(1, 1));
+  expect(creatorBudget(1, 1, true)).toBe(2);
+  expect(creatorSaveLimitError(talon.parts, 1, 2, creatorBudget(1, 1, true))).toBe(2);
+  // The standalone creator is unchanged: an enemy keeps its own budget, an avatar its level's.
+  for (let tier = 1; tier <= 6; tier++) {
+    expect(creatorBudget(tier, 6, false)).toBe(Math.floor(gunBudget(tier, 6) * 1.5));
+    expect(creatorBudget(tier, 6, true)).toBe(gunBudget(tier, 6));
+  }
+});
+
+// Third review, finding 4: a save that changes nothing does not recalculate the library.
+const bigBuild = (seed: number): TankDesign => {
+  const boss = [...BOSSES].sort((a, b) => b.parts.length - a.parts.length)[0];
+  return {
+    ...boss,
+    id: `L${10001000 + seed}`,
+    avatar: false,
+    sourceCode: undefined,
+    parts: boss.parts.map((p) => ({ ...p, x: p.x + (seed % 7) })),
+  };
+};
+
+test('a second read of the same profile text does no recalculation', () => {
+  const tanks = Array.from({ length: 12 }, (_, i) => absurd(bigBuild(20 + i), `L${10002000 + i}`));
+  const text = profileToFile({ ...defaultProfile(), tanks });
+  const first = profileFromFile(text);
+  expect(first.ok).toBe(true);
+  const before = { ...statsCacheCounters };
+  const second = profileFromFile(text);
+  expect(statsCacheCounters.misses).toBe(before.misses);
+  expect(statsCacheCounters.hits - before.hits).toBe(12);
+  // The result is still the calculated one, and what a fresh count gives.
+  expect(second.ok && second.profile).toEqual(first.ok && first.profile);
+  if (second.ok)
+    for (const t of second.profile.tanks) {
+      const stats = tankStats({ parts: t.parts, role: 'enemy' });
+      expect(t).toMatchObject(calculatedFields(stats));
+    }
+});
+
+test('a design changed in a field the stats read is recalculated', () => {
+  const design = bigBuild(40);
+  const a = normalizeDesign(design);
+  expect(a).toMatchObject(calculatedFields(tankStats({ parts: design.parts, role: 'enemy' })));
+  const settled = { ...statsCacheCounters };
+  // Same object, changed in place: geometry (x, y, rotation, scale), type, role, a dropped part.
+  const changes: ((d: TankDesign) => void)[] = [
+    (d) => (d.parts = d.parts.map((p, i) => (i === 0 ? { ...p, x: p.x + 40 } : p))),
+    (d) => (d.parts = d.parts.map((p, i) => (i === 1 ? { ...p, y: p.y + 40 } : p))),
+    (d) => (d.parts = d.parts.map((p, i) => (i === 2 ? { ...p, rotation: p.rotation + 90 } : p))),
+    (d) => (d.parts = d.parts.map((p, i) => (i === 3 ? { ...p, scale: p.scale * 1.5 } : p))),
+    (d) => (d.parts = d.parts.slice(0, d.parts.length - 5)),
+    (d) => (d.avatar = true),
+  ];
+  let misses = settled.misses;
+  for (const change of changes) {
+    change(design);
+    const role = design.avatar ? 'player' : 'enemy';
+    const out = normalizeDesign(design);
+    expect(statsCacheCounters.misses).toBe(++misses);
+    const fresh = tankStats({ parts: design.parts, role });
+    expect(out).toEqual(withCalculatedFields(design, fresh));
+  }
+  // Unchanged again: reused, and a stored class that differs is still replaced by the calculated.
+  const again = normalizeDesign({ ...design, classId: 99, life: 12345 });
+  expect(statsCacheCounters.misses).toBe(misses);
+  expect(again.classId).toBe(tankStats({ parts: design.parts, role: 'player' }).tier);
 });

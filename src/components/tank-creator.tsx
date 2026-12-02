@@ -3,12 +3,13 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { TankDesign, TankPart } from '@/game/core/types';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
-import { costs, gunBudget, PARTS, partById } from '@/game/data/catalog';
+import { costs, PARTS, partById } from '@/game/data/catalog';
 import { canPlacePart } from '@/game/simulation/designer';
 import { createStatsMemo, withCalculatedFields } from '@/game/simulation/design-stats';
 import { creatorSavePrerequisite } from '@/game/core/creator-save';
 import {
   CREATOR_EDIT_ERRORS,
+  creatorBudget,
   creatorEditError,
   creatorSaveLimitError,
 } from '@/game/simulation/editor-validation';
@@ -101,23 +102,29 @@ export function TankCreator({
   // (`tankStats`); nothing is typed in or measured from drawn pixels. Every read below (palette
   // gates, build validation, the class meter, the save) takes the same numbers.
   const role = design.avatar ? 'player' : 'enemy';
-  // A drag or a held nudge gives `design.parts` a new list every frame while the committed
-  // geometry is unchanged; the memo recounts only when a release saves new geometry.
+  // A drag gives `design.parts` a new list every frame while the committed geometry is unchanged;
+  // the memo recounts only when a release saves new geometry. A held nudge moves the saved `x`
+  // every tick, so while it is held the numbers stay as they were and are recounted when it ends.
   const [statsOf] = useState(createStatsMemo);
-  const stats = statsOf(design.parts, role);
+  const [nudging, setNudging] = useState(false);
+  const stats = statsOf(design.parts, role, nudging);
   const classId = stats.tier;
   const [guideActive, setGuideActive] = useState(() => !helpSeen),
     [alertRequest, setAlertRequest] = useState<{ message: string } | null>(null),
     [alertActive, setAlertActive] = useState(false);
   const finalDesign = useMemo(() => withCalculatedFields(design, stats), [design, stats]);
+  // In a run the design is played as the player's tank, whatever its stored `avatar` field says:
+  // the player's budget and part unlocks apply (a saved enemy flagged design must not get the
+  // enemy budget there). The standalone creator still follows the field.
+  const asPlayer = overGame || design.avatar;
   const { gp, bp } = costs(design.parts),
-    budget = design.avatar ? gunBudget(classId, level) : Math.floor(gunBudget(classId, 6) * 1.5);
+    budget = creatorBudget(classId, level, asPlayer);
   // In a run the level caps the class and the gun points. A tank loaded into the creator is not
   // checked by an edit, so a build over the cap (a code that declared a smaller class) is refused
   // when it is saved, with the editor's own messages.
   const saveLimit = overGame ? creatorSaveLimitError(design.parts, classId, maxClass, budget) : 0,
     saveLimitMessage = saveLimit ? CREATOR_EDIT_ERRORS[saveLimit] : null;
-  const paletteContext = { avatar: design.avatar, level, classId, budget, gp, bp, unlockedParts };
+  const paletteContext = { avatar: asPlayer, level, classId, budget, gp, bp, unlockedParts };
   const [category, setCategory] = useState(1),
     [chosen, setChosen] = useState<number | null>(() =>
       firstAffordablePart(
@@ -220,6 +227,7 @@ export function TankCreator({
     placement.current = null;
     setPlacing(null);
     nudge.current = null;
+    setNudging(false);
     controlBefore.current = null;
     artwork.current?.clearLayer('design');
     artwork.current?.clearLayer('draft');
@@ -229,9 +237,7 @@ export function TankCreator({
   function commit(next: TankDesign) {
     // The render that follows takes the same stats from the memo.
     const nextClass = statsOf(next.parts, role).tier,
-      nextBudget = next.avatar
-        ? gunBudget(nextClass, level)
-        : Math.floor(gunBudget(nextClass, 6) * 1.5),
+      nextBudget = creatorBudget(nextClass, level, overGame || next.avatar),
       error = creatorEditError(displayState.present(next.parts), nextClass, maxClass, nextBudget);
     if (error) {
       showEditorAlert(CREATOR_EDIT_ERRORS[error]);
@@ -285,10 +291,12 @@ export function TankCreator({
   }
   function beginNudge(direction: number) {
     nudge.current = { selection, direction };
+    setNudging(true);
   }
   function endNudge() {
     const current = nudge.current;
     nudge.current = null;
+    setNudging(false);
     if (!current) return;
     // Target MOUSE_UP records held motion before stage selection callbacks.
     // The separate CLICK reads the surviving selection after those callbacks.

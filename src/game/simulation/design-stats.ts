@@ -53,10 +53,20 @@ export function buildKey(parts: readonly StatPart[]): string {
  * `tankStats` remembered for the last build: while its key is unchanged (a drag or a held nudge
  * hands the editor a new parts list every frame, but only a release saves new geometry) the same
  * result comes back without a recount. A recount on the 227-part boss costs about a millisecond.
+ *
+ * A held nudge does change the saved geometry every tick (it moves the selection's `x`, which
+ * changes which cells are covered, so the stats do depend on it). While `held` is true the last
+ * result is returned as it is, without even the key, as a drag does for its preview; the editor
+ * asks again with `held` false when the nudge ends, and that call recounts if the geometry moved.
  */
-export function createStatsMemo(): (parts: readonly StatPart[], role: TankRole) => TankStats {
+export function createStatsMemo(): (
+  parts: readonly StatPart[],
+  role: TankRole,
+  held?: boolean,
+) => TankStats {
   let last: { key: string; role: TankRole; stats: TankStats } | null = null;
-  return (parts, role) => {
+  return (parts, role, held = false) => {
+    if (held && last && last.role === role) return last.stats;
     const key = buildKey(parts);
     if (last && last.key === key && last.role === role) return last.stats;
     const stats = tankStats({ parts, role });
@@ -82,8 +92,41 @@ export function createStatsMemo(): (parts: readonly StatPart[], role: TankRole) 
 export function normalizeDesign(design: TankDesign): TankDesign {
   return withCalculatedFields(
     design,
-    tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }),
+    cachedTankStats(design.parts, design.avatar ? 'player' : 'enemy'),
   );
+}
+
+/** How many `tankStats` results the doors keep: a profile holds up to 207 designs (200 + 7). */
+const STATS_CACHE_LIMIT = 256;
+const statsCache = new Map<string, TankStats>();
+/** For tests: how often the doors recounted (`misses`) and how often they reused a result. */
+export const statsCacheCounters = { hits: 0, misses: 0 };
+
+/**
+ * `tankStats` for the doors, remembered by what it reads of a build (`buildKey`) and the role.
+ * Saving a profile that did not change runs every design through `normalizeDesign` again (the
+ * stored text is validated afresh, and so is the slot check); the parsed designs are new objects
+ * but their builds are the same, so the recount is skipped. The key is the build's own content,
+ * never the object, so a design that changed in any field `tankStats` reads (a part's type or
+ * geometry, the role) has another key and is recounted. Everything else of a design is copied, not
+ * cached. The oldest result is dropped past `STATS_CACHE_LIMIT`.
+ */
+function cachedTankStats(parts: readonly StatPart[], role: TankRole): TankStats {
+  const key = `${role}:${buildKey(parts)}`,
+    hit = statsCache.get(key);
+  if (hit) {
+    statsCacheCounters.hits++;
+    // Most recently used goes last, so a profile's worth of designs stays whole.
+    statsCache.delete(key);
+    statsCache.set(key, hit);
+    return hit;
+  }
+  statsCacheCounters.misses++;
+  const stats = tankStats({ parts, role });
+  statsCache.set(key, stats);
+  if (statsCache.size > STATS_CACHE_LIMIT)
+    statsCache.delete(statsCache.keys().next().value as string);
+  return stats;
 }
 
 /** The stored numbers of an enemy design with no parts: the starting point of a new enemy tank. */

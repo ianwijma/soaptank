@@ -3,6 +3,7 @@ import { StageRuntime } from '../src/game/services/stage-runtime';
 import { UpgradeMenu } from '../src/game/services/upgrade-menu';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { STARTER } from '../src/game/data/catalog';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 
 test('one captured bitmap and its clock survive child visits and reverse before completion', () => {
   const stage = new StageRuntime();
@@ -83,8 +84,9 @@ test('card placement is synchronous and keeps the attached menu until Destroy', 
   expect(opened).toBe(1);
   expect(world.placeUpgrade(offer)).toBe(true);
   expect(world.player).not.toBe(before);
-  expect(world.player.design).toBe(offer);
-  expect(world.progression.history[1]).toBe(offer);
+  // The World keeps its own normalised copy of the chosen design (a door), so compare by value.
+  expect(world.player.design).toEqual(normalizeDesign(offer));
+  expect(world.progression.history[1]).toBe(world.player.design);
   expect(world.mode).toBe('upgrade');
   expect(world.offers).toContain(offer);
   world.finishUpgrade();
