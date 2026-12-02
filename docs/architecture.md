@@ -18,6 +18,8 @@ Next.js supplies the application shell, the TypeScript build and static delivery
 
 Simulation and core import nothing from the other two layers; `tests/layer-imports.test.ts` checks this.
 
+The lint rules in `eslint.config.mjs` make a wrong import between layers fail `bun run lint`, which is part of `bun run check` and of CI. They cover static and dynamic imports, written relatively or with the `@/` alias, and the packages a layer must not use (`pixi.js`, `react`, `react-dom`, `next`). `tests/lint-boundaries.test.ts` checks that the rules still fail on a wrong import. One import is excused with a reason in a comment: `src/game/services/stage-runtime.ts` takes the `NO_SHAKE` constant from `src/game/render/drawn-shake.ts`. Moving it is a separate change.
+
 ## Flow
 
 1. The app builds the stand-in asset pack (`AssetPack` in `src/game/assets/asset-pack.ts`; the recipe is in `stand-in-art.ts`, the drawn parts are kept in `part-cache.ts`) before the menu appears.

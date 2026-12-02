@@ -45,7 +45,7 @@ Each kind of test has its own job, so a failure names its kind.
 | Job | Runs on | What it does | Time limit |
 | --- | --- | --- | --- |
 | Changed files | Every event | Decides whether any code changed | 5 minutes |
-| Format and rule tests | Every event | `bun run format:check`, `bun run typecheck` and `bun run test` | 10 minutes |
+| Format and rule tests | Every event | `bun run format:check`, `bun run typecheck`, `bun run lint` and `bun run test` | 10 minutes |
 | Recorded runs | Every event | `bun run test:recorded`: replays the stored runs in `recordings/` without a browser or a build | 10 minutes |
 | Browser slice 1 to 15 | Every event | A production build and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 10 minutes each |
 | Bot playthrough | Every event | A production build, then `e2e/playthrough.spec.ts` and `e2e/recorded-run.spec.ts` (one stored recording replayed in the browser) | 15 minutes |

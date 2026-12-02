@@ -74,6 +74,7 @@
     "input-devices.test.ts": "engine",
     "input.test.ts": "engine",
     "layer-imports.test.ts": "engine",
+    "lint-boundaries.test.ts": "engine",
     "live-actor-behaviors.test.ts": "engine",
     "main-background.test.ts": "presentation",
     "main-effects.test.ts": "presentation",
