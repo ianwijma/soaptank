@@ -1,5 +1,6 @@
 import paint from '../data/main-background.json';
 import type { MainBackground } from '../core/main-background';
+import { VISIBLE_AREA } from '../core/constants';
 
 /** A gradient, followed by two bitmap layers at parent alpha0.5. */
 export class MainBackgroundView {
@@ -12,12 +13,12 @@ export class MainBackgroundView {
   private revision = -1;
   constructor() {
     for (const canvas of [this.canvas, this.gradient, this.pixels]) {
-      canvas.width = 550;
-      canvas.height = 450;
+      canvas.width = VISIBLE_AREA.width;
+      canvas.height = VISIBLE_AREA.height;
     }
     this.context = this.canvas.getContext('2d')!;
     this.pixelContext = this.pixels.getContext('2d')!;
-    this.image = this.pixelContext.createImageData(550, 450);
+    this.image = this.pixelContext.createImageData(VISIBLE_AREA.width, VISIBLE_AREA.height);
     const ctx = this.gradient.getContext('2d')!,
       m = paint.fill.matrix;
     const gradient = ctx.createLinearGradient(
@@ -29,7 +30,7 @@ export class MainBackgroundView {
     for (const stop of paint.fill.stops)
       gradient.addColorStop(stop.ratio / 255, `rgb(${stop.color.join(' ')})`);
     ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 550, 450);
+    ctx.fillRect(0, 0, VISIBLE_AREA.width, VISIBLE_AREA.height);
     this.draw();
   }
   draw(background?: MainBackground) {
@@ -41,9 +42,9 @@ export class MainBackgroundView {
       for (const p of layer.painted) {
         const x = Math.trunc(p.x),
           y = Math.trunc(p.y);
-        if (x < 0 || x >= 550 || y < 0 || y >= 450) continue;
+        if (x < 0 || x >= VISIBLE_AREA.width || y < 0 || y >= VISIBLE_AREA.height) continue;
         // setPixel32 replaces overlaps within a layer, including transparent particles.
-        this.image.data.set([255, 255, 255, p.alpha], (y * 550 + x) * 4);
+        this.image.data.set([255, 255, 255, p.alpha], (y * VISIBLE_AREA.width + x) * 4);
       }
       this.pixelContext.putImageData(this.image, 0, 0);
       this.context.globalAlpha = 0.5;

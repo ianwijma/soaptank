@@ -1,4 +1,4 @@
-import { STAGE } from '../core/constants';
+import { SIMULATION_BOX, VISIBLE_AREA } from '../core/constants';
 import { canonicalHotkey, hotkeyDirections } from '../core/hotkeys';
 import type { InputFrame, Settings } from '../core/types';
 export class GameInput {
@@ -6,7 +6,12 @@ export class GameInput {
   private fire = false;
   private secondary = false;
   private lockHeld = false;
-  private aim: { x: number; y: number } = { x: STAGE.cx + 100, y: STAGE.cy };
+  /** Where the pointer is, in pixels of the visible area. `frame()` turns it into the aim of the
+   * input record, which is in pixels of the simulation box. */
+  private aim: { x: number; y: number } = {
+    x: VISIBLE_AREA.cx + 100,
+    y: VISIBLE_AREA.cy,
+  };
   private pointer: { x: number; y: number } | null = null;
   private abort = new AbortController();
   constructor(
@@ -106,8 +111,8 @@ export class GameInput {
     if (this.pointer) {
       const r = this.host.getBoundingClientRect();
       this.aim = {
-        x: ((this.pointer.x - r.left) * 550) / r.width,
-        y: ((this.pointer.y - r.top) * 450) / r.height,
+        x: ((this.pointer.x - r.left) * VISIBLE_AREA.width) / r.width,
+        y: ((this.pointer.y - r.top) * VISIBLE_AREA.height) / r.height,
       };
     }
     return {
@@ -115,8 +120,8 @@ export class GameInput {
       fire: this.fire,
       secondary: this.secondary,
       aim: {
-        x: STAGE.cx + (this.aim.x - STAGE.cx) / s.zoom,
-        y: STAGE.cy + (this.aim.y - STAGE.cy) / s.zoom,
+        x: SIMULATION_BOX.cx + (this.aim.x - VISIBLE_AREA.cx) / s.zoom,
+        y: SIMULATION_BOX.cy + (this.aim.y - VISIBLE_AREA.cy) / s.zoom,
       },
     };
   }

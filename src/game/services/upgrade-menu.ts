@@ -1,5 +1,6 @@
 import { UpgradeMenuMotion } from '../core/upgrade-motion';
 import { PauseBitmapHistory } from '../core/bitmap-blur';
+import { VISIBLE_AREA } from '../core/constants';
 import type { StageRuntime } from './stage-runtime';
 import {
   UpgradeLoadingState,
@@ -33,7 +34,7 @@ export class UpgradeMenu {
     );
     const capture = stage.capture.capture({ refresh: true });
     if (capture) {
-      this.history = new PauseBitmapHistory(550, 450, capture.data);
+      this.history = new PauseBitmapHistory(VISIBLE_AREA.width, VISIBLE_AREA.height, capture.data);
       this.captureCount = 1;
     }
     this.unsubscribe = stage.subscribe({
