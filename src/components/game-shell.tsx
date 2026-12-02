@@ -8,18 +8,23 @@ import { NEW_ENEMY_STATS } from '@/game/core/creator-enemy-stats';
 import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
+import { usePathname } from 'next/navigation';
 import {
   addressOf,
   entryScreen,
+  type FrameAddress,
   parseAddress,
   popAction,
+  undoDelta,
+  undoesTraversal,
   type FrameScreen,
 } from '@/game/core/app-frame';
 import {
   currentAddress,
+  entryIndex,
   listenToAddress,
   pushAddress,
-  replaceAddress,
+  travel,
 } from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen, winShade } from '@/game/services/win-screen';
@@ -272,12 +277,12 @@ export default function GameShell() {
     showScreen('menu');
     setOverlay(null);
   }
-  function edit(initial: TankDesign, upgrade = false) {
+  function edit(initial: TankDesign, upgrade = false, blankName = screen === 'menu') {
     world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
     setEditor({
       initial,
-      saveName: screen === 'menu' ? '' : initial.name,
+      saveName: blankName ? '' : initial.name,
       returnTo: screen,
       upgrade,
     });
@@ -354,10 +359,18 @@ export default function GameShell() {
   function goHome() {
     if (!pack) {
       // The start screen: the address is all there is to change.
-      if (currentAddress() !== '/') pushAddress('/');
+      if (currentAddress() !== '/') pushAddress('/', (entryIndex() ?? 0) + 1);
       return;
     }
-    if (screen === 'menu') return;
+    if (screen === 'menu') {
+      // Whatever panel or dialog is open closes, as the reload it replaces did.
+      if (overlay !== null) {
+        if (overlay === 'settings' && profile) setStorageError(!saveProfile(profile));
+        setMenuMotion(new MainMenuMotion());
+        setOverlay(null);
+      }
+      return;
+    }
     // What a reload did before: whatever was open or running is gone, and the menu shows.
     upgradeRef.current?.menu.dispose();
     upgradeRef.current = null;
@@ -373,43 +386,99 @@ export default function GameShell() {
       setOverlay(null);
     }
   }
-  // The address follows the screen: a new history entry when the area changes. A change that
-  // came from Back or Forward corrects the entry the browser is already on instead.
-  const addressFromPop = useRef(false);
+  // The address follows the screen: a new history entry when the area changes. Every entry has
+  // the frame's own running index in `history.state`; `shownIndex` is the entry whose address the
+  // frame shows now.
+  const shownIndex = useRef(0);
+  // The entry a traversal of our own (an undo) will land on; its popstate is not a request.
+  const undoTarget = useRef<number | null>(null);
+  // A screen change from a Back/Forward that React has not committed yet.
+  const settling = useRef(false);
+  // The latest Back/Forward that waits for `settling` or the moving menu to finish.
+  const queuedPop = useRef<{ pathname: string; index: number } | null>(null);
+  const drainPops = useRef<() => void>(() => {});
+  // Set while the editor's dialog is open on a Back's behalf: the entry that Back reached.
+  const backExit = useRef<{ address: FrameAddress | null; index: number } | null>(null);
   useEffect(() => {
     // Before the start screen is done a loaded address (such as /editor) waits for its area.
     if (!pack) return;
-    const address = addressOf(screen);
-    if (currentAddress() !== address)
-      (addressFromPop.current ? replaceAddress : pushAddress)(address);
-    addressFromPop.current = false;
+    settling.current = false;
+    // An undo in flight puts the address right by itself.
+    if (undoTarget.current === null && currentAddress() !== addressOf(screen)) {
+      const back = backExit.current;
+      if (back && back.address === addressOf(screen)) {
+        // The editor was left by the browser's Back (after its dialog): finish that Back.
+        travel(back.index - shownIndex.current);
+      } else {
+        shownIndex.current += 1;
+        pushAddress(addressOf(screen), shownIndex.current);
+      }
+    }
+    backExit.current = null;
+    drainPops.current();
   }, [pack, screen]);
+  // The editor's "Exit tank creator" button, asked for by Back or Forward: it opens the same
+  // save/discard dialog.
+  const [exitRequest, setExitRequest] = useState(0);
+  // Put the browser back on the entry the frame shows, so that no entry changes its address.
+  function undoTraversal(reached: number) {
+    const delta = undoDelta(shownIndex.current, reached);
+    if (delta === 0) return;
+    undoTarget.current = shownIndex.current;
+    travel(delta);
+  }
   // Back and Forward move between areas without loading anything. The listener is set once and
   // calls the latest handler, which reads this render's state.
-  const onAddressPop = useRef<(pathname: string) => void>(() => {});
-  onAddressPop.current = (pathname) => {
-    if (!pack) return; // the start screen reads the address when it finishes
-    const action = popAction(screen, editor?.returnTo ?? null, parseAddress(pathname));
-    if (action === 'none') return;
-    // A dialog or a menu still moving keeps the menu's own buttons from acting; Back does the same.
-    const menuBusy = screen === 'menu' && (overlay !== null || menuMotion.busy);
-    if (action === 'refuse' || (menuBusy && action !== 'open-menu')) {
-      replaceAddress(addressOf(screen));
+  drainPops.current = () => {
+    const pop = queuedPop.current;
+    if (!pop || !pack || settling.current) return;
+    // A menu still moving keeps the menu's own buttons from acting: the move waits for it.
+    if (screen === 'menu' && overlay === null && menuMotion.busy) return;
+    queuedPop.current = null;
+    const action = popAction(screen, editor?.returnTo ?? null, parseAddress(pop.pathname));
+    if (action === 'none') {
+      shownIndex.current = pop.index;
       return;
     }
-    addressFromPop.current = true;
-    if (action === 'exit-editor') {
-      if (screen === 'viewer') setViewer(null);
-      exitEditor();
-    } else if (action === 'open-editor') edit(newEnemyTank());
+    // A dialog on the menu keeps the menu's own buttons from acting; Back does the same.
+    if (undoesTraversal(action) || (screen === 'menu' && overlay !== null)) {
+      if (action === 'request-exit') {
+        backExit.current = { address: parseAddress(pop.pathname), index: pop.index };
+        setExitRequest((n) => n + 1);
+      } else if (action === 'close-picker') loadEditorTank();
+      undoTraversal(pop.index);
+      return;
+    }
+    shownIndex.current = pop.index;
+    settling.current = true;
+    if (action === 'open-editor') edit(newEnemyTank(), false, true);
     else if (action === 'open-library') showScreen('library');
     else showScreen('menu');
   };
-  useEffect(() => listenToAddress((pathname) => onAddressPop.current(pathname)), []);
+  useEffect(
+    () =>
+      listenToAddress((pathname, index) => {
+        if (undoTarget.current !== null) {
+          const target = undoTarget.current;
+          undoTarget.current = null;
+          if (index === target) return; // the landing of our own undo
+        }
+        // An entry the frame never wrote is only possible before its first push: nothing to do.
+        if (index === null) return;
+        queuedPop.current = { pathname, index };
+        drainPops.current();
+      }),
+    [],
+  );
+  // The moving menu has no React state of its own, so the stage's steps look again.
+  useEffect(() => stage.subscribe({ beforeStep: () => drainPops.current() }), [stage]);
   const settings = profile?.settings;
+  // The path Next.js's router holds, for tests: it must follow the address the frame writes.
+  const routerPath = usePathname();
   return (
     <main
       className="site-shell"
+      data-router-path={routerPath}
       onPointerDownCapture={() => audio?.unlock()}
       onKeyDownCapture={() => audio?.unlock()}
     >
@@ -460,6 +529,7 @@ export default function GameShell() {
               <AssetGate
                 onReady={(p) => {
                   setPack(p);
+                  shownIndex.current = entryIndex() ?? 0;
                   setMenuMotion(new MainMenuMotion());
                   setMusicRequest({ mode: 'menu' });
                   // The start screen comes first whatever the address; then the area it names.
@@ -611,6 +681,10 @@ export default function GameShell() {
                 }
                 onSave={saveTank}
                 onExit={exitEditor}
+                exitRequest={exitRequest}
+                onExitDeclined={() => {
+                  backExit.current = null;
+                }}
                 onLoad={(limits) => {
                   upgradeRef.current?.menu.showChild('viewer');
                   setViewer(limits);

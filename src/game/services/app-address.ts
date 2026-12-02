@@ -2,26 +2,48 @@ import { parseAddress, type FrameAddress } from '../core/app-frame';
 
 // The browser side of the app frame's addresses (docs/architecture.md, "App frame and addresses").
 // The native history API changes the address without loading anything; Next.js keeps its router
-// in step with it, and the frame in the root layout stays mounted.
+// in step with it, and the frame in the route group's layout stays mounted.
+//
+// Every entry the frame writes carries its own running index in `history.state`. The state is
+// always a fresh object holding only the frame's key: Next.js's patched pushState/replaceState
+// copy their private state (`__NA`, the router tree) into it and update the router's URL. A
+// state object that already carries `__NA` (such as `history.state` itself) is taken for one of
+// Next's own writes and skips that URL update, which left `usePathname` stale.
+
+const KEY = 'soapTankFrameEntry';
+
+/** The frame's index of the entry the browser is on, or null for an entry it never wrote. */
+export function entryIndex(state: unknown = window.history.state): number | null {
+  const value = (state as Record<string, unknown> | null)?.[KEY];
+  return typeof value === 'number' ? value : null;
+}
 
 /** The frame address the page shows now, or null for a path the frame has no area for. */
 export function currentAddress(): FrameAddress | null {
   return parseAddress(window.location.pathname);
 }
 
-/** A new history entry, so the browser's Back button returns to the area left behind. */
-export function pushAddress(address: FrameAddress) {
-  window.history.pushState(window.history.state, '', address);
+/** Mark the current entry with its index. The address stays, and so does the router. */
+function stampEntry(index: number) {
+  window.history.replaceState({ [KEY]: index }, '');
 }
 
-/** Correct the current entry without adding one. */
-export function replaceAddress(address: FrameAddress) {
-  window.history.replaceState(window.history.state, '', address);
+/** A new history entry with `index`, so the browser's Back button returns to the area left behind. */
+export function pushAddress(address: FrameAddress, index: number) {
+  // The entry the page loaded on has no index yet; the new one follows it.
+  if (entryIndex() === null) stampEntry(index - 1);
+  window.history.pushState({ [KEY]: index }, '', address);
+}
+
+/** Put the browser back on another entry of the frame (negative: Back, positive: Forward). */
+export function travel(delta: number) {
+  window.history.go(delta);
 }
 
 /** Call `onChange` when Back or Forward lands on another entry; returns the way to stop. */
-export function listenToAddress(onChange: (pathname: string) => void) {
-  const listener = () => onChange(window.location.pathname);
+export function listenToAddress(onChange: (pathname: string, index: number | null) => void) {
+  const listener = (event: PopStateEvent) =>
+    onChange(window.location.pathname, entryIndex(event.state));
   window.addEventListener('popstate', listener);
   return () => window.removeEventListener('popstate', listener);
 }

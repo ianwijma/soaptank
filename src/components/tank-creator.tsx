@@ -71,6 +71,8 @@ export function TankCreator({
   profileMaxClass,
   onSave,
   onExit,
+  exitRequest = 0,
+  onExitDeclined,
   onLoad,
 }: {
   pack: AssetPack;
@@ -85,6 +87,10 @@ export function TankCreator({
   profileMaxClass?: number;
   onSave: (tank: TankDesign) => TankDesign | undefined;
   onExit: () => void;
+  /** Counts the times the browser's Back asked to leave; each acts like the exit button. */
+  exitRequest?: number;
+  /** The exit or save dialog was closed without leaving. */
+  onExitDeclined?: () => void;
   onLoad: (limits: ViewerLimits & { avatar: boolean }) => void;
 }) {
   const [design, setDesignState] = useState<TankDesign>(() => structuredClone(initial)),
@@ -672,6 +678,18 @@ export function TankCreator({
     }
     draw();
   }
+  // The exit button, and the browser's Back: the save/discard dialog asks before anything is lost.
+  function requestExit() {
+    setDetails(null);
+    dialogOpener.current = document.activeElement as HTMLElement | null;
+    setSaveDialog({ kind: 'exit', tank: finalDesign });
+  }
+  const seenExitRequest = useRef(exitRequest);
+  useEffect(() => {
+    if (exitRequest === seenExitRequest.current) return;
+    seenExitRequest.current = exitRequest;
+    if (!saveDialog) requestExit();
+  });
   const editor = (
     <div
       className={`creator stage-background ${overGame ? 'over-game' : ''}`}
@@ -736,15 +754,7 @@ export function TankCreator({
           });
         }}
       />
-      <CreatorButton
-        name="Exit_mc"
-        label="Exit tank creator"
-        onClick={() => {
-          setDetails(null);
-          dialogOpener.current = document.activeElement as HTMLElement | null;
-          setSaveDialog({ kind: 'exit', tank: finalDesign });
-        }}
-      />
+      <CreatorButton name="Exit_mc" label="Exit tank creator" onClick={requestExit} />
       <div className="creator-meters">
         <div>
           Class {classId}
@@ -1136,7 +1146,10 @@ export function TankCreator({
           initialName={initialSaveName}
           opener={dialogOpener.current}
           onSave={onSave}
-          onClose={() => setSaveDialog(null)}
+          onClose={() => {
+            setSaveDialog(null);
+            onExitDeclined?.();
+          }}
           onExit={onExit}
         />
       ) : null}

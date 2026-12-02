@@ -10,9 +10,24 @@ export type PopAction =
   | 'none' // the address already belongs to the screen shown
   | 'open-menu' // from My tanks to the menu
   | 'open-library' // from the menu to My tanks
-  | 'open-editor' // from the menu to a new tank in the editor
-  | 'exit-editor' // the editor's own exit, which returns where the editor came from
+  | 'open-editor' // from the menu or My tanks to a new tank in the editor
+  | 'request-exit' // the editor's own "Exit tank creator" request (its save/discard dialog)
+  | 'close-picker' // the "load a tank" picker's own back
   | 'refuse'; // the screen cannot be entered from here: keep what is shown
+
+/**
+ * Whether the browser must be put back on the entry the frame shows. True when the screen stays
+ * as it is (a refusal) or only asks a question first (the editor's dialog, the picker's back):
+ * the traversal is undone with `history.go`, so no entry is ever rewritten.
+ */
+export function undoesTraversal(action: PopAction): boolean {
+  return action === 'refuse' || action === 'request-exit' || action === 'close-picker';
+}
+
+/** How far `history.go` must travel to return from the entry Back/Forward reached to the shown one. */
+export function undoDelta(shownIndex: number, reachedIndex: number): number {
+  return shownIndex - reachedIndex;
+}
 
 const ADDRESS: Record<FrameScreen, FrameAddress> = {
   menu: '/',
@@ -51,10 +66,14 @@ export function popAction(
 ): PopAction {
   if (!target) return 'refuse';
   if (target === addressOf(current)) return 'none';
-  if (current === 'creator' || current === 'viewer')
-    // Only the address of the place the editor came from can take it back there.
-    return returnTo && addressOf(returnTo) === target ? 'exit-editor' : 'refuse';
-  if (current === 'library' && target === '/') return 'open-menu';
+  if (current === 'creator' || current === 'viewer') {
+    // Only the address of the place the editor came from can take it back there, and only
+    // through the same request as the editor's own buttons.
+    if (!returnTo || addressOf(returnTo) !== target) return 'refuse';
+    return current === 'viewer' ? 'close-picker' : 'request-exit';
+  }
+  // `/editor` with nothing else is a new tank (plan, section 4), from the menu or My tanks.
+  if (current === 'library') return target === '/' ? 'open-menu' : 'open-editor';
   if (current === 'menu') return target === '/editor' ? 'open-editor' : 'open-library';
-  return 'refuse'; // a run in progress, or My tanks asked for the editor
+  return 'refuse'; // a run in progress
 }
