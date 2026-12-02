@@ -157,6 +157,19 @@ test('the review probes: the path decides, not the text', async () => {
   );
   await bites('src/game/simulation/x.ts', 'export const b = import(`../render/x`);\n');
   await bites('src/game/simulation/x.ts', `export type T = typeof import('../render/x');\n`);
+  // From the re-check: a doubled slash after the alias, import-equals, a computed path, a .js file.
+  await bites('src/game/simulation/x.ts', `import '@//game/render/drawn-shake';\n`);
+  await bites(
+    'src/game/render/x.ts',
+    `import type R = require('../services/stage-runtime');\nexport type T = R;\n`,
+  );
+  await bites(
+    'src/game/render/x.ts',
+    `const id = '../services/stage-runtime';\nexport const b = import(id);\n`,
+  );
+  await bites('src/game/simulation/x.js', `import '../render/drawn-shake';\n`);
+  // A computed path is fine where no import rule applies.
+  await passes('src/components/x.ts', `const id = './y';\nexport const b = import(id);\n`);
 });
 
 test('the message names both layers and points to the document', async () => {

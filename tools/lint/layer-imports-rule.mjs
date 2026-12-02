@@ -30,6 +30,8 @@ export const layerImportsRule = {
     messages: {
       folder:
         'A file in {{from}} must not import {{to}} ("{{specifier}}"): see "Three layers" in docs/architecture.md.',
+      computed:
+        'A file in {{from}} must import by a fixed path, so the layer rule can check it: see "Three layers" in docs/architecture.md.',
       pkg: 'A file in {{from}} must not import the package {{to}} ("{{specifier}}"): see "Three layers" in docs/architecture.md.',
     },
   },
@@ -48,7 +50,10 @@ export const layerImportsRule = {
       if (specifier.startsWith('.')) {
         target = toPosix(relative(root, resolve(root, file, '..', specifier)));
       } else if (specifier.startsWith('@/')) {
-        target = toPosix(relative(root, resolve(root, 'src', specifier.slice(2))));
+        // `@//x` still means `src/x` to TypeScript, so extra slashes are dropped.
+        target = toPosix(
+          relative(root, resolve(root, 'src', specifier.slice(2).replace(/^\/+/, ''))),
+        );
       } else if (isAbsolute(specifier)) {
         target = toPosix(relative(root, specifier));
       }
@@ -67,14 +72,27 @@ export const layerImportsRule = {
       }
     };
 
+    // A load whose path is worked out at run time cannot be judged, so it is not allowed here.
+    const checkLoad = (node, argument) => {
+      const specifier = literalText(argument);
+      if (specifier === undefined) context.report({ node, messageId: 'computed', data: { from } });
+      else check(node, specifier);
+    };
+
     return {
       ImportDeclaration: (node) => check(node.source, literalText(node.source)),
       ExportNamedDeclaration: (node) => node.source && check(node.source, literalText(node.source)),
       ExportAllDeclaration: (node) => check(node.source, literalText(node.source)),
-      ImportExpression: (node) => check(node.source, literalText(node.source)),
+      ImportExpression: (node) => checkLoad(node, node.source),
       CallExpression: (node) => {
         if (node.callee.type === 'Identifier' && node.callee.name === 'require') {
-          check(node, literalText(node.arguments[0]));
+          checkLoad(node, node.arguments[0]);
+        }
+      },
+      // `import x = require('y')`
+      TSImportEqualsDeclaration: (node) => {
+        if (node.moduleReference.type === 'TSExternalModuleReference') {
+          check(node, literalText(node.moduleReference.expression));
         }
       },
       // `typeof import('x')` and `import('x').T`: the parser's shape differs by version.

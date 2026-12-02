@@ -23,7 +23,7 @@ Two import rules hold the layers apart:
 
 Browser services have no import rule, because the components host the renderer. `src/app` is the Next.js shell on top.
 
-`bun run lint` enforces both rules. The rule in `eslint.config.mjs` resolves every import to a path (relative, `@/` alias, static, dynamic, `require`, re-export, `import type` and type-position `import("…")`), so a roundabout spelling counts like a plain one. It runs in `bun run check` and in CI, not inside `next build`. `tests/lint-boundaries.test.ts` checks that the rule still fails on a wrong import, and `tests/layer-imports.test.ts` stays as a second guard.
+`bun run lint` enforces both rules. The rule in `eslint.config.mjs` resolves every import to a path (relative, `@/` alias, static, dynamic, `require`, re-export, `import type` and type-position `import("…")`), so a roundabout spelling counts like a plain one. In the layers that have a rule, a dynamic import or `require` whose path is worked out at run time fails too, because it cannot be checked. It runs in `bun run check` and in CI, not inside `next build`. `tests/lint-boundaries.test.ts` checks that the rule still fails on a wrong import, and `tests/layer-imports.test.ts` stays as a second guard.
 
 ## Flow
 
