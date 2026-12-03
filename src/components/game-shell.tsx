@@ -9,7 +9,6 @@ import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
 import { RenderScaleSource } from '@/game/services/render-scale';
 import { WindowViewSource } from '@/game/services/window-view';
-import { deviceDrawSize } from '@/game/services/default-draw-size';
 import { usePathname } from 'next/navigation';
 import { type FrameScreen } from '@/game/core/app-frame';
 import {
@@ -120,6 +119,7 @@ export default function GameShell() {
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
   const menuOverlay = useRef<HTMLFieldSetElement>(null);
   const shell = useRef<HTMLElement>(null),
+    fitProbe = useRef<HTMLDivElement>(null),
     startingWorld = useRef<World | null>(null);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
   useEffect(() => {
@@ -128,13 +128,13 @@ export default function GameShell() {
     stage.background.efficient = loadProfile().settings.efficient;
   }, [stage]);
   useLayoutEffect(() => {
-    // The stylesheet already laid the stage out for the first paint (`.site-shell`, `--stage-fit`).
-    // The view takes over from here: it watches the window and is told the draw size (the same
-    // default for the device, from the one rule) and the screen.
+    // The stylesheet already laid the stage out for the first paint (`.site-shell`, `--stage-fit`),
+    // with the device's draw size from its media query. The view takes over from here: it reads
+    // the draw size from the stylesheet and watches the window, and the probe (whose width follows
+    // `--stage-fit`) tells it of every change of the scale: the draw size, the phone media query.
     const element = shell.current;
     if (!element) return;
-    views.attach(element);
-    views.setDrawSize(deviceDrawSize());
+    views.attach(element, fitProbe.current ?? undefined);
     return () => views.dispose();
   }, [views]);
   // The game is laid out at exactly the draw size, every other screen at min(draw size, fit). This
@@ -518,6 +518,7 @@ export default function GameShell() {
       onPointerDownCapture={() => audio?.unlock()}
       onKeyDownCapture={() => audio?.unlock()}
     >
+      <div ref={fitProbe} className="stage-fit-probe" aria-hidden="true" />
       <div className="stage-frame">
         <div className="stage-space">
           <MainStage runtime={stage} views={views}>

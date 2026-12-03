@@ -12,9 +12,11 @@ export type StageMode = 'game' | 'fixed';
  * sits in it. It is the one place that turns the window's CSS size, the draw size and the screen
  * into a `WindowView`; the game shell hands that to everything that draws or aims.
  *
- * It watches the shell element (`.site-shell`, which covers the window exactly) and the window for
- * resizes and orientation changes, and answers `setDrawSize` and `setMode` at once, so a change of
- * screen is already in the view when the next frame is drawn. Browser only.
+ * It watches the shell element (`.site-shell`, which covers the window exactly), the scale probe
+ * and the window for resizes and orientation changes, and answers `setMode` at once, so a change of
+ * screen is already in the view when the next frame is drawn. The draw size is read from the
+ * stylesheet's `--draw-size` (the device default is its media query; the settings will set it
+ * there). Browser only.
  *
  * The stylesheet lays the stage out with the same two rules, in CSS only, for the first paint:
  * `--stage-fit` is `--draw-size` while `data-stage-scale="draw"` and `min(--draw-size, fit)`
@@ -38,8 +40,12 @@ export class WindowViewSource {
     return this.view;
   }
 
-  /** Starts watching `shell` and the window. */
-  attach(shell: HTMLElement) {
+  /**
+   * Starts watching `shell` and the window. `probe` is the invisible element whose width follows
+   * `--stage-fit`: it resizes whenever the scale changes (the draw size, the phone media query,
+   * the screen), which the shell's own size does not tell.
+   */
+  attach(shell: HTMLElement, probe?: HTMLElement) {
     this.detach();
     this.shell = shell;
     shell.dataset.stageScale = this.mode === 'game' ? 'draw' : 'fit';
@@ -47,12 +53,7 @@ export class WindowViewSource {
     window.addEventListener('orientationchange', this.onResize);
     this.observer = new ResizeObserver(this.onResize);
     this.observer.observe(shell);
-    this.refresh();
-  }
-
-  /** The draw size in CSS pixels per stage pixel; the stylesheet and the view both follow it. */
-  setDrawSize(drawSize: number) {
-    this.shell?.style.setProperty('--draw-size', String(drawSize));
+    if (probe) this.observer.observe(probe);
     this.refresh();
   }
 

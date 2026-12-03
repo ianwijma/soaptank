@@ -1,4 +1,6 @@
 import { expect, type Page } from '@playwright/test';
+import { VISIBLE_AREA } from '../../src/game/core/constants';
+import { stageResolution } from '../../src/game/render/sharpness';
 
 /** The stage's CSS scale as laid out now: the first number of its computed transform matrix. */
 export function stageScale(page: Page): Promise<number> {
@@ -25,4 +27,20 @@ export async function setStageScale(page: Page, scale: number) {
       height: Math.max(size.height, height),
     });
   await expect.poll(() => stageScale(page)).toBeCloseTo(scale, 5);
+  // A running game redraws its canvas for the new scale a frame or so later (not in Efficiency
+  // Mode, where it stays at the stage size: no caller uses that).
+  const canvas = page.locator('.game-canvas canvas');
+  if (!(await canvas.count())) return;
+  const backing =
+    VISIBLE_AREA.width *
+    stageResolution({
+      cssScale: scale,
+      devicePixelRatio: await page.evaluate(() => window.devicePixelRatio),
+      stageWidth: VISIBLE_AREA.width,
+      stageHeight: VISIBLE_AREA.height,
+      efficient: false,
+    });
+  await expect
+    .poll(() => canvas.evaluate((node) => (node as HTMLCanvasElement).width))
+    .toBe(Math.round(backing));
 }
