@@ -6,6 +6,7 @@ import {
   musicPlaying,
   interruptAudio,
   finishWaking,
+  meterNewSounds,
 } from './helpers/audio';
 
 test.describe.configure({ mode: 'parallel' });
@@ -52,9 +53,10 @@ test('after an interruption a tap wakes audio, late effects are dropped, new one
   await finishWaking(page);
   await expect.poll(async () => (await audioState(page)).state).toBe('running');
   await expect.poll(() => musicPlaying(page)).toBe(true);
-  const heard = (await audioState(page)).heard;
+  // Only sounds made from here on are measured: a shot of this press, on the game's own output.
+  await meterNewSounds(page);
+  expect((await audioState(page)).heard).toBe(0);
   await page.mouse.down();
-  await expect.poll(async () => (await audioState(page)).heard).toBeGreaterThan(heard);
-  expect((await audioState(page)).effects).toBeGreaterThan(before);
+  await expect.poll(async () => (await audioState(page)).heard).toBeGreaterThan(0);
   await page.mouse.up();
 });
