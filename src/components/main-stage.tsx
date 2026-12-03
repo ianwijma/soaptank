@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { DrawLimiter } from '@/game/services/draw-limiter';
 import { VISIBLE_AREA } from '@/game/core/constants';
 import { MainBackground } from './main-background';
 
@@ -43,13 +44,18 @@ export function MainStage({ runtime, children }: { runtime: StageRuntime; childr
       prepare: paintFlashes,
       draw: (context) => context.drawImage(canvas.current!, -40, -40, FLASH_WIDTH, FLASH_HEIGHT),
     });
+    const limiter = new DrawLimiter();
     let frame = 0,
       last = performance.now();
     const tick = (now: number) => {
-      runtime.advance(now - last);
+      // Steps and the stage clock run on every animation frame; only the drawing is limited.
+      const draw = limiter.shouldDraw(now);
+      runtime.advance(now - last, draw);
       last = now;
-      presentTransform();
-      paintFlashes();
+      if (draw) {
+        presentTransform();
+        paintFlashes();
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
