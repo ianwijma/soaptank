@@ -5,14 +5,27 @@ import { stageScale } from './helpers/stage-scale';
 
 // The page is the game frame (docs/v2-plan.md, section 2, "Decided on 2026-12-03, for step 7"): it
 // covers the window exactly, and the 550x450 stage sits in the middle at min(draw size, the scale
-// at which it fits). The draw size is the device's default: 2 on a desktop, 1 on a phone.
-const devices = [
-  { name: '1920x1080', width: 1920, height: 1080, phone: false },
-  { name: '1366x768', width: 1366, height: 768, phone: false },
-  { name: '2560x1080 ultrawide', width: 2560, height: 1080, phone: false },
-  { name: '390x844 phone', width: 390, height: 844, phone: true },
-  { name: '844x390 phone, landscape', width: 844, height: 390, phone: true },
-  { name: '600x400 small desktop window', width: 600, height: 400, phone: false },
+// at which it fits). The draw size is the device's default: 2 on a desktop, 1 on a phone. `touch`
+// emulates a coarse pointer, with the screen the size of the window; `scale` pins the cases where
+// a phone and a desktop would differ.
+const devices: {
+  name: string;
+  width: number;
+  height: number;
+  touch: boolean;
+  scale?: number;
+}[] = [
+  { name: '1920x1080', width: 1920, height: 1080, touch: false },
+  { name: '1366x768', width: 1366, height: 768, touch: false },
+  { name: '2560x1080 ultrawide', width: 2560, height: 1080, touch: false },
+  { name: '390x844 phone', width: 390, height: 844, touch: true },
+  { name: '844x390 phone, landscape', width: 844, height: 390, touch: true },
+  // A desktop would show this one at 1.244.
+  { name: '1000x560 phone, landscape', width: 1000, height: 560, touch: true, scale: 1 },
+  // Tablets are not phones: they fit under the desktop's draw size of 2.
+  { name: '820x1180 tablet', width: 820, height: 1180, touch: true, scale: 820 / 550 },
+  { name: '1180x820 tablet, landscape', width: 1180, height: 820, touch: true, scale: 820 / 450 },
+  { name: '600x400 small desktop window', width: 600, height: 400, touch: false },
 ];
 const STAGE = { width: 550, height: 450 };
 
@@ -23,10 +36,24 @@ const stageRect = (page: Page): Promise<Rect> =>
     return { x, y, width, height };
   });
 
+test.describe('1201x1101, an odd window', () => {
+  test.use({ viewport: { width: 1201, height: 1101 } });
+
+  test('the stage sits on whole pixels, centred', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+    const rect = await stageRect(page);
+    expect(Number.isInteger(rect.x), `left ${rect.x}`).toBe(true);
+    expect(Number.isInteger(rect.y), `top ${rect.y}`).toBe(true);
+    expect(Math.abs(rect.x + rect.width / 2 - 1201 / 2)).toBeLessThan(1);
+    expect(Math.abs(rect.y + rect.height / 2 - 1101 / 2)).toBeLessThan(1);
+  });
+});
+
 for (const device of devices) {
   const expectedScale = Math.min(
     defaultDrawSize({
-      coarsePointer: device.phone,
+      coarsePointer: device.touch,
       shortSide: Math.min(device.width, device.height),
     }),
     device.width / STAGE.width,
@@ -35,8 +62,9 @@ for (const device of devices) {
   test.describe(device.name, () => {
     test.use({
       viewport: { width: device.width, height: device.height },
-      isMobile: device.phone,
-      hasTouch: device.phone,
+      screen: { width: device.width, height: device.height },
+      isMobile: device.touch,
+      hasTouch: device.touch,
     });
 
     test('the frame covers the window exactly, with nothing to scroll', async ({ page }) => {
@@ -85,6 +113,7 @@ for (const device of devices) {
       await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
       const scale = await stageScale(page);
       expect(Math.abs(scale - expectedScale)).toBeLessThan(0.01);
+      if (device.scale) expect(scale).toBeCloseTo(device.scale, 3);
       const rect = await stageRect(page);
       expect(Math.abs(rect.width - STAGE.width * expectedScale)).toBeLessThan(
         STAGE.width * 0.01 + 0.5,
@@ -133,7 +162,7 @@ for (const device of devices) {
         const box = (await target.boundingBox())!;
         const x = box.x + box.width / 2,
           y = box.y + box.height / 2;
-        if (device.phone) await page.touchscreen.tap(x, y);
+        if (device.touch) await page.touchscreen.tap(x, y);
         else await page.mouse.click(x, y);
       };
       await page.goto('/');

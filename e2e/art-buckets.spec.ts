@@ -57,11 +57,12 @@ async function start(
   return Object.assign(set, { cdp });
 }
 
-// A 560 px wide window shows the stage at its own size; 700 px shows it between 1x and 2x.
+// The stage fills a narrow window's width: 540 px shows it just under its own size (the canvas never
+// goes below 1, and at device scale 2 steps up to 2); 700 px shows it between 1x and 2x.
 for (const { name, width, scale, resolution } of [
-  { name: 'resolution 1', width: 560, scale: 1, resolution: (r: number) => r === 1 },
+  { name: 'resolution 1', width: 540, scale: 1, resolution: (r: number) => r === 1 },
   { name: 'between 1 and 2', width: 700, scale: 1, resolution: (r: number) => r > 1 && r < 2 },
-  { name: 'resolution 2', width: 560, scale: 2, resolution: (r: number) => r === 2 },
+  { name: 'resolution 2', width: 540, scale: 2, resolution: (r: number) => r === 2 },
 ])
   test(`at ${name} the game draws the base copy and nothing extra`, async ({ page }) => {
     test.slow();
