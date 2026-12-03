@@ -52,19 +52,29 @@ export function submitCreatedTank(profile: Profile, design: TankDesign) {
     return { tank: null, profile: { ...profile, nextTankId: profile.nextTankId + 1 } };
   return saveCreatedTank(profile, design);
 }
+/** What the save needs from its surroundings (the editor opened from a run). */
+export interface InRunSave {
+  /** Pure: would the World take this tank now? (`World.acceptsEdit` / `acceptsUpgrade`) */
+  accepts: (tank: TankDesign) => boolean;
+  /** Writes the profile; false when the browser refused it. */
+  store: (profile: Profile) => boolean;
+  /** Installs the tank; it was accepted before, so false is a bug. */
+  install: (tank: TankDesign) => boolean;
+}
 /**
- * `submitCreatedTank` for a save that must also be installed (the editor opened from a run): the
- * tank goes to `install` first, which answers whether the World accepted it. A refusal stores
- * nothing: the profile comes back unchanged (not even a reserved id) and the editor stays open.
+ * `submitCreatedTank` for a save that must also be installed: it either fully happens or does not
+ * happen at all. Order: ask `accepts` (refused: nothing is stored), `store` (failed: nothing is
+ * installed), then `install`. `profile` is returned unchanged for every outcome but `saved`.
  */
-export function submitCreatedTankWith(
-  profile: Profile,
-  design: TankDesign,
-  install: (tank: TankDesign) => boolean,
-) {
+export function saveCreatedTankInRun(profile: Profile, design: TankDesign, run: InRunSave) {
   const saved = submitCreatedTank(profile, design);
-  if (saved.tank && !install(saved.tank)) return { refused: true as const, profile };
-  return { refused: false as const, ...saved };
+  if (!saved.tank) return { status: 'empty' as const, profile: saved.profile, tank: null };
+  const { tank } = saved;
+  if (!run.accepts(tank)) return { status: 'refused' as const, profile, tank: null };
+  if (!run.store(saved.profile)) return { status: 'unstored' as const, profile, tank: null };
+  if (!run.install(tank))
+    return { status: 'install-failed' as const, profile: saved.profile, tank: null };
+  return { status: 'saved' as const, profile: saved.profile, tank };
 }
 /**
  * The profile of the slot the game plays (see `profile-slots.ts`). `steps` and `current` default

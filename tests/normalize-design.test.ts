@@ -4,11 +4,11 @@ import { profileFromFile, profileToFile } from '../src/game/core/profile-file';
 import { defaultProfile } from '../src/game/core/profile-validation';
 import { tankLoadEligibility } from '../src/game/core/tank-eligibility';
 import { viewerSelectionError } from '../src/game/core/tank-viewer';
-import type { TankDesign } from '../src/game/core/types';
+import type { Profile, TankDesign } from '../src/game/core/types';
 import { AVATARS, BOSSES, ENEMIES, STARTER, costs } from '../src/game/data/catalog';
 import rules from '../src/game/data/rules.json';
 import { decodeTankCode, encodeTankCode } from '../src/game/services/tank-code';
-import { importDesign, submitCreatedTankWith } from '../src/game/services/profile';
+import { importDesign, saveCreatedTankInRun } from '../src/game/services/profile';
 import {
   buildKey,
   calculatedFields,
@@ -22,8 +22,10 @@ import { tankStats } from '../src/game/simulation/tank-stats';
 import { matchesRule } from '../src/game/simulation/waves';
 import { World } from '../src/game/simulation/world';
 import {
+  CREATOR_EDIT_ERRORS,
   creatorBudget,
   creatorFinalDesign,
+  creatorLimitMessage,
   creatorSaveLimitError,
 } from '../src/game/simulation/editor-validation';
 import { NudgeHold } from '../src/game/simulation/nudge-hold';
@@ -419,6 +421,16 @@ test('G1a: with the memo in the held state, the saved design and its limit check
   expect(final.tank.classId).toBe(3);
   expect(final.tank.classId).toBe(tankStats({ parts: big.parts, role: 'player' }).tier);
   expect(final.limit).toBe(1);
+  // Fifth review, finding 2: the exit dialog shows the message of that captured limit. The live
+  // editor's numbers (the held tier 1) give another one, which is what the dialog used to read.
+  const liveLimit = creatorSaveLimitError(
+    big.parts,
+    held.tier,
+    2,
+    creatorBudget(held.tier, 1, true),
+  );
+  expect(creatorLimitMessage(liveLimit)).not.toBe(creatorLimitMessage(final.limit));
+  expect(creatorLimitMessage(final.limit)).toBe(CREATOR_EDIT_ERRORS[1]);
   // Outside a run there is no limit check, and the design is still the fresh one.
   const memo2 = createStatsMemo();
   memo2(small.parts, 'player');
@@ -449,34 +461,96 @@ test('G3: every way a nudge ends leaves no hold; the held numbers are recounted 
   }
 });
 
-// Fourth review, finding 1b: a save the World refuses stores nothing.
-test('G1b: a refused install stores nothing; an accepted one stores the tank', () => {
+// Fifth review, finding 1: the in-run save is accept → store → install, so it fully happens or
+// does not happen at all. The shell's order, with a switchable store that can fail like a quota.
+function inRunSave(world: World, upgrade = false) {
+  const log = { stored: [] as Profile[], installs: 0, failStore: false };
+  world.onProgression = () => log.installs++;
+  const run = {
+    accepts: (t: TankDesign) => (upgrade ? world.acceptsUpgrade(t) : world.acceptsEdit(t)),
+    store: (p: Profile) => {
+      if (log.failStore) return false;
+      log.stored.push(p);
+      return true;
+    },
+    install: (t: TankDesign) =>
+      world.command({ type: upgrade ? 'place-upgrade' : 'edit-player', design: t }),
+  };
+  return { log, run };
+}
+
+test('G1b: a refused install stores nothing and leaves the World as it was', () => {
   const tank = bodyOnlyOfClass3('L10000020'),
     sturdy = avatarOfClass(2);
   const world = new World([], [STARTER, sturdy], 1);
   expect(world.progression.level).toBe(1);
   const profile = defaultProfile(),
-    history = [...world.progression.history],
-    install = (t: TankDesign) => world.command({ type: 'edit-player', design: t });
-  const refused = submitCreatedTankWith(profile, { ...tank, author: 'a', name: 'n' }, install);
-  expect(refused.refused).toBe(true);
-  // Not even a reserved id: the very same profile comes back.
+    before = structuredClone(world.progression),
+    { log, run } = inRunSave(world);
+  // The check is pure and the same one the install applies.
+  expect(world.acceptsEdit(tank)).toBe(false);
+  expect(world.acceptsEdit(sturdy)).toBe(true);
+  expect(world.acceptsUpgrade(sturdy)).toBe(false); // not in the upgrade mode
+  expect(world.progression).toEqual(before);
+  const refused = saveCreatedTankInRun(profile, { ...tank, author: 'a', name: 'n' }, run);
+  expect(refused.status).toBe('refused');
+  // Not even a reserved id: the very same profile comes back, nothing was stored or installed.
   expect(refused.profile).toBe(profile);
-  expect(world.progression.history).toEqual(history);
-  const accepted = submitCreatedTankWith(profile, { ...sturdy, author: 'a', name: 'n' }, install);
-  expect(accepted.refused).toBe(false);
-  if (accepted.refused) throw new Error('unreachable');
-  expect(accepted.profile.tanks).toHaveLength(profile.tanks.length + 1);
-  expect(world.player.design.parts).toEqual(sturdy.parts);
-  // An empty submission (nothing to install) is never sent to the World.
-  const empty = submitCreatedTankWith(
+  expect(log.stored).toEqual([]);
+  expect(log.installs).toBe(0);
+  expect(world.progression).toEqual(before);
+  // An empty submission has nothing to install: it never reaches the World or the store.
+  const empty = saveCreatedTankInRun(
     profile,
     { ...sturdy, parts: [], author: 'a', name: 'n' },
-    () => {
-      throw new Error('not called');
+    {
+      ...run,
+      accepts: () => {
+        throw new Error('not called');
+      },
     },
   );
-  expect(empty.refused).toBe(false);
+  expect(empty.status).toBe('empty');
+  expect(log.stored).toEqual([]);
+});
+
+test('G1c: a storage failure installs nothing; a later save gets an unused id', () => {
+  const sturdy = avatarOfClass(2),
+    world = new World([], [STARTER, sturdy], 1),
+    profile = defaultProfile(),
+    before = structuredClone(world.progression),
+    { log, run } = inRunSave(world);
+  log.failStore = true;
+  const failed = saveCreatedTankInRun(profile, { ...sturdy, author: 'a', name: 'n' }, run);
+  expect(failed.status).toBe('unstored');
+  expect(failed.profile).toBe(profile); // unchanged: no tank, no counter
+  expect(failed.tank).toBeNull();
+  expect(log.installs).toBe(0);
+  expect(world.progression).toEqual(before);
+  log.failStore = false;
+  const saved = saveCreatedTankInRun(failed.profile, { ...sturdy, author: 'a', name: 'n' }, run);
+  expect(saved.status).toBe('saved');
+  if (saved.status !== 'saved') throw new Error('unreachable');
+  const ids = before.history.map((t) => t.id);
+  expect(ids).not.toContain(saved.tank.id);
+  expect(profile.tanks.map((t) => t.id)).not.toContain(saved.tank.id);
+});
+
+test('G1d: a successful save is stored once, installed once, and the progression points at it', () => {
+  const sturdy = avatarOfClass(2),
+    world = new World([], [STARTER, sturdy], 1),
+    profile = defaultProfile(),
+    { log, run } = inRunSave(world);
+  const saved = saveCreatedTankInRun(profile, { ...sturdy, author: 'a', name: 'n' }, run);
+  expect(saved.status).toBe('saved');
+  if (saved.status !== 'saved') throw new Error('unreachable');
+  expect(log.stored).toHaveLength(1);
+  expect(log.stored[0]).toBe(saved.profile);
+  expect(log.installs).toBe(1);
+  expect(saved.profile.tanks).toHaveLength(profile.tanks.length + 1);
+  expect(saved.profile.tanks.at(-1)!.id).toBe(saved.tank.id);
+  expect(world.progression.history[world.progression.level]!.id).toBe(saved.tank.id);
+  expect(world.player.design.parts).toEqual(sturdy.parts);
 });
 
 // Fourth review, finding 2: an upgrade always has an offer.

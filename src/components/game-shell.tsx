@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
+import { CREATOR_SAVE_UNAVAILABLE } from '@/game/core/creator-dialogs';
 import { STARTER } from '@/game/data/catalog';
 import { VISIBLE_AREA } from '@/game/core/constants';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
@@ -24,8 +25,8 @@ import { WinScreen, winShade } from '@/game/services/win-screen';
 import {
   loadProfile,
   loadProfileOfSlot,
+  saveCreatedTankInRun,
   saveProfile,
-  submitCreatedTankWith,
 } from '@/game/services/profile';
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
@@ -322,27 +323,43 @@ export default function GameShell() {
   function saveTank(design: TankDesign): CreatorSaveResult {
     if (!profile || !editor) return;
     const inRun = editor.returnTo === 'game' && world;
-    // The World may refuse the install (a calculated class above the level's limit). Nothing is
-    // stored and the editor stays open then; the creator shows the refusal.
-    const saved = submitCreatedTankWith(profile, design, (tank) => {
-      if (!inRun) return true;
-      const installed = inRun.command({
-        type: editor.upgrade ? 'place-upgrade' : 'edit-player',
-        design: tank,
-      });
-      if (installed) inRun.command({ type: 'pause' });
-      return installed;
-    });
-    if (saved.refused) return { refused: CREATOR_EDIT_ERRORS[1] };
-    const tank = saved.tank;
-    // The install above already ran the World's own profile updates (the saved progression, the
-    // secondary help flag), so only what the save itself changes is written onto the current one.
-    updateProfile((p) => ({
+    // A save either fully happens or not at all: the World is asked first (a calculated class
+    // above the level's limit is refused), the library is stored second (a browser that refuses
+    // the write installs nothing), the install is last. The editor stays open for the first two.
+    const command = editor.upgrade ? 'place-upgrade' : 'edit-player';
+    // Only what the save itself changes is written onto the current profile.
+    const withLibrary = (p: Profile, next: Profile): Profile => ({
       ...p,
-      tanks: saved.profile.tanks,
-      nextTankId: saved.profile.nextTankId,
-      achievements: saved.profile.achievements,
-    }));
+      tanks: next.tanks,
+      nextTankId: next.nextTankId,
+      achievements: next.achievements,
+    });
+    const saved = saveCreatedTankInRun(profile, design, {
+      accepts: (tank) =>
+        !inRun || (editor.upgrade ? inRun.acceptsUpgrade(tank) : inRun.acceptsEdit(tank)),
+      store: (next) => {
+        if (!inRun) return true;
+        const stored = saveProfile(next);
+        setStorageError(!stored);
+        if (!stored) return false;
+        setStartUnsaved(false);
+        // Before the install, so the profile updates the install makes are written on top of it.
+        updateProfile((p) => withLibrary(p, next), false);
+        return true;
+      },
+      install: (tank) => {
+        if (!inRun) return true;
+        const installed = inRun.command({ type: command, design: tank });
+        if (installed) inRun.command({ type: 'pause' });
+        return installed;
+      },
+    });
+    if (saved.status === 'refused' || saved.status === 'install-failed')
+      return { refused: CREATOR_EDIT_ERRORS[1] };
+    if (saved.status === 'unstored') return { refused: CREATOR_SAVE_UNAVAILABLE };
+    const tank = saved.tank;
+    // An in-run save was stored above; the others (no run, or nothing to install) are stored here.
+    if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
     setEditor({ ...editor, saved: true });
     refresh();

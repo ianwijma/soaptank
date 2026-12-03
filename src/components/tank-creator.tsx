@@ -12,7 +12,7 @@ import {
   creatorBudget,
   creatorEditError,
   creatorFinalDesign,
-  creatorSaveLimitError,
+  creatorLimitMessage,
 } from '@/game/simulation/editor-validation';
 import { NudgeHold } from '@/game/simulation/nudge-hold';
 import {
@@ -123,9 +123,7 @@ export function TankCreator({
     budget = creatorBudget(classId, level, asPlayer);
   // In a run the level caps the class and the gun points. A tank loaded into the creator is not
   // checked by an edit, so a build over the cap (a code that declared a smaller class) is refused
-  // when it is saved, with the editor's own messages.
-  const saveLimit = overGame ? creatorSaveLimitError(design.parts, classId, maxClass, budget) : 0,
-    saveLimitMessage = saveLimit ? CREATOR_EDIT_ERRORS[saveLimit] : null;
+  // when it is saved, with the editor's own messages (from the final geometry, see `creatorFinalDesign`).
   const paletteContext = { avatar: asPlayer, level, classId, budget, gp, bp, unlockedParts };
   const [category, setCategory] = useState(1),
     [chosen, setChosen] = useState<number | null>(() =>
@@ -146,9 +144,12 @@ export function TankCreator({
     releasedEvents = useRef(new WeakSet<Event>());
   const [history, setHistory] = useState(() => initialEditorSnapshots(initial.parts)),
     historyLive = useRef(history);
-  const [saveDialog, setSaveDialog] = useState<{ kind: 'save' | 'exit'; tank: TankDesign } | null>(
-    null,
-  );
+  // The limit message belongs to the captured final tank, not to the live editor's numbers.
+  const [saveDialog, setSaveDialog] = useState<{
+    kind: 'save' | 'exit';
+    tank: TankDesign;
+    limitError: string;
+  } | null>(null);
   const dialogOpener = useRef<HTMLElement | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const previewCanvas = useRef<HTMLCanvasElement>(null);
@@ -684,10 +685,12 @@ export function TankCreator({
     setDetails(null);
     if (!endNudge()) return false;
     dialogOpener.current = document.activeElement as HTMLElement | null;
-    setSaveDialog({
-      kind: 'exit',
-      tank: creatorFinalDesign(designLive.current, statsOf, { overGame, level, maxClass }).tank,
+    const { tank, limit } = creatorFinalDesign(designLive.current, statsOf, {
+      overGame,
+      level,
+      maxClass,
     });
+    setSaveDialog({ kind: 'exit', tank, limitError: creatorLimitMessage(limit) });
     return true;
   }
   useEffect(() => {
@@ -762,10 +765,7 @@ export function TankCreator({
           }
           setDesign(tank);
           dialogOpener.current = document.activeElement as HTMLElement | null;
-          setSaveDialog({
-            kind: 'save',
-            tank,
-          });
+          setSaveDialog({ kind: 'save', tank, limitError: '' });
         }}
       />
       <CreatorButton name="Exit_mc" label="Exit tank creator" onClick={() => void requestExit()} />
@@ -1145,7 +1145,7 @@ export function TankCreator({
           tank={saveDialog.tank}
           initialName={initialSaveName}
           opener={dialogOpener.current}
-          limitError={saveLimitMessage ?? ''}
+          limitError={saveDialog.limitError}
           onSave={onSave}
           onClose={() => setSaveDialog(null)}
           onExit={onExit}

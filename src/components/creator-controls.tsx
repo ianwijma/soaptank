@@ -184,9 +184,13 @@ export function CreatorButton({
       <CreatorPrimitives pieces={p.variants[`${frame}:${state}`]} />
     </svg>
   );
-  const endHold = () => {
-    if (held.current) {
+  // The pointer that started the hold. A release or cancel of another pointer (a second finger
+  // lifted elsewhere) does not end it; a blur, a leave or a disabled button still do.
+  const holdPointer = useRef<number | null>(null);
+  const endHold = (pointerId?: number) => {
+    if (held.current && (pointerId === undefined || pointerId === holdPointer.current)) {
       held.current = false;
+      holdPointer.current = null;
       onHoldEnd?.();
     }
   };
@@ -198,16 +202,17 @@ export function CreatorButton({
   });
   useEffect(() => {
     const end = () => endHoldLive.current();
+    const endPointer = (event: PointerEvent) => endHoldLive.current(event.pointerId);
     const hide = () => {
       if (document.hidden) end();
     };
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
+    window.addEventListener('pointerup', endPointer);
+    window.addEventListener('pointercancel', endPointer);
     window.addEventListener('blur', end);
     document.addEventListener('visibilitychange', hide);
     return () => {
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
+      window.removeEventListener('pointerup', endPointer);
+      window.removeEventListener('pointercancel', endPointer);
       window.removeEventListener('blur', end);
       document.removeEventListener('visibilitychange', hide);
     };
@@ -227,23 +232,24 @@ export function CreatorButton({
       pressed.current = true;
       if (onHoldStart) {
         held.current = true;
+        holdPointer.current = event.pointerId;
         onHoldStart();
       }
     },
     onPointerUp: (event: React.PointerEvent) => {
       if (event.button !== 0) return;
       setState('over');
-      endHold();
+      endHold(event.pointerId);
       // Delete's target MOUSE_UP precedes the creator's stage release listener.
       if (releaseAction && pressed.current) {
         pressed.current = false;
         onClick();
       }
     },
-    onPointerCancel: () => {
+    onPointerCancel: (event: React.PointerEvent) => {
       setState('up');
       pressed.current = false;
-      endHold();
+      endHold(event.pointerId);
     },
     onFocus: () => setState('over'),
     onBlur: () => {

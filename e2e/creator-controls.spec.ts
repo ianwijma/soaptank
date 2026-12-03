@@ -103,3 +103,48 @@ test(`creator shows its controls, merges centered twins and commits one undo per
   expect(await readClass()).toBe(beforeClass);
   expect(errors).toEqual([]);
 });
+
+test(`a held nudge ends on the release of its own pointer, not of another one`, async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
+  const canvas = page.locator('.creator-workspace canvas');
+  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(350);
+  await dropPreview(page, -20, -25);
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.click(box.x + (155 * box.width) / 350, box.y + (150 * box.height) / 350);
+  await expect(page.getByRole('status')).toContainText('Selected parts (2)');
+  const saved = async () => (await readCreatorDesign(page)).parts[0].x,
+    shown = async () => (await readDisplayedCreatorDesign(page)).parts[0].x;
+  const start = await saved();
+  const button = (await page
+    .getByRole('button', { name: 'Move selection right', exact: true })
+    .boundingBox())!;
+  await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
+  await page.mouse.down(); // the mouse is pointer 1
+  await expect.poll(shown).toBeGreaterThan(start);
+  // Another pointer (a second finger) is lifted elsewhere: the hold goes on.
+  const lifted = async (pointerId: number, type: string) =>
+    page.evaluate(
+      ([id, kind]) =>
+        window.dispatchEvent(new PointerEvent(kind as string, { pointerId: id as number })),
+      [pointerId, type],
+    );
+  await lifted(7, 'pointerup');
+  await lifted(7, 'pointercancel');
+  const moved = await shown();
+  await expect.poll(shown).toBeGreaterThan(moved);
+  // The pointer that started it ends it: the selection stops moving.
+  await page.mouse.up();
+  const done = await shown();
+  await page.waitForTimeout(150);
+  expect(await shown()).toBe(done);
+  expect(await saved()).toBeGreaterThan(start);
+  expect(errors).toEqual([]);
+});

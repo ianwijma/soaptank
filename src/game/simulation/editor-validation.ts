@@ -16,6 +16,11 @@ export const CREATOR_EDIT_ERRORS = {
   7: 'You may only place one type of Behavior Part.',
 } as const;
 
+/** The message of a limit code ('' for 0: nothing is over). */
+export function creatorLimitMessage(limit: CreatorEditError): string {
+  return limit ? CREATOR_EDIT_ERRORS[limit] : '';
+}
+
 /**
  * The weapon points the creator allows a build of this class. A tank that is played as the
  * player's (a design flagged `avatar`, or any design edited in a run, whatever its stored flag

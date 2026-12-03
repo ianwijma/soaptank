@@ -1290,8 +1290,16 @@ export class World {
    * mode, or the design's calculated class is above the level's limit.
    */
   placeUpgrade(design: TankDesign) {
-    if (this.mode !== 'upgrade') return false;
+    if (!this.acceptsUpgrade(design)) return false;
     return this.install(normalizeDesign(design));
+  }
+  /** Whether `placeUpgrade` would take this design now. Pure: it changes nothing. */
+  acceptsUpgrade(design: TankDesign) {
+    return this.mode === 'upgrade' && this.withinClassLimit(normalizeDesign(design));
+  }
+  /** Whether `editPlayer` would take this design now. Pure: it changes nothing. */
+  acceptsEdit(design: TankDesign) {
+    return this.withinClassLimit(normalizeDesign(design));
   }
   /** Destroy restores the shared saved mode only after presentation completes. */
   finishUpgrade() {
@@ -1307,11 +1315,11 @@ export class World {
   }
   /** Same door and the same class limit as `placeUpgrade`; false when the design is refused. */
   editPlayer(design: TankDesign) {
+    if (!this.acceptsEdit(design)) return false;
     return this.install(normalizeDesign(design));
   }
-  /** Installs a normalised design as the player's tank, unless the level's class limit forbids it. */
+  /** Installs a normalised design as the player's tank; the caller asked `accepts…` first. */
   private install(design: TankDesign) {
-    if (!this.withinClassLimit(design)) return false;
     this.progression.history[this.progression.level] = design;
     this.rebuildPlayer(design);
     this.onProgression([...this.progression.history]);
