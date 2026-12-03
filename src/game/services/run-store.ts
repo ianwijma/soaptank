@@ -3,9 +3,10 @@
  * JSON value; the store does not look inside it. Each slot keeps the current checkpoint and the one
  * before it as a backup.
  *
- * Nothing here throws or rejects: IndexedDB missing, blocked or full gives `false` or
- * `{ status: 'failed' }`, so a caller in the game loop needs no handling to stay alive. Calls take
- * effect in the order they were made, so a `remove` after an unfinished `write` leaves nothing.
+ * Nothing here throws or rejects: IndexedDB missing, blocked, slow to open or full gives `false`
+ * or `{ status: 'failed' }`, so a caller in the game loop needs no handling to stay alive. After a
+ * failed open the next call tries again. Calls take effect in the order they were made, so a
+ * `remove` after an unfinished `write` leaves nothing.
  */
 const DATABASE = 'soaptank.runs';
 const STORE = 'runs';
@@ -53,9 +54,13 @@ function getRecord(store: IDBObjectStore, key: string) {
   return found;
 }
 
-/** Tests pass their own factory; the game uses the browser's. */
+/** How long an open may take before the calls waiting for it report failure. */
+const OPEN_TIMEOUT_MS = 5000;
+
+/** Tests pass their own factory and timeout; the game uses the browser's. */
 export function createRunStore(
   factory: () => IDBFactory | undefined = () => globalThis.indexedDB,
+  openTimeout = OPEN_TIMEOUT_MS,
 ): RunStore {
   let connection: Promise<IDBDatabase> | null = null;
   const forget = () => (connection = null);
@@ -64,10 +69,21 @@ export function createRunStore(
     // A factory that is missing or throws rejects the promise, like a failed open.
     return new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory()!.open(DATABASE, 1);
+      // A blocked or stuck open may still succeed later; nobody is waiting for it by then.
+      let givenUp = false;
+      const giveUp = (reason: unknown) => {
+        givenUp = true;
+        clearTimeout(timer);
+        reject(reason);
+      };
+      const timer = setTimeout(() => giveUp(new Error('IndexedDB did not open.')), openTimeout);
+      request.onblocked = () => giveUp(new Error('IndexedDB is blocked.'));
       request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-      request.onerror = () => reject(request.error);
+      request.onerror = () => giveUp(request.error);
       request.onsuccess = () => {
         const database = request.result;
+        if (givenUp) return database.close();
+        clearTimeout(timer);
         // The browser closed it, or a newer version of the game wants it: open again next time.
         database.onclose = forget;
         database.onversionchange = () => {
@@ -134,15 +150,20 @@ export function createRunStore(
       return succeeded(
         transact('readwrite', (store) => {
           const request = store.get(currentKey(slot));
-          const put = () => store.put(text, currentKey(slot));
-          request.onsuccess = () => {
-            // An unreadable current record must not replace a good backup.
-            if (parse(request.result)) store.put(request.result, backupKey(slot));
-            put();
+          const rotate = (previous: unknown) => {
+            try {
+              // An unreadable current record must not replace a good backup.
+              if (parse(previous)) store.put(previous, backupKey(slot));
+              store.put(text, currentKey(slot));
+            } catch {
+              // Thrown inside an event handler it would reach the page as an uncaught error.
+              store.transaction.abort();
+            }
           };
+          request.onsuccess = () => rotate(request.result);
           request.onerror = (event) => {
             event.preventDefault();
-            put();
+            rotate(undefined);
           };
           return () => undefined;
         }),

@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
-import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import {
+  IDBFactory,
+  IDBObjectStore as FakeObjectStore,
+  IDBTransaction as FakeTransaction,
+} from 'fake-indexeddb';
 import { deleteSlot, saveSlot, slotExpectation } from '../src/game/services/profile-slots';
 import { defaultProfile } from '../src/game/core/profile-validation';
 import { createRunStore, runStore, type RunRead } from '../src/game/services/run-store';
@@ -150,24 +154,100 @@ test('a failed open is tried again on the next call', async () => {
   expect(await store.write(1, { level: 1 })).toBe(true);
 });
 
-test('a write that fails half way leaves both checkpoints as they were', async () => {
+test('a blocked open reports failure, its late success is closed, and the next try works', async () => {
+  const { factory } = setup();
+  const request = {} as IDBOpenDBRequest;
+  let stuck = true;
+  const blocked = { open: () => request } as unknown as globalThis.IDBFactory;
+  // The timeout is far away: only the blocked event can end the wait.
+  const store = createRunStore(() => (stuck ? blocked : factory), 60_000);
+  const written = store.write(1, { level: 1 });
+  const read = store.read(1);
+  request.onblocked!({} as IDBVersionChangeEvent);
+  expect(await written).toBe(false);
+  expect(await read).toEqual({ status: 'failed' });
+  let closed = false;
+  Object.assign(request, { result: { close: () => (closed = true) } });
+  request.onsuccess!({} as Event);
+  expect(closed).toBe(true);
+  stuck = false;
+  expect(await store.write(1, { level: 1 })).toBe(true);
+});
+
+test('an open that never answers times out, and a later call tries again', async () => {
+  const { factory } = setup();
+  // A connection that never closes holds up a delete, and every open queues behind that delete.
+  const holder = await new Promise<IDBDatabase>((resolve) => {
+    const open = factory.open('soaptank.runs', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('runs');
+    open.onsuccess = () => resolve(open.result);
+  });
+  const deleted = new Promise((resolve) => {
+    factory.deleteDatabase('soaptank.runs').onsuccess = resolve;
+  });
+  const store = createRunStore(() => factory, 20);
+  expect(await store.write(1, { level: 1 })).toBe(false);
+  expect(await store.read(1)).toEqual({ status: 'failed' });
+  expect(await store.remove(1)).toBe(false);
+  holder.close();
+  await deleted;
+  expect(await store.write(1, { level: 2 })).toBe(true);
+  expect(await store.read(1)).toEqual(current(2));
+});
+
+/** Runs one write while storing the new current checkpoint goes wrong in the given way. */
+async function failingWrite(fail: (put: () => IDBRequest, store: IDBObjectStore) => IDBRequest) {
   const { factory, store } = setup();
   await store.write(1, { level: 1 });
   await store.write(1, { level: 2 });
-  const put = IDBObjectStore.prototype.put;
-  // The move to backup goes through; storing the new current one fails.
-  IDBObjectStore.prototype.put = function (value, key) {
-    if (key === '1.current') throw new Error('QuotaExceededError');
-    return put.call(this, value, key);
+  const prototype = FakeObjectStore.prototype as unknown as IDBObjectStore;
+  const put = prototype.put;
+  // The move to backup goes through; only the new current one fails.
+  prototype.put = function (value, key) {
+    const real = () => put.call(this, value, key);
+    return key === '1.current' ? fail(real, this) : real();
   };
   try {
     expect(await store.write(1, { level: 3 })).toBe(false);
   } finally {
-    IDBObjectStore.prototype.put = put;
+    prototype.put = put;
   }
+  // Both checkpoints are as they were.
   expect(await store.read(1)).toEqual(current(2));
   await putRaw(factory, '1.current', '{damaged');
   expect(await store.read(1)).toEqual(backup(1));
+}
+
+test('a put that throws aborts the transaction itself', async () => {
+  const prototype = FakeTransaction.prototype;
+  const abort = prototype.abort;
+  let aborts = 0;
+  prototype.abort = function () {
+    aborts++;
+    abort.call(this);
+  };
+  try {
+    await failingWrite(() => {
+      throw new Error('DataError');
+    });
+  } finally {
+    prototype.abort = abort;
+  }
+  // Not left to escape from the event handler.
+  expect(aborts).toBe(1);
+});
+
+test('a transaction that aborts after the requests were made changes nothing', async () => {
+  // A full disk: the put is taken, and the transaction aborts afterwards.
+  await failingWrite((put) => {
+    const request = put();
+    request.onsuccess = () => request.transaction!.abort();
+    return request;
+  });
+});
+
+test('a request that fails later aborts the whole write', async () => {
+  await failingWrite((_, store) => store.add('x', '1.current'));
 });
 
 test('deleting a profile slot removes its run save and no other', async () => {
