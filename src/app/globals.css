@@ -1283,10 +1283,9 @@ p {
   align-items: center;
   gap: 12px;
   padding: 5px 12px;
-  background: #123c50bb;
   position: relative;
   z-index: 2;
-  border-bottom: 1px solid #8ac6df33;
+  /* No bar of its own: it is laid out in the box, but the backdrop behind it is the window's. */
 }
 .library-top h2 {
   font-weight: normal;
@@ -1979,6 +1978,16 @@ p {
 .creator-guide > svg {
   width: 550px;
   height: 450px;
+}
+/* The authored veil's colour (white at 25/255), over the whole view, from the view's origin. */
+.creator-guide-veil {
+  position: absolute;
+  left: calc(var(--view-left) * -1 - var(--guide-x, 0px));
+  top: calc(var(--view-top) * -1 - var(--guide-y, 0px));
+  width: var(--view-width);
+  height: var(--view-height);
+  background: rgb(255 255 255 / 0.098);
+  pointer-events: none;
 }
 .creator-guide-button {
   position: absolute;

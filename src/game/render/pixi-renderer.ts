@@ -265,6 +265,14 @@ export class GameRenderer {
     canvas.dataset.artExtra = String(this.buckets?.extraRasters.length ?? 0);
     canvas.dataset.artBuildMs = String(Math.round(this.buckets?.lastBuild?.ms ?? 0));
     canvas.dataset.artDensity = Number.isFinite(density) ? density.toFixed(2) : '';
+    // Where the HUD groups are painted, in canvas (view) pixels: `x,y,width,height`, or empty.
+    const panels = this.hud?.paintedPanels(),
+      rect = (r: { x: number; y: number; width: number; height: number } | null | undefined) =>
+        r ? [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') : '';
+    const map = this.minimap?.root.visible ? this.minimap.root.getBounds() : null;
+    canvas.dataset.hudMinimap = rect(map && map.width > 0 ? map : null);
+    canvas.dataset.hudBars = rect(panels?.bars);
+    canvas.dataset.hudWeapons = rect(panels?.weapons);
   }
   private fieldNode(field: Field) {
     let node = this.fieldNodes.get(field);
@@ -620,7 +628,9 @@ export class GameRenderer {
           });
     }
     this.app.render();
-    if (this.drawCount++ % 30 === 0) this.publishArt();
+    // A held picture is drawn only when something changed, so what is published is stale unless
+    // it is written with it.
+    if (held || this.drawCount++ % 30 === 0) this.publishArt();
   }
   destroy() {
     if (this.destroyed) return;

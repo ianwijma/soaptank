@@ -543,8 +543,16 @@ export default function GameShell() {
   // One value for the canvas HUD and the overlays, from the real view, the device kind, the
   // safe-area insets and the weapon panel's height: a change of any of them makes a new one.
   const weaponPanelHeight = world ? firePanelHeight(world.player) : 0;
-  const view = useSyncExternalStore(subscribeViews, () => views.current),
-    device = useSyncExternalStore(subscribeDevice, () => hudEnvironment.current);
+  const view = useSyncExternalStore(
+      subscribeViews,
+      () => views.current,
+      () => views.current,
+    ),
+    device = useSyncExternalStore(
+      subscribeDevice,
+      () => hudEnvironment.current,
+      () => hudEnvironment.current,
+    );
   const layouts = useRef<{
     view: WindowView;
     device: HudEnvironment;

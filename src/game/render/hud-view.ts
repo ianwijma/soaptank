@@ -33,6 +33,17 @@ export class HudView {
     this.lifeBar.alpha = HUD.life.alpha;
     this.root.addChild(this.lifeBar, this.fireBar);
   }
+  /** Where the two panels are painted, in canvas pixels (null while a panel is hidden). For tests. */
+  paintedPanels() {
+    const of = (bar: Container, art: Graphics) => {
+      if (!bar.visible || art.destroyed) return null;
+      const b = art.getBounds();
+      return b.width > 0 && b.height > 0
+        ? { x: b.x, y: b.y, width: b.width, height: b.height }
+        : null;
+    };
+    return { bars: of(this.lifeBar, this.lifeBarArt), weapons: of(this.fireBar, this.fireBarArt) };
+  }
   update(world: World, layout: HudLayout = DEFAULT_HUD_LAYOUT) {
     this.draw(
       world,

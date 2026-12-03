@@ -1,7 +1,11 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CREATOR_GUIDE, advanceCreatorGuide } from '@/game/core/creator-guide';
 import { CreatorPrimitives } from './creator-controls';
+
+/** The shape id of the guide's veil: a white rectangle at 10% opacity over the whole box. */
+const VEIL_SHAPE = 595;
+const isVeil = (piece: { id: number }) => piece.id === VEIL_SHAPE;
 
 export function CreatorGuide({
   seen,
@@ -50,13 +54,23 @@ export function CreatorGuide({
         event.preventDefault();
         buttons[next]?.focus();
       }}
-      style={{ transform: `matrix(${m.a},${m.b},${m.c},${m.d},${m.tx / 20},${m.ty / 20})` }}
+      style={
+        {
+          transform: `matrix(${m.a},${m.b},${m.c},${m.d},${m.tx / 20},${m.ty / 20})`,
+          // Where the guide's own origin is in the box, for the veil (see below).
+          '--guide-x': `${m.tx / 20}px`,
+          '--guide-y': `${m.ty / 20}px`,
+        } as CSSProperties
+      }
     >
       <p className="sr-only" aria-live="polite">
         {page.text}
       </p>
+      {/* The authored veil (a faint white rectangle behind the guide's text) covers the whole view
+          instead of the 550x450 box, so no lighter box shows in a wider window. */}
+      {page.art.some(isVeil) ? <div className="creator-guide-veil" /> : null}
       <svg viewBox="0 0 550 450" aria-hidden="true">
-        <CreatorPrimitives pieces={page.art} />
+        <CreatorPrimitives pieces={page.art.filter((piece) => !isVeil(piece))} />
       </svg>
       {page.buttons
         .filter((b) => frame !== 2 || b.name !== 'back_tut')
