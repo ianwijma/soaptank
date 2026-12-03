@@ -2,6 +2,12 @@ import type { Locator, Page } from '@playwright/test';
 
 /** Mean brightness (0 to 255) of one area `[x, y, width, height]` of a PNG screenshot. */
 export async function meanBrightness(page: Page, png: Buffer, area: number[]) {
+  const [red, green, blue] = await meanColor(page, png, area);
+  return (red + green + blue) / 3;
+}
+
+/** Mean `[red, green, blue]` (0 to 255) of one area `[x, y, width, height]` of a PNG screenshot. */
+export async function meanColor(page: Page, png: Buffer, area: number[]) {
   return page.evaluate(
     async ({ png, area }) => {
       const image = await createImageBitmap(new Blob([new Uint8Array(png)], { type: 'image/png' }));
@@ -12,9 +18,10 @@ export async function meanBrightness(page: Page, png: Buffer, area: number[]) {
       context.drawImage(image, 0, 0);
       image.close();
       const data = context.getImageData(area[0], area[1], area[2], area[3]).data;
-      let sum = 0;
-      for (let i = 0; i < data.length; i += 4) sum += (data[i] + data[i + 1] + data[i + 2]) / 3;
-      return sum / (data.length / 4);
+      const sum = [0, 0, 0];
+      for (let i = 0; i < data.length; i += 4)
+        for (let channel = 0; channel < 3; channel++) sum[channel] += data[i + channel];
+      return sum.map((value) => value / (data.length / 4));
     },
     { png: [...png], area },
   );

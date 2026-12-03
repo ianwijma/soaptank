@@ -104,6 +104,8 @@ export function showWinScreen(
         advance(Math.min(5, remaining) * 20); // Shared catch-up cohorts.
       report();
     });
+  // A slow, large burst: its artwork keeps advancing while the win panel is open.
+  button('Win add burst', () => world?.addEffect({ x: -150, y: -110 }, 'burst', 90, 0xffffff, 600));
   button('Win save stopped return', () => {
     if (world) world['flow'].saved = 'stopped';
   });

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Settings } from '@/game/core/types';
 import { drawnShake } from '@/game/render/drawn-shake';
+import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
@@ -81,12 +82,16 @@ export function GameViewport({
     let cancelled = false,
       unsubscribe: (() => void) | undefined,
       unsubscribeScale: (() => void) | undefined,
+      releaseFlashes: (() => void) | undefined,
+      releaseCameraLag: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
       input: GameInput | undefined;
     async function start() {
       const { GameRenderer } = await import('@/game/render/pixi-renderer');
       if (cancelled || !host.current) return;
       renderer = new GameRenderer(pack, true);
+      renderer.holdBehindScreens = true;
+      renderer.menuOpen = () => upgradeOpenRef.current?.() ?? false;
       try {
         if (renderScale) {
           const target = renderer;
@@ -113,8 +118,19 @@ export function GameViewport({
           () => world.command({ type: 'release-fire' }),
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
+        const still = stage.cameraLag,
+          drawing = renderer;
+        stage.cameraLag = (alpha) => drawing.cameraLag(world, alpha);
+        releaseCameraLag = () => {
+          stage.cameraLag = still;
+        };
         host.current.focus({ preventScroll: true });
         renderer.draw(world, settingsRef.current);
+        const painted = stage.flashesHeld;
+        stage.flashesHeld = () => screenHoldsFlashes(world.mode);
+        releaseFlashes = () => {
+          stage.flashesHeld = painted;
+        };
         readyRef.current?.();
         let lastRevision = -1;
         unsubscribe = stage.subscribe({
@@ -123,10 +139,13 @@ export function GameViewport({
             // Choose once at entry: a newly born menu does not interrupt this world's run.
             if (upgradeOpenRef.current?.()) world.artworkFrame();
             else world.step(input!.frame());
+            // Every frame of the world, a step or an artwork-only one: a world that holds still
+            // then has the same placement before and after, so any alpha draws it still.
+            renderer!.frame(world);
             audio?.playEvents(world.drainEvents(), settingsRef.current);
           },
-          draw: () => {
-            renderer!.draw(world, settingsRef.current);
+          draw: (alpha) => {
+            renderer!.draw(world, settingsRef.current, alpha);
             if (world.revision !== lastRevision) {
               lastRevision = world.revision;
               changeRef.current();
@@ -140,6 +159,8 @@ export function GameViewport({
     void start();
     return () => {
       cancelled = true;
+      releaseFlashes?.();
+      releaseCameraLag?.();
       unsubscribe?.();
       unsubscribeScale?.();
       input?.dispose();

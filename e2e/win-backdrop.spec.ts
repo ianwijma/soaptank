@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { dimmedAndUndimmed } from './helpers/brightness';
+import { dimmedAndUndimmed, meanColor } from './helpers/brightness';
+import { gamePicture } from './helpers/game-picture';
 
-test(`win keeps the live game canvas visible under a dim layer and the panel, and blocks input`, async ({
+test(`win holds the game picture under a dim layer and the panel, and blocks input`, async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -29,6 +30,7 @@ test(`win keeps the live game canvas visible under a dim layer and the panel, an
   });
   const leaked = () => page.evaluate(() => (window as unknown as { leaked: string[] }).leaked);
 
+  await page.getByRole('button', { name: 'Win add burst', exact: true }).click();
   await page.getByRole('button', { name: 'Complete boss field', exact: true }).click();
   const dialog = page.getByRole('dialog', {
     name: "You've Proven Yourself The Greatest!",
@@ -86,5 +88,37 @@ test(`win keeps the live game canvas visible under a dim layer and the panel, an
   expect(await leaked()).toEqual([]);
   await expect(host).toHaveAttribute('data-world-mode', 'won');
   await expect(dialog).toBeVisible();
+
+  // The completion flash has faded: the settled view is water, not the flash's red, and nothing
+  // red is left in the held picture itself.
+  await page.mouse.move(0, 0);
+  const shot = await host.screenshot();
+  for (const png of [shot, await gamePicture(page)]) {
+    const [red, , blue] = await meanColor(page, png, area);
+    expect(red).toBeLessThan(blue);
+  }
+
+  // The panel is settled and the picture under it holds, while the world's artwork advances.
+  for (let i = 0; i < 4; i++) await advance(20);
+  await expect(page.locator('[data-win-age]')).toHaveAttribute('data-content-frame', '25');
+  await page.mouse.move(0, 0);
+  const held = await gamePicture(page),
+    covered = await host.screenshot(),
+    artAge = Number(await host.getAttribute('data-art-age'));
+  await advance(20);
+  await advance(5);
+  await advance(5);
+  expect(Number(await host.getAttribute('data-art-age'))).toBe(artAge + 30);
+  expect((await gamePicture(page)).equals(held)).toBe(true);
+  expect((await host.screenshot()).equals(covered)).toBe(true);
+
+  // Once the panel is gone the picture follows the world again.
+  await dialog.getByRole('button', { name: 'Continue Your Game', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await advance(1);
+  const running = await gamePicture(page);
+  expect(running.equals(held)).toBe(false);
+  await advance(20);
+  expect((await gamePicture(page)).equals(running)).toBe(false);
   expect(errors).toEqual([]);
 });

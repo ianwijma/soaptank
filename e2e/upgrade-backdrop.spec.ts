@@ -2,7 +2,9 @@ import { expect, test } from './helpers/frame-paced-test';
 import { readFileSync } from 'node:fs';
 import { waitForMainMenu } from './helpers/main-menu';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
-import { dimmedAndUndimmed } from './helpers/brightness';
+import { dimmedAndUndimmed, meanColor } from './helpers/brightness';
+import { gamePicture } from './helpers/game-picture';
+import { exitCreator } from './helpers/creator';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import type { TankDesign } from '../src/game/core/types';
 
@@ -116,5 +118,112 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
   // The same menu is still open: the Edit click did not start a new one (a new menu restarts at 0).
   await expect(dim).toHaveAttribute('data-dim-progress', '39');
   await expect(menu).toBeVisible();
+
+  // The picture under the menu holds while the stage clock runs on (about half a second here).
+  const stageFrames = () =>
+    page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          let left = 30;
+          const tick = () => (left-- ? requestAnimationFrame(tick) : resolve());
+          requestAnimationFrame(tick);
+        }),
+    );
+  await page.mouse.move(0, 0);
+  const held = await gamePicture(page);
+  await stageFrames();
+  expect((await gamePicture(page)).equals(held)).toBe(true);
+
+  // It is still the same picture behind the menu's child screens.
+  await menu
+    .getByRole('button', { name: /^Edit / })
+    .first()
+    .click();
+  await expect(dim).toHaveAttribute('data-upgrade-child', 'creator');
+  await expect(page.locator('.creator')).toBeVisible();
+  await stageFrames();
+  expect((await gamePicture(page)).equals(held)).toBe(true);
+  await page.getByRole('button', { name: 'Load a Tank...', exact: true }).click();
+  await expect(page.locator('.tank-viewer')).toHaveAttribute('data-viewer-ready', 'true');
+  await page.getByRole('button', { name: 'Return to Tank Creator', exact: true }).click();
+  await expect(dim).toHaveAttribute('data-upgrade-child', 'creator');
+  await stageFrames();
+  expect((await gamePicture(page)).equals(held)).toBe(true);
+
+  // However the menu closes, the picture follows the world again.
+  const runsAgain = async (before: Buffer) => {
+    await expect(dim).toHaveCount(0);
+    await expect.poll(async () => (await gamePicture(page)).equals(before)).toBe(false);
+    const running = await gamePicture(page);
+    await expect.poll(async () => (await gamePicture(page)).equals(running)).toBe(false);
+  };
+  await exitCreator(page);
+  await runsAgain(held);
+  const back = menu.getByRole('button', { name: 'Back', exact: true });
+  for (const close of [
+    // Pressed on a menu button: the screenshots above hid the page, which drops the focus.
+    () => back.press('Escape'),
+    () => back.click(),
+  ]) {
+    await edit.click();
+    await expect(dim).toHaveAttribute('data-dim-progress', '39', { timeout: 15000 });
+    await page.mouse.move(0, 0);
+    const picture = await gamePicture(page);
+    await stageFrames();
+    expect((await gamePicture(page)).equals(picture)).toBe(true);
+    await close();
+    await runsAgain(picture);
+  }
+  expect(errors).toEqual([]);
+});
+
+test(`the automatic upgrade menu holds the picture, shows the chosen tank and lets go`, async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('http://127.0.0.1:3102');
+  await page.getByLabel('Fixture').selectOption('main-effects');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  const status = page.getByRole('status');
+  await expect(status).toContainText('Ready', { timeout: 60000 });
+  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  const read = async () => JSON.parse((await status.getAttribute('data-main-effects'))!);
+  const press = (name: string) =>
+    page.getByRole('button', { name, exact: true }).dispatchEvent('click');
+  await press('Manual clock');
+  await press('Add burst');
+  // The menu is born on the first frame, with a full red flash on screen.
+  await press('Capture next upgrade');
+  await press('Advance 1 frame');
+  await expect.poll(async () => (await read()).mode).toBe('upgrade');
+
+  // The flash is not part of the held picture: it fades on its own canvas, above it.
+  const born = await gamePicture(page);
+  const [red, , blue] = await meanColor(page, born, [0, 0, 550, 450]);
+  expect(red).toBeLessThanOrEqual(blue);
+  const artAge = (await read()).avatarArtAge;
+  await press('Advance 30 frames');
+  await expect.poll(async () => (await read()).avatarArtAge).toBe(artAge + 30);
+  expect((await read()).gameFrames).toBe(1);
+  expect((await read()).alpha).toEqual([]);
+  expect((await gamePicture(page)).equals(born)).toBe(true);
+
+  // A choice shows the new tank at once, and the picture holds while the menu closes over it.
+  await press('Choose upgrade');
+  await press('Advance 1 frame');
+  const chosen = await gamePicture(page);
+  expect(chosen.equals(born)).toBe(false);
+  await press('Advance 30 frames');
+  await expect.poll(async () => (await read()).mode).toBe('upgrade');
+  expect((await gamePicture(page)).equals(chosen)).toBe(true);
+
+  // The menu's counter runs out, and the picture follows the world again.
+  await press('Advance 30 frames');
+  await expect.poll(async () => (await read()).mode).toBe('playing');
+  const running = await gamePicture(page);
+  await press('Advance 30 frames');
+  expect((await gamePicture(page)).equals(running)).toBe(false);
   expect(errors).toEqual([]);
 });

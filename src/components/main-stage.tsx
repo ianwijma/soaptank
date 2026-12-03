@@ -27,7 +27,8 @@ export function MainStage({ runtime, children }: { runtime: StageRuntime; childr
       previousY = y;
     };
     const paintFlashes = () => {
-      const { flashes } = runtime.effects;
+      // Held flashes are in the game picture, under the pause panel; they still age here.
+      const flashes = runtime.flashesHeld() ? [] : runtime.effects.flashes;
       if (paintedFlash || flashes.length) ctx.clearRect(0, 0, FLASH_WIDTH, FLASH_HEIGHT);
       for (const flash of flashes) {
         ctx.globalAlpha = Math.max(0, flash.alpha) * flash.fillAlpha;

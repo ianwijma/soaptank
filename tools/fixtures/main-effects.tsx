@@ -21,6 +21,16 @@ function MainEffectsFixture({
 }) {
   const upgrade = useRef<UpgradeMenu | null>(null);
   useEffect(() => () => upgrade.current?.dispose(), []);
+  // The stage clock runs by itself until a test takes it over to advance exact frames.
+  const clock = useRef<StageRuntime['advance'] | null>(null);
+  const holdClock = () => {
+    if (clock.current) return;
+    clock.current = runtime.advance.bind(runtime);
+    runtime.advance = () => {};
+  };
+  const advance = (count: number) => {
+    for (let i = 0; i < count; i++) clock.current?.(20);
+  };
   const [menu, setMenu] = useState(false),
     [shake, setShake] = useState(true);
   const stackFlashes = () => {
@@ -73,6 +83,22 @@ function MainEffectsFixture({
         </div>
       </MainStage>
       <div style={{ position: 'absolute', right: 5, bottom: 5, zIndex: 40 }}>
+        <button onClick={holdClock}>Manual clock</button>
+        <button onClick={() => advance(1)}>Advance 1 frame</button>
+        <button onClick={() => advance(30)}>Advance 30 frames</button>
+        {/* A slow, large burst: its artwork keeps advancing in artwork-only frames too. */}
+        <button onClick={() => world.addEffect({ x: -150, y: -110 }, 'burst', 90, 0xffffff, 600)}>
+          Add burst
+        </button>
+        <button
+          onClick={() => {
+            // What a click on an offer does: place the tank, then close the menu over it.
+            world.command({ type: 'place-upgrade', design: world.offers[0] });
+            upgrade.current?.beginClosing();
+          }}
+        >
+          Choose upgrade
+        </button>
         <button onClick={() => world.shake.shake(12)}>Shake 12</button>
         <button onClick={() => setShake(!shake)}>Toggle shake setting</button>
         <button onClick={() => world.resume()}>Resume game</button>
@@ -81,7 +107,10 @@ function MainEffectsFixture({
           onClick={() => {
             // Explicit boundary fixture: full health at the menu's birth frame.
             world.onUpgradeMenuOpen = () => {
-              upgrade.current = new UpgradeMenu(runtime, () => world.finishUpgrade());
+              upgrade.current = new UpgradeMenu(runtime, () => {
+                upgrade.current = null;
+                world.command({ type: 'finish-upgrade' });
+              });
               reportCapture({
                 counterAtBirth: upgrade.current.motion.counter,
                 avatarAgeAtCapture: world.player.age,

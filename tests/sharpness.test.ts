@@ -74,11 +74,6 @@ interface Allowed {
 }
 const allowed: Allowed[] = [
   {
-    file: 'src/game/render/glow-filter.ts',
-    rule: 'resolution',
-    reason: 'glow filters and their scratch textures run at resolution 1 on purpose',
-  },
-  {
     file: 'src/game/assets/raster.ts',
     rule: 'resolution',
     reason: 'emptyRaster is a 1x placeholder, not a sharpness choice',

@@ -27,6 +27,16 @@ export class StageRuntime {
   }
   /** Where to draw the stage. The viewport supplies it while a run is on screen. */
   shakeOffset: () => Readonly<Vec> = () => NO_SHAKE;
+  /**
+   * True while the game's held picture carries the flashes itself, so the stage does not paint
+   * them again on top. The viewport supplies it while a run is on screen.
+   */
+  flashesHeld: () => boolean = () => false;
+  /**
+   * How far a draw at `alpha` holds the camera behind its latest place, for the background's
+   * smooth motion. The viewport supplies it while a run is on screen.
+   */
+  cameraLag: (alpha: number) => Readonly<Vec> = () => NO_SHAKE;
   /** Drawing only: it draws its own numbers, never the rules'. */
   readonly background = new MainBackground();
   private accumulator = 0;

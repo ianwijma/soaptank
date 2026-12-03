@@ -95,6 +95,8 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
   await expect(settings).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.locator('[data-pause-main]')).toHaveAttribute('inert', '');
   expect(
     await settings.evaluate((node) => getComputedStyle(node.parentElement!).backdropFilter),
   ).toBe('none');
@@ -124,5 +126,50 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   await expect(dim).toHaveCount(0);
   await expect(canvas).toBeVisible();
   expect(await sameCanvas()).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test(`the picture behind the pause panel holds still and moves again on resume`, async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('http://127.0.0.1:3102');
+  await page.getByLabel('Fixture').selectOption('pause-flow');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
+  const stage = page.locator('#stage');
+  const press = (name: string) =>
+    page.getByRole('button', { name, exact: true }).dispatchEvent('click');
+  const advance = (count: number) => press(`Advance${count} frames`);
+  const resume = async () => {
+    await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+    await advance(20);
+    await advance(20);
+    await advance(5);
+    await expect(stage).toHaveAttribute('data-world-mode', 'playing');
+  };
+
+  await advance(100);
+  await resume();
+  await press('Add burst');
+  await advance(5);
+  // Clicking PLAY left the pointer where the next panel's PLAY button appears. Its hover colour
+  // fades in over real time, not stage frames, so it could still be changing between screenshots.
+  await page.mouse.move(0, 0);
+  await press('Pause again');
+  await advance(100);
+  const held = await stage.screenshot();
+  // A second of stage frames: the world's artwork advances underneath.
+  await advance(20);
+  await advance(5);
+  await advance(5);
+  expect((await stage.screenshot()).equals(held)).toBe(true);
+
+  await resume();
+  const running = await stage.screenshot();
+  await advance(20);
+  expect((await stage.screenshot()).equals(running)).toBe(false);
   expect(errors).toEqual([]);
 });

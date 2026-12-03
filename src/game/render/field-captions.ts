@@ -2,13 +2,13 @@ import { Container, Text } from 'pixi.js';
 import { TUTORIAL } from '../core/tutorial';
 import type { Field } from '../core/types';
 import type { World } from '../simulation/world';
-import { fieldPoint, tutorialTransform } from './field-transform';
+import { fieldPoint, plainTransforms, type TransformSource } from './field-transform';
 
 /** Caption clips live at field-local (0,0), not in the fixed HUD or the scaled bubble background. */
 export class FieldCaptions {
   root = new Container();
   private nodes = new Map<Field, { stage: number; root: Container }>();
-  update(world: World) {
+  update(world: World, transforms: TransformSource = plainTransforms(world)) {
     const states = world.attachedFields();
     const fields = states.map(({ field }) => field);
     for (const [field, node] of this.nodes)
@@ -61,7 +61,7 @@ export class FieldCaptions {
         this.nodes.set(field, node);
         this.root.addChild(container);
       }
-      const transform = tutorialTransform(world, field);
+      const transform = transforms.tutorial(field);
       const point = fieldPoint({ x: 0, y: 0 }, transform);
       node.root.visible = source.rooted;
       node.root.scale.set(transform.scale);
