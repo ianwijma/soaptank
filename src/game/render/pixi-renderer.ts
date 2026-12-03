@@ -1,10 +1,32 @@
-import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import {
+  Application,
+  CanvasSource,
+  Container,
+  Graphics,
+  Sprite,
+  Texture,
+  type WebGLRenderer,
+} from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
+import { ArtBuckets } from '../assets/art-buckets';
+import { timePacer } from '../assets/load-steps';
 import { VISIBLE_AREA } from '../core/constants';
 import type { PoseReader } from '../core/art/pose-store';
 import { DEG } from '../core/math';
 import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
-import { STAGE_ANTIALIAS, UNSCALED, stageResolution, type RenderScale } from './sharpness';
+import {
+  ARTWORK_MEMORY_BUDGET,
+  ARTWORK_SCALE,
+  FALLBACK_MAX_TEXTURE_SIZE,
+  STAGE_ANTIALIAS,
+  UNSCALED,
+  artworkBucket,
+  fieldDiscScale,
+  stageResolution,
+  type ArtworkSize,
+  type RenderScale,
+} from './sharpness';
+import { FIELD_DISC_SIDE, drawFieldDisc } from './field-disc';
 import { MainBackgroundView } from './main-background-view';
 import type { Field, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
@@ -45,12 +67,23 @@ export class GameRenderer {
   private tacticalHud?: TacticalHudView;
   overlay = new Graphics();
   screenEffects = new Container();
-  private rasterTextures = new ArtTextures();
+  private rasterTextures = new ArtTextures(true);
   private ownedTextures: Texture[] = [];
   private tankNodes = new Map<Tank, TankView>();
   private actorLayers = new Map<Field, Container>();
   private fieldNodes = new Map<Field, Sprite>();
   private fieldTexture: Texture | null = null;
+  private fieldScale = 0;
+  /** The artwork at the scale bucket the screen needs; the tank views draw from its `view`. */
+  private buckets?: ArtBuckets;
+  private art: AssetPack;
+  private maxTextureSize = FALLBACK_MAX_TEXTURE_SIZE;
+  private artSizes: ArtworkSize[] = [];
+  private artKey = '';
+  /** The bucket last decided; none at first, so the starting 2x base holds nothing back. */
+  private decidedBucket: number | undefined;
+  private drawCount = 0;
+  private player?: Tank;
   private background: Sprite | null = null;
   private destroyed = false;
   private history = new MotionHistory();
@@ -60,7 +93,9 @@ export class GameRenderer {
   constructor(
     public assets: AssetPack,
     private externalMainEffects = false,
-  ) {}
+  ) {
+    this.art = assets;
+  }
   /** WebGL's default framebuffer may clear between RAFs: render and copy synchronously. */
   capture(context: CanvasRenderingContext2D) {
     this.app.render();
@@ -130,24 +165,89 @@ export class GameRenderer {
       this.projectiles,
       this.combatEffects.top,
     );
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 860;
-    const c = cv.getContext('2d')!;
-    const g = c.createLinearGradient(0, 0, 0, 860);
-    g.addColorStop(0, '#0ba5b5');
-    g.addColorStop(1, '#084366');
-    c.beginPath();
-    c.arc(430, 430, 423.75, 0, Math.PI * 2);
-    c.fillStyle = g;
-    c.fill();
-    const rim = c.createRadialGradient(430, 430, 400, 430, 430, 424);
-    rim.addColorStop(0, 'rgba(180,245,255,0)');
-    rim.addColorStop(0.8, 'rgba(180,245,255,.07)');
-    rim.addColorStop(1, 'rgba(210,250,255,.45)');
-    c.fillStyle = rim;
-    c.fill();
-    this.fieldTexture = Texture.from(cv);
-    this.ownedTextures.push(this.fieldTexture);
+    const gl = (this.app.renderer as WebGLRenderer).gl;
+    this.maxTextureSize = gl?.getParameter(gl.MAX_TEXTURE_SIZE) || FALLBACK_MAX_TEXTURE_SIZE;
+    // The pack is the base (ARTWORK_SCALE); the game draws from the bucket the screen needs.
+    this.artSizes = this.assets.rasters().map((r) => ({ width: r.width, height: r.height }));
+    this.fieldScale = fieldDiscScale(ARTWORK_SCALE, FIELD_DISC_SIDE, this.maxTextureSize);
+    this.fieldTexture = this.discTexture(this.fieldScale);
+    this.buckets = new ArtBuckets(this.assets, {
+      prepare: (bucket, stop) => this.prepareBucket(bucket, stop),
+      onSwap: () => this.swapBucket(),
+      onRelease: (rasters) => this.rasterTextures.release(rasters),
+    });
+    this.art = this.buckets.view;
+  }
+  private discTexture(scale: number) {
+    return new Texture({
+      source: new CanvasSource({
+        resource: drawFieldDisc(scale),
+        resolution: scale,
+        autoGenerateMipmaps: true,
+      }),
+    });
+  }
+  private pendingDisc: { scale: number; texture: Texture } | null = null;
+  /**
+   * Draw and upload the new field disc, in a task of its own. The part textures are made when the
+   * views take them (`swapBucket`), and only for the pictures in use, so the switch uploads a few
+   * textures, not the whole bucket.
+   */
+  private async prepareBucket(bucket: number, stop: () => boolean) {
+    const scale = fieldDiscScale(bucket, FIELD_DISC_SIDE, this.maxTextureSize);
+    if (scale === this.fieldScale) return;
+    await timePacer().yieldNow();
+    if (stop()) return;
+    const texture = this.discTexture(scale);
+    (this.app.renderer as WebGLRenderer).texture.initSource(texture.source);
+    this.pendingDisc = { scale, texture };
+  }
+  /** The tank views draw the new bucket: take its textures, the new disc, and drop the old ones. */
+  private swapBucket() {
+    for (const node of this.tankNodes.values()) node.retexture();
+    if (this.pendingDisc) {
+      const old = this.fieldTexture;
+      this.fieldTexture = this.pendingDisc.texture;
+      this.fieldScale = this.pendingDisc.scale;
+      this.pendingDisc = null;
+      for (const node of this.fieldNodes.values()) node.texture = this.fieldTexture;
+      old?.destroy(true);
+    }
+    this.rasterTextures.retain(new Set(this.art.rasters()));
+  }
+  /** The scale bucket the screen needs, asked of the artwork every frame (cheap) and decided on change. */
+  private requestArt(settings: Settings) {
+    const resolution = this.appliedResolution,
+      key = `${resolution}|${settings.zoom}`;
+    if (key !== this.artKey) {
+      this.artKey = key;
+      this.decidedBucket = artworkBucket({
+        resolution,
+        magnification: settings.zoom,
+        maxTextureSize: this.maxTextureSize,
+        sizes: this.artSizes,
+        discSide: FIELD_DISC_SIDE,
+        budget: ARTWORK_MEMORY_BUDGET,
+        current: this.decidedBucket,
+      });
+    }
+    if (this.decidedBucket !== undefined) this.buckets?.request(this.decidedBucket);
+  }
+  /** What the artwork is drawn at, for tests: the bucket, live textures, and the texels the player's
+   * pictures have per stage pixel they cover (the smallest). Written on the canvas as `data-art-*`. */
+  private publishArt() {
+    const canvas = this.app.canvas,
+      player = this.player && this.tankNodes.get(this.player);
+    let density = Infinity;
+    for (const { sprite, scale } of player?.sprites() ?? []) {
+      const shown = sprite.texture.orig.width * scale;
+      if (shown > 0) density = Math.min(density, sprite.texture.source.pixelWidth / shown);
+    }
+    canvas.dataset.artBucket = String(this.buckets?.bucket ?? ARTWORK_SCALE);
+    canvas.dataset.artTextures = String(this.rasterTextures.count);
+    canvas.dataset.artExtra = String(this.buckets?.extraRasters.length ?? 0);
+    canvas.dataset.artBuildMs = String(Math.round(this.buckets?.lastBuild?.ms ?? 0));
+    canvas.dataset.artDensity = Number.isFinite(density) ? density.toFixed(2) : '';
   }
   private fieldNode(field: Field) {
     let node = this.fieldNodes.get(field);
@@ -188,7 +288,7 @@ export class GameRenderer {
       node = undefined;
     }
     if (!node) {
-      node = new TankView(t.design, this.assets, this.rasterTextures, poses);
+      node = new TankView(t.design, this.art, this.rasterTextures, poses);
       this.tankNodes.set(t, node);
     }
     if (node.container.parent !== parent) parent.addChild(node.container);
@@ -211,6 +311,8 @@ export class GameRenderer {
       this.app.renderer.resize(VISIBLE_AREA.width, VISIBLE_AREA.height, resolution);
       this.keepStageSize();
     }
+    this.requestArt(settings);
+    this.player = world.player;
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;
       this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
@@ -438,6 +540,7 @@ export class GameRenderer {
           alpha: Math.max(0, flash.alpha) * flash.fillAlpha,
         });
     this.app.render();
+    if (this.drawCount++ % 30 === 0) this.publishArt();
   }
   destroy() {
     if (this.destroyed) return;
@@ -452,7 +555,10 @@ export class GameRenderer {
     this.combatEffects?.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
     this.app.destroy({ removeView: true }, { children: true });
+    this.buckets?.dispose();
     this.rasterTextures.destroy();
+    this.pendingDisc?.texture.destroy(true);
+    this.fieldTexture?.destroy(true);
     for (const tex of this.ownedTextures) tex.destroy(true);
     this.tankNodes.clear();
     this.actorLayers.clear();
