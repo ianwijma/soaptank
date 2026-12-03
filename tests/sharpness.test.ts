@@ -4,26 +4,58 @@ import { join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import {
   ARTWORK_SCALE,
+  MAX_CANVAS_SIDE,
   OFFSCREEN_ART_RESOLUTION,
-  stageSharpness,
+  STAGE_ANTIALIAS,
+  stageResolution,
 } from '../src/game/render/sharpness';
 
-test("the stage sharpness is today's value for each quality", () => {
-  expect(stageSharpness('high')).toEqual({
-    resolution: 2,
-    antialias: true,
-    imageRendering: 'auto',
-  });
-  expect(stageSharpness('medium')).toEqual({
-    resolution: 1,
-    antialias: false,
-    imageRendering: 'auto',
-  });
-  expect(stageSharpness('low')).toEqual({
-    resolution: 1,
-    antialias: false,
-    imageRendering: 'pixelated',
-  });
+const resolution = (cssScale: number, devicePixelRatio: number, efficient = false) =>
+  stageResolution({ cssScale, devicePixelRatio, stageWidth: 550, stageHeight: 450, efficient });
+
+test('the stage resolution is the pixels shown, stepped up to a multiple of 0.25', () => {
+  expect(resolution(1, 1)).toBe(1);
+  expect(resolution(1, 2)).toBe(2);
+  expect(resolution(1.5, 2)).toBe(3); // an exact multiple does not step up again
+  expect(resolution(1.2, 1)).toBe(1.25);
+  expect(resolution(1.26, 1)).toBe(1.5);
+  expect(resolution(1.01, 1)).toBe(1.25);
+  expect(resolution(1.3, 1.5)).toBe(2); // 1.95
+  expect(resolution(2.2, 1.25)).toBe(2.75); // 2.75 exactly
+});
+
+test('the stage resolution never goes below 1', () => {
+  expect(resolution(0.5, 1)).toBe(1);
+  expect(resolution(0.4, 2)).toBe(1);
+  expect(resolution(0, 2)).toBe(1);
+  expect(resolution(Number.NaN, 2)).toBe(1);
+});
+
+test('the canvas backing store stays within the cap, between steps if needed', () => {
+  expect(MAX_CANVAS_SIDE).toBe(4096);
+  const cap = MAX_CANVAS_SIDE / 550;
+  expect(resolution(20, 2)).toBe(cap);
+  expect(cap).not.toBe(Math.round(cap / 0.25) * 0.25);
+  expect(Math.ceil(550 * resolution(20, 2))).toBeLessThanOrEqual(MAX_CANVAS_SIDE);
+  // The longer side counts: a tall stage is capped by its height.
+  expect(
+    stageResolution({
+      cssScale: 20,
+      devicePixelRatio: 2,
+      stageWidth: 450,
+      stageHeight: 1000,
+      efficient: false,
+    }),
+  ).toBe(MAX_CANVAS_SIDE / 1000);
+});
+
+test('Efficiency Mode draws one canvas pixel per stage pixel', () => {
+  expect(resolution(3, 2, true)).toBe(1);
+  expect(resolution(1, 1, true)).toBe(1);
+});
+
+test('the stage is always antialiased', () => {
+  expect(STAGE_ANTIALIAS).toBe(true);
 });
 
 test('the artwork scale and the offscreen resolution are the constant 2', () => {
