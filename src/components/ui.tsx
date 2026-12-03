@@ -29,7 +29,6 @@ export function Icon({
     | 'library'
     | 'back'
     | 'info'
-    | 'fullscreen'
     | 'pause'
     | 'close'
     | 'trash'
@@ -69,7 +68,6 @@ export function Icon({
         <path d="M12 10v7m0-11v1" />
       </>
     ),
-    fullscreen: <path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6" />,
     pause: <path d="M8 5v14M16 5v14" />,
     close: <path d="m5 5 14 14M5 19 19 5" />,
     trash: (
