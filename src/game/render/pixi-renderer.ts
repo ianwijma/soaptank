@@ -18,13 +18,10 @@ import { FieldCaptions } from './field-captions';
 import { TacticalHudView } from './tactical-hud-view';
 import { TankView } from './tank-view';
 import { CombatEffectsView } from './combat-effects-view';
-import {
-  avatarTransform,
-  fieldPoint,
-  fieldTransform,
-  worldLayerTransform,
-  type FieldTransform,
-} from './field-transform';
+import { fieldPoint, type FieldTransform } from './field-transform';
+import { MotionHistory } from './motion-history';
+import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
+import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
 import { HeldPicture } from './held-picture';
 import { FieldUnderAvatarView } from './field-under-avatar-view';
@@ -57,6 +54,7 @@ export class GameRenderer {
   private fieldTexture: Texture | null = null;
   private background: Sprite | null = null;
   private destroyed = false;
+  private history = new MotionHistory();
   private renderScale: RenderScale = UNSCALED;
   private appliedResolution = 0;
   private appliedEfficient: boolean | null = null;
@@ -169,7 +167,38 @@ export class GameRenderer {
     }
     return node;
   }
-  private tank(t: Tank, transform: FieldTransform, parent: Container, poses: PoseReader) {
+  /**
+   * Smooth motion: call once after every `World.step` and every `World.artworkFrame`. The next
+   * draws blend from the placements seen here to the world's next ones. Never calling it, or
+   * drawing with alpha 1, draws the world exactly as it is.
+   */
+  frame(world: World) {
+    recordWorld(this.history, world);
+  }
+  private holds(world: World) {
+    return this.holdWhilePaused && world.mode === 'paused';
+  }
+  /**
+   * The blend a draw at `alpha` shows. A held picture is built from the latest step: a pause can
+   * begin between two steps, and holding that half-way blend would jump when the picture is built
+   * again or the world runs again.
+   */
+  motion(world: World, alpha: number) {
+    return new MotionView(this.history, world, this.holds(world) ? 1 : alpha);
+  }
+  /** How far a draw at `alpha` holds the camera back, for the background behind this canvas. */
+  cameraLag(world: World, alpha: number) {
+    return this.motion(world, alpha).cameraLag();
+  }
+  private tank(
+    t: Tank,
+    transform: FieldTransform,
+    parent: Container,
+    poses: PoseReader,
+    blended?: Placement,
+    /** The avatar sits at its transform's origin: only its angles are blended. */
+    avatar = false,
+  ) {
     let node = this.tankNodes.get(t);
     if (node && node.design !== t.design) {
       node.destroy();
@@ -181,13 +210,19 @@ export class GameRenderer {
       this.tankNodes.set(t, node);
     }
     if (node.container.parent !== parent) parent.addChild(node.container);
-    node.update(t);
-    const point = fieldPoint(t, transform);
+    node.update(t, blended?.angles);
+    const point = fieldPoint(blended && !avatar ? { x: blended.x, y: blended.y } : t, transform);
     node.container.position.set(point.x, point.y);
     node.container.scale.set(transform.scale);
     return node;
   }
-  draw(world: World, settings: Settings) {
+  /**
+   * `alpha` in [0, 1) is the fraction of a step that has passed since the latest rule step: the
+   * picture blends from the previous step's placement to the latest (see `frame`). The default 1
+   * draws the latest state.
+   */
+  draw(world: World, settings: Settings, alpha = 1) {
+    const motion = this.motion(world, alpha);
     const resolution = this.stageResolution(settings);
     if (resolution !== this.appliedResolution) {
       this.appliedResolution = resolution;
@@ -200,7 +235,7 @@ export class GameRenderer {
     }
     const offset = this.externalMainEffects ? NO_SHAKE : drawnShake(world, settings);
     const correction = collapseShakeCorrection(world, settings);
-    const paused = this.holdWhilePaused && world.mode === 'paused';
+    const paused = this.holds(world);
     const action = this.heldPicture.next(paused, resolution, [
       settings.zoom,
       offset.x,
@@ -219,7 +254,7 @@ export class GameRenderer {
     this.root.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
     this.root.scale.set(settings.zoom);
     const activeFields = world.attachedFields().map(({ field }) => field);
-    this.captions?.update(world);
+    this.captions?.update(world, motion);
     // Project renderable owners only; obsolete wrapper projections must not retain
     // historical worlds. The simulation retains identities and poses.
     for (const [field, view] of this.underAvatarNodes)
@@ -236,7 +271,7 @@ export class GameRenderer {
         this.underAvatarNodes.set(field, view);
         this.underAvatars.addChild(view.root);
       }
-      view.update(read, fieldTransform(world, field));
+      view.update(read, motion.field(field), motion.avatarUnder(field));
     }
 
     for (const [field, node] of this.fieldNodes)
@@ -246,11 +281,11 @@ export class GameRenderer {
       }
     const states = world.attachedFields().map((state) => ({
       ...state,
-      transform: fieldTransform(world, state.field, 'actors'),
+      transform: motion.field(state.field, 'actors'),
     }));
     for (const { field } of states) {
       const node = this.fieldNode(field),
-        transform = fieldTransform(world, field, 'background'),
+        transform = motion.field(field, 'background'),
         scale = transform.scale;
       node.visible = world.fieldDisplays.read(field).root.rooted;
       node.alpha = transform.alpha ?? 1;
@@ -277,14 +312,21 @@ export class GameRenderer {
       this.entities.setChildIndex(layer, index);
       layer.visible = (transform.alpha ?? 1) !== 0;
       return [...world.actorParents.owned(field)].map((tank, childIndex) => {
-        const view = this.tank(tank, transform, layer, world.poses);
+        const view = this.tank(tank, transform, layer, world.poses, motion.tank(tank, field));
         layer.setChildIndex(view.container, childIndex);
-        return { tank, transform };
+        return { tank, transform, field: field as Field | undefined };
       });
     });
-    const playerTransform = avatarTransform(world);
-    const playerNode = this.tank(world.player, playerTransform, this.entities, world.poses);
-    tanks.push({ tank: world.player, transform: playerTransform });
+    const playerTransform = motion.avatar();
+    const playerNode = this.tank(
+      world.player,
+      playerTransform,
+      this.entities,
+      world.poses,
+      motion.tank(world.player),
+      true,
+    );
+    tanks.push({ tank: world.player, transform: playerTransform, field: undefined });
     const retained = new Set(tanks.map(({ tank }) => tank));
     for (const [tank, node] of this.tankNodes)
       if (!retained.has(tank)) {
@@ -306,7 +348,7 @@ export class GameRenderer {
         }
     for (const graphics of this.shotLayers.values()) graphics.clear();
     for (const { runtime, field } of states) {
-      const transform = worldLayerTransform(world, field, 'bullet');
+      const transform = motion.layer(field, 'bullet');
       let drawing = this.shotLayers.get(field);
       if (!drawing) {
         drawing = new Graphics();
@@ -319,60 +361,68 @@ export class GameRenderer {
         if (b.dead) continue;
         const owner =
           b.kind === 'turret' ? tanks.find(({ tank }) => tank.uid === b.owner) : undefined;
-        if (drawProjectile(drawing, b, owner?.tank)) continue;
-        if (b.artPose && !b.artPose.placements.length) continue;
-        const color = b.enemy ? 0xdf6688 : 0xff503b;
-        if (b.kind === 'whip') {
-          for (const p of whipSamples(b)) {
+        const moved = motion.bullet(b, field);
+        const target =
+          owner && tetherTarget(b, moved, motion.tank(owner.tank, owner.field) ?? owner.tank);
+        if (moved) blendProjectile(drawing, b, moved);
+        try {
+          if (drawProjectile(drawing, b, target)) continue;
+          if (b.artPose && !b.artPose.placements.length) continue;
+          const color = b.enemy ? 0xdf6688 : 0xff503b;
+          if (b.kind === 'whip') {
+            for (const p of whipSamples(b)) {
+              drawing
+                .circle(p.x, p.y, 5)
+                .fill({ color: 0xffcf46, alpha: 0.8 })
+                .stroke({ color: 0xffffae, alpha: 0.7, width: 1 });
+            }
+          } else if (b.kind === 'beam' || b.kind === 'healBeam') {
+            const ex = b.x + Math.cos(b.angle * DEG) * (b.beamLength ?? b.speed),
+              ey = b.y + Math.sin(b.angle * DEG) * (b.beamLength ?? b.speed);
             drawing
-              .circle(p.x, p.y, 5)
-              .fill({ color: 0xffcf46, alpha: 0.8 })
-              .stroke({ color: 0xffffae, alpha: 0.7, width: 1 });
+              .moveTo(b.x, b.y)
+              .lineTo(ex, ey)
+              .stroke({ color: b.kind === 'beam' ? 0xc9faff : 0x7dffad, width: 2, alpha: 0.85 });
+          } else if (b.kind === 'turret') {
+            drawing
+              .circle(b.x, b.y, 8)
+              .fill({ color: 0xa9b4ee, alpha: 0.3 })
+              .stroke({ color: 0xf5ebff, width: 1 });
+            drawing
+              .circle(b.x, b.y, Math.max(1, (b.build ?? 1) * 1.4))
+              .fill({ color: 0xe1dbff, alpha: 0.6 });
+          } else if (b.kind === 'mine' || b.kind === 'seekerMine') {
+            drawing
+              .circle(b.x, b.y, 4)
+              .fill({
+                color: b.kind === 'mine' ? 0xc7a5df : 0x79adb4,
+                alpha: b.kind === 'seekerMine' ? 0.35 : 0.8,
+              })
+              .stroke({ color: 0xffffff, width: 0.5, alpha: 0.6 });
+          } else {
+            const dx = Math.cos(b.angle * DEG),
+              dy = Math.sin(b.angle * DEG);
+            drawing
+              .moveTo(b.x - dx * 7, b.y - dy * 7)
+              .lineTo(b.x, b.y)
+              .stroke({
+                color: b.status ? 0xba7cdf : color,
+                width: Math.max(1, b.radius),
+                alpha: 0.7 * (b.artAlpha ?? 1),
+              });
+            drawing
+              .circle(b.x, b.y, Math.max(0.9, b.radius * 0.65))
+              .fill({ color: b.enemy ? 0xf5c9e4 : 0xfff2bf, alpha: b.artAlpha ?? 1 });
           }
-        } else if (b.kind === 'beam' || b.kind === 'healBeam') {
-          const ex = b.x + Math.cos(b.angle * DEG) * (b.beamLength ?? b.speed),
-            ey = b.y + Math.sin(b.angle * DEG) * (b.beamLength ?? b.speed);
-          drawing
-            .moveTo(b.x, b.y)
-            .lineTo(ex, ey)
-            .stroke({ color: b.kind === 'beam' ? 0xc9faff : 0x7dffad, width: 2, alpha: 0.85 });
-        } else if (b.kind === 'turret') {
-          drawing
-            .circle(b.x, b.y, 8)
-            .fill({ color: 0xa9b4ee, alpha: 0.3 })
-            .stroke({ color: 0xf5ebff, width: 1 });
-          drawing
-            .circle(b.x, b.y, Math.max(1, (b.build ?? 1) * 1.4))
-            .fill({ color: 0xe1dbff, alpha: 0.6 });
-        } else if (b.kind === 'mine' || b.kind === 'seekerMine') {
-          drawing
-            .circle(b.x, b.y, 4)
-            .fill({
-              color: b.kind === 'mine' ? 0xc7a5df : 0x79adb4,
-              alpha: b.kind === 'seekerMine' ? 0.35 : 0.8,
-            })
-            .stroke({ color: 0xffffff, width: 0.5, alpha: 0.6 });
-        } else {
-          const dx = Math.cos(b.angle * DEG),
-            dy = Math.sin(b.angle * DEG);
-          drawing
-            .moveTo(b.x - dx * 7, b.y - dy * 7)
-            .lineTo(b.x, b.y)
-            .stroke({
-              color: b.status ? 0xba7cdf : color,
-              width: Math.max(1, b.radius),
-              alpha: 0.7 * (b.artAlpha ?? 1),
-            });
-          drawing
-            .circle(b.x, b.y, Math.max(0.9, b.radius * 0.65))
-            .fill({ color: b.enemy ? 0xf5c9e4 : 0xfff2bf, alpha: b.artAlpha ?? 1 });
+        } finally {
+          if (moved) drawing.restore();
         }
       }
     }
     const displayedPickups = new Set<Pickup>();
     let pickupIndex = 0;
     for (const { field } of states) {
-      const transform = fieldTransform(world, field, 'life');
+      const transform = motion.field(field, 'life');
       for (const b of world.pickupDisplays.owned(field)) {
         const clip = world.pickupDisplays.read(b)!.clip;
         displayedPickups.add(b);
@@ -384,7 +434,8 @@ export class GameRenderer {
         }
         this.pickupArt.setChildIndex(drawing, pickupIndex++);
         drawing.clear();
-        const point = fieldPoint(b, transform);
+        const moved = motion.pickup(b, field);
+        const point = fieldPoint(moved ? { x: moved.x, y: moved.y } : b, transform);
         drawing.position.set(point.x, point.y);
         const authoredScale =
           clip.symbol === 1820 ? 2.2500152587890625 : clip.symbol === 1817 ? 1.6759185791015625 : 1;
@@ -405,8 +456,11 @@ export class GameRenderer {
         drawing.destroy();
         this.pickupNodes.delete(pickup);
       }
-    this.combatEffects?.update(projectEffects(world, correction), projectLowerEffectMasks(world));
-    this.tacticalHud?.update(world.tacticalHud);
+    this.combatEffects?.update(
+      projectEffects(world, correction, motion),
+      projectLowerEffectMasks(world, motion),
+    );
+    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(settings.zoom));
     this.minimap?.update(world);
     this.hud?.update(world);
     this.editSlider?.update(world.editSlider);

@@ -83,6 +83,7 @@ export function GameViewport({
       unsubscribeScale: (() => void) | undefined,
       releaseCapture: (() => void) | undefined,
       releaseFlashes: (() => void) | undefined,
+      releaseCameraLag: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
       input: GameInput | undefined;
     async function start() {
@@ -116,6 +117,12 @@ export function GameViewport({
           () => world.command({ type: 'release-fire' }),
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
+        const still = stage.cameraLag,
+          drawing = renderer;
+        stage.cameraLag = (alpha) => drawing.cameraLag(world, alpha);
+        releaseCameraLag = () => {
+          stage.cameraLag = still;
+        };
         host.current.focus({ preventScroll: true });
         renderer.draw(world, settingsRef.current);
         releaseCapture = stage.capture.register({
@@ -137,10 +144,13 @@ export function GameViewport({
             // Choose once at entry: a newly born menu does not interrupt this world's run.
             if (upgradeOpenRef.current?.()) world.artworkFrame();
             else world.step(input!.frame());
+            // Every frame of the world, a step or an artwork-only one: a world that holds still
+            // then has the same placement before and after, so any alpha draws it still.
+            renderer!.frame(world);
             audio?.playEvents(world.drainEvents(), settingsRef.current);
           },
-          draw: () => {
-            renderer!.draw(world, settingsRef.current);
+          draw: (alpha) => {
+            renderer!.draw(world, settingsRef.current, alpha);
             if (world.revision !== lastRevision) {
               lastRevision = world.revision;
               changeRef.current();
@@ -156,6 +166,7 @@ export function GameViewport({
       cancelled = true;
       releaseCapture?.();
       releaseFlashes?.();
+      releaseCameraLag?.();
       unsubscribe?.();
       unsubscribeScale?.();
       input?.dispose();

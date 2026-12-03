@@ -40,8 +40,12 @@ export class TankView {
       return { root, animation, sprite };
     });
   }
-  update(t: Tank) {
-    this.container.angle = t.rotation;
+  /**
+   * `angles` are the blended body angle and then each part's angle (see `tankAngles`); without
+   * them the tank is drawn at the angles it has now. Only placement is blended, never the poses.
+   */
+  update(t: Tank, angles?: readonly number[]) {
+    this.container.angle = angles ? angles[0] : t.rotation;
     this.container.alpha = 1;
     this.shield.alpha = t.alpha;
     for (const [i, part] of t.design.parts.entries()) {
@@ -50,7 +54,8 @@ export class TankView {
         t.displayChildren.includes(`part:${part.key}`) &&
         !t.hiddenParts.has(part.key) &&
         !t.removedParts.has(part.key);
-      view.root.angle = t.guns.find((g) => g.part.key === part.key)?.angle ?? part.rotation;
+      view.root.angle =
+        angles?.[i + 1] ?? t.guns.find((g) => g.part.key === part.key)?.angle ?? part.rotation;
       if (view.root.visible) {
         view.animation?.setParentAlpha(t.alpha);
         view.animation?.updatePose(this.poses.partClip(t, part));
