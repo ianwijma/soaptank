@@ -130,7 +130,9 @@ export class MainBackgroundView {
     }
     this.bare.width = this.width;
     this.bare.height = this.height;
-    const bare = this.bare.getContext('2d', { alpha: false })!;
+    // `willReadFrequently` here too: it is read by a 1x1 copy per changed pixel, which must not
+    // read back from the GPU.
+    const bare = this.bare.getContext('2d', { alpha: false, willReadFrequently: true })!;
     bare.fillStyle = gradient;
     bare.fillRect(0, 0, this.width, this.height);
   }
