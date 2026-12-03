@@ -82,6 +82,26 @@ export function tutorialTransform(world: World, field: Field) {
     read.root.pose.alpha * (slot ? read.slots[slot].pose.alpha : 1) * read.tutorial.pose.alpha,
   );
 }
+/**
+ * Where the renderer gets the transforms of a world. `plainTransforms` reads them as the world
+ * holds them; the smooth-motion view (`motion-view.ts`) blends them between two rule steps.
+ */
+export interface TransformSource {
+  field(field: Field, slot?: FieldSlot): FieldTransform;
+  layer(field: Field, kind: Exclude<WorldLayerKind, 'screen'>): FieldTransform;
+  bottom(field: Field): FieldTransform;
+  avatar(): FieldTransform;
+  tutorial(field: Field): FieldTransform;
+}
+export function plainTransforms(world: World): TransformSource {
+  return {
+    field: (field, slot) => fieldTransform(world, field, slot),
+    layer: (field, kind) => worldLayerTransform(world, field, kind),
+    bottom: (field) => bottomTransform(world, field),
+    avatar: () => avatarTransform(world),
+    tutorial: (field) => tutorialTransform(world, field),
+  };
+}
 export function fieldPoint<T extends Vec>(point: T, transform: FieldTransform): T {
   if (transform.matrix) {
     const source = displayMatrixPoint(transform.matrix, {

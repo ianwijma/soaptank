@@ -3,6 +3,64 @@ import { World, emptyInput } from '../src/game/simulation/world';
 import { expect, test } from 'bun:test';
 import { BackgroundParticles, MainBackground } from '../src/game/core/main-background';
 import paint from '../src/game/data/main-background.json';
+import { MainBackgroundView, particleParallax } from '../src/game/render/main-background-view';
+
+/** Runs `body` with a canvas stand-in that keeps the pixels the view uploads. */
+function withCanvas(body: (painted: () => string[]) => void) {
+  let pixels: string[] = [];
+  const context = {
+    createImageData: (width: number, height: number) => ({
+      width,
+      data: new Uint8ClampedArray(width * height * 4),
+    }),
+    putImageData: ({ width, data }: ImageData) => {
+      pixels = [];
+      for (let i = 3; i < data.length; i += 4)
+        if (data[i]) pixels.push(`${((i - 3) / 4) % width},${Math.floor((i - 3) / 4 / width)}`);
+    },
+    createLinearGradient: () => ({ addColorStop() {} }),
+    drawImage() {},
+    fillRect() {},
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) },
+  });
+  try {
+    body(() => pixels);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+}
+
+test('the view draws particles on by their parallax share of the lag, unless stopped', () => {
+  withCanvas((painted) => {
+    const background = new MainBackground(() => 0.5);
+    background.advance();
+    const view = new MainBackgroundView(),
+      lag = { x: 40, y: -20 },
+      layer = background.layers[1];
+    const expected = (x: number, y: number) =>
+      [
+        ...new Set(
+          layer.painted.map((p) => {
+            const share = particleParallax(p.z);
+            return `${Math.trunc(p.x + x * share)},${Math.trunc(p.y + y * share)}`;
+          }),
+        ),
+      ].sort();
+    view.draw(background);
+    expect(painted().sort()).toEqual(expected(0, 0));
+    view.draw(background, lag);
+    expect(painted().sort()).toEqual(expected(lag.x, lag.y));
+    expect(expected(lag.x, lag.y)).not.toEqual(expected(0, 0));
+    background.stop();
+    view.draw(background, lag);
+    expect(painted().sort()).toEqual(expected(0, 0));
+  });
+});
 
 test('Main shape356 retains its authored gradient matrix and duplicate end stops', () => {
   expect(paint.symbol).toBe(357);
