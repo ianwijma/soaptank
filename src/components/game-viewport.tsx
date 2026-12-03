@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Settings } from '@/game/core/types';
 import { drawnShake } from '@/game/render/drawn-shake';
+import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
@@ -81,7 +82,6 @@ export function GameViewport({
     let cancelled = false,
       unsubscribe: (() => void) | undefined,
       unsubscribeScale: (() => void) | undefined,
-      releaseCapture: (() => void) | undefined,
       releaseFlashes: (() => void) | undefined,
       releaseCameraLag: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
@@ -90,7 +90,8 @@ export function GameViewport({
       const { GameRenderer } = await import('@/game/render/pixi-renderer');
       if (cancelled || !host.current) return;
       renderer = new GameRenderer(pack, true);
-      renderer.holdWhilePaused = true;
+      renderer.holdBehindScreens = true;
+      renderer.menuOpen = () => upgradeOpenRef.current?.() ?? false;
       try {
         if (renderScale) {
           const target = renderer;
@@ -125,14 +126,8 @@ export function GameViewport({
         };
         host.current.focus({ preventScroll: true });
         renderer.draw(world, settingsRef.current);
-        releaseCapture = stage.capture.register({
-          order: 0,
-          base: true,
-          prepare: () => renderer!.draw(world, settingsRef.current),
-          draw: (context) => renderer!.capture(context),
-        });
         const painted = stage.flashesHeld;
-        stage.flashesHeld = () => world.mode === 'paused';
+        stage.flashesHeld = () => screenHoldsFlashes(world.mode);
         releaseFlashes = () => {
           stage.flashesHeld = painted;
         };
@@ -164,7 +159,6 @@ export function GameViewport({
     void start();
     return () => {
       cancelled = true;
-      releaseCapture?.();
       releaseFlashes?.();
       releaseCameraLag?.();
       unsubscribe?.();

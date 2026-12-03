@@ -39,13 +39,6 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
     dialog = page.getByRole('dialog', { name: 'Paused', exact: true }),
     dim = page.locator('.dim-layer'),
     canvas = stage.locator('canvas').first();
-  // The stage-layer proof that upgrade and win still rely on.
-  expect(JSON.parse((await stage.getAttribute('data-capture-layers'))!)).toEqual({
-    early: true,
-    combined: [128, 0, 127, 255],
-    base: [0, 0, 255, 255],
-    released: true,
-  });
   const advance = (count: number) =>
     page
       .getByRole('button', { name: `Advance${count} frames`, exact: true })

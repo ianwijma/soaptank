@@ -4,20 +4,18 @@ export type UpgradeChild = 'creator' | 'viewer';
 export type UpgradeMenuCommand =
   | { type: 'update-viewer' }
   | { type: 'attach-bottom-handlers' }
-  | { type: 'save-bitmap'; index: number }
-  | { type: 'blur-bitmap' }
-  | { type: 'restore-bitmap'; index: number; written: boolean }
   | { type: 'write-foreground-alpha'; value: number; alpha: number }
   | { type: 'finish' };
 
+/** The last value of `UpgradeMenuMotion.counter` while the menu opens. */
+export const UPGRADE_PROGRESS_LAST = 39;
+
 /** The upgrade menu run owns a retained menu clock, independently of its child screen.
- * Setup's initial capture and actual offer/listener readiness belong to its caller.
+ * Actual offer/listener readiness belongs to its caller.
  */
 export class UpgradeMenuMotion {
-  /** Counter and history index: the latter points at the next unwritten history slot. */
+  /** Counts 0 to 39 while the menu opens and back down to -1 while it closes; it gates the end. */
   counter = 0;
-  historyIndex = 0;
-  savedFrames = 0;
   /** Signed alpha getter, not CSS-clamped paint opacity. */
   foregroundAlpha = 1;
   bottomHandlersAttached = false;
@@ -55,7 +53,12 @@ export class UpgradeMenuMotion {
     return true;
   }
 
-  /** Ordered commands describe bitmap work without owning a DOM, image or world. */
+  /** `counter` as a fraction of its range, 0 to 1: how far the dim behind the menu has come in. */
+  get progressFraction() {
+    return Math.min(1, Math.max(0, this.counter / UPGRADE_PROGRESS_LAST));
+  }
+
+  /** Ordered commands describe the menu's own steps without owning a DOM or a world. */
   advance(): UpgradeMenuCommand[] {
     if (this.finished) return [];
     const commands: UpgradeMenuCommand[] = [];
@@ -71,29 +74,13 @@ export class UpgradeMenuMotion {
       const value = this.foregroundAlpha - 0.025;
       this.foregroundAlpha = displayAlpha(value);
       commands.push({ type: 'write-foreground-alpha', value, alpha: this.foregroundAlpha });
-      if (this.counter % 2 === 0) {
-        commands.push({
-          type: 'restore-bitmap',
-          index: this.historyIndex,
-          written: this.historyIndex >= 0 && this.historyIndex < this.savedFrames,
-        });
-        this.historyIndex--;
-      }
       return commands;
     }
     if (this.counter === 38) {
       this.bottomHandlersAttached = true;
       commands.push({ type: 'attach-bottom-handlers' });
     }
-    if (this.counter < 39) {
-      this.counter++;
-      if (this.counter % 2 === 0) {
-        commands.push({ type: 'save-bitmap', index: this.historyIndex });
-        commands.push({ type: 'blur-bitmap' });
-        this.historyIndex++;
-        this.savedFrames++;
-      }
-    }
+    if (this.counter < UPGRADE_PROGRESS_LAST) this.counter++;
     return commands;
   }
 }

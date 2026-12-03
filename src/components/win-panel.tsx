@@ -1,47 +1,41 @@
 'use client';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { VISIBLE_AREA } from '@/game/core/constants';
 import { WIN_SCREEN } from '@/game/core/win-screen';
 import type { WinScreen } from '@/game/services/win-screen';
+import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
 import { Dialog } from './ui';
 import { cssFontFamily } from './font-family';
 
 /** Win-screen art; there is deliberately no parts-pack promotion. */
 export function WinPanel({ screen }: { screen: WinScreen }) {
   const [hovered, setHovered] = useState('');
-  const backdrop = useRef<HTMLCanvasElement>(null),
+  const dim = useRef<HTMLDivElement>(null),
     foreground = useRef<HTMLDivElement>(null),
     container = useRef<HTMLDivElement>(null);
   useLayoutEffect(
     () =>
       screen.observe(() => {
-        const canvas = backdrop.current!,
-          context = canvas.getContext('2d')!;
-        context.clearRect(0, 0, VISIBLE_AREA.width, VISIBLE_AREA.height);
-        screen.drawBackdrop(context);
+        dim.current!.style.opacity = String(dimOpacity(SCREEN_DIM, screen.motion.progressFraction));
         foreground.current!.style.opacity = String(screen.motion.alpha);
         foreground.current!.style.zIndex = screen.foregroundRaised ? '2' : '0';
         const data = container.current!.dataset;
         data.winAge = String(screen.motion.age);
-        data.blurPasses = String(screen.motion.blurPasses);
+        data.dimProgress = String(screen.motion.progress);
         data.contentFrame = String(screen.motion.contentFrame);
         data.foregroundRaised = String(screen.foregroundRaised);
-        data.captureCount = String(screen.captureCount);
-        data.savedFrames = String(screen.history?.savedFrames ?? 0);
       }),
     [screen],
   );
   return (
     <Dialog title="You've Proven Yourself The Greatest!" className="stage-dialog win-screen">
       <div ref={container}>
-        <canvas
-          ref={backdrop}
-          className="win-bitmap"
-          width={VISIBLE_AREA.width}
-          height={VISIBLE_AREA.height}
-          aria-hidden="true"
-        />
-        <div ref={foreground} style={{ opacity: 0, position: 'absolute', inset: 0 }}>
+        {/* The live game view stays visible behind this layer. */}
+        <DimLayer ref={dim} dim={SCREEN_DIM} progress={screen.motion.progressFraction} />
+        <div
+          ref={foreground}
+          className="win-foreground"
+          style={{ opacity: 0, position: 'absolute', inset: 0 }}
+        >
           {WIN_SCREEN.pieces.map((piece) => {
             const button = piece.name === 'ws_continue_mc' || piece.name === 'ws_main_menu';
             const label = piece.name === 'ws_continue_mc' ? 'Continue Your Game' : 'Main Menu';

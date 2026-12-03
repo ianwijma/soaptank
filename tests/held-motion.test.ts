@@ -4,10 +4,10 @@ import { GameRenderer } from '../src/game/render/pixi-renderer';
 import { World, emptyInput } from '../src/game/simulation/world';
 
 /** A renderer that has seen a player on the move, so that a blend differs from the latest step. */
-function moving(holdWhilePaused: boolean) {
+function moving(holdBehindScreens: boolean) {
   const world = new World([], [], 4),
     renderer = new GameRenderer({} as AssetPack, true);
-  renderer.holdWhilePaused = holdWhilePaused;
+  renderer.holdBehindScreens = holdBehindScreens;
   renderer.frame(world);
   for (let i = 0; i < 15; i++) {
     world.step({ ...emptyInput(), right: true });
@@ -31,6 +31,18 @@ test('a pause between two steps holds the latest step, not the blend', () => {
   expect(held.avatar()).toEqual(renderer.motion(world, 1).avatar());
   expect(held.tank(world.player)).toBeUndefined();
   expect(renderer.cameraLag(world, 0.5)).toEqual({ x: 0, y: 0 });
+});
+
+test('an upgrade or edit menu between two steps holds the latest step too', () => {
+  const { world, renderer } = moving(true),
+    field = world.currentWrapper,
+    latest = renderer.motion(world, 1).field(field);
+  renderer.menuOpen = () => true;
+  expect(renderer.motion(world, 0.5).field(field)).toEqual(latest);
+  expect(renderer.motion(world, 0.5).tank(world.player)).toBeUndefined();
+  expect(renderer.cameraLag(world, 0.5)).toEqual({ x: 0, y: 0 });
+  renderer.menuOpen = () => false;
+  expect(renderer.motion(world, 0.5).tank(world.player)).toBeDefined();
 });
 
 test('a renderer that does not hold keeps blending a paused world', () => {

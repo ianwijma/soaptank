@@ -1,5 +1,38 @@
 import { expect, test } from 'bun:test';
-import { HeldPicture } from '../src/game/render/held-picture';
+import type { WorldMode } from '../src/game/core/types';
+import {
+  HeldPicture,
+  screenHoldsFlashes,
+  screenHoldsPicture,
+} from '../src/game/render/held-picture';
+
+const MODES: Record<WorldMode, true> = {
+  playing: true,
+  stopped: true,
+  transit: true,
+  collapse: true,
+  paused: true,
+  upgrade: true,
+  'secondary-help': true,
+  won: true,
+};
+const modes = Object.keys(MODES) as WorldMode[];
+
+test('pause, the upgrade menu and the win panel hold the picture; nothing else does', () => {
+  expect(modes.filter((mode) => screenHoldsPicture(mode, false))).toEqual([
+    'paused',
+    'upgrade',
+    'won',
+  ]);
+});
+
+test('an open upgrade or edit menu holds the picture whatever the mode says', () => {
+  expect(modes.filter((mode) => screenHoldsPicture(mode, true))).toEqual(modes);
+});
+
+test('only pause holds the screen flashes, so a win or upgrade flash still fades', () => {
+  expect(modes.filter(screenHoldsFlashes)).toEqual(['paused']);
+});
 
 test('a running world is drawn every time', () => {
   const picture = new HeldPicture();

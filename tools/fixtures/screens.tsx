@@ -8,9 +8,8 @@ import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { FieldVisit } from '../../src/game/core/field-visit';
 import { StageRuntime } from '../../src/game/services/stage-runtime';
-import { WinScreen, winShade } from '../../src/game/services/win-screen';
+import { WinScreen } from '../../src/game/services/win-screen';
 import { World } from '../../src/game/simulation/world';
-import { premultiplyBitmap } from '../../src/game/core/bitmap-blur';
 
 /** Production viewport/Main paint and win service, with a manually delivered shared clock.
  * The boss-completion setup is a controlled fixture, not an ordinary earned playthrough.
@@ -43,7 +42,6 @@ export function showWinScreen(
     host.dataset.hitTimer = String(world?.hitSoundTimer ?? -1);
     host.dataset.bossDefeated = String(world?.bossDefeated ?? false);
     host.dataset.backgroundAges = JSON.stringify(stage.background.layers.map((layer) => layer.age));
-    host.dataset.retainedBytes = String(win?.history?.retainedBytes ?? 0);
     host.dataset.ready = String(ready);
   };
   const fresh = () => {
@@ -64,8 +62,7 @@ export function showWinScreen(
         forced: target.runtimeFor(target.field).pickups.some((p) => p.forced),
         playerAge: target.player.age,
       });
-      const service = new WinScreen(stage, winShade(), (action) => {
-        host.dataset.disposedBytes = String(service.history?.retainedBytes ?? 0);
+      const service = new WinScreen(stage, (action) => {
         host.dataset.disposedAge = String(service.motion.age);
         win = null;
         previousWorld = target;
@@ -107,37 +104,12 @@ export function showWinScreen(
         advance(Math.min(5, remaining) * 20); // Shared catch-up cohorts.
       report();
     });
+  // A slow, large burst: its artwork keeps advancing while the win panel is open.
+  button('Win add burst', () => world?.addEffect({ x: -150, y: -110 }, 'burst', 90, 0xffffff, 600));
   button('Win save stopped return', () => {
     if (world) world['flow'].saved = 'stopped';
   });
   button('Win new game', fresh);
-  button('Compare completion pixels', () => {
-    if (!win?.history) return;
-    // Counterfactual post-tail capture: compose the live production canvases with
-    // the SAME shade/Main layering; never copy the retained win bitmap itself.
-    const canvas = document.createElement('canvas');
-    canvas.width = 550;
-    canvas.height = 450;
-    const context = canvas.getContext('2d')!;
-    for (const selector of ['.main-background canvas', '.game-canvas canvas']) {
-      const source = host.querySelector<HTMLCanvasElement>(selector)!;
-      context.drawImage(source, 0, 0, 550, 450);
-    }
-    winShade()(context);
-    const flashes = host.querySelector<HTMLCanvasElement>('.main-flashes')!;
-    context.drawImage(flashes, -40, -40, 630, 530);
-    const post = premultiplyBitmap(context.getImageData(0, 0, 550, 450).data);
-    const pre = win.history.pixels;
-    let different = 0;
-    for (let i = 0; i < pre.length; i += 4)
-      if (pre.slice(i, i + 4).some((value, c) => Math.abs(value - post[i + c]) > 2)) different++;
-    // An unobstructed corner also checks Main's red flash stayed above the new shade.
-    host.dataset.capturePixels = JSON.stringify({
-      different,
-      preCorner: [...pre.slice(0, 4)],
-      captures: win.captureCount,
-    });
-  });
   host.before(controls);
   function Fixture() {
     const [, revision] = useState(0);
