@@ -1,6 +1,7 @@
 // The one place that decides how sharp things are drawn. The main stage follows the screen: its
 // resolution comes from the stage's CSS scale and the device pixel ratio (`stageResolution`).
-// The main game's artwork follows it in buckets (`artworkBucket`). Everything else here is fixed.
+// The main game's artwork follows it in buckets (`artworkBucket`), its zoomed text through
+// `textResolution`, and the run's offscreen tank apps through `offscreenResolution`.
 // Filters in the main game (colour, alpha, glow) inherit the renderer's resolution; the glow scales
 // its kernel so it keeps its size in stage pixels.
 //
