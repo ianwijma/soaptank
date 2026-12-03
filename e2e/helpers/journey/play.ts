@@ -39,7 +39,9 @@ async function startRun(page: Page, savedAvatars: boolean) {
   else if (await saved.isChecked()) await saved.uncheck();
   await fixNextRunSeed(page, RUN_SEED);
   await sources.getByRole('button', { name: 'PLAY', exact: true }).click();
-  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  // The canvas of a run is as large as the window now, and a shared or busy machine is slow to
+  // start its renderer: it gets a longer wait than the default.
+  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
   await expect(tankHealth(page)).toBeAttached();
 }
 

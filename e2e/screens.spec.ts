@@ -69,7 +69,9 @@ test(`tank information shows class attributes and returns to a frozen pause`, as
       async () =>
         dialog.locator('.tank-portrait').evaluate((node) => {
           const matrix = new DOMMatrix(getComputedStyle(node.parentElement!).transform);
-          return Math.abs(matrix.e - 359.5);
+          // The piece rests at 359.5 of the 550x450 layout, which the HUD layout centres in the
+          // view: the window at the stage's scale of 1.
+          return Math.abs(matrix.e - (359.5 + (window.innerWidth - 550) / 2));
         }),
       { timeout: 15000 },
     )
