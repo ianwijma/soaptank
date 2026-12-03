@@ -60,7 +60,9 @@ export class MainBackgroundView {
   /** `white at alpha a`, by alpha: a layer has a handful of distinct values. */
   private styles = new Map<number, string>();
   constructor(view: ViewGeometry = viewGeometry()) {
-    this.context = this.canvas.getContext('2d')!;
+    // The gradient fills the whole canvas, so the picture is opaque: the browser need not blend it
+    // with what is behind it, which matters for a layer that covers the window and changes often.
+    this.context = this.canvas.getContext('2d', { alpha: false })!;
     this.layout(view);
     this.draw();
   }

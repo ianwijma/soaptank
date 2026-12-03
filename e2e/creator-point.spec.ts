@@ -71,6 +71,9 @@ for (const dpr of [1, 2])
   });
 
 test(`public palette placements match the recorded fractional exports`, async ({ page }) => {
+  // As the drag tests above: a 2600x2200 window is slow to draw in software, and every pointer
+  // move waits for a frame (CI: 35 s on develop, over the default 60 s with the window-sized layers).
+  test.setTimeout(180000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.setViewportSize({ width: 2600, height: 2200 });
