@@ -26,6 +26,7 @@ import {
   type FieldTransform,
 } from './field-transform';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
+import { HeldPicture } from './held-picture';
 import { FieldUnderAvatarView } from './field-under-avatar-view';
 
 export class GameRenderer {
@@ -59,6 +60,12 @@ export class GameRenderer {
   private renderScale: RenderScale = UNSCALED;
   private appliedResolution = 0;
   private appliedEfficient: boolean | null = null;
+  private heldPicture = new HeldPicture();
+  /**
+   * Set by whoever shows the game to the player: the picture holds while the world is paused.
+   * Left off, every draw follows the world (fixtures that stage a paused world by hand).
+   */
+  holdWhilePaused = false;
   constructor(
     public assets: AssetPack,
     private externalMainEffects = false,
@@ -191,8 +198,23 @@ export class GameRenderer {
       this.appliedEfficient = settings.efficient;
       this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     }
-    this.overlay.clear();
     const offset = this.externalMainEffects ? NO_SHAKE : drawnShake(world, settings);
+    const correction = collapseShakeCorrection(world, settings);
+    const paused = this.holdWhilePaused && world.mode === 'paused';
+    const action = this.heldPicture.next(paused, resolution, [
+      settings.zoom,
+      offset.x,
+      offset.y,
+      correction.x,
+      correction.y,
+      world.revision,
+    ]);
+    if (action === 'keep') return;
+    if (action === 'repaint') {
+      this.app.render();
+      return;
+    }
+    this.overlay.clear();
     this.app.stage.position.set(offset.x, offset.y);
     this.root.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
     this.root.scale.set(settings.zoom);
@@ -383,15 +405,13 @@ export class GameRenderer {
         drawing.destroy();
         this.pickupNodes.delete(pickup);
       }
-    this.combatEffects?.update(
-      projectEffects(world, collapseShakeCorrection(world, settings)),
-      projectLowerEffectMasks(world),
-    );
+    this.combatEffects?.update(projectEffects(world, correction), projectLowerEffectMasks(world));
     this.tacticalHud?.update(world.tacticalHud);
     this.minimap?.update(world);
     this.hud?.update(world);
     this.editSlider?.update(world.editSlider);
-    if (!this.externalMainEffects)
+    // A held picture includes the flashes of its moment, under whatever covers the game.
+    if (!this.externalMainEffects || paused)
       for (const flash of world.mainEffects.flashes)
         this.overlay.rect(-40, -40, VISIBLE_AREA.width + 80, VISIBLE_AREA.height + 80).fill({
           color: flash.color,

@@ -72,6 +72,7 @@
     "grow-flak.test.ts": "engine",
     "healer-lifecycle.test.ts": "engine",
     "healer-target.test.ts": "engine",
+    "held-picture.test.ts": "presentation",
     "homing-projectiles.test.ts": "engine",
     "hotkeys.test.ts": "engine",
     "hud.test.ts": "presentation",
