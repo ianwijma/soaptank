@@ -4,6 +4,7 @@ import { partSnapshot } from './part-snapshot';
 import { partArt, partLeaf } from './part-art';
 import { emptyRaster } from './raster';
 import type { Raster } from './raster';
+import { runLoadSteps, type LoadPacer, type LoadStep } from './load-steps';
 import type { AssetPack } from './asset-pack';
 
 /** The pack's maps that only the recipe writes and only the pack reads. */
@@ -18,29 +19,40 @@ export async function drawStandInArt(
   pack: AssetPack,
   store: StandInArtStore,
   onProgress: (n: number, label: string) => void,
+  pacer?: LoadPacer,
 ): Promise<void> {
-  for (const { id, bounds: b } of partTimelines.shapes) {
-    const raster = partLeaf(id, {
-      x: b.xMin / 20,
-      y: b.yMin / 20,
-      width: (b.xMax - b.xMin) / 20,
-      height: (b.yMax - b.yMin) / 20,
-    });
-    if (raster) pack.leaves.set(id, raster);
-  }
-  for (const [i, part] of PARTS.entries()) {
-    if (part.id < 2000) {
-      const pose = partSnapshot(part, pack),
-        poster = await pack.rasterClip(pose);
-      if (!poster && pose.placements.length)
-        throw new Error(`No procedural body poster for ${part.id}.`);
-      pack.frames.set(part.id, [poster ?? emptyRaster()]);
-      const positive = partSnapshot(part, pack, 'poster', 1);
-      if (positive.frame !== pose.frame) {
-        const variant = await pack.rasterClip(positive);
-        if (variant) store.positivePosters.set(part.id, variant);
-      }
-    } else pack.frames.set(part.id, [partArt(part.id)]);
-    onProgress((i + 1) / PARTS.length, 'Drawing bubbles');
-  }
+  // One step per leaf shape and one per part; the total is known before any is drawn. The bar
+  // moves by steps, so the drawing yields between them whenever its time budget is used up.
+  const steps: LoadStep[] = [
+    ...partTimelines.shapes.map(({ id, bounds: b }) => ({
+      label: 'Drawing bubbles',
+      run() {
+        const raster = partLeaf(id, {
+          x: b.xMin / 20,
+          y: b.yMin / 20,
+          width: (b.xMax - b.xMin) / 20,
+          height: (b.yMax - b.yMin) / 20,
+        });
+        if (raster) pack.leaves.set(id, raster);
+      },
+    })),
+    ...PARTS.map((part) => ({
+      label: 'Drawing bubbles',
+      async run() {
+        if (part.id < 2000) {
+          const pose = partSnapshot(part, pack),
+            poster = await pack.rasterClip(pose);
+          if (!poster && pose.placements.length)
+            throw new Error(`No procedural body poster for ${part.id}.`);
+          pack.frames.set(part.id, [poster ?? emptyRaster()]);
+          const positive = partSnapshot(part, pack, 'poster', 1);
+          if (positive.frame !== pose.frame) {
+            const variant = await pack.rasterClip(positive);
+            if (variant) store.positivePosters.set(part.id, variant);
+          }
+        } else pack.frames.set(part.id, [partArt(part.id)]);
+      },
+    })),
+  ];
+  await runLoadSteps(steps, onProgress, pacer);
 }

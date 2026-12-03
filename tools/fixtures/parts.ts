@@ -1,5 +1,6 @@
 import type { AssetPack, Raster } from '../../src/game/assets/asset-pack';
 import { partLayout } from '../../src/game/assets/part-art';
+import { rasterPixels } from '../../src/game/assets/raster';
 import { PARTS, STARTER } from '../../src/game/data/catalog';
 
 /** All catalog silhouettes, drawn with their authored frame/scale/registration. */
@@ -21,7 +22,7 @@ export async function showPartsProof(pack: AssetPack, host: HTMLElement) {
       py >= 0 &&
       px < r.canvas.width &&
       py < r.canvas.height &&
-      r.pixels[(py * r.canvas.width + px) * 4 + 3] > 64
+      rasterPixels(r)[(py * r.canvas.width + px) * 4 + 3] > 64
     );
   };
   const samples = await Promise.all(
@@ -72,8 +73,9 @@ export async function showPartsProof(pack: AssetPack, host: HTMLElement) {
           }
         }
       let hash = 2166136261;
-      for (let i = 3; i < procedural.pixels.length; i += 4)
-        hash = Math.imul(hash ^ procedural.pixels[i], 16777619);
+      const alphaPixels = rasterPixels(procedural);
+      for (let i = 3; i < alphaPixels.length; i += 4)
+        hash = Math.imul(hash ^ alphaPixels[i], 16777619);
       return {
         id: part.id,
         bubbles: layout.bubbles.length,

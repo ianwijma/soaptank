@@ -4,9 +4,23 @@ import { ARTWORK_SCALE } from '../render/sharpness';
 
 export interface Raster extends Bounds {
   canvas: HTMLCanvasElement;
-  pixels: Uint8ClampedArray;
   resolution: number;
-  url: string;
+  /** The canvas's pixel copy. Not made at load: `rasterPixels` reads it from the canvas the
+   * first time the creator's hit test asks, and keeps it. */
+  pixels?: Uint8ClampedArray;
+  /** A PNG data URL of the canvas, for `<image>` inside composed SVG. Not made at load:
+   * `rasterUrl` encodes it the first time a composition embeds the raster, and keeps it. */
+  url?: string;
+}
+/** The raster's pixel copy, taken from its canvas on first use. */
+export function rasterPixels(r: Raster): Uint8ClampedArray {
+  return (r.pixels ??= r.canvas
+    .getContext('2d', { willReadFrequently: true })!
+    .getImageData(0, 0, r.canvas.width, r.canvas.height).data);
+}
+/** The raster's PNG data URL, encoded from its canvas on first use. */
+export function rasterUrl(r: Raster): string {
+  return (r.url ??= r.canvas.toDataURL('image/png'));
 }
 const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
@@ -54,7 +68,7 @@ export function alphaHit(r: Raster, x: number, y: number) {
     py >= 0 &&
     px < r.canvas.width &&
     py < r.canvas.height &&
-    (r.pixels[(py * r.canvas.width + px) * 4 + 3] ?? 0) > 16
+    (rasterPixels(r)[(py * r.canvas.width + px) * 4 + 3] ?? 0) > 16
   );
 }
 /** An authored empty frame stays empty; never substitute a generic body. */
@@ -67,15 +81,13 @@ export function emptyRaster(): Raster {
     y: 0,
     width: 0,
     height: 0,
-    pixels: new Uint8ClampedArray(4),
     resolution: 1,
-    url: canvas.toDataURL(),
   };
 }
 export async function rasterSvg(svg: string, bounds: Bounds): Promise<Raster> {
-  const url = svgUrl(svg),
-    img = new Image();
-  img.src = url;
+  // The SVG text is only needed to decode the image; the raster keeps neither it nor a copy.
+  const img = new Image();
+  img.src = svgUrl(svg);
   await img.decode();
   const resolution = ARTWORK_SCALE,
     canvas = document.createElement('canvas');
@@ -83,11 +95,5 @@ export async function rasterSvg(svg: string, bounds: Bounds): Promise<Raster> {
   canvas.height = Math.ceil(bounds.height * resolution);
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return {
-    ...bounds,
-    canvas,
-    pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data,
-    resolution,
-    url,
-  };
+  return { ...bounds, canvas, resolution };
 }
