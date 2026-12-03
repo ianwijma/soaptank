@@ -10,6 +10,7 @@ import { TankInfoPanel } from './tank-info-panel';
 import type { HudLayout } from '@/game/core/hud-layout';
 import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
 import { SettingsPanel } from './settings-panel';
+import type { RenderScaleSource } from '@/game/services/render-scale';
 
 const buttons = [
   {
@@ -51,6 +52,7 @@ export function PausePanel({
   onSettingsChange,
   onSettingsClose,
   layout,
+  renderScale,
 }: {
   /** The HUD layout; the Info panel is centred by it. */
   layout?: HudLayout;
@@ -66,6 +68,8 @@ export function PausePanel({
   settings: Settings;
   onSettingsChange: (settings: Settings, control?: 'shake' | 'efficiency') => void;
   onSettingsClose: () => void;
+  /** How big the stage is shown, for the tank portrait's sharpness. */
+  renderScale?: RenderScaleSource;
 }) {
   const [motion] = useState(() => new PauseMotion());
   const [info, setInfo] = useState<'closed' | 'open' | 'closing'>('closed');
@@ -276,6 +280,8 @@ export function PausePanel({
           poses={poses}
           tank={tank}
           stage={stage}
+          renderScale={renderScale}
+          efficient={settings.efficient}
           embedded
           frozen={closing || infoFrozen || !infoSeen.current}
           phase={info}
