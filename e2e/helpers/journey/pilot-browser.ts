@@ -3,7 +3,7 @@
  * app through the same input the player uses: key and pointer events on the game surface.
  * The pilot only reads the world to decide; it never changes it.
  */
-import { SIMULATION_BOX, VISIBLE_AREA } from '../../../src/game/core/constants';
+import { boxToVisible, viewGeometry, visibleToScreen } from '../../../src/game/core/view-geometry';
 import type { Field } from '../../../src/game/core/types';
 import type { StageRuntime } from '../../../src/game/services/stage-runtime';
 import type { World } from '../../../src/game/simulation/world';
@@ -167,12 +167,9 @@ class JourneyPilot {
     const zoom = world.viewZoom || 1,
       box = host.getBoundingClientRect();
     // The aim is in pixels of the simulation box; the pointer goes to the visible area.
-    const x = VISIBLE_AREA.cx + (input.aim.x - SIMULATION_BOX.cx) * zoom,
-      y = VISIBLE_AREA.cy + (input.aim.y - SIMULATION_BOX.cy) * zoom;
-    const at = {
-      clientX: box.left + (x * box.width) / VISIBLE_AREA.width,
-      clientY: box.top + (y * box.height) / VISIBLE_AREA.height,
-    };
+    const view = viewGeometry({ zoom }),
+      screen = visibleToScreen(view, box, boxToVisible(view, input.aim));
+    const at = { clientX: screen.x, clientY: screen.y };
     this.pointer(host, 'pointermove', at);
     if (input.fire !== this.firing) {
       this.firing = input.fire;

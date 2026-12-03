@@ -1,5 +1,6 @@
-import { SIMULATION_BOX, VISIBLE_AREA } from '../core/constants';
+import { VISIBLE_AREA } from '../core/constants';
 import type { InputFrame, Settings, Vec } from '../core/types';
+import { viewGeometry, visibleToBox } from '../core/view-geometry';
 
 /** Something a device asks for outside the per-step record. */
 export type DeviceAction = 'pause' | 'lock' | 'release-fire';
@@ -61,10 +62,7 @@ export class DeviceCombiner {
     }
     return {
       ...input,
-      aim: {
-        x: SIMULATION_BOX.cx + (this.aim.x - VISIBLE_AREA.cx) / s.zoom,
-        y: SIMULATION_BOX.cy + (this.aim.y - VISIBLE_AREA.cy) / s.zoom,
-      },
+      aim: visibleToBox(viewGeometry({ zoom: s.zoom }), this.aim),
     };
   }
   release(stopFire?: boolean) {

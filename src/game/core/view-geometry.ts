@@ -1,0 +1,92 @@
+import { SIMULATION_BOX, VISIBLE_AREA } from './constants';
+import type { Vec } from './types';
+
+/** A size in stage pixels, with its centre. */
+export interface StageSize {
+  readonly width: number;
+  readonly height: number;
+  readonly cx: number;
+  readonly cy: number;
+}
+
+/** Where the element showing the visible area is on screen, in CSS pixels (a DOMRect's fields). */
+export interface ScreenRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * The four spaces and how they relate (plain data, no DOM):
+ * - field: world pixels, the avatar's field-space position is the view's centre;
+ * - simulation box: what the rules compute in, centred in the visible area;
+ * - visible area: what is drawn, in stage pixels;
+ * - screen: CSS pixels of the element that shows the visible area.
+ * The rules never read the visible area; only input, drawing and tests convert between spaces.
+ */
+export interface ViewGeometry {
+  readonly visible: StageSize;
+  readonly box: StageSize;
+  /** Where the box's top left sits inside the visible area (the box is centred). */
+  readonly boxOffset: Vec;
+  readonly zoom: number;
+}
+
+const size = (width: number, height: number): StageSize => ({
+  width,
+  height,
+  cx: width / 2,
+  cy: height / 2,
+});
+
+/** Today the visible area is the simulation box; a wider or taller one keeps the box centred. */
+export function viewGeometry({
+  visible = VISIBLE_AREA,
+  zoom = 1,
+}: { visible?: { width: number; height: number }; zoom?: number } = {}): ViewGeometry {
+  const area = visible === VISIBLE_AREA ? VISIBLE_AREA : size(visible.width, visible.height);
+  return {
+    visible: area,
+    box: SIMULATION_BOX,
+    boxOffset: {
+      x: (area.width - SIMULATION_BOX.width) / 2,
+      y: (area.height - SIMULATION_BOX.height) / 2,
+    },
+    zoom,
+  };
+}
+
+/** A client point to the visible area, through the element's screen rectangle. */
+export const screenToVisible = (view: ViewGeometry, rect: ScreenRect, client: Vec): Vec => ({
+  x: ((client.x - rect.left) * view.visible.width) / rect.width,
+  y: ((client.y - rect.top) * view.visible.height) / rect.height,
+});
+
+/** A visible-area point back to the client point it is under. */
+export const visibleToScreen = (view: ViewGeometry, rect: ScreenRect, point: Vec): Vec => ({
+  x: rect.left + (point.x * rect.width) / view.visible.width,
+  y: rect.top + (point.y * rect.height) / view.visible.height,
+});
+
+/** Whether a visible-area point is on the visible area (edges count). */
+export const insideVisible = (view: ViewGeometry, point: Vec): boolean =>
+  point.x >= 0 && point.x <= view.visible.width && point.y >= 0 && point.y <= view.visible.height;
+
+/** A visible-area point to the simulation box: zoom divides the offset from the centre. */
+export const visibleToBox = (view: ViewGeometry, point: Vec): Vec => ({
+  x: view.box.cx + (point.x - view.visible.cx) / view.zoom,
+  y: view.box.cy + (point.y - view.visible.cy) / view.zoom,
+});
+
+/** A simulation-box point to the visible area. */
+export const boxToVisible = (view: ViewGeometry, point: Vec): Vec => ({
+  x: view.visible.cx + (point.x - view.box.cx) * view.zoom,
+  y: view.visible.cy + (point.y - view.box.cy) * view.zoom,
+});
+
+/** A field point to the visible area, with `center` (the avatar) held at the view's centre. */
+export const fieldToVisible = (view: ViewGeometry, point: Vec, center: Vec): Vec => ({
+  x: view.visible.cx + (point.x - center.x) * view.zoom,
+  y: view.visible.cy + (point.y - center.y) * view.zoom,
+});

@@ -2,6 +2,7 @@ import { VISIBLE_AREA } from './constants';
 import { HUD } from './hud';
 import { angleTo, clamp } from './math';
 import type { Tank, Vec } from './types';
+import { fieldToVisible, viewGeometry } from './view-geometry';
 
 export interface AllyHealthIndicator extends Vec {
   uid: number;
@@ -19,10 +20,8 @@ export interface RadarIndicator {
   uid: number;
   angle: number;
 }
-export const stagePoint = (point: Vec, avatar: Vec, zoom = 1): Vec => ({
-  x: VISIBLE_AREA.cx + (point.x - avatar.x) * zoom,
-  y: VISIBLE_AREA.cy + (point.y - avatar.y) * zoom,
-});
+export const stagePoint = (point: Vec, avatar: Vec, zoom = 1): Vec =>
+  fieldToVisible(viewGeometry({ zoom }), point, avatar);
 export const enemyHealthWidth = (classId: number) => (classId * 20 > 120 ? 100 : classId * 20);
 export const allyHealthFrame = (life: number, maxLife: number) =>
   clamp(101 - Math.trunc((life / maxLife) * 100), 1, HUD.tactical.allyLife.frames);
