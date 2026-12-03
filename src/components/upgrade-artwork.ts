@@ -6,13 +6,13 @@ import type { UpgradeMenu } from '@/game/services/upgrade-menu';
 import type { UpgradeSlotId } from '@/game/core/upgrade-loading';
 import { upgradePartBounds, upgradePreviewPlacement } from '@/game/core/upgrade-screen';
 import { OFFSCREEN_ART_RESOLUTION } from '@/game/render/sharpness';
+import type { RenderScaleSource } from '@/game/services/render-scale';
+import { useOffscreenResolution } from './offscreen-resolution';
 
 /** The artwork square of one upgrade preview, in stage units. */
 export const UPGRADE_ART_SIZE = 550;
-/** Its canvas in device pixels: the offscreen app draws at `OFFSCREEN_ART_RESOLUTION`. */
+/** Its canvas's pixels before the first draw, which sizes it to the app's resolution. */
 export const UPGRADE_ART_CANVAS = UPGRADE_ART_SIZE * OFFSCREEN_ART_RESOLUTION;
-/** The canvas centre (550 today), where the tank's origin is drawn. */
-const UPGRADE_ART_CENTER = UPGRADE_ART_CANVAS / 2;
 
 /** One retained renderer supplies the three previews, including their independent art clocks. */
 export function useUpgradeArtwork(
@@ -20,8 +20,11 @@ export function useUpgradeArtwork(
   stage: StageRuntime,
   menu: UpgradeMenu,
   canvases: Map<UpgradeSlotId, HTMLCanvasElement>,
+  renderScale?: RenderScaleSource,
+  efficient = false,
 ) {
   const [error, setError] = useState('');
+  const wanted = useOffscreenResolution(renderScale, efficient, UPGRADE_ART_SIZE, UPGRADE_ART_SIZE);
   useEffect(() => {
     let cancelled = false,
       unsubscribe: (() => void) | undefined;
@@ -40,6 +43,12 @@ export function useUpgradeArtwork(
       function draw() {
         const active = renderer;
         if (!active) return;
+        const resolution = wanted.current,
+          // As the app rounds its own backing store.
+          pixels = Math.round(UPGRADE_ART_SIZE * resolution),
+          // The canvas centre, where the tank's origin is drawn.
+          center = (UPGRADE_ART_SIZE * resolution) / 2;
+        active.resize(resolution);
         menu.loading.slots.forEach(({ id, tank, card }) => {
           if (!tank || !card.attached) return;
           const index = id - 1;
@@ -48,16 +57,11 @@ export function useUpgradeArtwork(
           if (!canvas || !ctx) return;
           const layer = `viewer:upgrade-${index}` as const,
             parts = tank.parts.map((part) => ({ part }));
+          // Setting a canvas size clears it, so only on a change.
+          if (canvas.width !== pixels) canvas.width = canvas.height = pixels;
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.setTransform(
-            OFFSCREEN_ART_RESOLUTION,
-            0,
-            0,
-            OFFSCREEN_ART_RESOLUTION,
-            UPGRADE_ART_CENTER,
-            UPGRADE_ART_CENTER,
-          );
+          ctx.setTransform(resolution, 0, 0, resolution, center, center);
           if (!placements.has(index)) {
             active.draw(ctx, layer, parts, age);
             placements.set(
@@ -74,12 +78,12 @@ export function useUpgradeArtwork(
           }
           const pose = placements.get(index)!;
           ctx.setTransform(
-            OFFSCREEN_ART_RESOLUTION,
+            resolution,
             0,
             0,
-            OFFSCREEN_ART_RESOLUTION,
-            UPGRADE_ART_CENTER + pose.x * OFFSCREEN_ART_RESOLUTION,
-            UPGRADE_ART_CENTER + pose.y * OFFSCREEN_ART_RESOLUTION,
+            resolution,
+            center + pose.x * resolution,
+            center + pose.y * resolution,
           );
           active.draw(ctx, layer, parts, age, pose.scale);
           canvas.dataset.upgradeReady = 'true';
@@ -101,6 +105,6 @@ export function useUpgradeArtwork(
       unsubscribe?.();
       renderer?.destroy();
     };
-  }, [pack, stage, menu, canvases]);
+  }, [pack, stage, menu, canvases, wanted]);
   return error;
 }

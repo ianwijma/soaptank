@@ -37,6 +37,7 @@ export class CreatorArtwork {
   constructor(
     private pack: AssetPack,
     private size = 350,
+    private resolution = OFFSCREEN_ART_RESOLUTION,
   ) {
     this.gray.greyscale(1, false);
   }
@@ -44,7 +45,7 @@ export class CreatorArtwork {
     await this.app.init({
       width: this.size,
       height: this.size,
-      resolution: OFFSCREEN_ART_RESOLUTION,
+      resolution: this.resolution,
       backgroundAlpha: 0,
       antialias: true,
       autoStart: false,
@@ -53,6 +54,12 @@ export class CreatorArtwork {
       preserveDrawingBuffer: true,
     });
     if (this.destroyed) this.app.destroy({ removeView: true }, { children: true });
+  }
+  /** Draw at another resolution from the next `draw`; the clips and their clocks go on. */
+  resize(resolution: number) {
+    if (resolution === this.resolution || this.destroyed || !this.app.renderer) return;
+    this.resolution = resolution;
+    this.app.renderer.resize(this.size, this.size, resolution);
   }
   private group(layer: Layer) {
     let group = this.groups.get(layer);
