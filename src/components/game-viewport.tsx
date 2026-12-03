@@ -203,7 +203,7 @@ export function GameViewport({
         unsubscribe = stage.subscribe({
           mainStep: () => {
             // While the picture is lost the world gets no frame, so nobody is played against
-            // unseen; it goes on by itself when the picture is back. No pause command: that
+            // unseen; it goes on by itself once the picture is drawn again. No pause command: that
             // would open the pause menu, which stays until the player closes it.
             if (drawing.pictureLost) return;
             world.viewZoom = 1;

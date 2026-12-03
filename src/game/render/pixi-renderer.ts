@@ -231,11 +231,24 @@ export class GameRenderer {
    * nothing can be drawn or uploaded. Asked of the context itself, which is lost before the
    * browser's event says so. Only once `init` has resolved.
    */
-  get pictureLost() {
+  private get contextLost() {
     return (this.app.renderer as WebGLRenderer).context.isLost;
+  }
+  /**
+   * True while the player has no picture: from the loss of the graphics context until a frame has
+   * been rendered on the restored one, whose canvas starts empty. Only once `init` has resolved.
+   */
+  get pictureLost() {
+    return this.contextLost || this.renderedRestores !== this.contextRestores;
   }
   /** Counts the restored graphics contexts: what was uploaded before one is gone. */
   private contextRestores = 0;
+  /** `contextRestores` as it was at the latest render. */
+  private renderedRestores = 0;
+  private render() {
+    this.app.render();
+    this.renderedRestores = this.contextRestores;
+  }
   /**
    * Pixi makes its shaders, buffers and textures again from what it still holds (the artwork's
    * canvases included) as the next render uses them. That render must happen even for a held
@@ -248,15 +261,16 @@ export class GameRenderer {
   /**
    * Upload a bucket's textures before the switch, one a frame, with their mipmaps: all at once in
    * the first frame that draws them, they would hold that frame up. It waits while the graphics
-   * context is lost, and starts over after a restore.
+   * context is lost, and starts over after a restore; it is not done before both are past, since a
+   * loss during the last upload takes them all too.
    */
   private async uploadAhead(rasters: readonly Raster[], pacer: LoadPacer, stop: () => boolean) {
     let restores = this.contextRestores,
       next = 0;
-    while (next < rasters.length) {
+    while (next < rasters.length || this.contextLost || restores !== this.contextRestores) {
       await pacer.paint();
       if (stop()) return;
-      if (this.pictureLost) continue;
+      if (this.contextLost) continue;
       if (restores !== this.contextRestores) {
         restores = this.contextRestores;
         next = 0;
@@ -371,7 +385,7 @@ export class GameRenderer {
    * draws the latest state.
    */
   draw(world: World, settings: Settings, alpha = 1) {
-    if (this.pictureLost) return;
+    if (this.contextLost) return;
     const motion = this.motion(world, alpha);
     const resolution = this.stageResolution(settings),
       { width, height } = this.view.visible;
@@ -413,7 +427,7 @@ export class GameRenderer {
     );
     if (action === 'keep') return;
     if (action === 'repaint') {
-      this.app.render();
+      this.render();
       return;
     }
     this.overlay.clear();
@@ -660,7 +674,7 @@ export class GameRenderer {
             alpha: Math.max(0, flash.alpha) * flash.fillAlpha,
           });
     }
-    this.app.render();
+    this.render();
     // A held picture is drawn only when something changed, so what is published is stale unless
     // it is written with it.
     if (held || this.drawCount++ % 30 === 0) this.publishArt();
