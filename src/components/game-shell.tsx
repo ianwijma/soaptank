@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
@@ -8,7 +8,6 @@ import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
 import { RenderScaleSource } from '@/game/services/render-scale';
-import { deviceDrawSize } from '@/game/services/default-draw-size';
 import { usePathname } from 'next/navigation';
 import { type FrameScreen } from '@/game/core/app-frame';
 import {
@@ -110,8 +109,7 @@ export default function GameShell() {
   const [startUnsaved, setStartUnsaved] = useState(false);
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
   const menuOverlay = useRef<HTMLFieldSetElement>(null);
-  const shell = useRef<HTMLElement>(null),
-    frame = useRef<HTMLDivElement>(null),
+  const fitProbe = useRef<HTMLDivElement>(null),
     space = useRef<HTMLDivElement>(null),
     startingWorld = useRef<World | null>(null);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
@@ -120,16 +118,12 @@ export default function GameShell() {
     // The game loads its profile when Play is pressed (`startProfile`).
     stage.background.efficient = loadProfile().settings.efficient;
   }, [stage]);
-  useLayoutEffect(() => {
-    // The stylesheet already sized the stage for the first paint (`.site-shell`, `--stage-fit`).
-    // The draw size here is the same default for the device, set again from the one rule.
-    shell.current?.style.setProperty('--draw-size', String(deviceDrawSize()));
-  }, []);
   useEffect(() => {
-    const el = frame.current;
+    const el = fitProbe.current;
     if (!el) return;
     // The stage's CSS scale is whatever the stylesheet laid out; this only reports it, so the
-    // canvas stays sharp.
+    // canvas stays sharp. The probe's width follows `--stage-fit`, so it resizes on every change
+    // of the scale: the window, the draw size or the phone media query.
     const report = () => {
       if (!space.current) return;
       const transform = getComputedStyle(space.current).transform;
@@ -509,13 +503,13 @@ export default function GameShell() {
   const routerPath = usePathname();
   return (
     <main
-      ref={shell}
       className="site-shell"
       data-router-path={routerPath}
       onPointerDownCapture={() => audio?.unlock()}
       onKeyDownCapture={() => audio?.unlock()}
     >
-      <div ref={frame} className="stage-frame">
+      <div ref={fitProbe} className="stage-fit-probe" aria-hidden="true" />
+      <div className="stage-frame">
         <div ref={space} className="stage-space">
           <MainStage runtime={stage}>
             {!pack || selecting ? <AssetGate pack={pack} onReady={startProfile} /> : null}

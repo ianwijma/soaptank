@@ -100,8 +100,8 @@ p {
  * The page is the game frame: it covers the window exactly and nothing scrolls. The stage keeps
  * its visible-area shape and sits centred at the draw size, smaller only when it does not fit.
  * The scale is pure CSS so the first paint is already right: `tan(atan2(a, b))` is the unitless
- * ratio of two lengths. `--draw-size` is the default for the device (src/game/services/
- * default-draw-size.ts, which sets it from script and has the same rule as the media query).
+ * ratio of two lengths. `--draw-size` is the default for the device: this media query is the rule
+ * of `defaultDrawSize` (src/game/core/draw-size.ts), and no script sets it.
  */
 :root {
   --draw-size: 2;
@@ -150,6 +150,29 @@ p {
   transform: scale(var(--stage-fit));
   overflow: clip;
 }
+/*
+ * Centred on whole pixels: half a pixel (an odd window width or height) would blur the whole stage
+ * on a 1x screen. The 0.01px keeps a fit that comes out a hair too wide from rounding down to -1px.
+ * A browser without `round()` keeps the centred rule above. (`@supports`, because a declaration
+ * with `var()` in it does not fall back to an earlier one.)
+ */
+@supports (left: round(down, 1.5px, 1px)) {
+  .stage-space {
+    left: round(down, calc(50% - var(--visible-width) * var(--stage-fit) / 2 + 0.01px), 1px);
+    top: round(down, calc(50% - var(--visible-height) * var(--stage-fit) / 2 + 0.01px), 1px);
+    transform-origin: top left;
+  }
+}
+/* Nothing to see: its width follows `--stage-fit`, so the shell can watch the scale change. */
+.stage-fit-probe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--visible-width) * var(--stage-fit));
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 .save-notice {
   position: fixed;
   z-index: 40;
@@ -165,8 +188,11 @@ p {
   letter-spacing: 1px;
   pointer-events: none;
 }
+/* Empty it takes no room and shows nothing, but stays in the accessibility tree: a live region that
+ * appears together with its text is often not announced. */
 .save-notice:empty {
-  visibility: hidden;
+  padding: 0;
+  background: none;
 }
 .main-stage {
   position: relative;
