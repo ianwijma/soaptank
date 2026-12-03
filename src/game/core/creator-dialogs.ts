@@ -47,5 +47,3 @@ export function acceptsCreatorNameEdit(previous: string, next: string) {
   return acceptsCreatorNameInput(next.slice(start, next.length - end));
 }
 export const EMPTY_CREATOR_SUBMISSION = 'You cannot submit tanks with nothing in them...Thanks!';
-/** The in-run save found the browser refusing to store the tank (nothing was saved or installed). */
-export const CREATOR_SAVE_UNAVAILABLE = 'Local saving is unavailable. Nothing was saved.';

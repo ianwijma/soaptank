@@ -1,14 +1,15 @@
 import { expect, test } from 'bun:test';
 import { CLASS_SPEED } from '../src/game/core/constants';
 import { profileFromFile, profileToFile } from '../src/game/core/profile-file';
-import { defaultProfile } from '../src/game/core/profile-validation';
+import { defaultProfile, recordProgression } from '../src/game/core/profile-validation';
 import { tankLoadEligibility } from '../src/game/core/tank-eligibility';
 import { viewerSelectionError } from '../src/game/core/tank-viewer';
 import type { Profile, TankDesign } from '../src/game/core/types';
 import { AVATARS, BOSSES, ENEMIES, STARTER, costs } from '../src/game/data/catalog';
 import rules from '../src/game/data/rules.json';
 import { decodeTankCode, encodeTankCode } from '../src/game/services/tank-code';
-import { importDesign, saveCreatedTankInRun } from '../src/game/services/profile';
+import { importDesign, saveCreatedTankInRun, saveProfile } from '../src/game/services/profile';
+import { endSession, loadSelectedProfile } from '../src/game/services/profile-slots';
 import {
   buildKey,
   calculatedFields,
@@ -461,23 +462,70 @@ test('G3: every way a nudge ends leaves no hold; the held numbers are recounted 
   }
 });
 
-// Fifth review, finding 1: the in-run save is accept → store → install, so it fully happens or
-// does not happen at all. The shell's order, with a switchable store that can fail like a quota.
-function inRunSave(world: World, upgrade = false) {
-  const log = { stored: [] as Profile[], installs: 0, failStore: false };
-  world.onProgression = () => log.installs++;
+// Fifth and sixth review: the in-run save is accept → adopt (library and counter into the live
+// profile) → install (whose progression update writes the whole profile). A refusal changes nothing;
+// a refused write never undoes the save. The shell's wiring, with a `write` that can fail.
+function inRunSave(
+  world: World,
+  start: Profile = defaultProfile(),
+  write: (p: Profile) => boolean = () => true,
+  upgrade = false,
+) {
+  const log = { live: start, writes: [] as Profile[], failed: 0, installs: 0 };
+  world.onProgression = (history) => {
+    log.installs++;
+    log.live = recordProgression(log.live, history);
+    log.writes.push(log.live);
+    if (!write(log.live)) log.failed++;
+  };
   const run = {
     accepts: (t: TankDesign) => (upgrade ? world.acceptsUpgrade(t) : world.acceptsEdit(t)),
-    store: (p: Profile) => {
-      if (log.failStore) return false;
-      log.stored.push(p);
-      return true;
+    adopt: (next: Profile) => {
+      log.live = {
+        ...log.live,
+        tanks: next.tanks,
+        nextTankId: next.nextTankId,
+        achievements: next.achievements,
+      };
     },
     install: (t: TankDesign) =>
       world.command({ type: upgrade ? 'place-upgrade' : 'edit-player', design: t }),
   };
   return { log, run };
 }
+/** A browser storage whose next `failNext` writes throw (a quota), with a fresh session. */
+function withBrowserStorage(
+  run: (storage: { items: Map<string, string>; failNext: number; blocked: boolean }) => void,
+) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storage = { items: new Map<string, string>(), failNext: 0, blocked: false };
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => {
+        if (storage.blocked) throw new Error('blocked');
+        return storage.items.get(key) ?? null;
+      },
+      setItem: (key: string, value: string) => {
+        if (storage.failNext > 0) {
+          storage.failNext--;
+          throw new Error('quota');
+        }
+        storage.items.set(key, value);
+      },
+      removeItem: (key: string) => storage.items.delete(key),
+    },
+  });
+  endSession();
+  try {
+    run(storage);
+  } finally {
+    endSession();
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+}
+const ownIds = (p: Profile) => p.progression.map((t) => t.id).filter((id) => /^L\d+$/.test(id));
 
 test('G1b: a refused install stores nothing and leaves the World as it was', () => {
   const tank = bodyOnlyOfClass3('L10000020'),
@@ -486,7 +534,7 @@ test('G1b: a refused install stores nothing and leaves the World as it was', () 
   expect(world.progression.level).toBe(1);
   const profile = defaultProfile(),
     before = structuredClone(world.progression),
-    { log, run } = inRunSave(world);
+    { log, run } = inRunSave(world, profile);
   // The check is pure and the same one the install applies.
   expect(world.acceptsEdit(tank)).toBe(false);
   expect(world.acceptsEdit(sturdy)).toBe(true);
@@ -496,7 +544,8 @@ test('G1b: a refused install stores nothing and leaves the World as it was', () 
   expect(refused.status).toBe('refused');
   // Not even a reserved id: the very same profile comes back, nothing was stored or installed.
   expect(refused.profile).toBe(profile);
-  expect(log.stored).toEqual([]);
+  expect(log.live).toBe(profile);
+  expect(log.writes).toEqual([]);
   expect(log.installs).toBe(0);
   expect(world.progression).toEqual(before);
   // An empty submission has nothing to install: it never reaches the World or the store.
@@ -511,41 +560,85 @@ test('G1b: a refused install stores nothing and leaves the World as it was', () 
     },
   );
   expect(empty.status).toBe('empty');
-  expect(log.stored).toEqual([]);
+  expect(log.writes).toEqual([]);
 });
 
-test('G1c: a storage failure installs nothing; a later save gets an unused id', () => {
-  const sturdy = avatarOfClass(2),
-    world = new World([], [STARTER, sturdy], 1),
-    profile = defaultProfile(),
-    before = structuredClone(world.progression),
-    { log, run } = inRunSave(world);
-  log.failStore = true;
-  const failed = saveCreatedTankInRun(profile, { ...sturdy, author: 'a', name: 'n' }, run);
-  expect(failed.status).toBe('unstored');
-  expect(failed.profile).toBe(profile); // unchanged: no tank, no counter
-  expect(failed.tank).toBeNull();
-  expect(log.installs).toBe(0);
-  expect(world.progression).toEqual(before);
-  log.failStore = false;
-  const saved = saveCreatedTankInRun(failed.profile, { ...sturdy, author: 'a', name: 'n' }, run);
-  expect(saved.status).toBe('saved');
-  if (saved.status !== 'saved') throw new Error('unreachable');
-  const ids = before.history.map((t) => t.id);
-  expect(ids).not.toContain(saved.tank.id);
-  expect(profile.tanks.map((t) => t.id)).not.toContain(saved.tank.id);
+// Sixth review: a browser that blocks storage from the start (private mode) plays on an in-memory
+// profile. A save made during the run must still succeed in memory, as on `develop`.
+test('G1c: storage blocked from the start: every in-run save installs and gets a fresh id', () => {
+  withBrowserStorage((storage) => {
+    storage.blocked = true;
+    storage.failNext = Infinity;
+    const sturdy = avatarOfClass(2),
+      loaded = loadSelectedProfile(), // nothing can be bound: the in-memory profile
+      world = new World([], [STARTER, sturdy], 1),
+      { log, run } = inRunSave(world, loaded.profile, saveProfile),
+      design = { ...sturdy, author: 'a', name: 'n' };
+    expect(loaded.slot).toBeNull();
+    const first = saveCreatedTankInRun(log.live, design, run);
+    expect(first.status).toBe('saved');
+    if (first.status !== 'saved') throw new Error('unreachable');
+    expect(log.failed).toBe(1); // the footer's notice; nothing else changes
+    expect(log.live.tanks.map((t) => t.id)).toEqual([first.tank.id]);
+    expect(world.progression.history[world.progression.level]!.id).toBe(first.tank.id);
+    expect(log.live.progression.at(-1)!.id).toBe(first.tank.id);
+    const second = saveCreatedTankInRun(log.live, design, run);
+    expect(second.status).toBe('saved');
+    if (second.status !== 'saved') throw new Error('unreachable');
+    expect(second.tank.id).not.toBe(first.tank.id);
+    expect(log.live.tanks.map((t) => t.id)).toEqual([first.tank.id, second.tank.id]);
+    expect(world.progression.history[world.progression.level]!.id).toBe(second.tank.id);
+    expect(storage.items.size).toBe(0);
+  });
+});
+
+test('G1e: a quota failure still saves in memory; what is stored stays consistent', () => {
+  // How many of the writes of one save fail: none stored (all), or only the later ones.
+  for (const failing of [Infinity, 1]) {
+    withBrowserStorage((storage) => {
+      const sturdy = avatarOfClass(2),
+        start = { ...loadSelectedProfile().profile, progression: [STARTER, sturdy] };
+      expect(saveProfile(start)).toBe(true); // a stored profile with a progression
+      const world = new World([], start.progression, 1),
+        { log, run } = inRunSave(world, start, saveProfile),
+        design = { ...sturdy, author: 'a', name: 'n' };
+      storage.failNext = failing;
+      const saved = saveCreatedTankInRun(start, design, run);
+      expect(saved.status, `failing ${failing}`).toBe('saved');
+      if (saved.status !== 'saved') throw new Error('unreachable');
+      expect(log.failed).toBeGreaterThanOrEqual(1);
+      expect(log.live.tanks.map((t) => t.id)).toEqual([saved.tank.id]);
+      expect(world.progression.history[world.progression.level]!.id).toBe(saved.tank.id);
+      // A fresh load of what the browser holds: never a progression entry whose library entry or
+      // counter was not stored, so the next save cannot reuse its id.
+      const stored = loadSelectedProfile().profile;
+      const used = ownIds(stored);
+      for (const id of used) expect(stored.tanks.map((t) => t.id)).toContain(id);
+      for (const id of [...used, ...stored.tanks.map((t) => t.id)])
+        expect(stored.nextTankId).toBeGreaterThan(Number(id.slice(1)));
+      const reloaded = new World([], stored.progression, 1),
+        again = inRunSave(reloaded, stored, saveProfile),
+        next = saveCreatedTankInRun(stored, design, again.run);
+      expect(next.status).toBe('saved');
+      if (next.status !== 'saved') throw new Error('unreachable');
+      expect(used).not.toContain(next.tank.id);
+      expect(stored.tanks.map((t) => t.id)).not.toContain(next.tank.id);
+    });
+  }
 });
 
 test('G1d: a successful save is stored once, installed once, and the progression points at it', () => {
   const sturdy = avatarOfClass(2),
     world = new World([], [STARTER, sturdy], 1),
     profile = defaultProfile(),
-    { log, run } = inRunSave(world);
+    { log, run } = inRunSave(world, profile);
   const saved = saveCreatedTankInRun(profile, { ...sturdy, author: 'a', name: 'n' }, run);
   expect(saved.status).toBe('saved');
   if (saved.status !== 'saved') throw new Error('unreachable');
-  expect(log.stored).toHaveLength(1);
-  expect(log.stored[0]).toBe(saved.profile);
+  // The one write is the install's progression update, and it already holds the library and counter.
+  expect(log.writes).toHaveLength(1);
+  expect(log.writes[0]!.tanks.map((t) => t.id)).toEqual([saved.tank.id]);
+  expect(log.writes[0]!.nextTankId).toBe(saved.profile.nextTankId);
   expect(log.installs).toBe(1);
   expect(saved.profile.tanks).toHaveLength(profile.tanks.length + 1);
   expect(saved.profile.tanks.at(-1)!.id).toBe(saved.tank.id);

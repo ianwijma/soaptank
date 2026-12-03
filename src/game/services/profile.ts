@@ -56,22 +56,28 @@ export function submitCreatedTank(profile: Profile, design: TankDesign) {
 export interface InRunSave {
   /** Pure: would the World take this tank now? (`World.acceptsEdit` / `acceptsUpgrade`) */
   accepts: (tank: TankDesign) => boolean;
-  /** Writes the profile; false when the browser refused it. */
-  store: (profile: Profile) => boolean;
-  /** Installs the tank; it was accepted before, so false is a bug. */
+  /** In memory only: the live profile gets the library entry and the id counter. */
+  adopt: (profile: Profile) => void;
+  /**
+   * Installs the tank; it was accepted before, so false is a bug. The install records the new
+   * progression (`World.onProgression`), which writes the live profile. A browser that refuses
+   * that write only shows "LOCAL SAVING UNAVAILABLE"; the save has happened in memory.
+   */
   install: (tank: TankDesign) => boolean;
 }
 /**
- * `submitCreatedTank` for a save that must also be installed: it either fully happens or does not
- * happen at all. Order: ask `accepts` (refused: nothing is stored), `store` (failed: nothing is
- * installed), then `install`. `profile` is returned unchanged for every outcome but `saved`.
+ * `submitCreatedTank` for a save that must also be installed. Order: `accepts` (refused: nothing
+ * changes anywhere), `adopt` (library and counter into the live profile), `install` (which writes
+ * the profile). The profile is stored whole in one write, so every write after `adopt` holds the
+ * library entry, the counter and the progression that points at the tank together, or fails as a
+ * whole. `profile` is returned unchanged for `refused`.
  */
 export function saveCreatedTankInRun(profile: Profile, design: TankDesign, run: InRunSave) {
   const saved = submitCreatedTank(profile, design);
   if (!saved.tank) return { status: 'empty' as const, profile: saved.profile, tank: null };
   const { tank } = saved;
   if (!run.accepts(tank)) return { status: 'refused' as const, profile, tank: null };
-  if (!run.store(saved.profile)) return { status: 'unstored' as const, profile, tank: null };
+  run.adopt(saved.profile);
   if (!run.install(tank))
     return { status: 'install-failed' as const, profile: saved.profile, tank: null };
   return { status: 'saved' as const, profile: saved.profile, tank };

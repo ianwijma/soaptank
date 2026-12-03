@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
-import { CREATOR_SAVE_UNAVAILABLE } from '@/game/core/creator-dialogs';
 import { STARTER } from '@/game/data/catalog';
 import { VISIBLE_AREA } from '@/game/core/constants';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
@@ -323,9 +322,10 @@ export default function GameShell() {
   function saveTank(design: TankDesign): CreatorSaveResult {
     if (!profile || !editor) return;
     const inRun = editor.returnTo === 'game' && world;
-    // A save either fully happens or not at all: the World is asked first (a calculated class
-    // above the level's limit is refused), the library is stored second (a browser that refuses
-    // the write installs nothing), the install is last. The editor stays open for the first two.
+    // The World is asked first (a calculated class above the level's limit is refused and nothing
+    // changes). Then the live profile gets the library entry and counter and the World installs the
+    // tank; the install's progression update writes the whole profile. A refused write only shows
+    // the footer's notice.
     const command = editor.upgrade ? 'place-upgrade' : 'edit-player';
     // Only what the save itself changes is written onto the current profile.
     const withLibrary = (p: Profile, next: Profile): Profile => ({
@@ -337,15 +337,9 @@ export default function GameShell() {
     const saved = saveCreatedTankInRun(profile, design, {
       accepts: (tank) =>
         !inRun || (editor.upgrade ? inRun.acceptsUpgrade(tank) : inRun.acceptsEdit(tank)),
-      store: (next) => {
-        if (!inRun) return true;
-        const stored = saveProfile(next);
-        setStorageError(!stored);
-        if (!stored) return false;
-        setStartUnsaved(false);
-        // Before the install, so the profile updates the install makes are written on top of it.
-        updateProfile((p) => withLibrary(p, next), false);
-        return true;
+      // Before the install, so every write the install's updates cause holds the library too.
+      adopt: (next) => {
+        if (inRun) updateProfile((p) => withLibrary(p, next), false);
       },
       install: (tank) => {
         if (!inRun) return true;
@@ -356,9 +350,9 @@ export default function GameShell() {
     });
     if (saved.status === 'refused' || saved.status === 'install-failed')
       return { refused: CREATOR_EDIT_ERRORS[1] };
-    if (saved.status === 'unstored') return { refused: CREATOR_SAVE_UNAVAILABLE };
     const tank = saved.tank;
-    // An in-run save was stored above; the others (no run, or nothing to install) are stored here.
+    // An in-run save was adopted and written above; the others (no run, or nothing to install) here.
+    // (`install` always records the progression, which writes the profile.)
     if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
     setEditor({ ...editor, saved: true });
