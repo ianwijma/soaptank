@@ -9,6 +9,11 @@
   --visible-width: 550px;
   --visible-height: 450px;
   --visible-ratio: 550 / 450;
+  /* The view is the box unless a shell says it is the window (`.site-shell[data-window-view]`). */
+  --view-width: var(--visible-width);
+  --view-height: var(--visible-height);
+  --view-left: 0px;
+  --view-top: 0px;
   color-scheme: dark;
 }
 * {
@@ -127,10 +132,6 @@ p {
     tan(atan2(100dvw, var(--visible-width))),
     tan(atan2(100dvh, var(--visible-height)))
   );
-  --view-width: calc(100dvw / var(--stage-fit));
-  --view-height: calc(100dvh / var(--stage-fit));
-  --view-left: calc((var(--view-width) - var(--visible-width)) / 2);
-  --view-top: calc((var(--view-height) - var(--visible-height)) / 2);
   position: fixed;
   left: 0;
   top: 0;
@@ -138,6 +139,16 @@ p {
   height: 100dvh;
   overflow: clip;
   overscroll-behavior: none;
+}
+/*
+ * The game's shell (`data-window-view`) is the window, and its view is the window in stage pixels.
+ * Any other `.site-shell` (a fixture's stage) is just the box: the defaults on :root.
+ */
+.site-shell[data-window-view] {
+  --view-width: calc(100dvw / var(--stage-fit));
+  --view-height: calc(100dvh / var(--stage-fit));
+  --view-left: calc((var(--view-width) - var(--visible-width)) / 2);
+  --view-top: calc((var(--view-height) - var(--visible-height)) / 2);
 }
 .site-shell[data-stage-scale='draw'] {
   --stage-fit: var(--draw-size);
@@ -183,7 +194,7 @@ p {
   }
   /* The box sits on whole pixels, so the window is `--view-left` stage pixels before it: the
      canvases that cover the window start exactly at its edge. */
-  .site-shell {
+  .site-shell[data-window-view] {
     --view-left: calc(
       round(down, calc(100dvw / 2 - var(--visible-width) * var(--stage-fit) / 2 + 0.01px), 1px) /
         var(--stage-fit)
@@ -566,7 +577,7 @@ p {
 /* 14 and 15 stage pixels from the window's top right corner, as it was from the box's. */
 .menu-version {
   position: absolute;
-  right: calc(14px - var(--view-left));
+  right: calc(14px - (var(--view-width) - var(--visible-width) - var(--view-left)));
   top: calc(15px - var(--view-top));
   font-size: 6px;
   letter-spacing: 1px;

@@ -514,6 +514,7 @@ export default function GameShell() {
     <main
       ref={shell}
       className="site-shell"
+      data-window-view=""
       data-router-path={routerPath}
       onPointerDownCapture={() => audio?.unlock()}
       onKeyDownCapture={() => audio?.unlock()}

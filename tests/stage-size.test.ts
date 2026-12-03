@@ -149,7 +149,7 @@ test('the gradients behind the stage have the colours of the background canvas',
 });
 
 test('the window view the stylesheet lays out follows the stage scale, and the game is at the draw size', () => {
-  const shell = cssRules.find((rule) => rule.selector === '.site-shell')!.body;
+  const shell = cssRules.find((rule) => rule.selector === '.site-shell[data-window-view]')!.body;
   expect(shell).toContain('--view-width: calc(100dvw / var(--stage-fit));');
   expect(shell).toContain('--view-height: calc(100dvh / var(--stage-fit));');
   expect(shell).toContain('--view-left: calc((var(--view-width) - var(--visible-width)) / 2);');

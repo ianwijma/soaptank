@@ -76,8 +76,9 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
   await expect(canvas).toBeVisible();
   expect(await sameCanvas()).toBe(true);
 
-  // The dim covers the whole game view, and the 550x450 menu is centred on it.
-  const view = (await page.locator('.game-canvas').boundingBox())!;
+  // The dim covers the whole game view (the canvas, which covers the window), and the 550x450
+  // menu is centred on it.
+  const view = (await page.locator('.game-canvas canvas').boundingBox())!;
   expect((await dim.boundingBox())!).toEqual(view);
   const box = (await menu.boundingBox())!;
   expect(box.x + box.width / 2).toBeCloseTo(view.x + view.width / 2, 0);
