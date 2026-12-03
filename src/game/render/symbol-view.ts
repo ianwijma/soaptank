@@ -244,7 +244,7 @@ export class SymbolView {
     const isolate = mode === 2;
     if (isolate !== !!this.isolation) {
       this.isolation?.destroy();
-      this.isolation = isolate ? new AlphaFilter({ alpha: 1 }) : null;
+      this.isolation = isolate ? new AlphaFilter({ alpha: 1, resolution: 'inherit' }) : null;
       this.refreshColor();
     }
     const local: BLEND_MODES =
@@ -275,7 +275,7 @@ export class SymbolView {
       if (this.glows[i]) this.glows[i].setOptions(f);
       else this.glows.push(new GlowFilter(f));
     });
-    if (p.cacheAsBitmap) this.bitmapCache ??= new AlphaFilter({ alpha: 1 });
+    if (p.cacheAsBitmap) this.bitmapCache ??= new AlphaFilter({ alpha: 1, resolution: 'inherit' });
     else {
       this.bitmapCache?.destroy();
       this.bitmapCache = null;
