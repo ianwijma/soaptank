@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 const STARTER: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
   .avatar_defaults[0];
 
-test(`field readouts follow summoning, arrival, pause and zoom`, async ({ page }) => {
+test(`field readouts follow summoning, arrival, pause and draw size`, async ({ page }) => {
   const tank = {
     ...STARTER,
     id: 'readout-fixture',
@@ -67,7 +67,7 @@ test(`field readouts follow summoning, arrival, pause and zoom`, async ({ page }
   await page.waitForTimeout(200);
   await expect(readouts).toHaveText(frozen!);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('slider', { name: 'Camera zoom' }).fill('65');
+  await page.getByRole('slider', { name: 'Draw size' }).fill('1.5');
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
   await page.keyboard.press('KeyP');
   await expect(page.getByRole('dialog')).toHaveCount(0);

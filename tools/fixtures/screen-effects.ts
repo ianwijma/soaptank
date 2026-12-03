@@ -29,7 +29,7 @@ export async function showScreenEffectsProof(pack: AssetPack, host: HTMLElement)
   ctx.fillStyle = '#e7f7ff';
   ctx.fillRect(0, 0, 550, 450);
   const panels: { label: string; ink: number; hash: number }[] = [];
-  const draw = (zoom = 1) => renderer.draw(world, { ...DEFAULT_SETTINGS, zoom });
+  const draw = () => renderer.draw(world, DEFAULT_SETTINGS);
   const sample = () => {
     const frame = captureCanvas(renderer.app.renderer, {
       target: renderer.screenEffects,
@@ -45,8 +45,8 @@ export async function showScreenEffectsProof(pack: AssetPack, host: HTMLElement)
     }
     return { frame, ink, hash: hash >>> 0 };
   };
-  const capture = (label: string, zoom = 1) => {
-    draw(zoom);
+  const capture = (label: string) => {
+    draw();
     const { frame, ink, hash } = sample(),
       index = panels.length,
       x = (index % 2) * 275,
@@ -90,7 +90,7 @@ export async function showScreenEffectsProof(pack: AssetPack, host: HTMLElement)
     world.player.y = -70;
     world.field.scale = 2;
     setFieldFixtureLayout(world);
-    const zoomHash = capture('Ink20 · changed camera and zoom', 1.5);
+    const cameraHash = capture('Ink20 · changed camera');
     // Replacement preserves the registered global clip even though the new avatar timer resets.
     world.editPlayer({ ...STARTER, id: 'screen-proof-replacement' });
     draw();
@@ -112,7 +112,7 @@ export async function showScreenEffectsProof(pack: AssetPack, host: HTMLElement)
       tutorial: 0,
     });
     world.jump({ x: 1, y: 0 });
-    draw(1.5);
+    draw();
     const crossing = { inFront: inFront(), samePixels: sample().hash === firstHash };
     // Record arrival cleanup while keeping the six-panel final gallery focused on the clips.
     world.player.x = world.transit!.target.x;
@@ -158,7 +158,7 @@ export async function showScreenEffectsProof(pack: AssetPack, host: HTMLElement)
       queued: queued === ink,
       origin: { x: renderer.screenEffects.children[0].x, y: renderer.screenEffects.children[0].y },
       loop,
-      camera: { samePixels: zoomHash === firstHash },
+      camera: { samePixels: cameraHash === firstHash },
       beforeFront,
       replacement,
       crossing,

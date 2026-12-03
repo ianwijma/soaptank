@@ -43,8 +43,8 @@ test('the keyboard and mouse device has no aim until the pointer moves', () => {
   expect(device.poll(settings)).toEqual(idle);
   dom.pointermove(100 + 2 * 400, 50 + 2 * 125);
   expect(device.poll(settings).aim).toEqual({ x: 400, y: 125 });
-  // The aim is in pixels of the visible area: zoom is not applied by the device.
-  expect(device.poll({ ...settings, zoom: 2 }).aim).toEqual({ x: 400, y: 125 });
+  // The aim is in pixels of the visible area: the draw size is not applied by the device.
+  expect(device.poll({ ...settings, drawSize: 2 }).aim).toEqual({ x: 400, y: 125 });
 });
 
 test('poll gives the held keys and buttons, read with the settings it is given', () => {
@@ -169,22 +169,22 @@ test('every device is polled, once per frame, with the settings read for that fr
   const [a, b] = [new StubDevice(), new StubDevice()];
   const combiner = new DeviceCombiner([a, b]);
   combiner.frame(settings);
-  const later = { ...settings, zoom: 2 };
+  const later = { ...settings, drawSize: 2 };
   combiner.frame(later);
   expect(a.polled).toEqual([settings, later]);
   expect(b.polled).toEqual([settings, later]);
 });
 
-test('the combiner keeps the last aim a device gave, and the zoom maps it to the simulation box', () => {
+test('the combiner keeps the last aim a device gave, whatever the draw size', () => {
   const [a, b] = [new StubDevice(), new StubDevice()];
   const combiner = new DeviceCombiner([a, b]);
-  expect(combiner.frame({ ...settings, zoom: 2 }).aim).toEqual({ x: 325, y: 225 });
+  expect(combiner.frame({ ...settings, drawSize: 2 }).aim).toEqual({ x: 375, y: 225 });
   a.next = { ...idle, aim: { x: 400, y: 125 } };
   expect(combiner.frame(settings).aim).toEqual({ x: 400, y: 125 });
-  // No device has an opinion any more: the aim stays, and zoom applies again.
+  // No device has an opinion any more: the aim stays.
   a.next = { ...idle };
-  expect(combiner.frame({ ...settings, zoom: 0.5 }).aim).toEqual({ x: 525, y: 25 });
-  expect(combiner.frame({ ...settings, zoom: 2 }).aim).toEqual({ x: 337.5, y: 175 });
+  expect(combiner.frame({ ...settings, drawSize: 0.5 }).aim).toEqual({ x: 400, y: 125 });
+  expect(combiner.frame({ ...settings, drawSize: 3 }).aim).toEqual({ x: 400, y: 125 });
   // The other device's aim counts too. Two aims in one step are not tested: that is undecided.
   b.next = { ...idle, aim: { x: 30, y: 40 } };
   expect(combiner.frame(settings).aim).toEqual({ x: 30, y: 40 });
