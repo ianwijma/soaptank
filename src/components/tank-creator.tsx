@@ -11,8 +11,10 @@ import {
   CREATOR_EDIT_ERRORS,
   creatorBudget,
   creatorEditError,
+  creatorFinalDesign,
   creatorSaveLimitError,
 } from '@/game/simulation/editor-validation';
+import { NudgeHold } from '@/game/simulation/nudge-hold';
 import {
   initialEditorSnapshots,
   acceptedEditorParts,
@@ -26,7 +28,7 @@ import { EditorDisplayState, editorDisplayTopology } from '@/game/simulation/edi
 import { DISPLAY_IDENTITY, displayMatrixProduct } from '@/game/core/display-transform';
 import { displayTwips } from '@/game/core/display-values';
 import { stageDisplayPoint } from './stage-pointer';
-import { CreatorSaveDialog } from './creator-save-dialog';
+import { CreatorSaveDialog, type CreatorSaveResult } from './creator-save-dialog';
 import { CreatorGuide } from './creator-guide';
 import { CreatorAlert } from './creator-alert';
 import { CreatorStats } from './creator-stats';
@@ -88,7 +90,7 @@ export function TankCreator({
   maxClass: number;
   unlockedParts?: readonly number[];
   profileMaxClass?: number;
-  onSave: (tank: TankDesign) => TankDesign | undefined;
+  onSave: (tank: TankDesign) => CreatorSaveResult;
   onExit: () => void;
   /** Holds the exit button's own request, for the browser's Back: it returns false when refused. */
   exitGuard?: { current: (() => boolean) | null };
@@ -226,7 +228,7 @@ export function TankCreator({
     setDetails(null);
     placement.current = null;
     setPlacing(null);
-    nudge.current = null;
+    nudge.end();
     setNudging(false);
     controlBefore.current = null;
     artwork.current?.clearLayer('design');
@@ -235,6 +237,8 @@ export function TankCreator({
     setAlertRequest({ message });
   }
   function commit(next: TankDesign) {
+    // Any edit command ends a nudge still running, so the stats are never held past it.
+    if (nudge.end()) setNudging(false);
     // The render that follows takes the same stats from the memo.
     const nextClass = statsOf(next.parts, role).tier,
       nextBudget = creatorBudget(nextClass, level, overGame || next.avatar),
@@ -253,9 +257,10 @@ export function TankCreator({
     displayed: TankPart[];
     field: 'scale' | 'rotation';
   } | null>(null);
-  const nudge = useRef<{ selection: PartSelection; direction: number } | null>(null);
+  const [nudge] = useState(() => new NudgeHold<PartSelection>());
   const transform = selectedTransform(displayedParts, selection);
   function beginControl(field: 'scale' | 'rotation') {
+    if (!endNudge()) return;
     const saved = designLive.current;
     controlBefore.current = {
       saved: structuredClone(saved),
@@ -290,17 +295,17 @@ export function TankCreator({
     };
   }
   function beginNudge(direction: number) {
-    nudge.current = { selection, direction };
+    nudge.begin(selection, direction);
     setNudging(true);
   }
-  function endNudge() {
-    const current = nudge.current;
-    nudge.current = null;
+  /** Ends a running nudge and commits where it stopped; false when that commit was refused. */
+  function endNudge(): boolean {
+    const current = nudge.end();
     setNudging(false);
-    if (!current) return;
+    if (!current) return true;
     // Target MOUSE_UP records held motion before stage selection callbacks.
     // The separate CLICK reads the surviving selection after those callbacks.
-    commit(designLive.current);
+    return commit(designLive.current);
   }
   function changePart(change: { rotation?: number; scale?: number }) {
     const saved = designLive.current;
@@ -677,8 +682,12 @@ export function TankCreator({
   function requestExit(): boolean {
     if (saveDialog || guideActive || alertActive) return false;
     setDetails(null);
+    if (!endNudge()) return false;
     dialogOpener.current = document.activeElement as HTMLElement | null;
-    setSaveDialog({ kind: 'exit', tank: finalDesign });
+    setSaveDialog({
+      kind: 'exit',
+      tank: creatorFinalDesign(designLive.current, statsOf, { overGame, level, maxClass }).tank,
+    });
     return true;
   }
   useEffect(() => {
@@ -737,12 +746,20 @@ export function TankCreator({
         label="SAVE"
         onClick={() => {
           setDetails(null);
-          const error = creatorSavePrerequisite(finalDesign) ?? saveLimitMessage;
+          // The saved design and the limit check come from the final geometry: a nudge still
+          // running is ended first and the stats are asked without the held shortcut.
+          if (!endNudge()) return;
+          const { tank, limit } = creatorFinalDesign(designLive.current, statsOf, {
+            overGame,
+            level,
+            maxClass,
+          });
+          const error =
+            creatorSavePrerequisite(tank) ?? (limit ? CREATOR_EDIT_ERRORS[limit] : null);
           if (error) {
             showEditorAlert(error);
             return;
           }
-          const tank = finalDesign;
           setDesign(tank);
           dialogOpener.current = document.activeElement as HTMLElement | null;
           setSaveDialog({
@@ -1007,6 +1024,9 @@ export function TankCreator({
         label="Undo"
         disabled={history.length <= 1}
         onClick={() => {
+          // A nudge still running ends without committing: undo replaces the build it moved.
+          nudge.end();
+          setNudging(false);
           const next = undoEditorSnapshot(historyLive.current),
             restored = { ...designLive.current, parts: acceptedEditorParts(next) };
           setSnapshots(next);

@@ -53,6 +53,20 @@ export function submitCreatedTank(profile: Profile, design: TankDesign) {
   return saveCreatedTank(profile, design);
 }
 /**
+ * `submitCreatedTank` for a save that must also be installed (the editor opened from a run): the
+ * tank goes to `install` first, which answers whether the World accepted it. A refusal stores
+ * nothing: the profile comes back unchanged (not even a reserved id) and the editor stays open.
+ */
+export function submitCreatedTankWith(
+  profile: Profile,
+  design: TankDesign,
+  install: (tank: TankDesign) => boolean,
+) {
+  const saved = submitCreatedTank(profile, design);
+  if (saved.tank && !install(saved.tank)) return { refused: true as const, profile };
+  return { refused: false as const, ...saved };
+}
+/**
  * The profile of the slot the game plays (see `profile-slots.ts`). `steps` and `current` default
  * to the real chain; tests pass their own.
  */

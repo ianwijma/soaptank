@@ -25,7 +25,7 @@ import {
   loadProfile,
   loadProfileOfSlot,
   saveProfile,
-  submitCreatedTank,
+  submitCreatedTankWith,
 } from '@/game/services/profile';
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
@@ -37,6 +37,8 @@ import { MainMenuMotion } from '@/game/core/main-menu';
 import { GameHud } from './game-hud';
 import { SettingsPanel } from './settings-panel';
 import { TankCreator } from './tank-creator';
+import type { CreatorSaveResult } from './creator-save-dialog';
+import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import { TankLibrary } from './tank-library';
 import { TankViewer } from './tank-viewer';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
@@ -317,16 +319,24 @@ export default function GameShell() {
     showScreen('creator');
     setOverlay(null);
   }
-  function saveTank(design: TankDesign) {
+  function saveTank(design: TankDesign): CreatorSaveResult {
     if (!profile || !editor) return;
-    const saved = submitCreatedTank(profile, design),
-      tank = saved.tank;
+    const inRun = editor.returnTo === 'game' && world;
+    // The World may refuse the install (a calculated class above the level's limit). Nothing is
+    // stored and the editor stays open then; the creator shows the refusal.
+    const saved = submitCreatedTankWith(profile, design, (tank) => {
+      if (!inRun) return true;
+      const installed = inRun.command({
+        type: editor.upgrade ? 'place-upgrade' : 'edit-player',
+        design: tank,
+      });
+      if (installed) inRun.command({ type: 'pause' });
+      return installed;
+    });
+    if (saved.refused) return { refused: CREATOR_EDIT_ERRORS[1] };
+    const tank = saved.tank;
     updateProfile(() => saved.profile);
     if (!tank) return;
-    if (editor.returnTo === 'game' && world) {
-      world.command({ type: editor.upgrade ? 'place-upgrade' : 'edit-player', design: tank });
-      world.command({ type: 'pause' });
-    }
     setEditor({ ...editor, saved: true });
     refresh();
     return tank;

@@ -1265,6 +1265,14 @@ export class World {
       // class limit (a saved tier 3 body at level 1) is not an offer.
       if (tank && this.withinClassLimit(tank)) offers.push(tank);
     }
+    // An upgrade always has an offer. A continued history that holds only tanks above the level's
+    // class limit (it starts with a tier 4 tank, say) would leave none: the level's default tank
+    // is offered then, the lookup a fresh profile uses for the level's own class. It draws no
+    // random numbers. Level 0 has no default tank (no upgrade happens there).
+    if (!offers.length) {
+      const fallback = defaultUpgradeTank(library, classLimitForLevel(level), level);
+      if (fallback) offers.push(fallback);
+    }
     return offers;
   }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */

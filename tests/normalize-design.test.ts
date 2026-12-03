@@ -8,7 +8,7 @@ import type { TankDesign } from '../src/game/core/types';
 import { AVATARS, BOSSES, ENEMIES, STARTER, costs } from '../src/game/data/catalog';
 import rules from '../src/game/data/rules.json';
 import { decodeTankCode, encodeTankCode } from '../src/game/services/tank-code';
-import { importDesign } from '../src/game/services/profile';
+import { importDesign, submitCreatedTankWith } from '../src/game/services/profile';
 import {
   buildKey,
   calculatedFields,
@@ -21,7 +21,12 @@ import { actorSpeed } from '../src/game/simulation/play-stats';
 import { tankStats } from '../src/game/simulation/tank-stats';
 import { matchesRule } from '../src/game/simulation/waves';
 import { World } from '../src/game/simulation/world';
-import { creatorBudget, creatorSaveLimitError } from '../src/game/simulation/editor-validation';
+import {
+  creatorBudget,
+  creatorFinalDesign,
+  creatorSaveLimitError,
+} from '../src/game/simulation/editor-validation';
+import { NudgeHold } from '../src/game/simulation/nudge-hold';
 import { classLimitForLevel } from '../src/game/core/tiers';
 import { gunBudget } from '../src/game/data/catalog';
 
@@ -393,6 +398,113 @@ test('F2: an enemy-flagged design edited in a run gets the player budget, not th
     expect(creatorBudget(tier, 6, false)).toBe(Math.floor(gunBudget(tier, 6) * 1.5));
     expect(creatorBudget(tier, 6, true)).toBe(gunBudget(tier, 6));
   }
+});
+
+// Fourth review, finding 1a: SAVE takes the design and the limit check from the final geometry,
+// never from the memo's held-nudge shortcut.
+test('G1a: with the memo in the held state, the saved design and its limit check are fresh', () => {
+  const memo = createStatsMemo(),
+    small = avatarOfClass(1),
+    big = { ...small, parts: avatarOfClass(3).parts };
+  memo(small.parts, 'player');
+  // The hold: the geometry is tier 3 now, the memo still answers tier 1 (this is the bug's input).
+  const held = memo(big.parts, 'player', true);
+  expect(held.tier).toBe(1);
+  expect(withCalculatedFields(big, held).classId).toBe(1);
+  expect(
+    creatorSaveLimitError(big.parts, held.tier, 2, creatorBudget(held.tier, 1, true)),
+  ).not.toBe(1);
+  // What SAVE computes: no hold, the tier of the geometry, and the level's class limit refuses it.
+  const final = creatorFinalDesign(big, memo, { overGame: true, level: 1, maxClass: 2 });
+  expect(final.tank.classId).toBe(3);
+  expect(final.tank.classId).toBe(tankStats({ parts: big.parts, role: 'player' }).tier);
+  expect(final.limit).toBe(1);
+  // Outside a run there is no limit check, and the design is still the fresh one.
+  const memo2 = createStatsMemo();
+  memo2(small.parts, 'player');
+  memo2(big.parts, 'player', true);
+  const free = creatorFinalDesign(big, memo2, { overGame: false, level: 6, maxClass: 6 });
+  expect([free.tank.classId, free.limit]).toEqual([3, 0]);
+});
+
+// Fourth review, finding 3: a nudge ends however the press is lost, and the numbers are recounted.
+test('G3: every way a nudge ends leaves no hold; the held numbers are recounted afterwards', () => {
+  const small = avatarOfClass(1),
+    big = avatarOfClass(3);
+  for (const ending of ['release', 'cancel', 'blur', 'disabled', 'undo', 'edit', 'save']) {
+    const hold = new NudgeHold<string>(),
+      memo = createStatsMemo(),
+      stats = (parts: TankDesign['parts']) => memo(parts, 'player', hold.active),
+      first = stats(small.parts);
+    hold.begin('selection', 1);
+    expect(hold.active).toBe(true);
+    // Frozen while held, whatever the geometry did.
+    expect(stats(big.parts)).toBe(first);
+    // Any ending answers the hold once; later endings (the release that follows a cancel, an
+    // undo during the press) are no-ops, so the recount and the commit happen exactly once.
+    expect(hold.end(), ending).toEqual({ selection: 'selection', direction: 1 });
+    expect(hold.end(), ending).toBeNull();
+    expect(hold.active).toBe(false);
+    expect(stats(big.parts).tier, ending).toBe(3);
+  }
+});
+
+// Fourth review, finding 1b: a save the World refuses stores nothing.
+test('G1b: a refused install stores nothing; an accepted one stores the tank', () => {
+  const tank = bodyOnlyOfClass3('L10000020'),
+    sturdy = avatarOfClass(2);
+  const world = new World([], [STARTER, sturdy], 1);
+  expect(world.progression.level).toBe(1);
+  const profile = defaultProfile(),
+    history = [...world.progression.history],
+    install = (t: TankDesign) => world.command({ type: 'edit-player', design: t });
+  const refused = submitCreatedTankWith(profile, { ...tank, author: 'a', name: 'n' }, install);
+  expect(refused.refused).toBe(true);
+  // Not even a reserved id: the very same profile comes back.
+  expect(refused.profile).toBe(profile);
+  expect(world.progression.history).toEqual(history);
+  const accepted = submitCreatedTankWith(profile, { ...sturdy, author: 'a', name: 'n' }, install);
+  expect(accepted.refused).toBe(false);
+  if (accepted.refused) throw new Error('unreachable');
+  expect(accepted.profile.tanks).toHaveLength(profile.tanks.length + 1);
+  expect(world.player.design.parts).toEqual(sturdy.parts);
+  // An empty submission (nothing to install) is never sent to the World.
+  const empty = submitCreatedTankWith(
+    profile,
+    { ...sturdy, parts: [], author: 'a', name: 'n' },
+    () => {
+      throw new Error('not called');
+    },
+  );
+  expect(empty.refused).toBe(false);
+});
+
+// Fourth review, finding 2: an upgrade always has an offer.
+test('G2: a history that starts above the level’s class limit still gets an offer', () => {
+  const tier4 = avatarOfClass(4),
+    saved = bodyOnlyOfClass3('L10000021');
+  expect(classLimitForLevel(1)).toBe(2);
+  for (let level = 1; level <= 6; level++) {
+    const history = Array.from({ length: level + 1 }, () => tier4),
+      world = new World([], history, 1, undefined, undefined, [saved]);
+    expect(world.progression.level).toBe(level);
+    const offers = world.getOffers();
+    expect(offers.length, `level ${level}`).toBeGreaterThan(0);
+    expect(offers.every((o) => o.classId <= classLimitForLevel(level))).toBe(true);
+  }
+  // The reviewer's case: level 1, only classes 3 to 5 would be offered, all above the limit of 2.
+  const world = new World([], [tier4, tier4], 1, undefined, undefined, [saved]);
+  const offers = world.getOffers();
+  expect(offers.map((o) => o.classId)).toEqual([2]);
+  expect(offers[0].avatar).toBe(true);
+  // The headless adapter takes it and leaves the upgrade mode.
+  world.command({ type: 'open-edit-offers' });
+  expect(world.offers.map((o) => o.id)).toEqual(offers.map((o) => o.id));
+  world.mode = 'upgrade';
+  world.selectUpgrade(world.offers[0]);
+  expect(world.mode).not.toBe('upgrade');
+  // Level 0 has no default tank for anyone: a fresh profile's offers are empty there too.
+  expect(new World([], [], 1).getOffers()).toEqual([]);
 });
 
 // Third review, finding 4: a save that changes nothing does not recalculate the library.

@@ -1,4 +1,6 @@
-import type { TankPart } from '../core/types';
+import type { TankDesign, TankPart } from '../core/types';
+import { withCalculatedFields } from './design-stats';
+import type { StatPart, TankRole, TankStats } from './tank-stats';
 import { CLASS_RINGS } from '../core/constants';
 import { costs, gunBudget, partById } from '../data/catalog';
 import { MAX_LEVEL } from '../core/tiers';
@@ -39,6 +41,28 @@ export function creatorSaveLimitError(
   if (maxClass < 6 && classId > maxClass) return 1;
   if (((budget - Math.max(0, costs(parts).gp)) | 0) < 0) return 2;
   return classId > maxClass ? 5 : 0;
+}
+
+/**
+ * The design a SAVE (or an exit dialog) hands on, and the limit check made before it, both taken
+ * from the final geometry: `statsOf` is asked without the held-nudge shortcut, so a nudge still
+ * running (the button held while SAVE is activated by keyboard) cannot leave the previous tier
+ * in the saved design or in the check. `limit` is 0 outside a run (`overGame` false).
+ */
+export function creatorFinalDesign(
+  design: TankDesign,
+  statsOf: (parts: readonly StatPart[], role: TankRole) => TankStats,
+  context: { overGame: boolean; level: number; maxClass: number },
+): { tank: TankDesign; limit: CreatorEditError } {
+  const stats = statsOf(design.parts, design.avatar ? 'player' : 'enemy'),
+    tank = withCalculatedFields(design, stats),
+    budget = creatorBudget(stats.tier, context.level, context.overGame || design.avatar);
+  return {
+    tank,
+    limit: context.overGame
+      ? creatorSaveLimitError(design.parts, stats.tier, context.maxClass, budget)
+      : 0,
+  };
 }
 
 /** The caller supplies the retained class and budget values. */
