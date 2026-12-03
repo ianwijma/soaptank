@@ -14,6 +14,7 @@ import {
   UNSCALED,
   artworkBytes,
   stageResolution,
+  textResolution,
   type ArtworkBucketInput,
   type RenderScale,
 } from './sharpness';
@@ -214,6 +215,7 @@ export class GameRenderer {
       const shown = sprite.texture.orig.width * scale;
       if (shown > 0) density = Math.min(density, sprite.texture.source.pixelWidth / shown);
     }
+    canvas.dataset.artText = String(this.captions?.textResolution() ?? '');
     canvas.dataset.artBucket = String(this.buckets?.bucket ?? ARTWORK_SCALE);
     canvas.dataset.artTextures = String(this.rasterTextures.count);
     canvas.dataset.artExtra = String(this.buckets?.extraRasters.length ?? 0);
@@ -293,6 +295,8 @@ export class GameRenderer {
       this.keepStageSize();
     }
     this.followArt(settings);
+    // Before the held picture: a repaint of it must show the captions at the new resolution too.
+    this.captions?.sharpen(textResolution(resolution, settings.zoom));
     this.player = world.player;
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;

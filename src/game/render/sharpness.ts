@@ -53,6 +53,18 @@ export function stageResolution(input: StageResolutionInput): number {
 }
 
 /**
+ * The resolution of a text drawn into the main stage's scene under the camera: the canvas
+ * resolution, times the camera zoom when that enlarges the text (stepped like the canvas, at most
+ * the largest artwork bucket). A text the zoom does not enlarge keeps the canvas resolution.
+ */
+export function textResolution(resolution: number, magnification: number): number {
+  if (!(magnification > 1)) return resolution;
+  const stepped =
+    Math.ceil((resolution * magnification) / RESOLUTION_STEP - 1e-9) * RESOLUTION_STEP;
+  return Math.max(resolution, Math.min(stepped, ARTWORK_BUCKETS[ARTWORK_BUCKETS.length - 1]));
+}
+
+/**
  * The scale the stand-in artwork is drawn at. This is a compile-time constant on purpose: the
  * editor's pixel hit tests read these pixels. It must not follow settings or the device
  * until they stop reading drawn pixels. The pack always keeps this copy (the "base"); the main

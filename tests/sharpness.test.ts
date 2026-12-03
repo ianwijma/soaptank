@@ -16,6 +16,7 @@ import {
   OFFSCREEN_ART_RESOLUTION,
   STAGE_ANTIALIAS,
   stageResolution,
+  textResolution,
 } from '../src/game/render/sharpness';
 
 const resolution = (cssScale: number, devicePixelRatio: number, efficient = false) =>
@@ -64,6 +65,16 @@ test('Efficiency Mode draws one canvas pixel per stage pixel', () => {
 
 test('the stage is always antialiased', () => {
   expect(STAGE_ANTIALIAS).toBe(true);
+});
+
+test('a text under the camera follows the canvas resolution and a zoom that enlarges it', () => {
+  expect(textResolution(1, 1)).toBe(1);
+  expect(textResolution(4, 0.5)).toBe(4);
+  expect(textResolution(MAX_CANVAS_SIDE / 550, 1)).toBe(MAX_CANVAS_SIDE / 550);
+  expect(textResolution(4, 1.5)).toBe(6);
+  expect(textResolution(2, 1.1)).toBe(2.25);
+  expect(textResolution(6, 1.5)).toBe(8); // at most the largest artwork bucket
+  expect(textResolution(10, 1.5)).toBe(10); // and never below the canvas
 });
 
 test('the artwork scale and the offscreen resolution are the constant 2', () => {
