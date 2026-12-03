@@ -11,7 +11,11 @@ interface StageListener {
   /** The selected menu/world branch of Main's run, before the background recipients. */
   mainStep?: () => void;
   step?: () => void;
-  /** `alpha` in [0, 1): how far the present moment lies between the last step and the next. */
+  /**
+   * `alpha` in [0, 1): the fraction of a step that has passed since the latest step. A renderer
+   * draws the blend from the previous step's state to the latest step's state at `alpha`, and
+   * never guesses past the latest step.
+   */
   draw?: (alpha: number) => void;
 }
 
@@ -36,10 +40,12 @@ export class StageRuntime {
     };
   }
   /**
-   * How far the present moment lies between the last step and the next one, in [0, 1):
-   * the time left over after the due steps, divided by the step duration. The clock itself
-   * always steps; while a world holds still (paused, menu) its positions do not change, so
-   * any alpha shows a still picture, and `advance(0)` keeps the last value.
+   * The fraction of a step that has passed since the latest step, in [0, 1): the time left over
+   * after the due steps, divided by the step duration. A renderer draws the blend from the
+   * previous step's state to the latest step's state at this value, and never guesses past the
+   * latest step. The clock itself always steps; while a world holds still (paused, menu) its
+   * positions do not change, so any alpha shows a still picture, and `advance(0)` keeps the
+   * last value.
    */
   get alpha() {
     return Math.min(Math.max(this.accumulator / STEP_MILLISECONDS, 0), 1 - Number.EPSILON);
