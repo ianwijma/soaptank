@@ -206,6 +206,15 @@ The maintainer settled these while step 8 of section 8 (workstreams B and C, and
 | Continue position (workstream C, "Resume") | The tank's position and facing at the save are restored. | Decided |
 | Enemy tanks changed by an update (workstream C, "After a game update") | The save loads and uses the tanks stored in it. | Decided |
 | Upgrade offers after Continue (workstream C, "Saved") | They use the avatar library stored in the save. | Decided |
+| Installed app display mode (workstream B, "Installable and offline") | Fullscreen. | Decided |
+| New game when a save exists (workstream C, "Resume") | The game asks first, then replaces the save. | Decided |
+| Page zoom (workstream B, "Mobile page behavior") | Off for the whole page, not only on the stage. | Decided |
+| The player's own effects (workstream C, "Saved") | Status effects, cooldowns, forcefield and shields are not saved. After a Continue the player starts fresh. | Decided |
+| The player's allies (workstream C, "Saved") | They are saved. | Decided |
+| Uncollected bubbles (workstream C, "Saved") | Bubbles lying uncollected in a field that is not cleared are not saved. They are lost on Continue. | Decided |
+| Save and profile (workstream C) | A run save belongs to its profile. The save remembers its profile, Continue shows only when it matches, and a save from another profile is removed. | Decided |
+| Duplicate and Download of a profile (workstream C) | They leave the run save out. | Decided |
+| Second review during step 8 (`docs/delivery.md`) | It is done by Opus or Sonnet while no GPT model can be reached. The standing rule is in `docs/delivery.md`. | Decided |
 
 **How the items were read (step 8).** These readings were made while doing the work. The maintainer has not confirmed them.
 
@@ -1209,7 +1218,7 @@ Decided on 2026-12-03 and recorded in section 2: what happens when health reache
 
 Also decided for step 7 and recorded in section 2: no aim limit for now, how much of the field is shown, the draw size and its steps, no Quality setting, at most 60 frames a second, what counts as a phone, the bars on a phone and on a narrow view, the dim behind the panels, the removed pause placeholder, key hints, About and page header, the second review during step 7, and which screens fill the window.
 
-Also decided for step 8 and recorded in section 2: the movement rule, the most recently used device, stick aim and teleport distance, where handling values are shown, the map key, refused conflicting bindings, gamepad rebinding, who sees touch controls, the secondary-fire button, how aim assist values are set (the starting values themselves are unconfirmed), portrait, separate volume sliders, app icons, the update notice, IndexedDB for run saves, what a run save is, pickups at a field clear, Continue, what makes a save no longer match, the arena mode (a World option), the basic arena, the `/arena` address, graphics context loss, audio after a tab switch, the iPhone silent switch, the restored position, and the tanks and avatar library stored in a save.
+Also decided for step 8 and recorded in section 2: the movement rule, the most recently used device, stick aim and teleport distance, where handling values are shown, the map key, refused conflicting bindings, gamepad rebinding, who sees touch controls, the secondary-fire button, how aim assist values are set (the starting values themselves are unconfirmed), portrait, separate volume sliders, app icons, the update notice, IndexedDB for run saves, what a run save is, pickups at a field clear, Continue, what makes a save no longer match, the arena mode (a World option), the basic arena, the `/arena` address, graphics context loss, audio after a tab switch, the iPhone silent switch, the restored position, the tanks and avatar library stored in a save, the installed app display mode, asking before a new game replaces a save, page zoom, what a run save leaves out (the player's own effects, uncollected bubbles) and keeps (allies), a save belonging to its profile, Duplicate and Download leaving the run save out, and who does the second review.
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 
