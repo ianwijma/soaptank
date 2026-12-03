@@ -22,6 +22,9 @@ import {
   type Device,
 } from './helpers/wide-window';
 
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
+
 // The panels over a run (docs/v2-plan.md, section 6, workstream A): the stage is at exactly the
 // draw size while a game is the screen, and the pause panel, the upgrade menu, the win panel and
 // the secondary-weapon help are 550x450 layouts: they show at min(draw size, fit), centred on the

@@ -6,6 +6,9 @@ import { readCreatorDesign, readDisplayedCreatorDesign, exitCreator } from './he
 import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
 
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
+
 const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
   .avatar_defaults[0];
 const coordinates = (parts: TankPart[]) =>

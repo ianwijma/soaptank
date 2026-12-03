@@ -9,6 +9,9 @@ import { waitForMainMenu } from './helpers/main-menu';
 // The game view takes the window's shape (docs/v2-plan.md, section 6, workstream A, "Wide view"):
 // in a run the picture reaches the window's edges and shows what fits at the draw size, and the
 // start screen and the menu show the background over the whole window, with no box in it.
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
+
 const devices = [
   { name: '1920x1080', width: 1920, height: 1080, phone: false },
   { name: '2560x1080 ultrawide', width: 2560, height: 1080, phone: false },
