@@ -59,6 +59,7 @@ export class SymbolView {
   private renderedPose?: ArtClipView;
   private drawnLines?: readonly ClipLine[];
   private drawing?: Graphics;
+  private leaf?: Sprite;
   constructor(
     readonly id: number,
     private assets: AssetPack,
@@ -69,12 +70,29 @@ export class SymbolView {
     if (playback) this.ownedPose = new ArtClip(id, assets, playback.random);
     const r = assets.leaves.get(id);
     if (r) {
-      const s = new Sprite(textures.get(r));
-      s.position.set(r.x, r.y);
-      s.width = r.width;
-      s.height = r.height;
-      this.root.addChild(s);
+      this.leaf = new Sprite(textures.get(r));
+      this.leaf.position.set(r.x, r.y);
+      this.leaf.width = r.width;
+      this.leaf.height = r.height;
+      this.root.addChild(this.leaf);
     }
+  }
+  /** The sprites that draw pictures, here and in every child. */
+  sprites(): Sprite[] {
+    return [
+      ...(this.leaf ? [this.leaf] : []),
+      ...[...this.children.values()].flatMap((c) => c.view.sprites()),
+    ];
+  }
+  /** The pack's pictures changed scale: take the new ones, here and in every child. */
+  retexture() {
+    const r = this.assets.leaves.get(this.id);
+    if (r && this.leaf) {
+      this.leaf.texture = this.textures.get(r);
+      this.leaf.width = r.width;
+      this.leaf.height = r.height;
+    }
+    for (const child of this.children.values()) child.view.retexture();
   }
   update(age: number, heldFrame?: number, y = this.root.y) {
     if (this.ownedPose && heldFrame === undefined) {
