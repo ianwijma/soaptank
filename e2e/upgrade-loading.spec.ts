@@ -92,6 +92,8 @@ test(`missing class-three level-one default retains loading and stable offstage 
   await menu.screenshot();
   const editCurrent = menu.getByRole('button', { name: 'Edit Your Current Tank', exact: true });
   await expect(menu).toBeFocused();
+  // The bottom button comes on some stage steps after the menu opens; Tab skips it until then.
+  await expect(editCurrent).toBeEnabled();
   await page.keyboard.press('Tab');
   await expect(editCurrent).toBeFocused();
   // The edit menu's Back button is the only other stop; no offstage card enters the focus loop.
