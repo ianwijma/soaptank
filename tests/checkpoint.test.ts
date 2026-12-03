@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { TankDesign } from '../src/game/core/types';
-import { ENEMIES } from '../src/game/data/catalog';
+import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import { CHECKPOINT_VERSION, captureCheckpoint } from '../src/game/simulation/checkpoint';
 import { STAT_FORMULA_VERSION } from '../src/game/simulation/tank-stats';
 import { World, emptyInput } from '../src/game/simulation/world';
@@ -15,7 +15,8 @@ function cross(world: World, col: number) {
 
 /** A run two fields from the start, at level 1, firing in a field with enemies. */
 function played() {
-  const world = new World([custom], [], 17);
+  const avatar = { ...STARTER, id: 'saved-avatar', avatar: true };
+  const world = new World([custom], [], 17, undefined, undefined, [avatar]);
   cross(world, 1);
   cross(world, 1);
   world.growth = world.growthLength;
@@ -35,6 +36,31 @@ describe('captureCheckpoint', () => {
     expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
   });
 
+  test('copies only a design’s own fields, whatever else it carries', () => {
+    const dirty = (design: TankDesign) => ({
+      ...design,
+      sourceCode: undefined,
+      extra: new Map([[1, 2]]),
+      parts: design.parts.map((part) => ({ ...part, callback: () => 1 })),
+    });
+    const saved = { ...STARTER, id: 'saved-avatar', avatar: true };
+    const world = new World([dirty(custom)], [dirty(STARTER)], 17, undefined, undefined, [
+      dirty(saved),
+    ]);
+    const checkpoint = captureCheckpoint(world);
+    expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
+    for (const design of [
+      checkpoint.tank.design,
+      checkpoint.history[0],
+      checkpoint.avatarLibrary[0],
+      checkpoint.enemySources.localTanks[0],
+    ]) {
+      expect(Object.keys(design)).not.toContain('sourceCode');
+      expect(Object.keys(design)).not.toContain('extra');
+      expect(Object.keys(design.parts[0])).not.toContain('callback');
+    }
+  });
+
   test('holds the player, the run, the map, the random state and the versions', () => {
     const world = played();
     const checkpoint = captureCheckpoint(world);
@@ -43,7 +69,11 @@ describe('captureCheckpoint', () => {
     expect(checkpoint.rng).toBe(world.rng.state);
     expect(checkpoint.level).toBe(1);
     expect(checkpoint.history).toEqual(world.progression.history);
-    expect(checkpoint.tank).toEqual({ design: world.player.design, life: world.player.life });
+    const { x, y, rotation, design, life } = world.player;
+    expect(checkpoint.tank).toEqual({ x, y, rotation, design, life });
+    expect(Math.abs(checkpoint.tank.x) + Math.abs(checkpoint.tank.y)).toBeGreaterThan(0);
+    expect(checkpoint.avatarLibrary).toEqual([...world.avatarLibrary]);
+    expect(checkpoint.avatarLibrary.map((tank) => tank.id)).toEqual(['saved-avatar']);
     expect(checkpoint.growth).toBe(7);
     expect(checkpoint.unlockedParts).toEqual([...world.unlockedParts]);
     expect(checkpoint.stats).toEqual(world.stats);
@@ -101,11 +131,13 @@ describe('captureCheckpoint', () => {
   });
 
   test('leaves out the draws of an open edit menu', () => {
-    const world = played();
+    // A run continued at level 1 has not unlocked that level's parts: Edit is the first to.
+    const world = new World([], [STARTER, STARTER], 17);
     world.command({ type: 'pause' });
     const before = captureCheckpoint(world);
     world.command({ type: 'open-edit-offers' });
     expect(world.rng.state).not.toBe(before.rng);
+    expect(world.unlockedParts.length).toBeGreaterThan(before.unlockedParts.length);
     expect(captureCheckpoint(world)).toStrictEqual(before);
   });
 });

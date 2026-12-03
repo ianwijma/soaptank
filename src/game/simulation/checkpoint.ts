@@ -1,8 +1,8 @@
-import type { Field, Stats, TankDesign } from '../core/types';
+import type { Field, Stats, TankDesign, Vec } from '../core/types';
 import { STAT_FORMULA_VERSION } from './tank-stats';
 import type { FieldConnection, World } from './world';
 
-/** The version of the checkpoint's own shape. */
+/** The version of the checkpoint's own shape. Only a change of it makes a save no longer match. */
 export const CHECKPOINT_VERSION = 1;
 
 /** A visited field as the map knows it, without the tanks in it. */
@@ -24,9 +24,12 @@ export interface Checkpoint {
   level: number;
   /** The player's tank of every level the run has had one for. */
   history: TankDesign[];
-  tank: { design: TankDesign; life: number };
+  /** The player's tank, with its place in the field it is in and the way it faces. */
+  tank: Vec & { rotation: number; design: TankDesign; life: number };
   growth: number;
   unlockedParts: number[];
+  /** The player's saved avatars the run draws its upgrade offers from. */
+  avatarLibrary: TankDesign[];
   stats: Stats;
   map: {
     /** The field the player is in. */
@@ -48,24 +51,65 @@ export interface Checkpoint {
 }
 
 /**
+ * A design as plain JSON data: the fields of `TankDesign` and of its parts, copied one by one. A
+ * design the run was given can carry more than that, and that is left behind.
+ */
+function copyDesign(design: TankDesign): TankDesign {
+  return {
+    ...(typeof design.sourceCode === 'string' && { sourceCode: design.sourceCode }),
+    id: design.id,
+    name: design.name,
+    author: design.author,
+    avatar: design.avatar,
+    classId: design.classId,
+    life: design.life,
+    reward: design.reward,
+    speed: design.speed,
+    // Profile validation does not check these two, and no rule reads a stored value of either.
+    difficulty: Number(design.difficulty) || 0,
+    parts: design.parts.map((part) => ({
+      key: part.key,
+      type: part.type,
+      twin: part.twin || '',
+      x: part.x,
+      y: part.y,
+      rotation: part.rotation,
+      scale: part.scale,
+      radius: part.radius,
+    })),
+  };
+}
+
+const copyCell = ({ col, row }: { col: number; row: number }) => ({ col, row });
+
+/**
  * Reads the run into a checkpoint and changes nothing. It is meant for ordinary play and the pause
  * that interrupts it; when a save is taken is not decided here.
  */
 export function captureCheckpoint(world: World): Checkpoint {
   const { rng, unlockedParts } = world.keptDraws;
-  return structuredClone({
+  const { player } = world;
+  const roster = world.roster.snapshot();
+  return {
     version: CHECKPOINT_VERSION,
     statFormulaVersion: STAT_FORMULA_VERSION,
     rng,
     level: world.progression.level,
-    history: world.progression.history,
-    tank: { design: world.player.design, life: world.player.life },
+    history: world.progression.history.map(copyDesign),
+    tank: {
+      x: player.x,
+      y: player.y,
+      rotation: player.rotation,
+      design: copyDesign(player.design),
+      life: player.life,
+    },
     growth: world.growth,
     unlockedParts: [...unlockedParts],
-    stats: world.stats,
+    avatarLibrary: world.avatarLibrary.map(copyDesign),
+    stats: { ...world.stats },
     map: {
-      position: world.mapPosition,
-      cameFrom: world.cameFrom,
+      position: copyCell(world.mapPosition),
+      cameFrom: world.cameFrom && copyCell(world.cameFrom),
       fields: [...world.fields.values()].map((field) => ({
         col: field.col,
         row: field.row,
@@ -75,11 +119,17 @@ export function captureCheckpoint(world: World): Checkpoint {
         tutorial: field.tutorial,
         destroyed: field.destroyed === true,
       })),
-      connections: [...world.connections.values()],
+      connections: [...world.connections.values()].map(({ from, to }) => ({
+        from: copyCell(from),
+        to: copyCell(to),
+      })),
     },
     enemySources: {
-      localTanks: world.localTanks,
-      roster: world.roster.snapshot(),
+      localTanks: world.localTanks.map(copyDesign),
+      roster: {
+        ...roster,
+        units: roster.units.map(({ key, tanks }) => ({ key, tanks: tanks.map(copyDesign) })),
+      },
     },
-  });
+  };
 }
