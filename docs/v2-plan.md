@@ -763,8 +763,9 @@ The browser suite grew from 226 to 340 tests in the slices. Nine large spec file
 - **Very short views.** HUD groups can meet.
 - **Heal beam.** A stun that delays its re-anchor past 3 steps still blends that one move.
 - **Start of a run.** Under software rendering, Play to the first game frame takes longer at 1920×1080 (1.9 s to 3.3 s, measured locally), because the canvas is the whole window.
-- **Editor under software rendering.** The "fractional exports" pointer test, at a 2600×2200 window, runs slower since the wide view. Locally it took 11 s on `develop` and 31 s on the #86 branch before the review fixes, and 23 s after them. A comment in the test gives 35 s on `develop` in CI. The cause is not fully explained.
+- **Editor under software rendering.** The "fractional exports" pointer test, at a 2600×2200 window, runs slower since the wide view. Locally it took 11 s on `develop` and 31 s on the branch of #86 (now merged) before the review fixes, and 23 s after them. A comment in the test gives 35 s on `develop` in CI. The cause is not fully explained.
 - **Slower specs under software rendering.** The editor and My tanks specs run 1.5 to 2.2 times slower than before the wide view (for example `creator-point` 122 s against 71 s in CI), mostly from the animated window-sized background. A smaller default test window (1100×900) was measured and changed nothing. Existing tests overall are 1.07 times slower.
+- **CI time.** With 340 browser tests the full run takes about 8 minutes (measured on the last run of #86: the slices took 3.4 to 8.1 minutes; the slowest holds the three `creator-point` drag tests at 1.1 to 1.4 minutes each). That is under the 10 minute limit and over the 5 minute target of `docs/delivery.md`.
 - **Safe-area insets.** They are converted and unit-tested but inactive: the page sets no `viewport-fit=cover`, and the menus and panels are not inset-aware.
 - **Browser zoom.** A browser zoomed out below 100% still gets one background pixel per CSS pixel.
 
