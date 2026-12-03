@@ -4,6 +4,7 @@ import { importActorFixtures } from './actor-attachments';
 import { captureCanvas } from './pixi-capture';
 import { Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { rasterPixels } from '../../src/game/assets/raster';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Projectile } from '../../src/game/core/types';
 import { STARTER } from '../../src/game/data/catalog';
@@ -174,13 +175,14 @@ export async function showArtworkProof(pack: AssetPack, host: HTMLElement) {
     })();
     const palette = (id: number) => {
       const r = pack.part(id),
-        values = [0, 0, 0];
+        values = [0, 0, 0],
+        pixels = rasterPixels(r);
       let count = 0;
-      for (let i = 0; i < r.pixels.length; i += 4)
+      for (let i = 0; i < pixels.length; i += 4)
         // Compare saturated paint; differently sized rims/glints skew a whole-image average.
-        if (r.pixels[i + 3] > 128 && r.pixels[i] - r.pixels[i + 2] > 100) {
+        if (pixels[i + 3] > 128 && pixels[i] - pixels[i + 2] > 100) {
           count++;
-          for (let c = 0; c < 3; c++) values[c] += r.pixels[i + c];
+          for (let c = 0; c < 3; c++) values[c] += pixels[i + c];
         }
       return { r: values[0] / count, g: values[1] / count, b: values[2] / count, count };
     };
@@ -188,7 +190,7 @@ export async function showArtworkProof(pack: AssetPack, host: HTMLElement) {
       cx = Math.floor(bodyRaster.canvas.width / 2),
       cy = Math.floor(bodyRaster.canvas.height / 2),
       offset = (cy * bodyRaster.canvas.width + cx) * 4;
-    const bodyPixel = [...bodyRaster.pixels.slice(offset, offset + 4)];
+    const bodyPixel = [...rasterPixels(bodyRaster).slice(offset, offset + 4)];
     let galleryHash = 2166136261;
     for (const byte of ctx.getImageData(0, 0, 550, 450).data)
       galleryHash = Math.imul(galleryHash ^ byte, 16777619);

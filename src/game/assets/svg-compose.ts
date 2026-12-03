@@ -3,7 +3,7 @@ import type { Bounds, DisplayPlacement } from '../core/art/art-types';
 import type { ArtClipView } from '../core/art/art-clip';
 import type { ArtLibrary } from '../core/art/art-library';
 import { identity, intersect, matrixAttr, transformBounds, union } from './art-bounds';
-import type { Raster } from './raster';
+import { rasterUrl, type Raster } from './raster';
 
 /** What the composer reads from the asset pack. Read through the object on every call. */
 export interface ComposeSource {
@@ -31,7 +31,7 @@ export function composeSymbol(
   if (procedural) {
     const b = source.art.shapeBounds(id);
     return {
-      body: `<image x="${procedural.x}" y="${procedural.y}" width="${procedural.width}" height="${procedural.height}" xlink:href="${procedural.url}"/>`,
+      body: `<image x="${procedural.x}" y="${procedural.y}" width="${procedural.width}" height="${procedural.height}" xlink:href="${rasterUrl(procedural)}"/>`,
       bounds: b
         ? {
             x: b.xMin / 20,
