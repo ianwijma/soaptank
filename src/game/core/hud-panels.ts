@@ -26,3 +26,27 @@ export function barsContent(width: number = BARS_PANEL.width) {
     count: { x: 492.95 - cut, y: 5.45 },
   };
 }
+
+/** The smallest space between the tank's name and the bubble count. */
+export const NAME_GAP = 8;
+
+/** How wide the name may be so that it ends `NAME_GAP` before a count `countWidth` wide. */
+export function nameRoom(width: number, countWidth: number): number {
+  const { name, count } = barsContent(width);
+  return Math.max(0, count.x - countWidth - NAME_GAP - name.x);
+}
+
+/** The name as it is, or cut short with an ellipsis so that `measure` of it is at most `room`. */
+export function clipName(name: string, room: number, measure: (text: string) => number): string {
+  if (measure(name) <= room) return name;
+  // By code point, so that no character is cut in half.
+  const letters = Array.from(name);
+  let kept = 0,
+    over = letters.length;
+  while (over - kept > 1) {
+    const middle = (kept + over) >> 1;
+    if (measure(`${letters.slice(0, middle).join('')}…`) <= room) kept = middle;
+    else over = middle;
+  }
+  return `${letters.slice(0, kept).join('')}…`;
+}

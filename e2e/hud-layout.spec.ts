@@ -134,6 +134,21 @@ test('every HUD piece and its hit area is where the layout puts it', async ({ pa
   expect(errors).toEqual([]);
 });
 
+test('a long name of wide letters ends before the bubble count', async ({ page }) => {
+  const errors = await open(page);
+  const name = 'W'.repeat(25);
+  // A 390 wide phone, and views that give the panel its 390 and 300 widths.
+  for (const view of [phone(390, 844), desktop(416, 600), desktop(320, 600)]) {
+    const { layout, text } = await show(page, { ...view, name });
+    const label = `${view.width} wide, bars ${layout.barsWidth}`;
+    const gap = text.count.x - (text.name.x + text.name.width);
+    expect(gap, label).toBeGreaterThan(4);
+    expect(inside(text.name, layout.rects.bars), label).toBe(true);
+  }
+  expect((await show(page, desktop(320, 600))).layout.barsWidth).toBe(300);
+  expect(errors).toEqual([]);
+});
+
 test('the panels slide fully out of every view and the weapons wait for a reveal', async ({
   page,
 }) => {

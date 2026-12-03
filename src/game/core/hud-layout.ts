@@ -27,6 +27,20 @@ import type { Vec } from './types';
  * motion is exactly hud.ts's. The bars go down when `slide` is 'bottom' and up when it is 'top';
  * the weapon panel always goes up.
  *
+ * The weapon panel's travel uses its live height (`weaponsSlideY`), as the layout may be older
+ * than the panel.
+ *
+ * Narrow views (a reading the maintainer has NOT confirmed): below the minimum bars width of 300
+ * game pixels (`BARS_MIN_WIDTH`) the panel no longer shrinks. The side margins shrink first, then
+ * the panel runs off the right edge (a view narrower than about 325).
+ *
+ * For the follow-up wiring, once the game view takes the window's shape:
+ * - The renderer then shifts its whole stage by the simulation box's position inside the view. HUD
+ *   groups that live in that same container (minimap, bars, weapon panel, edit slider) must be
+ *   placed in VIEW coordinates (their layout rectangles), not box coordinates plus offset, or they
+ *   are shifted twice.
+ * - The layout must be recomputed from the real view, the device kind and the safe-area insets.
+ *
  * Before the first `revealFire`, `fireY` is still near the constructor's `HUD.fire.y - 100`, which
  * gives a p below 1: hud-view.ts keeps the weapon panel hidden until the first reveal.
  */
@@ -90,7 +104,8 @@ export const BARS_PANEL_WIDTH: number = BARS_PANEL.width;
  * The bars stop shrinking here. The panel holds the tank name (12.2 px in from the left) and the
  * "N Bubbles left" text (13.55 px in from the right) in 10 px Arial with 1 px letter spacing: about
  * 160 px for a 25-character name (the save dialog's limit) of average letters and 100 px for the
- * count, plus the two insets and a gap. A name of unusually wide letters can still reach the count.
+ * count, plus the two insets and a gap. A name too long for the room (wide letters, or an imported
+ * design) is cut short with an ellipsis before the count (`nameRoom`, `clipName`).
  */
 export const BARS_MIN_WIDTH = 300;
 const BARS = {
@@ -237,11 +252,13 @@ export function barsSlideY(layout: HudLayout, lifeY: number): number {
 
 /**
  * Where the weapon panel's origin is drawn for hud.ts's `fireY`. `panelHeight` is
- * `firePanelHeight` of the tank hud.ts advanced with.
+ * `firePanelHeight` of the tank hud.ts advanced with. The travel uses this height, not the one the
+ * layout was made with (`rects.weapons.height`, `slideDistance.weapons`): that one can be a few
+ * frames old.
  */
 export function weaponsSlideY(layout: HudLayout, fireY: number, panelHeight: number): number {
   const hudTravel = 100 + panelHeight;
   const p = progress(HUD_DATA.fire.y - fireY, hudTravel);
-  const travel = Math.max(hudTravel, layout.slideDistance.weapons);
+  const travel = Math.max(hudTravel, layout.rects.weapons.y + panelHeight);
   return HUD_DATA.fire.y + layout.offsets.weapons.y - p * travel;
 }

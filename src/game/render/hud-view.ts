@@ -1,8 +1,15 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { CanvasTextMetrics, Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { HUD, fireLayout, firePanelHeight, type HudReadout, type HudState } from '../core/hud';
 import { DEFAULT_HUD_LAYOUT, barsSlideY, weaponsSlideY, type HudLayout } from '../core/hud-layout';
-import { WEAPONS_PANEL, barsContent } from '../core/hud-panels';
+import { WEAPONS_PANEL, barsContent, clipName, nameRoom } from '../core/hud-panels';
 import type { World } from '../simulation/world';
+
+const LABEL_STYLE = {
+  fontFamily: 'Arial, sans-serif',
+  fontSize: 10,
+  letterSpacing: 1,
+  fill: 0xffffff,
+};
 
 /**
  * The life/fire widgets remain in stage coordinates, independently of camera zoom; a `HudLayout`
@@ -17,6 +24,9 @@ export class HudView {
   private labels = new Map<string, Text>();
   /** The runs whose weapon panel has been revealed at least once. */
   private revealed = new WeakSet<HudState>();
+  private measureStyle = new TextStyle(LABEL_STYLE);
+  /** The last name shown and what it was clipped for, so text is not measured every frame. */
+  private clipped = { key: '', text: '' };
   constructor() {
     this.lifeBar.addChild(this.lifeBarArt);
     this.fireBar.addChild(this.fireBarArt);
@@ -40,10 +50,7 @@ export class HudView {
   ) {
     let label = this.labels.get(key);
     if (!label) {
-      label = new Text({
-        text,
-        style: { fontFamily: 'Arial, sans-serif', fontSize: 10, letterSpacing: 1, fill: 0xffffff },
-      });
+      label = new Text({ text, style: { ...LABEL_STYLE } });
       this.labels.set(key, label);
       parent.addChild(label);
     }
@@ -51,6 +58,16 @@ export class HudView {
     label.text = text;
     label.anchor.x = right ? 1 : 0;
     label.position.set(x, y);
+  }
+  /** The tank's name, ending before the count (`nameRoom`). */
+  private shownName(name: string, count: string, barsWidth: number) {
+    const key = JSON.stringify([name, count, barsWidth]);
+    if (key !== this.clipped.key) {
+      const measure = (text: string) =>
+        CanvasTextMetrics.measureText(text, this.measureStyle).width;
+      this.clipped = { key, text: clipName(name, nameRoom(barsWidth, measure(count)), measure) };
+    }
+    return this.clipped.text;
   }
   private draw(world: World, readout: HudReadout, layout: HudLayout) {
     const { rows, rate, secondaryFill } = readout;
@@ -97,15 +114,10 @@ export class HudView {
       alpha: 0.6,
       width: 0.75,
     });
-    this.placeLabel(this.lifeBar, 'name', readout.name, name.x, name.y);
-    this.placeLabel(
-      this.lifeBar,
-      'life',
-      `${readout.bubblesLeft} Bubbles left`,
-      count.x,
-      count.y,
-      true,
-    );
+    const left = `${readout.bubblesLeft} Bubbles left`;
+    const shownName = this.shownName(readout.name, left, layout.barsWidth);
+    this.placeLabel(this.lifeBar, 'name', shownName, name.x, name.y);
+    this.placeLabel(this.lifeBar, 'life', left, count.x, count.y, true);
     this.fireBar.visible = (rows.length > 0 || rate > 0) && this.revealed.has(state);
     const fire = fireLayout(rows.length);
     const shown = Math.max(1, Math.min(9, rows.length));

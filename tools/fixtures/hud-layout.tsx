@@ -27,6 +27,8 @@ export interface HudShow {
   /** Leave the renderer and the overlays on their own default layout. */
   defaultLayout?: boolean;
   screen?: 'help' | 'info';
+  /** The tank's name, in place of the fixture design's. */
+  name?: string;
 }
 
 /** One primary row and a secondary weapon, so the weapon panel's art fills its layout rectangle. */
@@ -38,7 +40,8 @@ const DESIGN = {
 
 function stagedWorld(shown: HudShow) {
   const world = new World([], [], 1);
-  world.player = createTank(world.nextId(), DESIGN, 'player', 0, 0, 50, 1);
+  const design = shown.name ? { ...DESIGN, name: shown.name } : DESIGN;
+  world.player = createTank(world.nextId(), design, 'player', 0, 0, 50, 1);
   importAvatarFixture(world);
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
