@@ -119,6 +119,15 @@ export class UnitRoster {
   ) {
     this.load(batches.initial);
   }
+  /** The roster as plain data. The tank lists are the live ones: copy to keep them. */
+  snapshot() {
+    return {
+      units: [...this.units].map(([key, tanks]) => ({ key, tanks })),
+      stage: this.stage,
+      traversed: this.traversed,
+      tenLoaded: this.tenLoaded,
+    };
+  }
   /** Walks the key-sorted unit table and returns its first exact identity match. */
   lookupKey(identity: string): string {
     for (const key of [...this.units.keys()].sort())
