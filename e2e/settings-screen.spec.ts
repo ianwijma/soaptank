@@ -19,6 +19,24 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   await efficiency.getByRole('radio', { name: 'Off', exact: true }).check();
   await expect(efficiency.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: /FPS/ })).toHaveCount(0);
+  const musicVolume = dialog.getByRole('slider', { name: 'Music volume' }),
+    soundVolume = dialog.getByRole('slider', { name: 'Sound effects volume' });
+  await expect(musicVolume).toHaveValue('100');
+  await expect(soundVolume).toHaveValue('100');
+  await musicVolume.fill('30');
+  await soundVolume.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(musicVolume).toHaveAttribute('aria-valuetext', '30%');
+  await expect(soundVolume).toHaveAttribute('aria-valuetext', '90%');
+  // The sliders are inside the screen and clear of the switches.
+  const box = (await dialog.getByRole('group', { name: 'Volume' }).boundingBox())!;
+  const window = page.viewportSize()!;
+  expect(box.x + box.width).toBeLessThanOrEqual(window.width);
+  const on = (await dialog
+    .getByRole('group', { name: 'Music', exact: true })
+    .getByRole('radio', { name: 'On', exact: true })
+    .boundingBox())!;
+  expect(box.x).toBeGreaterThan(on.x + on.width);
   await dialog.screenshot();
   await dialog.getByRole('button', { name: 'HotKey Options' }).click();
   await expect(dialog.getByRole('button', { name: 'Change target lock key' })).toHaveCount(0);
@@ -45,6 +63,7 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   await dialog.getByRole('button', { name: 'DONE' }).click();
   const value = await saved();
   expect([value.h1, value.h2, value.h5]).toEqual(['ShiftLeft', 'ShiftLeft', 'Semicolon']);
+  expect([value.musicVolume, value.soundVolume]).toEqual([0.3, 0.9]);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Choose your tanks' })

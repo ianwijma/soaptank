@@ -108,6 +108,47 @@ function DrawSizeSlider({
   );
 }
 
+const VOLUMES = [
+  ['musicVolume', 'Music', 'Music volume'],
+  ['soundVolume', 'Sounds', 'Sound effects volume'],
+] as const;
+
+/** The two volumes in percent. They apply as the thumb moves; the Off switches stay separate. */
+function VolumeSliders({
+  settings,
+  onChange,
+}: {
+  settings: Settings;
+  onChange: (settings: Settings) => void;
+}) {
+  return (
+    <fieldset className="volume">
+      <legend>Volume</legend>
+      {VOLUMES.map(([key, label, name]) => {
+        const percent = Math.round(settings[key] * 100);
+        return (
+          <div key={key}>
+            <label htmlFor={key}>
+              {label} {percent}%
+            </label>
+            <input
+              id={key}
+              aria-label={name}
+              aria-valuetext={`${percent}%`}
+              type="range"
+              min={0}
+              max={100}
+              step={10}
+              value={percent}
+              onChange={(e) => onChange({ ...settings, [key]: Number(e.target.value) / 100 })}
+            />
+          </div>
+        );
+      })}
+    </fieldset>
+  );
+}
+
 export function SettingsPanel({
   settings,
   onChange,
@@ -421,10 +462,13 @@ export function SettingsPanel({
           );
         })}
       {active && !hotkeys ? (
-        <DrawSizeSlider
-          chosen={settings.drawSize}
-          onChoose={(drawSize) => onChange({ ...settings, drawSize })}
-        />
+        <>
+          <DrawSizeSlider
+            chosen={settings.drawSize}
+            onChoose={(drawSize) => onChange({ ...settings, drawSize })}
+          />
+          <VolumeSliders settings={settings} onChange={onChange} />
+        </>
       ) : active && hotkeys ? (
         <button
           className="restore-hotkeys"

@@ -20,6 +20,8 @@ type AudioProbe = {
   metering: boolean;
   /** Shot sounds, on measured outputs, whose signal went through to the speakers. */
   heard: number;
+  /** Rendered blocks with signal that reached the speakers, per channel, since the last reset. */
+  loud: { sound: number; music: number };
   interrupted: boolean;
   /** While held, a resume stays pending: the context is still waking up. */
   held: boolean;
@@ -43,6 +45,7 @@ export async function watchAudio(page: Page, options: { gesturesOnly?: boolean }
       effects: 0,
       metering: false,
       heard: 0,
+      loud: { sound: 0, music: 0 },
       interrupted: false,
       held: false,
       wake: null,
@@ -82,29 +85,49 @@ export async function watchAudio(page: Page, options: { gesturesOnly?: boolean }
       }
     };
 
-    // A meter sits inside the game's own connection to the speakers and passes the signal on. It
-    // adds no path of its own: an output the game does not connect there is never measured.
-    const meters = new WeakMap<AudioNode, { shot: boolean }>();
+    // Meters sit inside the game's own connections and pass the signal on. They add no path of
+    // their own: what the game does not connect to the speakers is never measured. The game plays
+    // each voice into a channel node (sounds or music), and each channel into the speakers.
+    type Channel = { kind?: 'sound' | 'music'; shot: boolean; counted: boolean };
+    const channels = new WeakMap<AudioNode, Channel>();
+    const voices = new WeakMap<AudioNode, { shot: boolean }>();
+    const targets = new WeakMap<AudioNode, AudioNode>();
     const connectNode = AudioNode.prototype.connect as (
       this: AudioNode,
       to: AudioNode,
     ) => AudioNode;
-    AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode) {
-      if (!probe.metering || to !== this.context.destination) return connectNode.call(this, to);
-      const meter = { shot: false };
-      let counted = false;
-      const node = this.context.createScriptProcessor(256, 1, 1);
+    const meter = (from: AudioNode, to: AudioNode, listen: (signal: boolean) => void) => {
+      const node = from.context.createScriptProcessor(256, 1, 1);
       node.onaudioprocess = (event) => {
-        const signal = event.inputBuffer.getChannelData(0);
-        event.outputBuffer.getChannelData(0).set(signal);
-        if (meter.shot && !counted && signal.some((value) => value !== 0)) {
-          counted = true;
-          probe.heard++;
-        }
+        const samples = event.inputBuffer.getChannelData(0);
+        event.outputBuffer.getChannelData(0).set(samples);
+        listen(samples.some((value) => value !== 0));
       };
       connectNode.call(node, to);
-      connectNode.call(this, node);
-      meters.set(this, meter);
+      connectNode.call(from, node);
+    };
+    AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode) {
+      targets.set(this, to);
+      if (to === this.context.destination) {
+        const channel: Channel = { shot: false, counted: false };
+        channels.set(this, channel);
+        meter(this, to, (signal) => {
+          if (!signal) return;
+          if (channel.kind) probe.loud[channel.kind]++;
+          if (channel.shot && !channel.counted) {
+            channel.counted = true;
+            probe.heard++;
+          }
+        });
+        return to;
+      }
+      const channel = channels.get(to);
+      if (!channel || !probe.metering) return connectNode.call(this, to);
+      const voice = { shot: false };
+      meter(this, to, (signal) => {
+        if (signal && voice.shot) channel.shot = true;
+      });
+      voices.set(this, voice);
       return to;
     } as typeof AudioNode.prototype.connect;
     // The game builds the shot sound (561) first, and only the player's shots play it.
@@ -128,10 +151,12 @@ export async function watchAudio(page: Page, options: { gesturesOnly?: boolean }
       const start = source.start.bind(source);
       source.start = (...args) => {
         const buffer = source.buffer!;
+        const channel = channels.get(targets.get(output)!);
+        if (channel) channel.kind = buffer.duration <= 1 ? 'sound' : 'music';
         if (buffer.duration <= 1) {
           probe.effects++;
-          const meter = meters.get(output);
-          if (meter && buffer === shot) meter.shot = true;
+          const voice = voices.get(output);
+          if (voice && buffer === shot) voice.shot = true;
         } else {
           if (!probe.buffers.includes(buffer)) probe.buffers.push(buffer);
           voice = probe.music.find((music) => music.gain === output);
@@ -225,6 +250,18 @@ export async function meterNewSounds(page: Page) {
   await page.evaluate(() => {
     (window as unknown as ObservedWindow).__audioProbe.metering = true;
   });
+}
+
+/** Forget what reached the speakers so far, once the blocks already on their way are through. */
+export async function resetLoudness(page: Page) {
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    (window as unknown as ObservedWindow).__audioProbe.loud = { sound: 0, music: 0 };
+  });
+}
+
+export async function loudness(page: Page) {
+  return page.evaluate(() => ({ ...(window as unknown as ObservedWindow).__audioProbe.loud }));
 }
 
 export async function soundPlayed(page: Page) {

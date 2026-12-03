@@ -89,6 +89,8 @@ export function validateSettings(value: unknown): Settings {
   if (Number.isFinite(s.drawSize)) d.drawSize = clampDrawSize(s.drawSize!);
   for (const key of ['sound', 'music', 'shake', 'efficient'] as const)
     if (typeof s[key] === 'boolean') d[key] = s[key];
+  for (const key of ['soundVolume', 'musicVolume'] as const)
+    if (Number.isFinite(s[key])) d[key] = Math.min(1, Math.max(0, s[key]));
   for (const key of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const)
     if (validHotkey(s[key])) d[key] = canonicalHotkey(s[key]);
   return d;

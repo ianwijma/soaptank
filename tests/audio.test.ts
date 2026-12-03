@@ -17,8 +17,11 @@ class FakeBuffer {
 class FakeGain {
   gain = { value: 1 };
   connected = false;
-  connect() {
+  /** Where it leads: a channel's volume node, or the context's destination. */
+  next: unknown = null;
+  connect(next: unknown) {
     this.connected = true;
+    this.next = next;
   }
   disconnect() {
     this.connected = false;
@@ -147,6 +150,37 @@ test('each game event keeps its sound and volume', () => {
   );
   expect(context.sources.every((source) => source.buffer!.sampleRate === SYNTH_RATE)).toBe(true);
   manager.dispose();
+});
+
+test('each volume scales its own channel, playing or not, and leaves the rest alone', () => {
+  const { output, manager, context, frames } = setup();
+  const pop = () => manager.playEvents([{ type: 'pop' }, { type: 'hurt' }], DEFAULT_SETTINGS);
+  manager.requestMusic('menu');
+  frames(40);
+  pop();
+  const [music, effect, hurt] = context.sources;
+  const musicChannel = music.output.next as FakeGain,
+    soundChannel = effect.output.next as FakeGain;
+  expect(hurt.output.next).toBe(soundChannel);
+  expect(musicChannel).not.toBe(soundChannel);
+  for (const channel of [musicChannel, soundChannel]) {
+    expect(channel.next).toBe(context.destination);
+    expect(channel.gain.value).toBe(1); // As before there were volumes.
+  }
+  manager.setVolumes(0.3, 0.7);
+  expect([soundChannel.gain.value, musicChannel.gain.value]).toEqual([0.3, 0.7]);
+  manager.setVolumes(0, 1);
+  expect([soundChannel.gain.value, musicChannel.gain.value]).toEqual([0, 1]);
+  // The voices keep their own levels, and new ones go through the same two nodes.
+  expect([music.volume, effect.volume, hurt.volume]).toEqual([0.8, 1, 0.9]);
+  manager.requestMusic('game');
+  frames(41);
+  pop();
+  expect(context.sources.at(-1)!.output.next).toBe(soundChannel);
+  expect(context.sources.at(-3)!.output.next).toBe(musicChannel);
+  manager.dispose();
+  expect([musicChannel.connected, soundChannel.connected]).toEqual([false, false]);
+  output.dispose();
 });
 
 test('the first gesture makes the context, before any sound is built', () => {

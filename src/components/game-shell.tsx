@@ -197,6 +197,7 @@ export default function GameShell() {
     if (profile) {
       audio?.setMusicEnabled(profile.settings.music);
       audio?.setSound(profile.settings.sound);
+      audio?.setVolumes(profile.settings.soundVolume, profile.settings.musicVolume);
     }
   }, [profile, audio]);
   useEffect(() => {

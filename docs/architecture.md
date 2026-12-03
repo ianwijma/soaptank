@@ -131,7 +131,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 
 ## Audio
 
-`AudioManager` (`src/game/services/audio.ts`) plays sound through one WebAudio `AudioContext`, with ten effect slots, and advances music on the shared stage clock, so fades continue in menus and while paused. Every sound is generated on the device as PCM samples by `src/game/services/synth-audio.ts`: synthesized effects and a quiet looping tone in place of music. The shell owns the context (`AudioOutput`): the first gesture, on the start screen, makes it before the sounds are built, and later pointer and key presses wake one the browser suspended or interrupted. Effects due while it is not running are dropped, not played late. Own music is still to be made (plan, workstream J).
+`AudioManager` (`src/game/services/audio.ts`) plays sound through one WebAudio `AudioContext`, with ten effect slots, and advances music on the shared stage clock, so fades continue in menus and while paused. Effects and music each pass through one gain node, set by the two volume sliders of the settings (`settings.soundVolume` and `musicVolume`, 0 to 1; profile version 3 added them at 1). Every sound is generated on the device as PCM samples by `src/game/services/synth-audio.ts`: synthesized effects and a quiet looping tone in place of music. The shell owns the context (`AudioOutput`): the first gesture, on the start screen, makes it before the sounds are built, and later pointer and key presses wake one the browser suspended or interrupted. Effects due while it is not running are dropped, not played late. Own music is still to be made (plan, workstream J).
 
 ## Editor and tank library
 

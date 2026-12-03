@@ -810,9 +810,9 @@ p {
   margin-top: 13px;
   font-size: 9px;
 }
-.draw-size {
+.draw-size,
+.volume {
   position: absolute;
-  left: 33px;
   top: 112px;
   width: 136px;
   padding: 12px;
@@ -822,8 +822,28 @@ p {
     11px Arial,
     sans-serif;
 }
-.draw-size legend {
+.draw-size {
+  left: 33px;
+}
+.volume {
+  right: 33px;
+}
+.draw-size legend,
+.volume legend {
   padding: 0 4px;
+}
+.volume label {
+  display: block;
+  text-align: center;
+  margin: 2px 0 4px;
+}
+.volume input {
+  display: block;
+  width: 100%;
+  accent-color: #d1f9ff;
+}
+.volume div + div {
+  margin-top: 8px;
 }
 .draw-size > label {
   display: block;
@@ -1804,9 +1824,15 @@ p {
   position: absolute;
   white-space: nowrap;
 }
+.authored-settings .draw-size,
+.authored-settings .volume {
+  width: 132px;
+}
 .authored-settings .draw-size {
   left: 24px;
-  width: 132px;
+}
+.authored-settings .volume {
+  right: 24px;
 }
 .authored-settings .back-orb .settings-action {
   border-radius: 50%;
@@ -1875,6 +1901,7 @@ p {
   pointer-events: none;
 }
 .pause-screen .settings-layers .draw-size,
+.pause-screen .settings-layers .volume,
 .pause-screen .settings-layers .restore-hotkeys {
   z-index: 118;
 }

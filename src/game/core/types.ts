@@ -359,6 +359,9 @@ export interface Settings {
   drawSize: number | null;
   sound: boolean;
   music: boolean;
+  /** Volume of the sound effects and of the music, 0 to 1; 1 is the sound as it is made. */
+  soundVolume: number;
+  musicVolume: number;
   shake: boolean;
   efficient: boolean;
   h1: string;

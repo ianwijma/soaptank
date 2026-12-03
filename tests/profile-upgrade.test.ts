@@ -20,13 +20,13 @@ function chain(log: string[]): ProfileUpgradeStep[] {
 }
 
 test('the real chain has one step per version below the current one', () => {
-  expect(PROFILE_VERSION).toBe(2);
+  expect(PROFILE_VERSION).toBe(3);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
 });
 
 test('step 1 -> 2 adds the default name, no last-played time and an empty id, and keeps the rest', () => {
   const stored = { version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 };
-  const result = upgradeProfile(stored);
+  const result = upgradeProfile(stored, PROFILE_UPGRADES, 2);
   expect(result).toEqual({
     ok: true,
     value: {
@@ -41,6 +41,25 @@ test('step 1 -> 2 adds the default name, no last-played time and an empty id, an
     },
   });
   expect(stored).toEqual({ version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 });
+});
+
+test('step 2 -> 3 adds both volumes at full and keeps the other settings', () => {
+  const settings = { sound: false, music: true, h1: 'ArrowUp' };
+  const stored = { version: 2, name: 'Ada', settings };
+  expect(upgradeProfile(stored)).toEqual({
+    ok: true,
+    value: {
+      version: 3,
+      name: 'Ada',
+      settings: { ...settings, soundVolume: 1, musicVolume: 1 },
+    },
+  });
+  expect(stored.settings).toEqual(settings);
+  // A record without settings still upgrades; validation fills in the rest.
+  expect(upgradeProfile({ version: 2 })).toMatchObject({
+    ok: true,
+    value: { settings: { soundVolume: 1, musicVolume: 1 } },
+  });
 });
 
 test('steps run in order, each once, and the version follows', () => {

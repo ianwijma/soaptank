@@ -34,6 +34,9 @@ export class AudioOutput {
 }
 export class AudioManager {
   private context: AudioContext;
+  /** One gain node per volume slider; every voice of a channel goes through it. */
+  private soundOutput: GainNode;
+  private musicOutput: GainNode;
   private buffers = new Map<number, AudioBuffer>();
   private channels = new Set<AudioBufferSourceNode>();
   private music: Music | null = null;
@@ -45,6 +48,8 @@ export class AudioManager {
   private unsubscribe: () => void;
   constructor(stage: StageRuntime, output: AudioOutput) {
     this.context = output.context;
+    this.soundOutput = this.createGain(1, this.context.destination);
+    this.musicOutput = this.createGain(1, this.context.destination);
     for (const id of [561, 562, 563, 564, 565, 566, 567, 568]) {
       const samples = synthAudio(id);
       const buffer = this.context.createBuffer(1, samples.length, SYNTH_RATE);
@@ -60,11 +65,16 @@ export class AudioManager {
     source.connect(output);
     return source;
   }
-  private createGain(volume: number) {
+  private createGain(volume: number, output: AudioNode) {
     const gain = this.context.createGain();
     gain.gain.value = volume;
-    gain.connect(this.context.destination);
+    gain.connect(output);
     return gain;
+  }
+  /** The volume settings, 0 to 1. They scale what is playing now as well. */
+  setVolumes(sound: number, music: number) {
+    this.soundOutput.gain.value = sound;
+    this.musicOutput.gain.value = music;
   }
   playEvents(events: WorldEvent[], settings: Settings) {
     // Decided by the maintainer (2026-12-04): an effect that is due while the context is not
@@ -75,7 +85,7 @@ export class AudioManager {
       if (!id) continue;
       const buffer = this.buffers.get(id);
       if (!buffer || this.channels.size >= 10) continue;
-      const gain = this.createGain(id === 562 ? 0.6 : id === 564 ? 0.9 : 1);
+      const gain = this.createGain(id === 562 ? 0.6 : id === 564 ? 0.9 : 1, this.soundOutput);
       const source = this.createSource(buffer, gain);
       this.channels.add(source);
       source.onended = () => {
@@ -90,7 +100,8 @@ export class AudioManager {
     this.rememberedTrack = id;
     const buffer = this.buffers.get(id);
     if (!buffer) return;
-    this.music = { buffer, gain: this.createGain(frames ? 0 : 0.8), source: null };
+    const gain = this.createGain(frames ? 0 : 0.8, this.musicOutput);
+    this.music = { buffer, gain, source: null };
     this.fade = frames ? { direction: 'in', frame: 0, total: frames, from: 0 } : null;
     if (this.musicEnabled) this.playMusic(this.music);
   }
@@ -163,6 +174,8 @@ export class AudioManager {
     this.stopMusic();
     this.fade = null;
     this.stopEffects();
+    this.soundOutput.disconnect();
+    this.musicOutput.disconnect();
     this.buffers.clear();
   }
 }
