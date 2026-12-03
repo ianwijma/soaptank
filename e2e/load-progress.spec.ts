@@ -1,38 +1,64 @@
 import { expect, test } from './helpers/frame-paced-test';
 import { waitForMainMenu } from './helpers/main-menu';
 
+interface BarLog {
+  /** Every value the bar took in the DOM. */
+  updated: number[];
+  /** The values an animation frame saw. */
+  painted: number[];
+  /** Whether the bar was still there when the menu appeared; null until it does. */
+  barAtMenu: boolean | null;
+}
+
+type LoggingWindow = Window & { __bar: BarLog };
+
 /** The start screen's bar moves while the artwork is drawn and is gone before the menu shows. */
-test('the loading bar advances through several painted values before the menu appears', async ({
+test('the loading bar advances during the load and is gone before the menu appears', async ({
   page,
 }) => {
   await page.addInitScript(() => {
-    const w = window as unknown as { __bar: number[]; __barGone: boolean };
-    w.__bar = [];
-    w.__barGone = false;
+    const log: BarLog = { updated: [], painted: [], barAtMenu: null };
+    (window as unknown as LoggingWindow).__bar = log;
+    const bar = () =>
+      document.querySelector<HTMLProgressElement>('progress[aria-label="Loading progress"]');
+    const record = (values: number[]) => {
+      const value = bar()?.value;
+      if (value !== undefined && value !== values.at(-1)) values.push(value);
+    };
+    // Sees every DOM update, however few of them the machine manages to paint.
+    new MutationObserver(() => {
+      record(log.updated);
+      if (log.barAtMenu === null && document.querySelector('.main-menu')) log.barAtMenu = !!bar();
+    }).observe(document, { subtree: true, childList: true, attributes: true });
     const tick = () => {
-      const bar = document.querySelector<HTMLProgressElement>(
-        'progress[aria-label="Loading progress"]',
-      );
-      if (bar && bar.value !== w.__bar.at(-1)) w.__bar.push(bar.value);
-      else if (!bar && w.__bar.length) w.__barGone = true;
+      record(log.painted);
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await expect(play).toBeEnabled();
+  // The load yields once per slice of work, so a fast machine updates the bar less often.
+  // Slowing the CPU keeps the load many slices long.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await play.click();
   await waitForMainMenu(page);
-  const { bar, gone } = await page.evaluate(() => {
-    const w = window as unknown as { __bar: number[]; __barGone: boolean };
-    return { bar: w.__bar, gone: w.__barGone };
-  });
-  // The drawing measured 5 to 9 painted values in a production build; 3 leaves margin.
-  expect(bar[0]).toBe(0);
-  expect(bar.length).toBeGreaterThanOrEqual(3);
-  for (const [i, value] of bar.entries()) {
-    expect(value).toBeGreaterThanOrEqual(0);
-    expect(value).toBeLessThanOrEqual(1);
-    if (i) expect(value).toBeGreaterThan(bar[i - 1]);
+  const { updated, painted, barAtMenu } = await page.evaluate(
+    () => (window as unknown as LoggingWindow).__bar,
+  );
+
+  // The bar moved in many steps (about 20 here); it did not sit still and then vanish.
+  expect(updated.length).toBeGreaterThanOrEqual(10);
+  // How many of those get painted depends on the machine; 0 and a later one always should.
+  expect(painted.length).toBeGreaterThanOrEqual(2);
+  for (const values of [updated, painted]) {
+    expect(values[0]).toBe(0);
+    for (const [i, value] of values.entries()) {
+      expect(value).toBeLessThanOrEqual(1);
+      if (i) expect(value).toBeGreaterThan(values[i - 1]);
+    }
   }
-  expect(gone).toBe(true);
+  expect(barAtMenu).toBe(false);
 });
