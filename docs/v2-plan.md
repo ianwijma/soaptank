@@ -138,6 +138,8 @@ The maintainer settled these while step 7 of section 8 (workstream A) was being 
 | Quality setting | Removed. The game is always drawn at full sharpness. | Decided |
 | Frame rate | The picture is drawn at 60 frames a second at most, on every screen, and there is no setting for it. A setting can be added later. This replaces the earlier decision to follow the screen's refresh rate with a limit setting. | Decided |
 | Bars on a phone | The health and growth bars sit top centre, between the minimap and the weapon panel. | Decided |
+| Dim behind the panels | Black at 50% over the live game view, for pause, upgrade and win. The old blur is gone. | Decided |
+| Placeholder on the pause screen | The words "temporary text" behind the Play button were a leftover in the pause layout data and are removed. | Decided |
 | Second review during step 7 | While the GPT reviewers are unavailable (usage limit reached on 2026-12-03), an independent Claude Opus reviewer does the second review. | Decided |
 | Screens that fill the window | Everything that is not rebuilt later fills the window in step 7: the start screen with the profile selector, the main menu, the settings, the game, the HUD, and the pause and win screens. The editor and the tank viewer (workstream E), the upgrade screen (workstream H) and My tanks keep their 550×450 layout, centred; the upgrade screen only gets the dimmed live view behind it. | Decided |
 | Page header | Removed. The game fills the whole window. The "Actual size" and "Fullscreen" buttons and the "Soap Tank home" link are gone. | Decided |

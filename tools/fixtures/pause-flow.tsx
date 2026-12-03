@@ -80,6 +80,7 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
     stage = new StageRuntime(world.mainEffects);
   world.pause();
   const renderer = new GameRenderer(pack);
+  renderer.holdWhilePaused = true;
   await renderer.init(host, DEFAULT_SETTINGS);
   const releaseCapture = stage.capture.register({
     order: 0,
@@ -139,6 +140,11 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
     report();
   };
   controls.appendChild(reset);
+  // A slow, large burst: its artwork keeps advancing in paused steps too.
+  const burst = document.createElement('button');
+  burst.textContent = 'Add burst';
+  burst.onclick = () => world.addEffect({ x: -150, y: -110 }, 'burst', 90, 0xffffff, 600);
+  controls.appendChild(burst);
   const inspect = document.createElement('button');
   inspect.textContent = 'Inspect live scene';
   inspect.onclick = () => {
