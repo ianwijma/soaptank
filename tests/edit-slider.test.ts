@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { EditSliderState } from '../src/game/core/edit-slider';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { STARTER } from '../src/game/data/catalog';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 
 test('edit variants use compact, large and hidden map geometry', () => {
   const state = new EditSliderState();
@@ -79,8 +80,9 @@ test('editing replaces the current progression tank and restarts health at its u
   world.player.life = 83;
   const replacement = { ...STARTER, id: 'replacement', name: 'Edited Tank' };
   world.editPlayer(replacement);
-  expect(world.player.design).toBe(replacement);
+  // The World keeps its own normalised copy (a door), so compare by value.
+  expect(world.player.design).toEqual(normalizeDesign(replacement));
   expect(world.player.life).toBe(2);
   expect(world.progression.level).toBe(1);
-  expect(world.progression.history[1]).toBe(replacement);
+  expect(world.progression.history[1]).toBe(world.player.design);
 });

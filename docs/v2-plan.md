@@ -119,6 +119,10 @@ The maintainer settled these while step 6 of section 8 was being worked on.
 | Profile file | A profile is downloaded and uploaded as a file ending in `.soapprofile`. Its content is readable JSON text, so people can edit it and build tools for it. | Decided |
 | Selector actions | Download, upload into an empty slot, rename, duplicate into an empty slot, and delete. With no empty slot, a profile must be deleted first. Delete asks first and offers the download. Each slot shows the highest level reached, the number of saved tanks and when it was last played. | Decided |
 
+**How the items were read (step 6).** These readings were made while doing the work. The maintainer has not confirmed them.
+
+- **UNCONFIRMED: an upgrade with no offer.** The offers leave out a tank above the level's tier limit (`classLimitForLevel`). When a continued history holds only tanks above the level's tier limit (a valid imported profile whose history starts with a tier 4 tank, at level 1), nothing would be left and the run would sit in the upgrade screen with nothing to choose. The level's default tank is offered then: the default lookup a fresh profile uses, for the level's own tier limit. No new number or table is used. Level 0 has no default tank and no upgrade.
+
 ### Workshop
 
 | Topic                  | Decision                                                                                                                                                                                                                                                                | State   |

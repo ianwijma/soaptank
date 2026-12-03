@@ -48,13 +48,15 @@ test(`viewer accepts a candidate class budget and reports specific capacity/unlo
       sourceCode: undefined,
       parts: [{ ...starter.parts[0] }, { ...starter.parts[1], type: 5001 }],
     };
+  // Over the class only: the bubbles of a real class 4 tank (the class is the one the build
+  // calculates, whatever a code declares), no weapons, so no gun points either.
+  const class4 = avatars.find((t) => t.classId === 4)!;
   const classOnly = {
-    ...starter,
+    ...class4,
     id: 'L-eligibility-class',
     name: 'Class Only',
     sourceCode: undefined,
-    classId: 4,
-    parts: [starter.parts[0]],
+    parts: class4.parts.filter((part) => part.type >= 1000 && part.type < 2000),
   };
   for (const [tank, expected] of [
     [avatars.find((t) => t.name === 'Super Nimble')!, 'Exceeds your Gun Points'],

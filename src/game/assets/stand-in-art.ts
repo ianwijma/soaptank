@@ -4,13 +4,10 @@ import { partSnapshot } from './part-snapshot';
 import { partArt, partLeaf } from './part-art';
 import { emptyRaster } from './raster';
 import type { Raster } from './raster';
-import type { ArtClip } from '../core/art/art-clip';
 import type { AssetPack } from './asset-pack';
 
 /** The pack's maps that only the recipe writes and only the pack reads. */
 export interface StandInArtStore {
-  classFrames: Map<number, Raster>;
-  classPoses: Map<number, ArtClip>;
   positivePosters: Map<number, Raster>;
 }
 
@@ -43,10 +40,6 @@ export async function drawStandInArt(
         const variant = await pack.rasterClip(positive);
         if (variant) store.positivePosters.set(part.id, variant);
       }
-      const classPose = partSnapshot(part, pack, 'class');
-      store.classPoses.set(part.id, classPose);
-      const sample = await pack.rasterClip(classPose);
-      if (sample) store.classFrames.set(part.id, sample);
     } else pack.frames.set(part.id, [partArt(part.id)]);
     onProgress((i + 1) / PARTS.length, 'Drawing bubbles');
   }

@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { createTank } from '../src/game/simulation/tank';
 import { playStats } from '../src/game/simulation/play-stats';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { ENEMIES, STARTER, costs, PARTS } from '../src/game/data/catalog';
 import { availableWaves, matchesRule, rollWave } from '../src/game/simulation/waves';
 import { Random } from '../src/game/core/math';
@@ -214,7 +215,8 @@ describe('gameplay rules', () => {
     w.damage(w.player, 1000);
     step(w, 1);
     expect(w.player.uid).not.toBe(previous);
-    expect(w.player.design).toBe(lower);
+    // The World keeps its own normalised copy of a design it is given.
+    expect(w.player.design).toEqual(normalizeDesign(lower));
     expect(w.player.maxLife).toBe(100);
     expect(w.player.guns.map((gun) => gun.part.type)).toContain(3010);
     expect(w.mode).toBe('secondary-help');

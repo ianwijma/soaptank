@@ -50,21 +50,28 @@ test(`edit validation rejects symmetric overspend and distinct behaviors without
     part(1001, 'body'),
     ...Array.from({ length: 18 }, (_, i) => part(4001, `gun-${i}`)),
   ]);
-  const initial = (await readCreatorDesign(page)).parts;
-  await page.getByRole('button', { name: 'Enemy Info', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Enemy life', exact: true }).fill('333');
+  const start = await readCreatorDesign(page),
+    initial = start.parts;
+  const numbers = (d: typeof start) => [d.classId, d.life, d.reward, d.speed];
   await page.getByRole('button', { name: 'Weapons', exact: true }).click();
   await page.getByRole('button', { name: 'Place Basic Cannon', exact: true }).click();
   await dropPreview(page, 45, -20);
   const alert = page.getByRole('alertdialog', { name: 'Tank creator error' });
   await expect(alert).toContainText('Not enough Gun Points!');
   expect((await readCreatorDesign(page)).parts).toEqual(initial);
-  expect((await readCreatorDesign(page)).life).toBe(333);
+  // The rejected part leaves the build, and so its calculated numbers, as they were.
+  expect(numbers(await readCreatorDesign(page))).toEqual(numbers(start));
   await page.locator('.creator').screenshot();
   await alert.press('Enter');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   expect((await readCreatorDesign(page)).parts).toHaveLength(0);
-  expect((await readCreatorDesign(page)).life).toBe(333);
+  // An empty build has the calculated numbers of no bubbles.
+  expect(await readCreatorDesign(page)).toMatchObject({
+    classId: 1,
+    life: 1,
+    reward: 1,
+    speed: 2.8,
+  });
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Body', exact: true }).click();
   await page.getByRole('button', { name: 'Place Small Bubble', exact: true }).click();

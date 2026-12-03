@@ -8,6 +8,7 @@ import { PROFILE_VERSION } from './profile-upgrade';
 import { validHotkey, canonicalHotkey } from './hotkeys';
 import type { Profile, Settings, TankDesign, TankPart } from './types';
 import { PART_BY_ID, AVATARS, ENEMIES, BOSSES } from '../data/catalog';
+import { normalizeDesign } from '../simulation/design-stats';
 
 /** IDs of the built-in tanks; a saved tank with another ID is the player's own. */
 export const BUILTIN_TANK_IDS: ReadonlySet<string> = new Set(
@@ -153,12 +154,14 @@ export function validId(value: unknown): string {
 
 /**
  * Turns an upgraded stored record into a `Profile`, field by field. Every field that is missing
- * or wrong falls back to its default. `version` is the version the record was upgraded to.
+ * or wrong falls back to its default. `version` is the version the record was upgraded to. Every
+ * saved tank and progression entry comes out normalised (`normalizeDesign`): the stored tier and
+ * speed of a tank that never passed through the creator are replaced by the calculated ones.
  */
 export function validateProfile(record: Record<string, unknown>, version: number): Profile {
   const p = record as Partial<Profile>;
   const progression = Array.isArray(p.progression)
-    ? p.progression.filter(validateDesign).slice(0, LEVEL_COUNT)
+    ? p.progression.filter(validateDesign).slice(0, LEVEL_COUNT).map(normalizeDesign)
     : [];
   return {
     ...defaultProfile(),
@@ -173,7 +176,9 @@ export function validateProfile(record: Record<string, unknown>, version: number
     tankViewerHelpSeen: p.tankViewerHelpSeen === true,
     creatorHelpSeen: p.creatorHelpSeen === true,
     settings: restoreSettings(p.settings),
-    tanks: Array.isArray(p.tanks) ? p.tanks.filter(validateDesign).slice(0, 200) : [],
+    tanks: Array.isArray(p.tanks)
+      ? p.tanks.filter(validateDesign).slice(0, 200).map(normalizeDesign)
+      : [],
     progression,
     achievements: Array.isArray(p.achievements)
       ? p.achievements.filter((n) => typeof n === 'string').slice(0, 30)

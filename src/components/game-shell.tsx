@@ -4,7 +4,7 @@ import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
 import { VISIBLE_AREA } from '@/game/core/constants';
-import { NEW_ENEMY_STATS } from '@/game/core/creator-enemy-stats';
+import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
@@ -24,8 +24,8 @@ import { WinScreen, winShade } from '@/game/services/win-screen';
 import {
   loadProfile,
   loadProfileOfSlot,
+  saveCreatedTankInRun,
   saveProfile,
-  submitCreatedTank,
 } from '@/game/services/profile';
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
@@ -37,10 +37,13 @@ import { MainMenuMotion } from '@/game/core/main-menu';
 import { GameHud } from './game-hud';
 import { SettingsPanel } from './settings-panel';
 import { TankCreator } from './tank-creator';
+import type { CreatorSaveResult } from './creator-save-dialog';
+import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import { TankLibrary } from './tank-library';
 import { TankViewer } from './tank-viewer';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
+import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
 import { UpgradePanel, EditConfirmPanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel } from './pause-panel';
@@ -69,7 +72,7 @@ function newEnemyTank(): TankDesign {
     id: 'new',
     name: 'My Enemy Tank',
     avatar: false,
-    ...NEW_ENEMY_STATS,
+    ...EMPTY_ENEMY_FIELDS,
     parts: [],
   };
 }
@@ -316,16 +319,42 @@ export default function GameShell() {
     showScreen('creator');
     setOverlay(null);
   }
-  function saveTank(design: TankDesign) {
+  function saveTank(design: TankDesign): CreatorSaveResult {
     if (!profile || !editor) return;
-    const saved = submitCreatedTank(profile, design),
-      tank = saved.tank;
-    updateProfile(() => saved.profile);
+    const inRun = editor.returnTo === 'game' && world;
+    // The World is asked first (a calculated class above the level's limit is refused and nothing
+    // changes). Then the live profile gets the library entry and counter and the World installs the
+    // tank; the install's progression update writes the whole profile. A refused write only shows
+    // the footer's notice.
+    const command = editor.upgrade ? 'place-upgrade' : 'edit-player';
+    // Only what the save itself changes is written onto the current profile.
+    const withLibrary = (p: Profile, next: Profile): Profile => ({
+      ...p,
+      tanks: next.tanks,
+      nextTankId: next.nextTankId,
+      achievements: next.achievements,
+    });
+    const saved = saveCreatedTankInRun(profile, design, {
+      accepts: (tank) =>
+        !inRun || (editor.upgrade ? inRun.acceptsUpgrade(tank) : inRun.acceptsEdit(tank)),
+      // Before the install, so every write the install's updates cause holds the library too.
+      adopt: (next) => {
+        if (inRun) updateProfile((p) => withLibrary(p, next), false);
+      },
+      install: (tank) => {
+        if (!inRun) return true;
+        const installed = inRun.command({ type: command, design: tank });
+        if (installed) inRun.command({ type: 'pause' });
+        return installed;
+      },
+    });
+    if (saved.status === 'refused' || saved.status === 'install-failed')
+      return { refused: CREATOR_EDIT_ERRORS[1] };
+    const tank = saved.tank;
+    // An in-run save was adopted and written above; the others (no run, or nothing to install) here.
+    // (`install` always records the progression, which writes the profile.)
+    if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
-    if (editor.returnTo === 'game' && world) {
-      world.command({ type: editor.upgrade ? 'place-upgrade' : 'edit-player', design: tank });
-      world.command({ type: 'pause' });
-    }
     setEditor({ ...editor, saved: true });
     refresh();
     return tank;
@@ -366,7 +395,7 @@ export default function GameShell() {
             id: 'new',
             name: 'My Enemy Tank',
             avatar: false,
-            ...NEW_ENEMY_STATS,
+            ...EMPTY_ENEMY_FIELDS,
             parts: [],
           });
     setEditor({
@@ -705,7 +734,7 @@ export default function GameShell() {
                 unlockedParts={editor.returnTo === 'game' ? world?.unlockedParts : undefined}
                 profileMaxClass={profileClass.value}
                 maxClass={
-                  editor.returnTo === 'game' ? Math.min(6, (world?.progression.level ?? 0) + 1) : 6
+                  editor.returnTo === 'game' ? classLimitForLevel(world?.progression.level ?? 0) : 6
                 }
                 onSave={saveTank}
                 onExit={exitEditor}

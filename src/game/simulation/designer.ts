@@ -52,4 +52,3 @@ export function validateBuild(
   }
   return [...new Set(errors)];
 }
-export { creatorSuggestedStats as suggestedStats } from '../core/creator-enemy-stats';

@@ -8,8 +8,15 @@ import {
 import { defaultProfile, validName } from '../src/game/core/profile-validation';
 import type { Profile } from '../src/game/core/types';
 import { PART_BY_ID, STARTER } from '../src/game/data/catalog';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 
-const enemy = { ...STARTER, id: 'L10000001', name: 'Saved enemy', avatar: false };
+// What the game stores: a design always carries the numbers calculated from its parts.
+const enemy = normalizeDesign({
+  ...STARTER,
+  id: 'L10000001',
+  name: 'Saved enemy',
+  avatar: false,
+});
 function filled(): Profile {
   return {
     ...defaultProfile(),

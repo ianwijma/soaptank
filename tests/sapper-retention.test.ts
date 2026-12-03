@@ -74,9 +74,10 @@ test('saved Sapper caller reaches an ordinary optional-local OpenFighter wave', 
   // seed no longer rolls this tank into the wave.
   const world = new World([saved], [], 2);
   world.roster.update(10);
-  expect(world.roster.units.get('OpenFighter')!.some((tank) => tank === saved)).toBe(true);
+  // The World holds its own normalised copy of a design it is given: compare by id.
+  expect(world.roster.units.get('OpenFighter')!.some((tank) => tank.id === saved.id)).toBe(true);
   expect(
-    rollWave(10, world.rng, [saved], world.roster).designs.filter((tank) => tank === saved),
+    rollWave(10, world.rng, [saved], world.roster).designs.filter((tank) => tank.id === saved.id),
   ).toHaveLength(1);
 });
 

@@ -12,6 +12,7 @@ import {
 } from '../core/profile-validation';
 import type { Profile, TankDesign } from '../core/types';
 import { difficulty } from '../data/catalog';
+import { normalizeDesign } from '../simulation/design-stats';
 import {
   loadInMemoryProfile,
   loadSelectedProfile,
@@ -50,6 +51,36 @@ export function submitCreatedTank(profile: Profile, design: TankDesign) {
   if (!design.parts.length || design.author === '' || design.name === '')
     return { tank: null, profile: { ...profile, nextTankId: profile.nextTankId + 1 } };
   return saveCreatedTank(profile, design);
+}
+/** What the save needs from its surroundings (the editor opened from a run). */
+export interface InRunSave {
+  /** Pure: would the World take this tank now? (`World.acceptsEdit` / `acceptsUpgrade`) */
+  accepts: (tank: TankDesign) => boolean;
+  /** In memory only: the live profile gets the library entry and the id counter. */
+  adopt: (profile: Profile) => void;
+  /**
+   * Installs the tank; it was accepted before, so false is a bug. The install records the new
+   * progression (`World.onProgression`), which writes the live profile. A browser that refuses
+   * that write only shows "LOCAL SAVING UNAVAILABLE"; the save has happened in memory.
+   */
+  install: (tank: TankDesign) => boolean;
+}
+/**
+ * `submitCreatedTank` for a save that must also be installed. Order: `accepts` (refused: nothing
+ * changes anywhere), `adopt` (library and counter into the live profile), `install` (which writes
+ * the profile). The profile is stored whole in one write, so every write after `adopt` holds the
+ * library entry, the counter and the progression that points at the tank together, or fails as a
+ * whole. `profile` is returned unchanged for `refused`.
+ */
+export function saveCreatedTankInRun(profile: Profile, design: TankDesign, run: InRunSave) {
+  const saved = submitCreatedTank(profile, design);
+  if (!saved.tank) return { status: 'empty' as const, profile: saved.profile, tank: null };
+  const { tank } = saved;
+  if (!run.accepts(tank)) return { status: 'refused' as const, profile, tank: null };
+  run.adopt(saved.profile);
+  if (!run.install(tank))
+    return { status: 'install-failed' as const, profile: saved.profile, tank: null };
+  return { status: 'saved' as const, profile: saved.profile, tank };
 }
 /**
  * The profile of the slot the game plays (see `profile-slots.ts`). `steps` and `current` default
@@ -106,5 +137,5 @@ export function importDesign(text: string): TankDesign {
   const value = JSON.parse(text);
   if (!validateDesign(value))
     throw new Error('This file does not contain a valid local tank design.');
-  return value;
+  return normalizeDesign(value);
 }

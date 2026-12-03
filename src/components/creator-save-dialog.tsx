@@ -74,6 +74,11 @@ function ScreenButton({
     </button>
   );
 }
+/**
+ * What a save request answers: the saved tank, nothing (an empty submission), or a refusal with
+ * the message to show (the World would not install the build). A refusal stores nothing.
+ */
+export type CreatorSaveResult = TankDesign | { refused: string } | undefined;
 /** Exit/name/code/error poses over the still-live editor. */
 export function CreatorSaveDialog({
   kind,
@@ -81,6 +86,7 @@ export function CreatorSaveDialog({
   initialName,
   opener,
   authorName = 'Soap Tank',
+  limitError = '',
   onSave,
   onClose,
   onExit,
@@ -90,7 +96,9 @@ export function CreatorSaveDialog({
   initialName: string;
   opener: HTMLElement | null;
   authorName?: string;
-  onSave: (tank: TankDesign) => TankDesign | undefined;
+  /** When not empty, the save is refused with this message (the build exceeds the level). */
+  limitError?: string;
+  onSave: (tank: TankDesign) => CreatorSaveResult;
   onClose: () => void;
   onExit: () => void;
 }) {
@@ -144,9 +152,21 @@ export function CreatorSaveDialog({
             ? error
             : initial;
   function submit() {
+    // The build is over what the level allows (a loaded tank, never edited): the same
+    // submission-error pose, with the editor's own message for it.
+    if (limitError) {
+      setError(limitError);
+      setFrame(7);
+      return;
+    }
     const result = onSave({ ...tank, author, name });
     if (!result) {
       setError(EMPTY_CREATOR_SUBMISSION);
+      setFrame(7);
+      return;
+    }
+    if ('refused' in result) {
+      setError(result.refused);
       setFrame(7);
       return;
     }

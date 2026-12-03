@@ -1,7 +1,7 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
 import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, SIMULATION_BOX } from '../core/constants';
-import { LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
+import { classLimitForLevel, LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
 import { clamp, direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
@@ -41,6 +41,7 @@ import type {
   WorldMode,
 } from '../core/types';
 import { AVATARS, STARTER } from '../data/catalog';
+import { normalizeDesign } from './design-stats';
 import { WEAPONS, type WeaponSpec } from '../data/weapons';
 import emitterData from '../data/emitters.json';
 import { moveActor } from './actor-movement';
@@ -454,11 +455,15 @@ export class World {
     this.rng = new Random(seed);
     // Derived from the run's seed, so drawings repeat too. Zero would stall the generator.
     this.visualRng = new Random((this.rng.state ^ 0x9e3779b9) >>> 0 || 1);
-    this.roster = new UnitRoster(this.rng, localTanks);
+    // Door: every design the run is given is normalised (`normalizeDesign`), so what the rules
+    // read as `classId` and as a player tank's speed is calculated from the build.
+    this.localTanks = localTanks.map(normalizeDesign);
+    this.avatarLibrary = this.avatarLibrary.map(normalizeDesign);
+    this.roster = new UnitRoster(this.rng, this.localTanks);
     if (history.length)
       this.progression = {
         level: Math.min(MAX_LEVEL, history.length - 1),
-        history: [...history.slice(0, LEVEL_COUNT)],
+        history: history.slice(0, LEVEL_COUNT).map(normalizeDesign),
       };
     const level = this.progression.level,
       max = MAX_LIFE[level];
@@ -531,7 +536,8 @@ export class World {
    * Applies a choice at once, between steps, and files it under the next step. A step is never
    * changed from the inside: a command issued while one runs (from a rule callback, say) is
    * applied when that step ends, which is also where a replay applies it (first thing in the
-   * next step). False means a `place-upgrade` was refused; a deferred one reports true.
+   * next step). False means a `place-upgrade` or `edit-player` was refused (wrong mode, or a
+   * class above the level's limit); a deferred one reports true.
    */
   command(issued: WorldCommand): boolean {
     // The record and the World each keep their own copy: later changes to the caller's design
@@ -568,11 +574,14 @@ export class World {
         this.offers = [];
         this.resume();
         break;
+      // Doors: a design a command carries is normalised here, so a recorded run and a live run
+      // (which issues the same command) see the same design.
+      // `placeUpgrade` and `editPlayer` normalise their design themselves (a direct call is a door
+      // too), and refuse one whose calculated class the level does not allow.
       case 'place-upgrade':
         return this.placeUpgrade(command.design);
       case 'edit-player':
-        this.editPlayer(command.design);
-        break;
+        return this.editPlayer(command.design);
       case 'finish-upgrade':
         this.finishUpgrade();
         break;
@@ -583,7 +592,7 @@ export class World {
         this.continueAfterWin();
         break;
       case 'set-avatar-library':
-        this.avatarLibrary = command.designs;
+        this.avatarLibrary = command.designs.map(normalizeDesign);
         break;
     }
     return true;
@@ -1252,23 +1261,45 @@ export class World {
       // search is unavailable.
       this.rng.int(1, 2);
       const tank = defaultUpgradeTank(library, classId, level);
-      if (tank) offers.push(tank);
+      // The lookup matches by stored class, gun points and tier only; a tank above the level's
+      // class limit (a saved tier 3 body at level 1) is not an offer.
+      if (tank && this.withinClassLimit(tank)) offers.push(tank);
+    }
+    // An upgrade always has an offer. A continued history that holds only tanks above the level's
+    // class limit (it starts with a tier 4 tank, say) would leave none: the level's default tank
+    // is offered then, the lookup a fresh profile uses for the level's own class. It draws no
+    // random numbers. Level 0 has no default tank (no upgrade happens there).
+    if (!offers.length) {
+      const fallback = defaultUpgradeTank(library, classLimitForLevel(level), level);
+      if (fallback) offers.push(fallback);
     }
     return offers;
+  }
+  /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
+  private withinClassLimit(design: TankDesign) {
+    return design.classId <= classLimitForLevel(this.progression.level);
   }
   /** Headless choice adapter; the browser separates placement from presentation completion. */
   selectUpgrade(design: TankDesign) {
     if (!this.placeUpgrade(design)) return;
     this.finishUpgrade();
   }
-  /** Places the avatar before starting its retained presentation reversal. */
+  /**
+   * Places the avatar before starting its retained presentation reversal. A door: the design is
+   * normalised here, so a direct call and the command see the same one. False: not in the upgrade
+   * mode, or the design's calculated class is above the level's limit.
+   */
   placeUpgrade(design: TankDesign) {
-    if (this.mode !== 'upgrade') return false;
-    this.progression.history[this.progression.level] = design;
-    this.rebuildPlayer(design);
-    this.onProgression([...this.progression.history]);
-    this.revision++;
-    return true;
+    if (!this.acceptsUpgrade(design)) return false;
+    return this.install(normalizeDesign(design));
+  }
+  /** Whether `placeUpgrade` would take this design now. Pure: it changes nothing. */
+  acceptsUpgrade(design: TankDesign) {
+    return this.mode === 'upgrade' && this.withinClassLimit(normalizeDesign(design));
+  }
+  /** Whether `editPlayer` would take this design now. Pure: it changes nothing. */
+  acceptsEdit(design: TankDesign) {
+    return this.withinClassLimit(normalizeDesign(design));
   }
   /** Destroy restores the shared saved mode only after presentation completes. */
   finishUpgrade() {
@@ -1282,11 +1313,18 @@ export class World {
     this.backgroundState(true);
     this.revision++;
   }
+  /** Same door and the same class limit as `placeUpgrade`; false when the design is refused. */
   editPlayer(design: TankDesign) {
+    if (!this.acceptsEdit(design)) return false;
+    return this.install(normalizeDesign(design));
+  }
+  /** Installs a normalised design as the player's tank; the caller asked `accepts…` first. */
+  private install(design: TankDesign) {
     this.progression.history[this.progression.level] = design;
     this.rebuildPlayer(design);
     this.onProgression([...this.progression.history]);
     this.revision++;
+    return true;
   }
   get canEdit() {
     return (
