@@ -12,19 +12,39 @@ const STILL: Readonly<Vec> = { x: 0, y: 0 };
 export const particleParallax = (z: number) => 0.4 / (1 + z / 2);
 
 /**
- * A gradient, followed by two bitmap layers at parent alpha0.5, over the whole visible area of
+ * Canvas pixels per stage pixel the background is drawn at: one, as the picture always was, unless
+ * that would be more than one canvas pixel per CSS pixel. A stage pixel is `drawSize` CSS pixels,
+ * so at draw size 0.5 the canvas has half a pixel per stage pixel and is as big as the window in
+ * CSS pixels, not four times that. Draw size 1 and above are one, whatever the device pixel ratio:
+ * the background is a soft picture the browser scales, so it never needs more canvas pixels than
+ * CSS pixels (a canvas of the window's CSS size is at most its device pixels on any screen at 1x
+ * or more). A view without a draw size (the fixtures' 550x450) is one.
+ */
+export function backgroundScale(view: ViewGeometry): number {
+  const drawSize = (view as { drawSize?: number }).drawSize;
+  return drawSize !== undefined && drawSize > 0 ? Math.min(1, drawSize) : 1;
+}
+
+/** A particle's pixel: its place in the canvas, and the alpha it is drawn with. */
+type Pixels = Map<number, number>;
+
+/**
+ * A gradient, followed by two particle layers at parent alpha 0.5, over the whole visible area of
  * `view`. The gradient runs over the simulation box's rectangle and holds its end colours beyond it,
  * exactly like the stylesheet's gradient behind the stage (`.stage-frame`, `.stage-background`), so
  * the two are one picture with no seam at the box's edge. Without a view it is the 550x450 picture
  * the editor-less fixtures and the renderer's own fallback background show.
+ *
+ * One canvas holds all of it (`backgroundScale` pixels per stage pixel; the stylesheet stretches it
+ * to the window). A particle is one canvas pixel, painted straight onto the picture.
  */
 export class MainBackgroundView {
   readonly canvas = document.createElement('canvas');
   private context: CanvasRenderingContext2D;
-  /** The gradient, painted once per layout and copied from. */
-  private gradient = document.createElement('canvas');
-  /** One bitmap per particle layer: its pixels as they were last drawn. */
-  private layers: BackgroundLayer[] = [];
+  /** The gradient, a fill style of the canvas's size. */
+  private gradient!: CanvasGradient;
+  /** Each particle layer's pixels as they were last drawn. */
+  private layers: Pixels[] = [];
   /** The next `draw` paints the whole picture (a new layout), the others only what moved. */
   private whole = true;
   private revision = -1;
@@ -32,26 +52,38 @@ export class MainBackgroundView {
   private lagY = 0;
   private width = 0;
   private height = 0;
+  private scale = 1;
   private originX = Number.NaN;
   private originY = Number.NaN;
+  private stageWidth = 0;
+  private stageHeight = 0;
+  /** `white at alpha a`, by alpha: a layer has a handful of distinct values. */
+  private styles = new Map<number, string>();
   constructor(view: ViewGeometry = viewGeometry()) {
-    this.context = this.canvas.getContext('2d')!;
+    // The gradient fills the whole canvas, so the picture is opaque: the browser need not blend it
+    // with what is behind it, which matters for a layer that covers the window and changes often.
+    this.context = this.canvas.getContext('2d', { alpha: false })!;
     this.layout(view);
     this.draw();
   }
   /** The size in stage pixels the picture covers now. */
   get size() {
-    return { width: this.width, height: this.height };
+    return { width: this.stageWidth, height: this.stageHeight };
+  }
+  /** Canvas pixels per stage pixel now (`backgroundScale`). */
+  get canvasScale() {
+    return this.scale;
   }
   /** Covers the visible area of a new view; the next `draw` paints it in full. */
   resize(view: ViewGeometry) {
     const { width, height } = view.visible,
       origin = boxOrigin(view);
     if (
-      width === this.width &&
-      height === this.height &&
+      Math.max(1, Math.ceil(width)) === this.stageWidth &&
+      Math.max(1, Math.ceil(height)) === this.stageHeight &&
       origin.x === this.originX &&
-      origin.y === this.originY
+      origin.y === this.originY &&
+      backgroundScale(view) === this.scale
     )
       return;
     this.layout(view);
@@ -59,16 +91,18 @@ export class MainBackgroundView {
     this.draw();
   }
   private layout(view: ViewGeometry) {
-    this.width = Math.max(1, Math.ceil(view.visible.width));
-    this.height = Math.max(1, Math.ceil(view.visible.height));
+    this.stageWidth = Math.max(1, Math.ceil(view.visible.width));
+    this.stageHeight = Math.max(1, Math.ceil(view.visible.height));
+    this.scale = backgroundScale(view);
+    this.width = Math.max(1, Math.ceil(this.stageWidth * this.scale));
+    this.height = Math.max(1, Math.ceil(this.stageHeight * this.scale));
     this.whole = true;
-    for (const canvas of [this.canvas, this.gradient]) {
-      canvas.width = this.width;
-      canvas.height = this.height;
-    }
+    this.canvas.width = this.width;
+    this.canvas.height = this.height;
     this.layers = [];
-    const ctx = this.gradient.getContext('2d')!,
+    const ctx = this.context,
       m = paint.fill.matrix,
+      k = this.scale,
       // The authored gradient is laid over the box; the canvas is as big as the visible area.
       origin = boxOrigin(view),
       left = origin.x,
@@ -76,10 +110,10 @@ export class MainBackgroundView {
     this.originX = origin.x;
     this.originY = origin.y;
     const gradient = ctx.createLinearGradient(
-      left - 819.2 * m.a + m.tx / 20,
-      top - 819.2 * m.b + m.ty / 20,
-      left + 819.2 * m.a + m.tx / 20,
-      top + 819.2 * m.b + m.ty / 20,
+      (left - 819.2 * m.a + m.tx / 20) * k,
+      (top - 819.2 * m.b + m.ty / 20) * k,
+      (left + 819.2 * m.a + m.tx / 20) * k,
+      (top + 819.2 * m.b + m.ty / 20) * k,
     );
     // The authored fill repeats its last ratio with another colour, which only showed past the
     // end of a 550x450 canvas (there is none). The picture now reaches past the box, where the
@@ -90,31 +124,48 @@ export class MainBackgroundView {
       seen.add(stop.ratio);
       gradient.addColorStop(stop.ratio / 255, `rgb(${stop.color.join(' ')})`);
     }
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, this.width, this.height);
+    this.gradient = gradient;
   }
   /** A layer's pixels as `Map(pixel index, alpha)`: a later particle replaces an earlier one. */
-  private pixelsOf(layer: BackgroundParticles, lagX: number, lagY: number) {
-    const pixels = new Map<number, number>();
+  private pixelsOf(layer: BackgroundParticles, lagX: number, lagY: number): Pixels {
+    const pixels: Pixels = new Map(),
+      k = this.scale;
     for (const p of layer.painted) {
       const share = particleParallax(p.z),
-        x = Math.trunc(p.x + lagX * share),
-        y = Math.trunc(p.y + lagY * share);
+        x = Math.trunc((p.x + lagX * share) * k),
+        y = Math.trunc((p.y + lagY * share) * k);
       if (x < 0 || x >= this.width || y < 0 || y >= this.height) continue;
-      // setPixel32 replaces overlaps within a layer, including transparent particles.
+      // A later particle replaces overlaps within a layer, including transparent particles.
       pixels.set(y * this.width + x, p.alpha);
     }
     return pixels;
+  }
+  private style(alpha: number) {
+    let style = this.styles.get(alpha);
+    if (style === undefined) {
+      style = `rgb(255 255 255 / ${alpha / 255})`;
+      this.styles.set(alpha, style);
+    }
+    return style;
+  }
+  /** Paints a layer's pixels (all of them, or only those in `only`) at its parent alpha 0.5. */
+  private paintLayer(pixels: Pixels, only?: ReadonlySet<number>) {
+    const ctx = this.context;
+    ctx.globalAlpha = 0.5;
+    for (const [index, alpha] of pixels) {
+      if (alpha === 0 || (only && !only.has(index))) continue;
+      ctx.fillStyle = this.style(alpha);
+      ctx.fillRect(index % this.width, Math.floor(index / this.width), 1, 1);
+    }
+    ctx.globalAlpha = 1;
   }
   /**
    * `lag` is the camera's smooth-motion lag; stopped particles ignore it and stay still.
    *
    * The first draw of a layout paints the whole picture. After that only the pixels that changed
-   * are painted (a particle is one pixel, and a layer has about a hundred): each is set back to the
-   * gradient, then the layers are drawn over it in order, as in the whole picture. The browser
-   * blends a clipped draw by another path than a whole one, so a particle's pixel may come out one
-   * level apart in one colour channel (measured: at most 1 of 255, on about a third of the particle
-   * pixels); nothing else differs. Nothing moved, nothing drawn.
+   * are painted (a particle is one pixel, and a layer has about a hundred): they are the clip, the
+   * gradient is filled through it, and the layers' pixels in it are painted over, in order, as in
+   * the whole picture. Nothing moved, nothing drawn.
    */
   draw(background?: MainBackground, lag: Readonly<Vec> = STILL) {
     const { x: lagX, y: lagY } = background?.running ? lag : STILL;
@@ -134,60 +185,33 @@ export class MainBackgroundView {
     if (this.whole) {
       this.whole = false;
       ctx.globalAlpha = 1;
-      ctx.drawImage(this.gradient, 0, 0);
-      this.layers = next.map((pixels) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = this.width;
-        canvas.height = this.height;
-        const context = canvas.getContext('2d')!,
-          image = context.createImageData(this.width, this.height);
-        for (const [index, alpha] of pixels) image.data.set([255, 255, 255, alpha], index * 4);
-        context.putImageData(image, 0, 0);
-        ctx.globalAlpha = 0.5;
-        ctx.drawImage(canvas, 0, 0);
-        return { canvas, context, image, pixels };
-      });
-      ctx.globalAlpha = 1;
+      ctx.fillStyle = this.gradient;
+      ctx.fillRect(0, 0, this.width, this.height);
+      for (const pixels of next) this.paintLayer(pixels);
+      this.layers = next;
     } else {
       const changed = new Set<number>();
       next.forEach((pixels, i) => {
-        const layer = this.layers[i];
-        if (!layer) return;
-        const place = (index: number, alpha: number) => {
-          const x = index % this.width,
-            y = Math.floor(index / this.width);
-          layer.image.data.set([255, 255, 255, alpha], index * 4);
-          layer.context.putImageData(layer.image, 0, 0, x, y, 1, 1);
-          changed.add(index);
-        };
-        for (const index of layer.pixels.keys()) if (!pixels.has(index)) place(index, 0);
-        for (const [index, alpha] of pixels)
-          if (layer.pixels.get(index) !== alpha) place(index, alpha);
-        layer.pixels = pixels;
+        const before = this.layers[i];
+        for (const index of before.keys()) if (!pixels.has(index)) changed.add(index);
+        for (const [index, alpha] of pixels) if (before.get(index) !== alpha) changed.add(index);
       });
+      this.layers = next;
       if (changed.size > 0) {
-        // The changed pixels are the clip, and the pictures are drawn whole through it: three
-        // draws, however many particles moved.
+        // The changed pixels are the clip: the gradient is put back through it and the particles
+        // in it painted over, whatever else moved.
         ctx.save();
         ctx.beginPath();
         for (const index of changed)
           ctx.rect(index % this.width, Math.floor(index / this.width), 1, 1);
         ctx.clip();
         ctx.globalAlpha = 1;
-        ctx.drawImage(this.gradient, 0, 0);
-        ctx.globalAlpha = 0.5;
-        for (const layer of this.layers) ctx.drawImage(layer.canvas, 0, 0);
+        ctx.fillStyle = this.gradient;
+        ctx.fillRect(0, 0, this.width, this.height);
+        for (const pixels of next) this.paintLayer(pixels, changed);
         ctx.restore();
       }
     }
     this.revision = background?.revision ?? -1;
   }
-}
-
-/** One particle layer's bitmap, and the pixels (index to alpha) it holds. */
-interface BackgroundLayer {
-  readonly canvas: HTMLCanvasElement;
-  readonly context: CanvasRenderingContext2D;
-  readonly image: ImageData;
-  pixels: Map<number, number>;
 }

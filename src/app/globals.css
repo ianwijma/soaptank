@@ -924,7 +924,9 @@ p {
   padding: 0;
   background: transparent;
   box-shadow: none;
-  overflow: hidden;
+  /* `clip`, not `hidden`: a hidden box is still a scroll container, and focusing or revealing a
+     piece that waits outside it (the tank information's pieces) would scroll the whole panel. */
+  overflow: clip;
   /*
    * Over a run the stage is at the draw size, and a 550x450 layout may not fit the window: the
    * panel is scaled about its centre (the view's) by `--panel-scale`, 1 on every screen whose stage
@@ -1834,9 +1836,13 @@ p {
 .pause-screen .settings-page[data-settings-page='settings'] {
   z-index: 7;
 }
+/* Inside the pause panel the pieces are in the panel's own box (the panel is what is scaled and
+   centred), so the layer is that box, not the view. */
 .pause-screen .tank-info-screen {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: 79;
 }
 .pause-screen .tank-info-screen[inert] {

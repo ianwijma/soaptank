@@ -21,16 +21,28 @@ export const BASE_PARTICLE_COUNT = 15;
 export const MIN_PARTICLE_COUNT = 5;
 
 /**
+ * Never more than this many particles a layer keeps, whatever the area: a layer's particles are
+ * moved, linked and painted every frame. 128 is the density of the original picture over a 4K
+ * screen at draw size 2 (1920x1080 stage pixels: 126), the largest view the maintainer has seen at
+ * the usual draw size. A view above it (a small draw size, a huge window) gets the same count over
+ * more area: sparser, and the same cost.
+ */
+export const MAX_PARTICLE_COUNT = 128;
+
+/**
  * How many particles a layer tries to keep over `area`: the density of the original 550x450
- * picture, so a wider window gets proportionally more and does not look empty. Exactly
- * `BASE_PARTICLE_COUNT` at 550x450.
+ * picture, so a wider window gets proportionally more and does not look empty, up to
+ * `MAX_PARTICLE_COUNT`. Exactly `BASE_PARTICLE_COUNT` at 550x450.
  */
 export const particleTarget = (area: BackgroundArea): number =>
-  Math.max(
-    MIN_PARTICLE_COUNT,
-    Math.round(
-      (BASE_PARTICLE_COUNT * (area.width * area.height)) /
-        (VISIBLE_AREA.width * VISIBLE_AREA.height),
+  Math.min(
+    MAX_PARTICLE_COUNT,
+    Math.max(
+      MIN_PARTICLE_COUNT,
+      Math.round(
+        (BASE_PARTICLE_COUNT * (area.width * area.height)) /
+          (VISIBLE_AREA.width * VISIBLE_AREA.height),
+      ),
     ),
   );
 

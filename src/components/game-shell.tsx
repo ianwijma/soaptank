@@ -677,7 +677,6 @@ export default function GameShell() {
                     pack={pack}
                     poses={world.poses}
                     closeKey={profile.settings.h5}
-                    layout={hudPlacement}
                     onResume={() => {
                       world.command({ type: 'resume' });
                       refresh();
