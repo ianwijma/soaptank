@@ -26,6 +26,8 @@ develop ← PR1 ← PR2 ← PR3
 
 Every pull request gets a second review from a GPT model, Sol or Astra, before it merges. The author of the change does not count as its reviewer.
 
+When no GPT model can be reached, a Claude model does the second review instead: Sonnet for a small pull request (up to about 100 changed lines), Opus for a larger one. Say in the review which model did it. No extra permission is needed for this fallback.
+
 - **Feedback is addressed when it makes sense.** A finding is either fixed or answered on the pull request with the reason it was not followed. None is left without a reply.
 - **Uncertain, fundamental changes** that a review asks for go back to the maintainer. They are not decided in the pull request.
 

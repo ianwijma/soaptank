@@ -1,6 +1,6 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { test, expect, type Page } from '@playwright/test';
-import { watchAudio, musicPlaying, musicState, pauseMusic, soundPlayed } from './helpers/audio';
+import { watchAudio, musicPlaying, musicState, suspendAudio, soundPlayed } from './helpers/audio';
 async function play(page: Page) {
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -43,7 +43,8 @@ test('sound, gesture resume, P/Escape, draw size, guide and centered creator but
   await page.getByRole('button', { name: 'Pause game' }).focus();
   await page.keyboard.press('KeyP');
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
-  await pauseMusic(page);
+  await suspendAudio(page);
+  expect(await musicPlaying(page)).toBe(false);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toHaveCount(0);
   await expect.poll(() => musicPlaying(page)).toBe(true);
