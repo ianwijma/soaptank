@@ -211,6 +211,8 @@ export async function showGlowProof(pack: AssetPack, host: HTMLElement) {
     };
     const scaleResults: { resolution: number; extents: number[] }[] = [];
     const sharpness: { resolution: number; kind: string; fraction: number }[] = [];
+    /** Glow alpha of the device pixels just right of the striped shape at resolution 2. */
+    let stripeHalo: number[] = [];
     // A 1-device-pixel stripe pattern drawn at resolution 2: a 1x intermediate would smear it.
     const stripes = document.createElement('canvas');
     stripes.width = 64;
@@ -289,6 +291,8 @@ export async function showGlowProof(pack: AssetPack, host: HTMLElement) {
           let sharp = 0;
           for (let x = from; x < to; x++) if (Math.abs(row[x + 1] - row[x]) >= threshold) sharp++;
           sharpness.push({ resolution, kind, fraction: sharp / (to - from) });
+          // The shape ends at stage x = 80; its last stripe is one device pixel before that.
+          if (kind === 'glow' && resolution === 2) stripeHalo = row.slice(160, 165);
         }
       }
     } finally {
@@ -303,6 +307,7 @@ export async function showGlowProof(pack: AssetPack, host: HTMLElement) {
       cache,
       scaleResults,
       sharpness,
+      stripeHalo,
       galleryHash: hash >>> 0,
     };
   } finally {

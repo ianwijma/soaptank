@@ -35,6 +35,13 @@ test(`glow filters match byte-image composition and apply tint after filtering`,
   // where a 1x intermediate would blur them into a 2x upscale.
   for (const item of proof.sharpness.filter((s: { resolution: number }) => s.resolution === 2))
     expect(item.fraction, JSON.stringify(item)).toBeGreaterThanOrEqual(0.9);
+  // Past the last 1-device-pixel stripe the halo fades out. Wide tap steps that skip detail would
+  // leave it alternating between a value and nothing.
+  const halo: number[] = proof.stripeHalo;
+  expect(halo).toHaveLength(5);
+  for (let i = 1; i < halo.length; i++)
+    expect(halo[i], JSON.stringify(halo)).toBeLessThanOrEqual(halo[i - 1] + 2);
+  for (const alpha of halo.slice(0, 3)) expect(alpha, JSON.stringify(halo)).toBeGreaterThan(8);
   const hash = await page.locator('#stage canvas').evaluate((element) => {
     const canvas = element as HTMLCanvasElement;
     let hash = 2166136261;
