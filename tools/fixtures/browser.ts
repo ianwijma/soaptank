@@ -43,6 +43,7 @@ import { showTacticalHudProof } from './tactical-hud';
 import { runPlaythrough } from '../playthrough/browser';
 import { replayStoredRun } from './recorded-run';
 import { showPauseFlow } from './pause-flow';
+import { showHudLayoutFixture } from './hud-layout';
 import { showWinScreen } from './screens';
 import { showDegradationProof } from './degradation';
 import { showCrossingProof, showNestedCrossingProof } from './crossing';
@@ -480,6 +481,11 @@ async function reset() {
       status.dataset.winAction = action;
     });
     status.textContent = 'Ready · authored win screen';
+    return;
+  }
+  if (fixture.value === 'hud-layout') {
+    unmountScreen = showHudLayoutFixture(pack, stage);
+    status.textContent = 'Ready · HUD layout, driven by window.hudLayoutFixture';
     return;
   }
   if (fixture.value === 'tactical-hud') {

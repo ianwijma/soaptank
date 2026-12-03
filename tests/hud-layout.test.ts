@@ -133,12 +133,13 @@ test.each([
     expect(l.rects.bars.width).toBe(l.barsWidth);
     expect(l.rects.bars.x).toBeGreaterThanOrEqual(12.85 - 1e-9);
     expect(l.rects.bars.x + l.rects.bars.width).toBeLessThanOrEqual(width - 12.85 + 1e-9);
-    if (kind === 'phone') {
-      expect(l.barsBelow).toBe(!between);
+    if (kind === 'phone' && between) {
+      expect(l.slide).toBe('top');
       expect(l.rects.bars.x + l.rects.bars.width / 2).toBeCloseTo(width / 2, 9);
     } else {
+      expect(l.slide).toBe('bottom');
       expect(l.rects.bars.x).toBeCloseTo(12.85, 9);
-      expect(l.barsBelow).toBe(false);
+      expect(l.rects.bars.y).toBeCloseTo(LIFE_REST_Y + 844 - SIMULATION_BOX.height, 9);
     }
   }
 });
@@ -156,10 +157,10 @@ test('the bars stop shrinking at the minimum width', () => {
 test('phone: bars centred at the top, level with the minimap, when they fit between', () => {
   for (const [w, h] of [
     [844, 390],
+    [1000, 560],
     [1920, 1080],
   ]) {
     const l = layoutOf(view(w, h, 1), 'phone');
-    expect(l.barsBelow).toBe(false);
     expect(l.slide).toBe('top');
     expect(l.rects.bars.y).toBeCloseTo(l.rects.minimap.y, 9);
     expect(l.rects.bars.x + l.rects.bars.width / 2).toBeCloseTo(w / 2, 9);
@@ -168,28 +169,45 @@ test('phone: bars centred at the top, level with the minimap, when they fit betw
   }
 });
 
-test('phone: below the minimap and weapon panel when there is no room between', () => {
-  const l = layoutOf(view(800, 390, 1), 'phone');
-  expect(l.barsBelow).toBe(true);
-  expect(l.rects.bars.y).toBeCloseTo(l.rects.minimap.y + l.rects.minimap.height + 12.5, 9);
-  // A tall weapon panel pushes it further down.
-  const tall = layoutOf(view(800, 390, 1), 'phone', {}, fireLayout(9).height);
-  expect(tall.rects.bars.y).toBeCloseTo(tall.rects.weapons.y + tall.rects.weapons.height + 12.5, 9);
+test.each([
+  [390, 844],
+  [480, 600],
+  [820, 390],
+])('phone %px%p: bars where a desktop has them when there is no room between', (w, h) => {
+  for (const insets of [{}, { top: 47, bottom: 34, left: 5, right: 7 }]) {
+    const l = layoutOf(view(w, h, 1), 'phone', insets);
+    const desktop = layoutOf(view(w, h, 1), 'desktop', insets);
+    expect(l).toEqual(desktop);
+    expect(l.slide).toBe('bottom');
+  }
 });
 
-test.each([4, 5])('phone: %p weapon rows and a secondary stay above the bars', (rows) => {
+test('upright phone: bars above the bottom inset, clear of the top groups', () => {
+  const l = layoutOf(view(390, 844, 1), 'phone', { bottom: 34 }, fireLayout(5).secondaryHeight);
+  const bars = l.rects.bars;
+  // The margin below the panel is that of the 550x450 layout.
+  const below = SIMULATION_BOX.height - (LIFE_REST_Y + bars.height);
+  expect(bars.y + bars.height).toBeCloseTo(844 - 34 - below, 9);
+  expect(bars.x).toBeCloseTo(12.85, 9);
+  expect(bars.x + bars.width).toBeCloseTo(390 - 12.85, 9);
+  for (const r of [l.rects.minimap, l.rects.weapons])
+    expect(bars.y).toBeGreaterThan(r.y + r.height);
+  expect(l.slideDistance.bars).toBeCloseTo(844 - bars.y, 9);
+});
+
+test.each([4, 5])('%p weapon rows and a secondary fit the weapon rectangle', (rows) => {
   const l = layoutOf(view(390, 844, 1), 'phone', {}, fireLayout(rows).secondaryHeight);
   // The secondary panel's bottom as hud-view.ts draws it.
   const drawnBottom = HUD.fire.y + 42.45 + 15.4 * (rows - 1) + 12;
   expect(l.rects.weapons.y + l.rects.weapons.height).toBeCloseTo(drawnBottom, 9);
-  expect(l.rects.bars.y).toBeCloseTo(drawnBottom + 12.5, 9);
 });
 
-test('phone: insets move the top row and the fallback with it', () => {
-  const l = layoutOf(view(800, 390, 1), 'phone', { top: 30, left: 40, right: 10 });
+test('phone: insets move the top row, bars between included', () => {
+  const l = layoutOf(view(900, 390, 1), 'phone', { top: 30, left: 40, right: 10 });
+  expect(l.slide).toBe('top');
   expect(l.rects.minimap.y).toBe(12.5 + 30);
-  expect(l.rects.bars.y).toBeGreaterThan(l.rects.minimap.y + l.rects.minimap.height);
-  expect(l.rects.bars.x + l.rects.bars.width / 2).toBeCloseTo((40 + 790) / 2, 9);
+  expect(l.rects.bars.y).toBeCloseTo(l.rects.minimap.y, 9);
+  expect(l.rects.bars.x + l.rects.bars.width / 2).toBeCloseTo((40 + 890) / 2, 9);
 });
 
 /** Where the panels are drawn at slide progress p, by the module comment's formulas. */
@@ -198,8 +216,8 @@ const barsTopAt = (l: HudLayout, p: number) =>
 const weaponsTopAt = (l: HudLayout, p: number) => l.rects.weapons.y - p * l.slideDistance.weapons;
 
 test.each([
-  ['phone, bars below', view(390, 844, 1), 'phone', {}],
-  ['phone, below with a top inset', view(390, 844, 1), 'phone', { top: 47 }],
+  ['phone, bars at the bottom', view(390, 844, 1), 'phone', {}],
+  ['phone, at the bottom with a bottom inset', view(390, 844, 1), 'phone', { bottom: 34 }],
   ['phone, bars between with a top inset', view(844, 390, 1), 'phone', { top: 47 }],
   ['desktop', view(1920, 1080, 2), 'desktop', {}],
   ['desktop with a bottom inset', view(1920, 1080, 2), 'desktop', { bottom: 34 }],

@@ -814,10 +814,9 @@ p {
   padding: 0;
   background: transparent;
 }
+/* Placed by the HUD layout (game-hud.tsx). */
 .pause-hit {
   position: absolute;
-  right: 14px;
-  bottom: 16px;
   color: #b5e8f588;
   width: 24px;
   height: 24px;

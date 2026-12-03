@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
@@ -30,7 +31,7 @@ import {
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
 import { AssetGate } from './asset-gate';
-import { GameViewport } from './game-viewport';
+import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
 import { MainMenu } from './main-menu';
 import { MainMenuMotion } from '@/game/core/main-menu';
@@ -499,6 +500,9 @@ export default function GameShell() {
     if (pack) feedLatest.current({ type: 'screen' });
   }, [pack, screen]);
   const settings = profile?.settings;
+  // One value for the canvas HUD and the overlays; a new weapon panel height makes a new one.
+  const weaponPanelHeight = world ? firePanelHeight(world.player) : 0;
+  const hudPlacement = useMemo(() => shownHudLayout(weaponPanelHeight), [weaponPanelHeight]);
   // The path Next.js's router holds, for tests: it must follow the address the frame writes.
   const routerPath = usePathname();
   return (
@@ -556,6 +560,7 @@ export default function GameShell() {
                   audio={audio}
                   stage={stage}
                   renderScale={renderScale}
+                  layout={hudPlacement}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   onChange={refresh}
                   onReady={() => {
@@ -566,6 +571,7 @@ export default function GameShell() {
                 />
                 <GameHud
                   world={world}
+                  layout={hudPlacement}
                   onMap={() => {
                     world.command({ type: 'cycle-map' });
                     refresh();
@@ -591,6 +597,7 @@ export default function GameShell() {
                     pack={pack}
                     poses={world.poses}
                     closeKey={profile.settings.h5}
+                    layout={hudPlacement}
                     onResume={() => {
                       world.command({ type: 'resume' });
                       refresh();
@@ -629,6 +636,7 @@ export default function GameShell() {
                 ) : null}
                 {screen === 'game' && world.mode === 'secondary-help' ? (
                   <SecondaryHelpPanel
+                    layout={hudPlacement}
                     onClose={() => {
                       world.command({ type: 'close-secondary-help' });
                       refresh();
