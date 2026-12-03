@@ -12,8 +12,8 @@ export function stageScale(page: Page): Promise<number> {
 /**
  * Shows the stage at exactly `scale` CSS pixels per stage pixel, for tests whose numbers are easier
  * to read at a round scale (or that check several scales). The page fits the stage at
- * min(draw size, fit); this sets the draw size through the stylesheet, as the page's own rule
- * does, and makes the window big enough for the stage to fit at that size. The window keeps the
+ * min(draw size, fit); this sets the draw size through the stylesheet (`!important`, so it also
+ * wins over the inline style of a draw size chosen in the settings), and makes the window big enough for the stage to fit at that size. The window keeps the
  * shape it has when it is already big enough. Call it after the page has loaded: a reload drops it.
  */
 export async function setStageScale(page: Page, scale: number) {

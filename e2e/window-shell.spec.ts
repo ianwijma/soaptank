@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { VISIBLE_AREA } from '../src/game/core/constants';
 import { defaultDrawSize } from '../src/game/core/draw-size';
+import { stageResolution } from '../src/game/render/sharpness';
+import { startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
 import { stageScale } from './helpers/stage-scale';
 
@@ -47,6 +50,88 @@ test.describe('1201x1101, an odd window', () => {
     expect(Number.isInteger(rect.y), `top ${rect.y}`).toBe(true);
     expect(Math.abs(rect.x + rect.width / 2 - 1201 / 2)).toBeLessThan(1);
     expect(Math.abs(rect.y + rect.height / 2 - 1101 / 2)).toBeLessThan(1);
+  });
+});
+
+test.describe('a chosen draw size at 1920x1080', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const FIT = Math.min(1920 / STAGE.width, 1080 / STAGE.height);
+  const slider = (page: Page) => page.getByRole('slider', { name: 'Draw size' });
+  const inlineSize = (page: Page) =>
+    page
+      .locator('.site-shell')
+      .evaluate((element) => (element as HTMLElement).style.getPropertyValue('--draw-size'));
+  const openSettingsFromStart = async (page: Page) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play' }).click();
+    await waitForMainMenu(page);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(slider(page)).toBeVisible();
+  };
+
+  for (const size of [1, 1.5, 3]) {
+    const scale = Math.min(size, FIT);
+    test(`${size}: the stage and the game canvas follow`, async ({ page }) => {
+      await openSettingsFromStart(page);
+      await slider(page).fill(String(size));
+      await expect.poll(() => stageScale(page)).toBeCloseTo(scale, 4);
+      await page.getByRole('button', { name: 'DONE' }).click();
+      await waitForMainMenu(page);
+      await startNewGame(page);
+      expect(await stageScale(page)).toBeCloseTo(scale, 4);
+      const backing =
+        VISIBLE_AREA.width *
+        stageResolution({
+          cssScale: await stageScale(page),
+          devicePixelRatio: 1,
+          stageWidth: VISIBLE_AREA.width,
+          stageHeight: VISIBLE_AREA.height,
+          efficient: false,
+        });
+      await expect
+        .poll(() =>
+          page.locator('.game-canvas canvas').evaluate((node) => (node as HTMLCanvasElement).width),
+        )
+        .toBe(Math.round(backing));
+    });
+  }
+
+  test('without a choice the default applies; the selector goes back to it', async ({ page }) => {
+    await openSettingsFromStart(page);
+    expect(await inlineSize(page)).toBe('');
+    await expect(slider(page)).toHaveValue('2');
+    await expect.poll(() => stageScale(page)).toBeCloseTo(2, 5);
+    await slider(page).fill('1');
+    await expect.poll(() => stageScale(page)).toBeCloseTo(1, 5);
+    await page.getByRole('button', { name: 'DONE' }).click();
+    await waitForMainMenu(page);
+    await page.getByRole('button', { name: 'Profiles', exact: true }).click();
+    await expect.poll(() => stageScale(page)).toBeCloseTo(2, 5);
+    expect(await inlineSize(page)).toBe('');
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect.poll(() => stageScale(page)).toBeCloseTo(1, 5);
+  });
+
+  test('a pointer drag applies on release, so the slider does not run from the pointer', async ({
+    page,
+  }) => {
+    await openSettingsFromStart(page);
+    // The menu takes no input while it is still moving the settings in.
+    await expect(slider(page)).toBeEnabled();
+    const box = (await slider(page).boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.6, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.2, y, { steps: 8 });
+    const dragged = Number(await slider(page).inputValue());
+    expect(dragged).toBeLessThan(1.5);
+    expect(dragged).toBeGreaterThan(0.5);
+    expect(await stageScale(page)).toBeCloseTo(2, 5);
+    // Released off the slider.
+    await page.mouse.move(box.x + box.width * 0.2, y + 100);
+    await page.mouse.up();
+    await expect.poll(() => stageScale(page)).toBeCloseTo(dragged, 5);
+    await expect(slider(page)).toHaveValue(String(dragged));
   });
 });
 

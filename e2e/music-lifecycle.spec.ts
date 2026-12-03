@@ -16,7 +16,7 @@ test(`music distinguishes new menus from retained settings and creator/viewer vi
   await expect.poll(async () => (await musicState(page))[0]?.volume).toBe(0.8);
   const first = (await musicState(page))[0];
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('slider', { name: 'Camera zoom' }).fill('75');
+  await page.getByRole('slider', { name: 'Draw size' }).fill('1.5');
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toHaveCount(0);
   expect(await musicState(page)).toHaveLength(1);

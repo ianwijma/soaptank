@@ -77,7 +77,7 @@ export async function showActorBehaviors(pack: AssetPack, host: HTMLElement) {
         world.step(emptyInput());
         frame++;
       }
-      renderer.draw(world, { ...DEFAULT_SETTINGS, zoom: 0.45, shake: false });
+      renderer.draw(world, { ...DEFAULT_SETTINGS, shake: false });
       const column = samples.length % 2,
         row = Math.floor(samples.length / 2);
       context.drawImage(renderer.app.canvas, column * 275, row * 225, 275, 225);

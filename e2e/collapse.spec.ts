@@ -30,13 +30,13 @@ test(`collapse retains its field pivot, separate layers and isolated knockout co
   ]);
   for (const s of proof.snapshots) {
     const scale = measured(s.age, 'root', 'own.a');
-    expect(s.camera).toBe(0.75);
+    expect(s.camera).toBe(1);
     expect(s.center).toEqual({ x: 275, y: 225 });
-    expect(s.avatar.x).toBeCloseTo(275 + measured(s.age, 'avatar', 'x') * 0.75, 5);
-    expect(s.avatar.y).toBeCloseTo(225 + measured(s.age, 'avatar', 'y') * 0.75, 5);
+    expect(s.avatar.x).toBeCloseTo(275 + measured(s.age, 'avatar', 'x'), 5);
+    expect(s.avatar.y).toBeCloseTo(225 + measured(s.age, 'avatar', 'y'), 5);
     expect(s.avatarScale).toBeCloseTo(measured(s.age, 'avatar', 'own.a'), 5);
     expect(s.fieldWidth / proof.snapshots[0].fieldWidth).toBeCloseTo(scale, 5);
-    expect(s.retainedPosition).toEqual({ x: -105, y: 52.5 });
+    expect(s.retainedPosition).toEqual({ x: -140, y: 70 });
     expect(s.shotScale).toBeCloseTo(scale, 5);
   }
   expect(proof.completed).toEqual({ mode: 'transit', hasCollapse: false, shake: 0, flash: true });

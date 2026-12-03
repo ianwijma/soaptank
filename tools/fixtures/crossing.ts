@@ -110,7 +110,7 @@ export async function showCrossingProof(pack: AssetPack, host: HTMLElement) {
   try {
     for (const [index, frames] of [0, 10, 10, 100].entries()) {
       for (let frame = 0; frame < frames && world.transit; frame++) world.step(emptyInput());
-      renderer.draw(world, { ...DEFAULT_SETTINGS, zoom: 0.65, shake: false });
+      renderer.draw(world, { ...DEFAULT_SETTINGS, shake: false });
       context.drawImage(
         renderer.app.canvas,
         (index % 2) * 275,
