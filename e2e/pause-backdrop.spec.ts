@@ -51,7 +51,7 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
       .getByRole('button', { name: `Advance${count} frames`, exact: true })
       .dispatchEvent('click');
   const opacity = async () => Number(await dim.evaluate((node) => getComputedStyle(node).opacity));
-  const strength = 64 / 255;
+  const strength = 0.5;
   // The game view is not replaced by a picture: no bitmap canvas, only the renderer's own canvas.
   const noBitmap = async () => {
     await expect(page.locator('.pause-bitmap')).toHaveCount(0);
@@ -92,8 +92,9 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
 
   // Under the dim the game is darker than before, and still shows the game, not a flat colour.
   const dimmed = await brightness(page, await stage.screenshot(), sample);
-  expect(dimmed.mean).toBeLessThan(undimmed.mean * 0.9);
-  expect(dimmed.mean).toBeGreaterThan(undimmed.mean * 0.6);
+  // Black at 50% halves the brightness; the band allows for the panel's own paint in the sample.
+  expect(dimmed.mean).toBeLessThan(undimmed.mean * 0.6);
+  expect(dimmed.mean).toBeGreaterThan(undimmed.mean * 0.4);
   expect(dimmed.spread).toBeGreaterThan(5);
   expect(dimmed.spread).toBeLessThan(undimmed.spread);
 

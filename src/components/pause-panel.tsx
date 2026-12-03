@@ -5,11 +5,9 @@ import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank, Settings } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { PAUSE, PauseMotion } from '@/game/core/pause-motion';
-import { VISIBLE_AREA } from '@/game/core/constants';
 import { BubbleText, Dialog, Icon } from './ui';
-import { cssFontFamily } from './font-family';
 import { TankInfoPanel } from './tank-info-panel';
-import { DimLayer, dimOpacity, type Dim } from './dim-layer';
+import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
 import { SettingsPanel } from './settings-panel';
 
 const buttons = [
@@ -36,14 +34,6 @@ const buttons = [
     action: 'settings',
   },
 ] as const;
-// The pause screen's own shade, from the authored layout data: black at 64/255.
-const PAUSE_DIM: Dim = {
-  color: `rgb(${PAUSE.shade.color.slice(0, 3).join(',')})`,
-  strength: PAUSE.shade.color[3] / 255,
-};
-const VISIBLE_VIEW_BOX = `0 0 ${VISIBLE_AREA.width} ${VISIBLE_AREA.height}`;
-const pauseMatrix = (m: (typeof PAUSE.root)[number]['matrix']) =>
-  `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.tx / 20} ${m.ty / 20})`;
 
 /** One retained button layer, shared alpha and stage clock for pause and Info. */
 export function PausePanel({
@@ -113,7 +103,7 @@ export function PausePanel({
             layer.current.dataset.pausePhase = motion.phase;
           }
           if (dim.current) {
-            dim.current.style.opacity = String(dimOpacity(PAUSE_DIM, motion.progressFraction));
+            dim.current.style.opacity = String(dimOpacity(SCREEN_DIM, motion.progressFraction));
             dim.current.dataset.dimProgress = String(motion.progress);
           }
           for (const [name, node] of nodes.current) {
@@ -180,30 +170,8 @@ export function PausePanel({
       onShortcutClose={resume}
       scrimClassName="pause-scrim"
     >
-      <svg className="pause-root" viewBox={VISIBLE_VIEW_BOX} aria-hidden="true">
-        {PAUSE.root.map((piece) => {
-          return (
-            <g key={piece.depth} transform={pauseMatrix(piece.matrix)}>
-              <g transform={pauseMatrix(piece.textMatrix)}>
-                {piece.glyphs.map((glyph, i) => (
-                  <text
-                    key={i}
-                    x={glyph.x}
-                    y={glyph.y}
-                    fontSize={glyph.size}
-                    fontFamily={cssFontFamily(glyph.font)}
-                    fill={`rgb(${glyph.color.join(',')})`}
-                  >
-                    {glyph.text}
-                  </text>
-                ))}
-              </g>
-            </g>
-          );
-        })}
-      </svg>
       {/* The live game view stays visible behind this layer; it dims in and out with the pause. */}
-      <DimLayer ref={dim} dim={PAUSE_DIM} progress={motion.progressFraction} />
+      <DimLayer ref={dim} dim={SCREEN_DIM} progress={motion.progressFraction} />
       <div
         ref={layer}
         className="pause-button-layer"

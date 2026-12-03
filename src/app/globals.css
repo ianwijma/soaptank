@@ -1102,13 +1102,6 @@ kbd {
   position: absolute;
   inset: 0;
 }
-.pause-root {
-  position: absolute;
-  inset: 0;
-  width: var(--visible-width);
-  height: var(--visible-height);
-  pointer-events: none;
-}
 .dim-layer {
   position: absolute;
   inset: 0;

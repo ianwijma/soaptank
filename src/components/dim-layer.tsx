@@ -3,6 +3,9 @@ import type { Ref } from 'react';
 /** How a screen dims the live game view behind its panel: a colour and its strongest opacity. */
 export type Dim = { color: string; strength: number };
 
+/** The one dim every screen over the live game view uses: black at 50%. */
+export const SCREEN_DIM: Dim = { color: 'rgb(0,0,0)', strength: 0.5 };
+
 /** The opacity at `progress`, from 0 (no dim) to 1 (the full strength). */
 export const dimOpacity = (dim: Dim, progress: number) =>
   dim.strength * Math.min(1, Math.max(0, progress));
