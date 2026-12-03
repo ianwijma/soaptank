@@ -201,7 +201,7 @@ export class GameRenderer {
       this.buckets?.follow({
         ...this.artNeed,
         resolution: this.appliedResolution,
-        magnification: settings.zoom,
+        magnification: 1,
       });
   }
   /** What the artwork is drawn at, for tests: the bucket, live textures, and the texels the player's
@@ -304,7 +304,7 @@ export class GameRenderer {
     const action = this.heldPicture.next(
       held,
       resolution,
-      [settings.zoom, offset.x, offset.y, correction.x, correction.y, world.revision],
+      [1, offset.x, offset.y, correction.x, correction.y, world.revision],
       this.textureSwaps,
     );
     if (action === 'keep') return;
@@ -315,7 +315,7 @@ export class GameRenderer {
     this.overlay.clear();
     this.app.stage.position.set(offset.x, offset.y);
     this.root.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
-    this.root.scale.set(settings.zoom);
+    this.root.scale.set(1);
     const activeFields = world.attachedFields().map(({ field }) => field);
     this.captions?.update(world, motion);
     // Project renderable owners only; obsolete wrapper projections must not retain
@@ -523,7 +523,7 @@ export class GameRenderer {
       projectEffects(world, correction, motion),
       projectLowerEffectMasks(world, motion),
     );
-    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(settings.zoom));
+    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1));
     this.minimap?.update(world);
     this.hud?.update(world);
     this.editSlider?.update(world.editSlider);

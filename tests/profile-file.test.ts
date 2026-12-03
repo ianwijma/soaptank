@@ -27,7 +27,7 @@ function filled(): Profile {
     progression: [STARTER, STARTER, STARTER],
     highestLevel: 2, // what a progression of three levels shows (the length minus 1)
     tanks: [enemy],
-    settings: { ...DEFAULT_SETTINGS, zoom: 0.65, h1: 'ArrowUp' },
+    settings: { ...DEFAULT_SETTINGS, drawSize: 1.25, h1: 'ArrowUp' },
     achievements: ['Tank Creator'],
     nextTankId: 10000002,
   };
@@ -59,6 +59,22 @@ test('an id is 1 to 64 characters, anything else counts as missing', () => {
 test('a file round trip gives an equal profile', () => {
   const read = profileFromFile(profileToFile(filled()));
   expect(read).toEqual({ ok: true, profile: filled() });
+});
+
+test('the file keeps a chosen or an unchosen draw size, and an old zoom is dropped', () => {
+  for (const drawSize of [null, 0.5, 3]) {
+    const profile = { ...filled(), settings: { ...filled().settings, drawSize } };
+    const read = profileFromFile(profileToFile(profile));
+    expect(read.ok && read.profile.settings.drawSize).toBe(drawSize);
+  }
+  const record = JSON.parse(profileToFile(filled()));
+  delete record.settings.drawSize;
+  record.settings.zoom = 0.65;
+  const read = profileFromFile(JSON.stringify(record));
+  expect(read).toEqual({
+    ok: true,
+    profile: { ...filled(), settings: { ...filled().settings, drawSize: null } },
+  });
 });
 
 test('a version 1 file upgrades to the default name and no last-played time', () => {

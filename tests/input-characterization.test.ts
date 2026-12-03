@@ -36,12 +36,12 @@ afterEach(() => {
   dom.restore();
 });
 
-test('before any pointer move the aim is 100 pixels right of the center, scaled by zoom', () => {
+test('before any pointer move the aim is 100 pixels right of the center, whatever the draw size', () => {
   expect(frame()).toBe('------ 375,225');
-  set({ zoom: 2 });
-  expect(frame()).toBe('------ 325,225');
-  set({ zoom: 0.5 });
-  expect(frame()).toBe('------ 475,225');
+  set({ drawSize: 3 });
+  expect(frame()).toBe('------ 375,225');
+  set({ drawSize: 0.5 });
+  expect(frame()).toBe('------ 375,225');
   expect(log).toEqual([]);
 });
 
@@ -144,14 +144,11 @@ test('fire follows the left button on the stage; pointer-up with any button stop
   expect(log).toEqual(['stop-fire', 'stop-fire', 'stop-fire']);
 });
 
-test('the pointer maps from the drawn stage to 550x450, then divides by zoom around the center', () => {
+test('the pointer maps from the drawn stage to 550x450', () => {
   dom.pointermove(100 + 2 * 400, 50 + 2 * 125);
   expect(frame()).toBe('------ 400,125');
-  set({ zoom: 0.5 });
-  expect(frame()).toBe('------ 525,25');
-  set({ zoom: 2 });
-  expect(frame()).toBe('------ 337.5,175');
-  set({ zoom: 1 });
+  set({ drawSize: 1.5 });
+  expect(frame()).toBe('------ 400,125');
   // The stage rectangle is read at each frame: a stationary pointer follows a moving stage.
   dom.host.rect = { left: 0, top: 0, width: 550, height: 450 };
   expect(frame()).toBe('------ 900,300');
@@ -358,12 +355,12 @@ const codes = [
   ...['ShiftLeft', 'ShiftRight', 'ControlRight', 'AltLeft', 'ArrowUp', 'NumpadEnter'],
 ];
 const presets: Partial<Settings>[] = [
-  { h1: 'KeyW', h2: 'KeyS', h3: 'KeyA', h4: 'KeyD', h5: 'KeyP', h6: 'KeyQ', zoom: 1 },
-  { h1: 'KeyW', h2: 'KeyW', h3: 'KeyA', h4: 'KeyA', zoom: 0.5 },
-  { h3: 'Space', h4: 'KeyD', zoom: 2 },
-  { h1: 'Space', h2: 'Enter', h3: 'KeyA', h4: 'ShiftLeft', zoom: 1.25 },
-  { h5: 'KeyE', h6: 'ControlLeft', zoom: 1 },
-  { h1: 'ArrowUp', h2: 'KeyS', h3: 'AltLeft', h4: 'KeyD', h5: 'KeyP', h6: 'Space', zoom: 0.75 },
+  { h1: 'KeyW', h2: 'KeyS', h3: 'KeyA', h4: 'KeyD', h5: 'KeyP', h6: 'KeyQ' },
+  { h1: 'KeyW', h2: 'KeyW', h3: 'KeyA', h4: 'KeyA' },
+  { h3: 'Space', h4: 'KeyD' },
+  { h1: 'Space', h2: 'Enter', h3: 'KeyA', h4: 'ShiftLeft' },
+  { h5: 'KeyE', h6: 'ControlLeft' },
+  { h1: 'ArrowUp', h2: 'KeyS', h3: 'AltLeft', h4: 'KeyD', h5: 'KeyP', h6: 'Space' },
 ];
 const rects = [
   { left: 100, top: 50, width: 1100, height: 900 },
@@ -395,6 +392,7 @@ test('a seeded random script of 600 steps gives the same frames and callbacks', 
   const digest = createHash('sha256').update(lines.join('\n')).digest('hex');
   expect([lines.length, digest]).toEqual([
     769,
-    'e96a9a43fb0d6f7a54b4217c47b8a7eba3e97c2d83db8f8086cdc14a06c24ba4',
+    // Taken with every preset at zoom 1, before the zoom setting was removed.
+    '47e50406505f378571f6b74cd279232c659d12c50a961548325e71c0e67e25f9',
   ]);
 });

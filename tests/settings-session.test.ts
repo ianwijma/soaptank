@@ -24,17 +24,17 @@ test('SaveGameData persists lower-level flags without mutating live settings', (
     },
   });
   try {
-    const settings = changeSetting({ ...DEFAULT_SETTINGS, zoom: 0.65 }, 'efficient', true);
+    const settings = changeSetting({ ...DEFAULT_SETTINGS, drawSize: 1.25 }, 'efficient', true);
     // The game's own profile (it carries the id of the bound game, which a save requires).
     const loaded = loadProfile();
     expect(saveProfile({ ...defaultProfile(), id: loaded.id, settings })).toBe(true);
     const saved = JSON.parse(stored!).settings;
-    expect([saved.efficient, saved.music, saved.sound, saved.shake, saved.zoom]).toEqual([
+    expect([saved.efficient, saved.music, saved.sound, saved.shake, saved.drawSize]).toEqual([
       false,
       false,
       false,
       false,
-      0.65,
+      1.25,
     ]);
     expect(settings.efficient).toBe(true);
     const reloaded = loadProfile().settings;

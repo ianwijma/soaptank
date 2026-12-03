@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
@@ -203,10 +203,10 @@ export default function GameShell() {
   function settingsChange(settings: Settings, control?: 'shake' | 'efficiency') {
     if (control === 'efficiency') stage.background.efficient = settings.efficient;
     // Efficiency saves the game data. Normal settings stay live until the settings close
-    // (or another save); requested camera zoom saves immediately.
+    // (or another save); a chosen draw size saves immediately.
     updateProfile(
       (p) => ({ ...p, settings }),
-      control === 'efficiency' || settings.zoom !== profile?.settings.zoom,
+      control === 'efficiency' || settings.drawSize !== profile?.settings.drawSize,
     );
   }
   function startRun() {
@@ -504,6 +504,13 @@ export default function GameShell() {
   return (
     <main
       className="site-shell"
+      // A chosen draw size; without one (no profile yet, or none chosen) the stylesheet's default
+      // for the device is in charge.
+      style={
+        settings?.drawSize != null
+          ? ({ '--draw-size': settings.drawSize } as CSSProperties)
+          : undefined
+      }
       data-router-path={routerPath}
       onPointerDownCapture={() => audio?.unlock()}
       onKeyDownCapture={() => audio?.unlock()}
