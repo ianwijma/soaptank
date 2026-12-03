@@ -35,14 +35,6 @@ export const HOTKEYS = [
 export type Hotkey = (typeof HOTKEYS)[number][0];
 export const SETTING_ROWS = [
   {
-    name: 'Quality_mc',
-    key: 'quality',
-    label: 'Quality',
-    names: ['g1', 'g2', 'g3'],
-    values: ['low', 'medium', 'high'],
-    labels: ['Low', 'Medium', 'High'],
-  },
-  {
     name: 'Music_mc',
     key: 'music',
     label: 'Music',
@@ -87,7 +79,6 @@ export function changeSetting(
       sound: !value,
       music: !value,
       shake: !value,
-      quality: value ? 'low' : 'high',
     };
   return { ...settings, [key]: value };
 }
@@ -147,7 +138,6 @@ export class SettingsMotion {
         SETTINGS_SCREEN.pause.settings.pieces,
         [
           'Title_mc',
-          'Quality_mc',
           'Music_mc',
           'Sounds_mc',
           'ScreenShake_mc',

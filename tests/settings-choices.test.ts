@@ -10,7 +10,6 @@ test('the efficiency toggle resets its coupled settings', () => {
     music: false,
     sound: false,
     shake: false,
-    quality: 'low',
   });
   expect(changeSetting({ ...efficient, zoom: 0.7 }, 'efficient', false)).toEqual({
     ...DEFAULT_SETTINGS,
