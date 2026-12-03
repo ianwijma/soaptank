@@ -7,7 +7,7 @@ import {
   GROWTH_LENGTH,
   SIMULATION_BOX,
 } from '../core/constants';
-import { LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
+import { classLimitForLevel, LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
 import { clamp, direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
@@ -47,6 +47,7 @@ import type {
   WorldMode,
 } from '../core/types';
 import { AVATARS, STARTER } from '../data/catalog';
+import { normalizeDesign } from './design-stats';
 import { WEAPONS, type WeaponSpec } from '../data/weapons';
 import emitterData from '../data/emitters.json';
 import { moveActor } from './actor-movement';
@@ -480,11 +481,15 @@ export class World {
     this.rng = new Random(seed);
     // Derived from the run's seed, so drawings repeat too. Zero would stall the generator.
     this.visualRng = new Random((this.rng.state ^ 0x9e3779b9) >>> 0 || 1);
-    this.roster = new UnitRoster(this.rng, localTanks);
+    // Door: every design the run is given is normalised (`normalizeDesign`), so what the rules
+    // read as `classId` and as a player tank's speed is calculated from the build.
+    this.localTanks = localTanks.map(normalizeDesign);
+    this.avatarLibrary = this.avatarLibrary.map(normalizeDesign);
+    this.roster = new UnitRoster(this.rng, this.localTanks);
     if (history.length)
       this.progression = {
         level: Math.min(MAX_LEVEL, history.length - 1),
-        history: [...history.slice(0, LEVEL_COUNT)],
+        history: history.slice(0, LEVEL_COUNT).map(normalizeDesign),
       };
     const level = this.progression.level;
     this.field = { col: 0, row: 0, scale: 1, enemies: [], cleared: true, boss: false, tutorial: 1 };
@@ -557,7 +562,8 @@ export class World {
    * Applies a choice at once, between steps, and files it under the next step. A step is never
    * changed from the inside: a command issued while one runs (from a rule callback, say) is
    * applied when that step ends, which is also where a replay applies it (first thing in the
-   * next step). False means a `place-upgrade` or `edit-player` was refused; a deferred one reports true.
+   * next step). False means a `place-upgrade` or `edit-player` was refused (a state that refuses an
+   * edit, wrong mode, or a class above the level's limit); a deferred one reports true.
    */
   command(issued: WorldCommand): boolean {
     // The record and the World each keep their own copy: later changes to the caller's design
@@ -589,7 +595,7 @@ export class World {
         break;
       case 'open-edit-offers':
         // The browser pauses first, after checking `canEdit`; the same rule decides here.
-        if (this.mode !== 'paused' || !this.acceptsEdit) return false;
+        if (this.mode !== 'paused' || !this.acceptsEdit()) return false;
         // Drawing the offers unlocks parts and uses the random generator. Back gives both back.
         this.editMenu ??= { rng: this.rng.state, unlocks: this.partUnlocks.parts };
         this.offers = this.getOffers();
@@ -603,14 +609,17 @@ export class World {
         this.offers = [];
         this.resume();
         break;
+      // Doors: a design a command carries is normalised here, so a recorded run and a live run
+      // (which issues the same command) see the same design.
+      // `placeUpgrade` and `editPlayer` normalise their design themselves (a direct call is a door
+      // too), and refuse one whose calculated class the level does not allow.
       case 'place-upgrade':
         return this.placeUpgrade(command.design);
       case 'edit-player':
-        if (!this.acceptsEdit) return false;
+        if (!this.acceptsEdit(command.design)) return false;
         // The edit is chosen: what opening the menu did stays, as the old YES kept it.
         this.editMenu = null;
-        this.editPlayer(command.design);
-        break;
+        return this.editPlayer(command.design);
       case 'finish-upgrade':
         this.finishUpgrade();
         break;
@@ -621,7 +630,7 @@ export class World {
         this.continueAfterWin();
         break;
       case 'set-avatar-library':
-        this.avatarLibrary = command.designs;
+        this.avatarLibrary = command.designs.map(normalizeDesign);
         break;
     }
     return true;
@@ -1303,23 +1312,41 @@ export class World {
       // search is unavailable.
       this.rng.int(1, 2);
       const tank = defaultUpgradeTank(library, classId, level);
-      if (tank) offers.push(tank);
+      // The lookup matches by stored class, gun points and tier only; a tank above the level's
+      // class limit (a saved tier 3 body at level 1) is not an offer.
+      if (tank && this.withinClassLimit(tank)) offers.push(tank);
+    }
+    // An upgrade always has an offer. A continued history that holds only tanks above the level's
+    // class limit (it starts with a tier 4 tank, say) would leave none: the level's default tank
+    // is offered then, the lookup a fresh profile uses for the level's own class. It draws no
+    // random numbers. Level 0 has no default tank (no upgrade happens there).
+    if (!offers.length) {
+      const fallback = defaultUpgradeTank(library, classLimitForLevel(level), level);
+      if (fallback) offers.push(fallback);
     }
     return offers;
+  }
+  /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
+  private withinClassLimit(design: TankDesign) {
+    return design.classId <= classLimitForLevel(this.progression.level);
   }
   /** Headless choice adapter; the browser separates placement from presentation completion. */
   selectUpgrade(design: TankDesign) {
     if (!this.placeUpgrade(design)) return;
     this.finishUpgrade();
   }
-  /** Places the avatar before starting its retained presentation reversal. */
+  /**
+   * Places the avatar before starting its retained presentation reversal. A door: the design is
+   * normalised here, so a direct call and the command see the same one. False: not in the upgrade
+   * mode, or the design's calculated class is above the level's limit.
+   */
   placeUpgrade(design: TankDesign) {
-    if (this.mode !== 'upgrade') return false;
-    this.progression.history[this.progression.level] = design;
-    this.rebuildPlayer(design);
-    this.onProgression([...this.progression.history]);
-    this.revision++;
-    return true;
+    if (!this.acceptsUpgrade(design)) return false;
+    return this.install(normalizeDesign(design));
+  }
+  /** Whether `placeUpgrade` would take this design now. Pure: it changes nothing. */
+  acceptsUpgrade(design: TankDesign) {
+    return this.mode === 'upgrade' && this.withinClassLimit(normalizeDesign(design));
   }
   /** Destroy restores the shared saved mode only after presentation completes. */
   finishUpgrade() {
@@ -1334,39 +1361,51 @@ export class World {
     this.revision++;
   }
   /**
+   * Same door and the same class limit as `placeUpgrade`; false when the design is refused.
    * An in-run edit changes the build and nothing else (maintainer, 2026-12-03): growth is kept, and
    * health keeps its number while its maximum becomes the new build's. Health never goes over its
    * maximum, so a smaller maximum caps it (an unconfirmed reading in the plan, section K).
    */
   editPlayer(design: TankDesign) {
+    if (!this.acceptsEdit(design)) return false;
+    return this.install(normalizeDesign(design), true);
+  }
+  /**
+   * Installs a normalised design as the player's tank; the caller asked `accepts…` first. An edit
+   * (`keepHealth`) keeps the health number, capped at the new maximum.
+   */
+  private install(design: TankDesign, keepHealth = false) {
     const kept = this.player.life;
     this.progression.history[this.progression.level] = design;
     this.rebuildPlayer(design);
-    this.player.life = Math.min(kept, this.player.maxLife);
+    if (keepHealth) this.player.life = Math.min(kept, this.player.maxLife);
     this.onProgression([...this.progression.history]);
     this.revision++;
+    return true;
   }
   /**
-   * The one rule for an edit, read by the Edit control (`canEdit`), by `open-edit-offers` and by
-   * `edit-player`, and by the browser before it stores a saved tank. Accepted: playing, or paused
-   * by the edit flow (the browser checks `canEdit`, then pauses before it offers the editor), and
-   * the secondary help that a saved edit opened while the flow is paused (the creator's save
-   * dialog can still say "Return to editing" behind it). Not during a crossing, not in the upgrade
-   * menu, the win screen or a collapse, not in the help of an upgrade or a downgrade, and not
-   * while the tank is dying (health at or below 0, its downgrade pending). An unconfirmed
-   * reading, plan section K.
+   * The one rule for an edit, read by the Edit control (`canEdit`), by `open-edit-offers` (without
+   * a design), by `editPlayer` / `edit-player` and by the browser before it stores a saved tank
+   * (with the design). Pure: it changes nothing. Accepted: playing, or paused by the edit flow (the
+   * browser checks `canEdit`, then pauses before it offers the editor), and the secondary help that
+   * a saved edit opened while the flow is paused (the creator's save dialog can still say "Return
+   * to editing" behind it). Not during a crossing, not in the upgrade menu, the win screen or a
+   * collapse, not in the help of an upgrade or a downgrade, and not while the tank is dying
+   * (health at or below 0, its downgrade pending). An unconfirmed reading, plan section K. With a
+   * design, its calculated class must also be one the level allows (`classLimitForLevel`).
    */
-  get acceptsEdit() {
+  acceptsEdit(design?: TankDesign) {
     return (
       !this.transit &&
       this.player.life > 0 &&
-      (this.mode === 'playing' || this.mode === 'paused' || this.flow.helpWhilePaused)
+      (this.mode === 'playing' || this.mode === 'paused' || this.flow.helpWhilePaused) &&
+      (!design || this.withinClassLimit(normalizeDesign(design)))
     );
   }
   /** Whether the Edit control is on: an edit is accepted, while playing, once the slider is out. */
   get canEdit() {
     return (
-      this.acceptsEdit &&
+      this.acceptsEdit() &&
       this.editSlider.enabled &&
       this.progression.level >= 1 &&
       this.mode === 'playing'

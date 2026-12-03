@@ -30,3 +30,12 @@ export const TIER_COUNT = TIERS.length;
 export const LEVEL_COUNT = LEVELS.length;
 /** The highest level: levels count from 0. */
 export const MAX_LEVEL = LEVEL_COUNT - 1;
+
+/**
+ * The highest class (tier) a player's tank may have at a level: one above the level, at most 6.
+ * The one place this limit is read: the creator's cap, the viewer's eligibility, the profile's
+ * class allowance and the World's upgrade offers and installs all take it from here.
+ */
+export function classLimitForLevel(level: number): number {
+  return Math.min(6, level + 1);
+}

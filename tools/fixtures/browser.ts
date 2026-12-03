@@ -62,7 +62,6 @@ import { showMainEffects } from './main-effects';
 import { showCollapseProof } from './collapse';
 import { showGlowProof } from './glows';
 import { showPartsProof } from './parts';
-import { showPartSnapshots } from './part-snapshots';
 import { showMountedArt } from './mounted-art';
 import { showTurretProtection } from './turret-protection';
 import { showShieldOwnership } from './shield-ownership';
@@ -344,11 +343,6 @@ async function reset() {
   if (fixture.value === 'mounted-art') {
     status.dataset.mountedArt = JSON.stringify(await showMountedArt(pack, stage));
     status.textContent = 'Ready · independent mounted charge playback and contact';
-    return;
-  }
-  if (fixture.value === 'part-snapshots') {
-    status.dataset.partSnapshots = JSON.stringify(await showPartSnapshots(pack, stage));
-    status.textContent = 'Ready · independent frozen part poses and body-only class counting';
     return;
   }
   if (fixture.value === 'parts') {

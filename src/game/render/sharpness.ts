@@ -9,7 +9,6 @@ import type { Settings } from '../core/types';
 // - the main background canvas, the stage capture, the pause, upgrade and win bitmaps and the
 //   flashes are plain 1x canvases;
 // - the empty placeholder raster (assets/raster.ts `emptyRaster`);
-// - the tier measurement (assets/class-measurement.ts) counts pixels at 1x of the 2x artwork.
 //
 // The editor and viewer screens (tank-creator, tank-viewer, tank-viewer-art, creator-*) still
 // hard-wire 2, 700, 1100 and `scale(2, 2)`. They stay until workstream E.
@@ -37,9 +36,8 @@ export function stageSharpness(quality: Quality): StageSharpness {
 
 /**
  * The scale the stand-in artwork is drawn at. This is a compile-time constant on purpose: the
- * editor's pixel hit tests and the tier measurement (assets/class-measurement.ts, which sets a saved
- * design's `classId`) read these pixels. It must not follow quality, settings or the device until
- * the numeric size calculation replaces the measurement (plan, workstream K).
+ * editor's pixel hit tests read these pixels. It must not follow quality, settings or the device
+ * until they stop reading drawn pixels.
  */
 export const ARTWORK_SCALE = 2;
 

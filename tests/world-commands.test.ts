@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorldCommand } from '../src/game/core/commands';
 import type { InputFrame, TankDesign } from '../src/game/core/types';
-import { STARTER } from '../src/game/data/catalog';
+import { AVATARS, STARTER } from '../src/game/data/catalog';
+import { classLimitForLevel } from '../src/game/core/tiers';
+import { upgradeClasses } from '../src/game/core/upgrade-offers';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { FieldVisit } from '../src/game/core/field-visit';
 import { fingerprint } from '../tools/recorded-runs/fingerprint';
 import { spawnPickups } from '../src/game/simulation/pickups';
@@ -419,7 +422,7 @@ describe('an edit command is ignored where the browser does not open the editor'
       world.editSlider.trigger(1, world.mapMode);
       prepare(world);
       // One rule: where an edit is refused, the control is off and Edit does not open the menu.
-      expect(world.acceptsEdit).toBe(false);
+      expect(world.acceptsEdit()).toBe(false);
       expect(world.canEdit).toBe(false);
       const offersBefore = structuredClone(world.offers);
       const rngBefore = world.rng.state;
@@ -487,12 +490,14 @@ describe('an edit command is ignored where the browser does not open the editor'
   test('the Edit control is on where an edit is accepted and off at health 0 (a lethal tick)', () => {
     const world = atLevelOne();
     world.editSlider.trigger(1, world.mapMode);
-    expect(world.acceptsEdit).toBe(true);
+    expect(world.acceptsEdit()).toBe(true);
     expect(world.canEdit).toBe(true);
     // A lethal infection tick lowers health below 0 and leaves the downgrade for the next step.
     world.player.life = 0;
     expect(world.canEdit).toBe(false);
-    expect(world.acceptsEdit).toBe(false);
+    expect(world.acceptsEdit()).toBe(false);
+    // The same one rule with a design: the state refuses it as well.
+    expect(world.acceptsEdit(armed)).toBe(false);
     // Pressed just before the tick, the menu is open and paused: the tick must not let it choose.
     const open = atLevelOne();
     open.command({ type: 'pause' });
@@ -509,7 +514,8 @@ describe('an edit command is ignored where the browser does not open the editor'
     // The creator's save dialog says "Return to editing": the help stays pending behind it.
     expect(world.mode).toBe('secondary-help');
     const again: TankDesign = { ...armed, id: 'armed-again', name: 'Armed again' };
-    expect(world.acceptsEdit).toBe(true);
+    expect(world.acceptsEdit()).toBe(true);
+    expect(world.acceptsEdit(again)).toBe(true);
     expect(world.command({ type: 'edit-player', design: again })).toBe(true);
     expect(world.player.design.id).toBe('armed-again');
     expect(world.progression.history[1]?.id).toBe('armed-again');
@@ -518,25 +524,27 @@ describe('an edit command is ignored where the browser does not open the editor'
     world.command({ type: 'cancel-edit' });
     world.command({ type: 'close-secondary-help' });
     expect(world.mode).toBe('playing');
-    expect(world.acceptsEdit).toBe(true);
+    expect(world.acceptsEdit()).toBe(true);
   });
   test('the help of an upgrade or a downgrade is not an edit state', () => {
     const upgraded = startBeforeUpgrade();
     upgraded.step(emptyInput());
     upgraded.selectUpgrade(armed);
     expect(upgraded.mode).toBe('secondary-help');
-    expect(upgraded.acceptsEdit).toBe(false);
+    expect(upgraded.acceptsEdit()).toBe(false);
+    expect(upgraded.acceptsEdit(armed)).toBe(false);
     expect(upgraded.command({ type: 'edit-player', design: armed })).toBe(false);
     // The pause that follows a refused or accepted save does not turn it into one either.
     upgraded.command({ type: 'pause' });
-    expect(upgraded.acceptsEdit).toBe(false);
+    expect(upgraded.acceptsEdit()).toBe(false);
     const downgraded = atLevelOne();
     downgraded.progression.history[0] = armed;
     downgraded.damage(downgraded.player, 1000);
     downgraded.step(emptyInput());
     expect(downgraded.progression.level).toBe(0);
     expect(downgraded.mode).toBe('secondary-help');
-    expect(downgraded.acceptsEdit).toBe(false);
+    expect(downgraded.acceptsEdit()).toBe(false);
+    expect(downgraded.acceptsEdit(armed)).toBe(false);
     expect(downgraded.command({ type: 'edit-player', design: armed })).toBe(false);
   });
 });
@@ -713,6 +721,43 @@ describe('Edit then Back leaves the world exactly as it was', () => {
       expect([...world.unlockedParts]).toEqual([...old.unlockedParts]);
       expect(world.rng.state).toBe(old.rng.state);
     });
+});
+
+// The edit menu's offers follow the level's class limit like an upgrade's (#70), and Back still
+// puts everything back when the offers came from the default-tank fallback.
+test('Edit then Back when every continued tank is above the level limit: default offer, no extra draws, nothing changed', () => {
+  const tier4 = AVATARS.find((avatar) => normalizeDesign(avatar).classId === 4)!;
+  const make = () => new World([], [tier4, tier4], 9);
+  const world = make(),
+    control = make();
+  expect(world.progression.level).toBe(1);
+  expect(classLimitForLevel(1)).toBe(2);
+  for (let index = 0; index < 30; index++) {
+    world.step(input(index));
+    control.step(input(index));
+  }
+  const before = {
+    fingerprint: fingerprint(world),
+    unlocked: [...world.unlockedParts],
+    rng: world.rng.state,
+    progression: structuredClone(world.progression),
+  };
+  world.command({ type: 'pause' });
+  world.command({ type: 'open-edit-offers' });
+  // Only the level's default tank is left, and it is within the limit.
+  expect(world.offers.map((offer) => offer.classId)).toEqual([2]);
+  expect(world.offers.every((offer) => offer.classId <= classLimitForLevel(1))).toBe(true);
+  // The fallback draws nothing: only the preference draw of each class `getOffers` walks.
+  for (const _ of upgradeClasses(4)) control.rng.int(1, 2);
+  expect(world.rng.state).toBe(control.rng.state);
+  world.command({ type: 'cancel-edit' });
+  expect(world.mode).toBe('playing');
+  expect({
+    fingerprint: fingerprint(world),
+    unlocked: [...world.unlockedParts],
+    rng: world.rng.state,
+    progression: structuredClone(world.progression),
+  }).toEqual(before);
 });
 
 interface Frame extends Step {

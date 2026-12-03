@@ -70,11 +70,13 @@ test('a change of only the maximum health, or only the growth length, slides the
 });
 test('an edit that only changes the maximum health brings the retracted panel back', () => {
   const world = new World([], [], 1);
-  for (let i = 0; i < 80; i++) world.step(emptyInput());
-  expect(world.hud.lifeIdle).toBe(75);
   const big = AVATARS.find((avatar) => avatar.name === 'Destroyer')!;
   expect(playerHealth(big)).toBeGreaterThan(50);
-  world.progression.level = 1;
+  // The level is set first, to one whose class limit allows the Destroyer (class 6); the panel
+  // then retracts, so only the edit can bring it back.
+  world.progression.level = 5;
+  for (let i = 0; i < 80; i++) world.step(emptyInput());
+  expect(world.hud.lifeIdle).toBe(75);
   world.command({ type: 'edit-player', design: big });
   expect(world.player.life).toBe(50);
   expect(world.player.maxLife).toBe(playerHealth(big));

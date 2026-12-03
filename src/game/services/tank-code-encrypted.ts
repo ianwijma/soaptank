@@ -1,6 +1,6 @@
-import { CLASS_SPEED } from '../core/constants';
 import type { TankDesign } from '../core/types';
 import { difficulty } from '../data/catalog';
+import { normalizeDesign } from '../simulation/design-stats';
 import { validateDesign } from './profile';
 import type { TankCodeFormat } from './tank-code-format';
 const SALT = 'm7U5kDYy5W';
@@ -93,8 +93,9 @@ async function decode(code: string): Promise<TankDesign> {
   if (!validateDesign(tank))
     throw new Error('This tank code contains unsupported parts or invalid values.');
   tank.difficulty = difficulty(tank);
-  if (tank.avatar) tank.speed = CLASS_SPEED[tank.classId - 1];
-  return tank;
+  // The header's tier and speed are only claims: the build decides them (a player tank's speed
+  // is its tier's), so a code declaring class 1 for a class 4 build reads as class 4.
+  return normalizeDesign(tank);
 }
 async function encode(tank: TankDesign): Promise<string> {
   if (!validateDesign(tank)) throw new Error('Cannot encode an invalid tank.');

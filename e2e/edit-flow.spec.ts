@@ -14,6 +14,117 @@ import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 const STARTER: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
   .avatar_defaults[0];
 
+test(`in-run save refuses a build over the level's class, with the editor's own message`, async ({
+  page,
+}) => {
+  // A saved tank whose build is class 4 sits in a level-1 run (the most a level-1 tank may be is
+  // class 2). It is never edited in the creator, so only the save can notice.
+  const big: TankDesign = JSON.parse(
+    readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
+  ).avatar_defaults.find((tank: TankDesign) => tank.classId === 4);
+  expect(big).toBeDefined();
+  await page.addInitScript(
+    (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
+    {
+      version: 1,
+      tankViewerHelpSeen: true,
+      creatorHelpSeen: true,
+      secondaryHelpSeen: true,
+      tanks: [],
+      achievements: [],
+      nextTankId: 10000001,
+      settings: DEFAULT_SETTINGS,
+      progression: [STARTER, { ...big, id: 'big-at-level-one', classId: 1 }],
+    },
+  );
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
+  await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
+  await page
+    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('button', { name: 'PLAY', exact: true })
+    .click();
+  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  const edit = page.getByRole('button', { name: 'Edit your tank', exact: true });
+  await page.locator('.game-canvas').focus();
+  await visitAdjacentFieldAndReturn(page);
+  await expect(edit).toBeEnabled({ timeout: 15000 });
+  await edit.click();
+  await page
+    .getByRole('dialog', { name: 'Upgrade your tank', exact: true })
+    .getByRole('button', { name: 'Edit Your Current Tank', exact: true })
+    .click();
+  await expect(page.locator('.creator')).toBeVisible();
+  // The creator shows the calculated class, not the stored one.
+  await expect(page.locator('.creator-meters')).toContainText('Class 4');
+  await page.getByRole('button', { name: 'SAVE', exact: true }).click();
+  const alert = page.getByRole('alertdialog', { name: 'Tank creator error' });
+  await expect(alert).toContainText('Exceeds maximum tank size');
+  await alert.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Save your tank' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test(`in-run save judges an enemy-flagged progression tank by the player's gun points`, async ({
+  page,
+}) => {
+  // A profile file can hold a design flagged as an enemy in the progression. Edited in a run it is
+  // the player's tank: Talon (class 1, 9 gun points) must not get the enemy budget (19 at level 1).
+  const talon: TankDesign = JSON.parse(
+    readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
+  ).enemy_tanks.find((tank: TankDesign) => tank.id === 'E10000046');
+  expect(talon).toBeDefined();
+  expect(talon.avatar).toBe(false);
+  await page.addInitScript(
+    (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
+    {
+      version: 1,
+      tankViewerHelpSeen: true,
+      creatorHelpSeen: true,
+      secondaryHelpSeen: true,
+      tanks: [],
+      achievements: [],
+      nextTankId: 10000001,
+      settings: DEFAULT_SETTINGS,
+      progression: [STARTER, talon],
+    },
+  );
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
+  await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
+  await page
+    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('button', { name: 'PLAY', exact: true })
+    .click();
+  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  const edit = page.getByRole('button', { name: 'Edit your tank', exact: true });
+  await page.locator('.game-canvas').focus();
+  await visitAdjacentFieldAndReturn(page);
+  await expect(edit).toBeEnabled({ timeout: 15000 });
+  await edit.click();
+  await page
+    .getByRole('dialog', { name: 'Upgrade your tank', exact: true })
+    .getByRole('button', { name: 'Edit Your Current Tank', exact: true })
+    .click();
+  await expect(page.locator('.creator')).toBeVisible();
+  await page.getByRole('button', { name: 'SAVE', exact: true }).click();
+  const alert = page.getByRole('alertdialog', { name: 'Tank creator error' });
+  await expect(alert).toContainText('Not enough Gun Points!');
+  await alert.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Save your tank' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 /** A run at level 6 with the guarded tank, standing in the start field with Edit available. */
 async function startGuardedRun(page: Page) {
   const guard = {

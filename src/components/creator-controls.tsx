@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Vec } from '@/game/core/types';
 import { displayPixel } from '@/game/core/display-values';
 import {
@@ -184,14 +184,47 @@ export function CreatorButton({
       <CreatorPrimitives pieces={p.variants[`${frame}:${state}`]} />
     </svg>
   );
+  // The pointer that started the hold. A release or cancel of another pointer (a second finger
+  // lifted elsewhere) does not end it; a blur, a leave or a disabled button still do.
+  const holdPointer = useRef<number | null>(null);
+  const endHold = (pointerId?: number) => {
+    if (held.current && (pointerId === undefined || pointerId === holdPointer.current)) {
+      held.current = false;
+      holdPointer.current = null;
+      onHoldEnd?.();
+    }
+  };
+  // A hold ends however the press is lost: a release anywhere (outside the button, outside the
+  // window), a cancel, the window or tab losing focus, the button becoming disabled or leaving.
+  const endHoldLive = useRef(endHold);
+  useEffect(() => {
+    endHoldLive.current = endHold;
+  });
+  useEffect(() => {
+    const end = () => endHoldLive.current();
+    const endPointer = (event: PointerEvent) => endHoldLive.current(event.pointerId);
+    const hide = () => {
+      if (document.hidden) end();
+    };
+    window.addEventListener('pointerup', endPointer);
+    window.addEventListener('pointercancel', endPointer);
+    window.addEventListener('blur', end);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      window.removeEventListener('pointerup', endPointer);
+      window.removeEventListener('pointercancel', endPointer);
+      window.removeEventListener('blur', end);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, []);
+  useEffect(() => {
+    if (disabled) endHoldLive.current();
+  }, [disabled]);
   const events = {
     onPointerEnter: () => setState('over'),
     onPointerLeave: () => {
       setState('up');
-      if (held.current) {
-        held.current = false;
-        onHoldEnd?.();
-      }
+      endHold();
     },
     onPointerDown: (event: React.PointerEvent) => {
       if (event.button !== 0 || disabled) return;
@@ -199,32 +232,30 @@ export function CreatorButton({
       pressed.current = true;
       if (onHoldStart) {
         held.current = true;
+        holdPointer.current = event.pointerId;
         onHoldStart();
       }
     },
     onPointerUp: (event: React.PointerEvent) => {
       if (event.button !== 0) return;
       setState('over');
-      if (held.current) {
-        held.current = false;
-        onHoldEnd?.();
-      }
+      endHold(event.pointerId);
       // Delete's target MOUSE_UP precedes the creator's stage release listener.
       if (releaseAction && pressed.current) {
         pressed.current = false;
         onClick();
       }
     },
-    onPointerCancel: () => {
+    onPointerCancel: (event: React.PointerEvent) => {
       setState('up');
       pressed.current = false;
-      if (held.current) {
-        held.current = false;
-        onHoldEnd?.();
-      }
+      endHold(event.pointerId);
     },
     onFocus: () => setState('over'),
-    onBlur: () => setState('up'),
+    onBlur: () => {
+      setState('up');
+      endHold();
+    },
   };
   return checked === undefined ? (
     <button

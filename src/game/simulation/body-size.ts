@@ -5,7 +5,7 @@ import type { TankPart } from '../core/types';
 /** Per body part: its circles in part-local units. `r` includes half the stroke. */
 const circles = circleData as Record<number, { x: number; y: number; r: number }[]>;
 
-/** Added to every radius, for the soft edge pixels the drawn tier measurement counts. */
+/** Added to every radius, for the soft edge pixels the former drawn tier measurement counted, so sizes keep its scale. */
 const EDGE_MARGIN = 0.6;
 
 const RADIANS = 0.017453292519943295;

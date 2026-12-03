@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { EditSliderState } from '../src/game/core/edit-slider';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { AVATARS, STARTER } from '../src/game/data/catalog';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { playerHealth } from '../src/game/simulation/play-stats';
 import { collectBubble } from '../src/game/simulation/pickups';
 
@@ -90,10 +91,11 @@ test('editing replaces the current progression tank and keeps growth', () => {
   world.growth = 83;
   const replacement = { ...assassin, id: 'replacement', name: 'Edited Tank' };
   world.editPlayer(replacement);
-  expect(world.player.design).toBe(replacement);
+  // The World keeps its own normalised copy (a door), so compare by value.
+  expect(world.player.design).toEqual(normalizeDesign(replacement));
   expect(world.growth).toBe(83);
   expect(world.progression.level).toBe(1);
-  expect(world.progression.history[1]).toBe(replacement);
+  expect(world.progression.history[1]).toBe(world.player.design);
 });
 test('an edit to a build with a higher maximum keeps the health number, so the percentage drops', () => {
   const world = new World([], [STARTER, striker], 50);
@@ -114,6 +116,9 @@ test('an edit to a build with a lower maximum, still above the health, keeps the
 test('an edit to a build whose maximum is below the health caps it at that maximum', () => {
   // The cap is an unconfirmed reading of the decision (plan, section K).
   const world = new World([], [STARTER, assassin], 50);
+  // The first edit opens the secondary help; the second is accepted behind it only while the edit
+  // flow's pause is there, as the shell leaves it (`World.acceptsEdit`).
+  world.pause();
   world.player.life = 150;
   world.growth = 83;
   world.editPlayer(striker);
@@ -131,7 +136,7 @@ test('an edit right after an upgrade changes nothing but the build', () => {
   collectBubble(world, 7);
   expect([world.player.life, world.player.maxLife, world.growth]).toEqual([62, 62, 7]);
   world.editPlayer(assassin);
-  expect(world.player.design).toBe(assassin);
+  expect(world.player.design).toEqual(normalizeDesign(assassin));
   expect([world.player.life, world.player.maxLife, world.growth]).toEqual([62, 180, 7]);
   expect(world.progression.level).toBe(1);
 });

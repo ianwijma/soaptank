@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { createTank } from '../src/game/simulation/tank';
 import { playerHealth, playStats } from '../src/game/simulation/play-stats';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { AVATARS, ENEMIES, STARTER, costs, PARTS } from '../src/game/data/catalog';
 import { availableWaves, matchesRule, rollWave } from '../src/game/simulation/waves';
 import { Random } from '../src/game/core/math';
@@ -424,9 +425,12 @@ describe('gameplay rules', () => {
     w.damage(w.player, 1000);
     step(w, 1);
     expect(w.player.uid).not.toBe(previous);
-    expect(w.player.design).toBe(lower);
+    // The World keeps its own normalised copy of a design it is given.
+    expect(w.player.design).toEqual(normalizeDesign(lower));
     // The health bar comes from the build (a single bubble: the lowest, 50), full after a downgrade.
+    // The copy the World keeps is the same build, so it gives the same health.
     expect(w.player.maxLife).toBe(playerHealth(lower));
+    expect(w.player.maxLife).toBe(playerHealth(w.player.design));
     expect(w.player.maxLife).toBe(50);
     expect(w.player.life).toBe(50);
     expect(w.growth).toBe(0);
