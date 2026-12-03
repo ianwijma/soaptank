@@ -3,6 +3,7 @@ import type { AssetPack, Raster } from '../assets/asset-pack';
 import { ArtBuckets } from '../assets/art-buckets';
 import type { LoadPacer } from '../assets/load-steps';
 import { VISIBLE_AREA } from '../core/constants';
+import { DEFAULT_HUD_LAYOUT, type HudLayout } from '../core/hud-layout';
 import type { PoseReader } from '../core/art/pose-store';
 import { DEG } from '../core/math';
 import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
@@ -96,6 +97,15 @@ export class GameRenderer {
   /** How big the stage is shown; the next `draw` applies the matching canvas resolution. */
   setRenderScale(scale: RenderScale) {
     this.renderScale = scale;
+  }
+  private hudLayout = DEFAULT_HUD_LAYOUT;
+  /** Counts layout changes; a held picture is built again after one. */
+  private hudLayouts = 0;
+  /** Where the HUD goes in the view; the next `draw` applies it. */
+  setHudLayout(layout: HudLayout) {
+    if (layout === this.hudLayout) return;
+    this.hudLayout = layout;
+    this.hudLayouts++;
   }
   /** The backing store is rounded to whole pixels; the canvas is still shown at the stage size. */
   private keepStageSize() {
@@ -304,7 +314,15 @@ export class GameRenderer {
     const action = this.heldPicture.next(
       held,
       resolution,
-      [settings.zoom, offset.x, offset.y, correction.x, correction.y, world.revision],
+      [
+        settings.zoom,
+        offset.x,
+        offset.y,
+        correction.x,
+        correction.y,
+        world.revision,
+        this.hudLayouts,
+      ],
       this.textureSwaps,
     );
     if (action === 'keep') return;
@@ -524,9 +542,9 @@ export class GameRenderer {
       projectLowerEffectMasks(world, motion),
     );
     this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(settings.zoom));
-    this.minimap?.update(world);
-    this.hud?.update(world);
-    this.editSlider?.update(world.editSlider);
+    this.minimap?.update(world, this.hudLayout.offsets.minimap);
+    this.hud?.update(world, this.hudLayout);
+    this.editSlider?.update(world.editSlider, this.hudLayout.offsets.editSlider);
     // A paused picture includes the flashes of its moment, under whatever covers the game.
     if (!this.externalMainEffects || (held && screenHoldsFlashes(world.mode)))
       for (const flash of world.mainEffects.flashes)

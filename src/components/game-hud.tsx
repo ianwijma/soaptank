@@ -2,6 +2,7 @@
 import type { World } from '@/game/simulation/world';
 import { Icon } from './ui';
 import { hudReadout } from '@/game/core/hud';
+import { DEFAULT_HUD_LAYOUT, pauseButtonRect, type HudLayout } from '@/game/core/hud-layout';
 import { tutorialDescription } from '@/game/core/tutorial';
 import { WorldMap } from './world-map';
 import { EditTankControl } from './edit-tank-control';
@@ -10,16 +11,24 @@ export function GameHud({
   onMap,
   onPause,
   onEdit,
+  layout = DEFAULT_HUD_LAYOUT,
 }: {
   world: World;
   onMap: () => void;
   onPause: () => void;
   onEdit: () => void;
+  layout?: HudLayout;
 }) {
+  const { x, y } = pauseButtonRect(layout);
   return (
     <div className="game-hud">
-      <WorldMap world={world} onCycle={onMap} />
-      <button className="pause-hit" aria-label="Pause game" onClick={onPause}>
+      <WorldMap world={world} onCycle={onMap} offset={layout.offsets.minimap} />
+      <button
+        className="pause-hit"
+        style={{ left: x, top: y }}
+        aria-label="Pause game"
+        onClick={onPause}
+      >
         <Icon name="pause" size={12} />
       </button>
       <p className="sr-only" aria-label="Field guide">
@@ -36,7 +45,7 @@ export function GameHud({
         Off-screen enemies on radar:{' '}
         {world.tacticalHud.passives.filter((indicator) => indicator.kind === 'radar').length}.
       </p>
-      <EditTankControl world={world} onEdit={onEdit} />
+      <EditTankControl world={world} onEdit={onEdit} offset={layout.offsets.editSlider} />
     </div>
   );
 }

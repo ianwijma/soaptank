@@ -1,31 +1,28 @@
-import hud from '../data/hud-geometry.json';
 import minimap from '../data/minimap-geometry.json';
 import { SIMULATION_BOX } from './constants';
-import { LIFE_REST_Y } from './hud';
-import type { ViewGeometry } from './view-geometry';
+import { HUD as HUD_DATA, LIFE_REST_Y, fireLayout } from './hud';
+import { BARS_PANEL, PAUSE_BUTTON, WEAPONS_PANEL } from './hud-panels';
+import { viewGeometry, type ViewGeometry } from './view-geometry';
 import type { Vec } from './types';
 
 /**
- * Where each HUD group goes in a view of any size (pure, in stage pixels, nothing wired in yet).
+ * Where each HUD group goes in a view of any size (pure, in stage pixels).
  *
  * The data places every group in the 550x450 layout. This module returns, per group, the offset to
  * add to that placement. A corner group keeps its distance to its own corner, so at a visible area
  * of exactly the box size on a desktop every offset is exactly (0, 0).
  *
  * Slide-in motion: hud.ts moves `lifeY` only 100 px and `fireY` only 100 px plus the panel height,
- * which does not take a panel off screen from every resting place. So the wiring takes from hud.ts
- * only the progress p (0 = resting, 1 = hidden) and composes it with `slideDistance`, the distance
- * from the resting place to fully off the view:
+ * which does not take a panel off screen from every resting place. So `barsSlideY` and
+ * `weaponsSlideY` take from hud.ts only the progress p (0 = resting, 1 = hidden, clamped: the panel
+ * height can change while the panel is hidden) and move the panel p times a travel from its resting
+ * place. The travel is `slideDistance` (from the resting place to fully off the view), but never
+ * less than hud.ts's own, so where hud.ts already clears the edge, as at 550x450 on a desktop, the
+ * motion is exactly hud.ts's. The bars go down when `slide` is 'bottom' and up when it is 'top';
+ * the weapon panel always goes up.
  *
- *   bars:    p = (lifeY - LIFE_REST_Y) / 100
- *            y = LIFE_REST_Y + offsets.bars.y + s * p * slideDistance.bars
- *            with s = +1 when `slide` is 'bottom' and -1 when it is 'top'
- *   weapons: p = (HUD.fire.y - fireY) / (100 + firePanelHeight(tank))
- *            y = HUD.fire.y + offsets.weapons.y - p * slideDistance.weapons (always from the top)
- *
- * Clamp p to 0..1 (the panel height can change while the panel is hidden). Before the first
- * `revealFire`, `fireY` is still the constructor's `HUD.fire.y - 100`, which gives a p below 1: the
- * wiring has to keep the weapon panel hidden until then, or part of it shows in the first frames.
+ * Before the first `revealFire`, `fireY` is still near the constructor's `HUD.fire.y - 100`, which
+ * gives a p below 1: hud-view.ts keeps the weapon panel hidden until the first reveal.
  */
 export type HudGroup =
   'minimap' | 'editSlider' | 'bars' | 'weapons' | 'pause' | 'secondaryHelp' | 'tankInfo';
@@ -44,6 +41,8 @@ export interface Rect {
   readonly height: number;
 }
 export interface HudLayout {
+  /** The size of the view the layout was made for. */
+  readonly visible: { readonly width: number; readonly height: number };
   /** What to add to each group's placement from the data (the CSS placement for `pause`). */
   readonly offsets: Readonly<Record<HudGroup, Vec>>;
   /** Where the corner groups rest (the minimap in its compact mode). */
@@ -56,8 +55,8 @@ export interface HudLayout {
   readonly barsBelow: boolean;
   /**
    * The width of the bars panel in this view; its left edge is `rects.bars.x`. Below
-   * `BARS_PANEL_WIDTH` the wiring draws shorter bars and moves the right-aligned text left by the
-   * difference; the name and the numbers keep their size.
+   * `BARS_PANEL_WIDTH` the bars are drawn shorter and the right-aligned text moves left by the
+   * difference (`barsContent`); the name and the numbers keep their size.
    */
   readonly barsWidth: number;
 }
@@ -82,11 +81,7 @@ export function stageInsets(css: Partial<Insets>, drawSize: number): Insets {
   return { top: top / draw, right: right / draw, bottom: bottom / draw, left: left / draw };
 }
 
-// Panel sizes as drawn. The data holds the origins; the panels' own rectangles are numbers in
-// src/game/render/hud-view.ts (bars: roundRect -17.7, 0, 524.2, 43; weapons: roundRect -26.05,
-// 0.45, 122.45 wide) and the pause hit area is CSS (.pause-hit: right 14, bottom 16, 24x24). They
-// are repeated here; the wiring should make hud-view read them from here.
-export const BARS_PANEL_WIDTH = 524.2;
+export const BARS_PANEL_WIDTH: number = BARS_PANEL.width;
 /**
  * The bars stop shrinking here. The panel holds the tank name (12.2 px in from the left) and the
  * "N Bubbles left" text (13.55 px in from the right) in 10 px Arial with 1 px letter spacing: about
@@ -94,9 +89,16 @@ export const BARS_PANEL_WIDTH = 524.2;
  * count, plus the two insets and a gap. A name of unusually wide letters can still reach the count.
  */
 export const BARS_MIN_WIDTH = 300;
-const BARS = { left: hud.life.x - 17.7, top: LIFE_REST_Y, height: 43 };
-const WEAPONS = { left: hud.fire.x - 26.05, top: hud.fire.y + 0.45, width: 122.45 };
-const PAUSE = { right: 14, bottom: 16, size: 24 };
+const BARS = {
+  left: HUD_DATA.life.x + BARS_PANEL.x,
+  top: LIFE_REST_Y + BARS_PANEL.y,
+  height: BARS_PANEL.height,
+};
+const WEAPONS = {
+  left: HUD_DATA.fire.x + WEAPONS_PANEL.x,
+  top: HUD_DATA.fire.y + WEAPONS_PANEL.y,
+  width: WEAPONS_PANEL.width,
+};
 /**
  * The layout uses the compact map. The large map (401 x 274) covers the top-centre bars on a phone
  * while it is open; that is left as it is for now (a reading the maintainer has not confirmed).
@@ -180,6 +182,7 @@ export function hudLayout(
   const pauseOffset = { x: right, y: bottom };
   const centred = { x: spareX / 2, y: spareY / 2 };
   return {
+    visible: { width, height },
     offsets: {
       minimap: { x: left, y: top },
       editSlider: { x: left, y: top },
@@ -194,10 +197,10 @@ export function hudLayout(
       bars: barsRect,
       weapons: weaponsRect,
       pause: {
-        x: SIMULATION_BOX.width - PAUSE.right - PAUSE.size + pauseOffset.x,
-        y: SIMULATION_BOX.height - PAUSE.bottom - PAUSE.size + pauseOffset.y,
-        width: PAUSE.size,
-        height: PAUSE.size,
+        x: SIMULATION_BOX.width - PAUSE_BUTTON.right - PAUSE_BUTTON.size + pauseOffset.x,
+        y: SIMULATION_BOX.height - PAUSE_BUTTON.bottom - PAUSE_BUTTON.size + pauseOffset.y,
+        width: PAUSE_BUTTON.size,
+        height: PAUSE_BUTTON.size,
       },
     },
     slide,
@@ -208,4 +211,40 @@ export function hudLayout(
     barsBelow,
     barsWidth,
   };
+}
+
+/** The 550x450 desktop layout: every offset zero. What the HUD uses when it is given no other. */
+export const DEFAULT_HUD_LAYOUT: HudLayout = hudLayout(
+  viewGeometry(),
+  'desktop',
+  fireLayout(1).height,
+);
+
+/**
+ * Where the pause button goes. For the components: tests/command-channel.test.ts reads any
+ * `.pause` there as the World's own.
+ */
+export const pauseButtonRect = (layout: HudLayout): Rect => layout.rects.pause;
+
+const progress = (moved: number, travel: number): number =>
+  Math.max(0, Math.min(1, moved / travel));
+/** How far hud.ts itself moves the bars between resting and hidden (`HudState.advance`). */
+const BARS_TRAVEL = 100;
+
+/** Where the bars panel's origin is drawn for hud.ts's `lifeY` (see the module comment). */
+export function barsSlideY(layout: HudLayout, lifeY: number): number {
+  const p = progress(lifeY - LIFE_REST_Y, BARS_TRAVEL);
+  const travel = Math.max(BARS_TRAVEL, layout.slideDistance.bars);
+  return LIFE_REST_Y + layout.offsets.bars.y + (layout.slide === 'bottom' ? 1 : -1) * p * travel;
+}
+
+/**
+ * Where the weapon panel's origin is drawn for hud.ts's `fireY`. `panelHeight` is
+ * `firePanelHeight` of the tank hud.ts advanced with.
+ */
+export function weaponsSlideY(layout: HudLayout, fireY: number, panelHeight: number): number {
+  const hudTravel = 100 + panelHeight;
+  const p = progress(HUD_DATA.fire.y - fireY, hudTravel);
+  const travel = Math.max(hudTravel, layout.slideDistance.weapons);
+  return HUD_DATA.fire.y + layout.offsets.weapons.y - p * travel;
 }
