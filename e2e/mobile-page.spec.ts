@@ -1,12 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import type { Insets } from '../src/game/core/hud-layout';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
-import { beginRun, paintedHud } from './helpers/wide-window';
+import { beginRun, paintedHud, withWorld } from './helpers/wide-window';
 
 // The page on a phone (docs/v2-plan.md, section 6, workstream B, "Mobile page behavior"): it fills
 // the whole screen, keeps content out of the safe-area insets, and no gesture on the stage scrolls
-// or zooms it.
+// or zooms it. Tablets and desktops keep the layout they had.
 
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
@@ -31,11 +31,23 @@ const PHONES: Phone[] = [
     insets: { top: 0, right: 47, bottom: 21, left: 47 },
   },
 ];
+const touchScreen = (width: number, height: number) => ({
+  viewport: { width, height },
+  screen: { width, height },
+  isMobile: true,
+  hasTouch: true,
+});
 
-/** Makes `env(safe-area-inset-*)` report a notched phone's insets. */
+/** Makes `env(safe-area-inset-*)` report these insets. */
 async function emulateInsets(page: Page, insets: Insets) {
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
+}
+
+async function openMenu(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
 }
 
 async function expectInSafeArea(page: Page, selector: string, { width, height, insets }: Phone) {
@@ -48,25 +60,33 @@ async function expectInSafeArea(page: Page, selector: string, { width, height, i
   );
 }
 
-/** A two-finger spread, then a one-finger drag, in the middle of the screen. */
-async function pinchAndDrag(page: Page, { width, height }: Phone) {
-  // Raw touch events: Chromium runs its own gesture recognition on them.
+type Point = [number, number];
+/** Raw touch events, one finger per point: Chromium runs its own gesture recognition on them. */
+async function swipe(session: CDPSession, from: Point[], to: Point[]) {
+  const at = (step: number) =>
+    from.map(([x, y], id) => ({
+      x: x + ((to[id]![0] - x) * step) / 10,
+      y: y + ((to[id]![1] - y) * step) / 10,
+      id,
+    }));
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+  for (let step = 1; step <= 10; step++)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) });
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+/** A one-finger drag upwards, then a two-finger spread; where the page ended up. */
+async function dragAndPinch(page: Page, { width, height }: Phone) {
   const session = await page.context().newCDPSession(page),
     x = width / 2,
     y = height / 2;
-  const move = async (from: [number, number][], to: [number, number][]) => {
-    const at = (step: number) =>
-      from.map(([fx, fy], id) => ({
-        x: fx + ((to[id]![0] - fx) * step) / 10,
-        y: fy + ((to[id]![1] - fy) * step) / 10,
-        id,
-      }));
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
-    for (let step = 1; step <= 10; step++)
-      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) });
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  };
-  await move(
+  // A scroll or zoom follows the touches by a few frames.
+  const settle = () => page.waitForTimeout(500);
+  await swipe(session, [[x, y + 100]], [[x, y - 100]]);
+  await settle();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await swipe(
+    session,
     [
       [x - 20, y],
       [x + 20, y],
@@ -76,24 +96,16 @@ async function pinchAndDrag(page: Page, { width, height }: Phone) {
       [x + 120, y],
     ],
   );
-  await move([[x, y + 100]], [[x - 80, y - 100]]);
+  await settle();
+  return { scrolled, scale: await page.evaluate(() => window.visualViewport!.scale) };
 }
-
-const pagePlace = (page: Page) =>
-  page.evaluate(() => ({
-    scale: window.visualViewport!.scale,
-    x: window.visualViewport!.pageLeft,
-    y: window.visualViewport!.pageTop,
-  }));
 
 for (const phone of PHONES) {
   const { width, height } = phone;
   test.describe(`phone, ${phone.name}`, () => {
-    test.use({ viewport: { width, height }, isMobile: true, hasTouch: true });
+    test.use(touchScreen(width, height));
 
-    test('menu and game keep clear of the safe area and no gesture moves the page', async ({
-      page,
-    }) => {
+    test('menu and game keep clear of the safe area', async ({ page }) => {
       const errors = watchForPageErrors(page);
       await emulateInsets(page, phone.insets);
       await page.goto('/');
@@ -101,8 +113,7 @@ for (const phone of PHONES) {
         'content',
         'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover',
       );
-      await page.getByRole('button', { name: 'Play' }).click();
-      await waitForMainMenu(page);
+      await openMenu(page);
       // The page covers the whole screen; the 550x450 box and the version label stay clear.
       expect(await page.locator('.site-shell').boundingBox()).toEqual({
         x: 0,
@@ -112,13 +123,17 @@ for (const phone of PHONES) {
       });
       await expectInSafeArea(page, '.stage-space', phone);
       await expectInSafeArea(page, '.menu-version', phone);
-      await expect(page.locator('.site-shell')).toHaveCSS('touch-action', 'none');
+      // And the box shrinks no further than the insets ask: centred, it touches one of their limits.
+      const stage = (await page.locator('.stage-space').boundingBox())!,
+        { top, right, bottom, left } = phone.insets;
+      expect(
+        Math.max(
+          stage.width / (width - 2 * Math.max(left, right)),
+          stage.height / (height - 2 * Math.max(top, bottom)),
+        ),
+      ).toBeCloseTo(1, 2);
 
       await beginRun(page);
-      await pinchAndDrag(page, phone);
-      // A zoom or scroll would follow the touches by a few frames.
-      await page.waitForTimeout(500);
-      expect(await pagePlace(page)).toEqual({ scale: 1, x: 0, y: 0 });
       // The game canvas reaches the screen's edges, the HUD's corner pieces stay inside.
       const canvas = (await page.locator('.game-canvas canvas').boundingBox())!;
       expect(canvas.width).toBeCloseTo(width, 0);
@@ -129,5 +144,88 @@ for (const phone of PHONES) {
       expect(minimap!.y).toBeGreaterThanOrEqual(phone.insets.top);
       expect(errors).toEqual([]);
     });
+
+    test('no gesture on the stage scrolls or zooms the page', async ({ page }) => {
+      await openMenu(page);
+      await expect(page.locator('.site-shell')).toHaveCSS('touch-action', 'none');
+      // The page has nothing to scroll and its meta tag forbids zoom. Take both away, so only the
+      // stage's `touch-action` stands between the gestures and the page.
+      await page.evaluate(() =>
+        document
+          .querySelector('meta[name="viewport"]')!
+          .setAttribute('content', 'width=device-width, initial-scale=1'),
+      );
+      await page.addStyleTag({
+        content:
+          'html, body { overflow: auto !important; overscroll-behavior: auto !important }' +
+          'body { height: 300vh !important }',
+      });
+      expect(await dragAndPinch(page, phone)).toEqual({ scrolled: 0, scale: 1 });
+      // The control: without the rule the same gestures do both, so the check above can fail.
+      await page.addStyleTag({ content: '.site-shell { touch-action: auto !important }' });
+      const unlocked = await dragAndPinch(page, phone);
+      expect(unlocked.scrolled).toBeGreaterThan(0);
+      expect(unlocked.scale).toBeGreaterThan(1);
+    });
   });
 }
+
+test.describe('phone input', () => {
+  test.use(touchScreen(844, 390));
+
+  test('touch taps and holds reach the game', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await beginRun(page);
+    const map = page.getByRole('button', { name: 'Change map size' });
+    await expect(map).toHaveAttribute('aria-expanded', 'false');
+    await map.tap();
+    await expect(map).toHaveAttribute('aria-expanded', 'true');
+    // A finger held on the field fires.
+    const shots = () => withWorld(page, (world) => world.stats.shots as number);
+    const before = await shots(),
+      session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: 600, y: 200 }],
+    });
+    await expect.poll(shots).toBeGreaterThan(before);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.getByRole('button', { name: 'Pause game' }).tap();
+    await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('wheel input reaches a list on the stage', async ({ page }) => {
+    await openMenu(page);
+    await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).tap();
+    await page.getByRole('button', { name: 'Weapons', exact: true }).tap();
+    const scroll = page.getByRole('scrollbar', { name: 'Scroll parts' });
+    await expect(scroll).toHaveAttribute('aria-valuenow', '0');
+    await page.getByRole('group', { name: 'Parts palette' }).hover();
+    await page.mouse.wheel(0, 100);
+    await expect
+      .poll(async () => Number(await scroll.getAttribute('aria-valuenow')))
+      .toBeGreaterThan(0);
+  });
+});
+
+// A tablet is a desktop under the plan's definition of a phone (a shorter screen side of 600 CSS
+// pixels or more), so insets do not change its layout.
+test.describe('tablet', () => {
+  test.use(touchScreen(1180, 820));
+
+  test('safe-area insets leave the layout as it was', async ({ page }) => {
+    await openMenu(page);
+    const boxes = async () => [
+      await page.locator('.stage-space').boundingBox(),
+      await page.locator('.menu-version').boundingBox(),
+    ];
+    const without = await boxes();
+    // The draw size does not fit: the box is exactly as tall as the window.
+    expect(without[0]!.height).toBeCloseTo(820, 0);
+    await emulateInsets(page, { top: 24, right: 0, bottom: 20, left: 0 });
+    // Let a view change that should not happen reach the layout.
+    await page.waitForTimeout(500);
+    expect(await boxes()).toEqual(without);
+  });
+});

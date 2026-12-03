@@ -14,11 +14,11 @@
   --view-height: var(--visible-height);
   --view-left: 0px;
   --view-top: 0px;
-  /* What the screen's notch, corners and home indicator cover; 0 on a screen without them. */
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
+  /* What the layout keeps clear on a phone (set in the phone media query below); 0 elsewhere. */
+  --safe-top: 0px;
+  --safe-right: 0px;
+  --safe-bottom: 0px;
+  --safe-left: 0px;
   color-scheme: dark;
 }
 * {
@@ -122,8 +122,9 @@ p {
  * it (negative when the window is smaller than the box). src/game/services/window-view.ts holds
  * the same rule for the renderer, and e2e/wide-view.spec.ts keeps the two equal.
  *
- * Safe area: the box stays centred in the window, so the fit leaves the larger inset of each axis
- * free on both sides. The canvases still reach the screen's edges.
+ * Safe area (phones only; tablets and desktops keep the whole window): the box stays centred in
+ * the window, so the fit leaves the larger inset of each axis free on both sides. The canvases
+ * still reach the screen's edges.
  */
 :root {
   --draw-size: 2;
@@ -132,15 +133,20 @@ p {
   (pointer: coarse) and (max-device-height: 599px) {
   :root {
     --draw-size: 1;
+    /* The notch, rounded corners and home indicator. */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
   }
 }
 .site-shell {
-  /* Defined here, not on :root, so a --draw-size set on this element is the one that counts. */
   /* The scale at which the 550x450 box, centred, just fits inside the safe area. */
   --safe-fit: min(
     tan(atan2(calc(100dvw - 2 * max(var(--safe-left), var(--safe-right))), var(--visible-width))),
     tan(atan2(calc(100dvh - 2 * max(var(--safe-top), var(--safe-bottom))), var(--visible-height)))
   );
+  /* Defined here, not on :root, so a --draw-size set on this element is the one that counts. */
   --stage-fit: min(var(--draw-size), var(--safe-fit));
   /*
    * The scale at which a 550x450 panel just fits, over the stage's own: below 1 only over a run
