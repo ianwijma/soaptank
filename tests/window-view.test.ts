@@ -1,0 +1,143 @@
+import { expect, test } from 'bun:test';
+import { SIMULATION_BOX } from '../src/game/core/constants';
+import {
+  boxRectInVisible,
+  boxToVisible,
+  cssPixelsPerStagePixel,
+  fieldToVisible,
+  insideVisible,
+  outsideVisible,
+  radarRing,
+  screenToVisible,
+  viewGeometry,
+  visibleToBox,
+  visibleToScreen,
+  windowView,
+} from '../src/game/core/view-geometry';
+
+const cases = [
+  ['1920x1080 at 2', 1920, 1080, 2, 960, 540],
+  ['390x844 at 1', 390, 844, 1, 390, 844],
+  ['844x390 at 1', 844, 390, 1, 844, 390],
+  ['2560x1440 at 0.5', 2560, 1440, 0.5, 5120, 2880],
+  ['3440x1440 at 3', 3440, 1440, 3, 3440 / 3, 480],
+  ['390x844 at 2', 390, 844, 2, 195, 422],
+] as const;
+
+test.each(cases)('window view %s', (_name, width, height, drawSize, vw, vh) => {
+  const view = windowView({ width, height, drawSize });
+  expect(view.visible.width).toBe(vw);
+  expect(view.visible.height).toBe(vh);
+  expect(view.visible.cx).toBe(vw / 2);
+  expect(view.visible.cy).toBe(vh / 2);
+  expect(view.zoom).toBe(1);
+  expect(view.drawSize).toBe(drawSize);
+  expect(view.box).toBe(SIMULATION_BOX);
+  // The centre of the view is the centre of the box.
+  const centre = { x: view.visible.cx, y: view.visible.cy };
+  expect(visibleToBox(view, centre)).toEqual({ x: SIMULATION_BOX.cx, y: SIMULATION_BOX.cy });
+  expect(boxToVisible(view, { x: SIMULATION_BOX.cx, y: SIMULATION_BOX.cy })).toEqual(centre);
+  // The box corners: half the spare size in, negative when the view is smaller.
+  const rect = boxRectInVisible(view);
+  const spare = { x: (vw - SIMULATION_BOX.width) / 2, y: (vh - SIMULATION_BOX.height) / 2 };
+  expect(rect).toEqual({
+    left: spare.x,
+    top: spare.y,
+    width: SIMULATION_BOX.width,
+    height: SIMULATION_BOX.height,
+  });
+  expect(boxToVisible(view, { x: 0, y: 0 })).toEqual({ x: spare.x, y: spare.y });
+  expect(boxToVisible(view, { x: SIMULATION_BOX.width, y: SIMULATION_BOX.height })).toEqual({
+    x: spare.x + SIMULATION_BOX.width,
+    y: spare.y + SIMULATION_BOX.height,
+  });
+  expect(rect.left < 0).toBe(vw < SIMULATION_BOX.width);
+  expect(rect.top < 0).toBe(vh < SIMULATION_BOX.height);
+  // Screen, visible, box and back.
+  const element = { left: 7, top: 3, width, height };
+  expect(cssPixelsPerStagePixel(view, element)).toBeCloseTo(drawSize, 9);
+  for (const client of [
+    { x: 7, y: 3 },
+    { x: 7 + width / 3, y: 3 + height / 7 },
+    { x: 7 + width, y: 3 + height },
+    { x: -20, y: 5000 },
+  ]) {
+    const visible = screenToVisible(view, element, client);
+    const box = visibleToBox(view, visible);
+    const back = visibleToScreen(view, element, boxToVisible(view, box));
+    expect(back.x).toBeCloseTo(client.x, 6);
+    expect(back.y).toBeCloseTo(client.y, 6);
+  }
+  // Field points keep the avatar at the centre.
+  expect(fieldToVisible(view, { x: 40, y: -9 }, { x: 40, y: -9 })).toEqual(centre);
+  // Edges and corners of the view count as inside, and a point past them as outside.
+  expect(insideVisible(view, { x: 0, y: 0 })).toBe(true);
+  expect(insideVisible(view, { x: vw, y: vh })).toBe(true);
+  expect(insideVisible(view, { x: vw + 1, y: 0 })).toBe(false);
+  expect(outsideVisible(view, { x: vw + 1, y: 0 })).toBe(true);
+  expect(outsideVisible(view, { x: vw, y: vh })).toBe(false);
+  expect(outsideVisible(view, { x: -1, y: vh / 2 })).toBe(true);
+});
+
+test('a view smaller than the box in one axis only', () => {
+  const view = windowView({ width: 1200, height: 800, drawSize: 2 }); // 600x400
+  expect(boxRectInVisible(view).left).toBe(25);
+  expect(boxRectInVisible(view).top).toBe(-25);
+});
+
+test.each([0, -5, NaN, Infinity])('a degenerate window size %p falls back to the box', (bad) => {
+  const both = windowView({ width: bad, height: bad, drawSize: 2 });
+  expect(both.visible).toEqual({ ...SIMULATION_BOX });
+  const one = windowView({ width: 1000, height: bad, drawSize: 2 });
+  expect(one.visible.width).toBe(500);
+  expect(one.visible.height).toBe(SIMULATION_BOX.height);
+});
+
+test.each([0, -1, NaN, Infinity])('a degenerate draw size %p gives a finite view', (bad) => {
+  const view = windowView({ width: 800, height: 600, drawSize: bad });
+  expect(Number.isFinite(view.visible.width) && view.visible.width > 0).toBe(true);
+  expect(Number.isFinite(view.visible.height) && view.visible.height > 0).toBe(true);
+  expect(view.drawSize).toBe(1);
+});
+
+test('the existing constructor still defaults to the simulation box', () => {
+  expect(viewGeometry().visible.width).toBe(SIMULATION_BOX.width);
+  expect(boxRectInVisible(viewGeometry())).toEqual({
+    left: 0,
+    top: 0,
+    width: SIMULATION_BOX.width,
+    height: SIMULATION_BOX.height,
+  });
+});
+
+test('the radar ring is 200 to 220 at the box size and follows the smaller half-size', () => {
+  expect(radarRing(viewGeometry())).toEqual({ inner: 200, outer: 220 });
+  expect(radarRing(windowView({ width: 1920, height: 1080, drawSize: 2 }))).toEqual({
+    inner: 245,
+    outer: 265,
+  });
+  expect(radarRing(windowView({ width: 390, height: 844, drawSize: 1 }))).toEqual({
+    inner: 170,
+    outer: 190,
+  });
+  expect(radarRing(windowView({ width: 844, height: 390, drawSize: 1 }))).toEqual({
+    inner: 170,
+    outer: 190,
+  });
+  expect(radarRing(windowView({ width: 390, height: 844, drawSize: 2 }))).toEqual({
+    inner: 72.5,
+    outer: 92.5,
+  });
+  expect(radarRing(windowView({ width: 2560, height: 1440, drawSize: 0.5 }))).toEqual({
+    inner: 1415,
+    outer: 1435,
+  });
+  expect(radarRing(windowView({ width: 3440, height: 1440, drawSize: 3 }))).toEqual({
+    inner: 215,
+    outer: 235,
+  });
+  expect(radarRing(windowView({ width: 30, height: 30, drawSize: 1 }))).toEqual({
+    inner: 0,
+    outer: 10,
+  });
+});

@@ -47,6 +47,72 @@ export function viewGeometry({
   return { visible: area, box: SIMULATION_BOX, zoom };
 }
 
+/** A view made from a window: the draw size it was made with rides along. */
+export interface WindowView extends ViewGeometry {
+  /** CSS pixels per stage pixel (1 when the input was not a positive finite number). */
+  readonly drawSize: number;
+}
+
+const usable = (n: number): boolean => Number.isFinite(n) && n > 0;
+
+/**
+ * The view for a window of `width` x `height` CSS pixels drawn at `drawSize` CSS pixels per stage
+ * pixel. The visible area is the window size divided by the draw size; the simulation box stays
+ * centred in it and may be LARGER than the visible area on a small screen (a phone just sees
+ * less). Zoom is 1: the draw size replaces it. `visible` is always computed here, never defaulted
+ * to the simulation box, except per axis for a degenerate size (0, negative, NaN, infinite), which
+ * falls back to the box's size.
+ */
+export function windowView({
+  width,
+  height,
+  drawSize,
+}: {
+  width: number;
+  height: number;
+  drawSize: number;
+}): WindowView {
+  const draw = usable(drawSize) ? drawSize : 1;
+  const w = width / draw,
+    h = height / draw;
+  return {
+    visible: size(usable(w) ? w : SIMULATION_BOX.width, usable(h) ? h : SIMULATION_BOX.height),
+    box: SIMULATION_BOX,
+    zoom: 1,
+    drawSize: draw,
+  };
+}
+
+/**
+ * Where the simulation box is inside the visible area, in stage pixels. The origin is negative
+ * when the visible area is smaller than the box on that axis.
+ */
+export const boxRectInVisible = (view: ViewGeometry): ScreenRect => ({
+  left: view.visible.cx - view.box.cx * view.zoom,
+  top: view.visible.cy - view.box.cy * view.zoom,
+  width: view.box.width * view.zoom,
+  height: view.box.height * view.zoom,
+});
+
+/** CSS pixels one stage pixel covers on the element at `rect` (its width over the visible width). */
+export const cssPixelsPerStagePixel = (view: ViewGeometry, rect: ScreenRect): number =>
+  rect.width / view.visible.width;
+
+/**
+ * The ring the radar arrows sit on, around the view's centre: the smaller half-size of the visible
+ * area minus 25 and minus 5, so 200 and 220 at 550x450 as today. A reading the maintainer has not
+ * confirmed. Never negative.
+ */
+export const RADAR_RING_INNER_MARGIN = 25;
+export const RADAR_RING_OUTER_MARGIN = 5;
+export function radarRing(view: ViewGeometry): { inner: number; outer: number } {
+  const half = Math.min(view.visible.cx, view.visible.cy);
+  return {
+    inner: Math.max(0, half - RADAR_RING_INNER_MARGIN),
+    outer: Math.max(0, half - RADAR_RING_OUTER_MARGIN),
+  };
+}
+
 /** A client point to the visible area, through the element's screen rectangle. */
 export const screenToVisible = (view: ViewGeometry, rect: ScreenRect, client: Vec): Vec => ({
   x: ((client.x - rect.left) * view.visible.width) / rect.width,
