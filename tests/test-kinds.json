@@ -228,6 +228,7 @@
     "bubble-buster.spec.ts": "engine",
     "collapse.spec.ts": "presentation",
     "combat-effects.spec.ts": "presentation",
+    "context-loss.spec.ts": "engine",
     "creator-alert.spec.ts": "presentation",
     "creator-control-components.spec.ts": "presentation",
     "creator-controls.spec.ts": "presentation",

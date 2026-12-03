@@ -162,6 +162,8 @@ export class GameRenderer {
       powerPreference: 'low-power',
     });
     this.app.canvas.setAttribute('aria-hidden', 'true');
+    // Added after Pixi's own listener, so Pixi has rebuilt its GPU state when this one runs.
+    this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
     host.appendChild(this.app.canvas);
     this.appliedResolution = resolution;
     this.keepViewSize();
@@ -219,8 +221,20 @@ export class GameRenderer {
     });
     this.art = this.buckets.view;
   }
-  /** Counts the bucket switches; a held picture is rendered again after one (old textures are gone). */
+  /**
+   * Counts the times the textures went away (a bucket switch, a restored graphics context); a held
+   * picture is rendered again after one.
+   */
   private textureSwaps = 0;
+  /**
+   * A phone takes the graphics context from a tab in the background; `draw` does nothing until it
+   * is back. Pixi then makes its shaders, buffers and textures again from what it still holds (the
+   * artwork's canvases included) as the next render uses them. That render must happen even for a
+   * held picture, because the restored canvas is empty.
+   */
+  private contextRestored = () => {
+    this.textureSwaps++;
+  };
   /**
    * Upload a bucket's textures before the switch, one a frame, with their mipmaps: all at once in
    * the first frame that draws them, they would hold that frame up.
@@ -339,6 +353,8 @@ export class GameRenderer {
    * draws the latest state.
    */
   draw(world: World, settings: Settings, alpha = 1) {
+    // Asked of the context itself: it is lost before the browser's event says so.
+    if ((this.app.renderer as WebGLRenderer).context.isLost) return;
     const motion = this.motion(world, alpha);
     const resolution = this.stageResolution(settings),
       { width, height } = this.view.visible;
@@ -644,6 +660,7 @@ export class GameRenderer {
     this.tacticalHud?.destroy();
     this.combatEffects?.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
+    this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
     this.app.destroy({ removeView: true }, { children: true });
     this.buckets?.dispose();
     this.rasterTextures.destroy();
