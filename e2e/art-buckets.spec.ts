@@ -1,12 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
-import { startNewGame } from './helpers/journey/play';
-import { ARTWORK_BUCKETS, ARTWORK_SCALE } from '../src/game/render/sharpness';
+import { pauseGame, startNewGame } from './helpers/journey/play';
+import { ARTWORK_BUCKETS, ARTWORK_SCALE, ARTWORK_SETTLE_MS } from '../src/game/render/sharpness';
 
-// The main game draws its artwork at a scale bucket (1, 2, 4 or 8 pixels per stage pixel): the smallest
+// The main game draws its artwork at a scale bucket (2, 4 or 8 pixels per stage pixel): the smallest
 // one at least the canvas resolution. The renderer writes what it holds on the canvas as `data-art-*`:
 // the bucket, the pictures kept beyond the base, and the fewest texels any of the player's pictures
-// has per stage pixel it covers.
+// has per stage pixel it covers. The window sizes below give the resolutions the tests name; each
+// test reads the resolution back and checks it before it relies on the bucket.
 const STAGE_WIDTH = 550;
 
 interface Art {
@@ -43,46 +44,33 @@ async function start(page: Page, width: number, height: number, scale: number) {
   await set(width, height, scale);
   await openGame(page);
   await startNewGame(page);
-  return set;
+  return Object.assign(set, { cdp });
 }
 
-test('the bucket follows the canvas resolution on a small window at device scale 1', async ({
-  page,
-}) => {
-  test.slow();
-  const errors = watchForPageErrors(page);
-  await start(page, 700, 700, 1);
-  await expect
-    .poll(async () => (await read(page)).resolution, { timeout: 20000 })
-    .toBeGreaterThan(1);
-  const { resolution } = await read(page);
-  expect(resolution).toBeLessThan(2);
-  // Between 1 and 2 the bucket is the base, which the pack always holds: nothing extra is kept.
-  await expect
-    .poll(async () => (await read(page)).bucket, { timeout: 20000 })
-    .toBe(ruleFor(resolution));
-  expect((await read(page)).bucket).toBe(ARTWORK_SCALE);
-  expect((await read(page)).extra).toBe(0);
-  expect(errors).toEqual([]);
-});
-
-test('a stage shown at its own size on a 1x screen gets bucket 1, which holds less than the base', async ({
-  page,
-}) => {
-  test.slow();
-  const errors = watchForPageErrors(page);
-  await start(page, 560, 700, 1);
-  await expect
-    .poll(async () => (await read(page)).resolution, { timeout: 20000 })
-    .toBeGreaterThan(0);
-  const { resolution } = await read(page);
-  expect(resolution).toBe(1);
-  await expect.poll(async () => (await read(page)).bucket, { timeout: 30000 }).toBe(1);
-  const art = await read(page);
-  expect(art.extra).toBeGreaterThan(0);
-  expect(art.density).toBeGreaterThanOrEqual(art.shown - 0.01);
-  expect(errors).toEqual([]);
-});
+// A 560 px wide window shows the stage at its own size; 700 px shows it between 1x and 2x.
+for (const { name, width, scale, resolution } of [
+  { name: 'resolution 1', width: 560, scale: 1, resolution: (r: number) => r === 1 },
+  { name: 'between 1 and 2', width: 700, scale: 1, resolution: (r: number) => r > 1 && r < 2 },
+  { name: 'resolution 2', width: 560, scale: 2, resolution: (r: number) => r === 2 },
+])
+  test(`at ${name} the game draws the base copy and nothing extra`, async ({ page }) => {
+    test.slow();
+    const errors = watchForPageErrors(page);
+    await start(page, width, 700, scale);
+    await expect
+      .poll(async () => resolution((await read(page)).resolution), { timeout: 20000 })
+      .toBe(true);
+    // Long enough for a change to have been decided, drawn and switched to.
+    await page.waitForTimeout(ARTWORK_SETTLE_MS + 2000);
+    await expect
+      .poll(async () => (await read(page)).density, { timeout: 20000 })
+      .toBeGreaterThan(0);
+    const art = await read(page);
+    expect(art.bucket).toBe(ARTWORK_SCALE);
+    expect(art.extra).toBe(0);
+    expect(art.density).toBeGreaterThanOrEqual(art.shown - 0.01);
+    expect(errors).toEqual([]);
+  });
 
 test('the artwork gets a bigger bucket after the background work, and the old one is released', async ({
   page,
@@ -92,10 +80,10 @@ test('the artwork gets a bigger bucket after the background work, and the old on
   const set = await start(page, 1500, 1000, 2);
   await expect
     .poll(async () => (await read(page)).resolution, { timeout: 20000 })
-    .toBeGreaterThan(3);
+    .toBeGreaterThan(2);
   const { resolution } = await read(page);
   const wanted = ruleFor(resolution);
-  expect(wanted).toBe(4);
+  expect(wanted).toBe(4); // this window at device scale 2 asks for a resolution between 2 and 4
   // The game keeps drawing with the bucket it has, then switches.
   await expect.poll(async () => (await read(page)).bucket, { timeout: 60000 }).toBe(wanted);
   const big = await read(page);
@@ -106,13 +94,117 @@ test('the artwork gets a bigger bucket after the background work, and the old on
   // Back to a small window on a 1x screen: the bucket of 4 goes, its pictures are released.
   await set(700, 700, 1);
   await expect.poll(async () => (await read(page)).resolution, { timeout: 20000 }).toBeLessThan(2);
-  const small = await read(page);
-  await expect
-    .poll(async () => (await read(page)).bucket, { timeout: 60000 })
-    .toBe(ruleFor(small.resolution));
+  await expect.poll(async () => (await read(page)).bucket, { timeout: 60000 }).toBe(ARTWORK_SCALE);
   await expect.poll(async () => (await read(page)).extra, { timeout: 20000 }).toBe(0);
   const back = await read(page);
   expect(back.density).toBeGreaterThanOrEqual(back.shown - 0.01);
   expect(back.density).toBeLessThan(big.density);
+  expect(errors).toEqual([]);
+});
+
+/** The window as the browser shows it, and where in it the game area is, as fractions of it. */
+interface Picture {
+  png: string;
+  area: number[];
+}
+// Through DevTools: Playwright's own screenshots do not know about the emulated device scale.
+async function picture(page: Page, cdp: CDPSession): Promise<Picture> {
+  const area = await page.locator('.game-canvas canvas').evaluate((node) => {
+    const r = node.getBoundingClientRect();
+    return [r.x / innerWidth, r.y / innerHeight, r.width / innerWidth, r.height / innerHeight];
+  });
+  return { png: (await cdp.send('Page.captureScreenshot')).data, area };
+}
+
+/** The mean difference of the game area in two such pictures, scaled to one size so that two
+ * device scales can be compared, and the spread of brightness of the second. */
+const compare = (page: Page, before: Picture, after: Picture) =>
+  page.evaluate(
+    async (pictures) => {
+      const [a, b] = await Promise.all(
+        pictures.map(async ({ png, area: [x, y, w, h] }) => {
+          const blob = await (await fetch(`data:image/png;base64,${png}`)).blob(),
+            image = await createImageBitmap(blob),
+            context = new OffscreenCanvas(256, 256).getContext('2d')!,
+            { width, height } = image;
+          context.drawImage(image, x * width, y * height, w * width, h * height, 0, 0, 256, 256);
+          return context.getImageData(0, 0, 256, 256).data;
+        }),
+      );
+      let difference = 0,
+        sum = 0,
+        squares = 0;
+      const pixels = b.length / 4;
+      for (let i = 0; i < b.length; i += 4) {
+        const light = (b[i] + b[i + 1] + b[i + 2]) / 3;
+        sum += light;
+        squares += light * light;
+        difference += Math.abs(light - (a[i] + a[i + 1] + a[i + 2]) / 3);
+      }
+      return {
+        difference: difference / pixels,
+        spread: Math.sqrt(squares / pixels - (sum / pixels) ** 2),
+      };
+    },
+    [before, after],
+  );
+
+test('a bucket switch during a pause renders the held picture again with the new textures', async ({
+  page,
+}) => {
+  test.slow();
+  const errors = watchForPageErrors(page);
+  page.on('console', (message) => {
+    // A destroyed texture shows as a thrown error or as a WebGL or Pixi message.
+    if (message.type() === 'error' || /texture|WebGL: INVALID/i.test(message.text()))
+      errors.push(message.text());
+  });
+  // The device scale goes from the base's resolution to one above 2. The window changes by a few
+  // pixels with it: an emulated scale change alone is not announced to the page.
+  const set = await start(page, 700, 700, 1);
+  const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+  await pauseGame(page);
+  await page.mouse.move(0, 0);
+  // Wait for the panel and its dim to settle.
+  let before = await picture(page, set.cdp);
+  await expect
+    .poll(async () => {
+      const last = before.png;
+      await page.waitForTimeout(300);
+      before = await picture(page, set.cdp);
+      return before.png === last;
+    })
+    .toBe(true);
+  expect((await read(page)).bucket).toBe(ARTWORK_SCALE);
+
+  await set(704, 704, 3);
+  await expect
+    .poll(async () => (await read(page)).resolution, { timeout: 20000 })
+    .toBeGreaterThan(2);
+  const wanted = ruleFor((await read(page)).resolution);
+  expect(wanted).toBeGreaterThan(ARTWORK_SCALE);
+  await expect.poll(async () => (await read(page)).bucket, { timeout: 60000 }).toBe(wanted);
+  await expect(paused).toBeVisible();
+  const art = await read(page);
+  expect(art.extra).toBeGreaterThan(0);
+  expect(art.density).toBeGreaterThanOrEqual(art.shown - 0.01);
+  // The same picture, still there and still held.
+  await page.waitForTimeout(500);
+  const after = await picture(page, set.cdp);
+  const result = await compare(page, before, after);
+  expect(result.spread).toBeGreaterThan(5);
+  expect(result.difference).toBeLessThan(4);
+  await page.waitForTimeout(500);
+  // Still held (a screenshot's rounding may differ in a pixel).
+  expect((await compare(page, after, await picture(page, set.cdp))).difference).toBeLessThan(0.01);
+
+  // And back down, which destroys the bigger textures under the held picture.
+  await set(700, 700, 1);
+  await expect.poll(async () => (await read(page)).bucket, { timeout: 60000 }).toBe(ARTWORK_SCALE);
+  await page.waitForTimeout(500);
+  const back = await compare(page, before, await picture(page, set.cdp));
+  expect(back.spread).toBeGreaterThan(5);
+  expect(back.difference).toBeLessThan(4);
+  await expect(paused).toBeVisible();
   expect(errors).toEqual([]);
 });

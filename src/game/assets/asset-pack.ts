@@ -14,7 +14,7 @@ import { projectileContact } from '../core/art/projectile-art';
 import { authoredProjectileBounds } from '../core/art/projectile-geometry';
 import { composeSymbol } from './svg-compose';
 import { PartCache } from './part-cache';
-import { drawStandInArt } from './stand-in-art';
+import { drawLeafArt, drawStandInArt } from './stand-in-art';
 import type { LoadPacer } from './load-steps';
 import { alphaHit, drawPlacedRaster, rasterComposed, tankPreview, type Raster } from './raster';
 
@@ -37,27 +37,27 @@ export class AssetPack extends PartCache {
     return rasterComposed(composeSymbol(this, id, frame));
   }
   /** Freeze each retained child at its own frame; raw rasterSymbol remains authored-frame access. */
-  async rasterClip(clip: ArtClipView, scale?: number): Promise<Raster | null> {
-    return rasterComposed(composeSymbol(this, clip.id, clip.frame, new Set(), clip), scale);
+  async rasterClip(clip: ArtClipView): Promise<Raster | null> {
+    return rasterComposed(composeSymbol(this, clip.id, clip.frame, new Set(), clip));
   }
   /**
-   * An empty copy of this pack with its own picture maps (`frames`, `leaves`, the posters) and
-   * everything else shared. The recipe fills it at another scale (`drawArt`); the game's views
-   * hold one and are pointed at the maps of a filled one (`useArt`). Never `dispose` it.
+   * This pack with a leaf map of its own, starting as this one's: what the main game's views hold,
+   * so their leaf pictures can be swapped for ones at another scale (`ArtBuckets`). Everything
+   * else, the part pictures included, is shared. Never `dispose` it.
    */
-  artVariant(): AssetPack {
-    const variant = Object.create(this) as AssetPack;
-    variant.frames = new Map();
-    variant.leaves = new Map();
-    variant.positivePosters = new Map();
-    return variant;
+  leafView(): AssetPack {
+    const view = Object.create(this) as AssetPack;
+    view.leaves = this.leaves;
+    return view;
   }
-  /** Draw every leaf and part into this pack's maps at `scale`, in steps that yield (see `drawStandInArt`). */
-  drawArt(scale: number, pacer?: LoadPacer, stop?: () => boolean) {
-    return drawStandInArt(this, { positivePosters: this.positivePosters }, () => {}, pacer, {
-      scale,
-      stop,
-    });
+  /** Draw every leaf shape at `scale` into `into`, in steps that yield. */
+  drawLeaves(
+    scale: number,
+    into: Map<number, Raster>,
+    pacer?: LoadPacer,
+    stop?: () => boolean,
+  ): Promise<number> {
+    return drawLeafArt(into, scale, pacer, stop);
   }
   /** Every picture this pack holds, once each. */
   rasters(): Raster[] {
@@ -68,12 +68,6 @@ export class AssetPack extends PartCache {
         ...this.positivePosters.values(),
       ]),
     ];
-  }
-  /** Draw from the pictures of `art`, a pack made by `artVariant` (or this pack's own). */
-  useArt(art: AssetPack) {
-    this.frames = art.frames;
-    this.leaves = art.leaves;
-    this.positivePosters = art.positivePosters;
   }
   spriteInfo(id: number) {
     return this.art.spriteInfo(id);

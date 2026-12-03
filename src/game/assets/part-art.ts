@@ -71,7 +71,7 @@ function paintWeapon(ctx: CanvasRenderingContext2D, layout: PartLayout) {
 }
 
 /** Procedural fallback only. */
-export function partArt(id: number, scale = ARTWORK_SCALE): Raster {
+export function partArt(id: number): Raster {
   const body = id < 2000;
   const layout = body ? undefined : (partLayout(id) ?? partLayout(2001));
   const base = [7, 12.6, 22.5, 28.75, 39][(id % 10) - 1] ?? 18;
@@ -84,7 +84,7 @@ export function partArt(id: number, scale = ARTWORK_SCALE): Raster {
           height: layout.bounds.height + 6,
         }
       : { x: -radius - 3, y: -radius - 3, width: radius * 2 + 6, height: radius * 2 + 6 };
-  return proceduralRaster(bounds, scale, (ctx) => {
+  return proceduralRaster(bounds, ARTWORK_SCALE, (ctx) => {
     function bubble(x: number, y: number, r: number, armored = false) {
       const fill = ctx.createRadialGradient(x - r * 0.18, y - r * 0.22, 0, x, y, r);
       // Bodies have a blue film, not an empty center. Keep enough translucency

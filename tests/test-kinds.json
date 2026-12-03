@@ -255,6 +255,7 @@
     "edit-flow.spec.ts": "presentation",
     "effect-ownership.spec.ts": "presentation",
     "feedback.spec.ts": "presentation",
+    "field-disc.spec.ts": "presentation",
     "forcefield-lifecycle.spec.ts": "engine",
     "forcefield-order.spec.ts": "presentation",
     "game.spec.ts": "presentation",

@@ -61,23 +61,40 @@ export function stageResolution(input: StageResolutionInput): number {
  */
 export const ARTWORK_SCALE = 2;
 
-/** The scales the main game's artwork can be drawn at: pixels per stage pixel. */
-export const ARTWORK_BUCKETS: readonly number[] = [1, 2, 4, 8];
+/**
+ * The scales the main game's artwork can be drawn at: pixels per stage pixel. The smallest is the
+ * base copy itself, which is always held, so nothing is drawn twice and no screen is softer than
+ * the base.
+ */
+export const ARTWORK_BUCKETS: readonly number[] = [ARTWORK_SCALE, 4, 8];
 
 /** The largest texture side assumed when the GPU's own limit is unknown. */
 export const FALLBACK_MAX_TEXTURE_SIZE = 4096;
 
 /**
- * The most bytes (width x height x 4) of artwork pixels held at once: the base copy plus the
- * active bucket, and the field disc. A starting value, not confirmed by the maintainer.
+ * The most bytes the main game's artwork may hold at any moment, a change of bucket included
+ * (`artworkPeakBytes`). A starting value, not confirmed by the maintainer. A pixel is 4 bytes.
+ * Counted:
+ * - the base copy's canvases (every picture of the pack at `ARTWORK_SCALE`), always held;
+ * - the active bucket's leaf canvases (none for the base);
+ * - a GPU copy, with its mipmaps, of every leaf picture the game draws from;
+ * - during a change, the old bucket's canvases and GPU copies beside the new ones.
+ * Not counted: the editor's read-back pixels and PNG urls of base pictures, the textures of the
+ * offscreen tank apps, the stage canvas and the background.
  */
 export const ARTWORK_MEMORY_BUDGET = 256 * 1024 * 1024;
+
+/** What a GPU copy with mipmaps takes, per byte of its picture: each level is a quarter of the last. */
+export const MIPMAPPED_FACTOR = 4 / 3;
 
 /** A bucket the game has is kept until the need falls to this share of the next lower bucket. */
 export const ARTWORK_RELEASE_MARGIN = 0.8;
 
 /** A wanted bucket must stay wanted this long before its artwork is drawn (a window drag). */
 export const ARTWORK_SETTLE_MS = 300;
+
+/** A bucket whose drawing failed is tried again after this long, if it is still the one needed. */
+export const ARTWORK_RETRY_MS = 60_000;
 
 /** A picture's size in stage pixels. */
 export interface ArtworkSize {
@@ -94,14 +111,6 @@ export function artworkBytes(sizes: readonly ArtworkSize[], scale: number): numb
   return bytes;
 }
 
-/** The scale of the field disc picture: the bucket, unless the texture limit is lower. */
-export function fieldDiscScale(bucket: number, side: number, maxTextureSize: number): number {
-  return Math.max(
-    1,
-    Math.min(bucket, Math.floor(maxTextureSize / side / RESOLUTION_STEP) * RESOLUTION_STEP),
-  );
-}
-
 export interface ArtworkBucketInput {
   /** The main canvas resolution (`stageResolution`). */
   resolution: number;
@@ -109,38 +118,57 @@ export interface ArtworkBucketInput {
   magnification: number;
   /** The GPU's largest texture side, or `FALLBACK_MAX_TEXTURE_SIZE`. */
   maxTextureSize: number;
-  /** Every picture of the pack in stage pixels (the base copy is `ARTWORK_SCALE` times these). */
+  /** The pictures a bucket draws (the leaves), in stage pixels. */
   sizes: readonly ArtworkSize[];
-  /** The side of the field disc in stage pixels. */
-  discSide: number;
+  /** The bytes of the base copy's canvases, every picture of the pack. */
+  baseBytes: number;
   budget: number;
   /** The bucket the game has now, for the hysteresis. */
   current?: number;
 }
 
-/** Total artwork bytes held with `bucket` active: the base, the bucket unless it is the base, the disc. */
-export function artworkTotalBytes(input: ArtworkBucketInput, bucket: number): number {
-  const base = artworkBytes(input.sizes, ARTWORK_SCALE),
-    disc = fieldDiscScale(bucket, input.discSide, input.maxTextureSize),
-    discBytes = pixelsAt(input.discSide, disc) ** 2 * 4;
-  return (bucket === ARTWORK_SCALE ? base : base + artworkBytes(input.sizes, bucket)) + discBytes;
+/** Bytes a bucket adds to the base copy while the game draws from it: its canvases (none for the
+ * base, which has them already) and the GPU copies with mipmaps. */
+export function artworkBucketBytes(input: ArtworkBucketInput, bucket: number): number {
+  const pictures = artworkBytes(input.sizes, bucket);
+  return (bucket === ARTWORK_SCALE ? 0 : pictures) + Math.ceil(pictures * MIPMAPPED_FACTOR);
+}
+
+/** Bytes held while the game draws from `bucket`. */
+export function artworkHeldBytes(input: ArtworkBucketInput, bucket: number): number {
+  return input.baseBytes + artworkBucketBytes(input, bucket);
+}
+
+/**
+ * The most bytes held while changing to `bucket` from a smaller one: the old bucket and the new are
+ * alive together. A change from a bigger bucket is covered by that bucket's own number.
+ */
+export function artworkPeakBytes(input: ArtworkBucketInput, bucket: number): number {
+  const smaller = ARTWORK_BUCKETS.filter((b) => b < bucket).map((b) =>
+    artworkBucketBytes(input, b),
+  );
+  return artworkHeldBytes(input, bucket) + Math.max(0, ...smaller);
 }
 
 function fits(input: ArtworkBucketInput, bucket: number): boolean {
   const longest = Math.max(0, ...input.sizes.map((s) => Math.max(s.width, s.height)));
   return (
     pixelsAt(longest, bucket) <= input.maxTextureSize &&
-    artworkTotalBytes(input, bucket) <= input.budget
+    artworkPeakBytes(input, bucket) <= input.budget
   );
 }
 
 /**
  * The scale bucket the main game's artwork is drawn at: the smallest bucket that is at least the
- * pixels shown per stage pixel (the canvas resolution times the view zoom), so artwork is never
- * drawn smaller than it is shown, up to the largest bucket. A bucket that breaks a cap (no picture
- * longer than the GPU's texture limit, total bytes within the budget) gives way to the largest one
- * that fits, or the smallest. With `current`, a bigger bucket is taken at once, but a smaller one
- * only when the need has fallen to `ARTWORK_RELEASE_MARGIN` of the next lower bucket.
+ * pixels shown per stage pixel (the canvas resolution times the view zoom), so a part at its
+ * authored size is not drawn smaller than shown, up to the largest bucket. A bucket that breaks a
+ * cap (no picture longer than the GPU's texture limit, the peak within the budget) gives way to the
+ * largest one that fits, or the base. With `current`, a bigger bucket is taken at once, but a
+ * smaller one only when the need has fallen to `ARTWORK_RELEASE_MARGIN` of the next lower bucket.
+ *
+ * A part's own scale (up to 2 for player tanks, 2.52 for the boss) and a bubble's inflating (1.23)
+ * are left out on purpose: any allowance for them would move resolution 2 and 4, which sit exactly
+ * on a bucket, to the next one, four times the bucket's pixels for every such screen.
  */
 export function artworkBucket(input: ArtworkBucketInput): number {
   const need = input.resolution * input.magnification,

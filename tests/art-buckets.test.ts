@@ -3,9 +3,11 @@ import {
   ArtBuckets,
   backgroundPacer,
   type ArtBucketsOptions,
+  type LeafArt,
 } from '../src/game/assets/art-buckets';
 import { AssetPack } from '../src/game/assets/asset-pack';
 import { alphaHit, type Raster } from '../src/game/assets/raster';
+import { ARTWORK_MEMORY_BUDGET, ARTWORK_RETRY_MS } from '../src/game/render/sharpness';
 
 // Rasters here are plain objects with a canvas stand-in: `releaseRaster` zeroes its size, so a raster
 // is alive while its canvas has pixels. The recipe itself (drawing at a scale) is the browser tests'.
@@ -31,19 +33,18 @@ function fake(scale: number, alpha = 255): Raster {
   made.push(raster);
   return raster;
 }
-function fill(art: AssetPack, scale: number) {
-  art.frames.set(1001, [fake(scale)]);
-  art.frames.set(2001, [fake(scale)]);
-  art.leaves.set(7, fake(scale));
+function fill(leaves: LeafArt, scale: number) {
+  for (const id of [7, 8, 9]) leaves.set(id, fake(scale));
 }
 
 /** A pack with a base, a fake recipe that waits on `gates`, and timers the test fires by hand. */
 function setup(extra: Partial<ArtBucketsOptions> = {}) {
   made.length = 0;
   const base = new AssetPack();
-  fill(base, 2);
+  fill(base.leaves, 2);
   // A part of the base with a hit pattern, as the editor reads it.
   base.frames.set(1001, [fake(2, 200)]);
+  base.frames.set(2001, [fake(2)]);
   const baseCount = live().length;
   const timers: { id: number; fn: () => void }[] = [];
   let ids = 0;
@@ -61,12 +62,10 @@ function setup(extra: Partial<ArtBucketsOptions> = {}) {
   const log = { builds: [] as number[], swaps: [] as number[], released: [] as Raster[] };
   const buckets = new ArtBuckets(base, {
     timers: fake_timers as never,
-    build: async (scale) => {
+    build: async (scale, into) => {
       log.builds.push(scale);
-      const art = base.artVariant();
       await new Promise<void>((resolve) => gates.set(scale, resolve));
-      fill(art, scale); // even when stopped: the pictures a stopped drawing made must be released
-      return art;
+      fill(into, scale); // even when stopped: the pictures a stopped drawing made must be released
     },
     onSwap: (bucket) => log.swaps.push(bucket),
     onRelease: (rasters) => log.released.push(...rasters),
@@ -98,24 +97,24 @@ function setup(extra: Partial<ArtBucketsOptions> = {}) {
   };
 }
 
-test('a bucket change draws the new pictures and the game views switch to them together', async () => {
+test('a bucket change draws the leaves and the game views switch to them together', async () => {
   const s = setup();
   expect(s.buckets.bucket).toBe(2);
-  expect(s.buckets.view.part(1001)).toBe(s.base.part(1001)); // the base is shared at bucket 2
+  expect(s.buckets.view.leaves).toBe(s.base.leaves); // the base is the smallest bucket
   await s.go(4);
   expect(s.buckets.bucket).toBe(4);
   expect(s.log.swaps).toEqual([4]);
-  for (const id of [1001, 2001]) expect(s.buckets.view.part(id).resolution).toBe(4);
-  expect(s.buckets.view.leaves.get(7)!.resolution).toBe(4);
-  // The pack itself, which the editor holds, still has its 2x pictures.
-  expect(s.base.part(1001).resolution).toBe(2);
+  for (const id of [7, 8, 9]) expect(s.buckets.view.leaves.get(id)!.resolution).toBe(4);
+  expect(s.buckets.extraRasters).toHaveLength(3);
+  // Part pictures are not drawn again, and the pack the editor holds still has its 2x leaves.
+  expect(s.buckets.view.part(1001)).toBe(s.base.part(1001));
   expect(s.base.leaves.get(7)!.resolution).toBe(2);
 });
 
 test('the old bucket is released, so live pictures stay bounded over many changes', async () => {
   const s = setup();
   const sizes: number[] = [];
-  for (const bucket of [4, 8, 1, 4, 2, 8, 2, 4, 1, 8]) {
+  for (const bucket of [4, 8, 2, 4, 8, 4, 2, 8]) {
     await s.go(bucket);
     expect(s.buckets.bucket).toBe(bucket);
     // The base, plus the bucket in use (none at 2: the base is it).
@@ -181,9 +180,39 @@ test('a wanted bucket must stay wanted before any work starts (a drag across a t
   expect(s.pending()).toBe(0);
 });
 
+test('the hysteresis follows the bucket the game has, not the last one decided', async () => {
+  const s = setup();
+  const follow = (resolution: number) =>
+    s.buckets.follow({
+      resolution,
+      magnification: 1,
+      maxTextureSize: 16384,
+      sizes: [{ width: 4, height: 4 }],
+      baseBytes: 0,
+      budget: ARTWORK_MEMORY_BUDGET,
+    });
+  // A drag crosses 2 for one frame and settles below it: 2 is enough, 4 is never drawn.
+  follow(2.25);
+  expect(s.pending()).toBe(1);
+  follow(1.9);
+  expect(s.pending()).toBe(0);
+  s.fire();
+  await s.flush();
+  expect(s.log.builds).toEqual([]);
+  expect(s.buckets.bucket).toBe(2);
+  // Once the game has 4, the same 1.9 keeps it.
+  follow(2.25);
+  s.fire();
+  await s.finish(4);
+  follow(1.9);
+  expect(s.pending()).toBe(0);
+  expect(s.buckets.bucket).toBe(4);
+});
+
 test('the base the editor reads is never released and its hit tests do not change', async () => {
   const s = setup();
-  const part = s.base.part(1001);
+  const part = s.base.part(1001),
+    leaves = [...s.base.leaves.values()];
   const hits = () => {
     const out: boolean[] = [];
     for (let x = -3; x <= 3; x += 0.25)
@@ -192,35 +221,120 @@ test('the base the editor reads is never released and its hit tests do not chang
   };
   const before = hits();
   expect(before.some(Boolean)).toBe(true);
-  for (const bucket of [4, 8, 1, 2, 4, 2]) await s.go(bucket);
+  for (const bucket of [4, 8, 2, 4, 2]) await s.go(bucket);
   s.buckets.dispose();
   expect(hits()).toEqual(before);
   expect(s.base.part(1001)).toBe(part);
+  expect([...s.base.leaves.values()]).toEqual(leaves);
   expect(part.canvas.width).toBe(8);
-  expect(s.log.released).not.toContain(part);
+  for (const r of [part, ...leaves]) expect(s.log.released).not.toContain(r);
   expect(s.baseCount).toBe(live().length);
 });
 
-test('a failed drawing keeps the current bucket and may be asked for again', async () => {
+/** A recipe that draws one leaf and then fails at the scales in `bad`; a fake clock. */
+function failing(bad: Set<number>) {
+  const clock = { now: 0 },
+    builds: number[] = [];
+  const s = setup({
+    now: () => clock.now,
+    build: async (scale, into) => {
+      builds.push(scale);
+      if (!bad.has(scale)) return fill(into, scale);
+      into.set(7, fake(scale)); // part of the bucket was drawn before it failed
+      throw new Error('no canvas');
+    },
+  });
+  /** The renderer asks every frame; each frame here also lets a settle timer run out. */
+  const frames = async (bucket: number, count = 5) => {
+    for (let i = 0; i < count; i++) {
+      s.buckets.request(bucket);
+      s.fire();
+      await s.flush();
+    }
+  };
+  return { s, clock, builds, frames };
+}
+
+test('a failed drawing is not repeated until the request changes or a long time has passed', async () => {
   const warn = console.warn;
-  console.warn = () => {};
+  let warnings = 0;
+  console.warn = () => warnings++;
   try {
-    const s = setup({
-      build: async () => {
-        throw new Error('no canvas');
-      },
-    });
-    s.buckets.request(4);
-    s.fire();
-    await s.flush();
+    const bad = new Set([8]),
+      { s, clock, builds, frames } = failing(bad);
+    await frames(8, 50);
+    expect(builds).toEqual([8]);
     expect(s.buckets.bucket).toBe(2);
-    expect(s.log.swaps).toEqual([]);
-    expect(live().length).toBe(s.baseCount);
-    s.buckets.request(4); // taken again, not remembered as done
-    expect(s.pending()).toBe(1);
+    expect(live().length).toBe(s.baseCount); // what the failed drawing made is released
+    clock.now = ARTWORK_RETRY_MS - 1;
+    await frames(8);
+    expect(builds).toEqual([8]);
+    clock.now = ARTWORK_RETRY_MS;
+    await frames(8);
+    expect(builds).toEqual([8, 8]);
+    // Another request, then this one again: it is tried once more.
+    await frames(2);
+    await frames(8);
+    expect(builds).toEqual([8, 8, 8]);
+    expect(warnings).toBe(1);
+    expect(ARTWORK_RETRY_MS).toBeGreaterThanOrEqual(30_000);
   } finally {
     console.warn = warn;
   }
+});
+
+test('a failed drawing falls back to the largest bucket that worked', async () => {
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const bad = new Set<number>(),
+      { s, builds, frames } = failing(bad);
+    await frames(4);
+    await frames(2);
+    expect(builds).toEqual([4]);
+    bad.add(8);
+    await frames(8);
+    expect(builds).toEqual([4, 8, 4]);
+    expect(s.buckets.bucket).toBe(4);
+    expect(live().length).toBe(s.baseCount + 3);
+    // The fallback failing too ends at the base, without going round.
+    await frames(2);
+    bad.add(4);
+    builds.length = 0;
+    await frames(8, 20);
+    expect(builds).toEqual([8, 4]);
+    expect(s.buckets.bucket).toBe(2);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('a bucket is uploaded ahead of the switch, and an abandoned upload is dropped', async () => {
+  const uploads: { resolutions: number[]; done: () => void }[] = [];
+  const s = setup({
+    prepare: (rasters) =>
+      new Promise<void>((done) =>
+        uploads.push({ resolutions: rasters.map((r) => r.resolution), done }),
+      ),
+  });
+  await s.go(4);
+  expect(uploads[0].resolutions).toEqual([4, 4, 4]);
+  expect(s.buckets.bucket).toBe(2); // drawn, but not switched to until the upload ends
+  uploads[0].done();
+  await s.flush();
+  expect(s.buckets.bucket).toBe(4);
+  // Going back to the base uploads it too; abandoned, its textures go and its pixels stay.
+  s.buckets.request(2);
+  s.fire();
+  await s.flush();
+  expect(uploads[1].resolutions).toEqual([2, 2, 2]);
+  s.log.released.length = 0;
+  s.buckets.request(4);
+  uploads[1].done();
+  await s.flush();
+  expect(s.log.released).toEqual([...s.base.leaves.values()]);
+  expect(live().length).toBe(s.baseCount + 3);
+  expect(s.buckets.bucket).toBe(4);
 });
 
 test('disposing releases the bucket in use and points the views back at the base', async () => {
@@ -229,7 +343,7 @@ test('disposing releases the bucket in use and points the views back at the base
   expect(live().length).toBe(s.baseCount + 3);
   s.buckets.dispose();
   expect(live().length).toBe(s.baseCount);
-  expect(s.buckets.view.part(1001)).toBe(s.base.part(1001));
+  expect(s.buckets.view.leaves).toBe(s.base.leaves);
   s.buckets.request(4); // ignored once disposed
   expect(s.pending()).toBe(0);
 });

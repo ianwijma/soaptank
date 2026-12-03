@@ -159,8 +159,9 @@ test(`the picture behind the pause panel holds still and moves again on resume`,
   };
 
   await advance(100);
-  // The artwork moves to the bucket this screen needs, in the background, a moment after the game
-  // starts. That switch sharpens the picture, so let it finish while the world runs.
+  // A switch of the artwork bucket renders the held picture again, so the pictures compared below
+  // need a settled one. This fixture never reports a screen scale, so its canvas stays at
+  // resolution 1 and the bucket at the base, 2, whatever the viewport.
   await expect
     .poll(
       async () => {
@@ -169,7 +170,7 @@ test(`the picture behind the pause panel holds still and moves again on resume`,
       },
       { timeout: 30000 },
     )
-    .toBe('1');
+    .toBe('2');
   await resume();
   await press('Add burst');
   await advance(5);

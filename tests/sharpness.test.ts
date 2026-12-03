@@ -9,8 +9,8 @@ import {
   ARTWORK_SCALE,
   artworkBucket,
   artworkBytes,
-  artworkTotalBytes,
-  fieldDiscScale,
+  artworkHeldBytes,
+  artworkPeakBytes,
   type ArtworkBucketInput,
   MAX_CANVAS_SIDE,
   OFFSCREEN_ART_RESOLUTION,
@@ -72,22 +72,23 @@ test('the artwork scale and the offscreen resolution are the constant 2', () => 
 });
 
 // The artwork bucket: one pure rule from the canvas resolution, the texture limit and the budget.
-// The real pack: 118 pictures, about 44 stage pixels on average (the biggest 88).
-const pictures = Array.from({ length: 118 }, () => ({ width: 44, height: 44 }));
+// A bucket draws the leaf pictures: here 25 of them, 44 stage pixels square.
+const pictures = Array.from({ length: 25 }, () => ({ width: 44, height: 44 }));
+const need = (extra: Partial<ArtworkBucketInput> = {}): ArtworkBucketInput => ({
+  resolution: 1,
+  magnification: 1,
+  maxTextureSize: 16384,
+  sizes: pictures,
+  baseBytes: 3_500_000,
+  budget: ARTWORK_MEMORY_BUDGET,
+  ...extra,
+});
 const bucketFor = (resolution: number, extra: Partial<ArtworkBucketInput> = {}) =>
-  artworkBucket({
-    resolution,
-    magnification: 1,
-    maxTextureSize: 16384,
-    sizes: pictures,
-    discSide: 860,
-    budget: ARTWORK_MEMORY_BUDGET,
-    ...extra,
-  });
+  artworkBucket(need({ resolution, ...extra }));
 
-test('the artwork bucket is the smallest one at least the resolution', () => {
-  expect(ARTWORK_BUCKETS).toEqual([1, 2, 4, 8]);
-  expect(bucketFor(1)).toBe(1);
+test('the artwork bucket is the smallest one at least the resolution, never below the base', () => {
+  expect(ARTWORK_BUCKETS).toEqual([ARTWORK_SCALE, 4, 8]);
+  expect(bucketFor(1)).toBe(2);
   expect(bucketFor(1.25)).toBe(2);
   expect(bucketFor(2)).toBe(2);
   expect(bucketFor(2.25)).toBe(4);
@@ -99,8 +100,8 @@ test('the artwork bucket is the smallest one at least the resolution', () => {
 
 test('the view zoom counts as magnification', () => {
   expect(bucketFor(2, { magnification: 1.5 })).toBe(4);
-  expect(bucketFor(2, { magnification: 0.5 })).toBe(1);
-  expect(bucketFor(Number.NaN)).toBe(1);
+  expect(bucketFor(4, { magnification: 0.5 })).toBe(2);
+  expect(bucketFor(Number.NaN)).toBe(2);
 });
 
 test('no picture may be longer than the GPU texture limit', () => {
@@ -109,37 +110,29 @@ test('no picture may be longer than the GPU texture limit', () => {
   expect(bucketFor(7.4, { maxTextureSize: 351 })).toBe(4);
   expect(bucketFor(7.4, { maxTextureSize: 176 })).toBe(4);
   expect(bucketFor(7.4, { maxTextureSize: 175 })).toBe(2);
-  expect(bucketFor(7.4, { maxTextureSize: 40 })).toBe(1); // nothing fits: the smallest
-  expect(bucketFor(1, { maxTextureSize: 40 })).toBe(1);
+  expect(bucketFor(7.4, { maxTextureSize: 40 })).toBe(2); // nothing fits: the base
 });
 
-test('the memory budget forces a lower bucket, counting the base and the field disc', () => {
-  const input = (budget: number): ArtworkBucketInput => ({
-    resolution: 7.4,
-    magnification: 1,
-    maxTextureSize: 16384,
-    sizes: pictures,
-    discSide: 860,
-    budget,
-  });
-  const total = (bucket: number) => artworkTotalBytes(input(0), bucket);
-  expect(total(2)).toBeLessThan(total(4));
-  expect(total(4)).toBeLessThan(total(8));
-  expect(artworkBucket(input(total(8)))).toBe(8);
-  expect(artworkBucket(input(total(8) - 1))).toBe(4);
-  expect(artworkBucket(input(total(4) - 1))).toBe(2);
-  expect(artworkBucket(input(total(2) - 1))).toBe(1);
-  // The default budget holds every bucket for this artwork; the disc is most of it at 8.
-  expect(total(8)).toBeLessThan(ARTWORK_MEMORY_BUDGET);
-  // The base is the 2x artwork: bucket 2 adds nothing to it.
-  expect(artworkBytes(pictures, ARTWORK_SCALE)).toBe(118 * 88 * 88 * 4);
-});
-
-test('the field disc is the bucket, unless the texture limit is lower', () => {
-  expect(fieldDiscScale(8, 860, 16384)).toBe(8);
-  expect(fieldDiscScale(8, 860, 4096)).toBe(4.75);
-  expect(fieldDiscScale(2, 860, 4096)).toBe(2);
-  expect(fieldDiscScale(4, 860, 100)).toBe(1);
+test('the budget counts the base, canvases, GPU copies with mipmaps and the peak of a change', () => {
+  const input = need();
+  const at = (scale: number) => artworkBytes(pictures, scale),
+    gpu = (scale: number) => Math.ceil((at(scale) * 4) / 3);
+  expect(at(2)).toBe(25 * 88 * 88 * 4);
+  // The base's canvases are the base; drawing from it adds only the GPU copies.
+  expect(artworkHeldBytes(input, 2)).toBe(input.baseBytes + gpu(2));
+  expect(artworkHeldBytes(input, 4)).toBe(input.baseBytes + at(4) + gpu(4));
+  expect(artworkHeldBytes(input, 8)).toBe(input.baseBytes + at(8) + gpu(8));
+  // A change holds the old bucket beside the new one.
+  expect(artworkPeakBytes(input, 2)).toBe(artworkHeldBytes(input, 2));
+  expect(artworkPeakBytes(input, 4)).toBe(artworkHeldBytes(input, 4) + gpu(2));
+  expect(artworkPeakBytes(input, 8)).toBe(artworkHeldBytes(input, 8) + at(4) + gpu(4));
+  for (const [budget, bucket] of [
+    [artworkPeakBytes(input, 8), 8],
+    [artworkPeakBytes(input, 8) - 1, 4],
+    [artworkPeakBytes(input, 4) - 1, 2],
+    [0, 2], // the base is held whatever the budget says
+  ])
+    expect(artworkBucket(need({ resolution: 7.4, budget }))).toBe(bucket);
 });
 
 test('a bigger bucket is taken at once, a smaller one only after a margin', () => {
@@ -147,9 +140,9 @@ test('a bigger bucket is taken at once, a smaller one only after a margin', () =
   expect(bucketFor(1.99, { current: 4 })).toBe(4); // a drag back across the line: no change
   expect(bucketFor(1.7, { current: 4 })).toBe(4);
   expect(bucketFor(1.5, { current: 4 })).toBe(2);
-  expect(bucketFor(0.5, { current: 4 })).toBe(1);
-  expect(bucketFor(1, { current: 2 })).toBe(2); // 1 > 0.8: stays
-  expect(bucketFor(0.8, { current: 2 })).toBe(1);
+  expect(bucketFor(3.3, { current: 8 })).toBe(8);
+  expect(bucketFor(3.2, { current: 8 })).toBe(4);
+  expect(bucketFor(0.5, { current: 4 })).toBe(2);
   // A held bucket that no longer fits gives way at once.
   expect(bucketFor(1.7, { current: 4, maxTextureSize: 150 })).toBe(2);
   expect(ARTWORK_RELEASE_MARGIN).toBeLessThan(1);
