@@ -62,7 +62,11 @@ export class MainBackgroundView {
   constructor(view: ViewGeometry = viewGeometry()) {
     // The gradient fills the whole canvas, so the picture is opaque: the browser need not blend it
     // with what is behind it, which matters for a layer that covers the window and changes often.
-    this.context = this.canvas.getContext('2d', { alpha: false })!;
+    // `willReadFrequently` keeps the canvas on the CPU: a particle is a one-pixel fill, hundreds a
+    // frame, and a GPU canvas flushed every frame for them costs more in software GL (about 30%
+    // of the GPU process's time on the menu, measured 2026-12-04) than the browser's upload of the
+    // picture does.
+    this.context = this.canvas.getContext('2d', { alpha: false, willReadFrequently: true })!;
     this.layout(view);
     this.draw();
   }

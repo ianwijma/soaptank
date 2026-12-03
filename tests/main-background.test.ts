@@ -21,8 +21,10 @@ import {
 interface FakeCanvas {
   /** Particle pixels now on the picture, as `x,y`. */
   painted: () => string[];
-  /** Every gradient fill: its rectangle and whether a clip was set. */
-  gradientFills: { rect: number[]; clipped: boolean }[];
+  /** Every gradient fill (of the kept bare picture): its rectangle. */
+  gradientFills: { rect: number[] }[];
+  /** Every copy of the bare picture onto the visible one: the destination `x,y,w,h`. */
+  copies: { rect: number[] }[];
   /** Every particle fill: `x,y,w,h` and the alpha it was drawn with (fill alpha x global alpha). */
   particleFills: { rect: number[]; alpha: number }[];
   /** The gradients' end points, one entry per `createLinearGradient`. */
@@ -32,65 +34,58 @@ interface FakeCanvas {
 }
 
 /**
- * Runs `body` with a canvas stand-in that keeps the pixels the view paints: a gradient fill puts
- * the background back (through the clip, if there is one), a particle fill adds a pixel.
+ * Runs `body` with a canvas stand-in that keeps the pixels the view paints: a copy of the bare
+ * picture (the gradient, kept by the view on a canvas of its own) puts the background back over its
+ * rectangle, a particle fill adds a pixel.
  */
 function withCanvas(body: (painted: () => string[], fake: FakeCanvas) => void) {
-  const pixels = new Set<string>(),
-    clips: number[][] = [];
-  let clipping = false,
-    path: number[][] = [];
+  const pixels = new Set<string>();
   const fake: FakeCanvas = {
     painted: () => [...pixels],
     gradientFills: [],
+    copies: [],
     particleFills: [],
     gradients: [],
     canvases: [],
   };
-  const context = {
-    fillStyle: '' as unknown,
-    globalAlpha: 1,
-    createLinearGradient: (...end: number[]) => {
-      fake.gradients.push(end);
-      return { addColorStop() {} };
-    },
-    fillRect(x: number, y: number, w: number, h: number) {
-      if (typeof context.fillStyle !== 'string') {
-        fake.gradientFills.push({ rect: [x, y, w, h], clipped: clipping });
+  // The view's own canvas is the first of a view's two, the kept bare picture the second.
+  const makeContext = (visible: boolean) => {
+    const context = {
+      fillStyle: '' as unknown,
+      globalAlpha: 1,
+      createLinearGradient: (...end: number[]) => {
+        fake.gradients.push(end);
+        return { addColorStop() {} };
+      },
+      fillRect(x: number, y: number, w: number, h: number) {
+        if (typeof context.fillStyle !== 'string') {
+          fake.gradientFills.push({ rect: [x, y, w, h] });
+          return;
+        }
+        const alpha = Number(/\/ ([\d.]+)\)/.exec(context.fillStyle)![1]) * context.globalAlpha;
+        fake.particleFills.push({ rect: [x, y, w, h], alpha });
+        // A fully clear fill leaves nothing of a particle.
+        if (alpha > 0) pixels.add(`${x},${y}`);
+      },
+      drawImage(_source: unknown, ...a: number[]) {
+        if (!visible) return;
+        // (source, dx, dy) copies it whole, (source, sx, sy, sw, sh, dx, dy, dw, dh) a part.
+        const [dx, dy, dw, dh] = a.length === 2 ? [a[0], a[1], Infinity, Infinity] : a.slice(4);
+        fake.copies.push({ rect: [dx, dy, dw, dh] });
         for (const key of [...pixels]) {
           const [px, py] = key.split(',').map(Number);
-          if (
-            !clipping ||
-            clips.some(([cx, cy, cw, ch]) => px >= cx && px < cx + cw && py >= cy && py < cy + ch)
-          )
-            pixels.delete(key);
+          if (px >= dx && px < dx + dw && py >= dy && py < dy + dh) pixels.delete(key);
         }
-        return;
-      }
-      const alpha = Number(/\/ ([\d.]+)\)/.exec(context.fillStyle)![1]) * context.globalAlpha;
-      fake.particleFills.push({ rect: [x, y, w, h], alpha });
-      // A fully clear fill leaves nothing of a particle.
-      if (alpha > 0) pixels.add(`${x},${y}`);
-    },
-    save() {},
-    restore() {
-      clipping = false;
-      clips.length = 0;
-    },
-    beginPath() {
-      path = [];
-    },
-    rect: (...r: number[]) => path.push(r),
-    clip() {
-      clipping = true;
-      clips.push(...path);
-    },
+      },
+    };
+    return context;
   };
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', {
     configurable: true,
     value: {
       createElement: () => {
+        const context = makeContext(fake.canvases.length % 2 === 0);
         const canvas = { width: 0, height: 0, getContext: () => context };
         fake.canvases.push(canvas);
         return canvas;
@@ -327,30 +322,35 @@ test('after the first paint the view paints only the pixels that changed, and no
     background.advance();
     const view = new MainBackgroundView(),
       layer = background.layers[0];
-    // One canvas holds the whole picture: no layer bitmaps, no gradient canvas.
-    expect(fake.canvases).toHaveLength(1);
-    // The first draw with a background paints the whole picture.
+    // One canvas holds the picture, and one more the bare gradient it is restored from: no layer
+    // bitmaps. The gradient is filled once, on the second.
+    expect(fake.canvases).toHaveLength(2);
+    expect(fake.gradientFills).toEqual([{ rect: [0, 0, 550, 450] }]);
+    // The first draw with a background paints the whole picture: a copy of all of the bare one.
     view.draw(background);
-    expect(fake.gradientFills.at(-1)).toEqual({ rect: [0, 0, 550, 450], clipped: false });
-    const first = fake.gradientFills.length,
+    expect(fake.copies.at(-1)).toEqual({ rect: [0, 0, Infinity, Infinity] });
+    const first = fake.copies.length,
       firstParticles = fake.particleFills.length,
       before = painted().sort();
     expect(firstParticles).toBeGreaterThan(0);
     // The same state again: nothing is touched.
     view.draw(background);
     view.draw(background, { x: 0, y: 0 });
-    expect(fake.gradientFills).toHaveLength(first);
+    expect(fake.copies).toHaveLength(first);
     expect(fake.particleFills).toHaveLength(firstParticles);
-    // One particle moves by a pixel: the pictures of its two pixels are put right, through a clip
-    // of those pixels, and the picture is the one a whole paint would give.
+    // One particle moves by a pixel: the pictures of its two pixels are put right, each a copy of
+    // that pixel of the bare picture, and the picture is the one a whole paint would give.
     const moved = layer.painted[0];
     background.layers[0].painted = layer.painted.map((p) =>
       p === moved ? { ...p, x: p.x + 1 } : p,
     );
     background.revision++;
     view.draw(background);
-    expect(fake.gradientFills).toHaveLength(first + 1);
-    expect(fake.gradientFills.at(-1)!.clipped).toBe(true);
+    expect(fake.copies.length - first).toBeGreaterThanOrEqual(1);
+    expect(fake.copies.length - first).toBeLessThanOrEqual(2);
+    for (const { rect } of fake.copies.slice(first)) expect(rect.slice(2)).toEqual([1, 1]);
+    // The gradient is not filled again, whole or through a clip.
+    expect(fake.gradientFills).toHaveLength(1);
     for (const { rect } of fake.particleFills.slice(firstParticles))
       expect(rect.slice(2)).toEqual([1, 1]);
     // Only the changed pixels' particles are painted again, not the whole layer.
@@ -433,7 +433,9 @@ test('the background has at most one canvas pixel per CSS pixel, and the picture
       expect(view.size).toEqual({ width: width / drawSize, height: height / drawSize });
     }
     expect(fake.canvases.at(-1)).toMatchObject({ width: 3840, height: 2160 });
-    expect(fake.canvases.at(-3)).toMatchObject({ width: 960, height: 540 });
+    // A view's canvases are two: the visible one and the kept bare picture, of one size.
+    expect(fake.canvases.at(-2)).toMatchObject({ width: 3840, height: 2160 });
+    expect(fake.canvases.at(-5)).toMatchObject({ width: 960, height: 540 });
   });
 });
 
@@ -446,8 +448,9 @@ test('at a small draw size the particles and the gradient are painted in canvas 
     const view = new MainBackgroundView(windowView({ width: 1920, height: 1080, drawSize: 0.5 }));
     expect(view.size).toEqual({ width: 3840, height: 2160 });
     expect(view.canvasScale).toBe(0.5);
-    expect(fake.canvases).toHaveLength(1);
+    expect(fake.canvases).toHaveLength(2);
     expect(fake.canvases[0]).toMatchObject({ width: 1920, height: 1080 });
+    expect(fake.canvases[1]).toMatchObject({ width: 1920, height: 1080 });
     // The gradient runs over the box, in canvas pixels: half the stage pixel numbers.
     expect(fake.gradients[0][1]).toBeCloseTo(((2160 - 450) / 2 - 0.95) * 0.5);
     for (const layer of layers)
