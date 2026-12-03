@@ -65,7 +65,7 @@ export class DeviceCombiner {
     const aim = this.aim ?? { x: view.visible.cx + 100, y: view.visible.cy };
     return {
       ...input,
-      aim: visibleToBox({ ...view, zoom: s.zoom }, aim),
+      aim: visibleToBox(view, aim),
     };
   }
   release(stopFire?: boolean) {

@@ -158,7 +158,7 @@ export function GameViewport({
         let lastRevision = -1;
         unsubscribe = stage.subscribe({
           mainStep: () => {
-            world.viewZoom = settingsRef.current.zoom;
+            world.viewZoom = 1;
             world.viewArea = currentView().visible;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
             if (upgradeOpenRef.current?.()) world.artworkFrame();

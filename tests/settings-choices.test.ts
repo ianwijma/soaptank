@@ -11,8 +11,16 @@ test('the efficiency toggle resets its coupled settings', () => {
     sound: false,
     shake: false,
   });
-  expect(changeSetting({ ...efficient, zoom: 0.7 }, 'efficient', false)).toEqual({
+  expect(changeSetting({ ...efficient, drawSize: 0.75 }, 'efficient', false)).toEqual({
     ...DEFAULT_SETTINGS,
-    zoom: 0.7,
+    drawSize: 0.75,
   });
+});
+
+test('a choice keeps the draw size, chosen or not', () => {
+  for (const drawSize of [null, 2.5]) {
+    const before = { ...DEFAULT_SETTINGS, drawSize };
+    for (const key of ['music', 'sound', 'shake', 'efficient'] as const)
+      expect(changeSetting(before, key, false).drawSize).toBe(drawSize);
+  }
 });

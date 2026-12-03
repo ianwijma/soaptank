@@ -222,7 +222,7 @@ export class GameRenderer {
       this.buckets?.follow({
         ...this.artNeed,
         resolution: this.appliedResolution,
-        magnification: settings.zoom,
+        magnification: 1,
       });
   }
   /** What the artwork is drawn at, for tests: the bucket, live textures, and the texels the player's
@@ -332,16 +332,7 @@ export class GameRenderer {
     const action = this.heldPicture.next(
       held,
       resolution,
-      [
-        settings.zoom,
-        offset.x,
-        offset.y,
-        correction.x,
-        correction.y,
-        world.revision,
-        width,
-        height,
-      ],
+      [1, offset.x, offset.y, correction.x, correction.y, world.revision, width, height],
       this.textureSwaps,
     );
     if (action === 'keep') return;
@@ -356,7 +347,7 @@ export class GameRenderer {
     this.app.stage.position.set(offset.x + origin.x, offset.y + origin.y);
     this.tacticalHud?.root.position.set(-origin.x, -origin.y); // its positions are in the view
     this.root.position.set(this.view.box.cx, this.view.box.cy);
-    this.root.scale.set(settings.zoom);
+    this.root.scale.set(1);
     const activeFields = world.attachedFields().map(({ field }) => field);
     this.captions?.update(world, motion);
     // Project renderable owners only; obsolete wrapper projections must not retain
@@ -564,7 +555,7 @@ export class GameRenderer {
       projectEffects(world, correction, motion),
       projectLowerEffectMasks(world, motion),
     );
-    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(settings.zoom), this.view);
+    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view);
     this.minimap?.update(world);
     this.hud?.update(world);
     this.editSlider?.update(world.editSlider);

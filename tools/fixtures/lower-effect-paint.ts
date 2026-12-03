@@ -78,7 +78,7 @@ export async function showLowerEffectPaint(pack: AssetPack, host: HTMLElement) {
 async function gameControl(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 114),
     renderer = new GameRenderer(pack, true);
-  const settings = { ...DEFAULT_SETTINGS, zoom: 1 };
+  const settings = { ...DEFAULT_SETTINGS };
   await renderer.init(host, settings);
   world.fieldDisplays.moveCurrent(world.field, { x: 400, y: 0 });
   const effect = combatEffect(

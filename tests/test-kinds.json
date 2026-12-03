@@ -279,6 +279,7 @@
     "mounted-art.spec.ts": "presentation",
     "music-lifecycle.spec.ts": "presentation",
     "npc-deactivation.spec.ts": "engine",
+    "offscreen-sharpness.spec.ts": "presentation",
     "orbital-width.spec.ts": "engine",
     "palette.spec.ts": "engine",
     "part-motion.spec.ts": "presentation",

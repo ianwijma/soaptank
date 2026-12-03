@@ -355,7 +355,8 @@ export interface Progression {
   history: TankDesign[];
 }
 export interface Settings {
-  zoom: number;
+  /** The chosen draw size (`core/draw-size.ts`), or null: not chosen, the device's default. */
+  drawSize: number | null;
   sound: boolean;
   music: boolean;
   shake: boolean;

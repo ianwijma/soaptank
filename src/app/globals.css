@@ -105,9 +105,10 @@ p {
  * The page is the game frame: it covers the window exactly and nothing scrolls. The 550x450 stage
  * box sits centred in it; what is drawn (the background, the game canvas, the flashes, the dims)
  * reaches beyond the box to the window's edges. The scale is pure CSS so the first paint is
- * already right: `tan(atan2(a, b))` is the unitless ratio of two lengths. `--draw-size` is the
- * default for the device: this media query is the rule of `defaultDrawSize`
- * (src/game/core/draw-size.ts), and no script sets it.
+ * already right: `tan(atan2(a, b))` is the unitless ratio of two lengths. `--draw-size` on the
+ * root is the default for the device: this media query is the rule of `defaultDrawSize`
+ * (src/game/core/draw-size.ts), and no script sets it. A draw size chosen in the settings is set
+ * on `.site-shell` by the shell and overrides it there.
  *
  * Scale: while the game is the screen (`data-stage-scale="draw"`, set by the window view service)
  * the stage is at exactly the draw size, and a phone just sees less. The screens that keep a 550x450
@@ -798,7 +799,7 @@ p {
   margin-top: 13px;
   font-size: 9px;
 }
-.camera-zoom {
+.draw-size {
   position: absolute;
   left: 33px;
   top: 112px;
@@ -810,32 +811,19 @@ p {
     11px Arial,
     sans-serif;
 }
-.camera-zoom legend {
+.draw-size legend {
   padding: 0 4px;
 }
-.camera-zoom > label {
+.draw-size > label {
   display: block;
   text-align: center;
   margin: 4px 0 8px;
   font-size: 16px;
 }
-.camera-zoom input {
+.draw-size input {
   display: block;
   width: 100%;
   accent-color: #d1f9ff;
-}
-.camera-zoom div {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 5px;
-  font-size: 9px;
-  color: #c3dce6;
-}
-.camera-zoom button {
-  display: block;
-  margin: 15px auto 0;
-  padding: 5px;
-  text-decoration: underline;
 }
 .restore-hotkeys {
   position: absolute;
@@ -1779,7 +1767,7 @@ p {
   position: absolute;
   white-space: nowrap;
 }
-.authored-settings .camera-zoom {
+.authored-settings .draw-size {
   left: 24px;
   width: 132px;
 }
@@ -1845,7 +1833,7 @@ p {
 .pause-screen .settings-layers[inert] {
   pointer-events: none;
 }
-.pause-screen .settings-layers .camera-zoom,
+.pause-screen .settings-layers .draw-size,
 .pause-screen .settings-layers .restore-hotkeys {
   z-index: 118;
 }

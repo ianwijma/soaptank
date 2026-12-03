@@ -70,13 +70,6 @@ test('the aim follows the pointer one box pixel per stage pixel, with no limit',
   expect(input!.frame().aim).toEqual({ x: SIMULATION_BOX.cx + 480, y: SIMULATION_BOX.cy + 270 });
 });
 
-test('zoom still multiplies around the view centre', () => {
-  gameIn(1920, 1080, 2);
-  settings = { ...settings, zoom: 2 };
-  dom.pointermove(960 + 100, 540);
-  expect(input!.frame().aim).toEqual({ x: SIMULATION_BOX.cx + 25, y: SIMULATION_BOX.cy });
-});
-
 test('a view that is not a draw-size step (the fit of a fixed screen) maps just as well', () => {
   const view = viewAtScale({ width: 390, height: 844, scale: 390 / 550 });
   dom.host.rect = { left: 0, top: 0, width: 390, height: 844 };

@@ -28,7 +28,7 @@ export const CLASS_RINGS: readonly number[] = TIERS.map((t) => t.ring);
 export const FIELD_RADIUS = 423.75;
 export const BULLET_RADIUS = 415;
 export const DEFAULT_SETTINGS = {
-  zoom: 1,
+  drawSize: null,
   sound: true,
   music: true,
   shake: true,
