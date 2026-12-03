@@ -126,6 +126,22 @@ The maintainer settled these while step 6 of section 8 was being worked on.
 
 - **UNCONFIRMED: an upgrade with no offer.** The offers leave out a tank above the level's tier limit (`classLimitForLevel`). When a continued history holds only tanks above the level's tier limit (a valid imported profile whose history starts with a tier 4 tank, at level 1), nothing would be left and the run would sit in the upgrade screen with nothing to choose. The level's default tank is offered then: the default lookup a fresh profile uses, for the level's own tier limit. No new number or table is used. Level 0 has no default tank and no upgrade.
 
+### Decided on 2026-12-03, for step 7
+
+The maintainer settled these while step 7 of section 8 (workstream A) was being worked on. Where they differ from the text of workstream A, these hold.
+
+| Topic | Decision | State |
+| --- | --- | --- |
+| Aim reach | No limit for now. The rules do not limit the aim distance, so a larger view or a smaller draw size lets a teleport part reach farther. This replaces the earlier decision to limit it. | Decided |
+| How much of the field is shown | The game is drawn at one size, and a player sees whatever fits on their screen. A large screen sees more of the field. A phone sees less, also less than the 550×450 box: the view does not shrink to fit the box. | Decided |
+| Draw size | 2× on a desktop and 1× on a phone by default (screen pixels per game pixel). A slider in the settings changes it from 0.5× to 3×, with steps in between. It is the only such slider: it replaces the zoom setting, and a saved zoom value is dropped. | Decided |
+| Quality setting | Removed. The game is always drawn at full sharpness. | Decided |
+| Frame rate | The picture is drawn at 60 frames a second at most, on every screen, and there is no setting for it. A setting can be added later. This replaces the earlier decision to follow the screen's refresh rate with a limit setting. | Decided |
+| Bars on a phone | The health and growth bars sit top centre, between the minimap and the weapon panel. | Decided |
+| Second review during step 7 | While the GPT reviewers are unavailable (usage limit reached on 2026-12-03), an independent Claude Opus reviewer does the second review. | Decided |
+| Screens that fill the window | Everything that is not rebuilt later fills the window in step 7: the start screen with the profile selector, the main menu, the settings, the game, the HUD, and the pause and win screens. The editor and the tank viewer (workstream E), the upgrade screen (workstream H) and My tanks keep their 550×450 layout, centred; the upgrade screen only gets the dimmed live view behind it. | Decided |
+| Page header | Removed. The game fills the whole window. The "Actual size" and "Fullscreen" buttons and the "Soap Tank home" link are gone. | Decided |
+
 ### Workshop
 
 | Topic                  | Decision                                                                                                                                                                                                                                                                | State   |

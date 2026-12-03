@@ -1,4 +1,4 @@
-import { VISIBLE_AREA } from '../core/constants';
+import { screenToVisible, viewGeometry } from '../core/view-geometry';
 import { canonicalHotkey, hotkeyDirections } from '../core/hotkeys';
 import type { Settings } from '../core/types';
 import type { DeviceAction, DeviceInput, InputDevice } from './input-device';
@@ -105,11 +105,7 @@ export class KeyboardMouseDevice implements InputDevice {
     // resolve against its current transform on every stage frame.
     let aim: DeviceInput['aim'] = null;
     if (this.pointer) {
-      const r = this.host.getBoundingClientRect();
-      aim = {
-        x: ((this.pointer.x - r.left) * VISIBLE_AREA.width) / r.width,
-        y: ((this.pointer.y - r.top) * VISIBLE_AREA.height) / r.height,
-      };
+      aim = screenToVisible(viewGeometry(), this.host.getBoundingClientRect(), this.pointer);
     }
     return { ...hotkeyDirections(this.keys, s), fire: this.fire, secondary: this.secondary, aim };
   }
