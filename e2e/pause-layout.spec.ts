@@ -25,7 +25,7 @@ async function changedPixels(page: Page, first: Buffer, second: Buffer, area: nu
     { first: [...first], second: [...second], area },
   );
 }
-test(`pause retains authored raster extents, caption geometry and root paint beneath its bitmap`, async ({
+test(`pause retains authored raster extents, caption geometry and root paint over the live view`, async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
@@ -35,9 +35,7 @@ test(`pause retains authored raster extents, caption geometry and root paint ben
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
   const stage = page.locator('#stage'),
-    root = page.locator('.pause-root'),
-    bitmap = page.locator('.pause-bitmap');
-  await expect(bitmap).toHaveAttribute('data-ready', 'true');
+    root = page.locator('.pause-root');
   const rootDifference = async () => {
     const shown = await stage.screenshot();
     await root.evaluate((node) => ((node as SVGElement).style.visibility = 'hidden'));
@@ -48,14 +46,15 @@ test(`pause retains authored raster extents, caption geometry and root paint ben
     }
   };
   const shadePaint = async () => {
-    const shade = page.locator('.pause-shade');
+    const shade = page.locator('.dim-layer');
     const shown = await stage.screenshot();
-    await shade.evaluate((node) => ((node as SVGElement).style.visibility = 'hidden'));
+    const dimOpacity = await shade.evaluate((node) => Number(getComputedStyle(node).opacity));
+    await shade.evaluate((node) => ((node as HTMLElement).style.visibility = 'hidden'));
     let hidden: Buffer;
     try {
       hidden = await stage.screenshot();
     } finally {
-      await shade.evaluate((node) => ((node as SVGElement).style.visibility = ''));
+      await shade.evaluate((node) => ((node as HTMLElement).style.visibility = ''));
     }
     const colors = await page.evaluate(
       async ({ shown, hidden }) => {
@@ -78,20 +77,21 @@ test(`pause retains authored raster extents, caption geometry and root paint ben
     const layerAlpha = await page
       .locator('.pause-button-layer')
       .evaluate((node) => Number(node.getAttribute('data-pause-alpha')));
+    // The dim layer is black at its current opacity over whatever the live view shows.
     for (let channel = 0; channel < 3; channel++)
       expect(
-        Math.abs(colors.shown[channel] - colors.hidden[channel] * (1 - (64 / 255) * layerAlpha)),
+        Math.abs(colors.shown[channel] - colors.hidden[channel] * (1 - dimOpacity)),
       ).toBeLessThanOrEqual(1);
-    return { ...colors, layerAlpha };
+    return { ...colors, layerAlpha, dimOpacity };
   };
-  // An opaque initial capture covers the root text; the settled blur reveals it.
-  expect(await rootDifference()).toBe(0);
+  // The root text paints over the live view from the first frame; no picture covers it.
+  expect(await rootDifference()).toBeGreaterThan(80);
   await page.getByRole('button', { name: 'Advance100 frames', exact: true }).dispatchEvent('click');
-  await expect(bitmap).toHaveAttribute('data-saved-frames', '19');
   const rootPixels = await rootDifference();
   expect(rootPixels).toBeGreaterThan(80);
   const settledShade = await shadePaint();
   expect(settledShade.layerAlpha).toBe(1.03125);
+  expect(settledShade.dimOpacity).toBeCloseTo(64 / 255, 5);
   const before = await stage.screenshot();
   await page.getByRole('button', { name: 'PLAY', exact: true }).hover();
   await expect(page.locator('.pause-caption')).toHaveText('Continue Playing');
@@ -107,6 +107,7 @@ test(`pause retains authored raster extents, caption geometry and root paint ben
   await page.getByRole('button', { name: 'Advance5 frames', exact: true }).dispatchEvent('click');
   const closingShade = await shadePaint();
   expect(closingShade.layerAlpha).toBeLessThan(settledShade.layerAlpha);
+  expect(closingShade.dimOpacity).toBeLessThan(settledShade.dimOpacity);
   writeFileSync(
     testInfo.outputPath('pause-layout.json'),
     JSON.stringify({ rootPixels, captionBounds, settledShade, closingShade }, null, 2),

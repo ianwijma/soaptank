@@ -1102,22 +1102,19 @@ kbd {
   position: absolute;
   inset: 0;
 }
-.pause-root,
-.pause-shade {
+.pause-root {
   position: absolute;
   inset: 0;
   width: var(--visible-width);
   height: var(--visible-height);
   pointer-events: none;
 }
-.pause-bitmap {
+.dim-layer {
   position: absolute;
   inset: 0;
-  width: var(--visible-width);
-  height: var(--visible-height);
   pointer-events: none;
 }
-.modal-scrim.pause-bitmap-scrim {
+.modal-scrim.pause-scrim {
   background: transparent;
   backdrop-filter: none;
 }

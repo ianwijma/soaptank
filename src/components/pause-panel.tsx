@@ -9,7 +9,7 @@ import { VISIBLE_AREA } from '@/game/core/constants';
 import { BubbleText, Dialog, Icon } from './ui';
 import { cssFontFamily } from './font-family';
 import { TankInfoPanel } from './tank-info-panel';
-import { PauseBackdrop } from './pause-backdrop';
+import { DimLayer, dimOpacity, type Dim } from './dim-layer';
 import { SettingsPanel } from './settings-panel';
 
 const buttons = [
@@ -36,6 +36,11 @@ const buttons = [
     action: 'settings',
   },
 ] as const;
+// The pause screen's own shade, from the authored layout data: black at 64/255.
+const PAUSE_DIM: Dim = {
+  color: `rgb(${PAUSE.shade.color.slice(0, 3).join(',')})`,
+  strength: PAUSE.shade.color[3] / 255,
+};
 const VISIBLE_VIEW_BOX = `0 0 ${VISIBLE_AREA.width} ${VISIBLE_AREA.height}`;
 const pauseMatrix = (m: (typeof PAUSE.root)[number]['matrix']) =>
   `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.tx / 20} ${m.ty / 20})`;
@@ -79,7 +84,7 @@ export function PausePanel({
   const captionPiece = PAUSE.pieces.find((piece) => piece.name === 'rollover_txt')!;
   const nodes = useRef(new Map<string, HTMLElement>());
   const layer = useRef<HTMLDivElement>(null);
-  const shade = useRef<SVGSVGElement>(null);
+  const dim = useRef<HTMLDivElement>(null);
   const resumeRef = useRef(onResume);
   const infoSeen = useRef(false),
     resumeSent = useRef(false);
@@ -107,8 +112,10 @@ export function PausePanel({
             layer.current.dataset.pauseAge = String(motion.age);
             layer.current.dataset.pausePhase = motion.phase;
           }
-          if (shade.current)
-            shade.current.style.opacity = String((PAUSE.shade.color[3] / 255) * motion.layerAlpha);
+          if (dim.current) {
+            dim.current.style.opacity = String(dimOpacity(PAUSE_DIM, motion.progressFraction));
+            dim.current.dataset.dimProgress = String(motion.progress);
+          }
           for (const [name, node] of nodes.current) {
             const p = motion.positions[name],
               piece = PAUSE.pieces.find((piece) => piece.name === name)!;
@@ -171,7 +178,7 @@ export function PausePanel({
       closeKey={covered && settingsHotkeys ? undefined : closeKey}
       onClose={close}
       onShortcutClose={resume}
-      scrimClassName="pause-bitmap-scrim"
+      scrimClassName="pause-scrim"
     >
       <svg className="pause-root" viewBox={VISIBLE_VIEW_BOX} aria-hidden="true">
         {PAUSE.root.map((piece) => {
@@ -195,24 +202,8 @@ export function PausePanel({
           );
         })}
       </svg>
-      <PauseBackdrop stage={stage} motion={motion} />
-      {/* Multiply the flat shade by the source parent alpha before CSS clamps it. */}
-      <svg
-        ref={shade}
-        className="pause-shade"
-        viewBox={VISIBLE_VIEW_BOX}
-        aria-hidden="true"
-        style={{ opacity: (PAUSE.shade.color[3] / 255) * motion.layerAlpha }}
-      >
-        <rect
-          transform={pauseMatrix(PAUSE.shade.matrix)}
-          x={PAUSE.shade.bounds.x}
-          y={PAUSE.shade.bounds.y}
-          width={PAUSE.shade.bounds.width}
-          height={PAUSE.shade.bounds.height}
-          fill={`rgb(${PAUSE.shade.color.slice(0, 3).join(',')})`}
-        />
-      </svg>
+      {/* The live game view stays visible behind this layer; it dims in and out with the pause. */}
+      <DimLayer ref={dim} dim={PAUSE_DIM} progress={motion.progressFraction} />
       <div
         ref={layer}
         className="pause-button-layer"
