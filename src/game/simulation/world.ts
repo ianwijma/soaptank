@@ -368,6 +368,16 @@ export class World {
   get unlockedParts() {
     return this.partUnlocks.parts;
   }
+  /**
+   * The random state and the unlocked parts the run keeps: an open edit menu's draws are left
+   * out, as Back would leave them.
+   */
+  get keptDraws() {
+    return {
+      rng: this.editMenu?.rng ?? this.rng.state,
+      unlockedParts: this.editMenu?.unlocks ?? this.partUnlocks.parts,
+    };
+  }
   offers: TankDesign[] = [];
   /**
    * While the edit menu is open and nothing is chosen: the random generator and the unlocked
