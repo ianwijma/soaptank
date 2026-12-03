@@ -20,6 +20,13 @@ function cross(world: World, col: number) {
   expect(world.mode).toBe('playing');
 }
 
+/** The checkpoint of a run that can be captured now. */
+function capture(world: World) {
+  const result = captureCheckpoint(world);
+  if (!result.safe) throw new Error(`Not safe to capture: ${result.reason}`);
+  return result.checkpoint;
+}
+
 /** A run two fields from the start, at level 1, firing in a field with enemies. */
 function played() {
   const avatar = { ...STARTER, id: 'saved-avatar', avatar: true };
@@ -39,7 +46,7 @@ function played() {
 
 describe('captureCheckpoint', () => {
   test('is plain JSON', () => {
-    const checkpoint = captureCheckpoint(played());
+    const checkpoint = capture(played());
     expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
   });
 
@@ -54,7 +61,7 @@ describe('captureCheckpoint', () => {
     const world = new World([dirty(custom)], [dirty(STARTER)], 17, undefined, undefined, [
       dirty(saved),
     ]);
-    const checkpoint = captureCheckpoint(world);
+    const checkpoint = capture(world);
     expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
     for (const design of [
       checkpoint.tank.design,
@@ -78,7 +85,7 @@ describe('captureCheckpoint', () => {
     } as unknown as TankDesign;
     expect(validateDesign(odd)).toBe(true);
     const world = new World([], [], 17, undefined, undefined, [odd]);
-    const checkpoint = captureCheckpoint(world);
+    const checkpoint = capture(world);
     expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
     const [design] = checkpoint.avatarLibrary;
     expect(design.difficulty).toBe(0);
@@ -87,7 +94,7 @@ describe('captureCheckpoint', () => {
 
   test('holds the player, the run, the map, the random state and the versions', () => {
     const world = played();
-    const checkpoint = captureCheckpoint(world);
+    const checkpoint = capture(world);
     expect(checkpoint.version).toBe(CHECKPOINT_VERSION);
     expect(checkpoint.statFormulaVersion).toBe(STAT_FORMULA_VERSION);
     expect(checkpoint.rng).toBe(world.rng.state);
@@ -128,7 +135,7 @@ describe('captureCheckpoint', () => {
 
   test('holds the surviving enemies of every field, where each field keeps them', () => {
     const world = played();
-    const [, left, current] = captureCheckpoint(world).map.fields;
+    const [, left, current] = capture(world).map.fields;
     const live = world.currentWrapper.enemies.filter((enemy) => !enemy.dead);
     expect(live.length).toBeGreaterThan(0);
     expect(current.kept!.enemies).toHaveLength(live.length);
@@ -150,10 +157,47 @@ describe('captureCheckpoint', () => {
     );
   });
 
-  test('keeps no enemies for a field that was never left or arrived in', () => {
-    const world = played();
+  test('refuses during a crossing, paused or not, and holds the boss on arrival', () => {
+    const world = new World([], [], 17);
+    world.progression.level = 6;
+    world.growth = BOSS_TRIGGER_GROWTH;
     world.jump({ x: 1, y: 0 });
-    expect(captureCheckpoint(world).map.fields.at(-1)).toMatchObject({ col: 3, kept: null });
+    const refused = { safe: false, reason: 'crossing' } as const;
+    expect(captureCheckpoint(world)).toEqual(refused);
+    world.command({ type: 'pause' });
+    expect(world.mode).toBe('paused');
+    expect(captureCheckpoint(world)).toEqual(refused);
+    world.command({ type: 'resume' });
+    for (let i = 0; i < 300 && world.mode === 'transit'; i++) world.step(emptyInput());
+    const { boss, map } = capture(world);
+    expect(boss.triggered).toBe(true);
+    expect(map.visit).toEqual({ starting: false, completed: false });
+    expect(map.fields.at(-1)!.kept!.enemies.map((enemy) => enemy.boss)).toEqual([true]);
+  });
+
+  test('refuses while the upgrade screen is open', () => {
+    const world = new World([], [], 17);
+    cross(world, 1);
+    world.growth = world.growthLength;
+    world.step(emptyInput());
+    expect(world.mode).toBe('upgrade');
+    const rng = world.rng.state;
+    expect(captureCheckpoint(world)).toEqual({ safe: false, reason: 'upgrade' });
+    expect(world.rng.state).toBe(rng);
+    world.selectUpgrade(world.offers[0]);
+    expect(captureCheckpoint(world).safe).toBe(true);
+  });
+
+  test('refuses a death until the tank is downgraded or thrown clear', () => {
+    const world = played();
+    world.player.life = 0;
+    expect(captureCheckpoint(world)).toEqual({ safe: false, reason: 'death' });
+    world.step(emptyInput());
+    expect(world.progression.level).toBe(0);
+    expect(capture(world).level).toBe(0);
+    // At level 0 the lethal hit throws the tank into another field: a crossing.
+    world.damage(world.player, world.player.life);
+    expect(captureCheckpoint(world)).toEqual({ safe: false, reason: 'crossing' });
   });
 
   test('holds an enemy’s health, status effects and cooldowns', () => {
@@ -176,7 +220,7 @@ describe('captureCheckpoint', () => {
       spikeContacts: [{ target: world.player, remaining: 9 }],
       spawnDesign: custom,
     });
-    const checkpoint = captureCheckpoint(world);
+    const checkpoint = capture(world);
     expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
     const index = world.currentWrapper.enemies.filter((tank) => !tank.dead).indexOf(enemy);
     const saved = checkpoint.map.fields.at(-1)!.kept!.enemies[index];
@@ -213,7 +257,7 @@ describe('captureCheckpoint', () => {
     ally.status.sticky = 30;
     ally.guns[0].counter = 6;
     world.kill(lost);
-    const checkpoint = captureCheckpoint(world);
+    const checkpoint = capture(world);
     expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
     expect(checkpoint.allies).toHaveLength(1);
     const { x, y, rotation, design, life, maxLife } = ally;
@@ -226,7 +270,7 @@ describe('captureCheckpoint', () => {
 
   test('holds nothing of the player’s effects, cooldowns, forcefield or shields', () => {
     const world = played();
-    const before = captureCheckpoint(world);
+    const before = capture(world);
     const { player } = world;
     Object.assign(player.status, { stun: 4, jam: 3, sticky: 30, ink: 5, infect: Infinity });
     Object.assign(player, { forcefield: -15, forcefieldReady: false, forcefieldCounter: 7 });
@@ -234,7 +278,7 @@ describe('captureCheckpoint', () => {
     for (const gun of player.guns) Object.assign(gun, { counter: 17, burst: 2, burstTimer: 4 });
     world.secondaryCounter = 12;
     expect(player.guns.length).toBeGreaterThan(0);
-    expect(captureCheckpoint(world)).toStrictEqual(before);
+    expect(capture(world)).toStrictEqual(before);
   });
 
   test('holds no bubbles left lying in a field that is not cleared', () => {
@@ -242,9 +286,9 @@ describe('captureCheckpoint', () => {
     expect(world.currentWrapper.cleared).toBe(false);
     world.dropBubbles({ x: 0, y: 0 }, 5);
     expect(world.pickups.length).toBeGreaterThan(0);
-    const lying = captureCheckpoint(world);
+    const lying = capture(world);
     world.pickups = [];
-    expect(captureCheckpoint(world)).toStrictEqual(lying);
+    expect(capture(world)).toStrictEqual(lying);
   });
 
   test('holds the boss and whether it was triggered and defeated', () => {
@@ -252,27 +296,27 @@ describe('captureCheckpoint', () => {
     world.progression.level = 6;
     world.growth = BOSS_TRIGGER_GROWTH;
     cross(world, 1);
-    const checkpoint = captureCheckpoint(world);
+    const checkpoint = capture(world);
     expect(checkpoint.boss).toEqual({ triggered: true, defeated: false });
     const field = checkpoint.map.fields.at(-1)!;
     expect(field.boss).toBe(true);
     expect(field.kept!.enemies.map((enemy) => enemy.boss)).toEqual([true]);
     expect(field.kept!.enemies[0].design.id).toBe(world.currentWrapper.enemies[0].design.id);
     world.bossDefeated = true;
-    expect(captureCheckpoint(world).boss).toEqual({ triggered: true, defeated: true });
+    expect(capture(world).boss).toEqual({ triggered: true, defeated: true });
   });
 
   test('holds the visit, and the destroyed enemies the statistics have yet to count', () => {
     const world = new World([], [], 17);
     cross(world, 1);
-    expect(captureCheckpoint(world).map.visit).toEqual({ starting: false, completed: false });
+    expect(capture(world).map.visit).toEqual({ starting: false, completed: false });
     const enemies = [...world.currentWrapper.enemies];
     for (const enemy of enemies) world.kill(enemy);
-    const dying = captureCheckpoint(world);
+    const dying = capture(world);
     expect(dying.map.fields.at(-1)!.kept!.enemies).toEqual([]);
     expect(dying.map.uncounted).toEqual(enemies.map((enemy) => enemy.rosterIdentity));
     world.step(emptyInput());
-    const cleared = captureCheckpoint(world);
+    const cleared = capture(world);
     expect(cleared.map.visit).toEqual({ starting: false, completed: true });
     expect(cleared.map.uncounted).toEqual([]);
   });
@@ -286,20 +330,20 @@ describe('captureCheckpoint', () => {
     const [gun] = world.spawnEnemy(armed, { x: 40, y: 50 }).guns;
     gun.beamRef = gun.sapperRef = world.bullets[0];
     gun.turretRefs = [world.bullets[0]];
-    const busy = captureCheckpoint(world);
+    const busy = capture(world);
     delete gun.beamRef;
     delete gun.sapperRef;
     delete gun.turretRefs;
     world.bullets = [];
     world.pickups = [];
     world.effectEngine.clear();
-    expect(captureCheckpoint(world)).toStrictEqual(busy);
+    expect(capture(world)).toStrictEqual(busy);
   });
 
   test('changes nothing and shares nothing with the run', () => {
     const world = played();
     const rng = world.rng.state;
-    const checkpoint = captureCheckpoint(world);
+    const checkpoint = capture(world);
     expect(world.rng.state).toBe(rng);
     const copy = structuredClone(checkpoint);
     world.stats.kills += 5;
@@ -316,10 +360,10 @@ describe('captureCheckpoint', () => {
     // A run continued at level 1 has not unlocked that level's parts: Edit is the first to.
     const world = new World([], [STARTER, STARTER], 17);
     world.command({ type: 'pause' });
-    const before = captureCheckpoint(world);
+    const before = capture(world);
     world.command({ type: 'open-edit-offers' });
     expect(world.rng.state).not.toBe(before.rng);
     expect(world.unlockedParts.length).toBeGreaterThan(before.unlockedParts.length);
-    expect(captureCheckpoint(world)).toStrictEqual(before);
+    expect(capture(world)).toStrictEqual(before);
   });
 });

@@ -194,11 +194,36 @@ function keptField(world: World, field: Field): CheckpointField['kept'] {
   };
 }
 
+/** Why the run cannot be captured at this moment. */
+export type CaptureRefusal = 'crossing' | 'upgrade' | 'death';
+
 /**
- * Reads the run into a checkpoint and changes nothing. It is meant for ordinary play and the pause
- * that interrupts it; when a save is taken is not decided here.
+ * Whether the run is out of ordinary play in one of the ways that postpone a save (plan,
+ * workstream C): null when it can be captured now. During a crossing the next field is already
+ * rolled while the current field and its visit change on arrival; the upgrade screen has no tank
+ * for the new level yet; and a tank without health is still to be downgraded.
  */
-export function captureCheckpoint(world: World): Checkpoint {
+export function captureRefusal(world: World): CaptureRefusal | null {
+  // A pause can interrupt a crossing, so the crossing itself is asked for, not the mode.
+  if (world.transit) return 'crossing';
+  if (world.mode === 'upgrade') return 'upgrade';
+  if (world.player.life <= 0) return 'death';
+  return null;
+}
+
+export type CaptureResult =
+  { safe: true; checkpoint: Checkpoint } | { safe: false; reason: CaptureRefusal };
+
+/**
+ * Reads the run into a checkpoint and changes nothing, or says why it cannot be read now. When a
+ * save is taken, and trying again after a refusal, is not decided here.
+ */
+export function captureCheckpoint(world: World): CaptureResult {
+  const reason = captureRefusal(world);
+  return reason ? { safe: false, reason } : { safe: true, checkpoint: readRun(world) };
+}
+
+function readRun(world: World): Checkpoint {
   const { rng, unlockedParts } = world.keptDraws;
   const { player, currentWrapper } = world;
   const roster = world.roster.snapshot();
