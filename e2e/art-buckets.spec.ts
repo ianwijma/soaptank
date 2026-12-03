@@ -1,6 +1,10 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { openGame, watchForPageErrors } from './helpers/journey/app';
-import { pauseGame, startNewGame } from './helpers/journey/play';
+import { readFileSync } from 'node:fs';
+import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
+import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
+import { continueWithSavedAvatars, pauseGame, startNewGame } from './helpers/journey/play';
+import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import type { TankDesign } from '../src/game/core/types';
 import { ARTWORK_BUCKETS, ARTWORK_SCALE, ARTWORK_SETTLE_MS } from '../src/game/render/sharpness';
 
 // The main game draws its artwork at a scale bucket (2, 4 or 8 pixels per stage pixel): the smallest
@@ -32,7 +36,13 @@ const read = (page: Page): Promise<Art> =>
 const ruleFor = (resolution: number) =>
   ARTWORK_BUCKETS.find((b) => b >= resolution - 1e-6) ?? ARTWORK_BUCKETS.at(-1)!;
 
-async function start(page: Page, width: number, height: number, scale: number) {
+async function start(
+  page: Page,
+  width: number,
+  height: number,
+  scale: number,
+  run: (page: Page) => Promise<void> = startNewGame,
+) {
   const cdp = await page.context().newCDPSession(page);
   const set = (w: number, h: number, s: number) =>
     cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -43,7 +53,7 @@ async function start(page: Page, width: number, height: number, scale: number) {
     });
   await set(width, height, scale);
   await openGame(page);
-  await startNewGame(page);
+  await run(page);
   return Object.assign(set, { cdp });
 }
 
@@ -180,69 +190,118 @@ const largestDifference = (page: Page, first: Picture, second: Picture) =>
     [first, second],
   );
 
-test('a bucket switch during a pause renders the held picture again with the new textures', async ({
-  page,
-}) => {
-  test.slow();
-  const errors = watchForPageErrors(page);
-  page.on('console', (message) => {
-    // A destroyed texture shows as a thrown error or as a WebGL or Pixi message.
-    if (message.type() === 'error' || /texture|WebGL: INVALID/i.test(message.text()))
-      errors.push(message.text());
+const HIDDEN_DIALOG = '[role="dialog"] { opacity: 0 !important }';
+
+/** The edit menu needs a tank of some level: start from saved avatars, above the first one. */
+async function startWithSavedAvatars(page: Page) {
+  const avatars: TankDesign[] = JSON.parse(
+    readFileSync('src/game/data/tanks.json', 'utf8'),
+  ).avatar_defaults;
+  const starter = avatars[0];
+  await page.evaluate(
+    (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
+    {
+      version: 1,
+      creatorHelpSeen: true,
+      tankViewerHelpSeen: true,
+      secondaryHelpSeen: true,
+      tanks: [],
+      achievements: [],
+      nextTankId: 10000001,
+      settings: DEFAULT_SETTINGS,
+      progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
+    },
+  );
+  await reloadGame(page);
+  await continueWithSavedAvatars(page);
+}
+
+// The screens that hold the picture and can be left open for as long as a switch takes.
+for (const { screen, dialog, run, open } of [
+  { screen: 'a pause', dialog: 'Paused', run: startNewGame, open: pauseGame },
+  {
+    screen: 'the open edit menu',
+    dialog: 'Upgrade your tank',
+    run: startWithSavedAvatars,
+    open: async (page: Page) => {
+      await page.locator('.game-canvas').focus();
+      await visitAdjacentFieldAndReturn(page);
+      await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
+      await expect(page.locator('.upgrade-dim')).toHaveAttribute('data-dim-progress', '39', {
+        timeout: 15000,
+      });
+      // The menu's tank pictures keep moving: leave them out of every picture.
+      await page.addStyleTag({ content: HIDDEN_DIALOG });
+    },
+  },
+])
+  test(`a bucket switch behind ${screen} renders the held picture again with the new textures`, async ({
+    page,
+  }) => {
+    test.slow();
+    const errors = watchForPageErrors(page);
+    page.on('console', (message) => {
+      // A destroyed texture shows as a thrown error or as a WebGL or Pixi message.
+      if (message.type() === 'error' || /texture|WebGL: INVALID/i.test(message.text()))
+        errors.push(message.text());
+    });
+    // The device scale goes from the base's resolution to one above 2. The window changes by a few
+    // pixels with it: an emulated scale change alone is not announced to the page.
+    const set = await start(page, 700, 700, 1, run);
+    const panel = page.getByRole('dialog', { name: dialog, exact: true });
+    await open(page);
+    await page.mouse.move(0, 0);
+    // Wait for the panel and its dim to settle.
+    let before = await picture(page, set.cdp);
+    await expect
+      .poll(async () => {
+        const last = before.png;
+        await page.waitForTimeout(300);
+        before = await picture(page, set.cdp);
+        return before.png === last;
+      })
+      .toBe(true);
+    expect((await read(page)).bucket).toBe(ARTWORK_SCALE);
+
+    await set(704, 704, 3);
+    await expect
+      .poll(async () => (await read(page)).resolution, { timeout: 20000 })
+      .toBeGreaterThan(2);
+    const wanted = ruleFor((await read(page)).resolution);
+    expect(wanted).toBeGreaterThan(ARTWORK_SCALE);
+    await expect.poll(async () => (await read(page)).bucket, { timeout: 60000 }).toBe(wanted);
+    await expect(panel).toBeVisible();
+    const art = await read(page);
+    expect(art.extra).toBeGreaterThan(0);
+    expect(art.density).toBeGreaterThanOrEqual(art.shown - 0.01);
+    // Across the switch the picture was rendered again, at another size and with sharper textures:
+    // only that it still shows the same scene can be said.
+    await page.waitForTimeout(500);
+    const result = await compare(page, before, await picture(page, set.cdp));
+    expect(result.spread).toBeGreaterThan(5);
+    expect(result.difference).toBeLessThan(4);
+    // After the switch it is held again: nothing in it moves. The panel is made invisible for these
+    // two pictures, so that the game behind it is compared too, and because the browser now and then
+    // rasters its glow and icons a few levels differently. One level is left for the browser's own
+    // compositing, which differs so in some tens of pixels while the game draws nothing.
+    const unseen = await page.addStyleTag({ content: HIDDEN_DIALOG });
+    await page.waitForTimeout(500);
+    const held = await picture(page, set.cdp);
+    await page.waitForTimeout(500);
+    expect(await largestDifference(page, held, await picture(page, set.cdp))).toBeLessThanOrEqual(
+      1,
+    );
+    await unseen.evaluate((node) => (node as Element).remove());
+
+    // And back down, which destroys the bigger textures under the held picture.
+    await set(700, 700, 1);
+    await expect
+      .poll(async () => (await read(page)).bucket, { timeout: 60000 })
+      .toBe(ARTWORK_SCALE);
+    await page.waitForTimeout(500);
+    const back = await compare(page, before, await picture(page, set.cdp));
+    expect(back.spread).toBeGreaterThan(5);
+    expect(back.difference).toBeLessThan(4);
+    await expect(panel).toBeVisible();
+    expect(errors).toEqual([]);
   });
-  // The device scale goes from the base's resolution to one above 2. The window changes by a few
-  // pixels with it: an emulated scale change alone is not announced to the page.
-  const set = await start(page, 700, 700, 1);
-  const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
-  await pauseGame(page);
-  await page.mouse.move(0, 0);
-  // Wait for the panel and its dim to settle.
-  let before = await picture(page, set.cdp);
-  await expect
-    .poll(async () => {
-      const last = before.png;
-      await page.waitForTimeout(300);
-      before = await picture(page, set.cdp);
-      return before.png === last;
-    })
-    .toBe(true);
-  expect((await read(page)).bucket).toBe(ARTWORK_SCALE);
-
-  await set(704, 704, 3);
-  await expect
-    .poll(async () => (await read(page)).resolution, { timeout: 20000 })
-    .toBeGreaterThan(2);
-  const wanted = ruleFor((await read(page)).resolution);
-  expect(wanted).toBeGreaterThan(ARTWORK_SCALE);
-  await expect.poll(async () => (await read(page)).bucket, { timeout: 60000 }).toBe(wanted);
-  await expect(paused).toBeVisible();
-  const art = await read(page);
-  expect(art.extra).toBeGreaterThan(0);
-  expect(art.density).toBeGreaterThanOrEqual(art.shown - 0.01);
-  // Across the switch the picture was rendered again, at another size and with sharper textures:
-  // only that it still shows the same scene can be said.
-  await page.waitForTimeout(500);
-  const result = await compare(page, before, await picture(page, set.cdp));
-  expect(result.spread).toBeGreaterThan(5);
-  expect(result.difference).toBeLessThan(4);
-  // After the switch it is held again: nothing in it moves. The panel is made invisible for these
-  // two pictures, so that the game behind it is compared too, and because the browser now and then
-  // rasters its glow and icons a few levels differently. One level is left for the browser's own
-  // compositing, which differs so in some tens of pixels while the game draws nothing.
-  const unseen = await page.addStyleTag({ content: '[role="dialog"] { opacity: 0 !important }' });
-  await page.waitForTimeout(500);
-  const held = await picture(page, set.cdp);
-  await page.waitForTimeout(500);
-  expect(await largestDifference(page, held, await picture(page, set.cdp))).toBeLessThanOrEqual(1);
-  await unseen.evaluate((node) => (node as Element).remove());
-
-  // And back down, which destroys the bigger textures under the held picture.
-  await set(700, 700, 1);
-  await expect.poll(async () => (await read(page)).bucket, { timeout: 60000 }).toBe(ARTWORK_SCALE);
-  await page.waitForTimeout(500);
-  const back = await compare(page, before, await picture(page, set.cdp));
-  expect(back.spread).toBeGreaterThan(5);
-  expect(back.difference).toBeLessThan(4);
-  await expect(paused).toBeVisible();
-  expect(errors).toEqual([]);
-});

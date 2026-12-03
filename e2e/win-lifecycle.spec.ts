@@ -1,6 +1,6 @@
 import { expect, test } from './helpers/frame-paced-test';
 
-test(`win captures before completion, shares stopped World frames and releases its lifetime`, async ({
+test(`win shows the live view at birth, shares stopped World frames and releases its lifetime`, async ({
   page,
 }) => {
   test.setTimeout(120000);
@@ -26,11 +26,15 @@ test(`win captures before completion, shares stopped World frames and releases i
     forced: false,
     playerAge: 0,
   });
-  await page.getByRole('button', { name: 'Compare completion pixels', exact: true }).click();
-  const pixels = JSON.parse((await host.getAttribute('data-capture-pixels'))!);
-  expect(pixels.captures).toBe(1);
-  expect(pixels.different).toBeGreaterThan(5);
-  expect(pixels.preCorner[0]).toBeGreaterThan(150); // Fresh red Main flash above shade.
+  // Main's fresh red flash is painted on its own canvas above the live view and the dim.
+  await expect
+    .poll(() =>
+      host.locator('.main-flashes').evaluate((node) => {
+        const [red] = (node as HTMLCanvasElement).getContext('2d')!.getImageData(45, 45, 1, 1).data;
+        return red;
+      }),
+    )
+    .toBeGreaterThan(150);
   await host.screenshot();
   const age = Number(await host.getAttribute('data-player-age'));
   const art = Number(await host.getAttribute('data-art-age'));
@@ -45,26 +49,25 @@ test(`win captures before completion, shares stopped World frames and releases i
   for (let i = 0; i < 6; i++) await next(5);
   for (let i = 0; i < 4; i++) await next(1);
   await expect(state).toHaveAttribute('data-win-age', '39');
-  await expect(state).toHaveAttribute('data-saved-frames', '19');
+  await expect(state).toHaveAttribute('data-dim-progress', '39');
   await expect(state).toHaveAttribute('data-foreground-raised', 'false');
   await next(1);
   await expect(state).toHaveAttribute('data-content-frame', '2');
   await expect(state).toHaveAttribute('data-foreground-raised', 'true');
-  await expect(page.locator('.win-bitmap + div')).toHaveCSS('opacity', '0');
+  await expect(page.locator('.win-foreground')).toHaveCSS('opacity', '0');
   await next(1);
   await expect(state).toHaveAttribute('data-content-frame', '3');
-  await expect(page.locator('.win-bitmap + div')).toHaveCSS('opacity', '0.0859375');
+  await expect(page.locator('.win-foreground')).toHaveCSS('opacity', '0.0859375');
   await next(20);
   await next(1);
   await expect(state).toHaveAttribute('data-content-frame', '24');
-  await expect(page.locator('.win-bitmap + div')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.win-foreground')).toHaveCSS('opacity', '1');
   await next(1);
   await expect(state).toHaveAttribute('data-content-frame', '25');
   await host.screenshot();
   await page.getByRole('button', { name: 'Win save stopped return', exact: true }).click();
   await page.getByRole('button', { name: 'Continue Your Game', exact: true }).click();
   await expect(state).toHaveCount(0);
-  await expect(host).toHaveAttribute('data-disposed-bytes', '0');
   await expect(host).toHaveAttribute('data-disposed-age', '63');
   await expect(host).toHaveAttribute('data-world-mode', 'stopped');
   await expect(host).toHaveAttribute('data-same-world', 'true');

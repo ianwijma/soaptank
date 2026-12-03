@@ -5,8 +5,7 @@
 // its kernel so it keeps its size in stage pixels.
 //
 // Not decided here, and kept at 1x on purpose:
-// - the main background canvas, the stage capture, the pause, upgrade and win bitmaps and the
-//   flashes are plain 1x canvases;
+// - the main background canvas and the flashes are plain 1x canvases;
 // - the empty placeholder raster (assets/raster.ts `emptyRaster`);
 //
 // The editor and viewer screens (tank-creator, tank-viewer, tank-viewer-art, creator-*) still

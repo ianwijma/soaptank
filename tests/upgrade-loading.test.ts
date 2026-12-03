@@ -328,7 +328,6 @@ describe('root/loading state is independent of retained motion', () => {
     }
     menu.returnFromUnsavedCreator(3);
     expect(motion.counter).toBe(7);
-    expect(motion.historyIndex).toBe(3);
     expect(motion.foregroundAlpha).toBe(1);
     expect(motion.child).toBe('creator');
   });

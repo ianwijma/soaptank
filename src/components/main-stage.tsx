@@ -40,11 +40,6 @@ export function MainStage({ runtime, children }: { runtime: StageRuntime; childr
     };
     // Resolve the transform before input reads mouse coordinates, including catch-up frames.
     const unsubscribe = runtime.subscribe({ beforeStep: presentTransform });
-    const releaseCapture = runtime.capture.register({
-      order: 10,
-      prepare: paintFlashes,
-      draw: (context) => context.drawImage(canvas.current!, -40, -40, FLASH_WIDTH, FLASH_HEIGHT),
-    });
     const limiter = new DrawLimiter();
     let frame = 0,
       last = performance.now();
@@ -63,7 +58,6 @@ export function MainStage({ runtime, children }: { runtime: StageRuntime; childr
     return () => {
       cancelAnimationFrame(frame);
       unsubscribe();
-      releaseCapture();
     };
   }, [runtime]);
   return (
