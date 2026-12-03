@@ -8,8 +8,10 @@ import { DEFAULT_HUD_LAYOUT, type HudLayout } from '@/game/core/hud-layout';
 import { BubbleText, Dialog } from './ui';
 import { TankPortrait } from './tank-portrait';
 import type { StageRuntime } from '@/game/services/stage-runtime';
-import { STEPS_PER_SECOND } from '@/game/core/constants';
+import { STEPS_PER_SECOND, VISIBLE_AREA } from '@/game/core/constants';
 import type { RenderScaleSource } from '@/game/services/render-scale';
+
+const NO_OFFSET = { x: 0, y: 0 } as const;
 
 export function TankInfoPanel({
   pack,
@@ -38,11 +40,15 @@ export function TankInfoPanel({
   renderScale?: RenderScaleSource;
   efficient?: boolean;
 }) {
-  const [motion] = useState(() => new TankInfoMotion(layout.visible));
-  const { x: dx, y: dy } = layout.offsets.tankInfo;
+  // Inside the pause panel the pieces are in the panel's own 550x450 box, which `--panel-scale`
+  // scales and centres on the view and which clips what is outside it: no view offset, and "out"
+  // means out of the box. Standing alone, the layer is the view and the HUD layout centres them.
+  const visible = embedded ? VISIBLE_AREA : layout.visible;
+  const { x: dx, y: dy } = embedded ? NO_OFFSET : layout.offsets.tankInfo;
+  const [motion] = useState(() => new TankInfoMotion(visible));
   useLayoutEffect(() => {
-    motion.visible = layout.visible;
-  }, [motion, layout]);
+    motion.visible = visible;
+  }, [motion, visible]);
   const [startedExit, setStartedExit] = useState(false);
   const closing = phase ? phase !== 'open' : startedExit;
   const nodes = useRef(new Map<string, HTMLElement>());

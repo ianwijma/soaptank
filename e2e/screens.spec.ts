@@ -1,5 +1,6 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
+import { expectTankInfoSettled } from './helpers/tank-info';
 import { expect, test } from './helpers/frame-paced-test';
 
 test('Info exit keeps the immediate pause key on the returned dialog', async ({ page }) => {
@@ -64,18 +65,9 @@ test(`tank information shows class attributes and returns to a frozen pause`, as
     'Class1Speed1Armor100%PrimaryWeaponsBasic CannonSecondaryWeaponsN/APassiveWeaponsN/A',
   );
   await expect(dialog.locator('.tank-portrait canvas')).toBeVisible();
-  await expect
-    .poll(
-      async () =>
-        dialog.locator('.tank-portrait').evaluate((node) => {
-          const matrix = new DOMMatrix(getComputedStyle(node.parentElement!).transform);
-          // The piece rests at 359.5 of the 550x450 layout, which the HUD layout centres in the
-          // view: the window at the stage's scale of 1.
-          return Math.abs(matrix.e - (359.5 + (window.innerWidth - 550) / 2));
-        }),
-      { timeout: 15000 },
-    )
-    .toBeLessThan(0.05);
+  // The piece rests at 359.5 of the 550x450 panel, with no view offset: the portrait's real
+  // rectangle is inside the panel and the window, and nothing is cut off.
+  await expectTankInfoSettled(page, dialog, 'tank information', page.viewportSize()!);
   await page.screenshot();
   await dialog.getByRole('button', { name: 'BACK', exact: true }).click();
   await expect(dialog).toHaveCount(0);

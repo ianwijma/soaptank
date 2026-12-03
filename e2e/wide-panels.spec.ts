@@ -5,6 +5,7 @@ import type { TankDesign } from '../src/game/core/types';
 import { stageResolution } from '../src/game/render/sharpness';
 import { watchForPageErrors } from './helpers/journey/app';
 import { dismissCreatorGuide } from './helpers/main-menu';
+import { expectTankInfoSettled } from './helpers/tank-info';
 import {
   beginRun,
   boxOf,
@@ -94,6 +95,16 @@ for (const device of DEVICES) {
       const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
       await expect(paused).toBeVisible();
       await expectPanelFits(page, paused, device, '.dim-layer', 'pause panel');
+      // The tank information is part of the panel: its pieces come to rest at their authored
+      // places inside the scaled panel, with nothing cut off, and BACK returns to the pause.
+      await paused.getByRole('button', { name: 'Tank info', exact: true }).click();
+      const info = page.getByRole('dialog', { name: 'Tank information', exact: true });
+      await expect(info).toBeVisible();
+      await expectTankInfoSettled(page, info, 'tank information', sizeOf(page));
+      await info.getByRole('button', { name: 'BACK', exact: true }).click();
+      await expect(info).toHaveCount(0);
+      await expect(paused).toBeVisible();
+      await expectPanelFits(page, paused, device, '.dim-layer', 'pause panel after the info');
       // A click on a panel button lands: PLAY resumes.
       await paused.getByRole('button', { name: 'PLAY', exact: true }).click();
       await expect(paused).toHaveCount(0);
