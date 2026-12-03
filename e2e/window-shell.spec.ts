@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { defaultDrawSize } from '../src/game/services/default-draw-size';
+import { defaultDrawSize } from '../src/game/core/draw-size';
 import { waitForMainMenu } from './helpers/main-menu';
 import { stageScale } from './helpers/stage-scale';
 
@@ -27,8 +27,7 @@ for (const device of devices) {
   const expectedScale = Math.min(
     defaultDrawSize({
       coarsePointer: device.phone,
-      screenWidth: device.width,
-      screenHeight: device.height,
+      shortSide: Math.min(device.width, device.height),
     }),
     device.width / STAGE.width,
     device.height / STAGE.height,
