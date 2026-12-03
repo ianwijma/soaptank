@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 
 // The list in docs/world-state.md, as data. A World that gains or loses an own field fails the
 // first test until this list and the document both say where the field belongs. The kinds are
@@ -134,7 +135,8 @@ function notPlain(value: unknown, path: string, seen = new Set<unknown>()): stri
 // A fresh world, and one that has played long enough to fill the lists a run grows.
 function worlds(): World[] {
   const played = new World([], [], 1);
-  for (let i = 0; i < 120; i++) played.step({ ...emptyInput(), fire: true, right: i < 60 });
+  for (let i = 0; i < 120; i++)
+    played.step({ ...emptyInput(), ...movementFrom({ right: i < 60 }), fire: true });
   return [new World([], [], 1), played];
 }
 

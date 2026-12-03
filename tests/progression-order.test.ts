@@ -4,6 +4,7 @@ import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import { STARTER } from '../src/game/data/catalog';
 import { World, emptyInput, nearestExit } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 import { createTank } from '../src/game/simulation/tank';
 import { WEAPONS } from '../src/game/data/weapons';
 import { applyProjectileStatus } from '../src/game/simulation/status';
@@ -180,12 +181,13 @@ test('infection follows the interface check, so higher-level infection deaths re
 test('avatar stun suspends part clocks while interface movement and a ready manual trigger still run', () => {
   const world = new World([], [], 1);
   applyProjectileStatus(world, world.player, 'stun', 3);
-  for (let i = 0; i < 4; i++) world.step({ ...emptyInput(), right: true, fire: true });
+  const driving = { ...emptyInput(), ...movementFrom({ right: true }), fire: true };
+  for (let i = 0; i < 4; i++) world.step(driving);
   expect(world.player.x).toBeCloseTo(6);
   expect(world.stats.shots).toBe(1);
   expect(world.player.guns[0].counter).toBe(13);
   expect(world.player.status.stun).toBe(0);
-  world.step({ ...emptyInput(), right: true, fire: true });
+  world.step(driving);
   expect(world.player.x).toBeCloseTo(9);
   expect(world.player.guns[0].counter).toBe(12);
   expect(world.stats.shots).toBe(1);

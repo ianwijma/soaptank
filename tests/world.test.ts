@@ -4,6 +4,7 @@ import { importActorFixtures } from './fixtures/actor-attachments';
 import { FieldVisit } from '../src/game/core/field-visit';
 import { describe, expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom, type Directions } from '../src/game/core/movement';
 import { createTank } from '../src/game/simulation/tank';
 import { playerHealth, playStats } from '../src/game/simulation/play-stats';
 import { normalizeDesign } from '../src/game/simulation/design-stats';
@@ -17,8 +18,9 @@ const input = emptyInput;
 function finishTransit(world: World) {
   for (let i = 0; i < 300 && world.mode === 'transit'; i++) world.step(input());
 }
-function step(world: World, n: number, change: Partial<ReturnType<typeof input>> = {}) {
-  for (let i = 0; i < n; i++) world.step({ ...input(), ...change });
+type Change = Partial<ReturnType<typeof input>> & Partial<Directions>;
+function step(world: World, n: number, change: Change = {}) {
+  for (let i = 0; i < n; i++) world.step({ ...input(), ...movementFrom(change), ...change });
 }
 /**
  * A throw that replaces a crossing in progress has to end in a normal, playable state: the throw

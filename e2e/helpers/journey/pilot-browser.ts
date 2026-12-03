@@ -157,10 +157,10 @@ class JourneyPilot {
     if (!world || world.mode !== 'playing') return this.release();
     if (this.clears.length >= this.standStillAfterClears) return this.holdInField(world);
     const input = this.pilot.input(world);
-    this.key(this.keys.up, input.up);
-    this.key(this.keys.down, input.down);
-    this.key(this.keys.left, input.left);
-    this.key(this.keys.right, input.right);
+    this.key(this.keys.up, input.move.y < 0);
+    this.key(this.keys.down, input.move.y > 0);
+    this.key(this.keys.left, input.move.x < 0);
+    this.key(this.keys.right, input.move.x > 0);
     this.key('Space', input.secondary);
     const host = document.querySelector<HTMLElement>('.game-canvas');
     if (!host) return;

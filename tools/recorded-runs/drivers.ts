@@ -1,4 +1,5 @@
 import { SIMULATION_BOX } from '../../src/game/core/constants';
+import { movementFrom } from '../../src/game/core/movement';
 import type { InputFrame } from '../../src/game/core/types';
 import { WEAPONS } from '../../src/game/data/weapons';
 import { emptyInput, type World } from '../../src/game/simulation/world';
@@ -35,11 +36,12 @@ export const leaveToward = (world: World, key: 'left' | 'right' | 'up' | 'down')
   if (world.mode !== 'playing') return input;
   const horizontal = key === 'left' || key === 'right';
   const across = horizontal ? world.player.y : world.player.x;
+  let way = key;
   if (Math.abs(across) > 40) {
-    if (horizontal) input[across > 0 ? 'up' : 'down'] = true;
-    else input[across > 0 ? 'left' : 'right'] = true;
-  } else input[key] = true;
-  return input;
+    if (horizontal) way = across > 0 ? 'up' : 'down';
+    else way = across > 0 ? 'left' : 'right';
+  }
+  return { ...input, ...movementFrom({ [way]: true }) };
 };
 
 /**
@@ -51,7 +53,7 @@ export const eastBotSteer = (): Steer => {
   return (world) => {
     const input = pilot.input(world);
     if (world.mode !== 'playing' || !world.field.cleared || world.pickups.length) return input;
-    return { ...input, left: false, up: false, down: false, right: true };
+    return { ...input, ...movementFrom({ right: true }) };
   };
 };
 
@@ -76,10 +78,7 @@ export const chargeSteer = (keys: { fire?: boolean; secondary?: boolean }): Stee
       dy = target.y - world.player.y;
     return {
       ...emptyInput(),
-      left: dx < -8,
-      right: dx > 8,
-      up: dy < -8,
-      down: dy > 8,
+      ...movementFrom({ left: dx < -8, right: dx > 8, up: dy < -8, down: dy > 8 }),
       fire: !!keys.fire,
       secondary: !!keys.secondary,
       aim: { x: Math.round(SIMULATION_BOX.cx + dx), y: Math.round(SIMULATION_BOX.cy + dy) },

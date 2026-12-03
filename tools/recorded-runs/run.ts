@@ -85,7 +85,8 @@ export function recordRun(runConfig: RunConfig, driver: Driver, options: RecordO
       world.step(choice);
       frames.push({
         kind: 'step',
-        input: { ...choice, aim: { x: choice.aim.x, y: choice.aim.y } },
+        // A driver may go on changing its input object: the frame keeps its own copy.
+        input: structuredClone(choice),
         commands: copyCommands(world.lastStepCommands),
       });
     }

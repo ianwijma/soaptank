@@ -128,10 +128,8 @@ export function fieldConnectionKey(from: FieldConnection['from'], to: FieldConne
   return [`${from.col},${from.row}`, `${to.col},${to.row}`].sort().join('|');
 }
 export const emptyInput = (): InputFrame => ({
-  up: false,
-  down: false,
-  left: false,
-  right: false,
+  move: { x: 0, y: 0 },
+  held: { x: false, y: false },
   fire: false,
   secondary: false,
   aim: { x: SIMULATION_BOX.cx + 100, y: SIMULATION_BOX.cy },
@@ -1038,12 +1036,11 @@ export class World {
     const p = this.player,
       speed = CLASS_SPEED[p.design.classId - 1] ?? 1;
     const max = 6 * speed * (p.status.sticky > 0 ? 0.3 : 1);
-    for (const [axis, neg, pos] of [
-      ['x', input.left, input.right],
-      ['y', input.up, input.down],
-    ] as const) {
+    // Each axis still moves on its own, by the sign of the movement vector, not its size.
+    for (const axis of ['x', 'y'] as const) {
+      const way = Math.sign(input.move[axis]);
       let v = p.velocity[axis];
-      if (neg || pos) v = clamp(v + ((pos ? 1 : 0) - (neg ? 1 : 0)) * 0.6 * speed, -max, max);
+      if (way || input.held[axis]) v = clamp(v + way * 0.6 * speed, -max, max);
       else {
         v -= Math.sign(v) * 0.09;
         if (Math.abs(v) < 0.5) v = 0;
