@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { BOSS_TRIGGER_GROWTH } from '../src/game/core/constants';
 import { validateDesign } from '../src/game/core/profile-validation';
 import type { TankDesign } from '../src/game/core/types';
+import allyData from '../src/game/data/allies.json';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import { CHECKPOINT_VERSION, captureCheckpoint } from '../src/game/simulation/checkpoint';
 import { STAT_FORMULA_VERSION } from '../src/game/simulation/tank-stats';
@@ -200,6 +201,50 @@ describe('captureCheckpoint', () => {
       spikeCooldown: 9,
       spawnDesign: custom,
     });
+  });
+
+  test('holds the surviving allies', () => {
+    const world = played();
+    const [ally, lost] = [
+      world.spawnAlly(allyData.swarm, { x: 30, y: -20 }),
+      world.spawnAlly(allyData.mine, { x: -30, y: 20 }),
+    ];
+    ally.life = 9;
+    ally.status.sticky = 30;
+    ally.guns[0].counter = 6;
+    world.kill(lost);
+    const checkpoint = captureCheckpoint(world);
+    expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
+    expect(checkpoint.allies).toHaveLength(1);
+    const { x, y, rotation, design, life, maxLife } = ally;
+    expect(checkpoint.allies[0]).toMatchObject({
+      ...{ x, y, rotation, design, life, maxLife },
+      status: { sticky: 30 },
+    });
+    expect(checkpoint.allies[0].guns[0].counter).toBe(6);
+  });
+
+  test('holds nothing of the player’s effects, cooldowns, forcefield or shields', () => {
+    const world = played();
+    const before = captureCheckpoint(world);
+    const { player } = world;
+    Object.assign(player.status, { stun: 4, jam: 3, sticky: 30, ink: 5, infect: Infinity });
+    Object.assign(player, { forcefield: -15, forcefieldReady: false, forcefieldCounter: 7 });
+    Object.assign(player, { shield: 25, shieldManaged: true, infectCounter: 5, hurtCounter: 4 });
+    for (const gun of player.guns) Object.assign(gun, { counter: 17, burst: 2, burstTimer: 4 });
+    world.secondaryCounter = 12;
+    expect(player.guns.length).toBeGreaterThan(0);
+    expect(captureCheckpoint(world)).toStrictEqual(before);
+  });
+
+  test('holds no bubbles left lying in a field that is not cleared', () => {
+    const world = played();
+    expect(world.currentWrapper.cleared).toBe(false);
+    world.dropBubbles({ x: 0, y: 0 }, 5);
+    expect(world.pickups.length).toBeGreaterThan(0);
+    const lying = captureCheckpoint(world);
+    world.pickups = [];
+    expect(captureCheckpoint(world)).toStrictEqual(lying);
   });
 
   test('holds the boss and whether it was triggered and defeated', () => {

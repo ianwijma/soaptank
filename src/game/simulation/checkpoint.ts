@@ -5,7 +5,7 @@ import type { FieldConnection, World } from './world';
 /** The version of the checkpoint's own shape. Only a change of it makes a save no longer match. */
 export const CHECKPOINT_VERSION = 1;
 
-/** The clocks of one of an enemy's parts. Its targets and shots are not held. */
+/** The clocks of one of an enemy's or ally's parts. Its targets and shots are not held. */
 export interface CheckpointGun {
   /** The key of the part in the design. */
   key: string;
@@ -21,8 +21,8 @@ export interface CheckpointGun {
   spawnDesign?: TankDesign;
 }
 
-/** A surviving enemy. The boss is the one with `boss` set. */
-export interface CheckpointEnemy extends Vec {
+/** A surviving enemy or ally. The boss is the one with `boss` set. */
+export interface CheckpointNpc extends Vec {
   rotation: number;
   design: TankDesign;
   boss: boolean;
@@ -48,7 +48,7 @@ export type CheckpointField = Omit<Required<Field>, 'enemies'> & {
    * What the player finds in this field: its live enemies for the field they are in, else the
    * field cache's entry. Null for a field that keeps none, where a new wave is rolled.
    */
-  kept: { scale: number; destroyed: boolean; enemies: CheckpointEnemy[] } | null;
+  kept: { scale: number; destroyed: boolean; enemies: CheckpointNpc[] } | null;
 };
 
 /**
@@ -64,8 +64,13 @@ export interface Checkpoint {
   level: number;
   /** The player's tank of every level the run has had one for. */
   history: TankDesign[];
-  /** The player's tank, with its place in the field it is in and the way it faces. */
+  /**
+   * The player's tank, with its place in the field it is in and the way it faces. Its status
+   * effects, cooldowns, forcefield and shields are not held: it starts fresh.
+   */
   tank: Vec & { rotation: number; design: TankDesign; life: number };
+  /** The player's surviving allies. They are all in the field the player is in. */
+  allies: CheckpointNpc[];
   growth: number;
   unlockedParts: number[];
   /** The player's saved avatars the run draws its upgrade offers from. */
@@ -146,8 +151,8 @@ function copyGun(gun: GunState, player: Tank): CheckpointGun {
   };
 }
 
-/** `place` is where the enemy stands: a cached field keeps it apart from the tank. */
-function copyEnemy(tank: Tank, place: Vec & { rotation: number }, player: Tank): CheckpointEnemy {
+/** `place` is where the tank stands: a cached field keeps it apart from the tank. */
+function copyNpc(tank: Tank, place: Vec & { rotation: number }, player: Tank): CheckpointNpc {
   const { stun, jam, sticky, ink, weaken, infect } = tank.status;
   return {
     x: place.x,
@@ -185,7 +190,7 @@ function keptField(world: World, field: Field): CheckpointField['kept'] {
     destroyed: (stored ?? field).destroyed === true,
     enemies: entries
       .filter(({ tank }) => !tank.dead)
-      .map((entry) => copyEnemy(entry.tank, entry, world.player)),
+      .map((entry) => copyNpc(entry.tank, entry, world.player)),
   };
 }
 
@@ -210,6 +215,10 @@ export function captureCheckpoint(world: World): Checkpoint {
       design: copyDesign(player.design),
       life: player.life,
     },
+    allies: world
+      .runtimeFor(currentWrapper)
+      .allies.filter((ally) => !ally.dead)
+      .map((ally) => copyNpc(ally, ally, player)),
     growth: world.growth,
     unlockedParts: [...unlockedParts],
     avatarLibrary: world.avatarLibrary.map(copyDesign),
