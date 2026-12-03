@@ -275,9 +275,12 @@ export class GameRenderer {
         restores = this.contextRestores;
         next = 0;
       }
-      (this.app.renderer as WebGLRenderer).texture.initSource(
-        this.rasterTextures.get(rasters[next++]!).source,
-      );
+      // None when there are no pictures and only a restore kept the loop going.
+      const raster = rasters[next++];
+      if (raster)
+        (this.app.renderer as WebGLRenderer).texture.initSource(
+          this.rasterTextures.get(raster).source,
+        );
     }
   }
   /** The tank views draw the new bucket: take its textures and drop the old ones. */
