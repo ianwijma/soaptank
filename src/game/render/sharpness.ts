@@ -6,7 +6,8 @@
 // its kernel so it keeps its size in stage pixels.
 //
 // Not decided here, and kept at 1x on purpose:
-// - the main background canvas and the flashes are plain 1x canvases;
+// - the flashes are plain 1x canvases, and the main background has its own rule
+//   (`backgroundScale` in main-background-view.ts: at most one canvas pixel per CSS pixel);
 // - the empty placeholder raster (assets/raster.ts `emptyRaster`);
 //
 // The editor and viewer screens (tank-creator, tank-viewer, tank-viewer-art, creator-*) still
@@ -61,21 +62,29 @@ export interface StageResolutionInput extends RenderScale {
 }
 
 /**
- * The resolution of the main stage canvas: the pixels shown (CSS scale times device pixel ratio),
- * stepped up to the next multiple of 0.25 and never below 1, then capped so the backing store's
- * longer side stays within `canvasSideLimit` (the cap may land between steps). The cap wins over
- * the floor: on a view so large that even resolution 1 would pass it, the picture is drawn below
- * 1 and is softer than the screen, which is the honest result. Efficiency Mode is 1.
+ * The smallest resolution the main stage canvas has: a quarter of a canvas pixel per stage pixel,
+ * the first step. A stage drawn at 0.25 CSS pixels per stage pixel on a 1x screen already is this.
+ */
+export const MIN_STAGE_RESOLUTION = RESOLUTION_STEP;
+
+/**
+ * The resolution of the main stage canvas: the device pixels per stage pixel (CSS scale times
+ * device pixel ratio), stepped up to the next multiple of 0.25 so artwork is never drawn smaller
+ * than shown, at least `MIN_STAGE_RESOLUTION`, then capped so the backing store's longer side stays
+ * within `canvasSideLimit` (the cap may land between steps). There is no floor of 1: at draw size
+ * 0.5 on a 1x screen a stage pixel is half a device pixel, and a canvas of one pixel per stage
+ * pixel would hold four times the pixels the screen shows. Efficiency Mode is one canvas pixel per
+ * stage pixel, but never more than the normal result.
  */
 export function stageResolution(input: StageResolutionInput): number {
-  if (input.efficient) return 1;
   const wanted = input.cssScale * input.devicePixelRatio;
   if (!Number.isFinite(wanted) || wanted <= 0) return 1;
   // The small allowance keeps an exact multiple (1.5 x 2 = 3) from rounding up to the next step.
   const stepped = Math.ceil(wanted / RESOLUTION_STEP - 1e-9) * RESOLUTION_STEP;
   const side = Math.max(input.stageWidth, input.stageHeight),
-    cap = side > 0 ? canvasSideLimit(input.maxCanvasSide) / side : Number.POSITIVE_INFINITY;
-  return Math.min(Math.max(1, stepped), cap);
+    cap = side > 0 ? canvasSideLimit(input.maxCanvasSide) / side : Number.POSITIVE_INFINITY,
+    normal = Math.min(Math.max(MIN_STAGE_RESOLUTION, stepped), cap);
+  return input.efficient ? Math.min(1, normal) : normal;
 }
 
 /**

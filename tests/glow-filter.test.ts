@@ -39,6 +39,28 @@ test('the scaled kernel covers the authored width in texture pixels at any resol
       expect(k.extent).toBeLessThanOrEqual(191);
     }
 });
+test('below resolution 1 the box covers the authored width in texture pixels, without stepping', () => {
+  for (const width of [3, 5.5, 6, 20, 100, 255])
+    for (const resolution of [0.25, 0.5, 0.75]) {
+      const k = scaledGlowKernel(width, resolution);
+      if (Math.min(255, width) * resolution <= 1) {
+        expect(k).toBeUndefined();
+        continue;
+      }
+      expect(k!.stride).toBe(1);
+      expect(k!.size).toBeCloseTo(Math.min(255, width) * resolution, 9);
+      expect(k!.extent).toBe(Math.ceil((k!.size - 1) / 2));
+      expect(k!.size).toBeLessThan(glowKernel(width)!.size);
+      expect(steppedBox(k!)).toBeUndefined();
+    }
+  // A blur that is one texture pixel or less blurs nothing.
+  expect(scaledGlowKernel(2, 0.5)).toBeUndefined();
+  expect(scaledGlowKernel(4, 0.25)).toBeUndefined();
+  expect(scaledGlowKernel(5, 0.5)).toEqual({ size: 2.5, extent: 1, edge: 191 / 255, stride: 1 });
+  // A resolution that is not a positive number counts as 1.
+  for (const bad of [0, -1, Number.NaN])
+    expect(scaledGlowKernel(5, bad)).toMatchObject({ size: 5 });
+});
 test('wider steps keep tap counts flat on sharp canvases', () => {
   expect(scaledGlowKernel(20, 2)).toMatchObject({ stride: 2, size: 20 });
   expect(scaledGlowKernel(20, 4)).toMatchObject({ stride: 3 });
