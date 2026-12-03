@@ -227,24 +227,42 @@ export class GameRenderer {
    */
   private textureSwaps = 0;
   /**
-   * A phone takes the graphics context from a tab in the background; `draw` does nothing until it
-   * is back. Pixi then makes its shaders, buffers and textures again from what it still holds (the
-   * artwork's canvases included) as the next render uses them. That render must happen even for a
-   * held picture, because the restored canvas is empty.
+   * True while the graphics context is lost (a phone takes it from a tab in the background):
+   * nothing can be drawn or uploaded. Asked of the context itself, which is lost before the
+   * browser's event says so. Only once `init` has resolved.
+   */
+  get pictureLost() {
+    return (this.app.renderer as WebGLRenderer).context.isLost;
+  }
+  /** Counts the restored graphics contexts: what was uploaded before one is gone. */
+  private contextRestores = 0;
+  /**
+   * Pixi makes its shaders, buffers and textures again from what it still holds (the artwork's
+   * canvases included) as the next render uses them. That render must happen even for a held
+   * picture, because the restored canvas is empty.
    */
   private contextRestored = () => {
+    this.contextRestores++;
     this.textureSwaps++;
   };
   /**
    * Upload a bucket's textures before the switch, one a frame, with their mipmaps: all at once in
-   * the first frame that draws them, they would hold that frame up.
+   * the first frame that draws them, they would hold that frame up. It waits while the graphics
+   * context is lost, and starts over after a restore.
    */
   private async uploadAhead(rasters: readonly Raster[], pacer: LoadPacer, stop: () => boolean) {
-    for (const raster of rasters) {
+    let restores = this.contextRestores,
+      next = 0;
+    while (next < rasters.length) {
       await pacer.paint();
       if (stop()) return;
+      if (this.pictureLost) continue;
+      if (restores !== this.contextRestores) {
+        restores = this.contextRestores;
+        next = 0;
+      }
       (this.app.renderer as WebGLRenderer).texture.initSource(
-        this.rasterTextures.get(raster).source,
+        this.rasterTextures.get(rasters[next++]!).source,
       );
     }
   }
@@ -353,8 +371,7 @@ export class GameRenderer {
    * draws the latest state.
    */
   draw(world: World, settings: Settings, alpha = 1) {
-    // Asked of the context itself: it is lost before the browser's event says so.
-    if ((this.app.renderer as WebGLRenderer).context.isLost) return;
+    if (this.pictureLost) return;
     const motion = this.motion(world, alpha);
     const resolution = this.stageResolution(settings),
       { width, height } = this.view.visible;
