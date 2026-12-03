@@ -65,12 +65,13 @@ function copyDesign(design: TankDesign): TankDesign {
     life: design.life,
     reward: design.reward,
     speed: design.speed,
-    // Profile validation does not check these two, and no rule reads a stored value of either.
-    difficulty: Number(design.difficulty) || 0,
+    // Profile validation checks neither this nor a part's `twin`, so anything else than a finite
+    // number or a string link is replaced.
+    difficulty: Number.isFinite(design.difficulty) ? design.difficulty : 0,
     parts: design.parts.map((part) => ({
       key: part.key,
       type: part.type,
-      twin: part.twin || '',
+      twin: typeof part.twin === 'string' ? part.twin : '',
       x: part.x,
       y: part.y,
       rotation: part.rotation,

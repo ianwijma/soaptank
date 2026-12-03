@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { validateDesign } from '../src/game/core/profile-validation';
 import type { TankDesign } from '../src/game/core/types';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import { CHECKPOINT_VERSION, captureCheckpoint } from '../src/game/simulation/checkpoint';
@@ -59,6 +60,23 @@ describe('captureCheckpoint', () => {
       expect(Object.keys(design)).not.toContain('extra');
       expect(Object.keys(design.parts[0])).not.toContain('callback');
     }
+  });
+
+  test('takes only finite numbers and string links from what profile validation lets in', () => {
+    const odd = {
+      ...STARTER,
+      id: 'saved-avatar',
+      avatar: true,
+      difficulty: 'Infinity',
+      parts: STARTER.parts.map((part) => ({ ...part, twin: { key: part.key } })),
+    } as unknown as TankDesign;
+    expect(validateDesign(odd)).toBe(true);
+    const world = new World([], [], 17, undefined, undefined, [odd]);
+    const checkpoint = captureCheckpoint(world);
+    expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
+    const [design] = checkpoint.avatarLibrary;
+    expect(design.difficulty).toBe(0);
+    expect(design.parts.map((part) => part.twin)).toEqual(STARTER.parts.map(() => ''));
   });
 
   test('holds the player, the run, the map, the random state and the versions', () => {
