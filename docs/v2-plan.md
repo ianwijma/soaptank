@@ -154,8 +154,8 @@ The maintainer settled these while step 7 of section 8 (workstream A) was being 
 - **UNCONFIRMED: 60 frames.** A screen within 2% of 60 Hz draws every frame, so it can draw up to 2% more than 60 a second. A strict cap would drop frames on such screens.
 - **UNCONFIRMED: what moves smoothly.** Tanks, projectiles, pickups, the camera and what follows them are blended between rule steps. Animation frames, radar arrows, the minimap, the bars panel, flashes and shake are not. A move of more than 100 px in one step (200 px for the camera) is shown at once instead of blended.
 - **UNCONFIRMED: the picture behind a panel.** The picture behind pause, the upgrade and edit menu and the win panel is held still, as the frozen picture was. The rules' artwork frames still advance underneath. On pause, flashes on screen at that moment stay in the held picture; on upgrade and win they fade.
-- **UNCONFIRMED: Efficiency Mode.** It draws the game at resolution 1, pixelated, and the offscreen tank pictures at 2.
-- **UNCONFIRMED: canvas resolution.** It moves in steps of 0.25 and is never smaller than shown, up to a cap. The cap is the GPU's own limit, with an upper bound of 8192 on the longer side. A view too large for the cap is drawn below the screen's resolution.
+- **UNCONFIRMED: Efficiency Mode.** It draws the game pixelated at resolution 1, or lower where the normal resolution is lower, and the offscreen tank pictures at 2.
+- **UNCONFIRMED: canvas resolution.** It is the draw size times the device pixel ratio, stepped up to the next 0.25, at least 0.25, up to a cap. So a draw size below 1 is drawn at the screen's pixels. The cap is the GPU's own limit, with an upper bound of 8192 on the longer side. A view too large for the cap is drawn below the screen's resolution.
 - **UNCONFIRMED: artwork buckets.** Artwork is drawn at 2, 4 or 8, within a memory budget of 256 MB that nothing reaches today. The rule ignores a part's own scale, so a part scaled 2 gets 0.5 picture pixels per screen pixel when the resolution equals the bucket.
 - **UNCONFIRMED: offscreen tank pictures.** The upgrade menu's tanks and the portrait are drawn in steps of 0.5, between 2 and 4.
 - **UNCONFIRMED: radar ring.** The arrows' ring is the smaller half of the view minus 25 and minus 5, which is today's 200 to 220 at 550×450.
@@ -164,7 +164,8 @@ The maintainer settled these while step 7 of section 8 (workstream A) was being 
 - **UNCONFIRMED: screens that fill the window.** On the start screen, the menu, the settings, the editor, the viewer, My tanks and the upgrade menu, the background and effects cover the window and the 550×450 layout sits centred at the smaller of the draw size and what fits.
 - **UNCONFIRMED: panels over a run.** Pause, upgrade and edit, win and the secondary-weapon help are shrunk to fit the window when the draw size would cut them off. The game behind them is not.
 - **UNCONFIRMED: draw size slider.** It applies on release when dragged with the mouse, and at once with the keys. Before Play the start screen uses the device default; the chosen size applies once the profile is loaded.
-- **UNCONFIRMED: background particles.** Their count scales with the visible area (15 a layer at 550×450). A particle's pixel can differ by 1 of 255 from before.
+- **UNCONFIRMED: tank information in pause.** It sits in the pause panel's own 550×450 box, as part of the panel, and is not centred on the view on its own.
+- **UNCONFIRMED: background particles.** The background is one canvas with min(1, draw size) canvas pixels per game pixel. The particle count scales with the visible area (15 a layer at 550×450), up to 128 a layer. A particle's pixel can differ by 1 of 255 from before.
 - **UNCONFIRMED: screen backgrounds.** The start screen is transparent over the particle background, My tanks lost its header bar's own background, and the editor's first-run guide veil covers the whole view.
 - **UNCONFIRMED: weapon panel.** It stays hidden until its first reveal, so a tank with six or more weapon rows no longer shows part of it in a run's first frames.
 - **UNCONFIRMED: field disc.** It is drawn by a shader. Its soft edge differs slightly from the old picture.
@@ -689,7 +690,7 @@ The text above is the plan as it was written before the work, so its "today" is 
 
 | Item | What is in place |
 | --- | --- |
-| Render scale | `src/game/services/render-scale.ts` publishes the scale, and `src/game/render/sharpness.ts` turns it into the canvas resolution. The main canvas and the upgrade and portrait pictures follow it. The Quality setting is removed. |
+| Render scale | `src/game/services/render-scale.ts` publishes the scale, and `src/game/render/sharpness.ts` turns it into the canvas resolution: draw size times device pixel ratio, stepped up to 0.25, from 0.25 to the GPU's limit (at most 8192 on the longer side). The main canvas and the upgrade and portrait pictures follow it. The Quality setting is removed. |
 | Sharp textures | `src/game/assets/art-buckets.ts` draws the leaf pictures at 2, 4 or 8 while the game keeps playing, within the GPU's texture limit and a memory budget. The field disc is a shader (`src/game/render/field-disc.ts`). |
 | Filters | The main game's colour, alpha and glow filters run at the canvas resolution, and a glow keeps its size in stage pixels (`src/game/render/glow-filter.ts`). |
 | Wide view | The game, background and flash canvases cover the window, with the 550×450 simulation box centred. `src/game/services/window-view.ts` is the one source of the view. |
@@ -697,10 +698,10 @@ The text above is the plan as it was written before the work, so its "today" is 
 | Narrow screens | Different from the bullet: the view does not shrink to fit the box, so a phone sees less. The draw size (`src/game/core/draw-size.ts`, 0.5 to 3, default 2 on a desktop and 1 on a phone) replaces zoom. |
 | Aim reach | Different from the bullet: there is no limit for now. The zoom setting is gone. |
 | Off-screen activity | Checked: no rule treats off-screen as inactive. The only off-screen test is the radar's (`src/game/core/tactical-hud.ts`). |
-| HUD anchoring | `src/game/core/hud-layout.ts` puts the minimap top-left, the weapon panel top-right, the bars bottom-left and the pause button bottom-right. On a phone at least 821 game pixels wide the bars sit top centre; narrower views draw them shorter if needed. |
+| HUD anchoring | `src/game/core/hud-layout.ts` puts the minimap top-left, the weapon panel top-right, the bars bottom-left and the pause button bottom-right. On a phone at least 821 game pixels wide the bars sit top centre; narrower views draw them shorter if needed. The tank information shown in pause is placed in the pause panel's box instead. |
 | Radar | Off screen means outside the real visible area, and the arrows' ring follows the view (`radarRing` in `view-geometry.ts`). |
-| Backgrounds and effects | The particle background (`src/game/render/main-background-view.ts`), flashes, ink, the white screen clip and the dim cover the view. The menu's background effect covers the window and its version label sits in the window's corner, as the maintainer asked. |
-| Pause, upgrade and win screens | Panels over the live view under a black 50% dim (`src/components/dim-layer.tsx`). The frozen-picture and blur code is deleted. |
+| Backgrounds and effects | The particle background (`src/game/render/main-background-view.ts`), flashes, ink, the white screen clip and the dim cover the view. The particle background is one opaque canvas with min(1, draw size) canvas pixels per game pixel and at most 128 particles a layer. The menu's background effect covers the window and its version label sits in the window's corner, as the maintainer asked. |
+| Pause, upgrade and win screens | Panels over the live view under a black 50% dim (`src/components/dim-layer.tsx`). Panels over a run are scaled to fit the window. The panel box (`.stage-dialog`) clips without being a scroll container. The frozen-picture and blur code is deleted. |
 | Frame rate and smooth motion | At most 60 draws a second (`src/game/services/draw-limiter.ts`) and no setting, which differs from the bullet. Placement is blended between rule steps (`src/game/render/motion-history.ts`). |
 | Memory and load time | Pixel copies and PNG text are made on first use, and the load reports steady progress (`src/game/assets/load-steps.ts`). The load itself did not get faster. |
 
@@ -721,6 +722,7 @@ The page header and footer are removed: the game frame is the whole window.
 - The picture is up to one rule step (20 ms) behind the rules, because of blending.
 - With no aim limit, a larger view or a smaller draw size lets a teleport part reach farther.
 - The seeded input digest in `tests/input-characterization.test.ts` was replaced when zoom was removed. The new digest was verified to pass on the old code.
+- At a canvas resolution below 1 a glow was twice too wide. This is fixed. Such resolutions exist only since this step.
 
 **Tests retired or rewritten.**
 
@@ -735,7 +737,9 @@ The page header and footer are removed: the game frame is the whole window.
 
 New browser specs: `render-scale`, `pause-backdrop`, `upgrade-backdrop`, `win-backdrop`, `art-buckets`, `field-disc`, `window-shell`, `load-progress`, `offscreen-sharpness`, `hud-layout`, `wide-view`, `wide-hud` and `wide-panels`.
 
-Row A of "Tests each workstream adds" (section 5) is covered: `e2e/wide-view.spec.ts` runs several window shapes with a canvas the size of the window, `e2e/wide-hud.spec.ts` keeps the HUD inside the window and checks the artwork's size at pixel ratios 1 and 2, and `e2e/render-scale.spec.ts` checks the canvas's backing size.
+Row A of "Tests each workstream adds" (section 5) is covered: "Canvas size matches the window, the HUD stays inside the view, artwork is drawn at least as large as it is shown", at 16:9, ultrawide and a phone both ways, at pixel ratios 1 and 2. `e2e/wide-view.spec.ts` checks the view over several window shapes, `e2e/wide-hud.spec.ts` checks the canvas, the HUD and the artwork's size at both pixel ratios, and `e2e/wide-panels.spec.ts` checks the panels over a run. `e2e/render-scale.spec.ts` also checks the canvas's backing size.
+
+The "fractional exports" test in `e2e/creator-point.spec.ts` got the 180 s limit of its sibling tests. No assertion changed.
 
 **Found, not changed.** Reported by the agents that did the work and by the second reviews. Not every one was checked again.
 
@@ -750,6 +754,10 @@ Row A of "Tests each workstream adds" (section 5) is covered: `e2e/wide-view.spe
 - **Upgrade screen.** `UPGRADE_SCREEN.shade` is data that nothing draws. Its card canvases are 550×550 but show about 176×230.
 - **Very short views.** HUD groups can meet.
 - **Heal beam.** A stun that delays its re-anchor past 3 steps still blends that one move.
+- **Start of a run.** Under software rendering, Play to the first game frame takes longer at 1920×1080 (1.9 s to 3.3 s, measured locally), because the canvas is the whole window.
+- **Editor under software rendering.** The "fractional exports" pointer test, at a 2600×2200 window, runs two to three times slower than before the wide view (11 s to 23 s locally). The cause is not fully explained.
+- **Safe-area insets.** They are converted and unit-tested but inactive: the page sets no `viewport-fit=cover`, and the menus and panels are not inset-aware.
+- **Browser zoom.** A browser zoomed out below 100% still gets one background pixel per CSS pixel.
 
 **Second review.** The GPT reviewers hit their usage limit on 2026-12-03, so by the maintainer's decision an independent Claude Opus reviewer reviewed every pull request of this step. Each pull request carries the record as a comment.
 
@@ -1166,7 +1174,7 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 - Graphics-context recovery, and fullscreen on current iPhones. (Verified in step 7: no rule treats off-screen enemies as inactive. Non-player tanks are deactivated by the field radius, projectiles by a radius and AI ranges are world distances; the only off-screen test is the radar's. Pixi 8.22 runs a filter at resolution 1 by default, and a filter stack at its lowest filter's resolution; fixed in #75.)
 - The shader field disc on a GPU with only medium-precision floats.
 - The page shell's CSS, the draw size slider and the view in Firefox, Safari and on a real iPhone.
-- Performance and memory of the wide view on a mid-range phone.
+- Performance and memory of the wide view on a real mid-range phone and on a real GPU.
 - The sharpness cap on screens beyond 8192 pixels.
 - Whether the drawing code can run on a server.
 - Performance of tier 8 tanks on a phone.
