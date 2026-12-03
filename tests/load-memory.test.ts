@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { alphaHit, rasterPixels, rasterUrl, type Raster } from '../src/game/assets/raster';
 import { composeSymbol } from '../src/game/assets/svg-compose';
-import { runLoadSteps, timePacer, type LoadPacer } from '../src/game/assets/load-steps';
+import { nextTask, runLoadSteps, timePacer, type LoadPacer } from '../src/game/assets/load-steps';
 
 /** A canvas stand-in that counts how often its pixels and PNG are read. */
 function fakeCanvas(width: number, height: number, alpha: (x: number, y: number) => number) {
@@ -82,7 +82,7 @@ test('a composed leaf still gets its PNG, once, and the raster is not encoded be
   expect(rasterUrl({ ...leaf, url: '' })).toBe('');
 });
 
-const immediate: LoadPacer = { tick: async () => {}, yieldNow: async () => {} };
+const immediate: LoadPacer = { tick: async () => {}, paint: async () => {} };
 
 test('progress starts at 0, never goes back, ends at exactly 1 and counts every step', async () => {
   const seen: number[] = [],
@@ -116,13 +116,14 @@ test('no steps report nothing', async () => {
   expect(seen).toEqual([]);
 });
 
-test('the pacer yields only when its time budget is used up', async () => {
+test('a visible page yields only when its time budget is used up', async () => {
   let clock = 0,
     yields = 0;
   const pacer = timePacer(
     10,
     () => clock,
     async () => void yields++,
+    () => false,
   );
   for (let i = 0; i < 9; i++) {
     clock += 1;
@@ -135,8 +136,58 @@ test('the pacer yields only when its time budget is used up', async () => {
   clock += 5;
   await pacer.tick();
   expect(yields).toBe(1);
-  await pacer.yieldNow();
-  expect(yields).toBe(2);
+});
+
+test('the first paint waits for a frame and then a task', async () => {
+  const seen: string[] = [];
+  const pacer = timePacer(
+    10,
+    () => 0,
+    async () => void seen.push('task'),
+    () => false,
+    async () => void seen.push('frame'),
+  );
+  await pacer.paint();
+  expect(seen).toEqual(['frame', 'task']);
+});
+
+test('a hidden page does not yield or wait for a frame', async () => {
+  let clock = 0,
+    waits = 0,
+    hidden = true;
+  const wait = async () => void waits++;
+  const pacer = timePacer(
+    10,
+    () => clock,
+    wait,
+    () => hidden,
+    wait,
+  );
+  await pacer.paint();
+  clock += 100;
+  await pacer.tick();
+  expect(waits).toBe(0);
+  // Shown again: the budget is long used up, so the next step yields.
+  hidden = false;
+  await pacer.tick();
+  expect(waits).toBe(1);
+});
+
+test('a task yield uses scheduler.yield, or a message post where it is missing', async () => {
+  let yielded = 0,
+    posted = 0;
+  class Channel extends MessageChannel {
+    constructor() {
+      super();
+      posted++;
+    }
+  }
+  const scheduler = { yield: async () => void yielded++ };
+  await nextTask({ scheduler, MessageChannel: Channel });
+  expect([yielded, posted]).toEqual([1, 0]);
+  await nextTask({ MessageChannel: Channel });
+  await nextTask({ scheduler: {}, MessageChannel: Channel });
+  expect([yielded, posted]).toEqual([1, 2]);
 });
 
 test('a failing step stops the load and reports the error', async () => {
