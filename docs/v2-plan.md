@@ -61,7 +61,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | Order                          | Widescreen before mobile, because phones are wide and need the same view and HUD anchoring.                                                                                                      | Decided |
 | Frame rate                     | The picture is drawn at the screen's refresh rate by default, with a setting to limit it higher or lower. Changed on 2026-12-03, see "Decided on 2026-12-03, for step 7". | Decided |
 | Game speed                     | The rules always advance at the same speed, whatever the frame rate. The speed options are removed: 35 and 65 in the settings, and the 90 that the "efficient" setting applies.                  | Decided |
-| Pause, upgrade and win screens | Panels over the live game view, dimmed behind them, in place of today's frozen 550×450 picture.                                                                                                  | Decided |
+| Pause, upgrade and win screens | Panels over the live game view, dimmed behind them, in place of today's frozen 550×450 picture. Done in step 7: the picture behind the panels is held still (a reading, see "How the items were read (step 7)").                                                                                                  | Decided |
 | Mobile controls                | Twin-stick: one side of the screen moves, the other aims.                                                                                                                                        | Decided |
 | Tank facing                    | Today's rule stays: small tanks face the aim, large tanks turn with their movement. The aim (mouse or aim stick) points the turrets. Turning the hull toward the aim was considered and dropped. | Decided |
 | Diagonal speed                 | One top speed in every direction, for keys and sticks alike. Keyboard diagonals become slightly slower than today.                                                                               | Decided |
@@ -145,6 +145,7 @@ The maintainer settled these while step 7 of section 8 (workstream A) was being 
 | Bars on a narrow view | When the view is narrower than the bars panel, the bars are drawn shorter to fit; the name and numbers keep their size. This holds on a desktop and on a phone. | Decided |
 | Phone bars on a narrow view | The bars sit between the minimap and the weapon panel only when the full panel fits there, which needs a view at least 821 game pixels wide. On a narrower view they sit at the bottom of the screen, as on a desktop, because the bars are slim and the place under the minimap is taken by the edit button (changed on 2026-12-04; they were first placed below the minimap and the weapon panel). | Decided |
 | Key hints and About | Removed with the page header and footer. The start field's tutorial text teaches the controls and the settings show the key bindings. The About text can return with the public launch pages. | Decided |
+| Layout of the screens that fill the window | On the start screen, the main menu and the settings the background and effects cover the whole window and the version label sits in the window's corner. The title and buttons keep their 550×450 layout, centred at the draw size (confirmed on 2026-12-04). | Decided |
 | Second review during step 7 | While the GPT reviewers are unavailable (usage limit reached on 2026-12-03), an independent Claude Opus reviewer does the second review. | Decided |
 | Screens that fill the window | Everything that is not rebuilt later fills the window in step 7: the start screen with the profile selector, the main menu, the settings, the game, the HUD, and the pause and win screens. The editor and the tank viewer (workstream E), the upgrade screen (workstream H) and My tanks keep their 550×450 layout, centred; the upgrade screen only gets the dimmed live view behind it. | Decided |
 | Page header | Removed. The game fills the whole window. The "Actual size" and "Fullscreen" buttons and the "Soap Tank home" link are gone. | Decided |
@@ -161,9 +162,9 @@ The maintainer settled these while step 7 of section 8 (workstream A) was being 
 - **UNCONFIRMED: radar ring.** The arrows' ring is the smaller half of the view minus 25 and minus 5, which is today's 200 to 220 at 550×450.
 - **UNCONFIRMED: bars on a very narrow view.** The bars panel stops shrinking at 300 game pixels; on a view narrower than about 325 it runs off the right edge. A long name is cut with an ellipsis before the count. The pause button sits over the bars' right end, as it already did at 550 wide.
 - **UNCONFIRMED: large minimap on a phone.** The open large minimap covers the phone's top-centre bars.
-- **UNCONFIRMED: screens that fill the window.** On the start screen, the menu, the settings, the editor, the viewer, My tanks and the upgrade menu, the background and effects cover the window and the 550×450 layout sits centred at the smaller of the draw size and what fits.
+- **UNCONFIRMED: screens that fill the window.** The editor, the viewer, My tanks and the upgrade menu, which keep their 550×450 layout by decision, sit over the same window-filling background.
 - **UNCONFIRMED: panels over a run.** Pause, upgrade and edit, win and the secondary-weapon help are shrunk to fit the window when the draw size would cut them off. The game behind them is not.
-- **UNCONFIRMED: draw size slider.** It applies on release when dragged with the mouse, and at once with the keys. Before Play the start screen uses the device default; the chosen size applies once the profile is loaded.
+- **UNCONFIRMED: draw size slider.** It applies on release when dragged with the mouse, and at once with the keys. Before Play the start screen uses the device default; the chosen size applies once the profile is loaded. Closing the settings during a drag drops the dragged value.
 - **UNCONFIRMED: tank information in pause.** It sits in the pause panel's own 550×450 box, as part of the panel, and is not centred on the view on its own.
 - **UNCONFIRMED: background particles.** The background is one canvas with min(1, draw size) canvas pixels per game pixel. The particle count scales with the visible area (15 a layer at 550×450), up to 128 a layer. A particle's pixel can differ by 1 of 255 from before.
 - **UNCONFIRMED: screen backgrounds.** The start screen is transparent over the particle background, My tanks lost its header bar's own background, and the editor's first-run guide veil covers the whole view.
@@ -691,14 +692,14 @@ The text above is the plan as it was written before the work, so its "today" is 
 | Item | What is in place |
 | --- | --- |
 | Render scale | `src/game/services/render-scale.ts` publishes the scale, and `src/game/render/sharpness.ts` turns it into the canvas resolution: draw size times device pixel ratio, stepped up to 0.25, from 0.25 to the GPU's limit (at most 8192 on the longer side). The main canvas and the upgrade and portrait pictures follow it. The Quality setting is removed. |
-| Sharp textures | `src/game/assets/art-buckets.ts` draws the leaf pictures at 2, 4 or 8 while the game keeps playing, within the GPU's texture limit and a memory budget. The field disc is a shader (`src/game/render/field-disc.ts`). |
+| Sharp textures | `src/game/assets/art-buckets.ts` draws the leaf pictures at 2, 4 or 8 while the game keeps playing, within the GPU's texture limit and a memory budget. The field disc is a shader (`src/game/render/field-disc.ts`). Different from the bullet: there are no smaller copies for zoom-out; the smallest bucket is the 2× base, the textures have mipmaps, and with zoom gone nothing is drawn below resolution 0.25. |
 | Filters | The main game's colour, alpha and glow filters run at the canvas resolution, and a glow keeps its size in stage pixels (`src/game/render/glow-filter.ts`). |
-| Wide view | The game, background and flash canvases cover the window, with the 550×450 simulation box centred. `src/game/services/window-view.ts` is the one source of the view. |
+| Wide view | The game, background and flash canvases cover the window, with the 550×450 simulation box centred. `src/game/services/window-view.ts` is the one source of the view. On the start screen, the main menu and the settings, filling the window means that the background and effects cover it and the version label sits in its corner, while the title and buttons keep their 550×450 layout, centred at the draw size (smaller when it does not fit). |
 | One coordinate module | `src/game/core/view-geometry.ts` converts between the field, the simulation box, the visible area and screen pixels. The editor and viewer keep their own conversions (workstream E). |
 | Narrow screens | Different from the bullet: the view does not shrink to fit the box, so a phone sees less. The draw size (`src/game/core/draw-size.ts`, 0.5 to 3, default 2 on a desktop and 1 on a phone) replaces zoom. |
 | Aim reach | Different from the bullet: there is no limit for now. The zoom setting is gone. |
 | Off-screen activity | Checked: no rule treats off-screen as inactive. The only off-screen test is the radar's (`src/game/core/tactical-hud.ts`). |
-| HUD anchoring | `src/game/core/hud-layout.ts` puts the minimap top-left, the weapon panel top-right, the bars bottom-left and the pause button bottom-right. On a phone at least 821 game pixels wide the bars sit top centre; narrower views draw them shorter if needed. The tank information shown in pause is placed in the pause panel's box instead. |
+| HUD anchoring | `src/game/core/hud-layout.ts` puts the minimap top-left, the weapon panel top-right, the bars bottom-left and the pause button bottom-right. On a phone at least 821 game pixels wide the bars sit top centre; otherwise they sit at the bottom, as on a desktop. A view narrower than the panel draws them shorter. The tank information shown in pause is placed in the pause panel's box instead. |
 | Radar | Off screen means outside the real visible area, and the arrows' ring follows the view (`radarRing` in `view-geometry.ts`). |
 | Backgrounds and effects | The particle background (`src/game/render/main-background-view.ts`), flashes, ink, the white screen clip and the dim cover the view. The particle background is one opaque canvas with min(1, draw size) canvas pixels per game pixel and at most 128 particles a layer. The menu's background effect covers the window and its version label sits in the window's corner, as the maintainer asked. |
 | Pause, upgrade and win screens | Panels over the live view under a black 50% dim (`src/components/dim-layer.tsx`). Panels over a run are scaled to fit the window. The panel box (`.stage-dialog`) clips without being a scroll container. The frozen-picture and blur code is deleted. |
@@ -730,8 +731,9 @@ The page header and footer are removed: the game frame is the whole window.
 | --- | --- |
 | #73 | Tests that used the Quality row now use Music. |
 | #77 | `e2e/pause-bitmap.spec.ts` retired; `e2e/pause-layout.spec.ts` and `tests/pause-motion.test.ts` rewritten. |
-| #79 | `tests/stage-capture.test.ts` and `tests/bitmap-blur.test.ts` retired; `tests/upgrade-motion.test.ts` rewritten; the win, upgrade and main-effects tests that read the frozen picture edited. |
+| #79 | `tests/stage-capture.test.ts` and `tests/bitmap-blur.test.ts` retired; `tests/upgrade-motion.test.ts` rewritten, with one test about the bitmap seam retired; the win, upgrade and main-effects tests that read the frozen picture edited. |
 | #83 | The three header-link tests and the fullscreen parts of two specs retired; "Home and Back before Play" rewritten; specs that used "Actual size" or sized the stage adapted. |
+| #85 | `tests/hud-layout.test.ts` edited for the bottom placement of the bars. |
 | #87 | The zoom tests of input, profile and settings rewritten for the draw size; the seeded input digest replaced; browser specs and fixtures that used zoom adapted. |
 | #81, #88, #89 | Flaky browser tests fixed (load progress, upgrade backdrop, palette tabs). No product code changed. |
 
@@ -743,8 +745,11 @@ The "fractional exports" test in `e2e/creator-point.spec.ts` got the 180 s limit
 
 **Found, not changed.** Reported by the agents that did the work and by the second reviews. Not every one was checked again.
 
-- **CI.** `bun install` hangs on CI runners several times a day, and the job is then cancelled at its time limit. A re-run passes.
-- **A slow rule test.** "the scanline gives exactly the sizes of the cell-by-cell loop" once ran into its 5 s limit on a slow runner.
+- **CI.** From the lead's own CI observations on 2026-12-03 and 2026-12-04: `bun install` hung on a CI runner about ten times over the two days of this step (a job is then cancelled at its time limit; a re-run passed each time).
+- **A slow rule test.** From the same observations: the rule test "the scanline gives exactly the sizes of the cell-by-cell loop" ran into its 5 s limit once on a slow runner (the `develop` run for commit 8181b03).
+- **Creator filter.** The creator's grey `ColorMatrixFilter` still runs at resolution 1 (#75).
+- **Old comment.** A doc comment in `src/game/core/upgrade-loading.ts` still says "bitmap history" (#79).
+- **Fractional pixel ratio.** The stage is positioned on whole CSS pixels, which at a device pixel ratio such as 1.25 need not be whole device pixels (#83).
 - **Soft pictures.** The tank library's previews and the creator and viewer canvases are still fixed-scale pictures, soft on a dense screen.
 - **History.** The app-history sequencer's `navigate` event is no longer sent by anything.
 - **Held picture.** An ink splash or collapse flash on screen when a menu opens stays in it.
@@ -755,7 +760,7 @@ The "fractional exports" test in `e2e/creator-point.spec.ts` got the 180 s limit
 - **Very short views.** HUD groups can meet.
 - **Heal beam.** A stun that delays its re-anchor past 3 steps still blends that one move.
 - **Start of a run.** Under software rendering, Play to the first game frame takes longer at 1920×1080 (1.9 s to 3.3 s, measured locally), because the canvas is the whole window.
-- **Editor under software rendering.** The "fractional exports" pointer test, at a 2600×2200 window, runs two to three times slower than before the wide view (11 s to 23 s locally). The cause is not fully explained.
+- **Editor under software rendering.** The "fractional exports" pointer test, at a 2600×2200 window, runs slower since the wide view. Locally it took 11 s on `develop` and 31 s on the #86 branch before the review fixes, and 23 s after them. A comment in the test gives 35 s on `develop` in CI. The cause is not fully explained.
 - **Safe-area insets.** They are converted and unit-tested but inactive: the page sets no `viewport-fit=cover`, and the menus and panels are not inset-aware.
 - **Browser zoom.** A browser zoomed out below 100% still gets one background pixel per CSS pixel.
 
@@ -1171,7 +1176,7 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 - Pass rates of the existing tests over many runs. One baseline run and the CI history are recorded in `docs/safety-net.md`.
 - The text counts of stage-size references and of presentation tests.
 - Whether a run gives the same result in Safari, on an iPhone and on ARM devices. The seed-17 recording matched every checkpoint in Bun and in Chromium on x86 (section 5, phase 3).
-- Graphics-context recovery, and fullscreen on current iPhones. (Verified in step 7: no rule treats off-screen enemies as inactive. Non-player tanks are deactivated by the field radius, projectiles by a radius and AI ranges are world distances; the only off-screen test is the radar's. Pixi 8.22 runs a filter at resolution 1 by default, and a filter stack at its lowest filter's resolution; fixed in #75.)
+- Graphics-context recovery, and fullscreen on current iPhones.
 - The shader field disc on a GPU with only medium-precision floats.
 - The page shell's CSS, the draw size slider and the view in Firefox, Safari and on a real iPhone.
 - Performance and memory of the wide view on a real mid-range phone and on a real GPU.
@@ -1183,3 +1188,5 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 - Whether "Soap Tank" is free in the trademark registers (not searched, by decision).
 - Whether the kept content may be published under these terms. No legal review has been done.
 - itch.io's current tag list and Discord's length limit for a server description.
+
+Verified in step 7: no rule treats off-screen enemies as inactive. Non-player tanks are deactivated by the field radius, projectiles by a radius and AI ranges are world distances; the only off-screen test is the radar's. Pixi 8.22 runs a filter at resolution 1 by default, and a filter stack at its lowest filter's resolution; fixed in #75.
