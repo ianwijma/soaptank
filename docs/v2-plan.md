@@ -171,6 +171,46 @@ The maintainer settled these while step 7 of section 8 (workstream A) was being 
 - **UNCONFIRMED: weapon panel.** It stays hidden until its first reveal, so a tank with six or more weapon rows no longer shows part of it in a run's first frames.
 - **UNCONFIRMED: field disc.** It is drawn by a shader. Its soft edge differs slightly from the old picture.
 
+### Decided on 2026-12-04, for step 8
+
+The maintainer settled these while step 8 of section 8 (workstreams B and C, and the basic test arena of workstream F) was being worked on. Where they differ from the text of those workstreams, these hold. The Topic column names the workstream line each one settles.
+
+| Topic | Decision | State |
+| --- | --- | --- |
+| Movement (workstream B, "One top speed in every direction") | With one top speed, today's speed-up and coast values apply along the movement direction. Speed is capped by length. | Decided |
+| Two devices (workstream B, "Input layer") | The most recently used device takes over everything: move, aim and fire. | Decided |
+| Stick aim (workstream B, "Touch") | The aim point is at a fixed distance in the stick direction. How far the stick is pushed only sets the teleport distance. | Decided |
+| Teleport on a stick (workstream B, "Touch") | A full push is the edge of the visible view. | Decided |
+| Handling values (workstream B, "Handling values") | They are not shown in today's creator. They wait for the new editor. The test arena readout shows them. | Decided |
+| Map action (workstream B, "Key bindings") | The default key is M. | Decided |
+| Conflicting bindings (workstream B, "Key bindings") | The new binding is refused. This differs from "flagged". | Decided |
+| Gamepad (workstream B, "Key bindings" and "Gamepad") | Every action is rebindable to a gamepad button on the same screen, in step 8. | Decided |
+| Touch controls (workstream B, "Touch") | They are shown to anyone whose last input was touch, not to phones only. | Decided |
+| Secondary-fire button (workstream B, "Touch") | It follows the aim stick. | Decided |
+| Aim assist (workstream B, "Aim assist") | The starting cone and pull values are chosen during the work, recorded as unconfirmed, and tuned in the arena. | Decided |
+| Portrait (workstream B, "Mobile page behavior") | The game is playable in portrait, with its own layout. | Decided |
+| Volume (workstream B, "Audio") | There are separate sliders for sound and music, in step 8. | Decided |
+| App icons (workstream B, "Installable and offline") | A simple stand-in made from Soap Tank's own artwork. | Decided |
+| New version in an installed copy (workstream B, "Installable and offline") | An "update ready" notice with a reload button, shown outside a run only. | Decided |
+| Run-save storage (workstream C, "Profile, same workstream") | IndexedDB. | Decided |
+| Run saves (workstream C, "Checkpoints") | A save is a point to return to, not a replay. There is one run save per profile slot, plus the previous checkpoint as a backup. It is removed when the run ends. There is no saved-runs overview. | Decided |
+| Pickups in flight at a field clear (workstream C, "Pickups in flight") | The save waits until they land. | Decided |
+| Continue (workstream C, "Resume") | When a save exists, Play becomes Continue, with New game beside it. The "Use saved avatars from previous game" checkbox stays. | Decided |
+| A save that no longer matches (workstream C, "After a game update") | Only a change of the save-format version counts. The stat-formula version stored in the save is used. | Decided |
+| Arena mode (workstream F, "Test arena"; open in section 9) | A World option that switches off waves, upgrades and game over. | Decided |
+| Basic arena in step 8 (section 8, step 8; workstream F, "Test arena") | The player drives a tank with the live speed and handling readout, and can spawn a built-in enemy, use a damage target, and use the controls: invulnerable and slow motion. | Decided |
+| Arena address (section 4, address table and "No address on purpose") | `/arena`, opened from the menu. It drives the last-used or basic tank. There is no tank parameter yet: the tank in the address ("Which tank is in the address" above) still holds, but step 8 does not build it. | Decided |
+| Graphics context loss (workstream B, "Resilience") | The game pauses while the picture is lost and goes on by itself when it is back. | Decided |
+| Audio waking up after a tab switch (workstream B, "Audio") | Effect sounds triggered in that moment are dropped. | Decided |
+| iPhone silent switch (workstream B, "Audio") | The game follows it. Being muted on silent is accepted. | Decided |
+| Continue position (workstream C, "Resume") | The tank's position and facing at the save are restored. | Decided |
+| Enemy tanks changed by an update (workstream C, "After a game update") | The save loads and uses the tanks stored in it. | Decided |
+| Upgrade offers after Continue (workstream C, "Saved") | They use the avatar library stored in the save. | Decided |
+
+**How the items were read (step 8).** These readings were made while doing the work. The maintainer has not confirmed them.
+
+- **UNCONFIRMED: aim assist starting values.** The maintainer confirmed how they are set: chosen during the work and tuned in the arena. Only the starting cone and pull themselves are unconfirmed.
+
 ### Workshop
 
 | Topic                  | Decision                                                                                                                                                                                                                                                                | State   |
@@ -1157,7 +1197,6 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 
 - The monthly cost ceiling for the VPS and CDN (section 4).
 - How tiers 7 and 8 open after the first boss: together, or tier 8 at a later level (section 2, workstream I).
-- How the test arena's mode without waves and progression is built (workstream F).
 - How link preview pages are routed on the same site address (workstream D).
 
 **Proposed, not yet confirmed:**
@@ -1169,6 +1208,8 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 Decided on 2026-12-03 and recorded in section 2: what happens when health reaches zero at the lowest level, what editing the tank in a run keeps (health and growth), the boss trigger (level 6 with the growth bar half full, on the first crossing into a field not visited before), the Back button of the edit menu, health from weapons, the player health factors and the lowest player health, speed from size alone at the start, the widened wave bounds, the stats panel of today's creator, and the profiles (six slots, the selector, broken profiles and the `.soapprofile` file).
 
 Also decided for step 7 and recorded in section 2: no aim limit for now, how much of the field is shown, the draw size and its steps, no Quality setting, at most 60 frames a second, what counts as a phone, the bars on a phone and on a narrow view, the dim behind the panels, the removed pause placeholder, key hints, About and page header, the second review during step 7, and which screens fill the window.
+
+Also decided for step 8 and recorded in section 2: the movement rule, the most recently used device, stick aim and teleport distance, where handling values are shown, the map key, refused conflicting bindings, gamepad rebinding, who sees touch controls, the secondary-fire button, how aim assist values are set (the starting values themselves are unconfirmed), portrait, separate volume sliders, app icons, the update notice, IndexedDB for run saves, what a run save is, pickups at a field clear, Continue, what makes a save no longer match, the arena mode (a World option), the basic arena, the `/arena` address, graphics context loss, audio after a tab switch, the iPhone silent switch, the restored position, and the tanks and avatar library stored in a save.
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 
