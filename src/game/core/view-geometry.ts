@@ -28,8 +28,6 @@ export interface ScreenRect {
 export interface ViewGeometry {
   readonly visible: StageSize;
   readonly box: StageSize;
-  /** Where the box's top left sits inside the visible area (the box is centred). */
-  readonly boxOffset: Vec;
   readonly zoom: number;
 }
 
@@ -46,15 +44,7 @@ export function viewGeometry({
   zoom = 1,
 }: { visible?: { width: number; height: number }; zoom?: number } = {}): ViewGeometry {
   const area = visible === VISIBLE_AREA ? VISIBLE_AREA : size(visible.width, visible.height);
-  return {
-    visible: area,
-    box: SIMULATION_BOX,
-    boxOffset: {
-      x: (area.width - SIMULATION_BOX.width) / 2,
-      y: (area.height - SIMULATION_BOX.height) / 2,
-    },
-    zoom,
-  };
+  return { visible: area, box: SIMULATION_BOX, zoom };
 }
 
 /** A client point to the visible area, through the element's screen rectangle. */
@@ -72,6 +62,14 @@ export const visibleToScreen = (view: ViewGeometry, rect: ScreenRect, point: Vec
 /** Whether a visible-area point is on the visible area (edges count). */
 export const insideVisible = (view: ViewGeometry, point: Vec): boolean =>
   point.x >= 0 && point.x <= view.visible.width && point.y >= 0 && point.y <= view.visible.height;
+
+/**
+ * Whether a visible-area point is further from the centre than the edges (the radar's check).
+ * Not the negation of `insideVisible`: rounding in the subtraction, and NaN, count as not outside.
+ */
+export const outsideVisible = (view: ViewGeometry, point: Vec): boolean =>
+  Math.abs(point.x - view.visible.cx) > view.visible.cx ||
+  Math.abs(point.y - view.visible.cy) > view.visible.cy;
 
 /** A visible-area point to the simulation box: zoom divides the offset from the centre. */
 export const visibleToBox = (view: ViewGeometry, point: Vec): Vec => ({

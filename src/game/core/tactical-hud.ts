@@ -1,8 +1,7 @@
-import { VISIBLE_AREA } from './constants';
 import { HUD } from './hud';
 import { angleTo, clamp } from './math';
 import type { Tank, Vec } from './types';
-import { fieldToVisible, viewGeometry } from './view-geometry';
+import { fieldToVisible, outsideVisible, viewGeometry } from './view-geometry';
 
 export interface AllyHealthIndicator extends Vec {
   uid: number;
@@ -73,10 +72,7 @@ export class TacticalHudState {
             width: enemyHealthWidth(enemy.design.classId),
             fill: enemy.life / enemy.maxLife,
           });
-        } else if (
-          Math.abs(point.x - VISIBLE_AREA.cx) > VISIBLE_AREA.cx ||
-          Math.abs(point.y - VISIBLE_AREA.cy) > VISIBLE_AREA.cy
-        ) {
+        } else if (outsideVisible(viewGeometry({ zoom }), point)) {
           this.passives.push({ kind: 'radar', uid: enemy.uid, angle: angleTo(avatar, enemy) });
         }
       }
