@@ -158,11 +158,5 @@ function proceduralRaster(bounds: Bounds, paint: (ctx: CanvasRenderingContext2D)
   ctx.scale(ARTWORK_SCALE, ARTWORK_SCALE);
   ctx.translate(-bounds.x, -bounds.y);
   paint(ctx);
-  return {
-    ...bounds,
-    canvas,
-    resolution: ARTWORK_SCALE,
-    pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data,
-    url: canvas.toDataURL('image/png'),
-  };
+  return { ...bounds, canvas, resolution: ARTWORK_SCALE };
 }
