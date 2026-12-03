@@ -17,6 +17,7 @@ const INVENTORY: Record<string, Kind> = {
   growth: 'plain',
   cameFrom: 'plain',
   offers: 'plain',
+  editMenu: 'plain',
   stats: 'plain',
   achievements: 'plain',
   bossTriggered: 'plain',

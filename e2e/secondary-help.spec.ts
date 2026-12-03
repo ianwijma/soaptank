@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { saveCreator } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test } from './helpers/frame-paced-test';
@@ -9,9 +10,8 @@ import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 const STARTER: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
   .avatar_defaults[0];
 
-test(`secondary help pauses on avatar replacement and persists before closing`, async ({
-  page,
-}) => {
+/** A profile whose run continues with a tank that carries a secondary weapon (the shield). */
+async function seedProfile(page: Page) {
   const guard = {
     ...STARTER,
     id: 'guard-shield',
@@ -32,27 +32,73 @@ test(`secondary help pauses on avatar replacement and persists before closing`, 
       progression: [STARTER, ...Array(6).fill(guard)],
     },
   );
+}
+
+/** Starts the continued run and opens the creator on the current tank, through the edit menu. */
+async function openCreatorInRun(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
+  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
+  await page
+    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('button', { name: 'PLAY', exact: true })
+    .click();
+  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0); // Initial PlaceAvatar branch does not show help.
+  await page.locator('.game-canvas').focus();
+  await page.keyboard.down('Space');
+  await visitAdjacentFieldAndReturn(page);
+  await page.keyboard.up('Space');
+  await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
+}
+
+test(`a second save, after Return to editing behind the pending secondary help, is equipped`, async ({
+  page,
+}) => {
+  await seedProfile(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openCreatorInRun(page);
+  await saveCreator(page, { name: 'First save', exit: false });
+  // The help of the first save is pending behind the creator; the player keeps editing.
+  await page
+    .getByRole('dialog', { name: 'Tank saved', exact: true })
+    .getByRole('button', { name: 'Return to editing', exact: true })
+    .click();
+  await saveCreator(page, { name: 'Second save', exit: false });
+  await page
+    .getByRole('dialog', { name: 'Tank saved', exact: true })
+    .getByRole('button', { name: 'Exit creator', exact: true })
+    .click();
+  const names = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('soaptank.profile.v1')!).progression.map(
+      (tank: { name: string }) => tank.name,
+    ),
+  );
+  // The run's tank is the second save, and the library holds both: nothing was stored without
+  // being equipped.
+  expect(names.at(-1)).toBe('Second save');
+  const library = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks.map(
+      (tank: { name: string }) => tank.name,
+    ),
+  );
+  expect(library).toEqual(['First save', 'Second save']);
+  expect(errors).toEqual([]);
+});
+
+test(`secondary help pauses on avatar replacement and persists before closing`, async ({
+  page,
+}) => {
+  await seedProfile(page);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const enter = async () => {
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Play' }).click();
-    await waitForMainMenu(page);
-    await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
-    await page.getByRole('button', { name: 'Actual size', exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
-    await page
-      .getByRole('dialog', { name: 'Choose your tanks' })
-      .getByRole('button', { name: 'PLAY', exact: true })
-      .click();
-    await expect(page.locator('.game-canvas canvas')).toBeVisible();
-    await expect(page.getByRole('dialog')).toHaveCount(0); // Initial PlaceAvatar branch does not show help.
-    await page.locator('.game-canvas').focus();
-    await page.keyboard.down('Space');
-    await visitAdjacentFieldAndReturn(page);
-    await page.keyboard.up('Space');
-    await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
-    await page.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
+    await openCreatorInRun(page);
     await saveCreator(page);
   };
   await enter();

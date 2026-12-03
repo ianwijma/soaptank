@@ -1,6 +1,6 @@
 import type { Tank, TankDesign } from '../core/types';
 import { costs } from '../data/catalog';
-import { TURN_PER_SPEED, tankStats } from './tank-stats';
+import { MAX_PARTS, TURN_PER_SPEED, tankStats } from './tank-stats';
 
 /**
  * What a design is worth in play as an ENEMY: the one answer to "what are this design's stats"
@@ -79,11 +79,24 @@ export function playStats(design: TankDesign, boss = false): PlayStats {
 
 const playerCache = new WeakMap<TankDesign, { build: string; health: number }>();
 
-/** The build as the stats read it, as one string: what a cached answer is checked against. */
+/** A number as text that tells `0` from `-0`; `String` does not. */
+const num = (value: number) => (Object.is(value, -0) ? '-0' : String(value));
+
+/**
+ * The build as `tankStats` reads it, as one string: what a cached answer is checked against. Only
+ * the fields it reads (`type`, `x`, `y`, `rotation`, `scale`) of the parts it reads (the first
+ * `MAX_PARTS`), in a fixed order, behind the part count. A number's text never holds `,` or `;`,
+ * so two different builds cannot give one key, and turning a number into text cannot throw. No
+ * other field of a part (`twin`, `key`, `radius`) is looked at: they are not read by the stats and
+ * a profile may hold anything there.
+ */
 function buildKey(parts: TankDesign['parts']): string {
-  let key = '';
-  for (const p of parts)
-    key += `${p.type},${p.x},${p.y},${p.rotation},${p.scale},${p.radius},${p.twin};`;
+  const count = Math.min(parts.length, MAX_PARTS);
+  let key = `${count};`;
+  for (let i = 0; i < count; i++) {
+    const p = parts[i];
+    key += `${num(p.type)},${num(p.x)},${num(p.y)},${num(p.rotation)},${num(p.scale)};`;
+  }
   return key;
 }
 

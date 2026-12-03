@@ -370,6 +370,12 @@ export class World {
     return this.partUnlocks.parts;
   }
   offers: TankDesign[] = [];
+  /**
+   * While the edit menu is open and nothing is chosen: the random generator and the unlocked
+   * parts as they were before it drew its offers. `cancel-edit` (Back) puts both back, so Back
+   * leaves the run exactly as it was.
+   */
+  private editMenu: { rng: number; unlocks: readonly number[] } | null = null;
   stats: Stats = {
     damageDone: 0,
     enemyShots: 0,
@@ -582,16 +588,27 @@ export class World {
         this.stopPrimaryFire();
         break;
       case 'open-edit-offers':
+        // The browser pauses first, after checking `canEdit`; the same rule decides here.
+        if (this.mode !== 'paused' || !this.acceptsEdit) return false;
+        // Drawing the offers unlocks parts and uses the random generator. Back gives both back.
+        this.editMenu ??= { rng: this.rng.state, unlocks: this.partUnlocks.parts };
         this.offers = this.getOffers();
         break;
       case 'cancel-edit':
+        if (this.editMenu) {
+          this.rng.state = this.editMenu.rng;
+          this.partUnlocks.restore(this.editMenu.unlocks);
+          this.editMenu = null;
+        }
         this.offers = [];
         this.resume();
         break;
       case 'place-upgrade':
         return this.placeUpgrade(command.design);
       case 'edit-player':
-        if (!this.editOpen) return false;
+        if (!this.acceptsEdit) return false;
+        // The edit is chosen: what opening the menu did stays, as the old YES kept it.
+        this.editMenu = null;
         this.editPlayer(command.design);
         break;
       case 'finish-upgrade':
@@ -1330,19 +1347,26 @@ export class World {
     this.revision++;
   }
   /**
-   * Where an `edit-player` command is accepted: playing, or paused by the edit flow (the browser
-   * checks `canEdit`, then pauses before it offers the editor). Not during a crossing, not in the
-   * upgrade menu, the help, the win screen or a collapse, and not while the tank is dying (health
-   * at or below 0 with its downgrade pending). An unconfirmed reading, plan section K.
+   * The one rule for an edit, read by the Edit control (`canEdit`), by `open-edit-offers` and by
+   * `edit-player`, and by the browser before it stores a saved tank. Accepted: playing, or paused
+   * by the edit flow (the browser checks `canEdit`, then pauses before it offers the editor), and
+   * the secondary help that a saved edit opened while the flow is paused (the creator's save
+   * dialog can still say "Return to editing" behind it). Not during a crossing, not in the upgrade
+   * menu, the win screen or a collapse, not in the help of an upgrade or a downgrade, and not
+   * while the tank is dying (health at or below 0, its downgrade pending). An unconfirmed
+   * reading, plan section K.
    */
-  private get editOpen() {
-    return (
-      (this.mode === 'playing' || this.mode === 'paused') && !this.transit && this.player.life > 0
-    );
-  }
-  get canEdit() {
+  get acceptsEdit() {
     return (
       !this.transit &&
+      this.player.life > 0 &&
+      (this.mode === 'playing' || this.mode === 'paused' || this.flow.helpWhilePaused)
+    );
+  }
+  /** Whether the Edit control is on: an edit is accepted, while playing, once the slider is out. */
+  get canEdit() {
+    return (
+      this.acceptsEdit &&
       this.editSlider.enabled &&
       this.progression.level >= 1 &&
       this.mode === 'playing'

@@ -3,6 +3,7 @@ import type { WorldCommand } from '../src/game/core/commands';
 import type { InputFrame, TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
 import { FieldVisit } from '../src/game/core/field-visit';
+import { fingerprint } from '../tools/recorded-runs/fingerprint';
 import { spawnPickups } from '../src/game/simulation/pickups';
 import { World, emptyInput } from '../src/game/simulation/world';
 
@@ -414,7 +415,17 @@ describe('an edit command is ignored where the browser does not open the editor'
   for (const [name, prepare] of refusedIn)
     test(name, () => {
       const world = atLevelOne();
+      // The Edit control is on, so what turns it off is the state under test.
+      world.editSlider.trigger(1, world.mapMode);
       prepare(world);
+      // One rule: where an edit is refused, the control is off and Edit does not open the menu.
+      expect(world.acceptsEdit).toBe(false);
+      expect(world.canEdit).toBe(false);
+      const offersBefore = structuredClone(world.offers);
+      const rngBefore = world.rng.state;
+      expect(world.command({ type: 'open-edit-offers' })).toBe(false);
+      expect(world.offers).toEqual(offersBefore);
+      expect(world.rng.state).toBe(rngBefore);
       const before = {
         mode: world.mode,
         level: world.progression.level,
@@ -472,6 +483,61 @@ describe('an edit command is ignored where the browser does not open the editor'
       expect(world.player.design.id).toBe('armed');
       expect(world.progression.history[1]?.id).toBe('armed');
     }
+  });
+  test('the Edit control is on where an edit is accepted and off at health 0 (a lethal tick)', () => {
+    const world = atLevelOne();
+    world.editSlider.trigger(1, world.mapMode);
+    expect(world.acceptsEdit).toBe(true);
+    expect(world.canEdit).toBe(true);
+    // A lethal infection tick lowers health below 0 and leaves the downgrade for the next step.
+    world.player.life = 0;
+    expect(world.canEdit).toBe(false);
+    expect(world.acceptsEdit).toBe(false);
+    // Pressed just before the tick, the menu is open and paused: the tick must not let it choose.
+    const open = atLevelOne();
+    open.command({ type: 'pause' });
+    open.command({ type: 'open-edit-offers' });
+    expect(open.offers.length).toBeGreaterThan(0);
+    open.player.life = -3;
+    expect(open.command({ type: 'edit-player', design: armed })).toBe(false);
+  });
+  test('a second save is accepted while the help of the first save is pending in the edit flow', () => {
+    const world = atLevelOne();
+    world.command({ type: 'pause' });
+    world.command({ type: 'open-edit-offers' });
+    expect(world.command({ type: 'edit-player', design: armed })).toBe(true);
+    // The creator's save dialog says "Return to editing": the help stays pending behind it.
+    expect(world.mode).toBe('secondary-help');
+    const again: TankDesign = { ...armed, id: 'armed-again', name: 'Armed again' };
+    expect(world.acceptsEdit).toBe(true);
+    expect(world.command({ type: 'edit-player', design: again })).toBe(true);
+    expect(world.player.design.id).toBe('armed-again');
+    expect(world.progression.history[1]?.id).toBe('armed-again');
+    expect(world.mode).toBe('secondary-help');
+    // Closing the menu and the help ends the flow; the help is not an edit state any more.
+    world.command({ type: 'cancel-edit' });
+    world.command({ type: 'close-secondary-help' });
+    expect(world.mode).toBe('playing');
+    expect(world.acceptsEdit).toBe(true);
+  });
+  test('the help of an upgrade or a downgrade is not an edit state', () => {
+    const upgraded = startBeforeUpgrade();
+    upgraded.step(emptyInput());
+    upgraded.selectUpgrade(armed);
+    expect(upgraded.mode).toBe('secondary-help');
+    expect(upgraded.acceptsEdit).toBe(false);
+    expect(upgraded.command({ type: 'edit-player', design: armed })).toBe(false);
+    // The pause that follows a refused or accepted save does not turn it into one either.
+    upgraded.command({ type: 'pause' });
+    expect(upgraded.acceptsEdit).toBe(false);
+    const downgraded = atLevelOne();
+    downgraded.progression.history[0] = armed;
+    downgraded.damage(downgraded.player, 1000);
+    downgraded.step(emptyInput());
+    expect(downgraded.progression.level).toBe(0);
+    expect(downgraded.mode).toBe('secondary-help');
+    expect(downgraded.acceptsEdit).toBe(false);
+    expect(downgraded.command({ type: 'edit-player', design: armed })).toBe(false);
   });
 });
 
@@ -549,11 +615,11 @@ test('Back from the edit menu changes nothing and the game resumes in the state 
   for (let index = 10; index < 20; index++) world.step(input(index));
   world.player.life = 31;
   world.growth = 137;
-  // Opening the menu draws the offers from the random generator (and records that), so the
-  // generator is the one thing Back does not put back; every rule value is.
+  // Back puts back every rule value, the random generator and the unlocked parts included.
   const keep = () => ({
     ...snapshot(world),
-    rng: 0,
+    unlocked: [...world.unlockedParts],
+    fingerprint: fingerprint(world),
     growth: world.growth,
     maxLife: world.player.maxLife,
     growthLength: world.growthLength,
@@ -569,6 +635,84 @@ test('Back from the edit menu changes nothing and the game resumes in the state 
   expect(world.mode).toBe('playing');
   expect(keep()).toEqual(before);
   expect(world.player.design.id).toBe(before.design.id);
+});
+
+/** A fresh run at level 1, and a run continued at level 3 (the profile's saved tanks). */
+const RUNS: [string, () => World][] = [
+  ['a fresh run at level 1', atLevelOne],
+  ['a run continued at level 3', () => new World([], Array(4).fill(STARTER), 9)],
+];
+
+describe('Edit then Back leaves the world exactly as it was', () => {
+  for (const [name, make] of RUNS)
+    test(name, () => {
+      const world = make();
+      const control = make();
+      for (let index = 0; index < 30; index++) {
+        world.step(input(index));
+        control.step(input(index));
+      }
+      const before = {
+        fingerprint: fingerprint(world),
+        unlocked: [...world.unlockedParts],
+        rng: world.rng.state,
+        progression: structuredClone(world.progression),
+      };
+      world.command({ type: 'pause' });
+      world.command({ type: 'open-edit-offers' });
+      expect(world.offers.length).toBeGreaterThan(0);
+      // The menu a player goes on to use shows the offers and the parts its level has unlocked.
+      const shown = make();
+      shown.getOffers();
+      expect(world.rng.state).not.toBe(before.rng);
+      expect([...world.unlockedParts]).toEqual([...shown.unlockedParts]);
+      if (name.includes('continued'))
+        expect(world.unlockedParts.length).toBeGreaterThan(before.unlocked.length);
+      world.command({ type: 'cancel-edit' });
+      expect(world.mode).toBe('playing');
+      expect({
+        fingerprint: fingerprint(world),
+        unlocked: [...world.unlockedParts],
+        rng: world.rng.state,
+        progression: structuredClone(world.progression),
+      }).toEqual(before);
+      // The next waves equal the waves of a run that never opened the menu.
+      for (let index = 30; index < 700; index++) {
+        world.step(input(index));
+        control.step(input(index));
+      }
+      expect(fingerprint(world)).toBe(fingerprint(control));
+      expect(world.rng.state).toBe(control.rng.state);
+      expect([...world.unlockedParts]).toEqual([...control.unlockedParts]);
+    });
+  test('Back is the same live and in a replay', () => {
+    const make = RUNS[1][1];
+    const live = make();
+    const steps = record(live, 60, (index) => {
+      if (index === 10) live.command({ type: 'pause' });
+      if (index === 10) live.command({ type: 'open-edit-offers' });
+      if (index === 20) live.command({ type: 'cancel-edit' });
+    });
+    const replay = make();
+    for (const step of steps) replay.step(step.input, step.commands);
+    expect(fingerprint(replay)).toBe(fingerprint(live));
+    expect([...replay.unlockedParts]).toEqual([...live.unlockedParts]);
+    expect(replay.rng.state).toBe(live.rng.state);
+  });
+  for (const [name, make] of RUNS)
+    test(`committing an edit keeps what the old YES did, ${name}`, () => {
+      const world = make();
+      const old = make();
+      // What the old YES did when it was pressed: unlock through the level and draw the offers.
+      old.getOffers();
+      world.command({ type: 'pause' });
+      world.command({ type: 'open-edit-offers' });
+      expect(world.command({ type: 'edit-player', design: armed })).toBe(true);
+      // The menu closes after the save, as the browser does; that is not a Back.
+      world.command({ type: 'cancel-edit' });
+      expect([...world.unlockedParts]).toEqual([...old.unlockedParts]);
+      expect(world.rng.state).toBe(old.rng.state);
+    });
 });
 
 interface Frame extends Step {

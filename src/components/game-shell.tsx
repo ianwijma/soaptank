@@ -318,6 +318,9 @@ export default function GameShell() {
   }
   function saveTank(design: TankDesign) {
     if (!profile || !editor) return;
+    // An in-run edit the World refuses is not stored and not reported as saved: the creator shows
+    // its existing submission error. The World asks the same rule when it takes the command.
+    if (editor.returnTo === 'game' && world && !editor.upgrade && !world.acceptsEdit) return;
     const saved = submitCreatedTank(profile, design),
       tank = saved.tank;
     updateProfile(() => saved.profile);

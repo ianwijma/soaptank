@@ -2,7 +2,7 @@
 
 This lists everything a run holds in `World` (`src/game/simulation/world.ts`), and separates plain data from callbacks, timers and class instances. It is an inventory for workstream C (save and resume). It is not a save format, and nothing about saving is decided here. `tests/world-state.test.ts` fails when `World` gains or loses an own field without this list changing.
 
-Checked against the code on 2026-12-02; `growth` and `cameFrom` added on 2026-12-03 (workstream K). The plan's phase 4 item is "World state inventory"; saving and restoring is workstream C.
+Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` added on 2026-12-03 (workstream K). The plan's phase 4 item is "World state inventory"; saving and restoring is workstream C.
 
 ## Kinds
 
@@ -19,7 +19,7 @@ Checked against the code on 2026-12-02; `growth` and `cameFrom` added on 2026-12
 
 ## World's own fields
 
-`Object.keys(new World(...))` gives 73 fields. None is `#private`. "In the fingerprint?" is checked against `tools/recorded-runs/fingerprint.ts`: yes (read in full), partly (some of it), no.
+`Object.keys(new World(...))` gives 74 fields. None is `#private`. "In the fingerprint?" is checked against `tools/recorded-runs/fingerprint.ts`: yes (read in full), partly (some of it), no.
 
 | Field | Kind | Holds | In the fingerprint? |
 | --- | --- | --- | --- |
@@ -31,6 +31,7 @@ Checked against the code on 2026-12-02; `growth` and `cameFrom` added on 2026-12
 | `growth` | plain | The player's growth bar, 0 to the level's length (`growthLength`) | yes |
 | `cameFrom` | plain | Map column and row of the field the player was in before the current one, or null | yes |
 | `offers` | plain | Designs offered by the edit flow | no |
+| `editMenu` | plain | While the edit menu is open and nothing is chosen: the random generator's state and the unlocked parts from before it drew its offers, or null. Back (`cancel-edit`) puts both back; choosing an edit clears it | no |
 | `stats` | plain | The run's counters | yes |
 | `achievements` | plain | `Set` of earned achievement names | no |
 | `bossTriggered` | plain | Boss wave has started | yes |
