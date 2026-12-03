@@ -88,7 +88,6 @@ export function validateSettings(value: unknown): Settings {
   if (Number.isFinite(s.zoom)) d.zoom = Math.max(0.5, Math.min(1.5, s.zoom));
   for (const key of ['sound', 'music', 'shake', 'efficient'] as const)
     if (typeof s[key] === 'boolean') d[key] = s[key];
-  if (['low', 'medium', 'high'].includes(s.quality)) d.quality = s.quality;
   for (const key of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const)
     if (validHotkey(s[key])) d[key] = canonicalHotkey(s[key]);
   return d;

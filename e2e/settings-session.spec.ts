@@ -62,28 +62,23 @@ test(`efficiency lasts for the session and its coupled settings are saved`, asyn
         .getByRole('group', { name: label, exact: true })
         .getByRole('radio', { name: 'Off', exact: true }),
     ).toBeChecked();
-  await expect(
-    page
-      .getByRole('group', { name: 'Quality', exact: true })
-      .getByRole('radio', { name: 'Low', exact: true }),
-  ).toBeChecked();
   expect(errors).toEqual([]);
 });
 test(`clicking the already-selected control still performs its action`, async ({ page }) => {
   await page.goto('/');
   await load(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const quality = (name: string) =>
-    page.getByRole('group', { name: 'Quality', exact: true }).getByRole('radio', {
+  const music = (name: string) =>
+    page.getByRole('group', { name: 'Music', exact: true }).getByRole('radio', {
       name,
       exact: true,
     });
   await efficiency(page, true).check();
   await efficiency(page, false).check();
-  await quality('Low').check();
+  await music('Off').check();
   await efficiency(page, false).click(); // The Off action resets coupled settings on every click.
-  await expect(quality('High')).toBeChecked();
-  await quality('Low').focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(quality('Medium')).toBeChecked();
+  await expect(music('On')).toBeChecked();
+  await music('On').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(music('Off')).toBeChecked();
 });

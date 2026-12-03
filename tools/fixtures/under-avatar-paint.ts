@@ -13,7 +13,7 @@ export async function showUnderAvatarPaint(pack: AssetPack, host: HTMLElement) {
 /** Calls the actual GameRenderer branch; absent production integration paints nothing. */
 async function gameControls(pack: AssetPack, host: HTMLElement) {
   const renderer = new GameRenderer(pack, true);
-  const settings = { ...DEFAULT_SETTINGS, quality: 'low' as const };
+  const settings = { ...DEFAULT_SETTINGS };
   await renderer.init(host, settings);
   const views = () =>
     (renderer as unknown as { underAvatarNodes?: Map<Field, FieldUnderAvatarView> })
