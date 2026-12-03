@@ -41,8 +41,8 @@ type Pixels = Map<number, number>;
 export class MainBackgroundView {
   readonly canvas = document.createElement('canvas');
   private context: CanvasRenderingContext2D;
-  /** The gradient, a fill style of the canvas's size. */
-  private gradient!: CanvasGradient;
+  /** The bare gradient picture, of the canvas's size: what a pixel looks like with no particle. */
+  private bare = document.createElement('canvas');
   /** Each particle layer's pixels as they were last drawn. */
   private layers: Pixels[] = [];
   /** The next `draw` paints the whole picture (a new layout), the others only what moved. */
@@ -124,7 +124,11 @@ export class MainBackgroundView {
       seen.add(stop.ratio);
       gradient.addColorStop(stop.ratio / 255, `rgb(${stop.color.join(' ')})`);
     }
-    this.gradient = gradient;
+    this.bare.width = this.width;
+    this.bare.height = this.height;
+    const bare = this.bare.getContext('2d', { alpha: false })!;
+    bare.fillStyle = gradient;
+    bare.fillRect(0, 0, this.width, this.height);
   }
   /** A layer's pixels as `Map(pixel index, alpha)`: a later particle replaces an earlier one. */
   private pixelsOf(layer: BackgroundParticles, lagX: number, lagY: number): Pixels {
@@ -185,8 +189,7 @@ export class MainBackgroundView {
     if (this.whole) {
       this.whole = false;
       ctx.globalAlpha = 1;
-      ctx.fillStyle = this.gradient;
-      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.drawImage(this.bare, 0, 0);
       for (const pixels of next) this.paintLayer(pixels);
       this.layers = next;
     } else {
@@ -198,18 +201,18 @@ export class MainBackgroundView {
       });
       this.layers = next;
       if (changed.size > 0) {
-        // The changed pixels are the clip: the gradient is put back through it and the particles
-        // in it painted over, whatever else moved.
-        ctx.save();
-        ctx.beginPath();
-        for (const index of changed)
-          ctx.rect(index % this.width, Math.floor(index / this.width), 1, 1);
-        ctx.clip();
+        // Each changed pixel gets the bare gradient back, copied from the picture of it kept
+        // (`bare`), and the particles in the changed pixels are painted over, whatever else
+        // moved. A copy restores the very channels the whole picture has; a gradient filled
+        // through a clip or into a small rectangle rounds them another way, and a clip would fill
+        // the whole canvas.
         ctx.globalAlpha = 1;
-        ctx.fillStyle = this.gradient;
-        ctx.fillRect(0, 0, this.width, this.height);
+        for (const index of changed) {
+          const x = index % this.width,
+            y = Math.floor(index / this.width);
+          ctx.drawImage(this.bare, x, y, 1, 1, x, y, 1, 1);
+        }
         for (const pixels of next) this.paintLayer(pixels, changed);
-        ctx.restore();
       }
     }
     this.revision = background?.revision ?? -1;
