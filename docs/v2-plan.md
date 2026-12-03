@@ -724,6 +724,7 @@ The page header and footer are removed: the game frame is the whole window.
 - With no aim limit, a larger view or a smaller draw size lets a teleport part reach farther.
 - The seeded input digest in `tests/input-characterization.test.ts` was replaced when zoom was removed. The new digest was verified to pass on the old code.
 - At a canvas resolution below 1 a glow was twice too wide. This is fixed. Such resolutions exist only since this step.
+- A repainted background pixel could come out 1 of 255 off the whole-picture paint. It failed `e2e/main-menu.spec.ts` in CI. Changed pixels are now restored from a kept gradient picture, and both background canvases stay on the CPU.
 
 **Tests retired or rewritten.**
 
@@ -743,6 +744,8 @@ Row A of "Tests each workstream adds" (section 5) is covered: "Canvas size match
 
 The "fractional exports" test in `e2e/creator-point.spec.ts` got the 180 s limit of its sibling tests. No assertion changed.
 
+The browser suite grew from 226 to 340 tests in the slices. Nine large spec files are cut per test (`mode: 'parallel'`, still one worker a slice), and `SHARD_WEIGHTS` was re-cut, because the old cut left four slices empty and one over its 10 minute limit. `e2e/wide-hud.spec.ts` starts the app once per window shape. `docs/delivery.md` has the details.
+
 **Found, not changed.** Reported by the agents that did the work and by the second reviews. Not every one was checked again.
 
 - **CI.** From the lead's own CI observations on 2026-12-03 and 2026-12-04: `bun install` hung on a CI runner about ten times over the two days of this step (a job is then cancelled at its time limit; a re-run passed each time).
@@ -761,6 +764,7 @@ The "fractional exports" test in `e2e/creator-point.spec.ts` got the 180 s limit
 - **Heal beam.** A stun that delays its re-anchor past 3 steps still blends that one move.
 - **Start of a run.** Under software rendering, Play to the first game frame takes longer at 1920×1080 (1.9 s to 3.3 s, measured locally), because the canvas is the whole window.
 - **Editor under software rendering.** The "fractional exports" pointer test, at a 2600×2200 window, runs slower since the wide view. Locally it took 11 s on `develop` and 31 s on the #86 branch before the review fixes, and 23 s after them. A comment in the test gives 35 s on `develop` in CI. The cause is not fully explained.
+- **Slower specs under software rendering.** The editor and My tanks specs run 1.5 to 2.2 times slower than before the wide view (for example `creator-point` 122 s against 71 s in CI), mostly from the animated window-sized background. A smaller default test window (1100×900) was measured and changed nothing. Existing tests overall are 1.07 times slower.
 - **Safe-area insets.** They are converted and unit-tested but inactive: the page sets no `viewport-fit=cover`, and the menus and panels are not inset-aware.
 - **Browser zoom.** A browser zoomed out below 100% still gets one background pixel per CSS pixel.
 
