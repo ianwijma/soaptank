@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { BOSS_TRIGGER_GROWTH } from '../src/game/core/constants';
 import { validateDesign } from '../src/game/core/profile-validation';
 import type { TankDesign } from '../src/game/core/types';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
@@ -7,6 +8,10 @@ import { STAT_FORMULA_VERSION } from '../src/game/simulation/tank-stats';
 import { World, emptyInput } from '../src/game/simulation/world';
 
 const custom: TankDesign = { ...ENEMIES[0], id: 'custom-enemy', name: 'Custom enemy' };
+/** A built-in enemy with a gun. */
+const armed = ENEMIES.find((design) =>
+  design.parts.some((part) => Math.floor(part.type / 1000) === 4),
+)!;
 
 function cross(world: World, col: number) {
   world.jump({ x: col, y: 0 });
@@ -110,6 +115,7 @@ describe('captureCheckpoint', () => {
       boss: false,
       tutorial: 1,
       destroyed: false,
+      kept: { scale: 1, destroyed: false, enemies: [] },
     });
     expect(checkpoint.map.connections).toEqual([...world.connections.values()]);
     expect(checkpoint.enemySources.localTanks).toEqual(world.localTanks);
@@ -119,13 +125,126 @@ describe('captureCheckpoint', () => {
     expect([roster.stage, roster.traversed, roster.tenLoaded]).toEqual([1, 2, false]);
   });
 
-  test('holds no shots, pickups or effects', () => {
+  test('holds the surviving enemies of every field, where each field keeps them', () => {
+    const world = played();
+    const [, left, current] = captureCheckpoint(world).map.fields;
+    const live = world.currentWrapper.enemies.filter((enemy) => !enemy.dead);
+    expect(live.length).toBeGreaterThan(0);
+    expect(current.kept!.enemies).toHaveLength(live.length);
+    for (const [index, tank] of live.entries()) {
+      const { x, y, rotation, design, boss, life, maxLife, reward } = tank;
+      expect(current.kept!.enemies[index]).toMatchObject({
+        ...{ x, y, rotation, design, boss, life, maxLife, reward },
+      });
+      expect(current.kept!.enemies[index].guns.map(({ key, counter }) => [key, counter])).toEqual(
+        tank.guns.map((gun) => [gun.part.key, gun.counter]),
+      );
+    }
+    const stored = world.cache.get(1, 0)!;
+    const survivors = stored.enemies.filter(({ tank }) => !tank.dead);
+    expect(survivors.length).toBeGreaterThan(0);
+    expect(left.kept!.scale).toBe(stored.scale);
+    expect(left.kept!.enemies.map(({ x, y, rotation }) => ({ x, y, rotation }))).toEqual(
+      survivors.map(({ x, y, rotation }) => ({ x, y, rotation })),
+    );
+  });
+
+  test('keeps no enemies for a field that was never left or arrived in', () => {
+    const world = played();
+    world.jump({ x: 1, y: 0 });
+    expect(captureCheckpoint(world).map.fields.at(-1)).toMatchObject({ col: 3, kept: null });
+  });
+
+  test('holds an enemy’s health, status effects and cooldowns', () => {
+    const world = played();
+    const enemy = world.spawnEnemy(armed, { x: 40, y: 50 });
+    enemy.life -= 1;
+    enemy.hiddenParts.add(enemy.design.parts[0].key);
+    enemy.degradation.debt = 0.5;
+    Object.assign(enemy.status, { stun: 4, jam: 3, sticky: 30, weaken: 2, infect: Infinity });
+    enemy.infectCounter = 5;
+    Object.assign(enemy, { forcefield: -15, forcefieldReady: false, forcefieldCounter: 7 });
+    enemy.alpha = 0.5;
+    Object.assign(enemy.guns[0], {
+      counter: 17,
+      burst: 2,
+      burstTimer: 4,
+      rotatingCycle: { remaining: 8, active: true },
+      suppressionCycle: { delay: 90, spacing: 1 },
+      phasing: { counter: 12 },
+      spikeContacts: [{ target: world.player, remaining: 9 }],
+      spawnDesign: custom,
+    });
+    const checkpoint = captureCheckpoint(world);
+    expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
+    const index = world.currentWrapper.enemies.filter((tank) => !tank.dead).indexOf(enemy);
+    const saved = checkpoint.map.fields.at(-1)!.kept!.enemies[index];
+    expect(saved).toMatchObject({
+      life: enemy.life,
+      hiddenParts: [...enemy.hiddenParts],
+      removedParts: [],
+      degradation: enemy.degradation,
+      status: { stun: 4, jam: 3, sticky: 30, ink: 0, weaken: 2, infected: true },
+      infectCounter: 5,
+      forcefield: { strength: -15, ready: false, counter: 7 },
+      alpha: 0.5,
+    });
+    expect(saved.guns[0]).toEqual({
+      key: enemy.guns[0].part.key,
+      counter: 17,
+      burst: 2,
+      burstTimer: 4,
+      rotatingCycle: { remaining: 8, active: true },
+      suppressionCycle: { delay: 90, spacing: 1 },
+      phasing: { counter: 12 },
+      spikeCooldown: 9,
+      spawnDesign: custom,
+    });
+  });
+
+  test('holds the boss and whether it was triggered and defeated', () => {
+    const world = new World([], [], 17);
+    world.progression.level = 6;
+    world.growth = BOSS_TRIGGER_GROWTH;
+    cross(world, 1);
+    const checkpoint = captureCheckpoint(world);
+    expect(checkpoint.boss).toEqual({ triggered: true, defeated: false });
+    const field = checkpoint.map.fields.at(-1)!;
+    expect(field.boss).toBe(true);
+    expect(field.kept!.enemies.map((enemy) => enemy.boss)).toEqual([true]);
+    expect(field.kept!.enemies[0].design.id).toBe(world.currentWrapper.enemies[0].design.id);
+    world.bossDefeated = true;
+    expect(captureCheckpoint(world).boss).toEqual({ triggered: true, defeated: true });
+  });
+
+  test('holds the visit, and the destroyed enemies the statistics have yet to count', () => {
+    const world = new World([], [], 17);
+    cross(world, 1);
+    expect(captureCheckpoint(world).map.visit).toEqual({ starting: false, completed: false });
+    const enemies = [...world.currentWrapper.enemies];
+    for (const enemy of enemies) world.kill(enemy);
+    const dying = captureCheckpoint(world);
+    expect(dying.map.fields.at(-1)!.kept!.enemies).toEqual([]);
+    expect(dying.map.uncounted).toEqual(enemies.map((enemy) => enemy.rosterIdentity));
+    world.step(emptyInput());
+    const cleared = captureCheckpoint(world);
+    expect(cleared.map.visit).toEqual({ starting: false, completed: true });
+    expect(cleared.map.uncounted).toEqual([]);
+  });
+
+  test('holds no shots, pickups or effects, and no links to them', () => {
     const world = played();
     world.dropBubbles({ x: 0, y: 0 }, 5);
     world.addEffect({ x: 0, y: 0 }, 'burst', 10, 0xffffff, 10);
     expect(world.bullets.length).toBeGreaterThan(0);
     expect(world.pickups.length).toBeGreaterThan(0);
+    const [gun] = world.spawnEnemy(armed, { x: 40, y: 50 }).guns;
+    gun.beamRef = gun.sapperRef = world.bullets[0];
+    gun.turretRefs = [world.bullets[0]];
     const busy = captureCheckpoint(world);
+    delete gun.beamRef;
+    delete gun.sapperRef;
+    delete gun.turretRefs;
     world.bullets = [];
     world.pickups = [];
     world.effectEngine.clear();

@@ -1,19 +1,59 @@
-import type { Field, Stats, TankDesign, Vec } from '../core/types';
+import type { Field, GunState, Stats, Status, Tank, TankDesign, Vec } from '../core/types';
 import { STAT_FORMULA_VERSION } from './tank-stats';
 import type { FieldConnection, World } from './world';
 
 /** The version of the checkpoint's own shape. Only a change of it makes a save no longer match. */
 export const CHECKPOINT_VERSION = 1;
 
-/** A visited field as the map knows it, without the tanks in it. */
-export type CheckpointField = Omit<Required<Field>, 'enemies'>;
+/** The clocks of one of an enemy's parts. Its targets and shots are not held. */
+export interface CheckpointGun {
+  /** The key of the part in the design. */
+  key: string;
+  counter: number;
+  burst: number;
+  burstTimer: number;
+  rotatingCycle?: { remaining: number; active: boolean };
+  suppressionCycle?: { delay: number; spacing: number };
+  phasing?: { counter: number };
+  /** Calls left before this spike can touch the player again. */
+  spikeCooldown?: number;
+  /** The tank this part launches, picked when its owner was made. */
+  spawnDesign?: TankDesign;
+}
+
+/** A surviving enemy. The boss is the one with `boss` set. */
+export interface CheckpointEnemy extends Vec {
+  rotation: number;
+  design: TankDesign;
+  boss: boolean;
+  life: number;
+  maxLife: number;
+  reward: number;
+  /** The bubbles it has lost to damage, and the damage not yet taken from one. */
+  hiddenParts: string[];
+  removedParts: string[];
+  degradation: Tank['degradation'];
+  /** Infection lasts until the tank is gone, so it is a flag; the others are frames left. */
+  status: Record<Exclude<Status, 'infect'>, number> & { infected: boolean };
+  infectCounter: number;
+  forcefield: { strength: number; ready: boolean; counter: number };
+  /** How visible a phasing tank is at the moment. */
+  alpha: number;
+  guns: CheckpointGun[];
+}
+
+/** A visited field as the map knows it, and the enemies it keeps. */
+export type CheckpointField = Omit<Required<Field>, 'enemies'> & {
+  /**
+   * What the player finds in this field: its live enemies for the field they are in, else the
+   * field cache's entry. Null for a field that keeps none, where a new wave is rolled.
+   */
+  kept: { scale: number; destroyed: boolean; enemies: CheckpointEnemy[] } | null;
+};
 
 /**
  * A run as plain data (plan, workstream C): a copy that shares nothing with the live `World`.
- * Shots in flight and running effects are never part of it.
- *
- * Not complete yet: the surviving enemies of every field, the boss's state, cooldowns and status
- * effects are still to be added.
+ * Shots in flight and running effects are never part of it, and neither are links to them.
  */
 export interface Checkpoint {
   version: number;
@@ -37,7 +77,15 @@ export interface Checkpoint {
     cameFrom: { col: number; row: number } | null;
     fields: CheckpointField[];
     connections: FieldConnection[];
+    /** The visit to the field the player is in: a completed one is not counted again. */
+    visit: { starting: boolean; completed: boolean };
+    /**
+     * Enemies of that field that are destroyed but still wait for their removal, which is where
+     * the statistics count them by their kind. Their roster identities.
+     */
+    uncounted: string[];
   };
+  boss: { triggered: boolean; defeated: boolean };
   enemySources: {
     localTanks: TankDesign[];
     /** The tanks picked for the run's waves, and how far the roster has moved on. */
@@ -83,13 +131,71 @@ function copyDesign(design: TankDesign): TankDesign {
 
 const copyCell = ({ col, row }: { col: number; row: number }) => ({ col, row });
 
+function copyGun(gun: GunState, player: Tank): CheckpointGun {
+  const spike = gun.spikeContacts?.find((contact) => contact.target === player);
+  return {
+    key: gun.part.key,
+    counter: gun.counter,
+    burst: gun.burst,
+    burstTimer: gun.burstTimer,
+    ...(gun.rotatingCycle && { rotatingCycle: { ...gun.rotatingCycle } }),
+    ...(gun.suppressionCycle && { suppressionCycle: { ...gun.suppressionCycle } }),
+    ...(gun.phasing && { phasing: { counter: gun.phasing.counter } }),
+    ...(spike && { spikeCooldown: spike.remaining }),
+    ...(gun.spawnDesign && { spawnDesign: copyDesign(gun.spawnDesign) }),
+  };
+}
+
+/** `place` is where the enemy stands: a cached field keeps it apart from the tank. */
+function copyEnemy(tank: Tank, place: Vec & { rotation: number }, player: Tank): CheckpointEnemy {
+  const { stun, jam, sticky, ink, weaken, infect } = tank.status;
+  return {
+    x: place.x,
+    y: place.y,
+    rotation: place.rotation,
+    design: copyDesign(tank.design),
+    boss: tank.boss,
+    life: tank.life,
+    maxLife: tank.maxLife,
+    reward: tank.reward,
+    hiddenParts: [...tank.hiddenParts],
+    removedParts: [...tank.removedParts],
+    degradation: { ...tank.degradation },
+    status: { stun, jam, sticky, ink, weaken, infected: infect > 0 },
+    infectCounter: tank.infectCounter,
+    forcefield: {
+      strength: tank.forcefield,
+      ready: tank.forcefieldReady,
+      counter: tank.forcefieldCounter,
+    },
+    alpha: tank.alpha,
+    guns: tank.guns.map((gun) => copyGun(gun, player)),
+  };
+}
+
+function keptField(world: World, field: Field): CheckpointField['kept'] {
+  const live = field === world.currentWrapper;
+  const stored = live ? undefined : world.cache.get(field.col, field.row);
+  if (!live && !stored) return null;
+  const entries = stored
+    ? stored.enemies
+    : field.enemies.map((tank) => ({ tank, x: tank.x, y: tank.y, rotation: tank.rotation }));
+  return {
+    scale: (stored ?? field).scale,
+    destroyed: (stored ?? field).destroyed === true,
+    enemies: entries
+      .filter(({ tank }) => !tank.dead)
+      .map((entry) => copyEnemy(entry.tank, entry, world.player)),
+  };
+}
+
 /**
  * Reads the run into a checkpoint and changes nothing. It is meant for ordinary play and the pause
  * that interrupts it; when a save is taken is not decided here.
  */
 export function captureCheckpoint(world: World): Checkpoint {
   const { rng, unlockedParts } = world.keptDraws;
-  const { player } = world;
+  const { player, currentWrapper } = world;
   const roster = world.roster.snapshot();
   return {
     version: CHECKPOINT_VERSION,
@@ -119,12 +225,22 @@ export function captureCheckpoint(world: World): Checkpoint {
         boss: field.boss,
         tutorial: field.tutorial,
         destroyed: field.destroyed === true,
+        kept: keptField(world, field),
       })),
       connections: [...world.connections.values()].map(({ from, to }) => ({
         from: copyCell(from),
         to: copyCell(to),
       })),
+      visit: {
+        starting: world.fieldVisit.starting,
+        completed: world.fieldVisit.completed,
+      },
+      uncounted: world
+        .runtimeFor(currentWrapper)
+        .enemyRemovals.filter((tank) => currentWrapper.enemies.includes(tank))
+        .map((tank) => tank.rosterIdentity),
     },
+    boss: { triggered: world.bossTriggered, defeated: world.bossDefeated },
     enemySources: {
       localTanks: world.localTanks.map(copyDesign),
       roster: {
