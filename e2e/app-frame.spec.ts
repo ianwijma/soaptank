@@ -7,6 +7,9 @@ import { dismissCreatorGuide, waitForMainMenu } from './helpers/main-menu';
 
 // The game frame loads once; moving between areas only changes the address (docs/v2-plan.md,
 // section 4, "One app frame"). A marker on `window` does not survive a page load.
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
+
 const markPage = (page: Page) => page.evaluate(() => ((window as any).frameMarker = 'same frame'));
 const marker = (page: Page) => page.evaluate(() => (window as any).frameMarker);
 const path = (page: Page) => new URL(page.url()).pathname;

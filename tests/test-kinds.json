@@ -83,6 +83,7 @@
     "hud.test.ts": "presentation",
     "input-characterization.test.ts": "engine",
     "input-devices.test.ts": "engine",
+    "input-wide-view.test.ts": "engine",
     "input.test.ts": "engine",
     "layer-imports.test.ts": "engine",
     "lint-boundaries.test.ts": "engine",
@@ -336,6 +337,9 @@
     "viewer-tank-artwork.spec.ts": "presentation",
     "viewer-warning-art.spec.ts": "presentation",
     "weapon-targets.spec.ts": "engine",
+    "wide-hud.spec.ts": "presentation",
+    "wide-panels.spec.ts": "presentation",
+    "wide-view.spec.ts": "presentation",
     "win-backdrop.spec.ts": "presentation",
     "win-lifecycle.spec.ts": "engine",
     "window-shell.spec.ts": "presentation"

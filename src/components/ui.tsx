@@ -137,6 +137,7 @@ export function Dialog({
   onShortcutClose,
   active = true,
   scrimClassName = '',
+  behind,
   busy = false,
 }: {
   title: string;
@@ -147,6 +148,8 @@ export function Dialog({
   onShortcutClose?: () => void;
   active?: boolean;
   scrimClassName?: string;
+  /** Drawn on the scrim, under the dialog: it spans the whole window, not only the dialog's box. */
+  behind?: React.ReactNode;
   /** While true, controls inside may be disabled; focus stays in the dialog. */
   busy?: boolean;
 }) {
@@ -166,6 +169,7 @@ export function Dialog({
       aria-hidden={!active || undefined}
       inert={!active}
     >
+      {behind}
       <div
         ref={ref}
         tabIndex={-1}

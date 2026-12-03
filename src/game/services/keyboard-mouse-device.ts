@@ -1,4 +1,4 @@
-import { screenToVisible, viewGeometry } from '../core/view-geometry';
+import { screenToVisible, viewGeometry, type ViewGeometry } from '../core/view-geometry';
 import { canonicalHotkey, hotkeyDirections } from '../core/hotkeys';
 import type { Settings } from '../core/types';
 import type { DeviceAction, DeviceInput, InputDevice } from './input-device';
@@ -12,10 +12,16 @@ export class KeyboardMouseDevice implements InputDevice {
   /** Where the pointer is, in client pixels; null until it has moved. */
   private pointer: { x: number; y: number } | null = null;
   private abort = new AbortController();
+  /**
+   * `host` takes the events. `area` is the element that shows the visible area, whose screen
+   * rectangle the pointer is measured in; it is the host unless the picture reaches beyond it (the
+   * game canvas covers the window, the host is only the simulation box).
+   */
   constructor(
-    private host: HTMLElement,
+    host: HTMLElement,
     settings: () => Settings,
     private emit: (action: DeviceAction) => void,
+    private area: () => HTMLElement = () => host,
   ) {
     const signal = this.abort.signal;
     host.addEventListener(
@@ -94,7 +100,7 @@ export class KeyboardMouseDevice implements InputDevice {
       { signal },
     );
   }
-  poll(s: Settings): DeviceInput {
+  poll(s: Settings, view: ViewGeometry = viewGeometry()): DeviceInput {
     const held = this.keys.has(s.h6),
       activate = held && !this.lockHeld;
     this.lockHeld = held;
@@ -105,7 +111,7 @@ export class KeyboardMouseDevice implements InputDevice {
     // resolve against its current transform on every stage frame.
     let aim: DeviceInput['aim'] = null;
     if (this.pointer) {
-      aim = screenToVisible(viewGeometry(), this.host.getBoundingClientRect(), this.pointer);
+      aim = screenToVisible(view, this.area().getBoundingClientRect(), this.pointer);
     }
     return { ...hotkeyDirections(this.keys, s), fire: this.fire, secondary: this.secondary, aim };
   }

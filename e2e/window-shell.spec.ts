@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { VISIBLE_AREA } from '../src/game/core/constants';
 import { DRAW_SIZE_STEP, defaultDrawSize } from '../src/game/core/draw-size';
 import { stageResolution } from '../src/game/render/sharpness';
 import { startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
 import { stageScale } from './helpers/stage-scale';
+
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
 
 // The page is the game frame (docs/v2-plan.md, section 2, "Decided on 2026-12-03, for step 7"): it
 // covers the window exactly, and the 550x450 stage sits in the middle at min(draw size, the scale
@@ -78,16 +80,20 @@ test.describe('a chosen draw size at 1920x1080', () => {
       await page.getByRole('button', { name: 'DONE' }).click();
       await waitForMainMenu(page);
       await startNewGame(page);
-      expect(await stageScale(page)).toBeCloseTo(scale, 4);
-      const backing =
-        VISIBLE_AREA.width *
-        stageResolution({
-          cssScale: await stageScale(page),
-          devicePixelRatio: 1,
-          stageWidth: VISIBLE_AREA.width,
-          stageHeight: VISIBLE_AREA.height,
-          efficient: false,
-        });
+      // In a run the stage is at exactly the chosen draw size (the window just shows more or
+      // less of the field); the game canvas covers the window, so its backing store is the
+      // visible area (the window over the draw size) at the stage's resolution.
+      expect(await stageScale(page)).toBeCloseTo(size, 4);
+      const visible = { width: 1920 / size, height: 1080 / size },
+        backing =
+          visible.width *
+          stageResolution({
+            cssScale: size,
+            devicePixelRatio: 1,
+            stageWidth: visible.width,
+            stageHeight: visible.height,
+            efficient: false,
+          });
       await expect
         .poll(() =>
           page.locator('.game-canvas canvas').evaluate((node) => (node as HTMLCanvasElement).width),

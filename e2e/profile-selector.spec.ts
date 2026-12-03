@@ -19,6 +19,9 @@ import { expectTankInLibrary, openMyTanks } from './helpers/journey/editor';
 // name "Play", which "Player" would also match).
 const SLOT_KEY = (slot: number) =>
   slot === 1 ? 'soaptank.profile.v1' : `soaptank.profile.v1.${slot}`;
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
+
 const tanks = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'));
 const STARTER: TankDesign = tanks.avatar_defaults[0];
 const localTank = {

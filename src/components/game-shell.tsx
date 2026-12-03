@@ -1,5 +1,14 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react';
 import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
@@ -9,6 +18,10 @@ import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
 import { RenderScaleSource } from '@/game/services/render-scale';
+import { WindowViewSource } from '@/game/services/window-view';
+import { HudEnvironmentSource, type HudEnvironment } from '@/game/services/hud-environment';
+import type { HudLayout } from '@/game/core/hud-layout';
+import type { WindowView } from '@/game/core/view-geometry';
 import { usePathname } from 'next/navigation';
 import { type FrameScreen } from '@/game/core/app-frame';
 import {
@@ -97,6 +110,15 @@ export default function GameShell() {
   const winRef = useRef<WinScreen | null>(null);
   const [stage] = useState(() => new StageRuntime());
   const [renderScale] = useState(() => new RenderScaleSource());
+  // The view of the window: everything that draws or aims reads it from here. The CSS scale the
+  // stage is laid out at is the view's, and it reaches the render scale first (this listener is
+  // the first to subscribe), so the canvases that redraw for a new view already know it.
+  const [views] = useState(() => {
+    const source = new WindowViewSource();
+    source.subscribe((view) => renderScale.setCssScale(view.drawSize));
+    return source;
+  });
+  const [hudEnvironment] = useState(() => new HudEnvironmentSource());
   // Session-only: a new profile starts with a new allowance.
   const [profileClass, setProfileClass] = useState(() => new ProfileClassAllowance());
   // The start screen's profile selector is showing again (the profile is dropped until Play).
@@ -110,8 +132,9 @@ export default function GameShell() {
   const [startUnsaved, setStartUnsaved] = useState(false);
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
   const menuOverlay = useRef<HTMLFieldSetElement>(null);
-  const fitProbe = useRef<HTMLDivElement>(null),
-    space = useRef<HTMLDivElement>(null),
+  const shell = useRef<HTMLElement>(null),
+    fitProbe = useRef<HTMLDivElement>(null),
+    stageSpace = useRef<HTMLDivElement>(null),
     startingWorld = useRef<World | null>(null);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
   useEffect(() => {
@@ -119,22 +142,39 @@ export default function GameShell() {
     // The game loads its profile when Play is pressed (`startProfile`).
     stage.background.efficient = loadProfile().settings.efficient;
   }, [stage]);
-  useEffect(() => {
-    const el = fitProbe.current;
-    if (!el) return;
-    // The stage's CSS scale is whatever the stylesheet laid out; this only reports it, so the
-    // canvas stays sharp. The probe's width follows `--stage-fit`, so it resizes on every change
-    // of the scale: the window, the draw size or the phone media query.
-    const report = () => {
-      if (!space.current) return;
-      const transform = getComputedStyle(space.current).transform;
-      if (transform !== 'none') renderScale.setCssScale(new DOMMatrixReadOnly(transform).a);
-    };
-    const observer = new ResizeObserver(report);
-    observer.observe(el);
-    report();
-    return () => observer.disconnect();
-  }, [renderScale]);
+  useLayoutEffect(() => {
+    // The stylesheet already laid the stage out for the first paint (`.site-shell`, `--stage-fit`),
+    // with the device's draw size from its media query. The view takes over from here: it reads
+    // the draw size from the stylesheet and watches the window, and the probe (whose width follows
+    // `--stage-fit`) tells it of every change of the scale: the draw size, the phone media query.
+    const element = shell.current;
+    if (!element) return;
+    views.attach(element, fitProbe.current ?? undefined, stageSpace.current ?? undefined);
+    return () => views.dispose();
+  }, [views]);
+  // The game is laid out at exactly the draw size, every other screen at min(draw size, fit). This
+  // runs in the same commit as the screen change, before the next paint: no frame shows the old
+  // scale, and the canvases are told the new view at once.
+  useLayoutEffect(() => {
+    views.setMode(screen === 'game' ? 'game' : 'fixed');
+  }, [views, screen]);
+  // A draw size chosen in the settings is on the shell once this commit is in: the view reads it
+  // at once, without waiting for the resize observer.
+  const chosenDrawSize = profile?.settings.drawSize;
+  useLayoutEffect(() => {
+    views.refresh();
+  }, [views, chosenDrawSize]);
+  const subscribeViews = useCallback((onChange: () => void) => views.subscribe(onChange), [views]);
+  const subscribeDevice = useCallback(
+    (onChange: () => void) => hudEnvironment.subscribe(onChange),
+    [hudEnvironment],
+  );
+  useLayoutEffect(() => {
+    const element = shell.current;
+    if (!element) return;
+    hudEnvironment.attach(element);
+    return () => hudEnvironment.dispose();
+  }, [hudEnvironment]);
   useEffect(() => {
     renderScale.start();
     return () => renderScale.dispose();
@@ -500,14 +540,52 @@ export default function GameShell() {
     if (pack) feedLatest.current({ type: 'screen' });
   }, [pack, screen]);
   const settings = profile?.settings;
-  // One value for the canvas HUD and the overlays; a new weapon panel height makes a new one.
+  // One value for the canvas HUD and the overlays, from the real view, the device kind, the
+  // safe-area insets and the weapon panel's height: a change of any of them makes a new one.
   const weaponPanelHeight = world ? firePanelHeight(world.player) : 0;
-  const hudPlacement = useMemo(() => shownHudLayout(weaponPanelHeight), [weaponPanelHeight]);
+  const view = useSyncExternalStore(
+      subscribeViews,
+      () => views.current,
+      () => views.current,
+    ),
+    device = useSyncExternalStore(
+      subscribeDevice,
+      () => hudEnvironment.current,
+      () => hudEnvironment.current,
+    );
+  const layouts = useRef<{
+    view: WindowView;
+    device: HudEnvironment;
+    height: number;
+    layout: HudLayout;
+  } | null>(null);
+  // The same function serves the viewport's own view listener, so a resized window is drawn with
+  // its layout in the same frame, and an unchanged input gives the very same object (the renderer
+  // takes a new object to mean a new layout).
+  const layoutFor = useCallback(
+    (shown: WindowView) => {
+      const last = layouts.current;
+      if (
+        last &&
+        last.view === shown &&
+        last.device === device &&
+        last.height === weaponPanelHeight
+      )
+        return last.layout;
+      const layout = shownHudLayout(shown, device.kind, weaponPanelHeight, device.insets);
+      layouts.current = { view: shown, device, height: weaponPanelHeight, layout };
+      return layout;
+    },
+    [device, weaponPanelHeight],
+  );
+  const hudPlacement = useMemo(() => layoutFor(view), [layoutFor, view]);
   // The path Next.js's router holds, for tests: it must follow the address the frame writes.
   const routerPath = usePathname();
   return (
     <main
+      ref={shell}
       className="site-shell"
+      data-window-view=""
       // A chosen draw size; without one (no profile yet, or none chosen) the stylesheet's default
       // for the device is in charge.
       style={
@@ -521,8 +599,8 @@ export default function GameShell() {
     >
       <div ref={fitProbe} className="stage-fit-probe" aria-hidden="true" />
       <div className="stage-frame">
-        <div ref={space} className="stage-space">
-          <MainStage runtime={stage}>
+        <div ref={stageSpace} className="stage-space">
+          <MainStage runtime={stage} views={views}>
             {!pack || selecting ? <AssetGate pack={pack} onReady={startProfile} /> : null}
             {pack && profile && screen === 'menu' ? (
               <MainMenu
@@ -560,7 +638,9 @@ export default function GameShell() {
                   audio={audio}
                   stage={stage}
                   renderScale={renderScale}
+                  views={views}
                   layout={hudPlacement}
+                  layoutFor={layoutFor}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   onChange={refresh}
                   onReady={() => {
@@ -597,7 +677,6 @@ export default function GameShell() {
                     pack={pack}
                     poses={world.poses}
                     closeKey={profile.settings.h5}
-                    layout={hudPlacement}
                     onResume={() => {
                       world.command({ type: 'resume' });
                       refresh();

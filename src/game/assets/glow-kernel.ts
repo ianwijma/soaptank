@@ -28,11 +28,15 @@ const MAX_TAP_RATIO = 1.5;
  * stays in stage pixels: the box covers `width * resolution` texture pixels. Instead of one tap per
  * texture pixel (cost grows with resolution), taps sit `stride` pixels apart, so `size` stays within
  * 1.5x of that at resolution 1. At resolution 1 the result is `glowKernel(width)` with stride 1.
+ * Below 1 a texture pixel is more than a stage pixel, so the box is narrower in texture pixels
+ * (stride 1); a box of one texture pixel or less blurs nothing and gives no kernel. A resolution
+ * that is not a positive number counts as 1.
  */
 export function scaledGlowKernel(width: number, resolution: number): ScaledBoxKernel | undefined {
   const authored = Math.min(255, width);
   if (authored <= 1) return;
-  const scale = Number.isFinite(resolution) && resolution > 1 ? resolution : 1;
+  const scale = Number.isFinite(resolution) && resolution > 0 ? resolution : 1;
+  if (authored * scale <= 1) return;
   let stride = Math.max(1, Math.ceil(scale / MAX_TAP_RATIO - 1e-9));
   if (authored * scale <= stride) stride = 1;
   const size = (authored * scale) / stride,

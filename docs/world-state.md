@@ -93,6 +93,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `editSlider` | drawing | `EditSliderState` (`canEdit` reads `enabled`) | no |
 | `revision` | drawing | Counter React polls | no |
 | `viewZoom` | drawing | Zoom, set by the browser | no |
+| `viewArea` | drawing | The visible area in stage pixels (width and height), set by the browser each step; the tactical HUD draws in it | no |
 | `mapHovered` | drawing | Pointer is over the map | no |
 | `mainEffects` | drawing | `MainEffects`: screen flashes | no |
 | `profileClass` | drawing | `ProfileClassAllowance`, owned by `GameShell` | no |
@@ -101,6 +102,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 Notes on the table:
 
 - `viewZoom` is read by `World` and `whip.ts` to place effects and by the tactical HUD calls. `docs/architecture.md` says zoom is not an input to hit shapes; this inventory did not test that.
+- `viewArea` is read only by the tactical HUD calls (`tactical-hud.ts`, the radar's off-screen test and the positions of rings and bars). No rule reads it: the recorded-run fingerprint leaves it out, and `tests/view-geometry.test.ts` pins that the HUD state is the one place under `src/game/simulation` that reaches the view geometry.
 - `editSlider`: `canEdit` is a getter used by `src/components`. No file in `src/game/simulation` calls it.
 - `profileClass`: `World` only writes it (`recordUpgrade`); `GameShell` creates it and reads it.
 - `transit` holds a `FieldVisit` (`visit`), a class instance, so it is a graph with one instance in it. `collapse.effect` is an `Effect`; once playing, its `playback.pose` is an `ArtClip` (see below).

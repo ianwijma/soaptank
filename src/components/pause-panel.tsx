@@ -7,7 +7,6 @@ import type { StageRuntime } from '@/game/services/stage-runtime';
 import { PAUSE, PauseMotion } from '@/game/core/pause-motion';
 import { BubbleText, Dialog, Icon } from './ui';
 import { TankInfoPanel } from './tank-info-panel';
-import type { HudLayout } from '@/game/core/hud-layout';
 import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
 import { SettingsPanel } from './settings-panel';
 import type { RenderScaleSource } from '@/game/services/render-scale';
@@ -51,11 +50,8 @@ export function PausePanel({
   settings,
   onSettingsChange,
   onSettingsClose,
-  layout,
   renderScale,
 }: {
-  /** The HUD layout; the Info panel is centred by it. */
-  layout?: HudLayout;
   pack: AssetPack;
   poses: PoseReader;
   tank: Tank;
@@ -177,9 +173,10 @@ export function PausePanel({
       onClose={close}
       onShortcutClose={resume}
       scrimClassName="pause-scrim"
+      // The live game view stays visible behind this layer; it dims in and out with the pause. The
+      // dim sits on the scrim, which covers the whole window, not in the box-sized dialog.
+      behind={<DimLayer ref={dim} dim={SCREEN_DIM} progress={motion.progressFraction} />}
     >
-      {/* The live game view stays visible behind this layer; it dims in and out with the pause. */}
-      <DimLayer ref={dim} dim={SCREEN_DIM} progress={motion.progressFraction} />
       <div
         ref={layer}
         className="pause-button-layer"
@@ -275,7 +272,6 @@ export function PausePanel({
           onClose={onSettingsClose}
         />
         <TankInfoPanel
-          layout={layout}
           pack={pack}
           poses={poses}
           tank={tank}

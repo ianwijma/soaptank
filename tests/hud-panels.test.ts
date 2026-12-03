@@ -177,6 +177,31 @@ test.each([
   }
 });
 
+test('in the pause panel (a 550x450 box, no view offset) every piece waits outside the box, rests inside it and leaves it', () => {
+  const box = { width: 550, height: 450 },
+    outside = (name: string, positions: Record<string, { x: number; y: number }>) => {
+      const { bounds } = piece(name),
+        x = positions[name].x + bounds.x,
+        y = positions[name].y + bounds.y;
+      return x + bounds.width <= 0 || y + bounds.height <= 0 || x >= box.width || y >= box.height;
+    },
+    inside = (name: string, positions: Record<string, { x: number; y: number }>) => {
+      const { bounds } = piece(name),
+        x = positions[name].x + bounds.x,
+        y = positions[name].y + bounds.y;
+      return x >= 0 && y >= 0 && x + bounds.width <= box.width && y + bounds.height <= box.height;
+    };
+  const motion = new TankInfoMotion(box);
+  for (const { name } of TANK_INFO.pieces) expect(outside(name, motion.positions), name).toBe(true);
+  for (let i = 0; i < 600; i++) motion.advance();
+  for (const { name } of TANK_INFO.pieces) expect(inside(name, motion.positions), name).toBe(true);
+  motion.exiting = true;
+  for (let i = 0; i < 600 && !motion.finished; i++) motion.advance();
+  expect(motion.finished).toBe(true);
+  for (const { name } of TANK_INFO.pieces)
+    if (name !== 'TankImage_mc') expect(outside(name, motion.positions), name).toBe(true);
+});
+
 test('a later view size changes where the pieces go', () => {
   const motion = new TankInfoMotion();
   motion.visible = { width: 950, height: 450 };

@@ -12,7 +12,10 @@ import {
   artworkHeldBytes,
   artworkPeakBytes,
   type ArtworkBucketInput,
-  MAX_CANVAS_SIDE,
+  canvasSideLimit,
+  FALLBACK_MAX_CANVAS_SIDE,
+  MAX_CANVAS_SIDE_BOUND,
+  MIN_STAGE_RESOLUTION,
   OFFSCREEN_ART_RESOLUTION,
   OFFSCREEN_MAX_RESOLUTION,
   OFFSCREEN_RESOLUTION_STEP,
@@ -35,34 +38,109 @@ test('the stage resolution is the pixels shown, stepped up to a multiple of 0.25
   expect(resolution(2.2, 1.25)).toBe(2.75); // 2.75 exactly
 });
 
-test('the stage resolution never goes below 1', () => {
-  expect(resolution(0.5, 1)).toBe(1);
-  expect(resolution(0.4, 2)).toBe(1);
+test('below draw size 1 the resolution is the device pixels per stage pixel, stepped up', () => {
+  expect(resolution(0.5, 1)).toBe(0.5);
+  expect(resolution(0.75, 1)).toBe(0.75);
+  expect(resolution(0.5, 2)).toBe(1);
+  expect(resolution(0.75, 2)).toBe(1.5);
+  expect(resolution(0.6, 1)).toBe(0.75); // stepped up, never smaller than shown
+  expect(resolution(0.4, 2)).toBe(1); // 0.8 steps up to 1
+  expect(resolution(0.4, 1)).toBe(0.5);
+  // The small named minimum.
+  expect(MIN_STAGE_RESOLUTION).toBe(0.25);
+  expect(resolution(0.1, 1)).toBe(0.25);
+  expect(resolution(0.25, 1)).toBe(0.25);
+  // What is not a number is drawn as 1.
   expect(resolution(0, 2)).toBe(1);
   expect(resolution(Number.NaN, 2)).toBe(1);
 });
 
-test('the canvas backing store stays within the cap, between steps if needed', () => {
-  expect(MAX_CANVAS_SIDE).toBe(4096);
-  const cap = MAX_CANVAS_SIDE / 550;
-  expect(resolution(20, 2)).toBe(cap);
-  expect(cap).not.toBe(Math.round(cap / 0.25) * 0.25);
-  expect(Math.ceil(550 * resolution(20, 2))).toBeLessThanOrEqual(MAX_CANVAS_SIDE);
-  // The longer side counts: a tall stage is capped by its height.
-  expect(
-    stageResolution({
-      cssScale: 20,
-      devicePixelRatio: 2,
-      stageWidth: 450,
-      stageHeight: 1000,
-      efficient: false,
-    }),
-  ).toBe(MAX_CANVAS_SIDE / 1000);
+test('a window never gets more canvas pixels than device pixels at a small draw size', () => {
+  // 1920x1080 at draw size 0.5, pixel ratio 1: a 3840x2160 view, a 1920x1080 canvas (it was 3840x2160).
+  const r = wide(0.5, 1, 3840, 2160, 16384);
+  expect(r).toBe(0.5);
+  expect(3840 * r).toBe(1920);
+  expect(2160 * r).toBe(1080);
+  // At pixel ratio 2 it is the screen's own pixels.
+  expect(3840 * wide(0.5, 2, 3840, 2160, 16384)).toBe(3840);
 });
 
-test('Efficiency Mode draws one canvas pixel per stage pixel', () => {
+const wide = (
+  cssScale: number,
+  devicePixelRatio: number,
+  stageWidth: number,
+  stageHeight: number,
+  maxCanvasSide?: number,
+) =>
+  stageResolution({
+    cssScale,
+    devicePixelRatio,
+    stageWidth,
+    stageHeight,
+    efficient: false,
+    maxCanvasSide,
+  });
+
+test('the canvas backing store stays within the cap, between steps if needed', () => {
+  // Without a GPU limit the named fallback counts.
+  expect(FALLBACK_MAX_CANVAS_SIDE).toBe(4096);
+  expect(canvasSideLimit()).toBe(FALLBACK_MAX_CANVAS_SIDE);
+  const cap = FALLBACK_MAX_CANVAS_SIDE / 550;
+  expect(resolution(20, 2)).toBe(cap);
+  expect(cap).not.toBe(Math.round(cap / 0.25) * 0.25);
+  expect(Math.ceil(550 * resolution(20, 2))).toBeLessThanOrEqual(FALLBACK_MAX_CANVAS_SIDE);
+  // The longer side counts: a tall stage is capped by its height.
+  expect(wide(20, 2, 450, 1000)).toBe(FALLBACK_MAX_CANVAS_SIDE / 1000);
+});
+
+test('the cap is the GPU limit, up to a named bound of 8192', () => {
+  expect(MAX_CANVAS_SIDE_BOUND).toBe(8192);
+  expect(canvasSideLimit(16384)).toBe(8192);
+  expect(canvasSideLimit(8192)).toBe(8192);
+  expect(canvasSideLimit(2048)).toBe(2048);
+  for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
+    expect(canvasSideLimit(bad)).toBe(FALLBACK_MAX_CANVAS_SIDE);
+  // A 5K screen (2560x1440 CSS pixels at pixel ratio 2) at draw size 2 shows 1280x720 stage pixels:
+  // resolution 4, the full sharpness (it was 3.2 under the old 4096 cap).
+  expect(wide(2, 2, 1280, 720, 16384)).toBe(4);
+  expect(wide(2, 2, 1280, 720)).toBe(3.2); // the fallback still limits an unknown GPU
+  // A GPU that only does 4096 limits it as before.
+  expect(wide(2, 2, 1280, 720, 4096)).toBe(3.2);
+  // Draw size 3 on a 5K screen: 853.3 stage pixels, wanted 6 (the 4096 cap gave 4.8).
+  expect(wide(3, 2, 2560 / 3, 1440 / 3, 16384)).toBe(6);
+  expect(wide(3, 2, 2560 / 3, 1440 / 3)).toBe(4096 / (2560 / 3));
+});
+
+test('the minimum never passes the cap', () => {
+  // Draw size 0.5 on a 3840x2160 window: 7680x4320 stage pixels, 3840x2160 canvas pixels.
+  expect(wide(0.5, 1, 7680, 4320, 16384)).toBe(0.5);
+  // A GPU of 2048 caps it lower still.
+  expect(wide(0.5, 1, 7680, 4320, 2048)).toBe(2048 / 7680);
+  expect(wide(0.5, 1, 7680, 4320, 4096)).toBe(0.5);
+  // Larger than the bound at its resolution: the bound.
+  expect(wide(0.5, 2, 20480, 11520, 16384)).toBe(8192 / 20480);
+  expect(Math.ceil(20480 * wide(0.5, 2, 20480, 11520, 16384))).toBeLessThanOrEqual(8192);
+});
+
+test('Efficiency Mode is one canvas pixel per stage pixel, never more than the normal result', () => {
   expect(resolution(3, 2, true)).toBe(1);
   expect(resolution(1, 1, true)).toBe(1);
+  expect(resolution(0.5, 1, true)).toBe(0.5);
+  expect(resolution(0.75, 1, true)).toBe(0.75);
+  expect(resolution(0.5, 2, true)).toBe(1);
+  expect(resolution(1.5, 1, true)).toBe(1);
+  // A cap below 1 holds for Efficiency Mode too.
+  expect(wide(2, 2, 8192, 4320, 4096)).toBe(0.5);
+  expect(
+    stageResolution({
+      cssScale: 2,
+      devicePixelRatio: 2,
+      stageWidth: 8192,
+      stageHeight: 4320,
+      efficient: true,
+      maxCanvasSide: 4096,
+    }),
+  ).toBe(0.5);
 });
 
 test('the stage is always antialiased', () => {
@@ -117,6 +195,8 @@ const bucketFor = (resolution: number, extra: Partial<ArtworkBucketInput> = {}) 
 
 test('the artwork bucket is the smallest one at least the resolution, never below the base', () => {
   expect(ARTWORK_BUCKETS).toEqual([ARTWORK_SCALE, 4, 8]);
+  expect(bucketFor(0.25)).toBe(2); // a resolution below 1 uses the base copy, held anyway
+  expect(bucketFor(0.5)).toBe(2);
   expect(bucketFor(1)).toBe(2);
   expect(bucketFor(1.25)).toBe(2);
   expect(bucketFor(2)).toBe(2);

@@ -12,8 +12,8 @@ import { ARTWORK_BUCKETS, ARTWORK_SCALE, ARTWORK_SETTLE_MS } from '../src/game/r
 // the bucket, the pictures kept beyond the base, and the fewest texels any of the player's pictures
 // has per stage pixel it covers. The window sizes below give the resolutions the tests name; each
 // test reads the resolution back and checks it before it relies on the bucket.
-const STAGE_WIDTH = 550;
-
+// The canvas covers the window, so its width in stage pixels is the window's over the draw size
+// (the stage's CSS scale in a run), which the tests set through the stylesheet.
 interface Art {
   bucket: number;
   extra: number;
@@ -21,18 +21,29 @@ interface Art {
   resolution: number;
   shown: number;
 }
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
+
 const read = (page: Page): Promise<Art> =>
-  page.locator('.game-canvas canvas').evaluate((node, stageWidth) => {
-    const el = node as HTMLCanvasElement;
+  page.locator('.game-canvas canvas').evaluate((node) => {
+    const el = node as HTMLCanvasElement,
+      rect = el.getBoundingClientRect(),
+      draw = Number.parseFloat(
+        getComputedStyle(document.querySelector('.site-shell')!).getPropertyValue('--draw-size'),
+      ),
+      stageWidth = rect.width / draw;
     return {
       bucket: Number(el.dataset.artBucket),
       extra: Number(el.dataset.artExtra),
       density: Number(el.dataset.artDensity),
       resolution: el.width / stageWidth,
       // Device pixels per stage pixel as shown on the screen.
-      shown: (el.getBoundingClientRect().width * window.devicePixelRatio) / stageWidth,
+      shown: (rect.width * window.devicePixelRatio) / stageWidth,
     };
-  }, STAGE_WIDTH);
+  });
+/** Sets the draw size (CSS pixels per stage pixel) through the stylesheet, as the page's own rule does. */
+const setDrawSize = (page: Page, drawSize: number) =>
+  page.addStyleTag({ content: `.site-shell{--draw-size:${drawSize}!important}` });
 const ruleFor = (resolution: number) =>
   ARTWORK_BUCKETS.find((b) => b >= resolution - 1e-6) ?? ARTWORK_BUCKETS.at(-1)!;
 
@@ -42,6 +53,8 @@ async function start(
   height: number,
   scale: number,
   run: (page: Page) => Promise<void> = startNewGame,
+  // 1: the game's canvas resolution is the device scale, whatever window the test names.
+  drawSize = 1,
 ) {
   const cdp = await page.context().newCDPSession(page);
   const set = (w: number, h: number, s: number) =>
@@ -53,21 +66,32 @@ async function start(
     });
   await set(width, height, scale);
   await openGame(page);
+  await setDrawSize(page, drawSize);
   await run(page);
+  // The flash that opens a run fades: a pause holds the flashes of its moment, and the window
+  // changing size by a few pixels draws the held picture anew (the view is the window's), so a
+  // flash still on screen would be in the first picture and not in the next.
+  await page.waitForTimeout(3500);
   return Object.assign(set, { cdp });
 }
 
 // The stage fills a narrow window's width: 540 px shows it just under its own size (the canvas never
 // goes below 1, and at device scale 2 steps up to 2); 700 px shows it between 1x and 2x.
-for (const { name, width, scale, resolution } of [
-  { name: 'resolution 1', width: 540, scale: 1, resolution: (r: number) => r === 1 },
-  { name: 'between 1 and 2', width: 700, scale: 1, resolution: (r: number) => r > 1 && r < 2 },
-  { name: 'resolution 2', width: 540, scale: 2, resolution: (r: number) => r === 2 },
+for (const { name, width, scale, draw, resolution } of [
+  { name: 'resolution 1', width: 540, scale: 1, draw: 1, resolution: (r: number) => r === 1 },
+  {
+    name: 'between 1 and 2',
+    width: 700,
+    scale: 1,
+    draw: 1.5,
+    resolution: (r: number) => r > 1 && r < 2,
+  },
+  { name: 'resolution 2', width: 540, scale: 2, draw: 1, resolution: (r: number) => r === 2 },
 ])
   test(`at ${name} the game draws the base copy and nothing extra`, async ({ page }) => {
     test.slow();
     const errors = watchForPageErrors(page);
-    await start(page, width, 700, scale);
+    await start(page, width, 700, scale, startNewGame, draw);
     await expect
       .poll(async () => resolution((await read(page)).resolution), { timeout: 20000 })
       .toBe(true);
@@ -88,7 +112,7 @@ test('the artwork gets a bigger bucket after the background work, and the old on
 }) => {
   test.slow();
   const errors = watchForPageErrors(page);
-  const set = await start(page, 1500, 1000, 2);
+  const set = await start(page, 1500, 1000, 2, startNewGame, 2);
   await expect
     .poll(async () => (await read(page)).resolution, { timeout: 20000 })
     .toBeGreaterThan(2);
@@ -102,7 +126,9 @@ test('the artwork gets a bigger bucket after the background work, and the old on
   // Artwork is drawn at least as large as it is shown: texels per stage pixel against device pixels
   // per stage pixel.
   expect(big.density).toBeGreaterThanOrEqual(big.shown - 0.01);
-  // Back to a small window on a 1x screen: the bucket of 4 goes, its pictures are released.
+  // Back to a small window on a 1x screen at draw size 1: the bucket of 4 goes, its pictures are
+  // released.
+  await setDrawSize(page, 1);
   await set(700, 700, 1);
   await expect.poll(async () => (await read(page)).resolution, { timeout: 20000 }).toBeLessThan(2);
   await expect.poll(async () => (await read(page)).bucket, { timeout: 60000 }).toBe(ARTWORK_SCALE);
@@ -252,6 +278,16 @@ for (const { screen, dialog, run, open } of [
     const panel = page.getByRole('dialog', { name: dialog, exact: true });
     await open(page);
     await page.mouse.move(0, 0);
+    // The dim over the whole window is in at its full 50% before the first picture: a picture of
+    // a dim that is still coming in is not the picture the held one is compared with.
+    await expect
+      .poll(() =>
+        page
+          .locator('.dim-layer')
+          .first()
+          .evaluate((node) => getComputedStyle(node).opacity),
+      )
+      .toBe('0.5');
     // Wait for the panel and its dim to settle.
     let before = await picture(page, set.cdp);
     await expect

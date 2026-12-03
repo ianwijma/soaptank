@@ -2,10 +2,16 @@ import { Application, Container, Graphics, Sprite, Texture, type WebGLRenderer }
 import type { AssetPack, Raster } from '../assets/asset-pack';
 import { ArtBuckets } from '../assets/art-buckets';
 import type { LoadPacer } from '../assets/load-steps';
-import { VISIBLE_AREA } from '../core/constants';
 import { DEFAULT_HUD_LAYOUT, type HudLayout } from '../core/hud-layout';
 import type { PoseReader } from '../core/art/pose-store';
 import { DEG } from '../core/math';
+import {
+  boxOrigin,
+  coverRect,
+  SHAKE_MARGIN,
+  viewGeometry,
+  type ViewGeometry,
+} from '../core/view-geometry';
 import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
 import {
   ARTWORK_MEMORY_BUDGET,
@@ -77,7 +83,9 @@ export class GameRenderer {
   private destroyed = false;
   private history = new MotionHistory();
   private renderScale: RenderScale = UNSCALED;
+  private view: ViewGeometry = viewGeometry();
   private appliedResolution = 0;
+  private appliedSize = { width: 0, height: 0 };
   private appliedEfficient: boolean | null = null;
   private heldPicture = new HeldPicture();
   /**
@@ -107,24 +115,44 @@ export class GameRenderer {
     this.hudLayout = layout;
     this.hudLayouts++;
   }
-  /** The backing store is rounded to whole pixels; the canvas is still shown at the stage size. */
-  private keepStageSize() {
-    this.app.canvas.style.width = `${VISIBLE_AREA.width}px`;
-    this.app.canvas.style.height = `${VISIBLE_AREA.height}px`;
+  /**
+   * The view the canvas covers: its visible area is the canvas's size in stage pixels, and the
+   * simulation box sits centred in it. The next `draw` resizes the canvas. Never set (the fixtures'
+   * stages), it is the 550x450 view with the box filling it.
+   */
+  setView(view: ViewGeometry) {
+    this.view = view;
+  }
+  /**
+   * Where the box's top left is in the canvas, in stage pixels: everything drawn in box coordinates
+   * is moved by it. The view carries the place the stylesheet laid the box at (whole CSS pixels),
+   * so the canvas and the DOM overlays agree to the pixel.
+   */
+  private origin() {
+    return boxOrigin(this.view);
+  }
+  /** The backing store is rounded to whole pixels; the canvas is still shown at the view's size. */
+  private keepViewSize() {
+    this.app.canvas.style.width = `${this.view.visible.width}px`;
+    this.app.canvas.style.height = `${this.view.visible.height}px`;
   }
   private stageResolution(settings: Settings) {
     return stageResolution({
       ...this.renderScale,
-      stageWidth: VISIBLE_AREA.width,
-      stageHeight: VISIBLE_AREA.height,
+      stageWidth: this.view.visible.width,
+      stageHeight: this.view.visible.height,
       efficient: settings.efficient,
+      maxCanvasSide: this.gpuCanvasSide,
     });
   }
+  /** The GPU's largest texture and renderbuffer side, once the renderer has started and says. */
+  private gpuCanvasSide?: number;
   async init(host: HTMLElement, settings: Settings) {
     const resolution = this.stageResolution(settings);
+    this.appliedSize = { width: this.view.visible.width, height: this.view.visible.height };
     await this.app.init({
-      width: VISIBLE_AREA.width,
-      height: VISIBLE_AREA.height,
+      width: this.view.visible.width,
+      height: this.view.visible.height,
       backgroundAlpha: 0,
       antialias: STAGE_ANTIALIAS,
       resolution,
@@ -136,13 +164,16 @@ export class GameRenderer {
     this.app.canvas.setAttribute('aria-hidden', 'true');
     host.appendChild(this.app.canvas);
     this.appliedResolution = resolution;
-    this.keepStageSize();
+    this.keepViewSize();
     this.appliedEfficient = settings.efficient;
     this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     if (!this.externalMainEffects) {
-      const texture = Texture.from(new MainBackgroundView().canvas);
+      // The fixtures' own background (the game draws it as a separate canvas).
+      const texture = Texture.from(new MainBackgroundView(this.view).canvas);
       this.ownedTextures.push(texture);
       this.background = new Sprite(texture);
+      const origin = this.origin();
+      this.background.position.set(-origin.x, -origin.y);
       this.app.stage.addChild(this.background);
     }
     this.app.stage.addChild(this.root, this.screenEffects, this.mapArt, this.overlay);
@@ -155,7 +186,7 @@ export class GameRenderer {
     this.tacticalHud = new TacticalHudView();
     this.mapArt.addChild(this.tacticalHud.root);
     this.captions = new FieldCaptions();
-    this.combatEffects = new CombatEffectsView();
+    this.combatEffects = new CombatEffectsView(this.view);
     this.screenEffects.addChild(this.combatEffects.screen);
     this.root.addChild(
       this.fields,
@@ -169,9 +200,14 @@ export class GameRenderer {
     );
     this.fieldDisc = new FieldDisc();
     const gl = (this.app.renderer as WebGLRenderer).gl;
+    // The first resolution was chosen before the GPU could be asked; the next draw applies this.
+    const textureLimit = gl?.getParameter(gl.MAX_TEXTURE_SIZE) as number | undefined,
+      renderbufferLimit = gl?.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number | undefined;
+    this.gpuCanvasSide =
+      textureLimit && renderbufferLimit ? Math.min(textureLimit, renderbufferLimit) : undefined;
     // The pack is the base (ARTWORK_SCALE); the game draws from the bucket the screen needs.
     this.artNeed = {
-      maxTextureSize: gl?.getParameter(gl.MAX_TEXTURE_SIZE) || FALLBACK_MAX_TEXTURE_SIZE,
+      maxTextureSize: textureLimit || FALLBACK_MAX_TEXTURE_SIZE,
       sizes: [...this.assets.leaves.values()].map((r) => ({ width: r.width, height: r.height })),
       baseBytes: artworkBytes(this.assets.rasters(), ARTWORK_SCALE),
       budget: ARTWORK_MEMORY_BUDGET,
@@ -229,6 +265,14 @@ export class GameRenderer {
     canvas.dataset.artExtra = String(this.buckets?.extraRasters.length ?? 0);
     canvas.dataset.artBuildMs = String(Math.round(this.buckets?.lastBuild?.ms ?? 0));
     canvas.dataset.artDensity = Number.isFinite(density) ? density.toFixed(2) : '';
+    // Where the HUD groups are painted, in canvas (view) pixels: `x,y,width,height`, or empty.
+    const panels = this.hud?.paintedPanels(),
+      rect = (r: { x: number; y: number; width: number; height: number } | null | undefined) =>
+        r ? [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') : '';
+    const map = this.minimap?.root.visible ? this.minimap.root.getBounds() : null;
+    canvas.dataset.hudMinimap = rect(map && map.width > 0 ? map : null);
+    canvas.dataset.hudBars = rect(panels?.bars);
+    canvas.dataset.hudWeapons = rect(panels?.weapons);
   }
   private fieldNode(field: Field) {
     let node = this.fieldNodes.get(field);
@@ -296,11 +340,18 @@ export class GameRenderer {
    */
   draw(world: World, settings: Settings, alpha = 1) {
     const motion = this.motion(world, alpha);
-    const resolution = this.stageResolution(settings);
-    if (resolution !== this.appliedResolution) {
+    const resolution = this.stageResolution(settings),
+      { width, height } = this.view.visible;
+    if (
+      resolution !== this.appliedResolution ||
+      width !== this.appliedSize.width ||
+      height !== this.appliedSize.height
+    ) {
       this.appliedResolution = resolution;
-      this.app.renderer.resize(VISIBLE_AREA.width, VISIBLE_AREA.height, resolution);
-      this.keepStageSize();
+      this.appliedSize = { width, height };
+      this.app.renderer.resize(width, height, resolution);
+      this.keepViewSize();
+      this.combatEffects?.setView(this.view);
     }
     this.followArt(settings);
     this.player = world.player;
@@ -314,7 +365,17 @@ export class GameRenderer {
     const action = this.heldPicture.next(
       held,
       resolution,
-      [1, offset.x, offset.y, correction.x, correction.y, world.revision, this.hudLayouts],
+      [
+        1,
+        offset.x,
+        offset.y,
+        correction.x,
+        correction.y,
+        world.revision,
+        this.hudLayouts,
+        width,
+        height,
+      ],
       this.textureSwaps,
     );
     if (action === 'keep') return;
@@ -323,8 +384,20 @@ export class GameRenderer {
       return;
     }
     this.overlay.clear();
-    this.app.stage.position.set(offset.x, offset.y);
-    this.root.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
+    // The stage is in box coordinates (the box's top left is its origin), as everything drawn in
+    // it was laid out; the canvas reaches beyond the box to the view's edges.
+    const origin = this.origin();
+    this.app.stage.position.set(offset.x + origin.x, offset.y + origin.y);
+    // The HUD groups are placed in VIEW coordinates (see `hud-layout.ts`): take the box's origin
+    // back off, so they are not shifted twice. The tactical HUD's positions are in view pixels
+    // around the visible centre; it rides on the avatar (the box centre), which is where the
+    // rounded origin puts it, a fraction of a pixel off the view's centre.
+    this.mapArt.position.set(-origin.x, -origin.y);
+    this.tacticalHud?.root.position.set(
+      origin.x + this.view.box.cx - this.view.visible.cx,
+      origin.y + this.view.box.cy - this.view.visible.cy,
+    );
+    this.root.position.set(this.view.box.cx, this.view.box.cy);
     this.root.scale.set(1);
     const activeFields = world.attachedFields().map(({ field }) => field);
     this.captions?.update(world, motion);
@@ -533,19 +606,31 @@ export class GameRenderer {
       projectEffects(world, correction, motion),
       projectLowerEffectMasks(world, motion),
     );
-    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1));
+    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view);
     this.minimap?.update(world, this.hudLayout.offsets.minimap);
     this.hud?.update(world, this.hudLayout);
     this.editSlider?.update(world.editSlider, this.hudLayout.offsets.editSlider);
     // A paused picture includes the flashes of its moment, under whatever covers the game.
-    if (!this.externalMainEffects || (held && screenHoldsFlashes(world.mode)))
+    if (!this.externalMainEffects || (held && screenHoldsFlashes(world.mode))) {
+      // A flash covers the whole view, and `SHAKE_MARGIN` past it for the shake.
+      const cover = coverRect(this.view, SHAKE_MARGIN);
       for (const flash of world.mainEffects.flashes)
-        this.overlay.rect(-40, -40, VISIBLE_AREA.width + 80, VISIBLE_AREA.height + 80).fill({
-          color: flash.color,
-          alpha: Math.max(0, flash.alpha) * flash.fillAlpha,
-        });
+        this.overlay
+          .rect(
+            this.view.box.cx + cover.left,
+            this.view.box.cy + cover.top,
+            cover.width,
+            cover.height,
+          )
+          .fill({
+            color: flash.color,
+            alpha: Math.max(0, flash.alpha) * flash.fillAlpha,
+          });
+    }
     this.app.render();
-    if (this.drawCount++ % 30 === 0) this.publishArt();
+    // A held picture is drawn only when something changed, so what is published is stale unless
+    // it is written with it.
+    if (held || this.drawCount++ % 30 === 0) this.publishArt();
   }
   destroy() {
     if (this.destroyed) return;

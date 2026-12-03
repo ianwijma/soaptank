@@ -1,10 +1,16 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import { VISIBLE_AREA } from '@/game/core/constants';
-import { DEFAULT_HUD_LAYOUT, hudLayout, type HudLayout } from '@/game/core/hud-layout';
+import {
+  DEFAULT_HUD_LAYOUT,
+  hudLayout,
+  stageInsets,
+  type HudLayout,
+  type HudLayoutKind,
+  type Insets,
+} from '@/game/core/hud-layout';
 import type { Settings } from '@/game/core/types';
-import { windowView } from '@/game/core/view-geometry';
+import { viewGeometry, type ViewGeometry, type WindowView } from '@/game/core/view-geometry';
 import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
@@ -12,22 +18,23 @@ import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { RenderScaleSource } from '@/game/services/render-scale';
+import type { WindowViewSource } from '@/game/services/window-view';
 
 /**
  * The one place that chooses the HUD layout of the running game, for the renderer and the DOM
- * overlays alike. `weaponPanelHeight` is `firePanelHeight` of the player's tank.
+ * overlays alike: the real view of the window, the device kind (`phone` as the stylesheet's
+ * `--draw-size` media query decides it, see `isPhone`), the safe-area insets (CSS pixels, turned
+ * into stage pixels with the view's draw size) and the weapon panel's height
+ * (`firePanelHeight` of the player's tank). The shell calls it again whenever one of them changes.
  */
-export function shownHudLayout(weaponPanelHeight: number): HudLayout {
-  // Today's desktop view: the 550x450 visible area at draw size 1. The wide-view work replaces
-  // the view (the window's) and the kind ('desktop' or 'phone') here.
-  const view = windowView({
-    width: VISIBLE_AREA.width,
-    height: VISIBLE_AREA.height,
-    drawSize: 1,
-  });
-  return hudLayout(view, 'desktop', weaponPanelHeight);
+export function shownHudLayout(
+  view: ViewGeometry & { readonly drawSize: number },
+  kind: HudLayoutKind,
+  weaponPanelHeight: number,
+  insetsCss: Partial<Insets> = {},
+): HudLayout {
+  return hudLayout(view, kind, weaponPanelHeight, stageInsets(insetsCss, view.drawSize));
 }
-
 export function GameViewport({
   world,
   pack,
@@ -35,10 +42,12 @@ export function GameViewport({
   audio,
   stage,
   renderScale,
+  views,
   onChange,
   onReady,
   isUpgradeOpen,
   layout = DEFAULT_HUD_LAYOUT,
+  layoutFor,
 }: {
   world: World;
   pack: AssetPack;
@@ -47,15 +56,26 @@ export function GameViewport({
   stage: StageRuntime;
   /** How big the stage is shown. Without it the canvas is drawn at one pixel per stage pixel. */
   renderScale?: RenderScaleSource;
+  /**
+   * The window's view: the canvas covers its visible area, the pointer is measured in it and the
+   * World's radar tests against it. Without it (the fixtures' stages) the view is the 550x450 one.
+   */
+  views?: WindowViewSource;
   onChange: () => void;
   onReady?: () => void;
   isUpgradeOpen?: () => boolean;
   /** Where the HUD goes; the same value the DOM overlays get. */
   layout?: HudLayout;
+  /**
+   * The layout for a view the window has just taken: the viewport draws at once on a new view, and
+   * the layout state has not caught up by then. Without it the layout above counts.
+   */
+  layoutFor?: (view: WindowView) => HudLayout;
 }) {
   const host = useRef<HTMLDivElement>(null),
     settingsRef = useRef(settings),
     layoutRef = useRef(layout),
+    layoutForRef = useRef(layoutFor),
     changeRef = useRef(onChange),
     readyRef = useRef(onReady),
     upgradeOpenRef = useRef(isUpgradeOpen),
@@ -65,7 +85,8 @@ export function GameViewport({
   }, [settings]);
   useLayoutEffect(() => {
     layoutRef.current = layout;
-  }, [layout]);
+    layoutForRef.current = layoutFor;
+  }, [layout, layoutFor]);
   useEffect(() => {
     changeRef.current = onChange;
   }, [onChange]);
@@ -108,6 +129,7 @@ export function GameViewport({
     let cancelled = false,
       unsubscribe: (() => void) | undefined,
       unsubscribeScale: (() => void) | undefined,
+      unsubscribeView: (() => void) | undefined,
       releaseFlashes: (() => void) | undefined,
       releaseCameraLag: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
@@ -117,7 +139,24 @@ export function GameViewport({
       if (cancelled || !host.current) return;
       renderer = new GameRenderer(pack, true);
       renderer.holdBehindScreens = true;
+      const drawing = renderer;
       renderer.menuOpen = () => upgradeOpenRef.current?.() ?? false;
+      const fallbackView = viewGeometry(),
+        currentView = () => views?.current ?? fallbackView;
+      renderer.setView(currentView());
+      world.viewArea = currentView().visible;
+      let ready = false;
+      // A change of window or screen: the canvas takes the new size and the picture is drawn at
+      // once, so no frame shows the old picture at the new size.
+      unsubscribeView = views?.subscribe((next) => {
+        drawing.setView(next);
+        world.viewArea = next.visible;
+        // The HUD takes the layout of the new view in this very draw (a held picture is built
+        // again for it), so no frame shows the old layout in the new window.
+        const placed = layoutForRef.current?.(next);
+        if (placed) drawing.setHudLayout(placed);
+        if (ready) drawing.draw(world, settingsRef.current);
+      });
       try {
         if (renderScale) {
           const target = renderer;
@@ -142,10 +181,10 @@ export function GameViewport({
             changeRef.current();
           },
           () => world.command({ type: 'release-fire' }),
+          { view: currentView, area: () => drawing.app.canvas },
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
-        const still = stage.cameraLag,
-          drawing = renderer;
+        const still = stage.cameraLag;
         stage.cameraLag = (alpha) => drawing.cameraLag(world, alpha);
         releaseCameraLag = () => {
           stage.cameraLag = still;
@@ -153,6 +192,7 @@ export function GameViewport({
         host.current.focus({ preventScroll: true });
         renderer.setHudLayout(layoutRef.current);
         renderer.draw(world, settingsRef.current);
+        ready = true;
         const painted = stage.flashesHeld;
         stage.flashesHeld = () => screenHoldsFlashes(world.mode);
         releaseFlashes = () => {
@@ -163,6 +203,7 @@ export function GameViewport({
         unsubscribe = stage.subscribe({
           mainStep: () => {
             world.viewZoom = 1;
+            world.viewArea = currentView().visible;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
             if (upgradeOpenRef.current?.()) world.artworkFrame();
             else world.step(input!.frame());
@@ -191,11 +232,12 @@ export function GameViewport({
       releaseCameraLag?.();
       unsubscribe?.();
       unsubscribeScale?.();
+      unsubscribeView?.();
       input?.dispose();
       world.onCameraMove = () => {};
       if (renderer?.app.renderer) renderer.destroy();
     };
-  }, [world, pack, audio, stage, renderScale]);
+  }, [world, pack, audio, stage, renderScale, views]);
   return (
     <div
       ref={host}

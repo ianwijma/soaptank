@@ -9,6 +9,11 @@
   --visible-width: 550px;
   --visible-height: 450px;
   --visible-ratio: 550 / 450;
+  /* The view is the box unless a shell says it is the window (`.site-shell[data-window-view]`). */
+  --view-width: var(--visible-width);
+  --view-height: var(--visible-height);
+  --view-left: 0px;
+  --view-top: 0px;
   color-scheme: dark;
 }
 * {
@@ -97,12 +102,20 @@ p {
   margin-top: 0;
 }
 /*
- * The page is the game frame: it covers the window exactly and nothing scrolls. The stage keeps
- * its visible-area shape and sits centred at the draw size, smaller only when it does not fit.
- * The scale is pure CSS so the first paint is already right: `tan(atan2(a, b))` is the unitless
- * ratio of two lengths. `--draw-size` on the root is the default for the device: this media query
- * is the rule of `defaultDrawSize` (src/game/core/draw-size.ts), and no script sets it. A draw size
- * chosen in the settings is set on `.site-shell` by the shell and overrides it there.
+ * The page is the game frame: it covers the window exactly and nothing scrolls. The 550x450 stage
+ * box sits centred in it; what is drawn (the background, the game canvas, the flashes, the dims)
+ * reaches beyond the box to the window's edges. The scale is pure CSS so the first paint is
+ * already right: `tan(atan2(a, b))` is the unitless ratio of two lengths. `--draw-size` on the
+ * root is the default for the device: this media query is the rule of `defaultDrawSize`
+ * (src/game/core/draw-size.ts), and no script sets it. A draw size chosen in the settings is set
+ * on `.site-shell` by the shell and overrides it there.
+ *
+ * Scale: while the game is the screen (`data-stage-scale="draw"`, set by the window view service)
+ * the stage is at exactly the draw size, and a phone just sees less. The screens that keep a 550x450
+ * layout are at min(draw size, the scale at which the box fits). The window is then
+ * `--view-width` x `--view-height` stage pixels, and the box sits `--view-left`, `--view-top` into
+ * it (negative when the window is smaller than the box). src/game/services/window-view.ts holds
+ * the same rule for the renderer, and e2e/wide-view.spec.ts keeps the two equal.
  */
 :root {
   --draw-size: 2;
@@ -120,6 +133,17 @@ p {
     tan(atan2(100dvw, var(--visible-width))),
     tan(atan2(100dvh, var(--visible-height)))
   );
+  /*
+   * The scale at which a 550x450 panel just fits the window, over the stage's own: below 1 only
+   * over a run in a window too small for it at the draw size (`min(draw size, fit)` then).
+   */
+  --panel-scale: min(
+    1,
+    calc(
+      min(tan(atan2(100dvw, var(--visible-width))), tan(atan2(100dvh, var(--visible-height)))) /
+        var(--stage-fit)
+    )
+  );
   position: fixed;
   left: 0;
   top: 0;
@@ -128,17 +152,33 @@ p {
   overflow: clip;
   overscroll-behavior: none;
 }
+/*
+ * The game's shell (`data-window-view`) is the window, and its view is the window in stage pixels.
+ * Any other `.site-shell` (a fixture's stage) is just the box: the defaults on :root.
+ */
+.site-shell[data-window-view] {
+  --view-width: calc(100dvw / var(--stage-fit));
+  --view-height: calc(100dvh / var(--stage-fit));
+  --view-left: calc((var(--view-width) - var(--visible-width)) / 2);
+  --view-top: calc((var(--view-height) - var(--visible-height)) / 2);
+}
+.site-shell[data-stage-scale='draw'] {
+  --stage-fit: var(--draw-size);
+}
 .stage-frame {
   position: absolute;
   inset: 0;
   overflow: clip;
-  /* The stage's own gradient, laid out so it continues above and below the stage without a seam. */
+  /*
+   * The background's own gradient (the stops of src/game/data/main-background.json, which
+   * tests/stage-size.test.ts keeps equal), laid out over the box and held beyond it, so it runs on
+   * to the window's edges and is one picture with the background canvas drawn over it.
+   */
   --stage-height: calc(var(--visible-height) * var(--stage-fit));
   background: linear-gradient(
     180deg,
-    #079fae calc(50% - var(--stage-height) / 2),
-    #0a748b calc(50% - var(--stage-height) / 2 + var(--stage-height) * 0.47),
-    #0b3c5a calc(50% + var(--stage-height) / 2)
+    rgb(7 163 180) calc(50% - var(--stage-height) / 2),
+    rgb(6 61 96) calc(50% + var(--stage-height) / 2)
   );
 }
 .stage-space {
@@ -149,7 +189,8 @@ p {
   height: var(--visible-height);
   transform-origin: center;
   transform: scale(var(--stage-fit));
-  overflow: clip;
+  /* Not clipped: the canvases reach past the box. The frame clips at the window. */
+  overflow: visible;
 }
 /*
  * Centred on whole pixels: half a pixel (an odd window width or height) would blur the whole stage
@@ -162,6 +203,18 @@ p {
     left: round(down, calc(50% - var(--visible-width) * var(--stage-fit) / 2 + 0.01px), 1px);
     top: round(down, calc(50% - var(--visible-height) * var(--stage-fit) / 2 + 0.01px), 1px);
     transform-origin: top left;
+  }
+  /* The box sits on whole pixels, so the window is `--view-left` stage pixels before it: the
+     canvases that cover the window start exactly at its edge. */
+  .site-shell[data-window-view] {
+    --view-left: calc(
+      round(down, calc(100dvw / 2 - var(--visible-width) * var(--stage-fit) / 2 + 0.01px), 1px) /
+        var(--stage-fit)
+    );
+    --view-top: calc(
+      round(down, calc(100dvh / 2 - var(--visible-height) * var(--stage-fit) / 2 + 0.01px), 1px) /
+        var(--stage-fit)
+    );
   }
 }
 /* Nothing to see: its width follows `--stage-fit`, so the shell can watch the scale change. */
@@ -200,19 +253,21 @@ p {
   width: var(--visible-width);
   height: var(--visible-height);
 }
+/* The flashes cover the whole window and reach 40 pixels past it, for the shake (SHAKE_MARGIN). */
 .main-flashes {
   position: absolute;
-  left: -40px;
-  top: -40px;
-  width: calc(var(--visible-width) + 80px);
-  height: calc(var(--visible-height) + 80px);
+  left: calc(var(--view-left) * -1 - 40px);
+  top: calc(var(--view-top) * -1 - 40px);
+  width: calc(var(--view-width) + 80px);
+  height: calc(var(--view-height) + 80px);
   z-index: 30;
   pointer-events: none;
 }
+/* The box-sized backdrop of the screens that keep their layout; the colours of the window's gradient. */
 .stage-background {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, #079fae 0%, #0a748b 47%, #0b3c5a 100%);
+  background: linear-gradient(180deg, rgb(7 163 180) 0%, rgb(6 61 96) 100%);
   overflow: hidden;
 }
 .stage-background:after {
@@ -267,6 +322,12 @@ p {
   border: 1px solid #c7f4ff3b;
   box-shadow: 0 8px 40px #06273d40;
   text-align: center;
+}
+/* The profile dialogs sit in the panel and cover it, not the window (the panel is their containing block). */
+.asset-panel .modal-scrim {
+  inset: 0;
+  width: auto;
+  height: auto;
 }
 .eyebrow {
   font-size: 8px;
@@ -525,10 +586,11 @@ p {
 .main-menu {
   color: #fff;
 }
+/* 14 and 15 stage pixels from the window's top right corner, as it was from the box's. */
 .menu-version {
   position: absolute;
-  right: 14px;
-  top: 15px;
+  right: calc(14px - (var(--view-width) - var(--visible-width) - var(--view-left)));
+  top: calc(15px - var(--view-top));
   font-size: 6px;
   letter-spacing: 1px;
   color: #9de9f4;
@@ -617,10 +679,14 @@ p {
   width: 40px;
   height: 31px;
 }
+/* A scrim covers the whole window, and its dialog stays centred in it (the box's centre). */
 .modal-scrim {
   position: absolute;
   z-index: 20;
-  inset: 0;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -784,10 +850,14 @@ p {
   touch-action: none;
   cursor: crosshair;
 }
+/* The host is the box; the canvas covers the window, from the box's negative origin. */
 .game-canvas canvas {
   display: block;
-  width: var(--visible-width) !important;
-  height: var(--visible-height) !important;
+  position: absolute;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width) !important;
+  height: var(--view-height) !important;
 }
 .graphics-error {
   position: absolute;
@@ -797,9 +867,16 @@ p {
   font-size: 12px;
   line-height: 2;
 }
+/*
+ * The HUD's overlays are placed by the HUD layout, in view coordinates: the layer covers the view
+ * (the window), from the box's negative origin, as the game canvas does.
+ */
 .game-hud {
   position: absolute;
-  inset: 0;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
   z-index: 3;
   pointer-events: none;
 }
@@ -834,9 +911,11 @@ p {
   padding: 0;
   background: transparent;
 }
+/* The box-sized layout of a screen, at the box's place in the scrim that covers the window. */
 .stage-dialog {
   position: absolute;
-  inset: 0;
+  left: var(--view-left);
+  top: var(--view-top);
   width: var(--visible-width);
   height: var(--visible-height);
   max-height: none;
@@ -845,7 +924,28 @@ p {
   padding: 0;
   background: transparent;
   box-shadow: none;
-  overflow: hidden;
+  /* `clip`, not `hidden`: a hidden box is still a scroll container, and focusing or revealing a
+     piece that waits outside it (the tank information's pieces) would scroll the whole panel. */
+  overflow: clip;
+  /*
+   * Over a run the stage is at the draw size, and a 550x450 layout may not fit the window: the
+   * panel is scaled about its centre (the view's) by `--panel-scale`, 1 on every screen whose stage
+   * already fits it. The scrim and the dim layers around it are not scaled and cover the view.
+   */
+  transform: scale(var(--panel-scale, 1));
+  transform-origin: center;
+}
+/*
+ * These two are laid out in the view by the HUD layout (centred by its offsets, the pieces coming
+ * in from the view's own edges), so their layer is the view, not the box.
+ */
+.tank-info-screen,
+.secondary-help-screen {
+  left: 0;
+  top: 0;
+  width: var(--view-width);
+  height: var(--view-height);
+  overflow: visible;
 }
 .stage-dialog > .dialog-heading {
   position: absolute;
@@ -1067,8 +1167,11 @@ p {
 }
 /* Under the dialog scrim (20) and its retained child (9, later in the DOM), over the HUD. */
 .dim-layer.upgrade-dim {
-  width: var(--visible-width);
-  height: var(--visible-height);
+  inset: auto;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
   z-index: 9;
 }
 .stage-space:has(.upgrade-dim) .creator.over-game {
@@ -1182,10 +1285,9 @@ p {
   align-items: center;
   gap: 12px;
   padding: 5px 12px;
-  background: #123c50bb;
   position: relative;
   z-index: 2;
-  border-bottom: 1px solid #8ac6df33;
+  /* No bar of its own: it is laid out in the box, but the backdrop behind it is the window's. */
 }
 .library-top h2 {
   font-weight: normal;
@@ -1734,9 +1836,13 @@ p {
 .pause-screen .settings-page[data-settings-page='settings'] {
   z-index: 7;
 }
+/* Inside the pause panel the pieces are in the panel's own box (the panel is what is scaled and
+   centred), so the layer is that box, not the view. */
 .pause-screen .tank-info-screen {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: 79;
 }
 .pause-screen .tank-info-screen[inert] {
@@ -1773,21 +1879,36 @@ p {
   z-index: 118;
 }
 
+/* The particle background covers the whole window: the box's rectangle, grown to the view's. */
 .main-background {
   position: absolute;
-  inset: 0;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
   pointer-events: none;
 }
 .main-background canvas {
   display: block;
-  width: var(--visible-width);
-  height: var(--visible-height);
+  width: 100%;
+  height: 100%;
 }
-.main-menu.stage-background {
+/* The start screen and the menu show the background itself: nothing of their own behind them. */
+.main-menu.stage-background,
+.asset-gate.stage-background {
   background: transparent;
 }
-.main-menu.stage-background:after {
+.main-menu.stage-background:after,
+.asset-gate.stage-background:after {
   display: none;
+}
+/*
+ * Not clipped to the box: the version label sits in the window's corner, and the start screen's
+ * bubbles cross the box's edge (they are drawn past it) instead of being cut off at it.
+ */
+.main-menu.stage-background,
+.asset-gate.stage-background {
+  overflow: visible;
 }
 .menu-rollover-caption {
   position: absolute;
@@ -1863,6 +1984,16 @@ p {
 .creator-guide > svg {
   width: 550px;
   height: 450px;
+}
+/* The authored veil's colour (white at 25/255), over the whole view, from the view's origin. */
+.creator-guide-veil {
+  position: absolute;
+  left: calc(var(--view-left) * -1 - var(--guide-x, 0px));
+  top: calc(var(--view-top) * -1 - var(--guide-y, 0px));
+  width: var(--view-width);
+  height: var(--view-height);
+  background: rgb(255 255 255 / 0.098);
+  pointer-events: none;
 }
 .creator-guide-button {
   position: absolute;
