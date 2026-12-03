@@ -663,6 +663,9 @@ export default function GameShell() {
                       refresh();
                     }}
                     onEdit={(tank) => edit(tank, upgrade.automatic)}
+                    // Back is only in the menu that Edit opened: nothing was chosen, so it ends
+                    // like the old NO did (`cancel-edit`, which resumes the game).
+                    onBack={upgrade.automatic ? undefined : () => upgrade.menu.complete()}
                   />
                 ) : null}
                 {screen === 'game' && world.mode === 'secondary-help' ? (

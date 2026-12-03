@@ -1202,6 +1202,17 @@ kbd {
 .upgrade-current-button:disabled {
   opacity: 1;
 }
+/* The Back button of the menu that Edit opens (maintainer, 2026-12-03). It is not part of the
+   authored artwork, so it uses the plain `.game-button` look below the "Edit Your Current Tank"
+   bar. */
+.upgrade-back {
+  position: absolute;
+  left: 50%;
+  top: 402px;
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: auto;
+}
 .upgrade-tank-art {
   position: absolute;
   left: -275px;

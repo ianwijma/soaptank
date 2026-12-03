@@ -94,8 +94,11 @@ test(`missing class-three level-one default retains loading and stable offstage 
   await expect(menu).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(editCurrent).toBeFocused();
+  // The edit menu's Back button is the only other stop; no offstage card enters the focus loop.
   await page.keyboard.press('Tab');
-  await expect(editCurrent).toBeFocused(); // No offstage card enters the focus loop.
+  await expect(menu.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(editCurrent).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('.creator')).toBeVisible();
   expect(await preview!.evaluate((node) => node.isConnected)).toBe(true);

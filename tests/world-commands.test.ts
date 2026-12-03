@@ -539,6 +539,38 @@ test('edit offers match between live and replay before cancelling clears them', 
   expect(snapshot(replay)).toEqual(snapshot(live));
 });
 
+test('Back from the edit menu changes nothing and the game resumes in the state it was in', () => {
+  // Back is `cancel-edit`: the edit menu opened with `pause` and `open-edit-offers`, nothing chosen.
+  const world = startBeforeUpgrade();
+  for (let index = 0; index < 10; index++) world.step(input(index));
+  expect(world.mode).toBe('upgrade');
+  world.command({ type: 'place-upgrade', design: world.offers[0] });
+  world.command({ type: 'finish-upgrade' });
+  for (let index = 10; index < 20; index++) world.step(input(index));
+  world.player.life = 31;
+  world.growth = 137;
+  // Opening the menu draws the offers from the random generator (and records that), so the
+  // generator is the one thing Back does not put back; every rule value is.
+  const keep = () => ({
+    ...snapshot(world),
+    rng: 0,
+    growth: world.growth,
+    maxLife: world.player.maxLife,
+    growthLength: world.growthLength,
+    progression: structuredClone(world.progression),
+  });
+  const before = keep();
+  world.command({ type: 'pause' });
+  expect(world.mode).toBe('paused');
+  world.command({ type: 'open-edit-offers' });
+  expect(world.offers.length).toBeGreaterThan(0);
+  world.command({ type: 'cancel-edit' });
+  expect(world.offers).toEqual([]);
+  expect(world.mode).toBe('playing');
+  expect(keep()).toEqual(before);
+  expect(world.player.design.id).toBe(before.design.id);
+});
+
 interface Frame extends Step {
   kind: 'step' | 'artwork';
 }

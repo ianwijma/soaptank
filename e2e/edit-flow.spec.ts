@@ -1,3 +1,7 @@
+import type { Page } from '@playwright/test';
+import { openGame, watchForPageErrors } from './helpers/journey/app';
+import { chooseUpgrade, playUntilUpgradeOffered, startNewGame } from './helpers/journey/play';
+import { chooseSetting, closeSettings, openSettings } from './helpers/journey/settings';
 import { readCreatorDesign } from './helpers/creator';
 import { exitCreator } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -10,9 +14,8 @@ import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 const STARTER: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
   .avatar_defaults[0];
 
-test(`edit slider: map variants, direct edit menu, same-level choice and editor cancellation`, async ({
-  page,
-}) => {
+/** A run at level 6 with the guarded tank, standing in the start field with Edit available. */
+async function startGuardedRun(page: Page) {
   const guard = {
     ...STARTER,
     id: 'guard',
@@ -54,6 +57,13 @@ test(`edit slider: map variants, direct edit menu, same-level choice and editor 
   await page.locator('.game-canvas').focus();
   await visitAdjacentFieldAndReturn(page);
   await expect(edit).toBeEnabled({ timeout: 15000 });
+  return { edit, errors };
+}
+
+test(`edit slider: map variants, direct edit menu, same-level choice and editor cancellation`, async ({
+  page,
+}) => {
+  const { edit, errors } = await startGuardedRun(page);
   await expect.poll(async () => (await edit.boundingBox())!.width).toBeCloseTo(122, 0);
   const map = page.getByRole('button', { name: 'Change map size' });
   await map.click();
@@ -123,5 +133,79 @@ test(`edit slider: map variants, direct edit menu, same-level choice and editor 
   await expect(page.getByLabel('Tank health')).toContainText(
     'Assassin: 50 of 180 health. Growth 0 of 2000. 2000 Bubbles left.',
   );
+  expect(errors).toEqual([]);
+});
+
+test(`edit menu: Back and Escape return to the game with nothing changed`, async ({ page }) => {
+  test.setTimeout(120000);
+  const { edit, errors } = await startGuardedRun(page);
+  const choice = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  const back = choice.getByRole('button', { name: 'Back', exact: true });
+  const health = page.getByLabel('Tank health');
+  const profile = () => page.evaluate(() => localStorage.getItem('soaptank.profile.v1'));
+  const map = page.locator('#map-description');
+  const before = { health: await health.textContent(), profile: await profile() };
+  expect(before.health).toContain('Guarded Minnow: 50 of 50 health. Growth 0 of 2000.');
+
+  // Back: a visible, keyboard-focusable button that closes the menu and resumes the game.
+  await edit.click();
+  await expect(choice).toBeVisible();
+  await expect(back).toBeVisible();
+  await expect(choice.getByRole('button', { name: 'Edit Your Current Tank' })).toBeVisible();
+  await back.focus();
+  await expect(back).toBeFocused();
+  await page.screenshot({ path: test.info().outputPath('edit-menu-with-back.png') });
+  await back.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(edit).toBeEnabled();
+  await expect(health).toHaveText(before.health!);
+  expect(await profile()).toBe(before.profile);
+  // The game runs again: the tank can drive into the next field and back.
+  await page.locator('.game-canvas').focus();
+  await visitAdjacentFieldAndReturn(page);
+  await expect(map).toContainText('Position (0, 0)');
+
+  // Back by keyboard alone (Tab to the button, Space), then Escape from a fresh menu.
+  await expect(edit).toBeEnabled({ timeout: 15000 });
+  await edit.focus();
+  await edit.press('Space');
+  await expect(choice).toBeVisible();
+  await back.focus();
+  await back.press('Space');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await edit.click();
+  await expect(choice).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(edit).toBeEnabled();
+  await expect(health).toHaveText(before.health!);
+  expect(await profile()).toBe(before.profile);
+  await page.locator('.game-canvas').focus();
+  await visitAdjacentFieldAndReturn(page);
+  expect(errors).toEqual([]);
+});
+
+test(`upgrade menu after a full growth bar has no Back button and Escape does not close it`, async ({
+  page,
+}) => {
+  // Playing to an upgrade takes a CI runner far longer than a desktop.
+  test.slow();
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await openSettings(page);
+  await chooseSetting(page, 'Efficiency Mode (Slow Computers)', 'On');
+  await closeSettings(page);
+  await startNewGame(page);
+  await playUntilUpgradeOffered(page);
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu.getByRole('button', { name: /^Choose / }).first()).toBeEnabled();
+  await expect(menu.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeVisible();
+  await menu.press('Escape');
+  await expect(menu).toBeVisible();
+  // An upgrade must be chosen.
+  await chooseUpgrade(page);
   expect(errors).toEqual([]);
 });

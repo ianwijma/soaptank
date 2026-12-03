@@ -333,10 +333,9 @@ describe('gameplay rules', () => {
     expect(w.transit?.next.boss).toBe(true);
     expect(w.bossTriggered).toBe(true);
   });
-  test('boss gate today: a crossing into a cached field never brings the boss, the next new field does', () => {
-    // As on `develop` before the health and growth split: the boss is rolled where a field is
-    // created, so a qualifying crossing into a field the player has seen is not "the first
-    // crossing". The plan lists this as an open point for the maintainer (section K).
+  test('boss gate: a crossing into a visited field never brings the boss, the next new field does', () => {
+    // Decided by the maintainer on 2026-12-03 (plan, section 2): the boss comes on the first
+    // crossing into a field not visited before. It is rolled where a field is created.
     const w = new World([], [], 1);
     w.progression.level = 6;
     w.growth = 999;
