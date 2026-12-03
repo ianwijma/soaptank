@@ -54,11 +54,11 @@ const allowed: { file: string; receiver: string; why: string }[] = [
     receiver: 'SETTINGS_SCREEN',
     why: 'layout data for the pause screen, whose key happens to be named pause',
   },
-  ...['audio', 'this.music', 'channel', 'a'].map((receiver) => ({
+  {
     file: 'game/services/audio.ts',
-    receiver,
-    why: 'HTMLAudioElement.pause, not the World',
-  })),
+    receiver: 'context',
+    why: 'AudioContext.resume, not the World',
+  },
 ];
 
 /** The name a member access reads, if it is a plain one (`x.name`, `x['name']`). */
