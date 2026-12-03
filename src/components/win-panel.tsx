@@ -27,10 +27,13 @@ export function WinPanel({ screen }: { screen: WinScreen }) {
     [screen],
   );
   return (
-    <Dialog title="You've Proven Yourself The Greatest!" className="stage-dialog win-screen">
+    <Dialog
+      title="You've Proven Yourself The Greatest!"
+      className="stage-dialog win-screen"
+      // The live game view stays visible behind this layer; the dim covers the whole window.
+      behind={<DimLayer ref={dim} dim={SCREEN_DIM} progress={screen.motion.progressFraction} />}
+    >
       <div ref={container}>
-        {/* The live game view stays visible behind this layer. */}
-        <DimLayer ref={dim} dim={SCREEN_DIM} progress={screen.motion.progressFraction} />
         <div
           ref={foreground}
           className="win-foreground"

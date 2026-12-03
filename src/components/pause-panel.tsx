@@ -169,9 +169,10 @@ export function PausePanel({
       onClose={close}
       onShortcutClose={resume}
       scrimClassName="pause-scrim"
+      // The live game view stays visible behind this layer; it dims in and out with the pause. The
+      // dim sits on the scrim, which covers the whole window, not in the box-sized dialog.
+      behind={<DimLayer ref={dim} dim={SCREEN_DIM} progress={motion.progressFraction} />}
     >
-      {/* The live game view stays visible behind this layer; it dims in and out with the pause. */}
-      <DimLayer ref={dim} dim={SCREEN_DIM} progress={motion.progressFraction} />
       <div
         ref={layer}
         className="pause-button-layer"
