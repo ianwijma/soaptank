@@ -37,9 +37,11 @@ This does not rule out a test that fails now and then on one worker. If a test t
 | `settings-screen.spec.ts`      | paused settings                             |          14.2 |
 | `creator-enemy-stats.spec.ts`  | enemy info defaults and sliders             |          13.6 |
 | `upgrade-defaults.spec.ts`     | exact upgrade defaults                      |          13.6 |
-| `pause-bitmap.spec.ts`         | pause captures once                         |          12.4 |
+| `pause-bitmap.spec.ts`[^pause] | pause captures once                         |          12.4 |
 | `creator-alert.spec.ts`        | empty-save alert                            |          12.3 |
 | `upgrade-loading.spec.ts`      | missing default retains loading             |          11.9 |
+
+[^pause]: `pause-bitmap.spec.ts` was retired in workstream A and replaced by `pause-backdrop.spec.ts`.
 
 CI is faster than this run because it splits the browser suite over many machines and runs the bot playthrough in a job of its own (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough faster (commit `db214ea` records 1.6 minutes to 26 seconds locally); no other test changed.
 

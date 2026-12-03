@@ -82,6 +82,7 @@ export function GameViewport({
       unsubscribe: (() => void) | undefined,
       unsubscribeScale: (() => void) | undefined,
       releaseCapture: (() => void) | undefined,
+      releaseFlashes: (() => void) | undefined,
       releaseCameraLag: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
       input: GameInput | undefined;
@@ -89,6 +90,7 @@ export function GameViewport({
       const { GameRenderer } = await import('@/game/render/pixi-renderer');
       if (cancelled || !host.current) return;
       renderer = new GameRenderer(pack, true);
+      renderer.holdWhilePaused = true;
       try {
         if (renderScale) {
           const target = renderer;
@@ -129,6 +131,11 @@ export function GameViewport({
           prepare: () => renderer!.draw(world, settingsRef.current),
           draw: (context) => renderer!.capture(context),
         });
+        const painted = stage.flashesHeld;
+        stage.flashesHeld = () => world.mode === 'paused';
+        releaseFlashes = () => {
+          stage.flashesHeld = painted;
+        };
         readyRef.current?.();
         let lastRevision = -1;
         unsubscribe = stage.subscribe({
@@ -158,6 +165,7 @@ export function GameViewport({
     return () => {
       cancelled = true;
       releaseCapture?.();
+      releaseFlashes?.();
       releaseCameraLag?.();
       unsubscribe?.();
       unsubscribeScale?.();

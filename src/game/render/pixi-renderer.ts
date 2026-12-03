@@ -23,6 +23,7 @@ import { MotionHistory } from './motion-history';
 import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
 import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
+import { HeldPicture } from './held-picture';
 import { FieldUnderAvatarView } from './field-under-avatar-view';
 
 export class GameRenderer {
@@ -57,6 +58,12 @@ export class GameRenderer {
   private renderScale: RenderScale = UNSCALED;
   private appliedResolution = 0;
   private appliedEfficient: boolean | null = null;
+  private heldPicture = new HeldPicture();
+  /**
+   * Set by whoever shows the game to the player: the picture holds while the world is paused.
+   * Left off, every draw follows the world (fixtures that stage a paused world by hand).
+   */
+  holdWhilePaused = false;
   constructor(
     public assets: AssetPack,
     private externalMainEffects = false,
@@ -168,9 +175,20 @@ export class GameRenderer {
   frame(world: World) {
     recordWorld(this.history, world);
   }
+  private holds(world: World) {
+    return this.holdWhilePaused && world.mode === 'paused';
+  }
+  /**
+   * The blend a draw at `alpha` shows. A held picture is built from the latest step: a pause can
+   * begin between two steps, and holding that half-way blend would jump when the picture is built
+   * again or the world runs again.
+   */
+  motion(world: World, alpha: number) {
+    return new MotionView(this.history, world, this.holds(world) ? 1 : alpha);
+  }
   /** How far a draw at `alpha` holds the camera back, for the background behind this canvas. */
   cameraLag(world: World, alpha: number) {
-    return new MotionView(this.history, world, alpha).cameraLag();
+    return this.motion(world, alpha).cameraLag();
   }
   private tank(
     t: Tank,
@@ -204,7 +222,7 @@ export class GameRenderer {
    * draws the latest state.
    */
   draw(world: World, settings: Settings, alpha = 1) {
-    const motion = new MotionView(this.history, world, alpha);
+    const motion = this.motion(world, alpha);
     const resolution = this.stageResolution(settings);
     if (resolution !== this.appliedResolution) {
       this.appliedResolution = resolution;
@@ -215,8 +233,23 @@ export class GameRenderer {
       this.appliedEfficient = settings.efficient;
       this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     }
-    this.overlay.clear();
     const offset = this.externalMainEffects ? NO_SHAKE : drawnShake(world, settings);
+    const correction = collapseShakeCorrection(world, settings);
+    const paused = this.holds(world);
+    const action = this.heldPicture.next(paused, resolution, [
+      settings.zoom,
+      offset.x,
+      offset.y,
+      correction.x,
+      correction.y,
+      world.revision,
+    ]);
+    if (action === 'keep') return;
+    if (action === 'repaint') {
+      this.app.render();
+      return;
+    }
+    this.overlay.clear();
     this.app.stage.position.set(offset.x, offset.y);
     this.root.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
     this.root.scale.set(settings.zoom);
@@ -424,14 +457,15 @@ export class GameRenderer {
         this.pickupNodes.delete(pickup);
       }
     this.combatEffects?.update(
-      projectEffects(world, collapseShakeCorrection(world, settings), motion),
+      projectEffects(world, correction, motion),
       projectLowerEffectMasks(world, motion),
     );
     this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(settings.zoom));
     this.minimap?.update(world);
     this.hud?.update(world);
     this.editSlider?.update(world.editSlider);
-    if (!this.externalMainEffects)
+    // A held picture includes the flashes of its moment, under whatever covers the game.
+    if (!this.externalMainEffects || paused)
       for (const flash of world.mainEffects.flashes)
         this.overlay.rect(-40, -40, VISIBLE_AREA.width + 80, VISIBLE_AREA.height + 80).fill({
           color: flash.color,
