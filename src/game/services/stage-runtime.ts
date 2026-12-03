@@ -11,8 +11,11 @@ interface StageListener {
   /** The selected menu/world branch of Main's run, before the background recipients. */
   mainStep?: () => void;
   step?: () => void;
-  draw?: () => void;
+  /** `alpha` in [0, 1): how far the present moment lies between the last step and the next. */
+  draw?: (alpha: number) => void;
 }
+
+const STEP_MILLISECONDS = 1000 / STEPS_PER_SECOND;
 
 /** One browser stage clock, including menus and a paused/absent game world. */
 export class StageRuntime {
@@ -32,11 +35,25 @@ export class StageRuntime {
       this.listeners.delete(listener);
     };
   }
-  advance(milliseconds: number) {
+  /**
+   * How far the present moment lies between the last step and the next one, in [0, 1):
+   * the time left over after the due steps, divided by the step duration. The clock itself
+   * always steps; while a world holds still (paused, menu) its positions do not change, so
+   * any alpha shows a still picture, and `advance(0)` keeps the last value.
+   */
+  get alpha() {
+    return Math.min(Math.max(this.accumulator / STEP_MILLISECONDS, 0), 1 - Number.EPSILON);
+  }
+  /**
+   * Runs the steps due after `milliseconds` (at most 100 ms of them) and, when `draw` is true,
+   * calls every listener's `draw(alpha)`. Steps and `elapsed` run on every call; only the draw
+   * can be skipped, which the browser loop does to hold the picture to its frame rate limit.
+   */
+  advance(milliseconds: number, draw = true) {
     const elapsed = Math.max(0, milliseconds);
     for (const listener of this.listeners) listener.elapsed?.(elapsed);
     this.accumulator += Math.min(elapsed, 100);
-    const step = 1000 / STEPS_PER_SECOND;
+    const step = STEP_MILLISECONDS;
     while (this.accumulator + 1e-8 >= step) {
       // The broadcast fixes its recipient range before any listener runs.
       // New views can draw now, but begin frame callbacks in the next cohort.
@@ -54,6 +71,8 @@ export class StageRuntime {
       this.accumulator = Math.max(0, this.accumulator - step);
     }
     // Render currently attached views, including those created during the last step.
-    for (const listener of this.listeners) listener.draw?.();
+    if (!draw) return;
+    const alpha = this.alpha;
+    for (const listener of this.listeners) listener.draw?.(alpha);
   }
 }
