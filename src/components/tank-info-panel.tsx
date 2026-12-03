@@ -4,10 +4,12 @@ import type { AssetPack } from '@/game/assets/asset-pack';
 import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank } from '@/game/core/types';
 import { TANK_INFO, TankInfoMotion, tankInfoFields } from '@/game/core/tank-info';
+import { DEFAULT_HUD_LAYOUT, type HudLayout } from '@/game/core/hud-layout';
 import { BubbleText, Dialog } from './ui';
 import { TankPortrait } from './tank-portrait';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { STEPS_PER_SECOND } from '@/game/core/constants';
+import type { RenderScaleSource } from '@/game/services/render-scale';
 
 export function TankInfoPanel({
   pack,
@@ -19,7 +21,11 @@ export function TankInfoPanel({
   embedded = false,
   stage,
   frozen = false,
+  layout = DEFAULT_HUD_LAYOUT,
+  renderScale,
+  efficient,
 }: {
+  layout?: HudLayout;
   pack: AssetPack;
   poses: PoseReader;
   tank: Tank;
@@ -29,8 +35,14 @@ export function TankInfoPanel({
   embedded?: boolean;
   stage?: StageRuntime;
   frozen?: boolean;
+  renderScale?: RenderScaleSource;
+  efficient?: boolean;
 }) {
-  const [motion] = useState(() => new TankInfoMotion());
+  const [motion] = useState(() => new TankInfoMotion(layout.visible));
+  const { x: dx, y: dy } = layout.offsets.tankInfo;
+  useLayoutEffect(() => {
+    motion.visible = layout.visible;
+  }, [motion, layout]);
   const [startedExit, setStartedExit] = useState(false);
   const closing = phase ? phase !== 'open' : startedExit;
   const nodes = useRef(new Map<string, HTMLElement>());
@@ -45,7 +57,7 @@ export function TankInfoPanel({
     const paint = () => {
       for (const [name, node] of nodes.current) {
         const p = motion.positions[name];
-        node.style.transform = `translate(${p.x}px,${p.y}px)`;
+        node.style.transform = `translate(${p.x + dx}px,${p.y + dy}px)`;
       }
       if (motion.finished) closeRef.current();
     };
@@ -74,7 +86,7 @@ export function TankInfoPanel({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [motion, stage, frozen]);
+  }, [motion, stage, frozen, dx, dy]);
   const exit = () => {
     motion.exiting = true;
     setStartedExit(true);
@@ -104,14 +116,21 @@ export function TankInfoPanel({
               if (node) nodes.current.set(piece.name, node);
               else nodes.current.delete(piece.name);
             }}
-            style={{ transform: `translate(${p.x}px,${p.y}px)` }}
+            style={{ transform: `translate(${p.x + dx}px,${p.y + dy}px)` }}
           >
             {!image && !button ? <InfoPiece name={piece.name} /> : null}
             {piece.fields.map((field) => (
               <InfoText key={field.name} field={field} text={fields[field.name]} />
             ))}
             {image && !closing ? (
-              <TankPortrait tank={tank} pack={pack} poses={poses} stage={stage} />
+              <TankPortrait
+                tank={tank}
+                pack={pack}
+                poses={poses}
+                stage={stage}
+                renderScale={renderScale}
+                efficient={efficient}
+              />
             ) : null}
             {button ? (
               <button

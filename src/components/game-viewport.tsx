@@ -1,7 +1,10 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import { VISIBLE_AREA } from '@/game/core/constants';
+import { DEFAULT_HUD_LAYOUT, hudLayout, type HudLayout } from '@/game/core/hud-layout';
 import type { Settings } from '@/game/core/types';
+import { windowView } from '@/game/core/view-geometry';
 import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
@@ -9,6 +12,22 @@ import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { RenderScaleSource } from '@/game/services/render-scale';
+
+/**
+ * The one place that chooses the HUD layout of the running game, for the renderer and the DOM
+ * overlays alike. `weaponPanelHeight` is `firePanelHeight` of the player's tank.
+ */
+export function shownHudLayout(weaponPanelHeight: number): HudLayout {
+  // Today's desktop view: the 550x450 visible area at draw size 1. The wide-view work replaces
+  // the view (the window's) and the kind ('desktop' or 'phone') here.
+  const view = windowView({
+    width: VISIBLE_AREA.width,
+    height: VISIBLE_AREA.height,
+    drawSize: 1,
+  });
+  return hudLayout(view, 'desktop', weaponPanelHeight);
+}
+
 export function GameViewport({
   world,
   pack,
@@ -19,6 +38,7 @@ export function GameViewport({
   onChange,
   onReady,
   isUpgradeOpen,
+  layout = DEFAULT_HUD_LAYOUT,
 }: {
   world: World;
   pack: AssetPack;
@@ -30,9 +50,12 @@ export function GameViewport({
   onChange: () => void;
   onReady?: () => void;
   isUpgradeOpen?: () => boolean;
+  /** Where the HUD goes; the same value the DOM overlays get. */
+  layout?: HudLayout;
 }) {
   const host = useRef<HTMLDivElement>(null),
     settingsRef = useRef(settings),
+    layoutRef = useRef(layout),
     changeRef = useRef(onChange),
     readyRef = useRef(onReady),
     upgradeOpenRef = useRef(isUpgradeOpen),
@@ -40,6 +63,9 @@ export function GameViewport({
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+  useLayoutEffect(() => {
+    layoutRef.current = layout;
+  }, [layout]);
   useEffect(() => {
     changeRef.current = onChange;
   }, [onChange]);
@@ -125,6 +151,7 @@ export function GameViewport({
           stage.cameraLag = still;
         };
         host.current.focus({ preventScroll: true });
+        renderer.setHudLayout(layoutRef.current);
         renderer.draw(world, settingsRef.current);
         const painted = stage.flashesHeld;
         stage.flashesHeld = () => screenHoldsFlashes(world.mode);
@@ -135,7 +162,7 @@ export function GameViewport({
         let lastRevision = -1;
         unsubscribe = stage.subscribe({
           mainStep: () => {
-            world.viewZoom = settingsRef.current.zoom;
+            world.viewZoom = 1;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
             if (upgradeOpenRef.current?.()) world.artworkFrame();
             else world.step(input!.frame());
@@ -145,6 +172,7 @@ export function GameViewport({
             audio?.playEvents(world.drainEvents(), settingsRef.current);
           },
           draw: (alpha) => {
+            renderer!.setHudLayout(layoutRef.current);
             renderer!.draw(world, settingsRef.current, alpha);
             if (world.revision !== lastRevision) {
               lastRevision = world.revision;

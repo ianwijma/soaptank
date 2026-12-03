@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { STARTER, difficulty } from '../src/game/data/catalog';
 import {
   defaultProfile,
@@ -57,9 +58,20 @@ test('settings migrate safely without accepting unknown fields or arbitrary hotk
   });
   expect(validateSettings({ fps: 10000 })).not.toHaveProperty('fps');
   expect(validateSettings({ h1: 'ArrowUp' }).h1).toBe('ArrowUp');
-  expect(validateSettings({ zoom: 0.65 }).zoom).toBe(0.65);
-  expect(validateSettings({ zoom: 20 }).zoom).toBe(1.5);
-  expect(validateSettings({ zoom: NaN }).zoom).toBe(1);
+});
+test('the draw size is a valid step or not chosen, and an old zoom value is dropped', () => {
+  const read = (stored: unknown) => validateSettings(stored).drawSize;
+  expect(read({})).toBe(null);
+  expect(read({ drawSize: null })).toBe(null);
+  for (const size of [0.5, 1, 1.75, 3]) expect(read({ drawSize: size })).toBe(size);
+  // Off a step and out of range are clamped; a wrong type is not a choice.
+  expect(read({ drawSize: 1.6 })).toBe(1.5);
+  expect(read({ drawSize: 20 })).toBe(3);
+  expect(read({ drawSize: 0 })).toBe(0.5);
+  for (const bad of ['2', true, NaN, Infinity, [2], {}]) expect(read({ drawSize: bad })).toBe(null);
+  const old = validateSettings({ zoom: 0.65, sound: false });
+  expect(old).not.toHaveProperty('zoom');
+  expect(old).toEqual({ ...DEFAULT_SETTINGS, sound: false });
 });
 test('class is a pixel area measurement with inclusive thresholds', () => {
   expect(classFromPixelCount(3465)).toBe(1);

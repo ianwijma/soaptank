@@ -1,8 +1,9 @@
 import { Container, Graphics } from 'pixi.js';
 import { MINIMAP, mapCenter, mapDotFrame } from '../core/minimap';
+import type { Vec } from '../core/types';
 import type { World } from '../simulation/world';
 
-/** The compact / large / hidden map, fixed in stage coordinates. */
+/** The compact / large / hidden map, fixed in stage coordinates; `offset` is the HUD layout's. */
 export class MinimapView {
   root = new Container();
   private paint = new Graphics();
@@ -10,7 +11,8 @@ export class MinimapView {
     this.root.position.set(MINIMAP.origin.x, MINIMAP.origin.y);
     this.root.addChild(this.paint);
   }
-  update(world: World) {
+  update(world: World, offset: Vec = { x: 0, y: 0 }) {
+    this.root.position.set(MINIMAP.origin.x + offset.x, MINIMAP.origin.y + offset.y);
     this.draw(world);
   }
   private draw(world: World) {

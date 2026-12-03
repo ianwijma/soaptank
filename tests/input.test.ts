@@ -130,11 +130,11 @@ test('the left mouse button fires on the stage only, and release stops the fire'
   expect(calls.stopFire).toBe(1);
 });
 
-test('the pointer position maps from the drawn stage into 550x450, then divides by zoom around the center', () => {
+test('the pointer position maps from the drawn stage into 550x450, whatever the draw size', () => {
   host.emit('pointermove', { clientX: 100 + 2 * 400, clientY: 50 + 2 * 125 });
   expect(input.frame().aim).toEqual({ x: 400, y: 125 });
-  settings = { ...settings, zoom: 0.5 };
-  expect(input.frame().aim).toEqual({ x: 525, y: 25 });
+  settings = { ...settings, drawSize: 0.5 };
+  expect(input.frame().aim).toEqual({ x: 400, y: 125 });
 });
 
 test('pause fires on a fresh press of the pause key or Escape, never on key repeat', () => {

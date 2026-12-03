@@ -62,7 +62,7 @@ export class DeviceCombiner {
     }
     return {
       ...input,
-      aim: visibleToBox(viewGeometry({ zoom: s.zoom }), this.aim),
+      aim: visibleToBox(viewGeometry({ zoom: 1 }), this.aim),
     };
   }
   release(stopFire?: boolean) {

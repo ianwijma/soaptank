@@ -13,7 +13,6 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 3),
     renderer = new GameRenderer(pack);
   world.rng.next = () => 0.99;
-  world.viewZoom = 0.75;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   world.field.cleared = false;
@@ -61,7 +60,7 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
       for (const gun of owner.guns) gun.counter = WEAPONS[4001].rate - 1;
       world.step(emptyInput());
       if (frame === 1) {
-        renderer.draw(world, { ...DEFAULT_SETTINGS, zoom: 0.75 });
+        renderer.draw(world, DEFAULT_SETTINGS);
         canvas.getContext('2d')!.drawImage(renderer.app.canvas, 0, 0, 550, 450);
       }
       snapshots.push({
