@@ -7,7 +7,7 @@ import {
   type RenderSurface,
 } from 'pixi.js';
 import type { GlowFilter as GlowOptions } from '../core/art/art-types';
-import { glowKernel, glowPadding, type BoxKernel } from '../assets/glow-kernel';
+import { glowPadding, scaledGlowKernel, type ScaledBoxKernel } from '../assets/glow-kernel';
 
 import { filterVertex as vertex } from './filter-shaders';
 
@@ -18,15 +18,15 @@ uniform sampler2D uTexture;
 uniform vec4 uInputPixel;
 uniform vec4 uInputClamp;
 uniform vec2 uAxis;
-uniform vec3 uKernel;
+uniform vec4 uKernel;
 float alphaAt(vec2 uv) {
     if (any(lessThan(uv, uInputClamp.xy)) || any(greaterThan(uv, uInputClamp.zw))) return 0.0;
     return texture(uTexture, uv).a;
 }
 void main() {
-    vec2 stepUV = uAxis * uInputPixel.zw;
+    vec2 stepUV = uAxis * uInputPixel.zw * uKernel.w;
     float total = alphaAt(vTextureCoord);
-    for (int i = 1; i <= 127; i++) {
+    for (int i = 1; i <= 191; i++) {
         if (float(i) > uKernel.y) break;
         float weight = float(i) == uKernel.y ? uKernel.z : 1.0;
         vec2 offset = stepUV * float(i);
@@ -74,12 +74,12 @@ function boxPass(axis: [number, number]) {
       name: 'glow-box',
       preferredFragmentPrecision: 'highp',
     }),
-    resolution: 1,
+    resolution: 'inherit',
     blendMode: 'normal',
     resources: {
       boxUniforms: {
         uAxis: { value: new Float32Array(axis), type: 'vec2<f32>' },
-        uKernel: { value: new Float32Array(3), type: 'vec3<f32>' },
+        uKernel: { value: new Float32Array(4), type: 'vec4<f32>' },
       },
     },
   });
@@ -95,14 +95,20 @@ function boxPass(axis: [number, number]) {
  * uniforms without allocating/recompiling filters. Source capture must render normally;
  * this.blendMode applies only when the final filtered quad is composited.
  *
- * Logical stage resolution is1: parent/field transforms do not scale the kernel.
- * Exact Stage/DPR scaling remains unverified.
+ * The filter runs at the resolution of what it draws into (`'inherit'`), and the authored blur
+ * stays in stage pixels: the kernel is scaled to the texture's resolution on every apply (see
+ * `scaledGlowKernel`), so a glow looks the same size at any resolution and is sharp on a sharp
+ * canvas. Parent/field transforms still do not scale the kernel. A filter stack runs at its
+ * lowest resolution; the kernel follows the input texture, so mixed stacks stay consistent.
  */
 export class GlowFilter extends Filter {
   private readonly horizontal = boxPass([1, 0]);
   private readonly vertical = boxPass([0, 1]);
-  private xKernel?: BoxKernel;
-  private yKernel?: BoxKernel;
+  private blurX = 0;
+  private blurY = 0;
+  private kernelResolution = 0;
+  private xKernel?: ScaledBoxKernel;
+  private yKernel?: ScaledBoxKernel;
   private passes = 0;
 
   constructor(options: GlowOptions) {
@@ -113,7 +119,7 @@ export class GlowFilter extends Filter {
         name: 'glow',
         preferredFragmentPrecision: 'highp',
       }),
-      resolution: 1,
+      resolution: 'inherit',
       antialias: 'off',
       clipToViewport: false,
       resources: {
@@ -128,22 +134,12 @@ export class GlowFilter extends Filter {
     this.setOptions(options);
   }
   setOptions(options: GlowOptions) {
-    this.xKernel = glowKernel(options.blurX);
-    this.yKernel = glowKernel(options.blurY);
+    this.blurX = options.blurX;
+    this.blurY = options.blurY;
+    this.kernelResolution = 0;
     this.passes = options.passes;
+    // Padding is in stage pixels: the filter system pads the bounds before it scales to texture pixels.
     this.padding = glowPadding(options);
-    for (const [filter, kernel] of [
-      [this.horizontal, this.xKernel],
-      [this.vertical, this.yKernel],
-    ] as const) {
-      if (!kernel) continue;
-      (filter.resources.boxUniforms.uniforms.uKernel as Float32Array).set([
-        kernel.size,
-        kernel.extent,
-        kernel.edge,
-      ]);
-      filter.resources.boxUniforms.update();
-    }
     const uniforms = this.resources.glowUniforms.uniforms;
     (uniforms.uColor as Float32Array).set(options.color.map((c) => c / 255));
     (uniforms.uMode as Float32Array).set([
@@ -154,8 +150,30 @@ export class GlowFilter extends Filter {
     ]);
     this.resources.glowUniforms.update();
   }
+  /** Scale the blur kernels to the resolution of the texture being filtered. */
+  private setKernels(resolution: number) {
+    if (resolution === this.kernelResolution) return;
+    this.kernelResolution = resolution;
+    this.xKernel = scaledGlowKernel(this.blurX, resolution);
+    this.yKernel = scaledGlowKernel(this.blurY, resolution);
+    for (const [filter, kernel] of [
+      [this.horizontal, this.xKernel],
+      [this.vertical, this.yKernel],
+    ] as const) {
+      if (!kernel) continue;
+      (filter.resources.boxUniforms.uniforms.uKernel as Float32Array).set([
+        kernel.size,
+        kernel.extent,
+        kernel.edge,
+        kernel.stride,
+      ]);
+      filter.resources.boxUniforms.update();
+    }
+  }
   override apply(manager: FilterSystem, input: Texture, output: RenderSurface, clear: boolean) {
     const scratch: Texture[] = [];
+    const resolution = input.source.resolution;
+    this.setKernels(resolution);
     try {
       let source = input;
       if (this.passes && (this.xKernel || this.yKernel)) {
@@ -164,7 +182,7 @@ export class GlowFilter extends Filter {
             TexturePool.getOptimalTexture({
               width: input.frame.width,
               height: input.frame.height,
-              resolution: 1,
+              resolution,
               antialias: false,
               format: 'rgba8unorm',
               scaleMode: 'nearest',

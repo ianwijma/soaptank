@@ -1,10 +1,9 @@
 // The one place that decides how sharp things are drawn. The main stage follows the screen: its
 // resolution comes from the stage's CSS scale and the device pixel ratio (`stageResolution`).
-// Everything else here is fixed.
+// Everything else here is fixed. Filters in the main game (colour, alpha, glow) inherit the
+// renderer's resolution; the glow scales its kernel so it keeps its size in stage pixels.
 //
 // Not decided here, and kept at 1x on purpose:
-// - the glow filter and its scratch textures (render/glow-filter.ts) run at resolution 1 even when
-//   the stage is sharper, so the blur kernel does not scale with the stage;
 // - the main background canvas, the stage capture, the pause, upgrade and win bitmaps and the
 //   flashes are plain 1x canvases;
 // - the empty placeholder raster (assets/raster.ts `emptyRaster`);

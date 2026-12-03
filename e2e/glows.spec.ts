@@ -21,6 +21,20 @@ test(`glow filters match byte-image composition and apply tint after filtering`,
       Math.abs(item.alpha - (item.cached ? 128 : 192)),
       JSON.stringify(item),
     ).toBeLessThanOrEqual(2);
+  // The glow keeps its size in stage pixels at resolution 1, 2 and 2.5. One texture pixel at 2.5 is
+  // 0.4 stage pixels and the kernel steps in whole texture pixels, so allow 0.75 stage pixels.
+  const [base, ...scaled] = proof.scaleResults;
+  expect(base.resolution).toBe(1);
+  expect(base.extents).toEqual([3, 5]);
+  expect(scaled.map((item: { resolution: number }) => item.resolution)).toEqual([2, 2.5]);
+  for (const item of scaled)
+    item.extents.forEach((extent: number, i: number) =>
+      expect(Math.abs(extent - base.extents[i]), JSON.stringify(item)).toBeLessThanOrEqual(0.75),
+    );
+  // A filtered symbol at resolution 2 is drawn from 2x pixels: 1-device-pixel stripes survive,
+  // where a 1x intermediate would blur them into a 2x upscale.
+  for (const item of proof.sharpness.filter((s: { resolution: number }) => s.resolution === 2))
+    expect(item.fraction, JSON.stringify(item)).toBeGreaterThanOrEqual(0.9);
   const hash = await page.locator('#stage canvas').evaluate((element) => {
     const canvas = element as HTMLCanvasElement;
     let hash = 2166136261;
