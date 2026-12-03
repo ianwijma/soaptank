@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { FLAT_CREATOR_BACKDROP } from './helpers/flat-backdrop';
 import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
 test(`creator rows preserve row paint, fractional scrolling and capture cleanup`, async ({
@@ -67,7 +68,7 @@ test(`creator rows preserve row paint, fractional scrolling and capture cleanup`
   await expect(scroll).toHaveAttribute('aria-valuenow', '0');
   const barArt = scroll.locator(':scope > svg');
   const paint = async () => {
-    return barArt.screenshot();
+    return barArt.screenshot({ style: FLAT_CREATOR_BACKDROP });
   };
   await scroll.hover();
   const hoverPaint = await paint();

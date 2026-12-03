@@ -12,6 +12,10 @@ import type { TankDesign } from '../src/game/core/types';
 const avatars: TankDesign[] = JSON.parse(
   readFileSync('src/game/data/tanks.json', 'utf8'),
 ).avatar_defaults;
+// The Edit button's hit bounds in the compact map's layout.
+const editBounds: { x: number } = JSON.parse(
+  readFileSync('src/game/data/hud-geometry.json', 'utf8'),
+).edit.modes[0].bounds;
 
 test(`upgrade menu keeps the live game canvas visible under a dim layer and blocks input`, async ({
   page,
@@ -55,9 +59,29 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
     edit = page.getByRole('button', { name: 'Edit your tank', exact: true });
   const mapText = () => page.locator('#map-description').textContent();
   const mapBefore = await mapText();
+  // The Edit button slides in again after the field travel. Part way in, its centre is left of the
+  // stage, where it is clipped away: wait until it is at rest (the slider's x within 2 of 24).
+  await expect(edit).toBeEnabled({ timeout: 15000 });
+  await expect
+    .poll(() => edit.evaluate((node) => parseFloat((node as HTMLElement).style.left)), {
+      timeout: 15000,
+    })
+    .toBeGreaterThan(22 + editBounds.x);
   // Where the HUD buttons are, before the menu covers them.
   const mapBox = (await map.boundingBox())!,
     editBox = (await edit.boundingBox())!;
+  const centre = (box: typeof mapBox) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  // A click on each of these points reaches its button now.
+  for (const [button, box] of [
+    [map, mapBox],
+    [edit, editBox],
+  ] as const)
+    expect(
+      await button.evaluate(
+        (node, { x, y }) => document.elementFromPoint(x, y) === node,
+        centre(box),
+      ),
+    ).toBe(true);
   await page.locator('.game-canvas').evaluate((node) => {
     const seen: string[] = ((window as unknown as { leaked: string[] }).leaked = []);
     for (const type of ['pointerdown', 'mousedown', 'click', 'keydown', 'keyup'])
@@ -105,7 +129,7 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
 
   // The map and edit buttons sit under the dim; the dialog's scrim takes the pointer first.
   for (const hud of [mapBox, editBox]) {
-    const at = { x: hud.x + hud.width / 2, y: hud.y + hud.height / 2 };
+    const at = centre(hud);
     expect(
       await page.evaluate(
         ({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.modal-scrim'),
