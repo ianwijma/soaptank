@@ -8,22 +8,6 @@ import { fieldPoint, plainTransforms, type TransformSource } from './field-trans
 export class FieldCaptions {
   root = new Container();
   private nodes = new Map<Field, { stage: number; root: Container }>();
-  /** The texts' resolution; null until the renderer has said, which leaves Pixi's own choice. */
-  private resolution: number | null = null;
-  /** Rasterise the captions at `resolution`. Cheap to call every draw: only a change redraws. */
-  sharpen(resolution: number) {
-    if (resolution === this.resolution) return;
-    this.resolution = resolution;
-    for (const text of this.texts()) text.resolution = resolution;
-  }
-  /** The lowest resolution any caption is rasterised at, for tests. */
-  textResolution(): number | undefined {
-    const all = this.texts().map((text) => text.resolution);
-    return all.length ? Math.min(...all) : undefined;
-  }
-  private texts() {
-    return [...this.nodes.values()].flatMap((node) => node.root.children as Text[]);
-  }
   update(world: World, transforms: TransformSource = plainTransforms(world)) {
     const states = world.attachedFields();
     const fields = states.map(({ field }) => field);
@@ -73,8 +57,6 @@ export class FieldCaptions {
             text.position.set(line.x, line.y - line.size * 0.8);
             container.addChild(text);
           }
-        if (this.resolution !== null)
-          for (const text of container.children as Text[]) text.resolution = this.resolution;
         node = { stage: source.stage, root: container };
         this.nodes.set(field, node);
         this.root.addChild(container);

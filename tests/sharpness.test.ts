@@ -14,10 +14,11 @@ import {
   type ArtworkBucketInput,
   MAX_CANVAS_SIDE,
   OFFSCREEN_ART_RESOLUTION,
+  OFFSCREEN_MAX_RESOLUTION,
+  OFFSCREEN_RESOLUTION_STEP,
   offscreenResolution,
   STAGE_ANTIALIAS,
   stageResolution,
-  textResolution,
 } from '../src/game/render/sharpness';
 
 const resolution = (cssScale: number, devicePixelRatio: number, efficient = false) =>
@@ -68,7 +69,7 @@ test('the stage is always antialiased', () => {
   expect(STAGE_ANTIALIAS).toBe(true);
 });
 
-test('the offscreen apps follow the stage rule, never below their base of 2', () => {
+test('the offscreen apps follow the stage rule in steps of 0.5, from 2 to 4', () => {
   const app = (cssScale: number, devicePixelRatio: number, efficient = false, side = 550) =>
     offscreenResolution({
       cssScale,
@@ -82,19 +83,16 @@ test('the offscreen apps follow the stage rule, never below their base of 2', ()
   expect(app(2, 2)).toBe(4);
   expect(app(1.2, 2)).toBe(2.5);
   expect(app(2, 2, true)).toBe(2);
-  // The largest backing store: the longer side stays within the cap.
-  expect(app(20, 2)).toBe(MAX_CANVAS_SIDE / 550);
-  expect(Math.round(550 * app(20, 2))).toBe(MAX_CANVAS_SIDE);
-});
-
-test('a text under the camera follows the canvas resolution and a zoom that enlarges it', () => {
-  expect(textResolution(1, 1)).toBe(1);
-  expect(textResolution(4, 0.5)).toBe(4);
-  expect(textResolution(MAX_CANVAS_SIDE / 550, 1)).toBe(MAX_CANVAS_SIDE / 550);
-  expect(textResolution(4, 1.5)).toBe(6);
-  expect(textResolution(2, 1.1)).toBe(2.25);
-  expect(textResolution(6, 1.5)).toBe(8); // at most the largest artwork bucket
-  expect(textResolution(10, 1.5)).toBe(10); // and never below the canvas
+  // Rounded up, so a canvas is never drawn smaller than shown, and its sides are whole pixels.
+  expect(OFFSCREEN_RESOLUTION_STEP).toBe(0.5);
+  expect(app(2.2, 1)).toBe(2.5); // the stage's 2.25
+  expect(app(1.3, 2)).toBe(3); // the stage's 2.75
+  expect(app(1.75, 2)).toBe(3.5); // an exact multiple does not step up
+  // The cap: a 4K screen, and a 5K screen at 2x.
+  expect(OFFSCREEN_MAX_RESOLUTION).toBe(4);
+  expect(app(4.8, 1)).toBe(4);
+  expect(app(3.2, 2)).toBe(4);
+  expect(app(20, 2)).toBe(4);
 });
 
 test('the artwork scale and the offscreen resolution are the constant 2', () => {

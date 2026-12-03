@@ -6,10 +6,10 @@ import { continueWithSavedAvatars, pauseGame, startNewGame } from './helpers/jou
 import { setStageScale } from './helpers/stage-scale';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import type { TankDesign } from '../src/game/core/types';
-import { RESOLUTION_STEP } from '../src/game/render/sharpness';
+import { OFFSCREEN_RESOLUTION_STEP } from '../src/game/render/sharpness';
 
-// The tank pictures of the upgrade menu and the portrait, and the captions in the game's scene,
-// are rasterised at the size they are shown at.
+// The tank pictures of the upgrade menu and the portrait are rasterised at the size they are shown
+// at.
 const avatars: TankDesign[] = JSON.parse(
   readFileSync('src/game/data/tanks.json', 'utf8'),
 ).avatar_defaults;
@@ -27,7 +27,7 @@ async function expectSharp(canvas: Locator, floor = 2) {
     .poll(async () => {
       const { backing, shown, stage } = await sizes(canvas);
       // Never below the base of 2, otherwise at least what is shown and at most one step above.
-      const most = Math.max(shown + RESOLUTION_STEP * stage, floor * stage) + 1;
+      const most = Math.max(shown + OFFSCREEN_RESOLUTION_STEP * stage, floor * stage) + 1;
       return backing >= shown - 1 && backing <= most;
     })
     .toBe(true);
@@ -85,26 +85,12 @@ for (const [from, to] of [
       expect(errors).toEqual([]);
     });
 
-    test(`the portrait and the captions follow the shown size`, async ({ page }) => {
+    test(`the portrait follows the shown size`, async ({ page }) => {
       test.slow();
       const errors = watchForPageErrors(page);
       await openGame(page);
       await setStageScale(page, 2);
       await startNewGame(page);
-      const game = page.locator('.game-canvas canvas');
-      const captions = async () =>
-        game.evaluate((node) => ({
-          text: Number((node as HTMLCanvasElement).dataset.artText),
-          canvas: (node as HTMLCanvasElement).width / 550,
-        }));
-      const expectCaptions = (resolution: number) =>
-        expect
-          .poll(async () => {
-            const { text, canvas } = await captions();
-            return canvas === resolution && text >= canvas;
-          })
-          .toBe(true);
-      await expectCaptions(2 * from);
       await pauseGame(page);
       await page.getByRole('button', { name: 'Tank info', exact: true }).click();
       const portrait = page.locator('.tank-portrait canvas');
@@ -117,27 +103,3 @@ for (const [from, to] of [
       expect(errors).toEqual([]);
     });
   });
-
-test('the captions are rasterised for the camera zoom', async ({ page }) => {
-  test.slow();
-  const errors = watchForPageErrors(page);
-  await openGame(page);
-  await page.evaluate(
-    (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
-    {
-      version: 1,
-      creatorHelpSeen: true,
-      tankViewerHelpSeen: true,
-      secondaryHelpSeen: true,
-      tanks: [],
-      achievements: [],
-      nextTankId: 10000001,
-      settings: { ...DEFAULT_SETTINGS, zoom: 1.5 },
-    },
-  );
-  await reloadGame(page);
-  await setStageScale(page, 2);
-  await startNewGame(page);
-  await expect(page.locator('.game-canvas canvas')).toHaveAttribute('data-art-text', '3');
-  expect(errors).toEqual([]);
-});
