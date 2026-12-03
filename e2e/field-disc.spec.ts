@@ -12,13 +12,17 @@ test('the field disc worked out per pixel matches its picture', async ({ page })
   const status = page.getByRole('status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const results = JSON.parse((await status.getAttribute('data-field-disc'))!);
-  expect(results).toHaveLength(3);
+  expect(results).toHaveLength(5);
   // Colour levels of 255. Inside, gradient and rim differ by rounding only. On the one-pixel soft
   // edge the shader's coverage and the 2D canvas's own antialiasing differ a little more.
   for (const item of results) {
     expect(item.inside, JSON.stringify(item)).toBeLessThanOrEqual(2);
     expect(item.edge, JSON.stringify(item)).toBeLessThanOrEqual(32);
     expect(item.mean, JSON.stringify(item)).toBeLessThan(0.6);
+    // With `inside` above: the soft band is no wider than the pixels the radius runs through.
+    expect(item.outside, JSON.stringify(item)).toBeLessThanOrEqual(1);
+    // A render texture changes nothing but rounding, on the edge too.
+    expect(item.throughFilter, JSON.stringify(item)).toBeLessThanOrEqual(1);
   }
   expect(errors).toEqual([]);
 });

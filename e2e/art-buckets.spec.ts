@@ -149,6 +149,37 @@ const compare = (page: Page, before: Picture, after: Picture) =>
     [before, after],
   );
 
+/** The largest difference of any colour channel of any pixel in the game area of two pictures of
+ * one size, at full size: one small leaf moving shows. */
+const largestDifference = (page: Page, first: Picture, second: Picture) =>
+  page.evaluate(
+    async (pictures) => {
+      const [a, b] = await Promise.all(
+        pictures.map(async ({ png, area: [x, y, w, h] }) => {
+          const blob = await (await fetch(`data:image/png;base64,${png}`)).blob(),
+            image = await createImageBitmap(blob),
+            context = new OffscreenCanvas(image.width, image.height).getContext('2d')!,
+            // Whole pixels inside the area.
+            left = Math.ceil(x * image.width),
+            top = Math.ceil(y * image.height);
+          context.drawImage(image, 0, 0);
+          return context.getImageData(
+            left,
+            top,
+            Math.floor((x + w) * image.width) - left,
+            Math.floor((y + h) * image.height) - top,
+          );
+        }),
+      );
+      if (a.width !== b.width || a.height !== b.height) return 255;
+      let largest = 0;
+      for (let i = 0; i < a.data.length; i++)
+        largest = Math.max(largest, Math.abs(a.data[i] - b.data[i]));
+      return largest;
+    },
+    [first, second],
+  );
+
 test('a bucket switch during a pause renders the held picture again with the new textures', async ({
   page,
 }) => {
@@ -188,15 +219,22 @@ test('a bucket switch during a pause renders the held picture again with the new
   const art = await read(page);
   expect(art.extra).toBeGreaterThan(0);
   expect(art.density).toBeGreaterThanOrEqual(art.shown - 0.01);
-  // The same picture, still there and still held.
+  // Across the switch the picture was rendered again, at another size and with sharper textures:
+  // only that it still shows the same scene can be said.
   await page.waitForTimeout(500);
-  const after = await picture(page, set.cdp);
-  const result = await compare(page, before, after);
+  const result = await compare(page, before, await picture(page, set.cdp));
   expect(result.spread).toBeGreaterThan(5);
   expect(result.difference).toBeLessThan(4);
+  // After the switch it is held again: nothing in it moves. The panel is made invisible for these
+  // two pictures, so that the game behind it is compared too, and because the browser now and then
+  // rasters its glow and icons a few levels differently. One level is left for the browser's own
+  // compositing, which differs so in some tens of pixels while the game draws nothing.
+  const unseen = await page.addStyleTag({ content: '[role="dialog"] { opacity: 0 !important }' });
   await page.waitForTimeout(500);
-  // Still held (a screenshot's rounding may differ in a pixel).
-  expect((await compare(page, after, await picture(page, set.cdp))).difference).toBeLessThan(0.01);
+  const held = await picture(page, set.cdp);
+  await page.waitForTimeout(500);
+  expect(await largestDifference(page, held, await picture(page, set.cdp))).toBeLessThanOrEqual(1);
+  await unseen.evaluate((node) => (node as Element).remove());
 
   // And back down, which destroys the bigger textures under the held picture.
   await set(700, 700, 1);
