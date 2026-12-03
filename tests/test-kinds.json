@@ -269,6 +269,7 @@
     "homing-projectiles.spec.ts": "engine",
     "hotkey-input.spec.ts": "engine",
     "hud-layout.spec.ts": "presentation",
+    "install-manifest.spec.ts": "engine",
     "journey-editor.spec.ts": "engine",
     "journey-play.spec.ts": "engine",
     "journey-settings.spec.ts": "engine",

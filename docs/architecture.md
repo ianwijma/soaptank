@@ -61,6 +61,8 @@ The game frame is loaded once and stays mounted; moving between areas never relo
 
 `tests/app-frame.test.ts` covers the mapping and `e2e/app-frame.spec.ts` the browser flows, with a marker on `window` to show that no page load happens.
 
+**Installable.** `src/app/manifest.ts` is the web app manifest. Its icons (`/icons/*.png`) and the iPhone icon (`apple-icon.tsx`) are PNGs that `src/app/app-icon.tsx` draws from the tab icon (`icon.svg`) at build time, so no image file is added. `e2e/install-manifest.spec.ts` covers them. There is no service worker yet.
+
 ## Simulation
 
 - **Units.** Pixels per frame, degrees and frame counters. Constants are never multiplied by wall-clock time. The rules always run at 50 steps a second (`STEPS_PER_SECOND` in `src/game/core/constants.ts`), whatever the frame rate or settings; the picture is drawn at most 60 times a second, which limits drawing only; a screen within 2% of 60 Hz draws every frame. One exception: the stage catches up at most 100 ms of steps per animation frame (`stage-runtime.ts`), so a page that gets fewer than 10 animation frames a second runs the rules slower than real time.
