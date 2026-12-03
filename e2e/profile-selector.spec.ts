@@ -424,7 +424,8 @@ test('the selector works by keyboard alone and keeps a visible focus', async ({ 
   await seed(page, { [SLOT_KEY(1)]: profileRecord({}) });
   await openGame(page);
   await expect(radio(page, 1)).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('link', { name: 'Soap Tank home' }).focus();
+  // Start from the top of the page, as a keyboard user does.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   const focused = (selectorText: string) =>
     page.evaluate((s) => document.activeElement?.matches(s) ?? false, selectorText);
   // Tab reaches the slots.
@@ -513,9 +514,7 @@ test('the menu offers the profiles as a fifth round button in the stage, in the 
   expect(errors).toEqual([]);
 });
 
-test('the menu button reaches the selector by pointer and by keyboard, in the stage and fullscreen', async ({
-  page,
-}) => {
+test('the menu button reaches the selector by pointer and by keyboard', async ({ page }) => {
   const errors = await openGame(page);
   await play(page);
   await markPage(page);
@@ -526,16 +525,7 @@ test('the menu button reaches the selector by pointer and by keyboard, in the st
   await profilesButton(page).focus(); // the keyboard
   await page.keyboard.press('Enter');
   await expect(selector(page)).toBeVisible();
-  await play(page);
-  // Fullscreen shows only the stage, which holds the button.
-  await page.getByRole('button', { name: 'Enter fullscreen' }).click();
-  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
-  await expect(profilesButton(page)).toBeVisible();
-  await profilesButton(page).click();
-  await expect(selector(page)).toBeVisible();
   await expect(selector(page)).toBeInViewport();
-  await play(page);
-  await page.evaluate(() => document.exitFullscreen());
   expect(await marker(page)).toBe('same frame');
   expect(errors).toEqual([]);
 });
@@ -640,7 +630,7 @@ test('Play never opens a profile that replaced the one it was pressed on', async
   );
   await expect(selector(page)).toBeVisible();
   await expect(radio(page, 1)).toHaveText('Bob');
-  await expect(page.locator('.site-footer')).not.toContainText('CHANGES MAY NOT BE SAVED');
+  await expect(page.locator('.save-notice')).not.toContainText('CHANGES MAY NOT BE SAVED');
   expect(await stored(page, 1)).toBe(bob); // Bob was never opened, stamped or saved
   expect(errors).toEqual([]);
 });
@@ -702,7 +692,7 @@ test('Play starts a profile that loads even when the browser will not write the 
   const before = await stored(page, 1);
   await page.evaluate(() => ((window as any).quota = true));
   await play(page); // it starts
-  await expect(page.locator('.site-footer')).toContainText('CHANGES MAY NOT BE SAVED');
+  await expect(page.locator('.save-notice')).toContainText('CHANGES MAY NOT BE SAVED');
   await openMyTanks(page);
   await expectTankInLibrary(page, 'AAA Local Tank'); // Ann's profile, not another one
   expect(await stored(page, 1)).toBe(before);
@@ -713,7 +703,7 @@ test('Play starts a profile that loads even when the browser will not write the 
   await openSettings(page);
   await chooseSetting(page, 'Music', 'Off');
   await closeSettings(page);
-  await expect(page.locator('.site-footer')).not.toContainText('CHANGES MAY NOT BE SAVED');
+  await expect(page.locator('.save-notice')).not.toContainText('CHANGES MAY NOT BE SAVED');
   expect(errors).toEqual([]);
 });
 
@@ -730,7 +720,7 @@ test('a new profile that cannot be written starts in memory with the same notice
   const errors = await openGame(page);
   await page.evaluate(() => ((window as any).quota = true));
   await play(page);
-  await expect(page.locator('.site-footer')).toContainText('CHANGES MAY NOT BE SAVED');
+  await expect(page.locator('.save-notice')).toContainText('CHANGES MAY NOT BE SAVED');
   expect(await stored(page, 1)).toBeNull(); // nothing was written
   await openSettings(page);
   await chooseSetting(page, 'Music', 'Off');
@@ -742,7 +732,7 @@ test('a new profile that cannot be written starts in memory with the same notice
   await chooseSetting(page, 'Music', 'Off');
   await closeSettings(page);
   expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ name: 'Player' });
-  await expect(page.locator('.site-footer')).not.toContainText('CHANGES MAY NOT BE SAVED');
+  await expect(page.locator('.save-notice')).not.toContainText('CHANGES MAY NOT BE SAVED');
   expect(errors).toEqual([]);
 });
 

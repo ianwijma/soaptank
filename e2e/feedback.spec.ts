@@ -56,8 +56,6 @@ test('sound, gesture resume, P/Escape, zoom, guide and centered creator button',
   await page.mouse.down();
   await expect.poll(() => soundPlayed(page)).toBe(true);
   await page.mouse.up();
-  await page.getByRole('button', { name: 'Enter fullscreen' }).click();
-  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   await page.screenshot();
   await page.keyboard.press('KeyP');
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
@@ -65,9 +63,6 @@ test('sound, gesture resume, P/Escape, zoom, guide and centered creator button',
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
-  await page.evaluate(() =>
-    document.fullscreenElement ? document.exitFullscreen() : Promise.resolve(),
-  );
   expect(
     await page.evaluate(
       () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings.zoom,

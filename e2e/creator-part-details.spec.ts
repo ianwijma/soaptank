@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { exitCreator } from './helpers/creator';
 
 test(`creator part details retain authored text, masked thumbnail and hover lifecycle`, async ({
@@ -11,7 +12,7 @@ test(`creator part details retain authored text, masked thumbnail and hover life
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   const creator = page.locator('.creator'),
     canvas = page.locator('.creator-workspace canvas');
   await expect.poll(async () => (await creator.boundingBox())?.width).toBe(550);

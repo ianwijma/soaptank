@@ -85,26 +85,6 @@ test('loading /library shows the start screen, then My tanks', async ({ page }) 
   expect(path(page)).toBe('/');
 });
 
-test('the header link moves to the menu without a reload', async ({ page }) => {
-  await openGame(page);
-  await markPage(page);
-  await openMyTanks(page);
-  await page.getByRole('link', { name: 'Soap Tank home' }).click();
-  await waitForMainMenu(page);
-  expect(path(page)).toBe('/');
-  expect(await marker(page)).toBe('same frame');
-  await openEditor(page);
-  await page.getByRole('link', { name: 'Soap Tank home' }).click();
-  await waitForMainMenu(page);
-  expect(path(page)).toBe('/');
-  expect(await marker(page)).toBe('same frame');
-});
-
-test('the header link keeps its address for a new tab', async ({ page }) => {
-  await page.goto('/library');
-  await expect(page.getByRole('link', { name: 'Soap Tank home' })).toHaveAttribute('href', '/');
-});
-
 // What the browser's history holds: every entry's path and the one the page is on.
 const history = (page: Page) =>
   page.evaluate(() => {
@@ -250,17 +230,6 @@ test('the router follows the address the frame writes', async ({ page }) => {
   await expect.poll(routerPath).toBe('/');
 });
 
-test('the header link closes an open menu dialog', async ({ page }) => {
-  await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
-  const sources = page.getByRole('dialog', { name: 'Choose your tanks' });
-  await expect(sources).toBeVisible();
-  await page.getByRole('link', { name: 'Soap Tank home' }).click();
-  await expect(sources).toHaveCount(0);
-  await waitForMainMenu(page);
-  expect(path(page)).toBe('/');
-});
-
 test('a history jump to an entry the frame never wrote still asks the editor to exit', async ({
   page,
 }) => {
@@ -320,16 +289,16 @@ test('entering the site with an older entry in the stack never takes the page or
   expect(await marker(page)).toBe('same frame');
 });
 
-test('Home and Back before Play only move the address; Play shows the area it names then', async ({
+test('Back and Forward before Play only move the address; Play shows the area it names then', async ({
   page,
 }) => {
   await page.goto('/editor');
-  const home = page.getByRole('link', { name: 'Soap Tank home' });
-  await home.click();
+  // An entry for `/` after the editor's, made like any address change the frame did not write.
+  await page.evaluate(() => window.history.pushState(null, '', '/'));
   await expect.poll(() => path(page)).toBe('/');
   await page.goBack();
   await expect.poll(() => path(page)).toBe('/editor');
-  await home.click();
+  await page.goForward();
   await expect.poll(() => path(page)).toBe('/');
   await pressPlay(page);
   await waitForMainMenu(page);

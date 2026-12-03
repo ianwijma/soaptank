@@ -1,0 +1,28 @@
+import { expect, type Page } from '@playwright/test';
+
+/** The stage's CSS scale as laid out now: the first number of its computed transform matrix. */
+export function stageScale(page: Page): Promise<number> {
+  return page
+    .locator('.stage-space')
+    .evaluate((element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).a);
+}
+
+/**
+ * Shows the stage at exactly `scale` CSS pixels per stage pixel, for tests whose numbers are easier
+ * to read at a round scale (or that check several scales). The page fits the stage at
+ * min(draw size, fit); this sets the draw size through the stylesheet, as the page's own rule
+ * does, and makes the window big enough for the stage to fit at that size. The window keeps the
+ * shape it has when it is already big enough. Call it after the page has loaded: a reload drops it.
+ */
+export async function setStageScale(page: Page, scale: number) {
+  await page.addStyleTag({ content: `.site-shell{--draw-size:${scale}!important}` });
+  const size = page.viewportSize();
+  const width = Math.ceil(550 * scale),
+    height = Math.ceil(450 * scale);
+  if (size && (size.width < width || size.height < height))
+    await page.setViewportSize({
+      width: Math.max(size.width, width),
+      height: Math.max(size.height, height),
+    });
+  await expect.poll(() => stageScale(page)).toBeCloseTo(scale, 5);
+}

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 const STARTER = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
   .avatar_defaults[0];
 test(`creator category tabs keep their geometry, rollover paint and mode-specific choices`, async ({
@@ -19,7 +20,7 @@ test(`creator category tabs keep their geometry, rollover paint and mode-specifi
     canvas = page.locator('.creator-workspace canvas'),
     tabs = page.getByRole('group', { name: 'Part categories' }),
     tab = (name: string) => tabs.getByRole('button', { name, exact: true });
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(350);
   const geometry = async (name: string, y: number, height: number) => {
     const stage = (await creator.boundingBox())!,

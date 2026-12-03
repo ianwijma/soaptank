@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import type { TankDesign } from '../src/game/core/types';
 import { readCreatorDesign, readDisplayedCreatorDesign, saveCreator } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 
 const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
   .avatar_defaults[0];
@@ -64,7 +65,7 @@ test(`creator retains fractional saved coordinates through display, nudge, drag 
   );
   expect(decoded[0]).toMatchObject({ x: 7.125, y: -9.875 });
   await dialog.getByRole('button', { name: 'Return to editing', exact: true }).click();
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   const canvas = page.locator('.creator-workspace canvas');
   await expect.poll(async () => (await canvas.boundingBox())!.width).toBe(350);
   const at = async (x: number, y: number) => {

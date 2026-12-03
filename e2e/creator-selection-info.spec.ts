@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { exitCreator } from './helpers/creator';
 
 const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
@@ -43,7 +44,7 @@ test(`selected weapon icons follow painted outline corners through drag, marquee
     buffer: Buffer.from(JSON.stringify(design)),
   });
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   const canvas = page.locator('.creator-workspace canvas'),
     icons = page.locator('.creator-weapon-info-icon');
   await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(350);

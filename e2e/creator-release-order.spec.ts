@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { setStageScale } from './helpers/stage-scale';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import reference from '../tests/fixtures/creator-release.json' with { type: 'json' };
@@ -46,10 +47,7 @@ async function openCreator(page: Page, parts: TankPart[]) {
   });
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'SAVE', exact: true }).hover();
-  await page.addStyleTag({
-    content:
-      '.stage-frame{position:fixed!important;left:0!important;top:0!important;width:550px!important;height:450px!important;max-width:none!important}',
-  });
+  await setStageScale(page, 1);
   await expect
     .poll(async () => (await page.locator('.creator-workspace canvas').boundingBox())!.width)
     .toBe(350);

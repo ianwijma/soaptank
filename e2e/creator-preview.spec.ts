@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 test(`selected creator preview keeps its registration and clips full-size artwork`, async ({
   page,
 }) => {
@@ -13,7 +14,7 @@ test(`selected creator preview keeps its registration and clips full-size artwor
     preview = page.locator('.creator-part-preview'),
     canvas = preview.locator('canvas'),
     caption = page.locator('.creator-palette-caption > .creator-text-field');
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await expect
     .poll(async () => (await page.locator('.creator-workspace canvas').boundingBox())?.width)
     .toBe(350);
