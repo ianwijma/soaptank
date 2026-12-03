@@ -161,6 +161,29 @@ test('an old recording reads its direction flags as a movement and is written in
   ).toThrow('not in canonical form');
 });
 
+test('a driver that reuses its input objects does not change frames already recorded', () => {
+  const input = emptyInput();
+  const driver: Driver = (_, frame) => {
+    input.move.x = frame < 2 ? 1 : 0;
+    input.held.y = frame >= 2;
+    input.aim.x = 300 + frame;
+    return input;
+  };
+  const recording = recordRun(config, driver, { maxFrames: 4 });
+  expect(
+    recording.frames.map((frame) => {
+      if (frame.kind !== 'step') throw new Error('expected a step frame');
+      return [frame.input.move.x, frame.input.held.y, frame.input.aim.x];
+    }),
+  ).toEqual([
+    [1, false, 300],
+    [1, false, 301],
+    [0, true, 302],
+    [0, true, 303],
+  ]);
+  expect(replayRun(recording)).toEqual({ ok: true, frames: 4 });
+});
+
 test('the same recording is the same bytes', () => {
   const recording = scriptedRun();
   expect(encodeRecording(recording)).toBe(encodeRecording(structuredClone(recording)));
