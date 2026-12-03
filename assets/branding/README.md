@@ -5,7 +5,7 @@ The icon files in this folder are the project's own branding artwork, made with 
 - The file without a suffix is the full-resolution square design: a translucent cyan bubble body with three bubble lobes and a golden cannon, on a dark blue background.
 - The file ending in `-transparent` is the same design with the background removed.
 
-Neither file is used by the application. The browser tab icon is `src/app/icon.svg`. All three are kept as Soap Tank artwork until the artwork overhaul.
+Neither file is used by the application. The browser tab icon is `src/app/icon.svg`. The icons of an installed copy are PNGs drawn from that same file when the game is built (`src/app/app-icon.tsx`). All three are kept as Soap Tank artwork until the artwork overhaul.
 
 ## How the icon was made
 
