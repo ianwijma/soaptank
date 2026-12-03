@@ -595,6 +595,8 @@ export default function GameShell() {
       }
       data-router-path={routerPath}
       onPointerDownCapture={() => audio?.unlock()}
+      // A touch counts as a user gesture for audio only when the finger lifts.
+      onPointerUpCapture={() => audio?.unlock()}
       onKeyDownCapture={() => audio?.unlock()}
     >
       <div ref={fitProbe} className="stage-fit-probe" aria-hidden="true" />

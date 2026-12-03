@@ -128,7 +128,7 @@ The game draws all of its artwork from numbers in `src/game/data`; no picture fi
 
 ## Audio
 
-`AudioManager` (`src/game/services/audio.ts`) plays sound through ten general slots and advances music on the shared stage clock, so fades continue in menus and while paused. Every sound is generated on the device as a short WAV by `src/game/services/synth-audio.ts`: synthesized effects and a quiet looping tone in place of music. Pointer and key presses retry music the browser suspended. Own music is still to be made (plan, workstream J).
+`AudioManager` (`src/game/services/audio.ts`) plays sound through one WebAudio `AudioContext`, with ten effect slots, and advances music on the shared stage clock, so fades continue in menus and while paused. Every sound is generated on the device as PCM samples by `src/game/services/synth-audio.ts`: synthesized effects and a quiet looping tone in place of music. Pointer and key presses resume a context the browser suspended; effects due while it is suspended are dropped. Own music is still to be made (plan, workstream J).
 
 ## Editor and tank library
 
