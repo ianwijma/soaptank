@@ -222,6 +222,7 @@
     "app-frame.spec.ts": "engine",
     "art-buckets.spec.ts": "presentation",
     "artwork.spec.ts": "presentation",
+    "audio-unlock.spec.ts": "presentation",
     "audio-windows.spec.ts": "presentation",
     "beam-contracts.spec.ts": "engine",
     "body-motion.spec.ts": "presentation",

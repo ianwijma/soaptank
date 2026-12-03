@@ -15,7 +15,7 @@ import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
-import { AudioManager } from '@/game/services/audio';
+import { AudioManager, AudioOutput } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
 import { RenderScaleSource } from '@/game/services/render-scale';
 import { WindowViewSource } from '@/game/services/window-view';
@@ -109,6 +109,9 @@ export default function GameShell() {
   const [win, setWin] = useState<WinScreen | null>(null);
   const winRef = useRef<WinScreen | null>(null);
   const [stage] = useState(() => new StageRuntime());
+  // Made before the sounds: the first gesture, on the start screen, already starts it.
+  const [audioOutput] = useState(() => new AudioOutput());
+  useEffect(() => () => audioOutput.dispose(), [audioOutput]);
   const [renderScale] = useState(() => new RenderScaleSource());
   // The view of the window: everything that draws or aims reads it from here. The CSS scale the
   // stage is laid out at is the view's, and it reaches the render scale first (this listener is
@@ -184,12 +187,12 @@ export default function GameShell() {
       setAudio(null);
       return;
     }
-    const manager = new AudioManager(stage);
+    const manager = new AudioManager(stage, audioOutput);
     setAudio(manager);
     return () => {
       manager.dispose();
     };
-  }, [pack, stage]);
+  }, [pack, stage, audioOutput]);
   useEffect(() => {
     if (profile) {
       audio?.setMusicEnabled(profile.settings.music);
@@ -594,10 +597,12 @@ export default function GameShell() {
           : undefined
       }
       data-router-path={routerPath}
-      onPointerDownCapture={() => audio?.unlock()}
+      onPointerDownCapture={() => audioOutput.unlock()}
       // A touch counts as a user gesture for audio only when the finger lifts.
-      onPointerUpCapture={() => audio?.unlock()}
-      onKeyDownCapture={() => audio?.unlock()}
+      onPointerUpCapture={() => audioOutput.unlock()}
+      // A press from assistive technology may come as a click alone.
+      onClickCapture={() => audioOutput.unlock()}
+      onKeyDownCapture={() => audioOutput.unlock()}
     >
       <div ref={fitProbe} className="stage-fit-probe" aria-hidden="true" />
       <div className="stage-frame">

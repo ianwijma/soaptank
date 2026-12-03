@@ -56,7 +56,7 @@ const allowed: { file: string; receiver: string; why: string }[] = [
   },
   {
     file: 'game/services/audio.ts',
-    receiver: 'this.context',
+    receiver: 'context',
     why: 'AudioContext.resume, not the World',
   },
 ];

@@ -11,8 +11,29 @@ const SOUND_IDS: Partial<Record<WorldEvent['type'], number>> = {
 };
 /** One music voice: its volume stays while a finished source is replaced. */
 type Music = { buffer: AudioBuffer; gain: GainNode; source: AudioBufferSourceNode | null };
+/**
+ * The one AudioContext of the page. A browser starts it only inside a user gesture, and the first
+ * gesture (Play) comes before the sounds are built, so it lives apart from the `AudioManager` and
+ * the first `unlock` makes it.
+ */
+export class AudioOutput {
+  private made: AudioContext | null = null;
+  get context() {
+    return (this.made ??= new AudioContext());
+  }
+  /** Call inside a pointer or key gesture: starts the context, or wakes a suspended one. */
+  unlock() {
+    const context = this.context;
+    if (context.state !== 'running') void context.resume().catch(() => {});
+  }
+  dispose() {
+    const context = this.made;
+    this.made = null;
+    void context?.close().catch(() => {});
+  }
+}
 export class AudioManager {
-  private context = new AudioContext();
+  private context: AudioContext;
   private buffers = new Map<number, AudioBuffer>();
   private channels = new Set<AudioBufferSourceNode>();
   private music: Music | null = null;
@@ -22,7 +43,8 @@ export class AudioManager {
   private fade: { direction: 'in' | 'out'; frame: number; total: number; from: number } | null =
     null;
   private unsubscribe: () => void;
-  constructor(stage: StageRuntime) {
+  constructor(stage: StageRuntime, output: AudioOutput) {
+    this.context = output.context;
     for (const id of [561, 562, 563, 564, 565, 566, 567, 568]) {
       const samples = synthAudio(id);
       const buffer = this.context.createBuffer(1, samples.length, SYNTH_RATE);
@@ -45,7 +67,8 @@ export class AudioManager {
     return gain;
   }
   playEvents(events: WorldEvent[], settings: Settings) {
-    // A suspended context would hold the effects and play them all late; drop them instead.
+    // Decided by the maintainer (2026-12-04): an effect that is due while the context is not
+    // running, as while it wakes up after a tab switch, is dropped and never played late.
     if (!settings.sound || this.context.state !== 'running') return;
     for (const event of events) {
       const id = SOUND_IDS[event.type];
@@ -61,11 +84,6 @@ export class AudioManager {
       };
       source.start();
     }
-  }
-  /** Resume inside a pointer/key gesture after the autoplay rule or a media suspension. */
-  unlock() {
-    if (this.context.state !== 'running' && this.context.state !== 'closed')
-      void this.context.resume().catch(() => {});
   }
   private startMusic(id: number, frames: number) {
     this.stopMusic();
@@ -146,6 +164,5 @@ export class AudioManager {
     this.fade = null;
     this.stopEffects();
     this.buffers.clear();
-    if (this.context.state !== 'closed') void this.context.close().catch(() => {});
   }
 }

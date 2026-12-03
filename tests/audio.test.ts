@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { AudioManager } from '../src/game/services/audio';
+import { AudioManager, AudioOutput } from '../src/game/services/audio';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { SYNTH_RATE, synthAudio } from '../src/game/services/synth-audio';
 import { StageRuntime } from '../src/game/services/stage-runtime';
@@ -48,10 +48,12 @@ class FakeSource {
 }
 const contexts: FakeContext[] = [];
 class FakeContext {
-  state: 'suspended' | 'running' | 'closed' = 'running';
+  state: 'suspended' | 'interrupted' | 'running' | 'closed' = 'running';
   destination = {};
   sources: FakeSource[] = [];
   resumes = 0;
+  /** Set to keep a resume pending, as a context that is still waking up. */
+  wake: Promise<void> | null = null;
   constructor() {
     contexts.push(this);
   }
@@ -68,8 +70,9 @@ class FakeContext {
   }
   resume() {
     this.resumes++;
-    this.state = 'running';
-    return Promise.resolve();
+    return (this.wake ?? Promise.resolve()).then(() => {
+      this.state = 'running';
+    });
   }
   close() {
     this.state = 'closed';
@@ -90,16 +93,17 @@ afterEach(() => {
 
 function setup() {
   const stage = new StageRuntime();
-  const manager = new AudioManager(stage);
+  const output = new AudioOutput();
+  const manager = new AudioManager(stage, output);
   const context = contexts.at(-1)!;
   const frames = (n: number) => {
     for (let i = 0; i < n; i++) stage.advance(20);
   };
-  return { stage, manager, context, frames };
+  return { stage, output, manager, context, frames };
 }
 
 test('one context plays every sound; slots are capped and recover after ending or muting', () => {
-  const { manager, context } = setup();
+  const { output, manager, context } = setup();
   const pops = (count: number) =>
     manager.playEvents(
       Array.from({ length: count }, () => ({ type: 'pop' as const })),
@@ -121,9 +125,13 @@ test('one context plays every sound; slots are capped and recover after ending o
   expect(context.sources).toHaveLength(12);
   manager.dispose();
   manager.dispose();
-  expect(context.state).toBe('closed');
   expect(context.sources.at(-1)!.stopped).toBe(true);
+  expect(context.state).toBe('running'); // The context outlives a manager.
+  new AudioManager(new StageRuntime(), output).dispose();
   expect(contexts).toHaveLength(1);
+  output.dispose();
+  output.dispose();
+  expect(context.state).toBe('closed');
 });
 
 test('each game event keeps its sound and volume', () => {
@@ -141,25 +149,46 @@ test('each game event keeps its sound and volume', () => {
   manager.dispose();
 });
 
-test('a gesture resumes a suspended context; effects are not queued while it is suspended', () => {
-  const { manager, context, frames } = setup();
-  context.state = 'suspended';
+test('the first gesture makes the context, before any sound is built', () => {
+  const output = new AudioOutput();
+  expect(contexts).toHaveLength(0);
+  output.unlock();
+  expect(contexts).toHaveLength(1);
+  const manager = new AudioManager(new StageRuntime(), output);
   manager.requestMusic('menu');
-  manager.playEvents([{ type: 'pop' }], DEFAULT_SETTINGS);
-  expect(context.sources).toHaveLength(1);
-  frames(40);
-  manager.unlock();
-  expect(context.resumes).toBe(1);
-  manager.unlock();
-  expect(context.resumes).toBe(1);
-  expect(context.sources).toHaveLength(1);
-  expect(context.sources[0].volume).toBe(0.8);
-  manager.playEvents([{ type: 'pop' }], DEFAULT_SETTINGS);
-  expect(context.sources).toHaveLength(2);
+  expect(contexts).toHaveLength(1);
+  expect(contexts[0].sources[0].playing).toBe(true);
   manager.dispose();
-  manager.unlock();
-  expect(context.resumes).toBe(1);
+  output.dispose();
 });
+
+for (const state of ['suspended', 'interrupted'] as const)
+  test(`effects due while a ${state} context wakes up are dropped, never played late`, async () => {
+    const { output, manager, context, frames } = setup();
+    const pop = () => manager.playEvents([{ type: 'pop' }], DEFAULT_SETTINGS);
+    let wake!: () => void;
+    context.wake = new Promise<void>((resolve) => (wake = resolve));
+    context.state = state;
+    manager.requestMusic('menu'); // Music waits in the context and starts when it wakes.
+    pop();
+    output.unlock();
+    pop(); // The resume is still pending.
+    frames(40);
+    expect(context.sources).toHaveLength(1);
+    wake();
+    await context.wake;
+    await Promise.resolve();
+    expect(context.state as string).toBe('running');
+    expect(context.sources).toHaveLength(1);
+    expect(context.sources[0].volume).toBe(0.8);
+    output.unlock();
+    expect(context.resumes).toBe(1);
+    pop();
+    expect(context.sources).toHaveLength(2);
+    expect(context.sources[1].playing).toBe(true);
+    manager.dispose();
+    output.dispose();
+  });
 
 test('synthesized audio contains audible samples and a quiet looping music phrase', () => {
   for (const id of [561, 562, 567, 568]) {
@@ -171,7 +200,8 @@ test('synthesized audio contains audible samples and a quiet looping music phras
 });
 
 test('music accepts steady-state route calls, remembers mute state, and uses the shared stage clock', () => {
-  let { stage, manager, context, frames } = setup();
+  const { stage, output, manager: first, context, frames } = setup();
+  let manager = first;
   manager.requestMusic('menu');
   const firstMenu = context.sources[0];
   frames(5);
@@ -181,8 +211,7 @@ test('music accepts steady-state route calls, remembers mute state, and uses the
   expect(context.sources).toHaveLength(1);
   expect(firstMenu.volume).toBe(0.8);
   manager.dispose();
-  manager = new AudioManager(stage);
-  context = contexts.at(-1)!;
+  manager = new AudioManager(stage, output);
   manager.requestMusic('menu');
   frames(40);
   const menu = context.sources.at(-1)!;
