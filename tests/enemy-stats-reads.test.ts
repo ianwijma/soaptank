@@ -28,6 +28,7 @@ const ALLOWED: Record<string, string> = {
     '`difficulty()`: the formula for the stored `difficulty` field of a saved or decoded design',
   'src/game/core/profile-validation.ts': 'validates the stored fields of a saved design',
   'src/game/services/tank-code-encrypted.ts': 'reads and writes the stored fields of a tank code',
+  'src/game/simulation/checkpoint.ts': 'copies the stored fields of a design into a checkpoint',
 };
 
 const root = join(import.meta.dir, '..');
