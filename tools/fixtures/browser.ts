@@ -74,7 +74,6 @@ import { showPartMotion } from './part-motion';
 const fixture = document.querySelector<HTMLSelectElement>('#fixture')!;
 const stage = document.querySelector<HTMLDivElement>('#stage')!;
 const status = document.querySelector<HTMLOutputElement>('#status')!;
-const zoom = document.querySelector<HTMLInputElement>('#zoom')!;
 let pack: AssetPack | undefined, renderer: GameRenderer | undefined, world: World | undefined;
 let unmountScreen: (() => void) | undefined;
 
@@ -93,9 +92,8 @@ function design(id: string, weapon?: number): TankDesign {
 function simulate(count: number) {
   if (!world || !renderer) return;
   const input = emptyInput();
-  world.viewZoom = Number(zoom.value) / 100;
   for (let i = 0; i < count; i++) world.step(input);
-  renderer.draw(world, { ...DEFAULT_SETTINGS, zoom: Number(zoom.value) / 100 });
+  renderer.draw(world, DEFAULT_SETTINGS);
   const beams = world.bullets.filter((b) => b.kind === 'beam' || b.kind === 'healBeam');
   const turrets = world.bullets.filter((b) => b.kind === 'turret');
   status.textContent = `Ready · frame ${world.stats.frames} · ${beams.length} beam(s) · ${turrets.length} turret(s) · builds ${turrets.map((b) => b.build).join(',')} · patients ${world.field.enemies.map((t) => Math.floor(t.life)).join(',')}`;
@@ -522,4 +520,3 @@ fixture.addEventListener('change', () => {
     status.textContent = String(error);
   });
 });
-zoom.addEventListener('input', () => simulate(0));

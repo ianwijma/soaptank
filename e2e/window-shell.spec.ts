@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { defaultDrawSize } from '../src/game/core/draw-size';
+import { VISIBLE_AREA } from '../src/game/core/constants';
+import { DRAW_SIZE_STEP, defaultDrawSize } from '../src/game/core/draw-size';
+import { stageResolution } from '../src/game/render/sharpness';
+import { startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
 import { stageScale } from './helpers/stage-scale';
 
@@ -47,6 +50,153 @@ test.describe('1201x1101, an odd window', () => {
     expect(Number.isInteger(rect.y), `top ${rect.y}`).toBe(true);
     expect(Math.abs(rect.x + rect.width / 2 - 1201 / 2)).toBeLessThan(1);
     expect(Math.abs(rect.y + rect.height / 2 - 1101 / 2)).toBeLessThan(1);
+  });
+});
+
+test.describe('a chosen draw size at 1920x1080', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const FIT = Math.min(1920 / STAGE.width, 1080 / STAGE.height);
+  const slider = (page: Page) => page.getByRole('slider', { name: 'Draw size' });
+  const inlineSize = (page: Page) =>
+    page
+      .locator('.site-shell')
+      .evaluate((element) => (element as HTMLElement).style.getPropertyValue('--draw-size'));
+  const openSettingsFromStart = async (page: Page) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play' }).click();
+    await waitForMainMenu(page);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(slider(page)).toBeVisible();
+  };
+
+  for (const size of [1, 1.5, 3]) {
+    const scale = Math.min(size, FIT);
+    test(`${size}: the stage and the game canvas follow`, async ({ page }) => {
+      await openSettingsFromStart(page);
+      await slider(page).fill(String(size));
+      await expect.poll(() => stageScale(page)).toBeCloseTo(scale, 4);
+      await page.getByRole('button', { name: 'DONE' }).click();
+      await waitForMainMenu(page);
+      await startNewGame(page);
+      expect(await stageScale(page)).toBeCloseTo(scale, 4);
+      const backing =
+        VISIBLE_AREA.width *
+        stageResolution({
+          cssScale: await stageScale(page),
+          devicePixelRatio: 1,
+          stageWidth: VISIBLE_AREA.width,
+          stageHeight: VISIBLE_AREA.height,
+          efficient: false,
+        });
+      await expect
+        .poll(() =>
+          page.locator('.game-canvas canvas').evaluate((node) => (node as HTMLCanvasElement).width),
+        )
+        .toBe(Math.round(backing));
+    });
+  }
+
+  test('without a choice the default applies; the selector goes back to it', async ({ page }) => {
+    await openSettingsFromStart(page);
+    expect(await inlineSize(page)).toBe('');
+    await expect(slider(page)).toHaveValue('2');
+    await expect.poll(() => stageScale(page)).toBeCloseTo(2, 5);
+    await slider(page).fill('1');
+    await expect.poll(() => stageScale(page)).toBeCloseTo(1, 5);
+    await page.getByRole('button', { name: 'DONE' }).click();
+    await waitForMainMenu(page);
+    await page.getByRole('button', { name: 'Profiles', exact: true }).click();
+    await expect.poll(() => stageScale(page)).toBeCloseTo(2, 5);
+    expect(await inlineSize(page)).toBe('');
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect.poll(() => stageScale(page)).toBeCloseTo(1, 5);
+  });
+
+  test('a pointer drag applies on release, so the slider does not run from the pointer', async ({
+    page,
+  }) => {
+    await openSettingsFromStart(page);
+    // The menu takes no input while it is still moving the settings in.
+    await expect(slider(page)).toBeEnabled();
+    const box = (await slider(page).boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.6, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.2, y, { steps: 8 });
+    const dragged = Number(await slider(page).inputValue());
+    expect(dragged).toBeLessThan(1.5);
+    expect(dragged).toBeGreaterThan(0.5);
+    expect(await stageScale(page)).toBeCloseTo(2, 5);
+    // Released off the slider.
+    await page.mouse.move(box.x + box.width * 0.2, y + 100);
+    await page.mouse.up();
+    await expect.poll(() => stageScale(page)).toBeCloseTo(dragged, 5);
+    await expect(slider(page)).toHaveValue(String(dragged));
+  });
+
+  // Holds the mouse on a dragged slider and counts the profile writes from here on.
+  const holdDrag = async (page: Page) => {
+    await openSettingsFromStart(page);
+    await expect(slider(page)).toBeEnabled();
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'soaptank.profile.v1') document.body.dataset.writes += '+';
+        write.call(this, key, value);
+      };
+      document.body.dataset.writes = '';
+    });
+    const box = (await slider(page).boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.6, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.2, y, { steps: 8 });
+    expect(await stageScale(page)).toBeCloseTo(2, 5);
+    return { box, y, dragged: Number(await slider(page).inputValue()) };
+  };
+  const writes = (page: Page) => page.evaluate(() => document.body.dataset.writes!.length);
+  // The mouse is the primary pointer, id 1. Sent to the window, so the slider never hears it.
+  const endOnWindow = (page: Page, type: string) =>
+    page.evaluate((type) => window.dispatchEvent(new PointerEvent(type, { pointerId: 1 })), type);
+  const expectAppliedOnceThenKeys = async (page: Page, dragged: number) => {
+    await expect.poll(() => stageScale(page)).toBeCloseTo(dragged, 5);
+    await expect(slider(page)).toHaveValue(String(dragged));
+    expect(await writes(page)).toBe(1);
+    await slider(page).press('ArrowRight');
+    const next = dragged + DRAW_SIZE_STEP;
+    await expect(slider(page)).toHaveValue(String(next));
+    await expect.poll(() => stageScale(page)).toBeCloseTo(next, 5);
+    expect(await writes(page)).toBe(2);
+  };
+
+  test('a drag released outside the slider applies once', async ({ page }) => {
+    const { box, y, dragged } = await holdDrag(page);
+    await page.mouse.move(box.x + box.width * 0.2, y + 100);
+    await page.mouse.up();
+    await expectAppliedOnceThenKeys(page, dragged);
+  });
+
+  for (const type of ['pointerup', 'pointercancel']) {
+    test(`a ${type} only the window hears ends the drag`, async ({ page }) => {
+      const { dragged } = await holdDrag(page);
+      await endOnWindow(page, type);
+      await expect.poll(() => stageScale(page)).toBeCloseTo(dragged, 5);
+      await page.mouse.up();
+      await expectAppliedOnceThenKeys(page, dragged);
+    });
+  }
+
+  test('closing the settings mid-drag applies nothing', async ({ page }) => {
+    await holdDrag(page);
+    await page.keyboard.press('Escape');
+    await expect(slider(page)).toHaveCount(0);
+    await page.mouse.up();
+    expect(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings.drawSize,
+      ),
+    ).toBeNull();
+    expect(await inlineSize(page)).toBe('');
   });
 });
 

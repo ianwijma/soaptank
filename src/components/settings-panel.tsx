@@ -8,7 +8,9 @@ import {
   type Ref,
 } from 'react';
 import { DEFAULT_SETTINGS, VISIBLE_AREA } from '@/game/core/constants';
+import { DRAW_SIZE_MAX, DRAW_SIZE_MIN, DRAW_SIZE_STEP } from '@/game/core/draw-size';
 import type { Settings } from '@/game/core/types';
+import { deviceDrawSize } from '@/game/services/device-draw-size';
 import { BubbleText, Dialog } from './ui';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import {
@@ -39,6 +41,72 @@ const artworkOffset = (p: Leaf): CSSProperties => ({
   left: -p.bounds.x,
   top: -p.bounds.y,
 });
+
+/**
+ * The draw size, shown as the device's default until one is chosen. A choice rescales the whole
+ * stage, this slider included, so a pointer drag only moves the thumb and applies on release:
+ * applying while dragging would move the track under the pointer and run away to an end.
+ */
+function DrawSizeSlider({
+  chosen,
+  onChoose,
+}: {
+  chosen: number | null;
+  onChoose: (size: number) => void;
+}) {
+  const [dragged, setDragged] = useState<number | null>(null);
+  const drag = useRef<{ value: number | null; listeners: AbortController } | null>(null);
+  const shown = dragged ?? chosen ?? deviceDrawSize();
+  const release = () => {
+    if (!drag.current) return;
+    const { value, listeners } = drag.current;
+    listeners.abort();
+    drag.current = null;
+    setDragged(null);
+    if (value != null) onChoose(value);
+  };
+  // The end of a drag is heard on the window, in case a browser does not tell the input. A
+  // cancelled pointer (a touch gesture the browser takes over) applies what the slider shows.
+  const startDrag = (pointerId: number) => {
+    if (drag.current) return;
+    const listeners = new AbortController();
+    drag.current = { value: null, listeners };
+    const end = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) release();
+    };
+    const options = { capture: true, signal: listeners.signal };
+    window.addEventListener('pointerup', end, options);
+    window.addEventListener('pointercancel', end, options);
+  };
+  // Closed mid-drag: the panel is gone, so only stop listening and apply nothing.
+  useLayoutEffect(() => () => drag.current?.listeners.abort(), []);
+  return (
+    <fieldset className="draw-size">
+      <legend>Draw size</legend>
+      <label htmlFor="draw-size">{shown}×</label>
+      <input
+        id="draw-size"
+        aria-label="Draw size"
+        aria-valuetext={`${shown}×`}
+        type="range"
+        min={DRAW_SIZE_MIN}
+        max={DRAW_SIZE_MAX}
+        step={DRAW_SIZE_STEP}
+        value={shown}
+        onPointerDown={(e) => {
+          if (e.button === 0) startDrag(e.pointerId);
+        }}
+        onBlur={release}
+        onChange={(e) => {
+          const value = Number(e.target.value);
+          if (!drag.current) return onChoose(value);
+          drag.current.value = value;
+          setDragged(value);
+        }}
+      />
+    </fieldset>
+  );
+}
 
 export function SettingsPanel({
   settings,
@@ -353,26 +421,10 @@ export function SettingsPanel({
           );
         })}
       {active && !hotkeys ? (
-        <fieldset className="camera-zoom">
-          <legend>Camera zoom</legend>
-          <label htmlFor="camera-zoom">{Math.round(settings.zoom * 100)}%</label>
-          <input
-            id="camera-zoom"
-            aria-label="Camera zoom"
-            aria-valuetext={`${Math.round(settings.zoom * 100)}%`}
-            type="range"
-            min="50"
-            max="150"
-            step="5"
-            value={Math.round(settings.zoom * 100)}
-            onChange={(e) => onChange({ ...settings, zoom: Number(e.target.value) / 100 })}
-          />
-          <div>
-            <span>Farther</span>
-            <span>Closer</span>
-          </div>
-          <button onClick={() => onChange({ ...settings, zoom: 1 })}>Reset to 100%</button>
-        </fieldset>
+        <DrawSizeSlider
+          chosen={settings.drawSize}
+          onChoose={(drawSize) => onChange({ ...settings, drawSize })}
+        />
       ) : active && hotkeys ? (
         <button
           className="restore-hotkeys"

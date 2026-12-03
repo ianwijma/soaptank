@@ -68,7 +68,7 @@ function filledProfile(): Profile {
     tanks: [STARTER, enemy],
     settings: {
       ...DEFAULT_SETTINGS,
-      zoom: 0.65,
+      drawSize: 1.25,
       efficient: true,
       h1: 'ArrowUp',
       h6: 'KeyE',
@@ -105,7 +105,7 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
     expect(stored.version).toBe(2);
     // No speed is stored, efficient is never stored on, and all six bindings are kept.
     expect(stored.settings).toEqual({
-      zoom: 0.65,
+      drawSize: 1.25,
       sound: true,
       music: true,
       shake: true,
@@ -153,6 +153,28 @@ test('a record saved with the removed speed options keeps everything and saves w
     expect(stored.version).toBe(2);
     expect(stored.settings).not.toHaveProperty('fps');
     expect(stored.settings).not.toHaveProperty('mainFps');
+  });
+});
+
+test('a record saved with the removed zoom setting loads, drops it and has no draw size chosen', () => {
+  withStorage((storage) => {
+    const { drawSize: _drawSize, ...rest } = filledProfile().settings;
+    const settings = { ...rest, efficient: false, zoom: 0.65 };
+    const old = { ...withId(filledProfile()), settings };
+    storage.items.set(KEY, JSON.stringify(old));
+    const profile = loadProfile();
+    expect(profile.settings).toEqual({
+      ...filledProfile().settings,
+      efficient: false,
+      drawSize: null,
+    });
+    expect(profile.tanks).toHaveLength(2);
+    expect(saveProfile(profile)).toBe(true);
+    const stored = JSON.parse(storage.items.get(KEY)!);
+    expect(stored.settings).not.toHaveProperty('zoom');
+    expect(stored.settings.drawSize).toBe(null);
+    // The record is not set aside as broken: nothing but its own key.
+    expect([...storage.items.keys()]).toEqual([KEY]);
   });
 });
 

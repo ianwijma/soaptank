@@ -19,7 +19,7 @@ import { World, emptyInput } from '../../src/game/simulation/world';
 export async function showCollapseProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 41),
     renderer = new GameRenderer(pack, true);
-  const settings = { ...DEFAULT_SETTINGS, zoom: 0.75 };
+  const settings = { ...DEFAULT_SETTINGS };
   world.jump({ x: 1, y: 0 });
   for (let i = 0; world.transit && i < 300; i++) world.step(emptyInput());
   world.field.enemies = [];
@@ -29,7 +29,6 @@ export async function showCollapseProof(pack: AssetPack, host: HTMLElement) {
   world.player.x = 140;
   world.player.y = -70;
   world.player.guns = [];
-  world.viewZoom = settings.zoom;
   world.field.enemies.push(
     createTank(
       world.nextId(),

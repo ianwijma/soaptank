@@ -3,6 +3,7 @@
  * the `.soapprofile` import share this one validation.
  */
 import { DEFAULT_SETTINGS } from './constants';
+import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
 import { validHotkey, canonicalHotkey } from './hotkeys';
@@ -85,7 +86,7 @@ export function validateSettings(value: unknown): Settings {
   const d = { ...DEFAULT_SETTINGS } as Settings;
   if (!value || typeof value !== 'object') return d;
   const s = value as Settings;
-  if (Number.isFinite(s.zoom)) d.zoom = Math.max(0.5, Math.min(1.5, s.zoom));
+  if (Number.isFinite(s.drawSize)) d.drawSize = clampDrawSize(s.drawSize!);
   for (const key of ['sound', 'music', 'shake', 'efficient'] as const)
     if (typeof s[key] === 'boolean') d[key] = s[key];
   for (const key of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const)
