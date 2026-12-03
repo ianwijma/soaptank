@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { WorldCommand } from '../src/game/core/commands';
+import { movementFrom } from '../src/game/core/movement';
 import type { InputFrame } from '../src/game/core/types';
 import { PARTS, PART_BY_ID, STARTER } from '../src/game/data/catalog';
 import { WEAPONS } from '../src/game/data/weapons';
@@ -47,8 +48,7 @@ const scripted: Driver = (world, frame) => {
   if (frame >= 30 && frame < 34) return 'artwork';
   return {
     ...emptyInput(),
-    right: frame % 40 < 25,
-    down: frame % 60 < 30,
+    ...movementFrom({ right: frame % 40 < 25, down: frame % 60 < 30 }),
     fire: frame % 50 < 35,
     aim: { x: 500 + (frame % 7) + 0.25, y: 300.5 },
   };
@@ -91,12 +91,12 @@ test('a recording survives the text format, fractional aims and commands with de
   expect(signed.kind === 'step' && Object.is(signed.input.aim.x, -0)).toBe(true);
   // Equal frames collapse into one line, but a frame with commands stays its own line.
   expect(text.split('\n').filter((line) => /^[SA] /.test(line))).toEqual([
-    'S 2 000000 0.30000000000000004 -1e-7',
-    'S 1 000010 -0 123456789.123',
+    'S 2 0 0 0000 0.30000000000000004 -1e-7',
+    'S 1 0 0 0010 -0 123456789.123',
     'A 2',
     'A 1',
     'A 1',
-    `S 1 000000 ${emptyInput().aim.x} ${emptyInput().aim.y}`,
+    `S 1 0 0 0000 ${emptyInput().aim.x} ${emptyInput().aim.y}`,
   ]);
 });
 
@@ -115,6 +115,52 @@ test('the run boundaries of the text format hold', () => {
   ).toEqual(two);
 });
 
+test('an old recording reads its direction flags as a movement and is written in the new form', () => {
+  const configLine = `config ${JSON.stringify(config)}`;
+  const old = [
+    'soaptank-run 1',
+    configLine,
+    'S 2 000000 500 300',
+    // up + right, down, left + right (held against each other) with fire, up + down with secondary
+    'S 1 100100 500 300',
+    'S 1 010000 500 300',
+    'S 1 001110 500 300',
+    'S 1 110001 500 300',
+    'end 6',
+    '',
+  ].join('\n');
+  const read = decodeRecording(old);
+  const aim = { x: 500, y: 300 };
+  const free = { x: false, y: false };
+  const diagonal = { x: Math.SQRT1_2, y: -Math.SQRT1_2 };
+  const still = { x: 0, y: 0 };
+  expect(read.frames.map((frame) => frame.kind === 'step' && frame.input)).toEqual([
+    { move: still, held: free, fire: false, secondary: false, aim },
+    { move: still, held: free, fire: false, secondary: false, aim },
+    { move: diagonal, held: free, fire: false, secondary: false, aim },
+    { move: { x: 0, y: 1 }, held: free, fire: false, secondary: false, aim },
+    { move: still, held: { x: true, y: false }, fire: true, secondary: false, aim },
+    { move: still, held: { x: false, y: true }, fire: false, secondary: true, aim },
+  ]);
+  const text = encodeRecording(read);
+  expect(text.split('\n')).toEqual([
+    'soaptank-run 2',
+    configLine,
+    'S 2 0 0 0000 500 300',
+    `S 1 ${Math.SQRT1_2} ${-Math.SQRT1_2} 0000 500 300`,
+    'S 1 0 1 0000 500 300',
+    'S 1 0 0 1010 500 300',
+    'S 1 0 0 0101 500 300',
+    'end 6',
+    '',
+  ]);
+  expect(decodeRecording(text)).toEqual(read);
+  // An old text must be canonical too.
+  expect(() =>
+    decodeRecording(old.replace('S 2 000000 500 300', 'S 1 000000 500 300\nS 1 000000 500 300')),
+  ).toThrow('not in canonical form');
+});
+
 test('the same recording is the same bytes', () => {
   const recording = scriptedRun();
   expect(encodeRecording(recording)).toBe(encodeRecording(structuredClone(recording)));
@@ -124,26 +170,33 @@ test('the same recording is the same bytes', () => {
 
 test('a bad header, an unknown version and malformed lines are refused', () => {
   const text = encodeRecording(scriptedRun());
-  expect(() => decodeRecording('')).toThrow('Not a soaptank-run 1 recording');
-  expect(() => decodeRecording(text.replace('soaptank-run 1', 'soaptank-run 2'))).toThrow(
-    'Not a soaptank-run 1 recording',
+  expect(() => decodeRecording('')).toThrow('Not a soaptank-run 1 or 2 recording');
+  expect(() => decodeRecording(text.replace('soaptank-run 2', 'soaptank-run 3'))).toThrow(
+    'Not a soaptank-run 1 or 2 recording',
   );
-  expect(() => decodeRecording(text.replace('soaptank-run 1', 'other 1'))).toThrow(
-    'Not a soaptank-run 1',
+  expect(() => decodeRecording(text.replace('soaptank-run 2', 'other 2'))).toThrow(
+    'Not a soaptank-run 1 or 2',
+  );
+  // A frame line of one version is refused under the header of the other.
+  expect(() => decodeRecording(text.replace('soaptank-run 2', 'soaptank-run 1'))).toThrow(
+    'expected "S count flags aim-x aim-y"',
   );
   const lines = text.split('\n');
   const frameLine = lines.findIndex((line) => line.startsWith('S '));
   const broken = (replacement: string) =>
     lines.map((line, index) => (index === frameLine ? replacement : line)).join('\n');
-  expect(() => decodeRecording(broken('S 3 000000 500'))).toThrow(
-    `line ${frameLine + 1}: expected "S count flags aim-x aim-y"`,
+  expect(() => decodeRecording(broken('S 3 0 0 0000 500'))).toThrow(
+    `line ${frameLine + 1}: expected "S count move-x move-y flags aim-x aim-y"`,
   );
-  expect(() => decodeRecording(broken('S 3 000000 5x 300'))).toThrow('not a number');
-  expect(() => decodeRecording(broken('S 0 000000 500 300'))).toThrow('not a count');
-  expect(() => decodeRecording(broken('S 3 000002 500 300'))).toThrow('0/1 flags');
+  expect(() => decodeRecording(broken('S 3 0 0 0000 5x 300'))).toThrow('not a number');
+  expect(() => decodeRecording(broken('S 3 0 y 0000 500 300'))).toThrow('not a number');
+  expect(() => decodeRecording(broken('S 0 0 0 0000 500 300'))).toThrow('not a count');
+  expect(() => decodeRecording(broken('S 3 0 0 0002 500 300'))).toThrow('four 0/1 flags');
+  expect(() => decodeRecording(broken('S 3 1 1 0000 500 300'))).toThrow('longer than 1');
+  expect(() => decodeRecording(broken('S 3 1 0 1000 500 300'))).toThrow('must not move');
   expect(() => decodeRecording(broken('Q what'))).toThrow('unknown line');
-  expect(() => decodeRecording(broken('S 1 000000 500 300\nC {nope'))).toThrow('does not parse');
-  expect(() => decodeRecording(broken('S 5 000000 500 300\nC {"type":"pause"}'))).toThrow(
+  expect(() => decodeRecording(broken('S 1 0 0 0000 500 300\nC {nope'))).toThrow('does not parse');
+  expect(() => decodeRecording(broken('S 5 0 0 0000 500 300\nC {"type":"pause"}'))).toThrow(
     'single frame line',
   );
   expect(() => decodeRecording(text.replace('end ', 'F 3 xyz\nend '))).toThrow(
@@ -190,7 +243,8 @@ test('replay calls onFrame up to a difference, and never onEnd after one', () =>
   const tampered = decodeRecording(encodeRecording(scriptedRun()));
   const frame = tampered.frames[10];
   if (frame.kind !== 'step') throw new Error('expected a step frame');
-  tampered.frames[10] = { ...frame, input: { ...frame.input, right: !frame.input.right } };
+  const right = frame.input.move.x <= 0;
+  tampered.frames[10] = { ...frame, input: { ...frame.input, ...movementFrom({ right }) } };
   tampered.fingerprints[0].value = '0123456789abcdef';
   let frames = 0,
     ends = 0;
@@ -298,7 +352,8 @@ test('a changed input in the middle is the first difference that replay reports'
   for (let index = 620; index < 700; index++) {
     const frame = tampered.frames[index];
     if (frame.kind !== 'step') continue;
-    frame.input = { ...frame.input, left: !frame.input.left, right: !frame.input.right };
+    const { move } = frame.input;
+    frame.input = { ...frame.input, move: { x: -move.x || 0, y: move.y } };
   }
   expect(JSON.stringify(tampered.frames)).not.toBe(JSON.stringify(recording.frames));
   const result = replayRun(tampered);
@@ -365,7 +420,11 @@ test('a recorded run refuses a command issued during a frame', () => {
       fired++;
       world.command({ type: 'pause' });
     };
-    return { ...emptyInput(), right: true, aim: { x: 500, y: 300 + (frame % 2) } };
+    return {
+      ...emptyInput(),
+      ...movementFrom({ right: true }),
+      aim: { x: 500, y: 300 + (frame % 2) },
+    };
   };
   expect(() => recordRun(config, driver, { maxFrames: 30 })).toThrow(
     'takes commands only from the driver',
@@ -406,7 +465,7 @@ test('a creator tank with an undefined sourceCode records, and records the same 
   const record = (design: typeof plain) => {
     const driver: Driver = (world, frame) => {
       if (frame === 5) world.command({ type: 'edit-player', design });
-      return { ...emptyInput(), right: true };
+      return { ...emptyInput(), ...movementFrom({ right: true }) };
     };
     return recordRun(
       { seed: 9, localTanks: [design], history: [STARTER], secondaryHelpSeen: false },
@@ -577,7 +636,7 @@ test('the codec refuses what the text cannot hold exactly', () => {
 test('the decoder refuses bad commands, counts and sizes', () => {
   const [head, configLine] = encodeRecording({ config, frames: [], fingerprints: [] }).split('\n');
   const text = (...rest: string[]) => [head, configLine, ...rest, ''].join('\n');
-  const frame = 'S 1 000000 500 300';
+  const frame = 'S 1 0 0 0000 500 300';
   const refused = (body: string[], message: string) =>
     expect(() => decodeRecording(text(...body))).toThrow(message);
   refused([frame, 'C {"type":"teleport"}', 'end 1'], '"teleport" is not a command type');
@@ -595,13 +654,13 @@ test('the decoder refuses bad commands, counts and sizes', () => {
       text(frame, 'C {"type":"set-avatar-library","designs":[]}', 'C {"type":"pause"}', 'end 1'),
     ).frames[0].commands,
   ).toHaveLength(2);
-  refused(['S 1.5 000000 500 300', 'end 1'], 'not a count');
-  refused(['S -2 000000 500 300', 'end 1'], 'not a count');
-  refused(['S 9007199254740993 000000 500 300', 'end 1'], 'not a count');
+  refused(['S 1.5 0 0 0000 500 300', 'end 1'], 'not a count');
+  refused(['S -2 0 0 0000 500 300', 'end 1'], 'not a count');
+  refused(['S 9007199254740993 0 0 0000 500 300', 'end 1'], 'not a count');
   refused(['A 1e3', 'end 1'], 'not a count');
-  refused(['S 1 000000 Infinity 300', 'end 1'], 'not a number');
-  refused(['S 1 000000 NaN 300', 'end 1'], 'not a number');
-  refused(['S 10000001 000000 500 300', 'end 1'], 'more than 10000000 frames');
+  refused(['S 1 0 0 0000 Infinity 300', 'end 1'], 'not a number');
+  refused(['S 1 0 0 0000 NaN 300', 'end 1'], 'not a number');
+  refused(['S 10000001 0 0 0000 500 300', 'end 1'], 'more than 10000000 frames');
   refused(['A 6000000', 'A 5000000', 'end 1'], 'more than 10000000 frames');
   refused([frame, 'end 01'], 'the end line says 01 frames');
   // At the bound it is accepted (the frames are made).
@@ -1073,7 +1132,8 @@ test('a crossing through two new fields and home without damage does not reach i
 
 test('the fingerprint sees small changes and changes nothing itself', () => {
   const world = createWorld(config);
-  for (let index = 0; index < 20; index++) world.step({ ...emptyInput(), right: true });
+  const driving = { ...emptyInput(), ...movementFrom({ right: true }) };
+  for (let index = 0; index < 20; index++) world.step(driving);
   const before = fingerprint(world);
   const rng = world.rng.state;
   const x = world.player.x;
@@ -1094,7 +1154,7 @@ test('the fingerprint sees small changes and changes nothing itself', () => {
 
   // Drawing-only state is not part of it.
   const other = createWorld(config);
-  for (let index = 0; index < 20; index++) other.step({ ...emptyInput(), right: true });
+  for (let index = 0; index < 20; index++) other.step(driving);
   expect(fingerprint(other)).toBe(before);
   other.visualRng.next();
   expect(fingerprint(other)).toBe(before);

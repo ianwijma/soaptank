@@ -1,6 +1,7 @@
 import { setFieldFixtureLayout } from '../tools/fixtures/field-layout';
 import { expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 import { cacheEmptyField } from './fixtures/empty-field';
 import { displayMatrixPoint } from '../src/game/core/display-transform';
 
@@ -37,7 +38,7 @@ test('next bullet/top copy outgoing position at birth; highlight copies next roo
     boss: false,
     tutorial: 0,
   });
-  world.step({ ...emptyInput(), right: true });
+  world.step({ ...emptyInput(), ...movementFrom({ right: true }) });
   world.jump({ x: 1, y: 0 });
   const next = world.transit!.next;
   const from = world.fieldDisplays.read(current).root.pose;

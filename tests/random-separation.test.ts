@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { StageRuntime } from '../src/game/services/stage-runtime';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { tickBullet } from '../src/game/simulation/projectiles';
 
@@ -10,7 +11,12 @@ type Background = 'none' | 'drawn' | 'efficient' | 'stopped';
 function play(background: Background) {
   const stage = new StageRuntime(),
     world = new World([], [], 17, stage.effects);
-  const input = { ...emptyInput(), right: true, fire: true, aim: { x: 100, y: 0 } };
+  const input = {
+    ...emptyInput(),
+    ...movementFrom({ right: true }),
+    fire: true,
+    aim: { x: 100, y: 0 },
+  };
   let step = () => world.step(input);
   if (background !== 'none') {
     // The browser's wiring: the stage owns the clock.

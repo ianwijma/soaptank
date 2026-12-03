@@ -11,10 +11,8 @@ import { KeyboardMouseDevice } from '../src/game/services/keyboard-mouse-device'
 import { installInputDom } from './support/input-dom';
 
 const idle: DeviceInput = {
-  up: false,
-  down: false,
-  left: false,
-  right: false,
+  move: { x: 0, y: 0 },
+  held: { x: false, y: false },
   fire: false,
   secondary: false,
   aim: null,
@@ -54,14 +52,13 @@ test('poll gives the held keys and buttons, read with the settings it is given',
   dom.pointerdown();
   expect(device.poll(settings)).toEqual({
     ...idle,
-    up: true,
-    right: true,
+    move: { x: Math.SQRT1_2, y: -Math.SQRT1_2 },
     fire: true,
     secondary: true,
   });
   expect(device.poll({ ...settings, h1: 'KeyX', h4: 'Space' })).toEqual({
     ...idle,
-    right: true,
+    move: { x: 1, y: 0 },
     fire: true,
     secondary: true,
   });
@@ -121,6 +118,9 @@ test('dispose releases, sends release-fire and removes the listeners', () => {
   expect(device.poll(settings)).toEqual(idle);
 });
 
+/** A contribution with an aim, which is also what the record of its frame looks like. */
+type Aimed = DeviceInput & { aim: { x: number; y: number } };
+
 // The combiner, with devices that return what a test tells them to.
 class StubDevice implements InputDevice {
   next: DeviceInput = { ...idle };
@@ -139,30 +139,71 @@ class StubDevice implements InputDevice {
   }
 }
 
-test('the combiner turns a button on when any device holds it', () => {
+test('the most recently used device takes over movement, aim and fire', () => {
   const [a, b] = [new StubDevice(), new StubDevice()];
   const combiner = new DeviceCombiner([a, b]);
   expect(combiner.frame(settings)).toEqual({ ...idle, aim: { x: 375, y: 225 } });
-  a.next = { ...idle, up: true, fire: true };
-  b.next = { ...idle, left: true, fire: true, secondary: true };
-  expect(combiner.frame(settings)).toEqual({
-    up: true,
-    down: false,
-    left: true,
-    right: false,
+  const first: Aimed = {
+    ...idle,
+    move: { x: 0, y: -1 },
     fire: true,
+    aim: { x: 400, y: 125 },
+  };
+  a.next = first;
+  expect(combiner.frame(settings)).toEqual(first);
+  // The second device is used: nothing of the first one is left, though it still holds.
+  const second: Aimed = {
+    ...idle,
+    move: { x: 0.6, y: 0.8 },
     secondary: true,
-    aim: { x: 375, y: 225 },
+    aim: { x: 30, y: 40 },
+  };
+  b.next = second;
+  expect(combiner.frame(settings)).toEqual(second);
+  // Both go on holding what they held: the last one used keeps counting.
+  expect(combiner.frame(settings)).toEqual(second);
+  // Letting go is a use too, and the first device's held input does not come back by itself.
+  b.next = { ...idle, aim: { x: 30, y: 40 } };
+  expect(combiner.frame(settings)).toEqual({ ...idle, aim: { x: 30, y: 40 } });
+  // The first device is used again, by its aim alone: it takes over with everything it holds.
+  a.next = { ...first, aim: { x: 401, y: 125 } };
+  expect(combiner.frame(settings)).toEqual({ ...first, aim: { x: 401, y: 125 } });
+});
+
+test('of two devices used in the same step the later one counts', () => {
+  const [a, b] = [new StubDevice(), new StubDevice()];
+  const combiner = new DeviceCombiner([a, b]);
+  const later: Aimed = { ...idle, secondary: true, aim: { x: 3, y: 4 } };
+  a.next = { ...idle, fire: true, aim: { x: 1, y: 2 } };
+  b.next = later;
+  expect(combiner.frame(settings)).toEqual(later);
+});
+
+test('a device without an aim leaves it as it was when it takes over', () => {
+  const [a, b] = [new StubDevice(), new StubDevice()];
+  const combiner = new DeviceCombiner([a, b]);
+  a.next = { ...idle, aim: { x: 400, y: 125 } };
+  combiner.frame(settings);
+  b.next = { ...idle, move: { x: 1, y: 0 } };
+  expect(combiner.frame(settings)).toEqual({
+    ...idle,
+    move: { x: 1, y: 0 },
+    aim: { x: 400, y: 125 },
   });
-  b.next = { ...idle, down: true, right: true };
-  expect(combiner.frame(settings)).toMatchObject({
-    up: true,
-    down: true,
-    left: false,
-    right: true,
-    fire: true,
-    secondary: false,
-  });
+});
+
+test('a release is not a use: a pointer left where it was does not take over', () => {
+  const [a, b] = [new StubDevice(), new StubDevice()];
+  const combiner = new DeviceCombiner([a, b]);
+  a.next = { ...idle, fire: true, aim: { x: 1, y: 2 } };
+  combiner.frame(settings);
+  b.next = { ...idle, fire: true, aim: { x: 3, y: 4 } };
+  combiner.frame(settings);
+  combiner.release();
+  a.next = { ...idle, aim: { x: 1, y: 2 } };
+  const kept: Aimed = { ...idle, aim: { x: 3, y: 4 } };
+  b.next = kept;
+  expect(combiner.frame(settings)).toEqual(kept);
 });
 
 test('every device is polled, once per frame, with the settings read for that frame', () => {
@@ -185,7 +226,7 @@ test('the combiner keeps the last aim a device gave, whatever the draw size', ()
   a.next = { ...idle };
   expect(combiner.frame({ ...settings, drawSize: 0.5 }).aim).toEqual({ x: 400, y: 125 });
   expect(combiner.frame({ ...settings, drawSize: 3 }).aim).toEqual({ x: 400, y: 125 });
-  // The other device's aim counts too. Two aims in one step are not tested: that is undecided.
+  // The other device's aim counts once it is used.
   b.next = { ...idle, aim: { x: 30, y: 40 } };
   expect(combiner.frame(settings).aim).toEqual({ x: 30, y: 40 });
 });

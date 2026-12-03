@@ -1,4 +1,5 @@
 /** Hotkeys store keyCode values; canonical codes merge browser left/right modifiers. */
+import { movementFrom } from './movement';
 import type { Settings } from './types';
 const codes: Record<string, number> = {
   Backspace: 8,
@@ -106,12 +107,12 @@ export function hotkeyLabel(code: string) {
   const value = codes[canonicalHotkey(code)];
   return value === undefined ? '' : (labels[value] ?? String.fromCharCode(value));
 }
-/** Up/Left have priority over same-axis duplicate bindings. */
-export function hotkeyDirections(keys: ReadonlySet<string>, settings: Settings) {
-  return {
+/** The movement the held direction keys give. Up/Left have priority over same-axis duplicate bindings. */
+export function hotkeyMovement(keys: ReadonlySet<string>, settings: Settings) {
+  return movementFrom({
     up: keys.has(settings.h1),
     down: settings.h1 !== settings.h2 && keys.has(settings.h2),
     left: keys.has(settings.h3),
     right: settings.h3 !== settings.h4 && keys.has(settings.h4),
-  };
+  });
 }

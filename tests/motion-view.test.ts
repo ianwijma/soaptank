@@ -15,11 +15,12 @@ import { createProjectile } from '../src/game/simulation/create-projectile';
 import { spawnPickups } from '../src/game/simulation/pickups';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 
 const ALPHAS = [0, 0.5, 0.99];
 const walk = (more: Partial<InputFrame> = {}): InputFrame => ({
   ...emptyInput(),
-  right: true,
+  ...movementFrom({ right: true }),
   ...more,
 });
 function run(world = new World([], [], 4)) {
@@ -68,7 +69,7 @@ test('the bubble under the player stays with the player at every alpha', () => {
 
 test('the blended player position seen through the blended field is the avatar', () => {
   const { world, step, view } = run();
-  for (let i = 0; i < 15; i++) step(walk({ down: true }));
+  for (let i = 0; i < 15; i++) step(walk(movementFrom({ down: true, right: true })));
   for (const alpha of ALPHAS) {
     const motion = view(alpha),
       player = motion.tank(world.player)!;

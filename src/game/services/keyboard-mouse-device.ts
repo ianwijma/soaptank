@@ -1,5 +1,5 @@
 import { screenToVisible, viewGeometry, type ViewGeometry } from '../core/view-geometry';
-import { canonicalHotkey, hotkeyDirections } from '../core/hotkeys';
+import { canonicalHotkey, hotkeyMovement } from '../core/hotkeys';
 import type { Settings } from '../core/types';
 import type { DeviceAction, DeviceInput, InputDevice } from './input-device';
 
@@ -113,7 +113,7 @@ export class KeyboardMouseDevice implements InputDevice {
     if (this.pointer) {
       aim = screenToVisible(view, this.area().getBoundingClientRect(), this.pointer);
     }
-    return { ...hotkeyDirections(this.keys, s), fire: this.fire, secondary: this.secondary, aim };
+    return { ...hotkeyMovement(this.keys, s), fire: this.fire, secondary: this.secondary, aim };
   }
   release(stopFire = true) {
     this.keys.clear();
