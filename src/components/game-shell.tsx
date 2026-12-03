@@ -8,6 +8,7 @@ import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
+import { RenderScaleSource } from '@/game/services/render-scale';
 import { usePathname } from 'next/navigation';
 import { type FrameScreen } from '@/game/core/app-frame';
 import {
@@ -97,6 +98,7 @@ export default function GameShell() {
   const [win, setWin] = useState<WinScreen | null>(null);
   const winRef = useRef<WinScreen | null>(null);
   const [stage] = useState(() => new StageRuntime());
+  const [renderScale] = useState(() => new RenderScaleSource());
   // Session-only: a new profile starts with a new allowance.
   const [profileClass, setProfileClass] = useState(() => new ProfileClassAllowance());
   // The start screen's profile selector is showing again (the profile is dropped until Play).
@@ -145,12 +147,17 @@ export default function GameShell() {
         ? Math.min(rect.width / VISIBLE_AREA.width, rect.height / VISIBLE_AREA.height)
         : rect.width / VISIBLE_AREA.width;
       space.current.style.transform = `scale(${scale})`;
+      renderScale.setCssScale(scale);
       space.current.style.left = full ? `${(rect.width - VISIBLE_AREA.width * scale) / 2}px` : '0';
       space.current.style.top = full ? `${(rect.height - VISIBLE_AREA.height * scale) / 2}px` : '0';
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [renderScale]);
+  useEffect(() => {
+    renderScale.start();
+    return () => renderScale.dispose();
+  }, [renderScale]);
   useEffect(() => {
     if (!pack) {
       setAudio(null);
@@ -630,6 +637,7 @@ export default function GameShell() {
                   settings={profile.settings}
                   audio={audio}
                   stage={stage}
+                  renderScale={renderScale}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   onChange={refresh}
                   onReady={() => {

@@ -29,22 +29,28 @@ test('SaveGameData persists lower-level flags without mutating live settings', (
     const loaded = loadProfile();
     expect(saveProfile({ ...defaultProfile(), id: loaded.id, settings })).toBe(true);
     const saved = JSON.parse(stored!).settings;
-    expect([
-      saved.efficient,
-      saved.music,
-      saved.sound,
-      saved.shake,
-      saved.quality,
-      saved.zoom,
-    ]).toEqual([false, false, false, false, 'low', 0.65]);
+    expect([saved.efficient, saved.music, saved.sound, saved.shake, saved.zoom]).toEqual([
+      false,
+      false,
+      false,
+      false,
+      0.65,
+    ]);
     expect(settings.efficient).toBe(true);
     const reloaded = loadProfile().settings;
-    expect([reloaded.efficient, reloaded.quality, reloaded.music]).toEqual([false, 'low', false]);
+    expect([reloaded.efficient, reloaded.music]).toEqual([false, false]);
   } finally {
     endSession();
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   }
+});
+test('the removed quality field of older records is dropped and the other settings kept', () => {
+  for (const quality of ['low', 'medium', 'high'])
+    expect(restoreSettings({ quality, music: false })).toEqual({
+      ...DEFAULT_SETTINGS,
+      music: false,
+    });
 });
 test('the speed fields of older records are dropped and the other settings kept', () => {
   expect(restoreSettings({ fps: 90, mainFps: 35, efficient: true, music: false })).toEqual({

@@ -23,7 +23,7 @@ export async function runPlaythrough(
       yields.port2.postMessage(null);
     });
   const renderer = new GameRenderer(pack),
-    settings = { ...DEFAULT_SETTINGS, quality: 'low' as const };
+    settings = { ...DEFAULT_SETTINGS };
   await renderer.init(host, settings);
   const sheet = document.createElement('canvas');
   sheet.id = 'run-history';

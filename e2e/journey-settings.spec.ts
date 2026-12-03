@@ -16,7 +16,6 @@ test('journey: change settings and key bindings, reload and find them kept', asy
   const errors = watchForPageErrors(page);
   await openGame(page);
   await openSettings(page);
-  await chooseSetting(page, 'Quality', 'Low');
   await chooseSetting(page, 'Music', 'Off');
   await chooseSetting(page, 'Sound effects', 'Off');
   await chooseSetting(page, 'Screen Shake', 'Off');
@@ -28,7 +27,6 @@ test('journey: change settings and key bindings, reload and find them kept', asy
 
   await reloadGame(page);
   await openSettings(page);
-  await expectSetting(page, 'Quality', 'Low');
   await expectSetting(page, 'Music', 'Off');
   await expectSetting(page, 'Sound effects', 'Off');
   await expectSetting(page, 'Screen Shake', 'Off');

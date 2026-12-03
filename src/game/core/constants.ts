@@ -32,7 +32,6 @@ export const DEFAULT_SETTINGS = {
   sound: true,
   music: true,
   shake: true,
-  quality: 'high',
   efficient: false,
   h1: 'KeyW',
   h2: 'KeyS',
