@@ -6,6 +6,8 @@ import { filterVertex } from './filter-shaders';
 export class ColorFilter extends Filter {
   constructor(color: ColorTransform) {
     super({
+      // Draw at the renderer's resolution, so a filtered symbol is as sharp as an unfiltered one.
+      resolution: 'inherit',
       glProgram: GlProgram.from({
         vertex: filterVertex,
         name: 'color-transform',
