@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { ARTWORK_BUCKETS } from '../src/game/render/sharpness';
 import { watchForPageErrors } from './helpers/journey/app';
 import {
   beginRun,
@@ -168,22 +169,37 @@ for (const device of DEVICES) {
         expect(Math.abs(area.width - visibleWidth)).toBeLessThan(0.01);
         expect(Math.abs(area.height - visibleHeight)).toBeLessThan(0.01);
         // Artwork is drawn at least as large as it is shown: picture texels per stage pixel
-        // against device pixels per stage pixel (the part's own scale is in the density).
+        // against device pixels per stage pixel (the part's own scale is in the density). The game
+        // starts on the base copy and changes to the bucket the screen needs after a short
+        // settling and the background work, so wait for that bucket as `art-buckets.spec.ts` does:
+        // the smallest one at least the canvas resolution (the backing store per stage pixel).
+        const resolution = shown.backingWidth / visibleWidth,
+          wantedBucket =
+            ARTWORK_BUCKETS.find((bucket) => bucket >= resolution - 1e-6) ??
+            ARTWORK_BUCKETS[ARTWORK_BUCKETS.length - 1];
+        await expect
+          .poll(
+            () => canvas.evaluate((node) => Number((node as HTMLCanvasElement).dataset.artBucket)),
+            { timeout: 60000, message: `the bucket for resolution ${resolution}` },
+          )
+          .toBe(wantedBucket);
         await expect
           .poll(
             () => canvas.evaluate((node) => Number((node as HTMLCanvasElement).dataset.artDensity)),
-            {
-              timeout: 30000,
-            },
+            { timeout: 30000 },
           )
           .toBeGreaterThan(0);
         const density = await canvas.evaluate((node) =>
           Number((node as HTMLCanvasElement).dataset.artDensity),
         );
+        // At least the device pixels per stage pixel, or the largest bucket if that is more.
+        const shownPixels = scale * ratio;
         expect(
           density,
-          'texels per stage pixel against device pixels per stage pixel',
-        ).toBeGreaterThanOrEqual(Math.min(scale * ratio, 4) * 0.45);
+          `texels per stage pixel against ${shownPixels} device pixels per stage pixel (bucket ${wantedBucket}, resolution ${resolution})`,
+        ).toBeGreaterThanOrEqual(
+          Math.min(shownPixels, ARTWORK_BUCKETS[ARTWORK_BUCKETS.length - 1]) - 0.01,
+        );
         // The HUD stays inside the view.
         const hud = await paintedHud(page);
         for (const [name, rect] of Object.entries(hud))
