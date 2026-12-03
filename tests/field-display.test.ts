@@ -14,6 +14,7 @@ import {
 } from '../src/game/simulation/field-display';
 import type { Field, TankDesign } from '../src/game/core/types';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 import { STARTER } from '../src/game/data/catalog';
 import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { cacheEmptyField } from './fixtures/empty-field';
@@ -165,8 +166,7 @@ test('ordinary World movement performs separate truncating compound writes and t
   world.player.velocity = { x: 0.57, y: -0.57 };
   world.step(emptyInput()); // friction produces0.48, then the velocity snap produces0.
   expect(world.fieldDisplays.read(wrapper).root.pose.x).toBe(0);
-  const input = emptyInput();
-  input.right = true;
+  const input = { ...emptyInput(), ...movementFrom({ right: true }) };
   world.step(input);
   let read = world.fieldDisplays.read(wrapper);
   expect(read.root.pose.x).toBe(-0.6);

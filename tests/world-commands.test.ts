@@ -9,6 +9,7 @@ import { FieldVisit } from '../src/game/core/field-visit';
 import { fingerprint } from '../tools/recorded-runs/fingerprint';
 import { spawnPickups } from '../src/game/simulation/pickups';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 
 interface Step {
   input: InputFrame;
@@ -27,8 +28,7 @@ function start() {
 
 const input = (index: number): InputFrame => ({
   ...emptyInput(),
-  right: index % 40 < 20,
-  down: index % 60 < 30,
+  ...movementFrom({ right: index % 40 < 20, down: index % 60 < 30 }),
   fire: index % 50 < 35,
 });
 
@@ -214,7 +214,11 @@ function frame(world: World) {
   };
 }
 
-const firing = (index: number): InputFrame => ({ ...emptyInput(), fire: true, right: index < 30 });
+const firing = (index: number): InputFrame => ({
+  ...emptyInput(),
+  ...movementFrom({ right: index < 30 }),
+  fire: true,
+});
 
 /** Live run of `steps` frames, noting the state after each; replay it and compare each frame. */
 function matchEveryFrame(

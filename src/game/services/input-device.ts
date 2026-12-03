@@ -1,4 +1,4 @@
-import type { InputFrame, Settings, Vec } from '../core/types';
+import type { InputFrame, Movement, Settings, Vec } from '../core/types';
 import { viewGeometry, visibleToBox, type ViewGeometry } from '../core/view-geometry';
 
 /** Something a device asks for outside the per-step record. */
@@ -8,14 +8,16 @@ export type DeviceAction = 'pause' | 'lock' | 'release-fire';
  * What one device contributes to one step. `aim` is in pixels of the visible area of the view the
  * device was polled with, before zoom; null means the device has no opinion.
  */
-export interface DeviceInput {
-  up: boolean;
-  down: boolean;
-  left: boolean;
-  right: boolean;
+export interface DeviceInput extends Movement {
   fire: boolean;
   secondary: boolean;
   aim: Vec | null;
+  /**
+   * The player pressed or moved something on this device since the previous poll. Letting go is
+   * not a use, and neither is a value that changes without the player (an aim that a new layout
+   * maps elsewhere).
+   */
+  used: boolean;
 }
 
 export interface InputDevice {
@@ -29,42 +31,48 @@ export interface InputDevice {
   dispose(): void;
 }
 
+/** Makes a device that sends its actions to `emit`. */
+export type DeviceFactory = (emit: (action: DeviceAction) => void) => InputDevice;
+
+const IDLE: DeviceInput = {
+  move: { x: 0, y: 0 },
+  held: { x: false, y: false },
+  fire: false,
+  secondary: false,
+  aim: null,
+  used: false,
+};
+
 /**
- * Turns the devices' contributions into the per-step input record: each button is on when any
- * device holds it, the aim is the last one a device gave (the view and the zoom then map it from
- * pixels of the visible area to pixels of the simulation box, so in a wide view the aim may lie far
- * outside the box: the rules do not limit it), and a device with no aim leaves it as it was. Before
- * any device has one the aim is 100 pixels right of the visible centre.
- *
- * There is one device today. Which aim counts when two devices give one in the same step is not
- * decided; that belongs to the controls work (plan, workstream B), and nothing may rely on it.
+ * Turns the devices' contributions into the per-step input record. The most recently used device
+ * takes over everything: movement, aim and fire (decided by the maintainer on 2026-12-04). When
+ * several devices are used in the same step, the one in control stays; the order of the list never
+ * decides. While the device in control has no aim, the aim stays as it was. Before any device has
+ * one it is 100 pixels right of the visible centre. The view and the zoom map the aim from pixels
+ * of the visible area to pixels of the simulation box, so in a wide view it may lie far outside
+ * the box: the rules do not limit it.
  */
 export class DeviceCombiner {
   private aim: Vec | null = null;
+  private active: InputDevice | null = null;
   constructor(private devices: readonly InputDevice[]) {}
+  /** Whether a device may stop the fire: it is in control, or no device is yet. */
+  mayStopFire(device: InputDevice) {
+    return this.active === null || this.active === device;
+  }
   /** `view` is the window's view on the game paths; the default is the 550x450 of fixtures and tests. */
   frame(s: Settings, view: ViewGeometry = viewGeometry()): InputFrame {
-    const input = {
-      up: false,
-      down: false,
-      left: false,
-      right: false,
-      fire: false,
-      secondary: false,
-    };
-    for (const device of this.devices) {
-      const d = device.poll(s, view);
-      input.up ||= d.up;
-      input.down ||= d.down;
-      input.left ||= d.left;
-      input.right ||= d.right;
-      input.fire ||= d.fire;
-      input.secondary ||= d.secondary;
-      if (d.aim) this.aim = d.aim;
-    }
+    const polled = this.devices.map((device) => ({ device, input: device.poll(s, view) }));
+    const used = polled.filter(({ input }) => input.used);
+    if (used.length === 1) this.active = used[0].device;
+    const input = polled.find(({ device }) => device === this.active)?.input ?? IDLE;
+    if (input.aim) this.aim = input.aim;
     const aim = this.aim ?? { x: view.visible.cx + 100, y: view.visible.cy };
     return {
-      ...input,
+      move: { ...input.move },
+      held: { ...input.held },
+      fire: input.fire,
+      secondary: input.secondary,
       aim: visibleToBox(view, aim),
     };
   }

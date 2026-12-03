@@ -1,5 +1,6 @@
 import type { WorldCommand } from '../../src/game/core/commands';
-import type { InputFrame } from '../../src/game/core/types';
+import { movementFrom } from '../../src/game/core/movement';
+import type { InputFrame, Movement } from '../../src/game/core/types';
 import {
   MAX_RUN_FRAMES,
   type Fingerprint,
@@ -11,9 +12,9 @@ import {
 /*
  * The text of a recording, one line per item:
  *
- *   soaptank-run 1
+ *   soaptank-run 2
  *   config {"seed":17,...}
- *   S <count> <up><down><left><right><fire><secondary> <aim x> <aim y>
+ *   S <count> <move x> <move y> <held x><held y><fire><secondary> <aim x> <aim y>
  *   A <count>
  *   C {"type":"pause"}
  *   F <frame count> <hex>
@@ -25,12 +26,17 @@ import {
  * `S` is a run of `count` step frames with the same input, `A` a run of artwork frames. A `C`
  * line is a command of the frame line above it; a frame with commands is a run of one. Numbers
  * are written with `String`, which reads back as the same number.
+ *
+ * Version 1 is still read. Its `S` line has four direction flags in place of the movement:
+ * `S <count> <up><down><left><right><fire><secondary> <aim x> <aim y>`. The encoder writes only
+ * version 2.
  */
 export const RUN_FORMAT = 'soaptank-run';
-export const RUN_VERSION = 1;
+export const RUN_VERSION = 2;
 export const RUN_EXTENSION = '.run.txt';
 
-const FLAGS = ['up', 'down', 'left', 'right', 'fire', 'secondary'] as const;
+type Version = 1 | typeof RUN_VERSION;
+const VERSIONS: readonly Version[] = [1, RUN_VERSION];
 
 /** Every command type, as a record so that a new `WorldCommand` type fails to compile here. */
 const COMMAND_TYPES: Record<WorldCommand['type'], true> = {
@@ -91,19 +97,40 @@ function exactJson(value: unknown, where: string): string {
   return text;
 }
 
-const inputText = (input: InputFrame) =>
-  `${FLAGS.map((flag) => (input[flag] ? '1' : '0')).join('')} ${numberText(input.aim.x)} ${numberText(input.aim.y)}`;
+const bits = (...flags: boolean[]) => flags.map((flag) => (flag ? '1' : '0')).join('');
+
+/** What is wrong with a movement, or undefined: what the input record promises. */
+function movementProblem({ move, held }: Movement) {
+  if (!(Math.sqrt(move.x * move.x + move.y * move.y) <= 1))
+    return `the movement ${move.x},${move.y} is longer than 1`;
+  if ((held.x && move.x !== 0) || (held.y && move.y !== 0))
+    return 'an axis with both directions held must not move';
+  return undefined;
+}
+
+function inputText(input: InputFrame, version: Version) {
+  const { move, held, fire, secondary } = input;
+  const aim = `${numberText(input.aim.x)} ${numberText(input.aim.y)}`;
+  // Only for the canonical check of a version 1 text, whose movements came from its flags.
+  if (version === 1)
+    return `${bits(move.y < 0 || held.y, move.y > 0 || held.y, move.x < 0 || held.x, move.x > 0 || held.x, fire, secondary)} ${aim}`;
+  const problem = movementProblem(input);
+  if (problem) throw new Error(`Cannot record the input: ${problem}`);
+  return `${numberText(move.x)} ${numberText(move.y)} ${bits(held.x, held.y, fire, secondary)} ${aim}`;
+}
 
 /** The frame line without its count, which is what makes two frames the same run. */
-const frameKey = (frame: RecordedFrame) =>
-  frame.kind === 'artwork' ? 'A' : `S ${inputText(frame.input)}`;
+const frameKey = (frame: RecordedFrame, version: Version) =>
+  frame.kind === 'artwork' ? 'A' : `S ${inputText(frame.input, version)}`;
 
-export function encodeRecording(recording: Recording): string {
+export const encodeRecording = (recording: Recording): string => textOf(recording, RUN_VERSION);
+
+function textOf(recording: Recording, version: Version): string {
   const { config } = recording;
   if (recording.frames.length > MAX_RUN_FRAMES)
     throw new Error(`Cannot record more than ${MAX_RUN_FRAMES} frames`);
   const lines = [
-    `${RUN_FORMAT} ${RUN_VERSION}`,
+    `${RUN_FORMAT} ${version}`,
     `config ${exactJson(
       {
         seed: config.seed,
@@ -119,15 +146,15 @@ export function encodeRecording(recording: Recording): string {
     const frame = frames[index];
     let count = 1;
     if (!frame.commands.length) {
-      const key = frameKey(frame);
+      const key = frameKey(frame, version);
       while (
         index + count < frames.length &&
         !frames[index + count].commands.length &&
-        frameKey(frames[index + count]) === key
+        frameKey(frames[index + count], version) === key
       )
         count++;
     }
-    const [head, ...rest] = frameKey(frame).split(' ');
+    const [head, ...rest] = frameKey(frame, version).split(' ');
     lines.push([head, count, ...rest].join(' '));
     frame.commands.forEach((command, at) =>
       lines.push(`C ${exactJson(command, `frame ${index + 1} command ${at + 1}`)}`),
@@ -228,6 +255,38 @@ function value(text: string, line: number) {
   return parsed;
 }
 
+/** The input of an `S` line, split at its spaces. */
+function stepInput(parts: string[], version: Version, line: number): InputFrame {
+  const old = version === 1;
+  if (parts.length !== (old ? 5 : 7))
+    fail(
+      line,
+      old
+        ? 'expected "S count flags aim-x aim-y"'
+        : 'expected "S count move-x move-y flags aim-x aim-y"',
+    );
+  const text = parts[old ? 2 : 4];
+  if (!(old ? /^[01]{6}$/ : /^[01]{4}$/).test(text))
+    fail(line, `"${text}" is not ${old ? 'six' : 'four'} 0/1 flags`);
+  const flags = [...text].map((flag) => flag === '1');
+  const aim = { x: value(parts.at(-2)!, line), y: value(parts.at(-1)!, line) };
+  if (old) {
+    const [up, down, left, right, fire, secondary] = flags;
+    return { ...movementFrom({ up, down, left, right }), fire, secondary, aim };
+  }
+  const [heldX, heldY, fire, secondary] = flags;
+  const input: InputFrame = {
+    move: { x: value(parts[2], line), y: value(parts[3], line) },
+    held: { x: heldX, y: heldY },
+    fire,
+    secondary,
+    aim,
+  };
+  const problem = movementProblem(input);
+  if (problem) fail(line, problem);
+  return input;
+}
+
 function json<T>(text: string, line: number): T {
   try {
     return JSON.parse(text) as T;
@@ -241,9 +300,10 @@ export function decodeRecording(text: string): Recording {
     throw new Error('Bad recording: Windows line endings; check out with LF');
   const lines = text.split('\n');
   if (lines.at(-1) === '') lines.pop();
-  if (lines[0] !== `${RUN_FORMAT} ${RUN_VERSION}`)
+  const version = VERSIONS.find((known) => lines[0] === `${RUN_FORMAT} ${known}`);
+  if (!version)
     throw new Error(
-      `Not a ${RUN_FORMAT} ${RUN_VERSION} recording (first line: "${(lines[0] ?? '').slice(0, 40)}")`,
+      `Not a ${RUN_FORMAT} ${VERSIONS.join(' or ')} recording (first line: "${(lines[0] ?? '').slice(0, 40)}")`,
     );
   if (!lines[1]?.startsWith('config ')) fail(2, 'expected the config line');
   const config = checkConfig(json<unknown>(lines[1].slice(7), 2), 2);
@@ -265,24 +325,18 @@ export function decodeRecording(text: string): Recording {
     const parts = line.split(' ');
     switch (parts[0]) {
       case 'S': {
-        if (parts.length !== 5) fail(number, 'expected "S count flags aim-x aim-y"');
-        if (!/^[01]{6}$/.test(parts[2])) fail(number, `"${parts[2]}" is not six 0/1 flags`);
-        const flags = parts[2];
-        const input = {
-          up: flags[0] === '1',
-          down: flags[1] === '1',
-          left: flags[2] === '1',
-          right: flags[3] === '1',
-          fire: flags[4] === '1',
-          secondary: flags[5] === '1',
-          aim: { x: value(parts[3], number), y: value(parts[4], number) },
-        } satisfies InputFrame;
+        const input = stepInput(parts, version, number);
         const run = count(parts[1], number);
         grow(run, number);
         for (let i = 0; i < run; i++)
           frames.push({
             kind: 'step',
-            input: { ...input, aim: { ...input.aim } },
+            input: {
+              ...input,
+              move: { ...input.move },
+              held: { ...input.held },
+              aim: { ...input.aim },
+            },
             commands: [],
           });
         open = run === 1 ? frames.at(-1) : undefined;
@@ -328,8 +382,9 @@ export function decodeRecording(text: string): Recording {
   }
   if (!ended) fail(lines.length + 1, 'there is no end line: the recording is cut off');
   const recording = { config, frames, fingerprints };
-  // Only the text the encoder writes is accepted, so that one recording has one text.
-  const canonical = encodeRecording(recording).split('\n');
+  // Only the text the encoder writes for this version is accepted, so that one recording has one
+  // text per version.
+  const canonical = textOf(recording, version).split('\n');
   const given = text.split('\n');
   for (let i = 0; i < Math.max(canonical.length, given.length); i++)
     if (canonical[i] !== given[i])

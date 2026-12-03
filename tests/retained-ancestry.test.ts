@@ -1,6 +1,7 @@
 import points from './fixtures/actor-point.json';
 import { expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 import { createTank } from '../src/game/simulation/tank';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { STARTER } from '../src/game/data/catalog';
@@ -144,7 +145,7 @@ for (const rotation of [30, 60, 90])
 test('ordinary movement reads field-local avatar position from compound display writes', () => {
   const world = new World([], [], 4);
   for (let frame = 0; frame < 40; frame++) {
-    world.step({ ...emptyInput(), right: frame < 10, down: frame < 10 });
+    world.step({ ...emptyInput(), ...movementFrom({ right: frame < 10, down: frame < 10 }) });
     expect({ x: world.player.x, y: world.player.y }).toEqual(
       world.actorParents.point(world.player, world.currentWrapper)!,
     );
@@ -164,7 +165,7 @@ test('movement callbacks observe field setters before sibling follow', () => {
     expect(world.fieldDisplays.readPose(field, 'avatarUnder').pose.x).toBe(0.6);
     expect(world.worldDisplays.read(field, 'bullet').pose.x).toBe(0);
   };
-  world.step({ ...emptyInput(), right: true });
+  world.step({ ...emptyInput(), ...movementFrom({ right: true }) });
   expect(calls).toBe(1);
   expect(world.worldDisplays.read(field, 'bullet').pose.x).toBe(-0.6);
 });

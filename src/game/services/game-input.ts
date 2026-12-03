@@ -1,6 +1,6 @@
 import type { InputFrame, Settings } from '../core/types';
 import { viewGeometry, type ViewGeometry } from '../core/view-geometry';
-import { DeviceCombiner, type DeviceAction } from './input-device';
+import { DeviceCombiner, type DeviceFactory, type InputDevice } from './input-device';
 import { KeyboardMouseDevice } from './keyboard-mouse-device';
 
 /** What the game tells the input about the picture it aims in. */
@@ -9,6 +9,8 @@ export interface InputView {
   view?: () => ViewGeometry;
   /** The element that shows the visible area, for the pointer's screen rectangle. Left out, the host. */
   area?: () => HTMLElement;
+  /** Devices beside the keyboard and mouse. The game has none yet. */
+  devices?: readonly DeviceFactory[];
 }
 
 /** Combines the input devices into the one input record a World step takes. */
@@ -21,15 +23,21 @@ export class GameInput {
     onPause: () => void,
     private onLock: () => void,
     private onStopFire: () => void = () => {},
-    { view = () => viewGeometry(), area }: InputView = {},
+    { view = () => viewGeometry(), area, devices = [] }: InputView = {},
   ) {
     this.view = view;
-    const emit = (action: DeviceAction) => {
-      if (action === 'pause') onPause();
-      else if (action === 'lock') this.onLock();
-      else this.onStopFire();
+    const keyboardMouse: DeviceFactory = (emit) =>
+      new KeyboardMouseDevice(host, settings, emit, area);
+    const create = (factory: DeviceFactory) => {
+      const device: InputDevice = factory((action) => {
+        if (action === 'pause') onPause();
+        else if (action === 'lock') this.onLock();
+        // A fire button let go on a device that is not in control leaves the fire alone.
+        else if (this.devices.mayStopFire(device)) this.onStopFire();
+      });
+      return device;
     };
-    this.devices = new DeviceCombiner([new KeyboardMouseDevice(host, settings, emit, area)]);
+    this.devices = new DeviceCombiner([keyboardMouse, ...devices].map(create));
   }
   frame(): InputFrame {
     return this.devices.frame(this.settings(), this.view());

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { movementFrom, type Directions } from '../src/game/core/movement';
 import type { InputFrame } from '../src/game/core/types';
 import { World, emptyInput } from '../src/game/simulation/world';
 
@@ -8,8 +9,8 @@ function avatar(classId: number) {
   world.player.design = { ...world.player.design, classId };
   return world;
 }
-function steps(world: World, n: number, change: Partial<InputFrame> = {}) {
-  for (let i = 0; i < n; i++) world.step({ ...emptyInput(), ...change });
+function steps(world: World, n: number, change: Partial<InputFrame> & Partial<Directions> = {}) {
+  for (let i = 0; i < n; i++) world.step({ ...emptyInput(), ...movementFrom(change), ...change });
 }
 // Per-tier speed factor: 1, 0.9, 0.8, 0.45, 0.4, 0.3.
 const tiers = [

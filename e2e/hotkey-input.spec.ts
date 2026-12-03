@@ -19,10 +19,11 @@ test('real keyboard events preserve logical aliases, direction priority and Spac
   };
   await surface.focus();
   await page.keyboard.down('ShiftRight');
-  expect(await sample()).toMatchObject({ up: true, down: false, left: true, right: false });
+  // Up and left on one key: one vector of length 1.
+  expect(await sample()).toMatchObject({ move: { x: -Math.SQRT1_2, y: -Math.SQRT1_2 } });
   await page.keyboard.down('ShiftLeft');
   await page.keyboard.up('ShiftRight');
-  expect(await sample()).toMatchObject({ up: false, left: false });
+  expect(await sample()).toMatchObject({ move: { x: 0, y: 0 } });
   await page.keyboard.up('ShiftLeft');
 
   await page.keyboard.down('ControlLeft');
@@ -38,20 +39,20 @@ test('real keyboard events preserve logical aliases, direction priority and Spac
 
   await page.getByLabel('Input bindings').selectOption('horizontal-space');
   await page.keyboard.down('Space');
-  expect(await sample()).toMatchObject({ left: true, right: false, secondary: false });
+  expect(await sample()).toMatchObject({ move: { x: -1, y: 0 }, secondary: false });
   await page.keyboard.up('Space');
   await sample();
   await page.getByLabel('Input bindings').selectOption('vertical-space');
   await page.keyboard.down('Space');
-  expect(await sample()).toMatchObject({ up: true, secondary: true });
+  expect(await sample()).toMatchObject({ move: { x: 0, y: -1 }, secondary: true });
   await page.getByLabel('Input bindings').selectOption('horizontal-space');
-  expect(await sample()).toMatchObject({ left: true, secondary: true });
+  expect(await sample()).toMatchObject({ move: { x: -1, y: 0 }, secondary: true });
   await page.keyboard.up('Space');
   expect(await sample()).toMatchObject({ secondary: false });
   await page.keyboard.press(';');
   expect(await sample()).toMatchObject({ pauses: 1 });
   await page.getByRole('button', { name: 'Clear input', exact: true }).click();
-  expect(await sample()).toMatchObject({ up: false, left: false, secondary: false });
+  expect(await sample()).toMatchObject({ move: { x: 0, y: 0 }, secondary: false });
   await page.keyboard.press('ControlLeft');
   expect(await sample()).toMatchObject({ locks: 2 }); // A released key is absent at the next frame.
   expect(errors).toEqual([]);

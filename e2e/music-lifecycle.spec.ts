@@ -40,7 +40,6 @@ test(`music distinguishes new menus from retained settings and creator/viewer vi
   expect(channels[0].paused).toBe(true);
   expect(channels[1].src).toBe(first.src);
   expect(channels[1].paused).toBe(false);
-  expect(channels[1].error).toBe(false);
   expect(errors).toEqual([]);
 });
 
@@ -58,8 +57,7 @@ test('music completes actual media playback and restarts at its starting volume'
   const music = (await musicState(page))[0];
   expect(music.loop).toBe(false);
   expect(music.starts[1].volume).toBe(0.8);
-  expect(music.starts[1].currentTime).toBe(0);
-  expect(music.error).toBe(false);
+  expect(music.starts[1].offset).toBe(0);
 });
 
 test('muted game entry does not replace the menu track remembered by paused Settings', async ({

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import {
   canonicalHotkey,
   hotkeyLabel,
-  hotkeyDirections,
+  hotkeyMovement,
   validHotkey,
 } from '../src/game/core/hotkeys';
 import { validateSettings } from '../src/game/services/profile';
@@ -36,6 +36,28 @@ test('legacy key codes preserve punctuation, duplicate bindings and left/right m
   });
   expect([settings.h1, settings.h2, settings.h5]).toEqual(['ShiftLeft', 'ShiftLeft', 'Escape']);
   expect(
-    hotkeyDirections(new Set(['ShiftLeft']), { ...settings, h3: 'ShiftLeft', h4: 'ShiftLeft' }),
-  ).toEqual({ up: true, down: false, left: true, right: false });
+    hotkeyMovement(new Set(['ShiftLeft']), { ...settings, h3: 'ShiftLeft', h4: 'ShiftLeft' }),
+  ).toEqual({ move: { x: -Math.SQRT1_2, y: -Math.SQRT1_2 }, held: { x: false, y: false } });
+});
+
+test('the direction keys map onto one movement vector of length at most 1', () => {
+  const press = (...keys: string[]) => hotkeyMovement(new Set(keys), DEFAULT_SETTINGS);
+  const free = { x: false, y: false };
+  const d = Math.SQRT1_2;
+  expect(press()).toEqual({ move: { x: 0, y: 0 }, held: free });
+  expect(press('KeyW')).toEqual({ move: { x: 0, y: -1 }, held: free });
+  expect(press('KeyS')).toEqual({ move: { x: 0, y: 1 }, held: free });
+  expect(press('KeyA')).toEqual({ move: { x: -1, y: 0 }, held: free });
+  expect(press('KeyD')).toEqual({ move: { x: 1, y: 0 }, held: free });
+  expect(press('KeyS', 'KeyA')).toEqual({ move: { x: -d, y: d }, held: free });
+  // Opposite keys cancel in the vector and mark their axis as held.
+  expect(press('KeyA', 'KeyD')).toEqual({ move: { x: 0, y: 0 }, held: { x: true, y: false } });
+  expect(press('KeyW', 'KeyS', 'KeyD')).toEqual({
+    move: { x: 1, y: 0 },
+    held: { x: false, y: true },
+  });
+  for (const keys of [['KeyW', 'KeyD'], ['KeyS', 'KeyA'], ['KeyW']]) {
+    const { move } = press(...keys);
+    expect(Math.sqrt(move.x * move.x + move.y * move.y)).toBeLessThanOrEqual(1);
+  }
 });
