@@ -8,7 +8,7 @@ Soap Tank is a free, open-source arena shooter that runs in the browser. Every t
 
 **[Soap Tank Roadmap](https://claude.ai/artifact/9A7gH4u7mQgGkzkathCC88)**: the steps from today to the first release, with what each one delivers.
 
-**It is in development.** Today it runs on a fixed 550×450 stage with keyboard and mouse. Filling the screen, phone controls, save and resume, a new editor and a community workshop are planned in [the Soap Tank plan](docs/v2-plan.md).
+**It is in development.** Today it fills the browser window and is played with keyboard and mouse. Phone controls, save and resume, a new editor and a community workshop are planned in [the Soap Tank plan](docs/v2-plan.md).
 
 The game uses its own stand-in artwork, synthesized sound effects and placeholder music tones. It bundles no image, music or sound files from another game and never reads another game's files. Own music is still to be made.
 
@@ -58,8 +58,8 @@ CI has one job per kind of test. The whole run takes about 3.5 minutes. Pull req
 - **P or Escape:** pause and resume.
 - Cross the edge of a field to travel to the next one. Enemies you leave behind keep their state, and cleared fields stay reachable. The map shows only the paths you have traveled.
 - **Map button (top left):** cycle between a compact map, a large map and none.
-- **Settings → Camera zoom:** 50 to 150 percent.
-- Collect dropped bubbles to heal. A full health bar upgrades the tank. Dying loses a tank level.
+- **Settings → Draw size:** 0.5× to 3×. A smaller size shows more of the field.
+- Collect dropped bubbles. They heal first, then fill the growth bar, and a full growth bar upgrades the tank. Dying loses a tank level.
 
 The menu also opens the tank creator and the local tank library. Designs can be saved, imported and exported as JSON, and shared as tank codes. Settings and progress are saved in the browser. Continuing restores your tank progression, not the run in progress.
 

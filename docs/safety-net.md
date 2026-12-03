@@ -85,7 +85,7 @@ High line coverage does not mean the behavior is pinned: a line can run in a tes
 | Input   | `tests/input.test.ts`           | Which keys and buttons fill which field of the per-step input record, rebinding, pointer mapping to the stage and zoom, pause and lock presses, clearing on blur, ignored keys in form fields and dialogs |
 | Profile | `tests/profile-storage.test.ts` | The exact record under `soaptank.profile.v1`, save then load, the reset on bad or mismatched data, load limits, failed saves, design import and export                                                    |
 
-After these, `input.ts` and `profile.ts` have every line reached.
+After these, `input.ts` and `profile.ts` have every line reached. The table is as of phase 1: the zoom setting it names was removed in workstream A, and `tests/input.test.ts` now checks that the draw size does not change the aim.
 
 **Movement and facing, wave and roster selection.** These lines were already reached; the tests add exact numbers.
 
