@@ -4,6 +4,7 @@ import type { TankDesign, TankPart } from '../src/game/core/types';
 import reference from '../tests/fixtures/creator-point.json' with { type: 'json' };
 import { readCreatorDesign, readDisplayedCreatorDesign, exitCreator } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 
 const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
   .avatar_defaults[0];
@@ -45,9 +46,7 @@ for (const dpr of [1, 2])
       for (const [i, row] of examples.entries()) {
         await page.getByRole('button', { name: 'Edit', exact: true }).nth(i).click();
         await page.getByRole('button', { name: 'SAVE', exact: true }).hover();
-        await page.addStyleTag({
-          content: `.stage-frame{position:fixed!important;left:0!important;top:0!important;width:${550 * row.scale}px!important;height:${450 * row.scale}px!important;max-width:none!important}`,
-        });
+        await setStageScale(page, row.scale);
         await expect
           .poll(async () => (await page.locator('.creator-workspace canvas').boundingBox())!.width)
           .toBe(350 * row.scale);
@@ -82,17 +81,7 @@ test(`public palette placements match the recorded fractional exports`, async ({
   await page.getByRole('button', { name: 'SAVE', exact: true }).hover();
   let count = 0;
   for (const row of reference.placement) {
-    await page.addStyleTag({
-      content: `.stage-frame{position:fixed!important;left:0!important;top:0!important;width:${550 * row.scale}px!important;height:${450 * row.scale}px!important;max-width:none!important}`,
-    });
-    await expect
-      .poll(() =>
-        page.locator('.stage-space').evaluate((element) => {
-          const transform = getComputedStyle(element).transform;
-          return transform === 'none' ? 1 : new DOMMatrixReadOnly(transform).a;
-        }),
-      )
-      .toBe(row.scale);
+    await setStageScale(page, row.scale);
     const stage = (await page.locator('.stage-space').boundingBox())!,
       preview = (await page.locator('.creator-part-preview').boundingBox())!;
     await page.mouse.move(preview.x + preview.width / 2, preview.y + preview.height / 2);

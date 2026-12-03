@@ -6,6 +6,7 @@ import { startNewGame } from './helpers/journey/play';
 // pixels it takes on screen, and is at most one 0.25 step above that.
 const STEP = 0.25;
 const STAGE_WIDTH = 550;
+const STAGE_HEIGHT = 450;
 const cases = [
   { name: 'a small window at device scale 1', viewport: { width: 700, height: 700 }, scale: 1 },
   { name: 'a large window at device scale 1', viewport: { width: 1500, height: 1000 }, scale: 1 },
@@ -61,8 +62,11 @@ async function measure(
 for (const { name, viewport, scale } of cases)
   test(`the game canvas is sharp in ${name}`, async ({ browser }) => {
     test.slow();
-    const { backing, shown, ratio, style } = await measure(browser, viewport, scale);
+    const { backing, shown, cssWidth, ratio, style } = await measure(browser, viewport, scale);
     expect(ratio).toBe(scale);
+    // The stage is shown at min(draw size 2, the scale at which it fits the window).
+    const shownScale = Math.min(2, viewport.width / STAGE_WIDTH, viewport.height / STAGE_HEIGHT);
+    expect(cssWidth).toBeCloseTo(STAGE_WIDTH * shownScale, 0);
     // The canvas keeps its stage size inside the scaled stage.
     expect(style).toBe(`${STAGE_WIDTH}px`);
     expect(backing).toBeGreaterThanOrEqual(shown - 1);

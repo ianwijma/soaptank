@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { saveCreator } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { expect, test } from './helpers/frame-paced-test';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { readFileSync } from 'node:fs';
@@ -40,7 +41,7 @@ async function openCreatorInRun(page: Page) {
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
     .getByRole('dialog', { name: 'Choose your tanks' })

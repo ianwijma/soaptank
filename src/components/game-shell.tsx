@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
-import { VISIBLE_AREA } from '@/game/core/constants';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
@@ -50,7 +49,7 @@ import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
-import { Dialog, Icon } from './ui';
+import { Dialog } from './ui';
 
 type Screen = FrameScreen;
 type Overlay = 'settings' | 'sources' | 'edit-choice' | null;
@@ -89,8 +88,6 @@ export default function GameShell() {
     [editor, setEditor] = useState<EditorContext | null>(null),
     [viewer, setViewer] = useState<(ViewerLimits & { avatar: boolean }) | null>(null),
     [storageError, setStorageError] = useState(false),
-    [actualSize, setActualSize] = useState(false),
-    [fullscreen, setFullscreen] = useState(false),
     [audio, setAudio] = useState<AudioManager | null>(null);
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
@@ -112,7 +109,7 @@ export default function GameShell() {
   const [startUnsaved, setStartUnsaved] = useState(false);
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
   const menuOverlay = useRef<HTMLFieldSetElement>(null);
-  const frame = useRef<HTMLDivElement>(null),
+  const fitProbe = useRef<HTMLDivElement>(null),
     space = useRef<HTMLDivElement>(null),
     startingWorld = useRef<World | null>(null);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
@@ -122,36 +119,19 @@ export default function GameShell() {
     stage.background.efficient = loadProfile().settings.efficient;
   }, [stage]);
   useEffect(() => {
-    let wasFullscreen = document.fullscreenElement === frame.current;
-    const changed = () => {
-      const active = document.fullscreenElement === frame.current;
-      setFullscreen(active);
-      // Browsers can consume Escape before page key handlers when leaving fullscreen.
-      if (wasFullscreen && !active) {
-        world?.command({ type: 'pause' });
-        refresh();
-      }
-      wasFullscreen = active;
-    };
-    document.addEventListener('fullscreenchange', changed);
-    return () => document.removeEventListener('fullscreenchange', changed);
-  }, [world, refresh]);
-  useEffect(() => {
-    const el = frame.current;
+    const el = fitProbe.current;
     if (!el) return;
-    const observer = new ResizeObserver((entries) => {
+    // The stage's CSS scale is whatever the stylesheet laid out; this only reports it, so the
+    // canvas stays sharp. The probe's width follows `--stage-fit`, so it resizes on every change
+    // of the scale: the window, the draw size or the phone media query.
+    const report = () => {
       if (!space.current) return;
-      const rect = entries[0].contentRect,
-        full = document.fullscreenElement === el;
-      const scale = full
-        ? Math.min(rect.width / VISIBLE_AREA.width, rect.height / VISIBLE_AREA.height)
-        : rect.width / VISIBLE_AREA.width;
-      space.current.style.transform = `scale(${scale})`;
-      renderScale.setCssScale(scale);
-      space.current.style.left = full ? `${(rect.width - VISIBLE_AREA.width * scale) / 2}px` : '0';
-      space.current.style.top = full ? `${(rect.height - VISIBLE_AREA.height * scale) / 2}px` : '0';
-    });
+      const transform = getComputedStyle(space.current).transform;
+      if (transform !== 'none') renderScale.setCssScale(new DOMMatrixReadOnly(transform).a);
+    };
+    const observer = new ResizeObserver(report);
     observer.observe(el);
+    report();
     return () => observer.disconnect();
   }, [renderScale]);
   useEffect(() => {
@@ -333,7 +313,7 @@ export default function GameShell() {
     // one rule `edit-player` uses too) or `acceptsUpgrade`. Refused: nothing changes, and the
     // creator shows its "Tank submission error". Then the live profile gets the library entry and counter and the World installs the
     // tank; the install's progression update writes the whole profile. A refused write only shows
-    // the footer's notice.
+    // the bottom notice.
     const command = editor.upgrade ? 'place-upgrade' : 'edit-player';
     // Only what the save itself changes is written onto the current profile.
     const withLibrary = (p: Profile, next: Profile): Profile => ({
@@ -463,36 +443,6 @@ export default function GameShell() {
     setProfile(null);
     setSelecting(true);
   }
-  function goHome() {
-    if (!pack) {
-      // The start screen: the address is all there is to change.
-      feed({ type: 'navigate', address: '/' });
-      return;
-    }
-    if (screen === 'menu') {
-      // Whatever panel or dialog is open closes, as the reload it replaces did.
-      if (overlay !== null) {
-        if (overlay === 'settings' && profile) persist(profile);
-        setMenuMotion(new MainMenuMotion());
-        setOverlay(null);
-      }
-      return;
-    }
-    // What a reload did before: whatever was open or running is gone, and the menu shows.
-    upgradeRef.current?.menu.dispose();
-    upgradeRef.current = null;
-    setUpgrade(null);
-    winRef.current?.dispose();
-    winRef.current = null;
-    setWin(null);
-    setEditor(null);
-    setViewer(null);
-    if (world) menu();
-    else {
-      showScreen('menu');
-      setOverlay(null);
-    }
-  }
   // The address follows the screen, and Back/Forward move between areas without loading anything.
   // One sequencer (`core/app-history.ts`) owns every history write and every traversal; this
   // component feeds it events and runs the one command each step may return.
@@ -558,47 +508,8 @@ export default function GameShell() {
       onPointerDownCapture={() => audio?.unlock()}
       onKeyDownCapture={() => audio?.unlock()}
     >
-      <header className="site-header">
-        <a
-          className="project-name"
-          href="/"
-          aria-label="Soap Tank home"
-          onClick={(event) => {
-            // A plain click stays in the frame; the href still serves a new tab or window.
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-            if (event.altKey) return;
-            event.preventDefault();
-            goHome();
-          }}
-        >
-          <span className="brand-bubbles" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          SOAP TANK
-        </a>
-        <span className="header-caption">AN ARENA SHOOTER MADE OF BUBBLES</span>
-        <div className="window-actions">
-          <button
-            aria-label={actualSize ? 'Enlarge game' : 'Actual size'}
-            title="Toggle actual size"
-            onClick={() => setActualSize(!actualSize)}
-          >
-            {actualSize ? 'FIT' : '1×'}
-          </button>
-          <button
-            aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            title="Fullscreen"
-            onClick={() =>
-              void (fullscreen ? document.exitFullscreen() : frame.current?.requestFullscreen())
-            }
-          >
-            <Icon name="fullscreen" size={15} />
-          </button>
-        </div>
-      </header>
-      <div ref={frame} className={`stage-frame ${actualSize ? 'actual-size' : ''}`}>
+      <div ref={fitProbe} className="stage-fit-probe" aria-hidden="true" />
+      <div className="stage-frame">
         <div ref={space} className="stage-space">
           <MainStage runtime={stage}>
             {!pack || selecting ? <AssetGate pack={pack} onReady={startProfile} /> : null}
@@ -837,30 +748,10 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
-      <footer className="site-footer">
-        <span>SOAP TANK</span>
-        <p>
-          <kbd>W</kbd>
-          <kbd>A</kbd>
-          <kbd>S</kbd>
-          <kbd>D</kbd> move <b>·</b> mouse aim & fire <b>·</b> <kbd>SPACE</kbd> secondary <b>·</b>{' '}
-          <kbd>P</kbd> / <kbd>ESC</kbd> pause
-        </p>
-        <span aria-live="polite">
-          {storageError
-            ? 'LOCAL SAVING UNAVAILABLE'
-            : startUnsaved
-              ? 'CHANGES MAY NOT BE SAVED'
-              : 'LOCAL SAVE'}
-        </span>
-      </footer>
-      <details className="about-details">
-        <summary>About Soap Tank</summary>
-        <p>
-          Soap Tank is a free, open-source arena shooter where every tank is built from bubbles. The
-          artwork is a placeholder until the game&apos;s own artwork is ready.
-        </p>
-      </details>
+      {/* A small notice over the bottom of the window; it takes no room from the stage. */}
+      <p className="save-notice" aria-live="polite">
+        {storageError ? 'LOCAL SAVING UNAVAILABLE' : startUnsaved ? 'CHANGES MAY NOT BE SAVED' : ''}
+      </p>
     </main>
   );
 }

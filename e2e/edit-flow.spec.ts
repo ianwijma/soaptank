@@ -5,6 +5,7 @@ import { chooseSetting, closeSettings, openSettings } from './helpers/journey/se
 import { readCreatorDesign } from './helpers/creator';
 import { exitCreator } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { expect, test } from './helpers/frame-paced-test';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { readFileSync } from 'node:fs';
@@ -42,7 +43,7 @@ test(`in-run save refuses a build over the level's class, with the editor's own 
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
@@ -99,7 +100,7 @@ test(`in-run save judges an enemy-flagged progression tank by the player's gun p
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
@@ -155,7 +156,7 @@ async function startGuardedRun(page: Page) {
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({
     timeout: 60000,
   });
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page

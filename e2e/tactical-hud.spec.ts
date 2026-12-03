@@ -1,4 +1,5 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -41,7 +42,7 @@ test(`field readouts follow summoning, arrival, pause and zoom`, async ({ page }
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
     .getByRole('dialog', { name: 'Choose your tanks' })

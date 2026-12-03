@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { readCreatorDesign, readDisplayedCreatorDesign } from './helpers/creator';
+import { setStageScale } from './helpers/stage-scale';
 import { waitForMainMenu } from './helpers/main-menu';
 
 const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
@@ -44,10 +45,7 @@ test(`creator follows the twin merge/respawn rules and accepts quarter-pixel and
   await page.getByRole('button', { name: 'SAVE', exact: true }).hover();
   // Match the recorded 4× embedding so every quarter-pixel step is explicit.
   await page.setViewportSize({ width: 2600, height: 2200 });
-  await page.addStyleTag({
-    content:
-      '.stage-frame{position:fixed!important;left:0!important;top:0!important;width:2200px!important;height:1800px!important;max-width:none!important}',
-  });
+  await setStageScale(page, 4);
   await expect
     .poll(async () => (await page.locator('.creator-workspace canvas').boundingBox())!.width)
     .toBe(1400);

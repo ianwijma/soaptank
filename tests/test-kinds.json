@@ -43,6 +43,7 @@
     "crossing-order.test.ts": "engine",
     "damage-accounting.test.ts": "engine",
     "damage.test.ts": "engine",
+    "default-draw-size.test.ts": "presentation",
     "dim-layer.test.ts": "presentation",
     "display-geometry.test.ts": "presentation",
     "display-mask.test.ts": "presentation",
@@ -333,6 +334,7 @@
     "viewer-warning-art.spec.ts": "presentation",
     "weapon-targets.spec.ts": "engine",
     "win-backdrop.spec.ts": "presentation",
-    "win-lifecycle.spec.ts": "engine"
+    "win-lifecycle.spec.ts": "engine",
+    "window-shell.spec.ts": "presentation"
   }
 }

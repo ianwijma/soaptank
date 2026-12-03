@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 test(`creator rows preserve row paint, fractional scrolling and capture cleanup`, async ({
   page,
 }, testInfo) => {
@@ -13,7 +14,7 @@ test(`creator rows preserve row paint, fractional scrolling and capture cleanup`
     port = page.getByRole('group', { name: 'Parts palette' }),
     scroll = page.getByRole('scrollbar', { name: 'Scroll parts' }),
     down = page.getByRole('button', { name: 'Scroll parts down', exact: true });
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await expect
     .poll(async () => (await page.locator('.creator-workspace canvas').boundingBox())?.width)
     .toBe(350);

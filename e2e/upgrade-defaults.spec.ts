@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from './helpers/frame-paced-test';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { saveCreator } from './helpers/creator';
 import type { TankDesign } from '../src/game/core/types';
@@ -47,7 +48,7 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
   await page.goto('/');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: /My enemy tanks/ })).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();

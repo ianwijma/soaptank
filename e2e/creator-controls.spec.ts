@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { readCreatorDesign, readDisplayedCreatorDesign, dropPreview } from './helpers/creator';
 test(`creator shows its controls, merges centered twins and commits one undo per slider gesture`, async ({
   page,
@@ -20,7 +21,7 @@ test(`creator shows its controls, merges centered twins and commits one undo per
   await expect(stats.locator('[data-creator-field="PrimarySecondary_txt"] > .sr-only')).toHaveText(
     'Primary Weapons:\n\n\nBehavior Weapons:',
   );
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(350);
   await dropPreview(page, -20, -25);
   const box = (await canvas.boundingBox())!;
@@ -114,7 +115,7 @@ test(`a held nudge ends on the release of its own pointer, not of another one`, 
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
   const canvas = page.locator('.creator-workspace canvas');
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(350);
   await dropPreview(page, -20, -25);
   const box = (await canvas.boundingBox())!;
