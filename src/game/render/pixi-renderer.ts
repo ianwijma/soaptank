@@ -20,7 +20,8 @@ import { TankView } from './tank-view';
 import { CombatEffectsView } from './combat-effects-view';
 import { fieldPoint, type FieldTransform } from './field-transform';
 import { MotionHistory, shortestAngle } from './motion-history';
-import { MotionView, sampleWorld, type BlendedThing } from './motion-view';
+import { drawnAngle, MotionView, recordWorld, tetherTarget } from './motion-view';
+import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
 import { FieldUnderAvatarView } from './field-under-avatar-view';
 
@@ -30,10 +31,10 @@ import { FieldUnderAvatarView } from './field-under-avatar-view';
  * `drawing.restore()`. Each call applies after the earlier ones: to the projectile's own place,
  * then the turn about it, then the move.
  */
-function blendProjectile(drawing: Graphics, b: Projectile, to: BlendedThing) {
+function blendProjectile(drawing: Graphics, b: Projectile, to: Placement) {
   drawing.save();
   drawing.translateTransform(-b.x, -b.y);
-  const turn = shortestAngle(b.angle, to.angles[0]);
+  const turn = shortestAngle(drawnAngle(b), to.angles[0]);
   if (turn !== 0) drawing.rotateTransform(turn * DEG);
   drawing.translateTransform(to.x, to.y);
 }
@@ -179,14 +180,18 @@ export class GameRenderer {
    * drawing with alpha 1, draws the world exactly as it is.
    */
   frame(world: World) {
-    this.history.frame(sampleWorld(world));
+    recordWorld(this.history, world);
+  }
+  /** How far a draw at `alpha` holds the camera back, for the background behind this canvas. */
+  cameraLag(world: World, alpha: number) {
+    return new MotionView(this.history, world, alpha).cameraLag();
   }
   private tank(
     t: Tank,
     transform: FieldTransform,
     parent: Container,
     poses: PoseReader,
-    blended?: BlendedThing,
+    blended?: Placement,
     /** The avatar sits at its transform's origin: only its angles are blended. */
     avatar = false,
   ) {
@@ -247,7 +252,7 @@ export class GameRenderer {
         this.underAvatarNodes.set(field, view);
         this.underAvatars.addChild(view.root);
       }
-      view.update(read, motion.field(field));
+      view.update(read, motion.field(field), motion.avatarUnder(field));
     }
 
     for (const [field, node] of this.fieldNodes)
@@ -290,7 +295,7 @@ export class GameRenderer {
       return [...world.actorParents.owned(field)].map((tank, childIndex) => {
         const view = this.tank(tank, transform, layer, world.poses, motion.tank(tank, field));
         layer.setChildIndex(view.container, childIndex);
-        return { tank, transform };
+        return { tank, transform, field: field as Field | undefined };
       });
     });
     const playerTransform = motion.avatar();
@@ -302,7 +307,7 @@ export class GameRenderer {
       motion.tank(world.player),
       true,
     );
-    tanks.push({ tank: world.player, transform: playerTransform });
+    tanks.push({ tank: world.player, transform: playerTransform, field: undefined });
     const retained = new Set(tanks.map(({ tank }) => tank));
     for (const [tank, node] of this.tankNodes)
       if (!retained.has(tank)) {
@@ -338,9 +343,11 @@ export class GameRenderer {
         const owner =
           b.kind === 'turret' ? tanks.find(({ tank }) => tank.uid === b.owner) : undefined;
         const moved = motion.bullet(b, field);
+        const target =
+          owner && tetherTarget(b, moved, motion.tank(owner.tank, owner.field) ?? owner.tank);
         if (moved) blendProjectile(drawing, b, moved);
         try {
-          if (drawProjectile(drawing, b, owner?.tank)) continue;
+          if (drawProjectile(drawing, b, target)) continue;
           if (b.artPose && !b.artPose.placements.length) continue;
           const color = b.enemy ? 0xdf6688 : 0xff503b;
           if (b.kind === 'whip') {
@@ -434,7 +441,7 @@ export class GameRenderer {
       projectEffects(world, collapseShakeCorrection(world, settings), motion),
       projectLowerEffectMasks(world, motion),
     );
-    this.tacticalHud?.update(world.tacticalHud);
+    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(settings.zoom));
     this.minimap?.update(world);
     this.hud?.update(world);
     this.editSlider?.update(world.editSlider);

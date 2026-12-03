@@ -4,30 +4,57 @@
  * rule step and the latest one. Nothing here is read by a rule or written to the world.
  */
 
-/** Where one drawn thing is, in the numbers the renderer uses (pixels, degrees). */
+/**
+ * Where one drawn thing is, in the numbers the renderer uses (pixels, degrees). Placements are
+ * reused: the history overwrites them at every frame and every draw.
+ */
 export interface Placement {
   x: number;
   y: number;
   /** Degrees. Blended the shortest way round. */
-  angles: readonly number[];
-  /** Other numbers (matrix coefficients) that blend linearly. */
-  scalars: readonly number[];
+  angles: number[];
+  /** The a, b, c and d of a 2 by 2 matrix, or empty. */
+  matrix: number[];
   /** What the thing belongs to (its field). A thing that changes space is never blended. */
   space?: object;
+  /** What the thing is made of (a tank's design). A thing that changes shape is never blended. */
+  shape?: object;
+  /** Tanks only: whether the teleport is unused. Not blended; the sampler reads it. */
+  teleportReady?: boolean;
 }
+export const emptyPlacement = (): Placement => ({
+  x: 0,
+  y: 0,
+  angles: [],
+  matrix: [],
+  space: undefined,
+  shape: undefined,
+  teleportReady: undefined,
+});
 
 /**
  * A moving thing that jumps further than this in one step is shown at its latest place. The
  * fastest projectile moves 65 px a step (`projectile` speeds in the data), so 100 px is more than
- * any ordinary move; a teleport or a respawn is far beyond it.
+ * any ordinary move; a respawn is far beyond it.
  */
 export const THING_SNAP_DISTANCE = 100;
 /**
- * The same for the camera (the field transforms). A field crossing slides the fields at up to
- * about 125 px a step at its start (a tenth of the 1392 px spacing, times 0.9), which must stay
- * smooth; a teleport moves the whole field by up to the field radius (424 px), which must not.
+ * The same for the camera (the field transforms) and the player, who moves with it. A field
+ * crossing slides the fields at up to about 125 px a step at its start (a tenth of the 1392 px
+ * spacing, times 0.9), which must stay smooth. A teleport can be shorter than this; the sampler
+ * reports it from the tank's teleport flag (`MotionHistory.cameraCut`).
  */
 export const CAMERA_SNAP_DISTANCE = 200;
+/**
+ * A matrix is blended coefficient by coefficient, which is only a fair path between two nearby
+ * matrices: across a flip or a half turn it passes through (near) zero and shows a collapsed
+ * shape for a draw. Snap when the determinant changes sign, or when the difference is more than
+ * this fraction of the larger matrix (both as root sum of squares). For a pure turn the fraction
+ * is 2 sin(angle / 2), so 0.5 is about 29 degrees, where the half-way matrix still has 97 % of
+ * its size. The pose changes meant to be smooth are far below it (the collapse shrinks by about
+ * 1 % a step for most of its run).
+ */
+export const MATRIX_SNAP_DIFFERENCE = 0.5;
 
 const wrap = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
 /** The signed way from one angle to another that is at most half a turn. */
@@ -35,71 +62,140 @@ export function shortestAngle(from: number, to: number) {
   return wrap(to - from);
 }
 
+function matrixJumps(from: readonly number[], to: readonly number[]) {
+  const [a, b, c, d] = from,
+    [e, f, g, h] = to;
+  if (Math.sign(a * d - b * c) !== Math.sign(e * h - f * g)) return true;
+  const difference = (e - a) ** 2 + (f - b) ** 2 + (g - c) ** 2 + (h - d) ** 2,
+    size = Math.max(a * a + b * b + c * c + d * d, e * e + f * f + g * g + h * h);
+  return difference > size * MATRIX_SNAP_DIFFERENCE ** 2;
+}
+
 /**
- * The placement to draw between `previous` and `latest`. Returns `latest` itself (the same
- * object, so the result is bit-identical) when there is nothing to blend: alpha 1 or more, no
- * previous placement, a different space, a different shape or a jump beyond `snapDistance`.
+ * Writes the placement to draw between `previous` and `latest` into `out`. False, with `out`
+ * untouched, when there is nothing to blend and `latest` is to be drawn as it is: alpha 1 or
+ * more, a different space or shape, a jump beyond `snapDistance` or a matrix that flips.
  */
 export function blendPlacement(
-  previous: Placement | undefined,
+  previous: Placement,
   latest: Placement,
   alpha: number,
   snapDistance: number,
-): Placement {
-  if (!previous || !(alpha < 1)) return latest;
-  if (previous.space !== latest.space) return latest;
+  out: Placement,
+) {
+  if (!(alpha < 1)) return false;
+  if (previous.space !== latest.space || previous.shape !== latest.shape) return false;
   if (
     previous.angles.length !== latest.angles.length ||
-    previous.scalars.length !== latest.scalars.length
+    previous.matrix.length !== latest.matrix.length
   )
-    return latest;
-  if (Math.hypot(latest.x - previous.x, latest.y - previous.y) > snapDistance) return latest;
+    return false;
+  if (Math.hypot(latest.x - previous.x, latest.y - previous.y) > snapDistance) return false;
+  if (latest.matrix.length && matrixJumps(previous.matrix, latest.matrix)) return false;
   const t = Math.max(alpha, 0);
-  const mix = (from: number, to: number) => from + (to - from) * t;
-  return {
-    x: mix(previous.x, latest.x),
-    y: mix(previous.y, latest.y),
-    angles: latest.angles.map(
-      (angle, i) => previous.angles[i] + shortestAngle(previous.angles[i], angle) * t,
-    ),
-    scalars: latest.scalars.map((value, i) => mix(previous.scalars[i], value)),
-    space: latest.space,
-  };
+  out.x = previous.x + (latest.x - previous.x) * t;
+  out.y = previous.y + (latest.y - previous.y) * t;
+  out.angles.length = latest.angles.length;
+  for (let i = 0; i < latest.angles.length; i++)
+    out.angles[i] = previous.angles[i] + shortestAngle(previous.angles[i], latest.angles[i]) * t;
+  out.matrix.length = latest.matrix.length;
+  for (let i = 0; i < latest.matrix.length; i++)
+    out.matrix[i] = previous.matrix[i] + (latest.matrix[i] - previous.matrix[i]) * t;
+  out.space = latest.space;
+  out.shape = latest.shape;
+  return true;
 }
 
-export type MotionSample = readonly [key: object, name: string, placement: Placement];
+/** The two remembered steps of one thing, and the scratch placements a draw works in. */
+export interface Track {
+  /** At the previous frame; meaningful only when `hasFrom`. */
+  from: Placement;
+  /** At the latest frame. */
+  to: Placement;
+  /** Filled by a draw with what the world shows now. */
+  current: Placement;
+  /** The blend a draw hands out. */
+  out: Placement;
+  stamp: number;
+  hasFrom: boolean;
+}
 
 /**
- * The placements at the previous and the latest rule step. `frame` is called once after every
- * world step and every artwork-only frame; only the things named in the samples are kept, so a
- * thing that disappears is forgotten at the second frame after it.
+ * The placements at the previous and the latest rule step. After every world step and every
+ * artwork-only frame: `begin`, `record` each thing and fill `to`, `end`. Only what was recorded
+ * is kept, so a thing that disappears is forgotten at the next frame.
  */
 export class MotionHistory {
-  private previous = new Map<object, Map<string, Placement>>();
-  private latest = new Map<object, Map<string, Placement>>();
-  /** A frame happened: the latest placements become the previous ones. */
-  frame(samples: Iterable<MotionSample>) {
-    this.previous = this.latest;
-    const next = new Map<object, Map<string, Placement>>();
-    for (const [key, name, placement] of samples) {
-      let names = next.get(key);
-      if (!names) next.set(key, (names = new Map()));
-      names.set(name, placement);
-    }
-    this.latest = next;
+  private tracks = new Map<object, Track>();
+  private channels = new WeakMap<object, Map<string, object>>();
+  private stamp = 0;
+  private allies?: object;
+  private passives?: object;
+  /** The camera jumped in the latest step (a teleport): draw it where it is now. */
+  cameraCut = false;
+  /** Which HUD readout lists the world recomputed in the latest step. */
+  readonly refreshed = { allies: false, passives: false };
+  begin() {
+    this.stamp++;
+    this.cameraCut = false;
   }
-  /** The placement to draw: `current` is what the world shows now. */
-  blend(
-    key: object,
-    name: string,
-    current: Placement,
-    alpha: number,
-    snapDistance = THING_SNAP_DISTANCE,
-  ) {
-    return blendPlacement(this.previous.get(key)?.get(name), current, alpha, snapDistance);
+  record(key: object): Track {
+    let track = this.tracks.get(key);
+    if (!track) {
+      track = {
+        from: emptyPlacement(),
+        to: emptyPlacement(),
+        current: emptyPlacement(),
+        out: emptyPlacement(),
+        stamp: -1,
+        hasFrom: false,
+      };
+      this.tracks.set(key, track);
+    }
+    track.hasFrom = track.stamp === this.stamp - 1;
+    track.stamp = this.stamp;
+    const spare = track.from;
+    track.from = track.to;
+    track.to = spare;
+    return track;
+  }
+  private forget = (track: Track, key: object) => {
+    if (track.stamp !== this.stamp) this.tracks.delete(key);
+  };
+  end() {
+    this.tracks.forEach(this.forget);
+  }
+  /** The world replaces a readout list when it recomputes it and keeps it while it is frozen. */
+  readouts(allies: object, passives: object) {
+    this.refreshed.allies = allies !== this.allies;
+    this.refreshed.passives = passives !== this.passives;
+    this.allies = allies;
+    this.passives = passives;
+  }
+  /** One key for each named part of an owner that has several placements (a field's layers). */
+  channel(owner: object, name: string) {
+    let names = this.channels.get(owner);
+    if (!names) this.channels.set(owner, (names = new Map()));
+    let key = names.get(name);
+    if (!key) names.set(name, (key = {}));
+    return key;
+  }
+  /** The track of a thing that has a previous placement. */
+  find(key: object) {
+    const track = this.tracks.get(key);
+    return track?.hasFrom ? track : undefined;
+  }
+  /**
+   * The placement to draw for a track whose `current` has just been filled, or undefined to draw
+   * the thing as the world holds it. The result is valid until the same thing is blended again.
+   */
+  blend(track: Track, alpha: number, snapDistance = THING_SNAP_DISTANCE) {
+    return blendPlacement(track.from, track.current, alpha, snapDistance, track.out)
+      ? track.out
+      : undefined;
   }
   /** How many things are remembered, for tests. */
   get size() {
-    return this.previous.size + this.latest.size;
+    return this.tracks.size;
   }
 }

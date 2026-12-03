@@ -82,6 +82,7 @@ export function GameViewport({
       unsubscribe: (() => void) | undefined,
       unsubscribeScale: (() => void) | undefined,
       releaseCapture: (() => void) | undefined,
+      releaseCameraLag: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
       input: GameInput | undefined;
     async function start() {
@@ -114,6 +115,12 @@ export function GameViewport({
           () => world.command({ type: 'release-fire' }),
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
+        const still = stage.cameraLag,
+          drawing = renderer;
+        stage.cameraLag = (alpha) => drawing.cameraLag(world, alpha);
+        releaseCameraLag = () => {
+          stage.cameraLag = still;
+        };
         host.current.focus({ preventScroll: true });
         renderer.draw(world, settingsRef.current);
         releaseCapture = stage.capture.register({
@@ -151,6 +158,7 @@ export function GameViewport({
     return () => {
       cancelled = true;
       releaseCapture?.();
+      releaseCameraLag?.();
       unsubscribe?.();
       unsubscribeScale?.();
       input?.dispose();

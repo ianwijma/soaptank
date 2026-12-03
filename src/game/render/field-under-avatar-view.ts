@@ -38,7 +38,15 @@ export class FieldUnderAvatarView {
       this.matrix.set(matrix.a, matrix.b, matrix.c, matrix.d, matrix.tx / 20, matrix.ty / 20),
     );
   }
-  update(read: FieldDisplayRead, transform: FieldTransform) {
+  /**
+   * `under` is the bubble's local matrix. It moves against the root by the avatar's step, so a
+   * draw that blends the root passes the same blend of it, or the bubble runs ahead.
+   */
+  update(
+    read: FieldDisplayRead,
+    transform: FieldTransform,
+    under: Readonly<DisplayMatrix> = read.slots.avatarUnder.pose.matrix,
+  ) {
     if (
       read.root.id !== this.instance ||
       read.slots.avatarUnder.id !== this.underInstance ||
@@ -48,7 +56,7 @@ export class FieldUnderAvatarView {
     this.root.visible = read.root.rooted;
     this.root.alpha = read.root.pose.alpha;
     this.pose(this.root, transform.matrix!);
-    this.pose(this.under, read.slots.avatarUnder.pose.matrix);
+    this.pose(this.under, under);
     this.under.alpha = read.slots.avatarUnder.pose.alpha;
     this.pose(this.maskSlot, read.slots.exteriorMask.pose.matrix);
   }
