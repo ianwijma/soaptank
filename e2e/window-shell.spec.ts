@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { VISIBLE_AREA } from '../src/game/core/constants';
-import { defaultDrawSize } from '../src/game/core/draw-size';
+import { DRAW_SIZE_STEP, defaultDrawSize } from '../src/game/core/draw-size';
 import { stageResolution } from '../src/game/render/sharpness';
 import { startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -132,6 +132,71 @@ test.describe('a chosen draw size at 1920x1080', () => {
     await page.mouse.up();
     await expect.poll(() => stageScale(page)).toBeCloseTo(dragged, 5);
     await expect(slider(page)).toHaveValue(String(dragged));
+  });
+
+  // Holds the mouse on a dragged slider and counts the profile writes from here on.
+  const holdDrag = async (page: Page) => {
+    await openSettingsFromStart(page);
+    await expect(slider(page)).toBeEnabled();
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'soaptank.profile.v1') document.body.dataset.writes += '+';
+        write.call(this, key, value);
+      };
+      document.body.dataset.writes = '';
+    });
+    const box = (await slider(page).boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.6, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.2, y, { steps: 8 });
+    expect(await stageScale(page)).toBeCloseTo(2, 5);
+    return { box, y, dragged: Number(await slider(page).inputValue()) };
+  };
+  const writes = (page: Page) => page.evaluate(() => document.body.dataset.writes!.length);
+  // The mouse is the primary pointer, id 1. Sent to the window, so the slider never hears it.
+  const endOnWindow = (page: Page, type: string) =>
+    page.evaluate((type) => window.dispatchEvent(new PointerEvent(type, { pointerId: 1 })), type);
+  const expectAppliedOnceThenKeys = async (page: Page, dragged: number) => {
+    await expect.poll(() => stageScale(page)).toBeCloseTo(dragged, 5);
+    await expect(slider(page)).toHaveValue(String(dragged));
+    expect(await writes(page)).toBe(1);
+    await slider(page).press('ArrowRight');
+    const next = dragged + DRAW_SIZE_STEP;
+    await expect(slider(page)).toHaveValue(String(next));
+    await expect.poll(() => stageScale(page)).toBeCloseTo(next, 5);
+    expect(await writes(page)).toBe(2);
+  };
+
+  test('a drag released outside the slider applies once', async ({ page }) => {
+    const { box, y, dragged } = await holdDrag(page);
+    await page.mouse.move(box.x + box.width * 0.2, y + 100);
+    await page.mouse.up();
+    await expectAppliedOnceThenKeys(page, dragged);
+  });
+
+  for (const type of ['pointerup', 'pointercancel']) {
+    test(`a ${type} only the window hears ends the drag`, async ({ page }) => {
+      const { dragged } = await holdDrag(page);
+      await endOnWindow(page, type);
+      await expect.poll(() => stageScale(page)).toBeCloseTo(dragged, 5);
+      await page.mouse.up();
+      await expectAppliedOnceThenKeys(page, dragged);
+    });
+  }
+
+  test('closing the settings mid-drag applies nothing', async ({ page }) => {
+    await holdDrag(page);
+    await page.keyboard.press('Escape');
+    await expect(slider(page)).toHaveCount(0);
+    await page.mouse.up();
+    expect(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings.drawSize,
+      ),
+    ).toBeNull();
+    expect(await inlineSize(page)).toBe('');
   });
 });
 

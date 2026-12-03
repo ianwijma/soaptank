@@ -55,14 +55,31 @@ function DrawSizeSlider({
   onChoose: (size: number) => void;
 }) {
   const [dragged, setDragged] = useState<number | null>(null);
-  const drag = useRef<{ value: number | null } | null>(null);
+  const drag = useRef<{ value: number | null; listeners: AbortController } | null>(null);
   const shown = dragged ?? chosen ?? deviceDrawSize();
   const release = () => {
-    const value = drag.current?.value;
+    if (!drag.current) return;
+    const { value, listeners } = drag.current;
+    listeners.abort();
     drag.current = null;
     setDragged(null);
     if (value != null) onChoose(value);
   };
+  // The end of a drag is heard on the window, in case a browser does not tell the input. A
+  // cancelled pointer (a touch gesture the browser takes over) applies what the slider shows.
+  const startDrag = (pointerId: number) => {
+    if (drag.current) return;
+    const listeners = new AbortController();
+    drag.current = { value: null, listeners };
+    const end = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) release();
+    };
+    const options = { capture: true, signal: listeners.signal };
+    window.addEventListener('pointerup', end, options);
+    window.addEventListener('pointercancel', end, options);
+  };
+  // Closed mid-drag: the panel is gone, so only stop listening and apply nothing.
+  useLayoutEffect(() => () => drag.current?.listeners.abort(), []);
   return (
     <fieldset className="draw-size">
       <legend>Draw size</legend>
@@ -77,10 +94,8 @@ function DrawSizeSlider({
         step={DRAW_SIZE_STEP}
         value={shown}
         onPointerDown={(e) => {
-          if (e.button === 0) drag.current = { value: null };
+          if (e.button === 0) startDrag(e.pointerId);
         }}
-        onPointerUp={release}
-        onPointerCancel={release}
         onBlur={release}
         onChange={(e) => {
           const value = Number(e.target.value);
