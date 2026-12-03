@@ -80,7 +80,9 @@ test.each([
 ] as const)('hidden panels are off a %ix%i %s view', (width, height, kind) => {
   const layout = layoutAt(width, height, kind);
   const panelTop = barsSlideY(layout, LIFE_REST_Y + 100) + BARS_PANEL.y;
-  if (kind === 'phone') expect(panelTop + BARS_PANEL.height).toBeLessThanOrEqual(1e-9);
+  // The upright phone is too narrow for bars at the top; the phone on its side is not.
+  expect(layout.slide).toBe(kind === 'phone' && width > height ? 'top' : 'bottom');
+  if (layout.slide === 'top') expect(panelTop + BARS_PANEL.height).toBeLessThanOrEqual(1e-9);
   else expect(panelTop).toBeGreaterThanOrEqual(height - 1e-9);
   const fire = weaponsSlideY(layout, HUD.fire.y - 100 - HEIGHT, HEIGHT);
   expect(fire + WEAPONS_PANEL.y + HEIGHT).toBeLessThanOrEqual(0);

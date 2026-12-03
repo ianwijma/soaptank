@@ -12,6 +12,12 @@ import type { Vec } from './types';
  * add to that placement. A corner group keeps its distance to its own corner, so at a visible area
  * of exactly the box size on a desktop every offset is exactly (0, 0).
  *
+ * Bars on a phone (decided by the maintainer): top centre, between the minimap and the weapon
+ * panel, where the full-width panel fits there. On a narrower view they are placed as on a
+ * desktop, at the bottom: the bars are slim, and the place under the minimap is taken by the edit
+ * button. As on a desktop of that width, the pause button then sits over the panel's right end
+ * where the two meet.
+ *
  * Slide-in motion: hud.ts moves `lifeY` only 100 px and `fireY` only 100 px plus the panel height,
  * which does not take a panel off screen from every resting place. So `barsSlideY` and
  * `weaponsSlideY` take from hud.ts only the progress p (0 = resting, 1 = hidden, clamped: the panel
@@ -47,12 +53,10 @@ export interface HudLayout {
   readonly offsets: Readonly<Record<HudGroup, Vec>>;
   /** Where the corner groups rest (the minimap in its compact mode). */
   readonly rects: Readonly<Record<'minimap' | 'bars' | 'weapons' | 'pause', Rect>>;
-  /** Which edge the bars slide in from. */
+  /** Which edge the bars slide in from, which is the edge they rest at. */
   readonly slide: 'bottom' | 'top';
   /** From the resting place to fully off the view, on the side the panel slides to. */
   readonly slideDistance: Readonly<Record<'bars' | 'weapons', number>>;
-  /** The bars sit directly below the minimap and weapon panel (phone, no room between them). */
-  readonly barsBelow: boolean;
   /**
    * The width of the bars panel in this view; its left edge is `rects.bars.x`. Below
    * `BARS_PANEL_WIDTH` the bars are drawn shorter and the right-aligned text moves left by the
@@ -109,7 +113,7 @@ const MAP = {
   width: minimap.modes[0].size?.width ?? 0,
   height: minimap.modes[0].size?.height ?? 0,
 };
-/** The gap between the top-row groups, and below them: the minimap's distance from the top. */
+/** The gap between the top-row groups: the minimap's distance from the top. */
 const MARGIN = minimap.origin.y;
 
 /**
@@ -156,29 +160,23 @@ export function hudLayout(
   const sideMargin = Math.max(0, Math.min(BARS.left, (usable - barsWidth) / 2));
 
   // Written as margin minus BARS.left so that the normal case is exactly 0.
-  let barsOffset: Vec = { x: left + (sideMargin - BARS.left), y: bottom };
-  let barsBelow = false;
-  if (kind === 'phone') {
-    const centreX = left + usable / 2;
-    // Only the full-width panel goes between the two: the bars are never shortened to squeeze in.
-    const fitsBetween =
-      barsWidth === BARS_PANEL_WIDTH &&
-      centreX - BARS_PANEL_WIDTH / 2 >= mapRect.x + mapRect.width + MARGIN &&
-      centreX + BARS_PANEL_WIDTH / 2 <= weaponsRect.x - MARGIN;
-    barsBelow = !fitsBetween;
-    const rowBottom = Math.max(mapRect.y + mapRect.height, weaponsRect.y + weaponsRect.height);
-    const targetTop = barsBelow ? rowBottom + MARGIN : MAP.y + top;
-    // Wider than the space: left-aligned, never centred outside the view.
-    const targetLeft = Math.max(left, centreX - barsWidth / 2);
-    barsOffset = { x: targetLeft - BARS.left, y: targetTop - BARS.top };
-  }
+  const centreX = left + usable / 2;
+  // Only the full-width panel goes between the two: the bars are never shortened to squeeze in.
+  const barsAtTop =
+    kind === 'phone' &&
+    barsWidth === BARS_PANEL_WIDTH &&
+    centreX - BARS_PANEL_WIDTH / 2 >= mapRect.x + mapRect.width + MARGIN &&
+    centreX + BARS_PANEL_WIDTH / 2 <= weaponsRect.x - MARGIN;
+  const barsOffset: Vec = barsAtTop
+    ? { x: centreX - BARS_PANEL_WIDTH / 2 - BARS.left, y: MAP.y + top - BARS.top }
+    : { x: left + (sideMargin - BARS.left), y: bottom };
   const barsRect = {
     x: BARS.left + barsOffset.x,
     y: BARS.top + barsOffset.y,
     width: barsWidth,
     height: BARS.height,
   };
-  const slide = kind === 'phone' ? 'top' : 'bottom';
+  const slide = barsAtTop ? 'top' : 'bottom';
   const pauseOffset = { x: right, y: bottom };
   const centred = { x: spareX / 2, y: spareY / 2 };
   return {
@@ -208,7 +206,6 @@ export function hudLayout(
       bars: Math.max(0, slide === 'top' ? barsRect.y + barsRect.height : height - barsRect.y),
       weapons: weaponsRect.y + weaponsRect.height,
     },
-    barsBelow,
     barsWidth,
   };
 }

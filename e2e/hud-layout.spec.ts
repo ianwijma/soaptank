@@ -112,24 +112,25 @@ test('every HUD piece and its hit area is where the layout puts it', async ({ pa
     const groups = Object.entries(rects);
     groups.forEach(([first, a], i) =>
       groups.slice(i + 1).forEach(([second, b]) => {
-        // In a desktop view no wider than today's, the pause button sits inside the bars panel's
-        // right end, by design; a wider view parts them.
+        // With the bars at the bottom of a view no wider than today's, the pause button sits
+        // inside the panel's right end, by design; a wider view parts them.
         const together =
-          view.kind === 'desktop' && view.width <= 550 && first === 'bars' && second === 'pause';
+          layout.slide === 'bottom' && view.width <= 550 && first === 'bars' && second === 'pause';
         expect(overlap(a, b), `${name} ${first}/${second}`).toBe(together);
       }),
     );
-    // The bars: bottom left on a desktop; at the top and centred on a phone.
-    if (view.kind === 'phone') {
+    expect(overlap(rects.bars, slider), `${name} bars/edit button`).toBe(false);
+    // The bars: at the top and centred on a wide enough phone, otherwise bottom left.
+    if (layout.slide === 'top') {
       expect(Math.abs(rects.bars.x + barsWidth / 2 - view.width / 2)).toBeLessThan(0.01);
-      expect(rects.bars.y > rects.minimap.y + rects.minimap.height).toBe(layout.barsBelow);
-    } else expect(view.height - rects.bars.y - rects.bars.height).toBeLessThan(11);
+      expect(Math.abs(rects.bars.y - rects.minimap.y)).toBeLessThan(0.01);
+    } else expect(view.height - rects.bars.y - rects.bars.height).toBeLessThanOrEqual(11.01);
   }
   // Shorter bars, same text: one pair of text heights in every view.
   expect([...textHeights]).toHaveLength(1);
   expect((await show(page, desktop(480, 600))).layout.barsWidth).toBeLessThan(524);
-  expect((await show(page, phone(390, 844))).layout.barsBelow).toBe(true);
-  expect((await show(page, phone(844, 390))).layout.barsBelow).toBe(false);
+  expect((await show(page, phone(390, 844))).layout.slide).toBe('bottom');
+  expect((await show(page, phone(844, 390))).layout.slide).toBe('top');
   expect(errors).toEqual([]);
 });
 
@@ -146,9 +147,10 @@ test('the panels slide fully out of every view and the weapons wait for a reveal
     expect(unrevealed.drawn.weapons, `${name} before the first reveal`).toBeNull();
     expect(unrevealed.drawn.bars, name).not.toBeNull();
   }
-  // Part way: down from the bottom on a desktop, up from the top on a phone.
+  // Part way: down from the bottom on a desktop and a narrow phone, up from the top on a wide one.
   for (const [view, down] of [
     [desktop(960, 540), true],
+    [phone(390, 844), true],
     [phone(844, 390), false],
   ] as const) {
     const part = await show(page, { ...view, barsProgress: 0.2 });
