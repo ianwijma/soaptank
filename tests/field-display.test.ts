@@ -15,6 +15,7 @@ import {
 import type { Field, TankDesign } from '../src/game/core/types';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { STARTER } from '../src/game/data/catalog';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { cacheEmptyField } from './fixtures/empty-field';
 
 const field = (tutorial: Field['tutorial'] = 0): Field => ({
@@ -306,7 +307,10 @@ test('transit sizes the captured old under-bubble and latest next, then promotio
   expect(retainedRequest.instance).toBe(world.fieldDisplays.read(first).slots.avatarUnder.id);
   expect(retainedRequest.input).toBe(firstWrites[0].input);
   expect(world.fieldDisplays.read(third).underAvatarSizing.writes).toHaveLength(2);
-  world.editPlayer({ ...STARTER, id: 'replacement', parts: [] });
+  // A replacement avatar mid-crossing, as a downgrade's rebuild makes one (an edit is refused there).
+  (world as unknown as { rebuildPlayer(design: TankDesign): void }).rebuildPlayer(
+    normalizeDesign({ ...STARTER, id: 'replacement', parts: [] }),
+  );
   expect(world.fieldDisplays.read(second).underAvatarSizing.writes).toHaveLength(promotedCount + 2);
   expect(world.fieldDisplays.read(third).underAvatarSizing.writes.at(-1)!.value).toBe(45);
 });

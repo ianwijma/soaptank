@@ -34,6 +34,8 @@ function setup(...weapons: number[]) {
   return world;
 }
 const fire = () => ({ ...emptyInput(), fire: true });
+const readout = (world: World) =>
+  world.hud.readout(world.player, world.secondaryCounter, world.growth, world.growthLength);
 const frames = (world: World, count: number) => {
   for (let i = 0; i < count; i++) world.step(emptyInput());
 };
@@ -42,11 +44,11 @@ test('manual triggers precede combat, cooldowns follow it, and HUD retains the i
   const world = setup(2001);
   world.step(fire());
   expect(world.player.guns[0].counter).toBe(12);
-  expect(world.hud.readout(world.player, world.secondaryCounter).rows[0].fill).toBe(0);
+  expect(readout(world).rows[0].fill).toBe(0);
   expect(world.bullets[0].age).toBe(1);
   world.step(emptyInput());
   expect(world.player.guns[0].counter).toBe(11);
-  expect(world.hud.readout(world.player, world.secondaryCounter).rows[0].fill).toBeCloseTo(1 / 13);
+  expect(readout(world).rows[0].fill).toBeCloseTo(1 / 13);
   world.pickups.push({
     uid: world.nextId(),
     x: 0,
@@ -63,9 +65,9 @@ test('manual triggers precede combat, cooldowns follow it, and HUD retains the i
   importPickupFixtures(world);
   world.step(emptyInput());
   expect(world.player.life).toBe(6);
-  expect(world.hud.readout(world.player, world.secondaryCounter).life).toBe(1);
+  expect(readout(world).life).toBe(1);
   world.step(emptyInput());
-  expect(world.hud.readout(world.player, world.secondaryCounter).life).toBe(6);
+  expect(readout(world).life).toBe(6);
 });
 
 test('large-class manual triggers use the prior part aim, then aim updates in Avatar.Run', () => {

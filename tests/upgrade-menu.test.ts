@@ -77,7 +77,7 @@ test('card placement is synchronous and keeps the attached menu until Destroy', 
     expect(world.progression.level).toBe(1);
     opened++;
   };
-  world.player.life = 50;
+  world.growth = world.growthLength;
   world.step(emptyInput());
   const before = world.player;
   const offer = world.offers[0];
@@ -97,7 +97,7 @@ test('card placement is synchronous and keeps the attached menu until Destroy', 
 
 test('PlaceAvatar secondary help can overwrite the shared return mode during card reversal', () => {
   const world = new World([], [], 1);
-  world.player.life = 50;
+  world.growth = world.growthLength;
   world.step(emptyInput());
   const secondary = { ...STARTER, parts: [...STARTER.parts, { ...STARTER.parts[1], type: 3010 }] };
   expect(world.placeUpgrade(secondary)).toBe(true);

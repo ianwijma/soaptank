@@ -50,6 +50,7 @@ export function UpgradePanel({
   current,
   onSelect,
   onEdit,
+  onBack,
 }: {
   pack: AssetPack;
   stage: StageRuntime;
@@ -58,6 +59,8 @@ export function UpgradePanel({
   current: TankDesign;
   onSelect: (tank: TankDesign) => void;
   onEdit: (tank: TankDesign) => void;
+  /** Only the menu the Edit button opened has a way back; an upgrade must be chosen. */
+  onBack?: () => void;
 }) {
   const [hovered, setHovered] = useState(-1),
     [editHovered, setEditHovered] = useState(-1),
@@ -119,6 +122,7 @@ export function UpgradePanel({
       className="stage-dialog upgrade-screen"
       active={active}
       scrimClassName={active ? '' : 'upgrade-retained-child'}
+      onClose={onBack && menu.motion.cardInputEnabled ? onBack : undefined}
     >
       {loading.rootFrame !== 4 ? (
         <Group matrix={UPGRADE_SCREEN.shade.matrix}>
@@ -344,6 +348,11 @@ export function UpgradePanel({
             );
           })}
         </div>
+        {onBack && menu.motion.cardInputEnabled ? (
+          <button className="game-button upgrade-back" aria-label="Back" onClick={onBack}>
+            BACK
+          </button>
+        ) : null}
       </div>
       {error ? (
         <output role="alert" className="upgrade-art-error">

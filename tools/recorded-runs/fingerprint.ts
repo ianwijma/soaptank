@@ -81,6 +81,12 @@ export function fingerprint(world: World): string {
   hash.number(world.progression.level);
   hash.number(world.progression.history.length);
   for (const design of world.progression.history) hash.string(design.id);
+  hash.number(world.growth);
+  hash.bool(world.cameFrom !== null);
+  if (world.cameFrom) {
+    hash.number(world.cameFrom.col);
+    hash.number(world.cameFrom.row);
+  }
   const field = world.field;
   hash.number(field.col);
   hash.number(field.row);

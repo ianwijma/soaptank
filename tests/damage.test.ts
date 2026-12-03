@@ -105,7 +105,14 @@ test('ally healing leaves its damaged bodies hidden, and only avatar designs cap
 test('damage uses an int argument and class armor does not reduce it', () => {
   const world = new World();
   for (const classId of [1, 2, 3, 4, 5, 6]) {
-    const tank = createTank(60 + classId, { ...design(), avatar: true, classId }, 'player');
+    const tank = createTank(
+      60 + classId,
+      { ...design(), avatar: true, classId },
+      'player',
+      0,
+      0,
+      LIFE,
+    );
     world.damage(tank, 1.9);
     expect(tank.life).toBe(99);
     world.damage(tank, 0.9);
@@ -117,7 +124,7 @@ test('forcefield overflow re-enters Damage and applies its weaken multiplier aga
   const world = new World(),
     data = design();
   data.parts.push({ ...STARTER.parts[1], key: 'forcefield', type: 5005 });
-  const tank = createTank(70, data, 'player');
+  const tank = createTank(70, data, 'player', 0, 0, LIFE);
   // Base Forcefield blocks the weaken projectile. This artificial combination tests the
   // Damage contract for extensions, not an obtainable built-in loadout/status.
   tank.status.weaken = 80;
@@ -150,7 +157,7 @@ test('player hurt sound is gated by eight active tank frames and freezes during 
 test('zero-damage player impacts still use the hurt channel', () => {
   const world = new World();
   world.damage(world.player, 0.5);
-  expect(world.player.life).toBe(1);
+  expect(world.player.life).toBe(50);
   expect(world.drainEvents().filter((event) => event.type === 'hurt')).toHaveLength(1);
 });
 

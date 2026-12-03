@@ -17,8 +17,8 @@ export interface TierRow {
 
 /** One row per level. A level is the run's progression (0 to 6 today), not a tank's tier. */
 export interface LevelRow {
-  /** Health length of the level. */
-  readonly maxLife: number;
+  /** Length of the level's growth bar: the bubbles that fill it upgrade the tank. */
+  readonly growth: number;
 }
 
 /** The tier table, in tier order. The number of tiers is this table's length. */

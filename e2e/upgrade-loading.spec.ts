@@ -53,10 +53,6 @@ test(`missing class-three level-one default retains loading and stable offstage 
   await page.locator('.game-canvas').focus();
   await visitAdjacentFieldAndReturn(page);
   await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
   const foreground = menu.locator('.upgrade-foreground');
   await expect(foreground).toHaveAttribute('data-upgrade-pending', '1');
@@ -98,8 +94,11 @@ test(`missing class-three level-one default retains loading and stable offstage 
   await expect(menu).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(editCurrent).toBeFocused();
+  // The edit menu's Back button is the only other stop; no offstage card enters the focus loop.
   await page.keyboard.press('Tab');
-  await expect(editCurrent).toBeFocused(); // No offstage card enters the focus loop.
+  await expect(menu.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(editCurrent).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('.creator')).toBeVisible();
   expect(await preview!.evaluate((node) => node.isConnected)).toBe(true);

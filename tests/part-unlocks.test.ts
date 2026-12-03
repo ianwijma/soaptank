@@ -129,7 +129,7 @@ test('real world upgrades unlock before offers and retain Radar through two dama
   expect(world.unlockedParts).toBe(unlocked);
   expect(world.unlockedParts).toContain(5001);
   const fresh = new World([], [], 1);
-  fresh.player.life = fresh.player.maxLife;
+  fresh.growth = fresh.growthLength;
   fresh.step(emptyInput());
   expect(fresh.progression.level).toBe(1);
   expect(fresh.unlockedParts).toContain(2002);

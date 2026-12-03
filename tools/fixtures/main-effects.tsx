@@ -88,10 +88,15 @@ function MainEffectsFixture({
                 pixel: [...pixels.slice((420 * 550 + 520) * 4, (420 * 550 + 520) * 4 + 4)],
                 counterAtBirth: upgrade.current.motion.counter,
                 avatarAgeAtCapture: world.player.age,
-                capturedHudLife: world.hud.readout(world.player, world.secondaryCounter).life,
+                capturedHudLife: world.hud.readout(
+                  world.player,
+                  world.secondaryCounter,
+                  world.growth,
+                  world.growthLength,
+                ).life,
               });
             };
-            world.player.life = 50;
+            world.growth = world.growthLength;
             runtime.effects.flash(0xff0000, 1);
             world.resume();
           }}

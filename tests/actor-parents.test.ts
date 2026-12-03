@@ -1,6 +1,8 @@
 import { setFieldFixtureLayout } from './fixtures/field-layout';
 import { expect, test } from 'bun:test';
 import { STARTER } from '../src/game/data/catalog';
+import type { TankDesign } from '../src/game/core/types';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { createTank } from '../src/game/simulation/tank';
 import { fixtureEnemy } from './fixtures/fixture-enemy';
 import { World, emptyInput } from '../src/game/simulation/world';
@@ -67,7 +69,10 @@ test('queued death keeps its parent until removal; a replacement avatar does not
   expect(world.actorParents.hasParent(outgoing)).toBe(false);
   expect(world.actorParents.point(outgoing, old)).toBeNull();
   const avatar = world.player;
-  world.editPlayer(STARTER);
+  // A replacement avatar mid-crossing, as a downgrade's rebuild makes one (an edit is refused there).
+  (world as unknown as { rebuildPlayer(design: TankDesign): void }).rebuildPlayer(
+    normalizeDesign(STARTER),
+  );
   world.actorParents.sync(world);
   expect(world.actorParents.hasParent(avatar)).toBe(false);
   expect(world.actorParents.hasParent(world.player)).toBe(true);

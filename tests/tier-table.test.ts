@@ -5,7 +5,7 @@ import {
   CLASS_RINGS,
   CLASS_SPEED,
   GUN_BUDGET,
-  MAX_LIFE,
+  GROWTH_LENGTH,
 } from '../src/game/core/constants';
 import { LEVEL_COUNT, LEVELS, MAX_LEVEL, TIER_COUNT, TIERS } from '../src/game/core/tiers';
 
@@ -33,7 +33,8 @@ function sameNumbers(actual: readonly number[], expected: readonly number[]) {
 
 describe('tier and level tables', () => {
   test('the derived constants hold exactly the old values', () => {
-    sameNumbers(MAX_LIFE, FROZEN.maxLife);
+    // The old bar lengths are now the growth bar lengths.
+    sameNumbers(GROWTH_LENGTH, FROZEN.maxLife);
     sameNumbers(CLASS_SPEED, FROZEN.speed);
     sameNumbers(CLASS_ARMOR, FROZEN.armor);
     sameNumbers(CLASS_PIXELS, FROZEN.pixels);

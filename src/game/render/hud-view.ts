@@ -17,7 +17,10 @@ export class HudView {
     this.root.addChild(this.lifeBar, this.fireBar);
   }
   update(world: World) {
-    this.draw(world, world.hud.readout(world.player, world.secondaryCounter));
+    this.draw(
+      world,
+      world.hud.readout(world.player, world.secondaryCounter, world.growth, world.growthLength),
+    );
   }
   private placeLabel(
     parent: Container,
@@ -48,19 +51,27 @@ export class HudView {
     this.fireBar.position.set(HUD.fire.x, world.hud.fireY);
     const l = this.lifeBarArt.clear(),
       f = this.fireBarArt.clear();
-    l.roundRect(-17.7, 0, 524.2, 41, 7).fill({ color: 0xffffff, alpha: 0.2 });
-    l.rect(-7.5, 22, (501.5 * readout.life) / readout.maxLife, 11).fill({
+    // One panel, two bars: health (what damage removes) above growth (what bubbles fill).
+    const fraction = (value: number, max: number) =>
+      max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+    l.roundRect(-17.7, 0, 524.2, 43, 7).fill({ color: 0xffffff, alpha: 0.2 });
+    l.rect(-7.5, 20, 501.5 * fraction(readout.life, readout.maxLife), 10).fill({
       color: 0xffffff,
       alpha: 0.7,
     });
-    l.rect(-7.85, 21.65, 502.2, 11.7).stroke({ color: 0xffffff, alpha: 0.8, width: 0.75 });
-    this.placeLabel(this.lifeBar, 'name', readout.name, -5.5, 6.45);
+    l.rect(-7.85, 19.65, 502.2, 10.7).stroke({ color: 0xffffff, alpha: 0.8, width: 0.75 });
+    l.rect(-7.5, 33, 501.5 * fraction(readout.growth, readout.growthLength), 5).fill({
+      color: 0xffe680,
+      alpha: 0.9,
+    });
+    l.rect(-7.85, 32.65, 502.2, 5.7).stroke({ color: 0xffffff, alpha: 0.6, width: 0.75 });
+    this.placeLabel(this.lifeBar, 'name', readout.name, -5.5, 5.45);
     this.placeLabel(
       this.lifeBar,
       'life',
-      `${readout.maxLife - readout.life} Bubbles left`,
+      `${readout.bubblesLeft} Bubbles left`,
       492.95,
-      6.45,
+      5.45,
       true,
     );
     this.fireBar.visible = rows.length > 0 || rate > 0;

@@ -1,6 +1,7 @@
 'use client';
 import type { World } from '@/game/simulation/world';
 import { Icon } from './ui';
+import { hudReadout } from '@/game/core/hud';
 import { tutorialDescription } from '@/game/core/tutorial';
 import { WorldMap } from './world-map';
 import { EditTankControl } from './edit-tank-control';
@@ -25,8 +26,9 @@ export function GameHud({
         {tutorialDescription(world.field.tutorial)}
       </p>
       <p className="sr-only" aria-label="Tank health">
-        {world.player.design.name}: {world.player.life} of {world.player.maxLife} health.
-        {world.player.maxLife - world.player.life} Bubbles left.
+        {`${world.player.design.name}: ${world.player.life} of ${world.player.maxLife} health. ` +
+          `Growth ${world.growth} of ${world.growthLength}. ` +
+          `${hudReadout(world.player, world.secondaryCounter, world.growth, world.growthLength).bubblesLeft} Bubbles left.`}
       </p>
       <p className="sr-only" aria-label="Field readouts">
         Allies: {world.tacticalHud.allies.length}. Enemy health readouts:{' '}

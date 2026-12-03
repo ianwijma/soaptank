@@ -1,6 +1,6 @@
 import type { Tank, TankDesign } from '../core/types';
 import { costs } from '../data/catalog';
-import { TURN_PER_SPEED, tankStats } from './tank-stats';
+import { MAX_PARTS, TURN_PER_SPEED, tankStats } from './tank-stats';
 
 /**
  * What a design is worth in play as an ENEMY: the one answer to "what are this design's stats"
@@ -77,9 +77,49 @@ export function playStats(design: TankDesign, boss = false): PlayStats {
   return stats;
 }
 
+const playerCache = new WeakMap<TankDesign, { build: string; health: number }>();
+
+/** A number as text that tells `0` from `-0`; `String` does not. */
+const num = (value: number) => (Object.is(value, -0) ? '-0' : String(value));
+
 /**
- * The stats of a tank that fights as an enemy; `null` for the player and for allies, which keep
- * their stored numbers (allies' life is a fixed 15).
+ * The build as `tankStats` reads it, as one string: what a cached answer is checked against. Only
+ * the fields it reads (`type`, `x`, `y`, `rotation`, `scale`) of the parts it reads (the first
+ * `MAX_PARTS`), in a fixed order, behind the part count. A number's text never holds `,` or `;`,
+ * so two different builds cannot give one key, and turning a number into text cannot throw. No
+ * other field of a part (`twin`, `key`, `radius`) is looked at: they are not read by the stats and
+ * a profile may hold anything there.
+ */
+function buildKey(parts: TankDesign['parts']): string {
+  const count = Math.min(parts.length, MAX_PARTS);
+  let key = `${count};`;
+  for (let i = 0; i < count; i++) {
+    const p = parts[i];
+    key += `${num(p.type)},${num(p.x)},${num(p.y)},${num(p.rotation)},${num(p.scale)};`;
+  }
+  return key;
+}
+
+/**
+ * The health bar's length of a design driven by the player: `tankStats` with role `'player'`, for
+ * built-in and player-made tanks alike (plan: "One stat system"; the health bar comes from the
+ * tank). The expensive part is calculated once per design object; each call checks the cached
+ * answer against the parts' own numbers (a short string), so a design whose parts were changed in
+ * place never answers with an old number, live or in a replay. Called when a tank is created, never
+ * per frame.
+ */
+export function playerHealth(design: TankDesign): number {
+  const build = buildKey(design.parts);
+  const hit = playerCache.get(design);
+  if (hit && hit.build === build) return hit.health;
+  const health = tankStats({ parts: design.parts, role: 'player' }).health;
+  playerCache.set(design, { build, health });
+  return health;
+}
+
+/**
+ * The stats of a tank that fights as an enemy; `null` for the player (whose health is
+ * `playerHealth`) and for allies, which keep their stored numbers (allies' life is a fixed 15).
  */
 export function enemyStats(tank: Pick<Tank, 'side' | 'design' | 'boss'>): PlayStats | null {
   return tank.side === 'enemy' ? playStats(tank.design, tank.boss) : null;

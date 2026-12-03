@@ -24,7 +24,7 @@ test('the birth frame finishes World.Run once, and the new menu begins on the ne
       else world.step(emptyInput());
     },
   });
-  world.player.life = 50;
+  world.growth = world.growthLength;
   stage.advance(20);
   expect(captureAge).toBe(0); // Interface callback precedes the selected Run's avatar tail.
   expect(world.player.age).toBe(1);
@@ -52,7 +52,7 @@ test('the birth frame finishes World.Run once, and the new menu begins on the ne
 
 test('attached artwork can advance without interface, field, actor or hit-timer work', () => {
   const world = new World([], [], 2);
-  world.player.life = 50;
+  world.growth = world.growthLength;
   world.player.status.jam = 20;
   world.hitSoundTimer = 10;
   const gun = world.player.guns[0],
@@ -76,7 +76,7 @@ test('upgrade destruction resumes backgrounds even when secondary help keeps wor
     if (running) stage.background.resume();
     else stage.background.stop();
   };
-  world.player.life = 50;
+  world.growth = world.growthLength;
   world.step(emptyInput());
   expect(events).toEqual([false]);
   expect(stage.background.running).toBe(false);

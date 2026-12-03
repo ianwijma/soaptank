@@ -45,14 +45,14 @@ import type { ViewerLimits } from '@/game/core/tank-viewer';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
-import { UpgradePanel, EditConfirmPanel, SecondaryHelpPanel } from './game-panels';
+import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
 import { Dialog, Icon } from './ui';
 
 type Screen = FrameScreen;
-type Overlay = 'settings' | 'sources' | 'edit-confirm' | 'edit-choice' | null;
+type Overlay = 'settings' | 'sources' | 'edit-choice' | null;
 interface EditorContext {
   initial: TankDesign;
   saveName: string;
@@ -290,8 +290,8 @@ export default function GameShell() {
       },
       target.player.design.classId,
     );
-    if (automatic) menu.setupOffers(target.player.design.classId, target.offers);
-    else menu.showConfirmation();
+    // An upgrade has its offers already; an edit asks the World for them (`open-edit-offers`).
+    menu.setupOffers(target.player.design.classId, target.offers);
     const context = { menu, world: target, automatic };
     upgradeRef.current = context;
     setUpgrade(context);
@@ -322,8 +322,9 @@ export default function GameShell() {
   function saveTank(design: TankDesign): CreatorSaveResult {
     if (!profile || !editor) return;
     const inRun = editor.returnTo === 'game' && world;
-    // The World is asked first (a calculated class above the level's limit is refused and nothing
-    // changes). Then the live profile gets the library entry and counter and the World installs the
+    // The World is asked first: `acceptsEdit` (its refusal states and the level's class limit; the
+    // one rule `edit-player` uses too) or `acceptsUpgrade`. Refused: nothing changes, and the
+    // creator shows its "Tank submission error". Then the live profile gets the library entry and counter and the World installs the
     // tank; the install's progression update writes the whole profile. A refused write only shows
     // the footer's notice.
     const command = editor.upgrade ? 'place-upgrade' : 'edit-player';
@@ -650,8 +651,9 @@ export default function GameShell() {
                   onEdit={() => {
                     if (!world.canEdit) return;
                     world.command({ type: 'pause' });
+                    world.command({ type: 'open-edit-offers' });
                     openUpgradeMenu(world, false);
-                    setOverlay('edit-confirm');
+                    setOverlay('edit-choice');
                     refresh();
                   }}
                 />
@@ -691,6 +693,9 @@ export default function GameShell() {
                       refresh();
                     }}
                     onEdit={(tank) => edit(tank, upgrade.automatic)}
+                    // Back is only in the menu that Edit opened: nothing was chosen, so it ends
+                    // like the old NO did (`cancel-edit`, which resumes the game).
+                    onBack={upgrade.automatic ? undefined : () => upgrade.menu.complete()}
                   />
                 ) : null}
                 {screen === 'game' && world.mode === 'secondary-help' ? (
@@ -698,21 +703,6 @@ export default function GameShell() {
                     onClose={() => {
                       world.command({ type: 'close-secondary-help' });
                       refresh();
-                    }}
-                  />
-                ) : null}
-                {screen === 'game' && overlay === 'edit-confirm' ? (
-                  <EditConfirmPanel
-                    onYes={() => {
-                      world.command({ type: 'open-edit-offers' });
-                      upgradeRef.current?.menu.setupOffers(
-                        world.player.design.classId,
-                        world.offers,
-                      );
-                      setOverlay('edit-choice');
-                    }}
-                    onNo={() => {
-                      upgradeRef.current?.menu.complete();
                     }}
                   />
                 ) : null}

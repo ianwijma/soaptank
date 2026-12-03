@@ -194,7 +194,8 @@ export async function showNestedCrossingProof(pack: AssetPack, host: HTMLElement
   world.player.x = world.transit!.offset.x - 200;
   setFieldFixtureLayout(world);
   importActorFixtures(world);
-  world.damage(world.player, 2);
+  // A lethal hit at level 0 throws the tank while it is still crossing.
+  world.damage(world.player, world.player.maxLife);
   const latest = world.transit!.next;
   for (const tank of world.actorParents.owned(latest)) world.actorParents.detach(tank);
   latest.enemies = [];

@@ -11,8 +11,10 @@ export const SIMULATION_BOX = { width: 550, height: 450, cx: 275, cy: 225 } as c
  */
 export const VISIBLE_AREA = { width: 550, height: 450, cx: 275, cy: 225 } as const;
 // The tier and level tables live in data/tiers.json; these keep their old names and indexing.
-/** Health length per level, indexed by level. */
-export const MAX_LIFE: readonly number[] = LEVELS.map((l) => l.maxLife);
+/** Growth bar length per level, indexed by level. A player tank's health comes from its build. */
+export const GROWTH_LENGTH: readonly number[] = LEVELS.map((l) => l.growth);
+/** At the top level, the boss comes on the first field crossing with at least this much growth. */
+export const BOSS_TRIGGER_GROWTH = 1000;
 /** Speed factor per tier, indexed by `classId - 1`. */
 export const CLASS_SPEED: readonly number[] = TIERS.map((t) => t.speed);
 /** Armor factor per tier, indexed by `classId - 1`. */

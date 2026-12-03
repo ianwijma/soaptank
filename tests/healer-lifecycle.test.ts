@@ -241,6 +241,27 @@ test('lethal avatar life does not clear its data or prevent AddLife', () => {
   expect(world.player.dataActive).toBe(true);
 });
 
+test("an allied Healer's heal refills the player's health only: never past the bar, never growth", () => {
+  const world = setup();
+  world.growth = 300;
+  world.player.life = world.player.maxLife - 5;
+  // A Healer beam's contact calls AddLife (`healTank`) with the beam's damage.
+  healTank(world.player, 20);
+  expect(world.player.life).toBe(world.player.maxLife);
+  expect(world.growth).toBe(300);
+  healTank(world.player, 20);
+  expect(world.player.life).toBe(world.player.maxLife);
+  expect(world.growth).toBe(300);
+});
+
+test('a player-driven tank that is not an avatar design also stops at its health bar', () => {
+  const world = setup();
+  const tank = createTank(world.nextId(), { ...design, avatar: false }, 'player');
+  expect(tank.life).toBe(tank.maxLife);
+  healTank(tank, 50);
+  expect(tank.life).toBe(tank.maxLife);
+});
+
 test('AddLife preserves its signed int property assignment without deactivating on overflow', () => {
   const tank = createTank(90, design, 'enemy', 0, 0, 2147483647, 2147483647);
   healTank(tank, 1);

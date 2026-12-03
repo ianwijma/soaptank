@@ -6,8 +6,8 @@ test('fresh boss field completes weapon Setup before drawing its display pose', 
   const world = new World([], [], 11);
   const fighters = ENEMIES.slice(0, 3);
   world.roster.units.set('SmallFighter', fighters);
-  world.progression.level = 5;
-  world.player.life = 1000;
+  world.progression.level = 6;
+  world.growth = 1000;
   const draws: number[][] = [];
   let position = 0,
     fighter = 0;

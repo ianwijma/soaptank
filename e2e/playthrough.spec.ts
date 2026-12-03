@@ -31,7 +31,9 @@ test(`fresh game reaches the boss and win through ordinary controls`, async ({
   expect(proof.milestones[0]).toMatchObject({
     frame: 0,
     level: 0,
-    life: 1,
+    // A new game: full health, empty growth bar.
+    life: 50,
+    growth: 0,
     tank: 'A10000063',
     field: '0,0',
   });

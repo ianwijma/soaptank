@@ -17,7 +17,8 @@ function collecting() {
   world.player.x = -118.5;
   world.player.y = 326.55;
   world.player.velocity = { x: 0, y: 4.380000000000003 };
-  world.player.life = 169;
+  // One bubble short of a full growth bar (170 at level 2), with full health.
+  world.growth = 169;
   setFieldFixtureLayout(world);
   spawnPickups(world, { x: -118.5, y: -350 }, 1, world.pickups, true);
   return { world, pilot };
@@ -46,6 +47,7 @@ test('ordinary pilot inputs collect the upgrade before crossing and preserve fir
   expect(world.progression.level).toBe(3);
   expect(world.mode).toBe('playing');
   expect(world.transit).toBeNull();
-  expect(world.player.life).toBe(4);
+  expect(world.player.life).toBe(world.player.maxLife);
+  expect(world.growth).toBe(0);
   expect(world.pickups).toHaveLength(0);
 });

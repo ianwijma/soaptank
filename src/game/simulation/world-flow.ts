@@ -57,6 +57,14 @@ export class WorldFlow {
     this.state = this.saved = 'stopped';
     this.dialogs.add('secondary-help');
   }
+  /**
+   * The secondary help is open and the pause is still there: an edit saved from the paused edit
+   * flow opened it. Help opened by an upgrade or a downgrade has no pause behind it, because
+   * `pause` does nothing while a dialog is open.
+   */
+  get helpWhilePaused() {
+    return this.dialogs.has('secondary-help') && this.dialogs.has('paused');
+  }
   closeSecondaryHelp() {
     if (!this.dialogs.delete('secondary-help')) return false;
     this.state = 'playing';
@@ -73,7 +81,9 @@ export class WorldFlow {
     return true;
   }
   cross() {
-    this.saved = this.state;
+    // A crossing that replaces one in progress (the death throw) keeps the mode the first one
+    // was going to return to; saving 'transit' would leave the arrival in transit with no crossing.
+    if (this.state !== 'transit') this.saved = this.state;
     this.state = 'transit';
   }
   arrive() {

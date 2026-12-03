@@ -51,9 +51,9 @@ export async function showDegradationProof(pack: AssetPack, host: HTMLElement) {
       })),
     ],
   };
-  // An enemy's life comes from its build, so the fixture gives the enemy its own 100.
+  // Enemy and player health come from the build, so the fixture gives both its own 100.
   const enemy = createTank(500, design, 'enemy', 0, 0, design.life),
-    player = createTank(501, { ...design, avatar: true }, 'player');
+    player = createTank(501, { ...design, avatar: true }, 'player', 0, 0, design.life);
   const view = new TankView(design, pack, textures, world.poses);
   view.container.position.set(275, 225);
   app.stage.addChild(view.container);

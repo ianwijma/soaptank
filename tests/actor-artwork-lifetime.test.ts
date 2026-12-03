@@ -143,7 +143,7 @@ test('before-ENTER and inside-ENTER construction preserve the recorded 1/2/3 and
     world.attachActor(inside, world.field);
     insideSamples.push(pose(inside).frame);
   };
-  world.player.life = 50;
+  world.growth = world.growthLength;
   // The last ENTER pass of World.step, just before Main's work.
   const enterFrame = world.pickupDisplays.enterFrame.bind(world.pickupDisplays);
   world.pickupDisplays.enterFrame = () => {

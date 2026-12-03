@@ -352,7 +352,8 @@ test('F1: at level 1 a saved tier 3 body-only tank is neither offered nor instal
   const world = new World([], [STARTER, sturdy], 1, undefined, undefined, [tank]);
   expect(world.progression.level).toBe(1);
   // Offers: the saved tank matches class, gun points and tier of class 3's slot, but class 3 is
-  // above the level's limit. The class 1 and 2 offers stay.
+  // above the level's limit. The class 1 and 2 offers stay. (The browser pauses before Edit's offers.)
+  world.command({ type: 'pause' });
   world.command({ type: 'open-edit-offers' });
   expect(world.offers.map((o) => o.id)).not.toContain(tank.id);
   expect(world.offers.every((o) => o.classId <= 2)).toBe(true);
@@ -472,6 +473,8 @@ function inRunSave(
   upgrade = false,
 ) {
   const log = { live: start, writes: [] as Profile[], failed: 0, installs: 0 };
+  // The shell pauses the World when it opens the editor from a run (not for an upgrade's menu).
+  if (!upgrade) world.command({ type: 'pause' });
   world.onProgression = (history) => {
     log.installs++;
     log.live = recordProgression(log.live, history);
@@ -592,6 +595,32 @@ test('G1c: storage blocked from the start: every in-run save installs and gets a
   });
 });
 
+// Health-and-growth review: save a first secondary weapon, "Return to editing", save again. The
+// help of the first save is pending behind the paused edit flow, and the second save is installed.
+test('G1f: a second in-run save behind the first save’s secondary help is installed', () => {
+  const withShield = (key: string): TankDesign => ({
+    ...STARTER,
+    author: 'a',
+    name: key,
+    parts: [...STARTER.parts, { ...STARTER.parts[1], key, type: 3010 }],
+  });
+  const world = new World([], [STARTER, STARTER], 1),
+    profile = defaultProfile(),
+    { log, run } = inRunSave(world, profile);
+  const first = saveCreatedTankInRun(profile, withShield('first'), run);
+  expect(first.status).toBe('saved');
+  if (first.status !== 'saved') throw new Error('unreachable');
+  // The shell pauses again after an install; the help of the first save is still open.
+  world.command({ type: 'pause' });
+  expect(world.mode).toBe('secondary-help');
+  const second = saveCreatedTankInRun(log.live, withShield('second'), run);
+  expect(second.status).toBe('saved');
+  if (second.status !== 'saved') throw new Error('unreachable');
+  expect(second.tank.id).not.toBe(first.tank.id);
+  expect(world.progression.history[world.progression.level]!.id).toBe(second.tank.id);
+  expect(log.installs).toBe(2);
+});
+
 test('G1e: a quota failure still saves in memory; what is stored stays consistent', () => {
   // How many of the writes of one save fail: none stored (all), or only the later ones.
   for (const failing of [Infinity, 1]) {
@@ -665,6 +694,7 @@ test('G2: a history that starts above the level’s class limit still gets an of
   expect(offers.map((o) => o.classId)).toEqual([2]);
   expect(offers[0].avatar).toBe(true);
   // The headless adapter takes it and leaves the upgrade mode.
+  world.command({ type: 'pause' });
   world.command({ type: 'open-edit-offers' });
   expect(world.offers.map((o) => o.id)).toEqual(offers.map((o) => o.id));
   world.mode = 'upgrade';

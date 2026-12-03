@@ -7,11 +7,11 @@ import { FieldCache } from '../src/game/simulation/field-cache';
 import { UnitRoster, matchesRule } from '../src/game/simulation/waves';
 import { validateDesign } from '../src/game/services/profile';
 import type { TankDesign } from '../src/game/core/types';
-import { BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
-import { actorSpeed, enemyStats, playStats } from '../src/game/simulation/play-stats';
+import { AVATARS, BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
+import { actorSpeed, enemyStats, playerHealth, playStats } from '../src/game/simulation/play-stats';
 import { createTank } from '../src/game/simulation/tank';
 import { tankStats } from '../src/game/simulation/tank-stats';
-import { World } from '../src/game/simulation/world';
+import { World, emptyInput } from '../src/game/simulation/world';
 
 // `playStats` is the one answer to "what are this design's stats in play as an enemy": stored
 // for the game's own bosses, calculated from the parts (`tankStats`, role 'enemy') for every
@@ -80,8 +80,8 @@ test('an exact copy of the boss design from a profile file spawns with calculate
 
 test('the real boss encounter spawns the boss: reward 200, speed 0.1, life 1000, kept on revisit', () => {
   const world = new World([], [], 11);
-  world.progression.level = 5;
-  world.player.life = 1000;
+  world.progression.level = 6;
+  world.growth = 1000;
   world.jump({ x: 1, y: 0 });
   expect(world.transit!.next.boss).toBe(true);
   const [tank] = world.transit!.next.enemies;
@@ -144,6 +144,106 @@ test('the stats of a design are calculated once, and again only for other parts'
   expect(playStats(design).life).toBe(2);
 });
 
+test('a design whose parts are changed in place gives the same player health live and in a clone', () => {
+  // The cache is per design object, so a change inside the same parts list must not be missed:
+  // a live World built from the object and a replay built from its clone have to agree.
+  const big = AVATARS.find((avatar) => avatar.name === 'Destroyer')!;
+  for (const [from, to] of [
+    [big, STARTER],
+    [STARTER, big],
+  ]) {
+    const design: TankDesign = structuredClone(from);
+    const before = playerHealth(design);
+    design.parts.splice(0, design.parts.length, ...structuredClone(to.parts));
+    const clone = structuredClone(design);
+    const expected = tankStats({ parts: to.parts, role: 'player' }).health;
+    expect(expected).not.toBe(before);
+    expect(playerHealth(clone)).toBe(expected);
+    expect(playerHealth(design)).toBe(expected);
+    const live = new World([], [design], 1);
+    const replay = new World([], [clone], 1);
+    expect([live.player.maxLife, live.player.life]).toEqual([expected, expected]);
+    expect([replay.player.maxLife, replay.player.life]).toEqual([expected, expected]);
+  }
+});
+
+/** A part whose `x` counts how often it is read, to tell a cache hit from a new calculation. */
+function countedPart(part: TankDesign['parts'][number]) {
+  let reads = 0;
+  const counted = { ...part };
+  Object.defineProperty(counted, 'x', {
+    enumerable: true,
+    get: () => (reads++, part.x),
+  });
+  return { counted, reads: () => reads };
+}
+
+test('a cache hit does not calculate again, and a changed build does', () => {
+  const { counted, reads } = countedPart(STARTER.parts[0]);
+  const design: TankDesign = { ...structuredClone(STARTER), parts: [counted] };
+  const first = playerHealth(design);
+  const afterFirst = reads();
+  // The first call reads the part for the key and again for the calculation.
+  expect(afterFirst).toBeGreaterThan(1);
+  // A hit reads each field of each part once, for the key, and calculates nothing.
+  expect(playerHealth(design)).toBe(first);
+  expect(reads() - afterFirst).toBe(1);
+  expect(playerHealth(design)).toBe(first);
+  expect(reads() - afterFirst).toBe(2);
+  // A changed build (a part added in place) misses and is calculated.
+  const before = reads();
+  design.parts.push(...structuredClone(AVATARS.find((tank) => tank.name === 'Destroyer')!.parts));
+  const expected = tankStats({ parts: design.parts, role: 'player' }).health;
+  expect(expected).not.toBe(first);
+  expect(playerHealth(design)).toBe(expected);
+  expect(reads() - before).toBeGreaterThan(1);
+});
+
+test('a part whose twin cannot be turned into text is read like any other', () => {
+  // Profile validation does not look at `twin`, so a profile can hold this; it must load and play.
+  const odd = JSON.parse(`{"toString": 1}`) as unknown as string;
+  const design: TankDesign = {
+    ...structuredClone(STARTER),
+    parts: STARTER.parts.map((part, index) => (index === 0 ? { ...part, twin: odd } : part)),
+  };
+  expect(validateDesign(JSON.parse(JSON.stringify(design)))).toBe(true);
+  expect(playerHealth(design)).toBe(tankStats({ parts: STARTER.parts, role: 'player' }).health);
+  const world = new World([], [design, design], 1);
+  for (let frame = 0; frame < 10; frame++) world.step({ ...emptyInput() });
+  expect(world.player.maxLife).toBe(playerHealth(design));
+});
+
+test('two builds that once gave the same key give the same health live and in a clone', () => {
+  // Parts' `twin` text is not read by the stats, but it used to be part of the key: one part
+  // whose twin held the next parts' fields, with `,` and `;`, made the key of a larger build.
+  const big = structuredClone(AVATARS.find((tank) => tank.name === 'Destroyer')!);
+  const [head, ...rest] = big.parts;
+  const field = (p: TankDesign['parts'][number]) =>
+    `${p.type},${p.x},${p.y},${p.rotation},${p.scale},${p.radius},${p.twin}`;
+  const forged = { ...head, twin: `${head.twin};${rest.map(field).join(';')}` };
+  expect(rest.length).toBeGreaterThan(0);
+  const design: TankDesign = structuredClone(big);
+  const large = playerHealth(design);
+  design.parts.splice(0, design.parts.length, forged);
+  const clone = structuredClone(design);
+  const expected = tankStats({ parts: [forged], role: 'player' }).health;
+  expect(expected).not.toBe(large);
+  expect(playerHealth(clone)).toBe(expected);
+  expect(playerHealth(design)).toBe(expected);
+});
+
+test('the key tells builds apart by part count, order and values', () => {
+  const [a, b] = STARTER.parts;
+  const design = (parts: TankDesign['parts']): TankDesign => ({
+    ...structuredClone(STARTER),
+    parts,
+  });
+  const health = (parts: TankDesign['parts']) => playerHealth(design(structuredClone(parts)));
+  const exact = (parts: TankDesign['parts']) => tankStats({ parts, role: 'player' }).health;
+  for (const parts of [[a], [a, a], [a, b], [b, a], [{ ...a, x: a.x + 1 }], [{ ...a, scale: 2 }]])
+    expect(health(parts)).toBe(exact(parts));
+});
+
 test('an enemy made by a player plays with the calculated stats, whatever was typed in', () => {
   const absurd: TankDesign = {
     ...byName('Whispy'),
@@ -200,17 +300,50 @@ test('a field collapse divides the reward the build calculates by 3', () => {
   expect(drops).toEqual([14]);
 });
 
-test('the player and an ally keep their stored numbers', () => {
+test('an ally keeps its stored numbers; the player keeps them except health, from its build', () => {
   const design: TankDesign = { ...byName('Loki'), life: 77, reward: 8, speed: 1.25 };
   const ally = createTank(1, design, 'ally', 0, 0, 15);
   expect(enemyStats(ally)).toBeNull();
   expect([ally.maxLife, ally.reward, actorSpeed(ally)]).toEqual([15, 8, 1.25]);
-  const player = createTank(2, { ...design, avatar: true }, 'player');
+  const playerDesign = { ...design, avatar: true };
+  const player = createTank(2, playerDesign, 'player');
   expect(enemyStats(player)).toBeNull();
-  expect([player.maxLife, player.reward, actorSpeed(player)]).toEqual([77, 8, 1.25]);
+  const health = tankStats({ parts: design.parts, role: 'player' }).health;
+  expect(health).not.toBe(77);
+  expect([player.maxLife, player.life, player.reward, actorSpeed(player)]).toEqual([
+    health,
+    health,
+    8,
+    1.25,
+  ]);
+  expect(playerHealth(playerDesign)).toBe(health);
   const enemy = createTank(3, design, 'enemy');
   expect(enemyStats(enemy)).toEqual(playStats(design));
   expect([enemy.maxLife, enemy.reward, actorSpeed(enemy)]).toEqual([99, 57, 0.9]);
+});
+
+test("every built-in player tank's health is its player-role build health; the starter's is 50", () => {
+  for (const design of [STARTER, ...AVATARS]) {
+    const expected = tankStats({ parts: design.parts, role: 'player' }).health;
+    expect(playerHealth(design)).toBe(expected);
+    const world = new World([], [design], 1);
+    expect([world.player.maxLife, world.player.life]).toEqual([expected, expected]);
+  }
+  expect(playerHealth(STARTER)).toBe(50);
+});
+
+test('a player-made avatar gets its calculated health, whatever its stored life', () => {
+  const made: TankDesign = {
+    ...byName('Loki'),
+    id: 'A9999001',
+    name: 'Home Made',
+    avatar: true,
+    life: 5,
+  };
+  const world = new World([], [STARTER, made], 1);
+  const health = tankStats({ parts: made.parts, role: 'player' }).health;
+  expect(world.player.design).toBe(world.progression.history[1]);
+  expect([world.player.maxLife, world.player.life]).toEqual([health, health]);
 });
 
 test('the viewer shows the calculated numbers of an enemy design', async () => {

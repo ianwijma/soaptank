@@ -42,7 +42,7 @@ test('only replacement avatars trigger secondary help; its early latch survives 
 
 test('choosing an upgrade preserves the help state and centered placements', () => {
   const world = new World([], [], 50);
-  world.player.life = 50;
+  world.growth = world.growthLength;
   world.step(emptyInput());
   world.selectUpgrade(shieldTank);
   expect(world.mode).toBe('secondary-help');

@@ -9,7 +9,7 @@ test('profile class stores the last upgrade allowance, survives damage, and can 
   const world = new World([], [], 1);
   expect(world.profileClass.value).toBe(1);
   for (let i = 0; i < 3; i++) {
-    world.player.life = world.player.maxLife;
+    world.growth = world.growthLength;
     world.step(emptyInput());
     world.selectUpgrade(STARTER);
   }
@@ -19,7 +19,7 @@ test('profile class stores the last upgrade allowance, survives damage, and can 
     for (let frame = 0; frame < 25; frame++) world.step(emptyInput());
   }
   expect([world.progression.level, world.profileClass.value]).toEqual([1, 4]);
-  world.player.life = world.player.maxLife;
+  world.growth = world.growthLength;
   world.step(emptyInput());
   expect([world.progression.level, world.profileClass.value]).toEqual([2, 3]);
 });
@@ -29,7 +29,7 @@ test('the app-session profile allowance is shared across worlds, not inferred fr
   expect(profile.value).toBe(6);
   const world = new World([], [], 1, undefined, profile);
   expect(world.profileClass.value).toBe(6);
-  world.player.life = world.player.maxLife;
+  world.growth = world.growthLength;
   world.step(emptyInput());
   expect(profile.value).toBe(2);
   const restored = new World([], [STARTER, STARTER, STARTER, STARTER], 1);

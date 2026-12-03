@@ -1,6 +1,12 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
-import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, SIMULATION_BOX } from '../core/constants';
+import {
+  BOSS_TRIGGER_GROWTH,
+  CLASS_SPEED,
+  FIELD_RADIUS,
+  GROWTH_LENGTH,
+  SIMULATION_BOX,
+} from '../core/constants';
 import { classLimitForLevel, LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
 import { clamp, direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
@@ -346,11 +352,31 @@ export class World {
   mapMode: MapMode = 1;
   mapHovered = false;
   progression: Progression = { level: 0, history: [STARTER] };
+  /**
+   * The player's growth bar, from 0 to `growthLength`: the part of each collected bubble that
+   * health has no room for. Filling it upgrades the tank; hits never reduce it.
+   */
+  growth = 0;
+  /** The length of the growth bar at the run's level. */
+  get growthLength() {
+    return GROWTH_LENGTH[this.progression.level];
+  }
+  /**
+   * The field the player was in before it arrived in the current one, or null while it has not
+   * left the start field. A lethal hit at level 0 throws the tank back there.
+   */
+  cameFrom: { col: number; row: number } | null = null;
   private readonly partUnlocks = new RunPartUnlocks();
   get unlockedParts() {
     return this.partUnlocks.parts;
   }
   offers: TankDesign[] = [];
+  /**
+   * While the edit menu is open and nothing is chosen: the random generator and the unlocked
+   * parts as they were before it drew its offers. `cancel-edit` (Back) puts both back, so Back
+   * leaves the run exactly as it was.
+   */
+  private editMenu: { rng: number; unlocks: readonly number[] } | null = null;
   stats: Stats = {
     damageDone: 0,
     enemyShots: 0,
@@ -465,20 +491,20 @@ export class World {
         level: Math.min(MAX_LEVEL, history.length - 1),
         history: history.slice(0, LEVEL_COUNT).map(normalizeDesign),
       };
-    const level = this.progression.level,
-      max = MAX_LIFE[level];
+    const level = this.progression.level;
     this.field = { col: 0, row: 0, scale: 1, enemies: [], cleared: true, boss: false, tutorial: 1 };
     this.fieldDisplays.create(this.field, true);
     this.fieldDisplays.attach(this.field, { x: 0, y: 0 });
     this.fieldDisplays.attachBottom(this.field);
+    // A new or continued run starts with full health and an empty growth bar.
     this.player = createTank(
       this.nextId(),
       this.progression.history[level],
       'player',
       0,
       0,
-      max,
-      Math.floor(max / 75) + 1,
+      undefined,
+      undefined,
       this,
     );
     this.fieldDisplays.updateAvatar(this.player, this.field, undefined, this.stats.frames);
@@ -536,8 +562,8 @@ export class World {
    * Applies a choice at once, between steps, and files it under the next step. A step is never
    * changed from the inside: a command issued while one runs (from a rule callback, say) is
    * applied when that step ends, which is also where a replay applies it (first thing in the
-   * next step). False means a `place-upgrade` or `edit-player` was refused (wrong mode, or a
-   * class above the level's limit); a deferred one reports true.
+   * next step). False means a `place-upgrade` or `edit-player` was refused (a state that refuses an
+   * edit, wrong mode, or a class above the level's limit); a deferred one reports true.
    */
   command(issued: WorldCommand): boolean {
     // The record and the World each keep their own copy: later changes to the caller's design
@@ -556,6 +582,8 @@ export class World {
         this.pause();
         break;
       case 'resume':
+        // Play goes on: what an open edit menu drew stays, so a later Back cannot rewind the run.
+        this.editMenu = null;
         this.resume();
         break;
       case 'cycle-map':
@@ -568,9 +596,18 @@ export class World {
         this.stopPrimaryFire();
         break;
       case 'open-edit-offers':
+        // The browser pauses first, after checking `canEdit`; the same rule decides here.
+        if (this.mode !== 'paused' || !this.acceptsEdit()) return false;
+        // Drawing the offers unlocks parts and uses the random generator. Back gives both back.
+        this.editMenu ??= { rng: this.rng.state, unlocks: this.partUnlocks.parts };
         this.offers = this.getOffers();
         break;
       case 'cancel-edit':
+        if (this.editMenu) {
+          this.rng.state = this.editMenu.rng;
+          this.partUnlocks.restore(this.editMenu.unlocks);
+          this.editMenu = null;
+        }
         this.offers = [];
         this.resume();
         break;
@@ -581,6 +618,9 @@ export class World {
       case 'place-upgrade':
         return this.placeUpgrade(command.design);
       case 'edit-player':
+        if (!this.acceptsEdit(command.design)) return false;
+        // The edit is chosen: what opening the menu did stays, as the old YES kept it.
+        this.editMenu = null;
         return this.editPlayer(command.design);
       case 'finish-upgrade':
         this.finishUpgrade();
@@ -744,8 +784,16 @@ export class World {
         }
       }
     }
-    this.hud.advance(tank.life, firePanelHeight(tank));
-    this.hud.capture(tank, this.secondaryCounter);
+    this.hud.advance(
+      {
+        life: tank.life,
+        maxLife: tank.maxLife,
+        growth: this.growth,
+        growthLength: this.growthLength,
+      },
+      firePanelHeight(tank),
+    );
+    this.hud.capture(tank, this.secondaryCounter, this.growth, this.growthLength);
     if (tank.status.sticky > 0) tank.status.sticky--;
     this.checkProgression();
     this.editSlider.advance();
@@ -1229,13 +1277,18 @@ export class World {
       if (this.progression.level === 0) {
         this.escapeAtLevelZero();
       } else {
+        // The earlier tank starts with full health and an empty growth bar.
         this.progression.level--;
-        this.rebuildPlayer(this.progression.history[this.progression.level], true);
+        this.growth = 0;
+        this.rebuildPlayer(this.progression.history[this.progression.level]);
       }
       return;
     }
-    if (p.life === p.maxLife && this.progression.level < 6) {
+    if (this.growth >= this.growthLength && this.progression.level < 6) {
       this.progression.level++;
+      // The new level's bar empties here, once, also while the upgrade menu is open. What is
+      // collected after this moment stays, whether the tank is placed by the menu or re-earned.
+      this.growth = 0;
       this.profileClass.recordUpgrade(this.progression.level);
       this.emit('upgrade');
       const design = this.progression.history[this.progression.level];
@@ -1297,10 +1350,6 @@ export class World {
   acceptsUpgrade(design: TankDesign) {
     return this.mode === 'upgrade' && this.withinClassLimit(normalizeDesign(design));
   }
-  /** Whether `editPlayer` would take this design now. Pure: it changes nothing. */
-  acceptsEdit(design: TankDesign) {
-    return this.withinClassLimit(normalizeDesign(design));
-  }
   /** Destroy restores the shared saved mode only after presentation completes. */
   finishUpgrade() {
     this.flow.closeUpgrade();
@@ -1313,32 +1362,67 @@ export class World {
     this.backgroundState(true);
     this.revision++;
   }
-  /** Same door and the same class limit as `placeUpgrade`; false when the design is refused. */
+  /**
+   * Same door and the same class limit as `placeUpgrade`; false when the design is refused.
+   * An in-run edit changes the build and nothing else (maintainer, 2026-12-03): growth is kept, and
+   * health keeps its number while its maximum becomes the new build's. Health never goes over its
+   * maximum, so a smaller maximum caps it (an unconfirmed reading in the plan, section K).
+   */
   editPlayer(design: TankDesign) {
     if (!this.acceptsEdit(design)) return false;
-    return this.install(normalizeDesign(design));
+    return this.install(normalizeDesign(design), true);
   }
-  /** Installs a normalised design as the player's tank; the caller asked `accepts…` first. */
-  private install(design: TankDesign) {
+  /**
+   * Installs a normalised design as the player's tank; the caller asked `accepts…` first. An edit
+   * (`keepHealth`) keeps the health number, capped at the new maximum.
+   */
+  private install(design: TankDesign, keepHealth = false) {
+    const kept = this.player.life;
     this.progression.history[this.progression.level] = design;
     this.rebuildPlayer(design);
+    if (keepHealth) this.player.life = Math.min(kept, this.player.maxLife);
     this.onProgression([...this.progression.history]);
     this.revision++;
     return true;
   }
-  get canEdit() {
+  /**
+   * The one rule for an edit, read by the Edit control (`canEdit`), by `open-edit-offers` (without
+   * a design), by `editPlayer` / `edit-player` and by the browser before it stores a saved tank
+   * (with the design). Pure: it changes nothing. Accepted: playing, or paused by the edit flow (the
+   * browser checks `canEdit`, then pauses before it offers the editor), and the secondary help that
+   * a saved edit opened while the flow is paused (the creator's save dialog can still say "Return
+   * to editing" behind it). Not during a crossing, not in the upgrade menu, the win screen or a
+   * collapse, not in the help of an upgrade or a downgrade, and not while the tank is dying
+   * (health at or below 0, its downgrade pending). An unconfirmed reading, plan section K. With a
+   * design, its calculated class must also be one the level allows (`classLimitForLevel`).
+   */
+  acceptsEdit(design?: TankDesign) {
     return (
       !this.transit &&
+      this.player.life > 0 &&
+      (this.mode === 'playing' || this.mode === 'paused' || this.flow.helpWhilePaused) &&
+      (!design || this.withinClassLimit(normalizeDesign(design)))
+    );
+  }
+  /** Whether the Edit control is on: an edit is accepted, while playing, once the slider is out. */
+  get canEdit() {
+    return (
+      this.acceptsEdit() &&
       this.editSlider.enabled &&
       this.progression.level >= 1 &&
       this.mode === 'playing'
     );
   }
-  private rebuildPlayer(design: TankDesign, death = false) {
+  /**
+   * After an upgrade, a downgrade or an edit: the new tank starts with full health (its build's
+   * player health); an edit sets health back to what it was, capped. The growth bar is not touched
+   * here: a downgrade empties it first, an upgrade emptied it when it happened (so bubbles
+   * collected since then stay), and an edit keeps it.
+   */
+  private rebuildPlayer(design: TankDesign) {
     this.targetLocks.clear(0);
     this.tacticalHud.clear();
-    const old = this.player,
-      max = MAX_LIFE[this.progression.level];
+    const old = this.player;
     this.stepTimers.cancel(old.uid);
     this.stopPrimaryFire();
     this.player = createTank(
@@ -1347,8 +1431,8 @@ export class World {
       'player',
       old.x,
       old.y,
-      max,
-      death ? max - 1 : Math.floor(max / 75) + 1,
+      undefined,
+      undefined,
       this,
     );
     this.actorParents.setAvatar(this.player);
@@ -1375,10 +1459,34 @@ export class World {
   closeSecondaryHelp() {
     if (this.flow.closeSecondaryHelp()) this.revision++;
   }
-  /** Damage handles a level-zero lethal hit synchronously, before pickups run. */
+  /**
+   * Health zero at level 0: the tank stays at level 0 with full health and a half-full growth bar,
+   * and is thrown into the field it came from, or into the nearest neighbouring field when it has
+   * not left the start field (or that field is gone). Damage handles it synchronously, before
+   * pickups run.
+   */
   escapeAtLevelZero() {
-    this.player.life = 1;
-    this.jump(nearestExit(this.avatarPosition()), true);
+    this.player.life = this.player.maxLife;
+    this.growth = Math.floor(this.growthLength / 2);
+    this.jump(this.throwDirection() ?? nearestExit(this.avatarPosition()), true);
+  }
+  /** The jump direction that lands exactly in `cameFrom`, or null if no jump does. */
+  private throwDirection(): Vec | null {
+    const target = this.cameFrom;
+    if (!target) return null;
+    const dir = {
+      x: Math.sign(target.col - this.mapPosition.col),
+      y: Math.sign(target.row - this.mapPosition.row),
+    };
+    if ((dir.x === 0) === (dir.y === 0)) return null;
+    // A jump passes over destroyed fields; see where this one would land.
+    let col = this.mapPosition.col + dir.x,
+      row = this.mapPosition.row + dir.y;
+    while (this.cache.get(col, row)?.destroyed) {
+      col += dir.x;
+      row += dir.y;
+    }
+    return col === target.col && row === target.row ? dir : null;
   }
   jump(dir: Vec, deadhead = false, { finalizeParts = true }: { finalizeParts?: boolean } = {}) {
     const stopShoot = this.transit?.stopShoot ?? false;
@@ -1407,7 +1515,10 @@ export class World {
     this.fieldDisplays.create(next);
     if (!stored) {
       const boss =
-        !deadhead && !this.bossTriggered && this.player.life >= 1000 && this.progression.level >= 5;
+        !deadhead &&
+        !this.bossTriggered &&
+        this.progression.level === 6 &&
+        this.growth >= BOSS_TRIGGER_GROWTH;
       const wave = boss
         ? rollBossWave(this.rng)
         : rollWave(
@@ -1557,6 +1668,7 @@ export class World {
         this.previousMapPosition.col,
         this.previousMapPosition.row,
       );
+      this.cameFrom = { col: outgoingField.col, row: outgoingField.row };
       this.field = tr.next;
       this.effectEngine.register(this.effectEngine.layer(this.field, 'top')!);
       this.effectEngine.register(this.effectEngine.layer(this.field, 'bottom')!);

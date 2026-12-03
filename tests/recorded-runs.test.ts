@@ -636,6 +636,30 @@ test('the fingerprint sees bullets, gun counters and cached fields', () => {
   expect(fingerprint(world)).toBe(before);
 });
 
+test('the fingerprint sees growth and the field the player came from, each on its own', () => {
+  const world = createWorld(botConfig);
+  const before = fingerprint(world);
+  expect(world.growth).toBe(0);
+  expect(world.cameFrom).toBeNull();
+  // Only growth differs.
+  world.growth = 1;
+  expect(fingerprint(world)).not.toBe(before);
+  world.growth = 0;
+  expect(fingerprint(world)).toBe(before);
+  // Only cameFrom differs: set, then each of its two numbers.
+  world.cameFrom = { col: 1, row: 0 };
+  const came = fingerprint(world);
+  expect(came).not.toBe(before);
+  world.cameFrom = { col: 2, row: 0 };
+  expect(fingerprint(world)).not.toBe(came);
+  world.cameFrom = { col: 1, row: 1 };
+  expect(fingerprint(world)).not.toBe(came);
+  world.cameFrom = { col: 1, row: 0 };
+  expect(fingerprint(world)).toBe(came);
+  world.cameFrom = null;
+  expect(fingerprint(world)).toBe(before);
+});
+
 test('the fingerprint sees a field the player has left, live and cached', () => {
   const world = createWorld(botConfig);
   for (let index = 0; index < 5; index++) world.step(emptyInput());
@@ -740,9 +764,10 @@ test('fingerprinting every frame leaves a run identical to one never fingerprint
 });
 
 test('a bot run records the bot own choices and replays them', () => {
-  // The seed-17 bot first places an upgrade at frame 5303 (index 5302), from an empty start. It
-  // was frame 3069 before enemies dropped the bubbles their builds calculate (step K2).
-  const recording = recordRun(botConfig, botDriver(), { maxFrames: 5400 });
+  // The seed-17 bot first places an upgrade at frame 5490 (index 5489), from an empty start, now
+  // that bubbles fill the growth bar once health is full. It was frame 5303 with one bar, and
+  // 3069 before enemies dropped the bubbles their builds calculate (step K2).
+  const recording = recordRun(botConfig, botDriver(), { maxFrames: 5600 });
   const types = recording.frames.flatMap((frame) => frame.commands.map((command) => command.type));
   expect(types).toEqual(['place-upgrade', 'finish-upgrade']);
   const at = recording.frames.findIndex((frame) => frame.commands.length);
@@ -758,7 +783,7 @@ test('a bot run records the bot own choices and replays them', () => {
   );
   expect(pilot).toContain("world.command({ type: 'place-upgrade'");
   const result = replayRun(decodeRecording(encodeRecording(recording)));
-  expect(result).toEqual({ ok: true, frames: 5400 });
+  expect(result).toEqual({ ok: true, frames: 5600 });
 });
 
 const targeted = RUN_SOURCES.filter((source) => !source.name.startsWith('bot-seed-'));

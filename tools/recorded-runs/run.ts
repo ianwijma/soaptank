@@ -98,7 +98,7 @@ export function recordRun(runConfig: RunConfig, driver: Driver, options: RecordO
     fingerprints.push({ frame: frames.length, value: fingerprint(world) });
   if (options.reached && !options.reached(world))
     throw new Error(
-      `Recorded run did not reach its end state after ${frames.length} frames (${stopped ? 'the driver stopped' : 'the frame limit'}): mode ${world.mode}, level ${world.progression.level}, life ${world.player.life}`,
+      `Recorded run did not reach its end state after ${frames.length} frames (${stopped ? 'the driver stopped' : 'the frame limit'}): mode ${world.mode}, level ${world.progression.level}, life ${world.player.life}, growth ${world.growth}`,
     );
   return { config, frames, fingerprints };
 }

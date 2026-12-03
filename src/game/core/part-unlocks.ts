@@ -22,6 +22,10 @@ export class RunPartUnlocks {
   get parts() {
     return this.snapshot;
   }
+  /** Puts back an earlier `parts` (the list is never changed in place, so it is the same list). */
+  restore(parts: readonly number[]) {
+    this.snapshot = parts;
+  }
   unlockThrough(level: number) {
     const additions = PARTS.filter(
       (p) => p.tier > 0 && p.tier <= level && !this.snapshot.includes(p.id),

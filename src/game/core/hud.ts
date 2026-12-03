@@ -34,12 +34,20 @@ export function firePanelHeight(tank: Pick<Tank, 'guns'>) {
   return secondaryRate(tank) ? layout.secondaryHeight : layout.height;
 }
 
-export function hudReadout(tank: Tank, counter: number) {
+/**
+ * What the bottom-left panel and the screen-reader text show: the health bar (`life` of
+ * `maxLife`) and the growth bar (`growth` of `growthLength`); `bubblesLeft` is what the growth bar
+ * still needs.
+ */
+export function hudReadout(tank: Tank, counter: number, growth: number, growthLength: number) {
   const rate = secondaryRate(tank);
   return {
     uid: tank.uid,
     life: tank.life,
     maxLife: tank.maxLife,
+    growth,
+    growthLength,
+    bubblesLeft: Math.max(0, growthLength - growth),
     name: tank.design.name,
     rows: weaponRows(tank),
     rate,
@@ -54,26 +62,36 @@ export class HudState {
   fireIdle = 75;
   lifeY = HUD.life.y + 100;
   fireY = HUD.fire.y - 100;
-  private lastLife: number | undefined;
+  private last = '';
   private snapshot?: HudReadout;
-  capture(tank: Tank, secondaryCounter: number) {
-    this.snapshot = hudReadout(tank, secondaryCounter);
+  capture(tank: Tank, secondaryCounter: number, growth: number, growthLength: number) {
+    this.snapshot = hudReadout(tank, secondaryCounter, growth, growthLength);
   }
-  readout(tank: Tank, secondaryCounter: number) {
-    return this.snapshot?.uid === tank.uid ? this.snapshot : hudReadout(tank, secondaryCounter);
+  readout(tank: Tank, secondaryCounter: number, growth: number, growthLength: number) {
+    return this.snapshot?.uid === tank.uid
+      ? this.snapshot
+      : hudReadout(tank, secondaryCounter, growth, growthLength);
   }
   revealFire() {
     this.fireIdle = 0;
   }
-  advance(life: number, fireHeight: number) {
+  /**
+   * The health and growth bars share one panel, which slides in when any of the four numbers it
+   * shows changes: health, its maximum, growth or its length (an edit can change only the maximum).
+   */
+  advance(
+    bars: { life: number; maxLife: number; growth: number; growthLength: number },
+    fireHeight: number,
+  ) {
     const lifeRest = HUD.life.y + 0.2;
     this.lifeY = 0.8 * this.lifeY + 0.2 * (lifeRest + (this.lifeIdle < 75 ? 0 : 100));
     this.fireY =
       0.8 * this.fireY + 0.2 * (HUD.fire.y - (this.fireIdle < 75 ? 0 : 100 + fireHeight));
     if (this.lifeIdle < 75) this.lifeIdle++;
     if (this.fireIdle < 75) this.fireIdle++;
-    // A changed life value reveals the following frame.
-    if (this.lastLife !== life) this.lifeIdle = 0;
-    this.lastLife = life;
+    // A changed value reveals the following frame.
+    const shown = `${bars.life}/${bars.maxLife}/${bars.growth}/${bars.growthLength}`;
+    if (this.last !== shown) this.lifeIdle = 0;
+    this.last = shown;
   }
 }
