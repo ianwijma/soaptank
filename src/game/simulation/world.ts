@@ -582,6 +582,8 @@ export class World {
         this.pause();
         break;
       case 'resume':
+        // Play goes on: what an open edit menu drew stays, so a later Back cannot rewind the run.
+        this.editMenu = null;
         this.resume();
         break;
       case 'cycle-map':

@@ -645,6 +645,26 @@ test('Back from the edit menu changes nothing and the game resumes in the state 
   expect(world.player.design.id).toBe(before.design.id);
 });
 
+test('Back after the run went on does not rewind the random generator', () => {
+  // The edit menu is left with a plain `resume` instead of Back or a choice, and play continues.
+  const world = atLevelOne();
+  for (let index = 0; index < 30; index++) world.step(input(index));
+  world.command({ type: 'pause' });
+  world.command({ type: 'open-edit-offers' });
+  world.command({ type: 'resume' });
+  for (let index = 30; index < 230; index++) world.step(input(index));
+  const before = world.rng.state;
+  const unlocked = [...world.unlockedParts];
+  world.command({ type: 'cancel-edit' });
+  expect(world.rng.state).toBe(before);
+  expect([...world.unlockedParts]).toEqual(unlocked);
+  // A new Edit then Back restores the state of that moment, not of the first Edit.
+  world.command({ type: 'pause' });
+  world.command({ type: 'open-edit-offers' });
+  world.command({ type: 'cancel-edit' });
+  expect(world.rng.state).toBe(before);
+});
+
 /** A fresh run at level 1, and a run continued at level 3 (the profile's saved tanks). */
 const RUNS: [string, () => World][] = [
   ['a fresh run at level 1', atLevelOne],
