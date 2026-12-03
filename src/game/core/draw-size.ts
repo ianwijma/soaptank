@@ -2,9 +2,10 @@
  * Draw size: screen (CSS) pixels per game (stage) pixel. The game is drawn at one size; it replaces
  * the zoom setting. Pure data and arithmetic, no DOM access.
  *
- * Two readings the maintainer has not confirmed (everything else here is decided):
- * - the settings slider moves in steps of 0.25 (the decision says only "steps in between");
- * - "phone" means a coarse primary pointer AND a shorter screen side below 600 CSS pixels.
+ * Decided by the maintainer on 2026-12-03:
+ * - the settings slider moves in steps of 0.25;
+ * - a phone is a device whose main pointer is coarse AND whose shorter screen side is below 600 CSS
+ *   pixels (tablets and touch laptops count as desktop).
  */
 export const DRAW_SIZE_MIN = 0.5;
 export const DRAW_SIZE_MAX = 3;
@@ -23,7 +24,7 @@ export function clampDrawSize(value: number): number {
   return Math.min(DRAW_SIZE_MAX, Math.max(DRAW_SIZE_MIN, DRAW_SIZE_MIN + steps * DRAW_SIZE_STEP));
 }
 
-/** Whether the screen counts as a phone (see the reading above). */
+/** Whether the screen counts as a phone (see above). */
 export const isPhone = ({
   coarsePointer,
   shortSide,

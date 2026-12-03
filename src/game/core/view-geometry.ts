@@ -1,4 +1,5 @@
 import { SIMULATION_BOX, VISIBLE_AREA } from './constants';
+import { clampDrawSize } from './draw-size';
 import type { Vec } from './types';
 
 /** A size in stage pixels, with its centre. */
@@ -49,7 +50,7 @@ export function viewGeometry({
 
 /** A view made from a window: the draw size it was made with rides along. */
 export interface WindowView extends ViewGeometry {
-  /** CSS pixels per stage pixel (1 when the input was not a positive finite number). */
+  /** CSS pixels per stage pixel, as `clampDrawSize` made it. */
   readonly drawSize: number;
 }
 
@@ -57,8 +58,8 @@ const usable = (n: number): boolean => Number.isFinite(n) && n > 0;
 
 /**
  * The view for a window of `width` x `height` CSS pixels drawn at `drawSize` CSS pixels per stage
- * pixel. The visible area is the window size divided by the draw size; the simulation box stays
- * centred in it and may be LARGER than the visible area on a small screen (a phone just sees
+ * pixel (clamped by `clampDrawSize`). The visible area is the window size divided by the draw size;
+ * the simulation box stays centred in it and may be LARGER than the visible area on a small screen (a phone just sees
  * less). Zoom is 1: the draw size replaces it. `visible` is always computed here, never defaulted
  * to the simulation box, except per axis for a degenerate size (0, negative, NaN, infinite), which
  * falls back to the box's size.
@@ -72,7 +73,7 @@ export function windowView({
   height: number;
   drawSize: number;
 }): WindowView {
-  const draw = usable(drawSize) ? drawSize : 1;
+  const draw = clampDrawSize(drawSize);
   const w = width / draw,
     h = height / draw;
   return {

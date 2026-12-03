@@ -93,11 +93,18 @@ test.each([0, -5, NaN, Infinity])('a degenerate window size %p falls back to the
   expect(one.visible.height).toBe(SIMULATION_BOX.height);
 });
 
-test.each([0, -1, NaN, Infinity])('a degenerate draw size %p gives a finite view', (bad) => {
-  const view = windowView({ width: 800, height: 600, drawSize: bad });
-  expect(Number.isFinite(view.visible.width) && view.visible.width > 0).toBe(true);
-  expect(Number.isFinite(view.visible.height) && view.visible.height > 0).toBe(true);
-  expect(view.drawSize).toBe(1);
+test.each([
+  [0, 0.5],
+  [0.01, 0.5],
+  [-1, 0.5],
+  [99, 3],
+  [Infinity, 3],
+  [NaN, 2],
+])('draw size %p is clamped to %p', (given, drawSize) => {
+  const view = windowView({ width: 1920, height: 1080, drawSize: given });
+  expect(view.drawSize).toBe(drawSize);
+  expect(view.visible.width).toBe(1920 / drawSize);
+  expect(view.visible.height).toBe(1080 / drawSize);
 });
 
 test('the existing constructor still defaults to the simulation box', () => {
