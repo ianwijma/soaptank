@@ -1,8 +1,18 @@
 'use client';
 import { Dialog } from './ui';
 import { HUD } from '@/game/core/hud';
+import { DEFAULT_HUD_LAYOUT, type HudLayout } from '@/game/core/hud-layout';
 
-export function SecondaryHelpPanel({ onClose }: { onClose: () => void }) {
+export function SecondaryHelpPanel({
+  onClose,
+  layout = DEFAULT_HUD_LAYOUT,
+}: {
+  onClose: () => void;
+  layout?: HudLayout;
+}) {
+  // Margins move the pieces from their places in the 550x450 layout to the view's centre.
+  const { x, y } = layout.offsets.secondaryHelp,
+    centred = { marginLeft: x, marginTop: y };
   const copy = (
     <>
       You have a secondary weapon
@@ -18,7 +28,7 @@ export function SecondaryHelpPanel({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Secondary weapon help" className="stage-dialog secondary-help-screen">
       <p className="sr-only">{copy}</p>
-      <div className="secondary-help-copy" aria-hidden="true">
+      <div className="secondary-help-copy" aria-hidden="true" style={centred}>
         {copy}
       </div>
       {HUD.secondaryHelp.map((piece) =>
@@ -29,6 +39,7 @@ export function SecondaryHelpPanel({ onClose }: { onClose: () => void }) {
             aria-label="Close secondary weapon help"
             onClick={onClose}
             style={{
+              ...centred,
               left: piece.x + piece.bounds.x,
               top: piece.y + piece.bounds.y,
               width: piece.bounds.width,

@@ -28,6 +28,11 @@ function withCanvas(body: (painted: () => string[]) => void) {
     createLinearGradient: () => ({ addColorStop() {} }),
     drawImage() {},
     fillRect() {},
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
   };
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', {
@@ -251,6 +256,65 @@ test('a smaller area takes the particles outside it with it', () => {
   layer.setArea({ width: 300, height: 200 });
   layer.advance();
   for (const p of layer.painted) if (p.x > 300 || p.y > 200) expect(p.dead).toBe(true);
+});
+
+test('after the first paint the view paints only the pixels that changed, and nothing when none did', () => {
+  const calls = { put: [] as unknown[][], draws: 0, clipped: [] as number[][] };
+  let clip: number[][] = [];
+  const context = {
+    createImageData: (width: number, height: number) => ({
+      width,
+      data: new Uint8ClampedArray(width * height * 4),
+    }),
+    putImageData: (...args: unknown[]) => calls.put.push(args.slice(1)),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    drawImage: () => calls.draws++,
+    fillRect() {},
+    save() {},
+    restore() {
+      calls.clipped.push(...clip);
+      clip = [];
+    },
+    beginPath() {},
+    rect: (...r: number[]) => clip.push(r),
+    clip() {},
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) },
+  });
+  try {
+    const background = new MainBackground(() => 0.5);
+    background.advance();
+    const view = new MainBackgroundView();
+    view.draw(background);
+    const first = calls.draws,
+      layer = background.layers[0];
+    expect(calls.put.length).toBe(2); // one whole bitmap per layer
+    // The same state again: nothing is touched.
+    calls.put.length = 0;
+    view.draw(background);
+    view.draw(background, { x: 0, y: 0 });
+    expect(calls.put).toEqual([]);
+    expect(calls.draws).toBe(first);
+    // One particle moves by a pixel: one pixel is set free and one painted, in one layer's bitmap,
+    // and three draws put the picture back through them.
+    const moved = layer.painted[0];
+    background.layers[0].painted = layer.painted.map((p) =>
+      p === moved ? { ...p, x: p.x + 1 } : p,
+    );
+    background.revision++;
+    view.draw(background);
+    expect(calls.put.length).toBeGreaterThanOrEqual(1);
+    expect(calls.put.length).toBeLessThanOrEqual(2);
+    for (const args of calls.put) expect(args.slice(-2)).toEqual([1, 1]);
+    expect(calls.draws - first).toBe(3);
+    expect(calls.clipped.length).toBeLessThanOrEqual(2);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
 });
 
 test('the view paints particles anywhere in a wide window and sizes its canvases to it', () => {

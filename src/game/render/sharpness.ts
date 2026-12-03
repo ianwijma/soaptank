@@ -24,8 +24,28 @@ export const UNSCALED: RenderScale = { cssScale: 1, devicePixelRatio: 1 };
 /** Resolutions are rounded up to a multiple of this, so artwork is never drawn smaller than shown. */
 export const RESOLUTION_STEP = 0.25;
 
-/** The longer side of the canvas backing store never gets longer than this many pixels. */
-export const MAX_CANVAS_SIDE = 4096;
+/**
+ * The longer side of the canvas backing store when the GPU's own limit is unknown (before the
+ * renderer has started, or a browser that does not say).
+ */
+export const FALLBACK_MAX_CANVAS_SIDE = 4096;
+
+/**
+ * The longest backing store side the stage ever asks for, whatever the GPU allows. A starting
+ * value (8192 pixels, a 5K screen at 2x is 5120), not confirmed by the maintainer: the memory of a
+ * canvas grows with the square of it.
+ */
+export const MAX_CANVAS_SIDE_BOUND = 8192;
+
+/**
+ * The longest backing store side the stage may have: the GPU's real limit (the smaller of its
+ * maximum texture and renderbuffer size) when it is known, `FALLBACK_MAX_CANVAS_SIDE` when not,
+ * never more than `MAX_CANVAS_SIDE_BOUND`.
+ */
+export function canvasSideLimit(gpuLimit?: number): number {
+  const known = gpuLimit !== undefined && Number.isFinite(gpuLimit) && gpuLimit > 0;
+  return Math.min(known ? gpuLimit : FALLBACK_MAX_CANVAS_SIDE, MAX_CANVAS_SIDE_BOUND);
+}
 
 /** The main stage is always antialiased (what the removed High quality gave). */
 export const STAGE_ANTIALIAS = true;
@@ -36,12 +56,16 @@ export interface StageResolutionInput extends RenderScale {
   stageHeight: number;
   /** Efficiency Mode: one canvas pixel per stage pixel. */
   efficient: boolean;
+  /** The GPU's largest texture and renderbuffer side, when known (see `canvasSideLimit`). */
+  maxCanvasSide?: number;
 }
 
 /**
  * The resolution of the main stage canvas: the pixels shown (CSS scale times device pixel ratio),
- * stepped up to the next multiple of 0.25, never below 1, and capped so the backing store's longer
- * side stays within `MAX_CANVAS_SIDE` (the cap may land between steps). Efficiency Mode is 1.
+ * stepped up to the next multiple of 0.25 and never below 1, then capped so the backing store's
+ * longer side stays within `canvasSideLimit` (the cap may land between steps). The cap wins over
+ * the floor: on a view so large that even resolution 1 would pass it, the picture is drawn below
+ * 1 and is softer than the screen, which is the honest result. Efficiency Mode is 1.
  */
 export function stageResolution(input: StageResolutionInput): number {
   if (input.efficient) return 1;
@@ -49,8 +73,9 @@ export function stageResolution(input: StageResolutionInput): number {
   if (!Number.isFinite(wanted) || wanted <= 0) return 1;
   // The small allowance keeps an exact multiple (1.5 x 2 = 3) from rounding up to the next step.
   const stepped = Math.ceil(wanted / RESOLUTION_STEP - 1e-9) * RESOLUTION_STEP;
-  const cap = MAX_CANVAS_SIDE / Math.max(input.stageWidth, input.stageHeight);
-  return Math.max(1, Math.min(stepped, cap));
+  const side = Math.max(input.stageWidth, input.stageHeight),
+    cap = side > 0 ? canvasSideLimit(input.maxCanvasSide) / side : Number.POSITIVE_INFINITY;
+  return Math.min(Math.max(1, stepped), cap);
 }
 
 /**

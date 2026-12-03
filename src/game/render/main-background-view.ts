@@ -1,7 +1,7 @@
 import paint from '../data/main-background.json';
-import type { MainBackground } from '../core/main-background';
+import type { BackgroundParticles, MainBackground } from '../core/main-background';
 import type { Vec } from '../core/types';
-import { viewGeometry, type ViewGeometry } from '../core/view-geometry';
+import { boxOrigin, viewGeometry, type ViewGeometry } from '../core/view-geometry';
 
 const STILL: Readonly<Vec> = { x: 0, y: 0 };
 /**
@@ -21,19 +21,22 @@ export const particleParallax = (z: number) => 0.4 / (1 + z / 2);
 export class MainBackgroundView {
   readonly canvas = document.createElement('canvas');
   private context: CanvasRenderingContext2D;
+  /** The gradient, painted once per layout and copied from. */
   private gradient = document.createElement('canvas');
-  private pixels = document.createElement('canvas');
-  private pixelContext: CanvasRenderingContext2D;
-  private image: ImageData;
+  /** One bitmap per particle layer: its pixels as they were last drawn. */
+  private layers: BackgroundLayer[] = [];
+  /** The next `draw` paints the whole picture (a new layout), the others only what moved. */
+  private whole = true;
   private revision = -1;
   private lagX = 0;
   private lagY = 0;
   private width = 0;
   private height = 0;
+  private originX = Number.NaN;
+  private originY = Number.NaN;
   constructor(view: ViewGeometry = viewGeometry()) {
     this.context = this.canvas.getContext('2d')!;
-    this.pixelContext = this.pixels.getContext('2d')!;
-    this.image = this.layout(view);
+    this.layout(view);
     this.draw();
   }
   /** The size in stage pixels the picture covers now. */
@@ -42,24 +45,36 @@ export class MainBackgroundView {
   }
   /** Covers the visible area of a new view; the next `draw` paints it in full. */
   resize(view: ViewGeometry) {
-    const { width, height } = view.visible;
-    if (width === this.width && height === this.height) return;
-    this.image = this.layout(view);
+    const { width, height } = view.visible,
+      origin = boxOrigin(view);
+    if (
+      width === this.width &&
+      height === this.height &&
+      origin.x === this.originX &&
+      origin.y === this.originY
+    )
+      return;
+    this.layout(view);
     this.revision = -1;
     this.draw();
   }
-  private layout(view: ViewGeometry): ImageData {
+  private layout(view: ViewGeometry) {
     this.width = Math.max(1, Math.ceil(view.visible.width));
     this.height = Math.max(1, Math.ceil(view.visible.height));
-    for (const canvas of [this.canvas, this.gradient, this.pixels]) {
+    this.whole = true;
+    for (const canvas of [this.canvas, this.gradient]) {
       canvas.width = this.width;
       canvas.height = this.height;
     }
+    this.layers = [];
     const ctx = this.gradient.getContext('2d')!,
       m = paint.fill.matrix,
       // The authored gradient is laid over the box; the canvas is as big as the visible area.
-      left = view.visible.cx - view.box.cx,
-      top = view.visible.cy - view.box.cy;
+      origin = boxOrigin(view),
+      left = origin.x,
+      top = origin.y;
+    this.originX = origin.x;
+    this.originY = origin.y;
     const gradient = ctx.createLinearGradient(
       left - 819.2 * m.a + m.tx / 20,
       top - 819.2 * m.b + m.ty / 20,
@@ -77,37 +92,102 @@ export class MainBackgroundView {
     }
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, this.width, this.height);
-    return this.pixelContext.createImageData(this.width, this.height);
   }
-  /** `lag` is the camera's smooth-motion lag; stopped particles ignore it and stay still. */
+  /** A layer's pixels as `Map(pixel index, alpha)`: a later particle replaces an earlier one. */
+  private pixelsOf(layer: BackgroundParticles, lagX: number, lagY: number) {
+    const pixels = new Map<number, number>();
+    for (const p of layer.painted) {
+      const share = particleParallax(p.z),
+        x = Math.trunc(p.x + lagX * share),
+        y = Math.trunc(p.y + lagY * share);
+      if (x < 0 || x >= this.width || y < 0 || y >= this.height) continue;
+      // setPixel32 replaces overlaps within a layer, including transparent particles.
+      pixels.set(y * this.width + x, p.alpha);
+    }
+    return pixels;
+  }
+  /**
+   * `lag` is the camera's smooth-motion lag; stopped particles ignore it and stay still.
+   *
+   * The first draw of a layout paints the whole picture. After that only the pixels that changed
+   * are painted (a particle is one pixel, and a layer has about a hundred): each is set back to the
+   * gradient, then the layers are drawn over it in order, as in the whole picture. The browser
+   * blends a clipped draw by another path than a whole one, so a particle's pixel may come out one
+   * level apart in one colour channel (measured: at most 1 of 255, on about a third of the particle
+   * pixels); nothing else differs. Nothing moved, nothing drawn.
+   */
   draw(background?: MainBackground, lag: Readonly<Vec> = STILL) {
     const { x: lagX, y: lagY } = background?.running ? lag : STILL;
+    // A background that was not there at the last whole paint has no layers to update.
+    if (this.layers.length !== (background?.layers.length ?? 0)) this.whole = true;
     if (
-      background &&
-      background.revision === this.revision &&
-      lagX === this.lagX &&
-      lagY === this.lagY
+      !this.whole &&
+      (!background ||
+        (background.revision === this.revision && lagX === this.lagX && lagY === this.lagY))
     )
       return;
     this.lagX = lagX;
     this.lagY = lagY;
-    this.context.globalAlpha = 1;
-    this.context.drawImage(this.gradient, 0, 0);
-    for (const layer of background?.layers ?? []) {
-      this.image.data.fill(0);
-      for (const p of layer.painted) {
-        const share = particleParallax(p.z),
-          x = Math.trunc(p.x + lagX * share),
-          y = Math.trunc(p.y + lagY * share);
-        if (x < 0 || x >= this.width || y < 0 || y >= this.height) continue;
-        // setPixel32 replaces overlaps within a layer, including transparent particles.
-        this.image.data.set([255, 255, 255, p.alpha], (y * this.width + x) * 4);
+    const sources = background?.layers ?? [],
+      next = sources.map((layer) => this.pixelsOf(layer, lagX, lagY)),
+      ctx = this.context;
+    if (this.whole) {
+      this.whole = false;
+      ctx.globalAlpha = 1;
+      ctx.drawImage(this.gradient, 0, 0);
+      this.layers = next.map((pixels) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = this.width;
+        canvas.height = this.height;
+        const context = canvas.getContext('2d')!,
+          image = context.createImageData(this.width, this.height);
+        for (const [index, alpha] of pixels) image.data.set([255, 255, 255, alpha], index * 4);
+        context.putImageData(image, 0, 0);
+        ctx.globalAlpha = 0.5;
+        ctx.drawImage(canvas, 0, 0);
+        return { canvas, context, image, pixels };
+      });
+      ctx.globalAlpha = 1;
+    } else {
+      const changed = new Set<number>();
+      next.forEach((pixels, i) => {
+        const layer = this.layers[i];
+        if (!layer) return;
+        const place = (index: number, alpha: number) => {
+          const x = index % this.width,
+            y = Math.floor(index / this.width);
+          layer.image.data.set([255, 255, 255, alpha], index * 4);
+          layer.context.putImageData(layer.image, 0, 0, x, y, 1, 1);
+          changed.add(index);
+        };
+        for (const index of layer.pixels.keys()) if (!pixels.has(index)) place(index, 0);
+        for (const [index, alpha] of pixels)
+          if (layer.pixels.get(index) !== alpha) place(index, alpha);
+        layer.pixels = pixels;
+      });
+      if (changed.size > 0) {
+        // The changed pixels are the clip, and the pictures are drawn whole through it: three
+        // draws, however many particles moved.
+        ctx.save();
+        ctx.beginPath();
+        for (const index of changed)
+          ctx.rect(index % this.width, Math.floor(index / this.width), 1, 1);
+        ctx.clip();
+        ctx.globalAlpha = 1;
+        ctx.drawImage(this.gradient, 0, 0);
+        ctx.globalAlpha = 0.5;
+        for (const layer of this.layers) ctx.drawImage(layer.canvas, 0, 0);
+        ctx.restore();
       }
-      this.pixelContext.putImageData(this.image, 0, 0);
-      this.context.globalAlpha = 0.5;
-      this.context.drawImage(this.pixels, 0, 0);
     }
-    this.context.globalAlpha = 1;
     this.revision = background?.revision ?? -1;
   }
+}
+
+/** One particle layer's bitmap, and the pixels (index to alpha) it holds. */
+interface BackgroundLayer {
+  readonly canvas: HTMLCanvasElement;
+  readonly context: CanvasRenderingContext2D;
+  readonly image: ImageData;
+  pixels: Map<number, number>;
 }

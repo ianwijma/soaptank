@@ -2,7 +2,13 @@ import { Container, Graphics } from 'pixi.js';
 import type { Effect, Field } from '../core/types';
 import { FieldLowerEffectsView, type LowerEffectMaskPaint } from './field-lower-effects-view';
 import { readEffectPlayback } from '../simulation/effect-playback';
-import { coverRect, viewGeometry, type ScreenRect, type ViewGeometry } from '../core/view-geometry';
+import {
+  coverRect,
+  SHAKE_MARGIN,
+  viewGeometry,
+  type ScreenRect,
+  type ViewGeometry,
+} from '../core/view-geometry';
 import screenArt from '../data/screen-effect-art.json';
 
 /** Paint projection retains the actual engine object independently of its transformed values. */
@@ -26,12 +32,13 @@ export class CombatEffectsView {
    * view it is the 550x450 one of the fixtures.
    */
   constructor(view: ViewGeometry = viewGeometry()) {
-    this.cover = coverRect(view);
+    this.cover = coverRect(view, SHAKE_MARGIN);
     this.screen.position.set(view.box.cx, view.box.cy);
   }
   /** The view changed size: the next `update` covers it. */
   setView(view: ViewGeometry) {
-    this.cover = coverRect(view);
+    // Reaching `SHAKE_MARGIN` past the view, like the flashes: a shaken picture leaves no strip.
+    this.cover = coverRect(view, SHAKE_MARGIN);
     this.screen.position.set(view.box.cx, view.box.cy);
   }
   lower(field: Field) {

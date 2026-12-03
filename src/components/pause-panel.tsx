@@ -7,6 +7,7 @@ import type { StageRuntime } from '@/game/services/stage-runtime';
 import { PAUSE, PauseMotion } from '@/game/core/pause-motion';
 import { BubbleText, Dialog, Icon } from './ui';
 import { TankInfoPanel } from './tank-info-panel';
+import type { HudLayout } from '@/game/core/hud-layout';
 import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
 import { SettingsPanel } from './settings-panel';
 import type { RenderScaleSource } from '@/game/services/render-scale';
@@ -50,8 +51,11 @@ export function PausePanel({
   settings,
   onSettingsChange,
   onSettingsClose,
+  layout,
   renderScale,
 }: {
+  /** The HUD layout; the Info panel is centred by it. */
+  layout?: HudLayout;
   pack: AssetPack;
   poses: PoseReader;
   tank: Tank;
@@ -272,6 +276,7 @@ export function PausePanel({
           onClose={onSettingsClose}
         />
         <TankInfoPanel
+          layout={layout}
           pack={pack}
           poses={poses}
           tank={tank}

@@ -1,9 +1,19 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import type { Vec } from '@/game/core/types';
 import type { World } from '@/game/simulation/world';
 
 /** The model owns motion; this transparent native button follows the painted hit bounds each frame. */
-export function EditTankControl({ world, onEdit }: { world: World; onEdit: () => void }) {
+export function EditTankControl({
+  world,
+  onEdit,
+  offset: { x: dx, y: dy },
+}: {
+  world: World;
+  onEdit: () => void;
+  /** The HUD layout's edit slider offset. */
+  offset: Vec;
+}) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     let frame = 0;
@@ -13,7 +23,7 @@ export function EditTankControl({ world, onEdit }: { world: World; onEdit: () =>
         state = world.editSlider,
         b = state.layout.bounds;
       if (button) {
-        const bounds = `left:${state.x + b.x}px;top:${state.y + b.y}px;width:${b.width}px;height:${b.height}px`;
+        const bounds = `left:${state.x + b.x + dx}px;top:${state.y + b.y + dy}px;width:${b.width}px;height:${b.height}px`;
         if (bounds !== lastBounds) {
           button.style.cssText = bounds;
           lastBounds = bounds;
@@ -25,7 +35,7 @@ export function EditTankControl({ world, onEdit }: { world: World; onEdit: () =>
     };
     update();
     return () => cancelAnimationFrame(frame);
-  }, [world]);
+  }, [world, dx, dy]);
   return (
     <button
       ref={ref}

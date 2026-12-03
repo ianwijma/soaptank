@@ -1,12 +1,22 @@
 import type { World } from '@/game/simulation/world';
 import { MINIMAP, mapModeName, mapCenter } from '@/game/core/minimap';
-export function WorldMap({ world, onCycle }: { world: World; onCycle: () => void }) {
+import type { Vec } from '@/game/core/types';
+export function WorldMap({
+  world,
+  onCycle,
+  offset,
+}: {
+  world: World;
+  onCycle: () => void;
+  /** The HUD layout's minimap offset. */
+  offset: Vec;
+}) {
   const center = mapCenter(world);
   return (
     <>
       <button
         className="map-hit"
-        style={{ left: MINIMAP.origin.x, top: MINIMAP.origin.y }}
+        style={{ left: MINIMAP.origin.x + offset.x, top: MINIMAP.origin.y + offset.y }}
         aria-label="Change map size"
         aria-describedby="map-description"
         aria-expanded={world.mapMode === 2}

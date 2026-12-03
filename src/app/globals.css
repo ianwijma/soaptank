@@ -133,6 +133,17 @@ p {
     tan(atan2(100dvw, var(--visible-width))),
     tan(atan2(100dvh, var(--visible-height)))
   );
+  /*
+   * The scale at which a 550x450 panel just fits the window, over the stage's own: below 1 only
+   * over a run in a window too small for it at the draw size (`min(draw size, fit)` then).
+   */
+  --panel-scale: min(
+    1,
+    calc(
+      min(tan(atan2(100dvw, var(--visible-width))), tan(atan2(100dvh, var(--visible-height)))) /
+        var(--stage-fit)
+    )
+  );
   position: fixed;
   left: 0;
   top: 0;
@@ -856,9 +867,16 @@ p {
   font-size: 12px;
   line-height: 2;
 }
+/*
+ * The HUD's overlays are placed by the HUD layout, in view coordinates: the layer covers the view
+ * (the window), from the box's negative origin, as the game canvas does.
+ */
 .game-hud {
   position: absolute;
-  inset: 0;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
   z-index: 3;
   pointer-events: none;
 }
@@ -873,10 +891,9 @@ p {
   padding: 0;
   background: transparent;
 }
+/* Placed by the HUD layout (game-hud.tsx). */
 .pause-hit {
   position: absolute;
-  right: 14px;
-  bottom: 16px;
   color: #b5e8f588;
   width: 24px;
   height: 24px;
@@ -908,6 +925,25 @@ p {
   background: transparent;
   box-shadow: none;
   overflow: hidden;
+  /*
+   * Over a run the stage is at the draw size, and a 550x450 layout may not fit the window: the
+   * panel is scaled about its centre (the view's) by `--panel-scale`, 1 on every screen whose stage
+   * already fits it. The scrim and the dim layers around it are not scaled and cover the view.
+   */
+  transform: scale(var(--panel-scale, 1));
+  transform-origin: center;
+}
+/*
+ * These two are laid out in the view by the HUD layout (centred by its offsets, the pieces coming
+ * in from the view's own edges), so their layer is the view, not the box.
+ */
+.tank-info-screen,
+.secondary-help-screen {
+  left: 0;
+  top: 0;
+  width: var(--view-width);
+  height: var(--view-height);
+  overflow: visible;
 }
 .stage-dialog > .dialog-heading {
   position: absolute;

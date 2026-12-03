@@ -25,6 +25,8 @@ export type StageMode = 'game' | 'fixed';
  */
 export class WindowViewSource {
   private shell: HTMLElement | null = null;
+  /** The stage box's element (`.stage-space`), whose laid-out place is where the box is. */
+  private space: HTMLElement | null = null;
   private listeners = new Set<Listener>();
   private observer: ResizeObserver | null = null;
   private mode: StageMode = 'fixed';
@@ -45,9 +47,10 @@ export class WindowViewSource {
    * `--stage-fit`: it resizes whenever the scale changes (the draw size, the phone media query,
    * the screen), which the shell's own size does not tell.
    */
-  attach(shell: HTMLElement, probe?: HTMLElement) {
+  attach(shell: HTMLElement, probe?: HTMLElement, space?: HTMLElement) {
     this.detach();
     this.shell = shell;
+    this.space = space ?? null;
     shell.dataset.stageScale = this.mode === 'game' ? 'draw' : 'fit';
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onResize);
@@ -76,17 +79,28 @@ export class WindowViewSource {
   refresh() {
     const shell = this.shell;
     if (!shell) return;
-    const { width, height } = shell.getBoundingClientRect(),
+    const frame = shell.getBoundingClientRect(),
+      { width, height } = frame,
       // Read back from the stylesheet, so a draw size set there counts as one set here.
       declared = Number.parseFloat(getComputedStyle(shell).getPropertyValue('--draw-size')),
       drawSize = declared > 0 ? declared : DRAW_SIZE_DESKTOP,
       scale = stageScale({ width, height, drawSize, game: this.mode === 'game' }),
-      next = viewAtScale({ width, height, scale }),
+      // Where the stylesheet put the box: measured, not worked out again, so the renderer agrees
+      // with whichever rule the browser applied (whole pixels with `round()`, centred without).
+      placed = this.space?.getBoundingClientRect(),
+      next = viewAtScale({
+        width,
+        height,
+        scale,
+        origin: placed ? { x: placed.left - frame.left, y: placed.top - frame.top } : undefined,
+      }),
       now = this.view;
     if (
       next.visible.width === now.visible.width &&
       next.visible.height === now.visible.height &&
-      next.drawSize === now.drawSize
+      next.drawSize === now.drawSize &&
+      next.origin?.x === now.origin?.x &&
+      next.origin?.y === now.origin?.y
     )
       return;
     this.view = next;

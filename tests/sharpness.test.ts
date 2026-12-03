@@ -12,7 +12,9 @@ import {
   artworkHeldBytes,
   artworkPeakBytes,
   type ArtworkBucketInput,
-  MAX_CANVAS_SIDE,
+  canvasSideLimit,
+  FALLBACK_MAX_CANVAS_SIDE,
+  MAX_CANVAS_SIDE_BOUND,
   OFFSCREEN_ART_RESOLUTION,
   OFFSCREEN_MAX_RESOLUTION,
   OFFSCREEN_RESOLUTION_STEP,
@@ -42,22 +44,61 @@ test('the stage resolution never goes below 1', () => {
   expect(resolution(Number.NaN, 2)).toBe(1);
 });
 
+const wide = (
+  cssScale: number,
+  devicePixelRatio: number,
+  stageWidth: number,
+  stageHeight: number,
+  maxCanvasSide?: number,
+) =>
+  stageResolution({
+    cssScale,
+    devicePixelRatio,
+    stageWidth,
+    stageHeight,
+    efficient: false,
+    maxCanvasSide,
+  });
+
 test('the canvas backing store stays within the cap, between steps if needed', () => {
-  expect(MAX_CANVAS_SIDE).toBe(4096);
-  const cap = MAX_CANVAS_SIDE / 550;
+  // Without a GPU limit the named fallback counts.
+  expect(FALLBACK_MAX_CANVAS_SIDE).toBe(4096);
+  expect(canvasSideLimit()).toBe(FALLBACK_MAX_CANVAS_SIDE);
+  const cap = FALLBACK_MAX_CANVAS_SIDE / 550;
   expect(resolution(20, 2)).toBe(cap);
   expect(cap).not.toBe(Math.round(cap / 0.25) * 0.25);
-  expect(Math.ceil(550 * resolution(20, 2))).toBeLessThanOrEqual(MAX_CANVAS_SIDE);
+  expect(Math.ceil(550 * resolution(20, 2))).toBeLessThanOrEqual(FALLBACK_MAX_CANVAS_SIDE);
   // The longer side counts: a tall stage is capped by its height.
-  expect(
-    stageResolution({
-      cssScale: 20,
-      devicePixelRatio: 2,
-      stageWidth: 450,
-      stageHeight: 1000,
-      efficient: false,
-    }),
-  ).toBe(MAX_CANVAS_SIDE / 1000);
+  expect(wide(20, 2, 450, 1000)).toBe(FALLBACK_MAX_CANVAS_SIDE / 1000);
+});
+
+test('the cap is the GPU limit, up to a named bound of 8192', () => {
+  expect(MAX_CANVAS_SIDE_BOUND).toBe(8192);
+  expect(canvasSideLimit(16384)).toBe(8192);
+  expect(canvasSideLimit(8192)).toBe(8192);
+  expect(canvasSideLimit(2048)).toBe(2048);
+  for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
+    expect(canvasSideLimit(bad)).toBe(FALLBACK_MAX_CANVAS_SIDE);
+  // A 5K screen (2560x1440 CSS pixels at pixel ratio 2) at draw size 2 shows 1280x720 stage pixels:
+  // resolution 4, the full sharpness (it was 3.2 under the old 4096 cap).
+  expect(wide(2, 2, 1280, 720, 16384)).toBe(4);
+  expect(wide(2, 2, 1280, 720)).toBe(3.2); // the fallback still limits an unknown GPU
+  // A GPU that only does 4096 limits it as before.
+  expect(wide(2, 2, 1280, 720, 4096)).toBe(3.2);
+  // Draw size 3 on a 5K screen: 853.3 stage pixels, wanted 6 (the 4096 cap gave 4.8).
+  expect(wide(3, 2, 2560 / 3, 1440 / 3, 16384)).toBe(6);
+  expect(wide(3, 2, 2560 / 3, 1440 / 3)).toBe(4096 / (2560 / 3));
+});
+
+test('the floor of 1 never passes the cap', () => {
+  // Draw size 0.5 on a 3840x2160 window: 7680x4320 stage pixels. It fits the bound at resolution 1.
+  expect(wide(0.5, 1, 7680, 4320, 16384)).toBe(1);
+  // On a GPU of 4096 the picture is drawn below 1, softer than the screen: the honest result.
+  expect(wide(0.5, 1, 7680, 4320, 4096)).toBe(4096 / 7680);
+  expect(wide(0.5, 1, 7680, 4320)).toBe(4096 / 7680);
+  // Larger than the bound at resolution 1: still the bound.
+  expect(wide(0.5, 2, 10240, 5760, 16384)).toBe(8192 / 10240);
+  expect(Math.ceil(10240 * wide(0.5, 2, 10240, 5760, 16384))).toBeLessThanOrEqual(8192);
 });
 
 test('Efficiency Mode draws one canvas pixel per stage pixel', () => {

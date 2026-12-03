@@ -1,7 +1,16 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import {
+  DEFAULT_HUD_LAYOUT,
+  hudLayout,
+  stageInsets,
+  type HudLayout,
+  type HudLayoutKind,
+  type Insets,
+} from '@/game/core/hud-layout';
 import type { Settings } from '@/game/core/types';
+import { viewGeometry, type ViewGeometry, type WindowView } from '@/game/core/view-geometry';
 import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
@@ -10,7 +19,22 @@ import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { RenderScaleSource } from '@/game/services/render-scale';
 import type { WindowViewSource } from '@/game/services/window-view';
-import { viewGeometry } from '@/game/core/view-geometry';
+
+/**
+ * The one place that chooses the HUD layout of the running game, for the renderer and the DOM
+ * overlays alike: the real view of the window, the device kind (`phone` as the stylesheet's
+ * `--draw-size` media query decides it, see `isPhone`), the safe-area insets (CSS pixels, turned
+ * into stage pixels with the view's draw size) and the weapon panel's height
+ * (`firePanelHeight` of the player's tank). The shell calls it again whenever one of them changes.
+ */
+export function shownHudLayout(
+  view: ViewGeometry & { readonly drawSize: number },
+  kind: HudLayoutKind,
+  weaponPanelHeight: number,
+  insetsCss: Partial<Insets> = {},
+): HudLayout {
+  return hudLayout(view, kind, weaponPanelHeight, stageInsets(insetsCss, view.drawSize));
+}
 export function GameViewport({
   world,
   pack,
@@ -22,6 +46,8 @@ export function GameViewport({
   onChange,
   onReady,
   isUpgradeOpen,
+  layout = DEFAULT_HUD_LAYOUT,
+  layoutFor,
 }: {
   world: World;
   pack: AssetPack;
@@ -38,9 +64,18 @@ export function GameViewport({
   onChange: () => void;
   onReady?: () => void;
   isUpgradeOpen?: () => boolean;
+  /** Where the HUD goes; the same value the DOM overlays get. */
+  layout?: HudLayout;
+  /**
+   * The layout for a view the window has just taken: the viewport draws at once on a new view, and
+   * the layout state has not caught up by then. Without it the layout above counts.
+   */
+  layoutFor?: (view: WindowView) => HudLayout;
 }) {
   const host = useRef<HTMLDivElement>(null),
     settingsRef = useRef(settings),
+    layoutRef = useRef(layout),
+    layoutForRef = useRef(layoutFor),
     changeRef = useRef(onChange),
     readyRef = useRef(onReady),
     upgradeOpenRef = useRef(isUpgradeOpen),
@@ -48,6 +83,10 @@ export function GameViewport({
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+  useLayoutEffect(() => {
+    layoutRef.current = layout;
+    layoutForRef.current = layoutFor;
+  }, [layout, layoutFor]);
   useEffect(() => {
     changeRef.current = onChange;
   }, [onChange]);
@@ -112,6 +151,10 @@ export function GameViewport({
       unsubscribeView = views?.subscribe((next) => {
         drawing.setView(next);
         world.viewArea = next.visible;
+        // The HUD takes the layout of the new view in this very draw (a held picture is built
+        // again for it), so no frame shows the old layout in the new window.
+        const placed = layoutForRef.current?.(next);
+        if (placed) drawing.setHudLayout(placed);
         if (ready) drawing.draw(world, settingsRef.current);
       });
       try {
@@ -147,6 +190,7 @@ export function GameViewport({
           stage.cameraLag = still;
         };
         host.current.focus({ preventScroll: true });
+        renderer.setHudLayout(layoutRef.current);
         renderer.draw(world, settingsRef.current);
         ready = true;
         const painted = stage.flashesHeld;
@@ -169,6 +213,7 @@ export function GameViewport({
             audio?.playEvents(world.drainEvents(), settingsRef.current);
           },
           draw: (alpha) => {
+            renderer!.setHudLayout(layoutRef.current);
             renderer!.draw(world, settingsRef.current, alpha);
             if (world.revision !== lastRevision) {
               lastRevision = world.revision;

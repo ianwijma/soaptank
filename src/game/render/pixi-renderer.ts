@@ -2,9 +2,16 @@ import { Application, Container, Graphics, Sprite, Texture, type WebGLRenderer }
 import type { AssetPack, Raster } from '../assets/asset-pack';
 import { ArtBuckets } from '../assets/art-buckets';
 import type { LoadPacer } from '../assets/load-steps';
+import { DEFAULT_HUD_LAYOUT, type HudLayout } from '../core/hud-layout';
 import type { PoseReader } from '../core/art/pose-store';
 import { DEG } from '../core/math';
-import { coverRect, SHAKE_MARGIN, viewGeometry, type ViewGeometry } from '../core/view-geometry';
+import {
+  boxOrigin,
+  coverRect,
+  SHAKE_MARGIN,
+  viewGeometry,
+  type ViewGeometry,
+} from '../core/view-geometry';
 import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
 import {
   ARTWORK_MEMORY_BUDGET,
@@ -99,6 +106,15 @@ export class GameRenderer {
   setRenderScale(scale: RenderScale) {
     this.renderScale = scale;
   }
+  private hudLayout = DEFAULT_HUD_LAYOUT;
+  /** Counts layout changes; a held picture is built again after one. */
+  private hudLayouts = 0;
+  /** Where the HUD goes in the view; the next `draw` applies it. */
+  setHudLayout(layout: HudLayout) {
+    if (layout === this.hudLayout) return;
+    this.hudLayout = layout;
+    this.hudLayouts++;
+  }
   /**
    * The view the canvas covers: its visible area is the canvas's size in stage pixels, and the
    * simulation box sits centred in it. The next `draw` resizes the canvas. Never set (the fixtures'
@@ -107,12 +123,13 @@ export class GameRenderer {
   setView(view: ViewGeometry) {
     this.view = view;
   }
-  /** Where the box's top left is in the canvas, in stage pixels: everything drawn in box coordinates is moved by it. */
+  /**
+   * Where the box's top left is in the canvas, in stage pixels: everything drawn in box coordinates
+   * is moved by it. The view carries the place the stylesheet laid the box at (whole CSS pixels),
+   * so the canvas and the DOM overlays agree to the pixel.
+   */
   private origin() {
-    return {
-      x: this.view.visible.cx - this.view.box.cx,
-      y: this.view.visible.cy - this.view.box.cy,
-    };
+    return boxOrigin(this.view);
   }
   /** The backing store is rounded to whole pixels; the canvas is still shown at the view's size. */
   private keepViewSize() {
@@ -125,8 +142,11 @@ export class GameRenderer {
       stageWidth: this.view.visible.width,
       stageHeight: this.view.visible.height,
       efficient: settings.efficient,
+      maxCanvasSide: this.gpuCanvasSide,
     });
   }
+  /** The GPU's largest texture and renderbuffer side, once the renderer has started and says. */
+  private gpuCanvasSide?: number;
   async init(host: HTMLElement, settings: Settings) {
     const resolution = this.stageResolution(settings);
     this.appliedSize = { width: this.view.visible.width, height: this.view.visible.height };
@@ -180,9 +200,14 @@ export class GameRenderer {
     );
     this.fieldDisc = new FieldDisc();
     const gl = (this.app.renderer as WebGLRenderer).gl;
+    // The first resolution was chosen before the GPU could be asked; the next draw applies this.
+    const textureLimit = gl?.getParameter(gl.MAX_TEXTURE_SIZE) as number | undefined,
+      renderbufferLimit = gl?.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number | undefined;
+    this.gpuCanvasSide =
+      textureLimit && renderbufferLimit ? Math.min(textureLimit, renderbufferLimit) : undefined;
     // The pack is the base (ARTWORK_SCALE); the game draws from the bucket the screen needs.
     this.artNeed = {
-      maxTextureSize: gl?.getParameter(gl.MAX_TEXTURE_SIZE) || FALLBACK_MAX_TEXTURE_SIZE,
+      maxTextureSize: textureLimit || FALLBACK_MAX_TEXTURE_SIZE,
       sizes: [...this.assets.leaves.values()].map((r) => ({ width: r.width, height: r.height })),
       baseBytes: artworkBytes(this.assets.rasters(), ARTWORK_SCALE),
       budget: ARTWORK_MEMORY_BUDGET,
@@ -332,7 +357,17 @@ export class GameRenderer {
     const action = this.heldPicture.next(
       held,
       resolution,
-      [1, offset.x, offset.y, correction.x, correction.y, world.revision, width, height],
+      [
+        1,
+        offset.x,
+        offset.y,
+        correction.x,
+        correction.y,
+        world.revision,
+        this.hudLayouts,
+        width,
+        height,
+      ],
       this.textureSwaps,
     );
     if (action === 'keep') return;
@@ -345,7 +380,15 @@ export class GameRenderer {
     // it was laid out; the canvas reaches beyond the box to the view's edges.
     const origin = this.origin();
     this.app.stage.position.set(offset.x + origin.x, offset.y + origin.y);
-    this.tacticalHud?.root.position.set(-origin.x, -origin.y); // its positions are in the view
+    // The HUD groups are placed in VIEW coordinates (see `hud-layout.ts`): take the box's origin
+    // back off, so they are not shifted twice. The tactical HUD's positions are in view pixels
+    // around the visible centre; it rides on the avatar (the box centre), which is where the
+    // rounded origin puts it, a fraction of a pixel off the view's centre.
+    this.mapArt.position.set(-origin.x, -origin.y);
+    this.tacticalHud?.root.position.set(
+      origin.x + this.view.box.cx - this.view.visible.cx,
+      origin.y + this.view.box.cy - this.view.visible.cy,
+    );
     this.root.position.set(this.view.box.cx, this.view.box.cy);
     this.root.scale.set(1);
     const activeFields = world.attachedFields().map(({ field }) => field);
@@ -556,9 +599,9 @@ export class GameRenderer {
       projectLowerEffectMasks(world, motion),
     );
     this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view);
-    this.minimap?.update(world);
-    this.hud?.update(world);
-    this.editSlider?.update(world.editSlider);
+    this.minimap?.update(world, this.hudLayout.offsets.minimap);
+    this.hud?.update(world, this.hudLayout);
+    this.editSlider?.update(world.editSlider, this.hudLayout.offsets.editSlider);
     // A paused picture includes the flashes of its moment, under whatever covers the game.
     if (!this.externalMainEffects || (held && screenHoldsFlashes(world.mode))) {
       // A flash covers the whole view, and `SHAKE_MARGIN` past it for the shake.
