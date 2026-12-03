@@ -1,0 +1,124 @@
+import { expect, test } from '@playwright/test';
+import { dimmedAndUndimmed, meanColor } from './helpers/brightness';
+import { gamePicture } from './helpers/game-picture';
+
+test(`win holds the game picture under a dim layer and the panel, and blocks input`, async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('http://127.0.0.1:3102');
+  await page.getByLabel('Fixture').selectOption('win-screen');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
+  const host = page.locator('#stage'),
+    canvas = host.locator('.game-canvas canvas').first(),
+    dim = page.locator('.dim-layer');
+  await expect(host).toHaveAttribute('data-ready', 'true');
+  const canvasHandle = await canvas.elementHandle();
+  const sameCanvas = () =>
+    canvas.evaluate((node, original) => node === original, canvasHandle) as Promise<boolean>;
+  const advance = (count: number) =>
+    page.getByRole('button', { name: `Win advance ${count}`, exact: true }).click();
+  const opacity = async () => Number(await dim.evaluate((node) => getComputedStyle(node).opacity));
+  // Count what reaches the game canvas's own element.
+  await page.locator('.game-canvas').evaluate((node) => {
+    const seen: string[] = ((window as unknown as { leaked: string[] }).leaked = []);
+    for (const type of ['pointerdown', 'mousedown', 'click', 'keydown', 'keyup'])
+      node.addEventListener(type, () => seen.push(type), true);
+  });
+  const leaked = () => page.evaluate(() => (window as unknown as { leaked: string[] }).leaked);
+
+  await page.getByRole('button', { name: 'Win add burst', exact: true }).click();
+  await page.getByRole('button', { name: 'Complete boss field', exact: true }).click();
+  const dialog = page.getByRole('dialog', {
+    name: "You've Proven Yourself The Greatest!",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+
+  // Replacement for the old frozen bitmap: no bitmap canvas, only the renderer's own canvas.
+  await expect(page.locator('.win-bitmap')).toHaveCount(0);
+  await expect(dialog.locator('canvas')).toHaveCount(0);
+  await expect(canvas).toBeVisible();
+  expect(await sameCanvas()).toBe(true);
+
+  // The dim covers the whole game view, and the panel is centred on it.
+  const view = (await page.locator('.game-canvas').boundingBox())!,
+    dimBox = (await dim.boundingBox())!,
+    dialogBox = (await dialog.boundingBox())!;
+  expect(dimBox).toEqual(view);
+  expect(dialogBox).toEqual(view);
+  const resume = (await dialog
+    .getByRole('button', { name: 'Continue Your Game', exact: true })
+    .boundingBox())!;
+  expect(Math.abs(resume.x + resume.width / 2 - (view.x + view.width / 2))).toBeLessThanOrEqual(2);
+
+  // The dim comes in over the 40-frame preparation and settles at 50%.
+  expect(await opacity()).toBe(0);
+  await advance(20);
+  const halfway = await opacity();
+  expect(halfway).toBeGreaterThan(0);
+  expect(halfway).toBeLessThan(0.5);
+  for (let i = 0; i < 2; i++) await advance(20);
+  await advance(5);
+  await expect(page.locator('[data-win-age]')).toHaveAttribute('data-win-age', '63');
+  expect(await opacity()).toBeCloseTo(0.5, 5);
+  expect(await sameCanvas()).toBe(true);
+  await expect(page.locator('.win-bitmap')).toHaveCount(0);
+
+  // A game area with no panel text is half as bright under the dim as without it, and not black.
+  const area = [12, 395, 120, 45];
+  const { dimmed, undimmed } = await dimmedAndUndimmed(page, dim, () => host.screenshot(), area);
+  expect(undimmed).toBeGreaterThan(20);
+  expect(dimmed).toBeLessThan(undimmed * 0.6);
+  expect(dimmed).toBeGreaterThan(undimmed * 0.4);
+
+  // Clicks and keys on the dimmed area stop at the dialog; none reach the game canvas.
+  const at = { x: view.x + 20, y: view.y + 300 };
+  expect(
+    await page.evaluate(
+      ({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.modal-scrim'),
+      at,
+    ),
+  ).toBe(true);
+  await page.mouse.click(at.x, at.y);
+  for (const key of ['KeyW', 'Space', 'KeyP', 'KeyM']) await page.keyboard.press(key);
+  expect(await leaked()).toEqual([]);
+  await expect(host).toHaveAttribute('data-world-mode', 'won');
+  await expect(dialog).toBeVisible();
+
+  // The completion flash has faded: the settled view is water, not the flash's red, and nothing
+  // red is left in the held picture itself.
+  await page.mouse.move(0, 0);
+  const shot = await host.screenshot();
+  for (const png of [shot, await gamePicture(page)]) {
+    const [red, , blue] = await meanColor(page, png, area);
+    expect(red).toBeLessThan(blue);
+  }
+
+  // The panel is settled and the picture under it holds, while the world's artwork advances.
+  for (let i = 0; i < 4; i++) await advance(20);
+  await expect(page.locator('[data-win-age]')).toHaveAttribute('data-content-frame', '25');
+  await page.mouse.move(0, 0);
+  const held = await gamePicture(page),
+    covered = await host.screenshot(),
+    artAge = Number(await host.getAttribute('data-art-age'));
+  await advance(20);
+  await advance(5);
+  await advance(5);
+  expect(Number(await host.getAttribute('data-art-age'))).toBe(artAge + 30);
+  expect((await gamePicture(page)).equals(held)).toBe(true);
+  expect((await host.screenshot()).equals(covered)).toBe(true);
+
+  // Once the panel is gone the picture follows the world again.
+  await dialog.getByRole('button', { name: 'Continue Your Game', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await advance(1);
+  const running = await gamePicture(page);
+  expect(running.equals(held)).toBe(false);
+  await advance(20);
+  expect((await gamePicture(page)).equals(running)).toBe(false);
+  expect(errors).toEqual([]);
+});

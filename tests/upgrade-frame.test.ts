@@ -6,7 +6,6 @@ import { STARTER } from '../src/game/data/catalog';
 
 test('the birth frame finishes World.Run once, and the new menu begins on the next cohort', () => {
   const stage = new StageRuntime();
-  stage.capture.capture = () => undefined;
   const world = new World([], [], 1, stage.effects);
   world.secondaryHelpSeen = true;
   let menu: UpgradeMenu | undefined;

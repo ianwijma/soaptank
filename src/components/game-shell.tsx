@@ -21,7 +21,7 @@ import {
 } from '@/game/core/app-history';
 import { currentAddress, listenToAddress, pushAddress } from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
-import { WinScreen, winShade } from '@/game/services/win-screen';
+import { WinScreen } from '@/game/services/win-screen';
 import {
   loadProfile,
   loadProfileOfSlot,
@@ -241,7 +241,7 @@ export default function GameShell() {
     };
     next.onWinScreenOpen = () => {
       if (!pack || winRef.current) return;
-      const screen = new WinScreen(stage, winShade(), (action) => {
+      const screen = new WinScreen(stage, (action) => {
         if (winRef.current !== screen) return;
         winRef.current = null;
         setWin(null);

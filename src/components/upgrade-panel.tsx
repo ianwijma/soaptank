@@ -124,11 +124,6 @@ export function UpgradePanel({
       scrimClassName={active ? '' : 'upgrade-retained-child'}
       onClose={onBack && menu.motion.cardInputEnabled ? onBack : undefined}
     >
-      {loading.rootFrame !== 4 ? (
-        <Group matrix={UPGRADE_SCREEN.shade.matrix}>
-          <Art symbol={UPGRADE_SCREEN.shade.symbol} />
-        </Group>
-      ) : null}
       <svg width={0} height={0} aria-hidden="true">
         <defs>
           <clipPath id={clipId} clipPathUnits="userSpaceOnUse">

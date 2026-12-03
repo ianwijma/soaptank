@@ -5,7 +5,6 @@ import type { Settings } from '../../src/game/core/types';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { StageRuntime } from '../../src/game/services/stage-runtime';
-import { StageCapture } from '../../src/game/services/stage-capture';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 
@@ -46,47 +45,12 @@ function PauseFixture({
 
 /** Real pause/Info UI and a real paused World on one manually advanced stage clock. */
 export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
-  const captureProof = new StageCapture();
-  const early = captureProof.capture() === undefined;
-  const removeOverlay = captureProof.register({
-    order: 10,
-    draw: (context) => {
-      context.globalAlpha = 128 / 255;
-      context.fillStyle = '#ff0000';
-      context.fillRect(0, 0, 550, 450);
-      context.globalAlpha = 1;
-    },
-  });
-  const removeBase = captureProof.register({
-    order: 0,
-    base: true,
-    draw: (context) => {
-      context.fillStyle = '#0000ff';
-      context.fillRect(0, 0, 550, 450);
-      context.globalAlpha = 0.1; // The next layer must not inherit another provider's state.
-    },
-  });
-  const combined = [...captureProof.capture()!.data.slice(0, 4)];
-  removeOverlay();
-  const base = [...captureProof.capture()!.data.slice(0, 4)];
-  removeBase();
-  host.dataset.captureLayers = JSON.stringify({
-    early,
-    combined,
-    base,
-    released: captureProof.capture() === undefined,
-  });
   const world = new World([], [], 5),
     stage = new StageRuntime(world.mainEffects);
   world.pause();
   const renderer = new GameRenderer(pack);
-  renderer.holdWhilePaused = true;
+  renderer.holdBehindScreens = true;
   await renderer.init(host, DEFAULT_SETTINGS);
-  const releaseCapture = stage.capture.register({
-    order: 0,
-    base: true,
-    draw: (context) => renderer.capture(context),
-  });
   const panel = document.createElement('div');
   panel.style.position = 'absolute';
   panel.style.inset = '0';
@@ -145,14 +109,6 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
   burst.textContent = 'Add burst';
   burst.onclick = () => world.addEffect({ x: -150, y: -110 }, 'burst', 90, 0xffffff, 600);
   controls.appendChild(burst);
-  const inspect = document.createElement('button');
-  inspect.textContent = 'Inspect live scene';
-  inspect.onclick = () => {
-    let hash = 2166136261;
-    for (const byte of stage.capture.capture()!.data) hash = Math.imul(hash ^ byte, 16777619);
-    host.dataset.sourceHash = String(hash >>> 0);
-  };
-  controls.appendChild(inspect);
   host.before(controls);
   renderer.draw(world, DEFAULT_SETTINGS);
   report();
@@ -160,7 +116,6 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
   return () => {
     root.unmount();
     unsubscribe();
-    releaseCapture();
     renderer.destroy();
     panel.remove();
     controls.remove();

@@ -23,7 +23,7 @@ import { MotionHistory } from './motion-history';
 import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
 import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
-import { HeldPicture } from './held-picture';
+import { HeldPicture, screenHoldsFlashes, screenHoldsPicture } from './held-picture';
 import { FieldUnderAvatarView } from './field-under-avatar-view';
 
 export class GameRenderer {
@@ -60,19 +60,17 @@ export class GameRenderer {
   private appliedEfficient: boolean | null = null;
   private heldPicture = new HeldPicture();
   /**
-   * Set by whoever shows the game to the player: the picture holds while the world is paused.
-   * Left off, every draw follows the world (fixtures that stage a paused world by hand).
+   * Set by whoever shows the game to the player: the picture holds behind the screens that cover
+   * it (`screenHoldsPicture`). Left off, every draw follows the world (fixtures that stage a
+   * stopped world by hand).
    */
-  holdWhilePaused = false;
+  holdBehindScreens = false;
+  /** Whether an upgrade or edit menu is up. The owner of the menus supplies it. */
+  menuOpen: () => boolean = () => false;
   constructor(
     public assets: AssetPack,
     private externalMainEffects = false,
   ) {}
-  /** WebGL's default framebuffer may clear between RAFs: render and copy synchronously. */
-  capture(context: CanvasRenderingContext2D) {
-    this.app.render();
-    context.drawImage(this.app.canvas, 0, 0, VISIBLE_AREA.width, VISIBLE_AREA.height);
-  }
   /** How big the stage is shown; the next `draw` applies the matching canvas resolution. */
   setRenderScale(scale: RenderScale) {
     this.renderScale = scale;
@@ -176,10 +174,10 @@ export class GameRenderer {
     recordWorld(this.history, world);
   }
   private holds(world: World) {
-    return this.holdWhilePaused && world.mode === 'paused';
+    return this.holdBehindScreens && screenHoldsPicture(world.mode, this.menuOpen());
   }
   /**
-   * The blend a draw at `alpha` shows. A held picture is built from the latest step: a pause can
+   * The blend a draw at `alpha` shows. A held picture is built from the latest step: a hold can
    * begin between two steps, and holding that half-way blend would jump when the picture is built
    * again or the world runs again.
    */
@@ -235,8 +233,8 @@ export class GameRenderer {
     }
     const offset = this.externalMainEffects ? NO_SHAKE : drawnShake(world, settings);
     const correction = collapseShakeCorrection(world, settings);
-    const paused = this.holds(world);
-    const action = this.heldPicture.next(paused, resolution, [
+    const held = this.holds(world);
+    const action = this.heldPicture.next(held, resolution, [
       settings.zoom,
       offset.x,
       offset.y,
@@ -464,8 +462,8 @@ export class GameRenderer {
     this.minimap?.update(world);
     this.hud?.update(world);
     this.editSlider?.update(world.editSlider);
-    // A held picture includes the flashes of its moment, under whatever covers the game.
-    if (!this.externalMainEffects || paused)
+    // A paused picture includes the flashes of its moment, under whatever covers the game.
+    if (!this.externalMainEffects || (held && screenHoldsFlashes(world.mode)))
       for (const flash of world.mainEffects.flashes)
         this.overlay.rect(-40, -40, VISIBLE_AREA.width + 80, VISIBLE_AREA.height + 80).fill({
           color: flash.color,
