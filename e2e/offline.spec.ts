@@ -38,6 +38,11 @@ const clearCaches = (page: Page) =>
     for (const name of await caches.keys()) await caches.delete(name);
   });
 
+test('no cache may keep the worker itself', async ({ request }) => {
+  const response = await request.get('/sw.js');
+  expect(response.headers()['cache-control']).toBe('no-cache, no-store, must-revalidate');
+});
+
 test('after a first visit the game loads and plays offline', async ({ page, context }) => {
   const errors = watchForPageErrors(page);
   await page.goto('/');
