@@ -335,7 +335,14 @@ export default function GameShell() {
     });
     if (saved.refused) return { refused: CREATOR_EDIT_ERRORS[1] };
     const tank = saved.tank;
-    updateProfile(() => saved.profile);
+    // The install above already ran the World's own profile updates (the saved progression, the
+    // secondary help flag), so only what the save itself changes is written onto the current one.
+    updateProfile((p) => ({
+      ...p,
+      tanks: saved.profile.tanks,
+      nextTankId: saved.profile.nextTankId,
+      achievements: saved.profile.achievements,
+    }));
     if (!tank) return;
     setEditor({ ...editor, saved: true });
     refresh();
