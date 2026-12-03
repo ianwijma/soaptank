@@ -3,12 +3,14 @@ import type { World } from '../simulation/world';
 import { NO_SHAKE } from './drawn-shake';
 import { isArtwork } from '../simulation/registered-effects';
 import type { EffectPaint } from './combat-effects-view';
-import { bottomTransform, fieldPoint, worldLayerTransform } from './field-transform';
-import { fieldTransform } from './field-transform';
+import { fieldPoint, plainTransforms, type TransformSource } from './field-transform';
 import type { LowerEffectMaskPaint } from './field-lower-effects-view';
 
 /** Mask and117 have separate retained ancestry and scale. No display mutation. */
-export function projectLowerEffectMasks(world: World): LowerEffectMaskPaint[] {
+export function projectLowerEffectMasks(
+  world: World,
+  transforms: TransformSource = plainTransforms(world),
+): LowerEffectMaskPaint[] {
   return world.attachedFields().flatMap(({ field }) => {
     const layer = world.effectEngine.layer(field, 'bottom');
     return layer && world.effectEngine.layerAttached(layer)
@@ -16,7 +18,7 @@ export function projectLowerEffectMasks(world: World): LowerEffectMaskPaint[] {
           {
             field,
             read: world.fieldDisplays.read(field),
-            transform: fieldTransform(world, field, 'underMask'),
+            transform: transforms.field(field, 'underMask'),
           },
         ]
       : [];
@@ -27,6 +29,7 @@ export function projectLowerEffectMasks(world: World): LowerEffectMaskPaint[] {
 export function projectEffects(
   world: World,
   collapseCorrection: Readonly<Vec> = NO_SHAKE,
+  transforms: TransformSource = plainTransforms(world),
 ): EffectPaint[] {
   const effects: EffectPaint[] = [];
   for (const { field } of world.attachedFields())
@@ -34,9 +37,7 @@ export function projectEffects(
       const layer = world.effectEngine.layer(field, kind);
       if (!layer || !world.effectEngine.layerAttached(layer)) continue;
       const transform =
-        kind === 'bottom'
-          ? bottomTransform(world, field)
-          : worldLayerTransform(world, field, 'top');
+        kind === 'bottom' ? transforms.bottom(field) : transforms.layer(field, 'top');
       for (const clip of world.effectEngine.owned(layer)) {
         if (!isArtwork(clip)) continue;
         effects.push({
