@@ -14,6 +14,11 @@
   --view-height: var(--visible-height);
   --view-left: 0px;
   --view-top: 0px;
+  /* What the screen's notch, corners and home indicator cover; 0 on a screen without them. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   color-scheme: dark;
 }
 * {
@@ -116,6 +121,9 @@ p {
  * `--view-width` x `--view-height` stage pixels, and the box sits `--view-left`, `--view-top` into
  * it (negative when the window is smaller than the box). src/game/services/window-view.ts holds
  * the same rule for the renderer, and e2e/wide-view.spec.ts keeps the two equal.
+ *
+ * Safe area: the box stays centred in the window, so the fit leaves the larger inset of each axis
+ * free on both sides. The canvases still reach the screen's edges.
  */
 :root {
   --draw-size: 2;
@@ -128,22 +136,19 @@ p {
 }
 .site-shell {
   /* Defined here, not on :root, so a --draw-size set on this element is the one that counts. */
-  --stage-fit: min(
-    var(--draw-size),
-    tan(atan2(100dvw, var(--visible-width))),
-    tan(atan2(100dvh, var(--visible-height)))
+  /* The scale at which the 550x450 box, centred, just fits inside the safe area. */
+  --safe-fit: min(
+    tan(atan2(calc(100dvw - 2 * max(var(--safe-left), var(--safe-right))), var(--visible-width))),
+    tan(atan2(calc(100dvh - 2 * max(var(--safe-top), var(--safe-bottom))), var(--visible-height)))
   );
+  --stage-fit: min(var(--draw-size), var(--safe-fit));
   /*
-   * The scale at which a 550x450 panel just fits the window, over the stage's own: below 1 only
-   * over a run in a window too small for it at the draw size (`min(draw size, fit)` then).
+   * The scale at which a 550x450 panel just fits, over the stage's own: below 1 only over a run
+   * in a window too small for it at the draw size (`min(draw size, fit)` then).
    */
-  --panel-scale: min(
-    1,
-    calc(
-      min(tan(atan2(100dvw, var(--visible-width))), tan(atan2(100dvh, var(--visible-height)))) /
-        var(--stage-fit)
-    )
-  );
+  --panel-scale: min(1, calc(var(--safe-fit) / var(--stage-fit)));
+  /* No pan, pinch or double-tap zoom on the stage. A list inside it still scrolls. */
+  touch-action: none;
   position: fixed;
   left: 0;
   top: 0;
@@ -586,11 +591,14 @@ p {
 .main-menu {
   color: #fff;
 }
-/* 14 and 15 stage pixels from the window's top right corner, as it was from the box's. */
+/* 14 and 15 stage pixels from the safe area's top right corner, as it was from the box's. */
 .menu-version {
   position: absolute;
-  right: calc(14px - (var(--view-width) - var(--visible-width) - var(--view-left)));
-  top: calc(15px - var(--view-top));
+  right: calc(
+    14px + var(--safe-right) / var(--stage-fit) -
+      (var(--view-width) - var(--visible-width) - var(--view-left))
+  );
+  top: calc(15px + var(--safe-top) / var(--stage-fit) - var(--view-top));
   font-size: 6px;
   letter-spacing: 1px;
   color: #9de9f4;

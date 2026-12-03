@@ -203,6 +203,22 @@ test('the 550x450 layout always fits its window, and the game does not shrink to
   expect(boxRectInVisible(game).left).toBe(-80);
 });
 
+test('a 550x450 layout fits inside the safe area on both sides; the game ignores it', () => {
+  const insets = { top: 47, right: 0, bottom: 34, left: 0 },
+    landscape = { top: 0, right: 47, bottom: 21, left: 47 };
+  // The box stays centred, so the larger inset of an axis counts twice.
+  expect(
+    stageScale({ width: 844, height: 390, drawSize: 1, game: false, insets: landscape }),
+  ).toBeCloseTo((390 - 2 * 21) / 450, 12);
+  expect(stageScale({ width: 390, height: 844, drawSize: 1, game: false, insets })).toBeCloseTo(
+    390 / 550,
+    12,
+  );
+  expect(stageScale({ width: 844, height: 390, drawSize: 1, game: true, insets: landscape })).toBe(
+    1,
+  );
+});
+
 test('a degenerate window gives the draw size', () => {
   expect(stageScale({ width: 0, height: 0, drawSize: 2, game: false })).toBe(2);
   expect(stageScale({ width: NaN, height: 100, drawSize: 2, game: false })).toBe(2);

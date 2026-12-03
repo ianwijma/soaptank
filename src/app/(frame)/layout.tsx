@@ -1,4 +1,18 @@
+import type { Viewport } from 'next';
 import GameShell from '@/components/game-shell';
+
+// The game fills the whole screen, notch and home indicator included (`viewportFit: 'cover'`); the
+// stylesheet and the HUD layout keep content out of the safe-area insets. The page does not zoom:
+// `touch-action` on `.site-shell` stops the gestures, and the scale limits also stop a browser
+// that zooms by itself when a small text field takes focus.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: 'cover',
+};
+
 // The game frame lives in this group's layout, which stays mounted while the address changes
 // between `/`, `/editor` and `/library`. The pages under it render nothing: each only gives its
 // address a static page.
