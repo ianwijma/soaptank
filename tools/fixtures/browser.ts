@@ -61,6 +61,7 @@ import { showScreenEffectsProof } from './screen-effects';
 import { showMainEffects } from './main-effects';
 import { showCollapseProof } from './collapse';
 import { showGlowProof } from './glows';
+import { showFieldDiscProof } from './field-disc';
 import { showPartsProof } from './parts';
 import { showMountedArt } from './mounted-art';
 import { showTurretProtection } from './turret-protection';
@@ -348,6 +349,11 @@ async function reset() {
   if (fixture.value === 'parts') {
     status.dataset.parts = JSON.stringify(await showPartsProof(pack, stage));
     status.textContent = 'Ready · all gun and behavior module silhouettes';
+    return;
+  }
+  if (fixture.value === 'field-disc') {
+    status.dataset.fieldDisc = JSON.stringify(await showFieldDiscProof(stage));
+    status.textContent = 'Ready · the field disc against its picture';
     return;
   }
   if (fixture.value === 'glows') {

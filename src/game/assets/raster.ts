@@ -24,6 +24,12 @@ export function rasterUrl(r: Raster): string {
 }
 const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
+/** Free a raster's pixels now: the canvas backing store goes, the object stays inert. */
+export function releaseRaster(r: Raster) {
+  r.canvas.width = r.canvas.height = 0;
+  r.pixels = undefined;
+  r.url = undefined;
+}
 /** Wrap composed symbol markup in a padded `<svg>` and rasterize it. */
 export async function rasterComposed(compiled: { body: string; bounds: Bounds } | null) {
   if (!compiled) return null;

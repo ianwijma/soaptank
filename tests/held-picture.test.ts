@@ -48,6 +48,27 @@ test('a pause draws once, then keeps that picture until the world runs again', (
   expect(picture.next(true, 1, [1])).toBe('draw');
 });
 
+test('a held picture is rendered again after the artwork textures were swapped', () => {
+  const picture = new HeldPicture();
+  expect(picture.next(true, 1, [1], 0)).toBe('draw');
+  expect(picture.next(true, 1, [1], 0)).toBe('keep');
+  expect(picture.next(true, 1, [1], 1)).toBe('repaint');
+  expect(picture.next(true, 1, [1], 1)).toBe('keep');
+  expect(picture.next(true, 1, [2], 2)).toBe('draw');
+});
+
+for (const [screen, mode, menuOpen] of [
+  ['the upgrade menu', 'upgrade', true],
+  ['an upgrade or edit menu that is still closing', 'playing', true],
+  ['the win panel', 'won', false],
+] as const)
+  test(`a texture swap renders the picture held behind ${screen} again`, () => {
+    const picture = new HeldPicture();
+    const next = (textures: number) =>
+      picture.next(screenHoldsPicture(mode, menuOpen), 1, [1], textures);
+    expect([next(0), next(0), next(1), next(1)]).toEqual(['draw', 'keep', 'repaint', 'keep']);
+  });
+
 test('a held picture is rendered again for a new resolution, built again for a new scene', () => {
   const picture = new HeldPicture();
   picture.next(true, 1, [1, 0]);

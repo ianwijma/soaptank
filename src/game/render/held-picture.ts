@@ -30,17 +30,19 @@ export function screenHoldsFlashes(mode: WorldMode) {
  * on).
  */
 export class HeldPicture {
-  private held: { resolution: number; scene: readonly number[] } | null = null;
+  private held: { resolution: number; textures: number; scene: readonly number[] } | null = null;
 
   /**
    * `resolution` is the canvas resolution: a new one clears the canvas, so the held picture is
    * rendered again. `scene` lists everything that can change during a hold and alters what is in
-   * the picture: a change builds it again.
+   * the picture: a change builds it again. `textures` counts the swaps of the artwork's textures
+   * (the old ones are destroyed at a swap): a new count renders the held picture again with the
+   * new ones, so it never keeps a reference to destroyed textures.
    */
-  next(hold: boolean, resolution: number, scene: readonly number[]): PictureAction {
+  next(hold: boolean, resolution: number, scene: readonly number[], textures = 0): PictureAction {
     const held = this.held;
-    this.held = hold ? { resolution, scene } : null;
+    this.held = hold ? { resolution, textures, scene } : null;
     if (!held || !hold || scene.some((value, index) => value !== held.scene[index])) return 'draw';
-    return resolution === held.resolution ? 'keep' : 'repaint';
+    return resolution === held.resolution && textures === held.textures ? 'keep' : 'repaint';
   }
 }

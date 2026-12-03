@@ -40,6 +40,33 @@ export class TankView {
       return { root, animation, sprite };
     });
   }
+  /** The sprites of the visible parts that draw pictures, each with how many stage pixels one
+   * authored pixel of its part covers now (the part's own scale and everything above it; not the
+   * animation's own scaling of a bubble inside the part). */
+  sprites(): { sprite: Sprite; scale: number }[] {
+    return this.parts.flatMap((part) => {
+      if (!part.root.visible) return [];
+      const t = part.root.worldTransform,
+        scale = Math.hypot(t.a, t.b);
+      return [...(part.sprite ? [part.sprite] : []), ...(part.animation?.sprites() ?? [])].map(
+        (sprite) => ({ sprite, scale }),
+      );
+    });
+  }
+  /** The pack's pictures changed scale: every part takes the new ones now. */
+  retexture() {
+    for (const [i, p] of this.design.parts.entries()) {
+      const { animation, sprite } = this.parts[i];
+      animation?.retexture();
+      if (sprite) {
+        const raster = this.assets.part(p.type);
+        sprite.texture = this.textures.get(raster);
+        sprite.position.set(raster.x, raster.y);
+        sprite.width = raster.width;
+        sprite.height = raster.height;
+      }
+    }
+  }
   /**
    * `angles` are the blended body angle and then each part's angle (see `tankAngles`); without
    * them the tank is drawn at the angles it has now. Only placement is blended, never the poses.

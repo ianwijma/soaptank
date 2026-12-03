@@ -86,6 +86,8 @@ export async function runLoadSteps(
   steps: readonly LoadStep[],
   onProgress: (n: number, label: string) => void,
   pacer: LoadPacer = timePacer(),
+  /** Checked before every step: true ends the run early, without a final report. */
+  stop?: () => boolean,
 ): Promise<number> {
   let reports = 0;
   const report = (done: number) => {
@@ -96,6 +98,7 @@ export async function runLoadSteps(
   report(0);
   await pacer.paint();
   for (const [i, step] of steps.entries()) {
+    if (stop?.()) break;
     await step.run();
     report(i + 1);
     await pacer.tick();

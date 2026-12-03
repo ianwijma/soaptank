@@ -152,6 +152,18 @@ test(`the picture behind the pause panel holds still and moves again on resume`,
   };
 
   await advance(100);
+  // A switch of the artwork bucket renders the held picture again, so the pictures compared below
+  // need a settled one. This fixture never reports a screen scale, so its canvas stays at
+  // resolution 1 and the bucket at the base, 2, whatever the viewport.
+  await expect
+    .poll(
+      async () => {
+        await advance(5);
+        return page.locator('canvas[data-art-bucket]').first().getAttribute('data-art-bucket');
+      },
+      { timeout: 30000 },
+    )
+    .toBe('2');
   await resume();
   await press('Add burst');
   await advance(5);

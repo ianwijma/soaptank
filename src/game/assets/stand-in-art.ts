@@ -12,6 +12,36 @@ export interface StandInArtStore {
   positivePosters: Map<number, Raster>;
 }
 
+/** One step per leaf shape, drawn into `into` at `scale` (the base scale when none is given). */
+function leafSteps(into: Map<number, Raster>, scale?: number): LoadStep[] {
+  return partTimelines.shapes.map(({ id, bounds: b }) => ({
+    label: 'Drawing bubbles',
+    run() {
+      const raster = partLeaf(
+        id,
+        {
+          x: b.xMin / 20,
+          y: b.yMin / 20,
+          width: (b.xMax - b.xMin) / 20,
+          height: (b.yMax - b.yMin) / 20,
+        },
+        scale,
+      );
+      if (raster) into.set(id, raster);
+    },
+  }));
+}
+
+/** The leaf shapes alone at another scale: what a main-game artwork bucket holds. */
+export function drawLeafArt(
+  into: Map<number, Raster>,
+  scale: number,
+  pacer?: LoadPacer,
+  stop?: () => boolean,
+): Promise<number> {
+  return runLoadSteps(leafSteps(into, scale), () => {}, pacer, stop);
+}
+
 /** The stand-in artwork recipe: which leaf shapes and which part posters are drawn, in which
  * order. The drawing itself is `part-art.ts`, `svg-compose.ts` and `raster.ts`; the results go
  * into the pack. */
@@ -24,18 +54,7 @@ export async function drawStandInArt(
   // One step per leaf shape and one per part; the total is known before any is drawn. The bar
   // moves by steps, so the drawing yields between them whenever its time budget is used up.
   const steps: LoadStep[] = [
-    ...partTimelines.shapes.map(({ id, bounds: b }) => ({
-      label: 'Drawing bubbles',
-      run() {
-        const raster = partLeaf(id, {
-          x: b.xMin / 20,
-          y: b.yMin / 20,
-          width: (b.xMax - b.xMin) / 20,
-          height: (b.yMax - b.yMin) / 20,
-        });
-        if (raster) pack.leaves.set(id, raster);
-      },
-    })),
+    ...leafSteps(pack.leaves),
     ...PARTS.map((part) => ({
       label: 'Drawing bubbles',
       async run() {
