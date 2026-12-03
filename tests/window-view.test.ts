@@ -3,7 +3,11 @@ import { SIMULATION_BOX } from '../src/game/core/constants';
 import {
   boxRectInVisible,
   boxToVisible,
+  coverRect,
   cssPixelsPerStagePixel,
+  SHAKE_MARGIN,
+  stageScale,
+  viewAtScale,
   fieldToVisible,
   insideVisible,
   outsideVisible,
@@ -147,4 +151,81 @@ test('the radar ring is 200 to 220 at the box size and follows the smaller half-
     inner: 0,
     outer: 10,
   });
+});
+
+test('a view at a scale that is no draw-size step is not clamped; windowView is one at a step', () => {
+  const fit = 390 / 550,
+    view = viewAtScale({ width: 390, height: 844, scale: fit });
+  expect(view.drawSize).toBe(fit);
+  expect(view.visible.width).toBeCloseTo(550, 9);
+  expect(view.visible.height).toBeCloseTo(844 / fit, 9);
+  expect(viewAtScale({ width: 1920, height: 1080, scale: 2 })).toEqual(
+    windowView({ width: 1920, height: 1080, drawSize: 2 }),
+  );
+});
+
+test.each([
+  // [window, draw size, game scale, fixed-layout scale]
+  ['1920x1080 desktop', 1920, 1080, 2, 2, 2],
+  ['2560x1080 ultrawide', 2560, 1080, 2, 2, 2],
+  ['1366x768 desktop', 1366, 768, 2, 2, 1366 / 550 > 768 / 450 ? 768 / 450 : 1366 / 550],
+  ['600x400 small window', 600, 400, 2, 2, 400 / 450],
+  ['390x844 phone', 390, 844, 1, 1, 390 / 550],
+  ['844x390 phone, landscape', 844, 390, 1, 1, 390 / 450],
+])('scale per screen: %s', (_name, width, height, drawSize, game, fixed) => {
+  // The game is laid out at exactly the draw size, whatever the window; a 550x450 layout at
+  // min(draw size, fit).
+  expect(stageScale({ width, height, drawSize, game: true })).toBe(game);
+  expect(stageScale({ width, height, drawSize, game: false })).toBeCloseTo(fixed, 12);
+  // Either way the box is centred and the view reaches the window's edges.
+  for (const isGame of [true, false]) {
+    const scale = stageScale({ width, height, drawSize, game: isGame }),
+      view = viewAtScale({ width, height, scale });
+    expect(view.visible.width * scale).toBeCloseTo(width, 9);
+    expect(view.visible.height * scale).toBeCloseTo(height, 9);
+  }
+});
+
+test('the 550x450 layout always fits its window, and the game does not shrink to fit', () => {
+  const fixed = viewAtScale({
+    width: 390,
+    height: 844,
+    scale: stageScale({ width: 390, height: 844, drawSize: 1, game: false }),
+  });
+  expect(fixed.visible.width).toBeGreaterThanOrEqual(550 - 1e-9);
+  const game = viewAtScale({
+    width: 390,
+    height: 844,
+    scale: stageScale({ width: 390, height: 844, drawSize: 1, game: true }),
+  });
+  // A phone just sees less: 390 stage pixels, narrower than the box.
+  expect(game.visible.width).toBe(390);
+  expect(boxRectInVisible(game).left).toBe(-80);
+});
+
+test('a degenerate window gives the draw size', () => {
+  expect(stageScale({ width: 0, height: 0, drawSize: 2, game: false })).toBe(2);
+  expect(stageScale({ width: NaN, height: 100, drawSize: 2, game: false })).toBe(2);
+});
+
+test('flashes and screen effects cover the visible area, plus the shake margin when asked', () => {
+  const box = viewGeometry(),
+    wide = windowView({ width: 1920, height: 1080, drawSize: 2 }),
+    narrow = windowView({ width: 390, height: 844, drawSize: 1 });
+  expect(coverRect(box)).toEqual({ left: -275, top: -225, width: 550, height: 450 });
+  expect(coverRect(box, SHAKE_MARGIN)).toEqual({ left: -315, top: -265, width: 630, height: 530 });
+  expect(coverRect(wide)).toEqual({ left: -480, top: -270, width: 960, height: 540 });
+  expect(coverRect(wide, SHAKE_MARGIN)).toEqual({
+    left: -520,
+    top: -310,
+    width: 1040,
+    height: 620,
+  });
+  expect(coverRect(narrow)).toEqual({ left: -195, top: -422, width: 390, height: 844 });
+  // Centred on the view's centre, which is the box's centre.
+  for (const view of [wide, narrow]) {
+    const rect = coverRect(view, SHAKE_MARGIN);
+    expect(rect.left + rect.width / 2).toBe(0);
+    expect(rect.top + rect.height / 2).toBe(0);
+  }
 });

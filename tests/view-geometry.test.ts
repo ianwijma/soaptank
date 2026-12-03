@@ -167,8 +167,9 @@ const core = join(root, 'src', 'game', 'core');
 // The files that declare the visible area and its geometry; reading them is what is looked for.
 const geometry = join(core, 'view-geometry.ts');
 const declaring = [join(core, 'constants.ts'), geometry];
-// The one known exception: drawing-only HUD state that the World holds and passes `viewZoom`.
-// Workstream A's radar step moves it out of the simulation; remove this entry then.
+// The one known exception: drawing-only HUD state that the World holds and hands `viewZoom` and
+// `viewArea` (the visible area the browser sets, a plain drawing-only property). The World itself
+// names neither the geometry module nor its functions; it only passes the two numbers on.
 const allowed = ['src/game/core/tactical-hud.ts'];
 
 // Relative and `@/` specifiers, resolved as in tests/layer-imports.test.ts; packages are skipped.

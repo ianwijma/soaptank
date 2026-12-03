@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
 import { SIMULATION_BOX, VISIBLE_AREA } from '../src/game/core/constants';
+import paint from '../src/game/data/main-background.json';
 
 // The simulation box and the visible area start at the same size, but they are two separate
 // numbers so one can change without the other (docs/v2-plan.md, section 5, phase 4).
@@ -127,6 +128,58 @@ test(':root carries the visible area, equal to VISIBLE_AREA', () => {
   // Declared once in the whole file, so no later rule can set another size.
   for (const name of ['--visible-width', '--visible-height', '--visible-ratio'])
     expect(css.split(`${name}:`).length - 1).toBe(1);
+});
+
+// The stylesheet's gradients and the background canvas's are one picture: the same two end colours,
+// so there is no step where the canvas (the box's rectangle, grown to the window) ends.
+test('the gradients behind the stage have the colours of the background canvas', () => {
+  const stops = paint.fill.stops.filter(
+    (stop, i, all) => i === 0 || stop.ratio !== all[i - 1].ratio,
+  );
+  const colours = stops.slice(0, 2).map((stop) => `rgb(${stop.color.join(' ')})`);
+  expect(colours).toEqual(['rgb(7 163 180)', 'rgb(6 61 96)']);
+  for (const selector of ['.stage-frame', '.stage-background']) {
+    const body = cssRules.find(
+      (rule) => rule.selector === selector && rule.body.includes('gradient'),
+    )?.body;
+    expect(body).toBeDefined();
+    const found = [...body!.matchAll(/rgb\([^)]*\)/g)].map((match) => match[0]);
+    expect(found).toEqual(colours);
+  }
+});
+
+test('the window view the stylesheet lays out follows the stage scale, and the game is at the draw size', () => {
+  const shell = cssRules.find((rule) => rule.selector === '.site-shell')!.body;
+  expect(shell).toContain('--view-width: calc(100dvw / var(--stage-fit));');
+  expect(shell).toContain('--view-height: calc(100dvh / var(--stage-fit));');
+  expect(shell).toContain('--view-left: calc((var(--view-width) - var(--visible-width)) / 2);');
+  expect(shell).toContain('--view-top: calc((var(--view-height) - var(--visible-height)) / 2);');
+  expect(
+    cssRules.find((rule) => rule.selector === ".site-shell[data-stage-scale='draw']")?.body,
+  ).toContain('--stage-fit: var(--draw-size);');
+  // The stage box is not clipped (the canvases reach past it); the frame clips at the window.
+  expect(cssRules.find((rule) => rule.selector === '.stage-space')!.body).toContain(
+    'overflow: visible;',
+  );
+  expect(cssRules.find((rule) => rule.selector === '.stage-frame')!.body).toContain(
+    'overflow: clip;',
+  );
+});
+
+test('everything that must cover the window is placed from the view, not from the box', () => {
+  for (const selector of [
+    '.main-background',
+    '.game-canvas canvas',
+    '.main-flashes',
+    '.modal-scrim',
+    '.dim-layer.upgrade-dim',
+  ]) {
+    const body = cssRules.find((rule) => rule.selector === selector)?.body ?? '';
+    expect(body).toContain('var(--view-width)');
+    expect(body).toContain('var(--view-height)');
+    expect(body).toContain('var(--view-left)');
+    expect(body).toContain('var(--view-top)');
+  }
 });
 
 // CSS rules outside :root that keep a bare stage number.

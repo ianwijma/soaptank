@@ -1,7 +1,14 @@
 import { StageRuntime } from '../src/game/services/stage-runtime';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { expect, test } from 'bun:test';
-import { BackgroundParticles, MainBackground } from '../src/game/core/main-background';
+import {
+  BackgroundParticles,
+  BASE_PARTICLE_COUNT,
+  MainBackground,
+  MIN_PARTICLE_COUNT,
+  particleTarget,
+} from '../src/game/core/main-background';
+import { windowView } from '../src/game/core/view-geometry';
 import paint from '../src/game/data/main-background.json';
 import { MainBackgroundView, particleParallax } from '../src/game/render/main-background-view';
 
@@ -170,6 +177,142 @@ test('Main has two identical layers and efficiency freezes their pixels and fram
   background.running = true;
   background.advance();
   expect(background.revision).toBe(2);
+});
+
+/** A small seeded source with the full range, so particles spread over any area. */
+function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) % 4294967296;
+    return state / 4294967296;
+  };
+}
+
+test('the particle target is the original density per area: 15 at 550x450, more in a wider window', () => {
+  expect(particleTarget({ width: 550, height: 450 })).toBe(BASE_PARTICLE_COUNT);
+  expect(BASE_PARTICLE_COUNT).toBe(15);
+  expect(particleTarget({ width: 960, height: 540 })).toBe(31); // 1920x1080 at draw size 2
+  expect(particleTarget({ width: 1280, height: 540 })).toBe(42); // 2560x1080 at 2
+  expect(particleTarget({ width: 390, height: 844 })).toBe(20); // a phone upright at 1
+  expect(particleTarget({ width: 5120, height: 2880 })).toBe(894); // 2560x1440 at 0.5
+  expect(particleTarget({ width: 20, height: 20 })).toBe(MIN_PARTICLE_COUNT);
+  // Per area it stays within rounding of the original.
+  for (const [w, h] of [
+    [960, 540],
+    [1280, 540],
+    [683, 384],
+    [3440, 1440],
+  ]) {
+    const perArea = (particleTarget({ width: w, height: h }) * 550 * 450) / (w * h);
+    // Rounding to whole particles moves it by at most half a particle's worth of area.
+    expect(Math.abs(perArea - 15)).toBeLessThanOrEqual((0.5 * (550 * 450)) / (w * h) + 1e-9);
+  }
+});
+
+test('an area of 550x450 changes nothing: the same draws give the same particles', () => {
+  const plain = new BackgroundParticles(seeded(7)),
+    sized = new BackgroundParticles(seeded(7));
+  sized.setArea({ width: 550, height: 450 });
+  for (let i = 0; i < 60; i++) {
+    plain.advance();
+    sized.advance();
+    expect(sized.painted).toEqual(plain.painted);
+  }
+});
+
+test('particles are born over the whole area, die at its edge, and fill it to its density', () => {
+  const area = { width: 1280, height: 540 },
+    layer = new BackgroundParticles(seeded(11));
+  layer.setArea(area);
+  let beyondOldBox = 0,
+    most = 0;
+  for (let i = 0; i < 400; i++) {
+    layer.advance();
+    for (const p of layer.painted) {
+      if (!p.dead) {
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x).toBeLessThanOrEqual(area.width);
+        expect(p.y).toBeGreaterThanOrEqual(0);
+        expect(p.y).toBeLessThanOrEqual(area.height);
+      }
+      if (p.x > 550 || p.y > 450) beyondOldBox++;
+    }
+    most = Math.max(most, layer.painted.length);
+  }
+  // Particles live well past the old box edge: it is no edge of the picture.
+  expect(beyondOldBox).toBeGreaterThan(100);
+  expect(most).toBeGreaterThanOrEqual(particleTarget(area));
+});
+
+test('a smaller area takes the particles outside it with it', () => {
+  const layer = new BackgroundParticles(seeded(3));
+  layer.setArea({ width: 1000, height: 800 });
+  for (let i = 0; i < 50; i++) layer.advance();
+  layer.setArea({ width: 300, height: 200 });
+  layer.advance();
+  for (const p of layer.painted) if (p.x > 300 || p.y > 200) expect(p.dead).toBe(true);
+});
+
+test('the view paints particles anywhere in a wide window and sizes its canvases to it', () => {
+  withCanvas((painted) => {
+    const background = new MainBackground(() => 0.5),
+      layer = background.layers[1];
+    background.setArea({ width: 960, height: 540 });
+    background.advance();
+    const view = new MainBackgroundView(windowView({ width: 1920, height: 1080, drawSize: 2 }));
+    expect(view.size).toEqual({ width: 960, height: 540 });
+    // A particle beyond the old 550x450 box is drawn.
+    layer.painted.forEach((p) => {
+      p.x = 900;
+      p.y = 500;
+    });
+    view.draw(background);
+    expect(painted()).toEqual(['900,500']);
+    // A new view resizes it, and the next draw paints the whole of the new size.
+    view.resize(windowView({ width: 390, height: 844, drawSize: 1 }));
+    expect(view.size).toEqual({ width: 390, height: 844 });
+    layer.painted.forEach((p) => {
+      p.x = 389;
+      p.y = 843;
+    });
+    view.draw(background);
+    expect(painted()).toEqual(['389,843']);
+  });
+});
+
+test('the gradient is laid over the box and held past it, like the stylesheet', () => {
+  const stops: [number, number, number, number][] = [];
+  const context = {
+    createImageData: (width: number, height: number) => ({
+      width,
+      data: new Uint8ClampedArray(width * height * 4),
+    }),
+    putImageData() {},
+    createLinearGradient: (x0: number, y0: number, x1: number, y1: number) => {
+      stops.push([x0, y0, x1, y1]);
+      return { addColorStop() {} };
+    },
+    drawImage() {},
+    fillRect() {},
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) },
+  });
+  try {
+    new MainBackgroundView();
+    new MainBackgroundView(windowView({ width: 1920, height: 1080, drawSize: 2 }));
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+  // At 550x450 it is the authored one; in 960x540 it is moved down by the box's top (45).
+  expect(stops[0][1]).toBeCloseTo(-0.95);
+  expect(stops[0][3]).toBeCloseTo(450.95);
+  expect(stops[1][1]).toBeCloseTo(45 - 0.95);
+  expect(stops[1][3]).toBeCloseTo(45 + 450.95);
+  expect(stops[1][0]).toBeCloseTo(205 + 275);
 });
 
 test('efficiency Off forcibly resumes a paused background, including repeated Off actions', () => {
