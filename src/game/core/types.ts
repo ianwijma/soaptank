@@ -359,7 +359,6 @@ export interface Settings {
   sound: boolean;
   music: boolean;
   shake: boolean;
-  quality: 'high' | 'medium' | 'low';
   efficient: boolean;
   h1: string;
   h2: string;

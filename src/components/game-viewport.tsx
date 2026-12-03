@@ -7,12 +7,14 @@ import { GameInput } from '@/game/services/game-input';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import type { RenderScaleSource } from '@/game/services/render-scale';
 export function GameViewport({
   world,
   pack,
   settings,
   audio,
   stage,
+  renderScale,
   onChange,
   onReady,
   isUpgradeOpen,
@@ -22,6 +24,8 @@ export function GameViewport({
   settings: Settings;
   audio: AudioManager | null;
   stage: StageRuntime;
+  /** How big the stage is shown. Without it the canvas is drawn at one pixel per stage pixel. */
+  renderScale?: RenderScaleSource;
   onChange: () => void;
   onReady?: () => void;
   isUpgradeOpen?: () => boolean;
@@ -76,6 +80,7 @@ export function GameViewport({
   useLayoutEffect(() => {
     let cancelled = false,
       unsubscribe: (() => void) | undefined,
+      unsubscribeScale: (() => void) | undefined,
       releaseCapture: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
       input: GameInput | undefined;
@@ -84,6 +89,11 @@ export function GameViewport({
       if (cancelled || !host.current) return;
       renderer = new GameRenderer(pack, true);
       try {
+        if (renderScale) {
+          const target = renderer;
+          target.setRenderScale(renderScale.current);
+          unsubscribeScale = renderScale.subscribe((scale) => target.setRenderScale(scale));
+        }
         await renderer.init(host.current, settingsRef.current);
         if (cancelled) {
           renderer.destroy();
@@ -142,11 +152,12 @@ export function GameViewport({
       cancelled = true;
       releaseCapture?.();
       unsubscribe?.();
+      unsubscribeScale?.();
       input?.dispose();
       world.onCameraMove = () => {};
       if (renderer?.app.renderer) renderer.destroy();
     };
-  }, [world, pack, audio, stage]);
+  }, [world, pack, audio, stage, renderScale]);
   return (
     <div
       ref={host}

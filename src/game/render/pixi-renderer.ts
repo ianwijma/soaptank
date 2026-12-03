@@ -4,7 +4,7 @@ import { VISIBLE_AREA } from '../core/constants';
 import type { PoseReader } from '../core/art/pose-store';
 import { DEG } from '../core/math';
 import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
-import { stageSharpness } from './sharpness';
+import { STAGE_ANTIALIAS, UNSCALED, stageResolution, type RenderScale } from './sharpness';
 import { MainBackgroundView } from './main-background-view';
 import type { Field, Pickup, Projectile, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
@@ -67,7 +67,9 @@ export class GameRenderer {
   private background: Sprite | null = null;
   private destroyed = false;
   private history = new MotionHistory();
-  private quality: Settings['quality'] | null = null;
+  private renderScale: RenderScale = UNSCALED;
+  private appliedResolution = 0;
+  private appliedEfficient: boolean | null = null;
   constructor(
     public assets: AssetPack,
     private externalMainEffects = false,
@@ -77,13 +79,31 @@ export class GameRenderer {
     this.app.render();
     context.drawImage(this.app.canvas, 0, 0, VISIBLE_AREA.width, VISIBLE_AREA.height);
   }
+  /** How big the stage is shown; the next `draw` applies the matching canvas resolution. */
+  setRenderScale(scale: RenderScale) {
+    this.renderScale = scale;
+  }
+  /** The backing store is rounded to whole pixels; the canvas is still shown at the stage size. */
+  private keepStageSize() {
+    this.app.canvas.style.width = `${VISIBLE_AREA.width}px`;
+    this.app.canvas.style.height = `${VISIBLE_AREA.height}px`;
+  }
+  private stageResolution(settings: Settings) {
+    return stageResolution({
+      ...this.renderScale,
+      stageWidth: VISIBLE_AREA.width,
+      stageHeight: VISIBLE_AREA.height,
+      efficient: settings.efficient,
+    });
+  }
   async init(host: HTMLElement, settings: Settings) {
+    const resolution = this.stageResolution(settings);
     await this.app.init({
       width: VISIBLE_AREA.width,
       height: VISIBLE_AREA.height,
       backgroundAlpha: 0,
-      antialias: stageSharpness(settings.quality).antialias,
-      resolution: stageSharpness(settings.quality).resolution,
+      antialias: STAGE_ANTIALIAS,
+      resolution,
       autoDensity: true,
       autoStart: false,
       preference: 'webgl',
@@ -91,7 +111,10 @@ export class GameRenderer {
     });
     this.app.canvas.setAttribute('aria-hidden', 'true');
     host.appendChild(this.app.canvas);
-    this.quality = settings.quality;
+    this.appliedResolution = resolution;
+    this.keepStageSize();
+    this.appliedEfficient = settings.efficient;
+    this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     if (!this.externalMainEffects) {
       const texture = Texture.from(new MainBackgroundView().canvas);
       this.ownedTextures.push(texture);
@@ -185,16 +208,21 @@ export class GameRenderer {
     return node;
   }
   /**
-   * `alpha` in [0, 1) is how far the present moment lies between the previous rule step and the
-   * latest one (see `frame`); the default 1 draws the latest state.
+   * `alpha` in [0, 1) is the fraction of a step that has passed since the latest rule step: the
+   * picture blends from the previous step's placement to the latest (see `frame`). The default 1
+   * draws the latest state.
    */
   draw(world: World, settings: Settings, alpha = 1) {
     const motion = new MotionView(this.history, world, alpha);
-    if (settings.quality !== this.quality) {
-      this.quality = settings.quality;
-      const sharpness = stageSharpness(settings.quality);
-      this.app.renderer.resize(VISIBLE_AREA.width, VISIBLE_AREA.height, sharpness.resolution);
-      this.app.canvas.style.imageRendering = sharpness.imageRendering;
+    const resolution = this.stageResolution(settings);
+    if (resolution !== this.appliedResolution) {
+      this.appliedResolution = resolution;
+      this.app.renderer.resize(VISIBLE_AREA.width, VISIBLE_AREA.height, resolution);
+      this.keepStageSize();
+    }
+    if (settings.efficient !== this.appliedEfficient) {
+      this.appliedEfficient = settings.efficient;
+      this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     }
     this.overlay.clear();
     const offset = this.externalMainEffects ? NO_SHAKE : drawnShake(world, settings);

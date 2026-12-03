@@ -285,6 +285,7 @@
     "projectile-clocks.spec.ts": "engine",
     "projectile-order.spec.ts": "engine",
     "recorded-run.spec.ts": "engine",
+    "render-scale.spec.ts": "presentation",
     "screen-effects.spec.ts": "presentation",
     "screens.spec.ts": "presentation",
     "secondary-help.spec.ts": "presentation",

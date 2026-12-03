@@ -44,6 +44,20 @@ describe('draw limiter', () => {
     expect(draws(frames(30, 5, 2)).every(Boolean)).toBe(true);
   });
 
+  test.each([59.94, 60.01, 60.05, 60.1, 61])('a %d Hz screen draws every frame', (hz) => {
+    expect(draws(frames(hz, 60)).every(Boolean)).toBe(true);
+  });
+
+  test('a 60 Hz screen with 3 ms of jitter draws every frame', () => {
+    expect(draws(frames(60, 60, 3)).every(Boolean)).toBe(true);
+  });
+
+  test.each([75, 90, 165])('a %i Hz screen draws 60 (+-1) times a second', (hz) => {
+    const result = draws(frames(hz, 10, 0.3));
+    const perSecond = result.filter(Boolean).length / 10;
+    expect(Math.abs(perSecond - 60)).toBeLessThanOrEqual(1);
+  });
+
   test('a long pause does not cause a burst afterwards', () => {
     for (const hz of [60, 120, 144, 240]) {
       const limiter = new DrawLimiter();

@@ -109,7 +109,6 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
       sound: true,
       music: true,
       shake: true,
-      quality: 'high',
       efficient: false,
       h1: 'ArrowUp',
       h2: 'KeyS',

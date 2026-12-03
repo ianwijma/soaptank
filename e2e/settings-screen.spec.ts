@@ -80,7 +80,7 @@ test(`paused settings retain row identities and gate hotkeys on the shared stage
   const y = (selector: string) =>
     page.locator(selector).evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f);
   const title = '[data-settings-piece="settings:Title_mc"]',
-    quality = '[data-settings-piece="settings:Quality_mc"]';
+    music = '[data-settings-piece="settings:Music_mc"]';
   await advance(100);
   const originalDialog = await page
     .getByRole('dialog', { name: 'Paused', exact: true })
@@ -89,7 +89,7 @@ test(`paused settings retain row identities and gate hotkeys on the shared stage
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await advance(1);
   expect(await y(title)).toBe(289.4);
-  expect(await y(quality)).toBe(340.45);
+  expect(await y(music)).toBe(340.45);
   await advance(100);
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
   expect(await dialog.evaluate((node, old) => node === old, originalDialog)).toBe(true);
