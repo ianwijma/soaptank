@@ -1,21 +1,29 @@
 import { Container, Graphics } from 'pixi.js';
-import { VISIBLE_AREA } from '../core/constants';
 import { rotate } from '../core/math';
 import type { TacticalHudState } from '../core/tactical-hud';
+import { radarRing, viewGeometry, type ViewGeometry } from '../core/view-geometry';
 import type { HudShifts } from './motion-view';
 
-/** Ally rings, radar arrows and readouts are siblings of the fixed-stage HUD. */
+/**
+ * Ally rings, radar arrows and readouts are siblings of the fixed-stage HUD. The state's positions
+ * are in visible-area pixels of the view, so whoever places `root` puts its origin at the visible
+ * area's top left; the radar arrows sit on `radarRing(view)` around the view's centre.
+ */
 export class TacticalHudView {
   root = new Container();
   private paint = new Graphics();
   constructor() {
     this.root.addChild(this.paint);
   }
-  /** `shifts` move rings and health bars with their tanks' drawn places (smooth motion). */
-  update(state: TacticalHudState, shifts?: HudShifts) {
-    this.draw(state, shifts);
+  /**
+   * `shifts` move rings and health bars with their tanks' drawn places (smooth motion). Without a
+   * `view` it is the 550x450 one (the fixtures').
+   */
+  update(state: TacticalHudState, shifts?: HudShifts, view: ViewGeometry = viewGeometry()) {
+    this.draw(state, shifts, view);
   }
-  private draw(state: TacticalHudState, shifts?: HudShifts) {
+  private draw(state: TacticalHudState, shifts: HudShifts | undefined, view: ViewGeometry) {
+    const ring = radarRing(view);
     const g = this.paint.clear();
     for (const ally of state.allies) {
       const radius = ally.width / 2,
@@ -44,12 +52,12 @@ export class TacticalHudView {
         });
       } else {
         const points = [
-          { x: 200, y: -10 },
-          { x: 220, y: 0 },
-          { x: 200, y: 10 },
+          { x: ring.inner, y: -10 },
+          { x: ring.outer, y: 0 },
+          { x: ring.inner, y: 10 },
         ].flatMap((point) => {
           const p = rotate(point, indicator.angle);
-          return [VISIBLE_AREA.cx + p.x, VISIBLE_AREA.cy + p.y];
+          return [view.visible.cx + p.x, view.visible.cy + p.y];
         });
         g.poly(points).fill({ color: 0xffffff, alpha: 0.6 });
       }

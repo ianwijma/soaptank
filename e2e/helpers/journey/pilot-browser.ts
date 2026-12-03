@@ -164,11 +164,14 @@ class JourneyPilot {
     this.key('Space', input.secondary);
     const host = document.querySelector<HTMLElement>('.game-canvas');
     if (!host) return;
+    // The picture is the canvas, which covers the window; the world holds the view it is drawn in.
+    const canvas = host.querySelector('canvas');
+    if (!canvas) return;
     const zoom = world.viewZoom || 1,
-      box = host.getBoundingClientRect();
+      shown = canvas.getBoundingClientRect();
     // The aim is in pixels of the simulation box; the pointer goes to the visible area.
-    const view = viewGeometry({ zoom }),
-      screen = visibleToScreen(view, box, boxToVisible(view, input.aim));
+    const view = viewGeometry({ visible: world.viewArea, zoom }),
+      screen = visibleToScreen(view, shown, boxToVisible(view, input.aim));
     const at = { clientX: screen.x, clientY: screen.y };
     this.pointer(host, 'pointermove', at);
     if (input.fire !== this.firing) {

@@ -1,9 +1,14 @@
 import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
+import { VISIBLE_AREA } from '../src/game/core/constants';
 import { allyHealthFrame, enemyHealthWidth, TacticalHudState } from '../src/game/core/tactical-hud';
+import { windowView } from '../src/game/core/view-geometry';
 import { STARTER } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
+
+/** The 550x450 view at a zoom: what these tests used to pass as a bare number. */
+const zoomed = (zoom: number) => ({ visible: VISIBLE_AREA, zoom });
 
 const design = {
   ...STARTER,
@@ -43,7 +48,7 @@ test('interface parts deduplicate in mounted order; bars keep stage height/offse
     width: 120,
     fill: 0.5,
   });
-  hud.updatePassives(player, [enemy, far], 0.5);
+  hud.updatePassives(player, [enemy, far], zoomed(0.5));
   expect(hud.passives.map((p) => p.kind)).toEqual(['health', 'health']);
   expect(hud.passives[0]).toMatchObject({ x: 315, y: 235 - 10 - enemy.radius, width: 120 });
 });
@@ -62,6 +67,33 @@ test('radar uses strict center boundaries and the bearing angle, independent of 
   far.y = player.y - 226;
   hud.updatePassives(player, [far]);
   expect(hud.passives[0]).toMatchObject({ angle: -90 });
+});
+test('the radar tests against the real visible area: a wide view sees what a narrow one does not', () => {
+  const { player, far } = scene(), // far is 300 right of the avatar, 0 up
+    wide = windowView({ width: 1920, height: 1080, drawSize: 2 }),
+    narrow = windowView({ width: 390, height: 844, drawSize: 1 }),
+    hud = new TacticalHudState();
+  player.design = { ...STARTER, parts: [design.parts[3]] };
+  hud.updatePassives(player, [far], wide);
+  expect(hud.passives).toEqual([]); // 300 < 960 / 2: on screen in a 1920 wide window
+  hud.updatePassives(player, [far], narrow);
+  expect(hud.passives[0]).toEqual({ kind: 'radar', uid: far.uid, angle: 0 }); // 300 > 195
+  // The narrow view is tall: an enemy 300 above is still on screen there.
+  far.x = player.x;
+  far.y = player.y - 300;
+  hud.updatePassives(player, [far], narrow);
+  expect(hud.passives).toEqual([]);
+  hud.updatePassives(player, [far], wide); // 300 > 540 / 2
+  expect(hud.passives[0]).toMatchObject({ kind: 'radar', angle: -90 });
+});
+test('rings and bars are placed from the real view centre, whatever its size', () => {
+  const { player, enemy } = scene(),
+    wide = windowView({ width: 1920, height: 1080, drawSize: 2 }),
+    hud = new TacticalHudState();
+  hud.updateAllies([enemy], player, wide);
+  expect(hud.allies[0]).toMatchObject({ x: wide.visible.cx + 80, y: wide.visible.cy + 20 });
+  hud.updateAllies([enemy], player, zoomed(1));
+  expect(hud.allies[0]).toMatchObject({ x: 355, y: 245 });
 });
 test('stun retains passive artwork, jam clears it, and dying enemies drop their readout', () => {
   const { player, enemy, far } = scene(),
@@ -83,11 +115,11 @@ test('stun retains passive artwork, jam clears it, and dying enemies drop their 
 test('ally snapshots retain fixed HUD size and include newly summoned units without moving older rings twice', () => {
   const { player, enemy: ally } = scene(),
     hud = new TacticalHudState();
-  hud.updateAllies([ally], player, 0.5);
+  hud.updateAllies([ally], player, zoomed(0.5));
   expect(hud.allies[0]).toMatchObject({ x: 315, y: 235, width: ally.radius * 2.1, frame: 51 });
   ally.x += 100;
   const added = createTank(4, STARTER, 'ally', 100, 80);
-  hud.includeNewAllies([ally, added], player, 0.5);
+  hud.includeNewAllies([ally, added], player, zoomed(0.5));
   expect(hud.allies.map((a) => a.x)).toEqual([315, 275]);
   expect(hud.allies[1].frame).toBe(1);
 });

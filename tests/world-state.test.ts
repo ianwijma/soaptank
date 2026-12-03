@@ -86,6 +86,7 @@ const INVENTORY: Record<string, Kind> = {
   editSlider: 'drawing',
   revision: 'drawing',
   viewZoom: 'drawing',
+  viewArea: 'drawing',
   mapHovered: 'drawing',
   mainEffects: 'drawing',
   profileClass: 'drawing',

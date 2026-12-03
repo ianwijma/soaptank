@@ -88,7 +88,7 @@ import { HudState, firePanelHeight } from '../core/hud';
 import { EditSliderState } from '../core/edit-slider';
 import { tutorialForAttachment } from '../core/tutorial';
 import { FieldVisit } from '../core/field-visit';
-import { TacticalHudState } from '../core/tactical-hud';
+import { DEFAULT_VIEW_AREA, TacticalHudState, type HudView } from '../core/tactical-hud';
 import { disabledTargetLocks, type TargetLockHooks } from '../core/target-lock';
 import { combatEffect, type CombatEffect, type EffectOptions } from './effects';
 import { expireInfectionTarget } from './infection-projectile';
@@ -397,6 +397,12 @@ export class World {
   transit: Transit | null = null;
   targetLocks: TargetLockHooks = disabledTargetLocks;
   viewZoom = 1;
+  /**
+   * The visible area in stage pixels, set by the browser each step like `viewZoom`: the radar's
+   * off-screen test and the HUD's positions are drawn in it. Drawing only; no rule reads it, and the
+   * recorded-run fingerprint leaves it out.
+   */
+  viewArea: HudView['visible'] = DEFAULT_VIEW_AREA;
   bossTriggered = false;
   bossDefeated = false;
   secondaryCounter = 0;
@@ -816,9 +822,13 @@ export class World {
     this.tacticalHud.updatePassives(
       tank,
       this.field.enemies,
-      this.viewZoom,
+      this.hudViewNow(),
       this.flow.state === 'collapse',
     );
+  }
+  /** What the tactical HUD is drawn for: the visible area and zoom the browser set (drawing only). */
+  private hudViewNow(): HudView {
+    return { visible: this.viewArea, zoom: this.viewZoom };
   }
   stopPrimaryFire() {
     for (const gun of this.player.guns) if (gun.part.type === 2017) stopDamageBeam(this, gun);
@@ -839,7 +849,7 @@ export class World {
   }
   private tickActiveFields(input: InputFrame) {
     this.actorParents.sync(this);
-    this.tacticalHud.updateAllies(this.allies, this.player, this.viewZoom);
+    this.tacticalHud.updateAllies(this.allies, this.player, this.hudViewNow());
     this.inField(this.currentField, () => this.tickField(input, this.fieldVisit));
     const transit = this.transit;
     if (transit) this.inField(transit.next, () => this.tickField(input, transit.visit));
@@ -950,7 +960,7 @@ export class World {
     };
     this.fieldDisplays.beginCollapse(this.field);
     this.flow.collapse();
-    this.tacticalHud.updatePassives(this.player, this.field.enemies, this.viewZoom, true);
+    this.tacticalHud.updatePassives(this.player, this.field.enemies, this.hudViewNow(), true);
     this.revision++;
   }
   private tickCollapse() {
