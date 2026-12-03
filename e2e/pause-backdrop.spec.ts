@@ -162,6 +162,9 @@ test(`the picture behind the pause panel holds still and moves again on resume`,
   await resume();
   await press('Add burst');
   await advance(5);
+  // Clicking PLAY left the pointer where the next panel's PLAY button appears. Its hover colour
+  // fades in over real time, not stage frames, so it could still be changing between screenshots.
+  await page.mouse.move(0, 0);
   await press('Pause again');
   await advance(100);
   const held = await stage.screenshot();
