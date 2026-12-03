@@ -15,6 +15,15 @@ test('a pause draws once, then keeps that picture until the world runs again', (
   expect(picture.next(true, 1, [1])).toBe('draw');
 });
 
+test('a held picture is rendered again after the artwork textures were swapped', () => {
+  const picture = new HeldPicture();
+  expect(picture.next(true, 1, [1], 0)).toBe('draw');
+  expect(picture.next(true, 1, [1], 0)).toBe('keep');
+  expect(picture.next(true, 1, [1], 1)).toBe('repaint');
+  expect(picture.next(true, 1, [1], 1)).toBe('keep');
+  expect(picture.next(true, 1, [2], 2)).toBe('draw');
+});
+
 test('a held picture is rendered again for a new resolution, built again for a new scene', () => {
   const picture = new HeldPicture();
   picture.next(true, 1, [1, 0]);

@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
-import { ArtBuckets, type ArtBucketsOptions } from '../src/game/assets/art-buckets';
+import {
+  ArtBuckets,
+  backgroundPacer,
+  type ArtBucketsOptions,
+} from '../src/game/assets/art-buckets';
 import { AssetPack } from '../src/game/assets/asset-pack';
 import { alphaHit, type Raster } from '../src/game/assets/raster';
 
@@ -228,4 +232,26 @@ test('disposing releases the bucket in use and points the views back at the base
   expect(s.buckets.view.part(1001)).toBe(s.base.part(1001));
   s.buckets.request(4); // ignored once disposed
   expect(s.pending()).toBe(0);
+});
+
+test('a bucket change still yields in a hidden page, so it never blocks in one piece', async () => {
+  const scope = globalThis as unknown as Record<string, unknown>;
+  const saved = { document: scope.document, scheduler: scope.scheduler };
+  let yields = 0;
+  scope.document = { hidden: true };
+  scope.scheduler = {
+    yield: async () => {
+      yields++;
+    },
+  };
+  try {
+    const pacer = backgroundPacer();
+    const end = performance.now() + 8;
+    while (performance.now() < end); // more than the 6 ms budget
+    await pacer.tick();
+    expect(yields).toBe(1);
+  } finally {
+    scope.document = saved.document;
+    scope.scheduler = saved.scheduler;
+  }
 });

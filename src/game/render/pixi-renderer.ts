@@ -9,7 +9,7 @@ import {
 } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
 import { ArtBuckets } from '../assets/art-buckets';
-import { timePacer } from '../assets/load-steps';
+import { nextTask } from '../assets/load-steps';
 import { VISIBLE_AREA } from '../core/constants';
 import type { PoseReader } from '../core/art/pose-store';
 import { DEG } from '../core/math';
@@ -194,6 +194,8 @@ export class GameRenderer {
       }),
     });
   }
+  /** Counts the bucket switches; a held picture is rendered again after one (old textures are gone). */
+  private textureSwaps = 0;
   private pendingDisc: { scale: number; texture: Texture } | null = null;
   /**
    * Draw and upload the new field disc, in a task of its own. The part textures are made when the
@@ -203,7 +205,7 @@ export class GameRenderer {
   private async prepareBucket(bucket: number, stop: () => boolean) {
     const scale = fieldDiscScale(bucket, FIELD_DISC_SIDE, this.maxTextureSize);
     if (scale === this.fieldScale) return;
-    await timePacer().yieldNow();
+    await nextTask();
     if (stop()) return;
     const texture = this.discTexture(scale);
     (this.app.renderer as WebGLRenderer).texture.initSource(texture.source);
@@ -211,6 +213,7 @@ export class GameRenderer {
   }
   /** The tank views draw the new bucket: take its textures, the new disc, and drop the old ones. */
   private swapBucket() {
+    this.textureSwaps++;
     for (const node of this.tankNodes.values()) node.retexture();
     if (this.pendingDisc) {
       const old = this.fieldTexture;
@@ -221,6 +224,7 @@ export class GameRenderer {
       old?.destroy(true);
     }
     this.rasterTextures.retain(new Set(this.art.rasters()));
+    this.publishArt(); // a held picture draws nothing, so the attributes would stay stale
   }
   /** The scale bucket the screen needs, asked of the artwork every frame (cheap) and decided on change. */
   private requestArt(settings: Settings) {
@@ -338,14 +342,12 @@ export class GameRenderer {
     const offset = this.externalMainEffects ? NO_SHAKE : drawnShake(world, settings);
     const correction = collapseShakeCorrection(world, settings);
     const paused = this.holds(world);
-    const action = this.heldPicture.next(paused, resolution, [
-      settings.zoom,
-      offset.x,
-      offset.y,
-      correction.x,
-      correction.y,
-      world.revision,
-    ]);
+    const action = this.heldPicture.next(
+      paused,
+      resolution,
+      [settings.zoom, offset.x, offset.y, correction.x, correction.y, world.revision],
+      this.textureSwaps,
+    );
     if (action === 'keep') return;
     if (action === 'repaint') {
       this.app.render();

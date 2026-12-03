@@ -159,6 +159,17 @@ test(`the picture behind the pause panel holds still and moves again on resume`,
   };
 
   await advance(100);
+  // The artwork moves to the bucket this screen needs, in the background, a moment after the game
+  // starts. That switch sharpens the picture, so let it finish while the world runs.
+  await expect
+    .poll(
+      async () => {
+        await advance(5);
+        return page.locator('canvas[data-art-bucket]').first().getAttribute('data-art-bucket');
+      },
+      { timeout: 30000 },
+    )
+    .toBe('1');
   await resume();
   await press('Add burst');
   await advance(5);

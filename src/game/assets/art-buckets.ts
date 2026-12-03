@@ -6,6 +6,16 @@ import { releaseRaster, type Raster } from './raster';
 /** Background drawing hands the thread back after this much work, so play keeps its frames. */
 const BACKGROUND_BUDGET_MS = 6;
 
+/**
+ * The pacer of a bucket change, which runs during play. Unlike the load's, it never treats the
+ * page as hidden: a hidden page would then never yield, and a bucket 8 draw (about 0.5 s) would
+ * block the main thread in one piece. `nextTask` is not throttled in a background tab, so the
+ * change finishes in the same small pieces whether the page is visible or not.
+ */
+export function backgroundPacer(): LoadPacer {
+  return timePacer(BACKGROUND_BUDGET_MS, undefined, undefined, () => false);
+}
+
 export interface ArtBucketsOptions {
   /** Draws the whole pack at a scale into a new variant; stops (and returns what it has) when `stop` says so. */
   build?: (scale: number, pacer: LoadPacer, stop: () => boolean) => Promise<AssetPack>;
@@ -123,7 +133,7 @@ export class ArtBuckets {
   }
 
   private async draw(bucket: number, stop: () => boolean) {
-    const pacer = (this.options.pacer ?? (() => timePacer(BACKGROUND_BUDGET_MS)))();
+    const pacer = (this.options.pacer ?? backgroundPacer)();
     const art = this.options.build
       ? await this.options.build(bucket, pacer, stop)
       : await this.drawPack(bucket, pacer, stop);
