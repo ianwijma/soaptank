@@ -197,7 +197,17 @@ export function artworkBucket(input: ArtworkBucketInput): number {
 }
 
 /**
- * The resolution of the offscreen Pixi apps that draw one tank (creator artwork, portrait).
- * Canvases that copy from them assume it.
+ * The resolution the offscreen Pixi apps that draw one tank start from, and the creator and viewer
+ * keep: canvases that copy from those assume it.
  */
 export const OFFSCREEN_ART_RESOLUTION = 2;
+
+/**
+ * The resolution of the offscreen apps shown during a run (portrait, upgrade menu): the stage's
+ * rule (`stageResolution`, so stepped and capped, with the app's size as the stage size), but never
+ * below `OFFSCREEN_ART_RESOLUTION`. Efficiency Mode stays there.
+ */
+export function offscreenResolution(input: StageResolutionInput): number {
+  if (input.efficient) return OFFSCREEN_ART_RESOLUTION;
+  return Math.max(OFFSCREEN_ART_RESOLUTION, stageResolution(input));
+}

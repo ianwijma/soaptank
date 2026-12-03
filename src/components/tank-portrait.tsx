@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { PoseReader } from '@/game/core/art/pose-store';
 import { VISIBLE_AREA } from '@/game/core/constants';
-import { OFFSCREEN_ART_RESOLUTION } from '@/game/render/sharpness';
 import type { Tank } from '@/game/core/types';
+import type { RenderScaleSource } from '@/game/services/render-scale';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { useOffscreenResolution } from './offscreen-resolution';
 
 /** The current mounted tank above the blurred field; child clips keep their stage clock. */
 export function TankPortrait({
@@ -13,14 +14,24 @@ export function TankPortrait({
   poses,
   tank,
   stage,
+  renderScale,
+  efficient = false,
 }: {
   pack: AssetPack;
   /** The world's poses: the portrait reads the tank's pose and keeps none of its own. */
   poses: PoseReader;
   tank: Tank;
   stage?: StageRuntime;
+  renderScale?: RenderScaleSource;
+  efficient?: boolean;
 }) {
   const host = useRef<HTMLSpanElement>(null);
+  const resolution = useOffscreenResolution(
+    renderScale,
+    efficient,
+    VISIBLE_AREA.width,
+    VISIBLE_AREA.height,
+  );
   const [error, setError] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -42,7 +53,7 @@ export function TankPortrait({
       await app.init({
         width: VISIBLE_AREA.width,
         height: VISIBLE_AREA.height,
-        resolution: OFFSCREEN_ART_RESOLUTION,
+        resolution: resolution.current,
         backgroundAlpha: 0,
         antialias: true,
         autoStart: false,
@@ -53,6 +64,8 @@ export function TankPortrait({
       const view = new TankView(tank.design, pack, textures, poses);
       const unsubscribe = stage?.subscribe({
         draw: () => {
+          if (app.renderer.resolution !== resolution.current)
+            app.renderer.resize(VISIBLE_AREA.width, VISIBLE_AREA.height, resolution.current);
           view.update(tank);
           app.render();
         },
@@ -84,7 +97,7 @@ export function TankPortrait({
       cancelled = true;
       release();
     };
-  }, [pack, poses, tank, stage]);
+  }, [pack, poses, tank, stage, resolution]);
   return (
     <span
       ref={host}

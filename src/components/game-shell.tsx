@@ -596,10 +596,13 @@ export default function GameShell() {
                     onSettingsChange={settingsChange}
                     onSettingsClose={closeOverlay}
                     onMenu={menu}
+                    renderScale={renderScale}
                   />
                 ) : null}
                 {upgrade ? (
                   <UpgradePanel
+                    renderScale={renderScale}
+                    efficient={profile.settings.efficient}
                     pack={pack}
                     stage={stage}
                     menu={upgrade.menu}

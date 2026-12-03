@@ -14,6 +14,7 @@ import {
   type ArtworkBucketInput,
   MAX_CANVAS_SIDE,
   OFFSCREEN_ART_RESOLUTION,
+  offscreenResolution,
   STAGE_ANTIALIAS,
   stageResolution,
   textResolution,
@@ -65,6 +66,25 @@ test('Efficiency Mode draws one canvas pixel per stage pixel', () => {
 
 test('the stage is always antialiased', () => {
   expect(STAGE_ANTIALIAS).toBe(true);
+});
+
+test('the offscreen apps follow the stage rule, never below their base of 2', () => {
+  const app = (cssScale: number, devicePixelRatio: number, efficient = false, side = 550) =>
+    offscreenResolution({
+      cssScale,
+      devicePixelRatio,
+      efficient,
+      stageWidth: side,
+      stageHeight: side,
+    });
+  expect(app(1, 1)).toBe(2);
+  expect(app(2, 1)).toBe(2);
+  expect(app(2, 2)).toBe(4);
+  expect(app(1.2, 2)).toBe(2.5);
+  expect(app(2, 2, true)).toBe(2);
+  // The largest backing store: the longer side stays within the cap.
+  expect(app(20, 2)).toBe(MAX_CANVAS_SIDE / 550);
+  expect(Math.round(550 * app(20, 2))).toBe(MAX_CANVAS_SIDE);
 });
 
 test('a text under the camera follows the canvas resolution and a zoom that enlarges it', () => {
