@@ -1,7 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
 import { UpgradeMenu } from '../../src/game/services/upgrade-menu';
-import { straightBitmap } from '../../src/game/core/bitmap-blur';
 import { MainStage } from '../../src/components/main-stage';
 import { GameViewport } from '../../src/components/game-viewport';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
@@ -80,12 +79,10 @@ function MainEffectsFixture({
         <button onClick={stackFlashes}>Stack flashes</button>
         <button
           onClick={() => {
-            // Explicit boundary fixture: full health and a new, not-yet-painted flash.
+            // Explicit boundary fixture: full health at the menu's birth frame.
             world.onUpgradeMenuOpen = () => {
               upgrade.current = new UpgradeMenu(runtime, () => world.finishUpgrade());
-              const pixels = straightBitmap(upgrade.current.history!.pixels);
               reportCapture({
-                pixel: [...pixels.slice((420 * 550 + 520) * 4, (420 * 550 + 520) * 4 + 4)],
                 counterAtBirth: upgrade.current.motion.counter,
                 avatarAgeAtCapture: world.player.age,
                 capturedHudLife: world.hud.readout(

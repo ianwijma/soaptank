@@ -105,7 +105,9 @@ test(`Main moves canvas and interface together and flashes fade after viewport u
   expect(errors).toEqual([]);
 });
 
-test(`upgrade capture includes current flash paint before RAF presentation`, async ({ page }) => {
+test(`upgrade menu is born on the birth frame, then the world holds and only artwork runs`, async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('http://127.0.0.1:3102');
@@ -123,11 +125,6 @@ test(`upgrade capture includes current flash paint before RAF presentation`, asy
     avatarAgeAtCapture: 0,
     capturedHudLife: 50,
   });
-  const [red, green, blue, alpha] = proof.upgradeCapture.pixel;
-  expect(red).toBeGreaterThan(240);
-  expect(green).toBeLessThan(20);
-  expect(blue).toBeLessThan(20);
-  expect(alpha).toBe(255);
   expect(proof.gameFrames).toBe(1);
   expect(proof.avatarAge).toBe(1);
   expect(proof.mode).toBe('upgrade');

@@ -81,7 +81,6 @@ export function GameViewport({
     let cancelled = false,
       unsubscribe: (() => void) | undefined,
       unsubscribeScale: (() => void) | undefined,
-      releaseCapture: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
       input: GameInput | undefined;
     async function start() {
@@ -116,12 +115,6 @@ export function GameViewport({
         world.onCameraMove = (x, y) => stage.background.move(x, y);
         host.current.focus({ preventScroll: true });
         renderer.draw(world, settingsRef.current);
-        releaseCapture = stage.capture.register({
-          order: 0,
-          base: true,
-          prepare: () => renderer!.draw(world, settingsRef.current),
-          draw: (context) => renderer!.capture(context),
-        });
         readyRef.current?.();
         let lastRevision = -1;
         unsubscribe = stage.subscribe({
@@ -147,7 +140,6 @@ export function GameViewport({
     void start();
     return () => {
       cancelled = true;
-      releaseCapture?.();
       unsubscribe?.();
       unsubscribeScale?.();
       input?.dispose();

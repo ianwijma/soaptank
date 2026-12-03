@@ -5,8 +5,7 @@
 // Not decided here, and kept at 1x on purpose:
 // - the glow filter and its scratch textures (render/glow-filter.ts) run at resolution 1 even when
 //   the stage is sharper, so the blur kernel does not scale with the stage;
-// - the main background canvas, the stage capture, the pause, upgrade and win bitmaps and the
-//   flashes are plain 1x canvases;
+// - the main background canvas and the flashes are plain 1x canvases;
 // - the empty placeholder raster (assets/raster.ts `emptyRaster`);
 //
 // The editor and viewer screens (tank-creator, tank-viewer, tank-viewer-art, creator-*) still

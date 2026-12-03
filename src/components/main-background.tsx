@@ -12,16 +12,8 @@ export function MainBackground({ stage }: { stage: StageRuntime }) {
     const draw = () => view.draw(stage.background);
     draw();
     const unsubscribe = stage.subscribe({ draw });
-    const release = stage.capture.register({
-      order: -1,
-      draw: (context) => {
-        draw();
-        context.drawImage(view.canvas, 0, 0);
-      },
-    });
     return () => {
       unsubscribe();
-      release();
       view.canvas.remove();
     };
   }, [stage]);

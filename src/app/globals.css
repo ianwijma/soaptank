@@ -1023,14 +1023,6 @@ kbd {
   background: transparent;
   backdrop-filter: none;
 }
-.win-bitmap {
-  position: absolute;
-  inset: 0;
-  width: var(--visible-width);
-  height: var(--visible-height);
-  z-index: 1;
-  pointer-events: none;
-}
 .win-screen-button {
   border-radius: 0;
   box-shadow: none;
@@ -1137,15 +1129,13 @@ kbd {
 .modal-scrim.upgrade-retained-child {
   z-index: 9;
 }
-.upgrade-bitmap {
-  position: absolute;
-  inset: 0;
+/* Under the dialog scrim (20) and its retained child (9, later in the DOM), over the HUD. */
+.dim-layer.upgrade-dim {
   width: var(--visible-width);
   height: var(--visible-height);
-  pointer-events: none;
   z-index: 9;
 }
-.stage-space:has(.upgrade-bitmap) .creator.over-game {
+.stage-space:has(.upgrade-dim) .creator.over-game {
   backdrop-filter: none;
 }
 .upgrade-screen {

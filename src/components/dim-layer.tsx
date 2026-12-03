@@ -19,15 +19,17 @@ export function DimLayer({
   dim,
   progress = 0,
   ref,
+  className = '',
 }: {
   dim: Dim;
   progress?: number;
   ref?: Ref<HTMLDivElement>;
+  className?: string;
 }) {
   return (
     <div
       ref={ref}
-      className="dim-layer"
+      className={`dim-layer ${className}`.trim()}
       aria-hidden="true"
       style={{ background: dim.color, opacity: dimOpacity(dim, progress) }}
     />

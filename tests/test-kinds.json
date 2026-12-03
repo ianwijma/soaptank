@@ -16,7 +16,6 @@
     "beams.test.ts": "engine",
     "behavior-destinations.test.ts": "engine",
     "behavior-targets.test.ts": "engine",
-    "bitmap-blur.test.ts": "presentation",
     "body-size.test.ts": "engine",
     "carrier-birth.test.ts": "engine",
     "carrier-clock.test.ts": "engine",
@@ -149,7 +148,6 @@
     "special-projectiles.test.ts": "engine",
     "spikes.test.ts": "engine",
     "spinner.test.ts": "engine",
-    "stage-capture.test.ts": "presentation",
     "stage-runtime-alpha.test.ts": "engine",
     "stage-runtime-cohort.test.ts": "engine",
     "stage-size.test.ts": "engine",
@@ -303,6 +301,7 @@
     "turret-protection.spec.ts": "engine",
     "under-avatar-paint.spec.ts": "presentation",
     "unlock-retention.spec.ts": "engine",
+    "upgrade-backdrop.spec.ts": "presentation",
     "upgrade-defaults.spec.ts": "engine",
     "upgrade-loading.spec.ts": "engine",
     "upgrade-presentation.spec.ts": "presentation",
@@ -320,6 +319,7 @@
     "viewer-tank-artwork.spec.ts": "presentation",
     "viewer-warning-art.spec.ts": "presentation",
     "weapon-targets.spec.ts": "engine",
+    "win-backdrop.spec.ts": "presentation",
     "win-lifecycle.spec.ts": "engine"
   }
 }

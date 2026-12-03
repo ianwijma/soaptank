@@ -63,11 +63,6 @@ export class GameRenderer {
     public assets: AssetPack,
     private externalMainEffects = false,
   ) {}
-  /** WebGL's default framebuffer may clear between RAFs: render and copy synchronously. */
-  capture(context: CanvasRenderingContext2D) {
-    this.app.render();
-    context.drawImage(this.app.canvas, 0, 0, VISIBLE_AREA.width, VISIBLE_AREA.height);
-  }
   /** How big the stage is shown; the next `draw` applies the matching canvas resolution. */
   setRenderScale(scale: RenderScale) {
     this.renderScale = scale;

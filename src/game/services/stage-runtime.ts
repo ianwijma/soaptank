@@ -1,7 +1,6 @@
 import type { Vec } from '../core/types';
 import { NO_SHAKE } from '../render/drawn-shake';
 import { MainEffects } from '../simulation/main-effects';
-import { StageCapture } from './stage-capture';
 import { MainBackground } from '../core/main-background';
 import { STEPS_PER_SECOND } from '../core/constants';
 
@@ -30,7 +29,6 @@ export class StageRuntime {
   shakeOffset: () => Readonly<Vec> = () => NO_SHAKE;
   /** Drawing only: it draws its own numbers, never the rules'. */
   readonly background = new MainBackground();
-  readonly capture = new StageCapture();
   private accumulator = 0;
   private listeners = new Set<StageListener>();
   subscribe(listener: StageListener) {

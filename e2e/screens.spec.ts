@@ -109,7 +109,7 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
     await page.getByRole('button', { name: 'Win advance 20', exact: true }).click();
   await page.getByRole('button', { name: 'Win advance 5', exact: true }).click();
   await expect(dialog.locator('[data-win-age]')).toHaveAttribute('data-win-age', '63');
-  await expect(dialog.locator('[data-blur-passes]')).toHaveAttribute('data-blur-passes', '19');
+  await expect(dialog.locator('[data-dim-progress]')).toHaveAttribute('data-dim-progress', '39');
   const resume = dialog.getByRole('button', { name: 'Continue Your Game', exact: true });
   await expect(resume).toBeEnabled();
   await resume.hover();
