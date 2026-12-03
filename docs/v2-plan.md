@@ -140,6 +140,10 @@ The maintainer settled these while step 7 of section 8 (workstream A) was being 
 | Bars on a phone | The health and growth bars sit top centre, between the minimap and the weapon panel. | Decided |
 | Dim behind the panels | Black at 50% over the live game view, for pause, upgrade and win. The old blur is gone. | Decided |
 | Placeholder on the pause screen | The words "temporary text" behind the Play button were a leftover in the pause layout data and are removed. | Decided |
+| Draw size steps | The slider moves in steps of 0.25: 0.5, 0.75, 1 and so on up to 3. | Decided |
+| What counts as a phone | A device whose main pointer is touch and whose shorter screen side is under 600 CSS pixels. Tablets and touch laptops count as desktop. A phone gets the 1× default and the bars at the top. | Decided |
+| Bars on a narrow view | When the view is narrower than the bars panel, the bars are drawn shorter to fit; the name and numbers keep their size. This holds on a desktop and on a phone. | Decided |
+| Phone bars on a narrow view | The bars sit between the minimap and the weapon panel only when the full panel fits there, which needs a view at least 821 game pixels wide. On a narrower view they sit directly below the minimap and the weapon panel, centred. | Decided |
 | Second review during step 7 | While the GPT reviewers are unavailable (usage limit reached on 2026-12-03), an independent Claude Opus reviewer does the second review. | Decided |
 | Screens that fill the window | Everything that is not rebuilt later fills the window in step 7: the start screen with the profile selector, the main menu, the settings, the game, the HUD, and the pause and win screens. The editor and the tank viewer (workstream E), the upgrade screen (workstream H) and My tanks keep their 550×450 layout, centred; the upgrade screen only gets the dimmed live view behind it. | Decided |
 | Page header | Removed. The game fills the whole window. The "Actual size" and "Fullscreen" buttons and the "Soap Tank home" link are gone. | Decided |

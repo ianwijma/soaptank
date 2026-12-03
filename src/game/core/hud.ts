@@ -4,6 +4,8 @@ import { partById } from '../data/catalog';
 import { WEAPONS } from '../data/weapons';
 
 export const HUD = geometry;
+/** Where the health and growth panel rests once it has slid in. */
+export const LIFE_REST_Y = HUD.life.y + 0.2;
 export function weaponRows(tank: Pick<Tank, 'guns'>) {
   const rows = new Map<number, { gun: GunState; count: number; label: string; fill: number }>();
   for (const gun of tank.guns) {
@@ -83,8 +85,7 @@ export class HudState {
     bars: { life: number; maxLife: number; growth: number; growthLength: number },
     fireHeight: number,
   ) {
-    const lifeRest = HUD.life.y + 0.2;
-    this.lifeY = 0.8 * this.lifeY + 0.2 * (lifeRest + (this.lifeIdle < 75 ? 0 : 100));
+    this.lifeY = 0.8 * this.lifeY + 0.2 * (LIFE_REST_Y + (this.lifeIdle < 75 ? 0 : 100));
     this.fireY =
       0.8 * this.fireY + 0.2 * (HUD.fire.y - (this.fireIdle < 75 ? 0 : 100 + fireHeight));
     if (this.lifeIdle < 75) this.lifeIdle++;
