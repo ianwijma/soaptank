@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import ts from 'typescript';
 import { SIMULATION_BOX, VISIBLE_AREA } from '../src/game/core/constants';
 import {
   boxToVisible,
   fieldToVisible,
   insideVisible,
+  outsideVisible,
   screenToVisible,
   viewGeometry,
   visibleToBox,
@@ -22,12 +24,12 @@ const points = [
   { x: 900, y: -33 },
 ];
 
-test('defaults are today: the visible area is the simulation box, offset 0', () => {
+test('defaults are today: the visible area is the simulation box', () => {
   const view = viewGeometry();
   expect(view.visible).toBe(VISIBLE_AREA);
   expect(view.box).toBe(SIMULATION_BOX);
-  expect(view.boxOffset).toEqual({ x: 0, y: 0 });
   expect(view.zoom).toBe(1);
+  expect(visibleToBox(view, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
 });
 
 test.each([0.5, 1, 1.5])('visible to box matches the old formula at zoom %p', (zoom) => {
@@ -111,10 +113,6 @@ test.each([
       cx: visible.width / 2,
       cy: visible.height / 2,
     });
-    expect(view.boxOffset).toEqual({
-      x: (visible.width - SIMULATION_BOX.width) / 2,
-      y: (visible.height - SIMULATION_BOX.height) / 2,
-    });
     // The centre of the view is the centre of the box, at any zoom.
     expect(visibleToBox(view, { x: view.visible.cx, y: view.visible.cy })).toEqual({
       x: SIMULATION_BOX.cx,
@@ -124,8 +122,15 @@ test.each([
       x: view.visible.cx,
       y: view.visible.cy,
     });
-    // At zoom 1 the box's corners land on the box offset.
-    if (zoom === 1) expect(boxToVisible(view, { x: 0, y: 0 })).toEqual(view.boxOffset);
+    // At zoom 1 the box's top left is half the spare width and height in from the area's.
+    if (zoom === 1) {
+      const corner = {
+        x: (visible.width - SIMULATION_BOX.width) / 2,
+        y: (visible.height - SIMULATION_BOX.height) / 2,
+      };
+      expect(boxToVisible(view, { x: 0, y: 0 })).toEqual(corner);
+      expect(visibleToBox(view, corner)).toEqual({ x: 0, y: 0 });
+    }
   }
 });
 
@@ -139,19 +144,71 @@ test('screen to visible follows a different visible size', () => {
   });
 });
 
+test('the radar check matches the old expression at and around the edges', () => {
+  const old = (p: { x: number; y: number }) =>
+    Math.abs(p.x - 275) > 275 || Math.abs(p.y - 225) > 225;
+  const xs = [-1, -0.01, -1e-13, -1e-20, 0, 275, 550, 550 + 1e-13, 550.01, NaN, Infinity];
+  const ys = [-1, -0.01, -1e-13, -1e-20, 0, 225, 450, 450 + 1e-13, 450.01, NaN, -Infinity];
+  const view = viewGeometry();
+  for (const x of xs)
+    for (const y of ys) expect(outsideVisible(view, { x, y })).toBe(old({ x, y }));
+  expect(outsideVisible(view, { x: 0, y: 0 })).toBe(false);
+  expect(outsideVisible(view, { x: 550, y: 450 })).toBe(false);
+  expect(outsideVisible(view, { x: 550.01, y: 225 })).toBe(true);
+  expect(outsideVisible(view, { x: 275, y: -0.01 })).toBe(true);
+  // Zoom moves the point (through fieldToVisible), not the edges.
+  for (const zoom of [0.5, 1, 1.5])
+    expect(outsideVisible(viewGeometry({ zoom }), { x: 550.01, y: 225 })).toBe(true);
+});
+
 // The rules compute in the simulation box and never read the visible area or its geometry.
-function* sourceFiles(directory: string): Generator<string> {
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) yield* sourceFiles(path);
-    else if (/\.tsx?$/.test(entry.name)) yield path;
-  }
+const root = resolve(import.meta.dir, '..');
+const core = join(root, 'src', 'game', 'core');
+// The files that declare the visible area and its geometry; reading them is what is looked for.
+const geometry = join(core, 'view-geometry.ts');
+const declaring = [join(core, 'constants.ts'), geometry];
+// The one known exception: drawing-only HUD state that the World holds and passes `viewZoom`.
+// Workstream A's radar step moves it out of the simulation; remove this entry then.
+const allowed = ['src/game/core/tactical-hud.ts'];
+
+// Relative and `@/` specifiers, resolved as in tests/layer-imports.test.ts; packages are skipped.
+function importsOf(file: string, source: string): string[] {
+  return ts.preProcessFile(source, true, true).importedFiles.flatMap(({ fileName }) => {
+    const base = fileName.startsWith('.')
+      ? resolve(dirname(file), fileName)
+      : fileName.startsWith('@/')
+        ? resolve(root, 'src', fileName.slice(2))
+        : undefined;
+    if (!base) return [];
+    const path = [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find(
+      (candidate) => existsSync(candidate) && statSync(candidate).isFile(),
+    );
+    if (!path) throw new Error(`${file}: cannot resolve ${fileName}`);
+    return [path];
+  });
 }
 
-test('nothing under src/game/simulation reads the visible area or view geometry', () => {
-  const simulation = join(resolve(import.meta.dir, '..'), 'src', 'game', 'simulation');
-  const offenders = [...sourceFiles(simulation)].filter((file) =>
-    /VISIBLE_AREA|view-geometry|viewGeometry/.test(readFileSync(file, 'utf8')),
+test('the simulation reaches the visible area only through the allowed HUD state', () => {
+  const simulation = join(root, 'src', 'game', 'simulation');
+  // A set is also visited for entries added while looping, so this follows imports transitively.
+  const reached = new Set(
+    (readdirSync(simulation, { recursive: true }) as string[])
+      .filter((name) => /\.tsx?$/.test(name))
+      .map((name) => join(simulation, name)),
   );
-  expect(offenders).toEqual([]);
+  expect(reached.size).toBeGreaterThan(0);
+  const readers: string[] = [];
+  for (const file of reached) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const source = readFileSync(file, 'utf8');
+    const imports = importsOf(file, source);
+    for (const path of imports) reached.add(path);
+    if (
+      !declaring.includes(file) &&
+      (imports.includes(geometry) || /VISIBLE_AREA|viewGeometry/.test(source))
+    )
+      readers.push(relative(root, file));
+  }
+  // Two-way: a new reader fails, and so does an allowed entry that no longer reads or is reached.
+  expect(readers.sort()).toEqual(allowed);
 });
