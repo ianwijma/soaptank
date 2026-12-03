@@ -3,7 +3,15 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import {
+  ARTWORK_BUCKETS,
+  ARTWORK_MEMORY_BUDGET,
+  ARTWORK_RELEASE_MARGIN,
   ARTWORK_SCALE,
+  artworkBucket,
+  artworkBytes,
+  artworkTotalBytes,
+  fieldDiscScale,
+  type ArtworkBucketInput,
   MAX_CANVAS_SIDE,
   OFFSCREEN_ART_RESOLUTION,
   STAGE_ANTIALIAS,
@@ -61,6 +69,90 @@ test('the stage is always antialiased', () => {
 test('the artwork scale and the offscreen resolution are the constant 2', () => {
   expect(ARTWORK_SCALE).toBe(2);
   expect(OFFSCREEN_ART_RESOLUTION).toBe(2);
+});
+
+// The artwork bucket: one pure rule from the canvas resolution, the texture limit and the budget.
+// The real pack: 118 pictures, about 44 stage pixels on average (the biggest 88).
+const pictures = Array.from({ length: 118 }, () => ({ width: 44, height: 44 }));
+const bucketFor = (resolution: number, extra: Partial<ArtworkBucketInput> = {}) =>
+  artworkBucket({
+    resolution,
+    magnification: 1,
+    maxTextureSize: 16384,
+    sizes: pictures,
+    discSide: 860,
+    budget: ARTWORK_MEMORY_BUDGET,
+    ...extra,
+  });
+
+test('the artwork bucket is the smallest one at least the resolution', () => {
+  expect(ARTWORK_BUCKETS).toEqual([1, 2, 4, 8]);
+  expect(bucketFor(1)).toBe(1);
+  expect(bucketFor(1.25)).toBe(2);
+  expect(bucketFor(2)).toBe(2);
+  expect(bucketFor(2.25)).toBe(4);
+  expect(bucketFor(3.5)).toBe(4);
+  expect(bucketFor(4)).toBe(4);
+  expect(bucketFor(7.4)).toBe(8);
+  expect(bucketFor(40)).toBe(8); // never above the largest
+});
+
+test('the view zoom counts as magnification', () => {
+  expect(bucketFor(2, { magnification: 1.5 })).toBe(4);
+  expect(bucketFor(2, { magnification: 0.5 })).toBe(1);
+  expect(bucketFor(Number.NaN)).toBe(1);
+});
+
+test('no picture may be longer than the GPU texture limit', () => {
+  // 44 stage pixels: 8x is 352, 4x is 176, 2x is 88.
+  expect(bucketFor(7.4, { maxTextureSize: 352 })).toBe(8);
+  expect(bucketFor(7.4, { maxTextureSize: 351 })).toBe(4);
+  expect(bucketFor(7.4, { maxTextureSize: 176 })).toBe(4);
+  expect(bucketFor(7.4, { maxTextureSize: 175 })).toBe(2);
+  expect(bucketFor(7.4, { maxTextureSize: 40 })).toBe(1); // nothing fits: the smallest
+  expect(bucketFor(1, { maxTextureSize: 40 })).toBe(1);
+});
+
+test('the memory budget forces a lower bucket, counting the base and the field disc', () => {
+  const input = (budget: number): ArtworkBucketInput => ({
+    resolution: 7.4,
+    magnification: 1,
+    maxTextureSize: 16384,
+    sizes: pictures,
+    discSide: 860,
+    budget,
+  });
+  const total = (bucket: number) => artworkTotalBytes(input(0), bucket);
+  expect(total(2)).toBeLessThan(total(4));
+  expect(total(4)).toBeLessThan(total(8));
+  expect(artworkBucket(input(total(8)))).toBe(8);
+  expect(artworkBucket(input(total(8) - 1))).toBe(4);
+  expect(artworkBucket(input(total(4) - 1))).toBe(2);
+  expect(artworkBucket(input(total(2) - 1))).toBe(1);
+  // The default budget holds every bucket for this artwork; the disc is most of it at 8.
+  expect(total(8)).toBeLessThan(ARTWORK_MEMORY_BUDGET);
+  // The base is the 2x artwork: bucket 2 adds nothing to it.
+  expect(artworkBytes(pictures, ARTWORK_SCALE)).toBe(118 * 88 * 88 * 4);
+});
+
+test('the field disc is the bucket, unless the texture limit is lower', () => {
+  expect(fieldDiscScale(8, 860, 16384)).toBe(8);
+  expect(fieldDiscScale(8, 860, 4096)).toBe(4.75);
+  expect(fieldDiscScale(2, 860, 4096)).toBe(2);
+  expect(fieldDiscScale(4, 860, 100)).toBe(1);
+});
+
+test('a bigger bucket is taken at once, a smaller one only after a margin', () => {
+  expect(bucketFor(2.01, { current: 2 })).toBe(4);
+  expect(bucketFor(1.99, { current: 4 })).toBe(4); // a drag back across the line: no change
+  expect(bucketFor(1.7, { current: 4 })).toBe(4);
+  expect(bucketFor(1.5, { current: 4 })).toBe(2);
+  expect(bucketFor(0.5, { current: 4 })).toBe(1);
+  expect(bucketFor(1, { current: 2 })).toBe(2); // 1 > 0.8: stays
+  expect(bucketFor(0.8, { current: 2 })).toBe(1);
+  // A held bucket that no longer fits gives way at once.
+  expect(bucketFor(1.7, { current: 4, maxTextureSize: 150 })).toBe(2);
+  expect(ARTWORK_RELEASE_MARGIN).toBeLessThan(1);
 });
 
 // Sharpness is decided in src/game/render/sharpness.ts. The rendering layer and the components must

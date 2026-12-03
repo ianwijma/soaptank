@@ -1,7 +1,8 @@
 // The one place that decides how sharp things are drawn. The main stage follows the screen: its
 // resolution comes from the stage's CSS scale and the device pixel ratio (`stageResolution`).
-// Everything else here is fixed. Filters in the main game (colour, alpha, glow) inherit the
-// renderer's resolution; the glow scales its kernel so it keeps its size in stage pixels.
+// The main game's artwork follows it in buckets (`artworkBucket`). Everything else here is fixed.
+// Filters in the main game (colour, alpha, glow) inherit the renderer's resolution; the glow scales
+// its kernel so it keeps its size in stage pixels.
 //
 // Not decided here, and kept at 1x on purpose:
 // - the main background canvas, the stage capture, the pause, upgrade and win bitmaps and the
@@ -55,9 +56,106 @@ export function stageResolution(input: StageResolutionInput): number {
 /**
  * The scale the stand-in artwork is drawn at. This is a compile-time constant on purpose: the
  * editor's pixel hit tests read these pixels. It must not follow settings or the device
- * until they stop reading drawn pixels.
+ * until they stop reading drawn pixels. The pack always keeps this copy (the "base"); the main
+ * game's textures follow `artworkBucket` instead.
  */
 export const ARTWORK_SCALE = 2;
+
+/** The scales the main game's artwork can be drawn at: pixels per stage pixel. */
+export const ARTWORK_BUCKETS: readonly number[] = [1, 2, 4, 8];
+
+/** The largest texture side assumed when the GPU's own limit is unknown. */
+export const FALLBACK_MAX_TEXTURE_SIZE = 4096;
+
+/**
+ * The most bytes (width x height x 4) of artwork pixels held at once: the base copy plus the
+ * active bucket, and the field disc. A starting value, not confirmed by the maintainer.
+ */
+export const ARTWORK_MEMORY_BUDGET = 256 * 1024 * 1024;
+
+/** A bucket the game has is kept until the need falls to this share of the next lower bucket. */
+export const ARTWORK_RELEASE_MARGIN = 0.8;
+
+/** A wanted bucket must stay wanted this long before its artwork is drawn (a window drag). */
+export const ARTWORK_SETTLE_MS = 300;
+
+/** A picture's size in stage pixels. */
+export interface ArtworkSize {
+  width: number;
+  height: number;
+}
+
+const pixelsAt = (side: number, scale: number) => Math.max(1, Math.ceil(side * scale - 1e-9));
+
+/** Bytes of pixels the pictures take when drawn at `scale`. */
+export function artworkBytes(sizes: readonly ArtworkSize[], scale: number): number {
+  let bytes = 0;
+  for (const s of sizes) bytes += pixelsAt(s.width, scale) * pixelsAt(s.height, scale) * 4;
+  return bytes;
+}
+
+/** The scale of the field disc picture: the bucket, unless the texture limit is lower. */
+export function fieldDiscScale(bucket: number, side: number, maxTextureSize: number): number {
+  return Math.max(
+    1,
+    Math.min(bucket, Math.floor(maxTextureSize / side / RESOLUTION_STEP) * RESOLUTION_STEP),
+  );
+}
+
+export interface ArtworkBucketInput {
+  /** The main canvas resolution (`stageResolution`). */
+  resolution: number;
+  /** How much the artwork is drawn larger than the stage: the view zoom, 1 when it is not. */
+  magnification: number;
+  /** The GPU's largest texture side, or `FALLBACK_MAX_TEXTURE_SIZE`. */
+  maxTextureSize: number;
+  /** Every picture of the pack in stage pixels (the base copy is `ARTWORK_SCALE` times these). */
+  sizes: readonly ArtworkSize[];
+  /** The side of the field disc in stage pixels. */
+  discSide: number;
+  budget: number;
+  /** The bucket the game has now, for the hysteresis. */
+  current?: number;
+}
+
+/** Total artwork bytes held with `bucket` active: the base, the bucket unless it is the base, the disc. */
+export function artworkTotalBytes(input: ArtworkBucketInput, bucket: number): number {
+  const base = artworkBytes(input.sizes, ARTWORK_SCALE),
+    disc = fieldDiscScale(bucket, input.discSide, input.maxTextureSize),
+    discBytes = pixelsAt(input.discSide, disc) ** 2 * 4;
+  return (bucket === ARTWORK_SCALE ? base : base + artworkBytes(input.sizes, bucket)) + discBytes;
+}
+
+function fits(input: ArtworkBucketInput, bucket: number): boolean {
+  const longest = Math.max(0, ...input.sizes.map((s) => Math.max(s.width, s.height)));
+  return (
+    pixelsAt(longest, bucket) <= input.maxTextureSize &&
+    artworkTotalBytes(input, bucket) <= input.budget
+  );
+}
+
+/**
+ * The scale bucket the main game's artwork is drawn at: the smallest bucket that is at least the
+ * pixels shown per stage pixel (the canvas resolution times the view zoom), so artwork is never
+ * drawn smaller than it is shown, up to the largest bucket. A bucket that breaks a cap (no picture
+ * longer than the GPU's texture limit, total bytes within the budget) gives way to the largest one
+ * that fits, or the smallest. With `current`, a bigger bucket is taken at once, but a smaller one
+ * only when the need has fallen to `ARTWORK_RELEASE_MARGIN` of the next lower bucket.
+ */
+export function artworkBucket(input: ArtworkBucketInput): number {
+  const need = input.resolution * input.magnification,
+    buckets = ARTWORK_BUCKETS,
+    top = buckets[buckets.length - 1],
+    wanted = Number.isFinite(need) ? (buckets.find((b) => b >= need) ?? top) : buckets[0],
+    allowed = buckets.filter((b) => b <= wanted && fits(input, b)),
+    target = allowed.length ? allowed[allowed.length - 1] : buckets[0],
+    current = input.current;
+  if (current !== undefined && current > target && fits(input, current)) {
+    const lower = buckets.filter((b) => b < current).pop() ?? current;
+    if (need > lower * ARTWORK_RELEASE_MARGIN) return current;
+  }
+  return target;
+}
 
 /**
  * The resolution of the offscreen Pixi apps that draw one tank (creator artwork, portrait).

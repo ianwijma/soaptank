@@ -24,15 +24,24 @@ export function rasterUrl(r: Raster): string {
 }
 const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
+/** Free a raster's pixels now: the canvas backing store goes, the object stays inert. */
+export function releaseRaster(r: Raster) {
+  r.canvas.width = r.canvas.height = 0;
+  r.pixels = undefined;
+  r.url = undefined;
+}
 /** Wrap composed symbol markup in a padded `<svg>` and rasterize it. */
-export async function rasterComposed(compiled: { body: string; bounds: Bounds } | null) {
+export async function rasterComposed(
+  compiled: { body: string; bounds: Bounds } | null,
+  scale = ARTWORK_SCALE,
+) {
   if (!compiled) return null;
   const b = compiled.bounds;
   if (b.width <= 0 || b.height <= 0 || b.width > 2500 || b.height > 2500) return null;
   const pad = 2,
     bounds = { x: b.x - pad, y: b.y - pad, width: b.width + pad * 2, height: b.height + pad * 2 };
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${bounds.width}" height="${bounds.height}" viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}">${compiled.body}</svg>`;
-  return rasterSvg(svg, bounds);
+  return rasterSvg(svg, bounds, scale);
 }
 export function drawPlacedRaster(ctx: CanvasRenderingContext2D, r: Raster, p: TankPart) {
   ctx.save();
@@ -84,16 +93,20 @@ export function emptyRaster(): Raster {
     resolution: 1,
   };
 }
-export async function rasterSvg(svg: string, bounds: Bounds): Promise<Raster> {
+export async function rasterSvg(
+  svg: string,
+  bounds: Bounds,
+  resolution = ARTWORK_SCALE,
+): Promise<Raster> {
   // The SVG text is only needed to decode the image; the raster keeps neither it nor a copy.
   const img = new Image();
   img.src = svgUrl(svg);
   await img.decode();
-  const resolution = ARTWORK_SCALE,
-    canvas = document.createElement('canvas');
+  const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(bounds.width * resolution);
   canvas.height = Math.ceil(bounds.height * resolution);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  // Only the base copy is read back (hit tests); other scales stay free to live on the GPU.
+  const ctx = canvas.getContext('2d', { willReadFrequently: resolution === ARTWORK_SCALE })!;
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   return { ...bounds, canvas, resolution };
 }

@@ -20,19 +20,26 @@ export async function drawStandInArt(
   store: StandInArtStore,
   onProgress: (n: number, label: string) => void,
   pacer?: LoadPacer,
+  /** The scale to draw at and a way to stop early; the pack's own scale by default. */
+  options: { scale?: number; stop?: () => boolean } = {},
 ): Promise<void> {
+  const { scale, stop } = options;
   // One step per leaf shape and one per part; the total is known before any is drawn. The bar
   // moves by steps, so the drawing yields between them whenever its time budget is used up.
   const steps: LoadStep[] = [
     ...partTimelines.shapes.map(({ id, bounds: b }) => ({
       label: 'Drawing bubbles',
       run() {
-        const raster = partLeaf(id, {
-          x: b.xMin / 20,
-          y: b.yMin / 20,
-          width: (b.xMax - b.xMin) / 20,
-          height: (b.yMax - b.yMin) / 20,
-        });
+        const raster = partLeaf(
+          id,
+          {
+            x: b.xMin / 20,
+            y: b.yMin / 20,
+            width: (b.xMax - b.xMin) / 20,
+            height: (b.yMax - b.yMin) / 20,
+          },
+          scale,
+        );
         if (raster) pack.leaves.set(id, raster);
       },
     })),
@@ -41,18 +48,19 @@ export async function drawStandInArt(
       async run() {
         if (part.id < 2000) {
           const pose = partSnapshot(part, pack),
-            poster = await pack.rasterClip(pose);
+            poster = await pack.rasterClip(pose, scale);
           if (!poster && pose.placements.length)
             throw new Error(`No procedural body poster for ${part.id}.`);
           pack.frames.set(part.id, [poster ?? emptyRaster()]);
+          if (stop?.()) return;
           const positive = partSnapshot(part, pack, 'poster', 1);
           if (positive.frame !== pose.frame) {
-            const variant = await pack.rasterClip(positive);
+            const variant = await pack.rasterClip(positive, scale);
             if (variant) store.positivePosters.set(part.id, variant);
           }
-        } else pack.frames.set(part.id, [partArt(part.id)]);
+        } else pack.frames.set(part.id, [partArt(part.id, scale)]);
       },
     })),
   ];
-  await runLoadSteps(steps, onProgress, pacer);
+  await runLoadSteps(steps, onProgress, pacer, stop);
 }
