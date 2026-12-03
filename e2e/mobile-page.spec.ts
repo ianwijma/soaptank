@@ -1,8 +1,22 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import type { Insets } from '../src/game/core/hud-layout';
+import type { Insets, Rect } from '../src/game/core/hud-layout';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
-import { beginRun, paintedHud, withWorld } from './helpers/wide-window';
+import {
+  beginRun,
+  boxOf,
+  expectNear,
+  gameScaleOf,
+  grown,
+  insideOf,
+  layoutOf,
+  paintedHud,
+  waitForHud,
+  withWorld,
+} from './helpers/wide-window';
+
+// The minimap's outline is 5 wide, so its paint reaches this far past its rectangle.
+const MAP_STROKE = 2.5;
 
 // The page on a phone (docs/v2-plan.md, section 6, workstream B, "Mobile page behavior"): it fills
 // the whole screen, keeps content out of the safe-area insets, and no gesture on the stage scrolls
@@ -227,5 +241,41 @@ test.describe('tablet', () => {
     // Let a view change that should not happen reach the layout.
     await page.waitForTimeout(500);
     expect(await boxes()).toEqual(without);
+  });
+
+  // The HUD, unlike the menus, follows the insets on every device that reports them.
+  test('the HUD is where it was with zero insets and keeps out of reported ones', async ({
+    page,
+  }) => {
+    const tablet = { name: 'tablet', width: 1180, height: 820, phone: false },
+      { rects } = layoutOf(tablet),
+      scale = gameScaleOf(tablet);
+    await beginRun(page);
+    const without = await waitForHud(page);
+    // The layout of a window with no insets.
+    expectNear(without.minimap, grown(rects.minimap, MAP_STROKE), 'minimap');
+    expectNear(without.bars, rects.bars, 'bars');
+    expect((await boxOf(page, '.pause-hit')).x).toBeCloseTo(rects.pause.x * scale, 0);
+
+    const insets = { top: 24, right: 30, bottom: 20, left: 30 };
+    await emulateInsets(page, insets);
+    // A device that turns or changes its insets resizes its window; the override alone does not.
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await expect
+      .poll(async () => (await paintedHud(page)).minimap!.x)
+      .toBeCloseTo(without.minimap!.x + insets.left / scale, 0);
+    const hud = await waitForHud(page),
+      pause = await boxOf(page, '.pause-hit');
+    const safe = {
+      x: insets.left,
+      y: insets.top,
+      width: tablet.width - insets.left - insets.right,
+      height: tablet.height - insets.top - insets.bottom,
+    };
+    for (const [name, { x, y, width, height }] of Object.entries(hud) as [string, Rect][]) {
+      const css = { x: x * scale, y: y * scale, width: width * scale, height: height * scale };
+      expect(insideOf(css, safe, 1), `${name} ${JSON.stringify(css)}`).toBe(true);
+    }
+    expect(insideOf(pause, safe, 1), `pause ${JSON.stringify(pause)}`).toBe(true);
   });
 });
