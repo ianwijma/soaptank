@@ -1,6 +1,7 @@
 /** Candidate only: consumes already frozen words. Never produces an oracle. */
 import fixture from '../fixtures/world-motion.json';
 import { World, emptyInput } from '../../src/game/simulation/world';
+import { movementFrom } from '../../src/game/core/movement';
 import {
   displayMatrixPoint,
   displayMatrixProduct,
@@ -112,11 +113,16 @@ export function publicSequence(phase: (typeof directions)[number]) {
   };
   for (let age = 1; age <= 40; age++) {
     const input = emptyInput();
-    if (age <= 10) {
-      input.right = phase === 'right' || phase === 'both';
-      input.down = phase === 'down' || phase === 'both';
-      input.left = input.up = phase === 'negative';
-    }
+    if (age <= 10)
+      Object.assign(
+        input,
+        movementFrom({
+          right: phase === 'right' || phase === 'both',
+          down: phase === 'down' || phase === 'both',
+          left: phase === 'negative',
+          up: phase === 'negative',
+        }),
+      );
     world.step(input);
     if ([1, 2, 10, 20, 40].includes(age)) snapshot(phase, age);
   }

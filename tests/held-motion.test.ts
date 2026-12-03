@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import type { AssetPack } from '../src/game/assets/asset-pack';
 import { GameRenderer } from '../src/game/render/pixi-renderer';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 
 /** A renderer that has seen a player on the move, so that a blend differs from the latest step. */
 function moving(holdBehindScreens: boolean) {
@@ -10,7 +11,7 @@ function moving(holdBehindScreens: boolean) {
   renderer.holdBehindScreens = holdBehindScreens;
   renderer.frame(world);
   for (let i = 0; i < 15; i++) {
-    world.step({ ...emptyInput(), right: true });
+    world.step({ ...emptyInput(), ...movementFrom({ right: true }) });
     renderer.frame(world);
   }
   return { world, renderer };

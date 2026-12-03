@@ -80,10 +80,10 @@ export async function runPlaythrough(
       }
       // Replay fingerprint includes every normal input; it is evidence, not a gameplay mutation.
       for (const value of [
-        Number(input.up),
-        Number(input.down),
-        Number(input.left),
-        Number(input.right),
+        Number(input.move.y < 0),
+        Number(input.move.y > 0),
+        Number(input.move.x < 0),
+        Number(input.move.x > 0),
         Number(input.fire),
         Number(input.secondary),
         Math.round(input.aim.x * 100),

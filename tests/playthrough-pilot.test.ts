@@ -29,12 +29,8 @@ test('pilot steers inward instead of coasting while a cleared field delivers rew
     input = pilot.input(world);
   expect(world.field.cleared).toBe(true);
   expect(world.pickups).toHaveLength(1);
-  expect({ up: input.up, down: input.down, right: input.right, left: input.left }).toEqual({
-    up: true,
-    down: false,
-    right: true,
-    left: false,
-  });
+  // Up and right.
+  expect(input.move).toEqual({ x: Math.SQRT1_2, y: -Math.SQRT1_2 });
   expect(input.fire).toBe(false);
   expect(input.secondary).toBe(false);
 });

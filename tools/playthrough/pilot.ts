@@ -1,5 +1,6 @@
 import { FIELD_RADIUS, SIMULATION_BOX } from '../../src/game/core/constants';
 import { direction, distance } from '../../src/game/core/math';
+import { movementFrom } from '../../src/game/core/movement';
 import type { InputFrame, TankDesign, Vec } from '../../src/game/core/types';
 import { WEAPONS } from '../../src/game/data/weapons';
 import { actorSpeed } from '../../src/game/simulation/play-stats';
@@ -153,10 +154,15 @@ export class PlaythroughPilot {
     const radial = Math.hypot(player.x, player.y);
     if ((target || !world.field.cleared) && radial > radius - 50)
       movement = { x: -player.x / radial, y: -player.y / radial };
-    input.left = movement.x < -0.2;
-    input.right = movement.x > 0.2;
-    input.up = movement.y < -0.2;
-    input.down = movement.y > 0.2;
+    Object.assign(
+      input,
+      movementFrom({
+        left: movement.x < -0.2,
+        right: movement.x > 0.2,
+        up: movement.y < -0.2,
+        down: movement.y > 0.2,
+      }),
+    );
     return input;
   }
 }

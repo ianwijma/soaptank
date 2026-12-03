@@ -1,5 +1,5 @@
 import { screenToVisible, viewGeometry, type ViewGeometry } from '../core/view-geometry';
-import { canonicalHotkey, hotkeyDirections } from '../core/hotkeys';
+import { canonicalHotkey, hotkeyMovement } from '../core/hotkeys';
 import type { Settings } from '../core/types';
 import type { DeviceAction, DeviceInput, InputDevice } from './input-device';
 
@@ -9,6 +9,8 @@ export class KeyboardMouseDevice implements InputDevice {
   private fire = false;
   private secondary = false;
   private lockHeld = false;
+  /** A press or a pointer movement that no poll has reported yet. */
+  private used = false;
   /** Where the pointer is, in client pixels; null until it has moved. */
   private pointer: { x: number; y: number } | null = null;
   private abort = new AbortController();
@@ -27,6 +29,7 @@ export class KeyboardMouseDevice implements InputDevice {
     host.addEventListener(
       'pointermove',
       (e) => {
+        if (this.pointer?.x !== e.clientX || this.pointer.y !== e.clientY) this.used = true;
         this.pointer = { x: e.clientX, y: e.clientY };
       },
       { signal },
@@ -40,6 +43,7 @@ export class KeyboardMouseDevice implements InputDevice {
         )
           return;
         this.fire = true;
+        this.used = true;
         host.focus({ preventScroll: true });
         host.setPointerCapture(e.pointerId);
       },
@@ -72,6 +76,8 @@ export class KeyboardMouseDevice implements InputDevice {
           )
         )
           e.preventDefault();
+        // The auto-repeat of a key already held is no new press. After a release it is.
+        if (!this.keys.has(code)) this.used = true;
         this.keys.add(code);
         if (!e.repeat && (code === settings().h5 || code === 'Escape')) {
           e.preventDefault();
@@ -113,7 +119,10 @@ export class KeyboardMouseDevice implements InputDevice {
     if (this.pointer) {
       aim = screenToVisible(view, this.area().getBoundingClientRect(), this.pointer);
     }
-    return { ...hotkeyDirections(this.keys, s), fire: this.fire, secondary: this.secondary, aim };
+    const used = this.used;
+    this.used = false;
+    const movement = hotkeyMovement(this.keys, s);
+    return { ...movement, fire: this.fire, secondary: this.secondary, aim, used };
   }
   release(stopFire = true) {
     this.keys.clear();

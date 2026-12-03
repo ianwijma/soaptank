@@ -4,6 +4,7 @@ import { importPickupFixtures } from './fixtures/pickup-attachments';
 import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 import { STARTER } from '../src/game/data/catalog';
 import { StageRuntime } from '../src/game/services/stage-runtime';
 import { WEAPONS } from '../src/game/data/weapons';
@@ -400,10 +401,10 @@ test('field firing audio latches during pause, which also holds the rocket volle
 test('heavy steering reads the previous movement vector while pointer steering continues during transit', () => {
   const heavy = setup(2001);
   heavy.player.design = { ...heavy.player.design, classId: 4 };
-  heavy.step({ ...emptyInput(), down: true });
+  heavy.step({ ...emptyInput(), ...movementFrom({ down: true }) });
   expect(heavy.player.velocity.y).toBeCloseTo(0.27);
   expect(heavy.player.rotation).toBe(0);
-  heavy.step({ ...emptyInput(), down: true });
+  heavy.step({ ...emptyInput(), ...movementFrom({ down: true }) });
   expect(heavy.player.rotation).toBeCloseTo(0.0675);
   const light = setup(2001);
   light.jump({ x: 1, y: 0 });

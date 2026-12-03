@@ -1,4 +1,5 @@
 import { emptyInput, type World } from '../../src/game/simulation/world';
+import { movementFrom } from '../../src/game/core/movement';
 import type { InputFrame, TankDesign } from '../../src/game/core/types';
 import { avatar, defaultAvatar, enemy, historyTo, variant } from './designs';
 import {
@@ -106,7 +107,7 @@ const BOSS = source('boss', configOf(1, historyTo(avatar('Assassin'), 6)), 25000
 const waitForShooter = (): Steer => (world) => {
   const input = emptyInput();
   if (world.mode !== 'playing') return input;
-  if (!shootingEnemyPresent(world)) input.right = true;
+  if (!shootingEnemyPresent(world)) return { ...input, ...movementFrom({ right: true }) };
   return input;
 };
 

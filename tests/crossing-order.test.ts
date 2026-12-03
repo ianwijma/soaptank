@@ -4,6 +4,7 @@ import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import { STARTER } from '../src/game/data/catalog';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 import { createTank } from '../src/game/simulation/tank';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { FieldVisit } from '../src/game/core/field-visit';
@@ -67,7 +68,7 @@ test('secondary help closes to ordinary mode without completing its retained cro
   expect(world.transit).toBe(crossing);
   const avatarAge = world.player.age;
   const position = { x: world.player.x, y: world.player.y };
-  world.step({ ...emptyInput(), up: true, right: true });
+  world.step({ ...emptyInput(), ...movementFrom({ up: true, right: true }) });
   expect(crossing.age).toBe(1);
   // Close does not clear the crossing/movement gate or resume travel.
   expect({ x: world.player.x, y: world.player.y }).toEqual(position);
