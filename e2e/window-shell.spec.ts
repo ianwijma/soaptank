@@ -5,6 +5,9 @@ import { startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
 import { stageScale } from './helpers/stage-scale';
 
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
+
 // The page is the game frame (docs/v2-plan.md, section 2, "Decided on 2026-12-03, for step 7"): it
 // covers the window exactly, and the 550x450 stage sits in the middle at min(draw size, the scale
 // at which it fits). The draw size is the device's default: 2 on a desktop, 1 on a phone. `touch`

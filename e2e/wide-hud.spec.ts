@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { ARTWORK_BUCKETS } from '../src/game/render/sharpness';
 import { watchForPageErrors } from './helpers/journey/app';
 import {
@@ -22,6 +22,9 @@ import {
 // The minimap's outline is 5 wide, so its paint reaches this far past its rectangle.
 const MAP_STROKE = 2.5;
 
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
+
 for (const device of DEVICES) {
   const { width, height } = device,
     drawSize = drawSizeOf(device),
@@ -36,13 +39,10 @@ for (const device of DEVICES) {
         deviceScaleFactor: ratio,
       });
 
-      test('the HUD groups are in their corners of the window, inside it, and their hit areas coincide', async ({
-        page,
-      }) => {
-        test.setTimeout(120000);
-        const errors = watchForPageErrors(page);
-        await beginRun(page);
-        const hud = await waitForHud(page);
+      // One run serves both checks of a window shape (a start costs more than the checks do): the
+      // picture's first, because the HUD's ends with a pause.
+      const hudChecks = async (page: Page, errors: string[]) => {
+        const hud = await paintedHud(page);
         const { rects } = expected,
           view = { x: 0, y: 0, width: width / scale, height: height / scale };
 
@@ -125,13 +125,9 @@ for (const device of DEVICES) {
         await expect(paused).toBeVisible();
         expect(await withWorld(page, (world) => world.mode)).toBe('paused');
         expect(errors).toEqual([]);
-      });
+      };
 
-      test('the picture is the window, drawn at least as sharp as shown', async ({ page }) => {
-        test.setTimeout(120000);
-        const errors = watchForPageErrors(page);
-        await beginRun(page);
-        await waitForHud(page);
+      const pictureChecks = async (page: Page, errors: string[]) => {
         const canvas = page.locator('.game-canvas canvas'),
           visibleWidth = width / scale,
           visibleHeight = height / scale;
@@ -209,6 +205,19 @@ for (const device of DEVICES) {
               `${name} inside the view`,
             ).toBe(true);
         expect(errors).toEqual([]);
+      };
+
+      test('the picture is the window, drawn at least as sharp as shown; the HUD groups are in their corners of the window, inside it, and their hit areas coincide', async ({
+        page,
+      }) => {
+        test.setTimeout(180000);
+        const errors = watchForPageErrors(page);
+        await beginRun(page);
+        await waitForHud(page);
+        await test.step('the picture is the window, drawn at least as sharp as shown', () =>
+          pictureChecks(page, errors));
+        await test.step('the HUD groups are in their corners of the window, inside it, and their hit areas coincide', () =>
+          hudChecks(page, errors));
       });
     });
   }

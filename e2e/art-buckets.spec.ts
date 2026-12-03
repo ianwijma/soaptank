@@ -21,6 +21,9 @@ interface Art {
   resolution: number;
   shown: number;
 }
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
+
 const read = (page: Page): Promise<Art> =>
   page.locator('.game-canvas canvas').evaluate((node) => {
     const el = node as HTMLCanvasElement,
