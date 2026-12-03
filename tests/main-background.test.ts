@@ -1,5 +1,6 @@
 import { StageRuntime } from '../src/game/services/stage-runtime';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 import { expect, test } from 'bun:test';
 import {
   BackgroundParticles,
@@ -531,7 +532,7 @@ test('stage runs the background after Main listeners, and movement reports no ar
   const world = new World([], [], 123);
   const moves: { x: number; y: number }[] = [];
   world.onCameraMove = (x, y) => moves.push({ x, y });
-  world.step({ ...emptyInput(), right: true });
+  world.step({ ...emptyInput(), ...movementFrom({ right: true }) });
   expect(moves).toEqual([{ x: 0.6, y: 0 }]);
   world.jump({ x: 1, y: 0 });
   while (world.transit) world.step(emptyInput());

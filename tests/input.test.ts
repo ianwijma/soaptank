@@ -46,7 +46,23 @@ class FakeHost extends FakeTarget {
 }
 
 let host: FakeHost, win: FakeTarget, doc: FakeTarget & { activeElement: unknown; hidden: boolean };
-let settings: Settings, calls: { pause: number; lock: number; stopFire: number }, input: GameInput;
+let settings: Settings, calls: { pause: number; lock: number; stopFire: number }, game: GameInput;
+// The game's input, with the movement of each record read back as the four directions: the signs
+// of the vector, and both of an axis that is held against itself.
+const input = {
+  frame: () => {
+    const { move, held, ...rest } = game.frame();
+    return {
+      ...rest,
+      up: move.y < 0 || held.y,
+      down: move.y > 0 || held.y,
+      left: move.x < 0 || held.x,
+      right: move.x > 0 || held.x,
+    };
+  },
+  clear: (stopFire?: boolean) => game.clear(stopFire),
+  dispose: () => game.dispose(),
+};
 const saved = ['window', 'document'].map((name) => [
   name,
   Object.getOwnPropertyDescriptor(globalThis, name),
@@ -60,7 +76,7 @@ beforeEach(() => {
   Object.defineProperty(globalThis, 'document', { configurable: true, value: doc });
   settings = { ...DEFAULT_SETTINGS };
   calls = { pause: 0, lock: 0, stopFire: 0 };
-  input = new GameInput(
+  game = new GameInput(
     host as unknown as HTMLElement,
     () => settings,
     () => calls.pause++,
@@ -82,7 +98,22 @@ const up = (code: string) => win.emit('keyup', { code });
 const idle = { up: false, down: false, left: false, right: false, fire: false, secondary: false };
 
 test('before any event the record is idle and aims 100 pixels right of the stage center', () => {
-  expect(input.frame()).toEqual({ ...idle, aim: { x: 375, y: 225 } });
+  expect(game.frame()).toEqual({
+    move: { x: 0, y: 0 },
+    held: { x: false, y: false },
+    fire: false,
+    secondary: false,
+    aim: { x: 375, y: 225 },
+  });
+});
+
+test('the held keys give one movement vector, no longer than 1 on a diagonal', () => {
+  down('KeyW');
+  expect(game.frame().move).toEqual({ x: 0, y: -1 });
+  down('KeyD');
+  expect(game.frame().move).toEqual({ x: Math.SQRT1_2, y: -Math.SQRT1_2 });
+  down('KeyA');
+  expect(game.frame()).toMatchObject({ move: { x: 0, y: -1 }, held: { x: true, y: false } });
 });
 
 test('the default WASD bindings drive the four directions until each key is released', () => {

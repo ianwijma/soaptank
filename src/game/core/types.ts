@@ -326,11 +326,17 @@ export interface Field {
 }
 export type WorldMode =
   'playing' | 'paused' | 'secondary-help' | 'upgrade' | 'transit' | 'won' | 'collapse' | 'stopped';
-export interface InputFrame {
-  up: boolean;
-  down: boolean;
-  left: boolean;
-  right: boolean;
+/** Where the player steers in one step. */
+export interface Movement {
+  /** Length at most 1; x to the right, y down. The rules read only each axis's sign so far. */
+  move: Vec;
+  /**
+   * Axes whose two opposite directions are held at once. They cancel in `move` (0 on that axis),
+   * but the axis keeps its velocity instead of coasting down.
+   */
+  held: { x: boolean; y: boolean };
+}
+export interface InputFrame extends Movement {
   fire: boolean;
   secondary: boolean;
   aim: Vec;

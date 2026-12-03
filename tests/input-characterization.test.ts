@@ -8,10 +8,12 @@ import { installInputDom } from './support/input-dom';
 // Pins what keyboard and mouse input produce: the record that each frame() returns and the
 // moments at which the pause, lock and stop-fire callbacks fire. Every expectation is a literal.
 // A record is written as six flags (u d l r = directions, f = fire, s = secondary; '-' is off)
-// and the aim: "u---f- 400,125" is up and fire held, aiming at (400, 125).
-const show = (f: InputFrame) =>
-  `${f.up ? 'u' : '-'}${f.down ? 'd' : '-'}${f.left ? 'l' : '-'}${f.right ? 'r' : '-'}` +
-  `${f.fire ? 'f' : '-'}${f.secondary ? 's' : '-'} ${f.aim.x},${f.aim.y}`;
+// and the aim: "u---f- 400,125" is up and fire held, aiming at (400, 125). The directions are
+// read back from the movement: its signs, and both of an axis that is held against itself.
+const show = ({ move, held, fire, secondary, aim }: InputFrame) =>
+  `${move.y < 0 || held.y ? 'u' : '-'}${move.y > 0 || held.y ? 'd' : '-'}` +
+  `${move.x < 0 || held.x ? 'l' : '-'}${move.x > 0 || held.x ? 'r' : '-'}` +
+  `${fire ? 'f' : '-'}${secondary ? 's' : '-'} ${aim.x},${aim.y}`;
 
 let dom: ReturnType<typeof installInputDom>;
 let settings: Settings;
