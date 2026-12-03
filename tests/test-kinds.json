@@ -85,6 +85,7 @@
     "main-menu.test.ts": "presentation",
     "menu-hit.test.ts": "presentation",
     "minimap.test.ts": "presentation",
+    "motion-anchored.test.ts": "presentation",
     "motion-history.test.ts": "presentation",
     "motion-view.test.ts": "presentation",
     "mounted-art.test.ts": "presentation",

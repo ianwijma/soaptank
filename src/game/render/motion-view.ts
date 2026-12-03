@@ -1,3 +1,4 @@
+import type { Graphics } from 'pixi.js';
 import type { Field, Pickup, Projectile, Tank, Vec } from '../core/types';
 import type { DisplayMatrix } from '../core/display-transform';
 import { DEG } from '../core/math';
@@ -30,6 +31,33 @@ const FIELD_NAMES = new Map(FIELD_SLOTS.map((slot) => [slot, `field:${slot ?? 'r
 const slotName = (slot?: FieldSlot) => FIELD_NAMES.get(slot) ?? `field:${slot}`;
 const layerName = (kind: string) => `layer:${kind}`;
 const AVATAR_UNDER = 'pose:avatarUnder';
+
+/**
+ * Projectiles the rules put back at their owner's emitter (orbitals: around their owner) while
+ * they live. After their owner jumps, their previous place belongs to where the owner was.
+ */
+const HELD_BY_OWNER: ReadonlySet<Projectile['kind']> = new Set([
+  'beam',
+  'healBeam',
+  'whip',
+  'orbital',
+]);
+// Snapped rather than drawn at the owner's blend offset: that would not be exact, since a healing
+// beam stays at the old emitter for up to two steps after a jump.
+
+/**
+ * Draws what follows as if the projectile were at its blended place and heading: the whole shape
+ * moves rigidly, so its authored pose and art frame stay those of the latest step. Pair with
+ * `drawing.restore()`. Each call applies after the earlier ones: to the projectile's own place,
+ * then the turn about it, then the move.
+ */
+export function blendProjectile(drawing: Graphics, b: Projectile, to: Placement) {
+  drawing.save();
+  drawing.translateTransform(-b.x, -b.y);
+  const turn = shortestAngle(drawnAngle(b), to.angles[0]);
+  if (turn !== 0) drawing.rotateTransform(turn * DEG);
+  drawing.translateTransform(to.x, to.y);
+}
 
 /** The angle a projectile's art is turned by, as `core/art/projectile-art.ts` draws it. */
 export const drawnAngle = (b: Projectile) => (b.kind === 'grow' ? b.heading : b.angle);
@@ -96,8 +124,17 @@ export function recordWorld(history: MotionHistory, world: World) {
   const tank = (t: Tank, space?: object) => {
     const track = history.record(t);
     readTank(track.to, t, space);
+    if (!track.hasFrom) return;
     // A teleport spends the flag in the step it moves the camera, however short the way.
-    if (track.hasFrom && track.from.teleportReady && !t.teleportReady) history.cameraCut = true;
+    const teleported = track.from.teleportReady && !t.teleportReady;
+    if (teleported) history.cameraCut = true;
+    const snap = t === world.player ? CAMERA_SNAP_DISTANCE : THING_SNAP_DISTANCE;
+    if (
+      teleported ||
+      track.from.space !== space ||
+      Math.hypot(t.x - track.from.x, t.y - track.from.y) > snap
+    )
+      history.cut(t.uid);
   };
   history.begin();
   for (const { field, runtime } of world.attachedFields()) {
@@ -114,6 +151,8 @@ export function recordWorld(history: MotionHistory, world: World) {
   }
   matrix(world, 'avatar', plain.avatar().matrix);
   tank(world.player);
+  // A teleport moves the player, whichever tank's part fired it.
+  if (history.cameraCut) history.cut(world.player.uid);
   history.readouts(world.tacticalHud.allies, world.tacticalHud.passives);
   history.end();
 }
@@ -211,7 +250,7 @@ export class MotionView implements TransformSource {
   }
   bullet(b: Projectile, field: Field) {
     const track = this.track(b);
-    if (!track) return undefined;
+    if (!track || (HELD_BY_OWNER.has(b.kind) && this.history!.cutLately(b.owner))) return undefined;
     readBullet(track.current, b, field);
     return this.history!.blend(track, this.alpha);
   }

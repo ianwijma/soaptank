@@ -6,7 +6,7 @@ import { DEG } from '../core/math';
 import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
 import { STAGE_ANTIALIAS, UNSCALED, stageResolution, type RenderScale } from './sharpness';
 import { MainBackgroundView } from './main-background-view';
-import type { Field, Pickup, Projectile, Settings, Tank } from '../core/types';
+import type { Field, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
 import { whipSamples } from '../simulation/whip';
 import { drawProjectile } from './projectile-view';
@@ -19,25 +19,11 @@ import { TacticalHudView } from './tactical-hud-view';
 import { TankView } from './tank-view';
 import { CombatEffectsView } from './combat-effects-view';
 import { fieldPoint, type FieldTransform } from './field-transform';
-import { MotionHistory, shortestAngle } from './motion-history';
-import { drawnAngle, MotionView, recordWorld, tetherTarget } from './motion-view';
+import { MotionHistory } from './motion-history';
+import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
 import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
 import { FieldUnderAvatarView } from './field-under-avatar-view';
-
-/**
- * Draws what follows as if the projectile were at its blended place and heading: the whole shape
- * moves rigidly, so its authored pose and art frame stay those of the latest step. Pair with
- * `drawing.restore()`. Each call applies after the earlier ones: to the projectile's own place,
- * then the turn about it, then the move.
- */
-function blendProjectile(drawing: Graphics, b: Projectile, to: Placement) {
-  drawing.save();
-  drawing.translateTransform(-b.x, -b.y);
-  const turn = shortestAngle(drawnAngle(b), to.angles[0]);
-  if (turn !== 0) drawing.rotateTransform(turn * DEG);
-  drawing.translateTransform(to.x, to.y);
-}
 
 export class GameRenderer {
   app = new Application();

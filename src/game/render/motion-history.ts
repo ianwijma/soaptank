@@ -56,6 +56,13 @@ export const CAMERA_SNAP_DISTANCE = 200;
  */
 export const MATRIX_SNAP_DIFFERENCE = 0.5;
 
+/**
+ * How many frames after its owner jumps a projectile held to that owner is still shown at its
+ * latest place. A healing beam moves back to its emitter only every third step
+ * (`simulation/healing.ts`), so its own jump can come up to two steps after the owner's.
+ */
+export const CUT_FRAMES = 3;
+
 const wrap = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
 /** The signed way from one angle to another that is at most half a turn. */
 export function shortestAngle(from: number, to: number) {
@@ -131,6 +138,8 @@ export class MotionHistory {
   private stamp = 0;
   private allies?: object;
   private passives?: object;
+  /** The frame at which each tank (by uid) last jumped. */
+  private cuts = new Map<number, number>();
   /** The camera jumped in the latest step (a teleport): draw it where it is now. */
   cameraCut = false;
   /** Which HUD readout lists the world recomputed in the latest step. */
@@ -162,8 +171,21 @@ export class MotionHistory {
   private forget = (track: Track, key: object) => {
     if (track.stamp !== this.stamp) this.tracks.delete(key);
   };
+  private expire = (stamp: number, uid: number) => {
+    if (this.stamp - stamp >= CUT_FRAMES) this.cuts.delete(uid);
+  };
   end() {
     this.tracks.forEach(this.forget);
+    this.cuts.forEach(this.expire);
+  }
+  /** The tank jumped (a teleport or a snap) in the frame being recorded. */
+  cut(uid: number) {
+    this.cuts.set(uid, this.stamp);
+  }
+  /** Whether the tank jumped in one of the latest `CUT_FRAMES` frames. */
+  cutLately(uid: number) {
+    const stamp = this.cuts.get(uid);
+    return stamp !== undefined && this.stamp - stamp < CUT_FRAMES;
   }
   /** The world replaces a readout list when it recomputes it and keeps it while it is frozen. */
   readouts(allies: object, passives: object) {
