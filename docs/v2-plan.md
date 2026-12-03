@@ -199,7 +199,7 @@ The maintainer settled these while step 8 of section 8 (workstreams B and C, and
 | A save that no longer matches (workstream C, "After a game update") | Only a change of the save-format version counts. The stat-formula version stored in the save is used. | Decided |
 | Arena mode (workstream F, "Test arena"; open in section 9) | A World option that switches off waves, upgrades and game over. | Decided |
 | Basic arena in step 8 (section 8, step 8; workstream F, "Test arena") | The player drives a tank with the live speed and handling readout, and can spawn a built-in enemy, use a damage target, and use the controls: invulnerable and slow motion. | Decided |
-| Arena address (section 4, address table and "No address on purpose") | `/arena`, opened from the menu. It drives the last-used or basic tank. There is no tank parameter yet. | Decided |
+| Arena address (section 4, address table and "No address on purpose") | `/arena`, opened from the menu. It drives the last-used or basic tank. There is no tank parameter yet: the tank in the address ("Which tank is in the address" above) still holds, but step 8 does not build it. | Decided |
 | Graphics context loss (workstream B, "Resilience") | The game pauses while the picture is lost and goes on by itself when it is back. | Decided |
 | Audio waking up after a tab switch (workstream B, "Audio") | Effect sounds triggered in that moment are dropped. | Decided |
 | iPhone silent switch (workstream B, "Audio") | The game follows it. Being muted on silent is accepted. | Decided |
@@ -209,7 +209,7 @@ The maintainer settled these while step 8 of section 8 (workstreams B and C, and
 
 **How the items were read (step 8).** These readings were made while doing the work. The maintainer has not confirmed them.
 
-- **UNCONFIRMED: aim assist values.** The starting cone and pull are chosen during the work and tuned in the arena.
+- **UNCONFIRMED: aim assist starting values.** The maintainer confirmed how they are set: chosen during the work and tuned in the arena. Only the starting cone and pull themselves are unconfirmed.
 
 ### Workshop
 
@@ -1209,7 +1209,7 @@ Decided on 2026-12-03 and recorded in section 2: what happens when health reache
 
 Also decided for step 7 and recorded in section 2: no aim limit for now, how much of the field is shown, the draw size and its steps, no Quality setting, at most 60 frames a second, what counts as a phone, the bars on a phone and on a narrow view, the dim behind the panels, the removed pause placeholder, key hints, About and page header, the second review during step 7, and which screens fill the window.
 
-Also decided for step 8 and recorded in section 2: the movement rule, the most recently used device, stick aim and teleport distance, where handling values are shown, the map key, refused conflicting bindings, gamepad rebinding, who sees touch controls, the secondary-fire button, aim assist values, portrait, separate volume sliders, app icons, the update notice, IndexedDB for run saves, what a run save is, pickups at a field clear, Continue, what makes a save no longer match, the arena mode (a World option), the basic arena, the `/arena` address, graphics context loss, audio after a tab switch, the iPhone silent switch, the restored position, and the tanks and avatar library stored in a save.
+Also decided for step 8 and recorded in section 2: the movement rule, the most recently used device, stick aim and teleport distance, where handling values are shown, the map key, refused conflicting bindings, gamepad rebinding, who sees touch controls, the secondary-fire button, how aim assist values are set (the starting values themselves are unconfirmed), portrait, separate volume sliders, app icons, the update notice, IndexedDB for run saves, what a run save is, pickups at a field clear, Continue, what makes a save no longer match, the arena mode (a World option), the basic arena, the `/arena` address, graphics context loss, audio after a tab switch, the iPhone silent switch, the restored position, and the tanks and avatar library stored in a save.
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 
