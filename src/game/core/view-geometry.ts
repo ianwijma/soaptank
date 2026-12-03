@@ -73,16 +73,77 @@ export function windowView({
   height: number;
   drawSize: number;
 }): WindowView {
-  const draw = clampDrawSize(drawSize);
-  const w = width / draw,
-    h = height / draw;
+  return viewAtScale({ width, height, scale: clampDrawSize(drawSize) });
+}
+
+/**
+ * The view for a window laid out at exactly `scale` CSS pixels per stage pixel, with no clamping
+ * (`windowView` is this at a clamped draw size). The fixed-layout screens use it at a scale that is
+ * not a draw-size step: the fit (see `stageScale`).
+ */
+export function viewAtScale({
+  width,
+  height,
+  scale,
+}: {
+  width: number;
+  height: number;
+  scale: number;
+}): WindowView {
+  const w = width / scale,
+    h = height / scale;
   return {
     visible: size(usable(w) ? w : SIMULATION_BOX.width, usable(h) ? h : SIMULATION_BOX.height),
     box: SIMULATION_BOX,
     zoom: 1,
-    drawSize: draw,
+    drawSize: scale,
   };
 }
+
+/**
+ * The scale at which the 550x450 layout of the fixed screens (`VISIBLE_AREA`) just fits a window of
+ * `width` x `height` CSS pixels. The stylesheet computes the same number for `--stage-fit`.
+ */
+export const fitScale = (width: number, height: number): number =>
+  Math.min(width / VISIBLE_AREA.width, height / VISIBLE_AREA.height);
+
+/**
+ * CSS pixels per stage pixel the stage is laid out at (maintainer, 2026-12-03: "a phone just sees
+ * less"). While the game is the screen it is exactly the draw size, so the view is never shrunk to
+ * fit the box. The screens that keep a 550x450 layout (start screen, menu, settings, editor, viewer,
+ * My tanks) show at the draw size, or smaller when they would not fit. A degenerate window (0, NaN)
+ * gives the draw size.
+ */
+export function stageScale({
+  width,
+  height,
+  drawSize,
+  game,
+}: {
+  width: number;
+  height: number;
+  drawSize: number;
+  game: boolean;
+}): number {
+  if (game) return drawSize;
+  const fit = fitScale(width, height);
+  return usable(fit) ? Math.min(drawSize, fit) : drawSize;
+}
+
+/**
+ * A rectangle centred on the view's centre that covers the visible area plus `margin` stage pixels
+ * on every side (the margin is what screen shake moves the picture by). Offsets from the centre,
+ * so `left` and `top` are negative.
+ */
+export const coverRect = (view: ViewGeometry, margin = 0): ScreenRect => ({
+  left: -(view.visible.cx + margin),
+  top: -(view.visible.cy + margin),
+  width: view.visible.width + 2 * margin,
+  height: view.visible.height + 2 * margin,
+});
+
+/** How far the picture may move while the screen shakes; drawn covers reach this far past the view. */
+export const SHAKE_MARGIN = 40;
 
 /**
  * Where the simulation box is inside the visible area, in stage pixels. The origin is negative

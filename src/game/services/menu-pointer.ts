@@ -56,6 +56,8 @@ export class MenuPointer {
   refresh() {
     let target = this.options.enabled() ? this.keyboard : undefined;
     if (this.options.enabled() && this.client) {
+      // The menu's own layout is the 550x450 box and `root` is that box's element, so its default
+      // view (the box filling the visible area) is the right one here, whatever the window is.
       const view = viewGeometry(),
         point = screenToVisible(view, this.root.getBoundingClientRect(), this.client);
       if (insideVisible(view, point)) target = this.options.pick(point);

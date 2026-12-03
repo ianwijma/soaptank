@@ -8,6 +8,7 @@ import { World } from '@/game/simulation/world';
 import { AudioManager } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
 import { RenderScaleSource } from '@/game/services/render-scale';
+import { WindowViewSource } from '@/game/services/window-view';
 import { deviceDrawSize } from '@/game/services/default-draw-size';
 import { usePathname } from 'next/navigation';
 import { type FrameScreen } from '@/game/core/app-frame';
@@ -97,6 +98,14 @@ export default function GameShell() {
   const winRef = useRef<WinScreen | null>(null);
   const [stage] = useState(() => new StageRuntime());
   const [renderScale] = useState(() => new RenderScaleSource());
+  // The view of the window: everything that draws or aims reads it from here. The CSS scale the
+  // stage is laid out at is the view's, and it reaches the render scale first (this listener is
+  // the first to subscribe), so the canvases that redraw for a new view already know it.
+  const [views] = useState(() => {
+    const source = new WindowViewSource();
+    source.subscribe((view) => renderScale.setCssScale(view.drawSize));
+    return source;
+  });
   // Session-only: a new profile starts with a new allowance.
   const [profileClass, setProfileClass] = useState(() => new ProfileClassAllowance());
   // The start screen's profile selector is showing again (the profile is dropped until Play).
@@ -111,8 +120,6 @@ export default function GameShell() {
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
   const menuOverlay = useRef<HTMLFieldSetElement>(null);
   const shell = useRef<HTMLElement>(null),
-    frame = useRef<HTMLDivElement>(null),
-    space = useRef<HTMLDivElement>(null),
     startingWorld = useRef<World | null>(null);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
   useEffect(() => {
@@ -121,25 +128,21 @@ export default function GameShell() {
     stage.background.efficient = loadProfile().settings.efficient;
   }, [stage]);
   useLayoutEffect(() => {
-    // The stylesheet already sized the stage for the first paint (`.site-shell`, `--stage-fit`).
-    // The draw size here is the same default for the device, set again from the one rule.
-    shell.current?.style.setProperty('--draw-size', String(deviceDrawSize()));
-  }, []);
-  useEffect(() => {
-    const el = frame.current;
-    if (!el) return;
-    // The stage's CSS scale is whatever the stylesheet laid out; this only reports it, so the
-    // canvas stays sharp.
-    const report = () => {
-      if (!space.current) return;
-      const transform = getComputedStyle(space.current).transform;
-      if (transform !== 'none') renderScale.setCssScale(new DOMMatrixReadOnly(transform).a);
-    };
-    const observer = new ResizeObserver(report);
-    observer.observe(el);
-    report();
-    return () => observer.disconnect();
-  }, [renderScale]);
+    // The stylesheet already laid the stage out for the first paint (`.site-shell`, `--stage-fit`).
+    // The view takes over from here: it watches the window and is told the draw size (the same
+    // default for the device, from the one rule) and the screen.
+    const element = shell.current;
+    if (!element) return;
+    views.attach(element);
+    views.setDrawSize(deviceDrawSize());
+    return () => views.dispose();
+  }, [views]);
+  // The game is laid out at exactly the draw size, every other screen at min(draw size, fit). This
+  // runs in the same commit as the screen change, before the next paint: no frame shows the old
+  // scale, and the canvases are told the new view at once.
+  useLayoutEffect(() => {
+    views.setMode(screen === 'game' ? 'game' : 'fixed');
+  }, [views, screen]);
   useEffect(() => {
     renderScale.start();
     return () => renderScale.dispose();
@@ -515,9 +518,9 @@ export default function GameShell() {
       onPointerDownCapture={() => audio?.unlock()}
       onKeyDownCapture={() => audio?.unlock()}
     >
-      <div ref={frame} className="stage-frame">
-        <div ref={space} className="stage-space">
-          <MainStage runtime={stage}>
+      <div className="stage-frame">
+        <div className="stage-space">
+          <MainStage runtime={stage} views={views}>
             {!pack || selecting ? <AssetGate pack={pack} onReady={startProfile} /> : null}
             {pack && profile && screen === 'menu' ? (
               <MainMenu
@@ -555,6 +558,7 @@ export default function GameShell() {
                   audio={audio}
                   stage={stage}
                   renderScale={renderScale}
+                  views={views}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   onChange={refresh}
                   onReady={() => {

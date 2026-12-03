@@ -9,6 +9,8 @@ import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { RenderScaleSource } from '@/game/services/render-scale';
+import type { WindowViewSource } from '@/game/services/window-view';
+import { viewGeometry } from '@/game/core/view-geometry';
 export function GameViewport({
   world,
   pack,
@@ -16,6 +18,7 @@ export function GameViewport({
   audio,
   stage,
   renderScale,
+  views,
   onChange,
   onReady,
   isUpgradeOpen,
@@ -27,6 +30,11 @@ export function GameViewport({
   stage: StageRuntime;
   /** How big the stage is shown. Without it the canvas is drawn at one pixel per stage pixel. */
   renderScale?: RenderScaleSource;
+  /**
+   * The window's view: the canvas covers its visible area, the pointer is measured in it and the
+   * World's radar tests against it. Without it (the fixtures' stages) the view is the 550x450 one.
+   */
+  views?: WindowViewSource;
   onChange: () => void;
   onReady?: () => void;
   isUpgradeOpen?: () => boolean;
@@ -82,6 +90,7 @@ export function GameViewport({
     let cancelled = false,
       unsubscribe: (() => void) | undefined,
       unsubscribeScale: (() => void) | undefined,
+      unsubscribeView: (() => void) | undefined,
       releaseFlashes: (() => void) | undefined,
       releaseCameraLag: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
@@ -91,7 +100,20 @@ export function GameViewport({
       if (cancelled || !host.current) return;
       renderer = new GameRenderer(pack, true);
       renderer.holdBehindScreens = true;
+      const drawing = renderer;
       renderer.menuOpen = () => upgradeOpenRef.current?.() ?? false;
+      const fallbackView = viewGeometry(),
+        currentView = () => views?.current ?? fallbackView;
+      renderer.setView(currentView());
+      world.viewArea = currentView().visible;
+      let ready = false;
+      // A change of window or screen: the canvas takes the new size and the picture is drawn at
+      // once, so no frame shows the old picture at the new size.
+      unsubscribeView = views?.subscribe((next) => {
+        drawing.setView(next);
+        world.viewArea = next.visible;
+        if (ready) drawing.draw(world, settingsRef.current);
+      });
       try {
         if (renderScale) {
           const target = renderer;
@@ -116,16 +138,17 @@ export function GameViewport({
             changeRef.current();
           },
           () => world.command({ type: 'release-fire' }),
+          { view: currentView, area: () => drawing.app.canvas },
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
-        const still = stage.cameraLag,
-          drawing = renderer;
+        const still = stage.cameraLag;
         stage.cameraLag = (alpha) => drawing.cameraLag(world, alpha);
         releaseCameraLag = () => {
           stage.cameraLag = still;
         };
         host.current.focus({ preventScroll: true });
         renderer.draw(world, settingsRef.current);
+        ready = true;
         const painted = stage.flashesHeld;
         stage.flashesHeld = () => screenHoldsFlashes(world.mode);
         releaseFlashes = () => {
@@ -136,6 +159,7 @@ export function GameViewport({
         unsubscribe = stage.subscribe({
           mainStep: () => {
             world.viewZoom = settingsRef.current.zoom;
+            world.viewArea = currentView().visible;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
             if (upgradeOpenRef.current?.()) world.artworkFrame();
             else world.step(input!.frame());
@@ -163,11 +187,12 @@ export function GameViewport({
       releaseCameraLag?.();
       unsubscribe?.();
       unsubscribeScale?.();
+      unsubscribeView?.();
       input?.dispose();
       world.onCameraMove = () => {};
       if (renderer?.app.renderer) renderer.destroy();
     };
-  }, [world, pack, audio, stage, renderScale]);
+  }, [world, pack, audio, stage, renderScale, views]);
   return (
     <div
       ref={host}
