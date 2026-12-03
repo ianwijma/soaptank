@@ -18,6 +18,7 @@ import { CreatorPrimitives } from './creator-controls';
 import { CreatorText } from './creator-text';
 import { UPGRADE_ART_CANVAS, useUpgradeArtwork } from './upgrade-artwork';
 import { Dialog } from './ui';
+import type { RenderScaleSource } from '@/game/services/render-scale';
 
 const transform = (m: ArtMatrix) => `matrix(${m.a},${m.b},${m.c},${m.d},${m.tx / 20},${m.ty / 20})`;
 function Group({ matrix, children }: { matrix: ArtMatrix; children: ReactNode }) {
@@ -51,6 +52,8 @@ export function UpgradePanel({
   onSelect,
   onEdit,
   onBack,
+  renderScale,
+  efficient,
 }: {
   pack: AssetPack;
   stage: StageRuntime;
@@ -61,6 +64,9 @@ export function UpgradePanel({
   onEdit: (tank: TankDesign) => void;
   /** Only the menu the Edit button opened has a way back; an upgrade must be chosen. */
   onBack?: () => void;
+  /** How big the stage is shown, for the previews' sharpness. */
+  renderScale?: RenderScaleSource;
+  efficient?: boolean;
 }) {
   const [hovered, setHovered] = useState(-1),
     [editHovered, setEditHovered] = useState(-1),
@@ -110,7 +116,7 @@ export function UpgradePanel({
       }),
     [menu],
   );
-  const error = useUpgradeArtwork(pack, stage, menu, canvases.current);
+  const error = useUpgradeArtwork(pack, stage, menu, canvases.current, renderScale, efficient);
   const clipId = `upgrade-${useId().replaceAll(':', '')}`,
     card = UPGRADE_SCREEN.viewers.cards[0],
     bounds = card.bounds;

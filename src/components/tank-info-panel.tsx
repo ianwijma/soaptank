@@ -8,6 +8,7 @@ import { BubbleText, Dialog } from './ui';
 import { TankPortrait } from './tank-portrait';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { STEPS_PER_SECOND } from '@/game/core/constants';
+import type { RenderScaleSource } from '@/game/services/render-scale';
 
 export function TankInfoPanel({
   pack,
@@ -19,6 +20,8 @@ export function TankInfoPanel({
   embedded = false,
   stage,
   frozen = false,
+  renderScale,
+  efficient,
 }: {
   pack: AssetPack;
   poses: PoseReader;
@@ -29,6 +32,8 @@ export function TankInfoPanel({
   embedded?: boolean;
   stage?: StageRuntime;
   frozen?: boolean;
+  renderScale?: RenderScaleSource;
+  efficient?: boolean;
 }) {
   const [motion] = useState(() => new TankInfoMotion());
   const [startedExit, setStartedExit] = useState(false);
@@ -111,7 +116,14 @@ export function TankInfoPanel({
               <InfoText key={field.name} field={field} text={fields[field.name]} />
             ))}
             {image && !closing ? (
-              <TankPortrait tank={tank} pack={pack} poses={poses} stage={stage} />
+              <TankPortrait
+                tank={tank}
+                pack={pack}
+                poses={poses}
+                stage={stage}
+                renderScale={renderScale}
+                efficient={efficient}
+              />
             ) : null}
             {button ? (
               <button
