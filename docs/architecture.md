@@ -61,7 +61,9 @@ The game frame is loaded once and stays mounted; moving between areas never relo
 
 `tests/app-frame.test.ts` covers the mapping and `e2e/app-frame.spec.ts` the browser flows, with a marker on `window` to show that no page load happens.
 
-**Installable.** `src/app/manifest.ts` is the web app manifest. Its icons (`/icons/*.png`) and the iPhone icon (`apple-icon.tsx`) are PNGs that `src/app/app-icon.tsx` draws from the tab icon (`icon.svg`) at build time, so no image file is added. `e2e/install-manifest.spec.ts` covers them. There is no service worker yet.
+**Installable.** `src/app/manifest.ts` is the web app manifest. Its icons (`/icons/*.png`) and the iPhone icon (`apple-icon.tsx`) are PNGs that `src/app/app-icon.tsx` draws from the tab icon (`icon.svg`) at build time, so no image file is added. `e2e/install-manifest.spec.ts` covers them.
+
+**Offline.** The built game registers a service worker (`services/service-worker.ts`; `/sw.js` is written at build time by `src/app/sw.js/route.ts` from `worker.js` beside it). A first visit stores the three pages, the manifest, the icons and every file in `.next/static`; the game draws its art and makes its sound in code, so it has no other files. Stored paths are answered from the cache, everything else, and anything the browser has cleared, from the network. A new build's worker waits until every window of the old one is closed, so a running game keeps the files it started with. `next dev` registers nothing and serves a worker that removes a left-over one. Playwright blocks workers except in `e2e/offline.spec.ts`. A file added under `public/` is not stored until the route lists it.
 
 ## Simulation
 
