@@ -1,10 +1,10 @@
 # Soap Tank: plan
 
-**Status: plan. Steps 0 to 5 of section 8 are done. The rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
+**Status: plan. Steps 0 to 7 of section 8 are done. The rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
 
 ## 1. What Soap Tank is
 
-Soap Tank is a browser arena shooter in which every tank is built from bubbles. Part of its content is kept from an earlier game and is listed in `NOTICE.md`. Today it runs on a fixed 550×450 stage with desktop keyboard and mouse. Soap Tank changes whatever makes the game better to play.
+Soap Tank is a browser arena shooter in which every tank is built from bubbles. Part of its content is kept from an earlier game and is listed in `NOTICE.md`. Today it fills the browser window and is drawn at the screen's pixels, and it is still played with a desktop keyboard and mouse. Soap Tank changes whatever makes the game better to play.
 
 Goals, in priority order:
 
@@ -38,7 +38,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | Test safety net                            | Before Soap Tank changes the game, tests pin what it does today, both in the rules and in the browser.                                                                                                                                                                         | Decided |
 | Fast CI first                              | Before any other work, the full CI run is brought under 5 minutes, or under 10 if 5 needs fragile workarounds (section 5, phase 0).                                                                                                                                            | Decided |
 | Delivery                                   | Small pull requests, each reviewable in 5 to 10 minutes and merged into `develop` on its own. Stacked pull requests are allowed when they make a change easier to review, but are not the default (`docs/delivery.md`).                                                        | Decided |
-| Second review                              | Every pull request is reviewed by a GPT model, Sol or Astra, before it merges. Feedback is addressed when it makes sense.                                                                                                                                                      | Decided |
+| Second review                              | Every pull request is reviewed by a GPT model, Sol or Astra, before it merges. Feedback is addressed when it makes sense. Changed on 2026-12-03 for step 7, see "Decided on 2026-12-03, for step 7". | Decided |
 | Deployments                                | Pull requests and merges to `develop` do not deploy. A release candidate deploys a preview and a full release deploys to production. The release deployment is still to be built.                                                                                              | Decided |
 | Code modernization phase                   | After the safety net, the code is restructured so it can take the Soap Tank changes. Nothing the player can see changes in this phase, and the tests prove it.                                                                                                                 | Decided |
 | Name and branding                          | Soap Tank has its own name, documents and branding images (section 3). The artwork overhaul comes before the public launch.                                                                                                                                                    | Decided |
@@ -57,11 +57,11 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | Files from other games         | Never read, for anything, music included.                                                                                                                                                        | Decided |
 | Music                          | Soap Tank gets its own music. Until it exists, the game plays the placeholder tones it already has.                                                                                              | Decided |
 | Artwork in tests               | Tests use Soap Tank's own artwork only.                                                                                                                                                          | Decided |
-| Screen                         | The game fills the window and shows more of the field. No letterboxed box.                                                                                                                       | Decided |
+| Screen                         | The game fills the window and shows more of the field. No letterboxed box. Changed on 2026-12-03, see "Decided on 2026-12-03, for step 7": a phone sees less, and some screens keep a centred 550×450 layout. | Decided |
 | Order                          | Widescreen before mobile, because phones are wide and need the same view and HUD anchoring.                                                                                                      | Decided |
-| Frame rate                     | The picture is drawn at the screen's refresh rate by default, with a setting to limit it higher or lower.                                                                                        | Decided |
+| Frame rate                     | The picture is drawn at the screen's refresh rate by default, with a setting to limit it higher or lower. Changed on 2026-12-03, see "Decided on 2026-12-03, for step 7". | Decided |
 | Game speed                     | The rules always advance at the same speed, whatever the frame rate. The speed options are removed: 35 and 65 in the settings, and the 90 that the "efficient" setting applies.                  | Decided |
-| Pause, upgrade and win screens | Panels over the live game view, dimmed behind them, in place of today's frozen 550×450 picture.                                                                                                  | Decided |
+| Pause, upgrade and win screens | Panels over the live game view, dimmed behind them, in place of today's frozen 550×450 picture. Done in step 7: the picture behind the panels is held still (a reading, see "How the items were read (step 7)").                                                                                                  | Decided |
 | Mobile controls                | Twin-stick: one side of the screen moves, the other aims.                                                                                                                                        | Decided |
 | Tank facing                    | Today's rule stays: small tanks face the aim, large tanks turn with their movement. The aim (mouse or aim stick) points the turrets. Turning the hull toward the aim was considered and dropped. | Decided |
 | Diagonal speed                 | One top speed in every direction, for keys and sticks alike. Keyboard diagonals become slightly slower than today.                                                                               | Decided |
@@ -145,9 +145,31 @@ The maintainer settled these while step 7 of section 8 (workstream A) was being 
 | Bars on a narrow view | When the view is narrower than the bars panel, the bars are drawn shorter to fit; the name and numbers keep their size. This holds on a desktop and on a phone. | Decided |
 | Phone bars on a narrow view | The bars sit between the minimap and the weapon panel only when the full panel fits there, which needs a view at least 821 game pixels wide. On a narrower view they sit at the bottom of the screen, as on a desktop, because the bars are slim and the place under the minimap is taken by the edit button (changed on 2026-12-04; they were first placed below the minimap and the weapon panel). | Decided |
 | Key hints and About | Removed with the page header and footer. The start field's tutorial text teaches the controls and the settings show the key bindings. The About text can return with the public launch pages. | Decided |
+| Layout of the screens that fill the window | On the start screen, the main menu and the settings the background and effects cover the whole window and the version label sits in the window's corner. The title and buttons keep their 550×450 layout, centred at the draw size (confirmed on 2026-12-04). | Decided |
 | Second review during step 7 | While the GPT reviewers are unavailable (usage limit reached on 2026-12-03), an independent Claude Opus reviewer does the second review. | Decided |
 | Screens that fill the window | Everything that is not rebuilt later fills the window in step 7: the start screen with the profile selector, the main menu, the settings, the game, the HUD, and the pause and win screens. The editor and the tank viewer (workstream E), the upgrade screen (workstream H) and My tanks keep their 550×450 layout, centred; the upgrade screen only gets the dimmed live view behind it. | Decided |
 | Page header | Removed. The game fills the whole window. The "Actual size" and "Fullscreen" buttons and the "Soap Tank home" link are gone. | Decided |
+
+**How the items were read (step 7).** These readings were made while doing the work. The maintainer has not confirmed them.
+
+- **UNCONFIRMED: 60 frames.** A screen within 2% of 60 Hz draws every frame, so it can draw up to 2% more than 60 a second. A strict cap would drop frames on such screens.
+- **UNCONFIRMED: what moves smoothly.** Tanks, projectiles, pickups, the camera and what follows them are blended between rule steps. Animation frames, radar arrows, the minimap, the bars panel, flashes and shake are not. A move of more than 100 px in one step (200 px for the camera) is shown at once instead of blended.
+- **UNCONFIRMED: the picture behind a panel.** The picture behind pause, the upgrade and edit menu and the win panel is held still, as the frozen picture was. The rules' artwork frames still advance underneath. On pause, flashes on screen at that moment stay in the held picture; on upgrade and win they fade.
+- **UNCONFIRMED: Efficiency Mode.** It draws the game pixelated at resolution 1, or lower where the normal resolution is lower, and the offscreen tank pictures at 2.
+- **UNCONFIRMED: canvas resolution.** It is the draw size times the device pixel ratio, stepped up to the next 0.25, at least 0.25, up to a cap. So a draw size below 1 is drawn at the screen's pixels. The cap is the GPU's own limit, with an upper bound of 8192 on the longer side. A view too large for the cap is drawn below the screen's resolution.
+- **UNCONFIRMED: artwork buckets.** Artwork is drawn at 2, 4 or 8, within a memory budget of 256 MB that nothing reaches today. The rule ignores a part's own scale, so a part scaled 2 gets 0.5 picture pixels per screen pixel when the resolution equals the bucket.
+- **UNCONFIRMED: offscreen tank pictures.** The upgrade menu's tanks and the portrait are drawn in steps of 0.5, between 2 and 4.
+- **UNCONFIRMED: radar ring.** The arrows' ring is the smaller half of the view minus 25 and minus 5, which is today's 200 to 220 at 550×450.
+- **UNCONFIRMED: bars on a very narrow view.** The bars panel stops shrinking at 300 game pixels; on a view narrower than about 325 it runs off the right edge. A long name is cut with an ellipsis before the count. The pause button sits over the bars' right end, as it already did at 550 wide.
+- **UNCONFIRMED: large minimap on a phone.** The open large minimap covers the phone's top-centre bars.
+- **UNCONFIRMED: screens that fill the window.** The editor, the viewer, My tanks and the upgrade menu, which keep their 550×450 layout by decision, sit over the same window-filling background.
+- **UNCONFIRMED: panels over a run.** Pause, upgrade and edit, win and the secondary-weapon help are shrunk to fit the window when the draw size would cut them off. The game behind them is not.
+- **UNCONFIRMED: draw size slider.** It applies on release when dragged with the mouse, and at once with the keys. Before Play the start screen uses the device default; the chosen size applies once the profile is loaded. Closing the settings during a drag drops the dragged value.
+- **UNCONFIRMED: tank information in pause.** It sits in the pause panel's own 550×450 box, as part of the panel, and is not centred on the view on its own.
+- **UNCONFIRMED: background particles.** The background is one canvas with min(1, draw size) canvas pixels per game pixel. The particle count scales with the visible area (15 a layer at 550×450), up to 128 a layer. A particle's pixel can differ by 1 of 255 from before.
+- **UNCONFIRMED: screen backgrounds.** The start screen is transparent over the particle background, My tanks lost its header bar's own background, and the editor's first-run guide veil covers the whole view.
+- **UNCONFIRMED: weapon panel.** It stays hidden until its first reveal, so a tank with six or more weapon rows no longer shows part of it in a run's first frames.
+- **UNCONFIRMED: field disc.** It is drawn by a shader. Its soft edge differs slightly from the old picture.
 
 ### Workshop
 
@@ -663,6 +685,94 @@ The two things:
 - **Frame rate and smooth motion.** Today the picture is drawn once per display frame with no smoothing between rule steps (`src/game/services/stage-runtime.ts`), which judders on 60, 120 and 144 Hz screens. Soap Tank draws at the screen's refresh rate, blends between rule steps, and offers a frame-rate limit in the settings.
 - **Memory and load time.** Each texture keeps a canvas, a full pixel copy and its SVG text, and loading processes everything in sequence on the main thread. Drop eager pixel copies, draw editor art lazily, and report progress throughout.
 
+The text above is the plan as it was written before the work, so its "today" is the state before step 7.
+
+**Done on 2026-12-04**, in pull requests #72 to #89. `docs/architecture.md` describes the code as it is now. Where the outcome differs from a bullet above, the decisions in section 2 hold.
+
+| Item | What is in place |
+| --- | --- |
+| Render scale | `src/game/services/render-scale.ts` publishes the scale, and `src/game/render/sharpness.ts` turns it into the canvas resolution: draw size times device pixel ratio, stepped up to 0.25, from 0.25 to the GPU's limit (at most 8192 on the longer side). The main canvas and the upgrade and portrait pictures follow it. The Quality setting is removed. |
+| Sharp textures | `src/game/assets/art-buckets.ts` draws the leaf pictures at 2, 4 or 8 while the game keeps playing, within the GPU's texture limit and a memory budget. The field disc is a shader (`src/game/render/field-disc.ts`). Different from the bullet: there are no smaller copies for zoom-out; the smallest bucket is the 2× base, the textures have mipmaps, and with zoom gone nothing is drawn below resolution 0.25. |
+| Filters | The main game's colour, alpha and glow filters run at the canvas resolution, and a glow keeps its size in stage pixels (`src/game/render/glow-filter.ts`). |
+| Wide view | The game, background and flash canvases cover the window, with the 550×450 simulation box centred. `src/game/services/window-view.ts` is the one source of the view. On the start screen, the main menu and the settings, filling the window means that the background and effects cover it and the version label sits in its corner, while the title and buttons keep their 550×450 layout, centred at the draw size (smaller when it does not fit). |
+| One coordinate module | `src/game/core/view-geometry.ts` converts between the field, the simulation box, the visible area and screen pixels. The editor and viewer keep their own conversions (workstream E). |
+| Narrow screens | Different from the bullet: the view does not shrink to fit the box, so a phone sees less. The draw size (`src/game/core/draw-size.ts`, 0.5 to 3, default 2 on a desktop and 1 on a phone) replaces zoom. |
+| Aim reach | Different from the bullet: there is no limit for now. The zoom setting is gone. |
+| Off-screen activity | Checked: no rule treats off-screen as inactive. The only off-screen test is the radar's (`src/game/core/tactical-hud.ts`). |
+| HUD anchoring | `src/game/core/hud-layout.ts` puts the minimap top-left, the weapon panel top-right, the bars bottom-left and the pause button bottom-right. On a phone at least 821 game pixels wide the bars sit top centre; otherwise they sit at the bottom, as on a desktop. A view narrower than the panel draws them shorter. The tank information shown in pause is placed in the pause panel's box instead. |
+| Radar | Off screen means outside the real visible area, and the arrows' ring follows the view (`radarRing` in `view-geometry.ts`). |
+| Backgrounds and effects | The particle background (`src/game/render/main-background-view.ts`), flashes, ink, the white screen clip and the dim cover the view. The particle background is one opaque canvas with min(1, draw size) canvas pixels per game pixel and at most 128 particles a layer. The menu's background effect covers the window and its version label sits in the window's corner, as the maintainer asked. |
+| Pause, upgrade and win screens | Panels over the live view under a black 50% dim (`src/components/dim-layer.tsx`). Panels over a run are scaled to fit the window. The panel box (`.stage-dialog`) clips without being a scroll container. The frozen-picture and blur code is deleted. |
+| Frame rate and smooth motion | At most 60 draws a second (`src/game/services/draw-limiter.ts`) and no setting, which differs from the bullet. Placement is blended between rule steps (`src/game/render/motion-history.ts`). |
+| Memory and load time | Pixel copies and PNG text are made on first use, and the load reports steady progress (`src/game/assets/load-steps.ts`). The load itself did not get faster. |
+
+The page header and footer are removed: the game frame is the whole window.
+
+**What the player sees change.**
+
+- The game fills the window and is sharp on large and dense screens. A larger window shows more of the field.
+- Motion is blended between rule steps. A screen faster than 60 Hz draws about 60 times a second.
+- The HUD sits in the window's corners.
+- Pause, upgrade and win are panels over the dimmed game, not a blurred picture. The words "temporary text" are gone.
+- The Quality and Camera zoom settings are gone. A Draw size slider is new.
+- The page header and footer are gone, with the "Actual size" and "Fullscreen" buttons, the "Soap Tank home" link, the key hints and "About Soap Tank".
+
+**Changed on purpose.**
+
+- Nothing in the rules changed, and no recorded run was re-recorded. The World gained one drawing-only property, `viewArea`, which no rule reads.
+- The picture is up to one rule step (20 ms) behind the rules, because of blending.
+- With no aim limit, a larger view or a smaller draw size lets a teleport part reach farther.
+- The seeded input digest in `tests/input-characterization.test.ts` was replaced when zoom was removed. The new digest was verified to pass on the old code.
+- At a canvas resolution below 1 a glow was twice too wide. This is fixed. Such resolutions exist only since this step.
+- A repainted background pixel could come out 1 of 255 off the whole-picture paint. It failed `e2e/main-menu.spec.ts` in CI. Changed pixels are now restored from a kept gradient picture, and both background canvases stay on the CPU.
+
+**Tests retired or rewritten.**
+
+| Pull request | Tests |
+| --- | --- |
+| #73 | Tests that used the Quality row now use Music. |
+| #77 | `e2e/pause-bitmap.spec.ts` retired; `e2e/pause-layout.spec.ts` and `tests/pause-motion.test.ts` rewritten. |
+| #79 | `tests/stage-capture.test.ts` and `tests/bitmap-blur.test.ts` retired; `tests/upgrade-motion.test.ts` rewritten, with one test about the bitmap seam retired; the win, upgrade and main-effects tests that read the frozen picture edited. |
+| #83 | The three header-link tests and the fullscreen parts of two specs retired; "Home and Back before Play" rewritten; specs that used "Actual size" or sized the stage adapted. |
+| #85 | `tests/hud-layout.test.ts` edited for the bottom placement of the bars. |
+| #87 | The zoom tests of input, profile and settings rewritten for the draw size; the seeded input digest replaced; browser specs and fixtures that used zoom adapted. |
+| #81, #88, #89 | Flaky browser tests fixed (load progress, upgrade backdrop, palette tabs). No product code changed. |
+
+New browser specs: `render-scale`, `pause-backdrop`, `upgrade-backdrop`, `win-backdrop`, `art-buckets`, `field-disc`, `window-shell`, `load-progress`, `offscreen-sharpness`, `hud-layout`, `wide-view`, `wide-hud` and `wide-panels`.
+
+Row A of "Tests each workstream adds" (section 5) is covered: "Canvas size matches the window, the HUD stays inside the view, artwork is drawn at least as large as it is shown", at 16:9, ultrawide and a phone both ways, at pixel ratios 1 and 2. `e2e/wide-view.spec.ts` checks the view over several window shapes, `e2e/wide-hud.spec.ts` checks the canvas, the HUD and the artwork's size at both pixel ratios, and `e2e/wide-panels.spec.ts` checks the panels over a run. `e2e/render-scale.spec.ts` also checks the canvas's backing size.
+
+The "fractional exports" test in `e2e/creator-point.spec.ts` got the 180 s limit of its sibling tests. No assertion changed.
+
+The browser suite grew from 226 to 340 tests in the slices. Nine large spec files are cut per test (`mode: 'parallel'`, still one worker a slice), and `SHARD_WEIGHTS` was re-cut, because the old cut left four slices empty and one over its 10 minute limit. `e2e/wide-hud.spec.ts` starts the app once per window shape. `docs/delivery.md` has the details.
+
+**Found, not changed.** Reported by the agents that did the work and by the second reviews. Not every one was checked again.
+
+- **CI.** From the lead's own CI observations on 2026-12-03 and 2026-12-04: `bun install` hung on a CI runner about ten times over the two days of this step (a job is then cancelled at its time limit; a re-run passed each time).
+- **A slow rule test.** From the same observations: the rule test "the scanline gives exactly the sizes of the cell-by-cell loop" ran into its 5 s limit once on a slow runner (the `develop` run for commit 8181b03).
+- **Creator filter.** The creator's grey `ColorMatrixFilter` still runs at resolution 1 (#75).
+- **Old comment.** A doc comment in `src/game/core/upgrade-loading.ts` still says "bitmap history" (#79).
+- **Fractional pixel ratio.** The stage is positioned on whole CSS pixels, which at a device pixel ratio such as 1.25 need not be whole device pixels (#83).
+- **Soft pictures.** The tank library's previews and the creator and viewer canvases are still fixed-scale pictures, soft on a dense screen.
+- **History.** The app-history sequencer's `navigate` event is no longer sent by anything.
+- **Held picture.** An ink splash or collapse flash on screen when a menu opens stays in it.
+- **Secondary help.** The view behind the secondary-weapon help (no menu open) still animates.
+- **Ally rings** trail their tank by one step, as before.
+- **Loading.** Pressing Play while a load runs can let a stale load call `onReady`.
+- **Upgrade screen.** `UPGRADE_SCREEN.shade` is data that nothing draws. Its card canvases are 550×550 but show about 176×230.
+- **Very short views.** HUD groups can meet.
+- **Heal beam.** A stun that delays its re-anchor past 3 steps still blends that one move.
+- **Start of a run.** Under software rendering, Play to the first game frame takes longer at 1920×1080 (1.9 s to 3.3 s, measured locally), because the canvas is the whole window.
+- **Editor under software rendering.** The "fractional exports" pointer test, at a 2600×2200 window, runs slower since the wide view. Locally it took 11 s on `develop` and 31 s on the branch of #86 (now merged) before the review fixes, and 23 s after them. A comment in the test gives 35 s on `develop` in CI. The cause is not fully explained.
+- **Slower specs under software rendering.** The editor and My tanks specs run 1.5 to 2.2 times slower than before the wide view (for example `creator-point` 122 s against 71 s in CI), mostly from the animated window-sized background. A smaller default test window (1100×900) was measured and changed nothing. Existing tests overall are 1.07 times slower.
+- **CI time.** With 340 browser tests the full run takes about 8 minutes (measured on the last run of #86: the slices took 3.4 to 8.1 minutes; the slowest holds the three `creator-point` drag tests at 1.1 to 1.4 minutes each). That is under the 10 minute limit and over the 5 minute target of `docs/delivery.md`.
+- **Safe-area insets.** They are converted and unit-tested but inactive: the page sets no `viewport-fit=cover`, and the menus and panels are not inset-aware.
+- **Browser zoom.** A browser zoomed out below 100% still gets one background pixel per CSS pixel.
+
+**Second review.** The GPT reviewers hit their usage limit on 2026-12-03, so by the maintainer's decision an independent Claude Opus reviewer reviewed every pull request of this step. Each pull request carries the record as a comment.
+
+**Manual play.** The maintainer has seen before and after pictures of each visible change during the work and has not yet played a session on the result. Smoothness of motion was not judged by eye.
+
 ### B. Controls and mobile
 
 **How movement and aiming work today.**
@@ -1025,7 +1135,7 @@ So a small tank with late-game weapons is already possible, within its smaller b
 4. **Recorded runs** (phase 3). Done on 2026-12-02. 69 stored runs replay without a browser on every pull request, and one replays in a real browser. The rules got exact math first; the seed-17 recording matched every checkpoint in Bun and in Chromium (section 5, phase 3).
 5. **Code modernization** (phase 4). Nothing visible changes. Done on 2026-12-02 (pull requests #49 to #61). Every item is in place, and the maintainer played a session and saw no large change (section 5, phase 4).
 6. **Foundations:** the app frame, the new profile, and **K. Stats from the build** with the health and growth bars. Done on 2026-12-03 (pull requests #62 to #71). The app frame and the six profile slots with their selector and the `.soapprofile` file are in place. One stats function gives a tank's tier, health, speed and reward from its build; enemy tanks and today's creator use it, and a tank from a code, a profile file or an old save is recalculated when it enters the game. The player has a health bar from the build and a growth bar from bubbles. The recorded runs were re-recorded with the new stats and the bots still win on all three seeds. The maintainer has not yet played a session on it, and the readings listed in section 2 and in workstream K are unconfirmed.
-7. **A. Fill the screen, sharp.**
+7. **A. Fill the screen, sharp.** Done on 2026-12-04 (pull requests #72 to #89). The game fills the window at the screen's pixels, with the HUD in the corners, panels over the live dimmed view, smooth motion at no more than 60 draws a second, and a draw size slider in place of zoom and Quality. No recorded run was re-recorded. The maintainer has not yet played a session on it, and the readings listed in section 2 are unconfirmed (section 6, workstream A).
 8. **B. Controls and mobile**, together with **C. Save and resume** and a basic test arena for tuning handling.
 9. **Community track**, which needs no server until its last step and can run in a separate thread alongside steps 7 and 8:
    1. D. Tank renderer, codes and links
@@ -1058,9 +1168,11 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 
 Decided on 2026-12-03 and recorded in section 2: what happens when health reaches zero at the lowest level, what editing the tank in a run keeps (health and growth), the boss trigger (level 6 with the growth bar half full, on the first crossing into a field not visited before), the Back button of the edit menu, health from weapons, the player health factors and the lowest player health, speed from size alone at the start, the widened wave bounds, the stats panel of today's creator, and the profiles (six slots, the selector, broken profiles and the `.soapprofile` file).
 
+Also decided for step 7 and recorded in section 2: no aim limit for now, how much of the field is shown, the draw size and its steps, no Quality setting, at most 60 frames a second, what counts as a phone, the bars on a phone and on a narrow view, the dim behind the panels, the removed pause placeholder, key hints, About and page header, the second review during step 7, and which screens fill the window.
+
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 
-The smaller proposals were all confirmed: the 30-day recent window, the aim-reach limit, names with a per-version change log, and weekly-pack ties going to the tank with the higher overall use.
+The smaller proposals were all confirmed: the 30-day recent window, the aim-reach limit, names with a per-version change log, and weekly-pack ties going to the tank with the higher overall use. The aim-reach limit was replaced on 2026-12-03: there is no limit for now (section 2).
 
 Left for the implementation phase, by decision: the balance between tiers, the size and weapons of tiers 7 and 8, the design of the bosses and special fields, and how the report queue works.
 
@@ -1069,8 +1181,11 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 - Pass rates of the existing tests over many runs. One baseline run and the CI history are recorded in `docs/safety-net.md`.
 - The text counts of stage-size references and of presentation tests.
 - Whether a run gives the same result in Safari, on an iPhone and on ARM devices. The seed-17 recording matched every checkpoint in Bun and in Chromium on x86 (section 5, phase 3).
-- Whether any rule treats off-screen enemies as inactive.
-- Pixi's default filter resolution, graphics-context recovery, and fullscreen on current iPhones.
+- Graphics-context recovery, and fullscreen on current iPhones.
+- The shader field disc on a GPU with only medium-precision floats.
+- The page shell's CSS, the draw size slider and the view in Firefox, Safari and on a real iPhone.
+- Performance and memory of the wide view on a real mid-range phone and on a real GPU.
+- The sharpness cap on screens beyond 8192 pixels.
 - Whether the drawing code can run on a server.
 - Performance of tier 8 tanks on a phone.
 - The length of a new full code for large tanks. It no longer limits links, but a very long code may still be awkward to paste into some chat apps.
@@ -1078,3 +1193,5 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 - Whether "Soap Tank" is free in the trademark registers (not searched, by decision).
 - Whether the kept content may be published under these terms. No legal review has been done.
 - itch.io's current tag list and Discord's length limit for a server description.
+
+Verified in step 7: no rule treats off-screen enemies as inactive. Non-player tanks are deactivated by the field radius, projectiles by a radius and AI ranges are world distances; the only off-screen test is the radar's. Pixi 8.22 runs a filter at resolution 1 by default, and a filter stack at its lowest filter's resolution; fixed in #75.
