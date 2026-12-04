@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank, Settings } from '@/game/core/types';
@@ -188,7 +188,7 @@ export function PausePanel({
       >
         <div
           data-pause-main
-          // Settings or tank information is over these pieces (globals.css clips them then).
+          // Settings or tank information is over these pieces (an upright phone scales for them).
           data-aside={covered || info === 'open' ? '' : undefined}
           inert={covered || info === 'open' || closing}
           aria-hidden={covered || info === 'open' || closing}
@@ -243,17 +243,12 @@ export function PausePanel({
           <div
             className="pause-caption"
             aria-live="polite"
-            style={
-              {
-                left: captionPiece.x + captionPiece.bounds.x,
-                top: captionPiece.y + captionPiece.bounds.y,
-                width: captionPiece.bounds.width,
-                height: captionPiece.bounds.height,
-                // For the upright phone's scale (globals.css).
-                '--piece-x': `${captionPiece.x + captionPiece.bounds.x}px`,
-                '--piece-y': `${captionPiece.y + captionPiece.bounds.y}px`,
-              } as CSSProperties
-            }
+            style={{
+              left: captionPiece.x + captionPiece.bounds.x,
+              top: captionPiece.y + captionPiece.bounds.y,
+              width: captionPiece.bounds.width,
+              height: captionPiece.bounds.height,
+            }}
           >
             <span
               style={{

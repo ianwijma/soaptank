@@ -180,6 +180,7 @@ function InfoText({
   return (
     <span
       className="tank-info-field"
+      data-field={field.name}
       aria-hidden="true"
       style={{
         left: field.x,

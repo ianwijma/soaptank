@@ -30,10 +30,11 @@ import type { Vec } from './types';
  * The weapon panel's travel uses its live height (`weaponsSlideY`), as the layout may be older
  * than the panel.
  *
- * An upright phone (a view taller than wide; decided by the maintainer): the pause button sits
+ * An upright phone (a view taller than wide). Decided by the maintainer: the pause button sits
  * above the bars instead of over their right end, and the large map is drawn narrower to fit the
- * width, its cells at their size. The button is larger there (`UPRIGHT_PAUSE_SIZE`). While pause
- * is up the renderer leaves the large map and the field's hint text out of the held picture.
+ * width, its cells at their size. Readings the maintainer has NOT confirmed: the button is larger
+ * there (`UPRIGHT_PAUSE_SIZE`), and while pause is up the renderer leaves the large map and the
+ * field's hint text out of the held picture.
  *
  * Narrow views (a reading the maintainer has NOT confirmed): below the minimum bars width of 300
  * game pixels (`BARS_MIN_WIDTH`) the panel no longer shrinks. The side margins shrink first, then

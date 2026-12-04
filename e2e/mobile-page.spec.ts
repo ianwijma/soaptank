@@ -280,7 +280,7 @@ test.describe('upright phone layout', () => {
     const heading = await textOf(page, '.pause-title');
     expectSafe(heading, 'paused title');
     await expectClearOfHud(page);
-    // A shorter phone shrinks the panel more: the title's top must not be cut off there either.
+    // On a shorter phone the title's top must not be cut off either.
     await page.setViewportSize({ width: 360, height: 640 });
     await expect
       .poll(async () => {
@@ -294,25 +294,7 @@ test.describe('upright phone layout', () => {
       .toBe(true);
     await settled(page);
     await expectClearOfHud(page);
-    // With tank information over them the buttons slide out of the panel, which clips them again.
-    const panel = page.locator('.pause-screen');
-    await paused.getByRole('button', { name: 'Tank info' }).tap();
-    await expect(panel).toHaveCSS('overflow', 'clip');
-    await page.keyboard.press('Escape');
-    await expect(panel).toHaveCSS('overflow', 'visible');
-    await settled(page);
-    // The closing animation does not clip them either. Read in the page: it lasts under a second.
-    const closing = await page.evaluate(async () => {
-      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-      const layer = document.querySelector<HTMLElement>('.pause-button-layer')!;
-      document.querySelector<HTMLElement>('[data-pause-piece="btnPlay_mc"]')!.click();
-      while (layer.dataset.pausePhase !== 'closing') await frame();
-      return {
-        inert: layer.inert,
-        overflow: getComputedStyle(document.querySelector('.pause-screen')!).overflow,
-      };
-    });
-    expect(closing).toEqual({ inert: true, overflow: 'visible' });
+    await paused.getByRole('button', { name: 'PLAY', exact: true }).tap();
     await expect(paused).toHaveCount(0);
     await expect.poll(hint).toBe('shown');
     expect(errors).toEqual([]);
@@ -358,6 +340,183 @@ test.describe('upright phone layout', () => {
         ).toBe(false);
   }
 });
+
+interface Piece {
+  name: string;
+  rect: Rect;
+  /** A control: the point at its centre must reach it. */
+  control: boolean;
+  hit: boolean;
+}
+/** The visible pieces matching `selector` that are in use (not inert or hidden). */
+const piecesOf = (page: Page, selector: string): Promise<Piece[]> =>
+  page.evaluate((selector) => {
+    const pieces: Piece[] = [];
+    for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+      if (element.closest('[inert], [aria-hidden="true"]:not(.tank-info-field)')) continue;
+      // Text is measured where it is drawn, not by the width of its box.
+      const control = element.matches('button, input');
+      let box = element.getBoundingClientRect();
+      if (!control) {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        box = range.getBoundingClientRect();
+      }
+      if (box.width < 2 || box.height < 2) continue;
+      const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      pieces.push({
+        name: `${element.className} ${(element.ariaLabel ?? element.textContent ?? '').trim()}`,
+        rect: { x: box.x, y: box.y, width: box.width, height: box.height },
+        control,
+        hit: !!at && (element.contains(at) || !!element.closest('label')?.contains(at)),
+      });
+    }
+    return pieces;
+  }, selector);
+
+/**
+ * Waits until the pieces are at rest, then holds them to the screen: at least `count` of them,
+ * all inside the safe area, none on another, and every control reachable by a tap.
+ */
+async function expectLaidOut(page: Page, { insets, width, height }: Phone, selector: string) {
+  let last = '',
+    pieces: Piece[] = [];
+  await expect
+    .poll(
+      async () => {
+        pieces = await piecesOf(page, selector);
+        const now = JSON.stringify(pieces);
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [400] },
+    )
+    .toBe(true);
+  const safe: Rect = {
+    x: insets.left,
+    y: insets.top,
+    width: width - insets.left - insets.right,
+    height: height - insets.top - insets.bottom,
+  };
+  for (const [i, { name, rect, control, hit }] of pieces.entries()) {
+    expect(insideOf(rect, safe, 1), `${name} ${JSON.stringify(rect)}`).toBe(true);
+    if (control) expect(hit, `${name} reachable`).toBe(true);
+    for (const other of pieces.slice(i + 1)) {
+      const b = other.rect,
+        over = Math.min(
+          Math.min(rect.x + rect.width, b.x + b.width) - Math.max(rect.x, b.x),
+          Math.min(rect.y + rect.height, b.y + b.height) - Math.max(rect.y, b.y),
+        );
+      // Touching edges and the line gap of neighbouring texts are not an overlap.
+      expect(over, `${name} on ${other.name}`).toBeLessThanOrEqual(2);
+    }
+  }
+  return pieces.length;
+}
+
+const SETTINGS_PIECES =
+  '.authored-settings .settings-title, .authored-settings .settings-copy, .draw-size, ' +
+  '.authored-settings .authored-option input, .settings-volume input, ' +
+  '.authored-settings .authored-action .settings-action';
+const BINDING_PIECES =
+  '.authored-settings .settings-title, .binding-hint, .binding-row, .binding-refusal, ' +
+  '.binding-cancel, .restore-hotkeys, .authored-settings .authored-action .settings-action';
+const INFO_PIECES =
+  '.tank-info-title, .tank-info-attributes b, .tank-info-category, .tank-info-back, ' +
+  '[data-field="txtPrimaryWeapons_txt"], [data-field="txtSecondaryWeapons_txt"], ' +
+  '[data-field="txtPassiveWeapons_txt"], .tank-info-attributes i';
+const START_PIECES = '.gate-wordmark, .asset-panel h1, .slot-select, .slot-action, .play-button';
+
+/** Opens the bindings, has one choice refused (the longest message), and checks the page. */
+async function expectBindingsLaidOut(page: Page, phone: Phone) {
+  await page.getByRole('button', { name: 'HotKey Options' }).tap();
+  await page.getByRole('button', { name: 'Change target lock key' }).tap();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.binding-refusal')).toContainText('stays with');
+  // Escape ends the choosing; the message goes with it, so the pieces are checked first.
+  expect(await expectLaidOut(page, phone, BINDING_PIECES)).toBeGreaterThan(12);
+  await page.keyboard.press('Escape');
+}
+
+// Settings, tank information and the start screen are shown at the draw size when held upright.
+for (const phone of [
+  PHONES[0]!,
+  { name: 'short', width: 360, height: 640, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+]) {
+  test.describe(`upright screens, ${phone.width}x${phone.height}`, () => {
+    test.use(touchScreen(phone.width, phone.height));
+
+    test('the start screen and the menu settings are whole and tappable', async ({ page }) => {
+      const errors = watchForPageErrors(page);
+      await emulateInsets(page, phone.insets);
+      await page.goto('/');
+      await expect(page.locator('.slot-select').first()).toBeVisible();
+      expect(await expectLaidOut(page, phone, START_PIECES)).toBeGreaterThan(12);
+      // At the draw size 1: the narrower panel is its 340 pixels, not shrunk with the box.
+      expect((await boxOf(page, '.asset-panel')).width).toBeCloseTo(340, 0);
+      // The first session makes a profile; its slot then has four actions.
+      await page.getByRole('button', { name: 'Play' }).tap();
+      await waitForMainMenu(page);
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Duplicate' })).toBeVisible();
+      expect(await expectLaidOut(page, phone, START_PIECES)).toBeGreaterThan(15);
+      await page.getByRole('button', { name: 'Delete' }).tap();
+      const ask = page.getByRole('dialog', { name: /^Delete/ });
+      await expect(ask).toBeVisible();
+      expect(await expectLaidOut(page, phone, '.profile-dialog button')).toBeGreaterThan(1);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Play' }).tap();
+      await waitForMainMenu(page);
+
+      await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBeGreaterThan(11);
+      // At the draw size 1: an option is its authored 74 pixels wide, not shrunk with the box.
+      expect((await boxOf(page, '.authored-option input')).width).toBeCloseTo(74, 0);
+      await expectBindingsLaidOut(page, phone);
+      expect(errors).toEqual([]);
+    });
+
+    test('pause settings and tank information are whole and tappable', async ({ page }) => {
+      const errors = watchForPageErrors(page);
+      await emulateInsets(page, phone.insets);
+      await beginRun(page);
+      await page.getByRole('button', { name: 'Pause game' }).tap();
+      const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+      await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
+      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBeGreaterThan(11);
+      await expectBindingsLaidOut(page, phone);
+      await page.getByRole('button', { name: 'Back without saving' }).tap();
+      await page.getByRole('button', { name: 'DONE' }).tap();
+      await paused.getByRole('button', { name: 'Tank info' }).tap();
+      expect(await expectLaidOut(page, phone, INFO_PIECES)).toBeGreaterThan(12);
+      expect((await boxOf(page, '.tank-info-back')).width).toBeCloseTo(53, 0);
+      await page.getByRole('button', { name: 'BACK', exact: true }).tap();
+      await expect(paused).toBeVisible();
+      expect(errors).toEqual([]);
+    });
+
+    test('the pointer to actions with no key is clear of the menu', async ({ page }) => {
+      await emulateInsets(page, phone.insets);
+      // An older profile whose own key takes the default of a later action.
+      await page.addInitScript(() => {
+        if (!localStorage.getItem('soaptank.profile.v1'))
+          localStorage.setItem(
+            'soaptank.profile.v1',
+            JSON.stringify({ version: 2, settings: { h1: 'Space' } }),
+          );
+      });
+      await openMenu(page);
+      const notice = page.locator('.keys-notice');
+      await expect(notice).toContainText('NO KEY SET');
+      expect(
+        await expectLaidOut(page, phone, '.keys-notice span, .keys-notice button, .menu-orb'),
+      ).toBe(7);
+      await notice.getByRole('button', { name: 'DISMISS' }).tap();
+      await expect(notice).toBeEmpty();
+    });
+  });
+}
 
 test.describe('phone input', () => {
   test.use(touchScreen(844, 390));
