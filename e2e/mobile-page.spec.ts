@@ -306,26 +306,6 @@ test.describe('upright phone layout', () => {
     expect(errors).toEqual([]);
   });
 
-  /** Waits until the pause buttons have stopped moving in. */
-  async function settled(page: Page) {
-    let last = '';
-    await expect
-      .poll(
-        async () => {
-          const now = JSON.stringify(
-            await page
-              .locator('.pause-orb, .pause-title')
-              .evaluateAll((pieces) => pieces.map((piece) => piece.getBoundingClientRect())),
-          );
-          const same = now === last;
-          last = now;
-          return same;
-        },
-        { intervals: [250] },
-      )
-      .toBe(true);
-  }
-
   /** The paused title and buttons lie on none of the HUD pieces painted behind them. */
   async function expectClearOfHud(page: Page) {
     const hud = Object.entries(await paintedHud(page)).filter(([, rect]) => rect) as [
@@ -448,6 +428,29 @@ async function expectBindingsLaidOut(page: Page, phone: Phone) {
   // Escape ends the choosing; the message goes with it, so the pieces are checked first.
   expect(await expectLaidOut(page, phone, BINDING_PIECES)).toBeGreaterThan(12);
   await page.keyboard.press('Escape');
+}
+
+/**
+ * Waits until the pause buttons have stopped moving in. A tap on a button that is still moving in
+ * can miss it.
+ */
+async function settled(page: Page) {
+  let last = '';
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(
+          await page
+            .locator('.pause-orb, .pause-title')
+            .evaluateAll((pieces) => pieces.map((piece) => piece.getBoundingClientRect())),
+        );
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [250] },
+    )
+    .toBe(true);
 }
 
 // Settings, tank information and the start screen are shown at the draw size when held upright.
@@ -609,6 +612,7 @@ test.describe('phone input', () => {
     await page.getByRole('button', { name: 'Pause game' }).tap();
     const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
     await expect(paused).toBeVisible();
+    await settled(page);
     // Held sideways, the tank stays behind the pause settings: only an upright phone drops it.
     await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
     await expect(page.getByRole('button', { name: 'HotKey Options' })).toBeVisible();
