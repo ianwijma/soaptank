@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { TANK_VIEWER, viewerWidget, viewerRoot, type ViewerSort } from '@/game/core/tank-viewer';
 import { ViewerArt, ViewerGroup, ViewerButton, viewerTransform } from './tank-viewer-art';
+import { useTapAway } from './use-tap-away';
 const description = 'Sort your list of tanks by...';
 const identity = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 const sorts: Record<string, { label: string; sort: ViewerSort }> = {
@@ -62,6 +63,12 @@ export function TankViewerSort({
     });
     return unsubscribe;
   }, [stage, icon, menu]);
+  const close = () => {
+    onOpen(false);
+    onHover('');
+  };
+  // By touch the menu stays when the finger lifts, so an option can be tapped.
+  useTapAway(rootElement, open, close);
   return (
     <ViewerGroup matrix={root} className="viewer-sort">
       <div
@@ -73,9 +80,8 @@ export function TankViewerSort({
             onHover(description);
           }
         }}
-        onPointerLeave={() => {
-          onOpen(false);
-          onHover('');
+        onPointerLeave={(event) => {
+          if (event.pointerType !== 'touch') close();
         }}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) onHover('');

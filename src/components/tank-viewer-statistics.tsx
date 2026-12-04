@@ -4,6 +4,7 @@ import type { TankDesign } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { TANK_VIEWER, viewerWidget, viewerEquipmentFields } from '@/game/core/tank-viewer';
 import { ViewerArt, ViewerFields, ViewerGroup } from './tank-viewer-art';
+import { useTapAway } from './use-tap-away';
 /** The statistics buttons: closed mask, fresh ten-frame expanding child, immediate collapse. */
 export function TankViewerStatistics({
   stage,
@@ -46,6 +47,16 @@ export function TankViewerStatistics({
   }, [open, stage]);
   const w = viewerWidget(1137, open ? 2 : 1),
     clip = w.children.find((p) => p.name === 'textBoxes_mc')!;
+  const show = () => {
+    setOpen(true);
+    onHover('All the detailed information for the tank');
+  };
+  const hide = () => {
+    setOpen(false);
+    onHover('');
+  };
+  // The button covers the open window, so a tap on the window leaves it open.
+  useTapAway(hit, open, hide);
   return (
     <ViewerGroup
       matrix={viewerWidget(1169).children.find((p) => p.name === 'largeTankStats_mc')!.matrix}
@@ -75,22 +86,14 @@ export function TankViewerStatistics({
         className="viewer-button"
         aria-label="Tank equipment details"
         aria-expanded={open}
-        onPointerEnter={() => {
-          setOpen(true);
-          onHover('All the detailed information for the tank');
+        onPointerEnter={show}
+        onPointerLeave={(event) => {
+          if (event.pointerType !== 'touch') hide();
         }}
-        onPointerLeave={() => {
-          setOpen(false);
-          onHover('');
-        }}
-        onFocus={() => {
-          setOpen(true);
-          onHover('All the detailed information for the tank');
-        }}
-        onBlur={() => {
-          setOpen(false);
-          onHover('');
-        }}
+        // A browser may not focus a tapped button: the tap itself shows the window.
+        onClick={show}
+        onFocus={show}
+        onBlur={hide}
       />
     </ViewerGroup>
   );

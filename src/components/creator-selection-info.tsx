@@ -1,11 +1,12 @@
 'use client';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { CREATOR_CONTROLS } from '@/game/core/creator-controls';
 import { CREATOR_PALETTE } from '@/game/core/creator-palette';
 import { creatorWeaponInfoText, type CreatorWeaponIcon } from '@/game/core/creator-details';
 import { partById } from '@/game/data/catalog';
 import { CreatorPrimitives } from './creator-controls';
 import { CreatorText } from './creator-text';
+import { useTapAway } from './use-tap-away';
 export function CreatorSelectionInfo({ icons }: { icons: CreatorWeaponIcon[] }) {
   const [focus, setFocus] = useState<{ key: string; icons: CreatorWeaponIcon[] } | null>(null),
     id = useId();
@@ -15,8 +16,12 @@ export function CreatorSelectionInfo({ icons }: { icons: CreatorWeaponIcon[] }) 
     p = CREATOR_PALETTE.selectionInfo,
     b = p.icon.bounds;
   const close = () => setFocus(null);
+  // A tap shows the popup (`onClick`); a tap outside the icons and the popup hides it again.
+  const root = useRef<HTMLDivElement>(null);
+  useTapAway(root, !!active, close);
   return (
     <div
+      ref={root}
       className="creator-selection-info"
       style={{ left: CREATOR_CONTROLS.workspace.tx / 20, top: CREATOR_CONTROLS.workspace.ty / 20 }}
     >
