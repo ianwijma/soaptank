@@ -1,0 +1,44 @@
+name: Images
+
+# Builds the game's image and pushes it to GHCR, only for commits on develop that passed CI.
+# Tags: `sha-<short sha>` (immutable, for pinning a commit by hand) and `develop` (moving, for
+# humans). There is no `latest`. Nothing here deploys: production runs the `X.Y.Z` image of the
+# newest stable release, which release.yml builds and deploys (docs/releasing.md).
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: images-${{ github.event.workflow_run.head_sha || github.sha }}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  push:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - run: echo "SHA_SHORT=${SHA::7}" >> "$GITHUB_ENV"
+      # The Dockerfile, labels and cache live in the shared action (also used by preview.yml).
+      - uses: ./.github/actions/build-image
+        with:
+          sha: ${{ env.SHA }}
+          tags: |
+            sha-${{ env.SHA_SHORT }}
+            develop
+          token: ${{ secrets.GITHUB_TOKEN }}

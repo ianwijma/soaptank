@@ -1,0 +1,86 @@
+# Deployment
+
+The game runs as one container in the homelab k3s cluster, behind the Cloudflare Tunnel. The homelab repository (`ianwijma/homelab`) holds the Kubernetes manifests and the Argo CD apps; this repository builds the image. Releases and the production deploy are in [releasing.md](releasing.md).
+
+| Where | Address | Image tag |
+| --- | --- | --- |
+| Production | https://soaptank.wijma.cloud | `X.Y.Z`, the newest stable release |
+| Preview of PR `<n>` | `https://soaptank-pr-<n>.wijma.cloud` | `pr-<n>-<head sha>` |
+
+## The container
+
+`ghcr.io/ianwijma/soaptank` is the Next.js standalone server (`output: 'standalone'` in `next.config.ts`) built by the root `Dockerfile`.
+
+| | Value |
+| --- | --- |
+| Command | `node server.js` in `/app` |
+| Port | `8080`, on `0.0.0.0` (`PORT`, `HOSTNAME`) |
+| User | `1000:1000` (numeric, so `runAsNonRoot: true` works) |
+| Probes | `GET /healthz` answers `200 ok` |
+| Writable paths | `/tmp` and `/app/.next/cache`. Mount an `emptyDir` on each and set `readOnlyRootFilesystem: true` |
+| Platform | linux/amd64 only, which is what the cluster runs |
+
+The pages, icons and `sw.js` are built into the image, so the server writes nothing while it serves them. `/app/.next/cache` is where the standalone server keeps Next.js's own cache (image optimisation, fetch cache); with the `emptyDir` it starts empty on every pod.
+
+Build and try it locally from the repo root:
+
+```sh
+docker build -t soaptank .
+docker run --rm --read-only --tmpfs /tmp --tmpfs /app/.next/cache:uid=1000,gid=1000 -p 8080:8080 soaptank
+curl localhost:8080/healthz
+```
+
+The build uses Node for `next build` and Bun for the install, with pinned base images (`node:22.23.5-alpine3.24`, `oven/bun:1.3.9-alpine`). Under Bun's own runtime `next build` fails.
+
+## Images
+
+`.github/workflows/images.yml` builds the image after CI passes on a push to `develop`, and pushes it to GHCR:
+
+| Tag | Meaning |
+| --- | --- |
+| `sha-<short sha>` | Immutable, one per commit. For pinning a commit by hand. |
+| `develop` | Moves to the newest build. For humans; never deploy it. |
+| `X.Y.Z` | A release, pushed by `release.yml`. Production runs the newest one. |
+| `pr-<n>-<head sha>` | A preview, pushed by `preview.yml`. Deleted when the PR closes. |
+
+There is no `latest`. It can also be run by hand from the Actions tab (`workflow_dispatch`, `develop` only). The build itself (Dockerfile, labels, cache) is the composite action `.github/actions/build-image`, which `preview.yml` and `release.yml` use too.
+
+## Preview deployments
+
+Any open PR from a branch in this repo can get its own copy of the game. The homelab's Argo CD ApplicationSet (pull request generator) deploys it; this repo builds the image.
+
+**To get one, add the `preview` label to the PR.** After the checks pass, a comment on the PR gives the address, `https://soaptank-pr-<n>.wijma.cloud`, where `<n>` is the PR number.
+
+**When it updates.** Every push to a labelled PR runs the CI checks, builds the image from the PR's head commit and updates the comment. Argo CD polls, so the new commit goes live about 3 to 5 minutes after the comment changes. A new push cancels a build that is still running.
+
+**When it is deleted.** Removing the label, closing the PR or merging it deletes the preview (Argo CD stops seeing the PR), and the comment says so. Closing or merging also deletes the PR's images from GHCR. Removing the label keeps them, so adding it back on the same commit is quick.
+
+**Expiry.** Once a day, the `preview` label is removed from every open PR whose head commit is more than 7 days old (committer date), and the comment says the preview expired. Add the label again to bring it back. Push a new commit first: on a commit that is still too old, the next daily run removes the label again.
+
+**Security.** A preview runs the PR's code in the homelab cluster under `wijma.cloud`, and the repo is public. Two things gate it:
+
+- Only collaborators can add labels, so nobody else can start a preview.
+- PRs from forks are ignored completely, label or not. The workflows use `pull_request`, never `pull_request_target`, so fork code would never get a token that can push images or write to the repo anyway.
+
+Review a PR's changes before you label it, and remember that every later push deploys too.
+
+### The contract with the homelab
+
+The tag is `pr-<n>-<head sha>`, where `<head sha>` is the full 40-character SHA of the PR's head commit (`github.event.pull_request.head.sha`), not the merge commit. The ApplicationSet builds the same tag from its `{{number}}` and `{{head_sha}}` parameters, so changing the format, the hostname or the label name means changing the homelab repo at the same time.
+
+Preview images are built without a provenance attestation, so each tag is exactly one package version, and with a `cloud.wijma.soaptank.preview=pr-<n>` label, so a preview's digest never equals a `develop` image built from the same commit. Cleanup deletes only versions whose tags are all `pr-<n>-*`; `sha-*`, `develop`, release (`X.Y.Z`) and untagged versions are never touched. Older commits' `pr-<n>-*` tags stay until the PR closes.
+
+### Workflows
+
+| File | Runs on | Does |
+| --- | --- | --- |
+| `.github/workflows/preview.yml` | `pull_request`: opened, synchronize, reopened, labeled, unlabeled, closed | Runs `ci.yml`, builds and pushes the image, keeps the sticky comment, deletes `pr-<n>-*` versions on close |
+| `.github/workflows/preview-expiry.yml` | Daily at 04:17 UTC, and by hand | Removes the label from PRs whose head commit is older than `MAX_AGE_DAYS` (7), updates the comment |
+| `.github/workflows/ci.yml` | Also `workflow_call` | The checks a preview and a release need to pass first |
+| `.github/actions/build-image` | Used by `images.yml`, `preview.yml` and `release.yml` | Builds and pushes the image |
+
+A labelled PR runs the CI suite twice: once as the PR's own CI and once inside the preview. Both start together, so they compete for GitHub's 20 parallel jobs (see [delivery.md](delivery.md), "What CI runs").
+
+Run the expiry by hand from the Actions tab; the dry-run box is ticked by default and only lists what would expire. A label removed by the expiry workflow does not trigger `preview.yml` (GitHub does not start workflows from `GITHUB_TOKEN` events), so the expiry workflow writes the comment itself.
+
+**Deleting images** uses the workflow's `GITHUB_TOKEN` (`packages: write`), which needs this repo to have the Admin role on the package. A package first published by this repo's workflows has it. If the cleanup fails with 403 or 404, open the package's settings, "Manage Actions access", and give this repo the Admin role.

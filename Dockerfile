@@ -1,0 +1,32 @@
+# Build context: repository root.
+#   docker build -t soaptank .
+# Runs the Next.js standalone server (next.config.ts, `output: 'standalone'`) on port 8080. See
+# docs/deployment.md, "Images".
+FROM oven/bun:1.3.9-alpine AS bun
+
+# Node runs `next build`, as on a developer machine and in CI: under Bun's own runtime the build
+# fails. Bun only installs the packages and runs the scripts.
+FROM node:22.23.5-alpine3.24 AS build
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+WORKDIR /repo
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
+# Everything else the build reads (see .dockerignore).
+COPY . .
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN bun run build
+
+# Alpine on both sides, so the native packages the build installed (sharp) match the runtime.
+FROM node:22.23.5-alpine3.24
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=8080 HOSTNAME=0.0.0.0
+# server.js, the traced node_modules and the server build. The minimal server does not copy the
+# browser files, so they go next to it, where server.js serves them.
+COPY --from=build --chown=0:0 /repo/.next/standalone ./
+COPY --from=build --chown=0:0 /repo/.next/static ./.next/static
+# Numeric (the image's `node` user), so Kubernetes runAsNonRoot can verify it. The files above
+# stay owned by root: the server writes only to /tmp and /app/.next/cache, which get an emptyDir
+# each when the root filesystem is read-only.
+USER 1000:1000
+EXPOSE 8080
+CMD ["node", "server.js"]

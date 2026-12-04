@@ -108,19 +108,15 @@ A recorded run is a stored play of the game: its start, every input and the chec
 - **A change that re-records must say why in its pull request description.** A rule change that moves a recording is allowed, but the reviewer has to see that it was meant.
 - **The limit.** They guard the rules only. They do not check drawing or sound.
 
-## Vercel deployments
+## Deployments
 
-Pull requests and merges to `develop` do not deploy. Only releases do, so many small pull requests do not use up the daily deployment quota.
+The game runs on own infrastructure: one container in the homelab k3s cluster, behind Cloudflare. How releases work is in [releasing.md](releasing.md); the container, the images and the previews are in [deployment.md](deployment.md).
 
 | Event | Deployment |
 | --- | --- |
-| Pull request, push to any branch | None |
-| Merge to `develop` | None |
-| Release candidate | Preview |
-| Full release | Production |
+| Pull request | None, unless it has the `preview` label: then `https://soaptank-pr-<n>.wijma.cloud` |
+| Merge to `develop` | None. The `sha-<short sha>` and `develop` images are pushed |
+| Release candidate | None. The `X.Y.Z-rc.N` image is pushed |
+| Full release | Production, `https://soaptank.wijma.cloud` |
 
-`vercel.json` sets `git.deploymentEnabled` to false, which switches off Vercel's automatic deployments for every branch. See [Vercel's Git configuration](https://vercel.com/docs/project-configuration/git-configuration).
-
-**Not set up yet.** The repository has no Vercel deployments today, and nothing deploys a release yet. The release deployment is still to be built: a job that runs when a release is published and deploys a preview for a release candidate or production for a full release.
-
-A valid configuration does not prove that Vercel honored it. Check the provider's feedback after the first pull request once the project is connected. A failure caused by the daily deployment quota may be ignored; investigate any other deployment failure. Do not retry deployments or change billing in response to quota exhaustion.
+A preview runs the pull request's code under `wijma.cloud`. Review a pull request before you label it; every later push deploys too.
