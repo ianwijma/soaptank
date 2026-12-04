@@ -71,9 +71,10 @@ const mainNames = (page: Page) =>
 const notice = (page: Page) => page.locator('.save-notice');
 
 /** A new profile's first run, paused once and left, so that slot 1 holds its save. */
-async function leaveSavedRun(page: Page) {
+async function leaveSavedRun(page: Page, { myEnemies = false } = {}) {
   await openGame(page);
   await button(page, 'Play').click();
+  if (myEnemies) await page.getByRole('checkbox', { name: /My enemy tanks/ }).check();
   await startRun(page);
   await page.waitForTimeout(1000);
   await pause(page);
@@ -183,8 +184,11 @@ const records = (page: Page) =>
     return texts;
   });
 
-/** Damages slot 1's save, or makes it one of another save-format version. */
-const spoil = (page: Page, how: 'damaged' | 'of another format version') =>
+/**
+ * Damages slot 1's save, or raises or lowers the save-format version of its current checkpoint,
+ * as a newer or older game would have written it. The game's version is 1, so older is 0.
+ */
+const spoil = (page: Page, how: 'damaged' | 'older' | 'newer') =>
   page.evaluate(async (kind) => {
     const database = await new Promise<IDBDatabase>((resolve) => {
       const open = indexedDB.open('soaptank.runs');
@@ -202,7 +206,7 @@ const spoil = (page: Page, how: 'damaged' | 'of another format version') =>
           return;
         }
         const save = JSON.parse(get.result);
-        save.checkpoint.version += 1;
+        save.checkpoint.version += kind === 'newer' ? 1 : -1;
         store.put(JSON.stringify(save), '1.current');
       };
       transaction.oncomplete = () => resolve();
@@ -249,13 +253,15 @@ test('a damaged save is reported, kept until New game, and then replaced', async
   expect(errors).toEqual([]);
 });
 
-/** The player's tank of level 0 and level 1, as a profile keeps them. */
-const avatars: TankDesign[] = JSON.parse(
+const tanks: { avatar_defaults: TankDesign[]; enemy_tanks: TankDesign[] } = JSON.parse(
   readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
-).avatar_defaults;
+);
+/** The player's tank of level 0 and level 1, as a profile keeps them. */
+const avatars = tanks.avatar_defaults;
 const progression = [avatars[0], avatars.find((tank) => tank.name === 'Sturdy')!];
+const enemy = { ...tanks.enemy_tanks[0], id: 'my-enemy', name: 'My guard' };
 
-test('a save of another format version restarts from the profile’s tanks, and is replaced', async ({
+test('a save of an older version restarts from the profile’s tanks, and is replaced', async ({
   page,
 }) => {
   test.slow();
@@ -265,13 +271,20 @@ test('a save of another format version restarts from the profile’s tanks, and 
       if (!localStorage.getItem('soaptank.profile.v1'))
         localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
     },
-    { version: 3, progression },
+    { version: 3, progression, tanks: [enemy] },
   );
   // The run that is saved starts as the basic tank, at level 0: not what the profile keeps.
-  await leaveSavedRun(page);
+  await leaveSavedRun(page, { myEnemies: true });
   expect((await checkpoint(page)).level).toBe(0);
-  await spoil(page, 'of another format version');
+  expect((await checkpoint(page)).enemySources.localTanks).toHaveLength(1);
+  await spoil(page, 'older');
   const before = await records(page);
+  // The enemy tank has changed since: the restarted run takes it as it is now.
+  await page.evaluate(() => {
+    const profile = JSON.parse(localStorage.getItem('soaptank.profile.v1')!);
+    profile.tanks[0].name = 'My renamed guard';
+    localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
+  });
 
   await reloadGame(page);
   await expect(notice(page)).toContainText('THE GAME WAS UPDATED');
@@ -292,12 +305,122 @@ test('a save of another format version restarts from the profile’s tanks, and 
   expect(saved.history.map((tank: TankDesign) => tank.name)).toEqual(
     progression.map((tank) => tank.name),
   );
+  expect(saved.enemySources.localTanks.map((tank: TankDesign) => tank.name)).toEqual([
+    'My renamed guard',
+  ]);
   expect(await checkpoint(page, 'backup')).toBeNull();
 
   await pause(page);
   await quit(page);
   await expect(button(page, 'Continue')).toBeVisible();
   await expect(notice(page)).toBeEmpty();
+  expect(errors).toEqual([]);
+});
+
+test('a save of a newer version is reported and never replaced without asking', async ({
+  page,
+}) => {
+  test.slow();
+  const errors = watchForPageErrors(page);
+  await leaveSavedRun(page);
+  expect((await records(page))[1]).toBeDefined();
+  await spoil(page, 'newer');
+  const before = await records(page);
+
+  // With a backup this game can read, Continue plays it, and nothing is written.
+  await reloadGame(page);
+  await expect(notice(page)).toContainText('NEWER VERSION · CONTINUE PLAYS ITS BACKUP');
+  await expect(button(page, 'New game')).toBeVisible();
+  await button(page, 'Continue').click();
+  await expectRunStarted(page);
+  await expect(notice(page)).toHaveText('THIS RUN IS NOT SAVED');
+  await page.waitForTimeout(1000);
+  await pause(page);
+  await page.waitForTimeout(500);
+  await quit(page);
+  expect(await records(page)).toEqual(before);
+
+  // Without one there is nothing to continue: Play, which saves nothing, and New game.
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open('soaptank.runs');
+      open.onsuccess = () => resolve(open.result);
+    });
+    await new Promise<void>((resolve) => {
+      const transaction = database.transaction('runs', 'readwrite');
+      transaction.objectStore('runs').delete('1.backup');
+      transaction.oncomplete = () => resolve();
+    });
+    database.close();
+  });
+  const alone = await records(page);
+  await reloadGame(page);
+  await expect(notice(page)).toContainText('NEWER VERSION · PLAY WILL NOT SAVE');
+  await expect(button(page, 'Continue')).toHaveCount(0);
+  await button(page, 'Play').click();
+  await startRun(page);
+  await expect(notice(page)).toHaveText('THIS RUN IS NOT SAVED');
+  await pause(page);
+  await page.waitForTimeout(500);
+  await quit(page);
+  expect(await records(page)).toEqual(alone);
+
+  await button(page, 'New game').click();
+  await page
+    .getByRole('dialog', { name: 'Start a new game?', exact: true })
+    .getByRole('button', { name: 'NEW GAME' })
+    .click();
+  await startRun(page);
+  await expect.poll(async () => (await records(page))[0]).not.toBe(alone[0]);
+  await expect(notice(page)).toBeEmpty();
+  expect(errors).toEqual([]);
+});
+
+test('Continue goes by what a slow second read finds, not by what the menu saw', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await leaveSavedRun(page);
+  await spoil(page, 'older');
+  await reloadGame(page);
+  await expect(notice(page)).toContainText('THE GAME WAS UPDATED');
+  await expect(button(page, 'Continue')).toBeEnabled();
+  // Another tab, on a newer version, writes its save. Its transaction stays open for 4 seconds,
+  // so the read that Continue makes waits for it.
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open('soaptank.runs');
+      open.onsuccess = () => resolve(open.result);
+    });
+    await new Promise<void>((started) => {
+      const transaction = database.transaction('runs', 'readwrite');
+      const store = transaction.objectStore('runs');
+      const get = store.get('1.current');
+      get.onsuccess = () => {
+        const save = JSON.parse(get.result);
+        save.checkpoint.version = 2;
+        store.put(JSON.stringify(save), '1.current');
+        store.delete('1.backup');
+        const until = performance.now() + 4000;
+        const hold = () => {
+          const again = store.get('1.current');
+          again.onsuccess = () => {
+            if (performance.now() < until) hold();
+          };
+        };
+        hold();
+        started();
+      };
+      transaction.oncomplete = () => database.close();
+    });
+  });
+  await button(page, 'Continue').click();
+  // No restart from the stale answer: the menu shows what is there now.
+  await expect(notice(page)).toContainText('NEWER VERSION · PLAY WILL NOT SAVE', {
+    timeout: 20000,
+  });
+  await expect(page.locator('.game-canvas')).toHaveCount(0);
+  expect(JSON.parse((await records(page))[0]!).checkpoint.version).toBe(2);
   expect(errors).toEqual([]);
 });
 

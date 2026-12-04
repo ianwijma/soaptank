@@ -33,9 +33,10 @@ export function restoreCheckpoint(data: unknown, options: RestoreOptions = {}): 
     // Copied first: what is checked is what is used, and the run shares no object with the caller.
     const copy: unknown = structuredClone(data);
     const version = (copy as Partial<Checkpoint> | null)?.version;
-    if (typeof version === 'number' && version !== CHECKPOINT_VERSION)
-      return { ok: false, reason: 'does-not-match' };
-    if (!isCheckpoint(copy)) return { ok: false, reason: 'malformed' };
+    // Only a whole version number says that another version wrote it; anything else is damage.
+    const whole = Number.isSafeInteger(version) && version! >= 0;
+    if (whole && version !== CHECKPOINT_VERSION) return { ok: false, reason: 'does-not-match' };
+    if (!whole || !isCheckpoint(copy)) return { ok: false, reason: 'malformed' };
     return { ok: true, world: rebuild(copy, options) };
   } catch {
     return { ok: false, reason: 'malformed' };

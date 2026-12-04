@@ -191,6 +191,16 @@ describe('restoreCheckpoint', () => {
       ok: false,
       reason: 'does-not-match',
     });
+    // Only a whole version number is a version; anything else is damage.
+    expect(restoreCheckpoint({ ...checkpoint, version: 0 })).toEqual({
+      ok: false,
+      reason: 'does-not-match',
+    });
+    for (const version of [-1, 1.5, Number.NaN, '2', undefined])
+      expect(restoreCheckpoint({ ...checkpoint, version })).toEqual({
+        ok: false,
+        reason: 'malformed',
+      });
     // Another stat-formula version is not a mismatch.
     expect(restoreCheckpoint({ ...checkpoint, statFormulaVersion: 99 }).ok).toBe(true);
     // Only one set of formulas exists. A second one must be chosen by the stored version here.
