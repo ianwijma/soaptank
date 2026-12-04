@@ -54,6 +54,7 @@ export function GameViewport({
   layout = DEFAULT_HUD_LAYOUT,
   layoutFor,
   hideCaptions = false,
+  hideAvatar = false,
   pace: chosenPace = 1,
 }: {
   world: World;
@@ -82,12 +83,15 @@ export function GameViewport({
   layoutFor?: (view: WindowView) => HudLayout;
   /** Leave the fields' faint lettering out of the picture, so that it is not behind a panel. */
   hideCaptions?: boolean;
+  /** The same for the player's tank, which the renderer leaves out on an upright phone only. */
+  hideAvatar?: boolean;
   /** Step the world less often (`SlowMotion`); the rules themselves are unchanged. */
   pace?: Pace;
 }) {
   const host = useRef<HTMLDivElement>(null),
     settingsRef = useRef(settings),
     hideCaptionsRef = useRef(hideCaptions),
+    hideAvatarRef = useRef(hideAvatar),
     paceRef = useRef(chosenPace),
     layoutRef = useRef(layout),
     layoutForRef = useRef(layoutFor),
@@ -101,7 +105,8 @@ export function GameViewport({
   }, [settings]);
   useLayoutEffect(() => {
     hideCaptionsRef.current = hideCaptions;
-  }, [hideCaptions]);
+    hideAvatarRef.current = hideAvatar;
+  }, [hideCaptions, hideAvatar]);
   useLayoutEffect(() => {
     paceRef.current = chosenPace;
   }, [chosenPace]);
@@ -271,10 +276,14 @@ export function GameViewport({
           draw: (alpha) => {
             renderer!.setHudLayout(layoutRef.current);
             renderer!.captionsHidden = hideCaptionsRef.current;
+            renderer!.avatarHidden = hideAvatarRef.current;
             renderer!.draw(world, settingsRef.current, slow.blend(alpha));
             const captions = renderer!.captionsShown ? 'shown' : 'hidden';
             if (host.current && host.current.dataset.captions !== captions)
               host.current.dataset.captions = captions;
+            const avatar = renderer!.avatarShown ? 'shown' : 'hidden';
+            if (host.current && host.current.dataset.avatar !== avatar)
+              host.current.dataset.avatar = avatar;
             if (world.revision !== lastRevision) {
               lastRevision = world.revision;
               changeRef.current();
