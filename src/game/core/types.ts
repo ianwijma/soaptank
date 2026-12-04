@@ -388,6 +388,19 @@ export interface Settings {
   h7: string;
   h8: string;
   h9: string;
+  /**
+   * The gamepad buttons of the same actions (`g1` is the pad's button for what `h1` is the key
+   * for), each `Pad0`..`Pad16` or empty. The sticks move and aim whatever is bound here.
+   */
+  g1: string;
+  g2: string;
+  g3: string;
+  g4: string;
+  g5: string;
+  g6: string;
+  g7: string;
+  g8: string;
+  g9: string;
 }
 export interface Profile {
   version: number;

@@ -3,12 +3,15 @@ import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import {
   HOTKEYS,
   bindHotkey,
+  bindPadButton,
   changeSetting,
   heardVolumes,
   leaveBindings,
+  padSetting,
   refusedBinding,
   unsetKeysNotice,
 } from '../src/game/core/settings-screen';
+import { validateSettings } from '../src/game/core/profile-validation';
 
 test('the pointer names the actions that have no key, and is empty with none', () => {
   expect(unsetKeysNotice(DEFAULT_SETTINGS)).toBe('');
@@ -57,8 +60,37 @@ test('Escape is bound to no action, Pause included', () => {
     });
 });
 
+test('every action takes a free pad button, and a held one is refused to another', () => {
+  for (const [action] of HOTKEYS)
+    expect(bindPadButton(DEFAULT_SETTINGS, action, 'Pad0')).toEqual({
+      settings: { ...DEFAULT_SETTINGS, [padSetting(action)]: 'Pad0' },
+      holder: null,
+    });
+  // Its own button again is no conflict.
+  expect(bindPadButton(DEFAULT_SETTINGS, 'h7', 'Pad7').holder).toBeNull();
+  const refused = bindPadButton(DEFAULT_SETTINGS, 'h9', 'Pad7');
+  expect(refused.holder).toBe('h7');
+  expect(refused.settings).toBe(DEFAULT_SETTINGS);
+  expect(refusedBinding('Pad7', 'h7', 'h9')).toBe('RT stays with Fire. Pick another for Map.');
+});
+
+test('a stored profile keeps only pad buttons that exist, each on one action', () => {
+  expect(
+    validateSettings({ g1: 'Pad12', g2: 'Pad99', g7: 'KeyW', g8: 'Pad7', g9: '' }),
+  ).toMatchObject({ g1: 'Pad12', g2: '', g7: 'Pad7', g8: '', g9: '' });
+  // A button the player has on a direction wins over a default that is listed after it.
+  expect(validateSettings({ g1: 'Pad9' })).toMatchObject({ g1: 'Pad9', g5: '' });
+  // The keys are another set: the same action may hold both.
+  expect(validateSettings({ h7: 'Mouse0', g7: 'Pad0' })).toMatchObject({
+    h7: 'Mouse0',
+    g7: 'Pad0',
+  });
+  // The pointer is about keys: a pad button not set is not named.
+  expect(unsetKeysNotice({ ...DEFAULT_SETTINGS, g5: '', g7: '' })).toBe('');
+});
+
 test('leaving the hot keys without saving discards every binding change', () => {
-  const draft = { ...DEFAULT_SETTINGS, h1: 'ArrowUp', h7: 'Mouse2', h9: '' };
+  const draft = { ...DEFAULT_SETTINGS, h1: 'ArrowUp', h7: 'Mouse2', h9: '', g7: 'Pad0', g9: '' };
   expect(leaveBindings(DEFAULT_SETTINGS, draft, false)).toBe(DEFAULT_SETTINGS);
   // Saving takes the bindings and nothing else from the draft.
   const saved = { ...DEFAULT_SETTINGS, drawSize: 1.5, musicVolume: 0 };
@@ -67,6 +99,8 @@ test('leaving the hot keys without saving discards every binding change', () => 
     h1: 'ArrowUp',
     h7: 'Mouse2',
     h9: '',
+    g7: 'Pad0',
+    g9: '',
   });
 });
 

@@ -44,4 +44,14 @@ export const DEFAULT_SETTINGS = {
   h7: 'Mouse0',
   h8: 'Space',
   h9: 'KeyM',
+  // The pad's buttons. The left stick moves, so the four directions have none.
+  g1: '',
+  g2: '',
+  g3: '',
+  g4: '',
+  g5: 'Pad9',
+  g6: 'Pad5',
+  g7: 'Pad7',
+  g8: 'Pad6',
+  g9: 'Pad8',
 } as const;

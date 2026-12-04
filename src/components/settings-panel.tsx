@@ -13,6 +13,7 @@ import type { Settings } from '@/game/core/types';
 import { deviceDrawSize } from '@/game/services/device-draw-size';
 import { BubbleText, Dialog } from './ui';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { listenForPadButton } from '@/game/services/gamepad-device';
 import {
   SETTINGS_SCREEN,
   SETTING_ROWS,
@@ -20,8 +21,11 @@ import {
   HOTKEYS,
   SettingsMotion,
   bindHotkey,
+  bindPadButton,
+  bindingsOf,
   changeSetting,
   leaveBindings,
+  padSetting,
   refusedBinding,
   type Hotkey,
   type SettingsElement,
@@ -55,7 +59,10 @@ const artworkOffset = (p: Leaf): CSSProperties => ({
 const authoredRow = /^(up|down|left|right|pause|paused|lock|locked|locklabel)(_mc|_txt)?$/i;
 const authoredRowCopy = (p: Leaf) => (p.symbol >= 609 && p.symbol <= 613) || p.symbol === 644;
 /** Where the list's top left is in the 550x450 box once the screen is in place. */
-const BINDINGS_AT = { x: 49, y: 146 };
+const BINDINGS_AT = { x: 27, y: 146 };
+
+/** One box of the list: an action's key, or with `pad` its gamepad button. */
+type Box = { action: Hotkey; pad: boolean };
 
 function BindingList({
   bindings,
@@ -67,34 +74,57 @@ function BindingList({
   cancelAt,
 }: {
   bindings: Settings;
-  waiting: Hotkey | null;
-  refusal: { message: string; holder: Hotkey } | null;
-  onSelect: (key: Hotkey) => void;
+  waiting: Box | null;
+  refusal: (Box & { message: string }) | null;
+  onSelect: (box: Box) => void;
   onCancel: () => void;
   style: CSSProperties;
   /** The back orb's place, from the list's top left: where the settings page has its own. */
   cancelAt: CSSProperties;
 }) {
+  const box = (action: Hotkey, pad: boolean) => ({
+    type: 'button' as const,
+    // The action that keeps a refused key or button.
+    'data-holder': (refusal?.action === action && refusal.pad === pad) || undefined,
+    'aria-pressed': waiting?.action === action && waiting.pad === pad,
+    onClick: () => onSelect({ action, pad }),
+  });
+  const field = (code: string) => (
+    <span className="settings-field" data-unset={!code || undefined}>
+      {code ? hotkeyLabel(code) : 'NOT SET'}
+    </span>
+  );
   return (
     <div className="binding-list" style={style}>
-      <p className="binding-hint">Select box, then press key or mouse button</p>
+      <p className="binding-hint">Select box, then press key, mouse or gamepad button</p>
+      <div className="binding-heads" aria-hidden="true">
+        {[0, 1].map((column) => (
+          <span key={column}>
+            <span>KEY</span>
+            <span>PAD</span>
+          </span>
+        ))}
+      </div>
       <div className="binding-grid">
         {HOTKEYS.map(([key, name, label]) => (
-          <button
-            key={key}
-            type="button"
-            className="binding-row"
-            data-binding={key}
-            data-holder={refusal?.holder === key || undefined}
-            aria-label={`Change ${name.toLowerCase()} key`}
-            aria-pressed={waiting === key}
-            onClick={() => onSelect(key)}
-          >
-            <span className="binding-name">{label}:</span>
-            <span className="settings-field" data-unset={!bindings[key] || undefined}>
-              {bindings[key] ? hotkeyLabel(bindings[key]) : 'NOT SET'}
-            </span>
-          </button>
+          <div key={key} className="binding-pair">
+            <button
+              {...box(key, false)}
+              className="binding-row"
+              data-binding={key}
+              aria-label={`Change ${name.toLowerCase()} key`}
+            >
+              <span className="binding-name">{label}:</span>
+              {field(bindings[key])}
+            </button>
+            <button
+              {...box(key, true)}
+              className="binding-row binding-pad"
+              aria-label={`Change ${name.toLowerCase()} gamepad button`}
+            >
+              {field(bindings[padSetting(key)])}
+            </button>
+          </div>
         ))}
       </div>
       <p className="binding-refusal" role="alert">
@@ -268,10 +298,10 @@ export function SettingsPanel({
   controller?: Ref<{ back: () => void }>;
   onHotkeysChange?: (hotkeys: boolean) => void;
 }) {
-  const [binding, setBinding] = useState<Hotkey | null>(null),
+  const [binding, setBinding] = useState<Box | null>(null),
     [hotkeys, setHotkeys] = useState(false),
     [draft, setDraft] = useState(settings),
-    [refusal, setRefusal] = useState<{ message: string; holder: Hotkey } | null>(null);
+    [refusal, setRefusal] = useState<(Box & { message: string }) | null>(null);
   const [motion] = useState(() => new SettingsMotion());
   const nodes = useRef(new Map<string, HTMLElement>());
   const layer = useRef<HTMLDivElement>(null);
@@ -304,10 +334,11 @@ export function SettingsPanel({
       event.preventDefault();
       event.stopImmediatePropagation();
     };
+    const { action, pad } = binding;
     const bind = (code: string) => {
-      const { settings: next, holder } = bindHotkey(draft, binding, code);
+      const { settings: next, holder } = (pad ? bindPadButton : bindHotkey)(draft, action, code);
       setDraft(next);
-      setRefusal(holder && { holder, message: refusedBinding(code, holder, binding) });
+      setRefusal(holder && { action: holder, pad, message: refusedBinding(code, holder, action) });
     };
     window.addEventListener(
       'keydown',
@@ -317,15 +348,23 @@ export function SettingsPanel({
         if (event.key === 'Escape' || event.code === 'Escape') {
           setBinding(null);
           setRefusal(null);
-        } else if (validHotkey(event.code)) bind(event.code);
+        } else if (!pad && validHotkey(event.code)) bind(event.code);
       },
       options,
     );
+    // A gamepad box takes only pad buttons: the mouse goes on working the screen.
+    if (pad) {
+      const stop = listenForPadButton(bind);
+      return () => {
+        abort.abort();
+        stop();
+      };
+    }
     // The left button still works the screen: it is bound only on the box that is waiting.
     window.addEventListener(
       'mousedown',
       (event) => {
-        const waiting = (event.target as HTMLElement).closest(`[data-binding="${binding}"]`);
+        const waiting = (event.target as HTMLElement).closest(`[data-binding="${action}"]`);
         if (event.button === 0 && !waiting) return;
         swallow(event);
         if (validHotkey(mouseCode(event.button))) bind(mouseCode(event.button));
@@ -389,9 +428,9 @@ export function SettingsPanel({
     width: backOrb.bounds.width,
     height: backOrb.bounds.height,
   };
-  const select = (key: Hotkey) => {
-    if (key === binding) return;
-    setBinding(key);
+  const select = (box: Box) => {
+    if (box.action === binding?.action && box.pad === binding.pad) return;
+    setBinding(box);
     setRefusal(null);
   };
   const renderLeaf = (
@@ -597,10 +636,7 @@ export function SettingsPanel({
           onClick={() => {
             setBinding(null);
             setRefusal(null);
-            setDraft((old) => ({
-              ...old,
-              ...Object.fromEntries(HOTKEYS.map(([key]) => [key, DEFAULT_SETTINGS[key]])),
-            }));
+            setDraft((old) => ({ ...old, ...bindingsOf(DEFAULT_SETTINGS) }));
           }}
         >
           Restore defaults

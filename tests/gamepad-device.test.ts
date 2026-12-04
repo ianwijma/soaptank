@@ -3,8 +3,8 @@ import { DEFAULT_SETTINGS, SIMULATION_BOX } from '../src/game/core/constants';
 import { viewGeometry } from '../src/game/core/view-geometry';
 import { GameInput } from '../src/game/services/game-input';
 import {
-  GAMEPAD_BUTTONS,
   GamepadDevice,
+  listenForPadButton,
   STICK_AIM_DISTANCE,
   STICK_DEAD_ZONE,
   STICK_PUSH_ZONE,
@@ -14,6 +14,9 @@ import { installInputDom } from './support/input-dom';
 
 const settings = { ...DEFAULT_SETTINGS };
 const { cx, cy } = SIMULATION_BOX;
+
+/** Where the default layout has the buttons, by their standard index. */
+const GAMEPAD_BUTTONS = { fire: 7, secondary: 6, pause: 9, lock: 5, map: 8 } as const;
 
 /** A pad the test moves; `pads` is what a fake `navigator.getGamepads` returns. */
 function fakePad(index = 0) {
@@ -151,6 +154,64 @@ test('in a wide view the aim is the same distance from the tank at the box centr
   pad.right(1, 0);
   expect(game.frame().aim).toEqual({ x: cx + STICK_AIM_DISTANCE, y: cy });
   game.dispose();
+});
+
+test('every action has the button the settings bind to it', () => {
+  const bound = { ...settings, g7: 'Pad0', g9: 'Pad3', g1: 'Pad12', g2: 'Pad13', g5: '' };
+  const press = (button: number, pressed = true) => (pad.raw.buttons[button]!.pressed = pressed);
+  const read = () => device.poll(bound);
+  // The trigger and Start no longer do anything.
+  press(7);
+  press(9);
+  expect(read()).toMatchObject({ fire: false, used: false });
+  press(0);
+  press(3);
+  expect(read()).toMatchObject({ fire: true, used: true });
+  expect(actions).toEqual(['map']);
+  press(0, false);
+  read();
+  expect(actions).toEqual(['map', 'release-fire']);
+  // Direction buttons move like keys while the left stick rests.
+  press(12);
+  expect(read().move).toEqual({ x: 0, y: -1 });
+  press(13);
+  expect(read()).toMatchObject({ move: { x: 0, y: 0 }, held: { x: false, y: true } });
+  pad.left(1, 0);
+  expect(read()).toMatchObject({ move: { x: 1, y: 0 }, held: { x: false, y: false } });
+});
+
+test('a button held while the bindings change is no press of its new action', () => {
+  pad.raw.buttons[0]!.pressed = true;
+  poll();
+  device.poll({ ...settings, g9: 'Pad0' });
+  expect(actions).toEqual([]);
+});
+
+test('listening gives the next button pressed, not one already held', () => {
+  const heard: string[] = [],
+    looks: (() => void)[] = [];
+  let stopped = 0;
+  pad.raw.buttons[7]!.pressed = true;
+  const stop = listenForPadButton(
+    (code) => heard.push(code),
+    () => pads,
+    (look) => looks.push(look),
+    () => stopped++,
+  );
+  const look = () => looks.at(-1)!();
+  look();
+  expect(heard).toEqual([]);
+  pad.raw.buttons[2]!.pressed = true;
+  look();
+  look();
+  expect(heard).toEqual(['Pad2']);
+  pad.raw.buttons[7]!.pressed = false;
+  look();
+  pad.raw.buttons[7]!.pressed = true;
+  look();
+  expect(heard).toEqual(['Pad2', 'Pad7']);
+  stop();
+  expect(stopped).toBe(1);
 });
 
 test('how far the aim stick is pushed sets the teleport distance, a full push to the view edge', () => {
