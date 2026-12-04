@@ -6,6 +6,13 @@ import type { DeviceAction, DeviceInput, InputDevice } from './input-device';
 /** Every binding of the settings, whichever action it belongs to. */
 const bound = (s: Settings) => [s.h1, s.h2, s.h3, s.h4, s.h5, s.h6, s.h7, s.h8, s.h9];
 
+/** What of the page holds the game and what lies over it. */
+const stageOf = (host: HTMLElement) =>
+  host.closest('.site-shell') ?? host.closest('.stage-space') ?? host;
+/** True while a dialog or the editor lies over the game: its keys and buttons do nothing then. */
+export const coveredByDialog = (host: HTMLElement) =>
+  !!stageOf(host).querySelector('[role="dialog"],.creator.over-game');
+
 /**
  * The keyboard and the mouse (pointer on the stage). A held mouse button counts as a held key
  * named `Mouse0`..`Mouse4`, so every action can be bound to either.
@@ -72,7 +79,7 @@ export class KeyboardMouseDevice implements InputDevice {
     host.addEventListener('pointercancel', () => this.release(), { signal });
     // What the browser would do with a button the game uses (the context menu, autoscroll, going
     // back a page) is suppressed in the game, the HUD and the pause panel included.
-    const stage = () => host.closest('.site-shell') ?? host.closest('.stage-space') ?? host;
+    const stage = () => stageOf(host);
     /** Whether the browser's own action was suppressed. */
     const suppress = (button: number) => (e: Event) => {
       const target = e.target as HTMLElement;
@@ -109,7 +116,7 @@ export class KeyboardMouseDevice implements InputDevice {
       (e) => {
         if ((e.target as HTMLElement).closest('input,select,textarea')) return;
         const within = stage();
-        if (within.querySelector('[role="dialog"],.creator.over-game')) return;
+        if (coveredByDialog(host)) return;
         if (!within.contains(document.activeElement) && document.activeElement !== document.body)
           return;
         const code = canonicalHotkey(e.code);

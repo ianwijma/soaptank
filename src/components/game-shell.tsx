@@ -62,7 +62,7 @@ import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
 import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
-import { PausePanel } from './pause-panel';
+import { PausePanel, type PauseControls } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
 import { Dialog } from './ui';
@@ -112,6 +112,7 @@ export default function GameShell() {
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
+  const pauseControls = useRef<PauseControls>(null);
   const [win, setWin] = useState<WinScreen | null>(null);
   const winRef = useRef<WinScreen | null>(null);
   const [stage] = useState(() => new StageRuntime());
@@ -692,6 +693,7 @@ export default function GameShell() {
                   layout={hudPlacement}
                   layoutFor={layoutFor}
                   isUpgradeOpen={() => upgradeRef.current !== null}
+                  closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
                   onReady={() => {
                     if (startingWorld.current !== world) return;
@@ -724,6 +726,7 @@ export default function GameShell() {
                 world.mode === 'paused' &&
                 (overlay === null || overlay === 'settings') ? (
                   <PausePanel
+                    controls={pauseControls}
                     pack={pack}
                     poses={world.poses}
                     closeKey={profile.settings.h5}
