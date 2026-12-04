@@ -2,15 +2,16 @@
 // screen of the frame has, and what the browser's Back and Forward may do. Pure data, no browser.
 
 /** The screens the frame switches between. The menu and a run share one address. */
-export type FrameScreen = 'menu' | 'game' | 'creator' | 'library' | 'viewer';
-export type FrameAddress = '/' | '/editor' | '/library';
+export type FrameScreen = 'menu' | 'game' | 'creator' | 'library' | 'viewer' | 'arena';
+export type FrameAddress = '/' | '/editor' | '/library' | '/arena';
 
 /** What Back or Forward does when the address changes under the frame. */
 export type PopAction =
   | 'none' // the address already belongs to the screen shown
-  | 'open-menu' // from My tanks to the menu
-  | 'open-library' // from the menu to My tanks
-  | 'open-editor' // from the menu or My tanks to a new tank in the editor
+  | 'open-menu' // from My tanks or the arena to the menu
+  | 'open-library' // to My tanks
+  | 'open-editor' // to a new tank in the editor
+  | 'open-arena' // to the test arena
   | 'request-exit' // the editor's own "Exit tank creator" request (its save/discard dialog)
   | 'close-picker' // the "load a tank" picker's own back
   | 'refuse'; // the screen cannot be entered from here: keep what is shown
@@ -22,6 +23,14 @@ const ADDRESS: Record<FrameScreen, FrameAddress> = {
   // The "load a tank" picker belongs to the editor and has no address of its own.
   viewer: '/editor',
   library: '/library',
+  arena: '/arena',
+};
+
+/** What shows an address's area from outside it; the menu's own address is `open-menu`. */
+const OPEN: Record<Exclude<FrameAddress, '/'>, 'open-editor' | 'open-library' | 'open-arena'> = {
+  '/editor': 'open-editor',
+  '/library': 'open-library',
+  '/arena': 'open-arena',
 };
 
 export function addressOf(screen: FrameScreen): FrameAddress {
@@ -35,13 +44,14 @@ export function addressOf(screen: FrameScreen): FrameAddress {
 export function parseAddress(pathname: string): FrameAddress | null {
   const bare = pathname.split(/[?#]/, 1)[0];
   const path = bare.length > 1 ? bare.replace(/\/+$/, '') : bare;
-  return path === '/' || path === '/editor' || path === '/library' ? path : null;
+  return path === '/' || Object.hasOwn(OPEN, path) ? (path as FrameAddress) : null;
 }
 
 /** The screen a freshly loaded page shows once the start screen is done. */
-export function entryScreen(pathname: string): 'menu' | 'creator' | 'library' {
+export function entryScreen(pathname: string): 'menu' | 'creator' | 'library' | 'arena' {
   const address = parseAddress(pathname);
-  return address === '/editor' ? 'creator' : address === '/library' ? 'library' : 'menu';
+  if (address === '/editor') return 'creator';
+  return address === '/library' ? 'library' : address === '/arena' ? 'arena' : 'menu';
 }
 
 /**
@@ -62,8 +72,8 @@ export function popAction(
     if (!returnTo || addressOf(returnTo) !== target) return 'refuse';
     return current === 'viewer' ? 'close-picker' : 'request-exit';
   }
-  // `/editor` with nothing else is a new tank (plan, section 4), from the menu or My tanks.
-  if (current === 'library') return target === '/' ? 'open-menu' : 'open-editor';
-  if (current === 'menu') return target === '/editor' ? 'open-editor' : 'open-library';
-  return 'refuse'; // a run in progress
+  // `/editor` with nothing else is a new tank (plan, section 4). Nothing in the menu, My tanks or
+  // the arena is lost by leaving, so each goes wherever the address says.
+  if (current === 'game') return 'refuse'; // a run in progress
+  return target === '/' ? 'open-menu' : OPEN[target];
 }

@@ -576,9 +576,10 @@ for (const phone of [
       await openMenu(page);
       const notice = page.locator('.keys-notice');
       await expect(notice).toContainText('NO KEY SET');
+      // The notice's text and button, and the menu's six buttons.
       expect(
         await expectLaidOut(page, phone, '.keys-notice span, .keys-notice button, .menu-orb'),
-      ).toBe(7);
+      ).toBe(8);
       await notice.getByRole('button', { name: 'DISMISS' }).tap();
       await expect(notice).toBeEmpty();
     });

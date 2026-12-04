@@ -83,6 +83,11 @@ for (const phone of [
       await expect(caption).toHaveText('');
       await touch.lift();
       await expect(dialog).toHaveCount(0);
+      // The arena button stays an icon: its name too is a hold away, and a hold stays here.
+      const arena = page.getByRole('button', { name: 'Test arena', exact: true });
+      await holdAndLift(page, arena, () => expect(caption).toContainText('Test Arena'));
+      await expect(page.locator('.game-canvas')).toHaveCount(0);
+      expect(new URL(page.url()).pathname).toBe('/');
       await settings.tap();
       await expect(dialog).toBeVisible();
       expect(errors).toEqual([]);

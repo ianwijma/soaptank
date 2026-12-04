@@ -80,7 +80,10 @@ async function findNewVersion(page: Page) {
   );
 }
 
-/** The pairs of menu pieces and notices on screen that overlap. */
+/**
+ * The pairs of menu pieces and notices on screen that overlap: any two buttons, and a notice with
+ * anything. The title lettering is not a button.
+ */
 const overlaps = (page: Page) =>
   page.evaluate(() => {
     const pieces = [
@@ -93,6 +96,7 @@ const overlaps = (page: Page) =>
       [...document.querySelectorAll(selector)]
         .map((element) => ({
           name: element.getAttribute('aria-label') ?? selector,
+          button: selector === '.menu-orb',
           box: element.getBoundingClientRect(),
           empty: !element.textContent && !element.getAttribute('aria-label') && !element.firstChild,
         }))
@@ -104,7 +108,7 @@ const overlaps = (page: Page) =>
         .slice(index + 1)
         .filter(
           (b) =>
-            (notice(a.name) || notice(b.name)) &&
+            (notice(a.name) || notice(b.name) || (a.button && b.button)) &&
             a.box.left < b.box.right &&
             b.box.left < a.box.right &&
             a.box.top < b.box.bottom &&
@@ -151,6 +155,8 @@ for (const device of [
       await expect(notice(page)).toBeVisible();
       await expect(page.locator('.keys-notice')).toContainText('NO KEY SET');
       await expect(page.getByRole('button', { name: 'New game', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Test arena', exact: true })).toBeVisible();
       expect(await overlaps(page)).toEqual([]);
 
       // With the saved run damaged, the third notice joins them.

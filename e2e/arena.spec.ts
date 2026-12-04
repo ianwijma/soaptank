@@ -1,0 +1,349 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import tanks from '../src/game/data/tanks.json' with { type: 'json' };
+import { openGame, watchForPageErrors } from './helpers/journey/app';
+import { waitForMainMenu } from './helpers/main-menu';
+import { touch } from './helpers/touch';
+import { waitForHud, withWorld } from './helpers/wide-window';
+
+// The test arena (docs/v2-plan.md, workstream F): an area of the one game frame at `/arena`.
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
+
+const markPage = (page: Page) =>
+  page.evaluate(() => void Object.assign(window, { frameMarker: 'same frame' }));
+const marker = (page: Page) =>
+  page.evaluate(() => (window as unknown as { frameMarker?: string }).frameMarker);
+const path = (page: Page) => new URL(page.url()).pathname;
+const panel = (page: Page) => page.getByRole('region', { name: 'Test arena' });
+const readout = (page: Page, label: string) =>
+  panel(page).locator('dl > div', { hasText: label }).locator('dd');
+const button = (page: Page, name: string) => panel(page).getByRole('button', { name });
+const frames = (page: Page) => withWorld(page, (world) => world.stats.frames as number);
+
+async function arenaShown(page: Page) {
+  await expect(panel(page)).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
+}
+async function enter(page: Page) {
+  await page.getByRole('button', { name: 'Test arena', exact: true }).click();
+  await arenaShown(page);
+}
+
+/** The run save of slot 1, or null; looking never makes the game's database. */
+const runSave = (page: Page) =>
+  page.evaluate(async () => {
+    if (!(await indexedDB.databases()).some((database) => database.name === 'soaptank.runs'))
+      return null;
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('soaptank.runs');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const text = await new Promise<string | undefined>((resolve, reject) => {
+      const get = database.transaction('runs').objectStore('runs').get('1.current');
+      get.onsuccess = () => resolve(get.result);
+      get.onerror = () => reject(get.error);
+    });
+    database.close();
+    return text ?? null;
+  });
+/** What a run writes into the profile. */
+const earned = (page: Page) =>
+  page.evaluate(() => {
+    const profile = JSON.parse(localStorage.getItem('soaptank.profile.v1')!);
+    return [profile.progression, profile.achievements, profile.highestLevel];
+  });
+
+/** Where a point of the field, given from the player, is on the screen. */
+async function onScreen(page: Page, from: { x: number; y: number }) {
+  const width = await withWorld(page, (world) => world.viewArea.width as number);
+  const box = (await page.locator('.game-canvas canvas').boundingBox())!;
+  const scale = box.width / width;
+  return { x: box.x + box.width / 2 + from.x * scale, y: box.y + box.height / 2 + from.y * scale };
+}
+
+/** World steps taken in a second and a half. */
+async function pace(page: Page) {
+  const start = await frames(page);
+  await page.waitForTimeout(1500);
+  return (await frames(page)) - start;
+}
+
+test('the arena opens from the menu, drives, counts damage, slows down and saves nothing', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  const before = await earned(page);
+  await markPage(page);
+  await enter(page);
+  expect(path(page)).toBe('/arena');
+  expect(await marker(page)).toBe('same frame');
+  expect(await withWorld(page, (world) => world.arena)).toBe(true);
+  await expect(readout(page, 'Top speed')).toHaveText('6.00');
+  await expect(readout(page, 'Acceleration')).toHaveText('0.60');
+  await expect(readout(page, 'Braking')).toHaveText('0.09');
+  await expect(readout(page, 'Speed').first()).toHaveText('0.00');
+
+  // The damage target counts what the player's shots do to it. First, while the player is still
+  // in the middle of the field, in range of where the target goes.
+  await expect(readout(page, 'Total damage')).toHaveText('–');
+  await button(page, 'Place target').click();
+  await expect(readout(page, 'Total damage')).toHaveText('0');
+  const aim = await withWorld(page, (world) => ({
+    x: (world.practiceTarget.tank.x - world.player.x) as number,
+    y: (world.practiceTarget.tank.y - world.player.y) as number,
+  }));
+  const point = await onScreen(page, aim);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await expect
+    .poll(async () => Number(await readout(page, 'Total damage').textContent()), { timeout: 15000 })
+    .toBeGreaterThan(0);
+  await page.mouse.up();
+  await expect(readout(page, 'Last hit')).not.toHaveText('0');
+  await button(page, 'Remove target').click();
+  await expect(readout(page, 'Total damage')).toHaveText('–');
+
+  // Choosing an enemy hands the keyboard back to the game. A key pressed on a focused select is
+  // ignored by it, so without that the tank would not drive.
+  const enemy = panel(page).getByRole('combobox', { name: 'Enemy' });
+  await enemy.focus();
+  await enemy.selectOption({ index: 1 });
+  await expect(page.locator('.game-canvas')).toBeFocused();
+  await page.keyboard.down('KeyD');
+  await expect
+    .poll(async () => Number(await readout(page, 'Speed').first().textContent()))
+    .toBeGreaterThan(3);
+  await page.keyboard.up('KeyD');
+  await expect(readout(page, 'Speed').first()).toHaveText('0.00', { timeout: 15000 });
+
+  // Invulnerable: a hit does nothing, and the switch says which state it is in.
+  const invulnerable = panel(page).getByRole('switch', { name: 'Invulnerable' });
+  await expect(invulnerable).toHaveText('InvulnerableOFF');
+  await invulnerable.click();
+  await expect(invulnerable).toBeChecked();
+  await expect(invulnerable).toHaveText('InvulnerableON');
+  await expect(page.locator('.game-canvas')).toBeFocused();
+  expect(
+    await withWorld(page, (world) => {
+      world.damage(world.player, 10);
+      return world.player.life === world.player.maxLife;
+    }),
+  ).toBe(true);
+
+  // The chosen built-in enemy is spawned.
+  const chosen = await enemy.inputValue();
+  await button(page, 'Spawn enemy').click();
+  await expect
+    .poll(() =>
+      withWorld(page, (world) =>
+        world.field.enemies.map((tank: { design: { id: string } }) => tank.design.id),
+      ),
+    )
+    .toEqual([chosen]);
+
+  // Slow motion steps the world less often: off, half, quarter or tenth speed, one at a time.
+  await expect(button(page, 'Slow motion off')).toHaveAttribute('aria-pressed', 'true');
+  const normal = await pace(page);
+  await button(page, 'Half speed').click();
+  await expect(button(page, 'Half speed')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'Slow motion off')).toHaveAttribute('aria-pressed', 'false');
+  const half = await pace(page);
+  await button(page, 'Tenth speed').click();
+  const tenth = await pace(page);
+  expect(half / normal).toBeGreaterThan(0.3);
+  expect(half / normal).toBeLessThan(0.75);
+  expect(tenth).toBeGreaterThan(0);
+  expect(tenth / normal).toBeLessThan(0.2);
+
+  // Left through the pause menu: the same frame, and nothing was written.
+  await page.getByRole('button', { name: 'Pause game' }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await page
+    .getByRole('dialog', { name: 'Paused', exact: true })
+    .getByRole('button', { name: 'Main menu', exact: true })
+    .click();
+  await waitForMainMenu(page);
+  expect(path(page)).toBe('/');
+  expect(await marker(page)).toBe('same frame');
+  expect(await runSave(page)).toBeNull();
+  expect(await earned(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('Back leaves the arena; Forward and the address open a fresh one', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await markPage(page);
+  await enter(page);
+  await button(page, 'Place target').click();
+  await button(page, 'Quarter speed').click();
+  await page.goBack();
+  await waitForMainMenu(page);
+  expect(path(page)).toBe('/');
+  await expect(page.locator('.game-canvas')).toHaveCount(0);
+  await page.goForward();
+  await arenaShown(page);
+  expect(path(page)).toBe('/arena');
+  expect(await marker(page)).toBe('same frame');
+  await expect(readout(page, 'Total damage')).toHaveText('–');
+  await expect(button(page, 'Slow motion off')).toHaveAttribute('aria-pressed', 'true');
+  expect(await runSave(page)).toBeNull();
+  // A page loaded on the address shows the arena once Play was pressed.
+  await page.goto('/arena');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await arenaShown(page);
+  expect(path(page)).toBe('/arena');
+  expect(errors).toEqual([]);
+});
+
+test('Back out of the pause settings leaves no settings panel behind', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  await page.keyboard.press('Escape');
+  const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+  await paused.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await expect(settings).toBeVisible();
+  await page.goBack();
+  await waitForMainMenu(page);
+  expect(path(page)).toBe('/');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goForward();
+  await arenaShown(page);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('the panel starts under the weapon panel of a tank with many weapons', async ({ page }) => {
+  // The Assassin: three kinds of weapon, a secondary one among them.
+  const heavy = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  await page.addInitScript(
+    (design) =>
+      localStorage.setItem(
+        'soaptank.profile.v1',
+        JSON.stringify({ version: 1, progression: [design] }),
+      ),
+    heavy,
+  );
+  await openGame(page);
+  await enter(page);
+  expect(await withWorld(page, (world) => world.player.design.id)).toBe(heavy.id);
+  // The weapon panel slides in; where the renderer painted it is in stage pixels of the view.
+  const painted = (await waitForHud(page)).weapons!;
+  const box = (await page.locator('.game-canvas canvas').boundingBox())!;
+  const scale = box.width / (await withWorld(page, (world) => world.viewArea.width as number));
+  expect(painted.height).toBeGreaterThan(0);
+  expect((await panel(page).boundingBox())!.y).toBeGreaterThanOrEqual(
+    box.y + (painted.y + painted.height) * scale,
+  );
+});
+
+for (const [held, width, height] of [
+  ['sideways', 844, 390],
+  ['upright', 390, 844],
+] as const)
+  test.describe(`on a phone held ${held}`, () => {
+    test.use({ viewport: { width, height }, isMobile: true, hasTouch: true });
+
+    test('the panel starts folded up top and opens with thumb-sized controls', async ({ page }) => {
+      await openGame(page);
+      await enter(page);
+      // Folded: one button up on the right, out of the way of both thumbs.
+      const folded = (await panel(page).boundingBox())!;
+      expect(folded.height).toBeGreaterThanOrEqual(44);
+      expect(folded.height).toBeLessThanOrEqual(52);
+      expect(folded.width).toBeLessThanOrEqual(120);
+      expect(folded.x).toBeGreaterThan(width / 2);
+      expect(folded.y + folded.height).toBeLessThan(height / 2);
+      await button(page, 'ARENA').tap();
+      for (const control of await panel(page).locator('button, select').all())
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(
+        await panel(page)
+          .locator('dt')
+          .first()
+          .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
+      ).toBeGreaterThanOrEqual(14);
+      // All on the screen without scrolling the panel, and the tank in the middle stays clear.
+      expect(await panel(page).evaluate((node) => node.scrollHeight <= node.clientHeight + 1)).toBe(
+        true,
+      );
+      const open = (await panel(page).boundingBox())!;
+      const clearOfTank = open.x >= width / 2 + 20 || open.y + open.height <= height / 2 - 20;
+      expect(clearOfTank, JSON.stringify(open)).toBe(true);
+      await panel(page).getByRole('switch', { name: 'Invulnerable' }).tap();
+      await expect(panel(page).getByRole('switch', { name: 'Invulnerable' })).toBeChecked();
+      // The chosen pace stands out, also while the finger's last place still counts as hover.
+      await button(page, 'Quarter speed').tap();
+      await expect(button(page, 'Quarter speed')).toHaveCSS(
+        'background-color',
+        'rgb(126, 224, 168)',
+      );
+    });
+
+    test('the touch sticks work in the arena, and the panel takes its own touches', async ({
+      page,
+    }) => {
+      await openGame(page);
+      await enter(page);
+      const session = await page.context().newCDPSession(page);
+      const sticks = page.locator('.touch-sticks [data-stick][data-held]');
+      const read = () =>
+        withWorld(page, (world) => ({
+          shots: world.stats.shots as number,
+          x: world.player.velocity.x as number,
+          y: world.player.velocity.y as number,
+        }));
+      const steps = async (count: number) => {
+        const start = await frames(page);
+        await expect.poll(() => frames(page)).toBeGreaterThan(start + count);
+      };
+      // One thumb in each half, below where the open panel ends when held upright.
+      const left = { x: width * 0.24, y: height * 0.68, id: 1 },
+        right = { x: width * 0.76, y: height * 0.68, id: 2 };
+      await touch(session, 'touchStart', left);
+      await touch(session, 'touchStart', left, right);
+      await expect(sticks).toHaveCount(2);
+      await touch(session, 'touchMove', { ...left, y: left.y + 50 }, { ...right, y: right.y - 50 });
+      await expect.poll(async () => (await read()).y).not.toBe(0);
+      await expect.poll(async () => (await read()).shots).toBeGreaterThan(0);
+      await touch(session, 'touchEnd');
+      await expect(sticks).toHaveCount(0);
+      await expect.poll(async () => (await read()).y, { timeout: 15000 }).toBe(0);
+      await steps(25);
+
+      // A thumb that lands on the panel and drags: no stick, no shot, no movement. Touch is still
+      // the device in control, so a stick would be drawn.
+      const nothingUnder = async (target: Locator) => {
+        const box = (await target.boundingBox())!;
+        const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 3 };
+        const before = await read();
+        await touch(session, 'touchStart', at);
+        await touch(session, 'touchMove', { ...at, y: at.y - 40 });
+        await steps(5);
+        await expect(sticks).toHaveCount(0);
+        await expect(page.locator('.touch-sticks [data-pressed]')).toHaveCount(0);
+        expect(await read()).toEqual(before);
+        // Cancelled, so that holding is not also a click.
+        await touch(session, 'touchCancel');
+      };
+      await nothingUnder(button(page, 'ARENA'));
+      await button(page, 'ARENA').tap();
+      for (const target of [
+        button(page, 'ARENA'),
+        panel(page).locator('dt').first(),
+        panel(page).getByRole('combobox', { name: 'Enemy' }),
+        button(page, 'Spawn enemy'),
+        button(page, 'Tenth speed'),
+      ])
+        await nothingUnder(target);
+      // Nothing was clicked, and the play area still makes a stick with the panel open.
+      await expect(button(page, 'Slow motion off')).toHaveAttribute('aria-pressed', 'true');
+      await touch(session, 'touchStart', { x: width * 0.24, y: height * 0.9, id: 1 });
+      await expect(sticks).toHaveCount(1);
+      await touch(session, 'touchEnd');
+    });
+  });
