@@ -44,7 +44,7 @@ import {
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
 import { RunKeeper } from '@/game/services/run-saves';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
-import { unsetKeysNotice } from '@/game/core/settings-screen';
+import { heardVolumes, unsetKeysNotice } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
 import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
@@ -219,8 +219,8 @@ export default function GameShell() {
   }, [pack, stage, audioOutput]);
   useEffect(() => {
     if (profile) {
-      audio?.setMusicEnabled(profile.settings.music);
-      audio?.setSound(profile.settings.sound);
+      const { sound, music } = heardVolumes(profile.settings);
+      audio?.setVolumes(sound, music);
     }
   }, [profile, audio]);
   useEffect(() => {
@@ -692,6 +692,8 @@ export default function GameShell() {
                   views={views}
                   layout={hudPlacement}
                   layoutFor={layoutFor}
+                  // The pause screen's settings are read against a clean picture.
+                  hideCaptions={overlay === 'settings'}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}

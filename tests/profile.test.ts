@@ -52,9 +52,9 @@ test('saved designs reject corrupt coordinates, unknown parts and oversized arra
   expect(() => importDesign('{"name":"bad"}')).toThrow();
 });
 test('settings migrate safely without accepting unknown fields or arbitrary hotkeys', () => {
-  expect(validateSettings({ fps: 10000, h1: 'eval()', sound: false })).toMatchObject({
+  expect(validateSettings({ fps: 10000, h1: 'eval()', soundVolume: 0 })).toMatchObject({
     h1: 'KeyW',
-    sound: false,
+    soundVolume: 0,
   });
   expect(validateSettings({ fps: 10000 })).not.toHaveProperty('fps');
   expect(validateSettings({ h1: 'ArrowUp' }).h1).toBe('ArrowUp');
@@ -69,9 +69,9 @@ test('the draw size is a valid step or not chosen, and an old zoom value is drop
   expect(read({ drawSize: 20 })).toBe(3);
   expect(read({ drawSize: 0 })).toBe(0.5);
   for (const bad of ['2', true, NaN, Infinity, [2], {}]) expect(read({ drawSize: bad })).toBe(null);
-  const old = validateSettings({ zoom: 0.65, sound: false });
+  const old = validateSettings({ zoom: 0.65, soundVolume: 0 });
   expect(old).not.toHaveProperty('zoom');
-  expect(old).toEqual({ ...DEFAULT_SETTINGS, sound: false });
+  expect(old).toEqual({ ...DEFAULT_SETTINGS, soundVolume: 0 });
 });
 test('class is a pixel area measurement with inclusive thresholds', () => {
   expect(classFromPixelCount(3465)).toBe(1);

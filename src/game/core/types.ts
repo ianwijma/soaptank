@@ -370,8 +370,9 @@ export interface Progression {
 export interface Settings {
   /** The chosen draw size (`core/draw-size.ts`), or null: not chosen, the device's default. */
   drawSize: number | null;
-  sound: boolean;
-  music: boolean;
+  /** Volume of the sound effects and of the music, 0 (off) to 1 (the sound as it is made). */
+  soundVolume: number;
+  musicVolume: number;
   shake: boolean;
   efficient: boolean;
   /**

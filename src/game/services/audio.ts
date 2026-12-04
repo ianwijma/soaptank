@@ -1,3 +1,4 @@
+import { heardVolumes } from '../core/settings-screen';
 import type { Settings, WorldEvent } from '../core/types';
 import { SYNTH_RATE, synthAudio } from './synth-audio';
 import type { StageRuntime } from './stage-runtime';
@@ -9,6 +10,7 @@ const SOUND_IDS: Partial<Record<WorldEvent['type'], number>> = {
   pop: 566,
   death: 565,
 };
+const VOLUME_RAMP_SECONDS = 0.03;
 /** One music voice: its volume stays while a finished source is replaced. */
 type Music = { buffer: AudioBuffer; gain: GainNode; source: AudioBufferSourceNode | null };
 /**
@@ -34,6 +36,9 @@ export class AudioOutput {
 }
 export class AudioManager {
   private context: AudioContext;
+  /** One gain node per volume slider; every voice of a channel goes through it. */
+  private soundOutput: GainNode;
+  private musicOutput: GainNode;
   private buffers = new Map<number, AudioBuffer>();
   private channels = new Set<AudioBufferSourceNode>();
   private music: Music | null = null;
@@ -45,6 +50,8 @@ export class AudioManager {
   private unsubscribe: () => void;
   constructor(stage: StageRuntime, output: AudioOutput) {
     this.context = output.context;
+    this.soundOutput = this.createGain(1, this.context.destination);
+    this.musicOutput = this.createGain(1, this.context.destination);
     for (const id of [561, 562, 563, 564, 565, 566, 567, 568]) {
       const samples = synthAudio(id);
       const buffer = this.context.createBuffer(1, samples.length, SYNTH_RATE);
@@ -60,22 +67,40 @@ export class AudioManager {
     source.connect(output);
     return source;
   }
-  private createGain(volume: number) {
+  private createGain(volume: number, output: AudioNode) {
     const gain = this.context.createGain();
     gain.gain.value = volume;
-    gain.connect(this.context.destination);
+    gain.connect(output);
     return gain;
+  }
+  /**
+   * The volume settings, 0 to 1. They scale what is playing now as well, over a short ramp: a
+   * level that jumps while a tone plays clicks. Zero is off: the effects playing are cut, and the
+   * music stops and is not started until the volume comes back.
+   */
+  setVolumes(sound: number, music: number) {
+    if (!sound) this.stopEffects();
+    this.setMusicEnabled(music > 0);
+    const now = this.context.currentTime;
+    for (const [channel, volume] of [
+      [this.soundOutput, sound],
+      [this.musicOutput, music],
+    ] as const) {
+      channel.gain.cancelScheduledValues(now);
+      channel.gain.setValueAtTime(channel.gain.value, now);
+      channel.gain.linearRampToValueAtTime(volume, now + VOLUME_RAMP_SECONDS);
+    }
   }
   playEvents(events: WorldEvent[], settings: Settings) {
     // Decided by the maintainer (2026-12-04): an effect that is due while the context is not
     // running, as while it wakes up after a tab switch, is dropped and never played late.
-    if (!settings.sound || this.context.state !== 'running') return;
+    if (!heardVolumes(settings).sound || this.context.state !== 'running') return;
     for (const event of events) {
       const id = SOUND_IDS[event.type];
       if (!id) continue;
       const buffer = this.buffers.get(id);
       if (!buffer || this.channels.size >= 10) continue;
-      const gain = this.createGain(id === 562 ? 0.6 : id === 564 ? 0.9 : 1);
+      const gain = this.createGain(id === 562 ? 0.6 : id === 564 ? 0.9 : 1, this.soundOutput);
       const source = this.createSource(buffer, gain);
       this.channels.add(source);
       source.onended = () => {
@@ -90,7 +115,8 @@ export class AudioManager {
     this.rememberedTrack = id;
     const buffer = this.buffers.get(id);
     if (!buffer) return;
-    this.music = { buffer, gain: this.createGain(frames ? 0 : 0.8), source: null };
+    const gain = this.createGain(frames ? 0 : 0.8, this.musicOutput);
+    this.music = { buffer, gain, source: null };
     this.fade = frames ? { direction: 'in', frame: 0, total: frames, from: 0 } : null;
     if (this.musicEnabled) this.playMusic(this.music);
   }
@@ -128,7 +154,7 @@ export class AudioManager {
       if (fade.direction === 'out') this.startMusic(this.wantedTrack, 20);
     }
   }
-  setMusicEnabled(enabled: boolean) {
+  private setMusicEnabled(enabled: boolean) {
     if (enabled === this.musicEnabled) return;
     if (!enabled) {
       if (this.fade?.direction === 'out') this.rememberedTrack = this.wantedTrack;
@@ -151,9 +177,6 @@ export class AudioManager {
       this.fade = { direction: 'out', frame: 0, total: 40, from: 0.8 };
     }
   }
-  setSound(enabled: boolean) {
-    if (!enabled) this.stopEffects();
-  }
   private stopEffects() {
     for (const channel of this.channels) channel.stop();
     this.channels.clear();
@@ -163,6 +186,8 @@ export class AudioManager {
     this.stopMusic();
     this.fade = null;
     this.stopEffects();
+    this.soundOutput.disconnect();
+    this.musicOutput.disconnect();
     this.buffers.clear();
   }
 }
