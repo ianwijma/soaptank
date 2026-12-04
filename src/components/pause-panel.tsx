@@ -9,6 +9,7 @@ import { BubbleText, Dialog, Icon } from './ui';
 import { TankInfoPanel } from './tank-info-panel';
 import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
 import { SettingsPanel } from './settings-panel';
+import { holdHint } from '@/game/services/press-hold';
 import type { RenderScaleSource } from '@/game/services/render-scale';
 
 const buttons = [
@@ -61,9 +62,12 @@ export function PausePanel({
   renderScale,
   controls,
   onInfoChange,
+  onHintHeld,
 }: {
   /** Tells when the tank information is up, for the picture behind it. */
   onInfoChange?: (open: boolean) => void;
+  /** Tells while a finger holds a button's words up, for the lettering behind them. */
+  onHintHeld?: (held: boolean) => void;
   /** For the gamepad, whose pause button closes this menu. */
   controls?: Ref<PauseControls>;
   pack: AssetPack;
@@ -89,6 +93,7 @@ export function PausePanel({
   const settingsControls = useRef<{ back: () => void }>(null);
   const [closing, setClosing] = useState(false);
   const [caption, setCaption] = useState('');
+  const [held, setHeld] = useState(false);
   const captionPiece = PAUSE.pieces.find((piece) => piece.name === 'rollover_txt')!;
   const nodes = useRef(new Map<string, HTMLElement>());
   const layer = useRef<HTMLDivElement>(null);
@@ -109,6 +114,10 @@ export function PausePanel({
     onInfoChange?.(info === 'open');
     return () => onInfoChange?.(false);
   }, [info, onInfoChange]);
+  useLayoutEffect(() => {
+    onHintHeld?.(held);
+    return () => onHintHeld?.(false);
+  }, [held, onHintHeld]);
   useLayoutEffect(() => {
     if (info !== 'closed')
       (layer.current?.closest('[role="dialog"]') as HTMLElement | null)?.focus();
@@ -241,7 +250,21 @@ export function PausePanel({
                 style={pieceStyle(piece)}
                 ref={(node) => {
                   if (node) nodes.current.set(button.name, node);
-                  else nodes.current.delete(button.name);
+                  // A held finger shows the caption the way hovering does.
+                  const release = holdHint(
+                    () => {
+                      hover(button.name, button.caption);
+                      setHeld(true);
+                    },
+                    () => {
+                      hover();
+                      setHeld(false);
+                    },
+                  )(node);
+                  return () => {
+                    nodes.current.delete(button.name);
+                    release?.();
+                  };
                 }}
                 onPointerEnter={() => hover(button.name, button.caption)}
                 onPointerLeave={() => hover()}
@@ -269,6 +292,7 @@ export function PausePanel({
           })}
           <div
             className="pause-caption"
+            data-held={held || undefined}
             aria-live="polite"
             style={{
               left: captionPiece.x + captionPiece.bounds.x,

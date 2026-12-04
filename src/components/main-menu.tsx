@@ -5,6 +5,7 @@ import type { StageRuntime } from '@/game/services/stage-runtime';
 import { BubbleText, Icon } from './ui';
 import { menuTarget, SAVED_MENU_CONTROLS, type MenuTarget } from '@/game/core/menu-hit';
 import { MenuPointer } from '@/game/services/menu-pointer';
+import { holdHint } from '@/game/services/press-hold';
 
 const controls = [
   { name: 'play_btn', label: 'Play', hint: 'Play / Tutorial', css: 'play', icon: 'play', size: 78 },
@@ -221,6 +222,11 @@ export function MainMenu({
                 }
                 aria-disabled={waits || undefined}
                 data-menu-control={control.name}
+                // A held finger shows the caption the way the keyboard's focus does.
+                ref={holdHint(
+                  () => pointer.current?.focus({ name: control.name }),
+                  () => pointer.current?.blur(),
+                )}
                 style={{
                   left: -100,
                   top: -100,

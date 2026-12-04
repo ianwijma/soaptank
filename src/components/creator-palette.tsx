@@ -10,6 +10,7 @@ import {
 } from '@/game/simulation/editor-palette';
 import { CreatorPrimitives } from './creator-controls';
 import { CreatorText } from './creator-text';
+import { holdHint } from '@/game/services/press-hold';
 
 export function CreatorPaletteFrame({}: {}) {
   const p = CREATOR_PALETTE,
@@ -118,6 +119,7 @@ export function CreatorPaletteRows({
   chosen,
   onChoose,
   onDetails,
+  onHeld,
   detailsId,
   onScrollStart,
   onScrollEnd,
@@ -127,6 +129,8 @@ export function CreatorPaletteRows({
   chosen: number | null;
   onChoose: (id: number) => void;
   onDetails?: (anchor: CreatorDetailAnchor | null) => void;
+  /** A finger holds a row, or let go (null): the part's words are shown elsewhere. */
+  onHeld?: (id: number | null) => void;
   detailsId?: string;
   onScrollStart?: () => void;
   onScrollEnd?: () => void;
@@ -204,9 +208,42 @@ export function CreatorPaletteRows({
               code = p.row.codes[part.id] ?? 1,
               hint = affordabilityHint(part, state.reason),
               color = p.row.states[frame - 1].color;
+            // What hovering and focus show: the part's details beside the row.
+            const show = () => {
+              setHover(part.id);
+              if (!state.locked)
+                onDetails?.({
+                  id: part.id,
+                  rowY:
+                    p.origin.ty / 20 +
+                    lib.matrix.ty / 20 +
+                    lib.inside.y +
+                    index * p.row.height -
+                    model.current.offset,
+                  alpha: state.affordable ? 1 : 0.4,
+                  selected,
+                });
+            };
+            const hide = () => {
+              setHover(0);
+              onDetails?.(null);
+            };
+            // A held finger gets the words in the creator's strip, clear of the finger. Without
+            // one (the rows on their own) they are beside the row.
+            const hold = () => {
+              if (state.locked || !onHeld) return show();
+              setHover(part.id);
+              onDetails?.(null);
+              onHeld(part.id);
+            };
+            const release = () => {
+              onHeld?.(null);
+              hide();
+            };
             return (
               <button
                 key={part.id}
+                ref={holdHint(hold, release)}
                 disabled={state.locked}
                 aria-label={
                   state.locked
@@ -226,44 +263,11 @@ export function CreatorPaletteRows({
                   height: p.row.height,
                   opacity: state.locked ? 0.5 : state.affordable ? 1 : 0.4,
                 }}
-                onPointerEnter={() => {
-                  setHover(part.id);
-                  if (!state.locked)
-                    onDetails?.({
-                      id: part.id,
-                      rowY:
-                        p.origin.ty / 20 +
-                        lib.matrix.ty / 20 +
-                        lib.inside.y +
-                        index * p.row.height -
-                        model.current.offset,
-                      alpha: state.affordable ? 1 : 0.4,
-                      selected,
-                    });
-                }}
-                onPointerLeave={() => {
-                  setHover(0);
-                  onDetails?.(null);
-                }}
-                onFocus={() => {
-                  setHover(part.id);
-                  if (!state.locked)
-                    onDetails?.({
-                      id: part.id,
-                      rowY:
-                        p.origin.ty / 20 +
-                        lib.matrix.ty / 20 +
-                        lib.inside.y +
-                        index * p.row.height -
-                        model.current.offset,
-                      alpha: state.affordable ? 1 : 0.4,
-                      selected,
-                    });
-                }}
-                onBlur={() => {
-                  setHover(0);
-                  onDetails?.(null);
-                }}
+                // A finger touching down highlights only: the words come when it holds.
+                onPointerEnter={(e) => (e.pointerType === 'touch' ? setHover(part.id) : show())}
+                onPointerLeave={hide}
+                onFocus={show}
+                onBlur={hide}
                 onMouseUp={(e) => {
                   if (e.button === 0 && !selected) onChoose(part.id);
                 }}

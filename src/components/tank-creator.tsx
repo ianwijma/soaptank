@@ -36,6 +36,7 @@ import { CreatorEnemyStats, CreatorStatsTab } from './creator-enemy-stats';
 import { CreatorPaletteFrame, CreatorPaletteTabs, CreatorPaletteRows } from './creator-palette';
 import { CREATOR_PALETTE } from '@/game/core/creator-palette';
 import { CreatorPartDetails } from './creator-part-details';
+import { CreatorHeldStrip, heldStripPlace, type HeldStripPlace } from './creator-held-strip';
 import { CreatorSelectionInfo } from './creator-selection-info';
 import { creatorWeaponIcons, type CreatorWeaponIcon } from '@/game/core/creator-details';
 import { creatorThumbnailScale, type CreatorDetailFocus } from '@/game/core/creator-details';
@@ -157,6 +158,9 @@ export function TankCreator({
     detailsCounter = useRef(0),
     detailsId = useId();
   const [details, setDetails] = useState<CreatorDetailFocus | null>(null);
+  // The words of the part a finger holds, and where in the window they go.
+  const creatorBox = useRef<HTMLDivElement>(null);
+  const [heldPart, setHeldPart] = useState<{ id: number; place: HeldStripPlace } | null>(null);
   const artwork = useRef<import('@/game/render/creator-artwork').CreatorArtwork | null>(null);
   const artworkFrame = useRef(1);
   const drawRef = useRef<() => void>(() => {});
@@ -704,6 +708,7 @@ export function TankCreator({
   );
   const editor = (
     <div
+      ref={creatorBox}
       className={`creator stage-background ${overGame ? 'over-game' : ''}`}
       data-design={JSON.stringify(finalDesign)}
       data-displayed-design={JSON.stringify({ ...finalDesign, parts: displayedParts })}
@@ -1118,6 +1123,13 @@ export function TankCreator({
         onDetails={(anchor) =>
           setDetails(anchor ? { ...anchor, instance: ++detailsCounter.current } : null)
         }
+        onHeld={(id) =>
+          setHeldPart(
+            id !== null && creatorBox.current
+              ? { id, place: heldStripPlace(creatorBox.current) }
+              : null,
+          )
+        }
         onChoose={(id) => {
           if (details && chosen !== id)
             setDetails({ ...details, id, selected: true, instance: ++detailsCounter.current });
@@ -1130,6 +1142,7 @@ export function TankCreator({
       />
       <CreatorSelectionInfo icons={selectionIcons} />
       <CreatorPartDetails focus={details} canvas={detailCanvas} id={detailsId} />
+      {heldPart ? <CreatorHeldStrip {...heldPart} /> : null}
     </div>
   );
   return (

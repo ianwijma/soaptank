@@ -43,6 +43,7 @@ import { useViewerHighlights } from './viewer-highlights';
 import { ViewerRejections } from '@/game/core/viewer-rejections';
 import { ViewerRejectionEffects } from './viewer-rejections';
 import { useBusyFocus } from './ui';
+import { holdHint } from '@/game/services/press-hold';
 import {
   ViewerArt,
   ViewerFields,
@@ -455,6 +456,10 @@ export function TankViewer({
             aria-label={`Load ${tank.name}`}
             style={{ left: b.x, top: b.y, width: b.width, height: b.height }}
             onClick={() => confirm(tank)}
+            ref={holdHint(
+              () => setDescription(error || 'Select this tank'),
+              () => setDescription(''),
+            )}
             onPointerEnter={() => {
               setDescription(error || 'Select this tank');
             }}

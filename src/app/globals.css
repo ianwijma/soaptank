@@ -1093,6 +1093,81 @@ p {
   padding: 0;
   background: transparent;
 }
+/* The minimap's words while a finger holds its button, below the map (world-map.tsx). */
+.map-held-hint {
+  position: absolute;
+  z-index: 4;
+  width: max-content;
+  max-width: 240px;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #08171ee6;
+  color: #e1f5f7;
+  font:
+    11px/1.4 Arial,
+    sans-serif;
+  pointer-events: none;
+}
+/*
+ * The creator's words for a held part (creator-held-strip.tsx): in the window, not the scaled
+ * stage, so they are readable. `--strip-room` is the window's edge to the creator.
+ */
+.creator-held-strip {
+  position: fixed;
+  z-index: 20;
+  overflow: hidden;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #08171ef2;
+  color: #e1f5f7;
+  font:
+    11px/1.25 Arial,
+    sans-serif;
+  pointer-events: none;
+}
+.creator-held-strip strong {
+  display: block;
+  font-size: 13px;
+}
+.creator-held-strip p {
+  margin: 3px 0 0;
+  line-height: inherit;
+}
+.creator-held-strip .creator-held-special {
+  color: #6ff;
+}
+.creator-held-strip[data-side='above'] {
+  left: calc(var(--safe-left) + 4px);
+  right: calc(var(--safe-right) + 4px);
+  bottom: calc(100dvh - var(--strip-room) + 4px);
+}
+.creator-held-strip[data-side='beside'],
+.creator-held-strip[data-side='across'] {
+  top: calc(var(--safe-top) + 4px);
+}
+.creator-held-strip[data-side='beside'] {
+  left: calc(var(--safe-left) + 4px);
+  width: calc(var(--strip-room) - var(--safe-left) - 8px);
+}
+/* No free window: over the creator's own top edge, for as long as the finger holds. */
+.creator-held-strip[data-side='over'] {
+  left: calc(var(--strip-left) + 4px);
+  top: calc(max(var(--strip-room), var(--safe-top)) + 4px);
+  width: calc(var(--strip-width) - 8px);
+}
+/* The creator is centred, so its right has the room its left has. */
+.creator-held-strip[data-side='across'] {
+  right: calc(var(--safe-right) + 4px);
+  width: calc(var(--strip-room) - var(--safe-right) - 8px);
+}
+/* A control a finger can press and hold (services/press-hold.ts): the browser's own long press
+   neither selects text nor opens a menu there. */
+.hold-target {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
 /*
  * The test arena's panel: over the HUD, in view coordinates like it, at the top right of the window
  * (the minimap is top left), under the weapon panel's place and inside the safe area. It keeps to
@@ -1523,6 +1598,10 @@ p {
 .pause-caption {
   position: absolute;
   overflow: hidden;
+}
+/* While a finger holds a button, spaced like the main menu's caption. */
+.pause-caption[data-held] .bubble-lettering {
+  letter-spacing: 0;
 }
 .modal-scrim:has(.upgrade-screen) {
   background: transparent;
