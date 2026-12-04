@@ -39,6 +39,26 @@ export const HOTKEYS = [
   ['h9', 'Map', 'Map'],
 ] as const;
 export type Hotkey = (typeof HOTKEYS)[number][0];
+export type PadBinding = Hotkey extends `h${infer N}` ? `g${N}` : never;
+/** The setting that holds an action's gamepad button. */
+export const padSetting = (action: Hotkey) => `g${action.slice(1)}` as PadBinding;
+
+/**
+ * Binds the gamepad button `code` to `action`, refused like a key that another action holds. Pad
+ * buttons are compared with pad buttons only: the keys have bindings of their own.
+ */
+export function bindPadButton(
+  settings: Settings,
+  action: Hotkey,
+  code: string,
+): { settings: Settings; holder: null } | { settings: Settings; holder: Hotkey } {
+  const holder = HOTKEYS.find(
+    ([other]) => other !== action && settings[padSetting(other)] === code,
+  )?.[0];
+  return holder
+    ? { settings, holder }
+    : { settings: { ...settings, [padSetting(action)]: code }, holder: null };
+}
 
 /**
  * Binds `code` to `action`. A key or button that another action holds is refused: that action
@@ -72,10 +92,17 @@ export function unsetKeysNotice(settings: Settings) {
   return `NO KEY SET FOR ${list}: SEE SETTINGS, HOTKEY OPTIONS`;
 }
 
+/** The bindings in `settings`: every action's key and pad button. */
+export function bindingsOf(settings: Settings) {
+  return Object.fromEntries(
+    HOTKEYS.flatMap(([key]) => [key, padSetting(key)]).map((key) => [key, settings[key]]),
+  );
+}
+
 /** What leaving the hot keys screen puts in force: all of the draft's bindings, or none of them. */
 export function leaveBindings(saved: Settings, draft: Settings, save: boolean): Settings {
   if (!save) return saved;
-  return { ...saved, ...Object.fromEntries(HOTKEYS.map(([key]) => [key, draft[key]])) };
+  return { ...saved, ...bindingsOf(draft) };
 }
 /**
  * The volumes, each with the row of the authored screen it stands in: the places of the two

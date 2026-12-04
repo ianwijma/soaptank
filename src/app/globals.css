@@ -177,39 +177,40 @@ p {
   --stage-fit: var(--draw-size);
 }
 /*
- * A phone held upright: the main menu and the pause buttons use only the middle of the 550x450 box,
- * so they are shown at the draw size where their 300 stage pixels fit the width, not shrunk with the
- * whole box. `--upright-zoom` is that scale over the one the box is shown at.
+ * A phone held upright: these screens use only the middle of the 550x450 box, so they are shown at
+ * the draw size where that middle fits the width, not shrunk with the whole box. The main menu
+ * needs 300 stage pixels (`--upright-zoom`); pause, settings, tank information and the start screen
+ * need 360 (`--upright-wide`), after the arrangement at the end of this file. Each variable is that
+ * scale over the one the box is shown at. A box is scaled with its content, so it still clips what
+ * waits outside it.
  */
 @media (orientation: portrait) and (pointer: coarse) and (max-device-width: 599px) {
   .site-shell {
     --upright-zoom: calc(
       min(var(--draw-size), tan(atan2(100dvw, 300px))) / min(var(--draw-size), var(--safe-fit))
     );
+    --upright-wide: calc(
+      min(var(--draw-size), tan(atan2(100dvw, 360px))) / min(var(--draw-size), var(--safe-fit))
+    );
   }
   .main-menu {
     transform: scale(var(--upright-zoom));
   }
-  /* Piece by piece, about the box's centre: a scaled wrapper would take the pieces out of their
-     stacking order with the settings layers. `--piece-x` and `--piece-y` are where a piece's own
-     corner is in the box, 0 when its place is all in its `transform`. */
-  .pause-screen :is(.pause-title, .pause-orb, .pause-caption) {
-    translate: calc((1 - var(--upright-zoom)) * (var(--visible-width) / 2 - var(--piece-x, 0px)))
-      calc((1 - var(--upright-zoom)) * (var(--visible-height) / 2 - var(--piece-y, 0px)));
-    scale: var(--upright-zoom);
+  .asset-gate {
+    transform: scale(var(--upright-wide));
   }
-  .pause-screen .pause-caption {
-    transform-origin: 0 0;
+  .stage-dialog.settings-screen {
+    transform: scale(calc(var(--panel-scale, 1) * var(--upright-wide)));
   }
-  /* The scaled pieces reach past the shrunk panel on a short phone, so the panel does not clip
-     while they are on screen, the closing animation included. With settings or tank information
-     over them (`data-aside`) they slide out of the box and are clipped again; those two screens,
-     whose pieces also wait outside, always clip. */
-  .stage-dialog.pause-screen:has([data-pause-main]:not([data-aside])) {
+  /* The pause panel itself stays shrunk to the window, as over any run; its one layer is scaled,
+     and clips what waits outside the box in its place. The layer holds settings and tank
+     information too, so it takes their scale throughout: nothing changes size when they open. */
+  .stage-dialog.pause-screen {
     overflow: visible;
   }
-  .pause-screen :is(.settings-layers, .tank-info-screen) {
+  .pause-screen .pause-button-layer {
     overflow: clip;
+    transform: scale(var(--upright-wide));
   }
   /* The pause button in a run, as a round button like the menu's and the pause screen's. Its size
      is the HUD layout's (`UPRIGHT_PAUSE_SIZE`). */
@@ -1875,16 +1876,16 @@ p {
   outline: 1px solid white;
   opacity: 1;
 }
-/* The nine bindings, in two columns of the 550x450 box. */
+/* The nine bindings, in two columns of the 550x450 box: each a key box and a gamepad box. */
 .authored-settings .binding-list {
   position: absolute;
-  width: 460px;
+  width: 496px;
   color: white;
   font-family: Arial, sans-serif;
   text-align: center;
 }
 .authored-settings .binding-hint {
-  margin: 0 0 13px;
+  margin: 0 0 2px;
   color: white;
   font-size: 12px;
   line-height: 17px;
@@ -1894,12 +1895,34 @@ p {
   grid-template-rows: repeat(5, 23px);
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: 6px 16px;
+  gap: 6px 12px;
+}
+.authored-settings .binding-pair,
+.authored-settings .binding-heads > span {
+  display: grid;
+  grid-template-columns: 1fr 62px;
+  gap: 4px;
+}
+/* KEY and PAD over the two boxes of each column, in the room under the hint. */
+.authored-settings .binding-heads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  color: #c7d2df;
+  font-size: 9px;
+  line-height: 11px;
+}
+.authored-settings .binding-heads > span > span:first-child {
+  padding-left: 70px;
+  text-align: left;
+}
+.authored-settings .binding-heads > span > span:last-child {
+  text-align: left;
 }
 .authored-settings .binding-row {
   display: grid;
-  grid-template-columns: 78px 1fr;
-  gap: 6px;
+  grid-template-columns: 66px 1fr;
+  gap: 4px;
   align-items: stretch;
   padding: 0;
   border: 0;
@@ -1907,6 +1930,9 @@ p {
   color: white;
   font: inherit;
   cursor: pointer;
+}
+.authored-settings .binding-row.binding-pad {
+  grid-template-columns: 1fr;
 }
 .authored-settings .binding-name {
   font-size: 12px;
@@ -1917,8 +1943,8 @@ p {
   overflow: hidden;
   border: 1px solid #c8e2ed;
   background: #a1bfd240;
-  padding-left: 7px;
-  font-size: 13px;
+  padding-left: 5px;
+  font-size: 12px;
   line-height: 21px;
   text-align: left;
   white-space: nowrap;
@@ -2447,4 +2473,159 @@ p {
 
 .viewer-select-tank:focus-visible {
   outline: 1px solid white;
+}
+
+/*
+ * Settings, tank information and the start screen on a phone held upright (see `--upright-wide`
+ * near the top). Their pieces come from the 550x450 layout and move sideways into its middle 360
+ * stage pixels: 95 to 455. At the end of the file so these rules win over the ones they adjust.
+ * `translate` adds to the `transform` a piece already has, its motion included.
+ */
+@media (orientation: portrait) and (pointer: coarse) and (max-device-width: 599px) {
+  /* Settings, from the menu (`.settings-screen`) and from pause: one column. */
+  .authored-settings .draw-size {
+    left: 209px;
+  }
+  /* Over pause the first row starts higher: a lower box between it and the title. */
+  .pause-screen .authored-settings .draw-size {
+    top: 78px;
+    padding-block: 4px 6px;
+  }
+  .pause-screen .authored-settings .draw-size > label {
+    margin: 0 0 4px;
+  }
+  /* `.settings-volume`: a volume slider takes the place of a row's two options. */
+  .settings-screen :is(.authored-option, .settings-copy, .settings-volume) {
+    translate: 34px 0;
+  }
+  .pause-screen :is(.authored-option, .settings-copy, .settings-volume) {
+    translate: 1px 0;
+  }
+  .settings-screen .settings-title {
+    translate: -16px 0;
+  }
+  .pause-screen .settings-title {
+    translate: -17px 0;
+  }
+  .settings-screen [data-settings-page='hotkeys'] .settings-title {
+    translate: -23px 0;
+  }
+  .settings-screen [data-settings-page='settings'] .authored-action:not(.back-orb) {
+    translate: -8px 0;
+  }
+  .settings-screen .back-orb {
+    translate: 80px 0;
+  }
+  .pause-screen .back-orb {
+    translate: 69px 0;
+  }
+  /* "Save Settings", below the narrower binding list. */
+  .settings-screen [data-settings-page='hotkeys'] .authored-action {
+    translate: -6px 19px;
+  }
+  .pause-screen [data-settings-page='hotkeys'] .authored-action {
+    translate: 3px 9px;
+  }
+  .authored-settings .restore-hotkeys {
+    bottom: 23px;
+    translate: 15px 0;
+  }
+  /* The bindings keep their two columns, each name above its field. */
+  .authored-settings .binding-list {
+    width: 292px;
+    translate: 80px 0;
+  }
+  .authored-settings .binding-hint {
+    margin-bottom: 8px;
+  }
+  .authored-settings .binding-grid {
+    grid-template-rows: repeat(5, 31px);
+    gap: 2px 12px;
+  }
+  .authored-settings .binding-row {
+    grid-template-columns: 1fr;
+    grid-template-rows: 11px 20px;
+    gap: 0;
+  }
+  .authored-settings .binding-name {
+    font-size: 10px;
+    line-height: 11px;
+    text-align: left;
+  }
+  .authored-settings .settings-field {
+    line-height: 18px;
+  }
+  .authored-settings .binding-refusal {
+    margin-top: 3px;
+    min-height: 14px;
+    line-height: 14px;
+  }
+
+  /* Tank information: closer columns, and the lists and the portrait move towards each other. */
+  .pause-screen .tank-info-attributes {
+    left: 57px;
+    width: 357px;
+  }
+  .pause-screen .tank-info-attributes > span:nth-child(1) {
+    translate: -42px 0;
+  }
+  .pause-screen .tank-info-attributes > span:nth-child(2) {
+    translate: -57px 0;
+  }
+  .pause-screen .tank-info-attributes > span:nth-child(3) {
+    translate: -72px 0;
+  }
+  .pause-screen [data-field='txtClass_txt'] {
+    translate: 35px 0;
+  }
+  .pause-screen [data-field='txtSpeed_txt'] {
+    translate: 20px 0;
+  }
+  .pause-screen [data-field='txtArmor_txt'] {
+    translate: 5px 0;
+  }
+  .pause-screen
+    :is(
+      [data-info-piece='PrimaryWeapons_mc'],
+      [data-info-piece='SecondaryWeapons_mc'],
+      [data-info-piece='PassiveWeapons_mc']
+    ) {
+    translate: 70px 0;
+  }
+  .pause-screen [data-info-piece='TankImage_mc'] {
+    translate: -5px 0;
+  }
+  .pause-screen [data-info-piece='btnBack_mc'] {
+    translate: 76px 0;
+  }
+
+  /* The start screen: a narrower panel, where a slot's actions wrap below its name. The screen
+     is as tall as the box, or as its content where that is more (every slot in use), and stays
+     centred on the box. */
+  .asset-gate.stage-background {
+    inset: 50% 0 auto;
+    min-height: 100%;
+    translate: 0 -50%;
+    overflow: visible;
+  }
+  .asset-panel {
+    width: 340px;
+    padding: 12px 10px 8px;
+  }
+  /* The column does not widen for a long name, which is cut short instead. */
+  .slot-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .slot-row {
+    flex-wrap: wrap;
+  }
+  .slot-text {
+    flex: 1 1 110px;
+  }
+  .slot-actions {
+    margin-left: auto;
+  }
+  .profile-dialog {
+    width: min(400px, 100%);
+  }
 }
