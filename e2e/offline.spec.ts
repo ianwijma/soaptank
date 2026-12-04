@@ -90,7 +90,7 @@ test('with the worker and its files gone the game starts and stores itself again
   });
   await reloadGame(page);
   await workerReady(page);
-  expect(await notStored(page, new Set(['/', '/editor', '/library']))).toEqual([]);
+  expect(await notStored(page, new Set(['/', '/editor', '/library', '/arena']))).toEqual([]);
   await openEditor(page);
   expect(errors).toEqual([]);
 });

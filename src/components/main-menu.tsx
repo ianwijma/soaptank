@@ -42,6 +42,16 @@ const controls = [
     icon: 'profile',
     size: 22,
   },
+  // Added in step 8: the test arena, under Play, between Settings and Profiles. A stand-in glyph
+  // too (a practice target).
+  {
+    name: 'arena_btn',
+    label: 'Test arena',
+    hint: 'Test Arena',
+    css: 'arena',
+    icon: 'target',
+    size: 22,
+  },
   // Only with Continue, under it. Words instead of a glyph: it replaces the saved run.
   { name: 'newGame_btn', label: 'New game', hint: 'New game', css: 'new-game' },
 ] as const;

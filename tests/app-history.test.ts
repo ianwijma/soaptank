@@ -84,6 +84,25 @@ test('an area change made while idle pushes its address once', () => {
   expect(run.state.phase).toBe('idle');
 });
 
+test('the arena is an area like the others: pushed, left by Back, opened again by Forward', () => {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  run.commands.length = 0;
+  run.commit(view('arena'));
+  expect(run.commands).toEqual([{ type: 'push', address: '/arena' }]);
+  expect(run.pop('/')).toEqual({ type: 'apply', action: 'open-menu' });
+  run.commit(view('menu'));
+  expect(run.pop('/arena')).toEqual({ type: 'apply', action: 'open-arena' });
+  expect(run.commit(view('arena'))).toBeNull();
+  expect(run.state).toMatchObject({ phase: 'idle', frame: '/arena', browser: '/arena' });
+});
+
+test('a page loaded on /arena opens the arena after Play', () => {
+  const run = new Run('/arena');
+  expect(run.start()).toEqual({ type: 'apply', action: 'open-arena' });
+});
+
 // A: the old effect pushed whatever address differed from the screen, also for a screen that a
 // traversal caused, so Back-then-Forward before the menu commit pushed "/" and cut the stack.
 test('A: Back then Forward before the menu commits never pushes; the stack stays [/, /library]', () => {
@@ -499,6 +518,7 @@ function mulberry32(seed: number) {
 
 const SETS_SCREEN = [
   'openLibrary',
+  'openArena',
   'openEditor',
   'startRun',
   'toMenu',
@@ -511,10 +531,10 @@ const SETS_SCREEN = [
 function walk(seed: number, steps: number) {
   const random = mulberry32(seed);
   const below = (n: number) => Math.floor(random() * n);
-  const first = (['/', '/', '/library', '/editor'] as const)[below(4)]!;
+  const first = (['/', '/', '/library', '/editor', '/arena'] as const)[below(5)]!;
   // 0 to 3 older entries: another site's, or this site's at any address.
   const older: Entry[] = Array.from({ length: below(4) }, () => ({
-    address: [null, '/', '/', '/library', '/editor'][below(5)] as FrameAddress | null,
+    address: [null, '/', '/', '/library', '/editor', '/arena'][below(6)] as FrameAddress | null,
   }));
   const l = new FrameLab(first, older);
   // Before Play: the header link, Back, Forward and `#a` only move the address.
@@ -529,6 +549,7 @@ function walk(seed: number, steps: number) {
   l.check();
   const actions: Record<string, () => void> = {
     openLibrary: () => l.openLibrary(),
+    openArena: () => l.openArena(),
     openEditor: () => l.openEditor(),
     startRun: () => l.startRun(),
     toggleDialog: () => l.toggleDialog(),
@@ -557,10 +578,11 @@ function walk(seed: number, steps: number) {
     const menuActs = l.screen === 'menu' && !l.busy && !l.dialogOpen;
     const allowed: Record<string, boolean> = {
       openLibrary: menuActs,
+      openArena: menuActs,
       openEditor: menuActs || l.screen === 'library' || l.screen === 'game',
       startRun: menuActs,
       toggleDialog: l.screen === 'menu',
-      toMenu: l.screen === 'library' || l.screen === 'game',
+      toMenu: l.screen === 'library' || l.screen === 'game' || l.screen === 'arena',
       openPicker: l.screen === 'creator',
       closePicker: l.screen === 'viewer',
       pressExit: l.screen === 'creator',
@@ -602,6 +624,10 @@ test('a random walk of user actions keeps the address and the frame in step (see
   expect(count('ask-exit')).toBeGreaterThan(20);
   expect(count('apply')).toBeGreaterThan(20);
   expect(l.browser.popstates).toBeGreaterThan(100);
+  // The arena is in the walk: Back and Forward open it too.
+  expect(
+    l.commands.filter((c) => c.type === 'apply' && c.action === 'open-arena').length,
+  ).toBeGreaterThan(5);
 });
 
 test('random walks from 300 other seeds keep the invariant too', () => {
