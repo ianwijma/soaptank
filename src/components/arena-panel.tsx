@@ -1,13 +1,20 @@
 'use client';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { ARENA_SPAWN_DISTANCE, ARENA_TARGET_DISTANCE, arenaPlace } from '@/game/core/arena-setup';
 import type { WorldCommand } from '@/game/core/commands';
+import { TOUCH_BUTTON_RADIUS, TOUCH_BUTTON_REST_BOTTOM } from '@/game/core/touch-stick';
 import { ENEMIES } from '@/game/data/catalog';
 import { PACES, type Pace } from '@/game/services/slow-motion';
 import { arenaReadout } from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
 
 const number = (value: number) => value.toFixed(2);
+
+/**
+ * What a touch screen keeps free under the open panel, in CSS pixels from the bottom of the safe
+ * area: the resting secondary-fire button and a gap over it.
+ */
+const ROOM_BELOW = TOUCH_BUTTON_REST_BOTTOM + TOUCH_BUTTON_RADIUS + 6;
 
 /** The slow-motion choices, as shown and as named for assistive technology. */
 const PACE_NAMES: Record<Pace, [string, string]> = {
@@ -20,10 +27,13 @@ const PACE_NAMES: Record<Pace, [string, string]> = {
 /**
  * The test arena's readout and controls, over the HUD. All values are per step, as the rules have
  * them. `open` is how it starts: a phone starts with it folded away. `top` is where it begins, in
- * stage pixels from the view's top: under the weapon panel, which comes and goes there.
+ * stage pixels from the view's top: under the weapon panel, which comes and goes there. While a
+ * touch stick is held (`stickHeld`) an open panel is folded, and opens again when it is let go
+ * (decided by the maintainer on 2026-12-04).
  */
 export function ArenaPanel({
   world,
+  stickHeld,
   open: startsOpen,
   top,
   pace,
@@ -31,6 +41,7 @@ export function ArenaPanel({
   onCommand,
 }: {
   world: World;
+  stickHeld: boolean;
   open: boolean;
   top: number;
   pace: Pace;
@@ -38,6 +49,8 @@ export function ArenaPanel({
   onCommand: (command: WorldCommand) => void;
 }) {
   const [open, setOpen] = useState(startsOpen);
+  /** What shows now. A held stick folds it without changing what the player chose. */
+  const unfolded = open && !stickHeld;
   const [enemy, setEnemy] = useState(ENEMIES[0].id);
   const { speed, handling, turnRate, invulnerable, target } = arenaReadout(world);
   /** Runs a control and gives the keyboard back to the game. */
@@ -63,16 +76,21 @@ export function ArenaPanel({
         className="arena-panel"
         aria-label="Test arena"
         data-frames={world.stats.frames}
-        style={{ top, maxHeight: `calc(100% - ${top + 6}px)` }}
+        // The stylesheet places the panel and limits its height with these.
+        style={{ '--arena-top': `${top}px`, '--arena-room': `${ROOM_BELOW}px` } as CSSProperties}
       >
         <button
           className="arena-fold"
-          aria-expanded={open}
-          onClick={(event) => act(event.currentTarget, () => setOpen(!open))}
+          aria-expanded={unfolded}
+          onClick={(event) =>
+            act(event.currentTarget, () => {
+              if (!stickHeld) setOpen(!open);
+            })
+          }
         >
-          ARENA <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+          ARENA <span aria-hidden="true">{unfolded ? '▾' : '▸'}</span>
         </button>
-        {open ? (
+        {unfolded ? (
           <div className="arena-body">
             <div>
               <dl>
