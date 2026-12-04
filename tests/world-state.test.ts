@@ -29,8 +29,11 @@ const INVENTORY: Record<string, Kind> = {
   localTanks: 'plain',
   avatarLibrary: 'plain',
   secondaryHelpSeen: 'plain',
+  arena: 'plain',
+  invulnerable: 'plain',
   // graph
   player: 'graph',
+  practiceTarget: 'graph',
   currentField: 'graph',
   orphaned: 'graph',
   fields: 'graph',

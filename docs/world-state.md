@@ -19,7 +19,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 
 ## World's own fields
 
-`Object.keys(new World(...))` gives 74 fields. None is `#private`. "In the fingerprint?" is checked against `tools/recorded-runs/fingerprint.ts`: yes (read in full), partly (some of it), no.
+`Object.keys(new World(...))` gives 77 fields. None is `#private`. "In the fingerprint?" is checked against `tools/recorded-runs/fingerprint.ts`: yes (read in full), partly (some of it), no.
 
 | Field | Kind | Holds | In the fingerprint? |
 | --- | --- | --- | --- |
@@ -42,7 +42,10 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `localTanks` | plain | Start configuration: the player's saved designs | no |
 | `avatarLibrary` | plain | Start configuration: avatar designs; a command can replace it | no |
 | `secondaryHelpSeen` | plain | Start configuration: help already seen | yes |
+| `arena` | plain | Start configuration: this world is the test arena | no |
+| `invulnerable` | plain | Arena only: the player takes no damage | no |
 | `player` | graph | The player's `Tank` | partly |
+| `practiceTarget` | graph | Arena only: the damage target's `Tank` and what it has taken, or null | no |
 | `currentField` | graph | The field the player is in | partly |
 | `orphaned` | graph | Superseded next fields with their screen offset | no |
 | `fields` | graph | `Map` of every visited `Field`, with its enemies | partly |

@@ -53,6 +53,9 @@ const COMMAND_TYPES: Record<WorldCommand['type'], true> = {
   'close-secondary-help': true,
   'continue-after-win': true,
   'set-avatar-library': true,
+  'arena-spawn-enemy': true,
+  'arena-damage-target': true,
+  'arena-invulnerable': true,
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -233,6 +236,17 @@ function checkCommand(command: unknown, line: number): WorldCommand {
       fail(line, 'a set-avatar-library command needs a designs array');
     checkDesigns(command.designs, line, 'the command.designs');
   }
+  const point = (at: unknown) => {
+    if (!isObject(at)) fail(line, 'the command.at must be a point');
+    checkMembers(at, ['x', 'y'], [], line, 'the command.at');
+  };
+  if (command.type === 'arena-spawn-enemy') {
+    checkMembers(command, [], ['id'], line, 'the command');
+    point(command.at);
+  }
+  if (command.type === 'arena-damage-target' && command.at !== null) point(command.at);
+  if (command.type === 'arena-invulnerable' && typeof command.on !== 'boolean')
+    fail(line, 'the command.on must be a boolean');
   return command as WorldCommand;
 }
 
