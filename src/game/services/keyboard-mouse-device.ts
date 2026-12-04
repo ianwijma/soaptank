@@ -15,7 +15,8 @@ export const coveredByDialog = (host: HTMLElement) =>
 
 /**
  * The keyboard and the mouse (pointer on the stage). A held mouse button counts as a held key
- * named `Mouse0`..`Mouse4`, so every action can be bound to either.
+ * named `Mouse0`..`Mouse4`, so every action can be bound to either. Touch pointers are not a mouse:
+ * `TouchDevice` takes them.
  */
 export class KeyboardMouseDevice implements InputDevice {
   private keys = new Set<string>();
@@ -49,6 +50,7 @@ export class KeyboardMouseDevice implements InputDevice {
     host.addEventListener(
       'pointermove',
       (e) => {
+        if (e.pointerType === 'touch') return;
         if (this.pointer?.x !== e.clientX || this.pointer.y !== e.clientY) this.used = true;
         this.pointer = { x: e.clientX, y: e.clientY };
         // A second button pressed or let go while another is held arrives as a pointermove.
@@ -61,6 +63,7 @@ export class KeyboardMouseDevice implements InputDevice {
     host.addEventListener(
       'pointerdown',
       (e) => {
+        if (e.pointerType === 'touch') return;
         if ((e.target as HTMLElement).closest('button,input,select,textarea,[role="dialog"]'))
           return;
         pressButton(e.button, e.pointerId);
@@ -69,14 +72,21 @@ export class KeyboardMouseDevice implements InputDevice {
     );
     host.addEventListener(
       'pointerup',
-      () => {
+      (e) => {
+        if (e.pointerType === 'touch') return;
         // The last button is up.
         for (const code of this.keys) if (code.startsWith('Mouse')) this.keys.delete(code);
         if (settings().h7.startsWith('Mouse')) emit('release-fire');
       },
       { signal },
     );
-    host.addEventListener('pointercancel', () => this.release(), { signal });
+    host.addEventListener(
+      'pointercancel',
+      (e) => {
+        if (e.pointerType !== 'touch') this.release();
+      },
+      { signal },
+    );
     // What the browser would do with a button the game uses (the context menu, autoscroll, going
     // back a page) is suppressed in the game, the HUD and the pause panel included.
     const stage = () => stageOf(host);

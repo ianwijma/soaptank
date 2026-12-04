@@ -22,6 +22,7 @@ import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { RenderScaleSource } from '@/game/services/render-scale';
 import type { WindowViewSource } from '@/game/services/window-view';
+import { paintTouchSticks, TouchSticksLayer } from './touch-sticks';
 
 /**
  * The one place that chooses the HUD layout of the running game, for the renderer and the DOM
@@ -85,6 +86,7 @@ export function GameViewport({
   hideAvatar?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
+    sticks = useRef<SVGSVGElement>(null),
     settingsRef = useRef(settings),
     hideCaptionsRef = useRef(hideCaptions),
     hideAvatarRef = useRef(hideAvatar),
@@ -264,6 +266,7 @@ export function GameViewport({
             renderer!.captionsHidden = hideCaptionsRef.current;
             renderer!.avatarHidden = hideAvatarRef.current;
             renderer!.draw(world, settingsRef.current, alpha);
+            if (sticks.current) paintTouchSticks(sticks.current, input!.sticks());
             const captions = renderer!.captionsShown ? 'shown' : 'hidden';
             if (host.current && host.current.dataset.captions !== captions)
               host.current.dataset.captions = captions;
@@ -308,6 +311,7 @@ export function GameViewport({
           This game needs a browser with WebGL enabled.
         </div>
       ) : null}
+      <TouchSticksLayer ref={sticks} />
     </div>
   );
 }
