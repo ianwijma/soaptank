@@ -1,6 +1,7 @@
 import geometry from '../data/settings-geometry.json';
 import type { Settings } from './types';
 import { displayPixel } from './display-values';
+import { canonicalHotkey, hotkeyLabel } from './hotkeys';
 export interface SettingsLeaf {
   name: string;
   symbol: number;
@@ -25,14 +26,48 @@ export const SETTINGS_SCREEN: Record<
   'menu' | 'pause',
   Record<'settings' | 'hotkeys', SettingsLayout>
 > = geometry;
+/** The bindable actions as the screen lists them, down the first column and then the second. */
 export const HOTKEYS = [
-  ['h1', 'Move up', 'Up_mc', 'up'],
-  ['h2', 'Move down', 'Down_mc', 'down'],
-  ['h3', 'Move left', 'Left_mc', 'left'],
-  ['h4', 'Move right', 'Right_mc', 'right'],
-  ['h5', 'Pause', 'Paused_mc', 'pause'],
+  ['h1', 'Move up', 'Up'],
+  ['h2', 'Move down', 'Down'],
+  ['h3', 'Move left', 'Left'],
+  ['h4', 'Move right', 'Right'],
+  ['h5', 'Pause', 'Pause'],
+  ['h7', 'Fire', 'Fire'],
+  ['h8', 'Secondary fire', 'Secondary'],
+  ['h6', 'Target lock', 'Lock'],
+  ['h9', 'Map', 'Map'],
 ] as const;
 export type Hotkey = (typeof HOTKEYS)[number][0];
+
+/**
+ * Binds `code` to `action`. A key or button that another action holds is refused: that action
+ * keeps it and nothing changes. Escape is never bound: it cancels the choosing and always pauses.
+ */
+export function bindHotkey(
+  settings: Settings,
+  action: Hotkey,
+  code: string,
+): { settings: Settings; holder: null } | { settings: Settings; holder: Hotkey } {
+  const bound = canonicalHotkey(code);
+  if (bound === 'Escape') return { settings, holder: null };
+  const holder = HOTKEYS.find(([other]) => other !== action && settings[other] === bound)?.[0];
+  return holder
+    ? { settings, holder }
+    : { settings: { ...settings, [action]: bound }, holder: null };
+}
+
+/** What the player is told about a refused binding. */
+export function refusedBinding(code: string, holder: Hotkey, action: Hotkey) {
+  const name = (wanted: Hotkey) => HOTKEYS.find(([key]) => key === wanted)![1];
+  return `${hotkeyLabel(code)} stays with ${name(holder)}. Pick another for ${name(action)}.`;
+}
+
+/** What leaving the hot keys screen puts in force: all of the draft's bindings, or none of them. */
+export function leaveBindings(saved: Settings, draft: Settings, save: boolean): Settings {
+  if (!save) return saved;
+  return { ...saved, ...Object.fromEntries(HOTKEYS.map(([key]) => [key, draft[key]])) };
+}
 export const SETTING_ROWS = [
   {
     name: 'Music_mc',

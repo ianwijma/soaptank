@@ -7,6 +7,7 @@ import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
 import { validHotkey, canonicalHotkey } from './hotkeys';
+import { HOTKEYS } from './settings-screen';
 import type { Profile, Settings, TankDesign, TankPart } from './types';
 import { PART_BY_ID, AVATARS, ENEMIES, BOSSES } from '../data/catalog';
 import { normalizeDesign } from '../simulation/design-stats';
@@ -89,8 +90,18 @@ export function validateSettings(value: unknown): Settings {
   if (Number.isFinite(s.drawSize)) d.drawSize = clampDrawSize(s.drawSize!);
   for (const key of ['sound', 'music', 'shake', 'efficient'] as const)
     if (typeof s[key] === 'boolean') d[key] = s[key];
-  for (const key of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const)
-    if (validHotkey(s[key])) d[key] = canonicalHotkey(s[key]);
+  // The empty string is an action with no key ("not set").
+  for (const [key] of HOTKEYS) {
+    if (s[key] === '') d[key] = '';
+    else if (validHotkey(s[key])) d[key] = canonicalHotkey(s[key]);
+  }
+  // A stored or imported profile may hold what the settings screen refuses. Escape is taken off
+  // its action, and of two actions on one key the one listed first keeps it.
+  const taken = new Set<string>();
+  for (const [key] of HOTKEYS) {
+    if (d[key] === 'Escape' || taken.has(d[key])) d[key] = '';
+    else taken.add(d[key]);
+  }
   return d;
 }
 

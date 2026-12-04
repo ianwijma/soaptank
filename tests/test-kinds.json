@@ -21,6 +21,7 @@
     "carrier-birth.test.ts": "engine",
     "carrier-clock.test.ts": "engine",
     "catalog-descriptions.test.ts": "engine",
+    "checkpoint-restore.test.ts": "engine",
     "checkpoint.test.ts": "engine",
     "clip-timeline.test.ts": "presentation",
     "collapse.test.ts": "presentation",

@@ -62,8 +62,26 @@ export function canonicalHotkey(code: string) {
     )[code] ?? code
   );
 }
+/** Mouse buttons are bindings too: `Mouse` and the DOM button number (0 left, 1 middle, 2 right). */
+const mouseLabels: Record<string, string> = {
+  Mouse0: 'LEFT CLICK',
+  Mouse1: 'MIDDLE CLICK',
+  Mouse2: 'RIGHT CLICK',
+  Mouse3: 'MOUSE 4',
+  Mouse4: 'MOUSE 5',
+};
+export function mouseCode(button: number) {
+  return `Mouse${button}`;
+}
+/** The bit of `MouseEvent.buttons` for a `button` number; the middle and right bits are swapped. */
+export function mouseButtonBit(button: number) {
+  return 1 << ([0, 2, 1][button] ?? button);
+}
 export function validHotkey(code: unknown): code is string {
-  return typeof code === 'string' && Object.hasOwn(codes, canonicalHotkey(code));
+  return (
+    typeof code === 'string' &&
+    (Object.hasOwn(mouseLabels, code) || Object.hasOwn(codes, canonicalHotkey(code)))
+  );
 }
 const labels: Record<number, string> = {
   8: 'BACKSPACE',
@@ -104,6 +122,7 @@ const labels: Record<number, string> = {
 for (let i = 0; i < 10; i++) labels[96 + i] = `NUMPAD ${i}`;
 /** Preserve the String.fromCharCode fallback, including function-key labels. */
 export function hotkeyLabel(code: string) {
+  if (Object.hasOwn(mouseLabels, code)) return mouseLabels[code];
   const value = codes[canonicalHotkey(code)];
   return value === undefined ? '' : (labels[value] ?? String.fromCharCode(value));
 }

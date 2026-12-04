@@ -1,14 +1,18 @@
 'use client';
 import { Dialog } from './ui';
 import { HUD } from '@/game/core/hud';
+import { hotkeyLabel } from '@/game/core/hotkeys';
 import { DEFAULT_HUD_LAYOUT, type HudLayout } from '@/game/core/hud-layout';
 
 export function SecondaryHelpPanel({
   onClose,
   layout = DEFAULT_HUD_LAYOUT,
+  binding = 'Space',
 }: {
   onClose: () => void;
   layout?: HudLayout;
+  /** What secondary fire is bound to. */
+  binding?: string;
 }) {
   // Margins move the pieces from their places in the 550x450 layout to the view's centre.
   const { x, y } = layout.offsets.secondaryHelp,
@@ -22,7 +26,11 @@ export function SecondaryHelpPanel({
       <br />
       (Secondary weapons are used
       <br />
-      by pressing the spacebar)
+      by pressing{' '}
+      {binding === 'Space'
+        ? 'the spacebar'
+        : hotkeyLabel(binding) || 'a key you set in HotKey Options'}
+      )
     </>
   );
   return (

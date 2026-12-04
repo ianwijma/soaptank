@@ -1,6 +1,6 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test } from '@playwright/test';
-test(`menu settings use authored frames and commit unrestricted duplicate hotkeys on Back`, async ({
+test(`menu settings use authored frames and commit hotkeys on Back, refusing conflicts`, async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -21,7 +21,8 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   await expect(dialog.getByRole('radio', { name: /FPS/ })).toHaveCount(0);
   await dialog.screenshot();
   await dialog.getByRole('button', { name: 'HotKey Options' }).click();
-  await expect(dialog.getByRole('button', { name: 'Change target lock key' })).toHaveCount(0);
+  // All nine actions have a row.
+  await expect(dialog.getByRole('button', { name: /^Change .* key$/ })).toHaveCount(9);
   const saved = () =>
     page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings);
   const up = dialog.getByRole('button', { name: 'Change move up key' });
@@ -30,21 +31,28 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   await expect(up).toHaveAttribute('aria-pressed', 'true');
   expect((await saved()).h1).toBe('KeyW');
   await dialog.getByRole('button', { name: 'Change move down key' }).click();
+  // The refusal has its own room: nothing below it moves.
+  const save = dialog.getByRole('button', { name: 'Back to settings' });
+  const place = await save.boundingBox();
   await page.keyboard.press('ShiftLeft');
-  await dialog.getByRole('button', { name: 'Change pause key' }).click();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Change pause key' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'SHIFT stays with Move up. Pick another for Move down.',
   );
+  expect(await save.boundingBox()).toEqual(place);
+  // Escape stops the choosing; it is bound to nothing and the screen stays.
+  const pause = dialog.getByRole('button', { name: 'Change pause key' });
+  await pause.click();
+  await page.keyboard.press('Escape');
+  await expect(pause).toHaveAttribute('aria-pressed', 'false');
+  await expect(pause).toContainText('P');
+  await pause.click();
   await page.keyboard.press('Semicolon');
   await dialog.screenshot();
   await dialog.getByRole('button', { name: 'Back to settings' }).click();
   expect((await saved()).h1).toBe('KeyW');
   await dialog.getByRole('button', { name: 'DONE' }).click();
   const value = await saved();
-  expect([value.h1, value.h2, value.h5]).toEqual(['ShiftLeft', 'ShiftLeft', 'Semicolon']);
+  expect([value.h1, value.h2, value.h5]).toEqual(['ShiftLeft', 'KeyS', 'Semicolon']);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Choose your tanks' })
@@ -62,6 +70,63 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   await page.reload();
   expect([...(await saved()).h1]).toEqual([...'ShiftLeft']);
   expect(errors).toEqual([]);
+});
+test('leaving the hotkeys with BACK or Escape discards the unsaved bindings', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  const open = dialog.getByRole('button', { name: 'HotKey Options' });
+  const up = dialog.getByRole('button', { name: 'Change move up key' });
+  const savedUp = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings.h1 as string,
+    );
+  const change = async () => {
+    await open.click();
+    await expect(up).toContainText('W');
+    await up.click();
+    await page.keyboard.press('KeyI');
+    await expect(up).toContainText('I');
+  };
+  const expectDiscarded = async () => {
+    await expect(open).toBeVisible();
+    expect(await savedUp()).toBe('KeyW');
+    await open.click();
+    await expect(up).toContainText('W');
+    await expect(up).toHaveAttribute('aria-pressed', 'false');
+    await dialog.getByRole('button', { name: 'Back without saving' }).click();
+  };
+
+  await change();
+  await dialog.getByRole('button', { name: 'Back without saving' }).click();
+  await expectDiscarded();
+
+  await change();
+  // The first Escape stops the choosing, the second leaves.
+  await page.keyboard.press('Escape');
+  await expect(up).toHaveAttribute('aria-pressed', 'false');
+  await expect(up).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expectDiscarded();
+
+  // The same over a paused run, where Escape must not resume it.
+  await dialog.getByRole('button', { name: 'DONE' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('button', { name: 'PLAY', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Pause game' }).click({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await change();
+  await dialog.getByRole('button', { name: 'Back without saving' }).click();
+  await expectDiscarded();
+  await change();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expectDiscarded();
 });
 test(`paused settings retain row identities and gate hotkeys on the shared stage`, async ({
   page,
