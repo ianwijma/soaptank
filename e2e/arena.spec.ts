@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import tanks from '../src/game/data/tanks.json' with { type: 'json' };
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
+import { touch } from './helpers/touch';
 import { withWorld } from './helpers/wide-window';
 
 // The test arena (docs/v2-plan.md, workstream F): an area of the one game frame at `/arena`.
@@ -287,5 +288,67 @@ for (const [held, width, height] of [
         'background-color',
         'rgb(126, 224, 168)',
       );
+    });
+
+    test('the touch sticks work in the arena, and the panel takes its own touches', async ({
+      page,
+    }) => {
+      await openGame(page);
+      await enter(page);
+      const session = await page.context().newCDPSession(page);
+      const sticks = page.locator('.touch-sticks [data-held]');
+      const read = () =>
+        withWorld(page, (world) => ({
+          shots: world.stats.shots as number,
+          x: world.player.velocity.x as number,
+          y: world.player.velocity.y as number,
+        }));
+      const steps = async (count: number) => {
+        const start = await frames(page);
+        await expect.poll(() => frames(page)).toBeGreaterThan(start + count);
+      };
+      // One thumb in each half, below where the open panel ends when held upright.
+      const left = { x: width * 0.24, y: height * 0.68, id: 1 },
+        right = { x: width * 0.76, y: height * 0.68, id: 2 };
+      await touch(session, 'touchStart', left);
+      await touch(session, 'touchStart', left, right);
+      await expect(sticks).toHaveCount(2);
+      await touch(session, 'touchMove', { ...left, y: left.y + 50 }, { ...right, y: right.y - 50 });
+      await expect.poll(async () => (await read()).y).not.toBe(0);
+      await expect.poll(async () => (await read()).shots).toBeGreaterThan(0);
+      await touch(session, 'touchEnd');
+      await expect(sticks).toHaveCount(0);
+      await expect.poll(async () => (await read()).y, { timeout: 15000 }).toBe(0);
+      await steps(25);
+
+      // A thumb that lands on the panel and drags: no stick, no shot, no movement. Touch is still
+      // the device in control, so a stick would be drawn.
+      const nothingUnder = async (target: Locator) => {
+        const box = (await target.boundingBox())!;
+        const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 3 };
+        const before = await read();
+        await touch(session, 'touchStart', at);
+        await touch(session, 'touchMove', { ...at, y: at.y - 40 });
+        await steps(5);
+        await expect(sticks).toHaveCount(0);
+        expect(await read()).toEqual(before);
+        // Cancelled, so that holding is not also a click.
+        await touch(session, 'touchCancel');
+      };
+      await nothingUnder(button(page, 'ARENA'));
+      await button(page, 'ARENA').tap();
+      for (const target of [
+        button(page, 'ARENA'),
+        panel(page).locator('dt').first(),
+        panel(page).getByRole('combobox', { name: 'Enemy' }),
+        button(page, 'Spawn enemy'),
+        button(page, 'Tenth speed'),
+      ])
+        await nothingUnder(target);
+      // Nothing was clicked, and the play area still makes a stick with the panel open.
+      await expect(button(page, 'Slow motion off')).toHaveAttribute('aria-pressed', 'true');
+      await touch(session, 'touchStart', { x: width * 0.24, y: height * 0.9, id: 1 });
+      await expect(sticks).toHaveCount(1);
+      await touch(session, 'touchEnd');
     });
   });

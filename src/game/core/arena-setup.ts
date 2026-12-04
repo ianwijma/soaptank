@@ -6,12 +6,13 @@ export const ARENA_SPAWN_DISTANCE = 200;
 export const ARENA_TARGET_DISTANCE = 150;
 
 /**
- * A point that far from the field's middle, on the far side of it from the player (to the right
- * when the player is in the middle): inside the field wherever the player is, and not on them.
+ * A point that far from the field's middle, on the far side of it from the player (to the left when
+ * the player is in the middle, away from the arena panel on the right): inside the field wherever
+ * the player is, and not on them.
  */
 export function arenaPlace(player: Vec, distance: number): Vec {
   const away = length(player);
-  if (away < 1) return { x: distance, y: 0 };
+  if (away < 1) return { x: -distance, y: 0 };
   // `|| 0`: never -0, which a recording cannot hold.
   return { x: (-player.x / away) * distance || 0, y: (-player.y / away) * distance || 0 };
 }

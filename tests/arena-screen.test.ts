@@ -55,6 +55,13 @@ test('what the screen places is inside the field and away from the player, where
   }
 });
 
+test('with the player in the middle, it is placed to the left, clear of the panel', () => {
+  expect(arenaPlace({ x: 0, y: 0 }, ARENA_SPAWN_DISTANCE)).toEqual({
+    x: -ARENA_SPAWN_DISTANCE,
+    y: 0,
+  });
+});
+
 test('the arena drives the last tank of the saved progression, or the basic one', () => {
   expect(arenaTank([], STARTER)).toBe(STARTER);
   expect(arenaTank([STARTER, AVATARS[3]], STARTER)).toBe(AVATARS[3]);

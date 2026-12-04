@@ -70,6 +70,10 @@ export class DeviceCombiner {
   mayStopFire(device: InputDevice) {
     return this.active === null || this.active === device;
   }
+  /** Whether the device is the one in control: the most recently used one. */
+  inControl(device: InputDevice) {
+    return this.active === device;
+  }
   /** `view` is the window's view on the game paths; the default is the 550x450 of fixtures and tests. */
   frame(s: Settings, view: ViewGeometry = viewGeometry()): InputFrame {
     const polled = this.devices.map((device) => ({ device, input: device.poll(s, view) }));
