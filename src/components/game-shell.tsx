@@ -42,7 +42,9 @@ import {
   saveProfile,
 } from '@/game/services/profile';
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
-import { RunKeeper } from '@/game/services/run-saves';
+import { RunKeeper, runSaves } from '@/game/services/run-saves';
+import { findSavedRun, type SavedRun } from '@/game/services/continue-run';
+import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
 import { unsetKeysNotice } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
@@ -72,7 +74,7 @@ import { mayReloadForUpdate, showsUpdateNotice } from '@/game/core/app-update';
 import { AppUpdate } from '@/game/services/service-worker';
 
 type Screen = FrameScreen;
-type Overlay = 'settings' | 'sources' | 'edit-choice' | null;
+type Overlay = 'settings' | 'sources' | 'edit-choice' | 'new-game' | null;
 interface EditorContext {
   initial: TankDesign;
   saveName: string;
@@ -151,6 +153,40 @@ export default function GameShell() {
   const slot = useRef<number | null>(null),
     keeper = useRef<RunKeeper | null>(null);
   useEffect(() => (world ? keeper.current?.watch(stage) : undefined), [world, stage]);
+  // Whether the menu has a run to continue; `lookup` is the answer on its way.
+  const [savedRun, setSavedRun] = useState<SavedRun['status'] | 'unknown'>('unknown');
+  const lookup = useRef<Promise<SavedRun> | null>(null);
+  // Play or Continue is waiting for the save: the menu takes no other press meanwhile.
+  const resuming = useRef(false);
+  // New game was confirmed: the run that starts replaces the save.
+  const replaceSave = useRef(false);
+  // A continued run draws its offers from the library in its save, until the player's changes.
+  const savedLibrary = useRef<{ world: World; tanks: TankDesign[] } | null>(null);
+  const shownScreen = useRef<Screen>(screen);
+  useLayoutEffect(() => {
+    shownScreen.current = screen;
+  }, [screen]);
+  /** The run to continue in the profile's slot. */
+  const findRun = (profileId: string) =>
+    slot.current === null
+      ? Promise.resolve<SavedRun>({ status: 'none' })
+      : // A profile that could not be stored may come back with another id: nothing is removed.
+        findSavedRun(slot.current, profileId, { removeForeign: !startUnsaved });
+  // Asked again each time the menu comes back: a run may have been saved since.
+  const menuFor = pack && !selecting && screen === 'menu' ? profile?.id : undefined;
+  useEffect(() => {
+    if (menuFor === undefined) return;
+    let current = true;
+    lookup.current = findRun(menuFor);
+    void lookup.current.then((found) => {
+      if (current) setSavedRun(found.status);
+    });
+    return () => {
+      current = false;
+      lookup.current = null;
+      setSavedRun('unknown');
+    };
+  }, [menuFor, session]);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
   // The offline worker, and whether a newer version of the game is ready.
   const [appUpdate] = useState(() => new AppUpdate());
@@ -236,7 +272,8 @@ export default function GameShell() {
   );
   useEffect(() => {
     // The profile library stays live while creator/viewer children are open.
-    if (world && profile)
+    const kept = savedLibrary.current;
+    if (world && profile && !(kept?.world === world && kept.tanks === profile.tanks))
       world.command({
         type: 'set-avatar-library',
         designs: profile.tanks.filter((tank) => tank.avatar),
@@ -279,16 +316,62 @@ export default function GameShell() {
   }
   function startRun() {
     if (!profile) return;
-    const next = new World(
-      localSources ? profile.tanks.filter((t) => !t.avatar) : [],
-      continueRun ? profile.progression : [],
-      undefined,
-      stage.effects,
-      profileClass,
-      profile.tanks.filter((tank) => tank.avatar),
-      undefined,
-      profile.secondaryHelpSeen,
+    // Removed before the new run's first save, so no older checkpoint stays behind it.
+    if (replaceSave.current && slot.current !== null) runSaves.remove(slot.current);
+    replaceSave.current = false;
+    enterRun(
+      new World(
+        localSources ? profile.tanks.filter((t) => !t.avatar) : [],
+        continueRun ? profile.progression : [],
+        undefined,
+        stage.effects,
+        profileClass,
+        profile.tanks.filter((tank) => tank.avatar),
+        undefined,
+        profile.secondaryHelpSeen,
+      ),
     );
+  }
+  /** Goes on with the saved run. A save that cannot be restored by now leaves the menu. */
+  async function resumeRun() {
+    if (!profile || resuming.current) return;
+    resuming.current = true;
+    const at = liveSession.current;
+    const known = await lookup.current;
+    // Read again: another tab may have changed the save since the menu came up.
+    const found = known?.status === 'continue' ? await findRun(profile.id) : known;
+    resuming.current = false;
+    if (at !== liveSession.current || shownScreen.current !== 'menu') return;
+    const restored =
+      found?.status === 'continue'
+        ? restoreCheckpoint(found.checkpoint, {
+            mainEffects: stage.effects,
+            profileClass,
+            secondaryHelpSeen: profile.secondaryHelpSeen,
+          })
+        : null;
+    if (restored?.ok) {
+      const next = restored.world;
+      // The editor's class allowance is the session's: the run had reached these levels.
+      const reached = next.progression.history.length - 1;
+      if (reached > 0) profileClass.recordUpgrade(reached);
+      savedLibrary.current = { world: next, tanks: profile.tanks };
+      // The restore moved the field before anything listened: the background follows now.
+      stage.background.move(next.player.x, next.player.y);
+      enterRun(next);
+    } else if (known?.status === 'continue') {
+      lookup.current = Promise.resolve({ status: 'none' });
+      setSavedRun('none');
+    } else openSources();
+  }
+  function openSources() {
+    if (!menuMotion.open()) return;
+    replaceSave.current = false;
+    setContinueRun(false);
+    setOverlay('sources');
+  }
+  function enterRun(next: World) {
+    if (!profile) return;
     startingWorld.current = next;
     keeper.current = slot.current === null ? null : new RunKeeper(next, slot.current, profile.id);
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
@@ -658,13 +741,16 @@ export default function GameShell() {
                 stage={stage}
                 motion={menuMotion}
                 covered={overlay !== null}
+                hasSave={savedRun === 'continue'}
                 overlayRoot={menuOverlay}
                 onAction={(name) => {
-                  if (menuMotion.busy) return;
+                  if (menuMotion.busy || resuming.current) return;
                   if (name === 'play_btn') {
+                    if (savedRun === 'none') openSources();
+                    else void resumeRun();
+                  } else if (name === 'newGame_btn') {
                     if (!menuMotion.open()) return;
-                    setContinueRun(false);
-                    setOverlay('sources');
+                    setOverlay('new-game');
                   } else if (name === 'settings_btn') {
                     if (!menuMotion.open()) return;
                     setOverlay('settings');
@@ -859,6 +945,26 @@ export default function GameShell() {
                   onChange={settingsChange}
                   onClose={closeOverlay}
                 />
+              ) : null}
+              {pack && profile && overlay === 'new-game' ? (
+                <Dialog title="Start a new game?" onClose={closeOverlay}>
+                  <p>Your saved run will be replaced when the new game starts.</p>
+                  <div className="dialog-actions" style={{ justifyContent: 'flex-end' }}>
+                    <button className="game-button" onClick={closeOverlay}>
+                      CANCEL
+                    </button>
+                    <button
+                      className="game-button primary"
+                      onClick={() => {
+                        replaceSave.current = true;
+                        setContinueRun(false);
+                        setOverlay('sources');
+                      }}
+                    >
+                      NEW GAME
+                    </button>
+                  </div>
+                </Dialog>
               ) : null}
               {pack && profile && overlay === 'sources' ? (
                 <Dialog title="Choose your tanks" onClose={closeOverlay}>

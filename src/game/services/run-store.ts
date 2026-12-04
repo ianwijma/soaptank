@@ -27,7 +27,8 @@ export interface RunStore {
    * when the call is made, so the caller may go on changing it. False: nothing was changed.
    */
   write(slot: number, checkpoint: unknown): Promise<boolean>;
-  read(slot: number): Promise<RunRead>;
+  /** `from: 'backup'` passes over the current checkpoint, for one that reads but cannot be used. */
+  read(slot: number, from?: 'backup'): Promise<RunRead>;
   /** Removes the current checkpoint and the backup. False: nothing was changed. */
   remove(slot: number): Promise<boolean>;
 }
@@ -170,13 +171,13 @@ export function createRunStore(
       );
     },
 
-    async read(slot) {
+    async read(slot, from) {
       try {
         return await transact<RunRead>('readonly', (store) => {
           const current = getRecord(store, currentKey(slot));
           const backup = getRecord(store, backupKey(slot));
           return () => {
-            const fromCurrent = parse(current.value);
+            const fromCurrent = from === 'backup' ? null : parse(current.value);
             if (fromCurrent) return { status: 'ok', ...fromCurrent, source: 'current' };
             const fromBackup = parse(backup.value);
             if (fromBackup) return { status: 'ok', ...fromBackup, source: 'backup' };

@@ -16,9 +16,15 @@ export function menuLocal(point: Vec, matrix: ArtMatrix): Vec | undefined {
   return { x: (matrix.d * x - matrix.c * y) / det, y: (-matrix.b * x + matrix.a * y) / det };
 }
 
+/** The controls of a menu that has a run to continue: New game stands beside Continue. */
+export const SAVED_MENU_CONTROLS = [...MAIN_MENU.controls, MAIN_MENU.newGame];
+
 /** Procedural UI input follows its painted ellipses. */
-export function menuTarget(point: Vec): MenuTarget | undefined {
-  for (const p of [...MAIN_MENU.controls].reverse()) {
+export function menuTarget(
+  point: Vec,
+  controls: typeof SAVED_MENU_CONTROLS = MAIN_MENU.controls,
+): MenuTarget | undefined {
+  for (const p of [...controls].reverse()) {
     const local = menuLocal(point, p.matrix)!,
       b = p.bounds;
     const x = (local.x - b.x - b.width / 2) / (b.width / 2),

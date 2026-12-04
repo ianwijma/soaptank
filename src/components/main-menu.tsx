@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { MAIN_MENU, type MainMenuMotion } from '@/game/core/main-menu';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { BubbleText, Icon } from './ui';
-import { menuTarget, type MenuTarget } from '@/game/core/menu-hit';
+import { menuTarget, SAVED_MENU_CONTROLS, type MenuTarget } from '@/game/core/menu-hit';
 import { MenuPointer } from '@/game/services/menu-pointer';
 
 const controls = [
@@ -42,25 +42,36 @@ const controls = [
     icon: 'profile',
     size: 22,
   },
+  // Only beside Continue. A word instead of a glyph: it replaces the saved run.
+  { name: 'newGame_btn', label: 'New game', hint: 'New game', css: 'new-game' },
 ] as const;
 
 export function MainMenu({
   stage,
   motion,
   covered,
+  hasSave = false,
   overlayRoot,
   onAction,
 }: {
   stage: StageRuntime;
   motion: MainMenuMotion;
   covered: boolean;
+  /** There is a run to continue: Play reads Continue, and New game stands beside it. */
+  hasSave?: boolean;
   overlayRoot: RefObject<HTMLFieldSetElement | null>;
   onAction: (name: (typeof controls)[number]['name']) => void;
 }) {
   const root = useRef<HTMLDivElement>(null),
     buttons = useRef<HTMLDivElement>(null),
     title = useRef<HTMLDivElement>(null),
-    isCovered = useRef(covered);
+    isCovered = useRef(covered),
+    saved = useRef(hasSave);
+  /** A control as it reads now: Play becomes Continue. */
+  const shown = (control: (typeof controls)[number]) =>
+    control.name === 'play_btn' && saved.current
+      ? { ...control, label: 'Continue', hint: 'Continue' }
+      : control;
   const redraw = useRef<() => void>(() => {});
   const pointer = useRef<MenuPointer | null>(null),
     callbacks = useRef({ onAction });
@@ -72,6 +83,10 @@ export function MainMenu({
   useLayoutEffect(() => {
     callbacks.current = { onAction };
   }, [onAction]);
+  useLayoutEffect(() => {
+    saved.current = hasSave;
+    redraw.current();
+  }, [hasSave]);
   const activate = (target: MenuTarget) => {
     // A press on any registered target clears the message before the busy guard runs.
     setMessage('');
@@ -89,10 +104,10 @@ export function MainMenu({
     };
     const input = new MenuPointer(root.current!, {
       enabled: () => !motion.parked && !isCovered.current,
-      pick: (point) => menuTarget(point),
+      pick: (point) => menuTarget(point, saved.current ? SAVED_MENU_CONTROLS : undefined),
       hover: (target) => {
-        const label = target ? controls.find((c) => c.name === target.name)?.hint : '';
-        setMessage(label ?? '');
+        const control = target && controls.find((c) => c.name === target.name);
+        setMessage(control ? shown(control).hint : '');
       },
       release: activate,
       paint: () => redraw.current(),
@@ -106,9 +121,11 @@ export function MainMenu({
       root.current.dataset.controlAlpha = String(motion.controlAlpha);
       root.current.dataset.titleAlpha = String(motion.titleAlpha);
       buttons.current.inert = motion.parked || isCovered.current;
-      for (const [index, piece] of MAIN_MENU.controls.entries()) {
-        const node = buttons.current.children[index] as HTMLElement,
+      for (const [index, piece] of SAVED_MENU_CONTROLS.entries()) {
+        // Without a save there is no New game button, the last place.
+        const node = buttons.current.children[index] as HTMLElement | undefined,
           m = piece.matrix;
+        if (!node) continue;
         node.style.left = `${(motion.parked ? -100 : m.tx / 20) + piece.bounds.x * m.a}px`;
         node.style.top = `${(motion.parked ? -100 : m.ty / 20) + piece.bounds.y * m.d}px`;
         node.style.opacity = String(Math.max(0, Math.min(1, motion.controlAlpha)));
@@ -166,12 +183,15 @@ export function MainMenu({
         </div>
         <div ref={buttons} className="main-menu-controls" inert>
           {controls.map((control, index) => {
-            const piece = MAIN_MENU.controls[index];
+            // New game, the last one, is there only with a save.
+            if (control.name === 'newGame_btn' && !hasSave) return null;
+            const piece = SAVED_MENU_CONTROLS[index];
+            const resumes = control.name === 'play_btn' && hasSave;
             return (
               <button
                 key={control.name}
-                className={`menu-orb menu-${control.css}`}
-                aria-label={control.label}
+                className={`menu-orb menu-${control.css}${resumes ? ' menu-continue' : ''}`}
+                aria-label={resumes ? 'Continue' : control.label}
                 data-menu-control={control.name}
                 style={{
                   left: -100,
@@ -189,7 +209,20 @@ export function MainMenu({
                   if (event.detail === 0) activate({ name: control.name });
                 }}
               >
-                <Icon name={control.icon} size={control.size} />
+                {'icon' in control ? (
+                  <Icon name={control.icon} size={resumes ? 48 : control.size} />
+                ) : (
+                  <span aria-hidden="true">
+                    NEW
+                    <br />
+                    GAME
+                  </span>
+                )}
+                {resumes ? (
+                  <span className="menu-word" aria-hidden="true">
+                    CONTINUE
+                  </span>
+                ) : null}
               </button>
             );
           })}
