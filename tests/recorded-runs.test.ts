@@ -372,23 +372,23 @@ test('a changed input in the middle is the first difference that replay reports'
   const recording = botRun();
   const tampered = decodeRecording(encodeRecording(recording));
   // Hold the bot's moves the other way for a stretch, so that the player ends up elsewhere.
-  for (let index = 620; index < 700; index++) {
+  for (let index = 520; index < 600; index++) {
     const frame = tampered.frames[index];
     if (frame.kind !== 'step') continue;
     const { move } = frame.input;
-    frame.input = { ...frame.input, move: { x: -move.x || 0, y: move.y } };
+    frame.input = { ...frame.input, move: { x: -move.x || 0, y: -move.y || 0 } };
   }
   expect(JSON.stringify(tampered.frames)).not.toBe(JSON.stringify(recording.frames));
   const result = replayRun(tampered);
   expect(result.ok).toBe(false);
   if (result.ok) return;
   expect(result.lastMatchingFrame).toBeLessThan(result.frame);
-  expect(result.lastMatchingFrame).toBe(600);
-  expect(result.frame).toBe(650);
+  expect(result.lastMatchingFrame).toBe(500);
+  expect(result.frame).toBe(550);
   expect(result.actual).not.toBe(result.expected);
   const message = describeReplayFailure('bot-17', result);
-  expect(message).toContain('Recorded run bot-17 differs at frame 650');
-  expect(message).toContain('last matching fingerprint at frame 600');
+  expect(message).toContain('Recorded run bot-17 differs at frame 550');
+  expect(message).toContain('last matching fingerprint at frame 500');
   expect(message).toContain('bun run record');
 });
 
