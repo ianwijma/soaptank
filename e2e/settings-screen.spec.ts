@@ -19,6 +19,36 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   await efficiency.getByRole('radio', { name: 'Off', exact: true }).check();
   await expect(efficiency.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: /FPS/ })).toHaveCount(0);
+  const musicVolume = dialog.getByRole('slider', { name: 'Music volume' }),
+    soundVolume = dialog.getByRole('slider', { name: 'Sound volume' });
+  await expect(musicVolume).toHaveValue('100');
+  await expect(soundVolume).toHaveValue('100');
+  await musicVolume.fill('30');
+  await soundVolume.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(musicVolume).toHaveAttribute('aria-valuetext', '30%');
+  await expect(soundVolume).toHaveAttribute('aria-valuetext', '90%');
+  // The sliders stand where the Music and Sound switches were, which are gone: under their
+  // headings, in the column of the other switches and above them.
+  for (const name of ['Music', 'Sound'])
+    await expect(dialog.getByRole('group', { name, exact: true })).toHaveCount(0);
+  const shake = dialog.getByRole('group', { name: 'Screen Shake', exact: true });
+  const off = (await shake.getByRole('radio', { name: 'Off', exact: true }).boundingBox())!,
+    on = (await shake.getByRole('radio', { name: 'On', exact: true }).boundingBox())!;
+  let above = 0;
+  for (const [slider, heading] of [
+    [musicVolume, 'Music:'],
+    [soundVolume, 'Sound:'],
+  ] as const) {
+    const label = (await dialog.getByText(heading, { exact: true }).boundingBox())!,
+      box = (await slider.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(off.x - 1);
+    expect(box.x + box.width).toBeLessThan(on.x + on.width);
+    expect(box.y).toBeGreaterThanOrEqual(label.y + label.height - 2);
+    expect(box.y).toBeGreaterThan(above);
+    above = box.y + box.height;
+  }
+  expect(above).toBeLessThan(off.y);
   await dialog.screenshot();
   await dialog.getByRole('button', { name: 'HotKey Options' }).click();
   // All nine actions have a row.
@@ -53,6 +83,7 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   await dialog.getByRole('button', { name: 'DONE' }).click();
   const value = await saved();
   expect([value.h1, value.h2, value.h5]).toEqual(['ShiftLeft', 'KeyS', 'Semicolon']);
+  expect([value.musicVolume, value.soundVolume]).toEqual([0.3, 0.9]);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Choose your tanks' })
@@ -213,6 +244,61 @@ test('the pointer goes once every action has a key, and an import can bring it b
     'NO KEY SET FOR PAUSE AND FIRE: SEE SETTINGS, HOTKEY OPTIONS',
   );
 });
+/**
+ * The player's tank stays in the middle of the view behind the pause settings: neither volume
+ * slider may reach it, at the default draw size of a desktop (2) and of a phone (1).
+ */
+for (const device of [
+  { name: 'desktop', drawSize: 2, use: { viewport: { width: 1200, height: 1000 } } },
+  {
+    name: 'phone',
+    drawSize: 1,
+    use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  },
+])
+  test(`the pause sliders are clear of the tank on a ${device.name}`, async ({ browser }) => {
+    test.setTimeout(120000);
+    const context = await browser.newContext(device.use);
+    const page = await context.newPage();
+    await startGame(page);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Choose your tanks' })
+      .getByRole('button', { name: 'PLAY', exact: true })
+      .click();
+    await expect(page.locator('.game-canvas canvas')).toBeVisible();
+    await page.getByRole('button', { name: 'Pause game' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const sliders = ['Music volume', 'Sound volume'].map((name) =>
+      page.getByRole('slider', { name }),
+    );
+    // The pieces slide in; wait until they stand still.
+    let before = '';
+    await expect
+      .poll(
+        async () => {
+          const now = JSON.stringify(await Promise.all(sliders.map((s) => s.boundingBox())));
+          const still = now === before;
+          before = now;
+          return still;
+        },
+        { intervals: [1000], timeout: 60000 },
+      )
+      .toBe(true);
+    // A tank of the first tier is 36 game pixels across.
+    const { width, height } = device.use.viewport,
+      radius = 18 * device.drawSize;
+    for (const slider of sliders) {
+      const box = (await slider.locator('..').boundingBox())!;
+      const apart =
+        box.y + box.height <= height / 2 - radius ||
+        box.y >= height / 2 + radius ||
+        box.x + box.width <= width / 2 - radius ||
+        box.x >= width / 2 + radius;
+      expect(apart, `${JSON.stringify(box)} is clear of the tank`).toBe(true);
+    }
+    await context.close();
+  });
 test(`paused settings retain row identities and gate hotkeys on the shared stage`, async ({
   page,
 }) => {
