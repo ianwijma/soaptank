@@ -73,6 +73,42 @@ const mouseLabels: Record<string, string> = {
 export function mouseCode(button: number) {
   return `Mouse${button}`;
 }
+/**
+ * Gamepad buttons are bound as `Pad` and the button's index in the Gamepad API's "standard"
+ * mapping. They have bindings of their own, apart from the keys and mouse buttons.
+ */
+const padNames = [
+  'A',
+  'B',
+  'X',
+  'Y',
+  'LB',
+  'RB',
+  'LT',
+  'RT',
+  'BACK',
+  'START',
+  'L STICK',
+  'R STICK',
+  'D-UP',
+  'D-DOWN',
+  'D-LEFT',
+  'D-RIGHT',
+  'GUIDE',
+];
+const padLabels: Record<string, string> = Object.fromEntries(
+  padNames.map((name, index) => [`Pad${index}`, name]),
+);
+export function padCode(button: number) {
+  return `Pad${button}`;
+}
+/** The button's index in the standard mapping; null for anything else, "not set" included. */
+export function padButton(code: string) {
+  return Object.hasOwn(padLabels, code) ? Number(code.slice(3)) : null;
+}
+export function validPadCode(code: unknown): code is string {
+  return typeof code === 'string' && Object.hasOwn(padLabels, code);
+}
 /** The bit of `MouseEvent.buttons` for a `button` number; the middle and right bits are swapped. */
 export function mouseButtonBit(button: number) {
   return 1 << ([0, 2, 1][button] ?? button);
@@ -123,6 +159,7 @@ for (let i = 0; i < 10; i++) labels[96 + i] = `NUMPAD ${i}`;
 /** Preserve the String.fromCharCode fallback, including function-key labels. */
 export function hotkeyLabel(code: string) {
   if (Object.hasOwn(mouseLabels, code)) return mouseLabels[code];
+  if (Object.hasOwn(padLabels, code)) return padLabels[code];
   const value = codes[canonicalHotkey(code)];
   return value === undefined ? '' : (labels[value] ?? String.fromCharCode(value));
 }

@@ -24,8 +24,31 @@ function chain(log: string[]): ProfileUpgradeStep[] {
 }
 
 test('the real chain has one step per version below the current one', () => {
-  expect(PROFILE_VERSION).toBe(4);
+  expect(PROFILE_VERSION).toBe(5);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
+});
+
+test("step 4 -> 5 adds the pad's buttons, in the layout it had, and keeps every key", () => {
+  const settings = { h1: 'ArrowUp', h5: 'Mouse1', h9: '' };
+  const result = upgradeProfile({ version: 4, name: 'Ada', settings });
+  const pad = {
+    g1: '',
+    g2: '',
+    g3: '',
+    g4: '',
+    g5: 'Pad9',
+    g6: 'Pad5',
+    g7: 'Pad7',
+    g8: 'Pad6',
+    g9: 'Pad8',
+  };
+  expect(result).toEqual({
+    ok: true,
+    value: { version: 5, name: 'Ada', settings: { ...settings, ...pad } },
+  });
+  expect(settings).toEqual({ h1: 'ArrowUp', h5: 'Mouse1', h9: '' });
+  // The step's values are the game's defaults.
+  expect(DEFAULT_SETTINGS).toMatchObject(pad);
 });
 
 test('step 1 -> 2 adds the default name, no last-played time and an empty id, and keeps the rest', () => {
@@ -56,14 +79,14 @@ test('step 3 -> 4 turns a switch that was off into volume 0 and one that was on 
     [false, false, 0, 0],
   ] as const) {
     const stored = { version: 3, name: 'Ada', settings: { ...kept, sound, music } };
-    expect(upgradeProfile(stored)).toEqual({
+    expect(upgradeProfile(stored, PROFILE_UPGRADES, 4)).toEqual({
       ok: true,
       value: { version: 4, name: 'Ada', settings: { ...kept, soundVolume, musicVolume } },
     });
     expect(stored.settings).toEqual({ ...kept, sound, music });
   }
   // A record without settings still upgrades; validation fills in the rest.
-  expect(upgradeProfile({ version: 3 })).toMatchObject({
+  expect(upgradeProfile({ version: 3 }, PROFILE_UPGRADES, 4)).toMatchObject({
     ok: true,
     value: { settings: { soundVolume: 1, musicVolume: 1 } },
   });
