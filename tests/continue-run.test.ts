@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { ENEMIES } from '../src/game/data/catalog';
 import { findSavedRun, savesForNewRun, type SavedRun } from '../src/game/services/continue-run';
 import { createRunSaves } from '../src/game/services/run-saves';
 import type { RunRead, RunStore } from '../src/game/services/run-store';
-import { captureCheckpoint } from '../src/game/simulation/checkpoint';
+import { CHECKPOINT_VERSION, captureCheckpoint } from '../src/game/simulation/checkpoint';
 import { World } from '../src/game/simulation/world';
 
 function save(profileId = 'ann') {
@@ -89,12 +90,56 @@ describe('findSavedRun', () => {
     expect(await findSavedRun(1, 'ann', slot('junk'))).toEqual(unusable);
   });
 
-  test('keeps a save of another save-format version, and does not try the backup', async () => {
+  /** A save as a game with this save-format version would have written it. */
+  const versioned = (version: number) => {
     const other = save();
-    other.checkpoint.version += 1;
-    const found = slot(other, save());
-    expect(await findSavedRun(1, 'ann', found)).toEqual(unusable);
+    other.checkpoint.version = version;
+    return other;
+  };
+  const older = () => versioned(CHECKPOINT_VERSION - 1);
+  const newer = () => versioned(CHECKPOINT_VERSION + 1);
+  const outdated = { status: 'outdated', localSources: false } as const;
+
+  test('tells a save of an older version from a damaged one, and leaves it', async () => {
+    // The backup, though it matches, is not tried: the current checkpoint can be read.
+    const found = slot(older(), save());
+    expect(await findSavedRun(1, 'ann', found)).toEqual(outdated);
     expect(found.removed).toEqual([]);
+    expect(await findSavedRun(1, 'ann', slot(older()))).toEqual(outdated);
+  });
+
+  test('says whether a save of an older version had the player’s enemy tanks', async () => {
+    const mine = older();
+    mine.checkpoint.enemySources.localTanks = [ENEMIES[0]];
+    expect(await findSavedRun(1, 'ann', slot(mine))).toEqual({ ...outdated, localSources: true });
+    // A save that does not say so in the way known today counts as without them.
+    const odd = { profileId: 'ann', checkpoint: { version: CHECKPOINT_VERSION - 1 } };
+    expect(await findSavedRun(1, 'ann', slot(odd))).toEqual(outdated);
+  });
+
+  test('keeps a damaged save damaged, whatever its backup of another version is', async () => {
+    for (const current of ['junk', { profileId: 'ann' }, versioned(-1), versioned(1.5)])
+      for (const backup of [older(), newer(), save('bob')]) {
+        const found = slot(current, backup);
+        expect(await findSavedRun(1, 'ann', found)).toEqual(unusable);
+        expect(found.removed).toEqual([]);
+      }
+    // What the store answers for a current record that is no JSON.
+    expect(await findSavedRun(1, 'ann', slot(undefined, older()))).toEqual(unusable);
+  });
+
+  test('reports a save of a newer version, and plays only a backup it can read', async () => {
+    const backup = save();
+    const readable = slot(newer(), backup);
+    expect(await findSavedRun(1, 'ann', readable)).toEqual({
+      status: 'older-backup',
+      checkpoint: backup.checkpoint,
+    });
+    for (const behind of [undefined, 'junk', older(), newer(), save('bob')]) {
+      const found = slot(newer(), behind);
+      expect(await findSavedRun(1, 'ann', found)).toEqual({ status: 'newer' });
+      expect(found.removed).toEqual([]);
+    }
   });
 });
 
@@ -120,7 +165,7 @@ describe('savesForNewRun', () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const holds = () => true;
 
-  for (const status of ['keep', 'unusable', 'none'] as const)
+  for (const status of ['keep', 'unusable', 'newer', 'none'] as const)
     for (const write of ['write', 'writeNow'] as const)
       test(`${write} of a run started on a "${status}" slot`, async () => {
         const { calls, saves } = recording();

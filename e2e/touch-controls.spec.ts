@@ -1,20 +1,9 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import type { Insets, Rect } from '../src/game/core/hud-layout';
-import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
-import { touch } from './helpers/touch';
+import { SHIELDED, touch } from './helpers/touch';
 import { beginRun, boxOf, paintedHud, waitForHud, withWorld } from './helpers/wide-window';
-
-const STARTER: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
-  .avatar_defaults[0];
-/** The starter with a secondary weapon, a shield. */
-const SHIELDED: TankDesign = {
-  ...STARTER,
-  parts: [...STARTER.parts, { ...STARTER.parts[1]!, key: 'shield', type: 3010, x: 0, y: 0 }],
-};
 
 // Touch twin sticks (docs/v2-plan.md, section 6, workstream B, "Touch") on an emulated phone.
 

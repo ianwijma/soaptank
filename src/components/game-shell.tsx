@@ -119,6 +119,8 @@ export default function GameShell() {
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
   // The test arena's slow motion; every visit starts at the normal pace.
   const [pace, setPace] = useState<Pace>(1);
+  // While a touch stick is held the arena's panel folds out of the way.
+  const [stickHeld, setStickHeld] = useState(false);
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
@@ -342,23 +344,36 @@ export default function GameShell() {
   }
   function startRun() {
     if (!profile) return;
+    const replace = replaceSave.current;
+    replaceSave.current = false;
+    beginRun(
+      localSources ? profile.tanks.filter((t) => !t.avatar) : [],
+      continueRun ? profile.progression : [],
+      replace,
+    );
+  }
+  /**
+   * Starts a run at the start field: `history` is the player's tank of each level reached so far.
+   * `replace` takes the old run save's place; without it that save is left as it is.
+   */
+  function beginRun(localTanks: TankDesign[], history: TankDesign[], replace: boolean) {
+    if (!profile) return;
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
       slot.current === null
         ? null
         : savesForNewRun(slot.current, profile.id, {
-            replace: replaceSave.current,
+            replace,
             answer: lookup.current ?? findRun(profile.id),
             onSkip: () => {
               if (at === liveSession.current) setRunUnsaved(true);
             },
           });
-    replaceSave.current = false;
     enterRun(
       new World(
-        localSources ? profile.tanks.filter((t) => !t.avatar) : [],
-        continueRun ? profile.progression : [],
+        localTanks,
+        history,
         undefined,
         stage.effects,
         profileClass,
@@ -369,21 +384,38 @@ export default function GameShell() {
       saves,
     );
   }
-  /** Goes on with the saved run. A save that cannot be restored by now leaves the menu. */
+  /**
+   * The fallback after a game update (plan, workstream C): the saved run cannot be restored, so a
+   * run starts again with the profile's tank of each level, at the highest of them, and takes the
+   * old save's place. It has the enemy choice of the saved run, with the player's enemy tanks as
+   * the profile has them now.
+   */
+  function restartRun(localSources: boolean) {
+    if (!profile) return;
+    const history = profile.progression;
+    // The editor's class allowance is the session's: the run had reached these levels.
+    if (history.length > 1) profileClass.recordUpgrade(history.length - 1);
+    beginRun(localSources ? profile.tanks.filter((t) => !t.avatar) : [], history, true);
+  }
+  /**
+   * Goes on with the saved run: from where it was, or, for a save of an older version, from the
+   * profile's progression. A save that cannot be continued by now leaves the menu.
+   */
   async function resumeRun() {
     if (!profile || resuming.current) return;
     resuming.current = true;
     const at = liveSession.current;
-    const known = await lookup.current;
-    // Read again, as another tab may have changed the save; a slow read is not waited for.
-    const found = await Promise.race([
-      findRun(profile.id),
-      new Promise<typeof known>((resolve) => setTimeout(resolve, SLOW_SAVE_MS, known)),
-    ]);
+    // Read again, as another tab may have changed the save: only this answer counts. While a
+    // slow one is on its way the main button shows that it is looking.
+    const slow = setTimeout(() => setSavedRun('unknown'), SLOW_SAVE_MS);
+    const found = await findRun(profile.id);
+    clearTimeout(slow);
     resuming.current = false;
     if (at !== liveSession.current || shownScreen.current !== 'menu') return;
+    lookup.current = Promise.resolve(found);
+    if (found.status === 'outdated') return restartRun(found.localSources);
     const restored =
-      found?.status === 'continue'
+      found.status === 'continue' || found.status === 'older-backup'
         ? restoreCheckpoint(found.checkpoint, {
             mainEffects: stage.effects,
             profileClass,
@@ -398,11 +430,12 @@ export default function GameShell() {
       savedLibrary.current = { world: next, tanks: profile.tanks };
       // The restore moved the field before anything listened: the background follows now.
       stage.background.move(next.player.x, next.player.y);
-      setRunUnsaved(false);
-      enterRun(next, runSaves);
-    } else if (found) {
+      // Saving over the backup of a newer save would push that save out: nothing is written.
+      const saves = found.status === 'older-backup' ? null : runSaves;
+      setRunUnsaved(!saves);
+      enterRun(next, saves);
+    } else {
       // The save is gone, or cannot be continued any more: the menu shows what is there now.
-      lookup.current = Promise.resolve(found);
       setSavedRun(found.status);
     }
   }
@@ -779,19 +812,30 @@ export default function GameShell() {
   };
   const mayReload = mayReloadForUpdate(updateState);
   const atMenu = !!pack && !!profile && !selecting && screen === 'menu';
+  // Continue also takes up a save of an older version, as far as the plan's fallback goes, and
+  // the backup behind a newer one.
+  const continues =
+    savedRun === 'continue' || savedRun === 'outdated' || savedRun === 'older-backup';
   // A run is never left unsaved without a word: the menu says what a run from Play would do, and
-  // a run that is not saved says so while it goes on.
+  // a run that is not saved says so while it goes on. This notice is also the only warning before
+  // Continue replaces a save of another version.
   const saveNotice = storageError
     ? 'LOCAL SAVING UNAVAILABLE'
     : atMenu && savedRun === 'unusable'
       ? 'SAVED RUN COULD NOT BE READ · PLAY WILL NOT SAVE · NEW GAME REPLACES IT'
-      : atMenu && savedRun === 'keep'
-        ? 'SAVED RUN NOT AVAILABLE · PLAY MAY NOT SAVE'
-        : world && runUnsaved
-          ? 'THIS RUN IS NOT SAVED'
-          : startUnsaved
-            ? 'CHANGES MAY NOT BE SAVED'
-            : '';
+      : atMenu && savedRun === 'outdated'
+        ? 'THE GAME WAS UPDATED · CONTINUE RESTARTS THE RUN AT YOUR LEVEL WITH YOUR TANKS'
+        : atMenu && savedRun === 'newer'
+          ? 'SAVED RUN IS FROM A NEWER VERSION · PLAY WILL NOT SAVE · NEW GAME REPLACES IT'
+          : atMenu && savedRun === 'older-backup'
+            ? 'SAVED RUN IS FROM A NEWER VERSION · CONTINUE PLAYS ITS BACKUP WITHOUT SAVING · NEW GAME REPLACES IT'
+            : atMenu && savedRun === 'keep'
+              ? 'SAVED RUN NOT AVAILABLE · PLAY MAY NOT SAVE'
+              : world && runUnsaved
+                ? 'THIS RUN IS NOT SAVED'
+                : startUnsaved
+                  ? 'CHANGES MAY NOT BE SAVED'
+                  : '';
   // A reload asked for and still on its way is dropped as soon as it may not happen any more, for
   // instance when the player starts a run. In the commit itself: no takeover can come between.
   useLayoutEffect(() => {
@@ -827,15 +871,13 @@ export default function GameShell() {
                 stage={stage}
                 motion={menuMotion}
                 covered={overlay !== null}
-                main={
-                  savedRun === 'unknown' ? 'loading' : savedRun === 'continue' ? 'continue' : 'play'
-                }
-                replaceable={savedRun === 'unusable'}
+                main={savedRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
+                replaceable={savedRun === 'unusable' || savedRun === 'newer'}
                 overlayRoot={menuOverlay}
                 onAction={(name) => {
                   if (menuMotion.busy || resuming.current) return;
                   if (name === 'play_btn') {
-                    if (savedRun === 'continue') void resumeRun();
+                    if (continues) void resumeRun();
                     else if (savedRun !== 'unknown') openSources();
                   } else if (name === 'newGame_btn') {
                     if (!menuMotion.open()) return;
@@ -876,6 +918,7 @@ export default function GameShell() {
                   // On an upright phone the tank goes too, behind settings and tank information.
                   hideAvatar={overlay === 'settings' || pauseInfo}
                   pace={world.arena ? pace : 1}
+                  onStickHeld={world.arena ? setStickHeld : undefined}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
@@ -909,6 +952,7 @@ export default function GameShell() {
                 {screen === 'arena' && world.arena && world.mode === 'playing' ? (
                   <ArenaPanel
                     world={world}
+                    stickHeld={stickHeld}
                     open={device.kind !== 'phone'}
                     // Under the weapon panel; upright, where the panel is as wide as the
                     // screen, under the minimap too.

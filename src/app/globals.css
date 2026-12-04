@@ -1179,9 +1179,12 @@ p {
 }
 .arena-panel {
   position: absolute;
+  top: var(--arena-top);
+  max-height: calc(100% - var(--arena-top) - 6px);
   right: calc(6px + var(--safe-right, 0px) / var(--stage-fit));
   width: 118px;
   overflow: auto;
+  overscroll-behavior: contain;
   touch-action: pan-y;
   pointer-events: auto;
   border-radius: 6px;
@@ -1268,6 +1271,23 @@ p {
   margin: 0;
   opacity: 0.6;
   font-size: 6.5px;
+}
+/*
+ * A touch screen: the open panel ends above the resting secondary-fire button (`--arena-room`, from
+ * the bottom of the safe area), and the half under it stays the aim thumb's. What does not fit
+ * scrolls inside, with the panel's own button staying on top.
+ */
+@media (pointer: coarse) {
+  .arena-panel {
+    max-height: calc(
+      100% - var(--arena-top) - (var(--arena-room) + var(--safe-bottom, 0px)) / var(--stage-fit)
+    );
+  }
+  .arena-panel .arena-fold {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
 }
 /*
  * A phone: lettering and tap targets as large as the game's other phone controls (48 CSS pixels,
