@@ -129,8 +129,8 @@ export function CreatorPaletteRows({
   chosen: number | null;
   onChoose: (id: number) => void;
   onDetails?: (anchor: CreatorDetailAnchor | null) => void;
-  /** A finger holds a row, or let go (null). True if the part's words are shown elsewhere. */
-  onHeld?: (id: number | null) => boolean;
+  /** A finger holds a row, or let go (null): the part's words are shown elsewhere. */
+  onHeld?: (id: number | null) => void;
   detailsId?: string;
   onScrollStart?: () => void;
   onScrollEnd?: () => void;
@@ -228,12 +228,13 @@ export function CreatorPaletteRows({
               setHover(0);
               onDetails?.(null);
             };
-            // A held finger gets the words in the creator's strip, clear of the finger; beside the
-            // row only where the window has no room for the strip.
+            // A held finger gets the words in the creator's strip, clear of the finger. Without
+            // one (the rows on their own) they are beside the row.
             const hold = () => {
-              if (state.locked || !onHeld?.(part.id)) return show();
+              if (state.locked || !onHeld) return show();
               setHover(part.id);
               onDetails?.(null);
+              onHeld(part.id);
             };
             const release = () => {
               onHeld?.(null);

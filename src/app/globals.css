@@ -1150,6 +1150,12 @@ p {
   left: calc(var(--safe-left) + 4px);
   width: calc(var(--strip-room) - var(--safe-left) - 8px);
 }
+/* No free window: over the creator's own top edge, for as long as the finger holds. */
+.creator-held-strip[data-side='over'] {
+  left: calc(var(--strip-left) + 4px);
+  top: calc(max(var(--strip-room), var(--safe-top)) + 4px);
+  width: calc(var(--strip-width) - 8px);
+}
 /* The creator is centred, so its right has the room its left has. */
 .creator-held-strip[data-side='across'] {
   right: calc(var(--safe-right) + 4px);

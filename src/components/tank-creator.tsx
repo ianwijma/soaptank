@@ -1123,12 +1123,13 @@ export function TankCreator({
         onDetails={(anchor) =>
           setDetails(anchor ? { ...anchor, instance: ++detailsCounter.current } : null)
         }
-        onHeld={(id) => {
-          const place =
-            id !== null && creatorBox.current ? heldStripPlace(creatorBox.current) : null;
-          setHeldPart(id !== null && place ? { id, place } : null);
-          return place !== null;
-        }}
+        onHeld={(id) =>
+          setHeldPart(
+            id !== null && creatorBox.current
+              ? { id, place: heldStripPlace(creatorBox.current) }
+              : null,
+          )
+        }
         onChoose={(id) => {
           if (details && chosen !== id)
             setDetails({ ...details, id, selected: true, instance: ++detailsCounter.current });

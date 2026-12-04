@@ -44,6 +44,17 @@ async function holdAndLift(page: Page, target: Locator, held: () => Promise<void
   await touch.lift();
 }
 
+/** The creator from the main menu, with the weapons' rows listed. */
+async function openWeaponRows(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).tap();
+  await waitForMainMenu(page, { creatorGuide: 'keep' });
+  await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).tap();
+  await expect(page.getByRole('dialog', { name: 'Tank creator guide' })).toBeVisible();
+  await dismissCreatorGuide(page);
+  await page.getByRole('button', { name: 'Weapons', exact: true }).tap();
+}
+
 for (const phone of [
   { name: 'portrait', width: 390, height: 844 },
   { name: 'landscape', width: 844, height: 390 },
@@ -197,13 +208,7 @@ for (const phone of [
 
     test('a creator part row: hold shows the part, a tap chooses it', async ({ page }) => {
       const errors = watchForPageErrors(page);
-      await page.goto('/');
-      await page.getByRole('button', { name: 'Play' }).tap();
-      await waitForMainMenu(page, { creatorGuide: 'keep' });
-      await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).tap();
-      await expect(page.getByRole('dialog', { name: 'Tank creator guide' })).toBeVisible();
-      await dismissCreatorGuide(page);
-      await page.getByRole('button', { name: 'Weapons', exact: true }).tap();
+      await openWeaponRows(page);
       const row = page.getByRole('group', { name: 'Parts palette' }).getByRole('button').nth(1),
         details = page.locator('.creator-part-details'),
         strip = page.locator('.creator-held-strip');
@@ -235,6 +240,40 @@ for (const phone of [
     });
   });
 }
+
+// A 4:3 tablet on its side has no free window above or beside the creator (decided by the
+// maintainer: there the same strip lies over the creator's top edge while the finger holds).
+test.describe('tablet, landscape 4:3', () => {
+  test.use({
+    viewport: { width: 1024, height: 768 },
+    screen: { width: 1024, height: 768 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test('a creator part row: the strip lies over the top, clear of the row', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await openWeaponRows(page);
+    const row = page.getByRole('group', { name: 'Parts palette' }).getByRole('button').nth(1),
+      strip = page.locator('.creator-held-strip');
+    await holdAndLift(page, row, async () => {
+      await expect(strip).toContainText('Gun Points:');
+      await expect(page.locator('.creator-part-details')).toHaveCount(0);
+      const words = (await strip.boundingBox())!,
+        creator = (await page.locator('.creator').boundingBox())!,
+        held = (await row.boundingBox())!;
+      // At the creator's top edge, inside its sides, and over before the held row starts.
+      expect(Math.abs(words.y - creator.y)).toBeLessThanOrEqual(8);
+      expect(words.x).toBeGreaterThanOrEqual(creator.x);
+      expect(words.x + words.width).toBeLessThanOrEqual(creator.x + creator.width);
+      expect(words.y + words.height).toBeLessThan(held.y);
+      expect(await strip.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
+    });
+    await expect(strip).toHaveCount(0);
+    await expect(row).toHaveAttribute('aria-pressed', 'false');
+    expect(errors).toEqual([]);
+  });
+});
 
 test.describe('a finger on the field', () => {
   test.use({
