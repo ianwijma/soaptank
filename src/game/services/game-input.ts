@@ -1,6 +1,6 @@
 import type { InputFrame, Settings, Vec } from '../core/types';
 import { viewGeometry, type ViewGeometry } from '../core/view-geometry';
-import { assistAim } from './aim-assist';
+import { AimAssist } from './aim-assist';
 import { DeviceCombiner, type DeviceFactory, type InputDevice } from './input-device';
 import { KeyboardMouseDevice } from './keyboard-mouse-device';
 import { TouchDevice, type TouchSticks } from './touch-device';
@@ -31,6 +31,7 @@ export class GameInput {
   private view: () => ViewGeometry;
   private touch: TouchDevice;
   private enemies: () => readonly Vec[];
+  private assist = new AimAssist();
   constructor(
     host: HTMLElement,
     private settings: () => Settings,
@@ -71,9 +72,14 @@ export class GameInput {
   frame(): InputFrame {
     const settings = this.settings(),
       input = this.devices.frame(settings, this.view());
-    // Only the aim point: a teleport of a pushed stick has its own, which stays as it is.
-    if (settings.aimAssist && this.devices.stickAiming())
-      input.aim = assistAim(input.aim, this.enemies());
+    const plain = input.aim;
+    input.aim = this.assist.step(
+      plain,
+      settings.aimAssist && this.devices.stickAiming() ? this.enemies() : null,
+    );
+    // The assist never moves a teleport (decided on 2026-12-04): a pushed stick has its own
+    // point already, and with the stick at rest it goes to the plain aim point.
+    if (input.aim !== plain) input.teleport ??= plain;
     return input;
   }
   /** A frame without a step: see `InputDevice.watch`. */
