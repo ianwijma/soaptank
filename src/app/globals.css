@@ -998,7 +998,34 @@ p {
   inset: 0;
   outline: 0 !important;
   touch-action: none;
+  /* A held thumb must not select anything or raise iOS's callout. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   cursor: crosshair;
+}
+/* The touch sticks, over the whole view as the canvas is, in the HUD's pale blue. */
+.touch-sticks {
+  position: absolute;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
+  z-index: 1;
+  pointer-events: none;
+}
+.touch-sticks g:not([data-held]) {
+  display: none;
+}
+.touch-stick-ring {
+  fill: #08171e59;
+  stroke: #b5e8f588;
+  stroke-width: 2;
+}
+.touch-stick-knob {
+  fill: #b5e8f566;
+  stroke: #e1f5f7cc;
+  stroke-width: 2;
 }
 /* The host is the box; the canvas covers the window, from the box's negative origin. */
 .game-canvas canvas {
