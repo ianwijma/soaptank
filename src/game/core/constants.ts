@@ -43,4 +43,7 @@ export const DEFAULT_SETTINGS = {
   h4: 'KeyD',
   h5: 'KeyP',
   h6: 'KeyQ',
+  h7: 'Mouse0',
+  h8: 'Space',
+  h9: 'KeyM',
 } as const;

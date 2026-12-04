@@ -18,12 +18,15 @@ import {
   SETTING_ROWS,
   HOTKEYS,
   SettingsMotion,
+  bindHotkey,
   changeSetting,
+  leaveBindings,
+  refusedBinding,
   type Hotkey,
   type SettingsElement,
   type SettingsLayout,
 } from '@/game/core/settings-screen';
-import { canonicalHotkey, hotkeyLabel, validHotkey } from '@/game/core/hotkeys';
+import { hotkeyLabel, mouseCode, validHotkey } from '@/game/core/hotkeys';
 type Piece = (typeof SETTINGS_SCREEN.pause.settings.pieces)[number];
 type Leaf = Piece['children'][number];
 const boundsStyle = (p: Leaf): CSSProperties => ({
@@ -43,6 +46,71 @@ const artworkOffset = (p: Leaf): CSSProperties => ({
   left: -p.bounds.x,
   top: -p.bounds.y,
 });
+
+/**
+ * The authored hot keys screen has five rows and a hidden lock row. The nine bindings are one
+ * list of their own instead, placed with (and moving with) the authored first row.
+ */
+const authoredRow = /^(up|down|left|right|pause|paused|lock|locked|locklabel)(_mc|_txt)?$/i;
+const authoredRowCopy = (p: Leaf) => (p.symbol >= 609 && p.symbol <= 613) || p.symbol === 644;
+/** Where the list's top left is in the 550x450 box once the screen is in place. */
+const BINDINGS_AT = { x: 49, y: 146 };
+
+function BindingList({
+  bindings,
+  waiting,
+  refusal,
+  onSelect,
+  onCancel,
+  style,
+  cancelAt,
+}: {
+  bindings: Settings;
+  waiting: Hotkey | null;
+  refusal: { message: string; holder: Hotkey } | null;
+  onSelect: (key: Hotkey) => void;
+  onCancel: () => void;
+  style: CSSProperties;
+  /** The back orb's place, from the list's top left: where the settings page has its own. */
+  cancelAt: CSSProperties;
+}) {
+  return (
+    <div className="binding-list" style={style}>
+      <p className="binding-hint">Select box, then press key or mouse button</p>
+      <div className="binding-grid">
+        {HOTKEYS.map(([key, name, label]) => (
+          <button
+            key={key}
+            type="button"
+            className="binding-row"
+            data-binding={key}
+            data-holder={refusal?.holder === key || undefined}
+            aria-label={`Change ${name.toLowerCase()} key`}
+            aria-pressed={waiting === key}
+            onClick={() => onSelect(key)}
+          >
+            <span className="binding-name">{label}:</span>
+            <span className="settings-field" data-unset={!bindings[key] || undefined}>
+              {bindings[key] ? hotkeyLabel(bindings[key]) : 'NOT SET'}
+            </span>
+          </button>
+        ))}
+      </div>
+      <p className="binding-refusal" role="alert">
+        {refusal?.message}
+      </p>
+      <button
+        type="button"
+        className="binding-cancel"
+        style={cancelAt}
+        aria-label="Back without saving"
+        onClick={onCancel}
+      >
+        BACK
+      </button>
+    </div>
+  );
+}
 
 /**
  * The draw size, shown as the device's default until one is chosen. A choice rescales the whole
@@ -204,7 +272,8 @@ export function SettingsPanel({
 }) {
   const [binding, setBinding] = useState<Hotkey | null>(null),
     [hotkeys, setHotkeys] = useState(false),
-    [draft, setDraft] = useState(settings);
+    [draft, setDraft] = useState(settings),
+    [refusal, setRefusal] = useState<{ message: string; holder: Hotkey } | null>(null);
   const [motion] = useState(() => new SettingsMotion());
   const nodes = useRef(new Map<string, HTMLElement>());
   const layer = useRef<HTMLDivElement>(null);
@@ -231,28 +300,72 @@ export function SettingsPanel({
   }, [motion, overPause, stage]);
   useLayoutEffect(() => {
     if (!active || !hotkeys || !binding) return;
-    const keyDown = (event: KeyboardEvent) => {
+    const abort = new AbortController();
+    const options = { capture: true, signal: abort.signal };
+    const swallow = (event: Event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (validHotkey(event.code))
-        setDraft((old) => ({ ...old, [binding]: canonicalHotkey(event.code) }));
     };
-    window.addEventListener('keydown', keyDown, true);
-    return () => window.removeEventListener('keydown', keyDown, true);
-  }, [active, hotkeys, binding]);
+    const bind = (code: string) => {
+      const { settings: next, holder } = bindHotkey(draft, binding, code);
+      setDraft(next);
+      setRefusal(holder && { holder, message: refusedBinding(code, holder, binding) });
+    };
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        swallow(event);
+        // Escape stops the choosing and leaves the binding as it was.
+        if (event.key === 'Escape' || event.code === 'Escape') {
+          setBinding(null);
+          setRefusal(null);
+        } else if (validHotkey(event.code)) bind(event.code);
+      },
+      options,
+    );
+    // The left button still works the screen: it is bound only on the box that is waiting.
+    window.addEventListener(
+      'mousedown',
+      (event) => {
+        const waiting = (event.target as HTMLElement).closest(`[data-binding="${binding}"]`);
+        if (event.button === 0 && !waiting) return;
+        swallow(event);
+        if (validHotkey(mouseCode(event.button))) bind(mouseCode(event.button));
+      },
+      options,
+    );
+    // No context menu and no going back a page while a button is being chosen.
+    window.addEventListener('contextmenu', swallow, options);
+    window.addEventListener(
+      'mouseup',
+      (event) => {
+        if (event.button > 0) swallow(event);
+      },
+      options,
+    );
+    return () => abort.abort();
+  }, [active, hotkeys, binding, draft]);
   const openHotkeys = () => {
     setDraft(settings);
     setBinding(null);
+    setRefusal(null);
     setHotkeys(true);
     motion.returning = false;
   };
-  const back = () => {
+  const leaveHotkeys = (save: boolean) => {
+    const kept = leaveBindings(settings, draft, save);
     setBinding(null);
-    if (hotkeys) {
-      onChange({ ...settings, ...Object.fromEntries(HOTKEYS.map(([key]) => [key, draft[key]])) });
-      setHotkeys(false);
-      motion.returning = true;
-    } else onClose();
+    setRefusal(null);
+    // The page is seen leaving: it shows what is in force.
+    setDraft(kept);
+    if (save) onChange(kept);
+    setHotkeys(false);
+    motion.returning = true;
+  };
+  // Escape and the dialogs' own back never save; only "Save Settings" does.
+  const back = () => {
+    if (hotkeys) leaveHotkeys(false);
+    else onClose();
   };
   useImperativeHandle(controller, () => ({ back }), [back]);
   useLayoutEffect(() => {
@@ -268,20 +381,26 @@ export function SettingsPanel({
     );
   };
   const layouts = overPause ? SETTINGS_SCREEN.pause : SETTINGS_SCREEN.menu;
-  const keyFor = (name: string) =>
-    HOTKEYS.find(([, , , short]) => name === `${short}_mc` || name === `${short}_txt`);
+  // The settings page's back orb, which the hot keys page takes the place and look of.
+  const backOrb = layouts.settings.pieces.find(
+    (p) => p.name === (overPause ? 'btnBack_mc' : 'back_btn'),
+  )!;
+  const cancelAt = {
+    left: layouts.settings.origin.x + backOrb.x + backOrb.bounds.x - BINDINGS_AT.x,
+    top: layouts.settings.origin.y + backOrb.y + backOrb.bounds.y - BINDINGS_AT.y,
+    width: backOrb.bounds.width,
+    height: backOrb.bounds.height,
+  };
+  const select = (key: Hotkey) => {
+    if (key === binding) return;
+    setBinding(key);
+    setRefusal(null);
+  };
   const renderLeaf = (
     p: Leaf,
     screen: 'settings' | 'hotkeys',
     row?: (typeof SETTING_ROWS)[number],
   ) => {
-    if (
-      p.name === 'lock_mc' ||
-      p.name === 'lock_txt' ||
-      p.name === 'lockLabel_mc' ||
-      p.name === 'lock_label'
-    )
-      return null;
     const entry =
       row ??
       SETTING_ROWS.find((r) =>
@@ -321,66 +440,7 @@ export function SettingsPanel({
         </fieldset>
       );
     }
-    const key = keyFor(p.name);
-    if (key && p.name.endsWith('_mc')) {
-      const fields = overPause
-        ? layouts.hotkeys.pieces.find((piece) => piece.name === key[2])!.children
-        : layouts.hotkeys.pieces;
-      const field = fields.find((piece) => piece.name === `${key[3]}_txt`)!;
-      const origin = overPause ? p : layouts.hotkeys.pieces.find((piece) => piece.name === p.name)!;
-      const x = Math.min(p.bounds.x, field.x + field.bounds.x - origin.x),
-        y = Math.min(p.bounds.y, field.y + field.bounds.y - origin.y);
-      const hit = {
-        ...p,
-        bounds: {
-          x,
-          y,
-          width:
-            Math.max(
-              p.bounds.x + p.bounds.width,
-              field.x + field.bounds.x + field.bounds.width - origin.x,
-            ) - x,
-          height:
-            Math.max(
-              p.bounds.y + p.bounds.height,
-              field.y + field.bounds.y + field.bounds.height - origin.y,
-            ) - y,
-        },
-      };
-      return (
-        <button
-          className="authored-key"
-          aria-label={`Change ${key[1].toLowerCase()} key`}
-          aria-pressed={binding === key[0]}
-          style={buttonStyle(hit)}
-          onClick={() => setBinding(key[0])}
-        >
-          <span style={artworkOffset(hit)}>
-            <span
-              className={`settings-key ${binding === key[0] ? 'binding' : ''}`}
-              style={boundsStyle(p)}
-            />
-            <span className="settings-hit" style={boundsStyle(hit)} />
-          </span>
-        </button>
-      );
-    }
-    if (p.field) {
-      const text = key ? hotkeyLabel(draft[key[0]]) : '';
-      return (
-        <span
-          className="settings-field"
-          style={{
-            ...boundsStyle(p),
-            left: p.x + p.bounds.x + 2,
-            top: p.y + p.bounds.y + 2 + p.field.size * (p.field.ascent / 1024 - 1),
-            fontSize: p.field.size,
-          }}
-        >
-          <BubbleText size={p.field.size}>{text}</BubbleText>
-        </span>
-      );
-    }
+    if (p.field) return null;
     const isHotkeys = p.name === 'btnHotkeys_mc' || p.name === 'hotkeys';
     const isBack =
       p.name === 'btnBack_mc' ||
@@ -395,7 +455,7 @@ export function SettingsPanel({
           aria-label={
             isHotkeys ? 'HotKey Options' : screen === 'hotkeys' ? 'Back to settings' : 'DONE'
           }
-          onClick={isHotkeys ? openHotkeys : back}
+          onClick={isHotkeys ? openHotkeys : screen === 'hotkeys' ? () => leaveHotkeys(true) : back}
         >
           <span style={artworkOffset(p)}>
             <span className="settings-action" style={boundsStyle(p)}>
@@ -449,7 +509,10 @@ export function SettingsPanel({
               {layout.pieces
                 .filter(
                   (p) =>
-                    p.name !== 'Locked_mc' &&
+                    // The first row stays, as the place of the binding list; the rest are gone.
+                    (screen !== 'hotkeys' ||
+                      p.name.toLowerCase() === 'up_mc' ||
+                      !(authoredRow.test(p.name) || authoredRowCopy(p))) &&
                     (overPause ||
                       (layout.origin.x + p.x + p.bounds.x * p.scaleX < VISIBLE_AREA.width &&
                         layout.origin.x + p.x + (p.bounds.x + p.bounds.width) * p.scaleX > 0 &&
@@ -471,11 +534,27 @@ export function SettingsPanel({
                       onChoose={(value) => onChange({ ...settings, [volume.key]: value })}
                     />
                   ) : null;
-                  const children = piece.children.length
-                    ? piece.children.map((p) => (
+                  const children =
+                    screen === 'hotkeys' && piece.name.toLowerCase() === 'up_mc' ? (
+                      <BindingList
+                        bindings={draft}
+                        waiting={binding}
+                        refusal={refusal}
+                        onSelect={select}
+                        onCancel={() => leaveHotkeys(false)}
+                        cancelAt={cancelAt}
+                        style={{
+                          left: BINDINGS_AT.x - layout.origin.x - piece.x,
+                          top: BINDINGS_AT.y - layout.origin.y - piece.y,
+                        }}
+                      />
+                    ) : piece.children.length ? (
+                      piece.children.map((p) => (
                         <span key={p.name}>{renderLeaf(p, screen, row)}</span>
                       ))
-                    : renderLeaf({ ...piece, x: 0, y: 0 }, screen);
+                    ) : (
+                      renderLeaf({ ...piece, x: 0, y: 0 }, screen)
+                    );
                   return (
                     <div
                       key={id}
@@ -514,6 +593,7 @@ export function SettingsPanel({
           className="restore-hotkeys"
           onClick={() => {
             setBinding(null);
+            setRefusal(null);
             setDraft((old) => ({
               ...old,
               ...Object.fromEntries(HOTKEYS.map(([key]) => [key, DEFAULT_SETTINGS[key]])),

@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { validateProfile } from '../src/game/core/profile-validation';
 import {
   PROFILE_UPGRADES,
   PROFILE_VERSION,
@@ -20,7 +22,7 @@ function chain(log: string[]): ProfileUpgradeStep[] {
 }
 
 test('the real chain has one step per version below the current one', () => {
-  expect(PROFILE_VERSION).toBe(3);
+  expect(PROFILE_VERSION).toBe(4);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
 });
 
@@ -43,22 +45,56 @@ test('step 1 -> 2 adds the default name, no last-played time and an empty id, an
   expect(stored).toEqual({ version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 });
 });
 
-test('step 2 -> 3 adds both volumes at full and keeps the other settings', () => {
-  const settings = { sound: false, music: true, h1: 'ArrowUp' };
-  const stored = { version: 2, name: 'Ada', settings };
+test('step 3 -> 4 adds both volumes at full and keeps the other settings', () => {
+  const settings = { sound: false, music: true, h1: 'ArrowUp', h9: 'KeyM' };
+  const stored = { version: 3, name: 'Ada', settings };
   expect(upgradeProfile(stored)).toEqual({
     ok: true,
     value: {
-      version: 3,
+      version: 4,
       name: 'Ada',
       settings: { ...settings, soundVolume: 1, musicVolume: 1 },
     },
   });
   expect(stored.settings).toEqual(settings);
   // A record without settings still upgrades; validation fills in the rest.
-  expect(upgradeProfile({ version: 2 })).toMatchObject({
+  expect(upgradeProfile({ version: 3 })).toMatchObject({
     ok: true,
     value: { settings: { soundVolume: 1, musicVolume: 1 } },
+  });
+});
+
+test("an old profile gets today's fire, secondary and map bindings and keeps its own", () => {
+  const settings = { sound: false, h1: 'ArrowUp', h6: 'KeyE' };
+  for (const version of [1, 2]) {
+    const result = upgradeProfile({ version, settings }, PROFILE_UPGRADES, 3);
+    expect(result.ok && result.value.version).toBe(3);
+    expect(result.ok && result.value.settings).toEqual({
+      ...settings,
+      h7: 'Mouse0',
+      h8: 'Space',
+      h9: 'KeyM',
+    });
+  }
+  expect(settings).toEqual({ sound: false, h1: 'ArrowUp', h6: 'KeyE' });
+  const bare = upgradeProfile({ version: 2 });
+  expect(bare.ok && validateProfile(bare.value, 3).settings).toEqual({ ...DEFAULT_SETTINGS });
+});
+
+test('Map takes M from an older profile, and the action that had it is not set', () => {
+  for (const action of ['h1', 'h5', 'h6']) {
+    const result = upgradeProfile({ version: 2, settings: { [action]: 'KeyM' } });
+    const settings = result.ok ? validateProfile(result.value, 3).settings : null;
+    expect(settings).toEqual({ ...DEFAULT_SETTINGS, [action]: '' });
+  }
+});
+
+test('an older profile using Space for movement keeps it, and secondary fire is not set', () => {
+  const result = upgradeProfile({ version: 2, settings: { h1: 'Space' } });
+  expect(result.ok && validateProfile(result.value, 3).settings).toEqual({
+    ...DEFAULT_SETTINGS,
+    h1: 'Space',
+    h8: '',
   });
 });
 

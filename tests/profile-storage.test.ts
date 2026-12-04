@@ -102,8 +102,8 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
         'nextTankId',
       ].sort(),
     );
-    expect(stored.version).toBe(3);
-    // No speed is stored, efficient is never stored on, and all six bindings are kept.
+    expect(stored.version).toBe(4);
+    // No speed is stored, efficient is never stored on, and all nine bindings are kept.
     expect(stored.settings).toEqual({
       drawSize: 1.25,
       sound: true,
@@ -118,6 +118,9 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
       h4: 'KeyD',
       h5: 'KeyP',
       h6: 'KeyE',
+      h7: 'Mouse0',
+      h8: 'Space',
+      h9: 'KeyM',
     });
     expect(stored.tanks.map((tank: { id: string }) => tank.id)).toEqual([STARTER.id, enemy.id]);
   });
@@ -151,8 +154,8 @@ test('a record saved with the removed speed options keeps everything and saves w
     );
     expect(saveProfile(profile)).toBe(true);
     const stored = JSON.parse(storage.items.get(KEY)!);
-    // The version 1 save upgrades on load and is written as version 3.
-    expect(stored.version).toBe(3);
+    // The version 1 save upgrades on load and is written as version 4.
+    expect(stored.version).toBe(4);
     expect(stored.settings).not.toHaveProperty('fps');
     expect(stored.settings).not.toHaveProperty('mainFps');
   });
@@ -187,8 +190,8 @@ test('missing, unreadable, invalid or other-version records reset to the default
       storage.items.set(KEY, raw);
       expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
-    // Any version other than 1 to 3 gives the default profile in memory (the stored text stays).
-    for (const version of [0, 4, '1', undefined]) {
+    // Any version other than 1 to 4 gives the default profile in memory (the stored text stays).
+    for (const version of [0, 5, '1', undefined]) {
       storage.items.set(KEY, JSON.stringify({ ...filledProfile(), version }));
       expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
@@ -360,7 +363,7 @@ test('a failing step gives the default profile and leaves the stored record unto
 
 test('a record newer than the game knows loads as the default profile and is not written', () => {
   withStorage((storage) => {
-    const raw = JSON.stringify({ ...filledProfile(), version: 4 });
+    const raw = JSON.stringify({ ...filledProfile(), version: 5 });
     storage.items.set(KEY, raw);
     expect(loadProfile()).toEqual(withId(defaultProfile()));
     expect(storage.items.get(KEY)).toBe(raw);

@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test';
-import { MINIMAP, mapCenter, mapDotFrame, mapPoint } from '../src/game/core/minimap';
+import {
+  MINIMAP,
+  mapCenter,
+  mapDotFrame,
+  mapPoint,
+  toggleLargeMap,
+  type MapMode,
+} from '../src/game/core/minimap';
 import { World, emptyInput } from '../src/game/simulation/world';
 
 test('the map button cycles compact, large, hidden without pausing or changing the camera', () => {
@@ -12,6 +19,21 @@ test('the map button cycles compact, large, hidden without pausing or changing t
     world.step(emptyInput());
   }
   expect(world.stats.frames).toBe(3);
+});
+test('the map action opens the large map and closes it to what was shown before', () => {
+  for (const shown of [1, 3] as const) {
+    const world = new World([], [], 50);
+    while (world.mapMode !== shown) world.cycleMap();
+    let before: MapMode = 1;
+    for (const expected of [2, shown, 2, shown] as const) {
+      const next = toggleLargeMap(world.mapMode, before);
+      before = next.before;
+      for (let i = 0; i < next.cycles; i++) world.cycleMap();
+      expect<MapMode>(world.mapMode).toBe(expected);
+    }
+  }
+  // Opened by the button, the key closes it to the compact map.
+  expect(toggleLargeMap(2, 1)).toEqual({ cycles: 2, before: 1 });
 });
 test('authored map layouts retain their sizes, registration points and cell spacing', () => {
   expect(MINIMAP.modes.map((m) => m.size)).toEqual([
