@@ -23,6 +23,8 @@ export interface DeviceInput extends Movement {
 }
 
 export interface InputDevice {
+  /** It aims with a stick: aim assist applies to what it aims. */
+  readonly stickAim?: boolean;
   /**
    * Called once per World.step, never on artwork-only frames. `view` is the view the aim is
    * measured in (the game passes the window's; the default is the 550x450 of fixtures and tests).
@@ -65,7 +67,13 @@ const IDLE: DeviceInput = {
 export class DeviceCombiner {
   private aim: Vec | null = null;
   private active: InputDevice | null = null;
+  /** The device whose aim is in force: it may not be the one in control. */
+  private aimedBy: InputDevice | null = null;
   constructor(private devices: readonly InputDevice[]) {}
+  /** Whether the latest frame is a stick player's, aiming where a stick aimed: see aim assist. */
+  stickAiming() {
+    return !!(this.active?.stickAim && this.aimedBy?.stickAim);
+  }
   /** Whether a device may stop the fire: it is in control, or no device is yet. */
   mayStopFire(device: InputDevice) {
     return this.active === null || this.active === device;
@@ -80,7 +88,10 @@ export class DeviceCombiner {
     const used = polled.filter(({ input }) => input.used);
     if (used.length === 1 || (used.length && !this.active)) this.active = used[0].device;
     const input = polled.find(({ device }) => device === this.active)?.input ?? IDLE;
-    if (input.aim) this.aim = input.aim;
+    if (input.aim) {
+      this.aim = input.aim;
+      this.aimedBy = this.active;
+    }
     const aim = this.aim ?? { x: view.visible.cx + 100, y: view.visible.cy };
     return {
       move: { ...input.move },

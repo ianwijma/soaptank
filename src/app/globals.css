@@ -2168,7 +2168,7 @@ p {
 .authored-settings .binding-row.binding-pad {
   grid-template-columns: 1fr;
 }
-/* The swap of the touch sticks: one field across the key and the pad columns. */
+/* A switch (the touch sticks' swap, aim assist): one field across the key and the pad columns. */
 .authored-settings .binding-row.binding-swap {
   grid-column: 1 / -1;
   white-space: nowrap;
