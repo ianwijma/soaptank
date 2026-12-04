@@ -2414,8 +2414,9 @@ p {
   .authored-settings .draw-size {
     left: 209px;
   }
+  /* Between the title and the first row, which starts higher over pause. */
   .pause-screen .authored-settings .draw-size {
-    top: 90px;
+    top: 84px;
   }
   /* `.settings-volume`: a volume slider takes the place of a row's two options. */
   .settings-screen :is(.authored-option, .settings-copy, .settings-volume) {
