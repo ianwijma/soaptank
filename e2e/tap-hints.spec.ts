@@ -212,9 +212,10 @@ test.describe('phone held upright', () => {
     // Its slide into the pane is over when the button stands still.
     await expect(equipment).toBeEnabled();
     await page.waitForTimeout(1500);
+    // The bar is drawn about 21 CSS pixels high; the target is well past it.
     const { drawn, height } = await targetOf(equipment);
     expect(drawn.height).toBeLessThan(22);
-    expect(height).toBeGreaterThanOrEqual(23);
+    expect(height).toBeGreaterThanOrEqual(30);
     await equipment.tap();
     await expect(equipment).toHaveAttribute('aria-expanded', 'true');
     expect(errors).toEqual([]);
