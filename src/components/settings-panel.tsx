@@ -69,6 +69,7 @@ function BindingList({
   waiting,
   refusal,
   onSelect,
+  onSwap,
   onCancel,
   style,
   cancelAt,
@@ -77,6 +78,8 @@ function BindingList({
   waiting: Box | null;
   refusal: (Box & { message: string }) | null;
   onSelect: (box: Box) => void;
+  /** The one entry that is no binding: the touch sticks' halves, changed over at a press. */
+  onSwap: () => void;
   onCancel: () => void;
   style: CSSProperties;
   /** The back orb's place, from the list's top left: where the settings page has its own. */
@@ -126,6 +129,19 @@ function BindingList({
             </button>
           </div>
         ))}
+        <div className="binding-pair">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={bindings.swapSticks}
+            aria-label="Swap sticks"
+            className="binding-row binding-swap"
+            onClick={onSwap}
+          >
+            <span className="binding-name">Swap sticks:</span>
+            <span className="settings-field">{bindings.swapSticks ? 'ON' : 'OFF'}</span>
+          </button>
+        </div>
       </div>
       <p className="binding-refusal" role="alert">
         {refusal?.message}
@@ -578,6 +594,11 @@ export function SettingsPanel({
                         waiting={binding}
                         refusal={refusal}
                         onSelect={select}
+                        onSwap={() => {
+                          setBinding(null);
+                          setRefusal(null);
+                          setDraft((old) => ({ ...old, swapSticks: !old.swapSticks }));
+                        }}
                         onCancel={() => leaveHotkeys(false)}
                         cancelAt={cancelAt}
                         style={{
@@ -636,7 +657,8 @@ export function SettingsPanel({
           onClick={() => {
             setBinding(null);
             setRefusal(null);
-            setDraft((old) => ({ ...old, ...bindingsOf(DEFAULT_SETTINGS) }));
+            const { swapSticks } = DEFAULT_SETTINGS;
+            setDraft((old) => ({ ...old, ...bindingsOf(DEFAULT_SETTINGS), swapSticks }));
           }}
         >
           Restore defaults

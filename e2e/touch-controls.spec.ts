@@ -1,6 +1,19 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { Insets, Rect } from '../src/game/core/hud-layout';
+import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
-import { beginRun, boxOf, withWorld } from './helpers/wide-window';
+import { waitForMainMenu } from './helpers/main-menu';
+import { beginRun, boxOf, paintedHud, waitForHud, withWorld } from './helpers/wide-window';
+
+const STARTER: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
+  .avatar_defaults[0];
+/** The starter with a secondary weapon, a shield. */
+const SHIELDED: TankDesign = {
+  ...STARTER,
+  parts: [...STARTER.parts, { ...STARTER.parts[1]!, key: 'shield', type: 3010, x: 0, y: 0 }],
+};
 
 // Touch twin sticks (docs/v2-plan.md, section 6, workstream B, "Touch") on an emulated phone.
 
@@ -103,6 +116,219 @@ test('a cancelled touch releases both sticks, and another device hides them', as
   await touch(session, 'touchEnd');
 });
 
+test('a third touch on the button beside the aim thumb fires the secondary, and so does the resting button', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  const session = await startRun(page);
+  // The starter has no secondary weapon; and the run's input records are kept to look at.
+  await withWorld(
+    page,
+    (world, design) => {
+      world.secondaryHelpSeen = true;
+      world.install(design);
+      const step = world.step;
+      world.step = (input: unknown, commands: unknown) => {
+        (window as unknown as { __input: unknown }).__input = input;
+        return step.call(world, input, commands);
+      };
+    },
+    SHIELDED,
+  );
+  const cooldown = () => withWorld(page, (world) => world.secondaryCounter as number);
+  await expect.poll(cooldown).toBe(-1);
+  const button = page.locator('.touch-sticks [data-button]');
+  await expect(button).toBeHidden();
+  const where = async () => {
+    const circle = await boxOf(page, '.touch-sticks .touch-button');
+    return { x: circle.x + circle.width / 2, y: circle.y + circle.height / 2 };
+  };
+  // The move thumb is the first touch: touch takes over and the button shows, resting.
+  const move = { x: 150, y: 300, id: 1 };
+  await touch(session, 'touchStart', move);
+  await expect(button).toBeVisible();
+  const resting = await where();
+  expect(resting.x).toBeGreaterThan(PHONE.width / 2);
+  // The aim thumb lands just right of the middle, so the button stands in the move half.
+  const aim = { x: PHONE.width / 2 + 40, y: 300, id: 2 };
+  await touch(session, 'touchStart', move, aim);
+  await expect(stick(page, 'aim')).toBeVisible();
+  await expect.poll(async () => (await where()).x).toBeLessThan(PHONE.width / 2);
+  await touch(session, 'touchMove', move, { ...aim, y: 200 });
+  // A full push: the aim stays at its distance, a teleport goes to the view's top edge.
+  const input = () =>
+    page.evaluate(
+      () => (window as unknown as { __input: { aim: object; teleport?: object } }).__input,
+    );
+  await expect
+    .poll(input)
+    .toMatchObject({ secondary: false, aim: { y: 75 }, teleport: { y: 225 - PHONE.height / 2 } });
+  const press = { ...(await where()), id: 3 };
+  const held = [move, { ...aim, y: 200 }];
+  await touch(session, 'touchStart', ...held, press);
+  await expect(button).toHaveAttribute('data-pressed', '');
+  await expect.poll(cooldown).toBeGreaterThan(0);
+  // Three touches at once: both sticks go on beside the button.
+  await expect(stick(page, 'move')).toBeVisible();
+  await expect(stick(page, 'aim')).toBeVisible();
+  await expect.poll(input).toMatchObject({ secondary: true, fire: true });
+  await touch(session, 'touchEnd', press);
+  await expect(button).not.toHaveAttribute('data-pressed');
+  await expect.poll(input).toMatchObject({ secondary: false, fire: true });
+  // Without the move and aim thumbs the button rests where it was, and fires on its own.
+  await touch(session, 'touchEnd', ...held);
+  await expect(stick(page, 'aim')).toBeHidden();
+  await expect.poll(where).toEqual(resting);
+  const shots = (await read(page)).shots;
+  await touch(session, 'touchStart', { ...resting, id: 4 });
+  await expect(button).toHaveAttribute('data-pressed', '');
+  await expect.poll(input).toMatchObject({ secondary: true, fire: false });
+  // No stick started on it.
+  await expect(page.locator('.touch-sticks [data-stick][data-held]')).toHaveCount(0);
+  await touch(session, 'touchEnd');
+  // The primaries stayed quiet: only the secondary's own shots, if it has any.
+  expect((await read(page)).shots).toBe(shots);
+  expect(errors).toEqual([]);
+});
+
+/** Opens the hot keys screen from the main menu; gives back its swap switch. */
+async function openBindings(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await settings.getByRole('button', { name: 'HotKey Options' }).click();
+  return { settings, swap: settings.getByRole('switch', { name: 'Swap sticks' }) };
+}
+
+test('swapped on the hot keys screen, the right half moves and the left half aims', async ({
+  page,
+}) => {
+  const { settings, swap } = await openBindings(page);
+  await expect(swap).toHaveAttribute('aria-checked', 'false');
+  // Leaving without saving discards it, as it does a binding.
+  await swap.click();
+  await expect(swap).toHaveAttribute('aria-checked', 'true');
+  await settings.getByRole('button', { name: 'Back without saving' }).click();
+  await settings.getByRole('button', { name: 'HotKey Options' }).click();
+  await expect(swap).toHaveAttribute('aria-checked', 'false');
+  await swap.click();
+  await settings.getByRole('button', { name: 'Back to settings' }).click();
+  await settings.getByRole('button', { name: 'DONE' }).click();
+  // A new load of the page reads the stored profile.
+  const session = await startRun(page);
+  const before = await read(page);
+  const right = { x: 650, y: 250, id: 1 },
+    left = { x: 200, y: 250, id: 2 };
+  await touch(session, 'touchStart', right);
+  await expect(stick(page, 'move')).toBeVisible();
+  await expect(stick(page, 'aim')).toBeHidden();
+  // The button rests on the aim side, which is the left now.
+  const resting = await boxOf(page, '.touch-sticks .touch-button');
+  expect(resting.x + resting.width).toBeLessThan(PHONE.width / 2);
+  await touch(session, 'touchMove', { ...right, y: 320 });
+  await expect.poll(async () => (await read(page)).speed.y).not.toBe(0);
+  expect((await read(page)).shots).toBe(before.shots);
+  await touch(session, 'touchStart', { ...right, y: 320 }, left);
+  await expect(stick(page, 'aim')).toBeVisible();
+  await expect.poll(async () => (await read(page)).shots).toBeGreaterThan(before.shots);
+  await touch(session, 'touchEnd');
+});
+
+const apart = (a: Rect, b: Rect) =>
+  a.x + a.width <= b.x || a.x >= b.x + b.width || a.y + a.height <= b.y || a.y >= b.y + b.height;
+
+/** Makes `env(safe-area-inset-*)` report these insets. */
+async function emulateInsets(page: Page, insets: Insets) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
+}
+
+for (const phone of [
+  {
+    name: 'upright',
+    width: 390,
+    height: 844,
+    insets: { top: 59, right: 0, bottom: 34, left: 0 },
+  },
+  {
+    name: 'sideways',
+    width: 844,
+    height: 390,
+    insets: { top: 0, right: 59, bottom: 21, left: 59 },
+  },
+]) {
+  const { width, height, insets } = phone;
+  test.describe(phone.name, () => {
+    test.use({ viewport: { width, height }, screen: { width, height } });
+
+    test('the button keeps inside the safe areas, and at rest clear of the HUD', async ({
+      page,
+    }) => {
+      await emulateInsets(page, insets);
+      const session = await startRun(page);
+      await waitForHud(page);
+      // The ring's line, 2 pixels wide, reaches 1 pixel past the button's radius.
+      const stroke = 1;
+      const inside = (box: Rect) => {
+        expect(box.x).toBeGreaterThanOrEqual(insets.left - stroke);
+        expect(box.y).toBeGreaterThanOrEqual(insets.top - stroke);
+        expect(box.x + box.width).toBeLessThanOrEqual(width - insets.right + stroke);
+        expect(box.y + box.height).toBeLessThanOrEqual(height - insets.bottom + stroke);
+      };
+      const button = () => boxOf(page, '.touch-sticks .touch-button');
+      await touch(session, 'touchStart', { x: 100, y: height / 2, id: 1 });
+      await expect(page.locator('.touch-sticks [data-button]')).toBeVisible();
+      await touch(session, 'touchEnd');
+      const resting = await button();
+      inside(resting);
+      const { minimap, bars, weapons } = await paintedHud(page);
+      for (const [name, group] of Object.entries({
+        minimap: minimap!,
+        bars: bars!,
+        weapons: weapons!,
+        pause: await boxOf(page, '.pause-hit'),
+        map: await boxOf(page, '.map-hit'),
+      }))
+        expect(apart(resting, group), `${name} is clear of the resting button`).toBe(true);
+      // An aim thumb near the top and near each side: the button stays inside the insets.
+      for (const [x, y] of [
+        [width - insets.right - 5, insets.top + 70],
+        [width / 2 + 5, insets.top + 90],
+        [width - 5, height - 5],
+      ]) {
+        await touch(session, 'touchStart', { x: x!, y: y!, id: 2 });
+        await expect(stick(page, 'aim')).toBeVisible();
+        await expect.poll(async () => (await button()).y).not.toBe(resting.y);
+        inside(await button());
+        await touch(session, 'touchEnd');
+        await expect(stick(page, 'aim')).toBeHidden();
+      }
+    });
+
+    test('the swap switch is on the hot keys screen, whole and clear of the boxes', async ({
+      page,
+    }) => {
+      await emulateInsets(page, insets);
+      const { settings, swap } = await openBindings(page);
+      const field = swap.locator('.settings-field');
+      await expect(field).toHaveText('OFF');
+      // The screen slides in; a trial tap waits for it to stand still.
+      await swap.click({ trial: true });
+      const box = (await swap.boundingBox())!,
+        shown = (await settings.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.y + box.height).toBeLessThanOrEqual(shown.y + shown.height);
+      for (const other of await settings.getByRole('button', { name: /^Change |Save|Back/ }).all())
+        expect(apart(box, (await other.boundingBox())!)).toBe(true);
+      await swap.tap();
+      await expect(field).toHaveText('ON');
+    });
+  });
+}
+
 /** Holds a finger on a button long enough to be drawn, sees no stick, and takes it off again. */
 async function expectNoStickUnder(page: Page, session: CDPSession, button: Locator) {
   const box = (await button.boundingBox())!;
@@ -116,7 +342,7 @@ async function expectNoStickUnder(page: Page, session: CDPSession, button: Locat
     for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
   });
   await expect(page.locator('.touch-sticks [data-stick]')).toHaveCount(2);
-  await expect(page.locator('.touch-sticks [data-held]')).toHaveCount(0);
+  await expect(page.locator('.touch-sticks [data-stick][data-held]')).toHaveCount(0);
   // Cancelled, so that holding is not also a click.
   await touch(session, 'touchCancel');
 }
@@ -146,5 +372,9 @@ test('a touch in the play area makes a stick, one on a button makes none and tap
   await resume.tap();
   await expect(paused).toBeHidden();
   await expect.poll(async () => (await read(page)).mode).toBe('playing');
-  await expect(page.locator('.touch-sticks [data-held]')).toHaveCount(0);
+  await expect(page.locator('.touch-sticks [data-stick][data-held]')).toHaveCount(0);
+  // The resting button is back with the run; under the pause panel it was not.
+  await expect(page.locator('.touch-sticks [data-button]')).toBeVisible();
+  await pause.tap();
+  await expect(page.locator('.touch-sticks [data-button]')).toBeHidden();
 });

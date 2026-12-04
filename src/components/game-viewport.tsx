@@ -24,6 +24,12 @@ import type { RenderScaleSource } from '@/game/services/render-scale';
 import type { WindowViewSource } from '@/game/services/window-view';
 import { paintTouchSticks, TouchSticksLayer } from './touch-sticks';
 
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** The modes in which a panel stands over the run. */
+const screenOverRun = (mode: World['mode']) =>
+  mode === 'paused' || mode === 'secondary-help' || mode === 'upgrade' || mode === 'won';
+
 /**
  * The one place that chooses the HUD layout of the running game, for the renderer and the DOM
  * overlays alike: the real view of the window, the device kind (`phone` as the stylesheet's
@@ -55,6 +61,7 @@ export function GameViewport({
   layoutFor,
   hideCaptions = false,
   hideAvatar = false,
+  insets = NO_INSETS,
 }: {
   world: World;
   pack: AssetPack;
@@ -84,6 +91,8 @@ export function GameViewport({
   hideCaptions?: boolean;
   /** The same for the player's tank, which the renderer leaves out on an upright phone only. */
   hideAvatar?: boolean;
+  /** The safe-area insets in CSS pixels: the touch controls keep inside them. */
+  insets?: Insets;
 }) {
   const host = useRef<HTMLDivElement>(null),
     sticks = useRef<SVGSVGElement>(null),
@@ -96,7 +105,11 @@ export function GameViewport({
     readyRef = useRef(onReady),
     upgradeOpenRef = useRef(isUpgradeOpen),
     closePauseRef = useRef(closePause),
+    insetsRef = useRef(insets),
     [error, setError] = useState('');
+  useLayoutEffect(() => {
+    insetsRef.current = insets;
+  }, [insets]);
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
@@ -218,6 +231,7 @@ export function GameViewport({
                   closePause: () => closePauseRef.current?.(),
                 }),
             ],
+            insets: () => insetsRef.current,
             onMap: () => {
               const next = toggleLargeMap(world.mapMode, mapBefore);
               mapBefore = next.before;
@@ -266,7 +280,12 @@ export function GameViewport({
             renderer!.captionsHidden = hideCaptionsRef.current;
             renderer!.avatarHidden = hideAvatarRef.current;
             renderer!.draw(world, settingsRef.current, alpha);
-            if (sticks.current) paintTouchSticks(sticks.current, input!.sticks());
+            // No touch controls while a screen is up over the run: nothing there is to be driven.
+            if (sticks.current)
+              paintTouchSticks(
+                sticks.current,
+                upgradeOpenRef.current?.() || screenOverRun(world.mode) ? null : input!.sticks(),
+              );
             const captions = renderer!.captionsShown ? 'shown' : 'hidden';
             if (host.current && host.current.dataset.captions !== captions)
               host.current.dataset.captions = captions;

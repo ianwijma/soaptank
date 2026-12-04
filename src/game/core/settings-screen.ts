@@ -99,10 +99,13 @@ export function bindingsOf(settings: Settings) {
   );
 }
 
-/** What leaving the hot keys screen puts in force: all of the draft's bindings, or none of them. */
+/**
+ * What leaving the hot keys screen puts in force: all of the draft's bindings and its swap of the
+ * touch sticks, or none of them.
+ */
 export function leaveBindings(saved: Settings, draft: Settings, save: boolean): Settings {
   if (!save) return saved;
-  return { ...saved, ...bindingsOf(draft) };
+  return { ...saved, ...bindingsOf(draft), swapSticks: draft.swapSticks };
 }
 /**
  * The volumes, each with the row of the authored screen it stands in: the places of the two

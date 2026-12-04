@@ -825,6 +825,7 @@ export default function GameShell() {
                   views={views}
                   layout={hudPlacement}
                   layoutFor={layoutFor}
+                  insets={device.insets}
                   // The pause screen's settings are read against a clean picture.
                   hideCaptions={overlay === 'settings'}
                   // On an upright phone the tank goes too, behind settings and tank information.

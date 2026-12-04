@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import {
+  safeArea,
+  secondaryButtonAt,
+  secondaryButtonRest,
   stickKnob,
   stickPush,
   TOUCH_AIM_DISTANCE,
+  TOUCH_BUTTON_DISTANCE,
+  TOUCH_BUTTON_RADIUS,
+  TOUCH_BUTTON_REST_BOTTOM,
+  TOUCH_BUTTON_REST_SIDE,
   TOUCH_DEAD_ZONE,
   TOUCH_STICK_RADIUS,
 } from '../src/game/core/touch-stick';
@@ -59,6 +66,12 @@ const idle = {
   aim: null,
 };
 const poll = () => device.poll(settings);
+// Where the button rests on that host: low in the right half.
+const REST = {
+  x: 1200 - TOUCH_BUTTON_REST_SIDE - TOUCH_BUTTON_RADIUS,
+  y: 950 - TOUCH_BUTTON_REST_BOTTOM,
+};
+const RESTING = { at: REST, pressed: false };
 
 test('a push is nothing in the dead zone, grows with the distance and is at most 1', () => {
   const push = (dx: number, dy = 0) =>
@@ -87,6 +100,7 @@ test('a stick appears where the thumb lands: the left half moves, the right half
   expect(device.sticks()).toEqual({
     move: { origin: { x: 300, y: 600 }, at: { x: 300, y: 600 } },
     aim: null,
+    button: RESTING,
   });
   expect(poll()).toEqual({ ...idle, used: true });
   moveTo(1, 300, 400);
@@ -94,10 +108,18 @@ test('a stick appears where the thumb lands: the left half moves, the right half
   // Both at once.
   down(2, 900, 500);
   moveTo(2, 900, 600);
-  const aim = { x: 275, y: 225 + TOUCH_AIM_DISTANCE };
-  expect(poll()).toEqual({ ...idle, move: { x: 0, y: -1 }, fire: true, aim, used: true });
+  // A full push down: a teleport goes to the view's bottom edge.
+  const aim = { x: 275, y: 225 + TOUCH_AIM_DISTANCE },
+    both = {
+      ...idle,
+      move: { x: 0, y: -1 },
+      fire: true,
+      aim,
+      teleport: { x: 275, y: 450 },
+    };
+  expect(poll()).toEqual({ ...both, used: true });
   // Held still, it goes on counting and is not a new use.
-  expect(poll()).toEqual({ ...idle, move: { x: 0, y: -1 }, fire: true, aim, used: false });
+  expect(poll()).toEqual({ ...both, used: false });
   expect(actions).toEqual([]);
 });
 
@@ -139,7 +161,192 @@ test('lifting a thumb releases its stick, and lifting the aim thumb stops the fi
   up(2);
   expect(actions).toEqual(['release-fire']);
   expect(poll()).toEqual({ ...idle, used: false });
-  expect(device.sticks()).toEqual({ move: null, aim: null });
+  expect(device.sticks()).toEqual({ move: null, aim: null, button: RESTING });
+});
+
+test('a teleport goes as far as the aim stick is pushed, a full push to the view edge', () => {
+  const half = (TOUCH_DEAD_ZONE + TOUCH_STICK_RADIUS) / 2;
+  down(1, 900, 300);
+  expect(poll().teleport).toBeUndefined();
+  moveTo(1, 900 + half, 300);
+  // Half way from the tank (275, 225) to the right edge of the 550 x 450 view.
+  expect(poll().teleport).toEqual({ x: 412.5, y: 225 });
+  moveTo(1, 900 + TOUCH_STICK_RADIUS, 300);
+  expect(poll().teleport).toEqual({ x: 550, y: 225 });
+  // Further than the ring is still the edge, and the aim point never moves out.
+  moveTo(1, 900, 0);
+  expect(poll()).toMatchObject({
+    teleport: { x: 275, y: 0 },
+    aim: { x: 275, y: 225 - TOUCH_AIM_DISTANCE },
+  });
+  const wide = viewGeometry({ visible: { width: 975, height: 450 } });
+  moveTo(1, 900 - half, 300);
+  expect(device.poll(settings, wide).teleport).toEqual({ x: 243.75, y: 225 });
+  // Back in the dead zone there is no teleport point: it goes to the aim point.
+  moveTo(1, 900, 300);
+  expect(poll().teleport).toBeUndefined();
+});
+
+// Where the button stands for an aim thumb that landed at (900, 600): up and toward the middle.
+const STEP = TOUCH_BUTTON_DISTANCE * Math.SQRT1_2;
+const BUTTON = { x: 900 - STEP, y: 600 - STEP };
+
+test('the button moves beside the aim thumb and a third touch on it fires the secondary', () => {
+  down(1, 300, 600);
+  moveTo(1, 300, 500);
+  expect(device.sticks().button).toEqual(RESTING);
+  down(2, 900, 600);
+  moveTo(2, 900, 700);
+  expect(device.sticks().button).toEqual({ at: BUTTON, pressed: false });
+  expect(poll().secondary).toBe(false);
+  // The third touch, a little off its middle: both sticks go on.
+  down(3, BUTTON.x + TOUCH_BUTTON_RADIUS - 1, BUTTON.y);
+  expect(device.sticks().button).toEqual({ at: BUTTON, pressed: true });
+  const held = { move: { x: 0, y: -1 }, fire: true, secondary: true };
+  expect(poll()).toMatchObject({ ...held, used: true });
+  // Neither another finger on it nor the finger sliding off it changes anything.
+  down(4, BUTTON.x, BUTTON.y);
+  up(4);
+  moveTo(3, 100, 100);
+  expect(poll()).toMatchObject({ ...held, used: false });
+  up(3);
+  expect(poll()).toMatchObject({ fire: true, secondary: false });
+  expect(actions).toEqual([]);
+});
+
+test('with no aim stick the resting button fires the secondary alone and starts no stick', () => {
+  expect(device.sticks().button).toEqual(RESTING);
+  down(1, REST.x, REST.y + TOUCH_BUTTON_RADIUS - 1);
+  expect(device.sticks()).toEqual({ move: null, aim: null, button: { at: REST, pressed: true } });
+  // No primaries, and no opinion about the aim: it stays as it was.
+  expect(poll()).toEqual({ ...idle, secondary: true, used: true });
+  up(1);
+  expect(poll()).toEqual({ ...idle, used: false });
+  expect(actions).toEqual([]);
+});
+
+test('a finger keeps its button while the aim stick comes and goes', () => {
+  down(1, REST.x, REST.y);
+  down(2, 900, 600);
+  expect(device.sticks().button).toEqual({ at: BUTTON, pressed: true });
+  expect(poll()).toMatchObject({ fire: true, secondary: true });
+  // The aim thumb lifts: the primaries stop, the finger still on its button goes on.
+  up(2);
+  expect(device.sticks().button).toEqual({ at: REST, pressed: true });
+  expect(poll()).toMatchObject({ fire: false, secondary: true });
+  up(1);
+  expect(poll()).toMatchObject({ secondary: false });
+  // Where the button stood beside the thumb is free again: a touch there is a stick.
+  down(3, BUTTON.x, BUTTON.y);
+  expect(device.sticks().aim?.origin).toEqual(BUTTON);
+  // A cancel releases a pressed button with everything else.
+  down(4, device.sticks().button.at.x, device.sticks().button.at.y);
+  cancel(4);
+  expect(poll()).toMatchObject({ fire: false, secondary: false });
+  expect(device.sticks().button).toEqual(RESTING);
+});
+
+test('aiming, then resting: the secondary alone leaves the aim where the stick left it', () => {
+  device.dispose();
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {},
+    () => {},
+  );
+  down(1, 900, 600);
+  moveTo(1, 900, 500);
+  const aim = game.frame().aim;
+  up(1);
+  down(2, REST.x, REST.y);
+  expect(game.frame()).toMatchObject({ fire: false, secondary: true, aim });
+  game.dispose();
+});
+
+test('the button is only pressed where it shows: before touch is in control it is not there', () => {
+  device.dispose();
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {},
+    () => {},
+  );
+  // The first touch of a run, where the button would rest: a stick.
+  down(1, REST.x, REST.y);
+  expect(game.frame()).toMatchObject({ fire: true, secondary: false });
+  up(1);
+  down(2, REST.x, REST.y);
+  expect(game.frame()).toMatchObject({ fire: false, secondary: true });
+  game.dispose();
+});
+
+test('no stick starts on the button, also where it reaches into the move half', () => {
+  // The aim thumb lands just right of the middle, so the button is left of it.
+  down(1, MIDDLE + 10, 600);
+  const at = device.sticks().button.at;
+  expect(at.x).toBeLessThan(MIDDLE);
+  down(2, at.x, at.y);
+  expect(device.sticks().move).toBeNull();
+  expect(poll().secondary).toBe(true);
+});
+
+test('the button stands toward the middle, and below where above is off the screen', () => {
+  const area = { left: 100, top: 50, width: 1100, height: 900 };
+  expect(secondaryButtonAt({ x: 900, y: 600 }, area)).toEqual(BUTTON);
+  expect(secondaryButtonAt({ x: 300, y: 600 }, area)).toEqual({ x: 300 + STEP, y: 600 - STEP });
+  expect(secondaryButtonAt({ x: 900, y: 80 }, area)).toEqual({ x: 900 - STEP, y: 80 + STEP });
+});
+
+test('the button keeps inside the safe areas, beside a thumb and at rest', () => {
+  // An upright phone with a notch above and a bar below.
+  const safe = safeArea(
+      { left: 0, top: 0, width: 390, height: 844 },
+      { top: 59, right: 0, bottom: 34, left: 0 },
+    ),
+    r = TOUCH_BUTTON_RADIUS;
+  // Above would reach under the notch, so it goes below, though the screen has room above.
+  for (const y of [110, 140, 160]) expect(secondaryButtonAt({ x: 300, y }, safe).y).toBe(y + STEP);
+  // Thumbs in every part of the screen: the whole button stays inside.
+  for (let x = 0; x <= 390; x += 15)
+    for (let y = 0; y <= 844; y += 15) {
+      const at = secondaryButtonAt({ x, y }, safe);
+      expect(at.x - r).toBeGreaterThanOrEqual(0);
+      expect(at.x + r).toBeLessThanOrEqual(390);
+      expect(at.y - r).toBeGreaterThanOrEqual(59);
+      expect(at.y + r).toBeLessThanOrEqual(810);
+    }
+  const side = TOUCH_BUTTON_REST_SIDE + r;
+  expect(secondaryButtonRest(safe, false)).toEqual({
+    x: 390 - side,
+    y: 810 - TOUCH_BUTTON_REST_BOTTOM,
+  });
+  // Swapped, it rests on the left: the aim side. A notch at the side is kept clear too.
+  const sideways = safeArea(
+    { left: 0, top: 0, width: 844, height: 390 },
+    { top: 0, right: 47, bottom: 21, left: 47 },
+  );
+  expect(secondaryButtonRest(sideways, true).x).toBe(47 + side);
+  expect(secondaryButtonRest(sideways, false).x).toBe(844 - 47 - side);
+});
+
+test('swapped, the left half aims, with the button, and the right half moves', () => {
+  device.dispose();
+  const swapped = { ...settings, swapSticks: true };
+  const game = new GameInput(
+    dom.hostElement,
+    () => swapped,
+    () => {},
+    () => {},
+  );
+  down(1, 900, 600);
+  moveTo(1, 900, 500);
+  expect(game.frame()).toMatchObject({ move: { x: 0, y: -1 }, fire: false });
+  expect(game.sticks()?.button.at).toEqual({ x: 148, y: REST.y });
+  down(2, 300, 600);
+  moveTo(2, 400, 600);
+  expect(game.frame()).toMatchObject({ fire: true, aim: { x: 275 + TOUCH_AIM_DISTANCE, y: 225 } });
+  expect(game.sticks()?.button.at).toEqual({ x: 300 + STEP, y: 600 - STEP });
+  game.dispose();
 });
 
 test('a cancelled touch, blur, a resize, a hidden page and release let go of everything', () => {
@@ -162,7 +369,7 @@ test('a cancelled touch, blur, a resize, a hidden page and release let go of eve
     hold();
     letGo();
     expect(poll()).toEqual({ ...idle, used: false });
-    expect(device.sticks()).toEqual({ move: null, aim: null });
+    expect(device.sticks()).toEqual({ move: null, aim: null, button: RESTING });
     expect(actions).toEqual(['release-fire']);
     // A thumb that stays on the screen is no longer a stick.
     moveTo(1, 500, 300);
@@ -181,7 +388,7 @@ test('mouse pointers and taps on a button or a dialog start no stick', () => {
   down(1, 300, 300, { pointerType: 'mouse' });
   down(2, 900, 300, { pointerType: 'pen' });
   down(3, 900, 300, { target: { closest: (selector: string) => selector } });
-  expect(device.sticks()).toEqual({ move: null, aim: null });
+  expect(device.sticks()).toEqual({ move: null, aim: null, button: RESTING });
   expect(poll()).toEqual({ ...idle, used: false });
 });
 
@@ -251,7 +458,7 @@ test('in the game the last used device takes over, and only touch in control sho
   game.frame();
   dom.blur();
   expect(stopped).toBe(2);
-  expect(game.sticks()).toEqual({ move: null, aim: null });
+  expect(game.sticks()).toEqual({ move: null, aim: null, button: RESTING });
   game.dispose();
 });
 
