@@ -24,13 +24,27 @@ function chain(log: string[]): ProfileUpgradeStep[] {
 }
 
 test('the real chain has one step per version below the current one', () => {
-  expect(PROFILE_VERSION).toBe(5);
+  expect(PROFILE_VERSION).toBe(6);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
+});
+
+test('step 5 -> 6 gives an older profile sticks that are not swapped, and keeps the rest', () => {
+  const settings = { h1: 'ArrowUp', g7: 'Pad0' };
+  expect(upgradeProfile({ version: 5, name: 'Ada', settings })).toEqual({
+    ok: true,
+    value: { version: 6, name: 'Ada', settings: { ...settings, swapSticks: false } },
+  });
+  expect(settings).toEqual({ h1: 'ArrowUp', g7: 'Pad0' });
+  expect(DEFAULT_SETTINGS.swapSticks).toBe(false);
+  // A choice made with this version stays; anything but true or false is the default.
+  const kept = (swapSticks: unknown) =>
+    validateProfile({ settings: { swapSticks } }, 3).settings.swapSticks;
+  expect([kept(true), kept(false), kept('yes')]).toEqual([true, false, false]);
 });
 
 test("step 4 -> 5 adds the pad's buttons, in the layout it had, and keeps every key", () => {
   const settings = { h1: 'ArrowUp', h5: 'Mouse1', h9: '' };
-  const result = upgradeProfile({ version: 4, name: 'Ada', settings });
+  const result = upgradeProfile({ version: 4, name: 'Ada', settings }, PROFILE_UPGRADES, 5);
   const pad = {
     g1: '',
     g2: '',

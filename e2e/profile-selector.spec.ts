@@ -111,7 +111,7 @@ test('a fresh browser lists six empty slots and Play is one click', async ({ pag
   await playButton(page).click(); // the one click
   await waitForMainMenu(page);
   // Play created the profile in the selected slot and stamped it.
-  expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ version: 5, name: 'Player' });
+  expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ version: 6, name: 'Player' });
   expect(await page.evaluate(() => localStorage.getItem('soaptank.profile.v1.selected'))).toBe('1');
   expect(errors).toEqual([]);
 });
@@ -287,7 +287,7 @@ test('a profile is downloaded as a .soapprofile file and uploaded into an empty 
   ]);
   expect(download.suggestedFilename()).toBe('player.soapprofile');
   const path = (await download.path())!;
-  expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ version: 5, name: 'Player' });
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ version: 6, name: 'Player' });
   const alert = page.locator('.profile-selector').getByRole('alert');
   // A bad file shows its reason and changes nothing.
   const bad = { name: 'bad.soapprofile', mimeType: 'text/plain', buffer: Buffer.from('nope') };
@@ -310,7 +310,7 @@ test('a profile is downloaded as a .soapprofile file and uploaded into an empty 
   await expect(
     page.getByRole('status').filter({ hasText: 'Loaded the file into slot 2.' }),
   ).toBeVisible();
-  expect(JSON.parse((await stored(page, 2))!)).toMatchObject({ version: 5, name: 'Player' });
+  expect(JSON.parse((await stored(page, 2))!)).toMatchObject({ version: 6, name: 'Player' });
   await expect(alert).toHaveCount(0);
 });
 

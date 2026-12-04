@@ -290,7 +290,7 @@ for (const [held, width, height] of [
       await openGame(page);
       await enter(page);
       const session = await page.context().newCDPSession(page);
-      const sticks = page.locator('.touch-sticks [data-held]');
+      const sticks = page.locator('.touch-sticks [data-stick][data-held]');
       const read = () =>
         withWorld(page, (world) => ({
           shots: world.stats.shots as number,
@@ -325,6 +325,7 @@ for (const [held, width, height] of [
         await touch(session, 'touchMove', { ...at, y: at.y - 40 });
         await steps(5);
         await expect(sticks).toHaveCount(0);
+        await expect(page.locator('.touch-sticks [data-pressed]')).toHaveCount(0);
         expect(await read()).toEqual(before);
         // Cancelled, so that holding is not also a click.
         await touch(session, 'touchCancel');

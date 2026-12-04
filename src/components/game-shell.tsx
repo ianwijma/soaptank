@@ -867,6 +867,7 @@ export default function GameShell() {
                   views={views}
                   layout={hudPlacement}
                   layoutFor={layoutFor}
+                  insets={device.insets}
                   // The pause screen's settings are read against a clean picture, and the arena's
                   // field has no tutorial to tell.
                   hideCaptions={overlay === 'settings' || world.arena}
