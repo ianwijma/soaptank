@@ -19,13 +19,13 @@ export function GameHud({
   onEdit: () => void;
   layout?: HudLayout;
 }) {
-  const { x, y } = pauseButtonRect(layout);
+  const { x, y, width, height } = pauseButtonRect(layout);
   return (
     <div className="game-hud">
       <WorldMap world={world} onCycle={onMap} offset={layout.offsets.minimap} />
       <button
         className="pause-hit"
-        style={{ left: x, top: y }}
+        style={{ left: x, top: y, width, height }}
         aria-label="Pause game"
         onClick={onPause}
       >

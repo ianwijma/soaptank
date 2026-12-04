@@ -177,9 +177,32 @@ test.each([
   for (const insets of [{}, { top: 47, bottom: 34, left: 5, right: 7 }]) {
     const l = layoutOf(view(w, h, 1), 'phone', insets);
     const desktop = layoutOf(view(w, h, 1), 'desktop', insets);
-    expect(l).toEqual(desktop);
+    expect(l.rects.bars).toEqual(desktop.rects.bars);
+    expect(l.offsets.bars).toEqual(desktop.offsets.bars);
     expect(l.slide).toBe('bottom');
+    // Only an upright view moves the pause button and narrows the large map.
+    if (w > h) expect(l).toEqual(desktop);
   }
+});
+
+test.each([
+  [390, 844],
+  [360, 640],
+])('upright phone %px%p: pause above the bars, the large map inside the view', (w, h) => {
+  const insets = { top: 47, bottom: 34 };
+  const l = layoutOf(view(w, h, 1), 'phone', insets);
+  const desktop = layoutOf(view(w, h, 1), 'desktop', insets);
+  const { pause, bars, weapons } = l.rects;
+  expect(pause.y + pause.height).toBeCloseTo(bars.y - 8, 9);
+  // A comfortable tap, with the right edge of the small button.
+  expect([pause.width, pause.height]).toEqual([48, 48]);
+  expect(pause.x + pause.width).toBe(desktop.rects.pause.x + desktop.rects.pause.width);
+  expect(pause.y).toBeGreaterThan(weapons.y + weapons.height);
+  // The compact map's margin at each side.
+  expect(l.largeMapWidth).toBeCloseTo(w - 2 * l.rects.minimap.x, 9);
+  // A desktop window of the same shape is as it was.
+  expect(desktop.rects.pause.y).toBe(h - 34 - 40);
+  expect(desktop.largeMapWidth).toBeCloseTo(401.45, 9);
 });
 
 test('upright phone: bars above the bottom inset, clear of the top groups', () => {

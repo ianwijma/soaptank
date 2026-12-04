@@ -6,7 +6,7 @@ import { classFromPixelCount } from './designer';
 
 /**
  * Stats from the build (plan, workstream K): one pure function from a tank's parts and role to
- * its size, tier, health, speed, turn rate, reward and difficulty. Nothing uses it yet.
+ * its size, tier, health, speed, turn rate, reward and difficulty.
  *
  * Only `+ - * /` and exact `Math` functions are used, so every engine gives the same bits.
  * Every constant below is a starting value fitted to the built-in tanks (plan: "Fitted to the
@@ -51,6 +51,39 @@ export const ENEMY_TIER_SPEED: readonly number[] = [2.8, 0.9, 0.5, 0.2, 0.2, 0.1
 export const TURN_PER_SPEED = 1.5;
 /** Player tanks up to this tier face the aim; larger ones face their movement (today's rule). */
 export const PLAYER_AIM_FACING_MAX_TIER = 3;
+/** Player speed-up a step, in pixels per frame, at a speed factor of 1 (today's rule). */
+export const PLAYER_ACCELERATION = 0.6;
+/** Player top speed in pixels per frame at a speed factor of 1 (today's rule). */
+export const PLAYER_TOP_SPEED = 6;
+/** What a coasting player's speed loses a step; the same for every build today. */
+export const PLAYER_BRAKING = 0.09;
+/**
+ * Degrees a player's hull that faces its movement turns a step, for each pixel a step it moves; the
+ * same for every build today. At top speed this is the nominal turn rate.
+ */
+export const PLAYER_TURN_PER_SPEED = 0.25;
+
+/** How a player's tank drives. All per step: nothing is scaled by time. */
+export interface Handling {
+  /** Speed gained a step while steering, in pixels per frame. */
+  acceleration: number;
+  /** Speed lost a step while coasting, in pixels per frame. */
+  braking: number;
+  /** The most the tank's own driving gives, in pixels per frame. */
+  topSpeed: number;
+  /** Degrees the hull turns a step per pixel a frame of speed, if it faces its movement. */
+  turnPerSpeed: number;
+}
+
+/** The handling of a build with these player-role stats. */
+export function handlingOf({ speed }: Pick<TankStats, 'speed'>): Handling {
+  return {
+    acceleration: PLAYER_ACCELERATION * speed,
+    braking: PLAYER_BRAKING,
+    topSpeed: PLAYER_TOP_SPEED * speed,
+    turnPerSpeed: PLAYER_TURN_PER_SPEED,
+  };
+}
 
 /** Profile validation's limits for a part: larger or non-finite numbers are not a valid build. */
 const MAX_PART_OFFSET = 2000;
