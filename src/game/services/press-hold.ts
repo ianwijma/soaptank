@@ -5,7 +5,7 @@ import { PressHold, type HoldHint } from '../core/press-hold';
  * `holdHint`, used as its React `ref`; one set of document listeners serves them all, so a control
  * that is rendered again in the middle of a press keeps it. Browser only.
  *
- * After a press that was not a tap, the events a browser still sends for it (`mousedown`,
+ * After a press whose hint was shown, the events a browser still sends for it (`mousedown`,
  * `mouseup`, `click`) are stopped before any handler of the page, so the control does not act and
  * does not take focus. The long-press menu is stopped too, and `.hold-target` (globals.css) keeps
  * a long press from selecting text.
@@ -18,11 +18,10 @@ let listening = false;
 function listen() {
   if (listening) return;
   listening = true;
-  const hold = new PressHold((run, ms) => {
+  const hold = new PressHold<Element>((run, ms) => {
     const timer = window.setTimeout(run, ms);
     return () => window.clearTimeout(timer);
   });
-  let pressed: Element | null = null;
   let release = () => {};
   const swallowAfter = (control: Element) => {
     const swallow = (event: Event) => {
@@ -30,7 +29,8 @@ function listen() {
       event.preventDefault();
       event.stopImmediatePropagation();
     };
-    const types = ['mousedown', 'mouseup', 'click'] as const;
+    // `contextmenu` too: some systems send the long press's menu only after the finger lifts.
+    const types = ['mousedown', 'mouseup', 'click', 'contextmenu'] as const;
     for (const type of types) document.addEventListener(type, swallow, true);
     const timer = window.setTimeout(() => release(), AFTER_PRESS_MS);
     release = () => {
@@ -47,8 +47,7 @@ function listen() {
       for (let node = event.target as Element | null; node; node = node.parentElement) {
         const hint = hints.get(node);
         if (!hint) continue;
-        if (event.pointerType === 'touch') pressed = node;
-        hold.down(event, hint);
+        hold.down(event, node, hint);
         return;
       }
     },
@@ -56,14 +55,16 @@ function listen() {
   );
   document.addEventListener('pointermove', (event) => hold.move(event), true);
   const end = (event: PointerEvent) => {
-    if (hold.up(event) && pressed) swallowAfter(pressed);
+    const control = hold.up(event);
+    if (control) swallowAfter(control);
   };
   document.addEventListener('pointerup', end, true);
   document.addEventListener('pointercancel', end, true);
   document.addEventListener(
     'contextmenu',
     (event) => {
-      if (pressed?.contains(event.target as Node)) event.preventDefault();
+      // Only while a finger rests there: a mouse's menu on the same control is left alone.
+      if (hold.pressed?.contains(event.target as Node)) event.preventDefault();
     },
     true,
   );

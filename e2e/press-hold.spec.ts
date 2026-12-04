@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { HOLD_MS } from '../src/game/core/press-hold';
+import { HOLD_MS, HOLD_SLOP } from '../src/game/core/press-hold';
 import { watchForPageErrors } from './helpers/journey/app';
 import { dismissCreatorGuide, waitForMainMenu } from './helpers/main-menu';
 import { openViewer } from './helpers/open-viewer';
@@ -71,11 +71,24 @@ for (const phone of [
         dialog = page.getByRole('dialog', { name: 'Settings' }),
         caption = page.locator('.menu-rollover-caption');
       await expect(caption).toHaveText('');
-      await holdAndLift(page, settings, () => expect(caption).toContainText('Settings'));
+      await holdAndLift(page, settings, async () => {
+        await expect(caption).toContainText('Settings');
+        // An injected touch never makes this browser ask for its long-press menu, so the test
+        // asks: the page must refuse it while the finger rests.
+        await settings.dispatchEvent('contextmenu');
+      });
       await expect(caption).toHaveText('');
       await expect(dialog).toHaveCount(0);
-      expect(await page.evaluate(() => document.body.dataset.menuAllowed ?? 'false')).toBe('false');
+      expect(await page.evaluate(() => document.body.dataset.menuAllowed ?? 'never asked')).toBe(
+        'false',
+      );
       expect(await page.evaluate(() => String(window.getSelection()))).toBe('');
+      // Once the finger has lifted, a mouse's menu on the same control is its own again.
+      await page.evaluate(() => delete document.body.dataset.menuAllowed);
+      await settings.click({ button: 'right' });
+      expect(await page.evaluate(() => document.body.dataset.menuAllowed ?? 'never asked')).toBe(
+        'true',
+      );
       // A finger that moves away: no hint, and nothing happens.
       const touch = await finger(page, settings);
       await touch.moveBy(0, -40);
@@ -93,6 +106,17 @@ for (const phone of [
       expect(errors).toEqual([]);
     });
 
+    test('a quick tap that shakes a little still acts', async ({ page }) => {
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Play' }).tap();
+      await waitForMainMenu(page);
+      // Past the hold's slop, within what the browser still takes for a tap.
+      const touch = await finger(page, page.getByRole('button', { name: 'Settings', exact: true }));
+      await touch.moveBy(0, HOLD_SLOP + 2);
+      await touch.lift();
+      await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    });
+
     test('a pause button: hold describes it, a tap does it', async ({ page }) => {
       const errors = watchForPageErrors(page);
       await beginRun(page);
@@ -102,8 +126,18 @@ for (const phone of [
         caption = page.locator('.pause-caption');
       // The buttons have moved in.
       await page.waitForTimeout(1500);
-      await holdAndLift(page, info, () => expect(caption).toContainText('Tank Information'));
+      // An upright phone's pause picture is bare already; on its side the lettering is there.
+      const picture = page.locator('.game-canvas'),
+        behind = phone.name === 'portrait' ? 'hidden' : 'shown';
+      await expect(picture).toHaveAttribute('data-captions', behind);
+      await holdAndLift(page, info, async () => {
+        await expect(caption).toContainText('Tank Information');
+        // Nothing of the field's lettering behind the words, and spaced as the menu's are.
+        await expect(picture).toHaveAttribute('data-captions', 'hidden');
+        await expect(caption.locator('.bubble-lettering')).toHaveCSS('letter-spacing', 'normal');
+      });
       await expect(caption).not.toContainText('Tank Information');
+      await expect(picture).toHaveAttribute('data-captions', behind);
       await expect(page.getByRole('dialog', { name: 'Tank information' })).toHaveCount(0);
       await holdAndLift(page, paused.getByRole('button', { name: 'PLAY', exact: true }), () =>
         expect(caption).toContainText('Continue Playing'),
@@ -124,6 +158,10 @@ for (const phone of [
         const box = (await words.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(phone.width);
+        // Off the map: it starts where the button does and is 94 stage pixels high when compact.
+        const button = (await map.boundingBox())!,
+          scale = button.height / (await map.evaluate((node: HTMLElement) => node.offsetHeight));
+        expect(box.y).toBeGreaterThanOrEqual(button.y + 94 * scale);
       });
       await expect(words).toHaveCount(0);
       await expect(map).toHaveAttribute('aria-expanded', 'false');
@@ -167,9 +205,28 @@ for (const phone of [
       await dismissCreatorGuide(page);
       await page.getByRole('button', { name: 'Weapons', exact: true }).tap();
       const row = page.getByRole('group', { name: 'Parts palette' }).getByRole('button').nth(1),
-        details = page.locator('.creator-part-details');
+        details = page.locator('.creator-part-details'),
+        strip = page.locator('.creator-held-strip');
       await expect(row).toHaveAttribute('aria-pressed', 'false');
-      await holdAndLift(page, row, () => expect(details).toHaveCount(1));
+      await holdAndLift(page, row, async () => {
+        await expect(strip).toContainText('Gun Points:');
+        // Not at the row: the strip is in the window, clear of the whole creator, so of the finger,
+        // every button and the drawing; and its words are not scaled down with the stage.
+        await expect(details).toHaveCount(0);
+        const words = (await strip.boundingBox())!,
+          creator = (await page.locator('.creator').boundingBox())!;
+        expect(words.y + words.height <= creator.y || words.x + words.width <= creator.x).toBe(
+          true,
+        );
+        expect(words.x).toBeGreaterThanOrEqual(0);
+        expect(words.y).toBeGreaterThanOrEqual(0);
+        expect(words.y + words.height).toBeLessThanOrEqual(phone.height);
+        // Nothing of the words is cut off.
+        expect(await strip.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
+        const size = await strip.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+        expect(size).toBeGreaterThanOrEqual(11);
+      });
+      await expect(strip).toHaveCount(0);
       await expect(details).toHaveCount(0);
       await expect(row).toHaveAttribute('aria-pressed', 'false');
       await row.tap();

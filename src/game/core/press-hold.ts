@@ -24,32 +24,43 @@ export interface HoldHint {
 }
 export type Schedule = (run: () => void, ms: number) => () => void;
 
-export class PressHold {
+export class PressHold<Control> {
   private press: {
     id: number;
     x: number;
     y: number;
+    control: Control;
     hint: HoldHint;
-    state: 'down' | 'held' | 'away';
+    /** The hold completed: the hint was shown, and the press is no tap any more. */
+    held: boolean;
+    /** The finger moved away: no hint shows from here on. */
+    away: boolean;
     cancel: () => void;
   } | null = null;
   constructor(private schedule: Schedule) {}
 
-  /** A pointer went down on a control with `hint`. */
-  down(point: PressPoint, hint: HoldHint) {
-    // A second finger leaves the first one's press alone.
+  /** The control a finger is pressing now, if any. */
+  get pressed(): Control | null {
+    return this.press?.control ?? null;
+  }
+
+  /** A pointer went down on `control`, which has `hint`. */
+  down(point: PressPoint, control: Control, hint: HoldHint) {
+    // A second finger leaves the first one's press, and its control, alone.
     if (point.pointerType !== 'touch' || this.press) return;
     const press = {
       id: point.pointerId,
       x: point.clientX,
       y: point.clientY,
+      control,
       hint,
-      state: 'down' as 'down' | 'held' | 'away',
+      held: false,
+      away: false,
       cancel: () => {},
     };
     press.cancel = this.schedule(() => {
-      if (press.state !== 'down') return;
-      press.state = 'held';
+      if (press.away) return;
+      press.held = true;
       press.hint.show();
     }, HOLD_MS);
     this.press = press;
@@ -57,26 +68,27 @@ export class PressHold {
 
   move(point: PressPoint) {
     const press = this.press;
-    if (!press || point.pointerId !== press.id || press.state === 'away') return;
+    if (!press || point.pointerId !== press.id || press.away) return;
     const dx = point.clientX - press.x,
       dy = point.clientY - press.y;
     // Squared on both sides: the core layers take no square roots from the browser's Math.
     if (dx * dx + dy * dy <= HOLD_SLOP * HOLD_SLOP) return;
+    press.away = true;
     press.cancel();
-    if (press.state === 'held') press.hint.hide();
-    press.state = 'away';
+    if (press.held) press.hint.hide();
   }
 
   /**
-   * The finger lifted, or the browser took the pointer away. True when the press was not a tap (it
-   * was held, or moved away), so the control must not act.
+   * The finger lifted, or the browser took the pointer away. Returns the control that must not act:
+   * the pressed one, if its hint was shown. Otherwise null, and what the browser makes of the press
+   * is left alone (a tap that shook a little still acts).
    */
-  up(point: PressPoint): boolean {
+  up(point: PressPoint): Control | null {
     const press = this.press;
-    if (!press || point.pointerId !== press.id) return false;
+    if (!press || point.pointerId !== press.id) return null;
     this.press = null;
     press.cancel();
-    if (press.state === 'held') press.hint.hide();
-    return press.state !== 'down';
+    if (press.held && !press.away) press.hint.hide();
+    return press.held ? press.control : null;
   }
 }
