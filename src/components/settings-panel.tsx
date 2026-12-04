@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type Ref,
 } from 'react';
-import { DEFAULT_SETTINGS, VISIBLE_AREA } from '@/game/core/constants';
+import { DEFAULT_SETTINGS, VISIBLE_AREA, VOLUME_STEPS } from '@/game/core/constants';
 import { DRAW_SIZE_MAX, DRAW_SIZE_MIN, DRAW_SIZE_STEP } from '@/game/core/draw-size';
 import type { Settings } from '@/game/core/types';
 import { deviceDrawSize } from '@/game/services/device-draw-size';
@@ -16,6 +16,7 @@ import type { StageRuntime } from '@/game/services/stage-runtime';
 import {
   SETTINGS_SCREEN,
   SETTING_ROWS,
+  VOLUME_ROWS,
   HOTKEYS,
   SettingsMotion,
   bindHotkey,
@@ -23,6 +24,8 @@ import {
   leaveBindings,
   refusedBinding,
   type Hotkey,
+  type SettingsElement,
+  type SettingsLayout,
 } from '@/game/core/settings-screen';
 import { hotkeyLabel, mouseCode, validHotkey } from '@/game/core/hotkeys';
 type Piece = (typeof SETTINGS_SCREEN.pause.settings.pieces)[number];
@@ -176,6 +179,72 @@ function DrawSizeSlider({
   );
 }
 
+/**
+ * Where a piece of the settings screen carries a volume slider: the room of the row's two authored
+ * buttons. The pause screen groups a row's buttons in one piece; the menu has them as two pieces,
+ * and the slider goes with the later one.
+ */
+function volumeAt(layout: SettingsLayout, piece: SettingsElement) {
+  const grouped = piece.children.length > 0;
+  for (const volume of VOLUME_ROWS) {
+    const places = (grouped ? piece.children : layout.pieces).filter((p) =>
+      volume.places.some((name) => name === p.name),
+    );
+    if (places.length < 2 || (!grouped && places[1].name !== piece.name)) continue;
+    const origin = grouped ? { x: 0, y: 0 } : piece;
+    const left = Math.min(...places.map((p) => p.x + p.bounds.x * p.scaleX)),
+      right = Math.max(...places.map((p) => p.x + (p.bounds.x + p.bounds.width) * p.scaleX)),
+      top = places[0].y + places[0].bounds.y * places[0].scaleY;
+    return {
+      ...volume,
+      style: {
+        left: left - origin.x,
+        top: top - origin.y,
+        width: right - left,
+        height: places[0].bounds.height * places[0].scaleY,
+      },
+    };
+  }
+  return null;
+}
+
+/**
+ * The player's tank stays in the middle of the view behind the pause screen's settings, right where
+ * the authored Music row is: that row stands this much higher there, and the tank shows between
+ * the two sliders. Enough at the default draw sizes, on a desktop and on a phone.
+ */
+const PAUSE_MUSIC_RAISE = 26;
+
+/** A volume in percent; zero is off. It applies as the thumb moves. */
+function VolumeSlider({
+  name,
+  volume,
+  style,
+  onChoose,
+}: {
+  name: string;
+  volume: number;
+  style: CSSProperties;
+  onChoose: (volume: number) => void;
+}) {
+  const percent = Math.round(volume * 100);
+  return (
+    <span className="settings-volume" style={style}>
+      <input
+        aria-label={name}
+        aria-valuetext={`${percent}%`}
+        type="range"
+        min={0}
+        max={100}
+        step={100 / VOLUME_STEPS}
+        value={percent}
+        onChange={(e) => onChoose(Number(e.target.value) / 100)}
+      />
+      <span aria-hidden="true">{percent}%</span>
+    </span>
+  );
+}
+
 export function SettingsPanel({
   settings,
   onChange,
@@ -303,7 +372,7 @@ export function SettingsPanel({
   useLayoutEffect(() => {
     if (active) layer.current?.focus();
   }, [active, hotkeys]);
-  const choose = (key: (typeof SETTING_ROWS)[number]['key'], value: string | number | boolean) => {
+  const choose = (key: (typeof SETTING_ROWS)[number]['key'], value: boolean) => {
     onChange(
       changeSetting(settings, key, value),
       key === 'shake' ? 'shake' : key === 'efficient' ? 'efficiency' : undefined,
@@ -454,6 +523,15 @@ export function SettingsPanel({
                     ? (screen === 'settings' ? motion.settings : motion.hotkeys)[piece.name]
                     : piece;
                   const id = `${screen}:${piece.name}`;
+                  const volume = screen === 'settings' ? volumeAt(layout, piece) : null;
+                  const slider = volume ? (
+                    <VolumeSlider
+                      name={volume.name}
+                      volume={settings[volume.key]}
+                      style={volume.style}
+                      onChoose={(value) => onChange({ ...settings, [volume.key]: value })}
+                    />
+                  ) : null;
                   const children =
                     screen === 'hotkeys' && piece.name.toLowerCase() === 'up_mc' ? (
                       <BindingList
@@ -484,14 +562,23 @@ export function SettingsPanel({
                         if (node) nodes.current.set(id, node);
                         else nodes.current.delete(id);
                       }}
-                      style={{ transform: `translate(${position.x}px,${position.y}px)` }}
+                      // `top`, not the transform: the pause screen's motion writes the transform.
+                      style={{
+                        transform: `translate(${position.x}px,${position.y}px)`,
+                        top:
+                          overPause && piece.name === 'Music_mc' ? -PAUSE_MUSIC_RAISE : undefined,
+                      }}
                     >
                       {row ? (
                         <fieldset className="settings-row" aria-label={row.label}>
                           {children}
+                          {slider}
                         </fieldset>
                       ) : (
-                        children
+                        <>
+                          {children}
+                          {slider}
+                        </>
                       )}
                     </div>
                   );

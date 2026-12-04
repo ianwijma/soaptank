@@ -24,21 +24,24 @@ test('SaveGameData persists lower-level flags without mutating live settings', (
     },
   });
   try {
-    const settings = changeSetting({ ...DEFAULT_SETTINGS, drawSize: 1.25 }, 'efficient', true);
+    const chosen = { ...DEFAULT_SETTINGS, drawSize: 1.25, musicVolume: 0.4 };
+    const settings = changeSetting(chosen, 'efficient', true);
     // The game's own profile (it carries the id of the bound game, which a save requires).
     const loaded = loadProfile();
     expect(saveProfile({ ...defaultProfile(), id: loaded.id, settings })).toBe(true);
     const saved = JSON.parse(stored!).settings;
-    expect([saved.efficient, saved.music, saved.sound, saved.shake, saved.drawSize]).toEqual([
+    const { efficient, musicVolume, soundVolume, shake, drawSize } = saved;
+    // The mute is the mode's, which is not stored: the player's volumes are.
+    expect([efficient, musicVolume, soundVolume, shake, drawSize]).toEqual([
       false,
-      false,
-      false,
+      0.4,
+      1,
       false,
       1.25,
     ]);
     expect(settings.efficient).toBe(true);
     const reloaded = loadProfile().settings;
-    expect([reloaded.efficient, reloaded.music]).toEqual([false, false]);
+    expect([reloaded.efficient, reloaded.musicVolume]).toEqual([false, 0.4]);
   } finally {
     endSession();
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
@@ -47,15 +50,15 @@ test('SaveGameData persists lower-level flags without mutating live settings', (
 });
 test('the removed quality field of older records is dropped and the other settings kept', () => {
   for (const quality of ['low', 'medium', 'high'])
-    expect(restoreSettings({ quality, music: false })).toEqual({
+    expect(restoreSettings({ quality, musicVolume: 0 })).toEqual({
       ...DEFAULT_SETTINGS,
-      music: false,
+      musicVolume: 0,
     });
 });
 test('the speed fields of older records are dropped and the other settings kept', () => {
-  expect(restoreSettings({ fps: 90, mainFps: 35, efficient: true, music: false })).toEqual({
+  expect(restoreSettings({ fps: 90, mainFps: 35, efficient: true, musicVolume: 0 })).toEqual({
     ...DEFAULT_SETTINGS,
-    music: false,
+    musicVolume: 0,
   });
   expect(validateSettings({ fps: 65, efficient: true })).toEqual({
     ...DEFAULT_SETTINGS,

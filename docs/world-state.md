@@ -19,7 +19,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 
 ## World's own fields
 
-`Object.keys(new World(...))` gives 77 fields. None is `#private`. "In the fingerprint?" is checked against `tools/recorded-runs/fingerprint.ts`: yes (read in full), partly (some of it), no.
+`Object.keys(new World(...))` gives 79 fields. None is `#private`. "In the fingerprint?" is checked against `tools/recorded-runs/fingerprint.ts`: yes (read in full), partly (some of it), no.
 
 | Field | Kind | Holds | In the fingerprint? |
 | --- | --- | --- | --- |
@@ -52,6 +52,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `connections` | graph | `Map` of paths between fields | no |
 | `transit` | graph | A field crossing in progress, or null | partly (only whether it exists) |
 | `collapse` | graph | A collapse in progress, or null | no |
+| `saveDue` | drawing | A save moment passed and no save was taken yet; the browser's saving clears it | no |
 | `fieldContext` | transient | Field set only while `inField` runs a callback | no |
 | `events` | transient | Events for the browser, drained each frame | no |
 | `pendingCommands` | transient | Commands applied since the step began | no |

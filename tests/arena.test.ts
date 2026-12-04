@@ -4,6 +4,8 @@ import { FIELD_RADIUS } from '../src/game/core/constants';
 import { movementFrom } from '../src/game/core/movement';
 import type { InputFrame } from '../src/game/core/types';
 import { AVATARS, ENEMIES, STARTER, tankRadius } from '../src/game/data/catalog';
+import { RunKeeper, createRunSaves } from '../src/game/services/run-saves';
+import type { RunStore } from '../src/game/services/run-store';
 import { arenaReadout } from '../src/game/simulation/arena';
 import { captureCheckpoint } from '../src/game/simulation/checkpoint';
 import { playStats, playerHandling } from '../src/game/simulation/play-stats';
@@ -104,6 +106,32 @@ describe('the arena has one field and no waves, upgrades or game over', () => {
 
   test('an arena is never captured into a run save', () => {
     expect(captureCheckpoint(arena())).toEqual({ safe: false, reason: 'arena' });
+  });
+
+  test('an arena has no save moments and never writes a run save', async () => {
+    const calls: string[] = [];
+    const store: RunStore = {
+      write: async () => calls.push('write') > 0,
+      read: async () => ({ status: 'none' }),
+      remove: async () => calls.push('remove') > 0,
+    };
+    const world = arena();
+    const keeper = new RunKeeper(world, 2, 'profile-a', createRunSaves(store));
+    expect(world.saveDue).toBe(false);
+    for (let i = 0; i < 5; i++) {
+      run(world, 1);
+      keeper.takeDue();
+    }
+    world.command({ type: 'pause' });
+    expect(world.saveDue).toBe(false);
+    // Even a keeper that is wrongly made for it writes nothing, also when the tab is left.
+    keeper.takeDue();
+    keeper.leave();
+    keeper.tabExit();
+    world.saveDue = true;
+    keeper.takeDue();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toEqual([]);
   });
 });
 

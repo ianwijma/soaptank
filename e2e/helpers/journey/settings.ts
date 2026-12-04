@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from '../main-menu';
 
-export type Setting =
-  'Music' | 'Sound effects' | 'Screen Shake' | 'Efficiency Mode (Slow Computers)';
+export type Setting = 'Screen Shake' | 'Efficiency Mode (Slow Computers)';
+export type Volume = 'Music' | 'Sound';
 
 const settingsDialog = (page: Page) => page.getByRole('dialog', { name: 'Settings', exact: true });
 
@@ -24,6 +24,19 @@ export async function chooseSetting(page: Page, setting: Setting, value: string)
 
 export async function expectSetting(page: Page, setting: Setting, value: string) {
   await expect(option(page, setting, value)).toBeChecked();
+}
+
+const volumeSlider = (page: Page, volume: Volume) =>
+  settingsDialog(page).getByRole('slider', { name: `${volume} volume` });
+
+/** The volume in percent; 0 is off. */
+export async function chooseVolume(page: Page, volume: Volume, percent: number) {
+  await volumeSlider(page, volume).fill(String(percent));
+  await expectVolume(page, volume, percent);
+}
+
+export async function expectVolume(page: Page, volume: Volume, percent: number) {
+  await expect(volumeSlider(page, volume)).toHaveValue(String(percent));
 }
 
 /** DONE on the settings page; from the main menu this returns to the menu. */

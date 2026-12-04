@@ -18,7 +18,10 @@ test(`efficiency lasts for the session and its coupled settings are saved`, asyn
   await page.goto('/');
   await load(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('slider', { name: 'Music volume' }).fill('40');
   await efficiency(page, true).check();
+  // It mutes without moving the player's sliders.
+  await expect(page.getByRole('slider', { name: 'Music volume' })).toHaveValue('40');
   const backgroundBitmap = () =>
     page
       .locator('.main-background canvas')
@@ -56,29 +59,35 @@ test(`efficiency lasts for the session and its coupled settings are saved`, asyn
   await load(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(efficiency(page, false)).toBeChecked();
-  for (const label of ['Music', 'Sound effects', 'Screen Shake'])
-    await expect(
-      page
-        .getByRole('group', { name: label, exact: true })
-        .getByRole('radio', { name: 'Off', exact: true }),
-    ).toBeChecked();
+  await expect(page.getByRole('slider', { name: 'Music volume' })).toHaveValue('40');
+  await expect(page.getByRole('slider', { name: 'Sound volume' })).toHaveValue('100');
+  await expect(
+    page
+      .getByRole('group', { name: 'Screen Shake', exact: true })
+      .getByRole('radio', { name: 'Off', exact: true }),
+  ).toBeChecked();
   expect(errors).toEqual([]);
 });
 test(`clicking the already-selected control still performs its action`, async ({ page }) => {
   await page.goto('/');
   await load(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const music = (name: string) =>
-    page.getByRole('group', { name: 'Music', exact: true }).getByRole('radio', {
+  const music = page.getByRole('slider', { name: 'Music volume' });
+  const shake = (name: string) =>
+    page.getByRole('group', { name: 'Screen Shake', exact: true }).getByRole('radio', {
       name,
       exact: true,
     });
+  await music.fill('40');
   await efficiency(page, true).check();
+  await expect(music).toHaveValue('40');
   await efficiency(page, false).check();
-  await music('Off').check();
+  await expect(music).toHaveValue('40');
+  await shake('Off').check();
   await efficiency(page, false).click(); // The Off action resets coupled settings on every click.
-  await expect(music('On')).toBeChecked();
-  await music('On').focus();
+  await expect(shake('On')).toBeChecked();
+  await expect(music).toHaveValue('40'); // A volume is not one of them.
+  await shake('On').focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(music('Off')).toBeChecked();
+  await expect(shake('Off')).toBeChecked();
 });

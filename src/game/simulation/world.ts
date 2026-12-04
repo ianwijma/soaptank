@@ -407,6 +407,12 @@ export class World {
     frames: 0,
   };
   events: WorldEvent[] = [];
+  /**
+   * A save moment has passed and no save was taken for it yet (plan, workstream C): the start of
+   * the run, the arrival in a field, a field clear and a pause set it. Whoever saves the run clears
+   * it, between frames (`captureForSave`). No rule reads it. The arena has no save moments.
+   */
+  saveDue = true;
   achievements = new Set<string>();
   transit: Transit | null = null;
   targetLocks: TargetLockHooks = disabledTargetLocks;
@@ -540,6 +546,8 @@ export class World {
     this.effectEngine.register(this.effectEngine.layer(this.field, 'bottom')!);
     this.effectEngine.register(this.effectEngine.screen);
     this.actorParents.sync(this);
+    // The arena is no run: its start is no save moment either.
+    if (arena) this.saveDue = false;
   }
   nextId() {
     return this.uid++;
@@ -555,6 +563,7 @@ export class World {
   }
   pause() {
     if (this.flow.pause()) {
+      if (!this.arena) this.saveDue = true;
       this.backgroundState(false);
       this.revision++;
     }
@@ -1337,6 +1346,7 @@ export class World {
     this.editSlider.trigger(this.progression.level, this.mapMode);
     visit.completed = true;
     field.cleared = true;
+    this.saveDue = true;
     const dot = this.fields.get(`${this.mapPosition.col},${this.mapPosition.row}`);
     if (dot) dot.cleared = true;
     for (const b of runtime.bullets)
@@ -1764,6 +1774,7 @@ export class World {
       this.fieldDisplays.arrive(this.currentField);
       this.projectAvatar(this.currentField);
       this.flow.arrive();
+      this.saveDue = true;
       this.stopUnloadedArtwork(outgoingField);
       this.revision++;
     } else {
