@@ -1,5 +1,18 @@
 import { expect, type Page } from '@playwright/test';
 
+/** Opens the choice of tanks for a new run, over a saved run if there is one. */
+export async function openRunSetup(page: Page) {
+  const main = page.getByRole('button', { name: /^(Play|Continue)$/ });
+  // It takes a press once the saved run has been looked for.
+  await expect(main).toBeEnabled({ timeout: 60000 });
+  const fresh = page.getByRole('button', { name: 'New game', exact: true });
+  if (!(await fresh.count())) return main.click();
+  await fresh.click();
+  await page
+    .getByRole('dialog', { name: 'Start a new game?', exact: true })
+    .getByRole('button', { name: 'NEW GAME', exact: true })
+    .click();
+}
 /** Ordinary navigation waits for the intro; controlled fixtures test its intermediate frames. */
 export async function dismissCreatorGuide(page: Page) {
   const guide = page.getByRole('dialog', { name: 'Tank creator guide' });

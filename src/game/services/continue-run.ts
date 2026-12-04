@@ -1,12 +1,24 @@
 /**
- * Whether the menu has a run to continue (plan, workstream C): the slot's run save, if it is this
- * profile's and can be restored. Nothing here throws.
+ * Whether the menu has a run to continue (plan, workstream C), and what a new run may write its
+ * saves with: only New game replaces a save. Nothing here throws.
  */
 import type { Checkpoint } from '../simulation/checkpoint';
 import { restoreCheckpoint } from '../simulation/checkpoint-restore';
+import { slotExpectation } from './profile-slots';
 import { runSaves, type RunSaves } from './run-saves';
 
-export type SavedRun = { status: 'none' } | { status: 'continue'; checkpoint: Checkpoint };
+export type SavedRun =
+  /** The slot holds no run save: a new run may save into it. */
+  | { status: 'none' }
+  /** There is, or may be, a save that cannot be continued and must not be written over. */
+  | { status: 'keep' }
+  | { status: 'continue'; checkpoint: Checkpoint };
+
+/** Whether the profile slot still holds the profile: another tab can have replaced it. */
+export function slotHolds(slot: number, profileId: string) {
+  const held = slotExpectation(slot);
+  return held?.state === 'ok' && held.id === profileId;
+}
 
 type Verdict = 'continue' | 'foreign' | 'does-not-match' | 'unreadable';
 
@@ -22,29 +34,72 @@ function judge(record: unknown, profileId: string): Verdict {
 }
 
 /**
- * The run to continue in the slot, for the profile. A save of another profile is removed, unless
- * `removeForeign` is off. An unreadable current checkpoint gives way to the backup. A save of
- * another save-format version is no run to continue and is left as it is.
+ * The run to continue in the slot, for the profile. A save of another profile is removed, while
+ * the slot still holds this profile. An unreadable current checkpoint gives way to the backup. A
+ * save of another save-format version is no run to continue and is left as it is.
  */
 export async function findSavedRun(
   slot: number,
   profileId: string,
   {
     saves = runSaves,
-    removeForeign = true,
-  }: { saves?: Pick<RunSaves, 'read' | 'remove'>; removeForeign?: boolean } = {},
+    holds = slotHolds,
+  }: { saves?: Pick<RunSaves, 'read' | 'remove'>; holds?: typeof slotHolds } = {},
 ): Promise<SavedRun> {
+  let kept = false;
   for (const from of [undefined, 'backup'] as const) {
     const read = await saves.read(slot, from);
-    if (read.status !== 'ok') break;
+    if (read.status === 'none') break;
+    if (read.status !== 'ok') return { status: 'keep' };
     const verdict = judge(read.checkpoint, profileId);
     if (verdict === 'continue') {
       const { checkpoint } = read.checkpoint as { checkpoint: Checkpoint };
       return { status: 'continue', checkpoint };
     }
-    if (verdict === 'foreign' && removeForeign) saves.remove(slot);
+    if (verdict === 'foreign') {
+      // A stale tab must not remove the save of the profile that has the slot now.
+      if (!holds(slot, profileId)) return { status: 'keep' };
+      saves.remove(slot);
+      return { status: 'none' };
+    }
+    kept = true;
     // Only an unreadable current checkpoint has another one behind it.
     if (verdict !== 'unreadable' || read.source === 'backup') break;
   }
-  return { status: 'none' };
+  return { status: kept ? 'keep' : 'none' };
+}
+
+/**
+ * What a run started from the menu writes its saves with, or null for a run that saves nothing.
+ * After New game (`replace`) the old save is removed first. Otherwise its writes reach the slot
+ * only once `answer` has said that the slot holds no save, however late that is.
+ */
+export function savesForNewRun(
+  slot: number,
+  profileId: string,
+  {
+    replace,
+    answer,
+    saves = runSaves,
+    holds = slotHolds,
+  }: {
+    replace: boolean;
+    answer: Promise<SavedRun>;
+    saves?: RunSaves;
+    holds?: typeof slotHolds;
+  },
+): RunSaves | null {
+  if (replace) {
+    if (!holds(slot, profileId)) return null;
+    // Before the new run's first save, so no older checkpoint stays behind it.
+    saves.remove(slot);
+    return saves;
+  }
+  const whenFree = (write: RunSaves['write']): RunSaves['write'] => {
+    return (index, save) =>
+      void answer.then((found) => {
+        if (found.status === 'none') write(index, save);
+      });
+  };
+  return { ...saves, write: whenFree(saves.write), writeNow: whenFree(saves.writeNow) };
 }

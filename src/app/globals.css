@@ -760,12 +760,25 @@ p {
   font-weight: bold;
   letter-spacing: 1px;
 }
+/* The main button while the saved run is looked for. */
+.menu-waiting svg {
+  opacity: 0.35;
+}
+/* The second main button: smaller than Continue, in its colours, and 44 CSS pixels tall or more
+   on a phone held either way. */
 .menu-new-game {
-  font-size: 9px;
+  background: radial-gradient(ellipse at 45% 50%, #b6e6ed77, #8bd6e648 60%, #9cecff2e);
+  box-shadow:
+    0 0 13px #d8ffff33,
+    inset 0 0 14px #e5ffff11;
+  font-size: 16px;
   font-weight: bold;
-  line-height: 10px;
   letter-spacing: 1px;
-  text-align: center;
+  white-space: nowrap;
+}
+.menu-new-game[data-menu-hovered='true'],
+.menu-new-game:focus-visible {
+  background: #c9faff70;
 }
 .menu-create {
   left: 366px;

@@ -42,8 +42,8 @@ import {
   saveProfile,
 } from '@/game/services/profile';
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
-import { RunKeeper, runSaves } from '@/game/services/run-saves';
-import { findSavedRun, type SavedRun } from '@/game/services/continue-run';
+import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
+import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
 import { heardVolumes, unsetKeysNotice } from '@/game/core/settings-screen';
@@ -73,6 +73,8 @@ import { KeysNotice } from './keys-notice';
 import { mayReloadForUpdate, showsUpdateNotice } from '@/game/core/app-update';
 import { AppUpdate } from '@/game/services/service-worker';
 
+/** How long the menu waits for the run save before it stops holding up Play and Continue. */
+const SLOW_SAVE_MS = 1000;
 type Screen = FrameScreen;
 type Overlay = 'settings' | 'sources' | 'edit-choice' | 'new-game' | null;
 interface EditorContext {
@@ -156,7 +158,7 @@ export default function GameShell() {
   // Whether the menu has a run to continue; `lookup` is the answer on its way.
   const [savedRun, setSavedRun] = useState<SavedRun['status'] | 'unknown'>('unknown');
   const lookup = useRef<Promise<SavedRun> | null>(null);
-  // Play or Continue is waiting for the save: the menu takes no other press meanwhile.
+  // Continue is reading the save again: the menu takes no other press meanwhile.
   const resuming = useRef(false);
   // New game was confirmed: the run that starts replaces the save.
   const replaceSave = useRef(false);
@@ -170,8 +172,7 @@ export default function GameShell() {
   const findRun = (profileId: string) =>
     slot.current === null
       ? Promise.resolve<SavedRun>({ status: 'none' })
-      : // A profile that could not be stored may come back with another id: nothing is removed.
-        findSavedRun(slot.current, profileId, { removeForeign: !startUnsaved });
+      : findSavedRun(slot.current, profileId);
   // Asked again each time the menu comes back: a run may have been saved since.
   const menuFor = pack && !selecting && screen === 'menu' ? profile?.id : undefined;
   useEffect(() => {
@@ -181,8 +182,14 @@ export default function GameShell() {
     void lookup.current.then((found) => {
       if (current) setSavedRun(found.status);
     });
+    // A slow store shows no save, so Play is not held up; its writes still wait for the answer.
+    const slow = setTimeout(
+      () => setSavedRun((known) => (known === 'unknown' ? 'keep' : known)),
+      SLOW_SAVE_MS,
+    );
     return () => {
       current = false;
+      clearTimeout(slow);
       lookup.current = null;
       setSavedRun('unknown');
     };
@@ -316,8 +323,13 @@ export default function GameShell() {
   }
   function startRun() {
     if (!profile) return;
-    // Removed before the new run's first save, so no older checkpoint stays behind it.
-    if (replaceSave.current && slot.current !== null) runSaves.remove(slot.current);
+    const saves =
+      slot.current === null
+        ? null
+        : savesForNewRun(slot.current, profile.id, {
+            replace: replaceSave.current,
+            answer: lookup.current ?? findRun(profile.id),
+          });
     replaceSave.current = false;
     enterRun(
       new World(
@@ -330,6 +342,7 @@ export default function GameShell() {
         undefined,
         profile.secondaryHelpSeen,
       ),
+      saves,
     );
   }
   /** Goes on with the saved run. A save that cannot be restored by now leaves the menu. */
@@ -338,8 +351,11 @@ export default function GameShell() {
     resuming.current = true;
     const at = liveSession.current;
     const known = await lookup.current;
-    // Read again: another tab may have changed the save since the menu came up.
-    const found = known?.status === 'continue' ? await findRun(profile.id) : known;
+    // Read again, as another tab may have changed the save; a slow read is not waited for.
+    const found = await Promise.race([
+      findRun(profile.id),
+      new Promise<typeof known>((resolve) => setTimeout(resolve, SLOW_SAVE_MS, known)),
+    ]);
     resuming.current = false;
     if (at !== liveSession.current || shownScreen.current !== 'menu') return;
     const restored =
@@ -358,11 +374,12 @@ export default function GameShell() {
       savedLibrary.current = { world: next, tanks: profile.tanks };
       // The restore moved the field before anything listened: the background follows now.
       stage.background.move(next.player.x, next.player.y);
-      enterRun(next);
-    } else if (known?.status === 'continue') {
-      lookup.current = Promise.resolve({ status: 'none' });
-      setSavedRun('none');
-    } else openSources();
+      enterRun(next, runSaves);
+    } else if (found) {
+      // The save is gone, or cannot be continued any more: the menu shows what is there now.
+      lookup.current = Promise.resolve(found);
+      setSavedRun(found.status);
+    }
   }
   function openSources() {
     if (!menuMotion.open()) return;
@@ -370,10 +387,11 @@ export default function GameShell() {
     setContinueRun(false);
     setOverlay('sources');
   }
-  function enterRun(next: World) {
+  function enterRun(next: World, saves: RunSaves | null) {
     if (!profile) return;
     startingWorld.current = next;
-    keeper.current = slot.current === null ? null : new RunKeeper(next, slot.current, profile.id);
+    keeper.current =
+      slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
     // The highest level only goes up: a fresh run replaces the history and never lowers it.
     next.onProgression = (history) => updateProfile((p) => recordProgression(p, history));
@@ -741,13 +759,15 @@ export default function GameShell() {
                 stage={stage}
                 motion={menuMotion}
                 covered={overlay !== null}
-                hasSave={savedRun === 'continue'}
+                main={
+                  savedRun === 'unknown' ? 'loading' : savedRun === 'continue' ? 'continue' : 'play'
+                }
                 overlayRoot={menuOverlay}
                 onAction={(name) => {
                   if (menuMotion.busy || resuming.current) return;
                   if (name === 'play_btn') {
-                    if (savedRun === 'none') openSources();
-                    else void resumeRun();
+                    if (savedRun === 'continue') void resumeRun();
+                    else if (savedRun !== 'unknown') openSources();
                   } else if (name === 'newGame_btn') {
                     if (!menuMotion.open()) return;
                     setOverlay('new-game');

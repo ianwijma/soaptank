@@ -16,8 +16,10 @@ const backupKey = (slot: number) => `${slot}.backup`;
 export type RunRead =
   /** `source` is `backup` when the current checkpoint is missing or unreadable. */
   | { status: 'ok'; checkpoint: unknown; source: 'current' | 'backup' }
-  /** The storage answered and holds no usable checkpoint for the slot. */
+  /** The storage answered and holds nothing for the slot. */
   | { status: 'none' }
+  /** The storage holds something for the slot, but no checkpoint that can be read. */
+  | { status: 'unreadable' }
   /** The storage could not be read, so nothing is known. */
   | { status: 'failed' };
 
@@ -181,7 +183,11 @@ export function createRunStore(
             if (fromCurrent) return { status: 'ok', ...fromCurrent, source: 'current' };
             const fromBackup = parse(backup.value);
             if (fromBackup) return { status: 'ok', ...fromBackup, source: 'backup' };
-            return { status: current.failed || backup.failed ? 'failed' : 'none' };
+            if (current.failed || backup.failed) return { status: 'failed' };
+            const asked = from === 'backup' ? [backup] : [current, backup];
+            return {
+              status: asked.some(({ value }) => value !== undefined) ? 'unreadable' : 'none',
+            };
           };
         });
       } catch {

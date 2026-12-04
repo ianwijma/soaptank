@@ -42,7 +42,7 @@ const controls = [
     icon: 'profile',
     size: 22,
   },
-  // Only beside Continue. A word instead of a glyph: it replaces the saved run.
+  // Only with Continue, under it. Words instead of a glyph: it replaces the saved run.
   { name: 'newGame_btn', label: 'New game', hint: 'New game', css: 'new-game' },
 ] as const;
 
@@ -50,15 +50,18 @@ export function MainMenu({
   stage,
   motion,
   covered,
-  hasSave = false,
+  main = 'play',
   overlayRoot,
   onAction,
 }: {
   stage: StageRuntime;
   motion: MainMenuMotion;
   covered: boolean;
-  /** There is a run to continue: Play reads Continue, and New game stands beside it. */
-  hasSave?: boolean;
+  /**
+   * What the main button does. `continue`: there is a run to go on with, and New game stands under
+   * it. `loading`: the saved run is still being looked for, and the button takes no press.
+   */
+  main?: 'loading' | 'play' | 'continue';
   overlayRoot: RefObject<HTMLFieldSetElement | null>;
   onAction: (name: (typeof controls)[number]['name']) => void;
 }) {
@@ -66,12 +69,15 @@ export function MainMenu({
     buttons = useRef<HTMLDivElement>(null),
     title = useRef<HTMLDivElement>(null),
     isCovered = useRef(covered),
-    saved = useRef(hasSave);
-  /** A control as it reads now: Play becomes Continue. */
-  const shown = (control: (typeof controls)[number]) =>
-    control.name === 'play_btn' && saved.current
+    mainNow = useRef(main);
+  const hasSave = main === 'continue';
+  /** A control's name and caption as they read now. */
+  const shown = (control: (typeof controls)[number]) => {
+    if (control.name !== 'play_btn' || mainNow.current === 'play') return control;
+    return mainNow.current === 'continue'
       ? { ...control, label: 'Continue', hint: 'Continue' }
-      : control;
+      : { ...control, label: 'Looking for a saved run', hint: '' };
+  };
   const redraw = useRef<() => void>(() => {});
   const pointer = useRef<MenuPointer | null>(null),
     callbacks = useRef({ onAction });
@@ -84,13 +90,14 @@ export function MainMenu({
     callbacks.current = { onAction };
   }, [onAction]);
   useLayoutEffect(() => {
-    saved.current = hasSave;
+    mainNow.current = main;
     redraw.current();
-  }, [hasSave]);
+  }, [main]);
   const activate = (target: MenuTarget) => {
     // A press on any registered target clears the message before the busy guard runs.
     setMessage('');
     if (motion.busy || motion.parked || isCovered.current) return;
+    if (target.name === 'play_btn' && mainNow.current === 'loading') return;
     const control = controls.find((c) => c.name === target.name);
     if (control) callbacks.current.onAction(control.name);
   };
@@ -104,7 +111,8 @@ export function MainMenu({
     };
     const input = new MenuPointer(root.current!, {
       enabled: () => !motion.parked && !isCovered.current,
-      pick: (point) => menuTarget(point, saved.current ? SAVED_MENU_CONTROLS : undefined),
+      pick: (point) =>
+        menuTarget(point, mainNow.current === 'continue' ? SAVED_MENU_CONTROLS : undefined),
       hover: (target) => {
         const control = target && controls.find((c) => c.name === target.name);
         setMessage(control ? shown(control).hint : '');
@@ -187,11 +195,16 @@ export function MainMenu({
             if (control.name === 'newGame_btn' && !hasSave) return null;
             const piece = SAVED_MENU_CONTROLS[index];
             const resumes = control.name === 'play_btn' && hasSave;
+            const waits = control.name === 'play_btn' && main === 'loading';
+            const state = resumes ? ' menu-continue' : waits ? ' menu-waiting' : '';
             return (
               <button
                 key={control.name}
-                className={`menu-orb menu-${control.css}${resumes ? ' menu-continue' : ''}`}
-                aria-label={resumes ? 'Continue' : control.label}
+                className={`menu-orb menu-${control.css}${state}`}
+                aria-label={
+                  resumes ? 'Continue' : waits ? 'Looking for a saved run' : control.label
+                }
+                aria-disabled={waits || undefined}
                 data-menu-control={control.name}
                 style={{
                   left: -100,
@@ -212,11 +225,7 @@ export function MainMenu({
                 {'icon' in control ? (
                   <Icon name={control.icon} size={resumes ? 48 : control.size} />
                 ) : (
-                  <span aria-hidden="true">
-                    NEW
-                    <br />
-                    GAME
-                  </span>
+                  <span aria-hidden="true">NEW GAME</span>
                 )}
                 {resumes ? (
                   <span className="menu-word" aria-hidden="true">

@@ -49,10 +49,39 @@ async function quit(page: Page) {
   await waitForMainMenu(page);
 }
 
+/** Notes every name the menu's main button takes, from the next page load on. */
+async function watchMainButton(page: Page) {
+  await page.addInitScript(() => {
+    const names: string[] = [];
+    (window as unknown as { mainNames: string[] }).mainNames = names;
+    new MutationObserver(() => {
+      const name = document
+        .querySelector('[data-menu-control="play_btn"]')
+        ?.getAttribute('aria-label');
+      if (name && names.at(-1) !== name) names.push(name);
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+}
+const mainNames = (page: Page) =>
+  page.evaluate(() => (window as unknown as { mainNames: string[] }).mainNames);
+
+/** A new profile's first run, paused once and left, so that slot 1 holds its save. */
+async function leaveSavedRun(page: Page) {
+  await openGame(page);
+  await button(page, 'Play').click();
+  await startRun(page);
+  await page.waitForTimeout(1000);
+  await pause(page);
+  await expect.poll(async () => (await checkpoint(page))?.stats.frames).toBeGreaterThan(0);
+  await quit(page);
+}
+
 test('Continue goes back to the saved field, level and place after a reload', async ({ page }) => {
   test.slow();
   const errors = watchForPageErrors(page);
   await openGame(page);
+  // Without a save, once it has been looked for: Play, and no New game.
+  await expect(button(page, 'Play')).toBeEnabled();
   await expect(button(page, 'New game')).toHaveCount(0);
   await button(page, 'Play').click();
   await startRun(page);
@@ -68,9 +97,11 @@ test('Continue goes back to the saved field, level and place after a reload', as
   await quit(page);
   const saved = await checkpoint(page);
 
+  await watchMainButton(page);
   await reloadGame(page);
   await expect(button(page, 'New game')).toBeVisible();
-  await expect(button(page, 'Play')).toHaveCount(0);
+  // It never read Play while the save was being looked for.
+  expect(await mainNames(page)).toEqual(['Looking for a saved run', 'Continue']);
   await button(page, 'Continue').click();
   await expectRunStarted(page);
   await expect(map(page)).toContainText('Position (1, 0)', { timeout: 30000 });
@@ -91,13 +122,7 @@ test('Continue goes back to the saved field, level and place after a reload', as
 
 test('New game asks first; cancel keeps the save and confirming replaces it', async ({ page }) => {
   const errors = watchForPageErrors(page);
-  await openGame(page);
-  await button(page, 'Play').click();
-  await startRun(page);
-  await page.waitForTimeout(1000);
-  await pause(page);
-  await expect.poll(async () => (await checkpoint(page))?.stats.frames).toBeGreaterThan(0);
-  await quit(page);
+  await leaveSavedRun(page);
   const saved = await checkpoint(page);
 
   const ask = page.getByRole('dialog', { name: 'Start a new game?', exact: true });
@@ -124,5 +149,65 @@ test('New game asks first; cancel keeps the save and confirming replaces it', as
     .poll(async () => (await checkpoint(page))?.stats.frames ?? Infinity)
     .toBeLessThan(saved.stats.frames);
   expect(await checkpoint(page, 'backup')).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('a run started from Play leaves a save of another format version as it is', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await leaveSavedRun(page);
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open('soaptank.runs');
+      open.onsuccess = () => resolve(open.result);
+    });
+    await new Promise<void>((resolve) => {
+      const transaction = database.transaction('runs', 'readwrite');
+      const store = transaction.objectStore('runs');
+      const get = store.get('1.current');
+      get.onsuccess = () => {
+        const save = JSON.parse(get.result);
+        save.checkpoint.version += 1;
+        store.put(JSON.stringify(save), '1.current');
+      };
+      transaction.oncomplete = () => resolve();
+    });
+    database.close();
+  });
+  const stored = async () => [await checkpoint(page), await checkpoint(page, 'backup')];
+  const before = await stored();
+
+  await reloadGame(page);
+  await expect(button(page, 'Play')).toBeEnabled();
+  await expect(button(page, 'New game')).toHaveCount(0);
+  await button(page, 'Play').click();
+  await startRun(page);
+  // Pausing and leaving are save moments.
+  await page.waitForTimeout(1000);
+  await pause(page);
+  await page.waitForTimeout(500);
+  await quit(page);
+  await expect(button(page, 'Play')).toBeEnabled();
+  expect(await stored()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('a store that does not answer holds up Play only briefly', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await page.addInitScript(() => {
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (name, version) =>
+      // A request that never answers.
+      name === 'soaptank.runs' ? ({} as IDBOpenDBRequest) : open(name, version);
+  });
+  await watchMainButton(page);
+  await openGame(page);
+  // Well before the store itself gives up, after 5 seconds.
+  await expect(button(page, 'Play')).toBeEnabled({ timeout: 3000 });
+  await expect(button(page, 'New game')).toHaveCount(0);
+  expect(await mainNames(page)).toEqual(['Looking for a saved run', 'Play']);
+  await button(page, 'Play').click();
+  await expect(page.getByRole('dialog', { name: 'Choose your tanks' })).toBeVisible();
   expect(errors).toEqual([]);
 });
