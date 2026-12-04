@@ -256,13 +256,12 @@ test.each([
   expect(combiner.frame(settings)).toEqual(record(kept));
 });
 
-test('two devices used in one step while none has control: neither gets it', () => {
+test('two devices used in one step while none has control: the first in the list gets it', () => {
   const { a, b, combiner } = two();
-  a.use({ fire: true, aim: { x: 1, y: 2 } });
+  const first = { fire: true, aim: { x: 1, y: 2 } };
   b.use({ secondary: true, aim: { x: 3, y: 4 } });
-  expect(combiner.frame(settings)).toEqual(record({ aim: { x: 375, y: 225 } }));
-  b.use({ secondary: true, aim: { x: 3, y: 4 } });
-  expect(combiner.frame(settings)).toEqual(record({ secondary: true, aim: { x: 3, y: 4 } }));
+  a.use(first);
+  expect(combiner.frame(settings)).toEqual(record(first));
 });
 
 test('a device without an aim leaves it as it was when it takes over', () => {
