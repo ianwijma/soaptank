@@ -14,14 +14,19 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
   // 1 -> 2: a profile gains a name, the time it was last played and an id. Pure code has no random
   // source, so the id is left empty here and the profile service assigns a fresh one.
   (stored) => ({ ...stored, name: 'Player', lastPlayed: null, id: '' }),
-  // 2 -> 3: primary fire, secondary fire and map become bindings. An old profile gets what it
-  // played with (left button, Space) and the map's default key, M. Map takes M: an action that
-  // had it is left with no key (decided by the maintainer).
+  // 2 -> 3: primary fire, secondary fire and map become bindings, with the defaults left button,
+  // Space and M. A default that one of the player's own bindings already holds is not taken: the
+  // old binding wins and the new action starts as not set (decided by the maintainer).
   (stored) => {
     const settings = { ...(stored.settings as Record<string, unknown> | null | undefined) };
-    for (const key of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
-      if (settings[key] === 'KeyM') settings[key] = '';
-    return { ...stored, settings: { ...settings, h7: 'Mouse0', h8: 'Space', h9: 'KeyM' } };
+    const own = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map((key) => settings[key]);
+    for (const [key, code] of [
+      ['h7', 'Mouse0'],
+      ['h8', 'Space'],
+      ['h9', 'KeyM'],
+    ])
+      settings[key] = own.includes(code) ? '' : code;
+    return { ...stored, settings };
   },
 ];
 
