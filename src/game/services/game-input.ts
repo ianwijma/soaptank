@@ -9,7 +9,7 @@ export interface InputView {
   view?: () => ViewGeometry;
   /** The element that shows the visible area, for the pointer's screen rectangle. Left out, the host. */
   area?: () => HTMLElement;
-  /** Devices beside the keyboard and mouse. The game has none yet. */
+  /** Devices beside the keyboard and mouse, in the order of the combiner. The game has a gamepad. */
   devices?: readonly DeviceFactory[];
   /** The map action, which is about the picture: it changes how the minimap is shown. */
   onMap?: () => void;

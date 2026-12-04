@@ -15,6 +15,8 @@ import { viewGeometry, type ViewGeometry, type WindowView } from '@/game/core/vi
 import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
+import { GamepadDevice } from '@/game/services/gamepad-device';
+import { coveredByDialog } from '@/game/services/keyboard-mouse-device';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
@@ -171,8 +173,9 @@ export function GameViewport({
         }
         // What the map action closes the large map to.
         let mapBefore: MapMode = 1;
+        const surface = host.current;
         input = new GameInput(
-          host.current,
+          surface,
           () => settingsRef.current,
           () => {
             world.command({ type: 'pause' });
@@ -187,6 +190,9 @@ export function GameViewport({
           {
             view: currentView,
             area: () => drawing.app.canvas,
+            devices: [
+              (emit) => new GamepadDevice(emit, { blocked: () => coveredByDialog(surface) }),
+            ],
             onMap: () => {
               const next = toggleLargeMap(world.mapMode, mapBefore);
               mapBefore = next.before;
