@@ -7,6 +7,7 @@ import {
   GamepadDevice,
   STICK_AIM_DISTANCE,
   STICK_DEAD_ZONE,
+  STICK_PUSH_ZONE,
 } from '../src/game/services/gamepad-device';
 import type { DeviceAction } from '../src/game/services/input-device';
 import { installInputDom } from './support/input-dom';
@@ -67,9 +68,11 @@ test('a stick inside the dead zone neither moves, aims nor counts as used', () =
   expect(poll()).toEqual(rest);
 });
 
-test('the left stick moves, analog and never longer than 1', () => {
-  pad.left((1 + STICK_DEAD_ZONE) / 2, 0);
-  expect(poll().move.x).toBeCloseTo(0.5, 10);
+test('the left stick gives a direction of length 1, however far it is pushed', () => {
+  for (const push of [STICK_PUSH_ZONE + 0.01, 0.7, 1]) {
+    pad.left(push, 0);
+    expect(poll().move).toEqual({ x: 1, y: 0 });
+  }
   pad.left(0, -1);
   expect(poll().move).toEqual({ x: 0, y: -1 });
   // A square-ish stick reports a corner longer than 1.
@@ -79,8 +82,49 @@ test('the left stick moves, analog and never longer than 1', () => {
   expect(move.x).toBeCloseTo(move.y, 10);
 });
 
+test('a stick is pushed past the outer edge and rests again at the inner one', () => {
+  const moves = (x: number) => {
+    pad.left(x, 0);
+    return poll().move.x;
+  };
+  expect([moves(STICK_PUSH_ZONE), moves(0.31), moves(0.25), moves(0.21)]).toEqual([0, 1, 1, 1]);
+  expect([moves(STICK_DEAD_ZONE), moves(0.25), moves(STICK_PUSH_ZONE)]).toEqual([0, 0, 0]);
+});
+
+test('a worn stick wobbling at an edge never takes the game from the mouse', () => {
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {},
+    () => {},
+    () => {},
+    { devices: [(emit) => new GamepadDevice(emit, { pads: () => pads })] },
+  );
+  dom.pointermove(700, 300);
+  dom.pointerdown();
+  const mouse = game.frame();
+  expect(mouse.fire).toBe(true);
+  for (let step = 0; step < 6; step++) {
+    pad.left(step % 2 ? 0.21 : 0.19, 0);
+    pad.right(0, step % 2 ? -0.19 : -0.21);
+    expect(game.frame()).toEqual(mouse);
+  }
+  // The same wobble left over after a real push: the pad was used once, and the mouse stays.
+  pad.left(1, 0);
+  expect(game.frame().fire).toBe(false);
+  pad.left(0, 0);
+  game.frame();
+  dom.pointerdown();
+  dom.pointermove(700, 301);
+  for (let step = 0; step < 6; step++) {
+    pad.left(step % 2 ? 0.21 : 0.19, 0);
+    expect(game.frame()).toMatchObject({ fire: true, move: { x: 0, y: 0 } });
+  }
+  game.dispose();
+});
+
 test('the right stick aims at a fixed distance from the tank, however far it is pushed', () => {
-  for (const push of [0.3, 0.7, 1]) {
+  for (const push of [0.4, 0.7, 1]) {
     pad.right(0, -push);
     const { aim } = poll();
     expect(aim!.x).toBeCloseTo(cx, 10);
@@ -136,6 +180,42 @@ test('pause, lock and map leave as actions, once a press, and not while a dialog
   // Held through the dialog: not pressed again when it closes.
   poll();
   expect(actions).toEqual(['pause', 'lock', 'map']);
+});
+
+test('with a dialog open the pause button closes the pause menu, and nothing else is done', () => {
+  let closed = 0;
+  const menu = new GamepadDevice((a) => actions.push(a), {
+    pads: () => pads,
+    blocked: () => true,
+    closePause: () => closed++,
+  });
+  for (const button of ['lock', 'map', 'pause', 'pause'] as const) {
+    pad.hold(button);
+    menu.poll(settings);
+    pad.hold(button, false);
+    menu.poll(settings);
+  }
+  expect(closed).toBe(2);
+  expect(actions).toEqual([]);
+  menu.dispose();
+});
+
+test('what is pressed during a menu is no new press once play goes on', () => {
+  poll();
+  pad.left(1, 0);
+  pad.hold('pause');
+  pad.hold('map');
+  device.watch();
+  expect(actions).toEqual([]);
+  // Held through the menu's end: it moves, but presses nothing and takes nothing over.
+  expect(poll()).toMatchObject({ move: { x: 1, y: 0 }, used: false });
+  expect(actions).toEqual([]);
+  // Let go during a menu and pressed after it: a press again.
+  pad.hold('map', false);
+  device.watch();
+  pad.hold('map');
+  expect(poll().used).toBe(true);
+  expect(actions).toEqual(['map']);
 });
 
 test('a press or a push is a use, once; holding, letting go and spring-back are not', () => {

@@ -56,7 +56,7 @@ const world = (page: Page) =>
     throw new Error('No World found.');
   });
 
-test('a gamepad moves, aims, fires, changes the map and pauses the game', async ({ page }) => {
+test('a gamepad moves, aims, fires, changes the map, pauses and resumes', async ({ page }) => {
   test.setTimeout(90000);
   const errors = watchForPageErrors(page);
   await stubGamepad(page);
@@ -85,9 +85,27 @@ test('a gamepad moves, aims, fires, changes the map and pauses the game', async 
   await expect.poll(async () => (await world(page)).mapMode).not.toBe(mapMode);
   await button(page, 8, false);
 
-  const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
-  await button(page, 9, true);
+  // Start opens the pause menu and closes it again.
+  const paused = page.getByRole('dialog', { name: 'Paused', exact: true }),
+    start = async () => {
+      await button(page, 9, true);
+      // Held long enough to be read by a step.
+      await page.waitForTimeout(200);
+      await button(page, 9, false);
+      await page.waitForTimeout(200);
+    };
+  await start();
   await expect(paused).toBeVisible();
-  await button(page, 9, false);
+  await start();
+  await expect(paused).toHaveCount(0);
+
+  // It closes nothing else: with the settings in front it does nothing.
+  await start();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await expect(settings).toBeVisible();
+  await start();
+  await page.waitForTimeout(1500);
+  await expect(settings).toBeVisible();
   expect(errors).toEqual([]);
 });

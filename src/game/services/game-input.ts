@@ -45,6 +45,10 @@ export class GameInput {
   frame(): InputFrame {
     return this.devices.frame(this.settings(), this.view());
   }
+  /** A frame without a step: see `InputDevice.watch`. */
+  watch() {
+    this.devices.watch();
+  }
   clear(stopFire = true) {
     this.devices.release(stopFire);
   }
