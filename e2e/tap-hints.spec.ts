@@ -97,6 +97,125 @@ for (const focusOnTap of [true, false]) {
   });
 }
 
+/** A fixture of the visual QA server, started: a component alone, without the app around it. */
+async function openFixture(page: Page, name: string) {
+  await page.goto('http://127.0.0.1:3102');
+  await page.getByLabel('Fixture').selectOption(name);
+  await page.getByRole('button', { name: 'Start', exact: true }).tap();
+  await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
+}
+const widgets = (page: Page) => ({
+  sort: page.getByRole('button', { name: 'Sort tanks', exact: true }),
+  equipment: page.getByRole('button', { name: 'Tank equipment details', exact: true }),
+  hint: page.getByLabel('Widget description'),
+});
+const SORT_HINT = 'Sort your list of tanks by...';
+const EQUIPMENT_HINT = 'All the detailed information for the tank';
+
+for (const focusOnTap of [true, false]) {
+  test.describe(`phone, hint line, a tap ${focusOnTap ? 'focuses' : 'does not focus'}`, () => {
+    test.use(PHONE);
+
+    test('tapping one widget while another is open shows its own hint', async ({ page }) => {
+      const errors = watchForPageErrors(page);
+      if (!focusOnTap)
+        await page.addInitScript(() =>
+          document.addEventListener('mousedown', (event) => event.preventDefault(), true),
+        );
+      await openFixture(page, 'viewer-sort-statistics');
+      const { sort, equipment, hint } = widgets(page);
+      await sort.tap({ position: { x: 3, y: 3 } });
+      await expect(hint).toHaveText(SORT_HINT);
+      await equipment.tap();
+      await expect(equipment).toHaveAttribute('aria-expanded', 'true');
+      await expect(sort).toHaveAttribute('aria-expanded', 'false');
+      await expect(hint).toHaveText(EQUIPMENT_HINT);
+      await sort.tap({ position: { x: 3, y: 3 } });
+      await expect(sort).toHaveAttribute('aria-expanded', 'true');
+      await expect(equipment).toHaveAttribute('aria-expanded', 'false');
+      await expect(hint).toHaveText(SORT_HINT);
+      await tapElsewhere(page);
+      await expect(sort).toHaveAttribute('aria-expanded', 'false');
+      await expect(hint).toHaveText('');
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
+// A touch laptop: what a finger opened, a mouse press elsewhere closes too.
+test.describe('touch laptop', () => {
+  test.use({ viewport: { width: 1200, height: 1000 }, hasTouch: true });
+
+  test('a mouse press elsewhere closes what a tap opened', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await openFixture(page, 'viewer-sort-statistics');
+    const { sort, equipment, hint } = widgets(page);
+    await sort.tap({ position: { x: 3, y: 3 } });
+    await expect(sort).toHaveAttribute('aria-expanded', 'true');
+    // Without moving the mouse onto the widget first: it has no pointerleave to close it.
+    await page.mouse.click(5, 900);
+    await expect(sort).toHaveAttribute('aria-expanded', 'false');
+    await expect(hint).toHaveText('');
+    await equipment.tap();
+    await expect(equipment).toHaveAttribute('aria-expanded', 'true');
+    await page.mouse.click(5, 900);
+    await expect(equipment).toHaveAttribute('aria-expanded', 'false');
+    await openFixture(page, 'creator-selection-info');
+    const popup = page.locator('.creator-weapon-info-popup');
+    await page.getByRole('button', { name: 'Info for Seeker Carrier', exact: true }).tap();
+    await expect(popup).toHaveCount(1);
+    await page.mouse.click(5, 900);
+    await expect(popup).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});
+
+/**
+ * A tap `outside` CSS pixels under the drawn control, whose own box is returned: it must be less
+ * than 24 high, or there is nothing to enlarge.
+ */
+async function tapUnder(page: Page, target: Locator, outside: number) {
+  const box = (await target.boundingBox())!;
+  expect(box.height).toBeLessThan(24 - outside);
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height + outside);
+}
+
+// Upright, the 550x450 screens are shrunk to the width: the drawn controls are a few millimetres,
+// so a finger's target reaches past them, 24 CSS pixels at least.
+test.describe('phone held upright', () => {
+  test.use({
+    ...PHONE,
+    viewport: { width: 390, height: 844 },
+    screen: { width: 390, height: 844 },
+  });
+
+  test('the equipment panel opens from a tap just outside its drawn bar', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await openViewer(page, (target) => target.tap());
+    await page
+      .getByRole('button', { name: /^Details for / })
+      .first()
+      .tap();
+    const { equipment } = widgets(page);
+    // Its slide into the pane is over when the button stands still.
+    await expect(equipment).toBeEnabled();
+    await page.waitForTimeout(1500);
+    await tapUnder(page, equipment, 1.5);
+    await expect(equipment).toHaveAttribute('aria-expanded', 'true');
+    expect(errors).toEqual([]);
+  });
+
+  test('weapon info opens from a tap just outside its drawn icon', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await openFixture(page, 'creator-selection-info');
+    const icon = page.getByRole('button', { name: 'Info for Seeker Carrier', exact: true });
+    // The fixture draws at one CSS pixel per stage pixel: the icon is 14 by 15.
+    await tapUnder(page, icon, 3);
+    await expect(page.locator('.creator-weapon-info-popup')).toHaveCount(1);
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('phone, creator', () => {
   test.use(PHONE);
 

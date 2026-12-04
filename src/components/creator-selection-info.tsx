@@ -27,7 +27,7 @@ export function CreatorSelectionInfo({ icons }: { icons: CreatorWeaponIcon[] }) 
     >
       {icons.map((item) => (
         <button
-          className="creator-weapon-info-icon"
+          className="creator-weapon-info-icon finger-target"
           key={item.key}
           data-part-key={item.key}
           aria-label={`Info for ${partById(item.type)?.name ?? item.type}`}

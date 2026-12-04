@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { TANK_VIEWER, viewerWidget, viewerRoot, type ViewerSort } from '@/game/core/tank-viewer';
 import { ViewerArt, ViewerGroup, ViewerButton, viewerTransform } from './tank-viewer-art';
@@ -28,7 +28,8 @@ export function TankViewerSort({
   enabled: boolean;
   onOpen: (open: boolean) => void;
   onSort: (sort: ViewerSort) => void;
-  onHover: (text: string) => void;
+  /** The viewer's one hint line, which other controls write too: a setter, to clear only ours. */
+  onHover: Dispatch<SetStateAction<string>>;
   x?: number;
 }) {
   const icon = open ? 1224 : 1221,
@@ -63,9 +64,12 @@ export function TankViewerSort({
     });
     return unsubscribe;
   }, [stage, icon, menu]);
+  // A tap's `pointerenter` comes before its press, so the control tapped next has set its hint
+  // by the time this one closes: only our own text is cleared.
+  const clearHint = () => onHover((hint) => (hint === description ? '' : hint));
   const close = () => {
     onOpen(false);
-    onHover('');
+    clearHint();
   };
   // By touch the menu stays when the finger lifts, so an option can be tapped.
   useTapAway(rootElement, open, close);
@@ -84,7 +88,7 @@ export function TankViewerSort({
           if (event.pointerType !== 'touch') close();
         }}
         onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) onHover('');
+          if (!event.currentTarget.contains(event.relatedTarget)) clearHint();
         }}
       >
         <button
@@ -93,7 +97,10 @@ export function TankViewerSort({
           aria-expanded={open}
           disabled={!enabled}
           style={{ left: b.x, top: b.y, width: b.width, height: b.height }}
-          onClick={() => onOpen(true)}
+          onClick={() => {
+            onOpen(true);
+            onHover(description);
+          }}
           onFocus={() => {
             onOpen(true);
             onHover(description);

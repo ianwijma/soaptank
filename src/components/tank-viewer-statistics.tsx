@@ -1,10 +1,11 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { TANK_VIEWER, viewerWidget, viewerEquipmentFields } from '@/game/core/tank-viewer';
 import { ViewerArt, ViewerFields, ViewerGroup } from './tank-viewer-art';
 import { useTapAway } from './use-tap-away';
+const HINT = 'All the detailed information for the tank';
 /** The statistics buttons: closed mask, fresh ten-frame expanding child, immediate collapse. */
 export function TankViewerStatistics({
   stage,
@@ -13,7 +14,8 @@ export function TankViewerStatistics({
 }: {
   stage: StageRuntime;
   tank: TankDesign;
-  onHover: (text: string) => void;
+  /** The viewer's one hint line, which other controls write too: a setter, to clear only ours. */
+  onHover: Dispatch<SetStateAction<string>>;
 }) {
   const [open, setOpen] = useState(false),
     windowRef = useRef<HTMLDivElement>(null),
@@ -49,11 +51,12 @@ export function TankViewerStatistics({
     clip = w.children.find((p) => p.name === 'textBoxes_mc')!;
   const show = () => {
     setOpen(true);
-    onHover('All the detailed information for the tank');
+    onHover(HINT);
   };
+  // Another control may have set its hint already (a tap's `pointerenter` comes before its press).
   const hide = () => {
     setOpen(false);
-    onHover('');
+    onHover((hint) => (hint === HINT ? '' : hint));
   };
   // The button covers the open window, so a tap on the window leaves it open.
   useTapAway(hit, open, hide);
@@ -83,7 +86,7 @@ export function TankViewerStatistics({
       </div>
       <button
         ref={hit}
-        className="viewer-button"
+        className="viewer-button finger-target"
         aria-label="Tank equipment details"
         aria-expanded={open}
         onPointerEnter={show}
