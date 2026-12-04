@@ -63,6 +63,15 @@ export function refusedBinding(code: string, holder: Hotkey, action: Hotkey) {
   return `${hotkeyLabel(code)} stays with ${name(holder)}. Pick another for ${name(action)}.`;
 }
 
+/** The pointer to the actions that have no key, in the bottom notice's style; empty with none. */
+export function unsetKeysNotice(settings: Settings) {
+  const names = HOTKEYS.filter(([key]) => !settings[key]).map(([, name]) => name.toUpperCase());
+  if (!names.length) return '';
+  const last = names.pop()!;
+  const list = names.length ? `${names.join(', ')} AND ${last}` : last;
+  return `NO KEY SET FOR ${list}: SEE SETTINGS, HOTKEY OPTIONS`;
+}
+
 /** What leaving the hot keys screen puts in force: all of the draft's bindings, or none of them. */
 export function leaveBindings(saved: Settings, draft: Settings, save: boolean): Settings {
   if (!save) return saved;

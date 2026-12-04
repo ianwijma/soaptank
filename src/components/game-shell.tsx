@@ -43,6 +43,7 @@ import {
 } from '@/game/services/profile';
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
+import { unsetKeysNotice } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
 import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
@@ -65,6 +66,7 @@ import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
 import { Dialog } from './ui';
 import { UpdateNotice } from './update-notice';
+import { KeysNotice } from './keys-notice';
 import { mayReloadForUpdate, showsUpdateNotice } from '@/game/core/app-update';
 import { AppUpdate } from '@/game/services/service-worker';
 
@@ -883,6 +885,15 @@ export default function GameShell() {
       <UpdateNotice
         shown={showsUpdateNotice({ ...updateState, updateReady })}
         onReload={() => appUpdate.apply()}
+      />
+      {/* After the update notice in the page: the stylesheet stacks the two. */}
+      <KeysNotice
+        text={
+          updateState.onMainMenu && profile && !profile.unsetKeysNoticeDismissed
+            ? unsetKeysNotice(profile.settings)
+            : ''
+        }
+        onDismiss={() => updateProfile((p) => ({ ...p, unsetKeysNoticeDismissed: true }))}
       />
       {/* A small notice over the bottom of the window; it takes no room from the stage. */}
       <p className="save-notice" aria-live="polite">

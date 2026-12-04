@@ -6,7 +6,18 @@ import {
   changeSetting,
   leaveBindings,
   refusedBinding,
+  unsetKeysNotice,
 } from '../src/game/core/settings-screen';
+
+test('the pointer names the actions that have no key, and is empty with none', () => {
+  expect(unsetKeysNotice(DEFAULT_SETTINGS)).toBe('');
+  expect(unsetKeysNotice({ ...DEFAULT_SETTINGS, h8: '' })).toBe(
+    'NO KEY SET FOR SECONDARY FIRE: SEE SETTINGS, HOTKEY OPTIONS',
+  );
+  expect(unsetKeysNotice({ ...DEFAULT_SETTINGS, h7: '', h8: '', h9: '' })).toBe(
+    'NO KEY SET FOR FIRE, SECONDARY FIRE AND MAP: SEE SETTINGS, HOTKEY OPTIONS',
+  );
+});
 
 test('every action takes a free key or mouse button', () => {
   for (const [action] of HOTKEYS)

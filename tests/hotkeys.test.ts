@@ -161,6 +161,23 @@ test('the context menu is suppressed only on the stage, while the right button i
     });
 });
 
+test('a browser menu that opens lets go of everything held, so nothing stays on', () => {
+  withDevice({ h7: 'Mouse2' }, (dom, poll, actions) => {
+    const menu = (clientX: number) =>
+      dom.win.emit('contextmenu', { target: dom.host, clientX, clientY: 500 });
+    dom.keydown('KeyD');
+    dom.pointerdown({ button: 2 });
+    // On the stage no menu opens: the fire goes on.
+    menu(600);
+    expect(poll()).toMatchObject({ fire: true, move: { x: 1, y: 0 } });
+    expect(actions).toEqual([]);
+    // Beside it the menu takes the button's release.
+    menu(20);
+    expect(poll()).toMatchObject({ fire: false, move: { x: 0, y: 0 } });
+    expect(actions).toEqual(['release-fire']);
+  });
+});
+
 test('the map and pause actions work from a key or a button', () => {
   withDevice({}, (dom, _poll, actions) => {
     dom.keydown('KeyM');

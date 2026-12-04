@@ -403,6 +403,11 @@ export interface Profile {
   secondaryHelpSeen: boolean;
   tankViewerHelpSeen: boolean;
   creatorHelpSeen: boolean;
+  /**
+   * The player dismissed the pointer to actions with no key. Holds only while an action has none,
+   * and an imported file never brings it along.
+   */
+  unsetKeysNoticeDismissed: boolean;
   progression: TankDesign[];
   tanks: TankDesign[];
   settings: Settings;

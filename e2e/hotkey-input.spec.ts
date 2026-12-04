@@ -60,18 +60,20 @@ test('real keyboard events preserve logical aliases, direction priority and Spac
 });
 
 /** The running World, read from the props the game screen was given (the app has no debug hook). */
-const shotsFired = (page: Page) =>
+const worldStats = (page: Page) =>
   page.evaluate(() => {
-    type Fiber = { memoizedProps?: { world?: { stats?: { shots: number } } }; return?: Fiber };
+    type Stats = { shots: number; frames: number };
+    type Fiber = { memoizedProps?: { world?: { stats?: Stats } }; return?: Fiber };
     const host = document.querySelector('.game-canvas')!;
     const key = Object.keys(host).find((name) => name.startsWith('__reactFiber$'))!;
     let fiber = (host as unknown as Record<string, Fiber | undefined>)[key];
     for (; fiber; fiber = fiber.return) {
-      const shots = fiber.memoizedProps?.world?.stats?.shots;
-      if (shots !== undefined) return shots;
+      const stats = fiber.memoizedProps?.world?.stats;
+      if (stats) return { shots: stats.shots, frames: stats.frames };
     }
     throw new Error('No World found.');
   });
+const shotsFired = async (page: Page) => (await worldStats(page)).shots;
 
 /** Listens after the game does, so it sees what the game made of the event. */
 const watchContextMenu = (page: Page) =>
@@ -159,9 +161,17 @@ test('the right button fires once bound, with no context menu; a conflicting bin
   await expect.poll(() => shotsFired(page), { timeout: 15000 }).toBeGreaterThan(before);
   await page.mouse.up({ button: 'right' });
   await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'true');
-  // Beside the stage the browser keeps its menu, during play too.
-  await page.mouse.click(outside.x, outside.y, { button: 'right' });
+  // Beside the stage the browser keeps its menu, during play too. That menu would swallow the
+  // button's release, so the fire stops although the button is still down here.
+  await page.mouse.move(outside.x, outside.y);
+  await page.mouse.down({ button: 'right' });
   await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'false');
+  const stopped = await worldStats(page);
+  await expect
+    .poll(async () => (await worldStats(page)).frames, { timeout: 15000 })
+    .toBeGreaterThan(stopped.frames + 100);
+  expect((await worldStats(page)).shots).toBe(stopped.shots);
+  await page.mouse.up({ button: 'right' });
 
   // M opens the large map and closes it again.
   const description = page.locator('#map-description');
