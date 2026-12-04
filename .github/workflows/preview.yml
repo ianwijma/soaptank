@@ -186,8 +186,18 @@ jobs:
           [ "$OWNER_TYPE" = Organization ] && scope=orgs || scope=users
           base="/$scope/$OWNER/packages/container/$IMAGE/versions"
           prefix="pr-$PR-"
-          versions=$(gh api --paginate "$base?per_page=100" \
-            --jq ".[] | select(.metadata.container.tags | any(startswith(\"$prefix\"))) | [.id, (.metadata.container.tags | all(startswith(\"$prefix\"))), (.metadata.container.tags | join(\",\"))] | @tsv")
+          err="$RUNNER_TEMP/versions.err"
+          if ! versions=$(gh api --paginate "$base?per_page=100" \
+            --jq ".[] | select(.metadata.container.tags | any(startswith(\"$prefix\"))) | [.id, (.metadata.container.tags | all(startswith(\"$prefix\"))), (.metadata.container.tags | join(\",\"))] | @tsv" 2> "$err"); then
+            # No image of this repo was ever pushed (a PR closed before the first preview or the
+            # first develop build): there is nothing to delete. Any other error still fails.
+            if grep -q "HTTP 404" "$err"; then
+              echo "No $IMAGE package yet; nothing to delete"
+              exit 0
+            fi
+            cat "$err" >&2
+            exit 1
+          fi
           if [ -z "$versions" ]; then
             echo "No $prefix* versions of $IMAGE"
             exit 0
