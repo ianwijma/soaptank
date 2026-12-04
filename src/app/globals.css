@@ -260,7 +260,8 @@ p {
   background: none;
 }
 /* Over the save notice, in the same look; in window pixels, so its button stays a thumb's size. */
-.update-notice {
+.update-notice,
+.keys-notice {
   position: fixed;
   z-index: 40;
   left: 50%;
@@ -277,9 +278,22 @@ p {
   letter-spacing: 1px;
   white-space: nowrap;
 }
-.update-notice:empty {
+.update-notice:empty,
+.keys-notice:empty {
   padding: 0;
   background: none;
+}
+/* The pointer to actions with no key: the same box, but its sentence wraps. */
+.keys-notice {
+  /* From `left: 50%` alone a long text would wrap at half the window. */
+  width: max-content;
+  max-width: calc(100dvw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  line-height: 1.5;
+  white-space: normal;
+}
+/* With both showing, the pointer is above the update notice. */
+.update-notice:not(:empty) ~ .keys-notice {
+  bottom: calc(84px + env(safe-area-inset-bottom));
 }
 .main-stage {
   position: relative;
