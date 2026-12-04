@@ -15,7 +15,9 @@ const cssBuild = await Bun.build({
 if (!cssBuild.success)
   throw new AggregateError(cssBuild.logs, 'Could not build shared game styles');
 const css = await cssBuild.outputs[0].text();
-const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Soap Tank visual fixtures</title>
+// The empty icon stops the browser asking for /favicon.ico: the 404 reached the console of whichever
+// fixture test came first in a browser, and failed it.
+const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Soap Tank visual fixtures</title><link rel="icon" href="data:,">
 <link rel="stylesheet" href="/game.css">
 <style>body{margin:30px;background:#0b2029;color:#d5f3fa;font:14px Arial}main{width:550px;margin:auto}h1{font-size:20px}main>label{display:block;margin:12px 0}main>button,main>label select,#pause-flow-controls button{font:inherit;padding:6px;background:#234553;color:white;border:1px solid #7096a4}#stage{width:550px;height:450px;margin:20px 0;background:#0b3c5a}canvas{width:550px;height:450px}output{display:block;line-height:1.6}main>p{color:#a2c5d2}#stage{position:relative}.modal-scrim{position:absolute;inset:0;backdrop-filter:blur(3px)}.stage-dialog{position:absolute;inset:0;width:550px;height:450px;overflow:hidden}.dialog-heading,.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.win-screen img{max-width:none}.win-screen-button:focus-visible{outline:1px solid white}.main-stage{position:relative;width:550px;height:450px}.main-flashes{position:absolute;left:-40px;top:-40px;width:630px;height:530px;z-index:30;pointer-events:none}.game-canvas{position:absolute;inset:0;outline:0;touch-action:none}.game-canvas canvas{display:block;width:550px!important;height:450px!important}</style>
 <main><h1>Soap Tank visual fixtures</h1><p>Deterministic simulation snapshots.</p>
