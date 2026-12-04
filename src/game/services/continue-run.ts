@@ -10,8 +10,13 @@ import { runSaves, type RunSaves } from './run-saves';
 export type SavedRun =
   /** The slot holds no run save: a new run may save into it. */
   | { status: 'none' }
-  /** There is a save that cannot be read or continued: only New game replaces it. */
+  /** There is a damaged save: only New game replaces it. */
   | { status: 'unusable' }
+  /**
+   * There is a save of another save-format version: it no longer matches (plan, workstream C,
+   * "After a game update"). Only New game replaces it.
+   */
+  | { status: 'outdated' }
   /** The store did not say, or the slot holds another profile now: nothing is offered or written. */
   | { status: 'keep' }
   | { status: 'continue'; checkpoint: Checkpoint };
@@ -38,7 +43,8 @@ function judge(record: unknown, profileId: string): Verdict {
 /**
  * The run to continue in the slot, for the profile. A save of another profile is removed, while
  * the slot still holds this profile. An unreadable current checkpoint gives way to the backup. A
- * save of another save-format version is no run to continue and is left as it is.
+ * save of another save-format version is no run to continue and is left as it is, also when it is
+ * the backup that has it.
  */
 export async function findSavedRun(
   slot: number,
@@ -68,9 +74,10 @@ export async function findSavedRun(
       saves.remove(slot);
       return { status: 'none' };
     }
+    if (verdict === 'does-not-match') return { status: 'outdated' };
     unusable = true;
     // Only an unreadable current checkpoint has another one behind it.
-    if (verdict !== 'unreadable' || read.source === 'backup') break;
+    if (read.source === 'backup') break;
   }
   return { status: unusable ? 'unusable' : 'none' };
 }

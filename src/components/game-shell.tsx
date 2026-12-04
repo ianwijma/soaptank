@@ -734,11 +734,14 @@ export default function GameShell() {
   };
   const mayReload = mayReloadForUpdate(updateState);
   const atMenu = !!pack && !!profile && !selecting && screen === 'menu';
+  // A save of another version is shown like a damaged one until the plan's progression fallback
+  // is built.
+  const cannotContinue = savedRun === 'unusable' || savedRun === 'outdated';
   // A run is never left unsaved without a word: the menu says what a run from Play would do, and
   // a run that is not saved says so while it goes on.
   const saveNotice = storageError
     ? 'LOCAL SAVING UNAVAILABLE'
-    : atMenu && savedRun === 'unusable'
+    : atMenu && cannotContinue
       ? 'SAVED RUN COULD NOT BE READ · PLAY WILL NOT SAVE · NEW GAME REPLACES IT'
       : atMenu && savedRun === 'keep'
         ? 'SAVED RUN NOT AVAILABLE · PLAY MAY NOT SAVE'
@@ -785,7 +788,7 @@ export default function GameShell() {
                 main={
                   savedRun === 'unknown' ? 'loading' : savedRun === 'continue' ? 'continue' : 'play'
                 }
-                replaceable={savedRun === 'unusable'}
+                replaceable={cannotContinue}
                 overlayRoot={menuOverlay}
                 onAction={(name) => {
                   if (menuMotion.busy || resuming.current) return;

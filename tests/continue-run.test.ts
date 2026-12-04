@@ -89,11 +89,25 @@ describe('findSavedRun', () => {
     expect(await findSavedRun(1, 'ann', slot('junk'))).toEqual(unusable);
   });
 
-  test('keeps a save of another save-format version, and does not try the backup', async () => {
+  /** A save as another version of the game would have written it. */
+  const stale = () => {
     const other = save();
     other.checkpoint.version += 1;
-    const found = slot(other, save());
-    expect(await findSavedRun(1, 'ann', found)).toEqual(unusable);
+    return other;
+  };
+  const outdated = { status: 'outdated' } as const;
+
+  test('tells a save of another version from a damaged one, and leaves it', async () => {
+    // The backup, though it matches, is not tried: the current checkpoint can be read.
+    const found = slot(stale(), save());
+    expect(await findSavedRun(1, 'ann', found)).toEqual(outdated);
+    expect(found.removed).toEqual([]);
+    expect(await findSavedRun(1, 'ann', slot(stale()))).toEqual(outdated);
+  });
+
+  test('says the same of a backup of another version behind a damaged checkpoint', async () => {
+    const found = slot('junk', stale());
+    expect(await findSavedRun(1, 'ann', found)).toEqual(outdated);
     expect(found.removed).toEqual([]);
   });
 });
@@ -120,7 +134,7 @@ describe('savesForNewRun', () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const holds = () => true;
 
-  for (const status of ['keep', 'unusable', 'none'] as const)
+  for (const status of ['keep', 'unusable', 'outdated', 'none'] as const)
     for (const write of ['write', 'writeNow'] as const)
       test(`${write} of a run started on a "${status}" slot`, async () => {
         const { calls, saves } = recording();
