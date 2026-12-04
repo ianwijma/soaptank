@@ -4,7 +4,7 @@
  */
 
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 5;
+export const PROFILE_VERSION = 6;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -59,6 +59,14 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
       g7: 'Pad7',
       g8: 'Pad6',
       g9: 'Pad8',
+    },
+  }),
+  // 5 -> 6: the touch sticks can be swapped. An older profile has them as they were: not swapped.
+  (stored) => ({
+    ...stored,
+    settings: {
+      ...(stored.settings as Record<string, unknown> | null | undefined),
+      swapSticks: false,
     },
   }),
 ];

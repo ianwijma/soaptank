@@ -249,6 +249,25 @@ export const boxToVisible = (view: ViewGeometry, point: Vec): Vec => {
   };
 };
 
+/**
+ * Where a teleport goes for an aim stick pushed like `push` (not zero; a length over 1 counts as
+ * 1), in the visible area: a full push reaches the edge of the visible view in the stick's direction
+ * (decided on 2026-12-04), half a push half of the way from the avatar.
+ */
+export const teleportPoint = (view: ViewGeometry, push: Vec): Vec => {
+  const pushed = Math.sqrt(push.x * push.x + push.y * push.y),
+    x = push.x / pushed,
+    y = push.y / pushed,
+    tank = boxToVisible(view, { x: view.box.cx, y: view.box.cy }),
+    // From the tank to the view's edge that way, in pixels of the visible area.
+    edge = Math.min(
+      x ? (x > 0 ? view.visible.width - tank.x : -tank.x) / x : Infinity,
+      y ? (y > 0 ? view.visible.height - tank.y : -tank.y) / y : Infinity,
+    ),
+    reach = Math.min(1, pushed) * edge;
+  return { x: tank.x + x * reach, y: tank.y + y * reach };
+};
+
 /** A field point to the visible area, with `center` (the avatar) held at the box's centre. */
 export const fieldToVisible = (view: ViewGeometry, point: Vec, center: Vec): Vec => {
   const centre = boxCentre(view);

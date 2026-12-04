@@ -1027,6 +1027,25 @@ p {
   stroke: #e1f5f7cc;
   stroke-width: 2;
 }
+/* The secondary-fire button beside the aim stick: its ring, brighter while it is held. */
+.touch-button {
+  fill: #08171e59;
+  stroke: #b5e8f5cc;
+  stroke-width: 2;
+}
+.touch-sticks [data-pressed] .touch-button {
+  fill: #b5e8f580;
+  stroke: #e1f5f7;
+}
+.touch-button-label {
+  fill: #e1f5f7;
+  font:
+    11px Arial,
+    sans-serif;
+  letter-spacing: 1px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
 /* The host is the box; the canvas covers the window, from the box's negative origin. */
 .game-canvas canvas {
   display: block;
@@ -1981,6 +2000,11 @@ p {
 }
 .authored-settings .binding-row.binding-pad {
   grid-template-columns: 1fr;
+}
+/* The swap of the touch sticks: one field across the key and the pad columns. */
+.authored-settings .binding-row.binding-swap {
+  grid-column: 1 / -1;
+  white-space: nowrap;
 }
 .authored-settings .binding-name {
   font-size: 12px;
