@@ -3,7 +3,7 @@ import tanks from '../src/game/data/tanks.json' with { type: 'json' };
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import { touch } from './helpers/touch';
-import { withWorld } from './helpers/wide-window';
+import { waitForHud, withWorld } from './helpers/wide-window';
 
 // The test arena (docs/v2-plan.md, workstream F): an area of the one game frame at `/arena`.
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
@@ -231,20 +231,14 @@ test('the panel starts under the weapon panel of a tank with many weapons', asyn
   await openGame(page);
   await enter(page);
   expect(await withWorld(page, (world) => world.player.design.id)).toBe(heavy.id);
-  const canvas = page.locator('.game-canvas canvas');
-  const box = (await canvas.boundingBox())!;
-  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.6);
-  await page.mouse.down();
-  await page.keyboard.down('Space');
   // The weapon panel slides in; where the renderer painted it is in stage pixels of the view.
-  await page.waitForTimeout(2000);
-  const painted = (await canvas.getAttribute('data-hud-weapons'))!.split(',').map(Number);
-  await page.keyboard.up('Space');
-  await page.mouse.up();
+  const painted = (await waitForHud(page)).weapons!;
+  const box = (await page.locator('.game-canvas canvas').boundingBox())!;
   const scale = box.width / (await withWorld(page, (world) => world.viewArea.width as number));
-  const bottom = box.y + (painted[1] + painted[3]) * scale;
-  expect(painted[3]).toBeGreaterThan(0);
-  expect((await panel(page).boundingBox())!.y).toBeGreaterThanOrEqual(bottom);
+  expect(painted.height).toBeGreaterThan(0);
+  expect((await panel(page).boundingBox())!.y).toBeGreaterThanOrEqual(
+    box.y + (painted.y + painted.height) * scale,
+  );
 });
 
 for (const [held, width, height] of [
