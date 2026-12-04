@@ -723,6 +723,7 @@ export default function GameShell() {
                 {screen === 'game' && world.mode === 'secondary-help' ? (
                   <SecondaryHelpPanel
                     layout={hudPlacement}
+                    binding={profile.settings.h8}
                     onClose={() => {
                       world.command({ type: 'close-secondary-help' });
                       refresh();

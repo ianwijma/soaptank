@@ -130,7 +130,7 @@ const v1 = (over: Record<string, unknown> = {}) => {
   const { name: _n, lastPlayed: _l, ...rest } = profile({ progression: [STARTER] });
   return JSON.stringify({ ...rest, version: 1, ...over });
 };
-const BROKEN = ['{not json', JSON.stringify({ ...profile(), version: 3 })];
+const BROKEN = ['{not json', JSON.stringify({ ...profile(), version: 4 })];
 const states = () => listSlots().map((s) => s.state);
 
 test('an empty store lists six empty slots and reads nothing as selected', () => {
@@ -159,7 +159,7 @@ test('an existing profile under the original key is slot 1 and upgrades on load,
     expect(storage.items.get(SLOT_1_KEY)).toBe(raw);
     expect(saveSelectedProfile(loaded.profile)).toBe(true);
     expect([...storage.items.keys()]).toEqual([SLOT_1_KEY]);
-    expect(JSON.parse(storage.items.get(SLOT_1_KEY)!).version).toBe(2);
+    expect(JSON.parse(storage.items.get(SLOT_1_KEY)!).version).toBe(3);
   });
 });
 
@@ -188,7 +188,7 @@ test('each slot is empty, ok with a summary, or broken with its reason', () => {
       ),
     );
     storage.items.set(slot(2), '{not json');
-    storage.items.set(slot(3), JSON.stringify({ ...profile(), version: 3 }));
+    storage.items.set(slot(3), JSON.stringify({ ...profile(), version: 4 }));
     storage.items.set(slot(4), JSON.stringify({ ...profile(), version: 'x' }));
     expect(listSlots()).toEqual([
       // STARTER is a built-in tank, so only the saved enemy is the player's own.
@@ -282,7 +282,7 @@ test('selecting an empty slot makes a default profile there and stamps the time'
     expect(loadSelectedProfile().slot).toBe(3);
     expect(storage.items.get(SELECTED)).toBe('3');
     expect(JSON.parse(storage.items.get(slot(3))!)).toMatchObject({
-      version: 2,
+      version: 3,
       name: 'Player',
       lastPlayed: 1234,
     });
@@ -480,7 +480,7 @@ test('importing a version 1 file upgrades it', () => {
   withStorage((storage) => {
     expect(importIntoSlot(2, v1()).ok).toBe(true);
     expect(JSON.parse(storage.items.get(slot(2))!)).toMatchObject({
-      version: 2,
+      version: 3,
       name: 'Player',
       lastPlayed: null,
     });
@@ -511,7 +511,7 @@ test('a bad file or a used slot changes nothing and gives the reason', () => {
 test('a read that throws makes the slot unavailable: no write, import, select, copy or delete', () => {
   withStorage((storage) => {
     // Slot 2 holds a record from a newer game; its reads throw while writes would work.
-    const hidden = JSON.stringify({ ...profile({ name: 'Hidden' }), version: 3 });
+    const hidden = JSON.stringify({ ...profile({ name: 'Hidden' }), version: 4 });
     storage.items.set(slot(2), hidden);
     storage.items.set(slot(1), JSON.stringify(profile({ name: 'One' })));
     storage.failGetKeys = new Set([slot(2)]);
@@ -717,7 +717,7 @@ test('a broken slot is exported byte for byte under a broken file name', () => {
     const texts = [
       '  {not json é\n',
       '',
-      JSON.stringify({ ...profile(), version: 3 }, null, 4),
+      JSON.stringify({ ...profile(), version: 4 }, null, 4),
       JSON.stringify({ ...profile(), version: 1, tanks: 'x' }) + '\n\n',
     ];
     texts.forEach((text, i) => storage.items.set(slot(i + 1), text));

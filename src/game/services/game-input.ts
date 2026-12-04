@@ -11,6 +11,8 @@ export interface InputView {
   area?: () => HTMLElement;
   /** Devices beside the keyboard and mouse. The game has none yet. */
   devices?: readonly DeviceFactory[];
+  /** The map action, which is about the picture: it changes how the minimap is shown. */
+  onMap?: () => void;
 }
 
 /** Combines the input devices into the one input record a World step takes. */
@@ -23,7 +25,7 @@ export class GameInput {
     onPause: () => void,
     private onLock: () => void,
     private onStopFire: () => void = () => {},
-    { view = () => viewGeometry(), area, devices = [] }: InputView = {},
+    { view = () => viewGeometry(), area, devices = [], onMap = () => {} }: InputView = {},
   ) {
     this.view = view;
     const keyboardMouse: DeviceFactory = (emit) =>
@@ -32,6 +34,7 @@ export class GameInput {
       const device: InputDevice = factory((action) => {
         if (action === 'pause') onPause();
         else if (action === 'lock') this.onLock();
+        else if (action === 'map') onMap();
         // A fire button let go on a device that is not in control leaves the fire alone.
         else if (this.devices.mayStopFire(device)) this.onStopFire();
       });

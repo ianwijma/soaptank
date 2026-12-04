@@ -1,6 +1,6 @@
 'use client';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { canonicalHotkey } from '@/game/core/hotkeys';
+import { canonicalHotkey, mouseCode } from '@/game/core/hotkeys';
 export function BubbleText({
   children,
   size = 24,
@@ -177,6 +177,13 @@ export function Dialog({
         aria-modal={active || undefined}
         aria-label={title}
         className={`dialog ${className}`}
+        // A pause bound to a mouse button resumes like the key does. Never the left button, which
+        // works the dialog's controls.
+        onMouseDown={(e) => {
+          if (!e.button || mouseCode(e.button) !== closeKey || !onClose) return;
+          e.preventDefault();
+          (onShortcutClose ?? onClose)();
+        }}
         onKeyDown={(e) => {
           const code = canonicalHotkey(e.code);
           if ((e.key === 'Escape' || code === closeKey) && onClose) {
