@@ -208,6 +208,13 @@ function volumeAt(layout: SettingsLayout, piece: SettingsElement) {
   return null;
 }
 
+/**
+ * The player's tank stays in the middle of the view behind the pause screen's settings, right where
+ * the authored Music row is: that row stands this much higher there, and the tank shows between
+ * the two sliders. Enough at the default draw sizes, on a desktop and on a phone.
+ */
+const PAUSE_MUSIC_RAISE = 26;
+
 /** A volume in percent; zero is off. It applies as the thumb moves. */
 function VolumeSlider({
   name,
@@ -555,7 +562,12 @@ export function SettingsPanel({
                         if (node) nodes.current.set(id, node);
                         else nodes.current.delete(id);
                       }}
-                      style={{ transform: `translate(${position.x}px,${position.y}px)` }}
+                      // `top`, not the transform: the pause screen's motion writes the transform.
+                      style={{
+                        transform: `translate(${position.x}px,${position.y}px)`,
+                        top:
+                          overPause && piece.name === 'Music_mc' ? -PAUSE_MUSIC_RAISE : undefined,
+                      }}
                     >
                       {row ? (
                         <fieldset className="settings-row" aria-label={row.label}>

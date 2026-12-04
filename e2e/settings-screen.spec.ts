@@ -244,6 +244,61 @@ test('the pointer goes once every action has a key, and an import can bring it b
     'NO KEY SET FOR PAUSE AND FIRE: SEE SETTINGS, HOTKEY OPTIONS',
   );
 });
+/**
+ * The player's tank stays in the middle of the view behind the pause settings: neither volume
+ * slider may reach it, at the default draw size of a desktop (2) and of a phone (1).
+ */
+for (const device of [
+  { name: 'desktop', drawSize: 2, use: { viewport: { width: 1200, height: 1000 } } },
+  {
+    name: 'phone',
+    drawSize: 1,
+    use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  },
+])
+  test(`the pause sliders are clear of the tank on a ${device.name}`, async ({ browser }) => {
+    test.setTimeout(120000);
+    const context = await browser.newContext(device.use);
+    const page = await context.newPage();
+    await startGame(page);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Choose your tanks' })
+      .getByRole('button', { name: 'PLAY', exact: true })
+      .click();
+    await expect(page.locator('.game-canvas canvas')).toBeVisible();
+    await page.getByRole('button', { name: 'Pause game' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const sliders = ['Music volume', 'Sound volume'].map((name) =>
+      page.getByRole('slider', { name }),
+    );
+    // The pieces slide in; wait until they stand still.
+    let before = '';
+    await expect
+      .poll(
+        async () => {
+          const now = JSON.stringify(await Promise.all(sliders.map((s) => s.boundingBox())));
+          const still = now === before;
+          before = now;
+          return still;
+        },
+        { intervals: [1000], timeout: 60000 },
+      )
+      .toBe(true);
+    // A tank of the first tier is 36 game pixels across.
+    const { width, height } = device.use.viewport,
+      radius = 18 * device.drawSize;
+    for (const slider of sliders) {
+      const box = (await slider.locator('..').boundingBox())!;
+      const apart =
+        box.y + box.height <= height / 2 - radius ||
+        box.y >= height / 2 + radius ||
+        box.x + box.width <= width / 2 - radius ||
+        box.x >= width / 2 + radius;
+      expect(apart, `${JSON.stringify(box)} is clear of the tank`).toBe(true);
+    }
+    await context.close();
+  });
 test(`paused settings retain row identities and gate hotkeys on the shared stage`, async ({
   page,
 }) => {
