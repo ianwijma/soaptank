@@ -65,7 +65,7 @@ import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
 import { Dialog } from './ui';
 import { UpdateNotice } from './update-notice';
-import { showsUpdateNotice } from '@/game/core/app-update';
+import { mayReloadForUpdate, showsUpdateNotice } from '@/game/core/app-update';
 import { AppUpdate } from '@/game/services/service-worker';
 
 type Screen = FrameScreen;
@@ -599,6 +599,17 @@ export default function GameShell() {
   const hudPlacement = useMemo(() => layoutFor(view), [layoutFor, view]);
   // The path Next.js's router holds, for tests: it must follow the address the frame writes.
   const routerPath = usePathname();
+  const updateState = {
+    runInProgress: world !== null,
+    onMainMenu: !!pack && !!profile && screen === 'menu' && overlay === null,
+    unsaved: storageError || startUnsaved,
+  };
+  const mayReload = mayReloadForUpdate(updateState);
+  // A reload asked for and still on its way is dropped as soon as it may not happen any more, for
+  // instance when the player starts a run. In the commit itself: no takeover can come between.
+  useLayoutEffect(() => {
+    if (!mayReload) appUpdate.cancel();
+  }, [appUpdate, mayReload]);
   return (
     <main
       ref={shell}
@@ -868,11 +879,7 @@ export default function GameShell() {
         </div>
       </div>
       <UpdateNotice
-        shown={showsUpdateNotice({
-          updateReady,
-          runInProgress: world !== null,
-          onMainMenu: !!pack && !!profile && screen === 'menu' && overlay === null,
-        })}
+        shown={showsUpdateNotice({ ...updateState, updateReady })}
         onReload={() => appUpdate.apply()}
       />
       {/* A small notice over the bottom of the window; it takes no room from the stage. */}

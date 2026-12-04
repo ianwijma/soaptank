@@ -1,12 +1,20 @@
-/**
- * Whether the "update ready" notice shows. It never shows during a run (docs/v2-plan.md,
- * section 2), and outside one only on the main menu with nothing open over it: a reload loses
- * nothing there.
- */
-export function showsUpdateNotice(state: {
-  updateReady: boolean;
+type Shell = {
   runInProgress: boolean;
   onMainMenu: boolean;
-}) {
-  return state.updateReady && !state.runInProgress && state.onMainMenu;
+  /** The profile could not be written, so progress may be held in memory only. */
+  unsaved: boolean;
+};
+
+/**
+ * Whether the page may be reloaded for a new version: never during a run, otherwise only on the
+ * main menu with nothing open over it (the maintainer's decisions, 2026-12-04), and not while a
+ * reload would lose progress that could not be saved.
+ */
+export function mayReloadForUpdate(shell: Shell) {
+  return !shell.runInProgress && shell.onMainMenu && !shell.unsaved;
+}
+
+/** Whether the "update ready" notice shows. */
+export function showsUpdateNotice(state: Shell & { updateReady: boolean }) {
+  return state.updateReady && mayReloadForUpdate(state);
 }

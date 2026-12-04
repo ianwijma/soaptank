@@ -151,6 +151,7 @@
     "script-twip-bounds.test.ts": "engine",
     "secondary-help.test.ts": "presentation",
     "seeker-mines.test.ts": "engine",
+    "service-worker.test.ts": "engine",
     "settings-choices.test.ts": "engine",
     "settings-motion.test.ts": "presentation",
     "settings-session.test.ts": "engine",

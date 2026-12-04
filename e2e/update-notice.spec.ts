@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test as base, type Page } from '@playwright/test';
-import { openGame, watchForPageErrors } from './helpers/journey/app';
+import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { quitToMainMenu, startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
 
@@ -60,9 +60,21 @@ const storedVersions = (page: Page) => page.evaluate(() => caches.keys());
 const mark = (page: Page) => page.evaluate(() => ((window as any).sameLoad = true));
 const marked = (page: Page) => page.evaluate(() => (window as any).sameLoad === true);
 
-/** What coming back to the app does; then wait until the new worker has stored its version. */
+/** What coming back to the app does: it looks for a new worker and tidies old files. */
+const comeBack = (page: Page) =>
+  page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+/** Wait until only this many versions are stored, asking the worker to tidy while waiting. */
+const expectStored = (page: Page, versions: number) =>
+  expect
+    .poll(async () => {
+      await comeBack(page);
+      return (await storedVersions(page)).length;
+    })
+    .toBe(versions);
+
+/** Come back, then wait until the new worker has stored its version. */
 async function findNewVersion(page: Page) {
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await comeBack(page);
   await page.waitForFunction(
     async () => !!(await navigator.serviceWorker.getRegistration())?.waiting,
   );
@@ -91,9 +103,8 @@ test('on the main menu a new version is offered, and reload takes it', async ({ 
   await reloadButton(page).click();
   await expect(startScreen(page)).toBeVisible();
   expect(await marked(page)).toBe(false);
-  const second = await storedVersions(page);
-  expect(second).toHaveLength(1);
-  expect(second).not.toEqual(first);
+  await expectStored(page, 1);
+  expect(await storedVersions(page)).not.toEqual(first);
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await expect(notice(page)).toHaveCount(0);
@@ -124,6 +135,10 @@ test('a run is not interrupted, also when another window takes the new version',
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
   expect(await marked(page)).toBe(true);
+  // Tidying keeps them too while this window still runs the old version.
+  await comeBack(other);
+  await comeBack(page);
+  await other.waitForTimeout(1000);
   expect(await storedVersions(page)).toHaveLength(2);
 
   await page.bringToFront();
@@ -132,5 +147,100 @@ test('a run is not interrupted, also when another window takes the new version',
   await reloadButton(page).click();
   await expect(startScreen(page)).toBeVisible();
   expect(await marked(page)).toBe(false);
+  // No window runs the old version now: its files go.
+  await expectStored(page, 1);
   expect(errors).toEqual([]);
+});
+
+test('the old files go once the window that needed them is closed', async ({
+  page,
+  context,
+  server,
+}) => {
+  await openGame(page);
+  await workerReady(page);
+  const other = await context.newPage();
+  await openGame(other);
+
+  server.release();
+  await findNewVersion(page);
+  await reloadButton(other).click();
+  await expect(startScreen(other)).toBeVisible();
+  expect(await storedVersions(other)).toHaveLength(2);
+
+  await page.close();
+  await expectStored(other, 1);
+});
+
+test('a version already waiting when the page loads is offered', async ({ page, server }) => {
+  await openGame(page);
+  await workerReady(page);
+  server.release();
+  await findNewVersion(page);
+
+  await reloadGame(page);
+  await expect(notice(page)).toBeVisible();
+  // Tidying leaves the waiting version's files alone.
+  await comeBack(page);
+  await page.waitForTimeout(1000);
+  expect(await storedVersions(page)).toHaveLength(2);
+  await reloadButton(page).click();
+  await expect(startScreen(page)).toBeVisible();
+  await expectStored(page, 1);
+});
+
+test('a reload asked for just before Play does not land in the run', async ({ page, server }) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await workerReady(page);
+  server.release();
+  await findNewVersion(page);
+  // Hold the message to the waiting worker back until the run has started, as a slow takeover would.
+  await page.evaluate(() => {
+    const post = ServiceWorker.prototype.postMessage;
+    ServiceWorker.prototype.postMessage = function (message: unknown) {
+      if (message !== 'skip-waiting') return post.call(this, message);
+      (window as any).deliver = () => post.call(this, message);
+    };
+  });
+  await reloadButton(page).click();
+  await mark(page);
+  await startNewGame(page);
+
+  await page.evaluate(() => (window as any).deliver());
+  await page.waitForFunction(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return !registration?.waiting && registration?.active?.state === 'activated';
+  });
+  await page.waitForTimeout(1000);
+  expect(await marked(page)).toBe(true);
+  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  await expect(notice(page)).toHaveCount(0);
+  // The run still has the files it was loaded with, and the reload is offered afterwards.
+  expect(await storedVersions(page)).toHaveLength(2);
+  await quitToMainMenu(page);
+  await reloadButton(page).click();
+  await expect(startScreen(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('no reload is offered while the profile cannot be saved', async ({ page, server }) => {
+  await openGame(page);
+  await workerReady(page);
+  server.release();
+  await findNewVersion(page);
+  await expect(notice(page)).toBeVisible();
+
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  // Closing the settings saves the profile.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.locator('.main-menu-overlay')).toHaveAttribute('data-menu-busy', 'false');
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('LOCAL SAVING UNAVAILABLE')).toBeVisible();
+  await expect(page.locator('.main-menu-overlay [role="dialog"]')).toHaveCount(0);
+  await expect(notice(page)).toHaveCount(0);
 });

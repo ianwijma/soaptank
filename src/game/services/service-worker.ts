@@ -37,8 +37,14 @@ export class AppUpdate {
       },
       { signal },
     );
+    // The worker removes an older build's files once no window runs it. It cannot see a window
+    // close, so it is asked when a page loads, comes back, or has been open for a while.
+    const tidy = () => this.registration?.active?.postMessage('tidy');
     // The frame never navigates, so the browser would not look for a new worker by itself.
-    const check = () => void this.registration?.update().catch(() => {});
+    const check = () => {
+      tidy();
+      void this.registration?.update().catch(() => {});
+    };
     const timer = window.setInterval(check, CHECK_EVERY);
     document.addEventListener(
       'visibilitychange',
@@ -63,6 +69,7 @@ export class AppUpdate {
         registration.addEventListener('updatefound', watch, { signal });
         watch();
         look();
+        tidy();
       })
       .catch(() => {});
     return () => {
@@ -78,6 +85,14 @@ export class AppUpdate {
     if (!waiting) return window.location.reload();
     this.applying = true;
     waiting.postMessage('skip-waiting');
+  }
+
+  /**
+   * The page may not be reloaded any more: a takeover that is still on its way only marks the
+   * update as ready, and the player is offered the reload again later.
+   */
+  cancel() {
+    this.applying = false;
   }
 
   private markReady() {

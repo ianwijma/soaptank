@@ -15,17 +15,40 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('message', (event) => {
+  // Only a page of the game may ask.
+  if (event.source?.type !== 'window') return;
   if (event.data === 'skip-waiting') self.skipWaiting();
+  if (event.data === 'tidy') event.waitUntil(removeOldFiles());
 });
+
+// Kept in a build's own cache when its worker takes over: the windows that were open then. They
+// still run an older build, also after the player has started a run in one.
+const OLD_WINDOWS = '/old-windows';
+const openWindows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+
+// Remove the stored files of older builds once none of those windows is open. A cache made after
+// this one belongs to a newer worker that still waits, and stays.
+async function removeOldFiles() {
+  const names = await caches.keys();
+  const older = names
+    .slice(0, Math.max(0, names.indexOf(CACHE)))
+    .filter((name) => name.startsWith(CACHE_PREFIX));
+  if (!older.length) return;
+  const record = await caches.match(OLD_WINDOWS, { cacheName: CACHE });
+  // Not written yet: this worker is still taking over.
+  if (!record) return;
+  const old = new Set(await record.json());
+  if ((await openWindows()).some((window) => old.has(window.id))) return;
+  await Promise.all(older.map((name) => caches.delete(name)));
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      // Another window may be in a run on the old version: its files stay while it is open.
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      if (windows.length <= 1)
-        for (const name of await caches.keys())
-          if (name.startsWith(CACHE_PREFIX) && name !== CACHE) await caches.delete(name);
+      const ids = (await openWindows()).map((window) => window.id);
+      const cache = await caches.open(CACHE);
+      await cache.put(OLD_WINDOWS, new Response(JSON.stringify(ids)));
+      await removeOldFiles();
       // The page of the first visit loads its later files through the worker too.
       await self.clients.claim();
     })(),
