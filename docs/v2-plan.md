@@ -235,7 +235,7 @@ The maintainer settled these while step 8 of section 8 (workstreams B and C, and
 | Arena field edge (workstream F, "Test arena") | The edge stays open in the arena. Shots and enemies misbehave outside the field, and the maintainer knows. | Decided |
 | Zero health in the arena (workstream F, "Test arena") | The tank respawns in the middle of the field with full health. | Decided |
 | The damage target (workstream F, "Test arena") | It stands still, cannot die and does not shoot. It counts the damage of each hit and the damage in total. | Decided |
-| The pointer for actions without a key (workstream B, "Key bindings") | It looks at keys and mouse buttons only. A missing gamepad button does not count. | Decided |
+| The pointer for actions without a key (workstream B, "Key bindings") | It looks at keys and mouse buttons only. A missing gamepad button does not count. This narrows the earlier row of the same day that the pointer names every action without a key "whatever the cause": that still holds for keys and mouse buttons. | Decided |
 | Gamepad teleport with the aim stick at rest (workstream B, "Gamepad") | The teleport goes to the normal aim point. | Decided |
 | Portrait settings and tank info (workstream B, "Mobile page behavior") | In portrait the tank is hidden behind the pause settings and the tank info screen. | Decided |
 
