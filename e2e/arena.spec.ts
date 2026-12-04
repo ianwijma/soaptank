@@ -420,4 +420,70 @@ for (const [held, width, height] of [
         await touch(session, 'touchEnd');
       }
     });
+
+    test('a held stick folds the open panel, clear of the button beside the thumb; letting go opens it again', async ({
+      page,
+    }) => {
+      await openGame(page);
+      await enter(page);
+      await withWorld(
+        page,
+        (world, design) => {
+          world.secondaryHelpSeen = true;
+          world.install(design);
+        },
+        SHIELDED,
+      );
+      const session = await page.context().newCDPSession(page);
+      const fold = button(page, 'ARENA');
+      await fold.tap();
+      // The mouse and the keyboard leave the panel as it is.
+      await page.keyboard.down('KeyD');
+      await expect(fold).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.up('KeyD');
+      const open = (await panel(page).boundingBox())!;
+      // An aim thumb under the open panel, high enough that its button would reach into it.
+      const aim = {
+        x: width * 0.77,
+        y: open.y + open.height + (held === 'sideways' ? 60 : 40),
+        id: 1,
+      };
+      await touch(session, 'touchStart', aim);
+      await expect(page.locator('.touch-sticks [data-stick="aim"][data-held]')).toHaveCount(1);
+      await expect(fold).toHaveAttribute('aria-expanded', 'false');
+      await expect(panel(page).locator('.arena-body')).toHaveCount(0);
+      const box = await boxOf(page, '.touch-sticks .touch-button');
+      const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      // It does reach where the open panel was, and nothing lies over it now.
+      if (held === 'sideways') expect(box.y).toBeLessThan(open.y + open.height);
+      const folded = (await panel(page).boundingBox())!;
+      expect(
+        box.x + box.width <= folded.x || box.y >= folded.y + folded.height,
+        JSON.stringify({ box, folded }),
+      ).toBe(true);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      await withWorld(page, (world) => void (world.secondaryCounter = -1));
+      await touch(session, 'touchStart', aim, { ...centre, id: 2 });
+      await expect(page.locator('.touch-sticks [data-button]')).toHaveAttribute('data-pressed', '');
+      await expect
+        .poll(() => withWorld(page, (world) => world.secondaryCounter as number))
+        .toBeGreaterThan(0);
+      await touch(session, 'touchEnd', { ...centre, id: 2 });
+      await expect(fold).toHaveAttribute('aria-expanded', 'false');
+      await touch(session, 'touchEnd');
+      await expect(fold).toHaveAttribute('aria-expanded', 'true');
+      await expect(panel(page).locator('.arena-body')).toBeVisible();
+      // The move stick folds it too; a panel the player folded stays folded.
+      const move = { x: width * 0.24, y: height * 0.8, id: 3 };
+      await touch(session, 'touchStart', move);
+      await expect(fold).toHaveAttribute('aria-expanded', 'false');
+      await touch(session, 'touchEnd');
+      await expect(fold).toHaveAttribute('aria-expanded', 'true');
+      await fold.tap();
+      await touch(session, 'touchStart', move);
+      await touch(session, 'touchEnd');
+      await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    });
   });

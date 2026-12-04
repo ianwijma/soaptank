@@ -119,6 +119,8 @@ export default function GameShell() {
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
   // The test arena's slow motion; every visit starts at the normal pace.
   const [pace, setPace] = useState<Pace>(1);
+  // While a touch stick is held the arena's panel folds out of the way.
+  const [stickHeld, setStickHeld] = useState(false);
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
@@ -874,6 +876,7 @@ export default function GameShell() {
                   // On an upright phone the tank goes too, behind settings and tank information.
                   hideAvatar={overlay === 'settings' || pauseInfo}
                   pace={world.arena ? pace : 1}
+                  onStickHeld={world.arena ? setStickHeld : undefined}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
@@ -907,6 +910,7 @@ export default function GameShell() {
                 {screen === 'arena' && world.arena && world.mode === 'playing' ? (
                   <ArenaPanel
                     world={world}
+                    stickHeld={stickHeld}
                     open={device.kind !== 'phone'}
                     // Under the weapon panel; upright, where the panel is as wide as the
                     // screen, under the minimap too.

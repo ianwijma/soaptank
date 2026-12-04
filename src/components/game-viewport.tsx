@@ -64,6 +64,7 @@ export function GameViewport({
   hideAvatar = false,
   pace: chosenPace = 1,
   insets = NO_INSETS,
+  onStickHeld,
 }: {
   world: World;
   pack: AssetPack;
@@ -97,6 +98,8 @@ export function GameViewport({
   pace?: Pace;
   /** The safe-area insets in CSS pixels: the touch controls keep inside them. */
   insets?: Insets;
+  /** A touch stick is drawn from now on, or none is any more. */
+  onStickHeld?: (held: boolean) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
     sticks = useRef<SVGSVGElement>(null),
@@ -111,10 +114,14 @@ export function GameViewport({
     upgradeOpenRef = useRef(isUpgradeOpen),
     closePauseRef = useRef(closePause),
     insetsRef = useRef(insets),
+    stickHeldRef = useRef(onStickHeld),
     [error, setError] = useState('');
   useLayoutEffect(() => {
     insetsRef.current = insets;
   }, [insets]);
+  useLayoutEffect(() => {
+    stickHeldRef.current = onStickHeld;
+  }, [onStickHeld]);
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
@@ -178,7 +185,13 @@ export function GameViewport({
       releaseFlashes: (() => void) | undefined,
       releaseCameraLag: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
-      input: GameInput | undefined;
+      input: GameInput | undefined,
+      stickHeld = false;
+    const reportStick = (held: boolean) => {
+      if (held === stickHeld) return;
+      stickHeld = held;
+      stickHeldRef.current?.(held);
+    };
     async function start() {
       const { GameRenderer } = await import('@/game/render/pixi-renderer');
       if (cancelled || !host.current) return;
@@ -295,11 +308,10 @@ export function GameViewport({
             renderer!.avatarHidden = hideAvatarRef.current;
             renderer!.draw(world, settingsRef.current, slow.blend(alpha));
             // No touch controls while a screen is up over the run: nothing there is to be driven.
-            if (sticks.current)
-              paintTouchSticks(
-                sticks.current,
-                upgradeOpenRef.current?.() || screenOverRun(world.mode) ? null : input!.sticks(),
-              );
+            const touching =
+              upgradeOpenRef.current?.() || screenOverRun(world.mode) ? null : input!.sticks();
+            if (sticks.current) paintTouchSticks(sticks.current, touching);
+            reportStick(!!(touching?.move || touching?.aim));
             const captions = renderer!.captionsShown ? 'shown' : 'hidden';
             if (host.current && host.current.dataset.captions !== captions)
               host.current.dataset.captions = captions;
@@ -325,6 +337,7 @@ export function GameViewport({
       unsubscribeScale?.();
       unsubscribeView?.();
       input?.dispose();
+      reportStick(false);
       world.onCameraMove = () => {};
       if (renderer?.app.renderer) renderer.destroy();
     };
