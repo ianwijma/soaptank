@@ -48,6 +48,7 @@ export function createTank(
     boss: isBoss,
     radius: tankRadius(design),
     velocity: { x: 0, y: 0 },
+    push: { x: 0, y: 0 },
     guns: [],
     status: { stun: 0, jam: 0, sticky: 0, ink: 0, weaken: 0, infect: 0 },
     infectCounter: 0,

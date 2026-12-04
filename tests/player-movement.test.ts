@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { movementFrom, type Directions } from '../src/game/core/movement';
 import type { InputFrame } from '../src/game/core/types';
+import { playerVelocity, pushTank } from '../src/game/simulation/player-velocity';
 import { World, emptyInput } from '../src/game/simulation/world';
 
 // Characterization of today's handling (plan section 6, workstream B). Units are per step.
@@ -141,6 +142,89 @@ test('an axis held against itself keeps its speed while the other is driven, wit
   expect(world.player.velocity.y).toBeCloseTo(1.2, 10);
   steps(world, 20, { right: true, left: true, down: true });
   expect(speed(world)).toBeCloseTo(6, 10);
+});
+
+/** The rule before step 8, each axis on its own: the reference for a pushed, driving tank. */
+function eachAxis(velocity: { x: number; y: number }, drive: { x: number; y: number }) {
+  for (const axis of ['x', 'y'] as const) {
+    let v = velocity[axis];
+    if (drive[axis]) v = Math.max(-6, Math.min(6, v + drive[axis] * 0.6));
+    else {
+      v -= Math.sign(v) * 0.09;
+      if (Math.abs(v) < 0.5) v = 0;
+    }
+    velocity[axis] = v;
+  }
+}
+
+test.each([
+  ['sideways', { x: 0, y: 10 }],
+  ['sideways, weak', { x: 0, y: -2 }],
+  ['head-on', { x: -10, y: 0 }],
+  ['from behind', { x: 10, y: 0 }],
+  ['from ahead at a slant', { x: -7, y: 7 }],
+])('a push %s on a tank driving at top speed moves it exactly as before', (_, force) => {
+  // The movement alone: in a world the tank would leave the field before the push has coasted out.
+  const start = { x: 6 + force.x, y: force.y };
+  let state = { velocity: { ...start }, push: { ...force } };
+  const expected = { ...start };
+  for (let step = 0; step < 130; step++) {
+    const movement = movementFrom({ right: true });
+    state = playerVelocity(state.velocity, state.push, movement, 0.6, 6);
+    eachAxis(expected, { x: 1, y: 0 });
+    expect(state.velocity.x).toBeCloseTo(expected.x, 10);
+    expect(state.velocity.y).toBeCloseTo(expected.y, 10);
+  }
+  expect(state).toEqual({ velocity: { x: 6, y: 0 }, push: { x: 0, y: 0 } });
+});
+
+test('a sideways push comes on top of the driving and costs no forward speed', () => {
+  const world = avatar(1);
+  steps(world, 12, { right: true });
+  pushTank(world.player, { x: 0, y: 10 });
+  steps(world, 1, { right: true });
+  expect(world.player.velocity).toEqual({ x: 6, y: 10 - 0.09 });
+  expect(speed(world)).toBeCloseTo(11.58, 2);
+});
+
+test('a push on a diagonal drive comes on top of the top speed, and coasts down', () => {
+  const world = avatar(1);
+  steps(world, 12, { right: true, down: true });
+  const d = Math.SQRT1_2;
+  pushTank(world.player, { x: 10 * d, y: -10 * d });
+  steps(world, 1, { right: true, down: true });
+  const { x, y } = world.player.velocity;
+  expect((x + y) * d).toBeCloseTo(6, 10);
+  expect((x - y) * d).toBeCloseTo(10 - 0.09, 10);
+  steps(world, 130, { right: true, down: true });
+  expect(speed(world)).toBeCloseTo(6, 10);
+});
+
+test('a push is not capped when sticky, nor when it came before the driving', () => {
+  const sticky = avatar(1);
+  sticky.player.status.sticky = 100;
+  steps(sticky, 12, { right: true });
+  pushTank(sticky.player, { x: 0, y: 7 });
+  steps(sticky, 1, { right: true });
+  expect(sticky.player.velocity.x).toBeCloseTo(1.8, 10);
+  expect(sticky.player.velocity.y).toBeCloseTo(7 - 0.09, 10);
+  const standing = avatar(1);
+  pushTank(standing.player, { x: 0, y: 10 });
+  steps(standing, 3);
+  steps(standing, 12, { right: true });
+  expect(standing.player.velocity.x).toBeCloseTo(6, 10);
+  expect(standing.player.velocity.y).toBeCloseTo(10 - 15 * 0.09, 10);
+});
+
+test('a coasting tank pushed diagonally coasts along its way, for 74 steps', () => {
+  const world = avatar(1);
+  pushTank(world.player, { x: 5, y: 5 });
+  let count = 0;
+  while (speed(world) > 0) {
+    steps(world, 1);
+    count++;
+  }
+  expect(count).toBe(74);
 });
 
 test('sticky caps speed at 0.3 of the normal top speed, in every direction', () => {

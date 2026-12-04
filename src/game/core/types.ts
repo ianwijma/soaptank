@@ -158,6 +158,8 @@ export interface Tank extends Vec {
   boss: boolean;
   radius: number;
   velocity: Vec;
+  /** The part of `velocity` that weapon pushes gave. Only the player's movement reads it. */
+  push: Vec;
   guns: GunState[];
   status: Record<Status, number>;
   statusDecoration?: StatusDecoration;

@@ -407,7 +407,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         c.shots(w, (b) => b.kind === 'shell' && b.partType === undefined && b.symbol === 1717)
           .length > 0,
     }),
-    seed: 11,
+    seed: 12,
     dash: true,
   },
   {
@@ -417,7 +417,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     facts: (c) => ({
       acted: (w) => c.shots(w, (b) => b.kind === 'sapper' && b.returning === true).length > 0,
     }),
-    seed: 11,
+    seed: 10,
   },
   {
     family: 'turret',
@@ -511,13 +511,13 @@ const ENEMY_RUNS: EnemyRun[] = [
     family: 'ink',
     design: INK_POD,
     facts: (c) => ({ acted: statusFrom(c, 4018, 'ink') }),
-    seed: 12,
+    seed: 23,
   },
   {
     family: 'jam',
     design: JAM_POD,
     facts: (c) => ({ acted: statusFrom(c, 4025, 'jam') }),
-    seed: 11,
+    seed: 23,
   },
   {
     family: 'enemy-seeker',
@@ -556,7 +556,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     design: SUPPRESS_POD,
     // After its delay the machine gun fires a run of shots.
     facts: (c) => ({ acted: (w) => c.shots(w, (b) => b.partType === 4017).length >= 2 }),
-    seed: 12,
+    seed: 11,
     dash: true,
   },
   {
@@ -689,7 +689,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     design: STICKY_POD,
     // The aimed sticky shot of the tracked carrier reached the avatar and the avatar is sticky.
     facts: (c) => ({ acted: statusFrom(c, 4011, 'sticky') }),
-    seed: 12,
+    seed: 23,
   },
   {
     family: 'shell-fixed-aim',

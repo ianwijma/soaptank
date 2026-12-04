@@ -1038,7 +1038,9 @@ export class World {
       speed = CLASS_SPEED[p.design.classId - 1] ?? 1;
     const max = 6 * speed * (p.status.sticky > 0 ? 0.3 : 1);
     // In place: the camera and the tank's readers hold this object.
-    Object.assign(p.velocity, playerVelocity(p.velocity, input, 0.6 * speed, max));
+    const next = playerVelocity(p.velocity, p.push, input, 0.6 * speed, max);
+    Object.assign(p.velocity, next.velocity);
+    p.push = next.push;
     this.shiftFieldObjects(p.velocity);
   }
   /** Shared camera operation, including teleport's destination-origin displacement. */
@@ -1447,6 +1449,7 @@ export class World {
     this.actorParents.setAvatar(this.player);
     this.player.rotation = old.rotation;
     this.player.velocity = { ...old.velocity };
+    this.player.push = { ...old.push };
     this.fieldDisplays.updateAvatar(
       this.player,
       this.currentField,
@@ -1654,6 +1657,7 @@ export class World {
       this.effectEngine.unregister('top');
       this.effectEngine.unregister('bottom');
       this.player.velocity = { x: 0, y: 0 };
+      this.player.push = { x: 0, y: 0 };
       // Deactivation clears only a completed wrapper. An uncleared detached
       // wrapper retains its collections; neither wrapper itself enters the cache.
       if (this.fieldVisit.completed) {
