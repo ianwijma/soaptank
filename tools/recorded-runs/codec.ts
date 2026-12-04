@@ -14,7 +14,7 @@ import {
  *
  *   soaptank-run 2
  *   config {"seed":17,...}
- *   S <count> <move x> <move y> <held x><held y><fire><secondary> <aim x> <aim y>
+ *   S <count> <move x> <move y> <held x><held y><fire><secondary> <aim x> <aim y> [<tx> <ty>]
  *   A <count>
  *   C {"type":"pause"}
  *   F <frame count> <hex>
@@ -26,6 +26,9 @@ import {
  * `S` is a run of `count` step frames with the same input, `A` a run of artwork frames. A `C`
  * line is a command of the frame line above it; a frame with commands is a run of one. Numbers
  * are written with `String`, which reads back as the same number.
+ *
+ * The two last numbers of an `S` line are there only when the input has a teleport point of its
+ * own (an aim stick's push); a line without them reads and is written as it always was.
  *
  * Version 1 is still read. Its `S` line has four direction flags in place of the movement:
  * `S <count> <up><down><left><right><fire><secondary> <aim x> <aim y>`. The encoder writes only
@@ -53,6 +56,9 @@ const COMMAND_TYPES: Record<WorldCommand['type'], true> = {
   'close-secondary-help': true,
   'continue-after-win': true,
   'set-avatar-library': true,
+  'arena-spawn-enemy': true,
+  'arena-damage-target': true,
+  'arena-invulnerable': true,
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -116,7 +122,10 @@ function inputText(input: InputFrame, version: Version) {
     return `${bits(move.y < 0 || held.y, move.y > 0 || held.y, move.x < 0 || held.x, move.x > 0 || held.x, fire, secondary)} ${aim}`;
   const problem = movementProblem(input);
   if (problem) throw new Error(`Cannot record the input: ${problem}`);
-  return `${numberText(move.x)} ${numberText(move.y)} ${bits(held.x, held.y, fire, secondary)} ${aim}`;
+  const teleport = input.teleport
+    ? ` ${numberText(input.teleport.x)} ${numberText(input.teleport.y)}`
+    : '';
+  return `${numberText(move.x)} ${numberText(move.y)} ${bits(held.x, held.y, fire, secondary)} ${aim}${teleport}`;
 }
 
 /** The frame line without its count, which is what makes two frames the same run. */
@@ -137,6 +146,8 @@ function textOf(recording: Recording, version: Version): string {
         localTanks: config.localTanks,
         history: config.history,
         secondaryHelpSeen: config.secondaryHelpSeen,
+        // Only an arena run has the key, so every other recording keeps its text.
+        ...(config.arena ? { arena: true } : {}),
       },
       'the config',
     )}`,
@@ -233,6 +244,17 @@ function checkCommand(command: unknown, line: number): WorldCommand {
       fail(line, 'a set-avatar-library command needs a designs array');
     checkDesigns(command.designs, line, 'the command.designs');
   }
+  const point = (at: unknown) => {
+    if (!isObject(at)) fail(line, 'the command.at must be a point');
+    checkMembers(at, ['x', 'y'], [], line, 'the command.at');
+  };
+  if (command.type === 'arena-spawn-enemy') {
+    checkMembers(command, [], ['id'], line, 'the command');
+    point(command.at);
+  }
+  if (command.type === 'arena-damage-target' && command.at !== null) point(command.at);
+  if (command.type === 'arena-invulnerable' && typeof command.on !== 'boolean')
+    fail(line, 'the command.on must be a boolean');
   return command as WorldCommand;
 }
 
@@ -243,6 +265,8 @@ function checkConfig(config: unknown, line: number): RunConfig {
     fail(line, 'the config.seed must be a finite number');
   if (typeof config.secondaryHelpSeen !== 'boolean')
     fail(line, 'the config.secondaryHelpSeen must be a boolean');
+  if (config.arena !== undefined && config.arena !== true)
+    fail(line, 'the config.arena must be true when present');
   checkDesigns(config.localTanks, line, 'the config.localTanks');
   checkDesigns(config.history, line, 'the config.history');
   return config as unknown as RunConfig;
@@ -258,18 +282,20 @@ function value(text: string, line: number) {
 /** The input of an `S` line, split at its spaces. */
 function stepInput(parts: string[], version: Version, line: number): InputFrame {
   const old = version === 1;
-  if (parts.length !== (old ? 5 : 7))
+  const teleports = !old && parts.length === 9;
+  if (parts.length !== (old ? 5 : 7) && !teleports)
     fail(
       line,
       old
         ? 'expected "S count flags aim-x aim-y"'
-        : 'expected "S count move-x move-y flags aim-x aim-y"',
+        : 'expected "S count move-x move-y flags aim-x aim-y", with or without a teleport point',
     );
   const text = parts[old ? 2 : 4];
   if (!(old ? /^[01]{6}$/ : /^[01]{4}$/).test(text))
     fail(line, `"${text}" is not ${old ? 'six' : 'four'} 0/1 flags`);
   const flags = [...text].map((flag) => flag === '1');
-  const aim = { x: value(parts.at(-2)!, line), y: value(parts.at(-1)!, line) };
+  const point = (at: number) => ({ x: value(parts[at], line), y: value(parts[at + 1], line) });
+  const aim = point(old ? 3 : 5);
   if (old) {
     const [up, down, left, right, fire, secondary] = flags;
     return { ...movementFrom({ up, down, left, right }), fire, secondary, aim };
@@ -281,6 +307,7 @@ function stepInput(parts: string[], version: Version, line: number): InputFrame 
     fire,
     secondary,
     aim,
+    ...(teleports && { teleport: point(7) }),
   };
   const problem = movementProblem(input);
   if (problem) fail(line, problem);
@@ -336,6 +363,7 @@ export function decodeRecording(text: string): Recording {
               move: { ...input.move },
               held: { ...input.held },
               aim: { ...input.aim },
+              ...(input.teleport && { teleport: { ...input.teleport } }),
             },
             commands: [],
           });

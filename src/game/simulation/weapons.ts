@@ -224,9 +224,10 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
       t.rotation + gun.angle,
     );
     const start = { x: t.x + mount.x + local.x, y: t.y + mount.y + local.y };
+    const point = input.teleport ?? input.aim;
     const dest = {
-      x: t.x + input.aim.x - SIMULATION_BOX.cx,
-      y: t.y + input.aim.y - SIMULATION_BOX.cy,
+      x: t.x + point.x - SIMULATION_BOX.cx,
+      y: t.y + point.y - SIMULATION_BOX.cy,
     };
     const limit = FIELD_RADIUS * world.currentWrapper.scale,
       l = length(dest);

@@ -2,11 +2,18 @@ import type { Projectile, Tank } from '../core/types';
 import { angleTo } from '../core/math';
 import type { World } from './world';
 import { degradeTank } from './degradation';
+import { countTargetHit } from './arena';
 
 /** Int argument, weaken, shield, recursive forcefield overflow, then life. */
 export function damageTank(world: World, tank: Tank, amount: number, bullet?: Projectile) {
   if (tank.dead) return;
   const damage = ((amount | 0) * (tank.status.weaken > 0 ? 2 : 1)) | 0;
+  const target = world.practiceTarget;
+  if (target?.tank === tank) {
+    countTargetHit(target, damage);
+    return;
+  }
+  if (tank === world.player && world.invulnerable) return;
   if (tank.shield > 0) {
     if (bullet) {
       tank.shieldHitAngle = angleTo(tank, bullet) - tank.rotation;
@@ -36,6 +43,11 @@ export function damageTank(world: World, tank: Tank, amount: number, bullet?: Pr
   }
   tank.life -= damage;
   if (tank.side === 'player') {
+    // No game over in the arena: the same tank comes back in the middle of the field.
+    if (world.arena && tank === world.player && tank.life <= 0) {
+      world.respawnInArena();
+      return;
+    }
     if (tank === world.player && tank.life <= 0 && world.progression.level === 0) {
       world.escapeAtLevelZero();
       return;

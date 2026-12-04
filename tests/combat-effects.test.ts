@@ -349,6 +349,19 @@ for (const type of [3011, 3012])
     expect(world.fieldDisplays.readPose(field).pose.x).toBe(-80);
   });
 
+test('a teleport goes to the teleport point of the input when it has one, not to the aim', () => {
+  const world = setup(3011);
+  world.player.guns[0].part = { ...world.player.guns[0].part, x: 10, y: 0, scale: 1 };
+  world.step({
+    ...emptyInput(),
+    secondary: true,
+    aim: { x: 375, y: 225 },
+    teleport: { x: 415, y: 225 },
+  });
+  // 40 further than the aim point alone takes it (80, above).
+  expect(world.player.x).toBe(120);
+});
+
 test('rocket drawing follows immediate registration and targets that exact constructed child', () => {
   const world = setup(3015),
     rocket = shot(world, 3015);

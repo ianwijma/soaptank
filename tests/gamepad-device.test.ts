@@ -153,6 +153,40 @@ test('in a wide view the aim is the same distance from the tank at the box centr
   game.dispose();
 });
 
+test('how far the aim stick is pushed sets the teleport distance, a full push to the view edge', () => {
+  let view = viewGeometry();
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {},
+    () => {},
+    () => {},
+    { view: () => view, devices: [(emit) => new GamepadDevice(emit, { pads: () => pads })] },
+  );
+  const at = (x: number, y: number) => {
+    pad.right(x, y);
+    return game.frame();
+  };
+  // The 550x450 view: its edge is 275 to the side and 225 up from the tank.
+  expect(at(0.5, 0).teleport).toEqual({ x: cx + 137.5, y: cy });
+  expect(at(1, 0).teleport).toEqual({ x: cx + 275, y: cy });
+  expect(at(0, -0.5).teleport).toEqual({ x: cx, y: cy - 112.5 });
+  expect(at(0, -1).teleport).toEqual({ x: cx, y: cy - 225 });
+  // A square-ish stick past full push stops at the edge, here the top one first.
+  const corner = at(1, -1).teleport!;
+  expect(corner.x).toBeCloseTo(cx + 225, 10);
+  expect(corner.y).toBeCloseTo(cy - 225, 10);
+  // Everything else aims at the fixed distance.
+  expect(at(1, 0).aim).toEqual({ x: cx + STICK_AIM_DISTANCE, y: cy });
+  // A wider view reaches farther.
+  view = viewGeometry({ visible: { width: 1000, height: 600 } });
+  expect(at(1, 0).teleport).toEqual({ x: cx + 500, y: cy });
+  // At rest there is no teleport point: it goes to the aim point, which stays.
+  const rest = at(0, 0);
+  expect(rest).not.toHaveProperty('teleport');
+  game.dispose();
+});
+
 test('the triggers fire, and letting the primary one go releases the fire', () => {
   pad.hold('fire');
   expect(poll()).toMatchObject({ fire: true, secondary: false, used: true });
