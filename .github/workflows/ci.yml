@@ -136,7 +136,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Raised from 10 for now: slice 3 runs at about 10 minutes and was cancelled
+    # at that limit (issue #142). Back to 10 once the slices are re-cut.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
