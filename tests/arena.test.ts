@@ -3,12 +3,14 @@ import type { WorldCommand } from '../src/game/core/commands';
 import { FIELD_RADIUS } from '../src/game/core/constants';
 import { movementFrom } from '../src/game/core/movement';
 import type { InputFrame } from '../src/game/core/types';
-import { AVATARS, ENEMIES, STARTER } from '../src/game/data/catalog';
+import { AVATARS, ENEMIES, STARTER, tankRadius } from '../src/game/data/catalog';
 import { arenaReadout } from '../src/game/simulation/arena';
 import { captureCheckpoint } from '../src/game/simulation/checkpoint';
-import { playerHandling } from '../src/game/simulation/play-stats';
+import { playStats, playerHandling } from '../src/game/simulation/play-stats';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { decodeRecording, encodeRecording } from '../tools/recorded-runs/codec';
+import type { RunConfig } from '../tools/recorded-runs/recording';
+import { recordRun, replayRun, type Driver } from '../tools/recorded-runs/run';
 
 const arena = (history = [STARTER], seed = 5) =>
   new World([], history, seed, undefined, undefined, undefined, undefined, false, true);
@@ -34,7 +36,6 @@ describe('the arena has one field and no waves, upgrades or game over', () => {
     expect(world.mapPosition).toEqual({ col: 0, row: 0 });
     expect(world.field.enemies).toEqual([]);
     expect(world.stats.visited).toBe(0);
-    expect(world.stats.completed).toBe(0);
   });
 
   test('a full growth bar offers no upgrade, and no edit is accepted', () => {
@@ -53,23 +54,30 @@ describe('the arena has one field and no waves, upgrades or game over', () => {
   test.each([
     ['at level 0', [STARTER]],
     ['above level 0', [STARTER, AVATARS.find((tank) => tank.classId === 2)!]],
-  ])('zero health %s keeps the tank, its place and full health', (_, history) => {
+  ])('zero health %s respawns the tank in the middle of the field', (_, history) => {
     const world = arena(history);
     const { design } = world.player;
-    run(world, 20, movementFrom({ right: true }));
+    run(world, 120, movementFrom({ right: true, down: true }));
     const level = world.progression.level;
-    const { x, y } = world.player;
+    expect(Math.hypot(world.player.x, world.player.y)).toBeGreaterThan(FIELD_RADIUS);
     world.damage(world.player, 100000);
-    expect(world.player.life).toBe(world.player.maxLife);
+    const { player } = world;
+    expect([player.life, player.velocity]).toEqual([player.maxLife, { x: 0, y: 0 }]);
+    // The display keeps positions to a twentieth of a pixel.
+    expect(Math.hypot(player.x, player.y)).toBeLessThan(0.1);
     run(world, 1);
-    expect(world.player.design).toBe(design);
+    expect(world.actorParents.point(player, world.currentWrapper)).toEqual({
+      x: player.x,
+      y: player.y,
+    });
+    expect(player.design).toBe(design);
     expect(world.progression.level).toBe(level);
     expect([world.mode, world.transit, world.fields.size]).toEqual(['playing', null, 1]);
-    expect(world.player.x).toBeGreaterThan(x);
-    expect(world.player.y).toBe(y);
+    run(world, 4, movementFrom({ right: true }));
+    expect(player.x).toBeGreaterThan(1);
   });
 
-  test('killing every enemy completes no field and awards nothing', () => {
+  test('killing every enemy awards nothing', () => {
     const world = arena();
     const awards: string[] = [];
     world.onAchievement = (name) => awards.push(name);
@@ -80,7 +88,6 @@ describe('the arena has one field and no waves, upgrades or game over', () => {
     run(world, 5);
     expect(world.field.enemies).toEqual([]);
     expect(world.stats.kills).toBe(1);
-    expect(world.stats.completed).toBe(0);
     expect(awards).toEqual([]);
   });
 
@@ -112,6 +119,48 @@ describe('the arena commands', () => {
     expect([enemy.x, enemy.y]).not.toEqual([150, -40]);
     expect(world.command({ type: 'arena-spawn-enemy', id: 'nobody', at })).toBe(false);
     expect(world.field.enemies).toHaveLength(1);
+  });
+
+  test('an enemy is spawned only inside the field, where it does not die at once', () => {
+    for (const design of ENEMIES) {
+      const limit = FIELD_RADIUS - tankRadius(design) / 2 - playStats(design).speed;
+      const world = arena();
+      const spawn = (x: number, y: number) =>
+        world.command({ type: 'arena-spawn-enemy', id: design.id, at: { x, y } });
+      expect(spawn(limit + 0.01, 0), design.id).toBe(false);
+      expect(spawn(0, -FIELD_RADIUS * 2), design.id).toBe(false);
+      expect(world.field.enemies).toEqual([]);
+      // At the very edge, facing out: it is still alive after its first move.
+      expect(spawn(limit - 0.01, 0), design.id).toBe(true);
+      run(world, 1);
+      expect([world.stats.kills, world.stats.sumo], design.id).toEqual([0, 0]);
+    }
+  });
+
+  test('an arena run records the option and replays as an arena', () => {
+    const config: RunConfig = {
+      seed: 5,
+      localTanks: [],
+      history: [],
+      secondaryHelpSeen: false,
+      arena: true,
+    };
+    const driver: Driver = (world, frame) => {
+      if (frame === 0) {
+        world.command({ type: 'arena-spawn-enemy', id: ENEMIES[0].id, at: { x: 150, y: 0 } });
+        world.command({ type: 'arena-damage-target', at: { x: -120, y: 0 } });
+      }
+      return frame < 120 ? { ...emptyInput(), ...movementFrom({ right: true }) } : 'stop';
+    };
+    const text = encodeRecording(recordRun(config, driver, { maxFrames: 200 }));
+    const read = decodeRecording(text);
+    expect(read.config.arena).toBe(true);
+    expect(replayRun(read)).toEqual({ ok: true, frames: 120 });
+    // The same frames in a normal world would be another run, which the option prevents.
+    expect(replayRun({ ...read, config: { ...read.config, arena: undefined } }).ok).toBe(false);
+    expect(() => decodeRecording(text.replace('"arena":true', '"arena":false'))).toThrow(
+      'the config.arena must be true',
+    );
   });
 
   test('the damage target takes hits, counts each and the total, and never moves or dies', () => {

@@ -43,8 +43,11 @@ export function damageTank(world: World, tank: Tank, amount: number, bullet?: Pr
   }
   tank.life -= damage;
   if (tank.side === 'player') {
-    // No game over in the arena: the tank stays where it is, as itself, at full health.
-    if (world.arena && tank.life <= 0) tank.life = tank.maxLife;
+    // No game over in the arena: the same tank comes back in the middle of the field.
+    if (world.arena && tank === world.player && tank.life <= 0) {
+      world.respawnInArena();
+      return;
+    }
     if (tank === world.player && tank.life <= 0 && world.progression.level === 0) {
       world.escapeAtLevelZero();
       return;

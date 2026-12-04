@@ -1,7 +1,8 @@
+import { FIELD_RADIUS } from '../core/constants';
 import { length } from '../core/math';
-import type { Tank, TankDesign } from '../core/types';
-import { ENEMIES } from '../data/catalog';
-import { playerHandling } from './play-stats';
+import type { Tank, TankDesign, Vec } from '../core/types';
+import { ENEMIES, tankRadius } from '../data/catalog';
+import { playStats, playerHandling } from './play-stats';
 import type { World } from './world';
 
 /*
@@ -56,6 +57,13 @@ export interface PracticeTarget extends TargetDamage {
 
 /** A built-in enemy the arena can spawn, by its design id. */
 export const arenaEnemy = (id: string) => ENEMIES.find((design) => design.id === id);
+
+/**
+ * Whether an enemy spawned at `at` is still inside the field after its first move, by the rule
+ * that removes one outside it. One spawned further out would die at once and count as a kill.
+ */
+export const fitsInField = (design: TankDesign, at: Vec, fieldScale: number) =>
+  length(at) + tankRadius(design) / 2 + playStats(design).speed <= FIELD_RADIUS * fieldScale;
 
 /** One hit on the damage target. It loses nothing: the hit is only counted. */
 export function countTargetHit(target: PracticeTarget, damage: number) {

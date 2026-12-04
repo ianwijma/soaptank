@@ -140,6 +140,8 @@ function textOf(recording: Recording, version: Version): string {
         localTanks: config.localTanks,
         history: config.history,
         secondaryHelpSeen: config.secondaryHelpSeen,
+        // Only an arena run has the key, so every other recording keeps its text.
+        ...(config.arena ? { arena: true } : {}),
       },
       'the config',
     )}`,
@@ -257,6 +259,8 @@ function checkConfig(config: unknown, line: number): RunConfig {
     fail(line, 'the config.seed must be a finite number');
   if (typeof config.secondaryHelpSeen !== 'boolean')
     fail(line, 'the config.secondaryHelpSeen must be a boolean');
+  if (config.arena !== undefined && config.arena !== true)
+    fail(line, 'the config.arena must be true when present');
   checkDesigns(config.localTanks, line, 'the config.localTanks');
   checkDesigns(config.history, line, 'the config.history');
   return config as unknown as RunConfig;

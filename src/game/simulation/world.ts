@@ -68,7 +68,7 @@ import { StepTimers } from './step-timers';
 import { controlPlayerDirection } from './player-direction';
 import { playerVelocity } from './player-velocity';
 import { playerHandling } from './play-stats';
-import { DAMAGE_TARGET, arenaEnemy, type PracticeTarget } from './arena';
+import { DAMAGE_TARGET, arenaEnemy, fitsInField, type PracticeTarget } from './arena';
 import {
   tickGuns,
   triggerPlayerPrimaries,
@@ -595,6 +595,14 @@ export class World {
     tank.movement.stationary = true;
     this.practiceTarget = { tank, hits: 0, last: 0, total: 0 };
   }
+  /** In the arena, in place of game over: at rest in the middle of the field, at full health. */
+  respawnInArena() {
+    const p = this.player;
+    p.life = p.maxLife;
+    p.velocity = { x: 0, y: 0 };
+    p.push = { x: 0, y: 0 };
+    this.shiftFieldObjects({ x: -p.x, y: -p.y });
+  }
   /** Commands applied since the latest step began. The next step takes them as its own. */
   private pendingCommands: WorldCommand[] = [];
   /** The latest step's commands, in the order applied; they belong beside its input. */
@@ -682,7 +690,7 @@ export class World {
         break;
       case 'arena-spawn-enemy': {
         const design = this.arena ? arenaEnemy(command.id) : undefined;
-        if (!design) return false;
+        if (!design || !fitsInField(design, command.at, this.currentField.scale)) return false;
         this.spawnEnemy(design, command.at);
         this.revision++;
         break;
@@ -1299,8 +1307,7 @@ export class World {
     );
   }
   private completeField(field: Field, visit: FieldVisit) {
-    // The arena's field is never completed: no rewards, edit prompt or win.
-    if (this.arena || !visit.canComplete(field)) return;
+    if (!visit.canComplete(field)) return;
     // The field is marked completed before the reward, unlock, map and wipe writes.
     this.stats.completed++;
     this.revision++;
