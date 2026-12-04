@@ -131,28 +131,27 @@ function BindingList({
             </button>
           </div>
         ))}
-        <div className="binding-pair binding-switches">
-          {(
-            [
-              ['swapSticks', 'Swap sticks', onSwap],
-              // Aim assist for touch and gamepad aim; the mouse never has it.
-              ['aimAssist', 'Aim assist', onAssist],
-            ] as const
-          ).map(([key, name, toggle]) => (
+        {(
+          [
+            ['swapSticks', 'Swap sticks', onSwap],
+            // Aim assist for touch and gamepad aim; the mouse never has it.
+            ['aimAssist', 'Aim assist', onAssist],
+          ] as const
+        ).map(([key, name, toggle]) => (
+          <div key={key} className="binding-pair">
             <button
-              key={key}
               type="button"
               role="switch"
               aria-checked={bindings[key]}
               aria-label={name}
-              className="binding-row binding-switch"
+              className="binding-row binding-swap"
               onClick={toggle}
             >
               <span className="binding-name">{name}:</span>
               <span className="settings-field">{bindings[key] ? 'ON' : 'OFF'}</span>
             </button>
-          ))}
-        </div>
+          </div>
+        ))}
       </div>
       <p className="binding-refusal" role="alert">
         {refusal?.message}

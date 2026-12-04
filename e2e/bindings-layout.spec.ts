@@ -53,8 +53,9 @@ for (const [name, width, height] of [
 
     test('every key and pad box of the hot keys screen is whole and tappable', async ({ page }) => {
       const settings = await openBindings(page);
-      // Nine actions, a key box and a pad box each, and the swap of the touch sticks.
-      await expect(settings.locator('.binding-row')).toHaveCount(19);
+      // Nine actions, a key box and a pad box each, and two switches: the swap of the touch
+      // sticks and aim assist.
+      await expect(settings.locator('.binding-row')).toHaveCount(20);
       expect(await faults(settings)).toEqual([]);
       // A pad box stands level with its key box.
       const level = async (label: string) =>
@@ -76,31 +77,20 @@ for (const [name, width, height] of [
       expect(await faults(settings)).toEqual([]);
     });
 
-    // The screen takes another switch under "Swap sticks" without anything else having to move.
-    test('an eleventh entry goes under Swap sticks, clear of the buttons below', async ({
-      page,
-    }) => {
+    test('Aim assist stands under Swap sticks, clear of the buttons below', async ({ page }) => {
       const settings = await openBindings(page);
-      const places = () =>
-        settings.evaluate((dialog) =>
-          [...dialog.querySelectorAll('.binding-grid > *')]
-            .slice(0, 10)
-            .map((entry) => Math.round(entry.getBoundingClientRect().x)),
-        );
-      const before = await places();
+      // The longest refusal, which has to stand beside that sixth row.
       await settings.evaluate((dialog) => {
-        const grid = dialog.querySelector('.binding-grid')!;
-        grid.appendChild(grid.lastElementChild!.cloneNode(true));
         dialog.querySelector('.binding-refusal')!.textContent =
           'RIGHT CLICK stays with Secondary fire. Pick another for Move down.';
       });
-      expect(await places()).toEqual(before);
       const rect = async (selector: string) =>
         (await settings.locator(selector).last().boundingBox())!;
       const swap = await rect('.binding-grid > :nth-child(10)'),
         added = await rect('.binding-grid > :nth-child(11)'),
         refusal = await rect('.binding-refusal'),
         save = (await settings.getByRole('button', { name: 'Back to settings' }).boundingBox())!;
+      await expect(settings.locator('.binding-grid > :nth-child(11)')).toContainText('Aim assist');
       expect(added.x).toBeCloseTo(swap.x, 0);
       expect(added.y).toBeGreaterThanOrEqual(swap.y + swap.height);
       for (const [what, box] of Object.entries({ added, refusal }))

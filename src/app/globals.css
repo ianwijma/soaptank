@@ -2018,11 +2018,9 @@ p {
 .authored-settings .binding-row.binding-pad {
   grid-template-columns: 1fr;
 }
-/* The two switches, of the touch sticks' swap and of aim assist, share one entry's room. */
-.authored-settings .binding-pair.binding-switches {
-  grid-template-columns: 1fr 1fr;
-}
-.authored-settings .binding-row.binding-switch {
+/* A switch (the touch sticks' swap, aim assist): one field across the key and the pad columns. */
+.authored-settings .binding-row.binding-swap {
+  grid-column: 1 / -1;
   white-space: nowrap;
 }
 .authored-settings .binding-name {
