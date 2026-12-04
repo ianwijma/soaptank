@@ -26,6 +26,12 @@ export interface InputDevice {
    * measured in (the game passes the window's; the default is the 550x450 of fixtures and tests).
    */
   poll(settings: Settings, view?: ViewGeometry): DeviceInput;
+  /**
+   * Called instead of `poll` on artwork-only frames (the upgrade and edit menus). A device that is
+   * read, not told by events, keeps track of what is held, so that it is no new press afterwards.
+   * It sends no action of a press.
+   */
+  watch?(): void;
   /** Focus loss, pause, or GameInput.clear. With `stopFire` false the device sends no release-fire action. */
   release(stopFire?: boolean): void;
   dispose(): void;
@@ -81,6 +87,9 @@ export class DeviceCombiner {
       secondary: input.secondary,
       aim: visibleToBox(view, aim),
     };
+  }
+  watch() {
+    for (const device of this.devices) device.watch?.();
   }
   release(stopFire?: boolean) {
     for (const device of this.devices) device.release(stopFire);

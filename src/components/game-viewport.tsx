@@ -15,6 +15,8 @@ import { viewGeometry, type ViewGeometry, type WindowView } from '@/game/core/vi
 import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
+import { GamepadDevice } from '@/game/services/gamepad-device';
+import { coveredByDialog } from '@/game/services/keyboard-mouse-device';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
@@ -48,6 +50,7 @@ export function GameViewport({
   onChange,
   onReady,
   isUpgradeOpen,
+  closePause,
   layout = DEFAULT_HUD_LAYOUT,
   layoutFor,
 }: {
@@ -66,6 +69,8 @@ export function GameViewport({
   onChange: () => void;
   onReady?: () => void;
   isUpgradeOpen?: () => boolean;
+  /** Closes the pause menu, for the gamepad's pause button. */
+  closePause?: () => void;
   /** Where the HUD goes; the same value the DOM overlays get. */
   layout?: HudLayout;
   /**
@@ -82,6 +87,7 @@ export function GameViewport({
     changeRef = useRef(onChange),
     readyRef = useRef(onReady),
     upgradeOpenRef = useRef(isUpgradeOpen),
+    closePauseRef = useRef(closePause),
     [error, setError] = useState('');
   useEffect(() => {
     settingsRef.current = settings;
@@ -99,6 +105,9 @@ export function GameViewport({
   useLayoutEffect(() => {
     upgradeOpenRef.current = isUpgradeOpen;
   }, [isUpgradeOpen]);
+  useLayoutEffect(() => {
+    closePauseRef.current = closePause;
+  }, [closePause]);
   const mode = world.mode;
   useEffect(() => {
     if (mode === 'playing' || mode === 'transit' || mode === 'collapse' || mode === 'stopped')
@@ -173,8 +182,9 @@ export function GameViewport({
         }
         // What the map action closes the large map to.
         let mapBefore: MapMode = 1;
+        const surface = host.current;
         input = new GameInput(
-          host.current,
+          surface,
           () => settingsRef.current,
           () => {
             world.command({ type: 'pause' });
@@ -189,6 +199,13 @@ export function GameViewport({
           {
             view: currentView,
             area: () => drawing.app.canvas,
+            devices: [
+              (emit) =>
+                new GamepadDevice(emit, {
+                  blocked: () => coveredByDialog(surface),
+                  closePause: () => closePauseRef.current?.(),
+                }),
+            ],
             onMap: () => {
               const next = toggleLargeMap(world.mapMode, mapBefore);
               mapBefore = next.before;
@@ -223,8 +240,10 @@ export function GameViewport({
             world.viewZoom = 1;
             world.viewArea = currentView().visible;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
-            if (upgradeOpenRef.current?.()) world.artworkFrame();
-            else world.step(input!.frame());
+            if (upgradeOpenRef.current?.()) {
+              input!.watch();
+              world.artworkFrame();
+            } else world.step(input!.frame());
             // Every frame of the world, a step or an artwork-only one: a world that holds still
             // then has the same placement before and after, so any alpha draws it still.
             renderer!.frame(world);

@@ -1,13 +1,17 @@
 import { expect, test } from 'bun:test';
 import { movementFrom, type Directions } from '../src/game/core/movement';
+import { TIERS } from '../src/game/core/tiers';
 import type { InputFrame } from '../src/game/core/types';
+import { AVATARS } from '../src/game/data/catalog';
+import { playerHandling } from '../src/game/simulation/play-stats';
 import { playerVelocity, pushTank } from '../src/game/simulation/player-velocity';
 import { World, emptyInput } from '../src/game/simulation/world';
 
 // Characterization of today's handling (plan section 6, workstream B). Units are per step.
+// Handling comes from the parts, so each tier is a real built-in tank of that tier.
 function avatar(classId: number) {
   const world = new World([], [], 1);
-  world.player.design = { ...world.player.design, classId };
+  world.player.design = AVATARS.find((tank) => tank.classId === classId)!;
   return world;
 }
 function steps(world: World, n: number, change: Partial<InputFrame> & Partial<Directions> = {}) {
@@ -22,6 +26,35 @@ const tiers = [
   { classId: 5, accel: 0.24, max: 2.4, stopSteps: 22 },
   { classId: 6, accel: 0.18, max: 1.8, stopSteps: 15 },
 ];
+
+test.each(tiers)(
+  'every built-in tank of tier $classId has the handling the rules used to fix by tier',
+  ({ classId, accel, max }) => {
+    const tanks = AVATARS.filter((tank) => tank.classId === classId);
+    expect(tanks.length).toBeGreaterThan(0);
+    for (const tank of tanks) {
+      // The constants as they stood: 0.6 and 6 times the tier's speed factor, 0.09, and a quarter.
+      const factor = TIERS[classId - 1].speed;
+      expect(playerHandling(tank), tank.id).toEqual({
+        acceleration: 0.6 * factor,
+        braking: 0.09,
+        topSpeed: 6 * factor,
+        turnPerSpeed: 1 / 4,
+      });
+      expect(playerHandling(tank).acceleration).toBeCloseTo(accel, 10);
+      expect(playerHandling(tank).topSpeed).toBeCloseTo(max, 10);
+    }
+  },
+);
+
+test('handling follows the parts, not the class written on a design, and again when they change', () => {
+  const [light, heavy] = [1, 6].map((c) => AVATARS.find((tank) => tank.classId === c)!);
+  expect(playerHandling({ ...heavy, classId: 1 })).toEqual(playerHandling(heavy));
+  const design = { ...light };
+  expect(playerHandling(design).topSpeed).toBe(6);
+  design.parts = heavy.parts;
+  expect(playerHandling(design)).toEqual(playerHandling(heavy));
+});
 
 test.each(tiers)(
   'tier $classId accelerates $accel per step to $max and coasts 0.09 per step to rest in $stopSteps steps',
@@ -170,7 +203,8 @@ test.each([
   const expected = { ...start };
   for (let step = 0; step < 130; step++) {
     const movement = movementFrom({ right: true });
-    state = playerVelocity(state.velocity, state.push, movement, 0.6, 6);
+    const handling = { acceleration: 0.6, braking: 0.09 };
+    state = playerVelocity(state.velocity, state.push, movement, handling, 6);
     eachAxis(expected, { x: 1, y: 0 });
     expect(state.velocity.x).toBeCloseTo(expected.x, 10);
     expect(state.velocity.y).toBeCloseTo(expected.y, 10);

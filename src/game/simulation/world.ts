@@ -2,7 +2,6 @@ import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
 import {
   BOSS_TRIGGER_GROWTH,
-  CLASS_SPEED,
   FIELD_RADIUS,
   GROWTH_LENGTH,
   SIMULATION_BOX,
@@ -68,6 +67,7 @@ import { FieldRuntime } from './field-runtime';
 import { StepTimers } from './step-timers';
 import { controlPlayerDirection } from './player-direction';
 import { playerVelocity } from './player-velocity';
+import { playerHandling } from './play-stats';
 import {
   tickGuns,
   triggerPlayerPrimaries,
@@ -406,6 +406,12 @@ export class World {
     frames: 0,
   };
   events: WorldEvent[] = [];
+  /**
+   * A save moment has passed and no save was taken for it yet (plan, workstream C): the start of
+   * the run, the arrival in a field, a field clear and a pause set it. Whoever saves the run clears
+   * it, between frames (`captureForSave`). No rule reads it.
+   */
+  saveDue = true;
   achievements = new Set<string>();
   transit: Transit | null = null;
   targetLocks: TargetLockHooks = disabledTargetLocks;
@@ -549,6 +555,7 @@ export class World {
   }
   pause() {
     if (this.flow.pause()) {
+      this.saveDue = true;
       this.backgroundState(false);
       this.revision++;
     }
@@ -1039,10 +1046,10 @@ export class World {
   }
   private movePlayer(input: InputFrame) {
     const p = this.player,
-      speed = CLASS_SPEED[p.design.classId - 1] ?? 1;
-    const max = 6 * speed * (p.status.sticky > 0 ? 0.3 : 1);
+      handling = playerHandling(p.design);
+    const max = handling.topSpeed * (p.status.sticky > 0 ? 0.3 : 1);
     // In place: the camera and the tank's readers hold this object.
-    const next = playerVelocity(p.velocity, p.push, input, 0.6 * speed, max);
+    const next = playerVelocity(p.velocity, p.push, input, handling, max);
     Object.assign(p.velocity, next.velocity);
     p.push = next.push;
     this.shiftFieldObjects(p.velocity);
@@ -1279,6 +1286,7 @@ export class World {
     this.editSlider.trigger(this.progression.level, this.mapMode);
     visit.completed = true;
     field.cleared = true;
+    this.saveDue = true;
     const dot = this.fields.get(`${this.mapPosition.col},${this.mapPosition.row}`);
     if (dot) dot.cleared = true;
     for (const b of runtime.bullets)
@@ -1701,6 +1709,7 @@ export class World {
       this.fieldDisplays.arrive(this.currentField);
       this.projectAvatar(this.currentField);
       this.flow.arrive();
+      this.saveDue = true;
       this.stopUnloadedArtwork(outgoingField);
       this.revision++;
     } else {

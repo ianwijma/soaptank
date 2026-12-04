@@ -1,0 +1,404 @@
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { DEFAULT_SETTINGS, SIMULATION_BOX } from '../src/game/core/constants';
+import { viewGeometry } from '../src/game/core/view-geometry';
+import { GameInput } from '../src/game/services/game-input';
+import {
+  GAMEPAD_BUTTONS,
+  GamepadDevice,
+  STICK_AIM_DISTANCE,
+  STICK_DEAD_ZONE,
+  STICK_PUSH_ZONE,
+} from '../src/game/services/gamepad-device';
+import type { DeviceAction } from '../src/game/services/input-device';
+import { installInputDom } from './support/input-dom';
+
+const settings = { ...DEFAULT_SETTINGS };
+const { cx, cy } = SIMULATION_BOX;
+
+/** A pad the test moves; `pads` is what a fake `navigator.getGamepads` returns. */
+function fakePad(index = 0) {
+  const axes = [0, 0, 0, 0],
+    buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+  const pad = { index, connected: true, mapping: 'standard', axes, buttons };
+  return {
+    pad: pad as unknown as Gamepad,
+    raw: pad,
+    left: (x: number, y: number) => axes.splice(0, 2, x, y),
+    right: (x: number, y: number) => axes.splice(2, 2, x, y),
+    hold: (button: keyof typeof GAMEPAD_BUTTONS, held = true) =>
+      (buttons[GAMEPAD_BUTTONS[button]].pressed = held),
+  };
+}
+
+let dom: ReturnType<typeof installInputDom>;
+let pads: (Gamepad | null)[];
+let pad: ReturnType<typeof fakePad>;
+let actions: DeviceAction[];
+let blocked: boolean;
+let device: GamepadDevice;
+const poll = () => device.poll(settings);
+beforeEach(() => {
+  dom = installInputDom();
+  pad = fakePad();
+  pads = [null, pad.pad];
+  actions = [];
+  blocked = false;
+  device = new GamepadDevice((a) => actions.push(a), {
+    pads: () => pads,
+    blocked: () => blocked,
+  });
+});
+afterEach(() => {
+  device.dispose();
+  dom.restore();
+});
+
+test('a stick inside the dead zone neither moves, aims nor counts as used', () => {
+  const rest = {
+    move: { x: 0, y: 0 },
+    held: { x: false, y: false },
+    fire: false,
+    secondary: false,
+    aim: null,
+    used: false,
+  };
+  expect(poll()).toEqual(rest);
+  pad.left(STICK_DEAD_ZONE, 0);
+  pad.right(0.1, -0.1);
+  expect(poll()).toEqual(rest);
+});
+
+test('the left stick gives a direction of length 1, however far it is pushed', () => {
+  for (const push of [STICK_PUSH_ZONE + 0.01, 0.7, 1]) {
+    pad.left(push, 0);
+    expect(poll().move).toEqual({ x: 1, y: 0 });
+  }
+  pad.left(0, -1);
+  expect(poll().move).toEqual({ x: 0, y: -1 });
+  // A square-ish stick reports a corner longer than 1.
+  pad.left(1, 1);
+  const { move } = poll();
+  expect(Math.hypot(move.x, move.y)).toBeCloseTo(1, 10);
+  expect(move.x).toBeCloseTo(move.y, 10);
+});
+
+test('a stick is pushed past the outer edge and rests again at the inner one', () => {
+  const moves = (x: number) => {
+    pad.left(x, 0);
+    return poll().move.x;
+  };
+  expect([moves(STICK_PUSH_ZONE), moves(0.31), moves(0.25), moves(0.21)]).toEqual([0, 1, 1, 1]);
+  expect([moves(STICK_DEAD_ZONE), moves(0.25), moves(STICK_PUSH_ZONE)]).toEqual([0, 0, 0]);
+});
+
+test('a worn stick wobbling at an edge never takes the game from the mouse', () => {
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {},
+    () => {},
+    () => {},
+    { devices: [(emit) => new GamepadDevice(emit, { pads: () => pads })] },
+  );
+  dom.pointermove(700, 300);
+  dom.pointerdown();
+  const mouse = game.frame();
+  expect(mouse.fire).toBe(true);
+  for (let step = 0; step < 6; step++) {
+    pad.left(step % 2 ? 0.21 : 0.19, 0);
+    pad.right(0, step % 2 ? -0.19 : -0.21);
+    expect(game.frame()).toEqual(mouse);
+  }
+  // The same wobble left over after a real push: the pad was used once, and the mouse stays.
+  pad.left(1, 0);
+  expect(game.frame().fire).toBe(false);
+  pad.left(0, 0);
+  game.frame();
+  dom.pointerdown();
+  dom.pointermove(700, 301);
+  for (let step = 0; step < 6; step++) {
+    pad.left(step % 2 ? 0.21 : 0.19, 0);
+    expect(game.frame()).toMatchObject({ fire: true, move: { x: 0, y: 0 } });
+  }
+  game.dispose();
+});
+
+test('the right stick aims at a fixed distance from the tank, however far it is pushed', () => {
+  for (const push of [0.4, 0.7, 1]) {
+    pad.right(0, -push);
+    const { aim } = poll();
+    expect(aim!.x).toBeCloseTo(cx, 10);
+    expect(aim!.y).toBeCloseTo(cy - STICK_AIM_DISTANCE, 10);
+  }
+  pad.right(-0.6, 0.8);
+  const { aim } = poll();
+  expect(aim!.x).toBeCloseTo(cx - 0.6 * STICK_AIM_DISTANCE, 10);
+  expect(aim!.y).toBeCloseTo(cy + 0.8 * STICK_AIM_DISTANCE, 10);
+});
+
+test('in a wide view the aim is the same distance from the tank at the box centre', () => {
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {},
+    () => {},
+    () => {},
+    {
+      view: () => viewGeometry({ visible: { width: 1000, height: 600 } }),
+      devices: [(emit) => new GamepadDevice(emit, { pads: () => pads })],
+    },
+  );
+  pad.right(1, 0);
+  expect(game.frame().aim).toEqual({ x: cx + STICK_AIM_DISTANCE, y: cy });
+  game.dispose();
+});
+
+test('the triggers fire, and letting the primary one go releases the fire', () => {
+  pad.hold('fire');
+  expect(poll()).toMatchObject({ fire: true, secondary: false, used: true });
+  pad.hold('secondary');
+  expect(poll()).toMatchObject({ fire: true, secondary: true });
+  expect(actions).toEqual([]);
+  pad.hold('fire', false);
+  expect(poll()).toMatchObject({ fire: false, secondary: true, used: false });
+  expect(actions).toEqual(['release-fire']);
+});
+
+test('pause, lock and map leave as actions, once a press, and not while a dialog is open', () => {
+  for (const button of ['pause', 'lock', 'map'] as const) {
+    pad.hold(button);
+    poll();
+    poll();
+    pad.hold(button, false);
+    poll();
+  }
+  expect(actions).toEqual(['pause', 'lock', 'map']);
+  blocked = true;
+  pad.hold('map');
+  poll();
+  blocked = false;
+  // Held through the dialog: not pressed again when it closes.
+  poll();
+  expect(actions).toEqual(['pause', 'lock', 'map']);
+});
+
+test('with a dialog open the pause button closes the pause menu, and nothing else is done', () => {
+  let closed = 0;
+  const menu = new GamepadDevice((a) => actions.push(a), {
+    pads: () => pads,
+    blocked: () => true,
+    closePause: () => closed++,
+  });
+  for (const button of ['lock', 'map', 'pause', 'pause'] as const) {
+    pad.hold(button);
+    menu.poll(settings);
+    pad.hold(button, false);
+    menu.poll(settings);
+  }
+  expect(closed).toBe(2);
+  expect(actions).toEqual([]);
+  menu.dispose();
+});
+
+test('what is pressed during a menu is no new press once play goes on', () => {
+  poll();
+  pad.left(1, 0);
+  pad.hold('pause');
+  pad.hold('map');
+  device.watch();
+  expect(actions).toEqual([]);
+  // Held through the menu's end: it moves, but presses nothing and takes nothing over.
+  expect(poll()).toMatchObject({ move: { x: 1, y: 0 }, used: false });
+  expect(actions).toEqual([]);
+  // Let go during a menu and pressed after it: a press again.
+  pad.hold('map', false);
+  device.watch();
+  pad.hold('map');
+  expect(poll().used).toBe(true);
+  expect(actions).toEqual(['map']);
+});
+
+test('a press or a push is a use, once; holding, letting go and spring-back are not', () => {
+  const used = () => poll().used;
+  pad.left(1, 0);
+  expect([used(), used()]).toEqual([true, false]);
+  // The noise of a held stick.
+  pad.left(0.98, 0.03);
+  expect(used()).toBe(false);
+  // Turned at full push.
+  pad.left(0, 1);
+  expect(used()).toBe(true);
+  // On its way back, then at rest.
+  for (const y of [0.7, 0.4, 0]) {
+    pad.left(0, y);
+    expect(used()).toBe(false);
+  }
+  // Pushed out again, further each time.
+  for (const x of [0.4, 0.7]) {
+    pad.left(x, 0);
+    expect(used()).toBe(true);
+  }
+  pad.hold('fire');
+  expect([used(), used()]).toEqual([true, false]);
+  pad.hold('fire', false);
+  expect(used()).toBe(false);
+});
+
+test('a release lets everything go until each control has been let go itself', () => {
+  pad.left(1, 0);
+  pad.hold('fire');
+  pad.hold('pause');
+  poll();
+  actions.length = 0;
+  device.release(false);
+  expect(poll()).toMatchObject({ move: { x: 0, y: 0 }, fire: false, used: false });
+  expect(actions).toEqual([]);
+  pad.left(0, 0);
+  pad.hold('fire', false);
+  pad.hold('pause', false);
+  poll();
+  pad.left(1, 0);
+  pad.hold('pause');
+  expect(poll()).toMatchObject({ move: { x: 1, y: 0 }, used: true });
+  expect(actions).toEqual(['pause']);
+});
+
+test('a pause that releases the device while it is polled does not press itself again', () => {
+  const pausing = new GamepadDevice(
+    (action) => {
+      actions.push(action);
+      if (action === 'pause') pausing.release(false);
+    },
+    { pads: () => pads },
+  );
+  pad.hold('pause');
+  pausing.poll(settings);
+  pausing.poll(settings);
+  pausing.poll(settings);
+  expect(actions).toEqual(['pause']);
+  pausing.dispose();
+});
+
+test('blur and a hidden page release the pad', () => {
+  for (const leave of [() => dom.blur(), () => dom.visibility(true)]) {
+    pad.hold('fire');
+    expect(poll().fire).toBe(true);
+    actions.length = 0;
+    leave();
+    expect(actions).toEqual(['release-fire']);
+    expect(poll().fire).toBe(false);
+    pad.hold('fire', false);
+    poll();
+  }
+});
+
+test('a disconnected pad releases everything it held', () => {
+  pad.left(1, 0);
+  pad.right(0, 1);
+  pad.hold('fire');
+  pad.hold('secondary');
+  poll();
+  pads = [null, null];
+  expect(poll()).toEqual({
+    move: { x: 0, y: 0 },
+    held: { x: false, y: false },
+    fire: false,
+    secondary: false,
+    aim: null,
+    used: false,
+  });
+  expect(actions).toEqual(['release-fire']);
+  // Back again, still held: that is a new use.
+  pads = [pad.pad];
+  expect(poll()).toMatchObject({ move: { x: 1, y: 0 }, fire: true, used: true });
+});
+
+test('only a connected pad with the standard mapping is read', () => {
+  pad.raw.mapping = '';
+  pad.hold('fire');
+  expect(poll()).toMatchObject({ fire: false, used: false });
+  pad.raw.mapping = 'standard';
+  pad.raw.connected = false;
+  expect(poll().fire).toBe(false);
+});
+
+test('a browser without gamepads, or one that refuses them, gives an idle device', () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const read = (navigator: unknown) => {
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: navigator });
+    const plain = new GamepadDevice(() => {});
+    const input = plain.poll(settings);
+    plain.dispose();
+    return input;
+  };
+  try {
+    expect(read({}).used).toBe(false);
+    expect(
+      read({
+        getGamepads: () => {
+          throw new Error('SecurityError');
+        },
+      }).used,
+    ).toBe(false);
+    pad.hold('fire');
+    expect(read({ getGamepads: () => pads }).fire).toBe(true);
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'navigator', saved);
+  }
+});
+
+test('the pad takes the game over when used and gives it up to the keyboard and mouse', () => {
+  let fireStops = 0;
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {},
+    () => {},
+    () => fireStops++,
+    { devices: [(emit) => new GamepadDevice(emit, { pads: () => pads })] },
+  );
+  dom.keydown('KeyW');
+  expect(game.frame().move).toEqual({ x: 0, y: -1 });
+  // A resting stick that reads a little off centre takes nothing.
+  pad.left(0.1, 0.1);
+  expect(game.frame().move).toEqual({ x: 0, y: -1 });
+  pad.left(1, 0);
+  pad.right(0, 1);
+  pad.hold('fire');
+  expect(game.frame()).toMatchObject({
+    move: { x: 1, y: 0 },
+    fire: true,
+    aim: { x: cx, y: cy + STICK_AIM_DISTANCE },
+  });
+  // The key still held is no new use; a new press takes the game back, movement and fire.
+  expect(game.frame().move).toEqual({ x: 1, y: 0 });
+  dom.keydown('KeyA');
+  expect(game.frame()).toMatchObject({
+    fire: false,
+    move: { x: -Math.SQRT1_2, y: -Math.SQRT1_2 },
+  });
+  // The trigger let go on the pad, which is not in control, leaves the fire alone.
+  pad.hold('fire', false);
+  game.frame();
+  expect(fireStops).toBe(0);
+  // Both used in the same step: the one in control keeps it.
+  dom.keydown('KeyS');
+  pad.hold('fire');
+  expect(game.frame().fire).toBe(false);
+  game.dispose();
+});
+
+test('with no device in control, the keyboard and mouse win a tie with the pad', () => {
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {},
+    () => {},
+    () => {},
+    { devices: [(emit) => new GamepadDevice(emit, { pads: () => pads })] },
+  );
+  dom.keydown('KeyW');
+  pad.left(1, 0);
+  expect(game.frame().move).toEqual({ x: 0, y: -1 });
+  game.dispose();
+});

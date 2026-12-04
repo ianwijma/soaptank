@@ -1,11 +1,12 @@
 import { angleTo, length } from '../core/math';
 import type { InputFrame, Tank, Vec } from '../core/types';
 import { SIMULATION_BOX } from '../core/constants';
+import { playerHandling } from './play-stats';
 
 /** The turn step, including its positive/negative exact-opposite tie choices. */
-export function movementTurn(rotation: number, velocity: Vec) {
+export function movementTurn(rotation: number, velocity: Vec, turnPerSpeed: number) {
   const target = angleTo({ x: 0, y: 0 }, velocity),
-    step = length(velocity) / 4;
+    step = length(velocity) * turnPerSpeed;
   if (rotation >= 0) {
     const opposite = rotation - 180;
     if (target < rotation && target > opposite) return Math.max(-step, target - rotation);
@@ -24,7 +25,8 @@ export function controlPlayerDirection(tank: Tank, input: InputFrame) {
       { x: input.aim.x - SIMULATION_BOX.cx, y: input.aim.y - SIMULATION_BOX.cy },
     );
   else {
-    tank.rotation += movementTurn(tank.rotation, tank.velocity);
+    const { turnPerSpeed } = playerHandling(tank.design);
+    tank.rotation += movementTurn(tank.rotation, tank.velocity, turnPerSpeed);
     // Rotation is normalized when assigned.
     while (tank.rotation > 180) tank.rotation -= 360;
     while (tank.rotation < -180) tank.rotation += 360;

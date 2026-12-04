@@ -77,13 +77,22 @@ export function spawnPickups(
  * A collected bubble refills the player's health first; only the part health has no room for
  * fills the growth bar, which stops at its length (plan: "Health first").
  */
+export function splitBubble(
+  value: number,
+  health: { life: number; maxLife: number },
+  growth: number,
+  growthLength: number,
+) {
+  // A negative value changes nothing: it never lowers health or growth.
+  const amount = Math.max(0, value | 0),
+    toHealth = Math.max(0, Math.min(amount, health.maxLife - health.life));
+  return { toHealth, growth: Math.min(growthLength, growth + amount - toHealth) };
+}
+
 export function collectBubble(world: World, value: number) {
-  const player = world.player,
-    // A negative value changes nothing: it never lowers health or growth.
-    amount = Math.max(0, value | 0),
-    toHealth = Math.max(0, Math.min(amount, player.maxLife - player.life));
-  healTank(player, toHealth);
-  world.growth = Math.min(world.growthLength, world.growth + amount - toHealth);
+  const split = splitBubble(value, world.player, world.growth, world.growthLength);
+  healTank(world.player, split.toHealth);
+  world.growth = split.growth;
 }
 
 /** Field collision runs before any pickup movement, even during scattering. */

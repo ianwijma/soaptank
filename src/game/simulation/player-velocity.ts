@@ -1,14 +1,14 @@
 import { length } from '../core/math';
 import type { Movement, Tank, Vec } from '../core/types';
+import type { Handling } from './tank-stats';
 
-/** What a velocity that nothing drives loses a step, and the speed below which it rests. */
-const COAST = 0.09;
+/** The speed below which a velocity that nothing drives rests. */
 const REST = 0.5;
 
 /** Takes the coast-down off the speed, along the way the velocity points. */
-function coast(velocity: Vec): Vec {
+function coast(velocity: Vec, braking: number): Vec {
   const speed = length(velocity),
-    next = speed - COAST;
+    next = speed - braking;
   if (next < REST) return { x: 0, y: 0 };
   // `|| 0`: never -0.
   return { x: (velocity.x / speed) * next || 0, y: (velocity.y / speed) * next || 0 };
@@ -24,9 +24,9 @@ export function pushTank(tank: Tank, force: Vec) {
 
 /**
  * The player's velocity after one step, with one top speed in every direction. Along the way
- * steered it gains `acceleration`, and what points elsewhere coasts down, except on an axis whose
- * two directions are held against each other, which keeps its velocity. Only the way of `move` is
- * read, not its length.
+ * steered it gains the handling's `acceleration`, and what points elsewhere coasts down by its
+ * `braking`, except on an axis whose two directions are held against each other, which keeps its
+ * velocity. Only the way of `move` is read, not its length.
  *
  * `push` is the part of `velocity` that pushes gave. `max` limits only the rest, the player's own
  * driving, while anything is held; a tank that only coasts is not limited. What of a push points
@@ -37,7 +37,7 @@ export function playerVelocity(
   velocity: Vec,
   push: Vec,
   { move, held }: Movement,
-  acceleration: number,
+  { acceleration, braking }: Pick<Handling, 'acceleration' | 'braking'>,
   max: number,
 ): { velocity: Vec; push: Vec } {
   const size = length(move);
@@ -45,7 +45,7 @@ export function playerVelocity(
   const along = velocity.x * way.x + velocity.y * way.y;
   const rest = { x: velocity.x - along * way.x, y: velocity.y - along * way.y };
   const loose = { x: held.x ? 0 : rest.x, y: held.y ? 0 : rest.y };
-  const free = coast(loose);
+  const free = coast(loose, braking);
 
   // The push that the driving leaves alone coasts with the rest, once, and keeps its share.
   const alongPush = push.x * way.x + push.y * way.y;

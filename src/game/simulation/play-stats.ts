@@ -1,6 +1,6 @@
 import type { Tank, TankDesign } from '../core/types';
 import { costs } from '../data/catalog';
-import { MAX_PARTS, TURN_PER_SPEED, tankStats } from './tank-stats';
+import { MAX_PARTS, TURN_PER_SPEED, handlingOf, tankStats, type Handling } from './tank-stats';
 
 /**
  * What a design is worth in play as an ENEMY: the one answer to "what are this design's stats"
@@ -115,6 +115,22 @@ export function playerHealth(design: TankDesign): number {
   const health = tankStats({ parts: design.parts, role: 'player' }).health;
   playerCache.set(design, { build, health });
   return health;
+}
+
+const handlingCache = new WeakMap<TankDesign, { parts: TankDesign['parts']; handling: Handling }>();
+
+/**
+ * How a design drives for the player: acceleration, braking, top speed and hull turn, calculated
+ * from its parts (`tankStats`, role `'player'`). The rules and every readout take them from here.
+ * Calculated once per design object (and again if its `parts` list is replaced), because it is
+ * read every step; as with `playStats`, a design's parts are not edited in place once in play.
+ */
+export function playerHandling(design: TankDesign): Readonly<Handling> {
+  const hit = handlingCache.get(design);
+  if (hit && hit.parts === design.parts) return hit.handling;
+  const handling = handlingOf(tankStats({ parts: design.parts, role: 'player' }));
+  handlingCache.set(design, { parts: design.parts, handling });
+  return handling;
 }
 
 /**

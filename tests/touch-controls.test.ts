@@ -9,6 +9,7 @@ import {
 } from '../src/game/core/touch-stick';
 import { viewGeometry } from '../src/game/core/view-geometry';
 import { GameInput } from '../src/game/services/game-input';
+import { GAMEPAD_BUTTONS, GamepadDevice } from '../src/game/services/gamepad-device';
 import type { DeviceAction } from '../src/game/services/input-device';
 import { TouchDevice } from '../src/game/services/touch-device';
 import { installInputDom } from './support/input-dom';
@@ -251,6 +252,38 @@ test('in the game the last used device takes over, and only touch in control sho
   dom.blur();
   expect(stopped).toBe(2);
   expect(game.sticks()).toEqual({ move: null, aim: null });
+  game.dispose();
+});
+
+test('beside a gamepad: the pad comes before touch, and the last one used takes over', () => {
+  device.dispose();
+  const axes = [0, 0, 0, 0],
+    buttons = Array.from({ length: 17 }, () => ({ pressed: false }));
+  const pad = { index: 0, connected: true, mapping: 'standard', axes, buttons };
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {},
+    () => {},
+    () => {},
+    {
+      devices: [(emit) => new GamepadDevice(emit, { pads: () => [pad as unknown as Gamepad] })],
+    },
+  );
+  // Both new in one step with none in control yet: the gamepad.
+  down(1, 300, 300);
+  moveTo(1, 400, 300);
+  axes[1] = -1;
+  expect(game.frame().move).toEqual({ x: 0, y: -1 });
+  expect(game.sticks()).toBeNull();
+  // The thumb alone takes over, though the pad's stick is still held.
+  moveTo(1, 400, 301);
+  expect(game.frame().move.x).toBeGreaterThan(0.99);
+  expect(game.sticks()?.move).not.toBeNull();
+  // The pad alone takes over again: its trigger fires and the sticks go.
+  buttons[GAMEPAD_BUTTONS.fire]!.pressed = true;
+  expect(game.frame()).toMatchObject({ move: { x: 0, y: -1 }, fire: true });
+  expect(game.sticks()).toBeNull();
   game.dispose();
 });
 

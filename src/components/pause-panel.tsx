@@ -1,5 +1,12 @@
 'use client';
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Ref,
+} from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank, Settings } from '@/game/core/types';
@@ -36,6 +43,14 @@ const buttons = [
   },
 ] as const;
 
+export interface PauseControls {
+  /**
+   * Resumes, if the pause menu itself is in front. With the settings or the tank information over
+   * it, nothing: the gamepad drives no other menu.
+   */
+  closeByPad: () => void;
+}
+
 /** One retained button layer, shared alpha and stage clock for pause and Info. */
 export function PausePanel({
   pack,
@@ -51,7 +66,10 @@ export function PausePanel({
   onSettingsChange,
   onSettingsClose,
   renderScale,
+  controls,
 }: {
+  /** For the gamepad, whose pause button closes this menu. */
+  controls?: Ref<PauseControls>;
   pack: AssetPack;
   poses: PoseReader;
   tank: Tank;
@@ -149,6 +167,17 @@ export function PausePanel({
     motion.phase = 'closing';
     setClosing(true);
   };
+  useImperativeHandle(
+    controls,
+    () => ({
+      closeByPad: () => {
+        if (covered || info !== 'closed') return;
+        motion.phase = 'closing';
+        setClosing(true);
+      },
+    }),
+    [covered, info, motion],
+  );
   const hover = (name = '', text = '') => {
     motion.hovered = name;
     setCaption(text);
@@ -188,6 +217,8 @@ export function PausePanel({
       >
         <div
           data-pause-main
+          // Settings or tank information is over these pieces (globals.css clips them then).
+          data-aside={covered || info === 'open' ? '' : undefined}
           inert={covered || info === 'open' || closing}
           aria-hidden={covered || info === 'open' || closing}
         >
@@ -241,12 +272,17 @@ export function PausePanel({
           <div
             className="pause-caption"
             aria-live="polite"
-            style={{
-              left: captionPiece.x + captionPiece.bounds.x,
-              top: captionPiece.y + captionPiece.bounds.y,
-              width: captionPiece.bounds.width,
-              height: captionPiece.bounds.height,
-            }}
+            style={
+              {
+                left: captionPiece.x + captionPiece.bounds.x,
+                top: captionPiece.y + captionPiece.bounds.y,
+                width: captionPiece.bounds.width,
+                height: captionPiece.bounds.height,
+                // For the upright phone's scale (globals.css).
+                '--piece-x': `${captionPiece.x + captionPiece.bounds.x}px`,
+                '--piece-y': `${captionPiece.y + captionPiece.bounds.y}px`,
+              } as CSSProperties
+            }
           >
             <span
               style={{
