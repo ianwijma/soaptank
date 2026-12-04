@@ -657,7 +657,7 @@ export class GameRenderer {
       projectLowerEffectMasks(world, motion),
     );
     this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view);
-    this.minimap?.update(world, this.hudLayout.offsets.minimap);
+    this.minimap?.update(world, this.hudLayout.offsets.minimap, this.hudLayout.largeMapWidth);
     this.hud?.update(world, this.hudLayout);
     this.editSlider?.update(world.editSlider, this.hudLayout.offsets.editSlider);
     // A paused picture includes the flashes of its moment, under whatever covers the game.

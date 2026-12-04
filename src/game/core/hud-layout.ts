@@ -30,6 +30,10 @@ import type { Vec } from './types';
  * The weapon panel's travel uses its live height (`weaponsSlideY`), as the layout may be older
  * than the panel.
  *
+ * An upright phone (a view taller than wide; readings the maintainer has NOT confirmed): the pause
+ * button sits above the bars instead of over their right end, where the full health bar hides it,
+ * and the large map is drawn narrower to fit the width, its cells at their size.
+ *
  * Narrow views (a reading the maintainer has NOT confirmed): below the minimum bars width of 300
  * game pixels (`BARS_MIN_WIDTH`) the panel no longer shrinks. The side margins shrink first, then
  * the panel runs off the right edge (a view narrower than about 325).
@@ -77,6 +81,8 @@ export interface HudLayout {
    * difference (`barsContent`); the name and the numbers keep their size.
    */
   readonly barsWidth: number;
+  /** The width of the large map: the data's, narrower on an upright phone too narrow for it. */
+  readonly largeMapWidth: number;
 }
 
 const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -118,6 +124,10 @@ const WEAPONS = {
   top: HUD_DATA.fire.y + WEAPONS_PANEL.y,
   width: WEAPONS_PANEL.width,
 };
+/** The large map's width in the data. */
+const LARGE_MAP_WIDTH = minimap.modes[1].size?.width ?? 0;
+/** On an upright phone: the space between the pause button and the bars below it. */
+const PAUSE_ABOVE_BARS = 8;
 /**
  * The layout uses the compact map. The large map (401 x 274) covers the top-centre bars on a phone
  * while it is open; that is left as it is for now (a reading the maintainer has not confirmed).
@@ -192,7 +202,13 @@ export function hudLayout(
     height: BARS.height,
   };
   const slide = barsAtTop ? 'top' : 'bottom';
-  const pauseOffset = { x: right, y: bottom };
+  const upright = kind === 'phone' && height > width;
+  const pauseTop = SIMULATION_BOX.height - PAUSE_BUTTON.bottom - PAUSE_BUTTON.size;
+  const pauseOffset = {
+    x: right,
+    y:
+      upright && !barsAtTop ? barsRect.y - PAUSE_ABOVE_BARS - PAUSE_BUTTON.size - pauseTop : bottom,
+  };
   const centred = { x: spareX / 2, y: spareY / 2 };
   return {
     visible: { width, height },
@@ -211,7 +227,7 @@ export function hudLayout(
       weapons: weaponsRect,
       pause: {
         x: SIMULATION_BOX.width - PAUSE_BUTTON.right - PAUSE_BUTTON.size + pauseOffset.x,
-        y: SIMULATION_BOX.height - PAUSE_BUTTON.bottom - PAUSE_BUTTON.size + pauseOffset.y,
+        y: pauseTop + pauseOffset.y,
         width: PAUSE_BUTTON.size,
         height: PAUSE_BUTTON.size,
       },
@@ -222,6 +238,8 @@ export function hudLayout(
       weapons: weaponsRect.y + weaponsRect.height,
     },
     barsWidth,
+    // The margin at each side is the compact map's.
+    largeMapWidth: upright ? Math.min(LARGE_MAP_WIDTH, usable - 2 * MAP.x) : LARGE_MAP_WIDTH,
   };
 }
 

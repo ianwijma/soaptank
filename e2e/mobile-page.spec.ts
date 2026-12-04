@@ -184,6 +184,120 @@ for (const phone of PHONES) {
   });
 }
 
+// Held upright: the menu, the HUD and the pause buttons have a layout of their own.
+test.describe('upright phone layout', () => {
+  const phone = PHONES[0]!;
+  test.use(touchScreen(phone.width, phone.height));
+
+  /** Where an element's text is, however wide its own box is. */
+  const textOf = (page: Page, selector: string) =>
+    page.locator(selector).evaluate((element) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT),
+        rects: DOMRect[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim() || node.parentElement?.closest('.sr-only')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        rects.push(range.getBoundingClientRect());
+      }
+      const x = Math.min(...rects.map((r) => r.left)),
+        y = Math.min(...rects.map((r) => r.top));
+      return {
+        x,
+        y,
+        width: Math.max(...rects.map((r) => r.right)) - x,
+        height: Math.max(...rects.map((r) => r.bottom)) - y,
+      };
+    });
+  const safe: Rect = {
+    x: phone.insets.left,
+    y: phone.insets.top,
+    width: phone.width - phone.insets.left - phone.insets.right,
+    height: phone.height - phone.insets.top - phone.insets.bottom,
+  };
+  const expectSafe = (rect: Rect, label: string) =>
+    expect(insideOf(rect, safe, 1), `${label} ${JSON.stringify(rect)}`).toBe(true);
+
+  test('the menu is at the draw size, whole and centred', async ({ page }) => {
+    await emulateInsets(page, phone.insets);
+    await openMenu(page);
+    // 136 stage pixels at the draw size 1, not shrunk with the 550 wide box.
+    const play = await boxOf(page, '.menu-play');
+    expect(play.width).toBeCloseTo(136, 0);
+    for (const control of await page.locator('.menu-orb').all())
+      expectSafe((await control.boundingBox())!, (await control.getAttribute('aria-label'))!);
+    const title = await textOf(page, '.menu-title');
+    expectSafe(title, 'title');
+    // Larger than the same title shrunk with the box (the font is 57 stage pixels).
+    expect(title.height).toBeGreaterThan(50);
+    expectSafe(await boxOf(page, '.menu-version'), 'version');
+    const stage = await boxOf(page, '.stage-space');
+    expect(stage.x + stage.width / 2).toBeCloseTo(phone.width / 2, 0);
+    expect(stage.y + stage.height / 2).toBeCloseTo(phone.height / 2, 0);
+    // The scaled menu is still hit where it is drawn.
+    await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  });
+
+  test('in play and in pause nothing is clipped or covered', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await emulateInsets(page, phone.insets);
+    await beginRun(page);
+    const hud = await waitForHud(page),
+      pause = await boxOf(page, '.pause-hit');
+    for (const [name, rect] of Object.entries(hud) as [string, Rect][]) expectSafe(rect, name);
+    expectSafe(pause, 'pause');
+    expect(pause.y + pause.height, 'pause above the bars').toBeLessThanOrEqual(hud.bars!.y);
+    // The play view is the whole window, the simulation box centred in it.
+    expect(await boxOf(page, '.game-canvas canvas')).toEqual({
+      x: 0,
+      y: 0,
+      width: phone.width,
+      height: phone.height,
+    });
+    const stage = await boxOf(page, '.stage-space');
+    expect(stage.x + stage.width / 2).toBeCloseTo(phone.width / 2, 0);
+    expect(stage.y + stage.height / 2).toBeCloseTo(phone.height / 2, 0);
+    // The large map is narrowed to the width.
+    await page.getByRole('button', { name: 'Change map size' }).tap();
+    await expect.poll(async () => (await paintedHud(page)).minimap!.height).toBeGreaterThan(200);
+    expectSafe((await paintedHud(page)).minimap!, 'large map');
+
+    await page.getByRole('button', { name: 'Pause game' }).tap();
+    const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+    await expect(paused).toBeVisible();
+    // The pieces move in for under a second.
+    await page.waitForTimeout(2000);
+    expect((await boxOf(page, '[data-pause-piece="btnPlay_mc"]')).width).toBeGreaterThan(80);
+    for (const piece of await paused.locator('.pause-orb').all())
+      expectSafe((await piece.boundingBox())!, (await piece.getAttribute('aria-label'))!);
+    const heading = await textOf(page, '.pause-title');
+    expectSafe(heading, 'paused title');
+    // A shorter phone shrinks the panel more: the title's top must not be cut off there either.
+    await page.setViewportSize({ width: 360, height: 640 });
+    await expect
+      .poll(async () => {
+        const { x, y, width } = await textOf(page, '.pause-title');
+        // A clipped piece is not hit where it was clipped.
+        return page.evaluate(
+          ([px, py]) => !!document.elementFromPoint(px!, py!)?.closest('.pause-title'),
+          [x + width / 2, y + 8],
+        );
+      })
+      .toBe(true);
+    // With tank information over them the buttons slide out of the panel, which clips them again.
+    const panel = page.locator('.pause-screen');
+    await paused.getByRole('button', { name: 'Tank info' }).tap();
+    await expect(panel).toHaveCSS('overflow', 'clip');
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCSS('overflow', 'visible');
+    await page.waitForTimeout(2000);
+    await paused.getByRole('button', { name: 'PLAY', exact: true }).tap();
+    await expect(paused).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('phone input', () => {
   test.use(touchScreen(844, 390));
 
