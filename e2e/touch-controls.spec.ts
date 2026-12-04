@@ -1,4 +1,4 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { watchForPageErrors } from './helpers/journey/app';
 import { beginRun, boxOf, withWorld } from './helpers/wide-window';
 
@@ -103,19 +103,48 @@ test('a cancelled touch releases both sticks, and another device hides them', as
   await touch(session, 'touchEnd');
 });
 
-test('taps on the HUD and the pause panel work and start no stick', async ({ page }) => {
-  await startRun(page);
+/** Holds a finger on a button long enough to be drawn, sees no stick, and takes it off again. */
+async function expectNoStickUnder(page: Page, session: CDPSession, button: Locator) {
+  const box = (await button.boundingBox())!;
+  await touch(session, 'touchStart', {
+    x: box.x + box.width / 2,
+    y: box.y + box.height / 2,
+    id: 3,
+  });
+  // A stick would be painted by the next drawn frames.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+  });
+  await expect(page.locator('.touch-sticks [data-stick]')).toHaveCount(2);
+  await expect(page.locator('.touch-sticks [data-held]')).toHaveCount(0);
+  // Cancelled, so that holding is not also a click.
+  await touch(session, 'touchCancel');
+}
+
+test('a touch in the play area makes a stick, one on a button makes none and taps it', async ({
+  page,
+}) => {
+  const session = await startRun(page);
+  // The control: the same kind of touch on the play area is seen, and touch is now in control.
+  await touch(session, 'touchStart', { x: 200, y: 250, id: 1 });
+  await expect(stick(page, 'move')).toBeVisible();
+  await touch(session, 'touchEnd');
+  await expect(stick(page, 'move')).toBeHidden();
   const map = page.getByRole('button', { name: 'Change map size' });
+  await expectNoStickUnder(page, session, map);
   await map.tap();
   await expect(map).toHaveAttribute('aria-expanded', 'true');
-  await expect(stick(page, 'move')).toBeHidden();
-  await page.getByRole('button', { name: 'Pause game' }).tap();
+  const pause = page.getByRole('button', { name: 'Pause game' });
+  await expectNoStickUnder(page, session, pause);
+  await pause.tap();
   const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
   await expect(paused).toBeVisible();
-  await expect(stick(page, 'aim')).toBeHidden();
-  await paused.getByRole('button', { name: 'PLAY', exact: true }).tap();
+  const resume = paused.getByRole('button', { name: 'PLAY', exact: true });
+  // The pause panel's pieces move in: wait for the button to be still before aiming at it.
+  await resume.click({ trial: true });
+  await expectNoStickUnder(page, session, resume);
+  await resume.tap();
   await expect(paused).toBeHidden();
   await expect.poll(async () => (await read(page)).mode).toBe('playing');
-  await expect(stick(page, 'move')).toBeHidden();
-  await expect(stick(page, 'aim')).toBeHidden();
+  await expect(page.locator('.touch-sticks [data-held]')).toHaveCount(0);
 });

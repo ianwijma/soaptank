@@ -141,7 +141,7 @@ test('lifting a thumb releases its stick, and lifting the aim thumb stops the fi
   expect(device.sticks()).toEqual({ move: null, aim: null });
 });
 
-test('a cancelled touch, blur, a hidden page and release let go of everything', () => {
+test('a cancelled touch, blur, a resize, a hidden page and release let go of everything', () => {
   const hold = () => {
     actions.length = 0;
     down(1, 300, 300);
@@ -152,6 +152,8 @@ test('a cancelled touch, blur, a hidden page and release let go of everything', 
   const lettingGo = [
     () => cancel(1),
     () => dom.blur(),
+    // A rotation arrives as a resize.
+    () => dom.win.emit('resize'),
     () => dom.visibility(true),
     () => device.release(),
   ];

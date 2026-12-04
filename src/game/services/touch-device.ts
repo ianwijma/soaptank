@@ -17,8 +17,9 @@ type Held = StickTouch & { id: number };
  * thumb lands: in the left half of the screen it moves, in the right half it aims, and the primary
  * weapons fire while the aim stick is held. A thumb keeps its stick wherever it goes.
  *
- * Only touches on the game picture count: the HUD buttons and the panels lie over it and take their
- * own taps. The keyboard and mouse device ignores touch pointers.
+ * Only touches on the game canvas count: the HUD buttons and the DOM panels lie over it and take
+ * their own taps. What is drawn on the canvas, as the bars and the weapon panel are, blocks no
+ * stick. The keyboard and mouse device ignores touch pointers.
  */
 export class TouchDevice implements InputDevice {
   private held: Record<Side, Held | null> = { move: null, aim: null };
@@ -86,6 +87,8 @@ export class TouchDevice implements InputDevice {
       { signal },
     );
     window.addEventListener('blur', () => this.release(), { signal });
+    // A rotation or resize moves the picture under the thumbs: a stick's origin would be stale.
+    window.addEventListener('resize', () => this.release(), { signal });
     document.addEventListener(
       'visibilitychange',
       () => {
