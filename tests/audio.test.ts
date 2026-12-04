@@ -140,6 +140,7 @@ test('one context plays every sound; slots are capped and recover after ending o
   pops(1);
   expect(context.sources).toHaveLength(12);
   manager.playEvents([{ type: 'pop' }], { ...DEFAULT_SETTINGS, soundVolume: 0 });
+  manager.playEvents([{ type: 'pop' }], { ...DEFAULT_SETTINGS, efficient: true });
   expect(context.sources).toHaveLength(12);
   manager.dispose();
   manager.dispose();

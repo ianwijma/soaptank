@@ -4,6 +4,7 @@ import {
   HOTKEYS,
   bindHotkey,
   changeSetting,
+  heardVolumes,
   leaveBindings,
   refusedBinding,
   unsetKeysNotice,
@@ -71,18 +72,26 @@ test('leaving the hot keys without saving discards every binding change', () => 
 
 test('the efficiency toggle resets its coupled settings', () => {
   const efficient = changeSetting(DEFAULT_SETTINGS, 'efficient', true);
-  expect(efficient).toEqual({
-    ...DEFAULT_SETTINGS,
-    efficient: true,
-    musicVolume: 0,
-    soundVolume: 0,
-    shake: false,
-  });
-  // Its Off turns them on again: full volume, whatever the sliders showed before it.
+  expect(efficient).toEqual({ ...DEFAULT_SETTINGS, efficient: true, shake: false });
   expect(changeSetting({ ...efficient, drawSize: 0.75 }, 'efficient', false)).toEqual({
     ...DEFAULT_SETTINGS,
     drawSize: 0.75,
   });
+});
+
+test("efficiency mutes without touching the volumes, and its Off gives the player's back", () => {
+  const chosen = { ...DEFAULT_SETTINGS, musicVolume: 0.4, soundVolume: 0.7 };
+  expect(heardVolumes(chosen)).toEqual({ music: 0.4, sound: 0.7 });
+  const on = changeSetting(chosen, 'efficient', true);
+  expect([on.musicVolume, on.soundVolume]).toEqual([0.4, 0.7]);
+  expect(heardVolumes(on)).toEqual({ music: 0, sound: 0 });
+  const off = changeSetting(on, 'efficient', false);
+  expect(heardVolumes(off)).toEqual({ music: 0.4, sound: 0.7 });
+  // Off pressed again, while already off, keeps them too.
+  expect(changeSetting(off, 'efficient', false)).toEqual(off);
+  // A channel the player had turned off stays off.
+  const silent = changeSetting({ ...chosen, soundVolume: 0 }, 'efficient', true);
+  expect(heardVolumes(changeSetting(silent, 'efficient', false))).toEqual({ music: 0.4, sound: 0 });
 });
 
 test('a choice keeps the draw size, chosen or not', () => {

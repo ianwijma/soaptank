@@ -43,7 +43,7 @@ import {
 } from '@/game/services/profile';
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
-import { unsetKeysNotice } from '@/game/core/settings-screen';
+import { heardVolumes, unsetKeysNotice } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
 import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
@@ -212,7 +212,8 @@ export default function GameShell() {
   }, [pack, stage, audioOutput]);
   useEffect(() => {
     if (profile) {
-      audio?.setVolumes(profile.settings.soundVolume, profile.settings.musicVolume);
+      const { sound, music } = heardVolumes(profile.settings);
+      audio?.setVolumes(sound, music);
     }
   }, [profile, audio]);
   useEffect(() => {

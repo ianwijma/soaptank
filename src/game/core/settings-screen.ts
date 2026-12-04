@@ -108,17 +108,17 @@ export function changeSetting(
   key: (typeof SETTING_ROWS)[number]['key'],
   value: boolean,
 ): Settings {
-  // Efficiency Mode turns sound, music and shake off, and its Off turns them on again: for a
-  // volume that is zero and full.
-  if (key === 'efficient')
-    return {
-      ...settings,
-      efficient: value,
-      soundVolume: value ? 0 : 1,
-      musicVolume: value ? 0 : 1,
-      shake: !value,
-    };
+  // Efficiency Mode turns shake off, and its Off turns it on again. It mutes as well, without
+  // touching the volumes (`heardVolumes`).
+  if (key === 'efficient') return { ...settings, efficient: value, shake: !value };
   return { ...settings, [key]: value };
+}
+/**
+ * What is played of the player's volumes: nothing under Efficiency Mode, and the volumes themselves
+ * again once it is off (decided by the maintainer).
+ */
+export function heardVolumes({ efficient, soundVolume, musicVolume }: Settings) {
+  return efficient ? { sound: 0, music: 0 } : { sound: soundVolume, music: musicVolume };
 }
 /** Gates see preceding setters in the same frame. */
 export class SettingsMotion {

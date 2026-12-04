@@ -1,3 +1,4 @@
+import { heardVolumes } from '../core/settings-screen';
 import type { Settings, WorldEvent } from '../core/types';
 import { SYNTH_RATE, synthAudio } from './synth-audio';
 import type { StageRuntime } from './stage-runtime';
@@ -93,7 +94,7 @@ export class AudioManager {
   playEvents(events: WorldEvent[], settings: Settings) {
     // Decided by the maintainer (2026-12-04): an effect that is due while the context is not
     // running, as while it wakes up after a tab switch, is dropped and never played late.
-    if (!settings.soundVolume || this.context.state !== 'running') return;
+    if (!heardVolumes(settings).sound || this.context.state !== 'running') return;
     for (const event of events) {
       const id = SOUND_IDS[event.type];
       if (!id) continue;

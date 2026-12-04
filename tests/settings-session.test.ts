@@ -24,22 +24,24 @@ test('SaveGameData persists lower-level flags without mutating live settings', (
     },
   });
   try {
-    const settings = changeSetting({ ...DEFAULT_SETTINGS, drawSize: 1.25 }, 'efficient', true);
+    const chosen = { ...DEFAULT_SETTINGS, drawSize: 1.25, musicVolume: 0.4 };
+    const settings = changeSetting(chosen, 'efficient', true);
     // The game's own profile (it carries the id of the bound game, which a save requires).
     const loaded = loadProfile();
     expect(saveProfile({ ...defaultProfile(), id: loaded.id, settings })).toBe(true);
     const saved = JSON.parse(stored!).settings;
     const { efficient, musicVolume, soundVolume, shake, drawSize } = saved;
+    // The mute is the mode's, which is not stored: the player's volumes are.
     expect([efficient, musicVolume, soundVolume, shake, drawSize]).toEqual([
       false,
-      0,
-      0,
+      0.4,
+      1,
       false,
       1.25,
     ]);
     expect(settings.efficient).toBe(true);
     const reloaded = loadProfile().settings;
-    expect([reloaded.efficient, reloaded.musicVolume]).toEqual([false, 0]);
+    expect([reloaded.efficient, reloaded.musicVolume]).toEqual([false, 0.4]);
   } finally {
     endSession();
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
