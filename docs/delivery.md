@@ -110,6 +110,8 @@ A recorded run is a stored play of the game: its start, every input and the chec
 
 ## Vercel deployments
 
+The container image, the Release workflow, the homelab deploy and the per-PR previews are described in [releasing.md](releasing.md) and [deployment.md](deployment.md).
+
 Pull requests and merges to `develop` do not deploy. Only releases do, so many small pull requests do not use up the daily deployment quota.
 
 | Event | Deployment |

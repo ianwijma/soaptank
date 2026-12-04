@@ -147,6 +147,7 @@
     "protection-size.test.ts": "engine",
     "random-int.test.ts": "engine",
     "recorded-runs.test.ts": "engine",
+    "release-version.test.ts": "engine",
     "run-store.test.ts": "engine",
     "save-moments.test.ts": "engine",
     "registered-effects.test.ts": "engine",

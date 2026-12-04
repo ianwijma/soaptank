@@ -5,14 +5,18 @@ on:
   push:
     branches: [develop]
   workflow_dispatch:
+  # preview.yml and release.yml run these checks before they build an image.
+  workflow_call:
 
 permissions:
   contents: read
 
 # A newer push to a pull request replaces its older run. Runs on develop and
-# manual runs each get their own group, so none cancels another.
+# manual runs each get their own group, so none cancels another. When called,
+# github.workflow is the caller's name, so a preview's checks and the pull
+# request's own CI run do not cancel each other.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:

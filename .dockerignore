@@ -1,0 +1,12 @@
+.git
+**/node_modules
+.next
+out
+test-results
+playwright-report
+docs
+recordings
+e2e
+assets
+*.swf
+.env*
