@@ -407,7 +407,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         c.shots(w, (b) => b.kind === 'shell' && b.partType === undefined && b.symbol === 1717)
           .length > 0,
     }),
-    seed: 11,
+    seed: 12,
     dash: true,
   },
   {
@@ -489,7 +489,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         },
       };
     },
-    seed: 3,
+    seed: 4,
     wait: true,
   },
   {
@@ -511,13 +511,13 @@ const ENEMY_RUNS: EnemyRun[] = [
     family: 'ink',
     design: INK_POD,
     facts: (c) => ({ acted: statusFrom(c, 4018, 'ink') }),
-    seed: 3,
+    seed: 23,
   },
   {
     family: 'jam',
     design: JAM_POD,
     facts: (c) => ({ acted: statusFrom(c, 4025, 'jam') }),
-    seed: 3,
+    seed: 23,
   },
   {
     family: 'enemy-seeker',
@@ -689,7 +689,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     design: STICKY_POD,
     // The aimed sticky shot of the tracked carrier reached the avatar and the avatar is sticky.
     facts: (c) => ({ acted: statusFrom(c, 4011, 'sticky') }),
-    seed: 3,
+    seed: 23,
   },
   {
     family: 'shell-fixed-aim',

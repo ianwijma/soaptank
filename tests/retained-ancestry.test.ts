@@ -150,8 +150,8 @@ test('ordinary movement reads field-local avatar position from compound display 
       world.actorParents.point(world.player, world.currentWrapper)!,
     );
   }
-  expect(world.player.x).toBe(170.55);
-  expect(world.player.y).toBe(170.55);
+  expect(world.player.x).toBe(119.95);
+  expect(world.player.y).toBe(119.95);
 });
 
 test('movement callbacks observe field setters before sibling follow', () => {

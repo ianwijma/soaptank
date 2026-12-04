@@ -46,7 +46,7 @@ export const ENEMY_TIER_SPEED: readonly number[] = [2.8, 0.9, 0.5, 0.2, 0.2, 0.1
 /**
  * Nominal turn rate per unit of speed. Enemies turn by 1.5 times their speed per frame today.
  * Players of tiers 4 to 6 turn by a quarter of their velocity per frame, which is 1.5 times the
- * speed factor at top straight-line speed (and more on a diagonal).
+ * speed factor at top speed.
  */
 export const TURN_PER_SPEED = 1.5;
 /** Player tanks up to this tier face the aim; larger ones face their movement (today's rule). */
@@ -80,8 +80,8 @@ export interface TankStats {
   speed: number;
   /**
    * Nominal turn rate in degrees per frame: 1.5 times the speed, 3 decimals. Enemies: their
-   * actual turn rate. Players of tiers 4 to 6: the turn at top straight-line speed (on a
-   * diagonal they turn faster). Players of tiers 1 to 3 face the aim and do not turn by it.
+   * actual turn rate. Players of tiers 4 to 6: the turn at top speed, which is the same in
+   * every direction. Players of tiers 1 to 3 face the aim and do not turn by it.
    */
   turnRate: number;
   facing: 'aim' | 'velocity';

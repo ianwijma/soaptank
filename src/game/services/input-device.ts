@@ -46,8 +46,10 @@ const IDLE: DeviceInput = {
 /**
  * Turns the devices' contributions into the per-step input record. The most recently used device
  * takes over everything: movement, aim and fire (decided by the maintainer on 2026-12-04). When
- * several devices are used in the same step, the one in control stays; the order of the list never
- * decides. While the device in control has no aim, the aim stays as it was. Before any device has
+ * several devices are used in the same step, the one in control stays; while none is in control
+ * yet, the first of them in the list gets it, so the first input is not lost. The list is in a
+ * fixed order: keyboard and mouse, then gamepad, then touch (also decided on 2026-12-04). While
+ * the device in control has no aim, the aim stays as it was. Before any device has
  * one it is 100 pixels right of the visible centre. The view and the zoom map the aim from pixels
  * of the visible area to pixels of the simulation box, so in a wide view it may lie far outside
  * the box: the rules do not limit it.
@@ -64,7 +66,7 @@ export class DeviceCombiner {
   frame(s: Settings, view: ViewGeometry = viewGeometry()): InputFrame {
     const polled = this.devices.map((device) => ({ device, input: device.poll(s, view) }));
     const used = polled.filter(({ input }) => input.used);
-    if (used.length === 1) this.active = used[0].device;
+    if (used.length === 1 || (used.length && !this.active)) this.active = used[0].device;
     const input = polled.find(({ device }) => device === this.active)?.input ?? IDLE;
     if (input.aim) this.aim = input.aim;
     const aim = this.aim ?? { x: view.visible.cx + 100, y: view.visible.cy };

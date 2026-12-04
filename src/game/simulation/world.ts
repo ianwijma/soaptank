@@ -8,7 +8,7 @@ import {
   SIMULATION_BOX,
 } from '../core/constants';
 import { classLimitForLevel, LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
-import { clamp, direction, distance, length, Random, rotate } from '../core/math';
+import { direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
 import { catalogArt } from '../core/art/art-library';
@@ -67,6 +67,7 @@ import { initializeHomingProjectile, HomingTargetReadError } from './homing-proj
 import { FieldRuntime } from './field-runtime';
 import { StepTimers } from './step-timers';
 import { controlPlayerDirection } from './player-direction';
+import { playerVelocity } from './player-velocity';
 import {
   tickGuns,
   triggerPlayerPrimaries,
@@ -1047,17 +1048,10 @@ export class World {
     const p = this.player,
       speed = CLASS_SPEED[p.design.classId - 1] ?? 1;
     const max = 6 * speed * (p.status.sticky > 0 ? 0.3 : 1);
-    // Each axis still moves on its own, by the sign of the movement vector, not its size.
-    for (const axis of ['x', 'y'] as const) {
-      const way = Math.sign(input.move[axis]);
-      let v = p.velocity[axis];
-      if (way || input.held[axis]) v = clamp(v + way * 0.6 * speed, -max, max);
-      else {
-        v -= Math.sign(v) * 0.09;
-        if (Math.abs(v) < 0.5) v = 0;
-      }
-      p.velocity[axis] = v;
-    }
+    // In place: the camera and the tank's readers hold this object.
+    const next = playerVelocity(p.velocity, p.push, input, 0.6 * speed, max);
+    Object.assign(p.velocity, next.velocity);
+    p.push = next.push;
     this.shiftFieldObjects(p.velocity);
   }
   /** Shared camera operation, including teleport's destination-origin displacement. */
@@ -1467,6 +1461,7 @@ export class World {
     this.actorParents.setAvatar(this.player);
     this.player.rotation = old.rotation;
     this.player.velocity = { ...old.velocity };
+    this.player.push = { ...old.push };
     this.fieldDisplays.updateAvatar(
       this.player,
       this.currentField,
@@ -1674,6 +1669,7 @@ export class World {
       this.effectEngine.unregister('top');
       this.effectEngine.unregister('bottom');
       this.player.velocity = { x: 0, y: 0 };
+      this.player.push = { x: 0, y: 0 };
       // Deactivation clears only a completed wrapper. An uncleared detached
       // wrapper retains its collections; neither wrapper itself enters the cache.
       if (this.fieldVisit.completed) {

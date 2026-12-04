@@ -33,6 +33,7 @@ import { actorAngle, actorHeading } from './actor-movement';
 import { actorSpeed } from './play-stats';
 import { weaponAimFlags } from '../core/weapon-aim';
 import { tickSpike } from './spikes';
+import { pushTank } from './player-velocity';
 
 export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: readonly number[]) {
   const guns =
@@ -309,10 +310,8 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
           angleTo(t, pos),
           (((15 - 2 * e.design.classId) * (120 - gap)) / 120) * (e.side === 'player' ? 1 : 2),
         );
-        if (e.side === 'player') {
-          e.velocity.x += force.x;
-          e.velocity.y += force.y;
-        } else e.velocity = force;
+        if (e.side === 'player') pushTank(e, force);
+        else e.velocity = force;
         if (gun.counter !== 0) {
           world.addCombatEffect(t, 'ripple', {}, false, world.currentWrapper);
           gun.counter = 0;

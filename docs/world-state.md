@@ -118,7 +118,7 @@ While `inField` runs a callback, `field` and the runtime getters answer for `fie
 
 | Object | Plain data | Links to other objects | Closures or class instances |
 | --- | --- | --- | --- |
-| `Tank` (`core/types.ts`) | Numbers (incl. `maxLife`, `reward`), flags (incl. `boss`, set at creation), `status`, `movement`, `degradation`, `shieldClips`, `displayChildren`, `design`, `Set` of `hiddenParts` and `removedParts` | Gun `targeting`, `behaviorTarget` and `spikeContacts` point at tanks; `turretTarget`, `beamRef`, `sapperRef`, `mineRefs`, `turretRefs` at shots | None found: a scan of the player, enemies, shots and pickups over 1500 frames found none in a tank, and the type has none. No world reference |
+| `Tank` (`core/types.ts`) | Numbers (incl. `maxLife`, `reward`), flags (incl. `boss`, set at creation), `push` (the part of the velocity that weapon pushes gave), `status`, `movement`, `degradation`, `shieldClips`, `displayChildren`, `design`, `Set` of `hiddenParts` and `removedParts` | Gun `targeting`, `behaviorTarget` and `spikeContacts` point at tanks; `turretTarget`, `beamRef`, `sapperRef`, `mineRefs`, `turretRefs` at shots | None found: a scan of the player, enemies, shots and pickups over 1500 frames found none in a tank, and the type has none. No world reference |
 | `GunState` | Counters, angles, cycles, `spawnDesign` | See `Tank` | None |
 | `Projectile` | Numbers, flags, `hit` (`Set` of ids), `motion`, `mineState` | `healingHome`, `healingTarget`, `turretHome`, `homing` point at tanks; `anchor` at a `GunState` | `artPose` is an `ArtClip` (class instance) |
 | `Pickup` | All of it | None | None |
