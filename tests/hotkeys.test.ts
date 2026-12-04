@@ -143,13 +143,21 @@ test('fire on a key stops when the key is let go, not when a button is', () => {
   });
 });
 
-test('the context menu is suppressed only while the right button is bound', () => {
-  for (const [h7, suppressed] of [
-    ['Mouse2', true],
-    ['Mouse0', false],
-  ] as const)
-    withDevice({ h7 }, (dom) => {
-      expect(dom.win.emit('contextmenu', { target: dom.host })).toBe(suppressed);
+test('the context menu is suppressed only on the stage, while the right button is bound', () => {
+  for (const bound of [true, false])
+    withDevice({ h7: bound ? 'Mouse2' : 'Mouse0' }, (dom) => {
+      const menu = (clientX: number, clientY: number) =>
+        dom.win.emit('contextmenu', { target: dom.host, clientX, clientY });
+      // The fake stage is 1100x900 at (100, 50).
+      expect(menu(100, 50)).toBe(bound);
+      expect(menu(1199, 949)).toBe(bound);
+      for (const [x, y] of [
+        [99, 500],
+        [1200, 500],
+        [600, 49],
+        [600, 950],
+      ])
+        expect(menu(x, y)).toBe(false);
     });
 });
 

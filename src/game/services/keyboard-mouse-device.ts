@@ -71,14 +71,25 @@ export class KeyboardMouseDevice implements InputDevice {
     );
     host.addEventListener('pointercancel', () => this.release(), { signal });
     // What the browser would do with a button the game uses (the context menu, autoscroll, going
-    // back a page) is suppressed over the whole game, the HUD and the pause panel included.
+    // back a page) is suppressed in the game, the HUD and the pause panel included.
     const stage = () => host.closest('.site-shell') ?? host.closest('.stage-space') ?? host;
     const suppress = (button: number) => (e: Event) => {
       const target = e.target as HTMLElement;
       if (!stage().contains(target) || target.closest('input,textarea')) return;
       if (bound(settings()).includes(mouseCode(button))) e.preventDefault();
     };
-    window.addEventListener('contextmenu', suppress(2), { signal });
+    // The context menu only over the game stage, the 550x450 box: the picture around it keeps the
+    // browser's menu, also during play (decided by the maintainer).
+    window.addEventListener(
+      'contextmenu',
+      (e) => {
+        const box = (host.closest('.stage-space') ?? host).getBoundingClientRect();
+        const x = e.clientX - box.left,
+          y = e.clientY - box.top;
+        if (x >= 0 && y >= 0 && x < box.width && y < box.height) suppress(2)(e);
+      },
+      { signal },
+    );
     for (const type of ['mousedown', 'mouseup'] as const)
       window.addEventListener(
         type,
