@@ -58,7 +58,10 @@ export class PressHold {
   move(point: PressPoint) {
     const press = this.press;
     if (!press || point.pointerId !== press.id || press.state === 'away') return;
-    if (Math.hypot(point.clientX - press.x, point.clientY - press.y) <= HOLD_SLOP) return;
+    const dx = point.clientX - press.x,
+      dy = point.clientY - press.y;
+    // Squared on both sides: the core layers take no square roots from the browser's Math.
+    if (dx * dx + dy * dy <= HOLD_SLOP * HOLD_SLOP) return;
     press.cancel();
     if (press.state === 'held') press.hint.hide();
     press.state = 'away';
