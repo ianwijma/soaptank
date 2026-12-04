@@ -57,59 +57,77 @@ const world = (page: Page) =>
     throw new Error('No World found.');
   });
 
-/** Directions from the tank in degrees, nearest first, and where the starter tank faces. */
-const bearings = (page: Page) =>
+/** Whether the run is in a field it has arrived in, with enemies. */
+const amongEnemies = (page: Page) =>
   page.evaluate(() => {
-    type Place = { x: number; y: number };
-    type World = {
-      player: Place & { rotation: number };
-      currentWrapper: { enemies: (Place & { dead: boolean })[] };
-      transit: unknown;
-    };
+    type World = { transit: unknown; currentWrapper: { enemies: { dead: boolean }[] } };
     type Fiber = { memoizedProps?: { world?: World }; return?: Fiber };
     const host = document.querySelector('.game-canvas')!;
     const key = Object.keys(host).find((name) => name.startsWith('__reactFiber$'))!;
     let fiber = (host as unknown as Record<string, Fiber | undefined>)[key];
     for (; fiber; fiber = fiber.return) {
-      const found = fiber.memoizedProps?.world;
-      if (found?.player) {
-        const { x, y, rotation } = found.player;
-        return {
-          rotation,
-          arrived: !found.transit,
-          enemies: found.currentWrapper.enemies
-            .filter((enemy) => !enemy.dead)
-            .map((enemy) => ({
-              distance: Math.hypot(enemy.x - x, enemy.y - y),
-              degrees: (Math.atan2(enemy.y - y, enemy.x - x) * 180) / Math.PI,
-            }))
-            .sort((a, b) => a.distance - b.distance),
-        };
-      }
+      const world = fiber.memoizedProps?.world;
+      if (world?.currentWrapper)
+        return !world.transit && world.currentWrapper.enemies.some((enemy) => !enemy.dead);
     }
-    throw new Error('No World found.');
+    return false;
   });
 
-const turn = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
-
-/** The right stick pushed 8 degrees beside the nearest enemy; what the tank then faces. */
-async function aimBeside(page: Page) {
-  const nearest = (await bearings(page)).enemies[0]!;
-  const stick = nearest.degrees + 8,
-    radians = (stick * Math.PI) / 180;
-  await sticks(page, 0, 0, Math.cos(radians), Math.sin(radians));
-  await page.waitForTimeout(100);
-  const { rotation, enemies } = await bearings(page);
-  const inCone = enemies.find(
-    (enemy) => Math.abs(turn(stick, enemy.degrees)) <= AIM_ASSIST_CONE_DEGREES,
+/**
+ * Holds the right stick 8 degrees beside the nearest enemy, a few frames at a time, until the
+ * starter tank, which faces its aim, faces as asked with an enemy in the cone: turned part of the
+ * way to it with aim assist, exactly where the stick points without. All inside the page, so that
+ * a slow machine does not let the enemy move far between looking and aiming. Gives 'seen', or the
+ * last reading.
+ */
+const aimBeside = (page: Page, assisted: boolean) =>
+  page.evaluate(
+    async ({ assisted, cone }) => {
+      type Place = { x: number; y: number };
+      type World = {
+        player: Place & { rotation: number };
+        currentWrapper: { enemies: (Place & { dead: boolean })[] };
+      };
+      type Fiber = { memoizedProps?: { world?: World }; return?: Fiber };
+      const find = () => {
+        const host = document.querySelector('.game-canvas')!;
+        const key = Object.keys(host).find((name) => name.startsWith('__reactFiber$'))!;
+        let fiber = (host as unknown as Record<string, Fiber | undefined>)[key];
+        for (; fiber; fiber = fiber.return)
+          if (fiber.memoizedProps?.world?.player) return fiber.memoizedProps.world;
+        throw new Error('No World found.');
+      };
+      /** Directions from the tank to the living enemies in degrees, nearest first. */
+      const bearings = () => {
+        const { player, currentWrapper } = find();
+        return currentWrapper.enemies
+          .filter((enemy) => !enemy.dead)
+          .map((enemy) => ({ x: enemy.x - player.x, y: enemy.y - player.y }))
+          .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
+          .map(({ x, y }) => (Math.atan2(y, x) * 180) / Math.PI);
+      };
+      const turn = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
+      const { __pad } = window as unknown as { __pad: { axes: number[] } };
+      let last = 'no enemy';
+      for (const deadline = Date.now() + 30000; Date.now() < deadline;) {
+        const nearest = bearings()[0],
+          stick = (nearest ?? 0) + 8;
+        __pad.axes[2] = Math.cos((stick * Math.PI) / 180);
+        __pad.axes[3] = Math.sin((stick * Math.PI) / 180);
+        for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+        const inCone = bearings().find((degrees) => Math.abs(turn(stick, degrees)) <= cone);
+        if (inCone === undefined) continue;
+        const bent = turn(stick, find().player.rotation),
+          off = turn(stick, inCone),
+          toward = bent * Math.sign(off);
+        const asAsked = assisted ? toward > 1 && toward < Math.abs(off) - 1 : Math.abs(bent) < 0.01;
+        if (Math.abs(off) > 4 && asAsked) return 'seen';
+        last = `bent ${bent.toFixed(2)}, enemy ${off.toFixed(2)}`;
+      }
+      return last;
+    },
+    { assisted, cone: AIM_ASSIST_CONE_DEGREES },
   );
-  return {
-    /** How far the tank faces from where the stick points. */
-    bent: turn(stick, rotation),
-    /** How far the nearest enemy in the cone is from where the stick points. */
-    off: inCone ? turn(stick, inCone.degrees) : 0,
-  };
-}
 
 test("a gamepad's aim bends toward an enemy, and not with aim assist off", async ({ page }) => {
   test.setTimeout(120000);
@@ -122,23 +140,12 @@ test("a gamepad's aim bends toward an enemy, and not with aim assist off", async
   await expect(page.locator('#map-description')).toContainText('Position (1, 0)', {
     timeout: 30000,
   });
-  await expect
-    .poll(async () => {
-      const { arrived, enemies } = await bearings(page);
-      return arrived && enemies.length > 0;
-    })
-    .toBe(true);
+  await expect.poll(() => amongEnemies(page)).toBe(true);
   await sticks(page, 0, 0, 0, 0);
 
-  // The tank faces between the stick and the enemy: turned its way, but not all the way. The
-  // enemy moves, so the exact angle is left to the unit tests.
-  await expect
-    .poll(async () => {
-      const { bent, off } = await aimBeside(page),
-        toward = bent * Math.sign(off);
-      return Math.abs(off) > 4 && toward > 1 && toward < Math.abs(off) - 1;
-    })
-    .toBe(true);
+  // Turned toward the enemy, but not all the way. The enemy moves, so the exact angle is left to
+  // the unit tests.
+  expect(await aimBeside(page, true)).toBe('seen');
 
   await sticks(page, 0, 0, 0, 0);
   await button(page, 9, true);
@@ -156,12 +163,7 @@ test("a gamepad's aim bends toward an enemy, and not with aim assist off", async
   await settings.getByRole('button', { name: 'DONE' }).click();
   await page.getByRole('button', { name: 'PLAY', exact: true }).click();
   await expect(paused).toHaveCount(0);
-  await expect
-    .poll(async () => {
-      const { bent } = await aimBeside(page);
-      return Math.abs(bent) < 0.01;
-    })
-    .toBe(true);
+  expect(await aimBeside(page, false)).toBe('seen');
   expect(errors).toEqual([]);
 });
 
