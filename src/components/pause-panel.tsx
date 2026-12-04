@@ -169,7 +169,7 @@ export function PausePanel({
     <Dialog
       title={covered ? 'Settings' : info === 'open' ? 'Tank information' : 'Paused'}
       className="stage-dialog pause-screen"
-      closeKey={covered && settingsHotkeys ? undefined : closeKey}
+      closeKey={covered && settingsHotkeys ? undefined : closeKey || undefined}
       onClose={close}
       onShortcutClose={resume}
       scrimClassName="pause-scrim"

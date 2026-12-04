@@ -158,6 +158,8 @@ export interface Tank extends Vec {
   boss: boolean;
   radius: number;
   velocity: Vec;
+  /** The part of `velocity` that weapon pushes gave. Only the player's movement reads it. */
+  push: Vec;
   guns: GunState[];
   status: Record<Status, number>;
   statusDecoration?: StatusDecoration;
@@ -328,7 +330,7 @@ export type WorldMode =
   'playing' | 'paused' | 'secondary-help' | 'upgrade' | 'transit' | 'won' | 'collapse' | 'stopped';
 /** Where the player steers in one step. */
 export interface Movement {
-  /** Length at most 1; x to the right, y down. The rules read only each axis's sign so far. */
+  /** Length at most 1; x to the right, y down. The rules read only its way, not its length. */
   move: Vec;
   /**
    * Axes whose two opposite directions are held at once. They cancel in `move` (0 on that axis),
@@ -367,12 +369,19 @@ export interface Settings {
   music: boolean;
   shake: boolean;
   efficient: boolean;
+  /**
+   * Bindings, each a `KeyboardEvent.code` or a mouse button (`Mouse0`...): up, down, left, right,
+   * pause, target lock, primary fire, secondary fire and map.
+   */
   h1: string;
   h2: string;
   h3: string;
   h4: string;
   h5: string;
   h6: string;
+  h7: string;
+  h8: string;
+  h9: string;
 }
 export interface Profile {
   version: number;
