@@ -56,6 +56,9 @@ CI has one job per kind of test. The whole run takes about 3.5 minutes. Pull req
 - **Mouse:** aim. Hold the left button to fire primary weapons.
 - **Space:** fire secondary weapons together, on their shared cooldown.
 - **P or Escape:** pause and resume.
+- **Q:** change the target lock.
+- **M:** cycle the map, like the map button.
+- **Settings → HotKey Options:** every action above except aiming and Escape takes another key or mouse button. A key that another action holds is refused.
 - Cross the edge of a field to travel to the next one. Enemies you leave behind keep their state, and cleared fields stay reachable. The map shows only the paths you have traveled.
 - **Map button (top left):** cycle between a compact map, a large map and none.
 - **Settings → Draw size:** 0.5× to 3×. A smaller size shows more of the field.

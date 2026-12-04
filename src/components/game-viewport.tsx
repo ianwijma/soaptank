@@ -181,7 +181,14 @@ export function GameViewport({
             changeRef.current();
           },
           () => world.command({ type: 'release-fire' }),
-          { view: currentView, area: () => drawing.app.canvas },
+          {
+            view: currentView,
+            area: () => drawing.app.canvas,
+            onMap: () => {
+              world.command({ type: 'cycle-map' });
+              changeRef.current();
+            },
+          },
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
         const still = stage.cameraLag;

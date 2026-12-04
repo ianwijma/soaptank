@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { validateProfile } from '../src/game/core/profile-validation';
 import {
   PROFILE_UPGRADES,
   PROFILE_VERSION,
@@ -20,13 +22,13 @@ function chain(log: string[]): ProfileUpgradeStep[] {
 }
 
 test('the real chain has one step per version below the current one', () => {
-  expect(PROFILE_VERSION).toBe(2);
+  expect(PROFILE_VERSION).toBe(3);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
 });
 
 test('step 1 -> 2 adds the default name, no last-played time and an empty id, and keeps the rest', () => {
   const stored = { version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 };
-  const result = upgradeProfile(stored);
+  const result = upgradeProfile(stored, PROFILE_UPGRADES, 2);
   expect(result).toEqual({
     ok: true,
     value: {
@@ -41,6 +43,23 @@ test('step 1 -> 2 adds the default name, no last-played time and an empty id, an
     },
   });
   expect(stored).toEqual({ version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 });
+});
+
+test("an old profile gets today's fire, secondary and map bindings and keeps its own", () => {
+  const settings = { sound: false, h1: 'ArrowUp', h6: 'KeyE' };
+  for (const version of [1, 2]) {
+    const result = upgradeProfile({ version, settings });
+    expect(result.ok && result.value.version).toBe(3);
+    expect(result.ok && result.value.settings).toEqual({
+      ...settings,
+      h7: 'Mouse0',
+      h8: 'Space',
+      h9: 'KeyM',
+    });
+  }
+  expect(settings).toEqual({ sound: false, h1: 'ArrowUp', h6: 'KeyE' });
+  const bare = upgradeProfile({ version: 2 });
+  expect(bare.ok && validateProfile(bare.value, 3).settings).toEqual({ ...DEFAULT_SETTINGS });
 });
 
 test('steps run in order, each once, and the version follows', () => {

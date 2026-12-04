@@ -4,7 +4,7 @@
  */
 
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 2;
+export const PROFILE_VERSION = 3;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -14,6 +14,17 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
   // 1 -> 2: a profile gains a name, the time it was last played and an id. Pure code has no random
   // source, so the id is left empty here and the profile service assigns a fresh one.
   (stored) => ({ ...stored, name: 'Player', lastPlayed: null, id: '' }),
+  // 2 -> 3: primary fire, secondary fire and map become bindings. An old profile gets what it
+  // played with (left button, Space) and the map's default key, M.
+  (stored) => ({
+    ...stored,
+    settings: {
+      ...(stored.settings as object | null | undefined),
+      h7: 'Mouse0',
+      h8: 'Space',
+      h9: 'KeyM',
+    },
+  }),
 ];
 
 export type ProfileUpgrade =

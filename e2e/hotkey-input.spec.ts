@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { waitForMainMenu } from './helpers/main-menu';
 
 test('real keyboard events preserve logical aliases, direction priority and Space latches', async ({
   page,
@@ -55,6 +56,87 @@ test('real keyboard events preserve logical aliases, direction priority and Spac
   expect(await sample()).toMatchObject({ move: { x: 0, y: 0 }, secondary: false });
   await page.keyboard.press('ControlLeft');
   expect(await sample()).toMatchObject({ locks: 2 }); // A released key is absent at the next frame.
+  expect(errors).toEqual([]);
+});
+
+/** The running World, read from the props the game screen was given (the app has no debug hook). */
+const shotsFired = (page: Page) =>
+  page.evaluate(() => {
+    type Fiber = { memoizedProps?: { world?: { stats?: { shots: number } } }; return?: Fiber };
+    const host = document.querySelector('.game-canvas')!;
+    const key = Object.keys(host).find((name) => name.startsWith('__reactFiber$'))!;
+    let fiber = (host as unknown as Record<string, Fiber | undefined>)[key];
+    for (; fiber; fiber = fiber.return) {
+      const shots = fiber.memoizedProps?.world?.stats?.shots;
+      if (shots !== undefined) return shots;
+    }
+    throw new Error('No World found.');
+  });
+
+test('the right button fires once bound, with no context menu; a conflicting bind is refused', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await waitForMainMenu(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await dialog.getByRole('button', { name: 'HotKey Options' }).click();
+  const fire = dialog.getByRole('button', { name: 'Change fire key' });
+  await expect(fire).toContainText('LEFT CLICK');
+  await fire.click();
+  await fire.click({ button: 'right' });
+  await expect(fire).toContainText('RIGHT CLICK');
+  const map = dialog.getByRole('button', { name: 'Change map key' });
+  await map.click();
+  await page.keyboard.press('Space');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'SPACE stays with Secondary fire. Pick another.',
+  );
+  await expect(map).toContainText('M');
+  await map.click({ button: 'right' });
+  await expect(dialog.getByRole('alert')).toHaveText('RIGHT CLICK stays with Fire. Pick another.');
+  await dialog.getByRole('button', { name: 'Back to settings' }).click();
+  await dialog.getByRole('button', { name: 'DONE' }).click();
+  expect(
+    await page.evaluate(() => {
+      const { h7, h8, h9 } = JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings;
+      return [h7, h8, h9];
+    }),
+  ).toEqual(['Mouse2', 'Space', 'KeyM']);
+
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('button', { name: 'PLAY', exact: true })
+    .click();
+  const canvas = page.locator('.game-canvas canvas');
+  await expect(canvas).toBeVisible({ timeout: 30000 });
+  await page.locator('.game-canvas').focus();
+  // Listens after the game does, so it sees what the game made of the event.
+  await page.evaluate(() =>
+    window.addEventListener('contextmenu', (event) => {
+      document.body.dataset.contextMenu = String(event.defaultPrevented);
+    }),
+  );
+  await page.mouse.move(900, 500);
+  const before = await shotsFired(page);
+  await page.mouse.down({ button: 'right' });
+  await expect.poll(() => shotsFired(page), { timeout: 15000 }).toBeGreaterThan(before);
+  await page.mouse.up({ button: 'right' });
+  await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'true');
+  // Over the HUD too, where no canvas is under the pointer.
+  await page.evaluate(() => delete document.body.dataset.contextMenu);
+  await page.getByRole('button', { name: 'Pause game' }).click({ button: 'right' });
+  await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'true');
+
+  const description = page.locator('#map-description');
+  const mode = await description.textContent();
+  await page.locator('.game-canvas').focus();
+  await page.keyboard.press('m');
+  await expect(description).not.toHaveText(mode!);
   expect(errors).toEqual([]);
 });
 

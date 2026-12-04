@@ -1,6 +1,6 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test } from '@playwright/test';
-test(`menu settings use authored frames and commit unrestricted duplicate hotkeys on Back`, async ({
+test(`menu settings use authored frames and commit hotkeys on Back, refusing conflicts`, async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -21,7 +21,8 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   await expect(dialog.getByRole('radio', { name: /FPS/ })).toHaveCount(0);
   await dialog.screenshot();
   await dialog.getByRole('button', { name: 'HotKey Options' }).click();
-  await expect(dialog.getByRole('button', { name: 'Change target lock key' })).toHaveCount(0);
+  // All nine actions have a row.
+  await expect(dialog.getByRole('button', { name: /^Change .* key$/ })).toHaveCount(9);
   const saved = () =>
     page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings);
   const up = dialog.getByRole('button', { name: 'Change move up key' });
@@ -31,6 +32,7 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   expect((await saved()).h1).toBe('KeyW');
   await dialog.getByRole('button', { name: 'Change move down key' }).click();
   await page.keyboard.press('ShiftLeft');
+  await expect(dialog.getByRole('alert')).toHaveText('SHIFT stays with Move up. Pick another.');
   await dialog.getByRole('button', { name: 'Change pause key' }).click();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
@@ -44,7 +46,7 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   expect((await saved()).h1).toBe('KeyW');
   await dialog.getByRole('button', { name: 'DONE' }).click();
   const value = await saved();
-  expect([value.h1, value.h2, value.h5]).toEqual(['ShiftLeft', 'ShiftLeft', 'Semicolon']);
+  expect([value.h1, value.h2, value.h5]).toEqual(['ShiftLeft', 'KeyS', 'Semicolon']);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Choose your tanks' })

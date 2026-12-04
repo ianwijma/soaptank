@@ -2,7 +2,7 @@ import type { InputFrame, Movement, Settings, Vec } from '../core/types';
 import { viewGeometry, visibleToBox, type ViewGeometry } from '../core/view-geometry';
 
 /** Something a device asks for outside the per-step record. */
-export type DeviceAction = 'pause' | 'lock' | 'release-fire';
+export type DeviceAction = 'pause' | 'lock' | 'map' | 'release-fire';
 
 /**
  * What one device contributes to one step. `aim` is in pixels of the visible area of the view the
