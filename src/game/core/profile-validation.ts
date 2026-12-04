@@ -6,8 +6,8 @@ import { DEFAULT_SETTINGS, VOLUME_STEPS } from './constants';
 import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
-import { validHotkey, canonicalHotkey } from './hotkeys';
-import { HOTKEYS, unsetKeysNotice } from './settings-screen';
+import { validHotkey, canonicalHotkey, validPadCode } from './hotkeys';
+import { HOTKEYS, padSetting, unsetKeysNotice } from './settings-screen';
 import type { Profile, Settings, TankDesign, TankPart } from './types';
 import { PART_BY_ID, AVATARS, ENEMIES, BOSSES } from '../data/catalog';
 import { normalizeDesign } from '../simulation/design-stats';
@@ -105,6 +105,14 @@ export function validateSettings(value: unknown): Settings {
   for (const [key] of HOTKEYS) {
     if (d[key] === 'Escape' || taken.has(d[key])) d[key] = '';
     else taken.add(d[key]);
+  }
+  // The pad's buttons clash only among themselves, by the same rule.
+  const held = new Set<string>();
+  for (const [action] of HOTKEYS) {
+    const key = padSetting(action);
+    if (s[key] === '' || validPadCode(s[key])) d[key] = s[key];
+    if (held.has(d[key])) d[key] = '';
+    else if (d[key]) held.add(d[key]);
   }
   return d;
 }
