@@ -202,13 +202,28 @@ p {
     transform-origin: 0 0;
   }
   /* The scaled pieces reach past the shrunk panel on a short phone, so the panel does not clip
-     while they are in use. With settings or tank information over them they slide out of the box
-     and are clipped again; those two screens, whose pieces also wait outside, always clip. */
-  .stage-dialog.pause-screen:has([data-pause-main]:not([inert])) {
+     while they are on screen, the closing animation included. With settings or tank information
+     over them (`data-aside`) they slide out of the box and are clipped again; those two screens,
+     whose pieces also wait outside, always clip. */
+  .stage-dialog.pause-screen:has([data-pause-main]:not([data-aside])) {
     overflow: visible;
   }
   .pause-screen :is(.settings-layers, .tank-info-screen) {
     overflow: clip;
+  }
+  /* The pause button in a run, as a round button like the menu's and the pause screen's. Its size
+     is the HUD layout's (`UPRIGHT_PAUSE_SIZE`). */
+  .game-hud .pause-hit {
+    border-radius: 50%;
+    background: #a2d8e955;
+    box-shadow:
+      0 0 10px #c9faff33,
+      inset 0 0 9px #c9fdff40;
+    color: #fff;
+  }
+  .game-hud .pause-hit svg {
+    width: 24px;
+    height: 24px;
   }
 }
 .stage-frame {

@@ -160,10 +160,10 @@ The maintainer settled these while step 7 of section 8 (workstream A) was being 
 - **UNCONFIRMED: artwork buckets.** Artwork is drawn at 2, 4 or 8, within a memory budget of 256 MB that nothing reaches today. The rule ignores a part's own scale, so a part scaled 2 gets 0.5 picture pixels per screen pixel when the resolution equals the bucket.
 - **UNCONFIRMED: offscreen tank pictures.** The upgrade menu's tanks and the portrait are drawn in steps of 0.5, between 2 and 4.
 - **UNCONFIRMED: radar ring.** The arrows' ring is the smaller half of the view minus 25 and minus 5, which is today's 200 to 220 at 550×450.
-- **UNCONFIRMED: bars on a very narrow view.** The bars panel stops shrinking at 300 game pixels; on a view narrower than about 325 it runs off the right edge. A long name is cut with an ellipsis before the count. The pause button sits over the bars' right end, as it already did at 550 wide.
+- **UNCONFIRMED: bars on a very narrow view.** The bars panel stops shrinking at 300 game pixels; on a view narrower than about 325 it runs off the right edge. A long name is cut with an ellipsis before the count. The pause button sits over the bars' right end, as it already did at 550 wide; since step 8 an upright phone differs and has it above the bars.
 - **UNCONFIRMED: large minimap on a phone.** The open large minimap covers the phone's top-centre bars.
 - **UNCONFIRMED: screens that fill the window.** The editor, the viewer, My tanks and the upgrade menu, which keep their 550×450 layout by decision, sit over the same window-filling background.
-- **UNCONFIRMED: panels over a run.** Pause, upgrade and edit, win and the secondary-weapon help are shrunk to fit the window when the draw size would cut them off. The game behind them is not.
+- **UNCONFIRMED: panels over a run.** Pause, upgrade and edit, win and the secondary-weapon help are shrunk to fit the window when the draw size would cut them off. The game behind them is not. Since step 8 an upright phone differs for pause: its title and buttons are not shrunk with the panel.
 - **UNCONFIRMED: draw size slider.** It applies on release when dragged with the mouse, and at once with the keys. Before Play the start screen uses the device default; the chosen size applies once the profile is loaded. Closing the settings during a drag drops the dragged value.
 - **UNCONFIRMED: tank information in pause.** It sits in the pause panel's own 550×450 box, as part of the panel, and is not centred on the view on its own.
 - **UNCONFIRMED: background particles.** The background is one canvas with min(1, draw size) canvas pixels per game pixel. The particle count scales with the visible area (15 a layer at 550×450), up to 128 a layer. A particle's pixel can differ by 1 of 255 from before.
@@ -225,6 +225,10 @@ The maintainer settled these while step 8 of section 8 (workstreams B and C, and
 **How the items were read (step 8).** These readings were made while doing the work. The maintainer has not confirmed them.
 
 - **UNCONFIRMED: aim assist starting values.** The maintainer confirmed how they are set: chosen during the work and tuned in the arena. Only the starting cone and pull themselves are unconfirmed.
+- **UNCONFIRMED: upright menu and pause size.** The main menu and the pause title and buttons keep their arrangement and are shown at the draw size, or at the scale where 300 game pixels fit the width.
+- **UNCONFIRMED: upright pause button.** In a run it is a round button 48 game pixels across, 8 above the bars, at the right.
+- **UNCONFIRMED: upright large map width.** It keeps the compact map's margin at each side. The weapon panel lies over its top right corner.
+- **UNCONFIRMED: behind the upright pause screen.** So that nothing lies under the title and buttons, the picture held behind pause leaves out the field's hint text and the large map when it is open. The compact map stays, and the tank stays behind the Play button.
 
 ### Workshop
 

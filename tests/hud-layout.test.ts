@@ -194,7 +194,9 @@ test.each([
   const desktop = layoutOf(view(w, h, 1), 'desktop', insets);
   const { pause, bars, weapons } = l.rects;
   expect(pause.y + pause.height).toBeCloseTo(bars.y - 8, 9);
-  expect(pause.x).toBe(desktop.rects.pause.x);
+  // A comfortable tap, with the right edge of the small button.
+  expect([pause.width, pause.height]).toEqual([48, 48]);
+  expect(pause.x + pause.width).toBe(desktop.rects.pause.x + desktop.rects.pause.width);
   expect(pause.y).toBeGreaterThan(weapons.y + weapons.height);
   // The compact map's margin at each side.
   expect(l.largeMapWidth).toBeCloseTo(w - 2 * l.rects.minimap.x, 9);

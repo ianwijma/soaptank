@@ -320,6 +320,7 @@ export class GameRenderer {
         r ? [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') : '';
     const map = this.minimap?.root.visible ? this.minimap.root.getBounds() : null;
     canvas.dataset.hudMinimap = rect(map && map.width > 0 ? map : null);
+    canvas.dataset.fieldCaptions = this.captions?.root.visible ? 'shown' : '';
     canvas.dataset.hudBars = rect(panels?.bars);
     canvas.dataset.hudWeapons = rect(panels?.weapons);
   }
@@ -451,6 +452,11 @@ export class GameRenderer {
     this.root.scale.set(1);
     const activeFields = world.attachedFields().map(({ field }) => field);
     this.captions?.update(world, motion);
+    // On an upright phone the pause pieces would lie on the field's hint text and the large map's
+    // frame, so the held picture behind pause is built without them.
+    const bare = held && this.hudLayout.upright && world.mode === 'paused' && !this.menuOpen();
+    if (this.captions) this.captions.root.visible = !bare;
+    if (this.minimap) this.minimap.root.visible = !(bare && world.mapMode === 2);
     // Project renderable owners only; obsolete wrapper projections must not retain
     // historical worlds. The simulation retains identities and poses.
     for (const [field, view] of this.underAvatarNodes)

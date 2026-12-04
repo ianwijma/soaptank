@@ -30,9 +30,10 @@ import type { Vec } from './types';
  * The weapon panel's travel uses its live height (`weaponsSlideY`), as the layout may be older
  * than the panel.
  *
- * An upright phone (a view taller than wide; readings the maintainer has NOT confirmed): the pause
- * button sits above the bars instead of over their right end, where the full health bar hides it,
- * and the large map is drawn narrower to fit the width, its cells at their size.
+ * An upright phone (a view taller than wide; decided by the maintainer): the pause button sits
+ * above the bars instead of over their right end, and the large map is drawn narrower to fit the
+ * width, its cells at their size. The button is larger there (`UPRIGHT_PAUSE_SIZE`). While pause
+ * is up the renderer leaves the large map and the field's hint text out of the held picture.
  *
  * Narrow views (a reading the maintainer has NOT confirmed): below the minimum bars width of 300
  * game pixels (`BARS_MIN_WIDTH`) the panel no longer shrinks. The side margins shrink first, then
@@ -83,6 +84,8 @@ export interface HudLayout {
   readonly barsWidth: number;
   /** The width of the large map: the data's, narrower on an upright phone too narrow for it. */
   readonly largeMapWidth: number;
+  /** A phone's view taller than wide (see the module comment). */
+  readonly upright: boolean;
 }
 
 const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -128,9 +131,12 @@ const WEAPONS = {
 const LARGE_MAP_WIDTH = minimap.modes[1].size?.width ?? 0;
 /** On an upright phone: the space between the pause button and the bars below it. */
 const PAUSE_ABOVE_BARS = 8;
+/** On an upright phone the pause button is this wide and high: a comfortable tap at draw size 1. */
+export const UPRIGHT_PAUSE_SIZE = 48;
 /**
  * The layout uses the compact map. The large map (401 x 274) covers the top-centre bars on a phone
- * while it is open; that is left as it is for now (a reading the maintainer has not confirmed).
+ * held sideways while it is open; that is left as it is for now (a reading the maintainer has not
+ * confirmed). On an upright phone it is only narrowed (`largeMapWidth`).
  */
 const MAP = {
   x: minimap.origin.x,
@@ -204,10 +210,11 @@ export function hudLayout(
   const slide = barsAtTop ? 'top' : 'bottom';
   const upright = kind === 'phone' && height > width;
   const pauseTop = SIMULATION_BOX.height - PAUSE_BUTTON.bottom - PAUSE_BUTTON.size;
+  const pauseSize = upright ? UPRIGHT_PAUSE_SIZE : PAUSE_BUTTON.size;
+  // A larger button keeps the right edge the small one has.
   const pauseOffset = {
-    x: right,
-    y:
-      upright && !barsAtTop ? barsRect.y - PAUSE_ABOVE_BARS - PAUSE_BUTTON.size - pauseTop : bottom,
+    x: right - (pauseSize - PAUSE_BUTTON.size),
+    y: upright && !barsAtTop ? barsRect.y - PAUSE_ABOVE_BARS - pauseSize - pauseTop : bottom,
   };
   const centred = { x: spareX / 2, y: spareY / 2 };
   return {
@@ -228,8 +235,8 @@ export function hudLayout(
       pause: {
         x: SIMULATION_BOX.width - PAUSE_BUTTON.right - PAUSE_BUTTON.size + pauseOffset.x,
         y: pauseTop + pauseOffset.y,
-        width: PAUSE_BUTTON.size,
-        height: PAUSE_BUTTON.size,
+        width: pauseSize,
+        height: pauseSize,
       },
     },
     slide,
@@ -240,6 +247,7 @@ export function hudLayout(
     barsWidth,
     // The margin at each side is the compact map's.
     largeMapWidth: upright ? Math.min(LARGE_MAP_WIDTH, usable - 2 * MAP.x) : LARGE_MAP_WIDTH,
+    upright,
   };
 }
 

@@ -188,6 +188,8 @@ export function PausePanel({
       >
         <div
           data-pause-main
+          // Settings or tank information is over these pieces (globals.css clips them then).
+          data-aside={covered || info === 'open' ? '' : undefined}
           inert={covered || info === 'open' || closing}
           aria-hidden={covered || info === 'open' || closing}
         >
