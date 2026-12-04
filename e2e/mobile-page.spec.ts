@@ -381,11 +381,21 @@ const piecesOf = (page: Page, selector: string): Promise<Piece[]> =>
     return pieces;
   }, selector);
 
+function expectSafeBox(rect: Rect, { insets, width, height }: Phone, label: string) {
+  const safe: Rect = {
+    x: insets.left,
+    y: insets.top,
+    width: width - insets.left - insets.right,
+    height: height - insets.top - insets.bottom,
+  };
+  expect(insideOf(rect, safe, 1), `${label} ${JSON.stringify(rect)}`).toBe(true);
+}
+
 /**
  * Waits until the pieces are at rest, then holds them to the screen: at least `count` of them,
  * all inside the safe area, none on another, and every control reachable by a tap.
  */
-async function expectLaidOut(page: Page, { insets, width, height }: Phone, selector: string) {
+async function expectLaidOut(page: Page, phone: Phone, selector: string) {
   let last = '',
     pieces: Piece[] = [];
   await expect
@@ -400,14 +410,8 @@ async function expectLaidOut(page: Page, { insets, width, height }: Phone, selec
       { intervals: [400] },
     )
     .toBe(true);
-  const safe: Rect = {
-    x: insets.left,
-    y: insets.top,
-    width: width - insets.left - insets.right,
-    height: height - insets.top - insets.bottom,
-  };
   for (const [i, { name, rect, control, hit }] of pieces.entries()) {
-    expect(insideOf(rect, safe, 1), `${name} ${JSON.stringify(rect)}`).toBe(true);
+    expectSafeBox(rect, phone, name);
     if (control) expect(hit, `${name} reachable`).toBe(true);
     for (const other of pieces.slice(i + 1)) {
       const b = other.rect,
@@ -484,23 +488,79 @@ for (const phone of [
       expect(errors).toEqual([]);
     });
 
+    // The tallest start screen: every row has its actions on a second line, and the notice shows.
+    test('the start screen with every slot in use is whole and tappable', async ({ page }) => {
+      await emulateInsets(page, phone.insets);
+      await page.addInitScript(() => {
+        for (let slot = 1; slot <= 6; slot++)
+          localStorage.setItem(
+            slot === 1 ? 'soaptank.profile.v1' : `soaptank.profile.v1.${slot}`,
+            JSON.stringify({ version: 2, name: 'W'.repeat(40), settings: {} }),
+          );
+      });
+      await page.goto('/');
+      await expect(page.getByText('Every slot is in use.')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(6);
+      expect(
+        await expectLaidOut(page, phone, `${START_PIECES}, .slot-notice`),
+      ).toBeGreaterThanOrEqual(33);
+      expectSafeBox(await boxOf(page, '.asset-panel'), phone, 'panel');
+    });
+
     test('pause settings and tank information are whole and tappable', async ({ page }) => {
       const errors = watchForPageErrors(page);
       await emulateInsets(page, phone.insets);
       await beginRun(page);
       await page.getByRole('button', { name: 'Pause game' }).tap();
       const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+      // The tank stays behind the plain pause screen, and is left out behind the other two.
+      const tank = page.locator('.game-canvas');
+      await expect(tank).toHaveAttribute('data-avatar', 'shown');
       await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
+      await expect(tank).toHaveAttribute('data-avatar', 'hidden');
       expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBeGreaterThan(11);
       await expectBindingsLaidOut(page, phone);
       await page.getByRole('button', { name: 'Back without saving' }).tap();
       await page.getByRole('button', { name: 'DONE' }).tap();
+      await expect(tank).toHaveAttribute('data-avatar', 'shown');
       await paused.getByRole('button', { name: 'Tank info' }).tap();
+      await expect(tank).toHaveAttribute('data-avatar', 'hidden');
       expect(await expectLaidOut(page, phone, INFO_PIECES)).toBeGreaterThan(12);
       expect((await boxOf(page, '.tank-info-back')).width).toBeCloseTo(53, 0);
       await page.getByRole('button', { name: 'BACK', exact: true }).tap();
       await expect(paused).toBeVisible();
+      await expect(tank).toHaveAttribute('data-avatar', 'shown');
+      await paused.getByRole('button', { name: 'PLAY', exact: true }).tap();
+      await expect(tank).toHaveAttribute('data-avatar', 'shown');
       expect(errors).toEqual([]);
+    });
+
+    // A chosen draw size above what 360 pixels hold: the panel shrinks to fit, and only once.
+    test('the pause layer keeps its size when settings or tank information open', async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        if (!localStorage.getItem('soaptank.profile.v1'))
+          localStorage.setItem(
+            'soaptank.profile.v1',
+            JSON.stringify({ version: 2, settings: { drawSize: 1.5 } }),
+          );
+      });
+      await beginRun(page);
+      await page.getByRole('button', { name: 'Pause game' }).tap();
+      const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+      const width = async () => (await boxOf(page, '.pause-button-layer')).width;
+      const plain = await width();
+      // The box's 550 pixels at the scale where 360 of them fill the window.
+      expect(plain).toBeCloseTo((550 * phone.width) / 360, 0);
+      await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
+      expect(await width()).toBeCloseTo(plain, 1);
+      await page.getByRole('button', { name: 'DONE' }).tap();
+      expect(await width()).toBeCloseTo(plain, 1);
+      await paused.getByRole('button', { name: 'Tank info' }).tap();
+      expect(await width()).toBeCloseTo(plain, 1);
+      await page.getByRole('button', { name: 'BACK', exact: true }).tap();
+      expect(await width()).toBeCloseTo(plain, 1);
     });
 
     test('the pointer to actions with no key is clear of the menu', async ({ page }) => {
@@ -546,7 +606,12 @@ test.describe('phone input', () => {
     await expect.poll(shots).toBeGreaterThan(before);
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.getByRole('button', { name: 'Pause game' }).tap();
-    await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
+    const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+    await expect(paused).toBeVisible();
+    // Held sideways, the tank stays behind the pause settings: only an upright phone drops it.
+    await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
+    await expect(page.getByRole('button', { name: 'HotKey Options' })).toBeVisible();
+    await expect(page.locator('.game-canvas')).toHaveAttribute('data-avatar', 'shown');
     expect(errors).toEqual([]);
   });
 

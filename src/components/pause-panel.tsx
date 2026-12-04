@@ -60,7 +60,10 @@ export function PausePanel({
   onSettingsClose,
   renderScale,
   controls,
+  onInfoChange,
 }: {
+  /** Tells when the tank information is up, for the picture behind it. */
+  onInfoChange?: (open: boolean) => void;
   /** For the gamepad, whose pause button closes this menu. */
   controls?: Ref<PauseControls>;
   pack: AssetPack;
@@ -102,6 +105,10 @@ export function PausePanel({
   useLayoutEffect(() => {
     if (!covered) (layer.current?.closest('[role="dialog"]') as HTMLElement | null)?.focus();
   }, [covered]);
+  useLayoutEffect(() => {
+    onInfoChange?.(info === 'open');
+    return () => onInfoChange?.(false);
+  }, [info, onInfoChange]);
   useLayoutEffect(() => {
     if (info !== 'closed')
       (layer.current?.closest('[role="dialog"]') as HTMLElement | null)?.focus();
@@ -210,8 +217,6 @@ export function PausePanel({
       >
         <div
           data-pause-main
-          // Settings or tank information is over these pieces (an upright phone scales for them).
-          data-aside={covered || info === 'open' ? '' : undefined}
           inert={covered || info === 'open' || closing}
           aria-hidden={covered || info === 'open' || closing}
         >

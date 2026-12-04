@@ -236,11 +236,13 @@ The maintainer settled these while step 8 of section 8 (workstreams B and C, and
 **How the items were read (step 8).** These readings were made while doing the work. The maintainer has not confirmed them.
 
 - **UNCONFIRMED: aim assist starting values.** The maintainer confirmed how they are set: chosen during the work and tuned in the arena. Only the starting cone and pull themselves are unconfirmed.
-- **UNCONFIRMED: upright menu and pause size.** The main menu and the pause title and buttons keep their arrangement and are shown at the draw size, or at the scale where 300 game pixels fit the width.
+- **UNCONFIRMED: upright menu and pause size.** The main menu and the pause title and buttons keep their arrangement and are shown at the draw size, or at the scale where they fit the width: 300 game pixels for the menu, 360 for pause, whose one layer also holds its settings and tank information and so does not change size when they open.
 - **UNCONFIRMED: upright pause button.** In a run it is a round button 48 game pixels across, 8 above the bars, at the right.
 - **UNCONFIRMED: upright large map width.** It keeps the compact map's margin at each side. The weapon panel lies over its top right corner.
 - **UNCONFIRMED: behind the upright pause screen.** So that nothing lies under the title and buttons, the picture held behind pause leaves out the field's hint text and the large map when it is open. The compact map stays, and the tank stays behind the Play button.
 - **UNCONFIRMED: upright settings, tank information and start screen.** "At draw size" is read as the menu's: at the draw size, or at the scale where 360 game pixels fit the width. To fit, settings become one centred column, each binding's name sits above its field, tank information's columns and lists move together, and a slot's actions wrap below its name in a narrower start panel.
+- **UNCONFIRMED: upright start screen with every slot in use.** Content taller than the 550×450 box stays centred on it, and a long profile name is cut short.
+- **UNCONFIRMED: what goes with the tank.** Behind the upright pause settings and tank information, the bubble under the tank is left out with it. Other tanks, pickups, the compact map and the HUD stay, and the hint text is left out as behind the whole upright pause screen.
 
 ### Workshop
 

@@ -113,6 +113,7 @@ export default function GameShell() {
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
   const pauseControls = useRef<PauseControls>(null);
+  const [pauseInfo, setPauseInfo] = useState(false);
   const [win, setWin] = useState<WinScreen | null>(null);
   const winRef = useRef<WinScreen | null>(null);
   const [stage] = useState(() => new StageRuntime());
@@ -694,6 +695,8 @@ export default function GameShell() {
                   layoutFor={layoutFor}
                   // The pause screen's settings are read against a clean picture.
                   hideCaptions={overlay === 'settings'}
+                  // On an upright phone the tank goes too, behind settings and tank information.
+                  hideAvatar={overlay === 'settings' || pauseInfo}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
@@ -737,6 +740,7 @@ export default function GameShell() {
                       refresh();
                     }}
                     onSettings={() => setOverlay('settings')}
+                    onInfoChange={setPauseInfo}
                     tank={world.player}
                     stage={stage}
                     covered={overlay === 'settings'}

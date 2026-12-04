@@ -178,11 +178,11 @@ p {
 }
 /*
  * A phone held upright: these screens use only the middle of the 550x450 box, so they are shown at
- * the draw size where that middle fits the width, not shrunk with the whole box. The main menu and
- * the pause buttons need 300 stage pixels (`--upright-zoom`); settings, tank information and the
- * start screen need 360 (`--upright-wide`), after the arrangement at the end of this file. Each
- * variable is that scale over the one the box is shown at. A box is scaled with its content, so it
- * still clips what waits outside it.
+ * the draw size where that middle fits the width, not shrunk with the whole box. The main menu
+ * needs 300 stage pixels (`--upright-zoom`); pause, settings, tank information and the start screen
+ * need 360 (`--upright-wide`), after the arrangement at the end of this file. Each variable is that
+ * scale over the one the box is shown at. A box is scaled with its content, so it still clips what
+ * waits outside it.
  */
 @media (orientation: portrait) and (pointer: coarse) and (max-device-width: 599px) {
   .site-shell {
@@ -203,16 +203,13 @@ p {
     transform: scale(calc(var(--panel-scale, 1) * var(--upright-wide)));
   }
   /* The pause panel itself stays shrunk to the window, as over any run; its one layer is scaled,
-     and clips what waits outside the box in its place. */
+     and clips what waits outside the box in its place. The layer holds settings and tank
+     information too, so it takes their scale throughout: nothing changes size when they open. */
   .stage-dialog.pause-screen {
     overflow: visible;
   }
   .pause-screen .pause-button-layer {
     overflow: clip;
-    transform: scale(var(--upright-zoom));
-  }
-  /* Settings or tank information over the pause buttons. */
-  .pause-screen .pause-button-layer:has([data-pause-main][data-aside]) {
     transform: scale(var(--upright-wide));
   }
   /* The pause button in a run, as a round button like the menu's and the pause screen's. Its size
@@ -2549,13 +2546,22 @@ p {
     translate: 76px 0;
   }
 
-  /* The start screen: a narrower panel, where a slot's actions wrap below its name. */
+  /* The start screen: a narrower panel, where a slot's actions wrap below its name. The screen
+     is as tall as the box, or as its content where that is more (every slot in use), and stays
+     centred on the box. */
   .asset-gate.stage-background {
+    inset: 50% 0 auto;
+    min-height: 100%;
+    translate: 0 -50%;
     overflow: visible;
   }
   .asset-panel {
     width: 340px;
     padding: 12px 10px 8px;
+  }
+  /* The column does not widen for a long name, which is cut short instead. */
+  .slot-list {
+    grid-template-columns: minmax(0, 1fr);
   }
   .slot-row {
     flex-wrap: wrap;

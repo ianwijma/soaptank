@@ -115,6 +115,15 @@ export class GameRenderer {
   get captionsShown() {
     return this.captions?.root.visible ?? false;
   }
+  /**
+   * On an upright phone only: leaves the player's tank and the bubble under it out of the picture
+   * held behind pause, as behind its settings and tank information; the next `draw` applies it.
+   */
+  avatarHidden = false;
+  /** Whether the tank is in the picture as last drawn. */
+  get avatarShown() {
+    return this.underAvatars.visible;
+  }
   private hudLayout = DEFAULT_HUD_LAYOUT;
   /** Counts layout changes; a held picture is built again after one. */
   private hudLayouts = 0;
@@ -444,8 +453,17 @@ export class GameRenderer {
     // in the picture as it stands, which is then rendered again. Building it anew would lose what
     // the held picture carries of its moment, such as a screen flash.
     const lettering = !this.captionsHidden && !bare;
-    const switched = !!this.captions && this.captions.root.visible !== lettering;
-    if (switched) this.captions!.root.visible = lettering;
+    // The tank behind an upright phone's pause settings and tank information, switched likewise.
+    const avatar = !(bare && this.avatarHidden);
+    const switched =
+      (!!this.captions && this.captions.root.visible !== lettering) ||
+      this.underAvatars.visible !== avatar;
+    if (switched) {
+      if (this.captions) this.captions.root.visible = lettering;
+      this.underAvatars.visible = avatar;
+      const node = this.tankNodes.get(world.player);
+      if (node) node.container.visible = avatar;
+    }
     if (action === 'keep' && !switched) return;
     if (action !== 'draw') {
       this.render();
@@ -541,6 +559,7 @@ export class GameRenderer {
       motion.tank(world.player),
       true,
     );
+    playerNode.container.visible = avatar;
     tanks.push({ tank: world.player, transform: playerTransform, field: undefined });
     const retained = new Set(tanks.map(({ tank }) => tank));
     for (const [tank, node] of this.tankNodes)
