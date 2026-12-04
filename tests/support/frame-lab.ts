@@ -223,6 +223,9 @@ export class FrameLab {
   openLibrary() {
     this.show('library', null);
   }
+  openArena() {
+    this.show('arena', null);
+  }
   openEditor() {
     this.show('creator', this.screen);
   }

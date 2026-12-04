@@ -16,6 +16,7 @@ import { STARTER } from '@/game/data/catalog';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
 import { arenaTank } from '@/game/core/arena-setup';
+import type { Pace } from '@/game/services/slow-motion';
 import { ArenaPanel } from './arena-panel';
 import { AudioManager, AudioOutput } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
@@ -113,7 +114,7 @@ export default function GameShell() {
     [audio, setAudio] = useState<AudioManager | null>(null);
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
   // The test arena's slow motion; every visit starts at the normal pace.
-  const [slowMotion, setSlowMotion] = useState(false);
+  const [pace, setPace] = useState<Pace>(1);
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
@@ -270,6 +271,9 @@ export default function GameShell() {
   function showScreen(next: Screen) {
     // Nothing of an arena is kept: leaving it drops its World, and the next visit makes another.
     if (screen === 'arena' && next !== 'arena') {
+      // Back and Forward can leave with the pause screen's settings open: they close with it.
+      if (overlay === 'settings' && profile) persist(profile);
+      setOverlay(null);
       setWorld(null);
       setMusicRequest({ mode: 'menu' });
     }
@@ -362,7 +366,7 @@ export default function GameShell() {
     );
     startingWorld.current = next;
     keeper.current = null;
-    setSlowMotion(false);
+    setPace(1);
     setWorld(next);
     setMusicRequest({ mode: 'game' });
   }
@@ -736,7 +740,7 @@ export default function GameShell() {
                   // The pause screen's settings are read against a clean picture, and the arena's
                   // field has no tutorial to tell.
                   hideCaptions={overlay === 'settings' || world.arena}
-                  slowMotion={world.arena && slowMotion}
+                  pace={world.arena ? pace : 1}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
@@ -772,8 +776,8 @@ export default function GameShell() {
                     world={world}
                     open={device.kind !== 'phone'}
                     top={hudPlacement.rects.weapons.y + weaponPanelHeight + 4}
-                    slowMotion={slowMotion}
-                    onSlowMotion={setSlowMotion}
+                    pace={pace}
+                    onPace={setPace}
                     onCommand={(command) => {
                       world.command(command);
                       refresh();

@@ -3,6 +3,7 @@ import { length } from '../core/math';
 import type { Tank, TankDesign, Vec } from '../core/types';
 import { ENEMIES, tankRadius } from '../data/catalog';
 import { playStats, playerHandling } from './play-stats';
+import { facesAim } from './player-direction';
 import type { World } from './world';
 
 /*
@@ -77,6 +78,8 @@ export interface ArenaReadout {
   /** The player's speed now, in pixels per frame, pushes included. */
   speed: number;
   handling: ReturnType<typeof playerHandling>;
+  /** Degrees the hull turns a step at top speed; null when it faces the aim instead. */
+  turnRate: number | null;
   invulnerable: boolean;
   /** Null while no damage target is placed. */
   target: TargetDamage | null;
@@ -85,9 +88,12 @@ export interface ArenaReadout {
 /** What the arena's readout shows. Reads the World and changes nothing. */
 export function arenaReadout(world: World): ArenaReadout {
   const target = world.practiceTarget;
+  const { design } = world.player;
+  const handling = playerHandling(design);
   return {
     speed: length(world.player.velocity),
-    handling: playerHandling(world.player.design),
+    handling,
+    turnRate: facesAim(design) ? null : handling.topSpeed * handling.turnPerSpeed,
     invulnerable: world.invulnerable,
     target: target && { hits: target.hits, last: target.last, total: target.total },
   };

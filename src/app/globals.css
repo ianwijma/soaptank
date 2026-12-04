@@ -1020,7 +1020,8 @@ p {
   touch-action: pan-y;
   pointer-events: auto;
   border-radius: 6px;
-  background: #0b2029cc;
+  /* Solid: nothing of the field, a tank behind it included, shows through the panel. */
+  background: #0b2029;
   color: #d5f3fa;
   font-size: 8px;
   line-height: 1.3;
@@ -1039,12 +1040,30 @@ p {
 .arena-panel button:hover {
   background: #577380;
 }
-.arena-panel button[aria-pressed='true'] {
-  background: #6aa6b9;
-  color: #06161d;
-}
 .arena-panel .arena-fold {
   letter-spacing: 1px;
+}
+/* On is bright with dark lettering, off is dim: the switch also says which in words. */
+.arena-panel [aria-pressed='true'],
+.arena-panel [aria-checked='true'] {
+  background: #7ee0a8;
+  color: #04210f;
+}
+.arena-panel .arena-switch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.arena-paces {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.arena-paces legend {
+  padding: 0 0 2px;
 }
 /* Folded, it is only as wide as its button. */
 .arena-panel:not(:has(.arena-body)) {
@@ -1084,6 +1103,41 @@ p {
   margin: 0;
   opacity: 0.6;
   font-size: 6.5px;
+}
+/*
+ * A phone: lettering and tap targets as large as the game's other phone controls (48 CSS pixels,
+ * the upright pause button), at every draw size.
+ */
+@media (pointer: coarse) and (max-device-width: 599px),
+  (pointer: coarse) and (max-device-height: 599px) {
+  .arena-panel {
+    width: calc(210px / var(--stage-fit));
+    font-size: calc(14px / var(--stage-fit));
+  }
+  .arena-panel button,
+  .arena-panel select {
+    min-height: calc(48px / var(--stage-fit));
+  }
+  .arena-panel .arena-fold {
+    min-width: calc(104px / var(--stage-fit));
+  }
+  .arena-body p {
+    font-size: calc(11px / var(--stage-fit));
+  }
+  .arena-controls {
+    grid-template-columns: 1fr 1fr;
+  }
+  .arena-controls > select,
+  .arena-controls > .arena-switch,
+  .arena-controls > .arena-paces {
+    grid-column: 1 / -1;
+  }
+}
+/* A phone on its side: two columns, each as wide as the phone panel above. */
+@media (pointer: coarse) and (orientation: landscape) and (max-device-height: 599px) {
+  .arena-panel:has(.arena-body) {
+    width: calc(404px / var(--stage-fit));
+  }
 }
 
 /* Placed by the HUD layout (game-hud.tsx). */

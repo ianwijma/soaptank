@@ -518,6 +518,7 @@ function mulberry32(seed: number) {
 
 const SETS_SCREEN = [
   'openLibrary',
+  'openArena',
   'openEditor',
   'startRun',
   'toMenu',
@@ -530,10 +531,10 @@ const SETS_SCREEN = [
 function walk(seed: number, steps: number) {
   const random = mulberry32(seed);
   const below = (n: number) => Math.floor(random() * n);
-  const first = (['/', '/', '/library', '/editor'] as const)[below(4)]!;
+  const first = (['/', '/', '/library', '/editor', '/arena'] as const)[below(5)]!;
   // 0 to 3 older entries: another site's, or this site's at any address.
   const older: Entry[] = Array.from({ length: below(4) }, () => ({
-    address: [null, '/', '/', '/library', '/editor'][below(5)] as FrameAddress | null,
+    address: [null, '/', '/', '/library', '/editor', '/arena'][below(6)] as FrameAddress | null,
   }));
   const l = new FrameLab(first, older);
   // Before Play: the header link, Back, Forward and `#a` only move the address.
@@ -548,6 +549,7 @@ function walk(seed: number, steps: number) {
   l.check();
   const actions: Record<string, () => void> = {
     openLibrary: () => l.openLibrary(),
+    openArena: () => l.openArena(),
     openEditor: () => l.openEditor(),
     startRun: () => l.startRun(),
     toggleDialog: () => l.toggleDialog(),
@@ -576,10 +578,11 @@ function walk(seed: number, steps: number) {
     const menuActs = l.screen === 'menu' && !l.busy && !l.dialogOpen;
     const allowed: Record<string, boolean> = {
       openLibrary: menuActs,
+      openArena: menuActs,
       openEditor: menuActs || l.screen === 'library' || l.screen === 'game',
       startRun: menuActs,
       toggleDialog: l.screen === 'menu',
-      toMenu: l.screen === 'library' || l.screen === 'game',
+      toMenu: l.screen === 'library' || l.screen === 'game' || l.screen === 'arena',
       openPicker: l.screen === 'creator',
       closePicker: l.screen === 'viewer',
       pressExit: l.screen === 'creator',
@@ -621,6 +624,10 @@ test('a random walk of user actions keeps the address and the frame in step (see
   expect(count('ask-exit')).toBeGreaterThan(20);
   expect(count('apply')).toBeGreaterThan(20);
   expect(l.browser.popstates).toBeGreaterThan(100);
+  // The arena is in the walk: Back and Forward open it too.
+  expect(
+    l.commands.filter((c) => c.type === 'apply' && c.action === 'open-arena').length,
+  ).toBeGreaterThan(5);
 });
 
 test('random walks from 300 other seeds keep the invariant too', () => {

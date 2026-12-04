@@ -1,27 +1,41 @@
 import { expect, test } from 'bun:test';
 import { ARENA_SPAWN_DISTANCE, arenaPlace, arenaTank } from '../src/game/core/arena-setup';
 import { AVATARS, ENEMIES, STARTER } from '../src/game/data/catalog';
-import { SLOW_MOTION_FACTOR, SlowMotion } from '../src/game/services/slow-motion';
+import { PACES, SlowMotion } from '../src/game/services/slow-motion';
 import { fitsInField } from '../src/game/simulation/arena';
 
-test('at the normal pace every stage step moves the world and the picture blends as ever', () => {
-  const pace = new SlowMotion();
-  for (let i = 0; i < 5; i++) expect(pace.tick(false)).toBe(true);
-  expect(pace.blend(0.4)).toBe(0.4);
+test('the paces are off, half, quarter and tenth speed', () => {
+  expect([...PACES]).toEqual([1, 2, 4, 10]);
 });
 
-test('slow motion moves the world once in several stage steps, and blends over them all', () => {
-  const pace = new SlowMotion();
-  const moved = Array.from({ length: 3 * SLOW_MOTION_FACTOR }, () => pace.tick(true));
-  expect(moved.filter(Boolean)).toHaveLength(3);
-  expect(moved.indexOf(true)).toBe(SLOW_MOTION_FACTOR - 1);
-  // Right after a world step the picture starts again at the step before it.
-  expect(pace.blend(0)).toBe(0);
-  pace.tick(true);
-  expect(pace.blend(0.5)).toBeCloseTo(1.5 / SLOW_MOTION_FACTOR, 10);
-  // Switched off, the very next stage step moves the world.
-  expect(pace.tick(false)).toBe(true);
-  expect(pace.blend(0.25)).toBe(0.25);
+test('at the normal pace every stage step moves the world and the picture blends as ever', () => {
+  const slow = new SlowMotion();
+  for (let i = 0; i < 5; i++) expect(slow.tick(1)).toBe(true);
+  expect(slow.blend(0.4)).toBe(0.4);
+});
+
+test.each([2, 4, 10] as const)(
+  'one stage step in %i moves the world, and the picture blends over them all',
+  (pace) => {
+    const slow = new SlowMotion();
+    const moved = Array.from({ length: 3 * pace }, () => slow.tick(pace));
+    expect(moved.filter(Boolean)).toHaveLength(3);
+    expect(moved.indexOf(true)).toBe(pace - 1);
+    // Right after a world step the picture starts again at the step before it.
+    expect(slow.blend(0)).toBe(0);
+    slow.tick(pace);
+    expect(slow.blend(0.5)).toBeCloseTo(1.5 / pace, 10);
+    // Switched off, the very next stage step moves the world.
+    expect(slow.tick(1)).toBe(true);
+    expect(slow.blend(0.25)).toBe(0.25);
+  },
+);
+
+test('changing to a faster slow pace never leaves the picture beyond the latest step', () => {
+  const slow = new SlowMotion();
+  for (let i = 0; i < 8; i++) slow.tick(10);
+  expect(slow.tick(2)).toBe(true);
+  expect(slow.blend(0.99)).toBeLessThan(1);
 });
 
 test('what the screen places is inside the field and away from the player, wherever it is', () => {

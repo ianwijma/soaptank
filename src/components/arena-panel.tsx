@@ -3,10 +3,19 @@ import { useState } from 'react';
 import { ARENA_SPAWN_DISTANCE, ARENA_TARGET_DISTANCE, arenaPlace } from '@/game/core/arena-setup';
 import type { WorldCommand } from '@/game/core/commands';
 import { ENEMIES } from '@/game/data/catalog';
+import { PACES, type Pace } from '@/game/services/slow-motion';
 import { arenaReadout } from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
 
 const number = (value: number) => value.toFixed(2);
+
+/** The slow-motion choices, as shown and as named for assistive technology. */
+const PACE_NAMES: Record<Pace, [string, string]> = {
+  1: ['Off', 'Slow motion off'],
+  2: ['½', 'Half speed'],
+  4: ['¼', 'Quarter speed'],
+  10: ['⅒', 'Tenth speed'],
+};
 
 /**
  * The test arena's readout and controls, over the HUD. All values are per step, as the rules have
@@ -17,22 +26,20 @@ export function ArenaPanel({
   world,
   open: startsOpen,
   top,
-  slowMotion,
-  onSlowMotion,
+  pace,
+  onPace,
   onCommand,
 }: {
   world: World;
   open: boolean;
   top: number;
-  slowMotion: boolean;
-  onSlowMotion: (slow: boolean) => void;
+  pace: Pace;
+  onPace: (pace: Pace) => void;
   onCommand: (command: WorldCommand) => void;
 }) {
   const [open, setOpen] = useState(startsOpen);
   const [enemy, setEnemy] = useState(ENEMIES[0].id);
-  const { speed, handling, invulnerable, target } = arenaReadout(world);
-  // Hulls up to class 3 follow the aim, so no turn rate applies to them (today's rule).
-  const turns = world.player.design.classId > 3;
+  const { speed, handling, turnRate, invulnerable, target } = arenaReadout(world);
   /** Runs a control and gives the keyboard back to the game. */
   const act = (element: HTMLElement, run: () => void) => {
     run();
@@ -46,7 +53,7 @@ export function ArenaPanel({
     ['Top speed', number(handling.topSpeed)],
     ['Acceleration', number(handling.acceleration)],
     ['Braking', number(handling.braking)],
-    ['Turn rate', turns ? `${number(handling.topSpeed * handling.turnPerSpeed)}°` : 'follows aim'],
+    ['Turn rate', turnRate === null ? 'follows aim' : `${number(turnRate)}°`],
     ['Last hit', target ? String(target.last) : '–'],
     ['Total damage', target ? String(target.total) : '–'],
   ];
@@ -78,7 +85,7 @@ export function ArenaPanel({
               </dl>
               <p>Values per step, 50 steps a second.</p>
             </div>
-            <div>
+            <div className="arena-controls">
               <select
                 aria-label="Enemy"
                 value={enemy}
@@ -116,7 +123,9 @@ export function ArenaPanel({
                 {target ? 'Remove target' : 'Place target'}
               </button>
               <button
-                aria-pressed={invulnerable}
+                className="arena-switch"
+                role="switch"
+                aria-checked={invulnerable}
                 onClick={(event) =>
                   act(event.currentTarget, () =>
                     onCommand({ type: 'arena-invulnerable', on: !invulnerable }),
@@ -124,13 +133,21 @@ export function ArenaPanel({
                 }
               >
                 Invulnerable
+                <span aria-hidden="true">{invulnerable ? 'ON' : 'OFF'}</span>
               </button>
-              <button
-                aria-pressed={slowMotion}
-                onClick={(event) => act(event.currentTarget, () => onSlowMotion(!slowMotion))}
-              >
-                Slow motion
-              </button>
+              <fieldset className="arena-paces">
+                <legend>Slow motion</legend>
+                {PACES.map((choice) => (
+                  <button
+                    key={choice}
+                    aria-label={PACE_NAMES[choice][1]}
+                    aria-pressed={pace === choice}
+                    onClick={(event) => act(event.currentTarget, () => onPace(choice))}
+                  >
+                    {PACE_NAMES[choice][0]}
+                  </button>
+                ))}
+              </fieldset>
             </div>
           </div>
         ) : null}

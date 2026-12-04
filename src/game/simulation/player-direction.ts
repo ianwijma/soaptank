@@ -1,5 +1,5 @@
 import { angleTo, length } from '../core/math';
-import type { InputFrame, Tank, Vec } from '../core/types';
+import type { InputFrame, Tank, TankDesign, Vec } from '../core/types';
 import { SIMULATION_BOX } from '../core/constants';
 import { playerHandling } from './play-stats';
 
@@ -17,9 +17,12 @@ export function movementTurn(rotation: number, velocity: Vec, turnPerSpeed: numb
   return target < 0 ? Math.max(-step, target - rotation) : -step;
 }
 
+/** Whether a player's hull faces the aim; if not, it turns with its movement. */
+export const facesAim = (design: Pick<TankDesign, 'classId'>) => design.classId <= 3;
+
 /** Avatar direction control runs before acceleration and even in state2. */
 export function controlPlayerDirection(tank: Tank, input: InputFrame) {
-  if (tank.design.classId <= 3)
+  if (facesAim(tank.design))
     tank.rotation = angleTo(
       { x: 0, y: 0 },
       { x: input.aim.x - SIMULATION_BOX.cx, y: input.aim.y - SIMULATION_BOX.cy },
