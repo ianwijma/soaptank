@@ -29,14 +29,21 @@ async function setVolumes(page: Page, music: 0 | 100, sound: 0 | 100) {
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toHaveCount(0);
 }
 
-/** Hold fire for a while, and answer what reached the speakers meanwhile. */
-async function fire(page: Page) {
+/**
+ * Hold fire for a while, longer on a slow machine until each channel in `audible` has been heard,
+ * and answer what reached the speakers meanwhile.
+ */
+async function fire(page: Page, audible: ('music' | 'sound')[]) {
   const bounds = (await page.locator('.game-canvas').boundingBox())!;
   await page.mouse.move(bounds.x + bounds.width * 0.8, bounds.y + bounds.height * 0.5);
   await resetLoudness(page);
   const before = (await audioState(page)).effects;
   await page.mouse.down();
   await page.waitForTimeout(1500);
+  for (const channel of audible)
+    await expect
+      .poll(async () => (await loudness(page))[channel], { timeout: 20000 })
+      .toBeGreaterThan(0);
   await page.mouse.up();
   expect((await audioState(page)).effects).toBeGreaterThan(before);
   return loudness(page);
@@ -57,17 +64,17 @@ test('a volume at zero silences its own channel only; a pause change is stored b
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
 
-  const full = await fire(page);
+  const full = await fire(page, ['music', 'sound']);
   expect(full.music).toBeGreaterThan(0);
   expect(full.sound).toBeGreaterThan(0);
 
   await setVolumes(page, 0, 100);
-  const noMusic = await fire(page);
+  const noMusic = await fire(page, ['sound']);
   expect(noMusic.music).toBe(0);
   expect(noMusic.sound).toBeGreaterThan(0);
 
   await setVolumes(page, 100, 0);
-  const noSounds = await fire(page);
+  const noSounds = await fire(page, ['music']);
   expect(noSounds.music).toBeGreaterThan(0);
   expect(noSounds.sound).toBe(0);
 
