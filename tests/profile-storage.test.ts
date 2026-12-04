@@ -163,7 +163,7 @@ test('a record saved with the removed speed options keeps everything and saves w
     );
     expect(saveProfile(profile)).toBe(true);
     const stored = JSON.parse(storage.items.get(KEY)!);
-    // The version 1 save upgrades on load and is written as version 5.
+    // The version 1 save upgrades on load and is written as version 6.
     expect(stored.version).toBe(6);
     expect(stored.settings).not.toHaveProperty('fps');
     expect(stored.settings).not.toHaveProperty('mainFps');

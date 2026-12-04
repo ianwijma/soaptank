@@ -16,19 +16,65 @@ export const TOUCH_BUTTON_RADIUS = 28;
 /** From where the aim thumb landed to the middle of the button: clear of the ring and the knob. */
 export const TOUCH_BUTTON_DISTANCE = 112;
 
+/** With no aim stick held: from the aim side's edge to the near rim of the resting button. */
+export const TOUCH_BUTTON_REST_SIDE = 20;
 /**
- * Where the secondary-fire button stands for an aim stick that landed at `origin` on the picture
- * `area` (all CSS pixels): diagonally up, toward the middle of the screen, or down where up would
- * take it off the top.
+ * With no aim stick held: from the bottom to the middle of the resting button. Clear of the pause
+ * button and the bars that stand at the bottom.
  */
-export function secondaryButtonAt(
-  origin: Vec,
-  area: { left: number; top: number; width: number },
-): Vec {
+export const TOUCH_BUTTON_REST_BOTTOM = 170;
+
+/** A rectangle of the screen, in CSS pixels. */
+export interface ScreenArea {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** What of the picture `area` lies inside the safe-area insets: where a button may stand. */
+export function safeArea(
+  area: ScreenArea,
+  insets: { top: number; right: number; bottom: number; left: number },
+): ScreenArea {
+  return {
+    left: area.left + insets.left,
+    top: area.top + insets.top,
+    width: area.width - insets.left - insets.right,
+    height: area.height - insets.top - insets.bottom,
+  };
+}
+
+/** The nearest place to `at` where the whole button is inside `safe`. */
+function inside({ x, y }: Vec, safe: ScreenArea): Vec {
+  const r = TOUCH_BUTTON_RADIUS,
+    clamp = (value: number, from: number, size: number) =>
+      Math.max(from + r, Math.min(from + size - r, value));
+  return { x: clamp(x, safe.left, safe.width), y: clamp(y, safe.top, safe.height) };
+}
+
+/**
+ * Where the secondary-fire button stands for an aim stick that landed at `origin`: diagonally up,
+ * toward the middle of the screen, or down where up would take it past the top of `safe`. It never
+ * leaves `safe`.
+ */
+export function secondaryButtonAt(origin: Vec, safe: ScreenArea): Vec {
   const step = TOUCH_BUTTON_DISTANCE * Math.SQRT1_2,
-    x = origin.x + (origin.x < area.left + area.width / 2 ? step : -step),
+    x = origin.x + (origin.x < safe.left + safe.width / 2 ? step : -step),
     up = origin.y - step;
-  return { x, y: up - TOUCH_BUTTON_RADIUS >= area.top ? up : origin.y + step };
+  return inside({ x, y: up - TOUCH_BUTTON_RADIUS >= safe.top ? up : origin.y + step }, safe);
+}
+
+/** Where the button rests with no aim stick held: low on the aim side, which `swapped` moves. */
+export function secondaryButtonRest(safe: ScreenArea, swapped: boolean): Vec {
+  const side = TOUCH_BUTTON_REST_SIDE + TOUCH_BUTTON_RADIUS;
+  return inside(
+    {
+      x: swapped ? safe.left + side : safe.left + safe.width - side,
+      y: safe.top + safe.height - TOUCH_BUTTON_REST_BOTTOM,
+    },
+    safe,
+  );
 }
 
 /** One stick under a thumb, in the pixels of the events: where it landed and where it is now. */

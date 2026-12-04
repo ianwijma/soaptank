@@ -944,44 +944,6 @@ p {
   font-size: 11px;
   text-decoration: underline;
 }
-/* The draw size's box, mirrored to the right of the rows, holding an Off and an On. */
-.swap-sticks {
-  position: absolute;
-  left: 394px;
-  top: 112px;
-  width: 132px;
-  padding: 6px 12px 12px;
-  border: 1px solid #b7ddeb66;
-  border-radius: 6px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  font:
-    11px Arial,
-    sans-serif;
-}
-.swap-sticks legend {
-  padding: 0 4px;
-}
-.swap-sticks label {
-  padding: 7px 0;
-  border: 1px solid #b7ddeb;
-  text-align: center;
-  background: #a7bdd633;
-  cursor: pointer;
-}
-.swap-sticks label[data-selected] {
-  background: #a7bdd677;
-}
-/* The label shows the choice; the radio itself is there for keys and screen readers. */
-.swap-sticks input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.swap-sticks label:has(input:focus-visible) {
-  outline: 1px solid white;
-}
 .game-canvas {
   position: absolute;
   inset: 0;
@@ -1990,6 +1952,11 @@ p {
 .authored-settings .binding-row.binding-pad {
   grid-template-columns: 1fr;
 }
+/* The swap of the touch sticks: one field across the key and the pad columns. */
+.authored-settings .binding-row.binding-swap {
+  grid-column: 1 / -1;
+  white-space: nowrap;
+}
 .authored-settings .binding-name {
   font-size: 12px;
   line-height: 23px;
@@ -2183,7 +2150,6 @@ p {
   pointer-events: none;
 }
 .pause-screen .settings-layers .draw-size,
-.pause-screen .settings-layers .swap-sticks,
 .pause-screen .settings-layers .restore-hotkeys {
   z-index: 118;
 }
@@ -2542,14 +2508,6 @@ p {
   /* Settings, from the menu (`.settings-screen`) and from pause: one column. */
   .authored-settings .draw-size {
     left: 209px;
-  }
-  /* No room beside the one column: smaller, in the corner right of HotKey Options. The box
-     clips what reaches below its 450 pixels. */
-  .authored-settings .swap-sticks {
-    left: 362px;
-    top: 388px;
-    width: 104px;
-    padding: 2px 6px 7px;
   }
   /* Over pause the first row starts higher: a lower box between it and the title. */
   .pause-screen .authored-settings .draw-size {

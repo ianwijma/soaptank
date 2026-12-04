@@ -69,6 +69,7 @@ function BindingList({
   waiting,
   refusal,
   onSelect,
+  onSwap,
   onCancel,
   style,
   cancelAt,
@@ -77,6 +78,8 @@ function BindingList({
   waiting: Box | null;
   refusal: (Box & { message: string }) | null;
   onSelect: (box: Box) => void;
+  /** The one entry that is no binding: the touch sticks' halves, changed over at a press. */
+  onSwap: () => void;
   onCancel: () => void;
   style: CSSProperties;
   /** The back orb's place, from the list's top left: where the settings page has its own. */
@@ -126,6 +129,19 @@ function BindingList({
             </button>
           </div>
         ))}
+        <div className="binding-pair">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={bindings.swapSticks}
+            aria-label="Swap sticks"
+            className="binding-row binding-swap"
+            onClick={onSwap}
+          >
+            <span className="binding-name">Swap sticks:</span>
+            <span className="settings-field">{bindings.swapSticks ? 'ON' : 'OFF'}</span>
+          </button>
+        </div>
       </div>
       <p className="binding-refusal" role="alert">
         {refusal?.message}
@@ -205,35 +221,6 @@ function DrawSizeSlider({
           setDragged(value);
         }}
       />
-    </fieldset>
-  );
-}
-
-/**
- * Which half of the screen the touch sticks are in. The authored screen has no row for it, so it is
- * a box like the draw size's, with the Off and On of the rows.
- */
-function SwapSticks({
-  swapped,
-  onChoose,
-}: {
-  swapped: boolean;
-  onChoose: (swapped: boolean) => void;
-}) {
-  return (
-    <fieldset className="swap-sticks">
-      <legend>Swap sticks</legend>
-      {[false, true].map((value) => (
-        <label key={String(value)} data-selected={swapped === value || undefined}>
-          <input
-            type="radio"
-            name="swap-sticks"
-            checked={swapped === value}
-            onChange={() => onChoose(value)}
-          />
-          {value ? 'On' : 'Off'}
-        </label>
-      ))}
     </fieldset>
   );
 }
@@ -607,6 +594,11 @@ export function SettingsPanel({
                         waiting={binding}
                         refusal={refusal}
                         onSelect={select}
+                        onSwap={() => {
+                          setBinding(null);
+                          setRefusal(null);
+                          setDraft((old) => ({ ...old, swapSticks: !old.swapSticks }));
+                        }}
                         onCancel={() => leaveHotkeys(false)}
                         cancelAt={cancelAt}
                         style={{
@@ -655,23 +647,18 @@ export function SettingsPanel({
           );
         })}
       {active && !hotkeys ? (
-        <>
-          <DrawSizeSlider
-            chosen={settings.drawSize}
-            onChoose={(drawSize) => onChange({ ...settings, drawSize })}
-          />
-          <SwapSticks
-            swapped={settings.swapSticks}
-            onChoose={(swapSticks) => onChange({ ...settings, swapSticks })}
-          />
-        </>
+        <DrawSizeSlider
+          chosen={settings.drawSize}
+          onChoose={(drawSize) => onChange({ ...settings, drawSize })}
+        />
       ) : active && hotkeys ? (
         <button
           className="restore-hotkeys"
           onClick={() => {
             setBinding(null);
             setRefusal(null);
-            setDraft((old) => ({ ...old, ...bindingsOf(DEFAULT_SETTINGS) }));
+            const { swapSticks } = DEFAULT_SETTINGS;
+            setDraft((old) => ({ ...old, ...bindingsOf(DEFAULT_SETTINGS), swapSticks }));
           }}
         >
           Restore defaults

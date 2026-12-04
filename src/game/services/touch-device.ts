@@ -1,5 +1,7 @@
 import {
+  safeArea,
   secondaryButtonAt,
+  secondaryButtonRest,
   stickPush,
   TOUCH_AIM_DISTANCE,
   TOUCH_BUTTON_RADIUS,
@@ -16,13 +18,26 @@ import type { DeviceAction, DeviceInput, InputDevice } from './input-device';
 
 /**
  * What is under the player's thumbs, in client pixels: the two sticks, each null while it is not
- * held, and the secondary-fire button, which is there while the aim stick is.
+ * held, and the secondary-fire button, which is always there.
  */
 export interface TouchSticks {
   move: StickTouch | null;
   aim: StickTouch | null;
-  button: { at: Vec; pressed: boolean } | null;
+  button: { at: Vec; pressed: boolean };
 }
+
+/** What the game knows and the device does not; the defaults are those of fixtures and tests. */
+export interface TouchOptions {
+  /** The element that shows the visible area; left out, the host. */
+  area?: () => HTMLElement;
+  /** The sticks are swapped: the left half aims. */
+  swapped?: () => boolean;
+  /** The safe-area insets, in CSS pixels. */
+  insets?: () => { top: number; right: number; bottom: number; left: number };
+  /** Whether the controls are on the screen now. The button can only be pressed where it shows. */
+  shown?: () => boolean;
+}
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 type Side = 'move' | 'aim';
 const SIDES: readonly Side[] = ['move', 'aim'];
 type Held = StickTouch & { id: number };
@@ -30,9 +45,10 @@ type Held = StickTouch & { id: number };
 /**
  * Floating twin sticks (docs/v2-plan.md, section 6, workstream B, "Touch"). A stick appears where a
  * thumb lands: in the left half of the screen it moves, in the right half it aims, or the other way
- * round with the sticks swapped. The primary weapons fire while the aim stick is held, and a button
- * beside it fires the secondary. A teleport goes as far as the aim stick is pushed. A thumb keeps
- * its stick wherever it goes.
+ * round with the sticks swapped. The primary weapons fire while the aim stick is held. A button
+ * fires the secondary: it rests low on the aim side, and stands beside the aim thumb while the aim
+ * stick is held. A teleport goes as far as the aim stick is pushed. A thumb keeps its stick, and a
+ * finger its button, wherever it goes.
  *
  * Only touches on the game canvas count: the HUD buttons and the DOM panels lie over it and take
  * their own taps. What is drawn on the canvas, as the bars and the weapon panel are, blocks no
@@ -40,20 +56,30 @@ type Held = StickTouch & { id: number };
  */
 export class TouchDevice implements InputDevice {
   private held: Record<Side, Held | null> = { move: null, aim: null };
-  /** Where the button stands; set when the aim stick lands and counting only while it is held. */
-  private button: Vec = { x: 0, y: 0 };
+  /** Where the button stands beside the aim thumb; counts only while the aim stick is held. */
+  private beside: Vec = { x: 0, y: 0 };
   /** The pointer holding the button down. */
   private pressing: number | null = null;
   /** A new touch or a thumb that moved, which no poll has reported yet. */
   private used = false;
   private abort = new AbortController();
-  /** `host` takes the events; `area` is the element that shows the visible area. */
+  private area: () => HTMLElement;
+  private swapped: () => boolean;
+  private insets: NonNullable<TouchOptions['insets']>;
+  /** `host` takes the events. */
   constructor(
     host: HTMLElement,
     private emit: (action: DeviceAction) => void,
-    area: () => HTMLElement = () => host,
-    swapped: () => boolean = () => false,
+    {
+      area = () => host,
+      swapped = () => false,
+      insets = () => NO_INSETS,
+      shown = () => true,
+    }: TouchOptions = {},
   ) {
+    this.area = area;
+    this.swapped = swapped;
+    this.insets = insets;
     const signal = this.abort.signal;
     host.addEventListener(
       'pointerdown',
@@ -63,7 +89,7 @@ export class TouchDevice implements InputDevice {
           return;
         const at = { x: e.clientX, y: e.clientY };
         // The button comes first: a touch on it is never a stick.
-        if (this.onButton(at)) {
+        if (shown() && this.onButton(at)) {
           if (this.pressing === null) {
             this.pressing = e.pointerId;
             this.used = true;
@@ -76,7 +102,7 @@ export class TouchDevice implements InputDevice {
         // A second thumb for a stick that is held is ignored.
         if (this.held[side]) return;
         this.held[side] = { id: e.pointerId, origin: at, at };
-        if (side === 'aim') this.button = secondaryButtonAt(at, rect);
+        if (side === 'aim') this.beside = secondaryButtonAt(at, safeArea(rect, insets()));
         this.used = true;
       },
       { signal },
@@ -101,10 +127,7 @@ export class TouchDevice implements InputDevice {
         const side = this.sideOf(e);
         if (!side) return;
         this.held[side] = null;
-        if (side !== 'aim') return;
-        // The button goes with its stick, even with a finger still on it.
-        this.pressing = null;
-        emit('release-fire');
+        if (side === 'aim') emit('release-fire');
       },
       { signal },
     );
@@ -134,10 +157,17 @@ export class TouchDevice implements InputDevice {
       { signal },
     );
   }
+  /** Where the button stands now, read from the screen so that it follows a rotation. */
+  private buttonAt() {
+    if (this.held.aim) return this.beside;
+    const safe = safeArea(this.area().getBoundingClientRect(), this.insets());
+    return secondaryButtonRest(safe, this.swapped());
+  }
   private onButton({ x, y }: Vec) {
-    const dx = x - this.button.x,
-      dy = y - this.button.y;
-    return !!this.held.aim && dx * dx + dy * dy <= TOUCH_BUTTON_RADIUS * TOUCH_BUTTON_RADIUS;
+    const button = this.buttonAt(),
+      dx = x - button.x,
+      dy = y - button.y;
+    return dx * dx + dy * dy <= TOUCH_BUTTON_RADIUS * TOUCH_BUTTON_RADIUS;
   }
   private sideOf(e: PointerEvent) {
     if (e.pointerType !== 'touch') return undefined;
@@ -149,7 +179,7 @@ export class TouchDevice implements InputDevice {
     return {
       move: copy(this.held.move),
       aim: copy(this.held.aim),
-      button: this.held.aim ? { at: this.button, pressed: this.pressing !== null } : null,
+      button: { at: this.buttonAt(), pressed: this.pressing !== null },
     };
   }
   poll(_: Settings, view: ViewGeometry = viewGeometry()): DeviceInput {
