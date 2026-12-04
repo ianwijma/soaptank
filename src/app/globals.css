@@ -1907,7 +1907,7 @@ p {
   left: 24px;
   width: 132px;
 }
-/* A volume slider on its switch's heading line; the panel places it (`volumeAt`). */
+/* A volume slider, under its row's heading; the panel places it (`volumeAt`). */
 .authored-settings .settings-volume {
   position: absolute;
   display: flex;

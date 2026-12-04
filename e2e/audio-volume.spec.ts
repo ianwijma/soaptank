@@ -12,19 +12,27 @@ async function drag(page: Page, name: string, value: 0 | 100) {
 
 const stored = (page: Page) =>
   page.evaluate(() => {
-    const { musicVolume, soundVolume, music, sound } = JSON.parse(
+    const { musicVolume, soundVolume } = JSON.parse(
       localStorage.getItem('soaptank.profile.v1')!,
     ).settings;
-    return { musicVolume, soundVolume, music, sound };
+    return { musicVolume, soundVolume };
   });
 
-/** From a running game: set both sliders in the pause menu's settings and go back to the game. */
+/**
+ * From a running game: set both sliders in the pause menu's settings and go back to the game. The
+ * fields' faint lettering is out of the picture for as long as those settings are open.
+ */
 async function setVolumes(page: Page, music: 0 | 100, sound: 0 | 100) {
+  const picture = page.locator('.game-canvas');
+  await expect(picture).toHaveAttribute('data-captions', 'shown');
   await page.getByRole('button', { name: 'Pause game' }).click();
+  await expect(picture).toHaveAttribute('data-captions', 'shown'); // the pause menu keeps it
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(picture).toHaveAttribute('data-captions', 'hidden');
   await drag(page, 'Music volume', music);
   await drag(page, 'Sound volume', sound);
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
+  await expect(picture).toHaveAttribute('data-captions', 'shown'); // back with the pause menu
   await page.getByRole('button', { name: 'PLAY', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toHaveCount(0);
 }
@@ -79,8 +87,8 @@ test('a volume at zero silences its own channel only; a pause change is stored b
   expect(noSounds.sound).toBe(0);
 
   // The pause menu's DONE does not write the profile, and neither does leaving for the menu: as
-  // with the Off switches, the change lives in the session until the next save of any kind.
-  const untouched = { musicVolume: 1, soundVolume: 1, music: true, sound: true };
+  // with the other settings, the change lives in the session until the next save of any kind.
+  const untouched = { musicVolume: 1, soundVolume: 1 };
   expect(await stored(page)).toEqual(untouched);
   await page.getByRole('button', { name: 'Pause game' }).click();
   await page.getByRole('button', { name: 'Main menu', exact: true }).click();

@@ -68,23 +68,15 @@ export function leaveBindings(saved: Settings, draft: Settings, save: boolean): 
   if (!save) return saved;
   return { ...saved, ...Object.fromEntries(HOTKEYS.map(([key]) => [key, draft[key]])) };
 }
+/**
+ * The volumes, each with the row of the authored screen it stands in: the places of the two
+ * buttons that row had (Off and On), which the slider takes.
+ */
+export const VOLUME_ROWS = [
+  { key: 'musicVolume', name: 'Music volume', places: ['m1', 'm2'] },
+  { key: 'soundVolume', name: 'Sound volume', places: ['s1', 's2'] },
+] as const;
 export const SETTING_ROWS = [
-  {
-    name: 'Music_mc',
-    key: 'music',
-    label: 'Music',
-    names: ['m1', 'm2'],
-    values: [false, true],
-    labels: ['Off', 'On'],
-  },
-  {
-    name: 'Sounds_mc',
-    key: 'sound',
-    label: 'Sound',
-    names: ['s1', 's2'],
-    values: [false, true],
-    labels: ['Off', 'On'],
-  },
   {
     name: 'ScreenShake_mc',
     key: 'shake',
@@ -105,14 +97,16 @@ export const SETTING_ROWS = [
 export function changeSetting(
   settings: Settings,
   key: (typeof SETTING_ROWS)[number]['key'],
-  value: string | number | boolean,
+  value: boolean,
 ): Settings {
+  // Efficiency Mode turns sound, music and shake off, and its Off turns them on again: for a
+  // volume that is zero and full.
   if (key === 'efficient')
     return {
       ...settings,
-      efficient: !!value,
-      sound: !value,
-      music: !value,
+      efficient: value,
+      soundVolume: value ? 0 : 1,
+      musicVolume: value ? 0 : 1,
       shake: !value,
     };
   return { ...settings, [key]: value };

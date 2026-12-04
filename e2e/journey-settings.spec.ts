@@ -4,9 +4,11 @@ import { expectKeyDrivesTank, startNewGame } from './helpers/journey/play';
 import { stageScale } from './helpers/stage-scale';
 import {
   chooseSetting,
+  chooseVolume,
   closeKeyBindings,
   closeSettings,
   expectSetting,
+  expectVolume,
   keyBindingsShown,
   openKeyBindings,
   openSettings,
@@ -17,8 +19,8 @@ test('journey: change settings and key bindings, reload and find them kept', asy
   const errors = watchForPageErrors(page);
   await openGame(page);
   await openSettings(page);
-  await chooseSetting(page, 'Music', 'Off');
-  await chooseSetting(page, 'Sound', 'Off');
+  await chooseVolume(page, 'Music', 0);
+  await chooseVolume(page, 'Sound', 40);
   await chooseSetting(page, 'Screen Shake', 'Off');
   // Nothing chosen yet: the desktop's default. A choice rescales the stage at once.
   const drawSize = page.getByRole('slider', { name: 'Draw size' });
@@ -40,8 +42,8 @@ test('journey: change settings and key bindings, reload and find them kept', asy
   await expect.poll(() => stageScale(page)).toBeCloseTo(1.25, 5);
   await openSettings(page);
   await expect(page.getByRole('slider', { name: 'Draw size' })).toHaveValue('1.25');
-  await expectSetting(page, 'Music', 'Off');
-  await expectSetting(page, 'Sound', 'Off');
+  await expectVolume(page, 'Music', 0);
+  await expectVolume(page, 'Sound', 40);
   await expectSetting(page, 'Screen Shake', 'Off');
   await openKeyBindings(page);
   expect(await keyBindingsShown(page)).toContain('L');

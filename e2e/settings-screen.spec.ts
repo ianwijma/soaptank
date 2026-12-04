@@ -28,20 +28,27 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   await page.keyboard.press('ArrowLeft');
   await expect(musicVolume).toHaveAttribute('aria-valuetext', '30%');
   await expect(soundVolume).toHaveAttribute('aria-valuetext', '90%');
-  // Each slider sits just above its own switch's buttons and no further right than they reach.
-  for (const [slider, group] of [
-    [musicVolume, 'Music'],
-    [soundVolume, 'Sound'],
+  // The sliders stand where the Music and Sound switches were, which are gone: under their
+  // headings, in the column of the other switches and above them.
+  for (const name of ['Music', 'Sound'])
+    await expect(dialog.getByRole('group', { name, exact: true })).toHaveCount(0);
+  const shake = dialog.getByRole('group', { name: 'Screen Shake', exact: true });
+  const off = (await shake.getByRole('radio', { name: 'Off', exact: true }).boundingBox())!,
+    on = (await shake.getByRole('radio', { name: 'On', exact: true }).boundingBox())!;
+  let above = 0;
+  for (const [slider, heading] of [
+    [musicVolume, 'Music:'],
+    [soundVolume, 'Sound:'],
   ] as const) {
-    const switches = dialog.getByRole('group', { name: group, exact: true });
-    const off = (await switches.getByRole('radio', { name: 'Off', exact: true }).boundingBox())!,
-      on = (await switches.getByRole('radio', { name: 'On', exact: true }).boundingBox())!,
+    const label = (await dialog.getByText(heading, { exact: true }).boundingBox())!,
       box = (await slider.boundingBox())!;
-    expect(box.x).toBeGreaterThan(off.x);
-    expect(box.x + box.width).toBeLessThanOrEqual(on.x + on.width + 1);
-    expect(box.y + box.height).toBeLessThanOrEqual(off.y + 1);
-    expect(off.y - (box.y + box.height)).toBeLessThan(12);
+    expect(box.x).toBeGreaterThanOrEqual(off.x - 1);
+    expect(box.x + box.width).toBeLessThan(on.x + on.width);
+    expect(box.y).toBeGreaterThanOrEqual(label.y + label.height - 2);
+    expect(box.y).toBeGreaterThan(above);
+    above = box.y + box.height;
   }
+  expect(above).toBeLessThan(off.y);
   await dialog.screenshot();
   await dialog.getByRole('button', { name: 'HotKey Options' }).click();
   // All nine actions have a row.

@@ -106,6 +106,15 @@ export class GameRenderer {
   setRenderScale(scale: RenderScale) {
     this.renderScale = scale;
   }
+  /**
+   * Leaves out the fields' faint lettering (the tutorial and the logo), as under the pause screen's
+   * settings; the next `draw` applies it.
+   */
+  captionsHidden = false;
+  /** Whether the lettering is in the picture as last drawn. */
+  get captionsShown() {
+    return this.captions?.root.visible ?? false;
+  }
   private hudLayout = DEFAULT_HUD_LAYOUT;
   /** Counts layout changes; a held picture is built again after one. */
   private hudLayouts = 0;
@@ -451,6 +460,7 @@ export class GameRenderer {
     this.root.scale.set(1);
     const activeFields = world.attachedFields().map(({ field }) => field);
     this.captions?.update(world, motion);
+    if (this.captions) this.captions.root.visible = !this.captionsHidden;
     // Project renderable owners only; obsolete wrapper projections must not retain
     // historical worlds. The simulation retains identities and poses.
     for (const [field, view] of this.underAvatarNodes)

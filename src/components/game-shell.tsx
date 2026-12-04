@@ -195,8 +195,6 @@ export default function GameShell() {
   }, [pack, stage, audioOutput]);
   useEffect(() => {
     if (profile) {
-      audio?.setMusicEnabled(profile.settings.music);
-      audio?.setSound(profile.settings.sound);
       audio?.setVolumes(profile.settings.soundVolume, profile.settings.musicVolume);
     }
   }, [profile, audio]);
@@ -649,6 +647,8 @@ export default function GameShell() {
                   views={views}
                   layout={hudPlacement}
                   layoutFor={layoutFor}
+                  // The pause screen's settings are read against a clean picture.
+                  hideCaptions={overlay === 'settings'}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   onChange={refresh}
                   onReady={() => {

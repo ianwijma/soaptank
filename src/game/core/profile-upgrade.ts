@@ -23,12 +23,21 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
       if (settings[key] === 'KeyM') settings[key] = '';
     return { ...stored, settings: { ...settings, h7: 'Mouse0', h8: 'Space', h9: 'KeyM' } };
   },
-  // 3 -> 4: the settings gain a volume for sound effects and one for music, both full, which is
-  // how the game sounded before.
-  (stored) => ({
-    ...stored,
-    settings: { ...(stored.settings as object), soundVolume: 1, musicVolume: 1 },
-  }),
+  // 3 -> 4: the on/off switches for sound effects and music become volumes. A switch that was off
+  // is volume 0; one that was on is full volume, which is how the game sounded before.
+  (stored) => {
+    const { sound, music, ...settings } = {
+      ...(stored.settings as Record<string, unknown> | null | undefined),
+    };
+    return {
+      ...stored,
+      settings: {
+        ...settings,
+        soundVolume: sound === false ? 0 : 1,
+        musicVolume: music === false ? 0 : 1,
+      },
+    };
+  },
 ];
 
 export type ProfileUpgrade =

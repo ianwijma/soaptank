@@ -133,12 +133,13 @@ test('one context plays every sound; slots are capped and recover after ending o
   expect(context.sources[0].output.connected).toBe(false);
   pops(2);
   expect(context.sources).toHaveLength(11);
-  manager.setSound(false);
+  manager.setVolumes(0, 1);
   // The first sound had already ended; the ten still playing are cut off.
   expect(context.sources.slice(1).every((source) => source.stopped)).toBe(true);
+  manager.setVolumes(1, 1);
   pops(1);
   expect(context.sources).toHaveLength(12);
-  manager.playEvents([{ type: 'pop' }], { ...DEFAULT_SETTINGS, sound: false });
+  manager.playEvents([{ type: 'pop' }], { ...DEFAULT_SETTINGS, soundVolume: 0 });
   expect(context.sources).toHaveLength(12);
   manager.dispose();
   manager.dispose();
@@ -197,6 +198,37 @@ test('each volume scales its own channel, playing or not, and leaves the rest al
   expect(context.sources.at(-3)!.output.next).toBe(musicChannel);
   manager.dispose();
   expect([musicChannel.connected, soundChannel.connected]).toEqual([false, false]);
+  output.dispose();
+});
+
+test('a volume at zero starts nothing on its channel, and the other one plays on', () => {
+  const { output, manager, context, frames } = setup();
+  const pop = (soundVolume: number) =>
+    manager.playEvents([{ type: 'pop' }], { ...DEFAULT_SETTINGS, soundVolume });
+  // Music at zero before any request: no music source is ever made, effects still are.
+  manager.setVolumes(1, 0);
+  manager.requestMusic('menu');
+  frames(60);
+  expect(context.sources).toHaveLength(0);
+  pop(1);
+  expect(context.sources).toHaveLength(1);
+  manager.setVolumes(1, 1);
+  manager.requestMusic('menu');
+  frames(40);
+  const music = context.sources.at(-1)!;
+  expect(music.playing).toBe(true);
+  // Effects at zero: none is started, the music is untouched.
+  manager.setVolumes(0, 1);
+  const count = context.sources.length;
+  pop(0);
+  expect(context.sources).toHaveLength(count);
+  expect(music.playing).toBe(true);
+  // Music down to zero: the playing source stops and is not started again.
+  manager.setVolumes(1, 0);
+  expect(music.stopped).toBe(true);
+  frames(500);
+  expect(context.sources).toHaveLength(count);
+  manager.dispose();
   output.dispose();
 });
 
@@ -276,11 +308,11 @@ test('music accepts steady-state route calls, remembers mute state, and uses the
   expect(game.volume).toBe(0);
   frames(20);
   expect(game.volume).toBe(0.8);
-  manager.setMusicEnabled(false);
+  manager.setVolumes(1, 0);
   manager.requestMusic('menu'); // Main does not play music while muted.
   frames(100);
   expect(game.stopped).toBe(true);
-  manager.setMusicEnabled(true);
+  manager.setVolumes(1, 1);
   expect(context.sources.at(-1)!.buffer).toBe(game.buffer);
   expect(context.sources.at(-1)!.volume).toBe(0.8);
   expect(context.sources.at(-1)!.playing).toBe(true);
@@ -298,14 +330,14 @@ test('music accepts steady-state route calls, remembers mute state, and uses the
 test('new same-track scenes transition, while settings changes do not request music', () => {
   const { manager, context, frames } = setup();
   const channels = context.sources;
-  manager.setMusicEnabled(false);
+  manager.setVolumes(1, 0);
   manager.requestMusic('menu');
-  manager.setMusicEnabled(true);
+  manager.setVolumes(1, 1);
   expect(channels).toHaveLength(0);
   manager.requestMusic('menu');
   frames(40);
   const menu = channels[0];
-  manager.setMusicEnabled(true);
+  manager.setVolumes(1, 1);
   frames(5);
   expect(channels).toHaveLength(1);
   expect(menu.volume).toBe(0.8);
@@ -355,10 +387,10 @@ test('music completion restores full volume without resetting a fade or reviving
   expect(game.buffer).not.toBe(menu.buffer);
   frames(20);
   const gameComplete = game.onended!;
-  manager.setMusicEnabled(false);
+  manager.setVolumes(1, 0);
   gameComplete();
   expect(channels).toHaveLength(4);
-  manager.setMusicEnabled(true);
+  manager.setVolumes(1, 1);
   const resumed = channels[4];
   gameComplete();
   expect(channels).toHaveLength(5);

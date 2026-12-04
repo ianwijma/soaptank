@@ -31,8 +31,6 @@ export const BULLET_RADIUS = 415;
 export const VOLUME_STEPS = 10;
 export const DEFAULT_SETTINGS = {
   drawSize: null,
-  sound: true,
-  music: true,
   soundVolume: 1,
   musicVolume: 1,
   shake: true,

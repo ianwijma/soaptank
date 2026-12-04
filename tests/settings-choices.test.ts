@@ -49,7 +49,7 @@ test('leaving the hot keys without saving discards every binding change', () => 
   const draft = { ...DEFAULT_SETTINGS, h1: 'ArrowUp', h7: 'Mouse2', h9: '' };
   expect(leaveBindings(DEFAULT_SETTINGS, draft, false)).toBe(DEFAULT_SETTINGS);
   // Saving takes the bindings and nothing else from the draft.
-  const saved = { ...DEFAULT_SETTINGS, drawSize: 1.5, music: false };
+  const saved = { ...DEFAULT_SETTINGS, drawSize: 1.5, musicVolume: 0 };
   expect(leaveBindings(saved, draft, true)).toEqual({
     ...saved,
     h1: 'ArrowUp',
@@ -63,10 +63,11 @@ test('the efficiency toggle resets its coupled settings', () => {
   expect(efficient).toEqual({
     ...DEFAULT_SETTINGS,
     efficient: true,
-    music: false,
-    sound: false,
+    musicVolume: 0,
+    soundVolume: 0,
     shake: false,
   });
+  // Its Off turns them on again: full volume, whatever the sliders showed before it.
   expect(changeSetting({ ...efficient, drawSize: 0.75 }, 'efficient', false)).toEqual({
     ...DEFAULT_SETTINGS,
     drawSize: 0.75,
@@ -76,7 +77,7 @@ test('the efficiency toggle resets its coupled settings', () => {
 test('a choice keeps the draw size, chosen or not', () => {
   for (const drawSize of [null, 2.5]) {
     const before = { ...DEFAULT_SETTINGS, drawSize };
-    for (const key of ['music', 'sound', 'shake', 'efficient'] as const)
+    for (const key of ['shake', 'efficient'] as const)
       expect(changeSetting(before, key, false).drawSize).toBe(drawSize);
   }
 });

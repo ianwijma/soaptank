@@ -77,10 +77,15 @@ test('the file keeps a chosen or an unchosen draw size, and an old zoom is dropp
   });
 });
 
-test('a version 3 profile without volumes loads them full; stored volumes are kept in range', () => {
+test('a version 3 file loads its switches as volumes; stored volumes are kept in range', () => {
   const { soundVolume: _s, musicVolume: _m, ...old } = filled().settings;
-  const read = profileFromFile(JSON.stringify({ ...filled(), version: 3, settings: old }));
-  expect(read).toEqual({ ok: true, profile: filled() });
+  const switched = (music: boolean) =>
+    JSON.stringify({ ...filled(), version: 3, settings: { ...old, sound: true, music } });
+  expect(profileFromFile(switched(true))).toEqual({ ok: true, profile: filled() });
+  expect(profileFromFile(switched(false))).toEqual({
+    ok: true,
+    profile: { ...filled(), settings: { ...filled().settings, musicVolume: 0 } },
+  });
   const volumes = (soundVolume: unknown, musicVolume: unknown) => {
     const result = profileFromFile(
       JSON.stringify({ ...filled(), settings: { ...old, soundVolume, musicVolume } }),

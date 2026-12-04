@@ -56,29 +56,34 @@ test(`efficiency lasts for the session and its coupled settings are saved`, asyn
   await load(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(efficiency(page, false)).toBeChecked();
-  for (const label of ['Music', 'Sound', 'Screen Shake'])
-    await expect(
-      page
-        .getByRole('group', { name: label, exact: true })
-        .getByRole('radio', { name: 'Off', exact: true }),
-    ).toBeChecked();
+  for (const name of ['Music volume', 'Sound volume'])
+    await expect(page.getByRole('slider', { name })).toHaveValue('0');
+  await expect(
+    page
+      .getByRole('group', { name: 'Screen Shake', exact: true })
+      .getByRole('radio', { name: 'Off', exact: true }),
+  ).toBeChecked();
   expect(errors).toEqual([]);
 });
 test(`clicking the already-selected control still performs its action`, async ({ page }) => {
   await page.goto('/');
   await load(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const music = (name: string) =>
-    page.getByRole('group', { name: 'Music', exact: true }).getByRole('radio', {
+  const music = page.getByRole('slider', { name: 'Music volume' });
+  const shake = (name: string) =>
+    page.getByRole('group', { name: 'Screen Shake', exact: true }).getByRole('radio', {
       name,
       exact: true,
     });
   await efficiency(page, true).check();
+  await expect(music).toHaveValue('0');
   await efficiency(page, false).check();
-  await music('Off').check();
+  await music.fill('30');
+  await shake('Off').check();
   await efficiency(page, false).click(); // The Off action resets coupled settings on every click.
-  await expect(music('On')).toBeChecked();
-  await music('On').focus();
+  await expect(music).toHaveValue('100');
+  await expect(shake('On')).toBeChecked();
+  await shake('On').focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(music('Off')).toBeChecked();
+  await expect(shake('Off')).toBeChecked();
 });

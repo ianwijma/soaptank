@@ -49,6 +49,7 @@ export function GameViewport({
   isUpgradeOpen,
   layout = DEFAULT_HUD_LAYOUT,
   layoutFor,
+  hideCaptions = false,
 }: {
   world: World;
   pack: AssetPack;
@@ -72,9 +73,12 @@ export function GameViewport({
    * the layout state has not caught up by then. Without it the layout above counts.
    */
   layoutFor?: (view: WindowView) => HudLayout;
+  /** Leave the fields' faint lettering out of the picture, so that it is not behind a panel. */
+  hideCaptions?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
     settingsRef = useRef(settings),
+    hideCaptionsRef = useRef(hideCaptions),
     layoutRef = useRef(layout),
     layoutForRef = useRef(layoutFor),
     changeRef = useRef(onChange),
@@ -84,6 +88,9 @@ export function GameViewport({
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+  useLayoutEffect(() => {
+    hideCaptionsRef.current = hideCaptions;
+  }, [hideCaptions]);
   useLayoutEffect(() => {
     layoutRef.current = layout;
     layoutForRef.current = layoutFor;
@@ -230,7 +237,11 @@ export function GameViewport({
           },
           draw: (alpha) => {
             renderer!.setHudLayout(layoutRef.current);
+            renderer!.captionsHidden = hideCaptionsRef.current;
             renderer!.draw(world, settingsRef.current, alpha);
+            const captions = renderer!.captionsShown ? 'shown' : 'hidden';
+            if (host.current && host.current.dataset.captions !== captions)
+              host.current.dataset.captions = captions;
             if (world.revision !== lastRevision) {
               lastRevision = world.revision;
               changeRef.current();

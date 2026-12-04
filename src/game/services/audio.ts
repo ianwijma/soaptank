@@ -74,9 +74,12 @@ export class AudioManager {
   }
   /**
    * The volume settings, 0 to 1. They scale what is playing now as well, over a short ramp: a
-   * level that jumps while a tone plays clicks.
+   * level that jumps while a tone plays clicks. Zero is off: the effects playing are cut, and the
+   * music stops and is not started until the volume comes back.
    */
   setVolumes(sound: number, music: number) {
+    if (!sound) this.stopEffects();
+    this.setMusicEnabled(music > 0);
     const now = this.context.currentTime;
     for (const [channel, volume] of [
       [this.soundOutput, sound],
@@ -90,7 +93,7 @@ export class AudioManager {
   playEvents(events: WorldEvent[], settings: Settings) {
     // Decided by the maintainer (2026-12-04): an effect that is due while the context is not
     // running, as while it wakes up after a tab switch, is dropped and never played late.
-    if (!settings.sound || this.context.state !== 'running') return;
+    if (!settings.soundVolume || this.context.state !== 'running') return;
     for (const event of events) {
       const id = SOUND_IDS[event.type];
       if (!id) continue;
@@ -150,7 +153,7 @@ export class AudioManager {
       if (fade.direction === 'out') this.startMusic(this.wantedTrack, 20);
     }
   }
-  setMusicEnabled(enabled: boolean) {
+  private setMusicEnabled(enabled: boolean) {
     if (enabled === this.musicEnabled) return;
     if (!enabled) {
       if (this.fade?.direction === 'out') this.rememberedTrack = this.wantedTrack;
@@ -172,9 +175,6 @@ export class AudioManager {
       this.wantedTrack = id;
       this.fade = { direction: 'out', frame: 0, total: 40, from: 0.8 };
     }
-  }
-  setSound(enabled: boolean) {
-    if (!enabled) this.stopEffects();
   }
   private stopEffects() {
     for (const channel of this.channels) channel.stop();

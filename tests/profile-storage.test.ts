@@ -106,8 +106,6 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
     // No speed is stored, efficient is never stored on, and all nine bindings are kept.
     expect(stored.settings).toEqual({
       drawSize: 1.25,
-      sound: true,
-      music: true,
       soundVolume: 1,
       musicVolume: 1,
       shake: true,

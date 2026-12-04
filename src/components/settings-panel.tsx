@@ -16,6 +16,7 @@ import type { StageRuntime } from '@/game/services/stage-runtime';
 import {
   SETTINGS_SCREEN,
   SETTING_ROWS,
+  VOLUME_ROWS,
   HOTKEYS,
   SettingsMotion,
   bindHotkey,
@@ -178,46 +179,36 @@ function DrawSizeSlider({
   );
 }
 
-/** Each volume belongs to the switch with these two buttons; the name holds the row's heading. */
-const VOLUMES = [
-  { key: 'musicVolume', buttons: ['m1', 'm2'], name: 'Music volume' },
-  { key: 'soundVolume', buttons: ['s1', 's2'], name: 'Sound volume' },
-] as const;
-/** Room for the row's heading ("Music", "Sound:"), and the slider's height. */
-const VOLUME_HEADING = 48;
-const VOLUME_HEIGHT = 16;
-
 /**
- * Where a piece of the settings screen carries a volume slider: on its switch's heading line, just
- * above the two buttons and no wider than they are. The pause screen groups a row's buttons in one
- * piece; the menu has them as two pieces, and the slider goes with the later one, so that it
- * follows its switch in the tab order.
+ * Where a piece of the settings screen carries a volume slider: the room of the row's two authored
+ * buttons. The pause screen groups a row's buttons in one piece; the menu has them as two pieces,
+ * and the slider goes with the later one.
  */
 function volumeAt(layout: SettingsLayout, piece: SettingsElement) {
   const grouped = piece.children.length > 0;
-  for (const volume of VOLUMES) {
-    const buttons = (grouped ? piece.children : layout.pieces).filter((p) =>
-      volume.buttons.some((name) => name === p.name),
+  for (const volume of VOLUME_ROWS) {
+    const places = (grouped ? piece.children : layout.pieces).filter((p) =>
+      volume.places.some((name) => name === p.name),
     );
-    if (buttons.length < 2 || (!grouped && buttons[1].name !== piece.name)) continue;
+    if (places.length < 2 || (!grouped && places[1].name !== piece.name)) continue;
     const origin = grouped ? { x: 0, y: 0 } : piece;
-    const left = Math.min(...buttons.map((p) => p.x + p.bounds.x * p.scaleX)),
-      right = Math.max(...buttons.map((p) => p.x + (p.bounds.x + p.bounds.width) * p.scaleX)),
-      top = buttons[0].y + buttons[0].bounds.y * buttons[0].scaleY;
+    const left = Math.min(...places.map((p) => p.x + p.bounds.x * p.scaleX)),
+      right = Math.max(...places.map((p) => p.x + (p.bounds.x + p.bounds.width) * p.scaleX)),
+      top = places[0].y + places[0].bounds.y * places[0].scaleY;
     return {
       ...volume,
       style: {
-        left: left - origin.x + VOLUME_HEADING,
-        top: top - origin.y - VOLUME_HEIGHT - 2,
-        width: right - left - VOLUME_HEADING,
-        height: VOLUME_HEIGHT,
+        left: left - origin.x,
+        top: top - origin.y,
+        width: right - left,
+        height: places[0].bounds.height * places[0].scaleY,
       },
     };
   }
   return null;
 }
 
-/** A volume in percent. It applies as the thumb moves; the Off switch stays separate. */
+/** A volume in percent; zero is off. It applies as the thumb moves. */
 function VolumeSlider({
   name,
   volume,
@@ -374,7 +365,7 @@ export function SettingsPanel({
   useLayoutEffect(() => {
     if (active) layer.current?.focus();
   }, [active, hotkeys]);
-  const choose = (key: (typeof SETTING_ROWS)[number]['key'], value: string | number | boolean) => {
+  const choose = (key: (typeof SETTING_ROWS)[number]['key'], value: boolean) => {
     onChange(
       changeSetting(settings, key, value),
       key === 'shake' ? 'shake' : key === 'efficient' ? 'efficiency' : undefined,

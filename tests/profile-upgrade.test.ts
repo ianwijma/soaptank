@@ -45,23 +45,30 @@ test('step 1 -> 2 adds the default name, no last-played time and an empty id, an
   expect(stored).toEqual({ version: 1, creatorHelpSeen: true, tanks: [], nextTankId: 10000005 });
 });
 
-test('step 3 -> 4 adds both volumes at full and keeps the other settings', () => {
-  const settings = { sound: false, music: true, h1: 'ArrowUp', h9: 'KeyM' };
-  const stored = { version: 3, name: 'Ada', settings };
-  expect(upgradeProfile(stored)).toEqual({
-    ok: true,
-    value: {
-      version: 4,
-      name: 'Ada',
-      settings: { ...settings, soundVolume: 1, musicVolume: 1 },
-    },
-  });
-  expect(stored.settings).toEqual(settings);
+test('step 3 -> 4 turns a switch that was off into volume 0 and one that was on into full', () => {
+  const kept = { shake: false, h1: 'ArrowUp', h9: 'KeyM' };
+  for (const [sound, music, soundVolume, musicVolume] of [
+    [true, true, 1, 1],
+    [false, true, 0, 1],
+    [true, false, 1, 0],
+    [false, false, 0, 0],
+  ] as const) {
+    const stored = { version: 3, name: 'Ada', settings: { ...kept, sound, music } };
+    expect(upgradeProfile(stored)).toEqual({
+      ok: true,
+      value: { version: 4, name: 'Ada', settings: { ...kept, soundVolume, musicVolume } },
+    });
+    expect(stored.settings).toEqual({ ...kept, sound, music });
+  }
   // A record without settings still upgrades; validation fills in the rest.
   expect(upgradeProfile({ version: 3 })).toMatchObject({
     ok: true,
     value: { settings: { soundVolume: 1, musicVolume: 1 } },
   });
+  // Off in a profile from before the bindings stays off through the whole chain.
+  const old = upgradeProfile({ version: 1, settings: { music: false } });
+  const settings = old.ok ? validateProfile(old.value, 4).settings : null;
+  expect(settings).toEqual({ ...DEFAULT_SETTINGS, musicVolume: 0 });
 });
 
 test("an old profile gets today's fire, secondary and map bindings and keeps its own", () => {

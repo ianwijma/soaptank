@@ -5,9 +5,9 @@ import type { TankDesign } from '../src/game/core/types';
 import { waitForMainMenu } from './helpers/main-menu';
 import { quitToMainMenu, startNewGame } from './helpers/journey/play';
 import {
-  chooseSetting,
+  chooseVolume,
   closeSettings,
-  expectSetting,
+  expectVolume,
   openSettings,
 } from './helpers/journey/settings';
 import { expectTankInLibrary, openMyTanks } from './helpers/journey/editor';
@@ -131,7 +131,7 @@ test('two profiles are listed with their summaries and the menu switches without
   expect(await profilesButton(page).count()).toBe(1);
   // Profile one's own settings, tanks and session-only choices.
   await openSettings(page);
-  await chooseSetting(page, 'Music', 'Off');
+  await chooseVolume(page, 'Music', 0);
   await closeSettings(page);
   await openMyTanks(page);
   await expectTankInLibrary(page, 'AAA Local Tank');
@@ -159,7 +159,7 @@ test('two profiles are listed with their summaries and the menu switches without
   expect(await page.evaluate(() => localStorage.getItem('soaptank.profile.v1.selected'))).toBe('2');
   // Nothing of profile one: music is on again, no tanks, and the sources dialog starts clean.
   await openSettings(page);
-  await expectSetting(page, 'Music', 'On');
+  await expectVolume(page, 'Music', 100);
   await closeSettings(page);
   await openMyTanks(page);
   await expect(page.locator('.saved-tanks article')).toHaveCount(0);
@@ -184,7 +184,7 @@ test('two profiles are listed with their summaries and the menu switches without
   await radio(page, 1).click();
   await play(page);
   await openSettings(page);
-  await expectSetting(page, 'Music', 'Off');
+  await expectVolume(page, 'Music', 0);
   await closeSettings(page);
   await openMyTanks(page);
   await expectTankInLibrary(page, 'AAA Local Tank');
@@ -560,10 +560,10 @@ test('Play opens the slot that was chosen when it was pressed, whatever the shar
   await page.getByRole('button', { name: 'Back to main menu' }).click();
   await waitForMainMenu(page);
   await openSettings(page);
-  await chooseSetting(page, 'Music', 'Off');
+  await chooseVolume(page, 'Music', 0);
   await closeSettings(page);
   expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ id: 'ann' });
-  expect(JSON.parse((await stored(page, 1))!).settings.music).toBe(false);
+  expect(JSON.parse((await stored(page, 1))!).settings.musicVolume).toBe(0);
   expect(await stored(page, 2)).toBe(bob);
   expect(errors).toEqual([]);
 });
@@ -704,7 +704,7 @@ test('Play starts a profile that loads even when the browser will not write the 
   await page.getByRole('button', { name: 'Back to main menu' }).click();
   await waitForMainMenu(page);
   await openSettings(page);
-  await chooseSetting(page, 'Music', 'Off');
+  await chooseVolume(page, 'Music', 0);
   await closeSettings(page);
   await expect(page.locator('.save-notice')).not.toContainText('CHANGES MAY NOT BE SAVED');
   expect(errors).toEqual([]);
@@ -726,13 +726,13 @@ test('a new profile that cannot be written starts in memory with the same notice
   await expect(page.locator('.save-notice')).toContainText('CHANGES MAY NOT BE SAVED');
   expect(await stored(page, 1)).toBeNull(); // nothing was written
   await openSettings(page);
-  await chooseSetting(page, 'Music', 'Off');
+  await chooseVolume(page, 'Music', 0);
   await closeSettings(page);
   expect(await stored(page, 1)).toBeNull();
   // The session stays bound to its empty slot: once the browser takes a write, a save creates it.
   await page.evaluate(() => ((window as any).quota = false));
   await openSettings(page);
-  await chooseSetting(page, 'Music', 'Off');
+  await chooseVolume(page, 'Music', 0);
   await closeSettings(page);
   expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ name: 'Player' });
   await expect(page.locator('.save-notice')).not.toContainText('CHANGES MAY NOT BE SAVED');

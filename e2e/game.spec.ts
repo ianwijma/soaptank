@@ -18,10 +18,7 @@ test('smoke path: menu, local enemy creator, settings, exploration and pause', a
   await expect(page.getByText('Test Minnow', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Back to main menu' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page
-    .getByRole('group', { name: 'Sound', exact: true })
-    .getByRole('radio', { name: 'Off', exact: true })
-    .check();
+  await page.getByRole('slider', { name: 'Sound volume' }).fill('0');
   await page.screenshot();
   await page.getByRole('button', { name: 'DONE' }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
