@@ -519,6 +519,7 @@ for (const phone of [
       // The tank stays behind the plain pause screen, and is left out behind the other two.
       const tank = page.locator('.game-canvas');
       await expect(tank).toHaveAttribute('data-avatar', 'shown');
+      await settled(page);
       await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
       await expect(tank).toHaveAttribute('data-avatar', 'hidden');
       expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBeGreaterThan(11);
@@ -556,6 +557,7 @@ for (const phone of [
       const plain = await width();
       // The box's 550 pixels at the scale where 360 of them fill the window.
       expect(plain).toBeCloseTo((550 * phone.width) / 360, 0);
+      await settled(page);
       await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
       expect(await width()).toBeCloseTo(plain, 1);
       await page.getByRole('button', { name: 'DONE' }).tap();
