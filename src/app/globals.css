@@ -261,6 +261,28 @@ p {
   padding: 0;
   background: none;
 }
+/* Over the save notice, in the same look; in window pixels, so its button stays a thumb's size. */
+.update-notice {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  bottom: calc(32px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 9px;
+  background: #08171ee6;
+  color: #e1f5f7;
+  font-size: 11px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.update-notice:empty {
+  padding: 0;
+  background: none;
+}
 .main-stage {
   position: relative;
   width: var(--visible-width);

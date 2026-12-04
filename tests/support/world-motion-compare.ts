@@ -8,7 +8,7 @@ import {
   inverseDisplayMatrix,
   type DisplayMatrix,
 } from '../../src/game/core/display-transform';
-import type { Vec } from '../../src/game/core/types';
+import type { InputFrame, Vec } from '../../src/game/core/types';
 
 type Row = (typeof fixture.samples)[number];
 export function values(row: Row): Record<string, number> {
@@ -88,9 +88,30 @@ interface CameraSnapshot {
   mask: number;
   rootGlobal: Vec;
 }
+/**
+ * The fixture was recorded with each velocity axis moving on its own. A diagonal no longer does
+ * (step 8: one top speed), so the diagonal phases move by that earlier rule, and the camera
+ * arithmetic is still compared with what was recorded. The straight phases use the game's rule.
+ */
+function moveEachAxis(world: World) {
+  (world as unknown as { movePlayer(input: InputFrame): void }).movePlayer = ({ move }) => {
+    const velocity = world.player.velocity;
+    for (const axis of ['x', 'y'] as const) {
+      let v = velocity[axis];
+      if (move[axis]) v = Math.max(-6, Math.min(6, v + Math.sign(move[axis]) * 0.6));
+      else {
+        v -= Math.sign(v) * 0.09;
+        if (Math.abs(v) < 0.5) v = 0;
+      }
+      velocity[axis] = v;
+    }
+    world.shiftFieldObjects(velocity);
+  };
+}
 export function publicSequence(phase: (typeof directions)[number]) {
   const world = new World([], [], 4),
     field = world.currentWrapper;
+  if (phase === 'both' || phase === 'negative') moveEachAxis(world);
   const snapshots: CameraSnapshot[] = [];
   const snapshot = (label: string, age: number) => {
     const read = world.fieldDisplays.read(field),

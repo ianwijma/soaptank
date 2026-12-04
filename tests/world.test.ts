@@ -55,13 +55,13 @@ describe('gameplay rules', () => {
     expect(w.field.enemies).toHaveLength(0);
     expect(w.field.tutorial).toBe(1);
   });
-  test('acceleration is per axis, diagonal motion is not normalized, coasting snaps to rest', () => {
+  test('diagonal motion has the same top speed, and coasting snaps to rest', () => {
     const w = new World([], [], 1);
     step(w, 10, { right: true, down: true });
-    expect(w.player.velocity.x).toBeCloseTo(6);
-    expect(w.player.velocity.y).toBeCloseTo(6);
+    expect(w.player.velocity.x).toBeCloseTo(6 * Math.SQRT1_2);
+    expect(w.player.velocity.y).toBeCloseTo(6 * Math.SQRT1_2);
     step(w, 1);
-    expect(w.player.velocity.x).toBeCloseTo(5.91);
+    expect(w.player.velocity.x).toBeCloseTo(5.91 * Math.SQRT1_2);
     step(w, 65);
     expect(w.player.velocity.x).toBe(0);
     expect(w.player.velocity.y).toBe(0);
