@@ -361,10 +361,10 @@ const piecesOf = (page: Page, selector: string): Promise<Piece[]> =>
     for (const element of document.querySelectorAll<HTMLElement>(selector)) {
       if (element.closest('[inert], [aria-hidden="true"]:not(.tank-info-field)')) continue;
       // Text is measured where it is drawn, not by the width of its box. A control and the
-      // framed draw size box are measured whole.
+      // framed draw size and aim assist boxes are measured whole.
       const control = element.matches('button, input');
       let box = element.getBoundingClientRect();
-      if (!control && !element.matches('.draw-size')) {
+      if (!control && !element.matches('.draw-size, .aim-assist')) {
         const range = document.createRange();
         range.selectNodeContents(element);
         box = range.getBoundingClientRect();
@@ -427,7 +427,7 @@ async function expectLaidOut(page: Page, phone: Phone, selector: string) {
 }
 
 const SETTINGS_PIECES =
-  '.authored-settings .settings-title, .authored-settings .settings-copy, .draw-size, ' +
+  '.authored-settings .settings-title, .authored-settings .settings-copy, .draw-size, .aim-assist, ' +
   '.authored-settings .authored-option input, .settings-volume input, ' +
   '.authored-settings .authored-action .settings-action';
 const BINDING_PIECES =

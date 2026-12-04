@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { startNewGame } from './helpers/journey/play';
+import { AIM_ASSIST_CONE_DEGREES } from '../src/game/services/aim-assist';
 
 /** Stands in for one gamepad with the standard mapping, which a headless browser does not have. */
 const stubGamepad = (page: Page) =>
@@ -56,6 +57,111 @@ const world = (page: Page) =>
     throw new Error('No World found.');
   });
 
+/** Directions from the tank in degrees, nearest first, and where the starter tank faces. */
+const bearings = (page: Page) =>
+  page.evaluate(() => {
+    type Place = { x: number; y: number };
+    type World = {
+      player: Place & { rotation: number };
+      currentWrapper: { enemies: (Place & { dead: boolean })[] };
+      transit: unknown;
+    };
+    type Fiber = { memoizedProps?: { world?: World }; return?: Fiber };
+    const host = document.querySelector('.game-canvas')!;
+    const key = Object.keys(host).find((name) => name.startsWith('__reactFiber$'))!;
+    let fiber = (host as unknown as Record<string, Fiber | undefined>)[key];
+    for (; fiber; fiber = fiber.return) {
+      const found = fiber.memoizedProps?.world;
+      if (found?.player) {
+        const { x, y, rotation } = found.player;
+        return {
+          rotation,
+          arrived: !found.transit,
+          enemies: found.currentWrapper.enemies
+            .filter((enemy) => !enemy.dead)
+            .map((enemy) => ({
+              distance: Math.hypot(enemy.x - x, enemy.y - y),
+              degrees: (Math.atan2(enemy.y - y, enemy.x - x) * 180) / Math.PI,
+            }))
+            .sort((a, b) => a.distance - b.distance),
+        };
+      }
+    }
+    throw new Error('No World found.');
+  });
+
+const turn = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
+
+/** The right stick pushed 8 degrees beside the nearest enemy; what the tank then faces. */
+async function aimBeside(page: Page) {
+  const nearest = (await bearings(page)).enemies[0]!;
+  const stick = nearest.degrees + 8,
+    radians = (stick * Math.PI) / 180;
+  await sticks(page, 0, 0, Math.cos(radians), Math.sin(radians));
+  await page.waitForTimeout(100);
+  const { rotation, enemies } = await bearings(page);
+  const inCone = enemies.find(
+    (enemy) => Math.abs(turn(stick, enemy.degrees)) <= AIM_ASSIST_CONE_DEGREES,
+  );
+  return {
+    /** How far the tank faces from where the stick points. */
+    bent: turn(stick, rotation),
+    /** How far the nearest enemy in the cone is from where the stick points. */
+    off: inCone ? turn(stick, inCone.degrees) : 0,
+  };
+}
+
+test("a gamepad's aim bends toward an enemy, and not with aim assist off", async ({ page }) => {
+  test.setTimeout(120000);
+  const errors = watchForPageErrors(page);
+  await stubGamepad(page);
+  await openGame(page);
+  await startNewGame(page);
+  // Right, into the next field, which holds enemies.
+  await sticks(page, 1, 0, 0, 0);
+  await expect(page.locator('#map-description')).toContainText('Position (1, 0)', {
+    timeout: 30000,
+  });
+  await expect
+    .poll(async () => {
+      const { arrived, enemies } = await bearings(page);
+      return arrived && enemies.length > 0;
+    })
+    .toBe(true);
+  await sticks(page, 0, 0, 0, 0);
+
+  // The tank faces between the stick and the enemy: turned its way, but not all the way. The
+  // enemy moves, so the exact angle is left to the unit tests.
+  await expect
+    .poll(async () => {
+      const { bent, off } = await aimBeside(page),
+        toward = bent * Math.sign(off);
+      return Math.abs(off) > 4 && toward > 1 && toward < Math.abs(off) - 1;
+    })
+    .toBe(true);
+
+  await sticks(page, 0, 0, 0, 0);
+  await button(page, 9, true);
+  const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+  await expect(paused).toBeVisible();
+  await button(page, 9, false);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  const assist = settings.getByRole('group', { name: 'Aim assist' });
+  await expect(assist.getByRole('radio', { name: 'On' })).toBeChecked();
+  await assist.getByRole('radio', { name: 'Off' }).check();
+  await settings.getByRole('button', { name: 'DONE' }).click();
+  await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+  await expect(paused).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const { bent } = await aimBeside(page);
+      return Math.abs(bent) < 0.01;
+    })
+    .toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('a pad button is rebound on the settings screen, a held one refused, and used', async ({
   page,
 }) => {
@@ -68,12 +174,18 @@ test('a pad button is rebound on the settings screen, a held one refused, and us
   await dialog.getByRole('button', { name: 'HotKey Options' }).click();
   const box = (action: string) =>
       dialog.getByRole('button', { name: `Change ${action} gamepad button` }),
+    // The screen looks once a frame: waiting frames, not milliseconds, so that a slow page
+    // still sees the button go down and come up again.
+    frames = () =>
+      page.evaluate(async () => {
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      }),
     press = async (index: number) => {
-      // Long enough for the screen to see the button go down and come up again.
-      await page.waitForTimeout(100);
+      await frames();
       await button(page, index, true);
-      await page.waitForTimeout(100);
+      await frames();
       await button(page, index, false);
+      await frames();
     };
   await expect(box('fire')).toContainText('RT');
   await box('fire').click();

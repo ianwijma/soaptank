@@ -144,6 +144,33 @@ function BindingList({
 }
 
 /**
+ * The off switch of aim assist, which only touch and gamepad aim has. The authored screen has no
+ * row for it, so it is a box of its own, across from the draw size, with Off and On like the rows.
+ */
+function AimAssistSwitch({ on, onChoose }: { on: boolean; onChoose: (on: boolean) => void }) {
+  return (
+    <fieldset className="aim-assist">
+      <legend>Aim assist</legend>
+      <p>Touch and gamepad</p>
+      <div>
+        {[false, true].map((value) => (
+          <label key={String(value)}>
+            <input
+              type="radio"
+              name="setting-aim-assist"
+              aria-label={value ? 'On' : 'Off'}
+              checked={on === value}
+              onChange={() => onChoose(value)}
+            />
+            <span>{value ? 'On' : 'Off'}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/**
  * The draw size, shown as the device's default until one is chosen. A choice rescales the whole
  * stage, this slider included, so a pointer drag only moves the thumb and applies on release:
  * applying while dragging would move the track under the pointer and run away to an end.
@@ -626,10 +653,16 @@ export function SettingsPanel({
           );
         })}
       {active && !hotkeys ? (
-        <DrawSizeSlider
-          chosen={settings.drawSize}
-          onChoose={(drawSize) => onChange({ ...settings, drawSize })}
-        />
+        <>
+          <DrawSizeSlider
+            chosen={settings.drawSize}
+            onChoose={(drawSize) => onChange({ ...settings, drawSize })}
+          />
+          <AimAssistSwitch
+            on={settings.aimAssist}
+            onChoose={(aimAssist) => onChange({ ...settings, aimAssist })}
+          />
+        </>
       ) : active && hotkeys ? (
         <button
           className="restore-hotkeys"

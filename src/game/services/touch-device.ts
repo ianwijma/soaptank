@@ -22,6 +22,7 @@ type Held = StickTouch & { id: number };
  * stick. The keyboard and mouse device ignores touch pointers.
  */
 export class TouchDevice implements InputDevice {
+  readonly stickAim = true;
   private held: Record<Side, Held | null> = { move: null, aim: null };
   /** A new thumb or a thumb that moved, which no poll has reported yet. */
   private used = false;

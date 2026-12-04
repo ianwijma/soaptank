@@ -114,6 +114,7 @@ class StickUse {
  * button the settings bind to it (the triggers fire by default).
  */
 export class GamepadDevice implements InputDevice {
+  readonly stickAim = true;
   /** What counted at the previous reading. */
   private last = REST;
   /** Held through a release: it counts as resting until it has been let go. */

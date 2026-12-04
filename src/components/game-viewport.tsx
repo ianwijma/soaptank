@@ -224,6 +224,12 @@ export function GameViewport({
               for (let i = 0; i < next.cycles; i++) world.command({ type: 'cycle-map' });
               changeRef.current();
             },
+            // For aim assist, read only: the living enemies of the player's field, as seen from
+            // the tank. Between steps both are in the field's own pixels, like the aim.
+            enemies: () =>
+              world.currentWrapper.enemies.flatMap((enemy) =>
+                enemy.dead ? [] : [{ x: enemy.x - world.player.x, y: enemy.y - world.player.y }],
+              ),
           },
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
