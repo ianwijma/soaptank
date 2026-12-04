@@ -185,6 +185,7 @@ export class FrameLab {
       expect(inEditor(this.screen), this.explain('apply while the editor is open')).toBe(false);
       if (command.action === 'open-menu') this.show('menu', null);
       else if (command.action === 'open-library') this.show('library', null);
+      else if (command.action === 'open-arena') this.show('arena', null);
       else this.show('creator', this.screen);
     } else if (command.type === 'ask-exit') {
       this.requestExit();
@@ -221,6 +222,9 @@ export class FrameLab {
   }
   openLibrary() {
     this.show('library', null);
+  }
+  openArena() {
+    this.show('arena', null);
   }
   openEditor() {
     this.show('creator', this.screen);

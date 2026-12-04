@@ -43,7 +43,11 @@ test(`local viewer pages, sorts, deletes, round-trips codes and reports isolated
   await expect(viewer).toContainText('Page: 2 out of:');
   await page.getByRole('button', { name: 'First page', exact: true }).click();
   await page.getByRole('button', { name: 'Sort tanks', exact: true }).focus();
-  await advance();
+  // Without a press: the open menu closes on a press outside it, the fixture's own buttons
+  // included.
+  await page
+    .getByRole('button', { name: 'Viewer advance 20 frames', exact: true })
+    .dispatchEvent('click');
   await page.getByRole('button', { name: 'Sort by name', exact: true }).click();
   await expect(viewer.locator('.viewer-select-tank').first()).toHaveAttribute(
     'aria-label',

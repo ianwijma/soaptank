@@ -39,7 +39,7 @@ export interface FrameView {
   busy: boolean;
 }
 
-type AppliedAction = 'open-menu' | 'open-library' | 'open-editor';
+type AppliedAction = 'open-menu' | 'open-library' | 'open-editor' | 'open-arena';
 type AskedAction = 'request-exit' | 'close-picker';
 
 export interface FrameHistory {
@@ -139,15 +139,14 @@ function drain(state: FrameHistory, view: FrameView): FrameStep {
   const s = { ...state, pending: null };
   const action = resolveTraversal(view, next.address);
   if (action === 'none') return settleIdle(s);
-  if (action === 'open-menu' || action === 'open-library' || action === 'open-editor')
-    return step({ ...s, phase: 'settling', applied: true }, { type: 'apply', action });
   if (action === 'request-exit' || action === 'close-picker')
     return step(
       { ...s, phase: 'handling', current: { address: next.address, action } },
       { type: action === 'request-exit' ? 'ask-exit' : 'close-picker' },
     );
   // Refused: the area the frame shows gets its address back.
-  return push(s, addressOf(view.screen));
+  if (action === 'refuse') return push(s, addressOf(view.screen));
+  return step({ ...s, phase: 'settling', applied: true }, { type: 'apply', action });
 }
 
 function answered(state: FrameHistory, view: FrameView): FrameStep {
@@ -180,12 +179,12 @@ export function advance(state: FrameHistory, event: FrameEvent, view: FrameView)
         : push(state, event.address);
     case 'start': {
       if (state.started) return step(state);
+      // The menu's address, or a path with no area, shows the menu.
+      const area = popAction('menu', null, state.browser);
       const action: AppliedAction =
-        state.browser === '/editor'
-          ? 'open-editor'
-          : state.browser === '/library'
-            ? 'open-library'
-            : 'open-menu';
+        area === 'open-editor' || area === 'open-library' || area === 'open-arena'
+          ? area
+          : 'open-menu';
       return step(
         { ...state, started: true, phase: 'settling', applied: true },
         { type: 'apply', action },

@@ -1,0 +1,157 @@
+'use client';
+import { useState } from 'react';
+import { ARENA_SPAWN_DISTANCE, ARENA_TARGET_DISTANCE, arenaPlace } from '@/game/core/arena-setup';
+import type { WorldCommand } from '@/game/core/commands';
+import { ENEMIES } from '@/game/data/catalog';
+import { PACES, type Pace } from '@/game/services/slow-motion';
+import { arenaReadout } from '@/game/simulation/arena';
+import type { World } from '@/game/simulation/world';
+
+const number = (value: number) => value.toFixed(2);
+
+/** The slow-motion choices, as shown and as named for assistive technology. */
+const PACE_NAMES: Record<Pace, [string, string]> = {
+  1: ['Off', 'Slow motion off'],
+  2: ['½', 'Half speed'],
+  4: ['¼', 'Quarter speed'],
+  10: ['⅒', 'Tenth speed'],
+};
+
+/**
+ * The test arena's readout and controls, over the HUD. All values are per step, as the rules have
+ * them. `open` is how it starts: a phone starts with it folded away. `top` is where it begins, in
+ * stage pixels from the view's top: under the weapon panel, which comes and goes there.
+ */
+export function ArenaPanel({
+  world,
+  open: startsOpen,
+  top,
+  pace,
+  onPace,
+  onCommand,
+}: {
+  world: World;
+  open: boolean;
+  top: number;
+  pace: Pace;
+  onPace: (pace: Pace) => void;
+  onCommand: (command: WorldCommand) => void;
+}) {
+  const [open, setOpen] = useState(startsOpen);
+  const [enemy, setEnemy] = useState(ENEMIES[0].id);
+  const { speed, handling, turnRate, invulnerable, target } = arenaReadout(world);
+  /** Runs a control and gives the keyboard back to the game. */
+  const act = (element: HTMLElement, run: () => void) => {
+    run();
+    element
+      .closest('.site-shell')
+      ?.querySelector<HTMLElement>('.game-canvas')
+      ?.focus({ preventScroll: true });
+  };
+  const rows = [
+    ['Speed', number(speed)],
+    ['Top speed', number(handling.topSpeed)],
+    ['Acceleration', number(handling.acceleration)],
+    ['Braking', number(handling.braking)],
+    ['Turn rate', turnRate === null ? 'follows aim' : `${number(turnRate)}°`],
+    ['Last hit', target ? String(target.last) : '–'],
+    ['Total damage', target ? String(target.total) : '–'],
+  ];
+  return (
+    <div className="arena-layer">
+      <section
+        className="arena-panel"
+        aria-label="Test arena"
+        data-frames={world.stats.frames}
+        style={{ top, maxHeight: `calc(100% - ${top + 6}px)` }}
+      >
+        <button
+          className="arena-fold"
+          aria-expanded={open}
+          onClick={(event) => act(event.currentTarget, () => setOpen(!open))}
+        >
+          ARENA <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        </button>
+        {open ? (
+          <div className="arena-body">
+            <div>
+              <dl>
+                {rows.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p>Values per step, 50 steps a second.</p>
+            </div>
+            <div className="arena-controls">
+              <select
+                aria-label="Enemy"
+                value={enemy}
+                onChange={(event) => act(event.target, () => setEnemy(event.target.value))}
+              >
+                {ENEMIES.map((design) => (
+                  <option key={design.id} value={design.id}>
+                    {design.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={(event) =>
+                  act(event.currentTarget, () =>
+                    onCommand({
+                      type: 'arena-spawn-enemy',
+                      id: enemy,
+                      at: arenaPlace(world.player, ARENA_SPAWN_DISTANCE),
+                    }),
+                  )
+                }
+              >
+                Spawn enemy
+              </button>
+              <button
+                onClick={(event) =>
+                  act(event.currentTarget, () =>
+                    onCommand({
+                      type: 'arena-damage-target',
+                      at: target ? null : arenaPlace(world.player, ARENA_TARGET_DISTANCE),
+                    }),
+                  )
+                }
+              >
+                {target ? 'Remove target' : 'Place target'}
+              </button>
+              <button
+                className="arena-switch"
+                role="switch"
+                aria-checked={invulnerable}
+                onClick={(event) =>
+                  act(event.currentTarget, () =>
+                    onCommand({ type: 'arena-invulnerable', on: !invulnerable }),
+                  )
+                }
+              >
+                Invulnerable
+                <span aria-hidden="true">{invulnerable ? 'ON' : 'OFF'}</span>
+              </button>
+              <fieldset className="arena-paces">
+                <legend>Slow motion</legend>
+                {PACES.map((choice) => (
+                  <button
+                    key={choice}
+                    aria-label={PACE_NAMES[choice][1]}
+                    aria-pressed={pace === choice}
+                    onClick={(event) => act(event.currentTarget, () => onPace(choice))}
+                  >
+                    {PACE_NAMES[choice][0]}
+                  </button>
+                ))}
+              </fieldset>
+            </div>
+          </div>
+        ) : null}
+      </section>
+    </div>
+  );
+}

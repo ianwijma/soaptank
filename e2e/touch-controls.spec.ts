@@ -5,6 +5,7 @@ import type { Insets, Rect } from '../src/game/core/hud-layout';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
+import { touch } from './helpers/touch';
 import { beginRun, boxOf, paintedHud, waitForHud, withWorld } from './helpers/wide-window';
 
 const STARTER: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
@@ -22,17 +23,6 @@ test.describe.configure({ mode: 'parallel' });
 
 const PHONE = { width: 844, height: 390 };
 test.use({ viewport: PHONE, screen: PHONE, isMobile: true, hasTouch: true });
-
-type Finger = { x: number; y: number; id: number };
-/**
- * Raw touch events: `fingers` are the ones on the screen for a start or a move, and the ones that
- * lift for an end (none lifts them all). A cancel takes none.
- */
-const touch = (
-  session: CDPSession,
-  type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
-  ...fingers: Finger[]
-) => session.send('Input.dispatchTouchEvent', { type, touchPoints: fingers });
 
 const read = (page: Page) =>
   withWorld(page, (world) => ({
