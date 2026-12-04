@@ -400,6 +400,8 @@ export interface Profile {
   secondaryHelpSeen: boolean;
   tankViewerHelpSeen: boolean;
   creatorHelpSeen: boolean;
+  /** The one-time pointer to actions with no key has been shown. */
+  unsetKeysNoticeSeen: boolean;
   progression: TankDesign[];
   tanks: TankDesign[];
   settings: Settings;

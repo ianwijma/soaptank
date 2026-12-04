@@ -31,6 +31,7 @@ export function defaultProfile(): Profile {
     secondaryHelpSeen: false,
     tankViewerHelpSeen: false,
     creatorHelpSeen: false,
+    unsetKeysNoticeSeen: false,
     progression: [],
     tanks: [],
     settings: { ...DEFAULT_SETTINGS },
@@ -186,6 +187,7 @@ export function validateProfile(record: Record<string, unknown>, version: number
     secondaryHelpSeen: p.secondaryHelpSeen === true,
     tankViewerHelpSeen: p.tankViewerHelpSeen === true,
     creatorHelpSeen: p.creatorHelpSeen === true,
+    unsetKeysNoticeSeen: p.unsetKeysNoticeSeen === true,
     settings: restoreSettings(p.settings),
     tanks: Array.isArray(p.tanks)
       ? p.tanks.filter(validateDesign).slice(0, 200).map(normalizeDesign)

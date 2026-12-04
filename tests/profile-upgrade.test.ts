@@ -62,20 +62,26 @@ test("an old profile gets today's fire, secondary and map bindings and keeps its
   expect(bare.ok && validateProfile(bare.value, 3).settings).toEqual({ ...DEFAULT_SETTINGS });
 });
 
-test('Map takes M from an older profile, and the action that had it is not set', () => {
-  for (const action of ['h1', 'h5', 'h6']) {
-    const result = upgradeProfile({ version: 2, settings: { [action]: 'KeyM' } });
-    const settings = result.ok ? validateProfile(result.value, 3).settings : null;
-    expect(settings).toEqual({ ...DEFAULT_SETTINGS, [action]: '' });
-  }
-});
+/** The settings an older profile ends up with, as the game loads them. */
+function upgraded(settings: Record<string, string>) {
+  const result = upgradeProfile({ version: 2, settings });
+  return result.ok ? validateProfile(result.value, 3).settings : null;
+}
 
-test('an older profile using Space for movement keeps it, and secondary fire is not set', () => {
-  const result = upgradeProfile({ version: 2, settings: { h1: 'Space' } });
-  expect(result.ok && validateProfile(result.value, 3).settings).toEqual({
+test("an older profile's own binding wins over every new default, and the new action is not set", () => {
+  for (const [added, code] of [
+    ['h7', 'Mouse0'],
+    ['h8', 'Space'],
+    ['h9', 'KeyM'],
+  ])
+    for (const old of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+      expect(upgraded({ [old]: code })).toEqual({ ...DEFAULT_SETTINGS, [old]: code, [added]: '' });
+  expect(upgraded({ h3: 'Space', h6: 'KeyM' })).toEqual({
     ...DEFAULT_SETTINGS,
-    h1: 'Space',
+    h3: 'Space',
+    h6: 'KeyM',
     h8: '',
+    h9: '',
   });
 });
 

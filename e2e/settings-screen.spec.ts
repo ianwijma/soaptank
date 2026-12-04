@@ -128,6 +128,40 @@ test('leaving the hotkeys with BACK or Escape discards the unsaved bindings', as
   await page.keyboard.press('Escape');
   await expectDiscarded();
 });
+test('an older profile that held a new default is told once that an action has no key', async ({
+  page,
+}) => {
+  // The older record is written once only: the reloads read what the game saved over it.
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('soaptank.profile.v1'))
+      localStorage.setItem(
+        'soaptank.profile.v1',
+        JSON.stringify({ version: 2, settings: { h1: 'Space' } }),
+      );
+  });
+  const start = async () => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play' }).click();
+    await waitForMainMenu(page);
+  };
+  const notice = page.locator('.save-notice');
+  await start();
+  await expect(notice).toHaveText('NO KEY SET FOR SECONDARY FIRE: SEE SETTINGS, HOTKEY OPTIONS');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(notice).toBeEmpty();
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await dialog.getByRole('button', { name: 'HotKey Options' }).click();
+  await expect(dialog.getByRole('button', { name: 'Change move up key' })).toContainText('SPACE');
+  await expect(dialog.getByRole('button', { name: 'Change secondary fire key' })).toContainText(
+    'NOT SET',
+  );
+  await dialog.getByRole('button', { name: 'Back without saving' }).click();
+  await dialog.getByRole('button', { name: 'DONE' }).click();
+  await waitForMainMenu(page);
+  await expect(notice).toBeEmpty();
+  await start();
+  await expect(notice).toBeEmpty();
+});
 test(`paused settings retain row identities and gate hotkeys on the shared stage`, async ({
   page,
 }) => {
