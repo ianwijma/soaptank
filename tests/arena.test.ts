@@ -257,6 +257,22 @@ describe('the arena commands', () => {
     expect(arenaReadout(world).handling).toEqual(playerHandling(world.player.design));
   });
 
+  test('the readout gives the turn rate the hull has at top speed, or none if it faces the aim', () => {
+    for (const classId of [1, 2, 3])
+      expect(
+        arenaReadout(arena([AVATARS.find((t) => t.classId === classId)!])).turnRate,
+      ).toBeNull();
+    for (const classId of [4, 5, 6]) {
+      const world = arena([AVATARS.find((tank) => tank.classId === classId)!]);
+      const { turnRate } = arenaReadout(world);
+      // Up to top speed, then the aim is turned away so the hull is still turning.
+      run(world, 15, movementFrom({ right: true }));
+      world.player.rotation = 90;
+      run(world, 1, movementFrom({ right: true }));
+      expect(90 - world.player.rotation).toBeCloseTo(turnRate!, 8);
+    }
+  });
+
   test('the same commands and input give the same run, and a recording can hold them', () => {
     const commands: WorldCommand[][] = [
       [

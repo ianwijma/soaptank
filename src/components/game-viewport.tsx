@@ -17,6 +17,7 @@ import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
 import { GamepadDevice } from '@/game/services/gamepad-device';
 import { coveredByDialog } from '@/game/services/keyboard-mouse-device';
+import { SlowMotion, type Pace } from '@/game/services/slow-motion';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
@@ -61,6 +62,7 @@ export function GameViewport({
   layoutFor,
   hideCaptions = false,
   hideAvatar = false,
+  pace: chosenPace = 1,
   insets = NO_INSETS,
 }: {
   world: World;
@@ -91,6 +93,8 @@ export function GameViewport({
   hideCaptions?: boolean;
   /** The same for the player's tank, which the renderer leaves out on an upright phone only. */
   hideAvatar?: boolean;
+  /** Step the world less often (`SlowMotion`); the rules themselves are unchanged. */
+  pace?: Pace;
   /** The safe-area insets in CSS pixels: the touch controls keep inside them. */
   insets?: Insets;
 }) {
@@ -99,6 +103,7 @@ export function GameViewport({
     settingsRef = useRef(settings),
     hideCaptionsRef = useRef(hideCaptions),
     hideAvatarRef = useRef(hideAvatar),
+    paceRef = useRef(chosenPace),
     layoutRef = useRef(layout),
     layoutForRef = useRef(layoutFor),
     changeRef = useRef(onChange),
@@ -117,6 +122,9 @@ export function GameViewport({
     hideCaptionsRef.current = hideCaptions;
     hideAvatarRef.current = hideAvatar;
   }, [hideCaptions, hideAvatar]);
+  useLayoutEffect(() => {
+    paceRef.current = chosenPace;
+  }, [chosenPace]);
   useLayoutEffect(() => {
     layoutRef.current = layout;
     layoutForRef.current = layoutFor;
@@ -248,7 +256,8 @@ export function GameViewport({
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
         const still = stage.cameraLag;
-        stage.cameraLag = (alpha) => drawing.cameraLag(world, alpha);
+        const slow = new SlowMotion();
+        stage.cameraLag = (alpha) => drawing.cameraLag(world, slow.blend(alpha));
         releaseCameraLag = () => {
           stage.cameraLag = still;
         };
@@ -269,6 +278,11 @@ export function GameViewport({
             // unseen; it goes on by itself once the picture is drawn again. No pause command: that
             // would open the pause menu, which stays until the player closes it.
             if (drawing.pictureLost) return;
+            // A step slow motion leaves out: only the pad's pause button is still read.
+            if (!slow.tick(paceRef.current)) {
+              input!.watch();
+              return;
+            }
             world.viewZoom = 1;
             world.viewArea = currentView().visible;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
@@ -285,7 +299,7 @@ export function GameViewport({
             renderer!.setHudLayout(layoutRef.current);
             renderer!.captionsHidden = hideCaptionsRef.current;
             renderer!.avatarHidden = hideAvatarRef.current;
-            renderer!.draw(world, settingsRef.current, alpha);
+            renderer!.draw(world, settingsRef.current, slow.blend(alpha));
             // No touch controls while a screen is up over the run: nothing there is to be driven.
             if (sticks.current)
               paintTouchSticks(

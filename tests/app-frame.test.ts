@@ -13,6 +13,7 @@ test('each screen has the address the plan gives it; the menu and a run share on
   expect(addressOf('creator')).toBe('/editor');
   expect(addressOf('viewer')).toBe('/editor');
   expect(addressOf('library')).toBe('/library');
+  expect(addressOf('arena')).toBe('/arena');
 });
 
 test('paths map to addresses, a trailing slash included, and unknown paths to none', () => {
@@ -20,22 +21,37 @@ test('paths map to addresses, a trailing slash included, and unknown paths to no
   expect(parseAddress('/editor')).toBe('/editor');
   expect(parseAddress('/editor/')).toBe('/editor');
   expect(parseAddress('/library')).toBe('/library');
-  expect(parseAddress('/arena')).toBeNull();
+  expect(parseAddress('/arena')).toBe('/arena');
+  expect(parseAddress('/arena/')).toBe('/arena');
   expect(parseAddress('/library/x')).toBeNull();
+  expect(parseAddress('/workshop')).toBeNull();
+  // Nothing an object happens to have is an address.
+  expect(parseAddress('constructor')).toBeNull();
 });
 
 test('a hash or a query on the address never changes the area', () => {
   expect(parseAddress('/editor#a')).toBe('/editor');
   expect(parseAddress('/library?x=1#y')).toBe('/library');
   expect(parseAddress('/#a')).toBe('/');
-  expect(parseAddress('/arena#a')).toBeNull();
+  expect(parseAddress('/arena?x=1')).toBe('/arena');
 });
 
 test('a loaded page opens the area its path names, the menu for anything else', () => {
   expect(entryScreen('/')).toBe('menu');
   expect(entryScreen('/editor')).toBe('creator');
   expect(entryScreen('/library')).toBe('library');
+  expect(entryScreen('/arena')).toBe('arena');
   expect(entryScreen('/somewhere-else')).toBe('menu');
+});
+
+test('the arena opens from the menu and My tanks, and is left for wherever the address says', () => {
+  expect(popAction('menu', null, '/arena')).toBe('open-arena');
+  expect(popAction('library', null, '/arena')).toBe('open-arena');
+  expect(popAction('arena', null, '/arena')).toBe('none');
+  expect(popAction('arena', null, '/')).toBe('open-menu');
+  expect(popAction('arena', null, '/library')).toBe('open-library');
+  expect(popAction('arena', null, '/editor')).toBe('open-editor');
+  expect(popAction('game', null, '/arena')).toBe('refuse');
 });
 
 test('Back and Forward from the menu open the area, from a run they change nothing', () => {
@@ -76,6 +92,6 @@ test('the editor and its tank picker leave only toward where the editor came fro
 });
 
 test('an unknown address is refused wherever the frame is', () => {
-  for (const screen of ['menu', 'game', 'creator', 'library', 'viewer'] as const)
-    expect(popAction(screen, 'menu', parseAddress('/arena'))).toBe('refuse');
+  for (const screen of ['menu', 'game', 'creator', 'library', 'viewer', 'arena'] as const)
+    expect(popAction(screen, 'menu', parseAddress('/workshop'))).toBe('refuse');
 });

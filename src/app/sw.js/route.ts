@@ -10,6 +10,7 @@ const PAGES_AND_ICONS = [
   '/',
   '/editor',
   '/library',
+  '/arena',
   '/manifest.webmanifest',
   '/icon.svg',
   '/apple-icon',
