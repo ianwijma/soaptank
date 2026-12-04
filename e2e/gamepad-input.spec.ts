@@ -56,6 +56,59 @@ const world = (page: Page) =>
     throw new Error('No World found.');
   });
 
+test('a pad button is rebound on the settings screen, a held one refused, and used', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const errors = watchForPageErrors(page);
+  await stubGamepad(page);
+  await openGame(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await dialog.getByRole('button', { name: 'HotKey Options' }).click();
+  const box = (action: string) =>
+      dialog.getByRole('button', { name: `Change ${action} gamepad button` }),
+    press = async (index: number) => {
+      // Long enough for the screen to see the button go down and come up again.
+      await page.waitForTimeout(100);
+      await button(page, index, true);
+      await page.waitForTimeout(100);
+      await button(page, index, false);
+    };
+  await expect(box('fire')).toContainText('RT');
+  await box('fire').click();
+  await press(0);
+  await expect(box('fire')).toHaveText('A');
+  // Another action's button is refused, and that action keeps it.
+  await box('map').click();
+  await press(0);
+  await expect(dialog.getByRole('alert')).toHaveText('A stays with Fire. Pick another for Map.');
+  await expect(box('map')).toHaveText('BACK');
+  // Escape stops the listening: a button pressed afterwards binds nothing.
+  await page.keyboard.press('Escape');
+  await expect(box('map')).toHaveAttribute('aria-pressed', 'false');
+  await press(3);
+  await expect(box('map')).toHaveText('BACK');
+
+  await dialog.getByRole('button', { name: 'Back to settings' }).click();
+  await dialog.getByRole('button', { name: 'DONE' }).click();
+  const saved = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings,
+  );
+  expect([saved.g7, saved.g9]).toEqual(['Pad0', 'Pad8']);
+
+  await startNewGame(page);
+  const { shots } = await world(page);
+  // The right trigger fires no longer; the new button does.
+  await button(page, 7, true);
+  await page.waitForTimeout(500);
+  expect((await world(page)).shots).toBe(shots);
+  await button(page, 7, false);
+  await button(page, 0, true);
+  await expect.poll(async () => (await world(page)).shots).toBeGreaterThan(shots);
+  expect(errors).toEqual([]);
+});
+
 test('a gamepad moves, aims, fires, changes the map, pauses and resumes', async ({ page }) => {
   test.setTimeout(90000);
   const errors = watchForPageErrors(page);

@@ -1,5 +1,8 @@
 import { boxToVisible, viewGeometry, type ViewGeometry } from '../core/view-geometry';
-import type { Settings, Vec } from '../core/types';
+import { padButton, padCode, validPadCode } from '../core/hotkeys';
+import { movementFrom } from '../core/movement';
+import { HOTKEYS, padSetting, type Hotkey } from '../core/settings-screen';
+import type { Movement, Settings, Vec } from '../core/types';
 import type { DeviceAction, DeviceInput, InputDevice } from './input-device';
 
 /**
@@ -20,36 +23,13 @@ const STICK_MOVED = 0.1;
 /** How much nearer its centre a stick may read than a moment ago and still not be on its way back. */
 const STICK_NOISE = 0.02;
 
-/**
- * The fixed button layout, as indexes of the Gamepad API's "standard" mapping. Rebinding comes
- * with the settings screen (S5b).
- */
-export const GAMEPAD_BUTTONS = {
-  /** Right trigger. */
-  fire: 7,
-  /** Left trigger. */
-  secondary: 6,
-  /** Start / Options / Menu. */
-  pause: 9,
-  /** Right bumper. */
-  lock: 5,
-  /** Back / Share / View. */
-  map: 8,
-} as const;
-type Button = keyof typeof GAMEPAD_BUTTONS;
-const BUTTONS = Object.keys(GAMEPAD_BUTTONS) as Button[];
-
-/** What the player holds on the pad. A resting stick is null. */
-type Reading = Record<Button, boolean> & { left: Vec | null; right: Vec | null };
-const REST: Reading = {
-  left: null,
-  right: null,
-  fire: false,
-  secondary: false,
-  pause: false,
-  lock: false,
-  map: false,
-};
+/** What the player holds on the pad: buttons by their standard index, a resting stick null. */
+interface Reading {
+  left: Vec | null;
+  right: Vec | null;
+  buttons: ReadonlySet<number>;
+}
+const REST: Reading = { left: null, right: null, buttons: new Set() };
 
 export interface GamepadOptions {
   /** The pads the browser knows of; by default `navigator.getGamepads()`. */
@@ -73,6 +53,38 @@ function browserPads(): ArrayLike<Gamepad | null> {
 }
 
 const length = ({ x, y }: Vec) => Math.hypot(x, y);
+
+/** The first connected pad with the "standard" mapping, the one that is read. */
+const standardPad = (pads: ArrayLike<Gamepad | null>) =>
+  Array.from(pads).find((pad) => pad?.connected && pad.mapping === 'standard');
+
+/** The standard indexes of the buttons the pad reports pressed. */
+const pressedButtons = (pad: Gamepad | null | undefined) =>
+  new Set(pad?.buttons.flatMap((button, index) => (button.pressed ? [index] : [])));
+
+/**
+ * Waits for buttons pressed on the pad, for the settings screen; returns what stops it. A button
+ * already held when the waiting starts counts only after it has been let go.
+ */
+export function listenForPadButton(
+  onButton: (code: string) => void,
+  pads: () => ArrayLike<Gamepad | null> = browserPads,
+  schedule: (look: () => void) => number = (look) => requestAnimationFrame(look),
+  cancel: (frame: number) => void = (frame) => cancelAnimationFrame(frame),
+) {
+  let before: Set<number> | undefined,
+    frame = 0;
+  const look = () => {
+    const now = pressedButtons(standardPad(pads())),
+      pressed = before && [...now].find((button) => !before!.has(button));
+    before = now;
+    // Asked for first, so that what hears of the button can still stop the waiting.
+    frame = schedule(look);
+    if (pressed !== undefined && validPadCode(padCode(pressed))) onButton(padCode(pressed));
+  };
+  look();
+  return () => cancel(frame);
+}
 
 /** Tells when one stick was pushed or turned; a stick let go and springing back is not used. */
 class StickUse {
@@ -98,13 +110,16 @@ class StickUse {
 /**
  * One gamepad, read once per step: the first connected pad the browser gives the "standard"
  * mapping (on any other the axes and buttons mean something else, and a resting trigger could
- * read as a pushed stick). The left stick moves, the right stick aims, the triggers fire.
+ * read as a pushed stick). The left stick moves, the right stick aims, and every action has the
+ * button the settings bind to it (the triggers fire by default).
  */
 export class GamepadDevice implements InputDevice {
   /** What counted at the previous reading. */
   private last = REST;
   /** Held through a release: it counts as resting until it has been let go. */
-  private muted = new Set<keyof Reading>();
+  private muted = new Set<'left' | 'right' | number>();
+  /** The primary fire button was held at the latest poll. */
+  private firing = false;
   private pad: number | null = null;
   /** The sticks, left and right, that are out of rest, muted or not. */
   private pushed = [false, false];
@@ -132,26 +147,26 @@ export class GamepadDevice implements InputDevice {
       { signal },
     );
   }
-  private find() {
-    return Array.from(this.pads()).find((pad) => pad?.connected && pad.mapping === 'standard');
-  }
   private read(pad: Gamepad): Reading {
     const stick = (side: 0 | 1) => {
       const at = { x: pad.axes[side * 2] ?? 0, y: pad.axes[side * 2 + 1] ?? 0 };
       this.pushed[side] = length(at) > (this.pushed[side] ? STICK_DEAD_ZONE : STICK_PUSH_ZONE);
       return this.pushed[side] ? at : null;
     };
-    const reading = { ...REST, left: stick(0), right: stick(1) };
-    for (const button of BUTTONS)
-      reading[button] = pad.buttons[GAMEPAD_BUTTONS[button]]?.pressed ?? false;
-    for (const control of this.muted)
-      if (!reading[control]) this.muted.delete(control);
-      else Object.assign(reading, { [control]: REST[control] });
+    const buttons = pressedButtons(pad),
+      reading = { left: stick(0), right: stick(1), buttons };
+    for (const control of this.muted) {
+      if (control === 'left' || control === 'right') {
+        if (reading[control]) reading[control] = null;
+        else this.muted.delete(control);
+      } else if (!buttons.delete(control)) this.muted.delete(control);
+    }
     return reading;
   }
   /** The pad is gone: everything it held is let go. */
   private disconnect() {
-    const firing = this.last.fire;
+    const firing = this.firing;
+    this.firing = false;
     this.pad = null;
     this.last = REST;
     this.muted.clear();
@@ -162,46 +177,73 @@ export class GamepadDevice implements InputDevice {
   }
   /** Reads the pad and remembers what it holds. */
   private take() {
-    const pad = this.find();
+    const pad = standardPad(this.pads());
     if (this.pad !== null && pad?.index !== this.pad) this.disconnect();
     this.pad = pad?.index ?? null;
     const now = pad ? this.read(pad) : REST,
       before = this.last;
     // Both sticks are looked at in every reading, so each knows where it was.
     const sticks = [this.leftUse.used(now.left), this.rightUse.used(now.right)];
-    const pressed = (button: Button) => now[button] && !before[button];
     this.last = now;
-    return { now, before, pressed, used: sticks.includes(true) || BUTTONS.some(pressed) };
+    return { now, before, pushed: sticks.includes(true) };
   }
   watch() {
     this.take();
+    // No step fires during these frames: a pad gone now has no fire for a disconnect to stop.
+    this.firing = false;
   }
-  poll(_settings: Settings, view: ViewGeometry = viewGeometry()): DeviceInput {
-    const { now, before, pressed, used } = this.take();
+  poll(settings: Settings, view: ViewGeometry = viewGeometry()): DeviceInput {
+    const { now, before, pushed } = this.take();
+    // Read from the buttons themselves, so that one held while the bindings change is no press.
+    const has = (reading: Reading, action: Hotkey) => {
+      const button = padButton(settings[padSetting(action)]);
+      return button !== null && reading.buttons.has(button);
+    };
+    const held = (action: Hotkey) => has(now, action),
+      pressed = (action: Hotkey) => held(action) && !has(before, action);
+    const used = pushed || HOTKEYS.some(([action]) => pressed(action));
+    this.firing = held('h7');
     const input: DeviceInput = {
-      move: this.movement(now.left),
-      held: { x: false, y: false },
-      fire: now.fire,
-      secondary: now.secondary,
+      ...this.movement(now.left, held),
+      fire: held('h7'),
+      secondary: held('h8'),
       aim: this.aim(now.right, view),
       used,
     };
     if (now.right) input.teleport = this.teleport(now.right, view);
     // The actions leave last: a pause releases this device while it is still being polled.
     // The page is asked about dialogs only when a button was pressed.
-    const actions = (['lock', 'map', 'pause'] as const).filter(pressed);
+    const actions = (
+      [
+        ['h6', 'lock'],
+        ['h9', 'map'],
+        ['h5', 'pause'],
+      ] as const
+    ).flatMap(([key, action]) => (pressed(key) ? [action] : []));
     if (actions.length) {
       if (!this.blocked()) for (const action of actions) this.emit(action);
       else if (actions.includes('pause')) this.closePause();
     }
-    if (before.fire && !now.fire) this.emit('release-fire');
+    if (has(before, 'h7') && !held('h7')) this.emit('release-fire');
     return input;
   }
-  /** A stick only gives a direction: any push is full speed (decided on 2026-12-04). */
-  private movement(stick: Vec | null): Vec {
-    if (!stick) return { x: 0, y: 0 };
+  /**
+   * A stick only gives a direction: any push is full speed (decided on 2026-12-04). With the left
+   * stick at rest, buttons bound to the four directions move like keys.
+   */
+  private movement(stick: Vec | null, held: (action: Hotkey) => boolean): Movement {
+    if (!stick)
+      return movementFrom({
+        up: held('h1'),
+        down: held('h2'),
+        left: held('h3'),
+        right: held('h4'),
+      });
     const pushed = length(stick);
-    return { x: stick.x / pushed || 0, y: stick.y / pushed || 0 };
+    return {
+      move: { x: stick.x / pushed || 0, y: stick.y / pushed || 0 },
+      held: { x: false, y: false },
+    };
   }
   /** A point at the fixed distance from the tank, which stands at the box's centre. */
   private aim(stick: Vec | null, view: ViewGeometry): Vec | null {
@@ -230,9 +272,11 @@ export class GamepadDevice implements InputDevice {
     return { x: tank.x + x * reach, y: tank.y + y * reach };
   }
   release(stopFire = true) {
-    for (const control of Object.keys(this.last) as (keyof Reading)[])
-      if (this.last[control]) this.muted.add(control);
+    if (this.last.left) this.muted.add('left');
+    if (this.last.right) this.muted.add('right');
+    for (const button of this.last.buttons) this.muted.add(button);
     this.last = REST;
+    this.firing = false;
     if (stopFire) this.emit('release-fire');
   }
   dispose() {

@@ -4,7 +4,7 @@
  */
 
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 4;
+export const PROFILE_VERSION = 5;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -43,6 +43,24 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
       },
     };
   },
+  // 4 -> 5: every action gets a gamepad button of its own binding, with the layout the pad had
+  // when it was fixed. The four directions get none: the left stick moves. No older profile has a
+  // pad binding that a default could clash with.
+  (stored) => ({
+    ...stored,
+    settings: {
+      ...(stored.settings as Record<string, unknown> | null | undefined),
+      g1: '',
+      g2: '',
+      g3: '',
+      g4: '',
+      g5: 'Pad9',
+      g6: 'Pad5',
+      g7: 'Pad7',
+      g8: 'Pad6',
+      g9: 'Pad8',
+    },
+  }),
 ];
 
 export type ProfileUpgrade =
