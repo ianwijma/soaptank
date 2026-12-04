@@ -99,10 +99,14 @@ export function bindingsOf(settings: Settings) {
   );
 }
 
-/** What leaving the hot keys screen puts in force: all of the draft's bindings, or none of them. */
+/**
+ * What leaving the hot keys screen puts in force: all of the draft's bindings and its two switches
+ * (the swap of the touch sticks and aim assist), or none of them.
+ */
 export function leaveBindings(saved: Settings, draft: Settings, save: boolean): Settings {
   if (!save) return saved;
-  return { ...saved, ...bindingsOf(draft) };
+  const { swapSticks, aimAssist } = draft;
+  return { ...saved, ...bindingsOf(draft), swapSticks, aimAssist };
 }
 /**
  * The volumes, each with the row of the authored screen it stands in: the places of the two

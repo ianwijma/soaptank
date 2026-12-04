@@ -1,4 +1,9 @@
-import { boxToVisible, viewGeometry, type ViewGeometry } from '../core/view-geometry';
+import {
+  boxToVisible,
+  teleportPoint,
+  viewGeometry,
+  type ViewGeometry,
+} from '../core/view-geometry';
 import { padButton, padCode, validPadCode } from '../core/hotkeys';
 import { movementFrom } from '../core/movement';
 import { HOTKEYS, padSetting, type Hotkey } from '../core/settings-screen';
@@ -211,7 +216,8 @@ export class GamepadDevice implements InputDevice {
       aim: this.aim(now.right, view),
       used,
     };
-    if (now.right) input.teleport = this.teleport(now.right, view);
+    // How far the aim stick is pushed is how far a teleport goes.
+    if (now.right) input.teleport = teleportPoint(view, now.right);
     // The actions leave last: a pause releases this device while it is still being polled.
     // The page is asked about dialogs only when a button was pressed.
     const actions = (
@@ -254,23 +260,6 @@ export class GamepadDevice implements InputDevice {
       x: view.box.cx + stick.x * scale,
       y: view.box.cy + stick.y * scale,
     });
-  }
-  /**
-   * How far the aim stick is pushed is how far a teleport goes: a full push reaches the edge of the
-   * visible view in the stick's direction (decided on 2026-12-04), half a push half of the way.
-   */
-  private teleport(stick: Vec, view: ViewGeometry): Vec {
-    const pushed = length(stick),
-      x = stick.x / pushed,
-      y = stick.y / pushed,
-      tank = boxToVisible(view, { x: view.box.cx, y: view.box.cy }),
-      // From the tank to the view's edge that way, in pixels of the visible area.
-      edge = Math.min(
-        x ? (x > 0 ? view.visible.width - tank.x : -tank.x) / x : Infinity,
-        y ? (y > 0 ? view.visible.height - tank.y : -tank.y) / y : Infinity,
-      ),
-      reach = Math.min(1, pushed) * edge;
-    return { x: tank.x + x * reach, y: tank.y + y * reach };
   }
   release(stopFire = true) {
     if (this.last.left) this.muted.add('left');

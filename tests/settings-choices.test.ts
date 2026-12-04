@@ -92,10 +92,12 @@ test('a stored profile keeps only pad buttons that exist, each on one action', (
 test('leaving the hot keys without saving discards every binding change', () => {
   const draft = { ...DEFAULT_SETTINGS, h1: 'ArrowUp', h7: 'Mouse2', h9: '', g7: 'Pad0', g9: '' };
   expect(leaveBindings(DEFAULT_SETTINGS, draft, false)).toBe(DEFAULT_SETTINGS);
-  // Saving takes the bindings and nothing else from the draft.
+  // Saving takes the bindings, the two switches and nothing else from the draft.
   const saved = { ...DEFAULT_SETTINGS, drawSize: 1.5, musicVolume: 0 };
-  expect(leaveBindings(saved, draft, true)).toEqual({
+  expect(leaveBindings(saved, { ...draft, swapSticks: true, aimAssist: false }, true)).toEqual({
     ...saved,
+    swapSticks: true,
+    aimAssist: false,
     h1: 'ArrowUp',
     h7: 'Mouse2',
     h9: '',

@@ -69,6 +69,8 @@ function BindingList({
   waiting,
   refusal,
   onSelect,
+  onSwap,
+  onAssist,
   onCancel,
   style,
   cancelAt,
@@ -77,6 +79,9 @@ function BindingList({
   waiting: Box | null;
   refusal: (Box & { message: string }) | null;
   onSelect: (box: Box) => void;
+  /** The two entries that are no bindings, each changed over at a press. */
+  onSwap: () => void;
+  onAssist: () => void;
   onCancel: () => void;
   style: CSSProperties;
   /** The back orb's place, from the list's top left: where the settings page has its own. */
@@ -126,6 +131,28 @@ function BindingList({
             </button>
           </div>
         ))}
+        <div className="binding-pair binding-switches">
+          {(
+            [
+              ['swapSticks', 'Swap sticks', onSwap],
+              // Aim assist for touch and gamepad aim; the mouse never has it.
+              ['aimAssist', 'Aim assist', onAssist],
+            ] as const
+          ).map(([key, name, toggle]) => (
+            <button
+              key={key}
+              type="button"
+              role="switch"
+              aria-checked={bindings[key]}
+              aria-label={name}
+              className="binding-row binding-switch"
+              onClick={toggle}
+            >
+              <span className="binding-name">{name}:</span>
+              <span className="settings-field">{bindings[key] ? 'ON' : 'OFF'}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <p className="binding-refusal" role="alert">
         {refusal?.message}
@@ -140,33 +167,6 @@ function BindingList({
         BACK
       </button>
     </div>
-  );
-}
-
-/**
- * The off switch of aim assist, which only touch and gamepad aim has. The authored screen has no
- * row for it, so it is a box of its own, across from the draw size, with Off and On like the rows.
- */
-function AimAssistSwitch({ on, onChoose }: { on: boolean; onChoose: (on: boolean) => void }) {
-  return (
-    <fieldset className="aim-assist">
-      <legend>Aim assist</legend>
-      <p>Touch and gamepad</p>
-      <div>
-        {[false, true].map((value) => (
-          <label key={String(value)}>
-            <input
-              type="radio"
-              name="setting-aim-assist"
-              aria-label={value ? 'On' : 'Off'}
-              checked={on === value}
-              onChange={() => onChoose(value)}
-            />
-            <span>{value ? 'On' : 'Off'}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 
@@ -605,6 +605,16 @@ export function SettingsPanel({
                         waiting={binding}
                         refusal={refusal}
                         onSelect={select}
+                        onSwap={() => {
+                          setBinding(null);
+                          setRefusal(null);
+                          setDraft((old) => ({ ...old, swapSticks: !old.swapSticks }));
+                        }}
+                        onAssist={() => {
+                          setBinding(null);
+                          setRefusal(null);
+                          setDraft((old) => ({ ...old, aimAssist: !old.aimAssist }));
+                        }}
                         onCancel={() => leaveHotkeys(false)}
                         cancelAt={cancelAt}
                         style={{
@@ -653,23 +663,23 @@ export function SettingsPanel({
           );
         })}
       {active && !hotkeys ? (
-        <>
-          <DrawSizeSlider
-            chosen={settings.drawSize}
-            onChoose={(drawSize) => onChange({ ...settings, drawSize })}
-          />
-          <AimAssistSwitch
-            on={settings.aimAssist}
-            onChoose={(aimAssist) => onChange({ ...settings, aimAssist })}
-          />
-        </>
+        <DrawSizeSlider
+          chosen={settings.drawSize}
+          onChoose={(drawSize) => onChange({ ...settings, drawSize })}
+        />
       ) : active && hotkeys ? (
         <button
           className="restore-hotkeys"
           onClick={() => {
             setBinding(null);
             setRefusal(null);
-            setDraft((old) => ({ ...old, ...bindingsOf(DEFAULT_SETTINGS) }));
+            const { swapSticks, aimAssist } = DEFAULT_SETTINGS;
+            setDraft((old) => ({
+              ...old,
+              ...bindingsOf(DEFAULT_SETTINGS),
+              swapSticks,
+              aimAssist,
+            }));
           }}
         >
           Restore defaults

@@ -3,7 +3,7 @@ import { viewGeometry, type ViewGeometry } from '../core/view-geometry';
 import { AimAssist } from './aim-assist';
 import { DeviceCombiner, type DeviceFactory, type InputDevice } from './input-device';
 import { KeyboardMouseDevice } from './keyboard-mouse-device';
-import { TouchDevice, type TouchSticks } from './touch-device';
+import { TouchDevice, type TouchOptions, type TouchSticks } from './touch-device';
 
 /** What the game tells the input about the picture it aims in. */
 export interface InputView {
@@ -18,6 +18,8 @@ export interface InputView {
   devices?: readonly DeviceFactory[];
   /** The map action, which is about the picture: it changes how the minimap is shown. */
   onMap?: () => void;
+  /** The safe-area insets in CSS pixels, which touch controls keep inside. Left out, none. */
+  insets?: TouchOptions['insets'];
   /**
    * Where the enemies are seen from the tank, in simulation pixels, for aim assist. Read only;
    * left out, there are none.
@@ -43,6 +45,7 @@ export class GameInput {
       area,
       devices = [],
       onMap = () => {},
+      insets,
       enemies = () => [],
     }: InputView = {},
   ) {
@@ -62,7 +65,15 @@ export class GameInput {
     };
     // Made first, so that on blur it stops its own fire before the keyboard and mouse device
     // pauses the game; in the combiner's order it is last.
-    this.touch = create((emit) => new TouchDevice(host, emit, area));
+    this.touch = create(
+      (emit) =>
+        new TouchDevice(host, emit, {
+          area,
+          insets,
+          swapped: () => settings().swapSticks,
+          shown: () => this.devices.inControl(this.touch),
+        }),
+    );
     this.devices = new DeviceCombiner([...[keyboardMouse, ...devices].map(create), this.touch]);
   }
   /** The touch sticks to draw; null while another device is in control, or none is. */

@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 async function load(page: Page) {
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({
+  // After a run the main button reads Continue.
+  await expect(page.getByRole('button', { name: /^(Play|Continue)$/ })).toBeVisible({
     timeout: 60000,
   });
 }
