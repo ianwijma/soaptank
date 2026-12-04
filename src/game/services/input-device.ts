@@ -12,6 +12,8 @@ export interface DeviceInput extends Movement {
   fire: boolean;
   secondary: boolean;
   aim: Vec | null;
+  /** Where a teleport goes if not to the aim point, measured like `aim`: see `InputFrame`. */
+  teleport?: Vec;
   /**
    * The player pressed or moved something on this device since the previous poll. Letting go is
    * not a use, and neither is a value that changes without the player (an aim that a new layout
@@ -82,6 +84,8 @@ export class DeviceCombiner {
       fire: input.fire,
       secondary: input.secondary,
       aim: visibleToBox(view, aim),
+      // Never held, unlike the aim: it is there only while the device gives one.
+      ...(input.teleport && { teleport: visibleToBox(view, input.teleport) }),
     };
   }
   watch() {

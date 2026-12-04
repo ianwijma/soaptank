@@ -342,6 +342,11 @@ export interface InputFrame extends Movement {
   fire: boolean;
   secondary: boolean;
   aim: Vec;
+  /**
+   * Where a teleport goes, in the simulation box like `aim`, when that is not the aim point: how far
+   * an aim stick is pushed sets the teleport's distance. Absent otherwise.
+   */
+  teleport?: Vec;
 }
 export interface Stats {
   damageDone: number;
