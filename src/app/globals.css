@@ -2414,9 +2414,13 @@ p {
   .authored-settings .draw-size {
     left: 209px;
   }
-  /* Between the title and the first row, which starts higher over pause. */
+  /* Over pause the first row starts higher: a lower box between it and the title. */
   .pause-screen .authored-settings .draw-size {
-    top: 84px;
+    top: 78px;
+    padding-block: 4px 6px;
+  }
+  .pause-screen .authored-settings .draw-size > label {
+    margin: 0 0 4px;
   }
   /* `.settings-volume`: a volume slider takes the place of a row's two options. */
   .settings-screen :is(.authored-option, .settings-copy, .settings-volume) {

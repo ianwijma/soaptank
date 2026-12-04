@@ -354,10 +354,11 @@ const piecesOf = (page: Page, selector: string): Promise<Piece[]> =>
     const pieces: Piece[] = [];
     for (const element of document.querySelectorAll<HTMLElement>(selector)) {
       if (element.closest('[inert], [aria-hidden="true"]:not(.tank-info-field)')) continue;
-      // Text is measured where it is drawn, not by the width of its box.
+      // Text is measured where it is drawn, not by the width of its box. A control and the
+      // framed draw size box are measured whole.
       const control = element.matches('button, input');
       let box = element.getBoundingClientRect();
-      if (!control) {
+      if (!control && !element.matches('.draw-size')) {
         const range = document.createRange();
         range.selectNodeContents(element);
         box = range.getBoundingClientRect();
