@@ -778,7 +778,16 @@ export default function GameShell() {
                   <ArenaPanel
                     world={world}
                     open={device.kind !== 'phone'}
-                    top={hudPlacement.rects.weapons.y + weaponPanelHeight + 4}
+                    // Under the weapon panel; upright, where the panel is as wide as the
+                    // screen, under the minimap too.
+                    top={
+                      Math.max(
+                        hudPlacement.rects.weapons.y + weaponPanelHeight,
+                        hudPlacement.upright
+                          ? hudPlacement.rects.minimap.y + hudPlacement.rects.minimap.height
+                          : 0,
+                      ) + 4
+                    }
                     pace={pace}
                     onPace={setPace}
                     onCommand={(command) => {

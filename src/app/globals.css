@@ -1045,8 +1045,8 @@ p {
   letter-spacing: 1px;
 }
 /* On is bright with dark lettering, off is dim: the switch also says which in words. */
-.arena-panel [aria-pressed='true'],
-.arena-panel [aria-checked='true'] {
+.arena-panel button[aria-pressed='true'],
+.arena-panel button[aria-checked='true'] {
   background: #7ee0a8;
   color: #04210f;
 }
@@ -1107,13 +1107,20 @@ p {
 }
 /*
  * A phone: lettering and tap targets as large as the game's other phone controls (48 CSS pixels,
- * the upright pause button), at every draw size.
+ * the upright pause button), at every draw size. Open, readout and controls are side by side, so
+ * that the panel ends above (upright) or beside (on its side) the tank in the middle.
  */
 @media (pointer: coarse) and (max-device-width: 599px),
   (pointer: coarse) and (max-device-height: 599px) {
   .arena-panel {
-    width: calc(210px / var(--stage-fit));
     font-size: calc(14px / var(--stage-fit));
+  }
+  .arena-panel:has(.arena-body) {
+    width: calc(min(380px, 100dvw - 12px) / var(--stage-fit));
+  }
+  .arena-panel .arena-body {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
   }
   .arena-panel button,
   .arena-panel select {
@@ -1132,12 +1139,6 @@ p {
   .arena-controls > .arena-switch,
   .arena-controls > .arena-paces {
     grid-column: 1 / -1;
-  }
-}
-/* A phone on its side: two columns, each as wide as the phone panel above. */
-@media (pointer: coarse) and (orientation: landscape) and (max-device-height: 599px) {
-  .arena-panel:has(.arena-body) {
-    width: calc(404px / var(--stage-fit));
   }
 }
 

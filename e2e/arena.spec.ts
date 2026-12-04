@@ -246,34 +246,46 @@ test('the panel starts under the weapon panel of a tank with many weapons', asyn
   expect((await panel(page).boundingBox())!.y).toBeGreaterThanOrEqual(bottom);
 });
 
-test.describe('on a phone held sideways', () => {
-  test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+for (const [held, width, height] of [
+  ['sideways', 844, 390],
+  ['upright', 390, 844],
+] as const)
+  test.describe(`on a phone held ${held}`, () => {
+    test.use({ viewport: { width, height }, isMobile: true, hasTouch: true });
 
-  test('the panel starts folded up top and opens with thumb-sized controls', async ({ page }) => {
-    await openGame(page);
-    await enter(page);
-    // Folded: one button in the upper right, out of the way of both thumbs.
-    const folded = (await panel(page).boundingBox())!;
-    expect(folded.height).toBeGreaterThanOrEqual(44);
-    expect(folded.height).toBeLessThanOrEqual(52);
-    expect(folded.width).toBeLessThanOrEqual(120);
-    expect(folded.x).toBeGreaterThan(844 / 2);
-    expect(folded.y + folded.height).toBeLessThan(390 / 2);
-    await button(page, 'ARENA').tap();
-    const controls = panel(page).locator('button, select');
-    for (const control of await controls.all())
-      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    expect(
-      await panel(page)
-        .locator('dt')
-        .first()
-        .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
-    ).toBeGreaterThanOrEqual(14);
-    // Everything is on the screen without scrolling the panel.
-    expect(await panel(page).evaluate((node) => node.scrollHeight <= node.clientHeight + 1)).toBe(
-      true,
-    );
-    await panel(page).getByRole('switch', { name: 'Invulnerable' }).tap();
-    await expect(panel(page).getByRole('switch', { name: 'Invulnerable' })).toBeChecked();
+    test('the panel starts folded up top and opens with thumb-sized controls', async ({ page }) => {
+      await openGame(page);
+      await enter(page);
+      // Folded: one button up on the right, out of the way of both thumbs.
+      const folded = (await panel(page).boundingBox())!;
+      expect(folded.height).toBeGreaterThanOrEqual(44);
+      expect(folded.height).toBeLessThanOrEqual(52);
+      expect(folded.width).toBeLessThanOrEqual(120);
+      expect(folded.x).toBeGreaterThan(width / 2);
+      expect(folded.y + folded.height).toBeLessThan(height / 2);
+      await button(page, 'ARENA').tap();
+      for (const control of await panel(page).locator('button, select').all())
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(
+        await panel(page)
+          .locator('dt')
+          .first()
+          .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
+      ).toBeGreaterThanOrEqual(14);
+      // All on the screen without scrolling the panel, and the tank in the middle stays clear.
+      expect(await panel(page).evaluate((node) => node.scrollHeight <= node.clientHeight + 1)).toBe(
+        true,
+      );
+      const open = (await panel(page).boundingBox())!;
+      const clearOfTank = open.x >= width / 2 + 20 || open.y + open.height <= height / 2 - 20;
+      expect(clearOfTank, JSON.stringify(open)).toBe(true);
+      await panel(page).getByRole('switch', { name: 'Invulnerable' }).tap();
+      await expect(panel(page).getByRole('switch', { name: 'Invulnerable' })).toBeChecked();
+      // The chosen pace stands out, also while the finger's last place still counts as hover.
+      await button(page, 'Quarter speed').tap();
+      await expect(button(page, 'Quarter speed')).toHaveCSS(
+        'background-color',
+        'rgb(126, 224, 168)',
+      );
+    });
   });
-});
