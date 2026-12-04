@@ -20,6 +20,7 @@ import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { RenderScaleSource } from '@/game/services/render-scale';
 import type { WindowViewSource } from '@/game/services/window-view';
+import { paintTouchSticks, TouchSticksLayer } from './touch-sticks';
 
 /**
  * The one place that chooses the HUD layout of the running game, for the renderer and the DOM
@@ -74,6 +75,7 @@ export function GameViewport({
   layoutFor?: (view: WindowView) => HudLayout;
 }) {
   const host = useRef<HTMLDivElement>(null),
+    sticks = useRef<SVGSVGElement>(null),
     settingsRef = useRef(settings),
     layoutRef = useRef(layout),
     layoutForRef = useRef(layoutFor),
@@ -231,6 +233,7 @@ export function GameViewport({
           draw: (alpha) => {
             renderer!.setHudLayout(layoutRef.current);
             renderer!.draw(world, settingsRef.current, alpha);
+            if (sticks.current) paintTouchSticks(sticks.current, input!.sticks());
             if (world.revision !== lastRevision) {
               lastRevision = world.revision;
               changeRef.current();
@@ -269,6 +272,7 @@ export function GameViewport({
           This game needs a browser with WebGL enabled.
         </div>
       ) : null}
+      <TouchSticksLayer ref={sticks} />
     </div>
   );
 }
