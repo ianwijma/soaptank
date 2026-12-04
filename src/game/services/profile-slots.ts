@@ -26,7 +26,7 @@ import {
 } from '../core/profile-validation';
 import { profileFromFile, profileToFile, readProfileValue } from '../core/profile-file';
 import type { Profile } from '../core/types';
-import { runStore } from './run-store';
+import { runSaves } from './run-saves';
 
 export const SLOT_COUNT = 6;
 const BASE_KEY = 'soaptank.profile.v1';
@@ -543,7 +543,7 @@ export function deleteSlot(
       unselected = true;
     }
     localStorage.removeItem(slotKey(slot));
-    void runStore.remove(slot);
+    runSaves.remove(slot);
     return { ok: true };
   } catch {
     if (unselected) {

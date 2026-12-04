@@ -106,6 +106,15 @@ export class GameRenderer {
   setRenderScale(scale: RenderScale) {
     this.renderScale = scale;
   }
+  /**
+   * Leaves out the fields' faint lettering (the tutorial and the logo), as under the pause screen's
+   * settings; the next `draw` applies it.
+   */
+  captionsHidden = false;
+  /** Whether the lettering is in the picture as last drawn. */
+  get captionsShown() {
+    return this.captions?.root.visible ?? false;
+  }
   private hudLayout = DEFAULT_HUD_LAYOUT;
   /** Counts layout changes; a held picture is built again after one. */
   private hudLayouts = 0;
@@ -320,7 +329,6 @@ export class GameRenderer {
         r ? [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') : '';
     const map = this.minimap?.root.visible ? this.minimap.root.getBounds() : null;
     canvas.dataset.hudMinimap = rect(map && map.width > 0 ? map : null);
-    canvas.dataset.fieldCaptions = this.captions?.root.visible ? 'shown' : '';
     canvas.dataset.hudBars = rect(panels?.bars);
     canvas.dataset.hudWeapons = rect(panels?.weapons);
   }
@@ -429,8 +437,17 @@ export class GameRenderer {
       ],
       this.textureSwaps,
     );
-    if (action === 'keep') return;
-    if (action === 'repaint') {
+    // On an upright phone the pause pieces would lie on the field's hint text and the large map's
+    // frame, so the picture held behind pause is without them.
+    const bare = held && this.hudLayout.upright && world.mode === 'paused' && !this.menuOpen();
+    // The lettering comes and goes under a pause screen, whose picture is held: it is switched
+    // in the picture as it stands, which is then rendered again. Building it anew would lose what
+    // the held picture carries of its moment, such as a screen flash.
+    const lettering = !this.captionsHidden && !bare;
+    const switched = !!this.captions && this.captions.root.visible !== lettering;
+    if (switched) this.captions!.root.visible = lettering;
+    if (action === 'keep' && !switched) return;
+    if (action !== 'draw') {
       this.render();
       return;
     }
@@ -452,10 +469,6 @@ export class GameRenderer {
     this.root.scale.set(1);
     const activeFields = world.attachedFields().map(({ field }) => field);
     this.captions?.update(world, motion);
-    // On an upright phone the pause pieces would lie on the field's hint text and the large map's
-    // frame, so the held picture behind pause is built without them.
-    const bare = held && this.hudLayout.upright && world.mode === 'paused' && !this.menuOpen();
-    if (this.captions) this.captions.root.visible = !bare;
     if (this.minimap) this.minimap.root.visible = !(bare && world.mapMode === 2);
     // Project renderable owners only; obsolete wrapper projections must not retain
     // historical worlds. The simulation retains identities and poses.

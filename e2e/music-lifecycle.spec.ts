@@ -70,10 +70,7 @@ test('muted game entry does not replace the menu track remembered by paused Sett
   await expect.poll(async () => (await musicState(page))[0]?.volume).toBe(0.8);
   const menu = (await musicState(page))[0];
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page
-    .getByRole('group', { name: 'Music', exact: true })
-    .getByRole('radio', { name: 'Off', exact: true })
-    .click();
+  await page.getByRole('slider', { name: 'Music volume' }).fill('0');
   await expect.poll(async () => (await musicState(page))[0]?.paused).toBe(true);
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -86,10 +83,7 @@ test('muted game entry does not replace the menu track remembered by paused Sett
   await page.keyboard.press('KeyP');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   expect(await musicState(page)).toHaveLength(1);
-  await page
-    .getByRole('group', { name: 'Music', exact: true })
-    .getByRole('radio', { name: 'On', exact: true })
-    .click();
+  await page.getByRole('slider', { name: 'Music volume' }).fill('100');
   await expect.poll(async () => (await musicState(page)).length).toBe(2);
   const restored = (await musicState(page))[1];
   expect(restored.src).toBe(menu.src);

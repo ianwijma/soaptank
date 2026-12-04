@@ -250,7 +250,7 @@ test.describe('upright phone layout', () => {
     expect(pause.y + pause.height, 'pause above the bars').toBeLessThanOrEqual(hud.bars!.y);
     expect([pause.width, pause.height], 'a comfortable tap').toEqual([48, 48]);
     await expect(page.locator('.pause-hit')).toHaveCSS('color', 'rgb(255, 255, 255)');
-    const hint = () => page.locator('.game-canvas canvas').getAttribute('data-field-captions');
+    const hint = () => page.locator('.game-canvas').getAttribute('data-captions');
     await expect.poll(hint).toBe('shown');
     // The play view is the whole window, the simulation box centred in it.
     expect(await boxOf(page, '.game-canvas canvas')).toEqual({
@@ -271,9 +271,15 @@ test.describe('upright phone layout', () => {
     const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
     await expect(paused).toBeVisible();
     // Neither the hint text nor the large map is in the picture behind the pause pieces.
-    await expect.poll(hint).toBe('');
+    await expect.poll(hint).toBe('hidden');
     await expect.poll(async () => (await paintedHud(page)).minimap).toBeNull();
     await settled(page);
+    // And stays out: still after the pieces have moved in, and after settings over them closed.
+    expect(await hint()).toBe('hidden');
+    await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
+    await page.getByRole('button', { name: 'DONE' }).tap();
+    await settled(page);
+    expect(await hint()).toBe('hidden');
     expect((await boxOf(page, '[data-pause-piece="btnPlay_mc"]')).width).toBeGreaterThan(80);
     for (const piece of await paused.locator('.pause-orb').all())
       expectSafe((await piece.boundingBox())!, (await piece.getAttribute('aria-label'))!);

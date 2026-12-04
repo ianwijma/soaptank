@@ -1997,6 +1997,28 @@ p {
   left: 24px;
   width: 132px;
 }
+/* A volume slider, under its row's heading; the panel places it (`volumeAt`). */
+.authored-settings .settings-volume {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: white;
+  font:
+    11px Arial,
+    sans-serif;
+}
+.authored-settings .settings-volume input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  accent-color: #d1f9ff;
+}
+.authored-settings .settings-volume span {
+  width: 28px;
+  text-align: right;
+}
 .authored-settings .back-orb .settings-action {
   border-radius: 50%;
   background: #a7bdd633;

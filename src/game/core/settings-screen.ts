@@ -77,23 +77,15 @@ export function leaveBindings(saved: Settings, draft: Settings, save: boolean): 
   if (!save) return saved;
   return { ...saved, ...Object.fromEntries(HOTKEYS.map(([key]) => [key, draft[key]])) };
 }
+/**
+ * The volumes, each with the row of the authored screen it stands in: the places of the two
+ * buttons that row had (Off and On), which the slider takes.
+ */
+export const VOLUME_ROWS = [
+  { key: 'musicVolume', name: 'Music volume', places: ['m1', 'm2'] },
+  { key: 'soundVolume', name: 'Sound volume', places: ['s1', 's2'] },
+] as const;
 export const SETTING_ROWS = [
-  {
-    name: 'Music_mc',
-    key: 'music',
-    label: 'Music',
-    names: ['m1', 'm2'],
-    values: [false, true],
-    labels: ['Off', 'On'],
-  },
-  {
-    name: 'Sounds_mc',
-    key: 'sound',
-    label: 'Sound effects',
-    names: ['s1', 's2'],
-    values: [false, true],
-    labels: ['Off', 'On'],
-  },
   {
     name: 'ScreenShake_mc',
     key: 'shake',
@@ -114,17 +106,19 @@ export const SETTING_ROWS = [
 export function changeSetting(
   settings: Settings,
   key: (typeof SETTING_ROWS)[number]['key'],
-  value: string | number | boolean,
+  value: boolean,
 ): Settings {
-  if (key === 'efficient')
-    return {
-      ...settings,
-      efficient: !!value,
-      sound: !value,
-      music: !value,
-      shake: !value,
-    };
+  // Efficiency Mode turns shake off, and its Off turns it on again. It mutes as well, without
+  // touching the volumes (`heardVolumes`).
+  if (key === 'efficient') return { ...settings, efficient: value, shake: !value };
   return { ...settings, [key]: value };
+}
+/**
+ * What is played of the player's volumes: nothing under Efficiency Mode, and the volumes themselves
+ * again once it is off (decided by the maintainer).
+ */
+export function heardVolumes({ efficient, soundVolume, musicVolume }: Settings) {
+  return efficient ? { sound: 0, music: 0 } : { sound: soundVolume, music: musicVolume };
 }
 /** Gates see preceding setters in the same frame. */
 export class SettingsMotion {
