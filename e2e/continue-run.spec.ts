@@ -49,21 +49,23 @@ async function quit(page: Page) {
   await waitForMainMenu(page);
 }
 
-/** Notes every name the menu's main button takes, from the next page load on. */
+type MainName = { name: string; at: number };
+/** Notes every name the menu's main button takes, and when, from the next page load on. */
 async function watchMainButton(page: Page) {
   await page.addInitScript(() => {
-    const names: string[] = [];
-    (window as unknown as { mainNames: string[] }).mainNames = names;
+    const names: { name: string; at: number }[] = [];
+    (window as unknown as { mainNames: typeof names }).mainNames = names;
     new MutationObserver(() => {
       const name = document
         .querySelector('[data-menu-control="play_btn"]')
         ?.getAttribute('aria-label');
-      if (name && names.at(-1) !== name) names.push(name);
+      if (name && names.at(-1)?.name !== name) names.push({ name, at: performance.now() });
     }).observe(document, { subtree: true, childList: true, attributes: true });
   });
 }
 const mainNames = (page: Page) =>
-  page.evaluate(() => (window as unknown as { mainNames: string[] }).mainNames);
+  page.evaluate(() => (window as unknown as { mainNames: MainName[] }).mainNames);
+const notice = (page: Page) => page.locator('.save-notice');
 
 /** A new profile's first run, paused once and left, so that slot 1 holds its save. */
 async function leaveSavedRun(page: Page) {
@@ -100,8 +102,13 @@ test('Continue goes back to the saved field, level and place after a reload', as
   await watchMainButton(page);
   await reloadGame(page);
   await expect(button(page, 'New game')).toBeVisible();
-  // It never read Play while the save was being looked for.
-  expect(await mainNames(page)).toEqual(['Looking for a saved run', 'Continue']);
+  // It does not read Play while the save is being looked for. Only a read that took the menu's
+  // whole second of patience may show Play before Continue, so a slow machine passes too.
+  const names = await mainNames(page);
+  expect(names[0].name).toBe('Looking for a saved run');
+  expect(names.at(-1)!.name).toBe('Continue');
+  for (const early of names.filter(({ name }) => name === 'Play'))
+    expect(early.at - names[0].at).toBeGreaterThanOrEqual(900);
   await button(page, 'Continue').click();
   await expectRunStarted(page);
   await expect(map(page)).toContainText('Position (1, 0)', { timeout: 30000 });
@@ -152,12 +159,30 @@ test('New game asks first; cancel keeps the save and confirming replaces it', as
   expect(errors).toEqual([]);
 });
 
-test('a run started from Play leaves a save of another format version as it is', async ({
-  page,
-}) => {
-  const errors = watchForPageErrors(page);
-  await leaveSavedRun(page);
-  await page.evaluate(async () => {
+/** The stored texts of slot 1: the current checkpoint and its backup. */
+const records = (page: Page) =>
+  page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open('soaptank.runs');
+      open.onsuccess = () => resolve(open.result);
+    });
+    const store = database.transaction('runs').objectStore('runs');
+    const texts = await Promise.all(
+      ['1.current', '1.backup'].map(
+        (key) =>
+          new Promise<string | undefined>((resolve) => {
+            const get = store.get(key);
+            get.onsuccess = () => resolve(get.result);
+          }),
+      ),
+    );
+    database.close();
+    return texts;
+  });
+
+/** Makes slot 1's save one the game cannot continue. */
+const spoil = (page: Page, how: 'damaged' | 'of another format version') =>
+  page.evaluate(async (kind) => {
     const database = await new Promise<IDBDatabase>((resolve) => {
       const open = indexedDB.open('soaptank.runs');
       open.onsuccess = () => resolve(open.result);
@@ -167,6 +192,12 @@ test('a run started from Play leaves a save of another format version as it is',
       const store = transaction.objectStore('runs');
       const get = store.get('1.current');
       get.onsuccess = () => {
+        if (kind === 'damaged') {
+          // Neither the current checkpoint nor the backup can be read.
+          store.put('{damaged', '1.current');
+          store.put('{damaged', '1.backup');
+          return;
+        }
         const save = JSON.parse(get.result);
         save.checkpoint.version += 1;
         store.put(JSON.stringify(save), '1.current');
@@ -174,24 +205,49 @@ test('a run started from Play leaves a save of another format version as it is',
       transaction.oncomplete = () => resolve();
     });
     database.close();
-  });
-  const stored = async () => [await checkpoint(page), await checkpoint(page, 'backup')];
-  const before = await stored();
+  }, how);
 
-  await reloadGame(page);
-  await expect(button(page, 'Play')).toBeEnabled();
-  await expect(button(page, 'New game')).toHaveCount(0);
-  await button(page, 'Play').click();
-  await startRun(page);
-  // Pausing and leaving are save moments.
-  await page.waitForTimeout(1000);
-  await pause(page);
-  await page.waitForTimeout(500);
-  await quit(page);
-  await expect(button(page, 'Play')).toBeEnabled();
-  expect(await stored()).toEqual(before);
-  expect(errors).toEqual([]);
-});
+for (const how of ['damaged', 'of another format version'] as const)
+  test(`a save that is ${how} is reported, kept until New game, and then replaced`, async ({
+    page,
+  }) => {
+    test.slow();
+    const errors = watchForPageErrors(page);
+    await leaveSavedRun(page);
+    await spoil(page, how);
+    const before = await records(page);
+
+    await reloadGame(page);
+    await expect(notice(page)).toContainText('SAVED RUN COULD NOT BE READ');
+    await expect(button(page, 'Play')).toBeEnabled();
+    await expect(button(page, 'New game')).toBeVisible();
+
+    // Play still plays, says that the run is not saved, and leaves the save as it is.
+    await button(page, 'Play').click();
+    await startRun(page);
+    await expect(notice(page)).toHaveText('THIS RUN IS NOT SAVED');
+    await page.waitForTimeout(1000);
+    await pause(page);
+    await page.waitForTimeout(500);
+    await quit(page);
+    await expect(notice(page)).toContainText('SAVED RUN COULD NOT BE READ');
+    expect(await records(page)).toEqual(before);
+
+    // New game asks, replaces it, and saving works again.
+    await button(page, 'New game').click();
+    await page
+      .getByRole('dialog', { name: 'Start a new game?', exact: true })
+      .getByRole('button', { name: 'NEW GAME' })
+      .click();
+    await startRun(page);
+    await expect.poll(async () => (await records(page))[0]).not.toBe(before[0]);
+    await expect(notice(page)).toBeEmpty();
+    await pause(page);
+    await quit(page);
+    await expect(button(page, 'Continue')).toBeVisible();
+    await expect(notice(page)).toBeEmpty();
+    expect(errors).toEqual([]);
+  });
 
 test('a store that does not answer holds up Play only briefly', async ({ page }) => {
   const errors = watchForPageErrors(page);
@@ -203,11 +259,16 @@ test('a store that does not answer holds up Play only briefly', async ({ page })
   });
   await watchMainButton(page);
   await openGame(page);
-  // Well before the store itself gives up, after 5 seconds.
-  await expect(button(page, 'Play')).toBeEnabled({ timeout: 3000 });
+  await expect(button(page, 'Play')).toBeEnabled();
   await expect(button(page, 'New game')).toHaveCount(0);
-  expect(await mainNames(page)).toEqual(['Looking for a saved run', 'Play']);
+  await expect(notice(page)).toContainText('SAVED RUN NOT AVAILABLE');
+  const [looking, play] = await mainNames(page);
+  expect([looking.name, play.name]).toEqual(['Looking for a saved run', 'Play']);
+  // Before the store itself gives up, after 5 seconds.
+  expect(play.at - looking.at).toBeLessThan(4500);
   await button(page, 'Play').click();
-  await expect(page.getByRole('dialog', { name: 'Choose your tanks' })).toBeVisible();
+  await startRun(page);
+  // Once the store has given up, the run says that it is not saved.
+  await expect(notice(page)).toHaveText('THIS RUN IS NOT SAVED', { timeout: 20000 });
   expect(errors).toEqual([]);
 });

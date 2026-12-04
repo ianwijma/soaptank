@@ -163,6 +163,8 @@ export default function GameShell() {
   const resuming = useRef(false);
   // New game was confirmed: the run that starts replaces the save.
   const replaceSave = useRef(false);
+  // The run in play writes no run save: the player is told for as long as it goes on.
+  const [runUnsaved, setRunUnsaved] = useState(false);
   // A continued run draws its offers from the library in its save, until the player's changes.
   const savedLibrary = useRef<{ world: World; tanks: TankDesign[] } | null>(null);
   const shownScreen = useRef<Screen>(screen);
@@ -324,12 +326,17 @@ export default function GameShell() {
   }
   function startRun() {
     if (!profile) return;
+    setRunUnsaved(false);
+    const at = liveSession.current;
     const saves =
       slot.current === null
         ? null
         : savesForNewRun(slot.current, profile.id, {
             replace: replaceSave.current,
             answer: lookup.current ?? findRun(profile.id),
+            onSkip: () => {
+              if (at === liveSession.current) setRunUnsaved(true);
+            },
           });
     replaceSave.current = false;
     enterRun(
@@ -375,6 +382,7 @@ export default function GameShell() {
       savedLibrary.current = { world: next, tanks: profile.tanks };
       // The restore moved the field before anything listened: the background follows now.
       stage.background.move(next.player.x, next.player.y);
+      setRunUnsaved(false);
       enterRun(next, runSaves);
     } else if (found) {
       // The save is gone, or cannot be continued any more: the menu shows what is there now.
@@ -725,6 +733,20 @@ export default function GameShell() {
     unsaved: storageError || startUnsaved,
   };
   const mayReload = mayReloadForUpdate(updateState);
+  const atMenu = !!pack && !!profile && !selecting && screen === 'menu';
+  // A run is never left unsaved without a word: the menu says what a run from Play would do, and
+  // a run that is not saved says so while it goes on.
+  const saveNotice = storageError
+    ? 'LOCAL SAVING UNAVAILABLE'
+    : atMenu && savedRun === 'unusable'
+      ? 'SAVED RUN COULD NOT BE READ · PLAY WILL NOT SAVE · NEW GAME REPLACES IT'
+      : atMenu && savedRun === 'keep'
+        ? 'SAVED RUN NOT AVAILABLE · PLAY MAY NOT SAVE'
+        : world && runUnsaved
+          ? 'THIS RUN IS NOT SAVED'
+          : startUnsaved
+            ? 'CHANGES MAY NOT BE SAVED'
+            : '';
   // A reload asked for and still on its way is dropped as soon as it may not happen any more, for
   // instance when the player starts a run. In the commit itself: no takeover can come between.
   useLayoutEffect(() => {
@@ -763,6 +785,7 @@ export default function GameShell() {
                 main={
                   savedRun === 'unknown' ? 'loading' : savedRun === 'continue' ? 'continue' : 'play'
                 }
+                replaceable={savedRun === 'unusable'}
                 overlayRoot={menuOverlay}
                 onAction={(name) => {
                   if (menuMotion.busy || resuming.current) return;
@@ -1031,23 +1054,25 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
-      <UpdateNotice
-        shown={showsUpdateNotice({ ...updateState, updateReady })}
-        onReload={() => appUpdate.apply()}
-      />
-      {/* After the update notice in the page: the stylesheet stacks the two. */}
-      <KeysNotice
-        text={
-          updateState.onMainMenu && profile && !profile.unsetKeysNoticeDismissed
-            ? unsetKeysNotice(profile.settings)
-            : ''
-        }
-        onDismiss={() => updateProfile((p) => ({ ...p, unsetKeysNoticeDismissed: true }))}
-      />
-      {/* A small notice over the bottom of the window; it takes no room from the stage. */}
-      <p className="save-notice" aria-live="polite">
-        {storageError ? 'LOCAL SAVING UNAVAILABLE' : startUnsaved ? 'CHANGES MAY NOT BE SAVED' : ''}
-      </p>
+      {/* The notices over the bottom of the window take no room from the stage. They stack, so
+          that no two overlap; on a short menu they keep to a corner, clear of the buttons. */}
+      <div className="notices" data-menu={atMenu || undefined}>
+        <UpdateNotice
+          shown={showsUpdateNotice({ ...updateState, updateReady })}
+          onReload={() => appUpdate.apply()}
+        />
+        <KeysNotice
+          text={
+            updateState.onMainMenu && profile && !profile.unsetKeysNoticeDismissed
+              ? unsetKeysNotice(profile.settings)
+              : ''
+          }
+          onDismiss={() => updateProfile((p) => ({ ...p, unsetKeysNoticeDismissed: true }))}
+        />
+        <p className="save-notice" aria-live="polite">
+          {saveNotice}
+        </p>
+      </div>
     </main>
   );
 }

@@ -36,6 +36,7 @@ function slot(current?: unknown, backup?: unknown) {
 const replaced = () => false;
 const none = { status: 'none' } as const;
 const keep = { status: 'keep' } as const;
+const unusable = { status: 'unusable' } as const;
 const reads = (status: 'none' | 'failed' | 'unreadable') => ({
   saves: { read: async (): Promise<RunRead> => ({ status }), remove() {} },
 });
@@ -51,10 +52,10 @@ describe('findSavedRun', () => {
     expect(found.removed).toEqual([]);
   });
 
-  test('is free without a save, and keeps what the storage cannot give', async () => {
+  test('is free without a save, and tells a damaged one from a store that does not say', async () => {
     expect(await findSavedRun(1, 'ann', reads('none'))).toEqual(none);
     expect(await findSavedRun(1, 'ann', reads('failed'))).toEqual(keep);
-    expect(await findSavedRun(1, 'ann', reads('unreadable'))).toEqual(keep);
+    expect(await findSavedRun(1, 'ann', reads('unreadable'))).toEqual(unusable);
   });
 
   test('removes a save of another profile, and does not offer it', async () => {
@@ -84,15 +85,15 @@ describe('findSavedRun', () => {
       });
       expect(found.removed).toEqual([]);
     }
-    expect(await findSavedRun(1, 'ann', slot('junk', 'junk'))).toEqual(keep);
-    expect(await findSavedRun(1, 'ann', slot('junk'))).toEqual(keep);
+    expect(await findSavedRun(1, 'ann', slot('junk', 'junk'))).toEqual(unusable);
+    expect(await findSavedRun(1, 'ann', slot('junk'))).toEqual(unusable);
   });
 
   test('keeps a save of another save-format version, and does not try the backup', async () => {
     const other = save();
     other.checkpoint.version += 1;
     const found = slot(other, save());
-    expect(await findSavedRun(1, 'ann', found)).toEqual(keep);
+    expect(await findSavedRun(1, 'ann', found)).toEqual(unusable);
     expect(found.removed).toEqual([]);
   });
 });
@@ -119,15 +120,24 @@ describe('savesForNewRun', () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const holds = () => true;
 
-  for (const status of ['keep', 'none'] as const)
+  for (const status of ['keep', 'unusable', 'none'] as const)
     for (const write of ['write', 'writeNow'] as const)
       test(`${write} of a run started on a "${status}" slot`, async () => {
         const { calls, saves } = recording();
         const answer = Promise.resolve<SavedRun>({ status });
-        const run = savesForNewRun(1, 'ann', { replace: false, answer, saves, holds })!;
+        let told = 0;
+        const run = savesForNewRun(1, 'ann', {
+          replace: false,
+          answer,
+          saves,
+          holds,
+          onSkip: () => told++,
+        })!;
         run[write](1, save());
         await settle();
         expect(calls).toEqual(status === 'none' ? ['write 1'] : []);
+        // A run that does not save says so.
+        expect(told).toBe(status === 'none' ? 0 : 1);
       });
 
   test('waits for a late answer before it writes', async () => {
@@ -153,8 +163,13 @@ describe('savesForNewRun', () => {
   test('after New game in a stale tab removes and writes nothing', async () => {
     const { calls, saves } = recording();
     const answer = Promise.resolve<SavedRun>(none);
-    expect(savesForNewRun(2, 'ann', { replace: true, answer, saves, holds: replaced })).toBeNull();
+    let told = 0;
+    const onSkip = () => told++;
+    expect(
+      savesForNewRun(2, 'ann', { replace: true, answer, saves, holds: replaced, onSkip }),
+    ).toBeNull();
     await settle();
     expect(calls).toEqual([]);
+    expect(told).toBe(1);
   });
 });

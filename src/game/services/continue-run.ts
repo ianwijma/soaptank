@@ -10,7 +10,9 @@ import { runSaves, type RunSaves } from './run-saves';
 export type SavedRun =
   /** The slot holds no run save: a new run may save into it. */
   | { status: 'none' }
-  /** There is, or may be, a save that cannot be continued and must not be written over. */
+  /** There is a save that cannot be read or continued: only New game replaces it. */
+  | { status: 'unusable' }
+  /** The store did not say, or the slot holds another profile now: nothing is offered or written. */
   | { status: 'keep' }
   | { status: 'continue'; checkpoint: Checkpoint };
 
@@ -46,11 +48,15 @@ export async function findSavedRun(
     holds = slotHolds,
   }: { saves?: Pick<RunSaves, 'read' | 'remove'>; holds?: typeof slotHolds } = {},
 ): Promise<SavedRun> {
-  let kept = false;
+  let unusable = false;
   for (const from of [undefined, 'backup'] as const) {
     const read = await saves.read(slot, from);
     if (read.status === 'none') break;
-    if (read.status !== 'ok') return { status: 'keep' };
+    if (read.status === 'failed') return { status: 'keep' };
+    if (read.status === 'unreadable') {
+      unusable = true;
+      break;
+    }
     const verdict = judge(read.checkpoint, profileId);
     if (verdict === 'continue') {
       const { checkpoint } = read.checkpoint as { checkpoint: Checkpoint };
@@ -62,17 +68,18 @@ export async function findSavedRun(
       saves.remove(slot);
       return { status: 'none' };
     }
-    kept = true;
+    unusable = true;
     // Only an unreadable current checkpoint has another one behind it.
     if (verdict !== 'unreadable' || read.source === 'backup') break;
   }
-  return { status: kept ? 'keep' : 'none' };
+  return { status: unusable ? 'unusable' : 'none' };
 }
 
 /**
  * What a run started from the menu writes its saves with, or null for a run that saves nothing.
  * After New game (`replace`) the old save is removed first. Otherwise its writes reach the slot
- * only once `answer` has said that the slot holds no save, however late that is.
+ * only once `answer` has said that the slot holds no save, however late that is. `onSkip` is told
+ * when the run is not saved, so that the player can be told.
  */
 export function savesForNewRun(
   slot: number,
@@ -82,15 +89,20 @@ export function savesForNewRun(
     answer,
     saves = runSaves,
     holds = slotHolds,
+    onSkip = () => {},
   }: {
     replace: boolean;
     answer: Promise<SavedRun>;
     saves?: RunSaves;
     holds?: typeof slotHolds;
+    onSkip?: () => void;
   },
 ): RunSaves | null {
   if (replace) {
-    if (!holds(slot, profileId)) return null;
+    if (!holds(slot, profileId)) {
+      onSkip();
+      return null;
+    }
     // Before the new run's first save, so no older checkpoint stays behind it.
     saves.remove(slot);
     return saves;
@@ -99,6 +111,7 @@ export function savesForNewRun(
     return (index, save) =>
       void answer.then((found) => {
         if (found.status === 'none') write(index, save);
+        else onSkip();
       });
   };
   return { ...saves, write: whenFree(saves.write), writeNow: whenFree(saves.writeNow) };

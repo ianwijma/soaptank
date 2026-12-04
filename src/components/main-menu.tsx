@@ -51,6 +51,7 @@ export function MainMenu({
   motion,
   covered,
   main = 'play',
+  replaceable = false,
   overlayRoot,
   onAction,
 }: {
@@ -62,6 +63,8 @@ export function MainMenu({
    * it. `loading`: the saved run is still being looked for, and the button takes no press.
    */
   main?: 'loading' | 'play' | 'continue';
+  /** There is a saved run that cannot be continued: New game stands under Play too. */
+  replaceable?: boolean;
   overlayRoot: RefObject<HTMLFieldSetElement | null>;
   onAction: (name: (typeof controls)[number]['name']) => void;
 }) {
@@ -70,7 +73,9 @@ export function MainMenu({
     title = useRef<HTMLDivElement>(null),
     isCovered = useRef(covered),
     mainNow = useRef(main);
-  const hasSave = main === 'continue';
+  const hasSave = main === 'continue',
+    offersNew = hasSave || replaceable,
+    offersNewNow = useRef(offersNew);
   /** A control's name and caption as they read now. */
   const shown = (control: (typeof controls)[number]) => {
     if (control.name !== 'play_btn' || mainNow.current === 'play') return control;
@@ -91,8 +96,9 @@ export function MainMenu({
   }, [onAction]);
   useLayoutEffect(() => {
     mainNow.current = main;
+    offersNewNow.current = offersNew;
     redraw.current();
-  }, [main]);
+  }, [main, offersNew]);
   const activate = (target: MenuTarget) => {
     // A press on any registered target clears the message before the busy guard runs.
     setMessage('');
@@ -111,8 +117,7 @@ export function MainMenu({
     };
     const input = new MenuPointer(root.current!, {
       enabled: () => !motion.parked && !isCovered.current,
-      pick: (point) =>
-        menuTarget(point, mainNow.current === 'continue' ? SAVED_MENU_CONTROLS : undefined),
+      pick: (point) => menuTarget(point, offersNewNow.current ? SAVED_MENU_CONTROLS : undefined),
       hover: (target) => {
         const control = target && controls.find((c) => c.name === target.name);
         setMessage(control ? shown(control).hint : '');
@@ -191,8 +196,8 @@ export function MainMenu({
         </div>
         <div ref={buttons} className="main-menu-controls" inert>
           {controls.map((control, index) => {
-            // New game, the last one, is there only with a save.
-            if (control.name === 'newGame_btn' && !hasSave) return null;
+            // New game, the last one, is there only with a saved run.
+            if (control.name === 'newGame_btn' && !offersNew) return null;
             const piece = SAVED_MENU_CONTROLS[index];
             const resumes = control.name === 'play_btn' && hasSave;
             const waits = control.name === 'play_btn' && main === 'loading';

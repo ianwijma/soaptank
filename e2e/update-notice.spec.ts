@@ -80,6 +80,102 @@ async function findNewVersion(page: Page) {
   );
 }
 
+/** The pairs of menu pieces and notices on screen that overlap. */
+const overlaps = (page: Page) =>
+  page.evaluate(() => {
+    const pieces = [
+      '.menu-orb',
+      '.menu-title .bubble-lettering',
+      '.update-notice',
+      '.keys-notice',
+      '.save-notice',
+    ].flatMap((selector) =>
+      [...document.querySelectorAll(selector)]
+        .map((element) => ({
+          name: element.getAttribute('aria-label') ?? selector,
+          box: element.getBoundingClientRect(),
+          empty: !element.textContent && !element.getAttribute('aria-label') && !element.firstChild,
+        }))
+        .filter(({ box, empty }) => !empty && box.width && box.height),
+    );
+    const notice = (name: string) => name.endsWith('-notice');
+    return pieces.flatMap((a, index) =>
+      pieces
+        .slice(index + 1)
+        .filter(
+          (b) =>
+            (notice(a.name) || notice(b.name)) &&
+            a.box.left < b.box.right &&
+            b.box.left < a.box.right &&
+            a.box.top < b.box.bottom &&
+            b.box.top < a.box.bottom,
+        )
+        .map((b) => `${a.name} / ${b.name}`),
+    );
+  });
+
+for (const device of [
+  { name: 'a desktop', use: { viewport: { width: 1200, height: 800 } } },
+  {
+    name: 'a phone held upright',
+    use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  },
+  {
+    name: 'a phone held sideways',
+    use: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true },
+  },
+])
+  test.describe(device.name, () => {
+    test.use(device.use);
+
+    test(`all notices fit beside the menu with a saved run on ${device.name}`, async ({
+      page,
+      server,
+    }) => {
+      // An older profile whose own key takes the default of a later action: the pointer shows.
+      await page.addInitScript(() => {
+        if (!localStorage.getItem('soaptank.profile.v1'))
+          localStorage.setItem(
+            'soaptank.profile.v1',
+            JSON.stringify({ version: 2, settings: { h1: 'Space' } }),
+          );
+      });
+      await openGame(page);
+      await workerReady(page);
+      await startNewGame(page);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Main menu', exact: true }).dispatchEvent('click');
+      await waitForMainMenu(page);
+      server.release();
+      await findNewVersion(page);
+      await expect(notice(page)).toBeVisible();
+      await expect(page.locator('.keys-notice')).toContainText('NO KEY SET');
+      await expect(page.getByRole('button', { name: 'New game', exact: true })).toBeVisible();
+      expect(await overlaps(page)).toEqual([]);
+
+      // With the saved run damaged, the third notice joins them.
+      await page.evaluate(async () => {
+        const database = await new Promise<IDBDatabase>((resolve) => {
+          const open = indexedDB.open('soaptank.runs');
+          open.onsuccess = () => resolve(open.result);
+        });
+        await new Promise<void>((resolve) => {
+          const transaction = database.transaction('runs', 'readwrite');
+          transaction.objectStore('runs').put('{damaged', '1.current');
+          transaction.objectStore('runs').delete('1.backup');
+          transaction.oncomplete = () => resolve();
+        });
+        database.close();
+      });
+      await reloadGame(page);
+      await expect(page.locator('.save-notice')).toContainText('SAVED RUN COULD NOT BE READ');
+      await expect(notice(page)).toBeVisible();
+      await expect(page.locator('.keys-notice')).toContainText('NO KEY SET');
+      await expect(page.getByRole('button', { name: 'New game', exact: true })).toBeVisible();
+      expect(await overlaps(page)).toEqual([]);
+    });
+  });
+
 test('on the main menu a new version is offered, and reload takes it', async ({ page, server }) => {
   const errors = watchForPageErrors(page);
   await openGame(page);
