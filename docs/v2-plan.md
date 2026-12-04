@@ -227,7 +227,7 @@ The maintainer settled these while step 8 of section 8 (workstreams B and C, and
 | Actions without a key (workstream B, "Key bindings") | A pointer on the menu names every action that has no key, whatever the cause. It stays until the player dismisses it or every action has a key. | Decided |
 | Where the update notice shows (workstream B, "Installable and offline") | The "update ready" notice shows on the main menu only, and also in a normal browser tab, not only in an installed copy. | Decided |
 | Efficiency Mode and volume (workstream B, "Audio") | Efficiency Mode mutes without changing the player's slider values. Turning it off restores the volumes the player had. | Decided |
-| Sticks and speed (workstream B, "Touch" and "Gamepad") | A stick only gives a direction. Any push drives at full speed. There is no analog speed. | Decided |
+| Sticks and speed (workstream B, "Touch" and "Gamepad") | For driving, a stick only gives a direction. However far the stick is moved, the tank drives at full speed; there is no analog driving speed. This is about driving only: teleport distance still follows how far the aim stick is moved, as the stick aim rows say. | Decided |
 | Gamepad in menus (workstream B, "Gamepad") | The pad's pause button opens and closes the pause menu. Nothing else in menus is driven by the pad in step 8. | Decided |
 | Portrait pause button (workstream B, "Mobile page behavior") | In portrait it sits above the bars. | Decided |
 | Large map in portrait (workstream B, "Mobile page behavior") | It is narrowed to fit the screen. | Decided |
