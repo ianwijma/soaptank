@@ -53,7 +53,10 @@ async function fire(page: Page, audible: ('music' | 'sound')[]) {
       .poll(async () => (await loudness(page))[channel], { timeout: 20000 })
       .toBeGreaterThan(0);
   await page.mouse.up();
-  expect((await audioState(page)).effects).toBeGreaterThan(before);
+  // The shots start effect sounds, and at volume zero none is started at all.
+  const started = (await audioState(page)).effects - before;
+  if (audible.includes('sound')) expect(started).toBeGreaterThan(0);
+  else expect(started).toBe(0);
   return loudness(page);
 }
 

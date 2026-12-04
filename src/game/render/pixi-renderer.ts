@@ -434,6 +434,8 @@ export class GameRenderer {
         this.hudLayouts,
         width,
         height,
+        // The lettering comes and goes under a pause screen, which is a held picture.
+        this.captionsHidden ? 1 : 0,
       ],
       this.textureSwaps,
     );
