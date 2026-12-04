@@ -89,7 +89,7 @@ export function validateSettings(value: unknown): Settings {
   if (!value || typeof value !== 'object') return d;
   const s = value as Settings;
   if (Number.isFinite(s.drawSize)) d.drawSize = clampDrawSize(s.drawSize!);
-  for (const key of ['shake', 'efficient'] as const)
+  for (const key of ['shake', 'efficient', 'swapSticks'] as const)
     if (typeof s[key] === 'boolean') d[key] = s[key];
   for (const key of ['soundVolume', 'musicVolume'] as const)
     if (Number.isFinite(s[key]))

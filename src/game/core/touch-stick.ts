@@ -11,6 +11,25 @@ export const TOUCH_KNOB_RADIUS = 24;
 export const TOUCH_DEAD_ZONE = 8;
 /** How far from the tank a stick aims, in game pixels. How far it is pushed does not change this. */
 export const TOUCH_AIM_DISTANCE = 150;
+/** The size of the secondary-fire button. A touch this close to its middle presses it. */
+export const TOUCH_BUTTON_RADIUS = 28;
+/** From where the aim thumb landed to the middle of the button: clear of the ring and the knob. */
+export const TOUCH_BUTTON_DISTANCE = 112;
+
+/**
+ * Where the secondary-fire button stands for an aim stick that landed at `origin` on the picture
+ * `area` (all CSS pixels): diagonally up, toward the middle of the screen, or down where up would
+ * take it off the top.
+ */
+export function secondaryButtonAt(
+  origin: Vec,
+  area: { left: number; top: number; width: number },
+): Vec {
+  const step = TOUCH_BUTTON_DISTANCE * Math.SQRT1_2,
+    x = origin.x + (origin.x < area.left + area.width / 2 ? step : -step),
+    up = origin.y - step;
+  return { x, y: up - TOUCH_BUTTON_RADIUS >= area.top ? up : origin.y + step };
+}
 
 /** One stick under a thumb, in the pixels of the events: where it landed and where it is now. */
 export interface StickTouch {

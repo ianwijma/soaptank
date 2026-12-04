@@ -944,6 +944,44 @@ p {
   font-size: 11px;
   text-decoration: underline;
 }
+/* The draw size's box, mirrored to the right of the rows, holding an Off and an On. */
+.swap-sticks {
+  position: absolute;
+  left: 394px;
+  top: 112px;
+  width: 132px;
+  padding: 6px 12px 12px;
+  border: 1px solid #b7ddeb66;
+  border-radius: 6px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  font:
+    11px Arial,
+    sans-serif;
+}
+.swap-sticks legend {
+  padding: 0 4px;
+}
+.swap-sticks label {
+  padding: 7px 0;
+  border: 1px solid #b7ddeb;
+  text-align: center;
+  background: #a7bdd633;
+  cursor: pointer;
+}
+.swap-sticks label[data-selected] {
+  background: #a7bdd677;
+}
+/* The label shows the choice; the radio itself is there for keys and screen readers. */
+.swap-sticks input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.swap-sticks label:has(input:focus-visible) {
+  outline: 1px solid white;
+}
 .game-canvas {
   position: absolute;
   inset: 0;
@@ -977,6 +1015,25 @@ p {
   fill: #b5e8f566;
   stroke: #e1f5f7cc;
   stroke-width: 2;
+}
+/* The secondary-fire button beside the aim stick: its ring, brighter while it is held. */
+.touch-button {
+  fill: #08171e59;
+  stroke: #b5e8f5cc;
+  stroke-width: 2;
+}
+.touch-sticks [data-pressed] .touch-button {
+  fill: #b5e8f580;
+  stroke: #e1f5f7;
+}
+.touch-button-label {
+  fill: #e1f5f7;
+  font:
+    11px Arial,
+    sans-serif;
+  letter-spacing: 1px;
+  text-anchor: middle;
+  dominant-baseline: central;
 }
 /* The host is the box; the canvas covers the window, from the box's negative origin. */
 .game-canvas canvas {
@@ -2126,6 +2183,7 @@ p {
   pointer-events: none;
 }
 .pause-screen .settings-layers .draw-size,
+.pause-screen .settings-layers .swap-sticks,
 .pause-screen .settings-layers .restore-hotkeys {
   z-index: 118;
 }
@@ -2484,6 +2542,14 @@ p {
   /* Settings, from the menu (`.settings-screen`) and from pause: one column. */
   .authored-settings .draw-size {
     left: 209px;
+  }
+  /* No room beside the one column: smaller, in the corner right of HotKey Options. The box
+     clips what reaches below its 450 pixels. */
+  .authored-settings .swap-sticks {
+    left: 362px;
+    top: 388px;
+    width: 104px;
+    padding: 2px 6px 7px;
   }
   /* Over pause the first row starts higher: a lower box between it and the title. */
   .pause-screen .authored-settings .draw-size {

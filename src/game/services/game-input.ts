@@ -47,7 +47,7 @@ export class GameInput {
     };
     // Made first, so that on blur it stops its own fire before the keyboard and mouse device
     // pauses the game; in the combiner's order it is last.
-    this.touch = create((emit) => new TouchDevice(host, emit, area));
+    this.touch = create((emit) => new TouchDevice(host, emit, area, () => settings().swapSticks));
     this.devices = new DeviceCombiner([...[keyboardMouse, ...devices].map(create), this.touch]);
   }
   /** The touch sticks to draw; null while another device is in control, or none is. */

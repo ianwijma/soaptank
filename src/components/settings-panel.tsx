@@ -210,6 +210,35 @@ function DrawSizeSlider({
 }
 
 /**
+ * Which half of the screen the touch sticks are in. The authored screen has no row for it, so it is
+ * a box like the draw size's, with the Off and On of the rows.
+ */
+function SwapSticks({
+  swapped,
+  onChoose,
+}: {
+  swapped: boolean;
+  onChoose: (swapped: boolean) => void;
+}) {
+  return (
+    <fieldset className="swap-sticks">
+      <legend>Swap sticks</legend>
+      {[false, true].map((value) => (
+        <label key={String(value)} data-selected={swapped === value || undefined}>
+          <input
+            type="radio"
+            name="swap-sticks"
+            checked={swapped === value}
+            onChange={() => onChoose(value)}
+          />
+          {value ? 'On' : 'Off'}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/**
  * Where a piece of the settings screen carries a volume slider: the room of the row's two authored
  * buttons. The pause screen groups a row's buttons in one piece; the menu has them as two pieces,
  * and the slider goes with the later one.
@@ -626,10 +655,16 @@ export function SettingsPanel({
           );
         })}
       {active && !hotkeys ? (
-        <DrawSizeSlider
-          chosen={settings.drawSize}
-          onChoose={(drawSize) => onChange({ ...settings, drawSize })}
-        />
+        <>
+          <DrawSizeSlider
+            chosen={settings.drawSize}
+            onChoose={(drawSize) => onChange({ ...settings, drawSize })}
+          />
+          <SwapSticks
+            swapped={settings.swapSticks}
+            onChoose={(swapSticks) => onChange({ ...settings, swapSticks })}
+          />
+        </>
       ) : active && hotkeys ? (
         <button
           className="restore-hotkeys"
