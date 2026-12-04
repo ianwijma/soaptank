@@ -66,6 +66,16 @@ export function createRunSaves(store: RunStore = runStore) {
       waiting.delete(slot);
       void put(slot, save);
     },
+    /** The slot's run save, with a save still waiting to be written handed to the store first. */
+    read(slot: number, from?: 'backup') {
+      const next = waiting.get(slot);
+      if (next) {
+        waiting.delete(slot);
+        void put(slot, next);
+      }
+      // The store keeps the order of its calls: the writes made so far are in what is read.
+      return store.read(slot, from);
+    },
     /** Removes the slot's run save, and the ones still waiting to be written. */
     remove(slot: number) {
       waiting.delete(slot);

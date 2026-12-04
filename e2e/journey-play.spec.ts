@@ -2,15 +2,17 @@ import { expect, test } from '@playwright/test';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import {
   chooseUpgrade,
-  continueWithSavedAvatars,
+  continueSavedRun,
   expectPlayerTank,
   expectTankCanBeEdited,
   pauseGame,
+  playerFieldPosition,
   playUntilFieldCleared,
   playUntilNextField,
   playUntilUpgradeOffered,
   playerTankName,
   quitToMainMenu,
+  replaceRunKeepingAvatars,
   resumeGame,
   startNewGame,
 } from './helpers/journey/play';
@@ -41,10 +43,17 @@ test('journey: play, pause, upgrade, clear a field, quit and continue', async ({
   await playUntilFieldCleared(page);
   await expectTankCanBeEdited(page);
 
+  const position = await playerFieldPosition(page);
   await quitToMainMenu(page);
-  // Reloading drops the profile from memory, so continuing reads the saved progression.
+  // Reloading drops everything from memory, so Continue reads the saved run.
   await reloadGame(page);
-  await continueWithSavedAvatars(page);
+  await continueSavedRun(page);
   await expectPlayerTank(page, upgrade);
+  expect(await playerFieldPosition(page)).toBe(position);
+  await quitToMainMenu(page);
+  // A new game over it can still start from the saved progression.
+  await replaceRunKeepingAvatars(page);
+  await expectPlayerTank(page, upgrade);
+  expect(await playerFieldPosition(page)).toBe('Position (0, 0)');
   expect(errors).toEqual([]);
 });

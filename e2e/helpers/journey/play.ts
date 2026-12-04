@@ -30,19 +30,43 @@ const pausedDialog = (page: Page) => page.getByRole('dialog', { name: 'Paused', 
 const upgradeDialog = (page: Page) =>
   page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
 
-/** Main menu Play, then the tank sources dialog. */
-async function startRun(page: Page, savedAvatars: boolean) {
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+/** Main menu Play (New game when there is a saved run), then the tank sources dialog. */
+async function startRun(page: Page, savedAvatars: boolean, replaces = false) {
+  if (replaces) {
+    await page.getByRole('button', { name: 'New game', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Start a new game?', exact: true })
+      .getByRole('button', { name: 'NEW GAME', exact: true })
+      .click();
+  } else await page.getByRole('button', { name: 'Play', exact: true }).click();
   const sources = page.getByRole('dialog', { name: 'Choose your tanks' });
   const saved = sources.getByRole('checkbox', { name: 'Use saved avatars from previous game' });
   if (savedAvatars) await saved.check();
   else if (await saved.isChecked()) await saved.uncheck();
   await fixNextRunSeed(page, RUN_SEED);
   await sources.getByRole('button', { name: 'PLAY', exact: true }).click();
+  await expectRunStarted(page);
+}
+
+async function expectRunStarted(page: Page) {
   // The canvas of a run is as large as the window now, and a shared or busy machine is slow to
   // start its renderer: it gets a longer wait than the default.
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
   await expect(tankHealth(page)).toBeAttached();
+}
+
+/** Main menu Continue: the saved run goes on. */
+export async function continueSavedRun(page: Page) {
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expectRunStarted(page);
+}
+
+/** New game over a saved run, with the saved progression (the avatars). */
+export const replaceRunKeepingAvatars = (page: Page) => startRun(page, true, true);
+
+/** Where the map says the tank is. */
+export async function playerFieldPosition(page: Page) {
+  return (await mapDescription(page).textContent())!.match(/Position \(-?\d+, -?\d+\)/)![0];
 }
 
 export const startNewGame = (page: Page) => startRun(page, false);

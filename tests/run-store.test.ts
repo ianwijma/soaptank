@@ -91,11 +91,13 @@ test('writing over an unreadable current checkpoint keeps the good backup', asyn
   expect(await store.read(1)).toEqual(backup(1));
 });
 
-test('nothing usable reads as none', async () => {
+test('a slot with nothing readable says so', async () => {
   const { factory, store } = setup();
   await store.write(1, { level: 1 });
   await putRaw(factory, '1.current', '{damaged');
-  expect(await store.read(1)).toEqual({ status: 'none' });
+  expect(await store.read(1)).toEqual({ status: 'unreadable' });
+  // Nothing behind it: asked for the backup alone, the slot holds none.
+  expect(await store.read(1, 'backup')).toEqual({ status: 'none' });
 });
 
 test('remove takes the current checkpoint and the backup', async () => {
@@ -105,7 +107,7 @@ test('remove takes the current checkpoint and the backup', async () => {
   expect(await store.remove(1)).toBe(true);
   expect(await store.read(1)).toEqual({ status: 'none' });
   await putRaw(factory, '1.current', '{damaged');
-  expect(await store.read(1)).toEqual({ status: 'none' });
+  expect(await store.read(1)).toEqual({ status: 'unreadable' });
 });
 
 test('calls take effect in the order made, with the value as it was then', async () => {
