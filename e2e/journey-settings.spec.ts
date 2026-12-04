@@ -18,7 +18,7 @@ test('journey: change settings and key bindings, reload and find them kept', asy
   await openGame(page);
   await openSettings(page);
   await chooseSetting(page, 'Music', 'Off');
-  await chooseSetting(page, 'Sound effects', 'Off');
+  await chooseSetting(page, 'Sound', 'Off');
   await chooseSetting(page, 'Screen Shake', 'Off');
   // Nothing chosen yet: the desktop's default. A choice rescales the stage at once.
   const drawSize = page.getByRole('slider', { name: 'Draw size' });
@@ -41,7 +41,7 @@ test('journey: change settings and key bindings, reload and find them kept', asy
   await openSettings(page);
   await expect(page.getByRole('slider', { name: 'Draw size' })).toHaveValue('1.25');
   await expectSetting(page, 'Music', 'Off');
-  await expectSetting(page, 'Sound effects', 'Off');
+  await expectSetting(page, 'Sound', 'Off');
   await expectSetting(page, 'Screen Shake', 'Off');
   await openKeyBindings(page);
   expect(await keyBindingsShown(page)).toContain('L');

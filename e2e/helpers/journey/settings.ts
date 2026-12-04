@@ -1,8 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from '../main-menu';
 
-export type Setting =
-  'Music' | 'Sound effects' | 'Screen Shake' | 'Efficiency Mode (Slow Computers)';
+export type Setting = 'Music' | 'Sound' | 'Screen Shake' | 'Efficiency Mode (Slow Computers)';
 
 const settingsDialog = (page: Page) => page.getByRole('dialog', { name: 'Settings', exact: true });
 

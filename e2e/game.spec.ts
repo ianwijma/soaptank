@@ -19,7 +19,7 @@ test('smoke path: menu, local enemy creator, settings, exploration and pause', a
   await page.getByRole('button', { name: 'Back to main menu' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page
-    .getByRole('group', { name: 'Sound effects' })
+    .getByRole('group', { name: 'Sound', exact: true })
     .getByRole('radio', { name: 'Off', exact: true })
     .check();
   await page.screenshot();

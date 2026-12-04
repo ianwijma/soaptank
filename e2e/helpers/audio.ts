@@ -18,7 +18,10 @@ type AudioProbe = {
   effects: number;
   /** Set to measure the outputs the game connects from now on. */
   metering: boolean;
-  /** Shot sounds, on measured outputs, whose signal went through to the speakers. */
+  /**
+   * Channels that carried a measured shot sound through to the speakers. It counts a channel once,
+   * however many shots follow, so it only tells whether any such shot was heard.
+   */
   heard: number;
   /** Rendered blocks with signal that reached the speakers, per channel, since the last reset. */
   loud: { sound: number; music: number };
@@ -87,7 +90,8 @@ export async function watchAudio(page: Page, options: { gesturesOnly?: boolean }
 
     // Meters sit inside the game's own connections and pass the signal on. They add no path of
     // their own: what the game does not connect to the speakers is never measured. The game plays
-    // each voice into a channel node (sounds or music), and each channel into the speakers.
+    // each voice into a channel node (sounds or music), and each channel into the speakers. Every
+    // spec that watches audio has the two channel meters; a voice gets one only while `metering`.
     type Channel = { kind?: 'sound' | 'music'; shot: boolean; counted: boolean };
     const channels = new WeakMap<AudioNode, Channel>();
     const voices = new WeakMap<AudioNode, { shot: boolean }>();

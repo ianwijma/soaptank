@@ -2,7 +2,7 @@
  * What a stored profile record must look like, field by field. Pure: the profile service and
  * the `.soapprofile` import share this one validation.
  */
-import { DEFAULT_SETTINGS } from './constants';
+import { DEFAULT_SETTINGS, VOLUME_STEPS } from './constants';
 import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
@@ -90,7 +90,8 @@ export function validateSettings(value: unknown): Settings {
   for (const key of ['sound', 'music', 'shake', 'efficient'] as const)
     if (typeof s[key] === 'boolean') d[key] = s[key];
   for (const key of ['soundVolume', 'musicVolume'] as const)
-    if (Number.isFinite(s[key])) d[key] = Math.min(1, Math.max(0, s[key]));
+    if (Number.isFinite(s[key]))
+      d[key] = Math.round(Math.min(1, Math.max(0, s[key])) * VOLUME_STEPS) / VOLUME_STEPS;
   for (const key of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const)
     if (validHotkey(s[key])) d[key] = canonicalHotkey(s[key]);
   return d;

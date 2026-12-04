@@ -27,6 +27,8 @@ export const CLASS_PIXELS: readonly number[] = TIERS.map((t) => t.maxBodyPixels 
 export const CLASS_RINGS: readonly number[] = TIERS.map((t) => t.ring);
 export const FIELD_RADIUS = 423.75;
 export const BULLET_RADIUS = 415;
+/** A volume (0 to 1) moves in this many steps: the sliders, and a stored value is rounded to one. */
+export const VOLUME_STEPS = 10;
 export const DEFAULT_SETTINGS = {
   drawSize: null,
   sound: true,

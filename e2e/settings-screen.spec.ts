@@ -20,7 +20,7 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   await expect(efficiency.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: /FPS/ })).toHaveCount(0);
   const musicVolume = dialog.getByRole('slider', { name: 'Music volume' }),
-    soundVolume = dialog.getByRole('slider', { name: 'Sound effects volume' });
+    soundVolume = dialog.getByRole('slider', { name: 'Sound volume' });
   await expect(musicVolume).toHaveValue('100');
   await expect(soundVolume).toHaveValue('100');
   await musicVolume.fill('30');
@@ -28,15 +28,20 @@ test(`menu settings use authored frames and commit unrestricted duplicate hotkey
   await page.keyboard.press('ArrowLeft');
   await expect(musicVolume).toHaveAttribute('aria-valuetext', '30%');
   await expect(soundVolume).toHaveAttribute('aria-valuetext', '90%');
-  // The sliders are inside the screen and clear of the switches.
-  const box = (await dialog.getByRole('group', { name: 'Volume' }).boundingBox())!;
-  const window = page.viewportSize()!;
-  expect(box.x + box.width).toBeLessThanOrEqual(window.width);
-  const on = (await dialog
-    .getByRole('group', { name: 'Music', exact: true })
-    .getByRole('radio', { name: 'On', exact: true })
-    .boundingBox())!;
-  expect(box.x).toBeGreaterThan(on.x + on.width);
+  // Each slider sits just above its own switch's buttons and no further right than they reach.
+  for (const [slider, group] of [
+    [musicVolume, 'Music'],
+    [soundVolume, 'Sound'],
+  ] as const) {
+    const switches = dialog.getByRole('group', { name: group, exact: true });
+    const off = (await switches.getByRole('radio', { name: 'Off', exact: true }).boundingBox())!,
+      on = (await switches.getByRole('radio', { name: 'On', exact: true }).boundingBox())!,
+      box = (await slider.boundingBox())!;
+    expect(box.x).toBeGreaterThan(off.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(on.x + on.width + 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(off.y + 1);
+    expect(off.y - (box.y + box.height)).toBeLessThan(12);
+  }
   await dialog.screenshot();
   await dialog.getByRole('button', { name: 'HotKey Options' }).click();
   await expect(dialog.getByRole('button', { name: 'Change target lock key' })).toHaveCount(0);

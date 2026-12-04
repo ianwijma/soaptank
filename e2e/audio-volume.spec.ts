@@ -2,12 +2,28 @@ import { expect, test, type Page } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
 import { watchAudio, audioState, loudness, resetLoudness } from './helpers/audio';
 
+/** Press an end of a slider's track, so that the pointer has to reach it. */
+async function drag(page: Page, name: string, value: 0 | 100) {
+  const slider = page.getByRole('slider', { name });
+  const box = (await slider.boundingBox())!;
+  await slider.click({ position: { x: value ? box.width - 1 : 1, y: box.height / 2 } });
+  await expect(slider).toHaveValue(String(value));
+}
+
+const stored = (page: Page) =>
+  page.evaluate(() => {
+    const { musicVolume, soundVolume, music, sound } = JSON.parse(
+      localStorage.getItem('soaptank.profile.v1')!,
+    ).settings;
+    return { musicVolume, soundVolume, music, sound };
+  });
+
 /** From a running game: set both sliders in the pause menu's settings and go back to the game. */
-async function setVolumes(page: Page, music: number, sounds: number) {
+async function setVolumes(page: Page, music: 0 | 100, sound: 0 | 100) {
   await page.getByRole('button', { name: 'Pause game' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('slider', { name: 'Music volume' }).fill(String(music));
-  await page.getByRole('slider', { name: 'Sound effects volume' }).fill(String(sounds));
+  await drag(page, 'Music volume', music);
+  await drag(page, 'Sound volume', sound);
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
   await page.getByRole('button', { name: 'PLAY', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toHaveCount(0);
@@ -26,7 +42,9 @@ async function fire(page: Page) {
   return loudness(page);
 }
 
-test('a volume at zero silences its own channel only, and both are kept', async ({ page }) => {
+test('a volume at zero silences its own channel only; a pause change is stored by the next save', async ({
+  page,
+}) => {
   test.setTimeout(120000);
   await watchAudio(page);
   await page.goto('/');
@@ -53,27 +71,24 @@ test('a volume at zero silences its own channel only, and both are kept', async 
   expect(noSounds.music).toBeGreaterThan(0);
   expect(noSounds.sound).toBe(0);
 
-  // Like the Off switches, a change made during a run is saved when the settings close on the menu.
+  // The pause menu's DONE does not write the profile, and neither does leaving for the menu: as
+  // with the Off switches, the change lives in the session until the next save of any kind.
+  const untouched = { musicVolume: 1, soundVolume: 1, music: true, sound: true };
+  expect(await stored(page)).toEqual(untouched);
   await page.getByRole('button', { name: 'Pause game' }).click();
   await page.getByRole('button', { name: 'Main menu', exact: true }).click();
   await waitForMainMenu(page);
+  expect(await stored(page)).toEqual(untouched);
+  // Here the next save is the menu's own settings closing, with nothing changed in them.
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(page.getByRole('slider', { name: 'Sound effects volume' })).toHaveValue('0');
+  await expect(page.getByRole('slider', { name: 'Sound volume' })).toHaveValue('0');
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
-  const saved = await page.evaluate(
-    () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings,
-  );
-  expect([saved.musicVolume, saved.soundVolume, saved.music, saved.sound]).toEqual([
-    1,
-    0,
-    true,
-    true,
-  ]);
+  expect(await stored(page)).toEqual({ ...untouched, soundVolume: 0 });
   // The stored volume applies to the next visit, before any slider is touched.
   await page.reload();
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(page.getByRole('slider', { name: 'Sound effects volume' })).toHaveValue('0');
+  await expect(page.getByRole('slider', { name: 'Sound volume' })).toHaveValue('0');
   await expect(page.getByRole('slider', { name: 'Music volume' })).toHaveValue('100');
 });

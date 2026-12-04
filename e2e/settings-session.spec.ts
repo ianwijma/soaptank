@@ -56,7 +56,7 @@ test(`efficiency lasts for the session and its coupled settings are saved`, asyn
   await load(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(efficiency(page, false)).toBeChecked();
-  for (const label of ['Music', 'Sound effects', 'Screen Shake'])
+  for (const label of ['Music', 'Sound', 'Screen Shake'])
     await expect(
       page
         .getByRole('group', { name: label, exact: true })

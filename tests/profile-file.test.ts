@@ -89,6 +89,8 @@ test('a version 2 profile without volumes loads them full; stored volumes are ke
   };
   expect(volumes(0, 0.4)).toEqual([0, 0.4]);
   expect(volumes(-1, 7)).toEqual([0, 1]);
+  // A value between two steps of the sliders is rounded to one, so the thumb can show it.
+  expect(volumes(0.35, 0.249)).toEqual([0.4, 0.2]);
   expect(volumes('0', null)).toEqual([1, 1]);
 });
 

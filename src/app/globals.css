@@ -810,9 +810,9 @@ p {
   margin-top: 13px;
   font-size: 9px;
 }
-.draw-size,
-.volume {
+.draw-size {
   position: absolute;
+  left: 33px;
   top: 112px;
   width: 136px;
   padding: 12px;
@@ -822,28 +822,8 @@ p {
     11px Arial,
     sans-serif;
 }
-.draw-size {
-  left: 33px;
-}
-.volume {
-  right: 33px;
-}
-.draw-size legend,
-.volume legend {
+.draw-size legend {
   padding: 0 4px;
-}
-.volume label {
-  display: block;
-  text-align: center;
-  margin: 2px 0 4px;
-}
-.volume input {
-  display: block;
-  width: 100%;
-  accent-color: #d1f9ff;
-}
-.volume div + div {
-  margin-top: 8px;
 }
 .draw-size > label {
   display: block;
@@ -1824,15 +1804,31 @@ p {
   position: absolute;
   white-space: nowrap;
 }
-.authored-settings .draw-size,
-.authored-settings .volume {
-  width: 132px;
-}
 .authored-settings .draw-size {
   left: 24px;
+  width: 132px;
 }
-.authored-settings .volume {
-  right: 24px;
+/* A volume slider on its switch's heading line; the panel places it (`volumeAt`). */
+.authored-settings .settings-volume {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: white;
+  font:
+    11px Arial,
+    sans-serif;
+}
+.authored-settings .settings-volume input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  accent-color: #d1f9ff;
+}
+.authored-settings .settings-volume span {
+  width: 28px;
+  text-align: right;
 }
 .authored-settings .back-orb .settings-action {
   border-radius: 50%;
@@ -1901,7 +1897,6 @@ p {
   pointer-events: none;
 }
 .pause-screen .settings-layers .draw-size,
-.pause-screen .settings-layers .volume,
 .pause-screen .settings-layers .restore-hotkeys {
   z-index: 118;
 }

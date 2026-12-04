@@ -14,8 +14,21 @@ class FakeBuffer {
     this.samples = samples.slice();
   }
 }
+/** An audio parameter; a ramp is taken to its end at once, and its end time is kept. */
+class FakeParam {
+  value = 1;
+  rampEnd: number | null = null;
+  cancelScheduledValues() {}
+  setValueAtTime(value: number) {
+    this.value = value;
+  }
+  linearRampToValueAtTime(value: number, time: number) {
+    this.value = value;
+    this.rampEnd = time;
+  }
+}
 class FakeGain {
-  gain = { value: 1 };
+  gain = new FakeParam();
   connected = false;
   /** Where it leads: a channel's volume node, or the context's destination. */
   next: unknown = null;
@@ -53,6 +66,7 @@ const contexts: FakeContext[] = [];
 class FakeContext {
   state: 'suspended' | 'interrupted' | 'running' | 'closed' = 'running';
   destination = {};
+  currentTime = 5;
   sources: FakeSource[] = [];
   resumes = 0;
   /** Set to keep a resume pending, as a context that is still waking up. */
@@ -169,6 +183,9 @@ test('each volume scales its own channel, playing or not, and leaves the rest al
   }
   manager.setVolumes(0.3, 0.7);
   expect([soundChannel.gain.value, musicChannel.gain.value]).toEqual([0.3, 0.7]);
+  // Ramped from the context's clock, briefly, rather than set in one jump.
+  for (const channel of [soundChannel, musicChannel])
+    expect(channel.gain.rampEnd).toBeCloseTo(5.03);
   manager.setVolumes(0, 1);
   expect([soundChannel.gain.value, musicChannel.gain.value]).toEqual([0, 1]);
   // The voices keep their own levels, and new ones go through the same two nodes.

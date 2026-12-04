@@ -45,7 +45,7 @@ export const SETTING_ROWS = [
   {
     name: 'Sounds_mc',
     key: 'sound',
-    label: 'Sound effects',
+    label: 'Sound',
     names: ['s1', 's2'],
     values: [false, true],
     labels: ['Off', 'On'],

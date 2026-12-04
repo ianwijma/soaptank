@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type Ref,
 } from 'react';
-import { DEFAULT_SETTINGS, VISIBLE_AREA } from '@/game/core/constants';
+import { DEFAULT_SETTINGS, VISIBLE_AREA, VOLUME_STEPS } from '@/game/core/constants';
 import { DRAW_SIZE_MAX, DRAW_SIZE_MIN, DRAW_SIZE_STEP } from '@/game/core/draw-size';
 import type { Settings } from '@/game/core/types';
 import { deviceDrawSize } from '@/game/services/device-draw-size';
@@ -20,6 +20,8 @@ import {
   SettingsMotion,
   changeSetting,
   type Hotkey,
+  type SettingsElement,
+  type SettingsLayout,
 } from '@/game/core/settings-screen';
 import { canonicalHotkey, hotkeyLabel, validHotkey } from '@/game/core/hotkeys';
 type Piece = (typeof SETTINGS_SCREEN.pause.settings.pieces)[number];
@@ -108,44 +110,72 @@ function DrawSizeSlider({
   );
 }
 
+/** Each volume belongs to the switch with these two buttons; the name holds the row's heading. */
 const VOLUMES = [
-  ['musicVolume', 'Music', 'Music volume'],
-  ['soundVolume', 'Sounds', 'Sound effects volume'],
+  { key: 'musicVolume', buttons: ['m1', 'm2'], name: 'Music volume' },
+  { key: 'soundVolume', buttons: ['s1', 's2'], name: 'Sound volume' },
 ] as const;
+/** Room for the row's heading ("Music", "Sound:"), and the slider's height. */
+const VOLUME_HEADING = 48;
+const VOLUME_HEIGHT = 16;
 
-/** The two volumes in percent. They apply as the thumb moves; the Off switches stay separate. */
-function VolumeSliders({
-  settings,
-  onChange,
+/**
+ * Where a piece of the settings screen carries a volume slider: on its switch's heading line, just
+ * above the two buttons and no wider than they are. The pause screen groups a row's buttons in one
+ * piece; the menu has them as two pieces, and the slider goes with the later one, so that it
+ * follows its switch in the tab order.
+ */
+function volumeAt(layout: SettingsLayout, piece: SettingsElement) {
+  const grouped = piece.children.length > 0;
+  for (const volume of VOLUMES) {
+    const buttons = (grouped ? piece.children : layout.pieces).filter((p) =>
+      volume.buttons.some((name) => name === p.name),
+    );
+    if (buttons.length < 2 || (!grouped && buttons[1].name !== piece.name)) continue;
+    const origin = grouped ? { x: 0, y: 0 } : piece;
+    const left = Math.min(...buttons.map((p) => p.x + p.bounds.x * p.scaleX)),
+      right = Math.max(...buttons.map((p) => p.x + (p.bounds.x + p.bounds.width) * p.scaleX)),
+      top = buttons[0].y + buttons[0].bounds.y * buttons[0].scaleY;
+    return {
+      ...volume,
+      style: {
+        left: left - origin.x + VOLUME_HEADING,
+        top: top - origin.y - VOLUME_HEIGHT - 2,
+        width: right - left - VOLUME_HEADING,
+        height: VOLUME_HEIGHT,
+      },
+    };
+  }
+  return null;
+}
+
+/** A volume in percent. It applies as the thumb moves; the Off switch stays separate. */
+function VolumeSlider({
+  name,
+  volume,
+  style,
+  onChoose,
 }: {
-  settings: Settings;
-  onChange: (settings: Settings) => void;
+  name: string;
+  volume: number;
+  style: CSSProperties;
+  onChoose: (volume: number) => void;
 }) {
+  const percent = Math.round(volume * 100);
   return (
-    <fieldset className="volume">
-      <legend>Volume</legend>
-      {VOLUMES.map(([key, label, name]) => {
-        const percent = Math.round(settings[key] * 100);
-        return (
-          <div key={key}>
-            <label htmlFor={key}>
-              {label} {percent}%
-            </label>
-            <input
-              id={key}
-              aria-label={name}
-              aria-valuetext={`${percent}%`}
-              type="range"
-              min={0}
-              max={100}
-              step={10}
-              value={percent}
-              onChange={(e) => onChange({ ...settings, [key]: Number(e.target.value) / 100 })}
-            />
-          </div>
-        );
-      })}
-    </fieldset>
+    <span className="settings-volume" style={style}>
+      <input
+        aria-label={name}
+        aria-valuetext={`${percent}%`}
+        type="range"
+        min={0}
+        max={100}
+        step={100 / VOLUME_STEPS}
+        value={percent}
+        onChange={(e) => onChoose(Number(e.target.value) / 100)}
+      />
+      <span aria-hidden="true">{percent}%</span>
+    </span>
   );
 }
 
@@ -432,6 +462,15 @@ export function SettingsPanel({
                     ? (screen === 'settings' ? motion.settings : motion.hotkeys)[piece.name]
                     : piece;
                   const id = `${screen}:${piece.name}`;
+                  const volume = screen === 'settings' ? volumeAt(layout, piece) : null;
+                  const slider = volume ? (
+                    <VolumeSlider
+                      name={volume.name}
+                      volume={settings[volume.key]}
+                      style={volume.style}
+                      onChoose={(value) => onChange({ ...settings, [volume.key]: value })}
+                    />
+                  ) : null;
                   const children = piece.children.length
                     ? piece.children.map((p) => (
                         <span key={p.name}>{renderLeaf(p, screen, row)}</span>
@@ -451,9 +490,13 @@ export function SettingsPanel({
                       {row ? (
                         <fieldset className="settings-row" aria-label={row.label}>
                           {children}
+                          {slider}
                         </fieldset>
                       ) : (
-                        children
+                        <>
+                          {children}
+                          {slider}
+                        </>
                       )}
                     </div>
                   );
@@ -462,13 +505,10 @@ export function SettingsPanel({
           );
         })}
       {active && !hotkeys ? (
-        <>
-          <DrawSizeSlider
-            chosen={settings.drawSize}
-            onChoose={(drawSize) => onChange({ ...settings, drawSize })}
-          />
-          <VolumeSliders settings={settings} onChange={onChange} />
-        </>
+        <DrawSizeSlider
+          chosen={settings.drawSize}
+          onChoose={(drawSize) => onChange({ ...settings, drawSize })}
+        />
       ) : active && hotkeys ? (
         <button
           className="restore-hotkeys"

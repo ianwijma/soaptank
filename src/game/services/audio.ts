@@ -9,6 +9,7 @@ const SOUND_IDS: Partial<Record<WorldEvent['type'], number>> = {
   pop: 566,
   death: 565,
 };
+const VOLUME_RAMP_SECONDS = 0.03;
 /** One music voice: its volume stays while a finished source is replaced. */
 type Music = { buffer: AudioBuffer; gain: GainNode; source: AudioBufferSourceNode | null };
 /**
@@ -71,10 +72,20 @@ export class AudioManager {
     gain.connect(output);
     return gain;
   }
-  /** The volume settings, 0 to 1. They scale what is playing now as well. */
+  /**
+   * The volume settings, 0 to 1. They scale what is playing now as well, over a short ramp: a
+   * level that jumps while a tone plays clicks.
+   */
   setVolumes(sound: number, music: number) {
-    this.soundOutput.gain.value = sound;
-    this.musicOutput.gain.value = music;
+    const now = this.context.currentTime;
+    for (const [channel, volume] of [
+      [this.soundOutput, sound],
+      [this.musicOutput, music],
+    ] as const) {
+      channel.gain.cancelScheduledValues(now);
+      channel.gain.setValueAtTime(channel.gain.value, now);
+      channel.gain.linearRampToValueAtTime(volume, now + VOLUME_RAMP_SECONDS);
+    }
   }
   playEvents(events: WorldEvent[], settings: Settings) {
     // Decided by the maintainer (2026-12-04): an effect that is due while the context is not
