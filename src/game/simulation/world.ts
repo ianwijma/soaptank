@@ -368,6 +368,10 @@ export class World {
   get unlockedParts() {
     return this.partUnlocks.parts;
   }
+  /** Only a restore sets the unlocked parts from outside. */
+  restoreUnlockedParts(parts: readonly number[]) {
+    this.partUnlocks.restore([...parts]);
+  }
   /**
    * The random state and the unlocked parts the run keeps: an open edit menu's draws are left
    * out, as Back would leave them.
