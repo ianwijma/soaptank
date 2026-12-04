@@ -2,7 +2,6 @@ import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
 import {
   BOSS_TRIGGER_GROWTH,
-  CLASS_SPEED,
   FIELD_RADIUS,
   GROWTH_LENGTH,
   SIMULATION_BOX,
@@ -68,6 +67,7 @@ import { FieldRuntime } from './field-runtime';
 import { StepTimers } from './step-timers';
 import { controlPlayerDirection } from './player-direction';
 import { playerVelocity } from './player-velocity';
+import { playerHandling } from './play-stats';
 import {
   tickGuns,
   triggerPlayerPrimaries,
@@ -1039,10 +1039,10 @@ export class World {
   }
   private movePlayer(input: InputFrame) {
     const p = this.player,
-      speed = CLASS_SPEED[p.design.classId - 1] ?? 1;
-    const max = 6 * speed * (p.status.sticky > 0 ? 0.3 : 1);
+      handling = playerHandling(p.design);
+    const max = handling.topSpeed * (p.status.sticky > 0 ? 0.3 : 1);
     // In place: the camera and the tank's readers hold this object.
-    const next = playerVelocity(p.velocity, p.push, input, 0.6 * speed, max);
+    const next = playerVelocity(p.velocity, p.push, input, handling, max);
     Object.assign(p.velocity, next.velocity);
     p.push = next.push;
     this.shiftFieldObjects(p.velocity);
