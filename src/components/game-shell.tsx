@@ -66,6 +66,7 @@ import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
 import { Dialog } from './ui';
 import { UpdateNotice } from './update-notice';
+import { KeysNotice } from './keys-notice';
 import { mayReloadForUpdate, showsUpdateNotice } from '@/game/core/app-update';
 import { AppUpdate } from '@/game/services/service-worker';
 
@@ -138,8 +139,6 @@ export default function GameShell() {
   // Play started without being able to write the profile: changes may not be saved.
   const [startUnsaved, setStartUnsaved] = useState(false);
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
-  // The one-time pointer to actions with no key, while it shows.
-  const [keysNotice, setKeysNotice] = useState('');
   const menuOverlay = useRef<HTMLFieldSetElement>(null);
   const shell = useRef<HTMLElement>(null),
     fitProbe = useRef<HTMLDivElement>(null),
@@ -255,20 +254,6 @@ export default function GameShell() {
       return next;
     });
   }
-  // Shown on the menu once per profile: it stays until the player does something else, and is
-  // marked as seen so that it does not come back.
-  const onPlainMenu = !!pack && !selecting && screen === 'menu' && overlay === null;
-  useEffect(() => {
-    if (!onPlainMenu || !profile) {
-      setKeysNotice('');
-      return;
-    }
-    if (profile.unsetKeysNoticeSeen) return;
-    const text = unsetKeysNotice(profile.settings);
-    if (!text) return;
-    setKeysNotice(text);
-    updateProfile((p) => ({ ...p, unsetKeysNoticeSeen: true }));
-  }, [onPlainMenu, profile]);
   function showScreen(next: Screen) {
     if (next === 'menu' && screen !== 'menu' && profile) {
       setMenuMotion(new MainMenuMotion());
@@ -900,13 +885,18 @@ export default function GameShell() {
         shown={showsUpdateNotice({ ...updateState, updateReady })}
         onReload={() => appUpdate.apply()}
       />
+      {/* After the update notice in the page: the stylesheet stacks the two. */}
+      <KeysNotice
+        text={
+          updateState.onMainMenu && profile && !profile.unsetKeysNoticeDismissed
+            ? unsetKeysNotice(profile.settings)
+            : ''
+        }
+        onDismiss={() => updateProfile((p) => ({ ...p, unsetKeysNoticeDismissed: true }))}
+      />
       {/* A small notice over the bottom of the window; it takes no room from the stage. */}
       <p className="save-notice" aria-live="polite">
-        {storageError
-          ? 'LOCAL SAVING UNAVAILABLE'
-          : startUnsaved
-            ? 'CHANGES MAY NOT BE SAVED'
-            : keysNotice}
+        {storageError ? 'LOCAL SAVING UNAVAILABLE' : startUnsaved ? 'CHANGES MAY NOT BE SAVED' : ''}
       </p>
     </main>
   );

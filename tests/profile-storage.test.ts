@@ -95,7 +95,7 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
         'secondaryHelpSeen',
         'tankViewerHelpSeen',
         'creatorHelpSeen',
-        'unsetKeysNoticeSeen',
+        'unsetKeysNoticeDismissed',
         'progression',
         'tanks',
         'settings',

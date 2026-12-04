@@ -7,7 +7,7 @@ import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
 import { validHotkey, canonicalHotkey } from './hotkeys';
-import { HOTKEYS } from './settings-screen';
+import { HOTKEYS, unsetKeysNotice } from './settings-screen';
 import type { Profile, Settings, TankDesign, TankPart } from './types';
 import { PART_BY_ID, AVATARS, ENEMIES, BOSSES } from '../data/catalog';
 import { normalizeDesign } from '../simulation/design-stats';
@@ -31,7 +31,7 @@ export function defaultProfile(): Profile {
     secondaryHelpSeen: false,
     tankViewerHelpSeen: false,
     creatorHelpSeen: false,
-    unsetKeysNoticeSeen: false,
+    unsetKeysNoticeDismissed: false,
     progression: [],
     tanks: [],
     settings: { ...DEFAULT_SETTINGS },
@@ -175,6 +175,7 @@ export function validateProfile(record: Record<string, unknown>, version: number
   const progression = Array.isArray(p.progression)
     ? p.progression.filter(validateDesign).slice(0, LEVEL_COUNT).map(normalizeDesign)
     : [];
+  const settings = restoreSettings(p.settings);
   return {
     ...defaultProfile(),
     // The version the record was upgraded to, so a save does not write an older number.
@@ -187,8 +188,9 @@ export function validateProfile(record: Record<string, unknown>, version: number
     secondaryHelpSeen: p.secondaryHelpSeen === true,
     tankViewerHelpSeen: p.tankViewerHelpSeen === true,
     creatorHelpSeen: p.creatorHelpSeen === true,
-    unsetKeysNoticeSeen: p.unsetKeysNoticeSeen === true,
-    settings: restoreSettings(p.settings),
+    // With every action on a key there is nothing a dismissal could still be about.
+    unsetKeysNoticeDismissed: p.unsetKeysNoticeDismissed === true && !!unsetKeysNotice(settings),
+    settings,
     tanks: Array.isArray(p.tanks)
       ? p.tanks.filter(validateDesign).slice(0, 200).map(normalizeDesign)
       : [],

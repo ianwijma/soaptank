@@ -69,7 +69,8 @@ export function profileFromFile(
     return { ok: false, reason: 'This file is not valid JSON text, so it is not a profile.' };
   }
   const read = readProfileValue(value, steps, current);
-  if (read.ok) return read;
+  // A dismissed pointer stays behind: an imported profile with an unset action points it out.
+  if (read.ok) return { ok: true, profile: { ...read.profile, unsetKeysNoticeDismissed: false } };
   if (read.reason === 'newer')
     return { ok: false, reason: 'This profile was written by a newer version of the game.' };
   if (read.reason === 'failed')
