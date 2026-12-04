@@ -335,6 +335,7 @@
     "svg-masks.spec.ts": "presentation",
     "tactical-hud.spec.ts": "presentation",
     "tank-art.spec.ts": "presentation",
+    "tap-hints.spec.ts": "presentation",
     "tank-viewer.spec.ts": "presentation",
     "touch-controls.spec.ts": "engine",
     "turret-protection.spec.ts": "engine",
