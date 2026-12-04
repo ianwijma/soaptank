@@ -2,7 +2,7 @@ import type { InputFrame, Settings } from '../core/types';
 import { viewGeometry, type ViewGeometry } from '../core/view-geometry';
 import { DeviceCombiner, type DeviceFactory, type InputDevice } from './input-device';
 import { KeyboardMouseDevice } from './keyboard-mouse-device';
-import { TouchDevice, type TouchSticks } from './touch-device';
+import { TouchDevice, type TouchOptions, type TouchSticks } from './touch-device';
 
 /** What the game tells the input about the picture it aims in. */
 export interface InputView {
@@ -17,6 +17,8 @@ export interface InputView {
   devices?: readonly DeviceFactory[];
   /** The map action, which is about the picture: it changes how the minimap is shown. */
   onMap?: () => void;
+  /** The safe-area insets in CSS pixels, which touch controls keep inside. Left out, none. */
+  insets?: TouchOptions['insets'];
 }
 
 /** Combines the input devices into the one input record a World step takes. */
@@ -30,7 +32,7 @@ export class GameInput {
     onPause: () => void,
     private onLock: () => void,
     private onStopFire: () => void = () => {},
-    { view = () => viewGeometry(), area, devices = [], onMap = () => {} }: InputView = {},
+    { view = () => viewGeometry(), area, devices = [], onMap = () => {}, insets }: InputView = {},
   ) {
     this.view = view;
     const keyboardMouse: DeviceFactory = (emit) =>
@@ -47,7 +49,15 @@ export class GameInput {
     };
     // Made first, so that on blur it stops its own fire before the keyboard and mouse device
     // pauses the game; in the combiner's order it is last.
-    this.touch = create((emit) => new TouchDevice(host, emit, area));
+    this.touch = create(
+      (emit) =>
+        new TouchDevice(host, emit, {
+          area,
+          insets,
+          swapped: () => settings().swapSticks,
+          shown: () => this.devices.inControl(this.touch),
+        }),
+    );
     this.devices = new DeviceCombiner([...[keyboardMouse, ...devices].map(create), this.touch]);
   }
   /** The touch sticks to draw; null while another device is in control, or none is. */
