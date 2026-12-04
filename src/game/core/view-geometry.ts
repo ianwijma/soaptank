@@ -133,22 +133,26 @@ export const fitScale = (width: number, height: number): number =>
  * CSS pixels per stage pixel the stage is laid out at (maintainer, 2026-12-03: "a phone just sees
  * less"). While the game is the screen it is exactly the draw size, so the view is never shrunk to
  * fit the box. The screens that keep a 550x450 layout (start screen, menu, settings, editor, viewer,
- * My tanks) show at the draw size, or smaller when they would not fit. A degenerate window (0, NaN)
- * gives the draw size.
+ * My tanks) show at the draw size, or smaller when they would not fit. They stay centred in the
+ * window, so "fit" leaves the larger safe-area inset of each axis (CSS pixels) free on both sides.
+ * A degenerate window (0, NaN) gives the draw size.
  */
 export function stageScale({
   width,
   height,
   drawSize,
   game,
+  insets,
 }: {
   width: number;
   height: number;
   drawSize: number;
   game: boolean;
+  insets?: { top: number; right: number; bottom: number; left: number };
 }): number {
   if (game) return drawSize;
-  const fit = fitScale(width, height);
+  const { top = 0, right = 0, bottom = 0, left = 0 } = insets ?? {};
+  const fit = fitScale(width - 2 * Math.max(left, right), height - 2 * Math.max(top, bottom));
   return usable(fit) ? Math.min(drawSize, fit) : drawSize;
 }
 
