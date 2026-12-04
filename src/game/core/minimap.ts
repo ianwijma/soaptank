@@ -3,6 +3,14 @@ import type { Field, Vec } from './types';
 export const MINIMAP = geometry;
 export type MapMode = 1 | 2 | 3;
 export const nextMapMode = (mode: MapMode): MapMode => (mode === 3 ? 1 : ((mode + 1) as MapMode));
+/**
+ * The map action opens the large map and closes it again to what was shown before. `cycles` is how
+ * often the mode has to cycle to get there; `before` is what to pass the next time.
+ */
+export function toggleLargeMap(mode: MapMode, before: MapMode) {
+  const target = mode === 2 ? before : 2;
+  return { cycles: (target - mode + 3) % 3, before: mode === 2 ? before : mode };
+}
 export const mapModeName = (mode: MapMode) => ['Compact', 'Large', 'Hidden'][mode - 1];
 export const mapCenter = (state: {
   field: Field;

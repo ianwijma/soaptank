@@ -96,6 +96,8 @@ export class KeyboardMouseDevice implements InputDevice {
         if (!within.contains(document.activeElement) && document.activeElement !== document.body)
           return;
         const code = canonicalHotkey(e.code);
+        // A key without a code would match the actions that have no key.
+        if (!code) return;
         if (code === 'Space' || code.startsWith('Arrow') || bound(settings()).includes(code))
           e.preventDefault();
         // The auto-repeat of a key already held is no new press. After a release it is.
@@ -131,9 +133,7 @@ export class KeyboardMouseDevice implements InputDevice {
     const started = !repeat && !this.keys.has(code);
     this.keys.add(code);
     if (!repeat && (code === s.h5 || code === 'Escape')) this.emit('pause');
-    // A profile from before the map had a key may use M for something else; that action keeps it.
-    else if (started && code === s.h9 && bound(s).filter((other) => other === code).length === 1)
-      this.emit('map');
+    else if (started && code === s.h9) this.emit('map');
   }
   private lift(code: string) {
     if (this.keys.delete(code) && code === this.settings().h7) this.emit('release-fire');

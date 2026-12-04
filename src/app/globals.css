@@ -1810,6 +1810,30 @@ p {
   background: #d6efff80;
   box-shadow: 0 0 8px #c9faff99;
 }
+.authored-settings .settings-field[data-unset] {
+  color: #c7d2df;
+  border-style: dashed;
+  font-style: italic;
+}
+/* Leaves without saving: the settings page's back orb. */
+.authored-settings .binding-cancel {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #a7bdd633;
+  color: #c7d2df;
+  font:
+    12px/37px Arial,
+    sans-serif;
+  cursor: pointer;
+}
+.authored-settings .binding-cancel:hover {
+  filter: brightness(1.2);
+}
+.authored-settings .binding-cancel:focus-visible {
+  outline: 1px solid white;
+}
 /* The action that keeps the refused key or button. */
 .authored-settings .binding-row[data-holder] .settings-field {
   border-color: #ffd08a;

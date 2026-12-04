@@ -93,11 +93,13 @@ test('the right button fires once bound, with no context menu; a conflicting bin
   await map.click();
   await page.keyboard.press('Space');
   await expect(dialog.getByRole('alert')).toHaveText(
-    'SPACE stays with Secondary fire. Pick another.',
+    'SPACE stays with Secondary fire. Pick another for Map.',
   );
   await expect(map).toContainText('M');
   await map.click({ button: 'right' });
-  await expect(dialog.getByRole('alert')).toHaveText('RIGHT CLICK stays with Fire. Pick another.');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'RIGHT CLICK stays with Fire. Pick another for Map.',
+  );
   await dialog.getByRole('button', { name: 'Back to settings' }).click();
   await dialog.getByRole('button', { name: 'DONE' }).click();
   expect(
@@ -132,12 +134,42 @@ test('the right button fires once bound, with no context menu; a conflicting bin
   await page.getByRole('button', { name: 'Pause game' }).click({ button: 'right' });
   await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'true');
 
+  // M opens the large map and closes it again.
   const description = page.locator('#map-description');
-  const mode = await description.textContent();
   await page.locator('.game-canvas').focus();
   await page.keyboard.press('m');
-  await expect(description).not.toHaveText(mode!);
+  await expect(description).toContainText('Map: Large');
+  await page.keyboard.press('m');
+  await expect(description).toContainText('Map: Compact');
   expect(errors).toEqual([]);
+});
+
+test('the map and pause work from mouse buttons', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'soaptank.profile.v1',
+      JSON.stringify({ version: 3, settings: { h5: 'Mouse1', h9: 'Mouse2' } }),
+    ),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('button', { name: 'PLAY', exact: true })
+    .click();
+  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
+  const description = page.locator('#map-description');
+  await expect(description).toContainText('Map: Compact');
+  await page.mouse.click(900, 700, { button: 'right' });
+  await expect(description).toContainText('Map: Large');
+  await page.mouse.click(900, 700, { button: 'right' });
+  await expect(description).toContainText('Map: Compact');
+  const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+  await page.mouse.click(900, 700, { button: 'middle' });
+  await expect(paused).toBeVisible();
+  await paused.click({ button: 'middle', position: { x: 40, y: 40 } });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('modifier pause binding resumes through the production dialog with either alias', async ({

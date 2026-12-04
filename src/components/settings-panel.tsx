@@ -20,6 +20,7 @@ import {
   SettingsMotion,
   bindHotkey,
   changeSetting,
+  leaveBindings,
   refusedBinding,
   type Hotkey,
 } from '@/game/core/settings-screen';
@@ -58,13 +59,18 @@ function BindingList({
   waiting,
   refusal,
   onSelect,
+  onCancel,
   style,
+  cancelAt,
 }: {
   bindings: Settings;
   waiting: Hotkey | null;
   refusal: { message: string; holder: Hotkey } | null;
   onSelect: (key: Hotkey) => void;
+  onCancel: () => void;
   style: CSSProperties;
+  /** The back orb's place, from the list's top left: where the settings page has its own. */
+  cancelAt: CSSProperties;
 }) {
   return (
     <div className="binding-list" style={style}>
@@ -82,13 +88,24 @@ function BindingList({
             onClick={() => onSelect(key)}
           >
             <span className="binding-name">{label}:</span>
-            <span className="settings-field">{hotkeyLabel(bindings[key])}</span>
+            <span className="settings-field" data-unset={!bindings[key] || undefined}>
+              {bindings[key] ? hotkeyLabel(bindings[key]) : 'NOT SET'}
+            </span>
           </button>
         ))}
       </div>
       <p className="binding-refusal" role="alert">
         {refusal?.message}
       </p>
+      <button
+        type="button"
+        className="binding-cancel"
+        style={cancelAt}
+        aria-label="Back without saving"
+        onClick={onCancel}
+      >
+        BACK
+      </button>
     </div>
   );
 }
@@ -221,13 +238,17 @@ export function SettingsPanel({
     const bind = (code: string) => {
       const { settings: next, holder } = bindHotkey(draft, binding, code);
       setDraft(next);
-      setRefusal(holder && { holder, message: refusedBinding(code, holder) });
+      setRefusal(holder && { holder, message: refusedBinding(code, holder, binding) });
     };
     window.addEventListener(
       'keydown',
       (event) => {
         swallow(event);
-        if (validHotkey(event.code)) bind(event.code);
+        // Escape stops the choosing and leaves the binding as it was.
+        if (event.key === 'Escape' || event.code === 'Escape') {
+          setBinding(null);
+          setRefusal(null);
+        } else if (validHotkey(event.code)) bind(event.code);
       },
       options,
     );
@@ -260,13 +281,20 @@ export function SettingsPanel({
     setHotkeys(true);
     motion.returning = false;
   };
-  const back = () => {
+  const leaveHotkeys = (save: boolean) => {
+    const kept = leaveBindings(settings, draft, save);
     setBinding(null);
-    if (hotkeys) {
-      onChange({ ...settings, ...Object.fromEntries(HOTKEYS.map(([key]) => [key, draft[key]])) });
-      setHotkeys(false);
-      motion.returning = true;
-    } else onClose();
+    setRefusal(null);
+    // The page is seen leaving: it shows what is in force.
+    setDraft(kept);
+    if (save) onChange(kept);
+    setHotkeys(false);
+    motion.returning = true;
+  };
+  // Escape and the dialogs' own back never save; only "Save Settings" does.
+  const back = () => {
+    if (hotkeys) leaveHotkeys(false);
+    else onClose();
   };
   useImperativeHandle(controller, () => ({ back }), [back]);
   useLayoutEffect(() => {
@@ -282,6 +310,16 @@ export function SettingsPanel({
     );
   };
   const layouts = overPause ? SETTINGS_SCREEN.pause : SETTINGS_SCREEN.menu;
+  // The settings page's back orb, which the hot keys page takes the place and look of.
+  const backOrb = layouts.settings.pieces.find(
+    (p) => p.name === (overPause ? 'btnBack_mc' : 'back_btn'),
+  )!;
+  const cancelAt = {
+    left: layouts.settings.origin.x + backOrb.x + backOrb.bounds.x - BINDINGS_AT.x,
+    top: layouts.settings.origin.y + backOrb.y + backOrb.bounds.y - BINDINGS_AT.y,
+    width: backOrb.bounds.width,
+    height: backOrb.bounds.height,
+  };
   const select = (key: Hotkey) => {
     if (key === binding) return;
     setBinding(key);
@@ -346,7 +384,7 @@ export function SettingsPanel({
           aria-label={
             isHotkeys ? 'HotKey Options' : screen === 'hotkeys' ? 'Back to settings' : 'DONE'
           }
-          onClick={isHotkeys ? openHotkeys : back}
+          onClick={isHotkeys ? openHotkeys : screen === 'hotkeys' ? () => leaveHotkeys(true) : back}
         >
           <span style={artworkOffset(p)}>
             <span className="settings-action" style={boundsStyle(p)}>
@@ -423,6 +461,8 @@ export function SettingsPanel({
                         waiting={binding}
                         refusal={refusal}
                         onSelect={select}
+                        onCancel={() => leaveHotkeys(false)}
+                        cancelAt={cancelAt}
                         style={{
                           left: BINDINGS_AT.x - layout.origin.x - piece.x,
                           top: BINDINGS_AT.y - layout.origin.y - piece.y,

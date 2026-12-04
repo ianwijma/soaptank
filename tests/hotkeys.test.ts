@@ -13,7 +13,7 @@ import type { DeviceAction } from '../src/game/services/input-device';
 import { KeyboardMouseDevice } from '../src/game/services/keyboard-mouse-device';
 import { installInputDom } from './support/input-dom';
 
-test('legacy key codes preserve punctuation, duplicate bindings and left/right modifier equivalence', () => {
+test('legacy key codes preserve punctuation and left/right modifier equivalence', () => {
   for (const code of [
     'ShiftLeft',
     'ShiftRight',
@@ -33,16 +33,47 @@ test('legacy key codes preserve punctuation, duplicate bindings and left/right m
   expect(hotkeyLabel('Semicolon')).toBe(';');
   expect(hotkeyLabel('Numpad3')).toBe('NUMPAD 3');
   expect(hotkeyLabel('F1')).toBe('p'); // Intentional: F1 is key code 112, whose label is that character code as text.
+  // The device still gives duplicates a meaning, though no stored profile holds them any more.
+  const doubled = { h1: 'ShiftLeft', h2: 'ShiftLeft', h3: 'ShiftLeft', h4: 'ShiftLeft' };
+  expect(hotkeyMovement(new Set(['ShiftLeft']), { ...DEFAULT_SETTINGS, ...doubled })).toEqual({
+    move: { x: -Math.SQRT1_2, y: -Math.SQRT1_2 },
+    held: { x: false, y: false },
+  });
+});
+
+test('a stored profile ends up with no Escape and no key on two actions', () => {
   const settings = validateSettings({
-    ...DEFAULT_SETTINGS,
     h1: 'ShiftRight',
     h2: 'ShiftLeft',
-    h5: 'Escape',
+    h5: 'Mouse0',
+    h6: 'Escape',
+    h7: 'Mouse0',
+    h8: 'KeyM',
+    h9: 'KeyM',
   });
-  expect([settings.h1, settings.h2, settings.h5]).toEqual(['ShiftLeft', 'ShiftLeft', 'Escape']);
-  expect(
-    hotkeyMovement(new Set(['ShiftLeft']), { ...settings, h3: 'ShiftLeft', h4: 'ShiftLeft' }),
-  ).toEqual({ move: { x: -Math.SQRT1_2, y: -Math.SQRT1_2 }, held: { x: false, y: false } });
+  // The action listed first keeps a shared key; the others are not set.
+  expect(settings).toMatchObject({
+    h1: 'ShiftLeft',
+    h2: '',
+    h5: 'Mouse0',
+    h6: '',
+    h7: '',
+    h8: 'KeyM',
+    h9: '',
+  });
+  expect(validateSettings(settings)).toEqual(settings);
+  expect(validateSettings({ h5: 'Escape' }).h5).toBe('');
+  // A missing binding takes its default only while no other action holds that key.
+  expect(validateSettings({ h1: 'KeyP' })).toMatchObject({ h1: 'KeyP', h5: '' });
+  expect(hotkeyLabel('')).toBe('');
+});
+
+test('a key without a code does not work an action that is not set', () => {
+  withDevice({ h5: '', h7: '', h9: '' }, (dom, poll, actions) => {
+    dom.keydown('');
+    expect(poll().fire).toBe(false);
+    expect(actions).toEqual([]);
+  });
 });
 
 test('mouse buttons are bindings with their own labels', () => {
@@ -133,11 +164,6 @@ test('the map and pause actions work from a key or a button', () => {
     dom.pointerup();
     dom.pointerdown({ button: 2 });
     expect(actions.filter((a) => a !== 'release-fire')).toEqual(['map', 'pause']);
-  });
-  // An old profile that already used M keeps it for that action alone.
-  withDevice({ h1: 'KeyM' }, (dom, _poll, actions) => {
-    dom.keydown('KeyM');
-    expect(actions).toEqual([]);
   });
 });
 

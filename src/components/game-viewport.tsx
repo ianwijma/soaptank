@@ -10,6 +10,7 @@ import {
   type Insets,
 } from '@/game/core/hud-layout';
 import type { Settings } from '@/game/core/types';
+import { toggleLargeMap, type MapMode } from '@/game/core/minimap';
 import { viewGeometry, type ViewGeometry, type WindowView } from '@/game/core/view-geometry';
 import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
@@ -168,6 +169,8 @@ export function GameViewport({
           renderer.destroy();
           return;
         }
+        // What the map action closes the large map to.
+        let mapBefore: MapMode = 1;
         input = new GameInput(
           host.current,
           () => settingsRef.current,
@@ -185,7 +188,9 @@ export function GameViewport({
             view: currentView,
             area: () => drawing.app.canvas,
             onMap: () => {
-              world.command({ type: 'cycle-map' });
+              const next = toggleLargeMap(world.mapMode, mapBefore);
+              mapBefore = next.before;
+              for (let i = 0; i < next.cycles; i++) world.command({ type: 'cycle-map' });
               changeRef.current();
             },
           },

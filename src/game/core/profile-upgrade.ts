@@ -15,16 +15,14 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
   // source, so the id is left empty here and the profile service assigns a fresh one.
   (stored) => ({ ...stored, name: 'Player', lastPlayed: null, id: '' }),
   // 2 -> 3: primary fire, secondary fire and map become bindings. An old profile gets what it
-  // played with (left button, Space) and the map's default key, M.
-  (stored) => ({
-    ...stored,
-    settings: {
-      ...(stored.settings as object | null | undefined),
-      h7: 'Mouse0',
-      h8: 'Space',
-      h9: 'KeyM',
-    },
-  }),
+  // played with (left button, Space) and the map's default key, M. Map takes M: an action that
+  // had it is left with no key (decided by the maintainer).
+  (stored) => {
+    const settings = { ...(stored.settings as Record<string, unknown> | null | undefined) };
+    for (const key of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+      if (settings[key] === 'KeyM') settings[key] = '';
+    return { ...stored, settings: { ...settings, h7: 'Mouse0', h8: 'Space', h9: 'KeyM' } };
+  },
 ];
 
 export type ProfileUpgrade =

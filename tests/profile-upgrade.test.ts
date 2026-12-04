@@ -62,6 +62,23 @@ test("an old profile gets today's fire, secondary and map bindings and keeps its
   expect(bare.ok && validateProfile(bare.value, 3).settings).toEqual({ ...DEFAULT_SETTINGS });
 });
 
+test('Map takes M from an older profile, and the action that had it is not set', () => {
+  for (const action of ['h1', 'h5', 'h6']) {
+    const result = upgradeProfile({ version: 2, settings: { [action]: 'KeyM' } });
+    const settings = result.ok ? validateProfile(result.value, 3).settings : null;
+    expect(settings).toEqual({ ...DEFAULT_SETTINGS, [action]: '' });
+  }
+});
+
+test('an older profile using Space for movement keeps it, and secondary fire is not set', () => {
+  const result = upgradeProfile({ version: 2, settings: { h1: 'Space' } });
+  expect(result.ok && validateProfile(result.value, 3).settings).toEqual({
+    ...DEFAULT_SETTINGS,
+    h1: 'Space',
+    h8: '',
+  });
+});
+
 test('steps run in order, each once, and the version follows', () => {
   const log: string[] = [];
   const stored = { version: 1, keep: 'x' };

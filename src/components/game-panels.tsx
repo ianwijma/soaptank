@@ -26,7 +26,11 @@ export function SecondaryHelpPanel({
       <br />
       (Secondary weapons are used
       <br />
-      by pressing {binding === 'Space' ? 'the spacebar' : hotkeyLabel(binding)})
+      by pressing{' '}
+      {binding === 'Space'
+        ? 'the spacebar'
+        : hotkeyLabel(binding) || 'a key you set in HotKey Options'}
+      )
     </>
   );
   return (

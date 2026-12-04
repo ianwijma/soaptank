@@ -42,7 +42,7 @@ export type Hotkey = (typeof HOTKEYS)[number][0];
 
 /**
  * Binds `code` to `action`. A key or button that another action holds is refused: that action
- * keeps it and nothing changes. Escape always pauses, so only Pause may take it.
+ * keeps it and nothing changes. Escape is never bound: it cancels the choosing and always pauses.
  */
 export function bindHotkey(
   settings: Settings,
@@ -50,19 +50,23 @@ export function bindHotkey(
   code: string,
 ): { settings: Settings; holder: null } | { settings: Settings; holder: Hotkey } {
   const bound = canonicalHotkey(code);
-  const holder =
-    bound === 'Escape' && action !== 'h5'
-      ? 'h5'
-      : HOTKEYS.find(([other]) => other !== action && settings[other] === bound)?.[0];
+  if (bound === 'Escape') return { settings, holder: null };
+  const holder = HOTKEYS.find(([other]) => other !== action && settings[other] === bound)?.[0];
   return holder
     ? { settings, holder }
     : { settings: { ...settings, [action]: bound }, holder: null };
 }
 
 /** What the player is told about a refused binding. */
-export function refusedBinding(code: string, holder: Hotkey) {
-  const name = HOTKEYS.find(([key]) => key === holder)![1];
-  return `${hotkeyLabel(code)} stays with ${name}. Pick another.`;
+export function refusedBinding(code: string, holder: Hotkey, action: Hotkey) {
+  const name = (wanted: Hotkey) => HOTKEYS.find(([key]) => key === wanted)![1];
+  return `${hotkeyLabel(code)} stays with ${name(holder)}. Pick another for ${name(action)}.`;
+}
+
+/** What leaving the hot keys screen puts in force: all of the draft's bindings, or none of them. */
+export function leaveBindings(saved: Settings, draft: Settings, save: boolean): Settings {
+  if (!save) return saved;
+  return { ...saved, ...Object.fromEntries(HOTKEYS.map(([key]) => [key, draft[key]])) };
 }
 export const SETTING_ROWS = [
   {
