@@ -82,9 +82,17 @@ export class WindowViewSource {
     const frame = shell.getBoundingClientRect(),
       { width, height } = frame,
       // Read back from the stylesheet, so a draw size set there counts as one set here.
-      declared = Number.parseFloat(getComputedStyle(shell).getPropertyValue('--draw-size')),
+      style = getComputedStyle(shell),
+      declared = Number.parseFloat(style.getPropertyValue('--draw-size')),
       drawSize = declared > 0 ? declared : DRAW_SIZE_DESKTOP,
-      scale = stageScale({ width, height, drawSize, game: this.mode === 'game' }),
+      inset = (side: string) => Number.parseFloat(style.getPropertyValue(`--safe-${side}`)) || 0,
+      insets = {
+        top: inset('top'),
+        right: inset('right'),
+        bottom: inset('bottom'),
+        left: inset('left'),
+      },
+      scale = stageScale({ width, height, drawSize, game: this.mode === 'game', insets }),
       // Where the stylesheet put the box: measured, not worked out again, so the renderer agrees
       // with whichever rule the browser applied (whole pixels with `round()`, centred without).
       placed = this.space?.getBoundingClientRect(),
