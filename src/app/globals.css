@@ -289,13 +289,43 @@ p {
   visibility: hidden;
   pointer-events: none;
 }
-.save-notice {
+/* The notices, stacked: the pointer to actions with no key, the update notice, the save notice. */
+.notices {
   position: fixed;
   z-index: 40;
   left: 50%;
   bottom: calc(8px + env(safe-area-inset-bottom));
-  max-width: calc(100dvw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100dvw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  pointer-events: none;
+}
+.notices > * {
+  max-width: 100%;
+}
+.notices > :not(:empty) {
+  margin-top: 4px;
+}
+/*
+ * A wide window (a desktop, a phone held sideways) has little room under the main menu's buttons
+ * and plenty beside them. There the menu's stack keeps to the bottom left corner, narrower than
+ * the space beside the buttons, which reach 140 stage pixels from the middle.
+ */
+@media (orientation: landscape) {
+  .notices[data-menu] {
+    left: calc(8px + env(safe-area-inset-left));
+    transform: none;
+    align-items: flex-start;
+    max-width: calc(50dvw - 140px * var(--stage-fit) - 8px - env(safe-area-inset-left));
+  }
+}
+.save-notice {
+  order: 3;
+  margin: 0;
+  text-align: center;
   padding: 4px 10px;
   border-radius: 4px;
   background: #08171ecc;
@@ -313,11 +343,8 @@ p {
 /* Over the save notice, in the same look; in window pixels, so its button stays a thumb's size. */
 .update-notice,
 .keys-notice {
-  position: fixed;
-  z-index: 40;
-  left: 50%;
-  bottom: calc(32px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
+  order: 2;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -334,17 +361,11 @@ p {
   padding: 0;
   background: none;
 }
-/* The pointer to actions with no key: the same box, but its sentence wraps. */
+/* The pointer to actions with no key: the same box, but its sentence wraps, and it is on top. */
 .keys-notice {
-  /* From `left: 50%` alone a long text would wrap at half the window. */
-  width: max-content;
-  max-width: calc(100dvw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  order: 1;
   line-height: 1.5;
   white-space: normal;
-}
-/* With both showing, the pointer is above the update notice. */
-.update-notice:not(:empty) ~ .keys-notice {
-  bottom: calc(84px + env(safe-area-inset-bottom));
 }
 .main-stage {
   position: relative;
@@ -753,6 +774,34 @@ p {
   filter: drop-shadow(0 0 4px #fff9);
   margin-left: 8px;
 }
+.menu-continue {
+  flex-direction: column;
+}
+.menu-word {
+  font-size: 14px;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+/* The main button while the saved run is looked for. */
+.menu-waiting svg {
+  opacity: 0.35;
+}
+/* The second main button: smaller than Continue, in its colours, and 44 CSS pixels tall or more
+   on a phone held either way. */
+.menu-new-game {
+  background: radial-gradient(ellipse at 45% 50%, #b6e6ed77, #8bd6e648 60%, #9cecff2e);
+  box-shadow:
+    0 0 13px #d8ffff33,
+    inset 0 0 14px #e5ffff11;
+  font-size: 16px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.menu-new-game[data-menu-hovered='true'],
+.menu-new-game:focus-visible {
+  background: #c9faff70;
+}
 .menu-create {
   left: 366px;
   top: 229px;
@@ -782,7 +831,7 @@ p {
 }
 .menu-arena {
   left: 256px;
-  top: 307px;
+  top: 284px;
   width: 40px;
   height: 31px;
 }

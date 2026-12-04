@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { MAIN_MENU, type MainMenuMotion } from '@/game/core/main-menu';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { BubbleText, Icon } from './ui';
-import { menuTarget, type MenuTarget } from '@/game/core/menu-hit';
+import { menuTarget, SAVED_MENU_CONTROLS, type MenuTarget } from '@/game/core/menu-hit';
 import { MenuPointer } from '@/game/services/menu-pointer';
 
 const controls = [
@@ -42,7 +42,8 @@ const controls = [
     icon: 'profile',
     size: 22,
   },
-  // Added in step 8: the test arena, under Play. A stand-in glyph too (a practice target).
+  // Added in step 8: the test arena, under Play, between Settings and Profiles. A stand-in glyph
+  // too (a practice target).
   {
     name: 'arena_btn',
     label: 'Test arena',
@@ -51,25 +52,47 @@ const controls = [
     icon: 'target',
     size: 22,
   },
+  // Only with Continue, under it. Words instead of a glyph: it replaces the saved run.
+  { name: 'newGame_btn', label: 'New game', hint: 'New game', css: 'new-game' },
 ] as const;
 
 export function MainMenu({
   stage,
   motion,
   covered,
+  main = 'play',
+  replaceable = false,
   overlayRoot,
   onAction,
 }: {
   stage: StageRuntime;
   motion: MainMenuMotion;
   covered: boolean;
+  /**
+   * What the main button does. `continue`: there is a run to go on with, and New game stands under
+   * it. `loading`: the saved run is still being looked for, and the button takes no press.
+   */
+  main?: 'loading' | 'play' | 'continue';
+  /** There is a saved run that cannot be continued: New game stands under Play too. */
+  replaceable?: boolean;
   overlayRoot: RefObject<HTMLFieldSetElement | null>;
   onAction: (name: (typeof controls)[number]['name']) => void;
 }) {
   const root = useRef<HTMLDivElement>(null),
     buttons = useRef<HTMLDivElement>(null),
     title = useRef<HTMLDivElement>(null),
-    isCovered = useRef(covered);
+    isCovered = useRef(covered),
+    mainNow = useRef(main);
+  const hasSave = main === 'continue',
+    offersNew = hasSave || replaceable,
+    offersNewNow = useRef(offersNew);
+  /** A control's name and caption as they read now. */
+  const shown = (control: (typeof controls)[number]) => {
+    if (control.name !== 'play_btn' || mainNow.current === 'play') return control;
+    return mainNow.current === 'continue'
+      ? { ...control, label: 'Continue', hint: 'Continue' }
+      : { ...control, label: 'Looking for a saved run', hint: '' };
+  };
   const redraw = useRef<() => void>(() => {});
   const pointer = useRef<MenuPointer | null>(null),
     callbacks = useRef({ onAction });
@@ -81,10 +104,16 @@ export function MainMenu({
   useLayoutEffect(() => {
     callbacks.current = { onAction };
   }, [onAction]);
+  useLayoutEffect(() => {
+    mainNow.current = main;
+    offersNewNow.current = offersNew;
+    redraw.current();
+  }, [main, offersNew]);
   const activate = (target: MenuTarget) => {
     // A press on any registered target clears the message before the busy guard runs.
     setMessage('');
     if (motion.busy || motion.parked || isCovered.current) return;
+    if (target.name === 'play_btn' && mainNow.current === 'loading') return;
     const control = controls.find((c) => c.name === target.name);
     if (control) callbacks.current.onAction(control.name);
   };
@@ -98,10 +127,10 @@ export function MainMenu({
     };
     const input = new MenuPointer(root.current!, {
       enabled: () => !motion.parked && !isCovered.current,
-      pick: (point) => menuTarget(point),
+      pick: (point) => menuTarget(point, offersNewNow.current ? SAVED_MENU_CONTROLS : undefined),
       hover: (target) => {
-        const label = target ? controls.find((c) => c.name === target.name)?.hint : '';
-        setMessage(label ?? '');
+        const control = target && controls.find((c) => c.name === target.name);
+        setMessage(control ? shown(control).hint : '');
       },
       release: activate,
       paint: () => redraw.current(),
@@ -115,9 +144,11 @@ export function MainMenu({
       root.current.dataset.controlAlpha = String(motion.controlAlpha);
       root.current.dataset.titleAlpha = String(motion.titleAlpha);
       buttons.current.inert = motion.parked || isCovered.current;
-      for (const [index, piece] of MAIN_MENU.controls.entries()) {
-        const node = buttons.current.children[index] as HTMLElement,
+      for (const [index, piece] of SAVED_MENU_CONTROLS.entries()) {
+        // Without a save there is no New game button, the last place.
+        const node = buttons.current.children[index] as HTMLElement | undefined,
           m = piece.matrix;
+        if (!node) continue;
         node.style.left = `${(motion.parked ? -100 : m.tx / 20) + piece.bounds.x * m.a}px`;
         node.style.top = `${(motion.parked ? -100 : m.ty / 20) + piece.bounds.y * m.d}px`;
         node.style.opacity = String(Math.max(0, Math.min(1, motion.controlAlpha)));
@@ -175,12 +206,20 @@ export function MainMenu({
         </div>
         <div ref={buttons} className="main-menu-controls" inert>
           {controls.map((control, index) => {
-            const piece = MAIN_MENU.controls[index];
+            // New game, the last one, is there only with a saved run.
+            if (control.name === 'newGame_btn' && !offersNew) return null;
+            const piece = SAVED_MENU_CONTROLS[index];
+            const resumes = control.name === 'play_btn' && hasSave;
+            const waits = control.name === 'play_btn' && main === 'loading';
+            const state = resumes ? ' menu-continue' : waits ? ' menu-waiting' : '';
             return (
               <button
                 key={control.name}
-                className={`menu-orb menu-${control.css}`}
-                aria-label={control.label}
+                className={`menu-orb menu-${control.css}${state}`}
+                aria-label={
+                  resumes ? 'Continue' : waits ? 'Looking for a saved run' : control.label
+                }
+                aria-disabled={waits || undefined}
                 data-menu-control={control.name}
                 style={{
                   left: -100,
@@ -198,7 +237,16 @@ export function MainMenu({
                   if (event.detail === 0) activate({ name: control.name });
                 }}
               >
-                <Icon name={control.icon} size={control.size} />
+                {'icon' in control ? (
+                  <Icon name={control.icon} size={resumes ? 48 : control.size} />
+                ) : (
+                  <span aria-hidden="true">NEW GAME</span>
+                )}
+                {resumes ? (
+                  <span className="menu-word" aria-hidden="true">
+                    CONTINUE
+                  </span>
+                ) : null}
               </button>
             );
           })}

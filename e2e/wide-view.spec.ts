@@ -314,11 +314,23 @@ for (const device of devices) {
       await page.getByRole('button', { name: 'Main menu', exact: true }).dispatchEvent('click');
       await waitForMainMenu(page);
       expect(Math.abs((await stageWidth()) - 550 * menuScale)).toBeLessThan(1);
-      // The pointer lands where it points on the menu again: Play opens the sources dialog.
-      const play = (await page.getByRole('button', { name: 'Play', exact: true }).boundingBox())!;
-      if (device.phone)
-        await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2);
-      else await page.mouse.click(play.x + play.width / 2, play.y + play.height / 2);
+      // The pointer lands where it points on the menu again, and the way to a new run opens the
+      // sources dialog.
+      const press = async (name: string) => {
+        const button = page.getByRole('button', { name, exact: true });
+        await expect(button).toBeEnabled();
+        const box = (await button.boundingBox())!;
+        if (device.phone) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      };
+      // The run left a save: the main button continues it, and New game under it asks first.
+      await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+      await press('New game');
+      await page
+        .getByRole('dialog', { name: 'Start a new game?' })
+        .getByRole('button', { name: 'NEW GAME', exact: true })
+        // Waits until the menu behind has finished moving and the dialog takes presses.
+        .click();
       await expect(page.getByRole('dialog', { name: 'Choose your tanks' })).toBeVisible();
       expect(
         await page.evaluate(() => (window as unknown as { wrongScale: string[] }).wrongScale),
