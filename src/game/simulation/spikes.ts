@@ -4,6 +4,7 @@ import emitters from '../data/emitters.json';
 import { actorDirection } from './actor-movement';
 import { displayPixel } from '../core/display-values';
 import { createBehaviorTarget } from './behavior-targets';
+import { pushTank } from './player-velocity';
 import type { World } from './world';
 
 /** An unparented or deactivated clip read escapes the spike's behavior run listener. */
@@ -58,10 +59,8 @@ export function tickSpike(world: World, owner: Tank, gun: GunState) {
       force.y *= normalize;
       force.x *= 8 - target.design.classId;
       force.y *= 8 - target.design.classId;
-      if (target.design.avatar) {
-        target.velocity.x += force.x;
-        target.velocity.y += force.y;
-      } else {
+      if (target.design.avatar) pushTank(target, force);
+      else {
         force.x *= 2;
         force.y *= 2;
         target.velocity = force;

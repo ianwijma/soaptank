@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { movementFrom, type Directions } from '../src/game/core/movement';
 import type { InputFrame } from '../src/game/core/types';
+import { playerVelocity, pushTank } from '../src/game/simulation/player-velocity';
 import { World, emptyInput } from '../src/game/simulation/world';
 
 // Characterization of today's handling (plan section 6, workstream B). Units are per step.
@@ -44,15 +45,82 @@ test.each(tiers)(
   },
 );
 
-test('diagonal input reaches the full cap on both axes, so it is about 41% faster', () => {
-  const world = avatar(4);
-  steps(world, 12, { up: true, left: true });
-  expect(world.player.velocity.x).toBeCloseTo(-2.7, 10);
-  expect(world.player.velocity.y).toBeCloseTo(-2.7, 10);
-  expect(Math.hypot(world.player.velocity.x, world.player.velocity.y) / 2.7).toBeCloseTo(
-    Math.SQRT2,
-    10,
-  );
+const speed = (world: World) => Math.hypot(world.player.velocity.x, world.player.velocity.y);
+
+test.each(tiers)(
+  'tier $classId has the same speed-up, top speed and stop time on a diagonal',
+  ({ classId, accel, max, stopSteps }) => {
+    const world = avatar(classId);
+    for (let step = 1; step <= 14; step++) {
+      steps(world, 1, { up: true, left: true });
+      expect(speed(world)).toBeCloseTo(Math.min(step * accel, max), 10);
+      expect(world.player.velocity.x).toBeCloseTo(world.player.velocity.y, 10);
+      expect(world.player.velocity.x).toBeLessThan(0);
+    }
+    steps(world, stopSteps - 1);
+    expect(speed(world)).toBeCloseTo(max - (stopSteps - 1) * 0.09, 10);
+    steps(world, 1);
+    expect(world.player.velocity).toEqual({ x: 0, y: 0 });
+  },
+);
+
+test.each(tiers)(
+  'tier $classId moves in a straight line exactly as before, to the last bit',
+  ({ classId, accel, max, stopSteps }) => {
+    for (const [key, axis, other, sign] of [
+      ['right', 'x', 'y', 1],
+      ['left', 'x', 'y', -1],
+      ['down', 'y', 'x', 1],
+      ['up', 'y', 'x', -1],
+    ] as const) {
+      const world = avatar(classId);
+      const factor = accel / 0.6;
+      let expected = 0;
+      for (let step = 0; step < 14; step++) {
+        steps(world, 1, { [key]: true });
+        expected = Math.max(-6 * factor, Math.min(6 * factor, expected + sign * 0.6 * factor));
+        expect(world.player.velocity[axis]).toBe(expected);
+        expect(world.player.velocity[other]).toBe(0);
+      }
+      expect(Math.abs(expected)).toBeCloseTo(max, 10);
+      for (let step = 0; step < stopSteps; step++) {
+        steps(world, 1);
+        expected -= Math.sign(expected) * 0.09;
+        if (Math.abs(expected) < 0.5) expected = 0;
+        expect(world.player.velocity[axis]).toBe(expected);
+      }
+      expect(expected).toBe(0);
+    }
+  },
+);
+
+test('turning a corner: the old way coasts down while the new one speeds up, within the top speed', () => {
+  const world = avatar(1);
+  steps(world, 2, { right: true });
+  steps(world, 1, { down: true });
+  expect(world.player.velocity.x).toBeCloseTo(1.2 - 0.09, 10);
+  expect(world.player.velocity.y).toBeCloseTo(0.6, 10);
+  steps(world, 12, { right: true });
+  steps(world, 1, { down: true });
+  // 5.91 across and 0.6 along would be 5.94: still under the top speed of 6.
+  expect(world.player.velocity.x).toBeCloseTo(5.91, 10);
+  expect(world.player.velocity.y).toBeCloseTo(0.6, 10);
+  for (let step = 0; step < 80; step++) {
+    steps(world, 1, { down: true });
+    expect(speed(world)).toBeLessThanOrEqual(6 + 1e-10);
+  }
+  expect(world.player.velocity).toEqual({ x: 0, y: 6 });
+});
+
+test('adding a second key turns toward the diagonal without ever passing the top speed', () => {
+  const world = avatar(1);
+  steps(world, 12, { right: true });
+  for (let step = 0; step < 80; step++) {
+    steps(world, 1, { right: true, down: true });
+    expect(speed(world)).toBeLessThanOrEqual(6 + 1e-10);
+  }
+  expect(world.player.velocity.x).toBeCloseTo(6 * Math.SQRT1_2, 10);
+  expect(world.player.velocity.y).toBeCloseTo(6 * Math.SQRT1_2, 10);
 });
 
 test('opposite keys together hold the current velocity, and reversing brakes at the acceleration rate', () => {
@@ -66,11 +134,108 @@ test('opposite keys together hold the current velocity, and reversing brakes at 
   expect(world.player.velocity.x).toBeCloseTo(1.8, 10);
 });
 
-test('sticky caps speed at 0.3 of the normal top speed', () => {
+test('an axis held against itself keeps its speed while the other is driven, within the top speed', () => {
+  const world = avatar(1);
+  steps(world, 4, { right: true });
+  steps(world, 2, { right: true, left: true, down: true });
+  expect(world.player.velocity.x).toBeCloseTo(2.4, 10);
+  expect(world.player.velocity.y).toBeCloseTo(1.2, 10);
+  steps(world, 20, { right: true, left: true, down: true });
+  expect(speed(world)).toBeCloseTo(6, 10);
+});
+
+/** The rule before step 8, each axis on its own: the reference for a pushed, driving tank. */
+function eachAxis(velocity: { x: number; y: number }, drive: { x: number; y: number }) {
+  for (const axis of ['x', 'y'] as const) {
+    let v = velocity[axis];
+    if (drive[axis]) v = Math.max(-6, Math.min(6, v + drive[axis] * 0.6));
+    else {
+      v -= Math.sign(v) * 0.09;
+      if (Math.abs(v) < 0.5) v = 0;
+    }
+    velocity[axis] = v;
+  }
+}
+
+test.each([
+  ['sideways', { x: 0, y: 10 }],
+  ['sideways, weak', { x: 0, y: -2 }],
+  ['head-on', { x: -10, y: 0 }],
+  ['from behind', { x: 10, y: 0 }],
+  ['from ahead at a slant', { x: -7, y: 7 }],
+])('a push %s on a tank driving at top speed moves it exactly as before', (_, force) => {
+  // The movement alone: in a world the tank would leave the field before the push has coasted out.
+  const start = { x: 6 + force.x, y: force.y };
+  let state = { velocity: { ...start }, push: { ...force } };
+  const expected = { ...start };
+  for (let step = 0; step < 130; step++) {
+    const movement = movementFrom({ right: true });
+    state = playerVelocity(state.velocity, state.push, movement, 0.6, 6);
+    eachAxis(expected, { x: 1, y: 0 });
+    expect(state.velocity.x).toBeCloseTo(expected.x, 10);
+    expect(state.velocity.y).toBeCloseTo(expected.y, 10);
+  }
+  expect(state).toEqual({ velocity: { x: 6, y: 0 }, push: { x: 0, y: 0 } });
+});
+
+test('a sideways push comes on top of the driving and costs no forward speed', () => {
+  const world = avatar(1);
+  steps(world, 12, { right: true });
+  pushTank(world.player, { x: 0, y: 10 });
+  steps(world, 1, { right: true });
+  expect(world.player.velocity).toEqual({ x: 6, y: 10 - 0.09 });
+  expect(speed(world)).toBeCloseTo(11.58, 2);
+});
+
+test('a push on a diagonal drive comes on top of the top speed, and coasts down', () => {
+  const world = avatar(1);
+  steps(world, 12, { right: true, down: true });
+  const d = Math.SQRT1_2;
+  pushTank(world.player, { x: 10 * d, y: -10 * d });
+  steps(world, 1, { right: true, down: true });
+  const { x, y } = world.player.velocity;
+  expect((x + y) * d).toBeCloseTo(6, 10);
+  expect((x - y) * d).toBeCloseTo(10 - 0.09, 10);
+  steps(world, 130, { right: true, down: true });
+  expect(speed(world)).toBeCloseTo(6, 10);
+});
+
+test('a push is not capped when sticky, nor when it came before the driving', () => {
+  const sticky = avatar(1);
+  sticky.player.status.sticky = 100;
+  steps(sticky, 12, { right: true });
+  pushTank(sticky.player, { x: 0, y: 7 });
+  steps(sticky, 1, { right: true });
+  expect(sticky.player.velocity.x).toBeCloseTo(1.8, 10);
+  expect(sticky.player.velocity.y).toBeCloseTo(7 - 0.09, 10);
+  const standing = avatar(1);
+  pushTank(standing.player, { x: 0, y: 10 });
+  steps(standing, 3);
+  steps(standing, 12, { right: true });
+  expect(standing.player.velocity.x).toBeCloseTo(6, 10);
+  expect(standing.player.velocity.y).toBeCloseTo(10 - 15 * 0.09, 10);
+});
+
+test('a coasting tank pushed diagonally coasts along its way, for 74 steps', () => {
+  const world = avatar(1);
+  pushTank(world.player, { x: 5, y: 5 });
+  let count = 0;
+  while (speed(world) > 0) {
+    steps(world, 1);
+    count++;
+  }
+  expect(count).toBe(74);
+});
+
+test('sticky caps speed at 0.3 of the normal top speed, in every direction', () => {
   const world = avatar(1);
   world.player.status.sticky = 100;
   steps(world, 12, { right: true });
   expect(world.player.velocity.x).toBeCloseTo(1.8, 10);
+  const diagonal = avatar(1);
+  diagonal.player.status.sticky = 100;
+  steps(diagonal, 12, { right: true, down: true });
+  expect(speed(diagonal)).toBeCloseTo(1.8, 10);
 });
 
 test('tiers 1 to 3 face the aim point around the stage center every step, whatever they do', () => {
@@ -96,12 +261,12 @@ test('tiers 4 to 6 ignore the aim point and turn by velocity length / 4 degrees 
     steps(world, 1, { down: true, aim: { x: 0, y: 0 } });
     expect(world.player.rotation).toBeCloseTo(max / 4, 10);
   }
-  // A diagonal velocity is longer, so the hull turns faster.
+  // At top speed on a diagonal the velocity is no longer, so the hull turns no faster.
   const diagonal = avatar(4);
+  steps(diagonal, 12, { up: true, left: true });
   diagonal.player.rotation = 0;
-  diagonal.player.velocity = { x: -2.7, y: -2.7 };
   steps(diagonal, 1, { up: true, left: true });
-  expect(diagonal.player.rotation).toBeCloseTo(-(2.7 * Math.SQRT2) / 4, 10);
+  expect(diagonal.player.rotation).toBeCloseTo(-2.7 / 4, 10);
 });
 
 test('a stationary heavy tank does not turn, and its rotation wraps at 180 degrees', () => {

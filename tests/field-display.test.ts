@@ -163,7 +163,7 @@ test('retained setter matrices reproduce the recorded child/root width controls 
 test('ordinary World movement performs separate truncating compound writes and the asymmetric mask latch', () => {
   const world = new World([], [], 4),
     wrapper = world.currentWrapper;
-  world.player.velocity = { x: 0.57, y: -0.57 };
+  world.player.velocity = { x: 0.57, y: 0 };
   world.step(emptyInput()); // friction produces0.48, then the velocity snap produces0.
   expect(world.fieldDisplays.read(wrapper).root.pose.x).toBe(0);
   const input = { ...emptyInput(), ...movementFrom({ right: true }) };
