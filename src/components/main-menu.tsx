@@ -159,61 +159,64 @@ export function MainMenu({
   const caption = MAIN_MENU.rollover,
     captionFont = caption.font;
   return (
-    <div ref={root} className="main-menu stage-background">
+    <>
+      <div ref={root} className="main-menu stage-background">
+        <div ref={title} className="menu-title">
+          <BubbleText size={57}>soap tank</BubbleText>
+        </div>
+        <div ref={buttons} className="main-menu-controls" inert>
+          {controls.map((control, index) => {
+            const piece = MAIN_MENU.controls[index];
+            return (
+              <button
+                key={control.name}
+                className={`menu-orb menu-${control.css}`}
+                aria-label={control.label}
+                data-menu-control={control.name}
+                style={{
+                  left: -100,
+                  top: -100,
+                  opacity: 0,
+                  width: piece.bounds.width * piece.matrix.a,
+                  height: piece.bounds.height * piece.matrix.d,
+                }}
+                onFocus={(event) => {
+                  if (event.currentTarget.matches(':focus-visible'))
+                    pointer.current?.focus({ name: control.name });
+                }}
+                onBlur={() => pointer.current?.blur()}
+                onClick={(event) => {
+                  if (event.detail === 0) activate({ name: control.name });
+                }}
+              >
+                <Icon name={control.icon} size={control.size} />
+              </button>
+            );
+          })}
+        </div>
+        <p
+          className="menu-rollover-caption"
+          role="status"
+          style={{
+            left: caption.matrix.tx / 20 + caption.bounds.x,
+            top:
+              caption.matrix.ty / 20 +
+              caption.bounds.y +
+              2 +
+              captionFont.size * (captionFont.ascent / 1024 - 1),
+            width: caption.bounds.width,
+            height: caption.bounds.height,
+            fontSize: captionFont.size,
+            letterSpacing: 0,
+          }}
+        >
+          <span className="sr-only">{message}</span>
+          <span aria-hidden="true">{message}</span>
+        </p>
+        {error ? <span role="alert">Menu artwork could not start.</span> : null}
+      </div>
+      {/* Outside the menu's box: it stays in the window's corner when the box is scaled. */}
       <span className="menu-version">SOAP TANK · 0.1</span>
-      <div ref={title} className="menu-title">
-        <BubbleText size={57}>soap tank</BubbleText>
-      </div>
-      <div ref={buttons} className="main-menu-controls" inert>
-        {controls.map((control, index) => {
-          const piece = MAIN_MENU.controls[index];
-          return (
-            <button
-              key={control.name}
-              className={`menu-orb menu-${control.css}`}
-              aria-label={control.label}
-              data-menu-control={control.name}
-              style={{
-                left: -100,
-                top: -100,
-                opacity: 0,
-                width: piece.bounds.width * piece.matrix.a,
-                height: piece.bounds.height * piece.matrix.d,
-              }}
-              onFocus={(event) => {
-                if (event.currentTarget.matches(':focus-visible'))
-                  pointer.current?.focus({ name: control.name });
-              }}
-              onBlur={() => pointer.current?.blur()}
-              onClick={(event) => {
-                if (event.detail === 0) activate({ name: control.name });
-              }}
-            >
-              <Icon name={control.icon} size={control.size} />
-            </button>
-          );
-        })}
-      </div>
-      <p
-        className="menu-rollover-caption"
-        role="status"
-        style={{
-          left: caption.matrix.tx / 20 + caption.bounds.x,
-          top:
-            caption.matrix.ty / 20 +
-            caption.bounds.y +
-            2 +
-            captionFont.size * (captionFont.ascent / 1024 - 1),
-          width: caption.bounds.width,
-          height: caption.bounds.height,
-          fontSize: captionFont.size,
-          letterSpacing: 0,
-        }}
-      >
-        <span className="sr-only">{message}</span>
-        <span aria-hidden="true">{message}</span>
-      </p>
-      {error ? <span role="alert">Menu artwork could not start.</span> : null}
-    </div>
+    </>
   );
 }

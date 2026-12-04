@@ -176,6 +176,56 @@ p {
 .site-shell[data-stage-scale='draw'] {
   --stage-fit: var(--draw-size);
 }
+/*
+ * A phone held upright: the main menu and the pause buttons use only the middle of the 550x450 box,
+ * so they are shown at the draw size where their 300 stage pixels fit the width, not shrunk with the
+ * whole box. `--upright-zoom` is that scale over the one the box is shown at.
+ */
+@media (orientation: portrait) and (pointer: coarse) and (max-device-width: 599px) {
+  .site-shell {
+    --upright-zoom: calc(
+      min(var(--draw-size), tan(atan2(100dvw, 300px))) / min(var(--draw-size), var(--safe-fit))
+    );
+  }
+  .main-menu {
+    transform: scale(var(--upright-zoom));
+  }
+  /* Piece by piece, about the box's centre: a scaled wrapper would take the pieces out of their
+     stacking order with the settings layers. `--piece-x` and `--piece-y` are where a piece's own
+     corner is in the box, 0 when its place is all in its `transform`. */
+  .pause-screen :is(.pause-title, .pause-orb, .pause-caption) {
+    translate: calc((1 - var(--upright-zoom)) * (var(--visible-width) / 2 - var(--piece-x, 0px)))
+      calc((1 - var(--upright-zoom)) * (var(--visible-height) / 2 - var(--piece-y, 0px)));
+    scale: var(--upright-zoom);
+  }
+  .pause-screen .pause-caption {
+    transform-origin: 0 0;
+  }
+  /* The scaled pieces reach past the shrunk panel on a short phone, so the panel does not clip
+     while they are on screen, the closing animation included. With settings or tank information
+     over them (`data-aside`) they slide out of the box and are clipped again; those two screens,
+     whose pieces also wait outside, always clip. */
+  .stage-dialog.pause-screen:has([data-pause-main]:not([data-aside])) {
+    overflow: visible;
+  }
+  .pause-screen :is(.settings-layers, .tank-info-screen) {
+    overflow: clip;
+  }
+  /* The pause button in a run, as a round button like the menu's and the pause screen's. Its size
+     is the HUD layout's (`UPRIGHT_PAUSE_SIZE`). */
+  .game-hud .pause-hit {
+    border-radius: 50%;
+    background: #a2d8e955;
+    box-shadow:
+      0 0 10px #c9faff33,
+      inset 0 0 9px #c9fdff40;
+    color: #fff;
+  }
+  .game-hud .pause-hit svg {
+    width: 24px;
+    height: 24px;
+  }
+}
 .stage-frame {
   position: absolute;
   inset: 0;

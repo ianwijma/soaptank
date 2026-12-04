@@ -113,9 +113,14 @@ test('every HUD piece and its hit area is where the layout puts it', async ({ pa
     groups.forEach(([first, a], i) =>
       groups.slice(i + 1).forEach(([second, b]) => {
         // With the bars at the bottom of a view no wider than today's, the pause button sits
-        // inside the panel's right end, by design; a wider view parts them.
+        // inside the panel's right end, by design; a wider view parts them, and an upright phone
+        // has the button above the bars.
         const together =
-          layout.slide === 'bottom' && view.width <= 550 && first === 'bars' && second === 'pause';
+          layout.slide === 'bottom' &&
+          view.width <= 550 &&
+          !layout.upright &&
+          first === 'bars' &&
+          second === 'pause';
         expect(overlap(a, b), `${name} ${first}/${second}`).toBe(together);
       }),
     );
