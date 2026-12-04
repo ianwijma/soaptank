@@ -1,13 +1,20 @@
 'use client';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { ARENA_SPAWN_DISTANCE, ARENA_TARGET_DISTANCE, arenaPlace } from '@/game/core/arena-setup';
 import type { WorldCommand } from '@/game/core/commands';
+import { TOUCH_BUTTON_RADIUS, TOUCH_BUTTON_REST_BOTTOM } from '@/game/core/touch-stick';
 import { ENEMIES } from '@/game/data/catalog';
 import { PACES, type Pace } from '@/game/services/slow-motion';
 import { arenaReadout } from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
 
 const number = (value: number) => value.toFixed(2);
+
+/**
+ * What a touch screen keeps free under the open panel, in CSS pixels from the bottom of the safe
+ * area: the resting secondary-fire button and a gap over it.
+ */
+const ROOM_BELOW = TOUCH_BUTTON_REST_BOTTOM + TOUCH_BUTTON_RADIUS + 6;
 
 /** The slow-motion choices, as shown and as named for assistive technology. */
 const PACE_NAMES: Record<Pace, [string, string]> = {
@@ -63,7 +70,8 @@ export function ArenaPanel({
         className="arena-panel"
         aria-label="Test arena"
         data-frames={world.stats.frames}
-        style={{ top, maxHeight: `calc(100% - ${top + 6}px)` }}
+        // The stylesheet places the panel and limits its height with these.
+        style={{ '--arena-top': `${top}px`, '--arena-room': `${ROOM_BELOW}px` } as CSSProperties}
       >
         <button
           className="arena-fold"

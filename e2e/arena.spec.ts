@@ -2,8 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import tanks from '../src/game/data/tanks.json' with { type: 'json' };
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
-import { touch } from './helpers/touch';
-import { waitForHud, withWorld } from './helpers/wide-window';
+import { SHIELDED, touch } from './helpers/touch';
+import { boxOf, waitForHud, withWorld } from './helpers/wide-window';
 
 // The test arena (docs/v2-plan.md, workstream F): an area of the one game frame at `/arena`.
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
@@ -267,13 +267,31 @@ for (const [held, width, height] of [
           .first()
           .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
       ).toBeGreaterThanOrEqual(14);
-      // All on the screen without scrolling the panel, and the tank in the middle stays clear.
-      expect(await panel(page).evaluate((node) => node.scrollHeight <= node.clientHeight + 1)).toBe(
-        true,
-      );
+      // The tank in the middle stays clear, and the panel ends above the resting 2ND button.
       const open = (await panel(page).boundingBox())!;
       const clearOfTank = open.x >= width / 2 + 20 || open.y + open.height <= height / 2 - 20;
       expect(clearOfTank, JSON.stringify(open)).toBe(true);
+      expect(open.y + open.height).toBeLessThanOrEqual(height - 198);
+      // What does not fit scrolls under a finger, with the panel's own button staying on top.
+      const hidden = () =>
+        panel(page).evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
+      if ((await hidden()) > 1) {
+        const header = (await button(page, 'ARENA').boundingBox())!;
+        const session = await page.context().newCDPSession(page);
+        // A finger dragged up inside the panel, again until the end is reached.
+        const swipe = async () => {
+          const finger = { x: open.x + open.width / 4, y: open.y + open.height - 8, id: 1 };
+          await touch(session, 'touchStart', finger);
+          for (let i = 1; i <= 6; i++) {
+            await touch(session, 'touchMove', { ...finger, y: finger.y - 10 * i });
+            await page.waitForTimeout(30);
+          }
+          await touch(session, 'touchEnd');
+          return hidden();
+        };
+        await expect.poll(swipe, { timeout: 15000 }).toBeLessThanOrEqual(1);
+        expect((await button(page, 'ARENA').boundingBox())!.y).toBeCloseTo(header.y, 0);
+      } else expect(held).toBe('upright');
       await panel(page).getByRole('switch', { name: 'Invulnerable' }).tap();
       await expect(panel(page).getByRole('switch', { name: 'Invulnerable' })).toBeChecked();
       // The chosen pace stands out, also while the finger's last place still counts as hover.
@@ -318,6 +336,7 @@ for (const [held, width, height] of [
       // A thumb that lands on the panel and drags: no stick, no shot, no movement. Touch is still
       // the device in control, so a stick would be drawn.
       const nothingUnder = async (target: Locator) => {
+        await target.scrollIntoViewIfNeeded();
         const box = (await target.boundingBox())!;
         const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 3 };
         const before = await read();
@@ -345,5 +364,60 @@ for (const [held, width, height] of [
       await touch(session, 'touchStart', { x: width * 0.24, y: height * 0.9, id: 1 });
       await expect(sticks).toHaveCount(1);
       await touch(session, 'touchEnd');
+    });
+
+    test('the resting 2ND button is in view and fires, with the panel folded and open', async ({
+      page,
+    }) => {
+      await openGame(page);
+      await enter(page);
+      await withWorld(
+        page,
+        (world, design) => {
+          world.secondaryHelpSeen = true;
+          world.install(design);
+        },
+        SHIELDED,
+      );
+      const session = await page.context().newCDPSession(page);
+      // A first thumb on the play area: touch takes over and the button shows.
+      await touch(session, 'touchStart', { x: width * 0.2, y: height * 0.9, id: 1 });
+      await touch(session, 'touchEnd');
+      const circle = page.locator('.touch-sticks .touch-button');
+      await expect(circle).toBeVisible();
+      for (const state of ['folded', 'open']) {
+        if (state === 'open') await button(page, 'ARENA').tap();
+        const box = await boxOf(page, '.touch-sticks .touch-button');
+        const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        expect(box.x + box.width, state).toBeLessThanOrEqual(width);
+        expect(box.y + box.height, state).toBeLessThanOrEqual(height);
+        // Nothing of the panel lies over the button, at its middle or toward its rim.
+        const covered = await page.evaluate(
+          ({ x, y, r }) =>
+            [
+              [0, 0],
+              [-r, 0],
+              [r, 0],
+              [0, -r],
+              [0, r],
+            ].filter(([dx, dy]) =>
+              document.elementFromPoint(x + dx, y + dy)?.closest('.arena-panel'),
+            ).length,
+          { ...centre, r: box.width / 2 - 2 },
+        );
+        expect(covered, state).toBe(0);
+        await withWorld(page, (world) => void (world.secondaryCounter = -1));
+        await touch(session, 'touchStart', { ...centre, id: 2 });
+        await expect(page.locator('.touch-sticks [data-button]')).toHaveAttribute(
+          'data-pressed',
+          '',
+        );
+        await expect
+          .poll(() => withWorld(page, (world) => world.secondaryCounter as number), {
+            message: state,
+          })
+          .toBeGreaterThan(0);
+        await touch(session, 'touchEnd');
+      }
     });
   });
