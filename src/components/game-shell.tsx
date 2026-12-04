@@ -64,6 +64,9 @@ import { PausePanel } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
 import { Dialog } from './ui';
+import { UpdateNotice } from './update-notice';
+import { showsUpdateNotice } from '@/game/core/app-update';
+import { AppUpdate } from '@/game/services/service-worker';
 
 type Screen = FrameScreen;
 type Overlay = 'settings' | 'sources' | 'edit-choice' | null;
@@ -140,6 +143,18 @@ export default function GameShell() {
     stageSpace = useRef<HTMLDivElement>(null),
     startingWorld = useRef<World | null>(null);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
+  // The offline worker, and whether a newer version of the game is ready.
+  const [appUpdate] = useState(() => new AppUpdate());
+  useEffect(() => appUpdate.start(), [appUpdate]);
+  const subscribeUpdate = useCallback(
+    (onChange: () => void) => appUpdate.subscribe(onChange),
+    [appUpdate],
+  );
+  const updateReady = useSyncExternalStore(
+    subscribeUpdate,
+    () => appUpdate.ready,
+    () => false,
+  );
   useEffect(() => {
     // The start screen draws with the efficiency setting of the profile that will be preselected.
     // The game loads its profile when Play is pressed (`startProfile`).
@@ -852,6 +867,14 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
+      <UpdateNotice
+        shown={showsUpdateNotice({
+          updateReady,
+          runInProgress: world !== null,
+          onMainMenu: !!pack && !!profile && screen === 'menu' && overlay === null,
+        })}
+        onReload={() => appUpdate.apply()}
+      />
       {/* A small notice over the bottom of the window; it takes no room from the stage. */}
       <p className="save-notice" aria-live="polite">
         {storageError ? 'LOCAL SAVING UNAVAILABLE' : startUnsaved ? 'CHANGES MAY NOT BE SAVED' : ''}

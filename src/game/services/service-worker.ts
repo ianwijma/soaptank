@@ -1,10 +1,88 @@
+/** How often a page that stays open asks the server for a new worker. */
+const CHECK_EVERY = 60 * 60 * 1000;
+
 /**
- * Register the worker that lets the built game load without a network (`src/app/sw.js`). Not
- * under `next dev`. The game does not depend on it: where it cannot be registered, it loads from
- * the network as before.
+ * The browser side of the worker that lets the built game load without a network (`src/app/sw.js`):
+ * it registers it, and knows when a newer version is ready. Nothing here reloads the page unless
+ * `apply` is called. Not under `next dev`. The game does not depend on any of it: where the worker
+ * cannot be registered, the game loads from the network as before.
  */
-export function registerServiceWorker() {
-  if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return;
-  // `updateViaCache: 'none'`: a new build is never hidden by a cached copy of the worker.
-  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
+export class AppUpdate {
+  /** A newer version waits, or has already taken over from the one this page was loaded with. */
+  ready = false;
+  private registration: ServiceWorkerRegistration | undefined;
+  private applying = false;
+  private listeners = new Set<() => void>();
+
+  subscribe(listener: () => void) {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+
+  /** Register and watch; returns the way to stop. */
+  start() {
+    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return () => {};
+    const container = navigator.serviceWorker;
+    const stopped = new AbortController();
+    const { signal } = stopped;
+    // The first visit's worker takes the page too: only a change from one worker to another
+    // means this page is old.
+    let controller = container.controller;
+    container.addEventListener(
+      'controllerchange',
+      () => {
+        if (this.applying) window.location.reload();
+        else if (controller) this.markReady();
+        controller = container.controller;
+      },
+      { signal },
+    );
+    // The frame never navigates, so the browser would not look for a new worker by itself.
+    const check = () => void this.registration?.update().catch(() => {});
+    const timer = window.setInterval(check, CHECK_EVERY);
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.visibilityState === 'visible') check();
+      },
+      { signal },
+    );
+    // `updateViaCache: 'none'`: a new build is never hidden by a cached copy of the worker.
+    container
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((registration) => {
+        // Nothing comes back where something else has blocked workers.
+        if (!registration || signal.aborted) return;
+        this.registration = registration;
+        // On a first visit nothing is active while the worker waits: that is no update.
+        const look = () => {
+          if (registration.waiting && registration.active) this.markReady();
+        };
+        const watch = () =>
+          registration.installing?.addEventListener('statechange', look, { signal });
+        registration.addEventListener('updatefound', watch, { signal });
+        watch();
+        look();
+      })
+      .catch(() => {});
+    return () => {
+      stopped.abort();
+      window.clearInterval(timer);
+    };
+  }
+
+  /** The player's reload: let the waiting worker take over, then load its version. */
+  apply() {
+    const waiting = this.registration?.waiting;
+    // Already taken over, for instance by a reload in another window.
+    if (!waiting) return window.location.reload();
+    this.applying = true;
+    waiting.postMessage('skip-waiting');
+  }
+
+  private markReady() {
+    if (this.ready) return;
+    this.ready = true;
+    for (const listener of this.listeners) listener();
+  }
 }
