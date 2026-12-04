@@ -1,6 +1,6 @@
 import { FieldVisit } from '../core/field-visit';
 import type { ProfileClassAllowance } from '../core/profile-class';
-import type { Field, Tank, TankDesign } from '../core/types';
+import type { Field, Stats, Tank, TankDesign } from '../core/types';
 import type { TutorialStage } from '../core/tutorial';
 import { ENEMIES } from '../data/catalog';
 import { CHECKPOINT_VERSION, type Checkpoint, type CheckpointNpc } from './checkpoint';
@@ -30,12 +30,13 @@ export type RestoreResult =
  */
 export function restoreCheckpoint(data: unknown, options: RestoreOptions = {}): RestoreResult {
   try {
-    const version = (data as Partial<Checkpoint> | null)?.version;
+    // Copied first: what is checked is what is used, and the run shares no object with the caller.
+    const copy: unknown = structuredClone(data);
+    const version = (copy as Partial<Checkpoint> | null)?.version;
     if (typeof version === 'number' && version !== CHECKPOINT_VERSION)
       return { ok: false, reason: 'does-not-match' };
-    if (!isCheckpoint(data)) return { ok: false, reason: 'malformed' };
-    // The run must not share an object with the caller's data.
-    return { ok: true, world: rebuild(structuredClone(data), options) };
+    if (!isCheckpoint(copy)) return { ok: false, reason: 'malformed' };
+    return { ok: true, world: rebuild(copy, options) };
   } catch {
     return { ok: false, reason: 'malformed' };
   }
@@ -56,7 +57,9 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
   );
   world.progression = { level, history: checkpoint.history.map(normalizeDesign) };
   world.growth = checkpoint.growth;
-  Object.assign(world.stats, checkpoint.stats);
+  // Only the run's own counters: the data may carry more.
+  for (const key of Object.keys(world.stats) as (keyof Stats)[])
+    world.stats[key] = checkpoint.stats[key];
   world.restoreUnlockedParts(checkpoint.unlockedParts);
   world.bossTriggered = checkpoint.boss.triggered;
   world.bossDefeated = checkpoint.boss.defeated;

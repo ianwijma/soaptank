@@ -233,6 +233,38 @@ describe('restoreCheckpoint', () => {
       expect(restoreCheckpoint(data)).toEqual({ ok: false, reason: 'malformed' });
   });
 
+  test('takes only the run’s own statistics from the data', () => {
+    const checkpoint = capture(played());
+    const result = restoreCheckpoint({ ...checkpoint, stats: { ...checkpoint.stats, junk: 1 } });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.world.stats).toStrictEqual(checkpoint.stats);
+  });
+
+  test('refuses lists longer than play can make them', () => {
+    const checkpoint = capture(played());
+    const [ally] = checkpoint.allies;
+    const [home] = checkpoint.map.fields;
+    const tank = checkpoint.enemySources.localTanks[0];
+    const longer = (change: (copy: Checkpoint) => void) => {
+      const copy = structuredClone(checkpoint);
+      change(copy);
+      return restoreCheckpoint(copy);
+    };
+    // The most allies the two ally parts can keep.
+    expect(longer((copy) => (copy.allies = Array(800).fill(ally))).ok).toBe(true);
+    for (const change of [
+      (copy: Checkpoint) => (copy.allies = Array(801).fill(ally)),
+      (copy: Checkpoint) => (copy.map.fields.at(-1)!.kept!.enemies = Array(5001).fill(ally)),
+      (copy: Checkpoint) =>
+        copy.map.fields.push(
+          ...Array.from({ length: 10_000 }, (_, i) => ({ ...home, row: i + 1, kept: null })),
+        ),
+      (copy: Checkpoint) => (copy.tank.design.parts = Array(401).fill(copy.tank.design.parts[0])),
+      (copy: Checkpoint) => (copy.enemySources.localTanks = Array(2001).fill(tank)),
+    ])
+      expect(longer(change)).toEqual({ ok: false, reason: 'malformed' });
+  });
+
   test('takes only the named clocks of a part from the data', () => {
     const checkpoint = capture(played());
     const clocks = checkpoint.allies[0].guns[0];

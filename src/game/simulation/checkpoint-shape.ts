@@ -1,14 +1,27 @@
 import { TIER_COUNT, LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
 import type { Stats, TankDesign, TankPart } from '../core/types';
 import { TUTORIAL } from '../core/tutorial';
-import { partById } from '../data/catalog';
+import { ENEMIES, PARTS, partById } from '../data/catalog';
+import rules from '../data/rules.json';
 import type { Checkpoint, CheckpointField, CheckpointGun, CheckpointNpc } from './checkpoint';
+import { MAX_PARTS } from './tank-stats';
 
 /*
- * Whether data read from outside has the shape of a `Checkpoint`: the types of every value, and
- * the few ranges outside which the rules could not run. It judges no balance and no limit of a
- * profile, so nothing the capture writes is refused.
+ * Whether data read from outside has the shape of a `Checkpoint`: the types of every value, the
+ * few ranges outside which the rules could not run, and list sizes that stop a damaged save from
+ * freezing play. It judges no balance.
  */
+
+// From the rules and data. The two ally parts (swarm and mine) each keep no more allies than the
+// tank has mounts of that part.
+const MAX_ALLIES = 2 * MAX_PARTS;
+// Safety bounds, not game rules: the game sets no limit on these. Each is far above what play
+// makes and only refuses a save that could not be played.
+const SAFETY_MAX_FIELD_ENEMIES = 5000;
+const SAFETY_MAX_FIELDS = 10_000;
+const SAFETY_MAX_CONNECTIONS = 4 * SAFETY_MAX_FIELDS;
+/** Ten times what a loaded profile keeps; a session can save more before it is loaded again. */
+const SAFETY_MAX_SAVED_TANKS = 2000;
 
 type Check = (value: unknown) => boolean;
 const number: Check = (value) => Number.isFinite(value);
@@ -61,7 +74,7 @@ const design = shape<TankDesign>({
   reward: number,
   speed: number,
   difficulty: number,
-  parts: list(part, 1),
+  parts: list(part, 1, MAX_PARTS),
 });
 const gun = shape<CheckpointGun>({
   key: string,
@@ -86,8 +99,8 @@ const npc = shape<CheckpointNpc>({
   life: number,
   maxLife: number,
   reward: number,
-  hiddenParts: list(string),
-  removedParts: list(string),
+  hiddenParts: list(string, 0, MAX_PARTS),
+  removedParts: list(string, 0, MAX_PARTS),
   degradation: shape<CheckpointNpc['degradation']>({
     debt: number,
     total: number,
@@ -108,7 +121,7 @@ const npc = shape<CheckpointNpc>({
     counter: number,
   }),
   alpha: number,
-  guns: list(gun),
+  guns: list(gun, 0, MAX_PARTS),
 });
 const field = shape<CheckpointField>({
   col: integer(),
@@ -122,7 +135,7 @@ const field = shape<CheckpointField>({
     shape<NonNullable<CheckpointField['kept']>>({
       scale: number,
       destroyed: boolean,
-      enemies: list(npc),
+      enemies: list(npc, 0, SAFETY_MAX_FIELD_ENEMIES),
     }),
   ),
 });
@@ -142,11 +155,14 @@ const stats = shape<Stats>({
   frames: number,
 });
 const roster = shape<Checkpoint['enemySources']['roster']>({
+  // One unit for a wave rule at most, holding each tank that fits it once.
   units: list(
     shape<Checkpoint['enemySources']['roster']['units'][number]>({
       key: string,
-      tanks: list(design),
+      tanks: list(design, 0, ENEMIES.length + SAFETY_MAX_SAVED_TANKS),
     }),
+    0,
+    Object.keys(rules).length,
   ),
   stage: integer(),
   traversed: integer(0),
@@ -160,21 +176,28 @@ const checkpoint = shape<Checkpoint>({
   level: integer(0, MAX_LEVEL),
   history: list(design, 1, LEVEL_COUNT),
   tank: shape<Checkpoint['tank']>({ ...point, rotation: number, design, life: number }),
-  allies: list(npc),
+  allies: list(npc, 0, MAX_ALLIES),
   growth: number,
-  unlockedParts: list(integer()),
-  avatarLibrary: list(design),
+  unlockedParts: list(integer(), 0, PARTS.length),
+  avatarLibrary: list(design, 0, SAFETY_MAX_SAVED_TANKS),
   stats,
   map: shape<Checkpoint['map']>({
     position: cell,
     cameFrom: nullable(cell),
-    fields: list(field, 1),
-    connections: list(shape<Checkpoint['map']['connections'][number]>({ from: cell, to: cell })),
+    fields: list(field, 1, SAFETY_MAX_FIELDS),
+    connections: list(
+      shape<Checkpoint['map']['connections'][number]>({ from: cell, to: cell }),
+      0,
+      SAFETY_MAX_CONNECTIONS,
+    ),
     visit: shape<Checkpoint['map']['visit']>({ starting: boolean, completed: boolean }),
-    uncounted: list(string),
+    uncounted: list(string, 0, SAFETY_MAX_FIELD_ENEMIES),
   }),
   boss: shape<Checkpoint['boss']>({ triggered: boolean, defeated: boolean }),
-  enemySources: shape<Checkpoint['enemySources']>({ localTanks: list(design), roster }),
+  enemySources: shape<Checkpoint['enemySources']>({
+    localTanks: list(design, 0, SAFETY_MAX_SAVED_TANKS),
+    roster,
+  }),
 });
 
 export function isCheckpoint(value: unknown): value is Checkpoint {
