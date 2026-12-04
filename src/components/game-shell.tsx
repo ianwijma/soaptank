@@ -15,6 +15,8 @@ import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
+import { arenaTank } from '@/game/core/arena-setup';
+import { ArenaPanel } from './arena-panel';
 import { AudioManager, AudioOutput } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
 import { RenderScaleSource } from '@/game/services/render-scale';
@@ -110,6 +112,10 @@ export default function GameShell() {
     [storageError, setStorageError] = useState(false),
     [audio, setAudio] = useState<AudioManager | null>(null);
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
+  // The test arena's slow motion; every visit starts at the normal pace.
+  const [slowMotion, setSlowMotion] = useState(false);
+  // A run and the test arena are both a world on the stage, at the draw size.
+  const inPlay = screen === 'game' || screen === 'arena';
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
   const pauseControls = useRef<PauseControls>(null);
@@ -183,8 +189,8 @@ export default function GameShell() {
   // runs in the same commit as the screen change, before the next paint: no frame shows the old
   // scale, and the canvases are told the new view at once.
   useLayoutEffect(() => {
-    views.setMode(screen === 'game' ? 'game' : 'fixed');
-  }, [views, screen]);
+    views.setMode(inPlay ? 'game' : 'fixed');
+  }, [views, inPlay]);
   // A draw size chosen in the settings is on the shell once this commit is in: the view reads it
   // at once, without waiting for the resize observer.
   const chosenDrawSize = profile?.settings.drawSize;
@@ -262,6 +268,11 @@ export default function GameShell() {
     });
   }
   function showScreen(next: Screen) {
+    // Nothing of an arena is kept: leaving it drops its World, and the next visit makes another.
+    if (screen === 'arena' && next !== 'arena') {
+      setWorld(null);
+      setMusicRequest({ mode: 'menu' });
+    }
     if (next === 'menu' && screen !== 'menu' && profile) {
       setMenuMotion(new MainMenuMotion());
       setMusicRequest({ mode: 'menu' });
@@ -332,6 +343,34 @@ export default function GameShell() {
     showScreen('game');
     setOverlay(null);
   }
+  /**
+   * A World with the arena option, driving the last-used or the basic tank. It has no callbacks
+   * and no run keeper: nothing that happens in it reaches the profile or a run save.
+   */
+  function startArena(current: Profile) {
+    const next = new World(
+      [],
+      [arenaTank(current.progression, STARTER)],
+      undefined,
+      stage.effects,
+      new ProfileClassAllowance(),
+      current.tanks.filter((tank) => tank.avatar),
+      undefined,
+      // No secondary weapon help, and the profile's own latch is left as it is.
+      true,
+      true,
+    );
+    startingWorld.current = next;
+    keeper.current = null;
+    setSlowMotion(false);
+    setWorld(next);
+    setMusicRequest({ mode: 'game' });
+  }
+  // The arena's World is made once the arena shows, however it was reached: the menu, Back or
+  // Forward, or a page loaded on `/arena`.
+  useEffect(() => {
+    if (screen === 'arena' && pack && profile && !world) startArena(profile);
+  }, [screen, pack, profile, world]);
   function openUpgradeMenu(target: World, automatic: boolean) {
     upgradeRef.current?.menu.dispose();
     const menu = new UpgradeMenu(
@@ -542,6 +581,7 @@ export default function GameShell() {
       feed({ type: 'settled' }); // a traversal that waited for the push may go on
     } else if (command.type === 'apply') {
       if (command.action === 'open-editor') edit(newEnemyTank(), false, true);
+      else if (command.action === 'open-arena') showScreen('arena');
       else showScreen(command.action === 'open-library' ? 'library' : 'menu');
     } else if (command.type === 'ask-exit') {
       exitGuard.current?.(); // the editor opens its dialog, or stays inert: either way it stays
@@ -671,13 +711,14 @@ export default function GameShell() {
                   } else if (name === 'enemyCreator_btn') {
                     edit(newEnemyTank());
                   } else if (name === 'partsPacks_btn') showScreen('library');
+                  else if (name === 'arena_btn') showScreen('arena');
                   else if (name === 'profiles_btn') openProfiles();
                 }}
               />
             ) : null}
             {pack &&
             profile &&
-            (screen === 'game' ||
+            (inPlay ||
               ((screen === 'creator' || screen === 'viewer') && editor?.returnTo === 'game')) &&
             world ? (
               <>
@@ -692,8 +733,10 @@ export default function GameShell() {
                   views={views}
                   layout={hudPlacement}
                   layoutFor={layoutFor}
-                  // The pause screen's settings are read against a clean picture.
-                  hideCaptions={overlay === 'settings'}
+                  // The pause screen's settings are read against a clean picture, and the arena's
+                  // field has no tutorial to tell.
+                  hideCaptions={overlay === 'settings' || world.arena}
+                  slowMotion={world.arena && slowMotion}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
@@ -724,7 +767,20 @@ export default function GameShell() {
                   }}
                 />
                 {upgrade ? <UpgradeBackdrop menu={upgrade.menu} /> : null}
-                {screen === 'game' &&
+                {screen === 'arena' && world.arena && world.mode === 'playing' ? (
+                  <ArenaPanel
+                    world={world}
+                    open={device.kind !== 'phone'}
+                    top={hudPlacement.rects.weapons.y + weaponPanelHeight + 4}
+                    slowMotion={slowMotion}
+                    onSlowMotion={setSlowMotion}
+                    onCommand={(command) => {
+                      world.command(command);
+                      refresh();
+                    }}
+                  />
+                ) : null}
+                {inPlay &&
                 world.mode === 'paused' &&
                 (overlay === null || overlay === 'settings') ? (
                   <PausePanel
@@ -768,7 +824,7 @@ export default function GameShell() {
                     onBack={upgrade.automatic ? undefined : () => upgrade.menu.complete()}
                   />
                 ) : null}
-                {screen === 'game' && world.mode === 'secondary-help' ? (
+                {inPlay && world.mode === 'secondary-help' ? (
                   <SecondaryHelpPanel
                     layout={hudPlacement}
                     binding={profile.settings.h8}
@@ -855,7 +911,7 @@ export default function GameShell() {
                 }
               }}
             >
-              {pack && settings && overlay === 'settings' && screen !== 'game' ? (
+              {pack && settings && overlay === 'settings' && !inPlay ? (
                 <SettingsPanel
                   settings={settings}
                   onChange={settingsChange}

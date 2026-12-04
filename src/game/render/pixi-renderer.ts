@@ -470,7 +470,8 @@ export class GameRenderer {
     // On an upright phone the pause pieces would lie on the field's hint text and the large map's
     // frame, so the held picture behind pause is built without them.
     const bare = held && this.hudLayout.upright && world.mode === 'paused' && !this.menuOpen();
-    if (this.captions) this.captions.root.visible = !bare;
+    // `captionsHidden` counts here too: the test arena draws no lettering at all.
+    if (this.captions) this.captions.root.visible = !bare && !this.captionsHidden;
     if (this.minimap) this.minimap.root.visible = !(bare && world.mapMode === 2);
     // Project renderable owners only; obsolete wrapper projections must not retain
     // historical worlds. The simulation retains identities and poses.

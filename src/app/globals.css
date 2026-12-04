@@ -779,6 +779,12 @@ p {
   width: 40px;
   height: 31px;
 }
+.menu-arena {
+  left: 256px;
+  top: 307px;
+  width: 40px;
+  height: 31px;
+}
 /* A scrim covers the whole window, and its dialog stays centred in it (the box's centre). */
 .modal-scrim {
   position: absolute;
@@ -991,6 +997,95 @@ p {
   padding: 0;
   background: transparent;
 }
+/*
+ * The test arena's panel: over the HUD, in view coordinates like it, at the top right of the window
+ * (the minimap is top left), under the weapon panel's place and inside the safe area. It keeps to
+ * the top, clear of where thumbs steer and aim. Only the panel takes the pointer; the rest of the
+ * window aims and fires.
+ */
+.arena-layer {
+  position: absolute;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
+  z-index: 4;
+  pointer-events: none;
+}
+.arena-panel {
+  position: absolute;
+  right: calc(6px + var(--safe-right, 0px) / var(--stage-fit));
+  width: 118px;
+  overflow: auto;
+  touch-action: pan-y;
+  pointer-events: auto;
+  border-radius: 6px;
+  background: #0b2029cc;
+  color: #d5f3fa;
+  font-size: 8px;
+  line-height: 1.3;
+}
+.arena-panel button,
+.arena-panel select {
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 6px;
+  background: #3f5562;
+  color: #f4fbff;
+  font: inherit;
+  font-weight: bold;
+}
+.arena-panel button:hover {
+  background: #577380;
+}
+.arena-panel button[aria-pressed='true'] {
+  background: #6aa6b9;
+  color: #06161d;
+}
+.arena-panel .arena-fold {
+  letter-spacing: 1px;
+}
+/* Folded, it is only as wide as its button. */
+.arena-panel:not(:has(.arena-body)) {
+  width: auto;
+}
+/* A low window (a phone on its side): readout and controls side by side, to stay up top. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .arena-panel:has(.arena-body) {
+    width: 224px;
+  }
+  .arena-panel .arena-body {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+.arena-body,
+.arena-body > div {
+  display: grid;
+  gap: 3px;
+}
+.arena-body {
+  padding: 4px;
+}
+.arena-body dl {
+  margin: 0;
+}
+.arena-body dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.arena-body dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.arena-body p {
+  margin: 0;
+  opacity: 0.6;
+  font-size: 6.5px;
+}
+
 /* Placed by the HUD layout (game-hud.tsx). */
 .pause-hit {
   position: absolute;

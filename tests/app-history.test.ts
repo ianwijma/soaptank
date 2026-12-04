@@ -84,6 +84,25 @@ test('an area change made while idle pushes its address once', () => {
   expect(run.state.phase).toBe('idle');
 });
 
+test('the arena is an area like the others: pushed, left by Back, opened again by Forward', () => {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  run.commands.length = 0;
+  run.commit(view('arena'));
+  expect(run.commands).toEqual([{ type: 'push', address: '/arena' }]);
+  expect(run.pop('/')).toEqual({ type: 'apply', action: 'open-menu' });
+  run.commit(view('menu'));
+  expect(run.pop('/arena')).toEqual({ type: 'apply', action: 'open-arena' });
+  expect(run.commit(view('arena'))).toBeNull();
+  expect(run.state).toMatchObject({ phase: 'idle', frame: '/arena', browser: '/arena' });
+});
+
+test('a page loaded on /arena opens the arena after Play', () => {
+  const run = new Run('/arena');
+  expect(run.start()).toEqual({ type: 'apply', action: 'open-arena' });
+});
+
 // A: the old effect pushed whatever address differed from the screen, also for a screen that a
 // traversal caused, so Back-then-Forward before the menu commit pushed "/" and cut the stack.
 test('A: Back then Forward before the menu commits never pushes; the stack stays [/, /library]', () => {

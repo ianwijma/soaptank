@@ -42,6 +42,15 @@ const controls = [
     icon: 'profile',
     size: 22,
   },
+  // Added in step 8: the test arena, under Play. A stand-in glyph too (a practice target).
+  {
+    name: 'arena_btn',
+    label: 'Test arena',
+    hint: 'Test Arena',
+    css: 'arena',
+    icon: 'target',
+    size: 22,
+  },
 ] as const;
 
 export function MainMenu({

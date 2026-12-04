@@ -17,6 +17,7 @@ import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
 import { GamepadDevice } from '@/game/services/gamepad-device';
 import { coveredByDialog } from '@/game/services/keyboard-mouse-device';
+import { SlowMotion } from '@/game/services/slow-motion';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
@@ -53,6 +54,7 @@ export function GameViewport({
   layout = DEFAULT_HUD_LAYOUT,
   layoutFor,
   hideCaptions = false,
+  slowMotion = false,
 }: {
   world: World;
   pack: AssetPack;
@@ -80,10 +82,13 @@ export function GameViewport({
   layoutFor?: (view: WindowView) => HudLayout;
   /** Leave the fields' faint lettering out of the picture, so that it is not behind a panel. */
   hideCaptions?: boolean;
+  /** Step the world less often (`SlowMotion`); the rules themselves are unchanged. */
+  slowMotion?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
     settingsRef = useRef(settings),
     hideCaptionsRef = useRef(hideCaptions),
+    slowRef = useRef(slowMotion),
     layoutRef = useRef(layout),
     layoutForRef = useRef(layoutFor),
     changeRef = useRef(onChange),
@@ -97,6 +102,9 @@ export function GameViewport({
   useLayoutEffect(() => {
     hideCaptionsRef.current = hideCaptions;
   }, [hideCaptions]);
+  useLayoutEffect(() => {
+    slowRef.current = slowMotion;
+  }, [slowMotion]);
   useLayoutEffect(() => {
     layoutRef.current = layout;
     layoutForRef.current = layoutFor;
@@ -221,7 +229,8 @@ export function GameViewport({
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
         const still = stage.cameraLag;
-        stage.cameraLag = (alpha) => drawing.cameraLag(world, alpha);
+        const pace = new SlowMotion();
+        stage.cameraLag = (alpha) => drawing.cameraLag(world, pace.blend(alpha));
         releaseCameraLag = () => {
           stage.cameraLag = still;
         };
@@ -242,6 +251,11 @@ export function GameViewport({
             // unseen; it goes on by itself once the picture is drawn again. No pause command: that
             // would open the pause menu, which stays until the player closes it.
             if (drawing.pictureLost) return;
+            // A step slow motion leaves out: only the pad's pause button is still read.
+            if (!pace.tick(slowRef.current)) {
+              input!.watch();
+              return;
+            }
             world.viewZoom = 1;
             world.viewArea = currentView().visible;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
@@ -257,7 +271,7 @@ export function GameViewport({
           draw: (alpha) => {
             renderer!.setHudLayout(layoutRef.current);
             renderer!.captionsHidden = hideCaptionsRef.current;
-            renderer!.draw(world, settingsRef.current, alpha);
+            renderer!.draw(world, settingsRef.current, pace.blend(alpha));
             const captions = renderer!.captionsShown ? 'shown' : 'hidden';
             if (host.current && host.current.dataset.captions !== captions)
               host.current.dataset.captions = captions;
