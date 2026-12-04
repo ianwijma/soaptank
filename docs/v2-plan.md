@@ -240,6 +240,7 @@ The maintainer settled these while step 8 of section 8 (workstreams B and C, and
 - **UNCONFIRMED: upright pause button.** In a run it is a round button 48 game pixels across, 8 above the bars, at the right.
 - **UNCONFIRMED: upright large map width.** It keeps the compact map's margin at each side. The weapon panel lies over its top right corner.
 - **UNCONFIRMED: behind the upright pause screen.** So that nothing lies under the title and buttons, the picture held behind pause leaves out the field's hint text and the large map when it is open. The compact map stays, and the tank stays behind the Play button.
+- **UNCONFIRMED: upright settings, tank information and start screen.** "At draw size" is read as the menu's: at the draw size, or at the scale where 360 game pixels fit the width. To fit, settings become one centred column, each binding's name sits above its field, tank information's columns and lists move together, and a slot's actions wrap below its name in a narrower start panel.
 
 ### Workshop
 
