@@ -106,6 +106,15 @@ export class GameRenderer {
   setRenderScale(scale: RenderScale) {
     this.renderScale = scale;
   }
+  /**
+   * Leaves out the fields' faint lettering (the tutorial and the logo), as under the pause screen's
+   * settings; the next `draw` applies it.
+   */
+  captionsHidden = false;
+  /** Whether the lettering is in the picture as last drawn. */
+  get captionsShown() {
+    return this.captions?.root.visible ?? false;
+  }
   private hudLayout = DEFAULT_HUD_LAYOUT;
   /** Counts layout changes; a held picture is built again after one. */
   private hudLayouts = 0;
@@ -429,8 +438,14 @@ export class GameRenderer {
       ],
       this.textureSwaps,
     );
-    if (action === 'keep') return;
-    if (action === 'repaint') {
+    // The lettering comes and goes under a pause screen, whose picture is held: it is switched
+    // in the picture as it stands, which is then rendered again. Building it anew would lose what
+    // the held picture carries of its moment, such as a screen flash.
+    const lettering = !this.captionsHidden;
+    const switched = !!this.captions && this.captions.root.visible !== lettering;
+    if (switched) this.captions!.root.visible = lettering;
+    if (action === 'keep' && !switched) return;
+    if (action !== 'draw') {
       this.render();
       return;
     }

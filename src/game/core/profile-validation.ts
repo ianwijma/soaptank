@@ -2,7 +2,7 @@
  * What a stored profile record must look like, field by field. Pure: the profile service and
  * the `.soapprofile` import share this one validation.
  */
-import { DEFAULT_SETTINGS } from './constants';
+import { DEFAULT_SETTINGS, VOLUME_STEPS } from './constants';
 import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
@@ -89,8 +89,11 @@ export function validateSettings(value: unknown): Settings {
   if (!value || typeof value !== 'object') return d;
   const s = value as Settings;
   if (Number.isFinite(s.drawSize)) d.drawSize = clampDrawSize(s.drawSize!);
-  for (const key of ['sound', 'music', 'shake', 'efficient'] as const)
+  for (const key of ['shake', 'efficient'] as const)
     if (typeof s[key] === 'boolean') d[key] = s[key];
+  for (const key of ['soundVolume', 'musicVolume'] as const)
+    if (Number.isFinite(s[key]))
+      d[key] = Math.round(Math.min(1, Math.max(0, s[key])) * VOLUME_STEPS) / VOLUME_STEPS;
   // The empty string is an action with no key ("not set").
   for (const [key] of HOTKEYS) {
     if (s[key] === '') d[key] = '';

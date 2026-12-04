@@ -342,6 +342,11 @@ export interface InputFrame extends Movement {
   fire: boolean;
   secondary: boolean;
   aim: Vec;
+  /**
+   * Where a teleport goes, in the simulation box like `aim`, when that is not the aim point: how far
+   * an aim stick is pushed sets the teleport's distance. Absent otherwise.
+   */
+  teleport?: Vec;
 }
 export interface Stats {
   damageDone: number;
@@ -365,8 +370,9 @@ export interface Progression {
 export interface Settings {
   /** The chosen draw size (`core/draw-size.ts`), or null: not chosen, the device's default. */
   drawSize: number | null;
-  sound: boolean;
-  music: boolean;
+  /** Volume of the sound effects and of the music, 0 (off) to 1 (the sound as it is made). */
+  soundVolume: number;
+  musicVolume: number;
   shake: boolean;
   efficient: boolean;
   /**

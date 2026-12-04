@@ -35,9 +35,9 @@ function filled(): Profile {
 
 test('the file is the stored record as 2-space indented JSON', () => {
   const text = profileToFile({ ...filled(), settings: { ...filled().settings, efficient: true } });
-  expect(text).toStartWith('{\n  "version": 3,\n  "id": "ada-id",\n  "name": "Ada",');
+  expect(text).toStartWith('{\n  "version": 4,\n  "id": "ada-id",\n  "name": "Ada",');
   const record = JSON.parse(text);
-  expect(record.version).toBe(3);
+  expect(record.version).toBe(4);
   expect(record.settings.efficient).toBe(false);
   expect(Object.keys(record)).toContain('lastPlayed');
 });
@@ -75,6 +75,28 @@ test('the file keeps a chosen or an unchosen draw size, and an old zoom is dropp
     ok: true,
     profile: { ...filled(), settings: { ...filled().settings, drawSize: null } },
   });
+});
+
+test('a version 3 file loads its switches as volumes; stored volumes are kept in range', () => {
+  const { soundVolume: _s, musicVolume: _m, ...old } = filled().settings;
+  const switched = (music: boolean) =>
+    JSON.stringify({ ...filled(), version: 3, settings: { ...old, sound: true, music } });
+  expect(profileFromFile(switched(true))).toEqual({ ok: true, profile: filled() });
+  expect(profileFromFile(switched(false))).toEqual({
+    ok: true,
+    profile: { ...filled(), settings: { ...filled().settings, musicVolume: 0 } },
+  });
+  const volumes = (soundVolume: unknown, musicVolume: unknown) => {
+    const result = profileFromFile(
+      JSON.stringify({ ...filled(), settings: { ...old, soundVolume, musicVolume } }),
+    );
+    return result.ok && [result.profile.settings.soundVolume, result.profile.settings.musicVolume];
+  };
+  expect(volumes(0, 0.4)).toEqual([0, 0.4]);
+  expect(volumes(-1, 7)).toEqual([0, 1]);
+  // A value between two steps of the sliders is rounded to one, so the thumb can show it.
+  expect(volumes(0.35, 0.249)).toEqual([0.4, 0.2]);
+  expect(volumes('0', null)).toEqual([1, 1]);
 });
 
 test('a version 1 file upgrades to the default name and no last-played time', () => {
@@ -133,7 +155,7 @@ test('each bad input gives its reason', () => {
   expect(reason('')).toContain('not valid JSON');
   for (const text of ['null', '42', '[]', '"x"', '{}', '{"version":"2"}', '{"version":0}'])
     expect(reason(text)).toBe('This file is not a profile.');
-  expect(reason(JSON.stringify({ ...filled(), version: 4 }))).toContain('newer version');
+  expect(reason(JSON.stringify({ ...filled(), version: 5 }))).toContain('newer version');
 });
 
 test('a step that fails gives the failed-upgrade reason', () => {

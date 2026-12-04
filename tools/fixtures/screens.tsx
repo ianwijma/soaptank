@@ -33,7 +33,7 @@ export function showWinScreen(
     generation = 0;
   const controls = document.createElement('div');
   controls.id = 'win-flow-controls';
-  const settings = { ...DEFAULT_SETTINGS, sound: false, music: false, shake: false };
+  const settings = { ...DEFAULT_SETTINGS, soundVolume: 0, musicVolume: 0, shake: false };
   const report = () => {
     host.dataset.sameWorld = String(world === previousWorld);
     host.dataset.worldMode = world?.mode ?? 'menu';

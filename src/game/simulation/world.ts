@@ -68,6 +68,7 @@ import { StepTimers } from './step-timers';
 import { controlPlayerDirection } from './player-direction';
 import { playerVelocity } from './player-velocity';
 import { playerHandling } from './play-stats';
+import { DAMAGE_TARGET, arenaEnemy, fitsInField, type PracticeTarget } from './arena';
 import {
   tickGuns,
   triggerPlayerPrimaries,
@@ -409,7 +410,7 @@ export class World {
   /**
    * A save moment has passed and no save was taken for it yet (plan, workstream C): the start of
    * the run, the arrival in a field, a field clear and a pause set it. Whoever saves the run clears
-   * it, between frames (`captureForSave`). No rule reads it.
+   * it, between frames (`captureForSave`). No rule reads it. The arena has no save moments.
    */
   saveDue = true;
   achievements = new Set<string>();
@@ -496,6 +497,11 @@ export class World {
     underAvatarSizeResolver: UnderAvatarSizeResolver = resolveUnderAvatarSize,
     /** True once the player has had the secondary weapon help, in any run. */
     public secondaryHelpSeen = false,
+    /**
+     * The test arena (plan, workstream F): one field, with no waves, upgrades or game over, and
+     * nothing awarded or saved. See `arena.ts`.
+     */
+    readonly arena = false,
   ) {
     this.fieldDisplays = new FieldDisplays(underAvatarSizeResolver);
     this.worldDisplays = new WorldDisplays(this.fieldDisplays, this.effectEngine);
@@ -540,6 +546,8 @@ export class World {
     this.effectEngine.register(this.effectEngine.layer(this.field, 'bottom')!);
     this.effectEngine.register(this.effectEngine.screen);
     this.actorParents.sync(this);
+    // The arena is no run: its start is no save moment either.
+    if (arena) this.saveDue = false;
   }
   nextId() {
     return this.uid++;
@@ -555,7 +563,7 @@ export class World {
   }
   pause() {
     if (this.flow.pause()) {
-      this.saveDue = true;
+      if (!this.arena) this.saveDue = true;
       this.backgroundState(false);
       this.revision++;
     }
@@ -574,6 +582,35 @@ export class World {
   cycleLock() {
     this.targetLocks.cycle();
     this.revision++;
+  }
+  /** In the arena: whether the player takes no damage. */
+  invulnerable = false;
+  /** In the arena: the damage target and what it has taken, or null. */
+  practiceTarget: PracticeTarget | null = null;
+  private placeTarget(at: Vec | null) {
+    const old = this.practiceTarget?.tank;
+    if (old) {
+      // Taken away, not killed: no bubbles, no pop and no kill counted.
+      deactivateTankData(old);
+      old.dead = true;
+      this.currentField.enemies.splice(this.currentField.enemies.indexOf(old), 1);
+      this.actorParents.detach(old);
+      this.actorArtwork.release(old);
+      this.practiceTarget = null;
+    }
+    if (!at) return;
+    const tank = this.spawnEnemy(DAMAGE_TARGET, at);
+    // The rules' stationary enemy: it neither drives nor turns, and no aim leads it.
+    tank.movement.stationary = true;
+    this.practiceTarget = { tank, hits: 0, last: 0, total: 0 };
+  }
+  /** In the arena, in place of game over: at rest in the middle of the field, at full health. */
+  respawnInArena() {
+    const p = this.player;
+    p.life = p.maxLife;
+    p.velocity = { x: 0, y: 0 };
+    p.push = { x: 0, y: 0 };
+    this.shiftFieldObjects({ x: -p.x, y: -p.y });
   }
   /** Commands applied since the latest step began. The next step takes them as its own. */
   private pendingCommands: WorldCommand[] = [];
@@ -659,6 +696,23 @@ export class World {
         break;
       case 'set-avatar-library':
         this.avatarLibrary = command.designs.map(normalizeDesign);
+        break;
+      case 'arena-spawn-enemy': {
+        const design = this.arena ? arenaEnemy(command.id) : undefined;
+        if (!design || !fitsInField(design, command.at, this.currentField.scale)) return false;
+        this.spawnEnemy(design, command.at);
+        this.revision++;
+        break;
+      }
+      case 'arena-damage-target':
+        if (!this.arena) return false;
+        this.placeTarget(command.at);
+        this.revision++;
+        break;
+      case 'arena-invulnerable':
+        if (!this.arena) return false;
+        this.invulnerable = command.on;
+        this.revision++;
         break;
     }
     return true;
@@ -926,6 +980,9 @@ export class World {
       if (boss && tank.design.id.startsWith('B1')) tank.x = tank.y = 0;
       throw new DeactivatedActorRunError();
     }
+    const target = tank === this.practiceTarget?.tank;
+    // Nothing pushes the damage target away.
+    if (target) tank.velocity = { x: 0, y: 0 };
     moveActor(tank, this.currentField.scale, this.rng, this.player);
     if (tank.status.jam > 0) tank.status.jam--;
     if (tank.status.jam === 0) this.tickGuns(tank, input);
@@ -935,6 +992,7 @@ export class World {
     if (
       tank.dead ||
       boss ||
+      target ||
       length(tank) + tank.radius / 2 <= FIELD_RADIUS * this.currentField.scale
     )
       return;
@@ -952,6 +1010,8 @@ export class World {
   beginCollapse(angle: number) {
     if (this.collapse) return;
     this.runtime.apocalypse = false;
+    // The arena's one field cannot be destroyed.
+    if (this.arena) return;
     const effect = this.addCombatEffect(
       {
         x: -this.player.x * this.viewZoom + this.shake.position.x,
@@ -1295,6 +1355,8 @@ export class World {
   }
 
   private checkProgression() {
+    // No upgrades or downgrades in the arena; zero health is handled by the damage itself.
+    if (this.arena) return;
     const p = this.player;
     if (p.life <= 0) {
       if (this.progression.level === 0) {
@@ -1421,6 +1483,7 @@ export class World {
    */
   acceptsEdit(design?: TankDesign) {
     return (
+      !this.arena &&
       !this.transit &&
       this.player.life > 0 &&
       (this.mode === 'playing' || this.mode === 'paused' || this.flow.helpWhilePaused) &&
@@ -1513,6 +1576,8 @@ export class World {
     return col === target.col && row === target.row ? dir : null;
   }
   jump(dir: Vec, deadhead = false, { finalizeParts = true }: { finalizeParts?: boolean } = {}) {
+    // The arena is one field: driving past its edge crosses into nothing.
+    if (this.arena) return;
     const stopShoot = this.transit?.stopShoot ?? false;
     const tutorial = tutorialForAttachment(this.stats.visited);
     this.previousMapPosition = { ...this.mapPosition };
@@ -1792,7 +1857,7 @@ export class World {
     this.effectEngine.createRequest(request, this.currentField, () => this.visualRng.next());
   }
   award(name: string) {
-    if (this.achievements.has(name)) return;
+    if (this.arena || this.achievements.has(name)) return;
     this.achievements.add(name);
     this.emit('achievement', name);
     this.onAchievement(name);
