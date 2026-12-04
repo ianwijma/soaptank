@@ -100,6 +100,18 @@ test('a recording survives the text format, fractional aims and commands with de
   ]);
 });
 
+test('a teleport point is written only where the input has one, and read back', () => {
+  const teleport = { x: 0.1 + 0.2, y: -0 };
+  const frames = [step({ teleport }), step({ teleport }), step()];
+  const text = encodeRecording({ config, frames, fingerprints: [] });
+  const { x, y } = emptyInput().aim;
+  expect(text.split('\n').slice(2, 4)).toEqual([
+    `S 2 0 0 0000 ${x} ${y} ${0.1 + 0.2} -0`,
+    `S 1 0 0 0000 ${x} ${y}`,
+  ]);
+  expect(decodeRecording(text).frames).toEqual(frames);
+});
+
 test('the run boundaries of the text format hold', () => {
   const frames = [step(), step(), step({ fire: true }), step(), step()];
   const run = { config, frames, fingerprints: [] };

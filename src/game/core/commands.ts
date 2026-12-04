@@ -1,4 +1,4 @@
-import type { TankDesign } from './types';
+import type { TankDesign, Vec } from './types';
 
 /**
  * A choice made outside the per-step input, as plain serialisable data. `World.command` is the
@@ -18,4 +18,10 @@ export type WorldCommand =
   | { type: 'finish-upgrade' }
   | { type: 'close-secondary-help' }
   | { type: 'continue-after-win' }
-  | { type: 'set-avatar-library'; designs: readonly TankDesign[] };
+  | { type: 'set-avatar-library'; designs: readonly TankDesign[] }
+  // The test arena's choices; a world that is not an arena refuses them.
+  /** Refused when `at` is not inside the field. */
+  | { type: 'arena-spawn-enemy'; id: string; at: Vec }
+  /** Places the damage target at `at`, replacing one already there; null removes it. */
+  | { type: 'arena-damage-target'; at: Vec | null }
+  | { type: 'arena-invulnerable'; on: boolean };

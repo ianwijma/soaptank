@@ -8,6 +8,7 @@
     "app-frame.test.ts": "engine",
     "app-history.test.ts": "engine",
     "app-update.test.ts": "engine",
+    "arena.test.ts": "engine",
     "art-buckets.test.ts": "presentation",
     "art-clip.test.ts": "presentation",
     "art-library.test.ts": "engine",
