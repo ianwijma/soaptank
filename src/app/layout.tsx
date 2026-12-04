@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import OfflineSupport from '@/components/offline-support';
 import './globals.css';
 export const metadata: Metadata = {
   title: 'Soap Tank',
@@ -9,7 +10,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <OfflineSupport />
+        {children}
+      </body>
     </html>
   );
 }
