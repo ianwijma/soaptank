@@ -80,10 +80,13 @@ export class KeyboardMouseDevice implements InputDevice {
     // What the browser would do with a button the game uses (the context menu, autoscroll, going
     // back a page) is suppressed in the game, the HUD and the pause panel included.
     const stage = () => stageOf(host);
+    /** Whether the browser's own action was suppressed. */
     const suppress = (button: number) => (e: Event) => {
       const target = e.target as HTMLElement;
-      if (!stage().contains(target) || target.closest('input,textarea')) return;
-      if (bound(settings()).includes(mouseCode(button))) e.preventDefault();
+      if (!stage().contains(target) || target.closest('input,textarea')) return false;
+      if (!bound(settings()).includes(mouseCode(button))) return false;
+      e.preventDefault();
+      return true;
     };
     // The context menu only over the game stage, the 550x450 box: the picture around it keeps the
     // browser's menu, also during play (decided by the maintainer).
@@ -93,7 +96,10 @@ export class KeyboardMouseDevice implements InputDevice {
         const box = (host.closest('.stage-space') ?? host).getBoundingClientRect();
         const x = e.clientX - box.left,
           y = e.clientY - box.top;
-        if (x >= 0 && y >= 0 && x < box.width && y < box.height) suppress(2)(e);
+        const onStage = x >= 0 && y >= 0 && x < box.width && y < box.height;
+        // The menu that opens takes the releases of whatever is held: let go of it all now, or
+        // the fire (or a direction) would stay on.
+        if (!(onStage && suppress(2)(e))) this.release();
       },
       { signal },
     );

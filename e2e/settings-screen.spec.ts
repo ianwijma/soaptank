@@ -1,5 +1,5 @@
 import { waitForMainMenu } from './helpers/main-menu';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 test(`menu settings use authored frames and commit hotkeys on Back, refusing conflicts`, async ({
   page,
 }) => {
@@ -127,6 +127,91 @@ test('leaving the hotkeys with BACK or Escape discards the unsaved bindings', as
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expectDiscarded();
+});
+/** Loads the game with `record` as the first profile, unless the game has saved over it. */
+async function seedProfile(page: Page, record: object) {
+  await page.addInitScript((text) => {
+    if (!localStorage.getItem('soaptank.profile.v1'))
+      localStorage.setItem('soaptank.profile.v1', text);
+  }, JSON.stringify(record));
+}
+async function startGame(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await waitForMainMenu(page);
+}
+const pointer = (page: Page) => page.locator('.keys-notice');
+const secondaryUnset = 'NO KEY SET FOR SECONDARY FIRE: SEE SETTINGS, HOTKEY OPTIONS';
+
+test('the pointer to an unset action stays across reloads until it is dismissed', async ({
+  page,
+}) => {
+  await seedProfile(page, { version: 2, settings: { h1: 'Space' } });
+  const dismiss = pointer(page).getByRole('button', { name: 'DISMISS' });
+  await startGame(page);
+  await expect(pointer(page)).toContainText(secondaryUnset);
+  // Looking at the settings does not dismiss it, and it is on the plain menu only.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(pointer(page)).toBeEmpty();
+  await page
+    .getByRole('dialog', { name: 'Settings', exact: true })
+    .getByRole('button', { name: 'DONE' })
+    .click();
+  await expect(pointer(page)).toContainText(secondaryUnset);
+  await startGame(page);
+  await expect(pointer(page)).toContainText(secondaryUnset);
+  await dismiss.click();
+  await expect(pointer(page)).toBeEmpty();
+  await startGame(page);
+  await expect(pointer(page)).toBeEmpty();
+});
+
+test('the pointer goes once every action has a key, and an import can bring it back', async ({
+  page,
+}) => {
+  await seedProfile(page, { version: 2, settings: { h1: 'Space' } });
+  await startGame(page);
+  await expect(pointer(page)).toContainText(secondaryUnset);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await dialog.getByRole('button', { name: 'HotKey Options' }).click();
+  const secondary = dialog.getByRole('button', { name: 'Change secondary fire key' });
+  await expect(secondary).toContainText('NOT SET');
+  await secondary.click();
+  await page.keyboard.press('KeyJ');
+  await dialog.getByRole('button', { name: 'Back to settings' }).click();
+  await dialog.getByRole('button', { name: 'DONE' }).click();
+  await waitForMainMenu(page);
+  await expect(pointer(page)).toBeEmpty();
+  await startGame(page);
+  await expect(pointer(page)).toBeEmpty();
+
+  // A file with Escape and a doubled key, saying it was dismissed already.
+  await page.getByRole('button', { name: 'Profiles', exact: true }).click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page
+      .getByRole('group', { name: 'Slot 2', exact: true })
+      .getByRole('button', { name: 'Upload' })
+      .click(),
+  ]);
+  await chooser.setFiles({
+    name: 'old.soapprofile',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(
+      JSON.stringify({
+        version: 3,
+        unsetKeysNoticeDismissed: true,
+        settings: { h5: 'Escape', h7: 'KeyW' },
+      }),
+    ),
+  });
+  await page.locator('[role="radio"][data-slot="2"]').click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await waitForMainMenu(page);
+  await expect(pointer(page)).toContainText(
+    'NO KEY SET FOR PAUSE AND FIRE: SEE SETTINGS, HOTKEY OPTIONS',
+  );
 });
 test(`paused settings retain row identities and gate hotkeys on the shared stage`, async ({
   page,
