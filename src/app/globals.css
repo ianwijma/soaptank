@@ -1087,6 +1087,29 @@ p {
   padding: 0;
   background: transparent;
 }
+/* The minimap's words under its button while a finger holds it (world-map.tsx). */
+.map-held-hint {
+  position: absolute;
+  z-index: 4;
+  width: max-content;
+  max-width: 240px;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #08171ee6;
+  color: #e1f5f7;
+  font:
+    11px/1.4 Arial,
+    sans-serif;
+  pointer-events: none;
+}
+/* A control a finger can press and hold (services/press-hold.ts): the browser's own long press
+   neither selects text nor opens a menu there. */
+.hold-target {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
 /* Placed by the HUD layout (game-hud.tsx). */
 .pause-hit {
   position: absolute;

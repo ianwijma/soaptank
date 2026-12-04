@@ -9,6 +9,7 @@ import { BubbleText, Dialog, Icon } from './ui';
 import { TankInfoPanel } from './tank-info-panel';
 import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
 import { SettingsPanel } from './settings-panel';
+import { holdHint } from '@/game/services/press-hold';
 import type { RenderScaleSource } from '@/game/services/render-scale';
 
 const buttons = [
@@ -241,7 +242,15 @@ export function PausePanel({
                 style={pieceStyle(piece)}
                 ref={(node) => {
                   if (node) nodes.current.set(button.name, node);
-                  else nodes.current.delete(button.name);
+                  // A held finger shows the caption the way hovering does.
+                  const release = holdHint(
+                    () => hover(button.name, button.caption),
+                    () => hover(),
+                  )(node);
+                  return () => {
+                    nodes.current.delete(button.name);
+                    release?.();
+                  };
                 }}
                 onPointerEnter={() => hover(button.name, button.caption)}
                 onPointerLeave={() => hover()}

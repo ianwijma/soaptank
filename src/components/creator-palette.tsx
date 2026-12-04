@@ -10,6 +10,7 @@ import {
 } from '@/game/simulation/editor-palette';
 import { CreatorPrimitives } from './creator-controls';
 import { CreatorText } from './creator-text';
+import { holdHint } from '@/game/services/press-hold';
 
 export function CreatorPaletteFrame({}: {}) {
   const p = CREATOR_PALETTE,
@@ -204,9 +205,30 @@ export function CreatorPaletteRows({
               code = p.row.codes[part.id] ?? 1,
               hint = affordabilityHint(part, state.reason),
               color = p.row.states[frame - 1].color;
+            // What hovering, focus and a held finger show: the part's details beside the row.
+            const show = () => {
+              setHover(part.id);
+              if (!state.locked)
+                onDetails?.({
+                  id: part.id,
+                  rowY:
+                    p.origin.ty / 20 +
+                    lib.matrix.ty / 20 +
+                    lib.inside.y +
+                    index * p.row.height -
+                    model.current.offset,
+                  alpha: state.affordable ? 1 : 0.4,
+                  selected,
+                });
+            };
+            const hide = () => {
+              setHover(0);
+              onDetails?.(null);
+            };
             return (
               <button
                 key={part.id}
+                ref={holdHint(show, hide)}
                 disabled={state.locked}
                 aria-label={
                   state.locked
@@ -226,44 +248,10 @@ export function CreatorPaletteRows({
                   height: p.row.height,
                   opacity: state.locked ? 0.5 : state.affordable ? 1 : 0.4,
                 }}
-                onPointerEnter={() => {
-                  setHover(part.id);
-                  if (!state.locked)
-                    onDetails?.({
-                      id: part.id,
-                      rowY:
-                        p.origin.ty / 20 +
-                        lib.matrix.ty / 20 +
-                        lib.inside.y +
-                        index * p.row.height -
-                        model.current.offset,
-                      alpha: state.affordable ? 1 : 0.4,
-                      selected,
-                    });
-                }}
-                onPointerLeave={() => {
-                  setHover(0);
-                  onDetails?.(null);
-                }}
-                onFocus={() => {
-                  setHover(part.id);
-                  if (!state.locked)
-                    onDetails?.({
-                      id: part.id,
-                      rowY:
-                        p.origin.ty / 20 +
-                        lib.matrix.ty / 20 +
-                        lib.inside.y +
-                        index * p.row.height -
-                        model.current.offset,
-                      alpha: state.affordable ? 1 : 0.4,
-                      selected,
-                    });
-                }}
-                onBlur={() => {
-                  setHover(0);
-                  onDetails?.(null);
-                }}
+                onPointerEnter={show}
+                onPointerLeave={hide}
+                onFocus={show}
+                onBlur={hide}
                 onMouseUp={(e) => {
                   if (e.button === 0 && !selected) onChoose(part.id);
                 }}

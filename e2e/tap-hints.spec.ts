@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { watchForPageErrors } from './helpers/journey/app';
-import { dismissCreatorGuide, waitForMainMenu } from './helpers/main-menu';
+import { openViewer } from './helpers/open-viewer';
 
 // Tap equivalents of hover-only interface elements (docs/v2-plan.md, section 6, workstream B,
 // "Mobile page behavior"): a tap shows what a mouse shows by hovering, and a tap elsewhere hides
@@ -15,24 +15,6 @@ const PHONE = {
   isMobile: true,
   hasTouch: true,
 };
-
-/** The tank viewer, opened from the creator, its first-run guide dismissed. */
-async function openViewer(page: Page, press: (target: Locator) => Promise<void>) {
-  await page.goto('/');
-  await press(page.getByRole('button', { name: 'Play' }));
-  await waitForMainMenu(page, { creatorGuide: 'keep' });
-  await press(page.getByRole('button', { name: 'Enemy tank creator', exact: true }));
-  await expect(page.getByRole('dialog', { name: 'Tank creator guide' })).toBeVisible();
-  await dismissCreatorGuide(page);
-  await press(page.getByRole('button', { name: 'Load a Tank...', exact: true }));
-  const next = page.getByRole('button', { name: 'Next guide page' });
-  await expect(next).toBeEnabled({ timeout: 30000 });
-  await expect(async () => {
-    if (await next.count()) await press(next);
-    await expect(next).toHaveCount(0, { timeout: 1000 });
-  }).toPass();
-  await expect(page.getByRole('button', { name: 'Sort tanks', exact: true })).toBeEnabled();
-}
 
 const firstCard = (page: Page) => page.locator('.viewer-select-tank').first();
 /** A place with nothing on it. */
