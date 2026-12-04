@@ -1743,7 +1743,6 @@ p {
 }
 .authored-settings .settings-piece,
 .authored-settings .authored-option,
-.authored-settings .authored-key,
 .authored-settings .authored-action {
   position: absolute;
   left: 0;
@@ -1776,28 +1775,116 @@ p {
   opacity: 0;
   cursor: pointer;
 }
-.authored-settings .authored-key:focus-visible,
 .authored-settings .authored-action:focus-visible {
   outline: 0;
 }
-.authored-settings .authored-key:focus-visible .settings-hit,
 .authored-settings .authored-action:focus-visible .settings-hit,
 .authored-settings .authored-option:has(input:focus-visible) {
   outline: 1px solid white;
   opacity: 1;
 }
-.authored-settings .settings-field {
+/* The nine bindings, in two columns of the 550x450 box. */
+.authored-settings .binding-list {
   position: absolute;
-  cursor: pointer;
+  width: 460px;
   color: white;
-  pointer-events: none;
-  white-space: nowrap;
-  overflow: hidden;
   font-family: Arial, sans-serif;
-  text-align: left;
+  text-align: center;
 }
-.authored-settings .settings-option,
-.authored-settings .settings-key {
+.authored-settings .binding-hint {
+  margin: 0 0 13px;
+  color: white;
+  font-size: 12px;
+  line-height: 17px;
+}
+.authored-settings .binding-grid {
+  display: grid;
+  grid-template-rows: repeat(5, 23px);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px 16px;
+}
+.authored-settings .binding-row {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  gap: 6px;
+  align-items: stretch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+.authored-settings .binding-name {
+  font-size: 12px;
+  line-height: 23px;
+  text-align: right;
+}
+.authored-settings .settings-field {
+  overflow: hidden;
+  border: 1px solid #c8e2ed;
+  background: #a1bfd240;
+  padding-left: 7px;
+  font-size: 13px;
+  line-height: 21px;
+  text-align: left;
+  white-space: nowrap;
+}
+.authored-settings .binding-row:hover .settings-field {
+  background: #c5e7f077;
+}
+.authored-settings .binding-row:focus-visible {
+  outline: 0;
+}
+.authored-settings .binding-row:focus-visible .settings-field {
+  outline: 1px solid white;
+  outline-offset: 1px;
+}
+.authored-settings .binding-row[aria-pressed='true'] .settings-field {
+  border-color: white;
+  background: #d6efff80;
+  box-shadow: 0 0 8px #c9faff99;
+}
+.authored-settings .settings-field[data-unset] {
+  color: #c7d2df;
+  border-style: dashed;
+  font-style: italic;
+}
+/* Leaves without saving: the settings page's back orb. */
+.authored-settings .binding-cancel {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #a7bdd633;
+  color: #c7d2df;
+  font:
+    12px/37px Arial,
+    sans-serif;
+  cursor: pointer;
+}
+.authored-settings .binding-cancel:hover {
+  filter: brightness(1.2);
+}
+.authored-settings .binding-cancel:focus-visible {
+  outline: 1px solid white;
+}
+/* The action that keeps the refused key or button. */
+.authored-settings .binding-row[data-holder] .settings-field {
+  border-color: #ffd08a;
+  background: #ffb34747;
+  box-shadow: 0 0 8px #ffc56e99;
+}
+.authored-settings .binding-refusal {
+  margin: 9px 0 0;
+  min-height: 20px;
+  color: #ffe2b3;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.authored-settings .settings-option {
   position: absolute;
   border: 1px solid #c8e2ed;
   background: #a1bfd240;
@@ -1808,12 +1895,10 @@ p {
     sans-serif;
   white-space: nowrap;
 }
-.authored-settings .selected .settings-option,
-.authored-settings .binding {
+.authored-settings .selected .settings-option {
   background: #b5d9ee66;
 }
-.authored-settings .authored-option:hover .settings-option,
-.authored-settings .authored-key:hover .settings-key {
+.authored-settings .authored-option:hover .settings-option {
   background: #c5e7f077;
 }
 .authored-settings .settings-action {
@@ -1857,15 +1942,6 @@ p {
 .authored-settings .authored-option:has(input:focus-visible) input {
   opacity: 1;
   outline: 1px solid white;
-}
-.authored-settings .settings-field .bubble-text {
-  margin: 0;
-}
-.authored-settings .settings-field .bubble-lettering {
-  font-family: Arial, sans-serif;
-  font-weight: 400;
-  letter-spacing: normal;
-  text-shadow: none;
 }
 /* Pause menu direct-child depths: title 3, settings 7, Info 79,
    hot keys 117 and main buttons 164+. These panes share the source parent alpha. */

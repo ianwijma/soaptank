@@ -1,6 +1,62 @@
 import { expect, test } from 'bun:test';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import { changeSetting } from '../src/game/core/settings-screen';
+import {
+  HOTKEYS,
+  bindHotkey,
+  changeSetting,
+  leaveBindings,
+  refusedBinding,
+} from '../src/game/core/settings-screen';
+
+test('every action takes a free key or mouse button', () => {
+  for (const [action] of HOTKEYS)
+    for (const code of ['KeyJ', 'Mouse2']) {
+      const result = bindHotkey(DEFAULT_SETTINGS, action, code);
+      expect(result).toEqual({ settings: { ...DEFAULT_SETTINGS, [action]: code }, holder: null });
+    }
+  // Its own binding again is no conflict.
+  expect(bindHotkey(DEFAULT_SETTINGS, 'h8', 'Space').holder).toBeNull();
+});
+
+test('a conflicting binding is refused and the old action keeps it', () => {
+  for (const [action, code, holder] of [
+    ['h9', 'Space', 'h8'],
+    ['h8', 'Mouse0', 'h7'],
+    ['h1', 'KeyM', 'h9'],
+    ['h2', 'KeyQ', 'h6'],
+  ] as const) {
+    const result = bindHotkey(DEFAULT_SETTINGS, action, code);
+    expect(result.holder).toBe(holder);
+    expect(result.settings).toBe(DEFAULT_SETTINGS);
+  }
+  // Left and right modifiers are one key.
+  const shifted = { ...DEFAULT_SETTINGS, h1: 'ShiftLeft' };
+  expect(bindHotkey(shifted, 'h2', 'ShiftRight').holder).toBe('h1');
+  expect(refusedBinding('Space', 'h8', 'h9')).toBe(
+    'SPACE stays with Secondary fire. Pick another for Map.',
+  );
+});
+
+test('Escape is bound to no action, Pause included', () => {
+  for (const [action] of HOTKEYS)
+    expect(bindHotkey(DEFAULT_SETTINGS, action, 'Escape')).toEqual({
+      settings: DEFAULT_SETTINGS,
+      holder: null,
+    });
+});
+
+test('leaving the hot keys without saving discards every binding change', () => {
+  const draft = { ...DEFAULT_SETTINGS, h1: 'ArrowUp', h7: 'Mouse2', h9: '' };
+  expect(leaveBindings(DEFAULT_SETTINGS, draft, false)).toBe(DEFAULT_SETTINGS);
+  // Saving takes the bindings and nothing else from the draft.
+  const saved = { ...DEFAULT_SETTINGS, drawSize: 1.5, music: false };
+  expect(leaveBindings(saved, draft, true)).toEqual({
+    ...saved,
+    h1: 'ArrowUp',
+    h7: 'Mouse2',
+    h9: '',
+  });
+});
 
 test('the efficiency toggle resets its coupled settings', () => {
   const efficient = changeSetting(DEFAULT_SETTINGS, 'efficient', true);

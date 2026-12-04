@@ -128,6 +128,13 @@ export class UnitRoster {
       tenLoaded: this.tenLoaded,
     };
   }
+  /** Takes over what `snapshot` gave, in place of what this roster picked. */
+  restore(saved: ReturnType<UnitRoster['snapshot']>) {
+    this.units = new Map(saved.units.map(({ key, tanks }) => [key, [...tanks]]));
+    this.stage = saved.stage;
+    this.traversed = saved.traversed;
+    this.tenLoaded = saved.tenLoaded;
+  }
   /** Walks the key-sorted unit table and returns its first exact identity match. */
   lookupKey(identity: string): string {
     for (const key of [...this.units.keys()].sort())

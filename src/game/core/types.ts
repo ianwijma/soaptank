@@ -367,12 +367,19 @@ export interface Settings {
   music: boolean;
   shake: boolean;
   efficient: boolean;
+  /**
+   * Bindings, each a `KeyboardEvent.code` or a mouse button (`Mouse0`...): up, down, left, right,
+   * pause, target lock, primary fire, secondary fire and map.
+   */
   h1: string;
   h2: string;
   h3: string;
   h4: string;
   h5: string;
   h6: string;
+  h7: string;
+  h8: string;
+  h9: string;
 }
 export interface Profile {
   version: number;

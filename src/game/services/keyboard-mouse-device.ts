@@ -1,12 +1,17 @@
 import { screenToVisible, viewGeometry, type ViewGeometry } from '../core/view-geometry';
-import { canonicalHotkey, hotkeyMovement } from '../core/hotkeys';
+import { canonicalHotkey, hotkeyMovement, mouseButtonBit, mouseCode } from '../core/hotkeys';
 import type { Settings } from '../core/types';
 import type { DeviceAction, DeviceInput, InputDevice } from './input-device';
 
-/** The keyboard and the mouse (pointer on the stage). */
+/** Every binding of the settings, whichever action it belongs to. */
+const bound = (s: Settings) => [s.h1, s.h2, s.h3, s.h4, s.h5, s.h6, s.h7, s.h8, s.h9];
+
+/**
+ * The keyboard and the mouse (pointer on the stage). A held mouse button counts as a held key
+ * named `Mouse0`..`Mouse4`, so every action can be bound to either.
+ */
 export class KeyboardMouseDevice implements InputDevice {
   private keys = new Set<string>();
-  private fire = false;
   private secondary = false;
   private lockHeld = false;
   /** A press or a pointer movement that no poll has reported yet. */
@@ -21,72 +26,99 @@ export class KeyboardMouseDevice implements InputDevice {
    */
   constructor(
     host: HTMLElement,
-    settings: () => Settings,
+    private settings: () => Settings,
     private emit: (action: DeviceAction) => void,
     private area: () => HTMLElement = () => host,
   ) {
     const signal = this.abort.signal;
+    const pressButton = (button: number, pointerId: number) => {
+      const code = mouseCode(button);
+      if (!bound(settings()).includes(code)) return;
+      this.used = true;
+      host.focus({ preventScroll: true });
+      host.setPointerCapture(pointerId);
+      this.press(code, false);
+    };
     host.addEventListener(
       'pointermove',
       (e) => {
         if (this.pointer?.x !== e.clientX || this.pointer.y !== e.clientY) this.used = true;
         this.pointer = { x: e.clientX, y: e.clientY };
+        // A second button pressed or let go while another is held arrives as a pointermove.
+        if (!(e.button >= 0)) return;
+        if (e.buttons & mouseButtonBit(e.button)) pressButton(e.button, e.pointerId);
+        else this.lift(mouseCode(e.button));
       },
       { signal },
     );
     host.addEventListener(
       'pointerdown',
       (e) => {
-        if (
-          e.button !== 0 ||
-          (e.target as HTMLElement).closest('button,input,select,textarea,[role="dialog"]')
-        )
+        if ((e.target as HTMLElement).closest('button,input,select,textarea,[role="dialog"]'))
           return;
-        this.fire = true;
-        this.used = true;
-        host.focus({ preventScroll: true });
-        host.setPointerCapture(e.pointerId);
+        pressButton(e.button, e.pointerId);
       },
       { signal },
     );
     host.addEventListener(
       'pointerup',
       () => {
-        this.fire = false;
-        emit('release-fire');
+        // The last button is up.
+        for (const code of this.keys) if (code.startsWith('Mouse')) this.keys.delete(code);
+        if (settings().h7.startsWith('Mouse')) emit('release-fire');
       },
       { signal },
     );
     host.addEventListener('pointercancel', () => this.release(), { signal });
+    // What the browser would do with a button the game uses (the context menu, autoscroll, going
+    // back a page) is suppressed in the game, the HUD and the pause panel included.
+    const stage = () => host.closest('.site-shell') ?? host.closest('.stage-space') ?? host;
+    const suppress = (button: number) => (e: Event) => {
+      const target = e.target as HTMLElement;
+      if (!stage().contains(target) || target.closest('input,textarea')) return;
+      if (bound(settings()).includes(mouseCode(button))) e.preventDefault();
+    };
+    // The context menu only over the game stage, the 550x450 box: the picture around it keeps the
+    // browser's menu, also during play (decided by the maintainer).
+    window.addEventListener(
+      'contextmenu',
+      (e) => {
+        const box = (host.closest('.stage-space') ?? host).getBoundingClientRect();
+        const x = e.clientX - box.left,
+          y = e.clientY - box.top;
+        if (x >= 0 && y >= 0 && x < box.width && y < box.height) suppress(2)(e);
+      },
+      { signal },
+    );
+    for (const type of ['mousedown', 'mouseup'] as const)
+      window.addEventListener(
+        type,
+        (e) => {
+          if (e.button > 0) suppress(e.button)(e);
+        },
+        { signal },
+      );
     window.addEventListener(
       'keydown',
       (e) => {
         if ((e.target as HTMLElement).closest('input,select,textarea')) return;
-        const stage = host.closest('.site-shell') ?? host.closest('.stage-space') ?? host;
-        if (stage.querySelector('[role="dialog"],.creator.over-game')) return;
-        if (!stage.contains(document.activeElement) && document.activeElement !== document.body)
+        const within = stage();
+        if (within.querySelector('[role="dialog"],.creator.over-game')) return;
+        if (!within.contains(document.activeElement) && document.activeElement !== document.body)
           return;
         const code = canonicalHotkey(e.code);
-        const bindings = settings();
-        if (
-          code === 'Space' ||
-          code.startsWith('Arrow') ||
-          [bindings.h1, bindings.h2, bindings.h3, bindings.h4, bindings.h5, bindings.h6].includes(
-            code,
-          )
-        )
+        // A key without a code would match the actions that have no key.
+        if (!code) return;
+        if (code === 'Space' || code.startsWith('Arrow') || bound(settings()).includes(code))
           e.preventDefault();
         // The auto-repeat of a key already held is no new press. After a release it is.
         if (!this.keys.has(code)) this.used = true;
-        this.keys.add(code);
-        if (!e.repeat && (code === settings().h5 || code === 'Escape')) {
-          e.preventDefault();
-          emit('pause');
-        }
+        if (code === 'Escape' && !e.repeat) e.preventDefault();
+        this.press(code, e.repeat);
       },
       { signal },
     );
-    window.addEventListener('keyup', (e) => this.keys.delete(canonicalHotkey(e.code)), { signal });
+    window.addEventListener('keyup', (e) => this.lift(canonicalHotkey(e.code)), { signal });
     window.addEventListener(
       'blur',
       () => {
@@ -106,13 +138,24 @@ export class KeyboardMouseDevice implements InputDevice {
       { signal },
     );
   }
+  /** A key or button goes down. */
+  private press(code: string, repeat: boolean) {
+    const s = this.settings();
+    const started = !repeat && !this.keys.has(code);
+    this.keys.add(code);
+    if (!repeat && (code === s.h5 || code === 'Escape')) this.emit('pause');
+    else if (started && code === s.h9) this.emit('map');
+  }
+  private lift(code: string) {
+    if (this.keys.delete(code) && code === this.settings().h7) this.emit('release-fire');
+  }
   poll(s: Settings, view: ViewGeometry = viewGeometry()): DeviceInput {
     const held = this.keys.has(s.h6),
       activate = held && !this.lockHeld;
     this.lockHeld = held;
     if (activate) this.emit('lock');
-    if (!this.keys.has('Space')) this.secondary = false;
-    else if (s.h3 !== 'Space' && s.h4 !== 'Space') this.secondary = true;
+    if (!this.keys.has(s.h8)) this.secondary = false;
+    else if (s.h3 !== s.h8 && s.h4 !== s.h8) this.secondary = true;
     // Main can move under a stationary pointer during shake; mouseX/Y
     // resolve against its current transform on every stage frame.
     let aim: DeviceInput['aim'] = null;
@@ -122,11 +165,11 @@ export class KeyboardMouseDevice implements InputDevice {
     const used = this.used;
     this.used = false;
     const movement = hotkeyMovement(this.keys, s);
-    return { ...movement, fire: this.fire, secondary: this.secondary, aim, used };
+    const fire = this.keys.has(s.h7);
+    return { ...movement, fire, secondary: this.secondary, aim, used };
   }
   release(stopFire = true) {
     this.keys.clear();
-    this.fire = false;
     this.secondary = false;
     this.lockHeld = false;
     if (stopFire) this.emit('release-fire');
