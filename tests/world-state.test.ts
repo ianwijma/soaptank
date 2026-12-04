@@ -92,6 +92,7 @@ const INVENTORY: Record<string, Kind> = {
   mainEffects: 'drawing',
   profileClass: 'drawing',
   visualRng: 'drawing',
+  saveDue: 'drawing',
 };
 
 const DOC = `${import.meta.dir}/../docs/world-state.md`;
