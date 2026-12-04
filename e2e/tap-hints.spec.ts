@@ -171,17 +171,29 @@ test.describe('touch laptop', () => {
 });
 
 /**
- * A tap `outside` CSS pixels under the drawn control, whose own box is returned: it must be less
- * than 24 high, or there is nothing to enlarge.
+ * The drawn control and how far around its middle a point still lands on it, in CSS pixels. Asked
+ * of the page, not by tapping: Chromium also snaps a tap that just misses onto a control.
  */
-async function tapUnder(page: Page, target: Locator, outside: number) {
-  const box = (await target.boundingBox())!;
-  expect(box.height).toBeLessThan(24 - outside);
-  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height + outside);
-}
+const targetOf = (target: Locator) =>
+  target.evaluate((element) => {
+    const box = element.getBoundingClientRect(),
+      x = box.x + box.width / 2,
+      y = box.y + box.height / 2;
+    const reach = (dx: number, dy: number) => {
+      let d = 0;
+      while (d < 60 && document.elementFromPoint(x + dx * (d + 1), y + dy * (d + 1)) === element)
+        d++;
+      return d;
+    };
+    return {
+      drawn: { width: box.width, height: box.height },
+      width: reach(-1, 0) + reach(1, 0) + 1,
+      height: reach(0, -1) + reach(0, 1) + 1,
+    };
+  });
 
 // Upright, the 550x450 screens are shrunk to the width: the drawn controls are a few millimetres,
-// so a finger's target reaches past them, 24 CSS pixels at least.
+// so a finger's target reaches past them, 24 CSS pixels at least (a pixel is lost to rounding).
 test.describe('phone held upright', () => {
   test.use({
     ...PHONE,
@@ -189,7 +201,7 @@ test.describe('phone held upright', () => {
     screen: { width: 390, height: 844 },
   });
 
-  test('the equipment panel opens from a tap just outside its drawn bar', async ({ page }) => {
+  test('the equipment bar takes a finger beyond its drawing', async ({ page }) => {
     const errors = watchForPageErrors(page);
     await openViewer(page, (target) => target.tap());
     await page
@@ -200,17 +212,24 @@ test.describe('phone held upright', () => {
     // Its slide into the pane is over when the button stands still.
     await expect(equipment).toBeEnabled();
     await page.waitForTimeout(1500);
-    await tapUnder(page, equipment, 1.5);
+    const { drawn, height } = await targetOf(equipment);
+    expect(drawn.height).toBeLessThan(22);
+    expect(height).toBeGreaterThanOrEqual(23);
+    await equipment.tap();
     await expect(equipment).toHaveAttribute('aria-expanded', 'true');
     expect(errors).toEqual([]);
   });
 
-  test('weapon info opens from a tap just outside its drawn icon', async ({ page }) => {
+  test('the weapon info icon takes a finger beyond its drawing', async ({ page }) => {
     const errors = watchForPageErrors(page);
     await openFixture(page, 'creator-selection-info');
     const icon = page.getByRole('button', { name: 'Info for Seeker Carrier', exact: true });
     // The fixture draws at one CSS pixel per stage pixel: the icon is 14 by 15.
-    await tapUnder(page, icon, 3);
+    const { drawn, width, height } = await targetOf(icon);
+    expect(drawn.width).toBeLessThan(16);
+    expect(width).toBeGreaterThanOrEqual(23);
+    expect(height).toBeGreaterThanOrEqual(23);
+    await icon.tap();
     await expect(page.locator('.creator-weapon-info-popup')).toHaveCount(1);
     expect(errors).toEqual([]);
   });
