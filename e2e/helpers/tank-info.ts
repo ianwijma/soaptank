@@ -35,8 +35,10 @@ const within = (inner: Box, outer: Box, slack: number) =>
 /**
  * The tank information inside the pause panel, once its pieces have come to rest, as the browser
  * lays it out: the panel is a 550x450 layout scaled about the view's centre, and every piece is
- * where the authored layout puts it relative to the panel, which is wholly inside the window. The
- * portrait is checked by its real rectangle (the drawn circle of the tank, not only a transform
+ * where the authored layout puts it relative to the panel, which is wholly inside the window. On a
+ * phone held upright the panel's layer is scaled up to the draw size, past the panel and the
+ * window's sides, and some pieces move sideways into the middle: they are then placed by the
+ * layer's box. The portrait is checked by its real rectangle (the drawn circle of the tank, not only a transform
  * value): at its place relative to the panel's centre, inside the panel and inside the window. So
  * is every drawn text and button.
  *
@@ -69,18 +71,26 @@ export async function expectTankInfoSettled(
     .toBeLessThan(0.6);
   await expect(dialog.locator('.tank-portrait canvas'), `${label}: portrait canvas`).toBeVisible();
   const panel = (await dialog.boundingBox())!,
-    scale = panel.width / VISIBLE_AREA.width,
     screen: Box = { x: 0, y: 0, ...window };
   expect(within(panel, screen, 0.5), `${label}: panel inside the window`).toBe(true);
   expect(
-    Math.abs(panel.height - VISIBLE_AREA.height * scale),
+    Math.abs(panel.height - VISIBLE_AREA.height * (panel.width / VISIBLE_AREA.width)),
     `${label}: panel shape`,
   ).toBeLessThan(1.5);
+  // The box the pieces are laid out in: the panel's, or the larger one of an upright phone.
+  const content = (await dialog.locator('.pause-button-layer').boundingBox())!,
+    scale = content.width / VISIBLE_AREA.width,
+    upright = content.width > panel.width + 1,
+    // How far the portrait moves sideways on an upright phone (globals.css), in layout pixels.
+    shift = upright ? -5 : 0;
+  expect(upright, `${label}: only an upright window has a larger layer`).toBe(
+    window.width < 600 && window.height > window.width,
+  );
   // The portrait's element is centred on the piece's place; its circle is the piece's bounds.
   const portrait = (await dialog.locator('.tank-portrait').boundingBox())!,
     expected = {
-      x: panel.x + PORTRAIT.x * scale,
-      y: panel.y + PORTRAIT.y * scale,
+      x: content.x + (PORTRAIT.x + shift) * scale,
+      y: content.y + PORTRAIT.y * scale,
     };
   expect(
     Math.abs(portrait.x + portrait.width / 2 - expected.x),
@@ -96,7 +106,7 @@ export async function expectTankInfoSettled(
     width: PORTRAIT.bounds.width * scale,
     height: PORTRAIT.bounds.height * scale,
   };
-  expect(within(circle, panel, 1), `${label}: portrait inside the panel`).toBe(true);
+  expect(within(circle, content, 1), `${label}: portrait inside the panel`).toBe(true);
   expect(within(circle, screen, 1), `${label}: portrait inside the window`).toBe(true);
   // Everything drawn is inside the panel, so nothing is cut off by it.
   const drawn: Box[] = await dialog.locator(DRAWN).evaluateAll((nodes) =>
@@ -107,7 +117,7 @@ export async function expectTankInfoSettled(
   );
   expect(drawn.length, `${label}: pieces drawn`).toBeGreaterThan(6);
   for (const [index, box] of drawn.entries()) {
-    expect(within(box, panel, 1), `${label}: piece ${index} inside the panel`).toBe(true);
+    expect(within(box, content, 1), `${label}: piece ${index} inside the panel`).toBe(true);
     expect(within(box, screen, 1), `${label}: piece ${index} inside the window`).toBe(true);
   }
 }

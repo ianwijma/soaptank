@@ -53,6 +53,7 @@ export function GameViewport({
   layout = DEFAULT_HUD_LAYOUT,
   layoutFor,
   hideCaptions = false,
+  hideAvatar = false,
 }: {
   world: World;
   pack: AssetPack;
@@ -80,10 +81,13 @@ export function GameViewport({
   layoutFor?: (view: WindowView) => HudLayout;
   /** Leave the fields' faint lettering out of the picture, so that it is not behind a panel. */
   hideCaptions?: boolean;
+  /** The same for the player's tank, which the renderer leaves out on an upright phone only. */
+  hideAvatar?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
     settingsRef = useRef(settings),
     hideCaptionsRef = useRef(hideCaptions),
+    hideAvatarRef = useRef(hideAvatar),
     layoutRef = useRef(layout),
     layoutForRef = useRef(layoutFor),
     changeRef = useRef(onChange),
@@ -96,7 +100,8 @@ export function GameViewport({
   }, [settings]);
   useLayoutEffect(() => {
     hideCaptionsRef.current = hideCaptions;
-  }, [hideCaptions]);
+    hideAvatarRef.current = hideAvatar;
+  }, [hideCaptions, hideAvatar]);
   useLayoutEffect(() => {
     layoutRef.current = layout;
     layoutForRef.current = layoutFor;
@@ -257,10 +262,14 @@ export function GameViewport({
           draw: (alpha) => {
             renderer!.setHudLayout(layoutRef.current);
             renderer!.captionsHidden = hideCaptionsRef.current;
+            renderer!.avatarHidden = hideAvatarRef.current;
             renderer!.draw(world, settingsRef.current, alpha);
             const captions = renderer!.captionsShown ? 'shown' : 'hidden';
             if (host.current && host.current.dataset.captions !== captions)
               host.current.dataset.captions = captions;
+            const avatar = renderer!.avatarShown ? 'shown' : 'hidden';
+            if (host.current && host.current.dataset.avatar !== avatar)
+              host.current.dataset.avatar = avatar;
             if (world.revision !== lastRevision) {
               lastRevision = world.revision;
               changeRef.current();

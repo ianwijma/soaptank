@@ -1,12 +1,5 @@
 'use client';
-import {
-  useImperativeHandle,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type Ref,
-} from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank, Settings } from '@/game/core/types';
@@ -67,7 +60,10 @@ export function PausePanel({
   onSettingsClose,
   renderScale,
   controls,
+  onInfoChange,
 }: {
+  /** Tells when the tank information is up, for the picture behind it. */
+  onInfoChange?: (open: boolean) => void;
   /** For the gamepad, whose pause button closes this menu. */
   controls?: Ref<PauseControls>;
   pack: AssetPack;
@@ -109,6 +105,10 @@ export function PausePanel({
   useLayoutEffect(() => {
     if (!covered) (layer.current?.closest('[role="dialog"]') as HTMLElement | null)?.focus();
   }, [covered]);
+  useLayoutEffect(() => {
+    onInfoChange?.(info === 'open');
+    return () => onInfoChange?.(false);
+  }, [info, onInfoChange]);
   useLayoutEffect(() => {
     if (info !== 'closed')
       (layer.current?.closest('[role="dialog"]') as HTMLElement | null)?.focus();
@@ -217,8 +217,6 @@ export function PausePanel({
       >
         <div
           data-pause-main
-          // Settings or tank information is over these pieces (globals.css clips them then).
-          data-aside={covered || info === 'open' ? '' : undefined}
           inert={covered || info === 'open' || closing}
           aria-hidden={covered || info === 'open' || closing}
         >
@@ -272,17 +270,12 @@ export function PausePanel({
           <div
             className="pause-caption"
             aria-live="polite"
-            style={
-              {
-                left: captionPiece.x + captionPiece.bounds.x,
-                top: captionPiece.y + captionPiece.bounds.y,
-                width: captionPiece.bounds.width,
-                height: captionPiece.bounds.height,
-                // For the upright phone's scale (globals.css).
-                '--piece-x': `${captionPiece.x + captionPiece.bounds.x}px`,
-                '--piece-y': `${captionPiece.y + captionPiece.bounds.y}px`,
-              } as CSSProperties
-            }
+            style={{
+              left: captionPiece.x + captionPiece.bounds.x,
+              top: captionPiece.y + captionPiece.bounds.y,
+              width: captionPiece.bounds.width,
+              height: captionPiece.bounds.height,
+            }}
           >
             <span
               style={{
