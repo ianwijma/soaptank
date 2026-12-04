@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS = {
   shake: true,
   efficient: false,
   swapSticks: false,
+  aimAssist: true,
   h1: 'KeyW',
   h2: 'KeyS',
   h3: 'KeyA',

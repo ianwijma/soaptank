@@ -4,7 +4,7 @@
  */
 
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 6;
+export const PROFILE_VERSION = 7;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -67,6 +67,14 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
     settings: {
       ...(stored.settings as Record<string, unknown> | null | undefined),
       swapSticks: false,
+    },
+  }),
+  // 6 -> 7: aim assist for touch and gamepad gets its off switch, and starts on.
+  (stored) => ({
+    ...stored,
+    settings: {
+      ...(stored.settings as Record<string, unknown> | null | undefined),
+      aimAssist: true,
     },
   }),
 ];

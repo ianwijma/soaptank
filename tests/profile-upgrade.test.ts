@@ -24,13 +24,25 @@ function chain(log: string[]): ProfileUpgradeStep[] {
 }
 
 test('the real chain has one step per version below the current one', () => {
-  expect(PROFILE_VERSION).toBe(6);
+  expect(PROFILE_VERSION).toBe(7);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
+});
+
+test('step 6 -> 7 turns aim assist on and keeps every other setting', () => {
+  const settings = { swapSticks: true, g7: 'Pad0' };
+  expect(upgradeProfile({ version: 6, name: 'Ada', settings })).toEqual({
+    ok: true,
+    value: { version: 7, name: 'Ada', settings: { ...settings, aimAssist: true } },
+  });
+  expect(settings).toEqual({ swapSticks: true, g7: 'Pad0' });
+  expect(DEFAULT_SETTINGS.aimAssist).toBe(true);
+  // A stored switch that is off stays off.
+  expect(validateProfile({ settings: { aimAssist: false } }, 7).settings.aimAssist).toBe(false);
 });
 
 test('step 5 -> 6 gives an older profile sticks that are not swapped, and keeps the rest', () => {
   const settings = { h1: 'ArrowUp', g7: 'Pad0' };
-  expect(upgradeProfile({ version: 5, name: 'Ada', settings })).toEqual({
+  expect(upgradeProfile({ version: 5, name: 'Ada', settings }, PROFILE_UPGRADES, 6)).toEqual({
     ok: true,
     value: { version: 6, name: 'Ada', settings: { ...settings, swapSticks: false } },
   });

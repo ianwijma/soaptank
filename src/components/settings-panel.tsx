@@ -70,6 +70,7 @@ function BindingList({
   refusal,
   onSelect,
   onSwap,
+  onAssist,
   onCancel,
   style,
   cancelAt,
@@ -78,8 +79,9 @@ function BindingList({
   waiting: Box | null;
   refusal: (Box & { message: string }) | null;
   onSelect: (box: Box) => void;
-  /** The one entry that is no binding: the touch sticks' halves, changed over at a press. */
+  /** The two entries that are no bindings, each changed over at a press. */
   onSwap: () => void;
+  onAssist: () => void;
   onCancel: () => void;
   style: CSSProperties;
   /** The back orb's place, from the list's top left: where the settings page has its own. */
@@ -129,19 +131,27 @@ function BindingList({
             </button>
           </div>
         ))}
-        <div className="binding-pair">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={bindings.swapSticks}
-            aria-label="Swap sticks"
-            className="binding-row binding-swap"
-            onClick={onSwap}
-          >
-            <span className="binding-name">Swap sticks:</span>
-            <span className="settings-field">{bindings.swapSticks ? 'ON' : 'OFF'}</span>
-          </button>
-        </div>
+        {(
+          [
+            ['swapSticks', 'Swap sticks', onSwap],
+            // Aim assist for touch and gamepad aim; the mouse never has it.
+            ['aimAssist', 'Aim assist', onAssist],
+          ] as const
+        ).map(([key, name, toggle]) => (
+          <div key={key} className="binding-pair">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={bindings[key]}
+              aria-label={name}
+              className="binding-row binding-swap"
+              onClick={toggle}
+            >
+              <span className="binding-name">{name}:</span>
+              <span className="settings-field">{bindings[key] ? 'ON' : 'OFF'}</span>
+            </button>
+          </div>
+        ))}
       </div>
       <p className="binding-refusal" role="alert">
         {refusal?.message}
@@ -599,6 +609,11 @@ export function SettingsPanel({
                           setRefusal(null);
                           setDraft((old) => ({ ...old, swapSticks: !old.swapSticks }));
                         }}
+                        onAssist={() => {
+                          setBinding(null);
+                          setRefusal(null);
+                          setDraft((old) => ({ ...old, aimAssist: !old.aimAssist }));
+                        }}
                         onCancel={() => leaveHotkeys(false)}
                         cancelAt={cancelAt}
                         style={{
@@ -657,8 +672,13 @@ export function SettingsPanel({
           onClick={() => {
             setBinding(null);
             setRefusal(null);
-            const { swapSticks } = DEFAULT_SETTINGS;
-            setDraft((old) => ({ ...old, ...bindingsOf(DEFAULT_SETTINGS), swapSticks }));
+            const { swapSticks, aimAssist } = DEFAULT_SETTINGS;
+            setDraft((old) => ({
+              ...old,
+              ...bindingsOf(DEFAULT_SETTINGS),
+              swapSticks,
+              aimAssist,
+            }));
           }}
         >
           Restore defaults

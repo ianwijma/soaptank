@@ -377,6 +377,8 @@ export interface Settings {
   efficient: boolean;
   /** The touch sticks swapped: the right half of the screen moves, the left one aims. */
   swapSticks: boolean;
+  /** Aim assist for touch and gamepad aim. It never touches the mouse's. */
+  aimAssist: boolean;
   /**
    * Bindings, each a `KeyboardEvent.code` or a mouse button (`Mouse0`...): up, down, left, right,
    * pause, target lock, primary fire, secondary fire and map.
