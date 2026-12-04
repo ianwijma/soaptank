@@ -4,7 +4,7 @@
  */
 
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 3;
+export const PROFILE_VERSION = 4;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -27,6 +27,21 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
     ])
       settings[key] = own.includes(code) ? '' : code;
     return { ...stored, settings };
+  },
+  // 3 -> 4: the on/off switches for sound effects and music become volumes. A switch that was off
+  // is volume 0; one that was on is full volume, which is how the game sounded before.
+  (stored) => {
+    const { sound, music, ...settings } = {
+      ...(stored.settings as Record<string, unknown> | null | undefined),
+    };
+    return {
+      ...stored,
+      settings: {
+        ...settings,
+        soundVolume: sound === false ? 0 : 1,
+        musicVolume: music === false ? 0 : 1,
+      },
+    };
   },
 ];
 
