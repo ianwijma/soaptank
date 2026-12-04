@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { TankDesign } from '../src/game/core/types';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 
@@ -180,7 +183,7 @@ const records = (page: Page) =>
     return texts;
   });
 
-/** Makes slot 1's save one the game cannot continue. */
+/** Damages slot 1's save, or makes it one of another save-format version. */
 const spoil = (page: Page, how: 'damaged' | 'of another format version') =>
   page.evaluate(async (kind) => {
     const database = await new Promise<IDBDatabase>((resolve) => {
@@ -207,47 +210,96 @@ const spoil = (page: Page, how: 'damaged' | 'of another format version') =>
     database.close();
   }, how);
 
-for (const how of ['damaged', 'of another format version'] as const)
-  test(`a save that is ${how} is reported, kept until New game, and then replaced`, async ({
-    page,
-  }) => {
-    test.slow();
-    const errors = watchForPageErrors(page);
-    await leaveSavedRun(page);
-    await spoil(page, how);
-    const before = await records(page);
+test('a damaged save is reported, kept until New game, and then replaced', async ({ page }) => {
+  test.slow();
+  const errors = watchForPageErrors(page);
+  await leaveSavedRun(page);
+  await spoil(page, 'damaged');
+  const before = await records(page);
 
-    await reloadGame(page);
-    await expect(notice(page)).toContainText('SAVED RUN COULD NOT BE READ');
-    await expect(button(page, 'Play')).toBeEnabled();
-    await expect(button(page, 'New game')).toBeVisible();
+  await reloadGame(page);
+  await expect(notice(page)).toContainText('SAVED RUN COULD NOT BE READ');
+  await expect(button(page, 'Play')).toBeEnabled();
+  await expect(button(page, 'New game')).toBeVisible();
 
-    // Play still plays, says that the run is not saved, and leaves the save as it is.
-    await button(page, 'Play').click();
-    await startRun(page);
-    await expect(notice(page)).toHaveText('THIS RUN IS NOT SAVED');
-    await page.waitForTimeout(1000);
-    await pause(page);
-    await page.waitForTimeout(500);
-    await quit(page);
-    await expect(notice(page)).toContainText('SAVED RUN COULD NOT BE READ');
-    expect(await records(page)).toEqual(before);
+  // Play still plays, says that the run is not saved, and leaves the save as it is.
+  await button(page, 'Play').click();
+  await startRun(page);
+  await expect(notice(page)).toHaveText('THIS RUN IS NOT SAVED');
+  await page.waitForTimeout(1000);
+  await pause(page);
+  await page.waitForTimeout(500);
+  await quit(page);
+  await expect(notice(page)).toContainText('SAVED RUN COULD NOT BE READ');
+  expect(await records(page)).toEqual(before);
 
-    // New game asks, replaces it, and saving works again.
-    await button(page, 'New game').click();
-    await page
-      .getByRole('dialog', { name: 'Start a new game?', exact: true })
-      .getByRole('button', { name: 'NEW GAME' })
-      .click();
-    await startRun(page);
-    await expect.poll(async () => (await records(page))[0]).not.toBe(before[0]);
-    await expect(notice(page)).toBeEmpty();
-    await pause(page);
-    await quit(page);
-    await expect(button(page, 'Continue')).toBeVisible();
-    await expect(notice(page)).toBeEmpty();
-    expect(errors).toEqual([]);
-  });
+  // New game asks, replaces it, and saving works again.
+  await button(page, 'New game').click();
+  await page
+    .getByRole('dialog', { name: 'Start a new game?', exact: true })
+    .getByRole('button', { name: 'NEW GAME' })
+    .click();
+  await startRun(page);
+  await expect.poll(async () => (await records(page))[0]).not.toBe(before[0]);
+  await expect(notice(page)).toBeEmpty();
+  await pause(page);
+  await quit(page);
+  await expect(button(page, 'Continue')).toBeVisible();
+  await expect(notice(page)).toBeEmpty();
+  expect(errors).toEqual([]);
+});
+
+/** The player's tank of level 0 and level 1, as a profile keeps them. */
+const avatars: TankDesign[] = JSON.parse(
+  readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
+).avatar_defaults;
+const progression = [avatars[0], avatars.find((tank) => tank.name === 'Sturdy')!];
+
+test('a save of another format version restarts from the profile’s tanks, and is replaced', async ({
+  page,
+}) => {
+  test.slow();
+  const errors = watchForPageErrors(page);
+  await page.addInitScript(
+    (profile) => {
+      if (!localStorage.getItem('soaptank.profile.v1'))
+        localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
+    },
+    { version: 3, progression },
+  );
+  // The run that is saved starts as the basic tank, at level 0: not what the profile keeps.
+  await leaveSavedRun(page);
+  expect((await checkpoint(page)).level).toBe(0);
+  await spoil(page, 'of another format version');
+  const before = await records(page);
+
+  await reloadGame(page);
+  await expect(notice(page)).toContainText('THE GAME WAS UPDATED');
+  await expect(button(page, 'Continue')).toBeEnabled();
+  await expect(button(page, 'New game')).toBeVisible();
+  // Nothing is replaced before Continue is pressed.
+  expect(await records(page)).toEqual(before);
+
+  await button(page, 'Continue').click();
+  await expectRunStarted(page);
+  await expect(page.getByLabel('Tank health')).toContainText('Sturdy:');
+  await expect(map(page)).toContainText('Position (0, 0)');
+  await expect(notice(page)).toBeEmpty();
+  // The new run's save has taken the old one's place, with nothing of it behind.
+  await expect.poll(async () => (await records(page))[0]).not.toBe(before[0]);
+  const saved = await checkpoint(page);
+  expect(saved.level).toBe(1);
+  expect(saved.history.map((tank: TankDesign) => tank.name)).toEqual(
+    progression.map((tank) => tank.name),
+  );
+  expect(await checkpoint(page, 'backup')).toBeNull();
+
+  await pause(page);
+  await quit(page);
+  await expect(button(page, 'Continue')).toBeVisible();
+  await expect(notice(page)).toBeEmpty();
+  expect(errors).toEqual([]);
+});
 
 test('a store that does not answer holds up Play only briefly', async ({ page }) => {
   const errors = watchForPageErrors(page);

@@ -1,6 +1,7 @@
 /**
  * Whether the menu has a run to continue (plan, workstream C), and what a new run may write its
- * saves with: only New game replaces a save. Nothing here throws.
+ * saves with. A save is replaced only by New game after its confirm, and by the restart that
+ * Continue makes of a save of another version. Nothing here throws.
  */
 import type { Checkpoint } from '../simulation/checkpoint';
 import { restoreCheckpoint } from '../simulation/checkpoint-restore';
@@ -14,7 +15,8 @@ export type SavedRun =
   | { status: 'unusable' }
   /**
    * There is a save of another save-format version: it no longer matches (plan, workstream C,
-   * "After a game update"). Only New game replaces it.
+   * "After a game update"). Continue restarts the run from the profile's progression and replaces
+   * it; New game replaces it too.
    */
   | { status: 'outdated' }
   /** The store did not say, or the slot holds another profile now: nothing is offered or written. */
