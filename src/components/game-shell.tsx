@@ -42,6 +42,7 @@ import {
   saveProfile,
 } from '@/game/services/profile';
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
+import { RunKeeper } from '@/game/services/run-saves';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
 import { unsetKeysNotice } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
@@ -144,6 +145,11 @@ export default function GameShell() {
     fitProbe = useRef<HTMLDivElement>(null),
     stageSpace = useRef<HTMLDivElement>(null),
     startingWorld = useRef<World | null>(null);
+  // The slot the profile in state is played from (null: an in-memory profile, whose runs are not
+  // saved), and the saving of the current run.
+  const slot = useRef<number | null>(null),
+    keeper = useRef<RunKeeper | null>(null);
+  useEffect(() => (world ? keeper.current?.watch(stage) : undefined), [world, stage]);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
   // The offline worker, and whether a newer version of the game is ready.
   const [appUpdate] = useState(() => new AppUpdate());
@@ -283,6 +289,7 @@ export default function GameShell() {
       profile.secondaryHelpSeen,
     );
     startingWorld.current = next;
+    keeper.current = slot.current === null ? null : new RunKeeper(next, slot.current, profile.id);
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
     // The highest level only goes up: a fresh run replaces the history and never lowers it.
     next.onProgression = (history) => updateProfile((p) => recordProgression(p, history));
@@ -302,6 +309,9 @@ export default function GameShell() {
         setWin(null);
         if (action === 'continue') next.command({ type: 'continue-after-win' });
         else {
+          // The run's save stays. A boss field's bubbles are still held by the win screen.
+          keeper.current?.leave();
+          keeper.current = null;
           // Deactivation removes the World listener and all owned browser services.
           next.onWinScreenOpen = () => {};
           next.onUpgradeMenuOpen = () => {};
@@ -346,6 +356,9 @@ export default function GameShell() {
   }
   function menu() {
     world?.command({ type: 'pause' });
+    // The World is dropped here, so no later step would take a due save.
+    keeper.current?.leave();
+    keeper.current = null;
     if (world) {
       // Like the win screen's quit: drop the World so its registries can be collected.
       world.onWinScreenOpen = () => {};
@@ -474,6 +487,8 @@ export default function GameShell() {
     }
     liveSession.current += 1;
     setSession(liveSession.current);
+    slot.current = choice.slot;
+    keeper.current = null;
     stage.background.efficient = loaded.settings.efficient;
     setStorageError(false);
     setStartUnsaved(!choice.saved);
