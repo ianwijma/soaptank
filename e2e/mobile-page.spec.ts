@@ -306,26 +306,6 @@ test.describe('upright phone layout', () => {
     expect(errors).toEqual([]);
   });
 
-  /** Waits until the pause buttons have stopped moving in. */
-  async function settled(page: Page) {
-    let last = '';
-    await expect
-      .poll(
-        async () => {
-          const now = JSON.stringify(
-            await page
-              .locator('.pause-orb, .pause-title')
-              .evaluateAll((pieces) => pieces.map((piece) => piece.getBoundingClientRect())),
-          );
-          const same = now === last;
-          last = now;
-          return same;
-        },
-        { intervals: [250] },
-      )
-      .toBe(true);
-  }
-
   /** The paused title and buttons lie on none of the HUD pieces painted behind them. */
   async function expectClearOfHud(page: Page) {
     const hud = Object.entries(await paintedHud(page)).filter(([, rect]) => rect) as [
@@ -450,6 +430,29 @@ async function expectBindingsLaidOut(page: Page, phone: Phone) {
   await page.keyboard.press('Escape');
 }
 
+/**
+ * Waits until the pause buttons have stopped moving in. A tap on a button that is still moving in
+ * can miss it.
+ */
+async function settled(page: Page) {
+  let last = '';
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(
+          await page
+            .locator('.pause-orb, .pause-title')
+            .evaluateAll((pieces) => pieces.map((piece) => piece.getBoundingClientRect())),
+        );
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [250] },
+    )
+    .toBe(true);
+}
+
 // Settings, tank information and the start screen are shown at the draw size when held upright.
 for (const phone of [
   PHONES[0]!,
@@ -516,6 +519,7 @@ for (const phone of [
       // The tank stays behind the plain pause screen, and is left out behind the other two.
       const tank = page.locator('.game-canvas');
       await expect(tank).toHaveAttribute('data-avatar', 'shown');
+      await settled(page);
       await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
       await expect(tank).toHaveAttribute('data-avatar', 'hidden');
       expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBeGreaterThan(11);
@@ -553,6 +557,7 @@ for (const phone of [
       const plain = await width();
       // The box's 550 pixels at the scale where 360 of them fill the window.
       expect(plain).toBeCloseTo((550 * phone.width) / 360, 0);
+      await settled(page);
       await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
       expect(await width()).toBeCloseTo(plain, 1);
       await page.getByRole('button', { name: 'DONE' }).tap();
@@ -609,6 +614,7 @@ test.describe('phone input', () => {
     await page.getByRole('button', { name: 'Pause game' }).tap();
     const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
     await expect(paused).toBeVisible();
+    await settled(page);
     // Held sideways, the tank stays behind the pause settings: only an upright phone drops it.
     await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
     await expect(page.getByRole('button', { name: 'HotKey Options' })).toBeVisible();
