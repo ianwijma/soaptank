@@ -253,6 +253,8 @@ test('a cell center exactly on a circle’s edge is covered', () => {
   expect(referenceCells(tangent).covered).toBe(8);
 });
 
+// The cell-by-cell reference is slow on purpose: about 3.3 s locally and just over Bun's default
+// 5 s limit on a slow CI runner, so this test has its own limit.
 test('the scanline gives exactly the sizes of the cell-by-cell loop', () => {
   const builds = [...TANKS.map((t) => t.parts), ...randomBuilds(300)];
   for (const parts of builds) {
@@ -263,7 +265,7 @@ test('the scanline gives exactly the sizes of the cell-by-cell loop', () => {
     // The reference adds the cells in a different order, so only the last bits may differ.
     expect(Math.abs(cells.effectiveBubbles - reference.effective)).toBeLessThan(1e-9);
   }
-});
+}, 30_000);
 
 test('a covered cell belongs to its largest bubble; ties share it', () => {
   const big = part(1005),
