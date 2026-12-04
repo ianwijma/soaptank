@@ -42,7 +42,7 @@ import {
   saveProfile,
 } from '@/game/services/profile';
 import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
-import { RunKeeper, runSaves } from '@/game/services/run-saves';
+import { RunKeeper } from '@/game/services/run-saves';
 import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
 import { AssetGate } from './asset-gate';
 import { GameViewport, shownHudLayout } from './game-viewport';
@@ -287,10 +287,7 @@ export default function GameShell() {
       profile.secondaryHelpSeen,
     );
     startingWorld.current = next;
-    // A new run replaces the slot's save: the backup must not hold another run.
-    if (slot.current !== null) runSaves.remove(slot.current);
     keeper.current = slot.current === null ? null : new RunKeeper(next, slot.current, profile.id);
-    const saving = keeper.current;
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
     // The highest level only goes up: a fresh run replaces the history and never lowers it.
     next.onProgression = (history) => updateProfile((p) => recordProgression(p, history));
@@ -310,8 +307,8 @@ export default function GameShell() {
         setWin(null);
         if (action === 'continue') next.command({ type: 'continue-after-win' });
         else {
-          // Leaving through the win screen ends the run; its save goes with it.
-          saving?.end();
+          // The run's save stays. A boss field's bubbles are still held by the win screen.
+          keeper.current?.leave();
           keeper.current = null;
           // Deactivation removes the World listener and all owned browser services.
           next.onWinScreenOpen = () => {};
@@ -357,8 +354,8 @@ export default function GameShell() {
   }
   function menu() {
     world?.command({ type: 'pause' });
-    // The World is dropped here, so no later step would take the pause's save.
-    keeper.current?.takeDue();
+    // The World is dropped here, so no later step would take a due save.
+    keeper.current?.leave();
     keeper.current = null;
     if (world) {
       // Like the win screen's quit: drop the World so its registries can be collected.

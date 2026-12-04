@@ -6,6 +6,7 @@ import {
 } from 'fake-indexeddb';
 import { deleteSlot, saveSlot, slotExpectation } from '../src/game/services/profile-slots';
 import { defaultProfile } from '../src/game/core/profile-validation';
+import { runSaves } from '../src/game/services/run-saves';
 import { createRunStore, runStore, type RunRead } from '../src/game/services/run-store';
 
 /** A fresh in-memory IndexedDB and a store on it. */
@@ -275,6 +276,13 @@ test('deleting a profile slot removes its run save and no other', async () => {
     expect(deleteSlot(2, slotExpectation(2)!).ok).toBe(true);
     expect(await runStore.read(2)).toEqual({ status: 'none' });
     expect(await runStore.read(3)).toEqual(current(3));
+    // A save still waiting behind a write in flight must not arrive after the delete.
+    saveSlot(2, defaultProfile());
+    runSaves.write(2, { level: 1 } as never);
+    runSaves.write(2, { level: 2 } as never);
+    expect(deleteSlot(2, slotExpectation(2)!).ok).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await runStore.read(2)).toEqual({ status: 'none' });
   } finally {
     for (const [name, descriptor] of Object.entries(previous)) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);

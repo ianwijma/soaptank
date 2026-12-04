@@ -42,5 +42,12 @@ test('a run is saved to IndexedDB when it is paused', async ({ page }) => {
   expect(save.profileId).toBe(profileId);
   expect(save.checkpoint.version).toBe(1);
   expect(save.checkpoint.map.position).toEqual({ col: 0, row: 0 });
+  // Quitting keeps the save.
+  await page
+    .getByRole('dialog', { name: 'Paused', exact: true })
+    .getByRole('button', { name: 'Main menu', exact: true })
+    .click();
+  await waitForMainMenu(page);
+  expect((await stored(page)).save).toEqual(save);
   expect(errors).toEqual([]);
 });

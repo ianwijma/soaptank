@@ -1,10 +1,10 @@
 /**
  * When the running game writes its checkpoint (plan, workstream C). The World says that a save is
  * due (`World.saveDue`); this takes it between frames, once it is safe, and writes it to the run
- * store without waiting. Nothing here throws into the game loop.
+ * store without waiting. Nothing here throws into the game loop, and no run removes its save.
  */
 import type { Checkpoint } from '../simulation/checkpoint';
-import { captureForSave } from '../simulation/save-moments';
+import { bubblesInFlight, captureForSave } from '../simulation/save-moments';
 import type { World } from '../simulation/world';
 import { runStore, type RunStore } from './run-store';
 import type { StageRuntime } from './stage-runtime';
@@ -18,13 +18,28 @@ export interface RunSave {
 
 /**
  * The writes to the run store: at most one in flight, and of those that wait for it only the newest
- * of each slot. A save equal to the one last written is skipped, so that the backup stays an older
- * checkpoint when two moments find the same run (a pause, then the tab hidden).
+ * of each slot (a leaving player's save does not wait). A save equal to the one last written is
+ * skipped, so that the backup stays an older checkpoint when two moments find the same run (a pause,
+ * then the tab hidden).
  */
 export function createRunSaves(store: RunStore = runStore) {
   const waiting = new Map<number, RunSave>();
   const written = new Map<number, string>();
   let writing = false;
+
+  /** Calls the store before its first `await`, unless the save is the one last written. */
+  async function put(slot: number, save: RunSave) {
+    try {
+      const text = JSON.stringify(save);
+      if (written.get(slot) === text) return;
+      // Noted before the write ends, so that a `remove` meanwhile forgets it.
+      written.set(slot, text);
+      if (!(await store.write(slot, save))) written.delete(slot);
+    } catch {
+      // Anything thrown here would leave every later save waiting.
+      written.delete(slot);
+    }
+  }
 
   async function drain() {
     if (writing) return;
@@ -32,16 +47,7 @@ export function createRunSaves(store: RunStore = runStore) {
     for (let next = waiting.entries().next(); !next.done; next = waiting.entries().next()) {
       const [slot, save] = next.value;
       waiting.delete(slot);
-      try {
-        const text = JSON.stringify(save);
-        if (written.get(slot) === text) continue;
-        // Noted before the write ends, so that a `remove` meanwhile forgets it.
-        written.set(slot, text);
-        if (!(await store.write(slot, save))) written.delete(slot);
-      } catch {
-        // Anything thrown here would leave every later save waiting.
-        written.delete(slot);
-      }
+      await put(slot, save);
     }
     writing = false;
   }
@@ -50,6 +56,15 @@ export function createRunSaves(store: RunStore = runStore) {
     write(slot: number, save: RunSave) {
       waiting.set(slot, save);
       void drain();
+    },
+    /**
+     * Hands the save to the store in this very call, for a tab that may close before a write in
+     * flight ends. An older save still waiting is dropped; the store keeps the order of its calls,
+     * so this one stays the newest.
+     */
+    writeNow(slot: number, save: RunSave) {
+      waiting.delete(slot);
+      void put(slot, save);
     },
     /** Removes the slot's run save, and the ones still waiting to be written. */
     remove(slot: number) {
@@ -88,7 +103,6 @@ export function listenForTabExit(
 
 /** The saving of one run, in the slot and for the profile it is played in. */
 export class RunKeeper {
-  private ended = false;
   constructor(
     private readonly world: World,
     private readonly slot: number,
@@ -98,23 +112,39 @@ export class RunKeeper {
 
   /** Takes the save that is due, if it is safe now; otherwise it stays due. Call between frames. */
   takeDue() {
-    if (this.ended || !this.world.saveDue) return;
-    try {
-      const result = captureForSave(this.world);
-      if (!result.safe) return;
-      this.world.saveDue = false;
-      this.saves.write(this.slot, { profileId: this.profileId, checkpoint: result.checkpoint });
-    } catch (error) {
-      // Not tried again until the next save moment.
-      this.world.saveDue = false;
-      console.error('The run could not be saved.', error);
-    }
+    this.take(false);
+  }
+
+  /**
+   * The player leaves the run: takes a due save at once, with the bubbles of a field clear counted
+   * as landed.
+   */
+  leave() {
+    this.take(true);
   }
 
   /** The tab is hidden or closed: a save is due, and no further frame may come to take it. */
   tabExit() {
     this.world.saveDue = true;
-    this.takeDue();
+    this.leave();
+  }
+
+  private take(leaving: boolean) {
+    if (!this.world.saveDue) return;
+    try {
+      // A hidden tab may come back: the landed bubbles are then saved as they really landed.
+      const stillDue = leaving && bubblesInFlight(this.world);
+      const result = captureForSave(this.world, leaving);
+      if (!result.safe) return;
+      this.world.saveDue = stillDue;
+      const save = { profileId: this.profileId, checkpoint: result.checkpoint };
+      if (leaving) this.saves.writeNow(this.slot, save);
+      else this.saves.write(this.slot, save);
+    } catch (error) {
+      // Not tried again until the next save moment.
+      this.world.saveDue = false;
+      console.error('The run could not be saved.', error);
+    }
   }
 
   /** Takes due saves after each step of the stage and on tab exit, until the returned call. */
@@ -125,11 +155,5 @@ export class RunKeeper {
       unsubscribe();
       unlisten();
     };
-  }
-
-  /** The run is over: its save is removed and nothing more is written. */
-  end() {
-    this.ended = true;
-    this.saves.remove(this.slot);
   }
 }

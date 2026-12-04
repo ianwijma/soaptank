@@ -114,20 +114,65 @@ describe('save moments', () => {
     expect(world.growth).toBe(checkpoint.growth);
   });
 
-  test('a tab exit while bubbles fly writes nothing; the save follows when they land', async () => {
-    const { world, keeper, frames, started, writes } = setup();
-    await started();
-    cross(world, 1);
-    await frames();
-    writes.length = 0;
-    clearField(world);
-    world.step(emptyInput());
-    expect(bubblesInFlight(world)).toBe(true);
+  /** A run whose field was just cleared: its bubbles fly and its save is due. */
+  async function justCleared(hurt = 0) {
+    const run = setup();
+    await run.started();
+    cross(run.world, 1);
+    await run.frames();
+    run.writes.length = 0;
+    run.world.player.life -= hurt;
+    clearField(run.world);
+    await run.frames();
+    expect(bubblesInFlight(run.world)).toBe(true);
+    expect(run.writes).toHaveLength(0);
+    return run;
+  }
+
+  /** What bubbles add to. */
+  const gains = ({ growth, tank, stats }: RunSave['checkpoint']) => ({
+    growth,
+    life: tank.life,
+    collected: stats.collected,
+  });
+
+  // Hurt by a little or by a lot: the bubbles fill health first, the rest the growth bar.
+  test.each([0, 3, 40])(
+    'leaving while bubbles fly saves the clear as it will land (hurt by %i)',
+    async (hurt) => {
+      const { world, keeper, frames, writes, removed } = await justCleared(hurt);
+      const live = () => ({
+        growth: world.growth,
+        life: world.player.life,
+        collected: world.stats.collected,
+      });
+      const before = live();
+      keeper.leave();
+      await settle();
+      expect(writes).toHaveLength(1);
+      const saved = gains(writes[0].checkpoint);
+      expect(writes[0].checkpoint.map.fields.find((field) => field.col === 1)!.cleared).toBe(true);
+      // The save counts the bubbles; the world has not credited them.
+      expect(live()).toEqual(before);
+      expect(saved.collected).toBeGreaterThan(before.collected);
+      // Played on, the bubbles land and give exactly what the save holds, once.
+      await frames(600);
+      expect(world.pickups).toHaveLength(0);
+      expect(live()).toEqual(saved);
+      expect(gains(writes.at(-1)!.checkpoint)).toEqual(saved);
+      expect(removed).toEqual([]);
+    },
+  );
+
+  test('a tab exit while bubbles fly saves at once, and again when they have landed', async () => {
+    const { keeper, frames, writes } = await justCleared();
+    keeper.tabExit();
     keeper.tabExit();
     await settle();
-    expect(writes).toHaveLength(0);
-    await frames(600);
     expect(writes).toHaveLength(1);
+    await frames(600);
+    expect(writes).toHaveLength(2);
+    expect(writes[1].checkpoint.growth).toBe(writes[0].checkpoint.growth);
   });
 
   test('pause', async () => {
@@ -281,16 +326,67 @@ describe('writing', () => {
     expect(started).toHaveLength(2);
   });
 
-  test('the end of a run removes its save, and nothing is written after it', async () => {
-    const { world, keeper, started, writes, removed } = setup();
+  test('neither death, winning nor leaving removes the save', async () => {
+    const { world, keeper, frames, started, writes, removed } = setup();
     await started();
-    keeper.end();
-    world.command({ type: 'pause' });
-    keeper.takeDue();
-    keeper.tabExit();
-    await settle();
-    expect(removed).toEqual([2]);
+    world.player.life = 0;
+    for (let i = 0; i < 300 && !writes.length; i++) await frames();
+    for (let i = 0; i < 300 && world.mode !== 'playing'; i++) await frames();
+    writes.length = 0;
+    // The boss field is cleared: the win screen holds the world and its bubbles still fly.
+    world.currentWrapper.boss = true;
+    clearField(world);
+    await frames(5);
+    expect(world.mode).toBe('won');
     expect(writes).toHaveLength(0);
+    // Main menu on the win screen.
+    keeper.leave();
+    await settle();
+    expect(writes).toHaveLength(1);
+    expect(writes[0].checkpoint.boss.defeated).toBe(true);
+    expect(removed).toEqual([]);
+  });
+
+  test('a leaving save does not wait behind the write in flight', async () => {
+    const started: number[] = [];
+    const finish: (() => void)[] = [];
+    const store: RunStore = {
+      ...fakeStore().store,
+      write: (_, value) => {
+        started.push((value as RunSave).checkpoint.growth);
+        return new Promise((resolve) => finish.push(() => resolve(true)));
+      },
+    };
+    const saves = createRunSaves(store);
+    saves.write(1, save(1));
+    saves.write(1, save(2));
+    saves.writeNow(1, save(3));
+    // In the same call: a closing tab may run nothing after it.
+    expect(started).toEqual([1, 3]);
+    saves.writeNow(1, save(3));
+    for (const done of finish) done();
+    await settle();
+    expect(started).toEqual([1, 3]);
+  });
+
+  test('a tab exit hands its save to the store at once', async () => {
+    const { world, keeper, frames, started, store } = setup();
+    await started();
+    let finish = () => {};
+    const handed: number[] = [];
+    store.write = (_, value) => {
+      handed.push((value as RunSave).checkpoint.stats.frames);
+      return new Promise((resolve) => (finish = () => resolve(true)));
+    };
+    await frames(5);
+    world.command({ type: 'pause' });
+    await frames();
+    world.command({ type: 'resume' });
+    await frames(5);
+    expect(handed).toHaveLength(1);
+    keeper.tabExit();
+    expect(handed).toEqual([handed[0], world.stats.frames]);
+    finish();
   });
 
   test('a removal drops the save that still waits behind a write', async () => {
