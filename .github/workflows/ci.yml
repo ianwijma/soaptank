@@ -7,6 +7,15 @@ on:
   workflow_dispatch:
   # preview.yml and release.yml run these checks before they build an image.
   workflow_call:
+    inputs:
+      ref:
+        description: >-
+          The commit to check. preview.yml passes the PR's head commit, the one
+          its image is built from. Empty checks the event's default commit (the
+          merge commit for a pull request).
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -94,6 +103,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.ref }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.3.9
@@ -110,6 +121,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.ref }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.3.9
@@ -135,6 +148,8 @@ jobs:
       PWTEST_SHARD_WEIGHTS: ${{ needs.changes.outputs.slice_weights }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.ref }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.3.9
@@ -189,6 +204,8 @@ jobs:
       PLAYWRIGHT_JSON_OUTPUT_NAME: timings/playthrough.json
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.ref }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.3.9

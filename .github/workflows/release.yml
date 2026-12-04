@@ -242,7 +242,8 @@ jobs:
       - name: Check out ${{ needs.plan.outputs.tag }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.tag }}
+          # The full ref: a branch with the tag's name must not be built instead.
+          ref: refs/tags/${{ needs.plan.outputs.tag }}
           persist-credentials: false
 
       - id: commit
@@ -284,7 +285,7 @@ jobs:
       - name: Check out ${{ needs.plan.outputs.tag }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.tag }}
+          ref: refs/tags/${{ needs.plan.outputs.tag }}
           persist-credentials: false
 
       # On a re-run, keeps the existing release.
@@ -343,6 +344,14 @@ jobs:
           current="$(tag_of "$IMAGE")"
           if [[ -z "$current" || "$current" == "null" ]]; then
             echo "::error::${KUSTOMIZATION} has no newTag for ${IMAGE}."
+            exit 1
+          fi
+          # A re-run of an older release must not roll production back over a newer one. Only a
+          # stable X.Y.Z pin counts; a sha-… tag pinned by hand is replaced as usual. Both are
+          # stable versions here, so version sort orders them as SemVer does.
+          if [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$current" != "$VERSION" ]] &&
+            [[ "$(printf '%s\n' "$current" "$VERSION" | sort -V | tail -n1)" == "$current" ]]; then
+            echo "::error::Production already runs ${current}, which is newer than ${VERSION}; nothing was changed. To go back on purpose, revert the deploy commit in ianwijma/homelab (docs/releasing.md, \"Roll back\")."
             exit 1
           fi
           IMAGE="$IMAGE" VERSION="$VERSION" \

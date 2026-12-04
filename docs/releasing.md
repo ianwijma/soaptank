@@ -60,6 +60,7 @@ A dry run stops after **Version**, which commits and tags on the runner only. No
 ### If it fails
 
 - **Deploy failed:** click **Re-run failed jobs**. If production already has the version, it commits nothing and succeeds. A push that keeps being rejected (someone else pushing to the homelab's `develop`) is retried 3 times after a `git pull --rebase`; a rebase conflict on the same lines needs a look at the homelab repository first.
+- **Deploy failed: "Production already runs X, which is newer than Y":** the job was re-run for an older release after a newer one deployed. It refuses and changes nothing, so an old release cannot roll production back. To go back on purpose, revert the deploy commit (see "Roll back").
 - **Build image or Release failed:** click **Re-run failed jobs**. It builds the tag that was already pushed, without bumping again. A release that was already created is kept; if the image was built again, the digest in its notes is corrected.
 - **Plan failed with "Could not look up" or "Could not check":** GitHub or the remote couldn't be queried, so the blockers weren't checked. Run it again later.
 - **Checks failed:** the same checks as CI; fix `develop` and start a new run.
