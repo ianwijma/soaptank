@@ -10,6 +10,8 @@ export interface RunConfig {
   /** The starting progression. */
   history: TankDesign[];
   secondaryHelpSeen: boolean;
+  /** True for a run in the test arena; left out otherwise. */
+  arena?: true;
 }
 
 export type RecordedFrame =
@@ -76,5 +78,6 @@ export function createWorld(config: RunConfig): World {
     undefined,
     undefined,
     config.secondaryHelpSeen,
+    config.arena,
   );
 }
