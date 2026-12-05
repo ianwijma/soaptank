@@ -1226,6 +1226,11 @@ export class World {
   }
   kill(t: Tank) {
     if (t.dead) return;
+    // Both wrappers tick during a crossing: the release looks at the tank's own field, while the
+    // burst lands where every drop lands (the current field).
+    const owner = this.callbackFields.get(t) ?? this.field;
+    const dropped = this.runtimeFor(this.currentField).pickups;
+    const before = dropped.length;
     if (t.side === 'enemy') this.dropBubbles(t, t.reward, t.pinata === true);
     this.emit(t.side === 'ally' ? 'death' : 'pop');
     if (t.side === 'enemy' && t.status.infect > 0)
@@ -1253,6 +1258,7 @@ export class World {
           orbit: 0,
         });
     this.deactivateNpc(t);
+    if (t.pinata) this.releasePull(owner, dropped.slice(before));
   }
   /** Deactivation: primary finals precede data clearing, dead flag and field callback. */
   private deactivateNpc(t: Tank) {
@@ -1288,7 +1294,6 @@ export class World {
       if (b.owner === t.uid && ['beam', 'whip'].includes(b.kind)) b.dead = true;
     deactivateTankData(t);
     t.dead = true;
-    if (t.pinata) this.releasePull(this.currentField);
     if (t.side === 'enemy') {
       this.stats.kills++;
       this.runtimeFor(this.callbackFields.get(t) ?? this.field).enemyRemovals.push(t);
@@ -1331,9 +1336,9 @@ export class World {
    * The XP pull of a cleared field starts once no piñata is alive: the bubbles the field waited
    * with, and the piñata's own burst, are all pulled to the player together.
    */
-  private releasePull(field: Field) {
+  private releasePull(field: Field, burst: readonly Pickup[] = []) {
     if (field.cleared !== true || pinataAlive(field.enemies)) return;
-    for (const b of this.runtimeFor(field).pickups) {
+    for (const b of [...this.runtimeFor(field).pickups, ...burst]) {
       b.forced = true;
       b.scattering = false;
     }

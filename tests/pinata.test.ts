@@ -6,6 +6,7 @@ import rules from '../src/game/data/rules.json';
 import { BOSSES, ENEMIES, PINATA, PINATA_LIFE, PINATA_SPEED } from '../src/game/data/catalog';
 import { captureCheckpoint } from '../src/game/simulation/checkpoint';
 import { restoreCheckpoint } from '../src/game/simulation/checkpoint-restore';
+import { captureForSave } from '../src/game/simulation/save-moments';
 import { moveActor } from '../src/game/simulation/actor-movement';
 import {
   PINATA_MAX_BUBBLES,
@@ -371,6 +372,67 @@ describe('the drop', () => {
     bonus.reward = 240;
     world.kill(bonus);
     expect(pickups.every((pickup) => pickup.forced && !pickup.scattering)).toBe(true);
+  });
+
+  test('a save keeps the XP that waits for the piñata: Continue credits it', () => {
+    const clearedWithPinata = () => {
+      const world = arrival(21, true);
+      for (const tank of world.field.enemies.filter((enemy) => !enemy.pinata))
+        world.damage(tank, 9999);
+      for (let i = 0; i < 5; i++) world.step(emptyInput());
+      return world;
+    };
+    const world = clearedWithPinata();
+    const waiting = world.runtimeFor(world.currentWrapper).pickups;
+    expect(waiting.length).toBeGreaterThan(0);
+    const saved = captureForSave(world);
+    if (!saved.safe) throw new Error(saved.reason);
+    // The save does not wait for the piñata, and the checkpoint holds the bubbles as landed.
+    expect(saved.checkpoint.stats.collected).toBe(waiting.length);
+    const plain = captureCheckpoint(world);
+    if (!plain.safe) throw new Error(plain.reason);
+    expect(plain.checkpoint.stats.collected).toBe(0);
+    const restored = restoreCheckpoint(JSON.parse(JSON.stringify(saved.checkpoint)));
+    if (!restored.ok) throw new Error(restored.reason);
+    expect(restored.world.stats.collected).toBe(waiting.length);
+    expect(restored.world.field.enemies.some((tank) => tank.pinata)).toBe(true);
+  });
+
+  test('leaving a cleared field with its piñata alive forfeits the piñata and the waiting XP', () => {
+    const world = arrival(21, true);
+    for (const tank of world.field.enemies.filter((enemy) => !enemy.pinata))
+      world.damage(tank, 9999);
+    for (let i = 0; i < 5; i++) world.step(emptyInput());
+    const outgoing = world.currentWrapper;
+    expect(world.runtimeFor(outgoing).pickups.length).toBeGreaterThan(0);
+    expect(outgoing.enemies.some((tank) => tank.pinata)).toBe(true);
+    world.jump({ x: 1, y: 0 });
+    for (let i = 0; i < 300 && world.mode === 'transit'; i++) world.step(emptyInput());
+    expect(world.mode).toBe('playing');
+    // Decided on 2026-12-06: crossing out is allowed and the waiting XP is lost.
+    expect(world.runtimeFor(outgoing).pickups).toHaveLength(0);
+    expect(outgoing.enemies).toHaveLength(0);
+  });
+
+  test('a piñata popped by the edge in the incoming field pulls that field, not the outgoing one', () => {
+    const world = new World([], [], 21);
+    world.pinataRng.next = () => 0;
+    world.jump({ x: 1, y: 0 });
+    const next = world.transit!.next;
+    const bonus = next.enemies.find((tank) => tank.pinata)!;
+    next.enemies = [bonus];
+    next.cleared = true;
+    bonus.reward = 240;
+    bonus.x = FIELD_RADIUS * 4;
+    bonus.y = 0;
+    // The burst lands where every drop lands (the current field); the release follows the owner.
+    world.currentWrapper.cleared = false;
+    const landing = world.runtimeFor(world.currentWrapper).pickups;
+    const before = landing.length;
+    world.kill(bonus);
+    const dropped = landing.slice(before);
+    expect(dropped.length).toBeGreaterThan(1);
+    expect(dropped.every((pickup) => pickup.forced && !pickup.scattering)).toBe(true);
   });
 
   test('the field with no piñata pulls its bubbles when it clears', () => {
