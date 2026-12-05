@@ -1,6 +1,16 @@
 /** How often a page that stays open asks the server for a new worker. */
 const CHECK_EVERY = 60 * 60 * 1000;
 
+/** The version of the worker the server offers now: the one in `/sw.js`, which is never stored. */
+async function currentVersion() {
+  try {
+    const answer = await fetch('/sw.js', { cache: 'no-store' });
+    return /const VERSION = '([^']+)'/.exec(await answer.text())?.[1] ?? '';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * The browser side of the worker that lets the built game load without a network (`src/app/sw.js`):
  * it registers it, and knows when a newer version is ready. Nothing here reloads the page unless
@@ -10,6 +20,9 @@ const CHECK_EVERY = 60 * 60 * 1000;
 export class AppUpdate {
   /** A newer version waits, or has already taken over from the one this page was loaded with. */
   ready = false;
+  /** The version that is ready (the worker's own `VERSION`); '' where it could not be read. */
+  version = '';
+  private finding = false;
   private registration: ServiceWorkerRegistration | undefined;
   private applying = false;
   private listeners = new Set<() => void>();
@@ -96,8 +109,13 @@ export class AppUpdate {
   }
 
   private markReady() {
-    if (this.ready) return;
-    this.ready = true;
-    for (const listener of this.listeners) listener();
+    if (this.ready || this.finding) return;
+    this.finding = true;
+    // The version is known first, so that the dialog and the notice appear together.
+    void currentVersion().then((version) => {
+      this.version = version;
+      this.ready = true;
+      for (const listener of this.listeners) listener();
+    });
   }
 }

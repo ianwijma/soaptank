@@ -14,6 +14,18 @@ export function mayReloadForUpdate(shell: Shell) {
   return !shell.runInProgress && shell.onMainMenu && !shell.unsaved;
 }
 
+/**
+ * Whether the centred "update available" dialog shows: where the notice would, once per version.
+ * After it is dismissed only the corner notice shows for that version.
+ */
+export function showsUpdateDialog(
+  state: Shell & { updateReady: boolean },
+  version: string,
+  dismissed: string | null,
+) {
+  return showsUpdateNotice(state) && dismissed !== version;
+}
+
 /** Whether the "update ready" notice shows. */
 export function showsUpdateNotice(state: Shell & { updateReady: boolean }) {
   return state.updateReady && mayReloadForUpdate(state);
