@@ -7,6 +7,7 @@ import { ENEMIES } from '@/game/data/catalog';
 import { PACES, type Pace } from '@/game/services/slow-motion';
 import { arenaReadout } from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
+import { SharePanel } from './share-panel';
 
 const number = (value: number) => value.toFixed(2);
 
@@ -52,6 +53,7 @@ export function ArenaPanel({
   /** What shows now. A held stick folds it without changing what the player chose. */
   const unfolded = open && !stickHeld;
   const [enemy, setEnemy] = useState(ENEMIES[0].id);
+  const [sharing, setSharing] = useState(false);
   const { speed, handling, turnRate, invulnerable, target } = arenaReadout(world);
   /** Runs a control and gives the keyboard back to the game. */
   const act = (element: HTMLElement, run: () => void) => {
@@ -70,7 +72,7 @@ export function ArenaPanel({
     ['Last hit', target ? String(target.last) : '–'],
     ['Total damage', target ? String(target.total) : '–'],
   ];
-  return (
+  const panel = (
     <div className="arena-layer">
       <section
         className="arena-panel"
@@ -102,6 +104,10 @@ export function ArenaPanel({
                 ))}
               </dl>
               <p>Values per step, 50 steps a second.</p>
+              {/* With the driven tank's readout, where it adds no height to a phone's panel. */}
+              <button onClick={(event) => act(event.currentTarget, () => setSharing(true))}>
+                Share tank
+              </button>
             </div>
             <div className="arena-controls">
               <select
@@ -171,5 +177,12 @@ export function ArenaPanel({
         ) : null}
       </section>
     </div>
+  );
+  // Beside the layer, which lets the pointer through to the field.
+  return (
+    <>
+      {panel}
+      {sharing ? <SharePanel tank={world.player.design} onClose={() => setSharing(false)} /> : null}
+    </>
   );
 }

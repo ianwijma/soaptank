@@ -4,6 +4,7 @@ import type { AssetPack } from '@/game/assets/asset-pack';
 import type { TankDesign } from '@/game/core/types';
 import { exportDesign, importDesign } from '@/game/services/profile';
 import { viewerTankIdentity } from '@/game/core/viewer-storage';
+import { SharePanel } from './share-panel';
 import { TankCodeDialog } from './tank-code-dialog';
 import { TankPreview } from './tank-preview';
 import { Icon } from './ui';
@@ -24,7 +25,8 @@ export function TankLibrary({
 }) {
   const [error, setError] = useState(''),
     [deleting, setDeleting] = useState<TankDesign | null>(null),
-    [codeTank, setCodeTank] = useState<TankDesign | null | undefined>(undefined);
+    [pasting, setPasting] = useState(false),
+    [sharing, setSharing] = useState<TankDesign | null>(null);
   return (
     <div className="tank-library stage-background">
       <div className="library-top">
@@ -32,7 +34,7 @@ export function TankLibrary({
           <Icon name="back" />
         </button>
         <h2>MY TANKS</h2>
-        <button className="game-button" onClick={() => setCodeTank(null)}>
+        <button className="game-button" onClick={() => setPasting(true)}>
           PASTE CODE
         </button>
         <label className="game-button">
@@ -75,7 +77,7 @@ export function TankLibrary({
               <div>
                 <button onClick={() => onEdit(t)}>Edit</button>
                 <button onClick={() => exportDesign(t)}>JSON</button>
-                <button onClick={() => setCodeTank(t)}>Code</button>
+                <button onClick={() => setSharing(t)}>Share</button>
                 {deleting === t ? (
                   <button
                     onClick={() => {
@@ -106,13 +108,8 @@ export function TankLibrary({
           </button>
         </div>
       )}
-      {codeTank !== undefined ? (
-        <TankCodeDialog
-          tank={codeTank ?? undefined}
-          onImport={onImport}
-          onClose={() => setCodeTank(undefined)}
-        />
-      ) : null}
+      {pasting ? <TankCodeDialog onImport={onImport} onClose={() => setPasting(false)} /> : null}
+      {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
     </div>
   );
 }

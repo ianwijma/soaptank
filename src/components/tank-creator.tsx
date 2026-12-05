@@ -29,6 +29,7 @@ import { DISPLAY_IDENTITY, displayMatrixProduct } from '@/game/core/display-tran
 import { displayTwips } from '@/game/core/display-values';
 import { stageDisplayPoint } from './stage-pointer';
 import { CreatorSaveDialog, type CreatorSaveResult } from './creator-save-dialog';
+import { SharePanel } from './share-panel';
 import { CreatorGuide } from './creator-guide';
 import { CreatorAlert } from './creator-alert';
 import { CreatorStats } from './creator-stats';
@@ -152,6 +153,8 @@ export function TankCreator({
     limitError: string;
   } | null>(null);
   const dialogOpener = useRef<HTMLElement | null>(null);
+  // The build the Share panel offers, as it was when Share was pressed.
+  const [sharing, setSharing] = useState<TankDesign | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const previewCanvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null),
@@ -595,6 +598,7 @@ export function TankCreator({
       guideActive ||
       alertActive ||
       saveDialog ||
+      sharing ||
       releasedEvents.current.has(event.nativeEvent)
     )
       return;
@@ -685,7 +689,7 @@ export function TankCreator({
   // diverge. The save/discard dialog asks before anything is lost. While the guide, an alert or
   // a dialog has the editor inert, the request does nothing and says so (false).
   function requestExit(): boolean {
-    if (saveDialog || guideActive || alertActive) return false;
+    if (saveDialog || sharing || guideActive || alertActive) return false;
     setDetails(null);
     if (!endNudge()) return false;
     dialogOpener.current = document.activeElement as HTMLElement | null;
@@ -706,14 +710,40 @@ export function TankCreator({
     },
     [exitGuard],
   );
+  /** The build as SAVE and Share take it, or nothing after saying why it cannot be taken. */
+  function finishedTank(): TankDesign | undefined {
+    setDetails(null);
+    // The saved design and the limit check come from the final geometry: a nudge still
+    // running is ended first and the stats are asked without the held shortcut.
+    if (!endNudge()) return;
+    const { tank, limit } = creatorFinalDesign(designLive.current, statsOf, {
+      overGame,
+      level,
+      maxClass,
+    });
+    const error = creatorSavePrerequisite(tank) ?? (limit ? CREATOR_EDIT_ERRORS[limit] : null);
+    if (error) {
+      showEditorAlert(error);
+      return;
+    }
+    return tank;
+  }
+  // The Share button takes the focus back once the editor is no longer inert.
+  const shareButton = useRef<HTMLButtonElement>(null),
+    wasSharing = useRef(false);
+  useEffect(() => {
+    if (wasSharing.current && !sharing) shareButton.current?.focus({ preventScroll: true });
+    wasSharing.current = !!sharing;
+  }, [sharing]);
+  const covered = !!saveDialog || !!sharing || guideActive || alertActive;
   const editor = (
     <div
       ref={creatorBox}
       className={`creator stage-background ${overGame ? 'over-game' : ''}`}
       data-design={JSON.stringify(finalDesign)}
       data-displayed-design={JSON.stringify({ ...finalDesign, parts: displayedParts })}
-      inert={!!saveDialog || guideActive || alertActive}
-      aria-hidden={!!saveDialog || guideActive || alertActive || undefined}
+      inert={covered}
+      aria-hidden={covered || undefined}
       onPointerDownCapture={(event) => canceledPointers.current.delete(event.pointerId)}
       onPointerCancelCapture={(event) => canceledPointers.current.add(event.pointerId)}
       onLostPointerCaptureCapture={(event) => {
@@ -753,27 +783,22 @@ export function TankCreator({
         name="SaveExit_mc"
         label="SAVE"
         onClick={() => {
-          setDetails(null);
-          // The saved design and the limit check come from the final geometry: a nudge still
-          // running is ended first and the stats are asked without the held shortcut.
-          if (!endNudge()) return;
-          const { tank, limit } = creatorFinalDesign(designLive.current, statsOf, {
-            overGame,
-            level,
-            maxClass,
-          });
-          const error =
-            creatorSavePrerequisite(tank) ?? (limit ? CREATOR_EDIT_ERRORS[limit] : null);
-          if (error) {
-            showEditorAlert(error);
-            return;
-          }
+          const tank = finishedTank();
+          if (!tank) return;
           setDesign(tank);
           dialogOpener.current = document.activeElement as HTMLElement | null;
           setSaveDialog({ kind: 'save', tank, limitError: '' });
         }}
       />
       <CreatorButton name="Exit_mc" label="Exit tank creator" onClick={() => void requestExit()} />
+      <button
+        type="button"
+        ref={shareButton}
+        className="creator-share finger-target"
+        onClick={() => setSharing(finishedTank() ?? null)}
+      >
+        Share
+      </button>
       <div className="creator-meters">
         <div>
           Class {classId}
@@ -1152,6 +1177,7 @@ export function TankCreator({
         <CreatorGuide seen={false} onStart={onHelpStart} onClose={() => setGuideActive(false)} />
       ) : null}
       <CreatorAlert request={alertRequest} onActiveChange={setAlertActive} />
+      {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
       {saveDialog ? (
         <CreatorSaveDialog
           kind={saveDialog.kind}

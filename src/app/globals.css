@@ -1766,6 +1766,26 @@ p {
   opacity: 1;
   cursor: default;
 }
+/* Bottom left, across the workspace from Undo and of its size. */
+.creator-share {
+  position: absolute;
+  z-index: 4;
+  left: 5px;
+  top: 419px;
+  width: 58px;
+  height: 23px;
+  background: #ffffff4d;
+  color: #fff;
+  font-size: 9px;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+.creator-share:hover {
+  background: #ffffff73;
+}
+.creator-share:focus-visible {
+  outline: 1px solid #fff;
+}
 .creator-control svg {
   display: block;
   pointer-events: none;
@@ -2144,6 +2164,9 @@ p {
   color: #add5e5;
   font: 9px/1.6 monospace;
   overflow-wrap: anywhere;
+}
+.dialog .share-explanation {
+  margin-bottom: 10px;
 }
 .modal-scrim[inert] {
   pointer-events: none;
