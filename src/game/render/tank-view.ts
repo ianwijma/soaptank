@@ -18,8 +18,6 @@ export class TankView {
   private halo = new Graphics({ blendMode: 'add' });
   // The filter's own texture holds the whole tank and the halo ring. Left at its default of 1 it
   // is smaller than the screen on any sharper stage and the ring is stretched soft.
-  // The filter's own texture holds the whole tank and the halo ring. Left at its default of 1 it
-  // is smaller than the screen on any sharper stage and the ring is stretched soft.
   private washFilter = new ColorMatrixFilter({ resolution: 'inherit' });
   private mountedShields = new Map<TankChild, Graphics>();
   constructor(

@@ -31,7 +31,7 @@ export class CreatorArtwork {
   private app = new Application();
   private textures = new ArtTextures();
   private groups = new Map<Layer, { root: Container; parts: Map<string, PartView> }>();
-  private gray = new ColorMatrixFilter();
+  private gray = new ColorMatrixFilter({ resolution: 'inherit' });
   private hoverGlow: GlowFilter | undefined;
   private destroyed = false;
   constructor(
