@@ -137,9 +137,10 @@ export class UnitRoster {
   }
   /**
    * The tanks a wave takes for a rule key. A key with none, because no enabled tank matches its
-   * rule, takes a built-in tank and keeps it like a loaded pick: no wave comes up short, and the
-   * tank counts under that key. Every rule matches a built-in enemy (never the piñata, which is
-   * not in `ENEMIES`).
+   * rule, takes a built-in tank, so no wave comes up short. Every rule matches a built-in enemy
+   * (never the piñata, which is not in `ENEMIES`). The pick is kept under the key like a loaded
+   * one, so its kills count there, unless the roster already lists that tank: then it stays under
+   * its own key, which a second listing could take from it (`lookupKey`).
    */
   tanksFor(key: string): TankDesign[] {
     const loaded = this.units.get(key);
@@ -147,7 +148,7 @@ export class UnitRoster {
     const rule = rules[key as keyof typeof rules];
     const builtin = ENEMIES.filter((t) => matchesRule(t, rule));
     const list = [builtin[this.rng.int(0, builtin.length - 1)]];
-    this.units.set(key, list);
+    if (!this.lookupKey(tankRosterIdentity(list[0]))) this.units.set(key, list);
     return list;
   }
   /** Walks the key-sorted unit table and returns its first exact identity match. */

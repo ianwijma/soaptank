@@ -184,23 +184,38 @@ test('distance bands switch at 0, 10 and 20 and local-only options need saved en
   ]);
 });
 
-test('a missing roster key takes one built-in enemy and the roster keeps it', () => {
+test('a missing roster key takes a built-in enemy that matches, and no wave comes up short', () => {
+  const full = rollWave(1, new Random(781), [], new UnitRoster(new Random(781)));
   const roster = new UnitRoster(new Random(781));
-  const full = rollWave(1, new Random(781), [], roster);
   roster.units.delete('SmallDeadHead');
   const wave = rollWave(1, new Random(781), [], roster);
   // The same option and counts as with the key loaded, and every position is filled.
   expect(wave.scale).toBe(full.scale);
   expect(wave.designs).toHaveLength(full.designs.length);
-  const kept = roster.units.get('SmallDeadHead')!;
-  expect(kept).toHaveLength(1);
-  expect(ENEMIES).toContain(kept[0]);
-  expect(matchesRule(kept[0], rules.SmallDeadHead)).toBe(true);
-  expect(wave.designs.slice(1).every((tank) => tank === kept[0])).toBe(true);
-  expect(roster.lookupKey(tankRosterIdentity(kept[0]))).toBe('SmallDeadHead');
-  // The next wave takes the same tank and draws no new one.
-  rollWave(1, new Random(781), [], roster);
-  expect(roster.units.get('SmallDeadHead')).toEqual(kept);
+  for (const tank of wave.designs.slice(1)) {
+    expect(ENEMIES).toContain(tank);
+    expect(matchesRule(tank, rules.SmallDeadHead)).toBe(true);
+  }
+});
+
+test('a fallback pick is kept under its key, so its kills count there', () => {
+  const roster = new UnitRoster(new Random(781));
+  roster.units.clear();
+  const [tank] = roster.tanksFor('SmallDeadHead');
+  expect(roster.units.get('SmallDeadHead')).toEqual([tank]);
+  expect(roster.lookupKey(tankRosterIdentity(tank))).toBe('SmallDeadHead');
+  // Kept like a loaded pick: the next wave takes the same tank.
+  expect(roster.tanksFor('SmallDeadHead')).toEqual([tank]);
+});
+
+test('a fallback never takes the kills of a tank another key already lists', () => {
+  const roster = new UnitRoster(new Random(781));
+  roster.units = new Map([['TinyDeadHead', [...ENEMIES]]]);
+  // `OpenFighter` sorts before `TinyDeadHead`: a second listing there would win the lookup.
+  const [tank] = roster.tanksFor('OpenFighter');
+  expect(matchesRule(tank, rules.OpenFighter)).toBe(true);
+  expect(roster.units.has('OpenFighter')).toBe(false);
+  expect(roster.lookupKey(tankRosterIdentity(tank))).toBe('TinyDeadHead');
 });
 
 // Plan, workstream H, "Gaps": community-only sources, or a tier nothing enabled has, still fill
