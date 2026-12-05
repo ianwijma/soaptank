@@ -106,10 +106,10 @@ test.describe('desktop', () => {
     await openMenu(page);
     await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
     const share = page.locator('.creator-share');
-    // A build that cannot be saved has no code either: the editor says why, as SAVE does.
+    // A build that cannot be saved has no code either: the editor says why.
     await share.click();
     const alert = page.getByRole('alertdialog');
-    await expect(alert).toContainText('You must have at least 1 bubble to save a tank');
+    await expect(alert).toContainText('You must have at least 1 bubble to share a tank');
     await expect(panel(page)).toHaveCount(0);
     await alert.getByRole('button', { name: 'Dismiss creator error' }).click();
     await expect(alert).toHaveCount(0);

@@ -710,8 +710,11 @@ export function TankCreator({
     },
     [exitGuard],
   );
-  /** The build as SAVE and Share take it, or nothing after saying why it cannot be taken. */
-  function finishedTank(): TankDesign | undefined {
+  /**
+   * The build as SAVE or Share takes it, or nothing after saying why it cannot be taken. A run's
+   * level limits hold what a save installs; a code installs nothing, so Share leaves them out.
+   */
+  function finishedTank(use: 'save' | 'share'): TankDesign | undefined {
     setDetails(null);
     // The saved design and the limit check come from the final geometry: a nudge still
     // running is ended first and the stats are asked without the held shortcut.
@@ -721,7 +724,9 @@ export function TankCreator({
       level,
       maxClass,
     });
-    const error = creatorSavePrerequisite(tank) ?? (limit ? CREATOR_EDIT_ERRORS[limit] : null);
+    const limited = limit && !(use === 'share' && overGame);
+    const error =
+      creatorSavePrerequisite(tank, use) ?? (limited ? CREATOR_EDIT_ERRORS[limit] : null);
     if (error) {
       showEditorAlert(error);
       return;
@@ -783,7 +788,7 @@ export function TankCreator({
         name="SaveExit_mc"
         label="SAVE"
         onClick={() => {
-          const tank = finishedTank();
+          const tank = finishedTank('save');
           if (!tank) return;
           setDesign(tank);
           dialogOpener.current = document.activeElement as HTMLElement | null;
@@ -795,7 +800,7 @@ export function TankCreator({
         type="button"
         ref={shareButton}
         className="creator-share finger-target"
-        onClick={() => setSharing(finishedTank() ?? null)}
+        onClick={() => setSharing(finishedTank('share') ?? null)}
       >
         Share
       </button>

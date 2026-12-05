@@ -1,10 +1,13 @@
 import type { TankDesign } from './types';
-/** The save/exit click checks the broad catalog category, before opening the dialog. */
-export function creatorSavePrerequisite(design: TankDesign) {
+/**
+ * The save/exit click checks the broad catalog category, before opening the dialog. Share holds
+ * a build to the same and says so in its own words.
+ */
+export function creatorSavePrerequisite(design: TankDesign, use: 'save' | 'share' = 'save') {
   if (design.avatar && !design.parts.some((p) => Math.floor(p.type / 1000) > 1))
-    return 'You must have at least 1 weapon to save an Avatar tank';
+    return `You must have at least 1 weapon to ${use} an Avatar tank`;
   if (!design.parts.some((p) => Math.floor(p.type / 1000) <= 1))
-    return 'You must have at least 1 bubble to save a tank';
+    return `You must have at least 1 bubble to ${use} a tank`;
   return null;
 }
 /** Guest profile name; saved tank authors do not replace the profile name. */

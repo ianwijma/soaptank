@@ -57,7 +57,8 @@ export function SharePanel({ tank, onClose }: { tank: TankDesign; onClose: () =>
             disabled={!code}
             onClick={async () => {
               try {
-                await navigator.share({ title: tank.name, text: code });
+                // A tank the editor has not saved yet has no name.
+                await navigator.share({ title: tank.name || 'Soap Tank tank', text: code });
               } catch (error) {
                 // Closing the share window without choosing is no failure.
                 if (error instanceof Error && error.name === 'AbortError') return;
