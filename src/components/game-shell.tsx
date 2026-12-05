@@ -84,6 +84,11 @@ export default function GameShell() {
     setProfile(loaded);
   }, [stage]);
   useEffect(() => {
+    const block = (event: Event) => event.preventDefault();
+    document.addEventListener('contextmenu', block);
+    return () => document.removeEventListener('contextmenu', block);
+  }, []);
+  useEffect(() => {
     let wasFullscreen = document.fullscreenElement === frame.current;
     const changed = () => {
       const active = document.fullscreenElement === frame.current;
