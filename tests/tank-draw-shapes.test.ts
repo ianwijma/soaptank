@@ -2,11 +2,12 @@ import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
-import { catalogArt } from '../src/game/core/art/art-library';
+import { ArtLibrary, catalogArt } from '../src/game/core/art/art-library';
 import { scriptBounds } from '../src/game/core/art/projectile-bounds';
 import { partSnapshot } from '../src/game/assets/part-snapshot';
-import { AVATARS, BOSSES, ENEMIES, PARTS, STARTER } from '../src/game/data/catalog';
+import { AVATARS, BOSSES, ENEMIES, partById, PARTS, STARTER } from '../src/game/data/catalog';
 import {
+  LEAVES,
   placedBounds,
   previewScale,
   tankShapes,
@@ -31,21 +32,52 @@ test('a few built-in tanks give their stored shapes', () => {
       example.digest,
     ]);
   }
-  const films = tankShapes(STARTER)
-    .filter((s) => s.stroke)
-    .map((s) => [
-      s.part,
-      s.matrix.map(round),
-      s.x,
-      s.y,
-      s.rx,
-      s.ry,
-      s.fill,
-      s.stroke!.color,
-      s.stroke!.width,
-      s.alpha,
-    ]);
+  const films = tankShapes(STARTER).flatMap((s) =>
+    s.ellipses
+      .filter((e) => e.stroke)
+      .map((e) => [
+        s.part,
+        s.matrix.map(round),
+        e.x,
+        e.y,
+        e.rx,
+        e.ry,
+        e.fill,
+        e.stroke!.color,
+        e.stroke!.width,
+        s.alpha,
+      ]),
+  );
   expect(films).toEqual(stored.starterFilms);
+});
+
+// Half-faded, a film and its glint must still not show through each other.
+test('a faded leaf fades as one group, with solid ellipses in it', () => {
+  const part = STARTER.parts[0],
+    leaf = Number(Object.keys(LEAVES)[0]);
+  const faded = new ArtLibrary({
+    sprites: new Map([
+      [
+        partById(part.type)!.symbol,
+        {
+          id: partById(part.type)!.symbol,
+          frameCount: 1,
+          placements: [
+            {
+              frame: 1,
+              depth: 1,
+              charId: leaf,
+              matrix: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
+              color: { mult: [1, 1, 1, 0.5], add: [0, 0, 0, 0] },
+            },
+          ],
+        },
+      ],
+    ]),
+  });
+  const shapes = tankShapes({ parts: [part] }, faded);
+  expect(shapes.map((s) => s.alpha)).toEqual([0.5]);
+  expect(shapes[0].ellipses.length).toBeGreaterThan(1);
 });
 
 // The independent answer is the rules' own bounds of the same pose, from the declared leaf shapes.
@@ -66,13 +98,15 @@ test('the shapes of every catalog part fill the bounds of its pose', () => {
       const shapes = tankShapes({
         parts: [{ key: 'p', type: part.id, twin: '', x: 0, y, rotation: 0, scale: 1, radius: 1 }],
       });
-      const boxes = shapes.map(({ matrix: [a, b, c, d, e, f], x, y: cy, rx, ry }) => {
-        const px = a * x + c * cy + e,
-          py = b * x + d * cy + f - y,
-          w = Math.hypot(a * rx, c * ry),
-          h = Math.hypot(b * rx, d * ry);
-        return [px - w, py - h, px + w, py + h];
-      });
+      const boxes = shapes.flatMap(({ matrix: [a, b, c, d, e, f], ellipses }) =>
+        ellipses.map(({ x, y: cy, rx, ry }) => {
+          const px = a * x + c * cy + e,
+            py = b * x + d * cy + f - y,
+            w = Math.hypot(a * rx, c * ry),
+            h = Math.hypot(b * rx, d * ry);
+          return [px - w, py - h, px + w, py + h];
+        }),
+      );
       const width = Math.max(...boxes.map((b) => b[2])) - Math.min(...boxes.map((b) => b[0])),
         height = Math.max(...boxes.map((b) => b[3])) - Math.min(...boxes.map((b) => b[1]));
       const where = `part ${part.id} at y ${y}`;
@@ -139,11 +173,15 @@ test('the shape module and everything it imports compile without the DOM', () =>
       .getPreEmitDiagnostics(program)
       .map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')),
   ).toEqual([]);
-  // No package either: no Pixi, React or Next.
+  // No package either (no Pixi, React or Next), and of TypeScript's own libraries only the
+  // language ones: a `/// <reference lib="dom" />` anywhere would bring the DOM back.
   expect(
     program
       .getSourceFiles()
       .map((f) => f.fileName)
-      .filter((f) => f.includes('node_modules') && !f.includes('/typescript/lib/')),
+      .filter(
+        (f) =>
+          f.includes('node_modules') && !/\/typescript\/lib\/lib\.(es|decorators)[^/]*$/.test(f),
+      ),
   ).toEqual([]);
 }, 30_000);

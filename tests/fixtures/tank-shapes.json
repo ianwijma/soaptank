@@ -1,10 +1,10 @@
 {
   "comment": "Stored draw shapes of a few built-in tanks. A digest covers every shape, numbers rounded to 3 decimals. The starter's bubble films are spelled out: part, matrix, x, y, rx, ry, fill, rim colour, rim width, alpha.",
   "tanks": [
-    { "id": "A10000063", "shapes": 15, "digest": "1a6b905be06a7086" },
-    { "id": "A10000057", "shapes": 220, "digest": "b79925f0e9b226d3" },
-    { "id": "E10000047", "shapes": 265, "digest": "ee61fef115edaff8" },
-    { "id": "B10000001", "shapes": 1325, "digest": "3d89079c987d322c" }
+    { "id": "A10000063", "shapes": 3, "digest": "7848111803609de1" },
+    { "id": "A10000057", "shapes": 44, "digest": "7376a371152a8c78" },
+    { "id": "E10000047", "shapes": 53, "digest": "2b39566b66a3a106" },
+    { "id": "B10000001", "shapes": 265, "digest": "82b35d30ce8fe2cd" }
   ],
   "starterFilms": [
     ["4_mc", [1.368, 0, 0, 1.368, 0, 0], 0, 0, 13.7, 13.7, [7, 129, 180], [255, 255, 255], 0.75, 1],

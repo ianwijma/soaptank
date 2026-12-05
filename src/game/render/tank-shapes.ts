@@ -24,12 +24,17 @@ export interface Ellipse {
   fill: Rgb;
   stroke?: { color: Rgb; width: number };
 }
-/** One ellipse of a tank: draw it under `matrix` (tank space) at `alpha`. */
-export interface TankShape extends Ellipse {
+/**
+ * One leaf of a tank. Draw its ellipses under `matrix` (tank space) as one picture and fade that
+ * picture by `alpha`: fading each ellipse would show them through each other.
+ */
+export interface TankShape {
   /** The key of the part it belongs to. */
   part: string;
   matrix: ShapeMatrix;
   alpha: number;
+  /** Back to front. */
+  ellipses: Ellipse[];
 }
 
 export interface LeafCircle {
@@ -140,16 +145,14 @@ function clipShapes(
     if (!alpha) return;
     const tinted = (rgb: Rgb) =>
       rgb.map((c, i) => Math.max(0, Math.min(255, c * mult[i] + add[i]))) as unknown as Rgb;
-    for (const circle of leaf.circles)
-      for (const e of bubbleEllipses(leaf, circle, circle.glints))
-        out.push({
-          ...e,
-          fill: tinted(e.fill),
-          ...(e.stroke ? { stroke: { ...e.stroke, color: tinted(e.stroke.color) } } : {}),
-          part,
-          matrix,
-          alpha,
-        });
+    const ellipses = leaf.circles
+      .flatMap((circle) => bubbleEllipses(leaf, circle, circle.glints))
+      .map((e) => ({
+        ...e,
+        fill: tinted(e.fill),
+        ...(e.stroke ? { stroke: { ...e.stroke, color: tinted(e.stroke.color) } } : {}),
+      }));
+    out.push({ part, matrix, alpha, ellipses });
     return;
   }
   for (const p of clip.placements) {
@@ -167,7 +170,7 @@ function clipShapes(
 }
 
 /**
- * The still pose of a tank as ellipses, back to front. Every part is at the first frame of its
+ * The still pose of a tank as leaves of ellipses, back to front. Every part is at the first frame of its
  * timeline, with phases that depend only on the part's type, so the same data always gives the same
  * shapes. A part type the catalog does not know draws nothing.
  */
