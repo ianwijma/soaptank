@@ -83,6 +83,9 @@ export class PlaythroughPilot {
     const targets = world.field.enemies.filter((enemy) => !enemy.dead);
     const target = targets.sort((a, b) => distance(player, a) - distance(player, b))[0];
     let movement = { x: 0, y: 0 };
+    // Only the bubbles a cleared field pulls in are waited for: the burst of a piñata that dies
+    // after the field cleared lies where it fell, and waiting for it would never end.
+    const incoming = world.pickups.some((pickup) => pickup.forced && !pickup.dead);
     const radius = FIELD_RADIUS * world.field.scale;
     if (target) {
       this.route = undefined;
@@ -113,13 +116,13 @@ export class PlaythroughPilot {
         movement.x -= ((player.x / radial) * (radial - radius + 90)) / 25;
         movement.y -= ((player.y / radial) * (radial - radius + 90)) / 25;
       }
-    } else if (world.pickups.length && world.field.cleared) {
+    } else if (incoming && world.field.cleared) {
       // Let forced rewards arrive before departure. Releasing the keys alone
       // coasts through the wall and can open first-secondary help mid-crossing.
       // Its Close selects ordinary mode while movement remains disabled.
       const gap = Math.hypot(player.x, player.y) || 1;
       movement = { x: -player.x / gap, y: -player.y / gap };
-    } else if (!world.pickups.length && world.field.cleared) {
+    } else if (!incoming && world.field.cleared) {
       const key = `${world.field.col},${world.field.row}`;
       if (!this.route || this.fieldKey !== key) {
         this.route = this.nextExit(world);

@@ -82,7 +82,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | How bubbles are shared        | Bubbles refill health first, and only fill the growth bar once health is full. This is the scheme to start with; others are listed in workstream K.                                                                                                                                                                                                   | Decided |
 | Starting values for stats     | Fitted to the stats of today's built-in tanks, then tuned through play.                                                                                                                                                                                                                                                                               | Decided |
 | Built-in tanks                | Recalculated with the same formulas as every other tank.                                                                                                                                                                                                                                                                                              | Decided |
-| Boss stats                    | Hand-set, for the game's own bosses only.                                                                                                                                                                                                                                                                                                             | Decided |
+| Boss stats                    | Hand-set, for the game's own bosses only. The piñata tank is the one other exception (see "2026-12-05: Piñata tank").                                                                                                                                                                                                                                 | Decided |
 | Stats in the editor           | The editor shows the calculated stats live while building.                                                                                                                                                                                                                                                                                            | Decided |
 | Unlocks in a run              | The run's level decides what is available: each level-up unlocks the next tier and more weapons. Tiers 1 to 6 open as they do today. Tiers 7 and 8 open only after the player has beaten the first boss; unlocking them by filling the tier 6 growth bar was considered instead. A small tank may carry a weapon unlocked at a high level.            | Decided |
 | Run start                     | Every run starts as the basic tank and works up. Quick play is a one-click start of such a run.                                                                                                                                                                                                                                                       | Decided |
@@ -270,6 +270,21 @@ The maintainer settled these while step 8 of section 8 (workstreams B and C, and
 - **UNCONFIRMED: upright settings, tank information and start screen.** "At draw size" is read as the menu's: at the draw size, or at the scale where 360 game pixels fit the width. To fit, settings become one centred column, each binding's name sits above its field, tank information's columns and lists move together, and a slot's actions wrap below its name in a narrower start panel.
 - **UNCONFIRMED: upright start screen with every slot in use.** Content taller than the 550×450 box stays centred on it, and a long profile name is cut short.
 - **UNCONFIRMED: what goes with the tank.** Behind the upright pause settings and tank information, the bubble under the tank is left out with it. Other tanks, pickups, the compact map and the HUD stay, and the hint text is left out as behind the whole upright pause screen.
+
+### 2026-12-05: Piñata tank
+
+The maintainer confirmed these. Levelling is too slow today, and the piñata speeds it up.
+
+| Topic | Decision | State |
+| --- | --- | --- |
+| Piñata tank | A new enemy with no weapon and very low health. | Decided |
+| Spawn | Each wave has a 50% chance to include one piñata. | Decided |
+| Reward | 3 times the reward of the strongest enemy in the same wave, capped at the reward cap of 500. | Decided |
+| Stats | Hand-set, like the bosses. This is an exception to "Stats come from the build" and "Boss stats" above. | Decided |
+| Look | A normal tank with a bubble-colour shimmer (the colours of the growth bubbles), drawn by the renderer. | Decided |
+| Movement | It flees from the player. | Decided |
+| Death drop | A burst of many small bubbles. | Decided |
+| Late kill | The bubbles of a piñata killed after the field is cleared are pulled to the player, like the cleared field's other bubbles. | Decided |
 
 ### Workshop
 
@@ -1264,6 +1279,10 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 - The store texts and tags (section 3).
 - The address spellings (section 4).
 - The new tank code format; its determinism is decided (workstream D).
+
+**Left for implementation:**
+
+- The piñata tank must not count toward or break the wave rules (see the wave-cut-short gap in workstream H). Its exact health and flee speed are left for implementation.
 
 Decided on 2026-12-03 and recorded in section 2: what happens when health reaches zero at the lowest level, what editing the tank in a run keeps (health and growth), the boss trigger (level 6 with the growth bar half full, on the first crossing into a field not visited before), the Back button of the edit menu, health from weapons, the player health factors and the lowest player health, speed from size alone at the start, the widened wave bounds, the stats panel of today's creator, and the profiles (six slots, the selector, broken profiles and the `.soapprofile` file).
 

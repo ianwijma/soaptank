@@ -26,6 +26,8 @@ export interface CheckpointNpc extends Vec {
   rotation: number;
   design: TankDesign;
   boss: boolean;
+  /** Present and true for the piñata; its `reward` is the one it was spawned with. */
+  pinata?: boolean;
   life: number;
   maxLife: number;
   reward: number;
@@ -61,6 +63,8 @@ export interface Checkpoint {
   statFormulaVersion: number;
   /** The state of the rules' random generator. */
   rng: number;
+  /** The state of the piñata's own random generator; a save without it starts it from the seed. */
+  pinataRng?: number;
   level: number;
   /** The player's tank of every level the run has had one for. */
   history: TankDesign[];
@@ -160,6 +164,7 @@ function copyNpc(tank: Tank, place: Vec & { rotation: number }, player: Tank): C
     rotation: place.rotation,
     design: copyDesign(tank.design),
     boss: tank.boss,
+    ...(tank.pinata && { pinata: true }),
     life: tank.life,
     maxLife: tank.maxLife,
     reward: tank.reward,
@@ -233,6 +238,7 @@ function readRun(world: World): Checkpoint {
     version: CHECKPOINT_VERSION,
     statFormulaVersion: STAT_FORMULA_VERSION,
     rng,
+    pinataRng: world.pinataRng.state,
     level: world.progression.level,
     history: world.progression.history.map(copyDesign),
     tank: {

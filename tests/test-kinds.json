@@ -116,6 +116,7 @@
     "pickup-display.test.ts": "engine",
     "pickup-playback.test.ts": "presentation",
     "pickups.test.ts": "engine",
+    "pinata.test.ts": "engine",
     "play-stats.test.ts": "engine",
     "playback-registries.test.ts": "engine",
     "player-clocks.test.ts": "engine",

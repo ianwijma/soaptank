@@ -11,6 +11,29 @@ export function partById(id: number) {
 export const AVATARS: readonly TankDesign[] = tankData.avatar_defaults;
 export const ENEMIES: readonly TankDesign[] = tankData.enemy_tanks;
 export const BOSSES: readonly TankDesign[] = tankData.bosses;
+/** The piñata's hand-set life: any hit destroys it (plan: "2026-12-05: Piñata tank"). */
+export const PINATA_LIFE = 1;
+/** The piñata's hand-set speed in pixels per frame: slower than a tier-1 player, quicker than most enemies. */
+export const PINATA_SPEED = 2.5;
+const PINATA_BODY = ENEMIES.find((tank) => tank.id === 'E10000027')!;
+/**
+ * The piñata tank: the body of the built-in Decoy Tank with its weapon removed. A separate export
+ * like `BOSSES`: it is never in `ENEMIES`, so no wave rule or roster can pick it. Its stats are
+ * hand-set (`playStats` with `pinata`); its reward is set per spawned tank (`pinataReward`).
+ */
+export const PINATA: TankDesign = {
+  id: 'P10000001',
+  name: 'Piñata',
+  author: PINATA_BODY.author,
+  avatar: false,
+  classId: 1,
+  life: PINATA_LIFE,
+  reward: 0,
+  speed: PINATA_SPEED,
+  difficulty: 0,
+  // Only the bubble bodies: weapons (4xxx) and behaviors (6xxx) are left out.
+  parts: PINATA_BODY.parts.filter((part) => part.type < 2000),
+};
 export const STARTER = AVATARS[0];
 export function costs(parts: readonly Pick<TankPart, 'type'>[]) {
   return parts.reduce(

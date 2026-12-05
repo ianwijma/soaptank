@@ -37,6 +37,7 @@ import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
 import { TacticalHudView } from './tactical-hud-view';
 import { TankView } from './tank-view';
+import { GROWTH_BUBBLE } from './growth-colors';
 import { CombatEffectsView } from './combat-effects-view';
 import { fieldPoint, type FieldTransform } from './field-transform';
 import { MotionHistory } from './motion-history';
@@ -677,12 +678,12 @@ export class GameRenderer {
         drawing.scale.set(transform.scale * pulse);
         drawing.alpha = transform.alpha ?? 1;
         const r = clip.symbol === 1820 ? 8 : clip.symbol === 1817 ? 4 : 2;
-        drawing.circle(0, 0, r + 2).fill({ color: 0x9dff35, alpha: 0.08 });
+        drawing.circle(0, 0, r + 2).fill({ color: GROWTH_BUBBLE.glow, alpha: 0.08 });
         drawing
           .circle(0, 0, r)
-          .fill({ color: 0x5bc52e, alpha: 0.4 })
-          .stroke({ color: 0xb6ff63, alpha: 0.85, width: 0.7 });
-        drawing.circle(-r * 0.35, -r * 0.35, Math.max(0.5, r * 0.18)).fill(0xeaffb9);
+          .fill({ color: GROWTH_BUBBLE.body, alpha: 0.4 })
+          .stroke({ color: GROWTH_BUBBLE.rim, alpha: 0.85, width: 0.7 });
+        drawing.circle(-r * 0.35, -r * 0.35, Math.max(0.5, r * 0.18)).fill(GROWTH_BUBBLE.highlight);
       }
     }
     for (const [pickup, drawing] of this.pickupNodes)

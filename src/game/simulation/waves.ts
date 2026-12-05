@@ -1,7 +1,7 @@
 import data from '../data/waves.json';
 import rules from '../data/rules.json';
 import batches from '../data/roster.json';
-import { BOSSES, ENEMIES, costs, isSupport } from '../data/catalog';
+import { BOSSES, ENEMIES, PINATA, costs, isSupport } from '../data/catalog';
 import type { TankDesign } from '../core/types';
 import { Random } from '../core/math';
 import { tankRosterIdentity } from '../core/tank-identity';
@@ -25,6 +25,8 @@ export interface WaveOption {
  * other design is normalised at its door (`normalizeDesign`), so it is the calculated tier too.
  */
 export function matchesRule(tank: TankDesign, rule: string): boolean {
+  // The piñata is the game's own bonus, never a wave's member (it is also not in `ENEMIES`).
+  if (tank === PINATA) return false;
   const c = costs(tank.parts);
   const play = playStats(tank);
   const stats: Record<string, number | boolean> = {

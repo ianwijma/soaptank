@@ -6,7 +6,13 @@ export class FieldVisit {
   constructor(public starting = false) {}
 
   canComplete(field: Field) {
-    return !this.starting && !this.completed && !field.destroyed && field.enemies.length === 0;
+    // A piñata does not hold a field: it is a bonus, and the field clears without it.
+    return (
+      !this.starting &&
+      !this.completed &&
+      !field.destroyed &&
+      field.enemies.every((enemy) => enemy.pinata)
+    );
   }
 
   tryComplete(field: Field) {

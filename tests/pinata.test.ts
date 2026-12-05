@@ -1,0 +1,318 @@
+import { describe, expect, test } from 'bun:test';
+import { FieldVisit } from '../src/game/core/field-visit';
+import { FIELD_RADIUS } from '../src/game/core/constants';
+import { Random } from '../src/game/core/math';
+import rules from '../src/game/data/rules.json';
+import { BOSSES, ENEMIES, PINATA, PINATA_LIFE, PINATA_SPEED } from '../src/game/data/catalog';
+import { captureCheckpoint } from '../src/game/simulation/checkpoint';
+import { restoreCheckpoint } from '../src/game/simulation/checkpoint-restore';
+import { moveActor } from '../src/game/simulation/actor-movement';
+import {
+  PINATA_MAX_BUBBLES,
+  PINATA_UID_BASE,
+  pinataPickupValues,
+  pinataReward,
+  pinataSeed,
+  rollPinata,
+} from '../src/game/simulation/pinata';
+import { enemyStats, playStats } from '../src/game/simulation/play-stats';
+import { createTank } from '../src/game/simulation/tank';
+import { MAX_REWARD, TURN_PER_SPEED } from '../src/game/simulation/tank-stats';
+import { matchesRule, UnitRoster } from '../src/game/simulation/waves';
+import { World, emptyInput } from '../src/game/simulation/world';
+
+const byName = (name: string) => ENEMIES.find((tank) => tank.name === name)!;
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+/** A world whose next wave does (or does not) bring a piñata, and the field it jumped to. */
+function arrival(seed: number, spawns: boolean) {
+  const world = new World([], [], seed);
+  world.pinataRng.next = () => (spawns ? 0 : 0.99);
+  world.jump({ x: 1, y: 0 });
+  for (let i = 0; i < 300 && world.mode === 'transit'; i++) world.step(emptyInput());
+  expect(world.mode).toBe('playing');
+  return world;
+}
+
+describe('the piñata design and stats', () => {
+  test('has hand-set stats: life 1, speed 2.5, turn speed times the turn factor, no weapons', () => {
+    const tank = createTank(1, PINATA, 'enemy', 0, 0, undefined, undefined, undefined, false, true);
+    expect(tank.pinata).toBe(true);
+    expect([tank.maxLife, tank.life]).toEqual([PINATA_LIFE, PINATA_LIFE]);
+    expect(PINATA_LIFE).toBe(1);
+    expect(PINATA_SPEED).toBe(2.5);
+    expect(tank.guns).toEqual([]);
+    expect(PINATA.parts.every((part) => part.type < 2000)).toBe(true);
+    const stats = enemyStats(tank)!;
+    expect([stats.life, stats.speed, stats.turnRate, stats.difficulty]).toEqual([
+      1,
+      2.5,
+      2.5 * TURN_PER_SPEED,
+      0,
+    ]);
+    expect(stats).toEqual(playStats(PINATA, false, true));
+  });
+
+  test('normal designs keep calculated stats, also when they look like the piñata', () => {
+    const decoy = byName('Decoy Tank');
+    expect(playStats(decoy)).not.toEqual(playStats(decoy, false, true));
+    expect(playStats(PINATA).life).not.toBe(PINATA_LIFE);
+    const plain = createTank(2, decoy, 'enemy');
+    expect(plain.pinata).toBeUndefined();
+    expect(enemyStats(plain)).toEqual(playStats(decoy));
+    // Only an enemy can be one: an ally of this design is not.
+    expect(createTank(3, PINATA, 'ally', 0, 0, 15, undefined, undefined, false, true).pinata).toBe(
+      undefined,
+    );
+  });
+});
+
+describe('the reward', () => {
+  test('is 3 times the reward of the wave strongest enemy, capped at the reward cap', () => {
+    const swift = byName('Swift'),
+      talon = byName('Talon');
+    const rewardOf = (design: typeof swift) => playStats(design).reward;
+    expect(pinataReward([swift])).toBe(3 * rewardOf(swift));
+    const strongest = Math.max(rewardOf(swift), rewardOf(talon));
+    expect(pinataReward([swift, talon, talon])).toBe(3 * strongest);
+    expect(pinataReward([talon, swift])).toBe(pinataReward([swift, talon]));
+    // No wave enemy is worth a third of the cap, so a design with the cap's worth stands in.
+    const rich = { ...swift, parts: BOSSES[0].parts };
+    expect(playStats(rich).reward).toBeGreaterThan(MAX_REWARD / 3);
+    expect(playStats(rich).reward * 3).toBeGreaterThan(MAX_REWARD);
+    expect(pinataReward([rich, rich])).toBe(MAX_REWARD);
+  });
+
+  test('is 0 for a wave without enemies, and no piñata comes with it', () => {
+    expect(pinataReward([])).toBe(0);
+    const world = new World([], [], 4);
+    world.pinataRng.next = () => 0;
+    world.jump({ x: 0, y: 0 });
+    for (const field of world.fields.values())
+      expect(field.enemies.some((tank) => tank.pinata) && field.enemies.length === 1).toBe(false);
+  });
+
+  test('is fixed on the spawned tank: 3 times the wave strongest enemy', () => {
+    const world = arrival(21, true);
+    const { enemies } = world.field;
+    const bonus = enemies.filter((tank) => tank.pinata);
+    expect(bonus).toHaveLength(1);
+    const wave = enemies.filter((tank) => !tank.pinata).map((tank) => tank.design);
+    expect(wave.length).toBeGreaterThan(0);
+    expect(bonus[0].reward).toBe(pinataReward(wave));
+    expect(bonus[0].reward).toBeGreaterThan(0);
+    expect(bonus[0].uid).toBeGreaterThanOrEqual(PINATA_UID_BASE);
+  });
+});
+
+describe('the spawn', () => {
+  test('is a 50% chance per wave, the same for a seed every time', () => {
+    const roll = (seed: number) => rollPinata(new Random(pinataSeed(seed)));
+    let hits = 0;
+    for (let seed = 1; seed <= 1000; seed++) {
+      expect(roll(seed)).toBe(roll(seed));
+      if (roll(seed)) hits++;
+    }
+    expect(hits).toBeGreaterThanOrEqual(450);
+    expect(hits).toBeLessThanOrEqual(550);
+  });
+
+  test('a world brings one only when the roll says so, and never in the boss wave', () => {
+    expect(arrival(21, true).field.enemies.filter((tank) => tank.pinata)).toHaveLength(1);
+    expect(arrival(21, false).field.enemies.some((tank) => tank.pinata)).toBe(false);
+    const boss = new World([], [], 11);
+    boss.pinataRng.next = () => 0;
+    boss.progression.level = 6;
+    boss.growth = 1000;
+    boss.jump({ x: 1, y: 0 });
+    expect(boss.transit!.next.boss).toBe(true);
+    expect(boss.transit!.next.enemies.some((tank) => tank.pinata)).toBe(false);
+  });
+
+  test('moves no sequence of the rules: the world generator ends where it did without it', () => {
+    const state = (spawns: boolean) => {
+      const world = arrival(33, spawns);
+      return { rng: world.rng.state, uid: world.nextId(), kinds: world.field.enemies.length };
+    };
+    const without = state(false),
+      withOne = state(true);
+    expect(withOne.rng).toBe(without.rng);
+    expect(withOne.uid).toBe(without.uid);
+    expect(withOne.kinds).toBe(without.kinds + 1);
+  });
+
+  test('is kept by a checkpoint: the piñata with its reward, and the stream where it was', () => {
+    const world = arrival(21, true);
+    const bonus = world.field.enemies.find((tank) => tank.pinata)!;
+    bonus.reward = 77;
+    world.pinataRng.next();
+    const captured = captureCheckpoint(world);
+    if (!captured.safe) throw new Error(captured.reason);
+    const result = restoreCheckpoint(JSON.parse(JSON.stringify(captured.checkpoint)));
+    if (!result.ok) throw new Error(result.reason);
+    const restored = result.world.field.enemies.find((tank) => tank.pinata)!;
+    expect(restored.reward).toBe(77);
+    expect(restored.maxLife).toBe(1);
+    expect(enemyStats(restored)!.speed).toBe(2.5);
+    expect(restored.guns).toEqual([]);
+    expect(result.world.pinataRng.state).toBe(world.pinataRng.state);
+    expect(result.world.field.enemies.filter((tank) => tank.pinata)).toHaveLength(1);
+  });
+});
+
+describe('the wave rules', () => {
+  test('never pick it: it matches no rule, is not in the enemies and is in no roster', () => {
+    expect(ENEMIES).not.toContain(PINATA);
+    for (const rule of Object.values(rules)) expect(matchesRule(PINATA, rule)).toBe(false);
+    const roster = new UnitRoster(new Random(5));
+    roster.update(40);
+    roster.update(40);
+    for (const designs of roster.units.values()) expect(designs).not.toContain(PINATA);
+  });
+
+  test('a field clears with only a piñata left, and not with another enemy', () => {
+    const bonus = createTank(
+      1,
+      PINATA,
+      'enemy',
+      0,
+      0,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      true,
+    );
+    const other = createTank(2, byName('Swift'), 'enemy');
+    const field = {
+      col: 1,
+      row: 0,
+      scale: 1,
+      enemies: [bonus],
+      cleared: false,
+      boss: false,
+      tutorial: 1,
+    };
+    expect(new FieldVisit().canComplete(field)).toBe(true);
+    expect(new FieldVisit().canComplete({ ...field, enemies: [bonus, other] })).toBe(false);
+    expect(new FieldVisit().canComplete({ ...field, enemies: [] })).toBe(true);
+  });
+
+  test('the field completes in play while the piñata is alive', () => {
+    const world = arrival(21, true);
+    for (const tank of world.field.enemies.filter((enemy) => !enemy.pinata))
+      world.damage(tank, 9999);
+    for (let i = 0; i < 5; i++) world.step(emptyInput());
+    expect(world.field.enemies.map((tank) => tank.pinata)).toEqual([true]);
+    expect(world.field.cleared).toBe(true);
+  });
+});
+
+describe('the flight', () => {
+  const fresh = (x: number, y: number, rotation = 0) => {
+    const tank = createTank(1, PINATA, 'enemy', x, y, undefined, undefined, undefined, false, true);
+    tank.rotation = rotation;
+    return tank;
+  };
+
+  test('runs away from the avatar at its speed', () => {
+    const tank = fresh(100, 0, 0),
+      avatar = { x: 0, y: 0 };
+    const rng = new Random(1);
+    let before = Math.hypot(tank.x - avatar.x, tank.y - avatar.y);
+    for (let i = 0; i < 30; i++) {
+      moveActor(tank, 1, rng, avatar);
+      const gap = Math.hypot(tank.x - avatar.x, tank.y - avatar.y);
+      expect(gap).toBeGreaterThan(before);
+      expect(gap - before).toBeLessThanOrEqual(2.5 + 1e-6);
+      before = gap;
+    }
+  });
+
+  test('turns round to run away when the avatar is in front, at most by its turn rate', () => {
+    const tank = fresh(100, 0, 180),
+      avatar = { x: 0, y: 0 };
+    moveActor(tank, 1, new Random(1), avatar);
+    expect(180 - Math.abs(tank.rotation)).toBeCloseTo(2.5 * TURN_PER_SPEED, 5);
+  });
+
+  test('slides along the edge and never leaves the field', () => {
+    const tank = fresh(380, 0, 0),
+      avatar = { x: 300, y: 0 };
+    const rng = new Random(1);
+    for (let i = 0; i < 600; i++) {
+      moveActor(tank, 1, rng, avatar);
+      expect(Math.hypot(tank.x, tank.y)).toBeLessThanOrEqual(FIELD_RADIUS);
+    }
+    // Pressed against the wall, it kept moving along it instead of sticking.
+    const here = { x: tank.x, y: tank.y };
+    for (let i = 0; i < 30; i++) moveActor(tank, 1, rng, avatar);
+    expect(Math.hypot(tank.x - here.x, tank.y - here.y)).toBeGreaterThan(20);
+  });
+
+  test('is not popped by the sumo rule, whatever the ring', () => {
+    const world = arrival(21, true);
+    const bonus = world.field.enemies.find((tank) => tank.pinata)!;
+    bonus.x = FIELD_RADIUS * 2;
+    bonus.y = 0;
+    world.step(emptyInput());
+    expect(bonus.dead).toBe(false);
+    expect(world.stats.sumo).toBe(0);
+  });
+});
+
+describe('the drop', () => {
+  test('is made of ones up to the bubble limit, then fives, and always adds up', () => {
+    for (const reward of [0, 1, 7, 50, 99, 100]) {
+      const values = pinataPickupValues(reward);
+      expect(values).toHaveLength(reward);
+      expect(values.every((value) => value === 1)).toBe(true);
+    }
+    for (const reward of [101, 102, 103, 104, 105, 137, 250, 333, 438, 495, 496, 499, MAX_REWARD]) {
+      const values = pinataPickupValues(reward);
+      expect(sum(values)).toBe(reward);
+      expect(values.every((value) => value === 1 || value === 5)).toBe(true);
+      // Within the limit, except at the top of the range, where ones and fives cannot reach it.
+      expect(values.length).toBeLessThanOrEqual(reward < 496 ? PINATA_MAX_BUBBLES : 103);
+      // As many ones as the limit allows: the burst is as big as it can be.
+      expect(values.length).toBeGreaterThanOrEqual(PINATA_MAX_BUBBLES - 3);
+    }
+  });
+
+  test('scatters wider and faster than a normal drop, and its value is the reward', () => {
+    const world = arrival(21, true);
+    const bonus = world.field.enemies.find((tank) => tank.pinata)!;
+    const pickups = world.runtimeFor(world.currentWrapper).pickups;
+    const before = pickups.length;
+    bonus.reward = 240;
+    world.kill(bonus);
+    const dropped = pickups.slice(before);
+    expect(sum(dropped.map((pickup) => pickup.value))).toBe(240);
+    expect(dropped.length).toBeLessThanOrEqual(PINATA_MAX_BUBBLES);
+    expect(dropped.every((pickup) => pickup.value === 1 || pickup.value === 5)).toBe(true);
+    for (const pickup of dropped)
+      expect(Math.hypot(pickup.vx, pickup.vy)).toBeGreaterThanOrEqual(9);
+    const normal = arrival(21, false);
+    const field = normal.runtimeFor(normal.currentWrapper).pickups;
+    normal.dropBubbles({ x: 0, y: 0 }, 240);
+    expect(Math.max(...field.map((pickup) => Math.hypot(pickup.vx, pickup.vy)))).toBeLessThan(23);
+    expect(world.mode).toBe('playing');
+  });
+
+  test('is pulled to the player when the piñata dies after the field is cleared', () => {
+    const killWith = (cleared: boolean) => {
+      const world = arrival(21, true);
+      const bonus = world.field.enemies.find((tank) => tank.pinata)!;
+      const pickups = world.runtimeFor(world.currentWrapper).pickups;
+      const before = pickups.length;
+      bonus.reward = 240;
+      world.field.cleared = cleared;
+      world.kill(bonus);
+      return pickups.slice(before);
+    };
+    const late = killWith(true);
+    expect(late.length).toBeGreaterThan(0);
+    expect(late.every((pickup) => pickup.forced && !pickup.scattering)).toBe(true);
+    expect(killWith(false).some((pickup) => pickup.forced)).toBe(false);
+  });
+});

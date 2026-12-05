@@ -156,6 +156,12 @@ export interface Tank extends Vec {
    * cache keeps the tank itself, so the flag survives a revisit.
    */
   boss: boolean;
+  /**
+   * Set at creation, for the piñata the wave spawn adds (the `PINATA` design). It has hand-set
+   * stats, flees from the player, is not counted as a field enemy for clearing and drops a burst
+   * of small bubbles. The renderer reads it for the shimmer.
+   */
+  pinata?: boolean;
   radius: number;
   velocity: Vec;
   /** The part of `velocity` that weapon pushes gave. Only the player's movement reads it. */

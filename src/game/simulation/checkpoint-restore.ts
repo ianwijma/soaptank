@@ -146,6 +146,7 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
   world.player.life = tank.life;
   // Last: building the tanks drew numbers of its own.
   world.rng.state = checkpoint.rng;
+  if (checkpoint.pinataRng !== undefined) world.pinataRng.state = checkpoint.pinataRng;
   return world;
 }
 
@@ -158,7 +159,18 @@ function buildNpc(
   shared: (design: TankDesign) => TankDesign,
 ): Tank {
   const { x, y, maxLife, life, boss } = saved;
-  const tank = createTank(world.nextId(), design, side, x, y, maxLife, life, world, boss);
+  const tank = createTank(
+    world.nextId(),
+    design,
+    side,
+    x,
+    y,
+    maxLife,
+    life,
+    world,
+    boss,
+    saved.pinata === true,
+  );
   tank.rotation = saved.rotation;
   tank.reward = saved.reward;
   tank.hiddenParts = new Set(saved.hiddenParts);

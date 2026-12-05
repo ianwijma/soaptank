@@ -4,6 +4,11 @@ import { direction, distance, length } from '../core/math';
 import type { Field, Pickup, Vec } from '../core/types';
 import { healTank } from './tank';
 import type { World } from './world';
+import { pinataPickupValues } from './pinata';
+
+/** The scatter speed range (pixels per frame) of a piñata's bubbles; a normal drop is 4 to 22. */
+const PINATA_SCATTER_MIN = 10;
+const PINATA_SCATTER_MAX = 40;
 
 /** Life bubble spawning, including its denomination rules, which are intentionally uneven. */
 export function pickupValues(amount: number) {
@@ -39,9 +44,13 @@ export function spawnPickups(
   into = world.pickups,
   forced = false,
   field: Field = world.field,
+  /** A piñata's burst: many one-value bubbles, thrown wider and faster than a normal drop. */
+  burst = false,
 ) {
-  for (const value of pickupValues(amount)) {
-    const speed = world.rng.int(4, 22),
+  for (const value of burst ? pinataPickupValues(amount) : pickupValues(amount)) {
+    const speed = burst
+        ? world.rng.int(PINATA_SCATTER_MIN, PINATA_SCATTER_MAX)
+        : world.rng.int(4, 22),
       rotation = world.rng.int(-180, 180);
     const velocity = direction(rotation, speed);
     // The pickup's constructor draws speed; Spawn then writes pose, adds the child,

@@ -858,9 +858,10 @@ test('fingerprinting every frame leaves a run identical to one never fingerprint
 });
 
 test('a bot run records the bot own choices and replays them', () => {
-  // The seed-17 bot first places an upgrade at frame 5490 (index 5489), from an empty start, now
-  // that bubbles fill the growth bar once health is full. It was frame 5303 with one bar, and
-  // 3069 before enemies dropped the bubbles their builds calculate (step K2).
+  // The seed-17 bot first places an upgrade at frame 5541 (index 5540), from an empty start, now
+  // that waves can bring a piñata (the bot shoots it, and its burst feeds the growth bar). It was
+  // frame 5490 before the piñata, 5303 with one bar, and 3069 before enemies dropped the bubbles
+  // their builds calculate (step K2).
   const recording = recordRun(botConfig, botDriver(), { maxFrames: 5600 });
   const types = recording.frames.flatMap((frame) => frame.commands.map((command) => command.type));
   expect(types).toEqual(['place-upgrade', 'finish-upgrade']);
