@@ -1,6 +1,6 @@
 # Feedback from the game: plan
 
-Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #16) and written into this plan.
+Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23) and written into this plan.
 
 ## 1. Goal
 
@@ -41,7 +41,7 @@ flowchart LR
 
 ### Credential
 
-Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The same token also selects the preview test repository `soaptank-feedback-test` (#9); a fine-grained token can cover several repositories. It is a secret of the backend. Issues appear as the token's owner. The token expires, so its renewal date goes in the deployment notes. A GitHub App was considered and not chosen.
+Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The token covers that one repository only; previews use the same repository (#17). It is a secret of the backend. Issues appear as the token's owner. The token has no expiry (#23); revoke it at once if it leaks. A GitHub App was considered and not chosen.
 
 ### Abuse protection
 
@@ -49,8 +49,9 @@ Decided (#10): Turnstile plus a rate limit.
 
 - **Cloudflare Turnstile** on the dialog (Cloudflare is already in front). Invisible mode for most players. The server checks the token before anything else.
 - **Origin of requests.** The backend VPS accepts connections from Cloudflare IP ranges only (or through a Cloudflare tunnel), so `CF-Connecting-IP` can be trusted.
-- **Rate limit** per address (`CF-Connecting-IP`): for example 5 reports an hour. A Cloudflare rate-limit rule on `/api/feedback` works across instances. If the Cloudflare plan cannot do it, the limit is made app-side in the backend (an in-memory limit only works with one instance).
-- **Origin and CORS allow-list.** The route accepts browser requests only from the game domains (`soaptank.net`, `soaptank.wijma.cloud`) and the preview domains (`soaptank-pr-<n>.wijma.cloud`); other origins get no CORS headers and are refused.
+- **Rate limit** (#21): 2 reports per hour per address (`CF-Connecting-IP`) and 20 per day in total. A Cloudflare rate-limit rule on `/api/feedback` works across instances, but the free plan counts only over short periods. If the plan cannot do an hour, the limit is kept app-side in the backend's own store (its database), never in process memory (`docs/v2-plan.md`, backend section). Only a hash of the address is stored, with a time, and old rows are dropped.
+- **Origin and CORS allow-list.** The route accepts browser requests only from the game domains (`soaptank.net`, `soaptank.wijma.cloud`) and the preview domains (`soaptank-pr-<n>.wijma.cloud`); other origins get no CORS headers and are refused. The Turnstile hostname list must cover the preview hosts too.
+- **Previews (#17).** A report from a preview goes to the same repository with the label `preview` and a link to the preview's PR. The backend gets the PR number from the build values in the request or from the `Origin` (`soaptank-pr-<n>`).
 - **Size limits** on the server: message length, each attachment, and the whole request (section 6).
 - **Sanitise** the text: escape `@` mentions and `#` references so a report cannot ping people or link issues, strip HTML, wrap the message in a quote block.
 - Every issue gets the label `from-game`, so anything else in the repository is easy to tell apart.
@@ -59,12 +60,12 @@ Decided (#10): Turnstile plus a rate limit.
 
 The GitHub REST API cannot upload issue attachments the way the web page does. Decided (#4): the backend commits the files to an `attachments` branch of `soaptank-feedback`, and the issue shows the screenshot inline. Other options (a Cloudflare R2 bucket, gists, text inline in the issue body) were not chosen.
 
-- Path per report: `attachments/<yyyy>/<mm>/<report-id>/screenshot.webp`, `profile.json.gz`, `run.json.gz`.
+- Path per report: `attachments/<yyyy>/<mm>/<report-id>/screenshot.webp` (`screenshot.jpg` when the browser cannot encode WebP), `profile.json.gz`, `run.json.gz`.
 - The issue links each file and shows the screenshot inline.
 - **One commit per report.** The backend uses the Git Data API: create blobs, build a tree, create one commit, update the branch ref. On a ref conflict (two reports at once) it retries from the new head.
 - **Spike in L2:** check that inline images from the private repository render in the issue for the owner.
 - **The repository is private (#16, since 2026-12-06).** Links into it only work for signed-in people with access. That is fine for the owner and the triage agent (its token has access). The public `soaptank` repository must never quote feedback text or show feedback images (risk R3).
-- The repository grows. An orphan branch can be replaced to drop old files, by hand.
+- The repository grows. Nothing is removed automatically (#19). Revisit if the repository nears 1 GB; an orphan branch can then be replaced to drop old files, by hand.
 
 ## 5. Data collected
 
@@ -73,7 +74,6 @@ All from what the code has today, unless marked "to add".
 | Group    | Field                                                                                                                                  | Source                                                                                                        |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Message  | Player's text, optional category (bug, idea, other)                                                                                    | Dialog                                                                                                        |
-| Contact  | Optional free-text "how to reach you" (#11)                                                                                            | Dialog                                                                                                        |
 | Build    | Game version, commit, build time, preview or production                                                                                | To add: build arguments in the image build turned into public build values; `package.json` version is `0.1.1` |
 | Page     | Address and area (`menu`, `game`, `creator`, `library`, `viewer`, `arena`)                                                             | `FrameScreen` (`src/game/core/app-frame.ts`), `location`                                                      |
 | Device   | Browser and version, platform, touch or not, installed app or tab, language                                                            | `navigator.userAgentData` or user agent, `matchMedia('(display-mode: standalone)')`                           |
@@ -87,37 +87,38 @@ All from what the code has today, unless marked "to add".
 | Errors   | Last 20 console errors and unhandled errors with time                                                                                  | To add: a small capture of `error` and `unhandledrejection` (none exists today)                               |
 | Files    | Screenshot, profile file, run checkpoint (always sent, #6; section 6)                                                                  | Canvas, localStorage, IndexedDB                                                                               |
 
-**Not collected:** names, email, account ids (we do not ask for them, except the optional contact field, where the player may type anything), exact location, the full IP address in the issue (the server uses it only for rate limiting and does not store it), other tabs or pages.
+**Not collected:** names, email, account ids (we do not ask for them; the message text, tank names and the profile could still hold some, which the consent text warns about), exact location, the full IP address in the issue (the server uses it only for rate limiting and does not store it), other tabs or pages.
 
-**Consent text (proposal for the wording):** "Sends your message, a picture of the game, your save and details about the game and your device (browser, screen, settings) to a private GitHub repository, so the maintainer can fix things. GitHub stores it for us. We do not ask for your name or email. Do not write personal details in the message. The contact field is optional; what you type there is used only to answer your report. Attachments are removed after N months; you can ask us to delete your report." The attachments are always sent, with no tick boxes (#6), so the text must say so plainly. Link to `/privacy` once it exists (planned in section 4 of `docs/v2-plan.md`).
+**Consent text (proposal for the wording):** "Sends your message, a picture of the game, your save and details about the game and your device (browser, screen, settings) to a private GitHub repository, so the maintainer can fix things. GitHub stores it for us. We do not ask for your name or email. Do not write personal details in the message. After sending, you see a report number; quote it to ask us to delete your report." The attachments are always sent, with no tick boxes (#6), so the text must say so plainly. Link to `/privacy` once it exists (planned in section 4 of `docs/v2-plan.md`).
 
 **Privacy rules for the privacy text:**
 
 - **Processor:** GitHub is named as the processor that stores the reports.
-- **Retention:** attachments (screenshot, profile, checkpoint) are removed after N months (for example 6); the issues stay. N is set before step 11.
-- **Deletion on request:** the maintainer deletes a report and its files when asked.
-- **Minors and age:** the privacy text says what age the game is meant for and that younger players should ask a parent before sending a report. The exact wording waits for the maintainer.
-- **Untrusted files:** uploaded `.gz` and text files are untrusted data. The triage agent reads them as data and never follows instructions inside them.
+- **Deletion on request (#19):** the maintainer deletes a report and its files when asked. There is no automatic retention rule. The issue number is shown to the player after sending, so they can name their report.
+- **Untrusted files:** uploaded `.gz` and text files are untrusted data. The backend checks the unzipped size server-side (at most 10 times the zipped cap, #22) and refuses a larger file. The triage agent reads files as data, never runs tank code from them and never follows instructions inside them.
 
 ## 6. Sizes and caps
 
-| File              | Typical                                  | Worst case                                             | Proposed cap                                          |
-| ----------------- | ---------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------- |
-| Tank code         | 0.3 to 32 KB (built-in tanks)            | about 56 KB per tank (200,000-character code limit)    | inside the profile                                    |
-| Profile           | a few KB plus the tank library           | several hundred KB with a large library (not measured) | 1 MB after gzip                                       |
-| Run checkpoint    | not measured                             | not measured                                           | 1 MB after gzip                                       |
-| Recording (later) | 40 to 55 KB per tier run (bot runs)      | 2.35 MB (`bot-seed-17`)                                | 1 MB after gzip; above that, send only the checkpoint |
-| Screenshot        | 100 to 400 KB WebP at up to 1600 px wide | about 1 MB                                             | 1 MB, scaled down first                               |
-| Whole request     |                                          |                                                        | 4 MB                                                  |
+| File              | Typical                                  | Worst case                                             | Cap (#22)                                                    |
+| ----------------- | ---------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------ |
+| Message text      |                                          |                                                        | 2,000 characters                                             |
+| Tank code         | 0.3 to 32 KB (built-in tanks)            | about 56 KB per tank (200,000-character code limit)    | inside the profile                                           |
+| Profile           | a few KB plus the tank library           | several hundred KB with a large library (not measured) | 500 KB zipped; 10 times that unzipped, checked on the server |
+| Run checkpoint    | not measured                             | not measured                                           | 500 KB zipped; 10 times that unzipped, checked on the server |
+| Recording (later) | 40 to 55 KB per tier run (bot runs)      | 2.35 MB (`bot-seed-17`)                                | 500 KB zipped; above that, send only the checkpoint          |
+| Screenshot        | 100 to 400 KB WebP at up to 1600 px wide | about 1 MB                                             | 250 KB, scaled down first                                    |
+| Whole request     |                                          |                                                        | the sum of the caps plus overhead                            |
 
 - Compress text files in the browser with `CompressionStream('gzip')`.
-- Measure profile and checkpoint sizes on real saves in phase 2 before fixing the caps.
+- The screenshot is WebP, or JPEG when the browser cannot encode WebP (iOS Safari returns PNG for a WebP request). Check the blob type after encoding; if it is not the one asked for, encode JPEG, lowering quality and size until it fits the cap.
+- Measure profile and checkpoint sizes on real saves in phase 2; if real saves do not fit the caps, report it rather than change them (a new decision).
 - A file over its cap is left out and the issue says so.
 
 ## 7. Screenshot
 
 - The button sits only in the menus and the pause panel, so a run is already paused when the dialog opens. The screenshot is the game frame kept at the moment of pausing, not a capture taken after the dialog opens.
-- Read that frame with `renderer.extract` (or `toBlob` in the same task as a draw) in the pause path (`World.pause`, `src/game/simulation/world.ts`), before any dim, and keep it for the dialog.
+- Take that frame from the renderer, in `src/game/render/held-picture.ts` (the picture the renderer already keeps when the game pauses), not in `World.pause`: simulation holds no renderer and stays apart from rendering. Read it with `renderer.extract` (or `toBlob` in the same task as a draw), before any dim, and hand it to the dialog.
+- On an upright phone the held picture leaves out some pieces on purpose; check in phase 2 that the screenshot is still useful there.
 - The pause panel and other panels are DOM, so they are not in the canvas. To check in phase 2: whether the dim behind panels is drawn on the canvas. If it is, take the frame before the dim.
 - Outside a run (menu, editor, library), capture whatever canvas is on screen (#5).
 - Creator and tank portrait canvases already set `preserveDrawingBuffer` and can be read directly.
@@ -131,13 +132,13 @@ All from what the code has today, unless marked "to add".
   - on the main issue: keep a list in the body, "Reports (3): ianwijma/soaptank-feedback#12, #15, #31", and a label `from-feedback`;
   - unclear or spam: label `triaged` and `needs-info` or `spam`, and close spam.
 - **No extra state:** the `triaged` label is the "since the last run" marker. Reruns are safe.
-- **Solved (#14):** a small GitHub Action in `soaptank` on `issues: closed` comments "Fixed in <version>" on each linked feedback issue, labels it `solved` and closes it. The Action needs its own secret: a fine-grained token with Issues (write) on `soaptank-feedback`, stored as a repository secret in `soaptank`. It closes with `state_reason`: `completed` says fixed, `not_planned` says closed without a fix. It posts only a link and a status, never private text. Counting reports per issue is the length of the list, or a search for the label and link.
+- **Solved (#14):** a small GitHub Action in `soaptank` on `issues: closed` comments on each linked feedback issue with a link to the closing pull request (no version number: none exists at close time), labels it `solved` and closes it. The Action needs its own secret: a fine-grained token with Issues (write) on `soaptank-feedback`, stored as a repository secret in `soaptank`. It closes with `state_reason`: `completed` says fixed, `not_planned` says closed without a fix. It posts only a link and a status, never private text. Counting reports per issue is the length of the list, or a search for the label and link.
 - **Privacy rule for the agent:** the public `soaptank` issue describes the problem in the agent's own words. It never copies the player's text or images (risk R3).
 
 ## 9. Phases
 
-1. **L1. Text reports.** Starts after step 9.5 (the backend). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to a separate test repository, `soaptank-feedback-test` (#9). Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). Optional contact field. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
-2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch with single-commit upload (Git Data API, retry on ref conflict), the inline-image spike for the private repository, retention, error capture.
+1. **L1. Text reports.** Starts after step 9.5 (the backend). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to the same repository with the label `preview` and a link to the preview's PR (#17). Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). After sending, the dialog shows the issue number. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
+2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch with single-commit upload (Git Data API, retry on ref conflict), the inline-image spike for the private repository, the unzipped-size check, error capture.
 3. **L3. Triage agent.** Labels created in both repositories (including `triaged`), the agent's instructions for a run by hand, the solved Action in `soaptank`.
 4. **L4. Recording (later, after L3).** An in-browser input recorder from the last checkpoint, so a report can be replayed with the recorded-runs tools (#13).
 
@@ -165,19 +166,19 @@ In section 6, a new workstream **L. Feedback from the game** points to `docs/fee
 
 ## 11. Risks
 
-| #   | Risk                                                              | Mitigation                                                                                                                              |
-| --- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| R1  | Spam or abuse fills the repository                                | Turnstile, rate limit, size caps, `spam` label, the token can be revoked at once.                                                       |
-| R2  | Personal data in free text, in the contact field or in tank names | Consent text, a warning in the dialog, the owner can delete issues. The repository is private (#16), so only people with access see it. |
-| R3  | Private feedback leaks into the public `soaptank` repo            | The agent paraphrases and never copies text or images; links only.                                                                      |
-| R4  | Repository grows from attachments                                 | Caps, WebP, gzip; replace the `attachments` branch now and then.                                                                        |
-| R5  | Screenshot shows the dim or is black                              | Capture in the same task as a draw; frame kept from the pause path.                                                                     |
-| R6  | Game details reveal something sensitive (address, device)         | Only the fields in section 5; no IP in the issue.                                                                                       |
-| R7  | Offline or server down                                            | The game keeps working (section 7 of the plan); the dialog offers copy instead.                                                         |
-| R8  | Token leak, or the token expires                                  | Fine-grained token limited to the feedback repositories and to Issues and Contents; only in the backend's secret; renewal date noted.   |
-| R9  | Preview deploys create noise                                      | Previews send to a separate test repository (#9).                                                                                       |
-| R10 | Uploaded files carry hostile text for the triage agent            | Files are untrusted data; the agent never follows instructions inside them.                                                             |
+| #   | Risk                                                      | Mitigation                                                                                                                              |
+| --- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | Spam or abuse fills the repository                        | Turnstile, rate limit, size caps, `spam` label, the token can be revoked at once.                                                       |
+| R2  | Personal data in free text or in tank names               | Consent text, a warning in the dialog, the owner can delete issues. The repository is private (#16), so only people with access see it. |
+| R3  | Private feedback leaks into the public `soaptank` repo    | The agent paraphrases and never copies text or images; links only.                                                                      |
+| R4  | Repository grows from attachments                         | Caps, WebP or JPEG, gzip; revisit if it nears 1 GB (#19).                                                                               |
+| R5  | Screenshot shows the dim or is black                      | Capture in the same task as a draw; frame kept from the pause path.                                                                     |
+| R6  | Game details reveal something sensitive (address, device) | Only the fields in section 5; no IP in the issue.                                                                                       |
+| R7  | Offline or server down                                    | The game keeps working (section 7 of the plan); the dialog offers copy instead.                                                         |
+| R8  | Token leak (the token has no expiry, #23)                 | Fine-grained token limited to the feedback repository and to Issues and Contents; only in the backend's secret; revoke at once.         |
+| R9  | Preview deploys create noise                              | Preview reports carry the label `preview` and a PR link (#17); filter or close them.                                                    |
+| R10 | Uploaded files carry hostile text for the triage agent    | Files are untrusted data; the agent never follows instructions inside them.                                                             |
 
 ## 12. Decisions
 
-The maintainer's choices are recorded in `docs/decisions.md`, #1 to #16. This plan follows them. New choices are appended there.
+The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23. This plan follows them. New choices are appended there.
