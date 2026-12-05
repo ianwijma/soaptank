@@ -285,6 +285,8 @@ The maintainer confirmed these. Levelling is too slow today, and the piñata spe
 | Movement | It moves like other enemies, at its own speed. The edge rule applies to it like any other enemy. | Decided |
 | Death drop | A burst of many small bubbles. | Decided |
 | Late kill | The bubbles of a piñata killed after the field is cleared are pulled to the player, like the cleared field's other bubbles. | Decided |
+| XP pull waits | The field still clears, and the edit slider still shows, without the piñata. The XP pull (the cleared field's bubbles flying to the player) waits while any piñata is alive; once it dies, all bubbles, its burst included, are pulled together. Decided by the maintainer on 2026-12-06 from playtest feedback. | Decided |
+| Leaving with a piñata alive | Crossing out of a cleared field before the piñata dies stays allowed. The piñata and the XP waiting for it are lost with the field. Decided by the maintainer on 2026-12-06 (review of the XP pull change). | Decided |
 
 ### Workshop
 
@@ -927,7 +929,7 @@ Today the menu has no Continue button. Its "Use saved avatars from previous game
 
 **Moments that need a rule.** A save taken at the wrong instant can lose or duplicate progress:
 
-- **Pickups in flight.** Clearing a field marks it cleared and pulls its remaining pickups toward the player in the same step (`src/game/simulation/world.ts`). The save either waits until they land or credits them at once. It must not do both.
+- **Pickups in flight.** Clearing a field marks it cleared and pulls its remaining pickups toward the player in the same step (`src/game/simulation/world.ts`), except while a piñata is alive: then the pull waits for its death (see "2026-12-05: Piñata tank"). The save either waits until pulled pickups land or credits them at once; it must not do both. Bubbles waiting for a living piñata are credited at once, never waited for, so Continue keeps their XP.
 - **Crossing, upgrade screen, death.** A save is postponed until the game is back in ordinary play.
 
 **Why this is real work.** A running world holds links between objects, registered callbacks, target references and pending timers (`src/game/simulation/world.ts`, `src/game/simulation/step-timers.ts`), none of which can be written to storage as they are. The first tasks are a defined save format and a restore routine that rebuilds those links. An exact freeze-frame was not chosen because it would need every timer and effect to be storable.
@@ -1288,7 +1290,7 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 
 **Left for implementation:**
 
-- The piñata tank must not count toward or break the wave rules (see the wave-cut-short gap in workstream H). Its exact health and speed are left for implementation.
+- The piñata tank must not count toward or break the wave rules (see the wave-cut-short gap in workstream H). Its exact health and speed are left for implementation. The XP pull of a cleared field waits for a living piñata (decided 2026-12-06, see "2026-12-05: Piñata tank").
 
 Decided on 2026-12-03 and recorded in section 2: what happens when health reaches zero at the lowest level, what editing the tank in a run keeps (health and growth), the boss trigger (level 6 with the growth bar half full, on the first crossing into a field not visited before), the Back button of the edit menu, health from weapons, the player health factors and the lowest player health, speed from size alone at the start, the widened wave bounds, the stats panel of today's creator, and the profiles (six slots, the selector, broken profiles and the `.soapprofile` file).
 

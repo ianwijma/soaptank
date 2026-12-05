@@ -1,4 +1,5 @@
 import { BULLET_RADIUS } from '../core/constants';
+import { pinataAlive } from '../core/field-visit';
 import { length } from '../core/math';
 import { captureCheckpoint, type CaptureResult, type Checkpoint } from './checkpoint';
 import { splitBubble } from './pickups';
@@ -9,6 +10,17 @@ function flying(world: World) {
   const field = world.currentWrapper;
   return field.cleared
     ? world.runtimeFor(field).pickups.filter((pickup) => pickup.forced && !pickup.dead)
+    : [];
+}
+
+/**
+ * The bubbles a cleared field holds back for its living piñata. A save does not wait for the
+ * piñata: the checkpoint credits them as landed, so Continue keeps their XP.
+ */
+function waiting(world: World) {
+  const field = world.currentWrapper;
+  return field.cleared && pinataAlive(field.enemies)
+    ? world.runtimeFor(field).pickups.filter((pickup) => !pickup.forced && !pickup.dead)
     : [];
 }
 
@@ -25,7 +37,7 @@ export function bubblesInFlight(world: World) {
 function creditFlying(world: World, checkpoint: Checkpoint) {
   const { maxLife } = world.player;
   const bound = BULLET_RADIUS * world.currentWrapper.scale;
-  for (const pickup of flying(world)) {
+  for (const pickup of [...flying(world), ...waiting(world)]) {
     // One outside the field is removed uncollected on its next move.
     if (!pickup.collected && length(pickup) > bound) continue;
     const { tank } = checkpoint;
