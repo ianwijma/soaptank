@@ -38,6 +38,15 @@ body {
   font-size: 14px;
   background: radial-gradient(ellipse at 50% 35%, #15343d 0%, #0c2028 42%, #08171e 85%);
 }
+body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
 button,
 input,
 select,

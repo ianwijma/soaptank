@@ -98,8 +98,8 @@ export class KeyboardMouseDevice implements InputDevice {
       e.preventDefault();
       return true;
     };
-    // The context menu only over the game stage, the 550x450 box: the picture around it keeps the
-    // browser's menu, also during play (decided by the maintainer).
+    // `GameShell` cancels every context menu, the picture around the 550x450 stage included. Here a
+    // right-click beside the stage, or one the game does not use, still lets go of what is held.
     window.addEventListener(
       'contextmenu',
       (e) => {
@@ -107,8 +107,8 @@ export class KeyboardMouseDevice implements InputDevice {
         const x = e.clientX - box.left,
           y = e.clientY - box.top;
         const onStage = x >= 0 && y >= 0 && x < box.width && y < box.height;
-        // The menu that opens takes the releases of whatever is held: let go of it all now, or
-        // the fire (or a direction) would stay on.
+        // A menu that opens (Shift + right-click in Firefox) takes the releases of whatever is
+        // held: let go of it all now, or the fire (or a direction) would stay on.
         if (!(onStage && suppress(2)(e))) this.release();
       },
       { signal },

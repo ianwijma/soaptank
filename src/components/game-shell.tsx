@@ -244,6 +244,13 @@ export default function GameShell() {
     // The game loads its profile when Play is pressed (`startProfile`).
     stage.background.efficient = loadProfile().settings.efficient;
   }, [stage]);
+  useEffect(() => {
+    // Cancels every right-click the page gets to see. Firefox's Shift + right-click opens its
+    // native menu without a `contextmenu` event, so the browser still owns that one.
+    const block = (event: Event) => event.preventDefault();
+    document.addEventListener('contextmenu', block);
+    return () => document.removeEventListener('contextmenu', block);
+  }, []);
   useLayoutEffect(() => {
     // The stylesheet already laid the stage out for the first paint (`.site-shell`, `--stage-fit`),
     // with the device's draw size from its media query. The view takes over from here: it reads

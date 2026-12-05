@@ -304,6 +304,7 @@
     "mobile-page.spec.ts": "presentation",
     "mounted-art.spec.ts": "presentation",
     "music-lifecycle.spec.ts": "presentation",
+    "no-context-menu-select.spec.ts": "presentation",
     "npc-deactivation.spec.ts": "engine",
     "offline.spec.ts": "engine",
     "offscreen-sharpness.spec.ts": "presentation",

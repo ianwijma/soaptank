@@ -94,11 +94,12 @@ for (const phone of [
         'false',
       );
       expect(await page.evaluate(() => String(window.getSelection()))).toBe('');
-      // Once the finger has lifted, a mouse's menu on the same control is its own again.
+      // Once the finger has lifted, a mouse's menu on the same control is still refused: the
+      // game cancels every right-click (`GameShell`), not only a finger's.
       await page.evaluate(() => delete document.body.dataset.menuAllowed);
       await settings.click({ button: 'right' });
       expect(await page.evaluate(() => document.body.dataset.menuAllowed ?? 'never asked')).toBe(
-        'true',
+        'false',
       );
       // A finger that moves away: no hint, and nothing happens.
       const touch = await finger(page, settings);
