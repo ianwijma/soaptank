@@ -94,7 +94,7 @@ All from what the code has today, unless marked "to add".
 **Privacy rules for the privacy text:**
 
 - **Processor:** GitHub is named as the processor that stores the reports.
-- **Deletion on request (#19):** the maintainer deletes a report and its files when asked. There is no automatic retention rule. The issue number is shown to the player after sending, so they can name their report.
+- **Deletion on request (#19):** the maintainer deletes a report and its files when asked. There is no automatic retention rule. The issue number is shown to the player after sending, so they can name their report. Procedure: delete the issue, then remove its attachment files from the `attachments` branch history (rewrite that branch with `git filter-repo`, or rebuild it without the files, then force-push it; only that branch, never the default branch). GitHub may cache old blobs, so the maintainer can ask GitHub Support to purge them.
 - **Untrusted files:** uploaded `.gz` and text files are untrusted data. The backend checks the unzipped size server-side (at most 10 times the zipped cap, #22) and refuses a larger file. The triage agent reads files as data, never runs tank code from them and never follows instructions inside them.
 
 ## 6. Sizes and caps
@@ -132,7 +132,7 @@ All from what the code has today, unless marked "to add".
   - on the main issue: keep a list in the body, "Reports (3): ianwijma/soaptank-feedback#12, #15, #31", and a label `from-feedback`;
   - unclear or spam: label `triaged` and `needs-info` or `spam`, and close spam.
 - **No extra state:** the `triaged` label is the "since the last run" marker. Reruns are safe.
-- **Solved (#14):** a small GitHub Action in `soaptank` on `issues: closed` comments on each linked feedback issue with a link to the closing pull request (no version number: none exists at close time), labels it `solved` and closes it. The Action needs its own secret: a fine-grained token with Issues (write) on `soaptank-feedback`, stored as a repository secret in `soaptank`. It closes with `state_reason`: `completed` says fixed, `not_planned` says closed without a fix. It posts only a link and a status, never private text. Counting reports per issue is the length of the list, or a search for the label and link.
+- **Solved (#14):** a small GitHub Action in `soaptank` on `issues: closed` comments on each linked feedback issue with a link to the closing pull request (no version number: none exists at close time; if the issue closes without a linked PR, the comment links the closed `soaptank` issue itself, plus its `state_reason`), labels it `solved` and closes it. The Action needs its own secret: a fine-grained token with Issues (write) on `soaptank-feedback`, stored as a repository secret in `soaptank`. It closes with `state_reason`: `completed` says fixed, `not_planned` says closed without a fix. It posts only a link and a status, never private text. Counting reports per issue is the length of the list, or a search for the label and link.
 - **Privacy rule for the agent:** the public `soaptank` issue describes the problem in the agent's own words. It never copies the player's text or images (risk R3).
 
 ## 9. Phases
