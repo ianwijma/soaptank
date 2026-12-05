@@ -96,6 +96,7 @@ const npc = shape<CheckpointNpc>({
   rotation: number,
   design,
   boss: boolean,
+  pinata: optional(boolean),
   life: number,
   maxLife: number,
   reward: number,
@@ -173,6 +174,7 @@ const checkpoint = shape<Checkpoint>({
   statFormulaVersion: integer(1),
   // A zero state would stop the generator.
   rng: integer(1, 0xffffffff),
+  pinataRng: optional(integer(1, 0xffffffff)),
   level: integer(0, MAX_LEVEL),
   history: list(design, 1, LEVEL_COUNT),
   tank: shape<Checkpoint['tank']>({ ...point, rotation: number, design, life: number }),

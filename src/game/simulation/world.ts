@@ -83,13 +83,15 @@ import { spawnPickups, tickPickups } from './pickups';
 import { PickupDisplays, PickupChildRemovalError, clearPickups } from './pickup-display';
 import { damageTank } from './damage';
 import { rollBossWave, rollWave, UnitRoster } from './waves';
+import { PINATA_UID_BASE, pinataReward, pinataSeed, rollPinata } from './pinata';
+import { PINATA } from '../data/catalog';
 import { tickStatusDecoration, tickStatusTail } from './status';
 import fieldGeometry from '../data/field-geometry.json';
 import { nextMapMode, type MapMode } from '../core/minimap';
 import { HudState, firePanelHeight } from '../core/hud';
 import { EditSliderState } from '../core/edit-slider';
 import { tutorialForAttachment } from '../core/tutorial';
-import { FieldVisit } from '../core/field-visit';
+import { FieldVisit, holdsNoField } from '../core/field-visit';
 import { DEFAULT_VIEW_AREA, TacticalHudState, type HudView } from '../core/tactical-hud';
 import { disabledTargetLocks, type TargetLockHooks } from '../core/target-lock';
 import { combatEffect, type CombatEffect, type EffectOptions } from './effects';
@@ -452,6 +454,13 @@ export class World {
   rng: Random;
   /** For draws only the renderer sees. Nothing a rule reads may come from it. */
   visualRng: Random;
+  /**
+   * The piñata's own random stream (derived from the seed, saved with a checkpoint), apart from
+   * `rng` so that adding it moves no seeded sequence of the rules.
+   */
+  pinataRng: Random;
+  /** How many piñatas this world has spawned; they take uids from `PINATA_UID_BASE` upward. */
+  private pinataCount = 0;
   roster: UnitRoster;
   /*
    * The tank shapes, from the numbers in `src/game/data` and this world's animation poses
@@ -512,6 +521,7 @@ export class World {
     this.rng = new Random(seed);
     // Derived from the run's seed, so drawings repeat too. Zero would stall the generator.
     this.visualRng = new Random((this.rng.state ^ 0x9e3779b9) >>> 0 || 1);
+    this.pinataRng = new Random(pinataSeed(this.rng.state));
     // Door: every design the run is given is normalised (`normalizeDesign`), so what the rules
     // read as `classId` and as a player tank's speed is calculated from the build.
     this.localTanks = localTanks.map(normalizeDesign);
@@ -1216,7 +1226,7 @@ export class World {
   }
   kill(t: Tank) {
     if (t.dead) return;
-    if (t.side === 'enemy') this.dropBubbles(t, t.reward);
+    if (t.side === 'enemy') this.dropBubbles(t, t.reward, t.pinata === true);
     this.emit(t.side === 'ally' ? 'death' : 'pop');
     if (t.side === 'enemy' && t.status.infect > 0)
       for (let i = 0; i < 2; i++)
@@ -1305,14 +1315,17 @@ export class World {
     }
     runtime.enemyRemovals = [];
   }
-  dropBubbles(pos: Vec, amount: number) {
+  dropBubbles(pos: Vec, amount: number, burst = false) {
     spawnPickups(
       this,
       pos,
       amount,
       this.runtimeFor(this.currentField).pickups,
-      false,
+      // A piñata killed after the field is cleared: its bubbles are pulled to the player like
+      // the cleared field's other bubbles (`completeField` forces those).
+      burst && this.currentField.cleared === true,
       this.currentField,
+      burst,
     );
   }
   private completeField(field: Field, visit: FieldVisit) {
@@ -1639,6 +1652,28 @@ export class World {
         this.attachActor(t, next);
         next.enemies.push(t);
       }
+      // A normal wave (never the boss's) may bring one piñata. Everything it draws comes from its
+      // own stream, and its uid from its own range, so the rules' sequences stay as they were.
+      if (!boss && rollPinata(this.pinataRng) && wave.designs.length) {
+        const bonus = createTank(
+          PINATA_UID_BASE + this.pinataCount++,
+          PINATA,
+          'enemy',
+          0,
+          0,
+          undefined,
+          undefined,
+          this,
+          false,
+          true,
+        );
+        bonus.reward = pinataReward(wave.designs);
+        bonus.x = this.pinataRng.int(-200, 200);
+        bonus.y = this.pinataRng.int(-200, 200);
+        bonus.rotation = this.pinataRng.int(-180, 180);
+        this.attachActor(bonus, next);
+        next.enemies.push(bonus);
+      }
       this.stats.visited++;
       if (this.stats.visited === 100) this.award('Explorer');
     } else {
@@ -1696,7 +1731,7 @@ export class World {
     this.fieldDisplays.attachBottom(next);
     this.effectEngine.createFieldLayers(next);
     this.worldDisplays.construct(next, this.currentField);
-    if (!next.enemies.length) this.editSlider.trigger(this.progression.level, this.mapMode);
+    if (holdsNoField(next.enemies)) this.editSlider.trigger(this.progression.level, this.mapMode);
     else if (this.editSlider.atRest) this.editSlider.hide();
     this.flow.cross();
     // The caller-owned writes and finals run only after the field is attached

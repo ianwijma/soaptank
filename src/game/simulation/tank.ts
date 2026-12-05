@@ -23,9 +23,12 @@ export function createTank(
   world?: World,
   /** True only for the game's own boss encounter's tank (see `Tank.boss`); enemies only. */
   boss = false,
+  /** True only for the piñata the wave spawn adds (see `Tank.pinata`); enemies only. */
+  pinata = false,
 ): Tank {
   const isBoss = boss && side === 'enemy',
-    stats = side === 'enemy' ? playStats(design, isBoss) : undefined,
+    isPinata = pinata && side === 'enemy' && !isBoss,
+    stats = side === 'enemy' ? playStats(design, isBoss, isPinata) : undefined,
     // A player tank's health bar comes from its build (`playerHealth`); an ally keeps its own.
     maxLife =
       maxLifeOverride ?? stats?.life ?? (side === 'player' ? playerHealth(design) : design.life),
@@ -46,6 +49,7 @@ export function createTank(
     maxLife,
     reward: stats?.reward ?? design.reward,
     boss: isBoss,
+    ...(isPinata && { pinata: true }),
     radius: tankRadius(design),
     velocity: { x: 0, y: 0 },
     push: { x: 0, y: 0 },

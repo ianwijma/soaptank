@@ -1,4 +1,4 @@
-import { FieldVisit } from '../core/field-visit';
+import { FieldVisit, holdsNoField } from '../core/field-visit';
 import type { ProfileClassAllowance } from '../core/profile-class';
 import type { Field, Stats, Tank, TankDesign } from '../core/types';
 import type { TutorialStage } from '../core/tutorial';
@@ -129,7 +129,8 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
     world.attachActor(ally, current);
     runtime.allies.push(ally);
   }
-  if (!current.enemies.length) world.editSlider.trigger(level, world.mapMode);
+  // A living piñata does not hold the field: the slider shows as if the field were empty.
+  if (holdsNoField(current.enemies)) world.editSlider.trigger(level, world.mapMode);
   // A destroyed enemy that still waited for its removal: a stand-in for the removal to count.
   for (const identity of map.uncounted) {
     const gone = createTank(world.nextId(), ENEMIES[0], 'enemy');
@@ -146,6 +147,7 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
   world.player.life = tank.life;
   // Last: building the tanks drew numbers of its own.
   world.rng.state = checkpoint.rng;
+  if (checkpoint.pinataRng !== undefined) world.pinataRng.state = checkpoint.pinataRng;
   return world;
 }
 
@@ -158,7 +160,18 @@ function buildNpc(
   shared: (design: TankDesign) => TankDesign,
 ): Tank {
   const { x, y, maxLife, life, boss } = saved;
-  const tank = createTank(world.nextId(), design, side, x, y, maxLife, life, world, boss);
+  const tank = createTank(
+    world.nextId(),
+    design,
+    side,
+    x,
+    y,
+    maxLife,
+    life,
+    world,
+    boss,
+    saved.pinata === true,
+  );
   tank.rotation = saved.rotation;
   tank.reward = saved.reward;
   tank.hiddenParts = new Set(saved.hiddenParts);

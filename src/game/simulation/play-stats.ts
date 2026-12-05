@@ -1,5 +1,5 @@
 import type { Tank, TankDesign } from '../core/types';
-import { costs } from '../data/catalog';
+import { PINATA_LIFE, PINATA_SPEED, costs } from '../data/catalog';
 import { MAX_PARTS, TURN_PER_SPEED, handlingOf, tankStats, type Handling } from './tank-stats';
 
 /**
@@ -41,6 +41,23 @@ function bossStats(design: TankDesign): PlayStats {
   };
 }
 
+/**
+ * The hand-set stats of the piñata (plan: "2026-12-05: Piñata tank"): the second exception to
+ * calculated stats. Life and speed are the named constants of the catalog; the reward is the
+ * design's (0), because each spawned piñata gets its own on its `Tank` (`pinataReward`).
+ */
+function pinataStats(design: TankDesign): PlayStats {
+  return {
+    life: PINATA_LIFE,
+    speed: PINATA_SPEED,
+    turnRate: PINATA_SPEED * TURN_PER_SPEED,
+    reward: design.reward,
+    difficulty: 0,
+    tier: design.classId,
+    weaponPoints: 0,
+  };
+}
+
 function compute(design: TankDesign): PlayStats {
   const s = tankStats({ parts: design.parts, role: 'enemy' });
   return {
@@ -68,8 +85,9 @@ function compute(design: TankDesign): PlayStats {
  * takes tens of milliseconds, and a wave must not pay that again every frame. A design's parts
  * are not edited in place once it is in play.
  */
-export function playStats(design: TankDesign, boss = false): PlayStats {
+export function playStats(design: TankDesign, boss = false, pinata = false): PlayStats {
   if (boss) return bossStats(design);
+  if (pinata) return pinataStats(design);
   const hit = cache.get(design);
   if (hit && hit.parts === design.parts) return hit.stats;
   const stats = compute(design);
@@ -137,11 +155,13 @@ export function playerHandling(design: TankDesign): Readonly<Handling> {
  * The stats of a tank that fights as an enemy; `null` for the player (whose health is
  * `playerHealth`) and for allies, which keep their stored numbers (allies' life is a fixed 15).
  */
-export function enemyStats(tank: Pick<Tank, 'side' | 'design' | 'boss'>): PlayStats | null {
-  return tank.side === 'enemy' ? playStats(tank.design, tank.boss) : null;
+export function enemyStats(
+  tank: Pick<Tank, 'side' | 'design' | 'boss' | 'pinata'>,
+): PlayStats | null {
+  return tank.side === 'enemy' ? playStats(tank.design, tank.boss, tank.pinata === true) : null;
 }
 
 /** An actor's speed in pixels per frame, before any status slows it. */
-export function actorSpeed(tank: Pick<Tank, 'side' | 'design' | 'boss'>): number {
+export function actorSpeed(tank: Pick<Tank, 'side' | 'design' | 'boss' | 'pinata'>): number {
   return enemyStats(tank)?.speed ?? tank.design.speed;
 }

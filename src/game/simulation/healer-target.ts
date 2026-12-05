@@ -24,7 +24,11 @@ export function acquireHealerTarget(
   state.master = requireHealerData(owner).side;
   if (state.master === 'enemy') {
     for (const candidate of population.enemies)
-      if (candidate !== owner && candidate.life < requireHealerData(candidate).maxLife) {
+      if (
+        candidate !== owner &&
+        !candidate.pinata &&
+        candidate.life < requireHealerData(candidate).maxLife
+      ) {
         state.target = candidate;
         break;
       }

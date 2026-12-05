@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
 import { BOSS_TRIGGER_GROWTH } from '../src/game/core/constants';
 import allyData from '../src/game/data/allies.json';
 import { AVATARS, BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
@@ -7,8 +6,10 @@ import { captureCheckpoint, type Checkpoint } from '../src/game/simulation/check
 import { restoreCheckpoint } from '../src/game/simulation/checkpoint-restore';
 import { STAT_FORMULA_VERSION } from '../src/game/simulation/tank-stats';
 import { World, emptyInput } from '../src/game/simulation/world';
-import { decodeRecording } from '../tools/recorded-runs/codec';
-import { createWorld } from '../tools/recorded-runs/recording';
+import { botDriver } from '../tools/recorded-runs/bot';
+import { createWorld, type RunConfig } from '../tools/recorded-runs/recording';
+
+const botConfig: RunConfig = { seed: 17, localTanks: [], history: [], secondaryHelpSeen: false };
 
 function capture(world: World) {
   const result = captureCheckpoint(world);
@@ -164,14 +165,16 @@ describe('restoreCheckpoint', () => {
   });
 
   test('goes on from a safe moment in the middle of a recorded run', () => {
-    const recording = decodeRecording(readFileSync('recordings/bot-seed-17.run.txt', 'utf8'));
-    const world = createWorld(recording.config);
+    // The stored recording is not frame-exact with the rules any more (its replays are disabled,
+    // see #145), so the same bot plays the run live: the same seed and the same choices.
+    const world = createWorld(botConfig);
+    const bot = botDriver();
     let checkpoint: Checkpoint | undefined;
-    let frame = 0;
-    for (; !checkpoint; frame++) {
-      const next = recording.frames[frame];
-      if (next.kind === 'artwork') world.artworkFrame(next.commands);
-      else world.step(next.input, next.commands);
+    for (let frame = 0; !checkpoint; frame++) {
+      const choice = bot(world, frame);
+      if (choice === 'stop') throw new Error('The bot won before a safe moment');
+      if (choice === 'artwork') world.artworkFrame();
+      else world.step(choice);
       if (frame < 15_000) continue;
       const result = captureCheckpoint(world);
       if (result.safe && world.mode === 'playing' && world.currentWrapper.enemies.length)
@@ -179,9 +182,13 @@ describe('restoreCheckpoint', () => {
     }
     const restored = restore(checkpoint);
     expect(capture(restored)).toStrictEqual(checkpoint);
-    for (const next of recording.frames.slice(frame, frame + 1000))
-      if (next.kind === 'artwork') restored.artworkFrame();
-      else restored.step(next.input);
+    const goOn = botDriver();
+    for (let frame = 0; frame < 1000; frame++) {
+      const choice = goOn(restored, frame);
+      if (choice === 'stop') break;
+      if (choice === 'artwork') restored.artworkFrame();
+      else restored.step(choice);
+    }
     expect(restored.stats.frames).toBeGreaterThan(checkpoint.stats.frames);
   }, 60_000);
 

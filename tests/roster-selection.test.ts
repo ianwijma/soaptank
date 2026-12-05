@@ -196,7 +196,9 @@ test('a new seeded world fills its first field with these enemies, positions and
   world.jump({ x: 1, y: 0 });
   const next = world.transit!.next;
   expect(next.scale).toBe(1);
-  expect(next.enemies.map((tank) => [tank.design.name, tank.x, tank.y, tank.rotation])).toEqual([
+  // The wave is what it was before the piñata: its own stream leaves the rules' draws alone.
+  const wave = next.enemies.filter((tank) => !tank.pinata);
+  expect(wave.map((tank) => [tank.design.name, tank.x, tank.y, tank.rotation])).toEqual([
     ['Whispy', 62, 137, -34],
     ['Whispy', 127, 68, -156],
     ['Whispy', -151, -49, 46],

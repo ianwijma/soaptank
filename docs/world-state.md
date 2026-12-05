@@ -38,6 +38,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `bossDefeated` | plain | Boss is dead | yes |
 | `secondaryCounter` | plain | Secondary weapon use counter | yes |
 | `uid` | plain | Next id for tanks, shots and effects | no (ids are, the counter is not) |
+| `pinataCount` | plain | How many piñatas were spawned; their ids start at `PINATA_UID_BASE`, apart from `uid` | no (the counter is not) |
 | `backgroundActive` | plain | Last background command | no |
 | `localTanks` | plain | Start configuration: the player's saved designs | no |
 | `avatarLibrary` | plain | Start configuration: avatar designs; a command can replace it | no |
@@ -80,6 +81,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `flow` | instance | `WorldFlow`: the mode state machine | partly (the mode) |
 | `shake` | instance | `ScreenShake`: offset the hit tests read | partly (position, remaining) |
 | `rng` | instance | The rules' seeded `Random` | yes (its state) |
+| `pinataRng` | instance | The piñata spawn's own seeded `Random`, apart from `rng` so no rule sequence moves | yes (its state) |
 | `roster` | instance | `UnitRoster`: enemy tables, stage, traversed count | no |
 | `partUnlocks` | instance | `RunPartUnlocks`: parts unlocked in this run | no |
 | `cache` | instance | `FieldCache`: stored enemies per field | partly |

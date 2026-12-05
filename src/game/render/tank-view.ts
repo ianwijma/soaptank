@@ -1,9 +1,12 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { ColorMatrixFilter, Container, Graphics, Sprite } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
 import type { PoseReader } from '../core/art/pose-store';
 import { tankProtectionRadius } from '../core/art/tank-shapes';
 import type { Tank, TankChild, TankDesign } from '../core/types';
 import { partById } from '../data/catalog';
+import { GROWTH_BUBBLE, pinataMatrix, pinataTint } from './growth-colors';
+
+type ColorMatrix = ColorMatrixFilter['matrix'];
 import { SymbolView, type RasterTextures } from './symbol-view';
 
 /** Shared live pose for the world and tank-information portrait. No simulation clocks advance here. */
@@ -12,6 +15,8 @@ export class TankView {
   private parts: { root: Container; animation?: SymbolView; sprite?: Sprite }[];
   private shield = new Graphics();
   private statusMark = new Graphics();
+  private halo = new Graphics({ blendMode: 'add' });
+  private washFilter = new ColorMatrixFilter();
   private mountedShields = new Map<TankChild, Graphics>();
   constructor(
     readonly design: TankDesign,
@@ -138,8 +143,8 @@ export class TankView {
         .stroke({ color: 0xbbeeff, alpha: 0.65, width: 1.5 });
     }
     this.orderChildren(t);
-    this.container.filters = null;
     this.statusMark.clear();
+    this.drawPinata(t);
     if (t.displayChildren.includes('status') && t.status.stun > 0)
       this.statusMark.star(0, -t.radius - 6, 5, 5, 2).fill(0xffffff);
     if (t.displayChildren.includes('infection') && t.status.infect > 0)
@@ -147,6 +152,26 @@ export class TankView {
     else if (t.displayChildren.includes('status') && t.status.sticky > 0)
       this.container.tint = 0xbbb0ff;
     else this.container.tint = 0xffffff;
+  }
+  /** The piñata shimmers in the growth bubble's colours: a wash over the body plus an additive halo. */
+  private drawPinata(t: Tank) {
+    const shimmer = t.pinata ? pinataTint(t.age) : undefined;
+    this.halo.clear();
+    if (shimmer === undefined) {
+      this.container.filters = null;
+      if (this.halo.parent) this.container.removeChild(this.halo);
+      return;
+    }
+    this.washFilter.matrix = pinataMatrix(shimmer) as ColorMatrix;
+    this.container.filters = [this.washFilter];
+    const r = t.radius;
+    this.halo
+      .circle(0, 0, r + 5)
+      .fill({ color: GROWTH_BUBBLE.glow, alpha: 0.1 })
+      .circle(0, 0, r + 1)
+      .stroke({ color: shimmer, alpha: 0.9, width: 2 });
+    this.halo.alpha = t.alpha;
+    this.container.addChild(this.halo);
   }
   private orderChildren(tank: Tank) {
     const entries: [TankChild, Container][] = this.parts.map((view, i) => [
@@ -182,6 +207,8 @@ export class TankView {
     }
     this.shield.destroy();
     this.statusMark.destroy();
+    this.halo.destroy();
+    this.washFilter.destroy();
     for (const view of this.mountedShields.values()) view.destroy();
     this.mountedShields.clear();
     this.container.destroy({ children: true });
