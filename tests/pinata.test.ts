@@ -357,4 +357,29 @@ describe('the drop', () => {
     expect(late.every((pickup) => pickup.forced && !pickup.scattering)).toBe(true);
     expect(killWith(false).some((pickup) => pickup.forced)).toBe(false);
   });
+
+  test('the XP pull of a cleared field waits for the piñata, then pulls everything', () => {
+    const world = arrival(21, true);
+    const pickups = world.runtimeFor(world.currentWrapper).pickups;
+    for (const tank of world.field.enemies.filter((enemy) => !enemy.pinata))
+      world.damage(tank, 9999);
+    for (let i = 0; i < 5; i++) world.step(emptyInput());
+    expect(world.field.cleared).toBe(true);
+    expect(pickups.length).toBeGreaterThan(0);
+    expect(pickups.some((pickup) => pickup.forced)).toBe(false);
+    const bonus = world.field.enemies.find((tank) => tank.pinata)!;
+    bonus.reward = 240;
+    world.kill(bonus);
+    expect(pickups.every((pickup) => pickup.forced && !pickup.scattering)).toBe(true);
+  });
+
+  test('the field with no piñata pulls its bubbles when it clears', () => {
+    const world = arrival(21, false);
+    const pickups = world.runtimeFor(world.currentWrapper).pickups;
+    for (const tank of [...world.field.enemies]) world.damage(tank, 9999);
+    for (let i = 0; i < 5; i++) world.step(emptyInput());
+    expect(world.field.cleared).toBe(true);
+    expect(pickups.length).toBeGreaterThan(0);
+    expect(pickups.every((pickup) => pickup.forced)).toBe(true);
+  });
 });

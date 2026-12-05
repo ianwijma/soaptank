@@ -91,7 +91,7 @@ import { nextMapMode, type MapMode } from '../core/minimap';
 import { HudState, firePanelHeight } from '../core/hud';
 import { EditSliderState } from '../core/edit-slider';
 import { tutorialForAttachment } from '../core/tutorial';
-import { FieldVisit, holdsNoField } from '../core/field-visit';
+import { FieldVisit, holdsNoField, pinataAlive } from '../core/field-visit';
 import { DEFAULT_VIEW_AREA, TacticalHudState, type HudView } from '../core/tactical-hud';
 import { disabledTargetLocks, type TargetLockHooks } from '../core/target-lock';
 import { combatEffect, type CombatEffect, type EffectOptions } from './effects';
@@ -1288,6 +1288,7 @@ export class World {
       if (b.owner === t.uid && ['beam', 'whip'].includes(b.kind)) b.dead = true;
     deactivateTankData(t);
     t.dead = true;
+    if (t.pinata) this.releasePull(this.currentField);
     if (t.side === 'enemy') {
       this.stats.kills++;
       this.runtimeFor(this.callbackFields.get(t) ?? this.field).enemyRemovals.push(t);
@@ -1321,12 +1322,21 @@ export class World {
       pos,
       amount,
       this.runtimeFor(this.currentField).pickups,
-      // A piñata killed after the field is cleared: its bubbles are pulled to the player like
-      // the cleared field's other bubbles (`completeField` forces those).
-      burst && this.currentField.cleared === true,
+      false,
       this.currentField,
       burst,
     );
+  }
+  /**
+   * The XP pull of a cleared field starts once no piñata is alive: the bubbles the field waited
+   * with, and the piñata's own burst, are all pulled to the player together.
+   */
+  private releasePull(field: Field) {
+    if (field.cleared !== true || pinataAlive(field.enemies)) return;
+    for (const b of this.runtimeFor(field).pickups) {
+      b.forced = true;
+      b.scattering = false;
+    }
   }
   private completeField(field: Field, visit: FieldVisit) {
     if (!visit.canComplete(field)) return;
@@ -1355,10 +1365,11 @@ export class World {
       if (extremes.includes(this.stats.visited)) this.award('Masochist');
     }
     const runtime = this.runtimeFor(field);
-    for (const b of runtime.pickups) b.forced = true;
     this.editSlider.trigger(this.progression.level, this.mapMode);
     visit.completed = true;
     field.cleared = true;
+    // A living piñata holds the pull back; its death releases it (`kill`).
+    this.releasePull(field);
     this.saveDue = true;
     const dot = this.fields.get(`${this.mapPosition.col},${this.mapPosition.row}`);
     if (dot) dot.cleared = true;

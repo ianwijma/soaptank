@@ -285,6 +285,7 @@ The maintainer confirmed these. Levelling is too slow today, and the piñata spe
 | Movement | It moves like other enemies, at its own speed. The edge rule applies to it like any other enemy. | Decided |
 | Death drop | A burst of many small bubbles. | Decided |
 | Late kill | The bubbles of a piñata killed after the field is cleared are pulled to the player, like the cleared field's other bubbles. | Decided |
+| XP pull waits | The field still clears, and the edit slider still shows, without the piñata. The XP pull (the cleared field's bubbles flying to the player) waits while any piñata is alive; once it dies, all bubbles, its burst included, are pulled together. Decided by the maintainer on 2026-12-06 from playtest feedback. | Decided |
 
 ### Workshop
 
@@ -1282,7 +1283,7 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 
 **Left for implementation:**
 
-- The piñata tank must not count toward or break the wave rules (see the wave-cut-short gap in workstream H). Its exact health and speed are left for implementation.
+- The piñata tank must not count toward or break the wave rules (see the wave-cut-short gap in workstream H). Its exact health and speed are left for implementation. The XP pull of a cleared field waits for a living piñata (decided 2026-12-06, see "2026-12-05: Piñata tank").
 
 Decided on 2026-12-03 and recorded in section 2: what happens when health reaches zero at the lowest level, what editing the tank in a run keeps (health and growth), the boss trigger (level 6 with the growth bar half full, on the first crossing into a field not visited before), the Back button of the edit menu, health from weapons, the player health factors and the lowest player health, speed from size alone at the start, the widened wave bounds, the stats panel of today's creator, and the profiles (six slots, the selector, broken profiles and the `.soapprofile` file).
 
