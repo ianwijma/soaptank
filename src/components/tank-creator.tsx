@@ -125,8 +125,9 @@ export function TankCreator({
   const { gp, bp } = costs(design.parts),
     budget = creatorBudget(classId, level, asPlayer);
   const toNextTier = distanceToNextTier(stats.size);
-  // Only a tank played as the player's can be "usable" (plan, workstream H).
-  const usableFrom = asPlayer ? usableFromLevel(classId, design.parts) : undefined;
+  // Only a player-role tank can be "usable" (plan, workstream H): the design's own role, also when
+  // a run plays an enemy-flagged design as the player's tank.
+  const usableFrom = design.avatar ? usableFromLevel(classId, design.parts) : undefined;
   // In a run the level caps the class and the gun points. A tank loaded into the creator is not
   // checked by an edit, so a build over the cap (a code that declared a smaller class) is refused
   // when it is saved, with the editor's own messages (from the final geometry, see `creatorFinalDesign`).

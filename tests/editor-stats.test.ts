@@ -73,4 +73,11 @@ describe('usable-from level', () => {
   test('body parts are never locked', () => {
     expect(usableFromLevel(1, parts(1005, 1005))).toBe(0);
   });
+  test('a part no run unlocks makes the tank usable at no level', () => {
+    // 7001 is the allies' Auto Cannon: tier 0, but never in a run's unlock list.
+    expect(usableFromLevel(1, parts(1001, 7001))).toBeNull();
+  });
+  test('the old teleport id counts as the part it stands for', () => {
+    expect(usableFromLevel(1, parts(1001, 2013))).toBe(usableFromLevel(1, parts(1001, 5003)));
+  });
 });

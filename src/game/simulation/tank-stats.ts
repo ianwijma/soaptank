@@ -1,7 +1,7 @@
 import type { TankPart } from '../core/types';
-import { partUnlocked } from '../core/part-unlocks';
+import { partUnlocked, RunPartUnlocks } from '../core/part-unlocks';
 import { classLimitForLevel, MAX_LEVEL, TIERS } from '../core/tiers';
-import { costs, gunBudget } from '../data/catalog';
+import { costs, gunBudget, partById } from '../data/catalog';
 import { bodyCells } from './body-size';
 import { classFromPixelCount } from './designer';
 
@@ -137,18 +137,21 @@ export function weaponPointsAllowed(tier: number, role: TankRole, level: number)
 /**
  * The first level at which a player can use a tank of this tier with these parts: the tier is
  * unlocked, every weapon is unlocked and the weapon points fit the level's budget (plan,
- * workstream H, "Usable"). The tank's role is for the caller to check. `null`: at no level.
+ * workstream H, "Usable"). Unlocked means what a run unlocks by that level (`RunPartUnlocks`).
+ * The tank's role is for the caller to check. `null`: at no level.
  */
 export function usableFromLevel(tier: number, parts: readonly Pick<TankPart, 'type'>[]) {
-  const points = costs(parts).gp;
-  for (let level = 0; level <= MAX_LEVEL; level++)
+  const points = costs(parts).gp,
+    run = new RunPartUnlocks();
+  for (let level = 0; level <= MAX_LEVEL; level++) {
+    run.unlockThrough(level);
     if (
       tier <= classLimitForLevel(level) &&
       points <= weaponPointsAllowed(tier, 'player', level) &&
-      // Body parts are never locked, as in the tank viewer's load check.
-      parts.every((p) => (p.type >= 1000 && p.type <= 1999) || partUnlocked(p.type, level))
+      parts.every((p) => partUnlocked(partById(p.type)?.id ?? p.type, level, run.parts))
     )
       return level;
+  }
   return null;
 }
 
