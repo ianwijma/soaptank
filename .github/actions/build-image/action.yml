@@ -98,6 +98,10 @@ runs:
         file: Dockerfile
         # The cluster is amd64 only; arm64 would mean building Next under QEMU.
         platforms: linux/amd64
+        # A non-empty `version` marks a release build (the menu shows v<version> without the hash).
+        build-args: |
+          BUILD_COMMIT=${{ inputs.sha }}
+          BUILD_RELEASE=${{ inputs.version != '' && '1' || '' }}
         push: ${{ inputs.push == 'true' }}
         provenance: ${{ inputs.provenance }}
         tags: ${{ steps.meta.outputs.tags }}

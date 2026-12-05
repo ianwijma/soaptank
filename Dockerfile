@@ -14,6 +14,10 @@ RUN bun install --frozen-lockfile
 # Everything else the build reads (see .dockerignore).
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+# The menu's version label (docs/deployment.md, "Version label"): the commit, and "1" for a release.
+ARG BUILD_COMMIT=
+ARG BUILD_RELEASE=
+ENV BUILD_COMMIT=$BUILD_COMMIT BUILD_RELEASE=$BUILD_RELEASE
 RUN bun run build
 
 # Alpine on both sides, so the native packages the build installed (sharp) match the runtime.
