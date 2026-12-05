@@ -7,7 +7,7 @@ Work is delivered as small pull requests, each merged into `develop` on its own.
 - **One coherent change per pull request.** A reviewer can read it in 5 to 10 minutes. A change that takes longer to review is split.
 - **Each pull request stands alone.** It passes CI and leaves `develop` working when merged, without waiting for a later one.
 - **Work that depends on an open pull request** waits for it to merge, then starts from the new `develop`.
-- **If `develop` moves** while a pull request is open, merge `develop` in and let CI run again before merging.
+- **If `develop` moves** while a pull request is open, merge `develop` in only when the pull request has a merge conflict. A green pull request that is behind `develop` can be merged as is.
 
 ## Stacks, when they help
 
