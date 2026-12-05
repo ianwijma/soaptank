@@ -133,7 +133,8 @@ test(`viewer save keeps its button states, suppresses geometry duplicates and pr
     .getByRole('button', { name: 'Yes', exact: true })
     .click();
   expect((await savedTanks(page)).map((t) => t.name)).toEqual([second.name]);
-  await page.reload();
+  // A reload would reopen My tanks at /library; the test starts the page again from the menu.
+  await page.goto('/');
   await assets();
   await page.getByRole('button', { name: 'My tanks', exact: true }).click();
   await page.getByLabel('Import tank design').setInputFiles({

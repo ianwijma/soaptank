@@ -1,7 +1,7 @@
 import data from '../data/creator-dialogs.json';
 import type { CreatorPrimitive } from './creator-controls';
 import type { CreatorField } from './creator-palette';
-import type { ArtMatrix } from '../assets/asset-pack';
+import type { ArtMatrix } from './art/art-types';
 import type { Rect } from './types';
 export type CreatorDialogFrame = 1 | 2 | 3 | 7;
 export interface CreatorDialogButton {

@@ -1,14 +1,19 @@
 import { expect, test } from 'bun:test';
+import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { STARTER, difficulty } from '../src/game/data/catalog';
 import {
   defaultProfile,
   importDesign,
   loadProfile,
-  saveProfile,
+  saveProfile as saveBoundProfile,
   saveCreatedTank,
   validateDesign,
   validateSettings,
 } from '../src/game/services/profile';
+import { endSession, getSessionId } from '../src/game/services/profile-slots';
+import type { Profile } from '../src/game/core/types';
+// The profile here is made without an id and means "the game's profile": it gets the bound game's id.
+const saveProfile = (p: Profile) => saveBoundProfile({ ...p, id: p.id || (getSessionId() ?? '') });
 import { canPlacePart, classFromPixelCount, validateBuild } from '../src/game/simulation/designer';
 test('secondary help migrates unseen and persists only a real Boolean', () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -34,6 +39,7 @@ test('secondary help migrates unseen and persists only a real Boolean', () => {
     expect(saveProfile({ ...defaultProfile(), tankViewerHelpSeen: true })).toBe(true);
     expect(loadProfile().tankViewerHelpSeen).toBe(true);
   } finally {
+    endSession();
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   }
@@ -45,16 +51,27 @@ test('saved designs reject corrupt coordinates, unknown parts and oversized arra
   expect(validateDesign({ ...STARTER, parts: Array(401).fill(STARTER.parts[0]) })).toBe(false);
   expect(() => importDesign('{"name":"bad"}')).toThrow();
 });
-test('settings migrate safely without accepting arbitrary frame rates or hotkeys', () => {
-  expect(validateSettings({ fps: 10000, h1: 'eval()', sound: false })).toMatchObject({
-    fps: 50,
+test('settings migrate safely without accepting unknown fields or arbitrary hotkeys', () => {
+  expect(validateSettings({ fps: 10000, h1: 'eval()', soundVolume: 0 })).toMatchObject({
     h1: 'KeyW',
-    sound: false,
+    soundVolume: 0,
   });
-  expect(validateSettings({ fps: 65, h1: 'ArrowUp' })).toMatchObject({ fps: 65, h1: 'ArrowUp' });
-  expect(validateSettings({ zoom: 0.65 }).zoom).toBe(0.65);
-  expect(validateSettings({ zoom: 20 }).zoom).toBe(1.5);
-  expect(validateSettings({ zoom: NaN }).zoom).toBe(1);
+  expect(validateSettings({ fps: 10000 })).not.toHaveProperty('fps');
+  expect(validateSettings({ h1: 'ArrowUp' }).h1).toBe('ArrowUp');
+});
+test('the draw size is a valid step or not chosen, and an old zoom value is dropped', () => {
+  const read = (stored: unknown) => validateSettings(stored).drawSize;
+  expect(read({})).toBe(null);
+  expect(read({ drawSize: null })).toBe(null);
+  for (const size of [0.5, 1, 1.75, 3]) expect(read({ drawSize: size })).toBe(size);
+  // Off a step and out of range are clamped; a wrong type is not a choice.
+  expect(read({ drawSize: 1.6 })).toBe(1.5);
+  expect(read({ drawSize: 20 })).toBe(3);
+  expect(read({ drawSize: 0 })).toBe(0.5);
+  for (const bad of ['2', true, NaN, Infinity, [2], {}]) expect(read({ drawSize: bad })).toBe(null);
+  const old = validateSettings({ zoom: 0.65, soundVolume: 0 });
+  expect(old).not.toHaveProperty('zoom');
+  expect(old).toEqual({ ...DEFAULT_SETTINGS, soundVolume: 0 });
 });
 test('class is a pixel area measurement with inclusive thresholds', () => {
   expect(classFromPixelCount(3465)).toBe(1);

@@ -1,6 +1,7 @@
 import { importAvatarFixture } from './avatar-attachments';
 import { Application, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { hitPart } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
 import { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
@@ -42,7 +43,7 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
   );
   importAvatarFixture(world);
   const tank = world.player,
-    view = new TankView(tank.design, pack, textures);
+    view = new TankView(tank.design, pack, textures, world.poses);
   app.stage.addChild(view.container);
   world.pause();
   const canvas = document.createElement('canvas');
@@ -62,7 +63,7 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
     x: (i % 70) * 2 - 125,
     y: Math.floor(i / 70) * 2 - 60,
   }));
-  const idle = samples.map((p) => pack.hitPart(tank, tank.guns[0].part, p.x, p.y));
+  const idle = samples.map((p) => hitPart(world.poses, tank, tank.guns[0].part, p.x, p.y));
   const capture = (label: string) => {
     view.update(tank);
     const frame = captureCanvas(app.renderer, {
@@ -86,12 +87,12 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
     }
     const frames = tank.guns.map(
       (g) =>
-        [...pack.partClip(tank, g.part).children.values()].find(
+        [...world.poses.partClip(tank, g.part).children.values()].find(
           (c) => c.placement.name === 'bullet_mc',
         )!.clip.frame,
     );
     const extraContact = samples.filter(
-      (p, i) => !idle[i] && pack.hitPart(tank, tank.guns[0].part, p.x, p.y),
+      (p, i) => !idle[i] && hitPart(world.poses, tank, tank.guns[0].part, p.x, p.y),
     ).length;
     const index = panels.length,
       x = (index % 2) * 275,
@@ -127,9 +128,9 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
     fire(0);
     tick(6);
     capture('First mount · new charge');
-    const cloneFrame = [...pack.forcefieldPartClip(tank, tank.guns[0].part).children.values()].find(
-      (c) => c.placement.name === 'bullet_mc',
-    )!.clip.frame;
+    const cloneFrame = [
+      ...world.poses.forcefieldPartClip(tank, tank.guns[0].part).children.values(),
+    ].find((c) => c.placement.name === 'bullet_mc')!.clip.frame;
     return {
       panels,
       firstPlayAge,

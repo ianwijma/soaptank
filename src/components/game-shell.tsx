@@ -1,37 +1,85 @@
 'use client';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react';
+import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
-import { NEW_ENEMY_STATS } from '@/game/core/creator-enemy-stats';
+import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
-import { AudioManager } from '@/game/services/audio';
+import { arenaTank } from '@/game/core/arena-setup';
+import type { Pace } from '@/game/services/slow-motion';
+import { ArenaPanel } from './arena-panel';
+import { AudioManager, AudioOutput } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
+import { RenderScaleSource } from '@/game/services/render-scale';
+import { WindowViewSource } from '@/game/services/window-view';
+import { HudEnvironmentSource, type HudEnvironment } from '@/game/services/hud-environment';
+import type { HudLayout } from '@/game/core/hud-layout';
+import type { WindowView } from '@/game/core/view-geometry';
+import { usePathname } from 'next/navigation';
+import { type FrameScreen } from '@/game/core/app-frame';
+import {
+  advance,
+  createHistory,
+  type FrameCommand,
+  type FrameEvent,
+  type FrameHistory,
+  type FrameView,
+} from '@/game/core/app-history';
+import { currentAddress, listenToAddress, pushAddress } from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
-import { WinScreen, winShade } from '@/game/services/win-screen';
-import { MenuSettingsState } from '@/game/core/settings-screen';
-import { loadProfile, saveProfile, submitCreatedTank } from '@/game/services/profile';
+import { WinScreen } from '@/game/services/win-screen';
+import {
+  loadProfile,
+  loadProfileOfSlot,
+  saveCreatedTankInRun,
+  saveProfile,
+} from '@/game/services/profile';
+import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
+import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
+import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
+import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
+import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
+import { heardVolumes, unsetKeysNotice } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
-import { GameViewport } from './game-viewport';
+import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
 import { MainMenu } from './main-menu';
 import { MainMenuMotion } from '@/game/core/main-menu';
 import { GameHud } from './game-hud';
 import { SettingsPanel } from './settings-panel';
 import { TankCreator } from './tank-creator';
+import type { CreatorSaveResult } from './creator-save-dialog';
+import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import { TankLibrary } from './tank-library';
 import { TankViewer } from './tank-viewer';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
+import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
-import { UpgradePanel, EditConfirmPanel, SecondaryHelpPanel } from './game-panels';
-import { PausePanel } from './pause-panel';
+import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
+import { PausePanel, type PauseControls } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
-import { Dialog, Icon } from './ui';
+import { Dialog } from './ui';
+import { UpdateNotice } from './update-notice';
+import { KeysNotice } from './keys-notice';
+import { mayReloadForUpdate, showsUpdateNotice } from '@/game/core/app-update';
+import { AppUpdate } from '@/game/services/service-worker';
 
-type Screen = 'menu' | 'game' | 'creator' | 'library' | 'viewer';
-type Overlay = 'settings' | 'sources' | 'edit-confirm' | 'edit-choice' | null;
+/** How long the menu waits for the run save before it stops holding up Play and Continue. */
+const SLOW_SAVE_MS = 1000;
+type Screen = FrameScreen;
+type Overlay = 'settings' | 'sources' | 'edit-choice' | 'new-game' | null;
 interface EditorContext {
   initial: TankDesign;
   saveName: string;
@@ -43,6 +91,17 @@ interface UpgradeContext {
   menu: UpgradeMenu;
   world: World;
   automatic: boolean;
+}
+/** The empty design the menu's "Enemy tank creator" opens. */
+function newEnemyTank(): TankDesign {
+  return {
+    ...STARTER,
+    id: 'new',
+    name: 'My Enemy Tank',
+    avatar: false,
+    ...EMPTY_ENEMY_FIELDS,
+    parts: [],
+  };
 }
 export default function GameShell() {
   const [pack, setPack] = useState<AssetPack | null>(null),
@@ -56,83 +115,175 @@ export default function GameShell() {
     [editor, setEditor] = useState<EditorContext | null>(null),
     [viewer, setViewer] = useState<(ViewerLimits & { avatar: boolean }) | null>(null),
     [storageError, setStorageError] = useState(false),
-    [actualSize, setActualSize] = useState(false),
-    [fullscreen, setFullscreen] = useState(false),
     [audio, setAudio] = useState<AudioManager | null>(null);
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
+  // The test arena's slow motion; every visit starts at the normal pace.
+  const [pace, setPace] = useState<Pace>(1);
+  // While a touch stick is held the arena's panel folds out of the way.
+  const [stickHeld, setStickHeld] = useState(false);
+  // A run and the test arena are both a world on the stage, at the draw size.
+  const inPlay = screen === 'game' || screen === 'arena';
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
+  const pauseControls = useRef<PauseControls>(null);
+  const [pauseInfo, setPauseInfo] = useState(false);
+  const [pauseHint, setPauseHint] = useState(false);
   const [win, setWin] = useState<WinScreen | null>(null);
   const winRef = useRef<WinScreen | null>(null);
-  const liveProfile = useRef(profile);
-  useLayoutEffect(() => {
-    liveProfile.current = profile;
-  }, [profile]);
   const [stage] = useState(() => new StageRuntime());
-  const [profileClass] = useState(() => new ProfileClassAllowance());
+  // Made before the sounds: the first gesture, on the start screen, already starts it.
+  const [audioOutput] = useState(() => new AudioOutput());
+  useEffect(() => () => audioOutput.dispose(), [audioOutput]);
+  const [renderScale] = useState(() => new RenderScaleSource());
+  // The view of the window: everything that draws or aims reads it from here. The CSS scale the
+  // stage is laid out at is the view's, and it reaches the render scale first (this listener is
+  // the first to subscribe), so the canvases that redraw for a new view already know it.
+  const [views] = useState(() => {
+    const source = new WindowViewSource();
+    source.subscribe((view) => renderScale.setCssScale(view.drawSize));
+    return source;
+  });
+  const [hudEnvironment] = useState(() => new HudEnvironmentSource());
+  // Session-only: a new profile starts with a new allowance.
+  const [profileClass, setProfileClass] = useState(() => new ProfileClassAllowance());
+  // The start screen's profile selector is showing again (the profile is dropped until Play).
+  const [selecting, setSelecting] = useState(false);
+  // Which Play the profile in state belongs to. Everything that changes the profile later (a tank
+  // file read after a slow disk, a world's progression callback) remembers the session it started
+  // in and is ignored once the player has switched: it must not reach the next profile.
+  const [session, setSession] = useState(0);
+  const liveSession = useRef(0);
+  // Play started without being able to write the profile: changes may not be saved.
+  const [startUnsaved, setStartUnsaved] = useState(false);
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
   const menuOverlay = useRef<HTMLFieldSetElement>(null);
-  const [menuSettings, setMenuSettings] = useState(() => new MenuSettingsState(50));
-  const frame = useRef<HTMLDivElement>(null),
-    space = useRef<HTMLDivElement>(null),
+  const shell = useRef<HTMLElement>(null),
+    fitProbe = useRef<HTMLDivElement>(null),
+    stageSpace = useRef<HTMLDivElement>(null),
     startingWorld = useRef<World | null>(null);
-  const refresh = useCallback(() => setRevision((r) => r + 1), []);
+  // The slot the profile in state is played from (null: an in-memory profile, whose runs are not
+  // saved), and the saving of the current run.
+  const slot = useRef<number | null>(null),
+    keeper = useRef<RunKeeper | null>(null);
+  useEffect(() => (world ? keeper.current?.watch(stage) : undefined), [world, stage]);
+  // Whether the menu has a run to continue; `lookup` is the answer on its way.
+  const [savedRun, setSavedRun] = useState<SavedRun['status'] | 'unknown'>('unknown');
+  const lookup = useRef<Promise<SavedRun> | null>(null);
+  // Continue is reading the save again: the menu takes no other press meanwhile.
+  const resuming = useRef(false);
+  // New game was confirmed: the run that starts replaces the save.
+  const replaceSave = useRef(false);
+  // The run in play writes no run save: the player is told for as long as it goes on.
+  const [runUnsaved, setRunUnsaved] = useState(false);
+  // A continued run draws its offers from the library in its save, until the player's changes.
+  const savedLibrary = useRef<{ world: World; tanks: TankDesign[] } | null>(null);
+  const shownScreen = useRef<Screen>(screen);
+  useLayoutEffect(() => {
+    shownScreen.current = screen;
+  }, [screen]);
+  /** The run to continue in the profile's slot. */
+  const findRun = (profileId: string) =>
+    slot.current === null
+      ? Promise.resolve<SavedRun>({ status: 'none' })
+      : findSavedRun(slot.current, profileId);
+  // Asked again each time the menu comes back: a run may have been saved since.
+  const menuFor = pack && !selecting && screen === 'menu' ? profile?.id : undefined;
   useEffect(() => {
-    const loaded = loadProfile();
-    stage.background.efficient = loaded.settings.efficient;
-    setMenuSettings(new MenuSettingsState(loaded.settings.mainFps));
-    setProfile(loaded);
+    if (menuFor === undefined) return;
+    let current = true;
+    lookup.current = findRun(menuFor);
+    void lookup.current.then((found) => {
+      if (current) setSavedRun(found.status);
+    });
+    // A slow store shows no save, so Play is not held up; its writes still wait for the answer.
+    const slow = setTimeout(
+      () => setSavedRun((known) => (known === 'unknown' ? 'keep' : known)),
+      SLOW_SAVE_MS,
+    );
+    return () => {
+      current = false;
+      clearTimeout(slow);
+      lookup.current = null;
+      setSavedRun('unknown');
+    };
+  }, [menuFor, session]);
+  const refresh = useCallback(() => setRevision((r) => r + 1), []);
+  // The offline worker, and whether a newer version of the game is ready.
+  const [appUpdate] = useState(() => new AppUpdate());
+  useEffect(() => appUpdate.start(), [appUpdate]);
+  const subscribeUpdate = useCallback(
+    (onChange: () => void) => appUpdate.subscribe(onChange),
+    [appUpdate],
+  );
+  const updateReady = useSyncExternalStore(
+    subscribeUpdate,
+    () => appUpdate.ready,
+    () => false,
+  );
+  useEffect(() => {
+    // The start screen draws with the efficiency setting of the profile that will be preselected.
+    // The game loads its profile when Play is pressed (`startProfile`).
+    stage.background.efficient = loadProfile().settings.efficient;
   }, [stage]);
   useEffect(() => {
+    // Cancels every right-click the page gets to see. Firefox's Shift + right-click opens its
+    // native menu without a `contextmenu` event, so the browser still owns that one.
     const block = (event: Event) => event.preventDefault();
     document.addEventListener('contextmenu', block);
     return () => document.removeEventListener('contextmenu', block);
   }, []);
+  useLayoutEffect(() => {
+    // The stylesheet already laid the stage out for the first paint (`.site-shell`, `--stage-fit`),
+    // with the device's draw size from its media query. The view takes over from here: it reads
+    // the draw size from the stylesheet and watches the window, and the probe (whose width follows
+    // `--stage-fit`) tells it of every change of the scale: the draw size, the phone media query.
+    const element = shell.current;
+    if (!element) return;
+    views.attach(element, fitProbe.current ?? undefined, stageSpace.current ?? undefined);
+    return () => views.dispose();
+  }, [views]);
+  // The game is laid out at exactly the draw size, every other screen at min(draw size, fit). This
+  // runs in the same commit as the screen change, before the next paint: no frame shows the old
+  // scale, and the canvases are told the new view at once.
+  useLayoutEffect(() => {
+    views.setMode(inPlay ? 'game' : 'fixed');
+  }, [views, inPlay]);
+  // A draw size chosen in the settings is on the shell once this commit is in: the view reads it
+  // at once, without waiting for the resize observer.
+  const chosenDrawSize = profile?.settings.drawSize;
+  useLayoutEffect(() => {
+    views.refresh();
+  }, [views, chosenDrawSize]);
+  const subscribeViews = useCallback((onChange: () => void) => views.subscribe(onChange), [views]);
+  const subscribeDevice = useCallback(
+    (onChange: () => void) => hudEnvironment.subscribe(onChange),
+    [hudEnvironment],
+  );
+  useLayoutEffect(() => {
+    const element = shell.current;
+    if (!element) return;
+    hudEnvironment.attach(element);
+    return () => hudEnvironment.dispose();
+  }, [hudEnvironment]);
   useEffect(() => {
-    let wasFullscreen = document.fullscreenElement === frame.current;
-    const changed = () => {
-      const active = document.fullscreenElement === frame.current;
-      setFullscreen(active);
-      // Browsers can consume Escape before page key handlers when leaving fullscreen.
-      if (wasFullscreen && !active) {
-        world?.pause();
-        refresh();
-      }
-      wasFullscreen = active;
-    };
-    document.addEventListener('fullscreenchange', changed);
-    return () => document.removeEventListener('fullscreenchange', changed);
-  }, [world, refresh]);
-  useEffect(() => {
-    const el = frame.current;
-    if (!el) return;
-    const observer = new ResizeObserver((entries) => {
-      if (!space.current) return;
-      const rect = entries[0].contentRect,
-        full = document.fullscreenElement === el;
-      const scale = full ? Math.min(rect.width / 550, rect.height / 450) : rect.width / 550;
-      space.current.style.transform = `scale(${scale})`;
-      space.current.style.left = full ? `${(rect.width - 550 * scale) / 2}px` : '0';
-      space.current.style.top = full ? `${(rect.height - 450 * scale) / 2}px` : '0';
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+    renderScale.start();
+    return () => renderScale.dispose();
+  }, [renderScale]);
   useEffect(() => {
     if (!pack) {
       setAudio(null);
       return;
     }
-    const manager = new AudioManager(stage);
+    const manager = new AudioManager(stage, audioOutput);
     setAudio(manager);
     return () => {
       manager.dispose();
     };
-  }, [pack, stage]);
+  }, [pack, stage, audioOutput]);
   useEffect(() => {
     if (profile) {
-      audio?.setMusicEnabled(profile.settings.music);
-      audio?.setSound(profile.settings.sound);
+      const { sound, music } = heardVolumes(profile.settings);
+      audio?.setVolumes(sound, music);
     }
   }, [profile, audio]);
   useEffect(() => {
@@ -148,19 +299,42 @@ export default function GameShell() {
   );
   useEffect(() => {
     // The profile library stays live while creator/viewer children are open.
-    if (world && profile) world.avatarLibrary = profile.tanks.filter((tank) => tank.avatar);
+    const kept = savedLibrary.current;
+    if (world && profile && !(kept?.world === world && kept.tanks === profile.tanks))
+      world.command({
+        type: 'set-avatar-library',
+        designs: profile.tanks.filter((tank) => tank.avatar),
+      });
   }, [world, profile?.tanks]);
-  function updateProfile(update: (p: Profile) => Profile, persist = true) {
+  /** Saves the profile and shows whether the browser took it. */
+  function persist(next: Profile) {
+    const saved = saveProfile(next);
+    setStorageError(!saved);
+    if (saved) setStartUnsaved(false);
+  }
+  /**
+   * Changes the profile of this session. A call that belongs to an earlier session (this function
+   * was made while another profile was loaded) does nothing: it neither changes nor saves.
+   */
+  function updateProfile(update: (p: Profile) => Profile, save = true) {
+    if (session !== liveSession.current) return;
     setProfile((previous) => {
       if (!previous) return previous;
       const next = update(previous);
-      if (persist) setStorageError(!saveProfile(next));
+      if (save) persist(next);
       return next;
     });
   }
   function showScreen(next: Screen) {
+    // Nothing of an arena is kept: leaving it drops its World, and the next visit makes another.
+    if (screen === 'arena' && next !== 'arena') {
+      // Back and Forward can leave with the pause screen's settings open: they close with it.
+      if (overlay === 'settings' && profile) persist(profile);
+      setOverlay(null);
+      setWorld(null);
+      setMusicRequest({ mode: 'menu' });
+    }
     if (next === 'menu' && screen !== 'menu' && profile) {
-      setMenuSettings(new MenuSettingsState(profile.settings.mainFps));
       setMenuMotion(new MainMenuMotion());
       setMusicRequest({ mode: 'menu' });
     }
@@ -168,50 +342,147 @@ export default function GameShell() {
   }
   function settingsChange(settings: Settings, control?: 'shake' | 'efficiency') {
     if (control === 'efficiency') stage.background.efficient = settings.efficient;
-    // Pause's standalone toggle only gates Massive Cannon. Menu and efficiency
-    // controls also call the controller's enable/disable methods.
-    if (control === 'efficiency' || (control === 'shake' && screen === 'menu'))
-      stage.effects.setEnabled(settings.shake);
     // Efficiency saves the game data. Normal settings stay live until the settings close
-    // (or another save); requested camera zoom saves immediately.
+    // (or another save); a chosen draw size saves immediately.
     updateProfile(
       (p) => ({ ...p, settings }),
-      control === 'efficiency' || settings.zoom !== profile?.settings.zoom,
+      control === 'efficiency' || settings.drawSize !== profile?.settings.drawSize,
     );
   }
   function startRun() {
     if (!profile) return;
-    const next = new World(
+    const replace = replaceSave.current;
+    replaceSave.current = false;
+    beginRun(
       localSources ? profile.tanks.filter((t) => !t.avatar) : [],
       continueRun ? profile.progression : [],
-      undefined,
-      stage.effects,
-      profileClass,
-      profile.tanks.filter((tank) => tank.avatar),
+      replace,
     );
-    const random = next.rng;
-    stage.random = () => random.next();
-    next.screenShake = profile.settings.shake;
+  }
+  /**
+   * Starts a run at the start field: `history` is the player's tank of each level reached so far.
+   * `replace` takes the old run save's place; without it that save is left as it is.
+   */
+  function beginRun(localTanks: TankDesign[], history: TankDesign[], replace: boolean) {
+    if (!profile) return;
+    setRunUnsaved(false);
+    const at = liveSession.current;
+    const saves =
+      slot.current === null
+        ? null
+        : savesForNewRun(slot.current, profile.id, {
+            replace,
+            answer: lookup.current ?? findRun(profile.id),
+            onSkip: () => {
+              if (at === liveSession.current) setRunUnsaved(true);
+            },
+          });
+    enterRun(
+      new World(
+        localTanks,
+        history,
+        undefined,
+        stage.effects,
+        profileClass,
+        profile.tanks.filter((tank) => tank.avatar),
+        undefined,
+        profile.secondaryHelpSeen,
+      ),
+      saves,
+    );
+  }
+  /**
+   * The fallback after a game update (plan, workstream C): the saved run cannot be restored, so a
+   * run starts again with the profile's tank of each level, at the highest of them, and takes the
+   * old save's place. It has the enemy choice of the saved run, with the player's enemy tanks as
+   * the profile has them now.
+   */
+  function restartRun(localSources: boolean) {
+    if (!profile) return;
+    const history = profile.progression;
+    // The editor's class allowance is the session's: the run had reached these levels.
+    if (history.length > 1) profileClass.recordUpgrade(history.length - 1);
+    beginRun(localSources ? profile.tanks.filter((t) => !t.avatar) : [], history, true);
+  }
+  /**
+   * Goes on with the saved run: from where it was, or, for a save of an older version, from the
+   * profile's progression. A save that cannot be continued by now leaves the menu.
+   */
+  async function resumeRun() {
+    if (!profile || resuming.current) return;
+    resuming.current = true;
+    const at = liveSession.current;
+    // Read again, as another tab may have changed the save: only this answer counts. While a
+    // slow one is on its way the main button shows that it is looking.
+    const slow = setTimeout(() => setSavedRun('unknown'), SLOW_SAVE_MS);
+    const found = await findRun(profile.id);
+    clearTimeout(slow);
+    resuming.current = false;
+    if (at !== liveSession.current || shownScreen.current !== 'menu') return;
+    lookup.current = Promise.resolve(found);
+    if (found.status === 'outdated') return restartRun(found.localSources);
+    const restored =
+      found.status === 'continue' || found.status === 'older-backup'
+        ? restoreCheckpoint(found.checkpoint, {
+            mainEffects: stage.effects,
+            profileClass,
+            secondaryHelpSeen: profile.secondaryHelpSeen,
+          })
+        : null;
+    if (restored?.ok) {
+      const next = restored.world;
+      // The editor's class allowance is the session's: the run had reached these levels.
+      const reached = next.progression.history.length - 1;
+      if (reached > 0) profileClass.recordUpgrade(reached);
+      savedLibrary.current = { world: next, tanks: profile.tanks };
+      // The restore moved the field before anything listened: the background follows now.
+      stage.background.move(next.player.x, next.player.y);
+      // Saving over the backup of a newer save would push that save out: nothing is written.
+      const saves = found.status === 'older-backup' ? null : runSaves;
+      setRunUnsaved(!saves);
+      enterRun(next, saves);
+    } else {
+      // The save is gone, or cannot be continued any more: the menu shows what is there now.
+      setSavedRun(found.status);
+    }
+  }
+  function openSources() {
+    if (!menuMotion.open()) return;
+    replaceSave.current = false;
+    setContinueRun(false);
+    setOverlay('sources');
+  }
+  function enterRun(next: World, saves: RunSaves | null) {
+    if (!profile) return;
     startingWorld.current = next;
-    next.secondaryHelpSeen = profile.secondaryHelpSeen;
+    keeper.current =
+      slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
-    next.onProgression = (history) => updateProfile((p) => ({ ...p, progression: history }));
+    // The highest level only goes up: a fresh run replaces the history and never lowers it.
+    next.onProgression = (history) => updateProfile((p) => recordProgression(p, history));
     next.onAchievement = (name) =>
       updateProfile((p) => ({ ...p, achievements: [...new Set([...p.achievements, name])] }));
-    next.onUpgradeMenuOpen = () => openUpgradeMenu(next, true);
+    next.onUpgradeMenuOpen = () => {
+      // A level counts once it is reached, not once its tank is chosen: a reload while the choices
+      // are open must still show it.
+      updateProfile((p) => recordLevelReached(p, next.progression.level));
+      openUpgradeMenu(next, true);
+    };
     next.onWinScreenOpen = () => {
       if (!pack || winRef.current) return;
-      const screen = new WinScreen(stage, winShade(), (action) => {
+      const screen = new WinScreen(stage, (action) => {
         if (winRef.current !== screen) return;
         winRef.current = null;
         setWin(null);
-        if (action === 'continue') next.continueAfterWin();
+        if (action === 'continue') next.command({ type: 'continue-after-win' });
         else {
+          // The run's save stays. A boss field's bubbles are still held by the win screen.
+          keeper.current?.leave();
+          keeper.current = null;
           // Deactivation removes the World listener and all owned browser services.
           next.onWinScreenOpen = () => {};
           next.onUpgradeMenuOpen = () => {};
           setWorld(null);
-          setMenuSettings(new MenuSettingsState((liveProfile.current ?? profile).settings.mainFps));
           setMenuMotion(new MainMenuMotion());
           setMusicRequest({ mode: 'menu' });
           setScreen('menu');
@@ -227,17 +498,41 @@ export default function GameShell() {
     showScreen('game');
     setOverlay(null);
   }
+  /**
+   * A World with the arena option, driving the last-used or the basic tank. It has no callbacks
+   * and no run keeper: nothing that happens in it reaches the profile or a run save.
+   */
+  function startArena(current: Profile) {
+    const next = new World(
+      [],
+      [arenaTank(current.progression, STARTER)],
+      undefined,
+      stage.effects,
+      new ProfileClassAllowance(),
+      current.tanks.filter((tank) => tank.avatar),
+      undefined,
+      // No secondary weapon help, and the profile's own latch is left as it is.
+      true,
+      true,
+    );
+    startingWorld.current = next;
+    keeper.current = null;
+    setPace(1);
+    setWorld(next);
+    setMusicRequest({ mode: 'game' });
+  }
+  // The arena's World is made once the arena shows, however it was reached: the menu, Back or
+  // Forward, or a page loaded on `/arena`.
+  useEffect(() => {
+    if (screen === 'arena' && pack && profile && !world) startArena(profile);
+  }, [screen, pack, profile, world]);
   function openUpgradeMenu(target: World, automatic: boolean) {
     upgradeRef.current?.menu.dispose();
     const menu = new UpgradeMenu(
       stage,
       () => {
         if (upgradeRef.current?.menu !== menu) return;
-        if (automatic) target.finishUpgrade();
-        else {
-          target.offers = [];
-          target.resume();
-        }
+        target.command({ type: automatic ? 'finish-upgrade' : 'cancel-edit' });
         upgradeRef.current = null;
         setUpgrade(null);
         setEditor(null);
@@ -248,40 +543,75 @@ export default function GameShell() {
       },
       target.player.design.classId,
     );
-    if (automatic) menu.setupOffers(target.player.design.classId, target.offers);
-    else menu.showConfirmation();
+    // An upgrade has its offers already; an edit asks the World for them (`open-edit-offers`).
+    menu.setupOffers(target.player.design.classId, target.offers);
     const context = { menu, world: target, automatic };
     upgradeRef.current = context;
     setUpgrade(context);
   }
   function menu() {
-    world?.pause();
+    world?.command({ type: 'pause' });
+    // The World is dropped here, so no later step would take a due save.
+    keeper.current?.leave();
+    keeper.current = null;
+    if (world) {
+      // Like the win screen's quit: drop the World so its registries can be collected.
+      world.onWinScreenOpen = () => {};
+      world.onUpgradeMenuOpen = () => {};
+    }
+    setWorld(null);
     showScreen('menu');
     setOverlay(null);
   }
-  function edit(initial: TankDesign, upgrade = false) {
-    world?.pause();
+  function edit(initial: TankDesign, upgrade = false, blankName = screen === 'menu') {
+    world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
     setEditor({
       initial,
-      saveName: screen === 'menu' ? '' : initial.name,
+      saveName: blankName ? '' : initial.name,
       returnTo: screen,
       upgrade,
     });
     showScreen('creator');
     setOverlay(null);
   }
-  function saveTank(design: TankDesign) {
+  function saveTank(design: TankDesign): CreatorSaveResult {
     if (!profile || !editor) return;
-    const saved = submitCreatedTank(profile, design),
-      tank = saved.tank;
-    updateProfile(() => saved.profile);
+    const inRun = editor.returnTo === 'game' && world;
+    // The World is asked first: `acceptsEdit` (its refusal states and the level's class limit; the
+    // one rule `edit-player` uses too) or `acceptsUpgrade`. Refused: nothing changes, and the
+    // creator shows its "Tank submission error". Then the live profile gets the library entry and counter and the World installs the
+    // tank; the install's progression update writes the whole profile. A refused write only shows
+    // the bottom notice.
+    const command = editor.upgrade ? 'place-upgrade' : 'edit-player';
+    // Only what the save itself changes is written onto the current profile.
+    const withLibrary = (p: Profile, next: Profile): Profile => ({
+      ...p,
+      tanks: next.tanks,
+      nextTankId: next.nextTankId,
+      achievements: next.achievements,
+    });
+    const saved = saveCreatedTankInRun(profile, design, {
+      accepts: (tank) =>
+        !inRun || (editor.upgrade ? inRun.acceptsUpgrade(tank) : inRun.acceptsEdit(tank)),
+      // Before the install, so every write the install's updates cause holds the library too.
+      adopt: (next) => {
+        if (inRun) updateProfile((p) => withLibrary(p, next), false);
+      },
+      install: (tank) => {
+        if (!inRun) return true;
+        const installed = inRun.command({ type: command, design: tank });
+        if (installed) inRun.command({ type: 'pause' });
+        return installed;
+      },
+    });
+    if (saved.status === 'refused' || saved.status === 'install-failed')
+      return { refused: CREATOR_EDIT_ERRORS[1] };
+    const tank = saved.tank;
+    // An in-run save was adopted and written above; the others (no run, or nothing to install) here.
+    // (`install` always records the progression, which writes the profile.)
+    if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
-    if (editor.returnTo === 'game' && world) {
-      if (editor.upgrade) world.placeUpgrade(tank);
-      else world.editPlayer(tank);
-      world.pause();
-    }
     setEditor({ ...editor, saved: true });
     refresh();
     return tank;
@@ -304,7 +634,8 @@ export default function GameShell() {
       }
       showScreen(editor.returnTo);
       setEditor(null);
-      if (editor.returnTo === 'game' && (!editor.upgrade || editor.saved)) world?.resume();
+      if (editor.returnTo === 'game' && (!editor.upgrade || editor.saved))
+        world?.command({ type: 'resume' });
     }
   }
   function loadEditorTank(tank?: TankDesign) {
@@ -321,7 +652,7 @@ export default function GameShell() {
             id: 'new',
             name: 'My Enemy Tank',
             avatar: false,
-            ...NEW_ENEMY_STATS,
+            ...EMPTY_ENEMY_FIELDS,
             parts: [],
           });
     setEditor({
@@ -334,101 +665,269 @@ export default function GameShell() {
   }
   function closeOverlay() {
     if (screen === 'menu' && !menuMotion.back()) return;
-    if (overlay === 'settings' && screen === 'menu' && profile)
-      setStorageError(!saveProfile(profile));
+    if (overlay === 'settings' && screen === 'menu' && profile) persist(profile);
     setOverlay(null);
   }
+  /**
+   * Play was pressed on the start screen: exactly the slot the player chose then is loaded (not
+   * whatever the shared selection says now: another tab may have changed it while the artwork was
+   * built) and the menu shows. Answers with the reason when that slot can no longer be played.
+   */
+  function startProfile(ready: AssetPack, choice: PlayChoice): string | null {
+    const loaded = loadProfileOfSlot(choice.slot, choice.expect);
+    if (!loaded) {
+      // Nothing was started: the selector shows again, read afresh, and builds the artwork again.
+      if (!pack) ready.dispose();
+      return PROFILE_CHANGED;
+    }
+    liveSession.current += 1;
+    setSession(liveSession.current);
+    slot.current = choice.slot;
+    keeper.current = null;
+    stage.background.efficient = loaded.settings.efficient;
+    setStorageError(false);
+    setStartUnsaved(!choice.saved);
+    setProfile(loaded);
+    setPack(ready);
+    setSelecting(false);
+    setMenuMotion(new MainMenuMotion());
+    setMusicRequest({ mode: 'menu' });
+    // The start screen comes first whatever the address; then the area the address names at this
+    // moment (Back, Forward and Home before Play only moved it). Later calls change nothing.
+    feed({ type: 'start' });
+    return null;
+  }
+  /** The menu's way back to the profile selector: nothing of this profile stays in the frame. */
+  function openProfiles() {
+    if (screen !== 'menu' || !profile) return;
+    // Settings stay live until they close; the profile is saved before it goes.
+    if (overlay === 'settings') persist(profile);
+    // Whatever of this profile is still on its way (a file being read) now belongs to a past session.
+    liveSession.current += 1;
+    endSession();
+    setStartUnsaved(false);
+    setOverlay(null);
+    setLocalSources(false);
+    setContinueRun(false);
+    setProfileClass(new ProfileClassAllowance());
+    setMenuMotion(new MainMenuMotion());
+    setProfile(null);
+    setSelecting(true);
+  }
+  // The address follows the screen, and Back/Forward move between areas without loading anything.
+  // One sequencer (`core/app-history.ts`) owns every history write and every traversal; this
+  // component feeds it events and runs the one command each step may return.
+  const sequence = useRef<FrameHistory | null>(null);
+  // The editor's own exit request, the very function its "Exit tank creator" button calls.
+  const exitGuard = useRef<(() => boolean) | null>(null);
+  const feedLatest = useRef<(event: FrameEvent) => void>(() => {});
+  function currentView(): FrameView {
+    return {
+      screen,
+      returnTo: editor?.returnTo ?? null,
+      // The selector has no address of its own: it counts like a dialog on the menu.
+      dialogOpen: screen === 'menu' && (overlay !== null || selecting),
+      busy: menuMotion.busy,
+    };
+  }
+  function run(command: FrameCommand) {
+    if (command.type === 'push') {
+      pushAddress(command.address);
+      feed({ type: 'settled' }); // a traversal that waited for the push may go on
+    } else if (command.type === 'apply') {
+      if (command.action === 'open-editor') edit(newEnemyTank(), false, true);
+      else if (command.action === 'open-arena') showScreen('arena');
+      else showScreen(command.action === 'open-library' ? 'library' : 'menu');
+    } else if (command.type === 'ask-exit') {
+      exitGuard.current?.(); // the editor opens its dialog, or stays inert: either way it stays
+      feed({ type: 'answered' });
+    } else {
+      loadEditorTank(); // the picker's own back
+      feed({ type: 'answered' });
+    }
+  }
+  function feed(event: FrameEvent) {
+    const current = sequence.current;
+    if (!current) return;
+    const result = advance(current, event, currentView());
+    sequence.current = result.state;
+    if (result.command) run(result.command);
+  }
+  feedLatest.current = feed;
+  useEffect(() => {
+    sequence.current = createHistory(currentAddress());
+    const stop = listenToAddress((address) => feedLatest.current({ type: 'pop', address }));
+    // The moving menu has no React state of its own, so the stage's steps look again.
+    const unsubscribe = stage.subscribe({
+      beforeStep: () => feedLatest.current({ type: 'settled' }),
+    });
+    return () => {
+      stop();
+      unsubscribe();
+    };
+  }, [stage]);
+  useEffect(() => {
+    // Before the start screen is done a loaded address (such as /editor) waits for its area.
+    if (pack) feedLatest.current({ type: 'screen' });
+  }, [pack, screen]);
   const settings = profile?.settings;
+  // One value for the canvas HUD and the overlays, from the real view, the device kind, the
+  // safe-area insets and the weapon panel's height: a change of any of them makes a new one.
+  const weaponPanelHeight = world ? firePanelHeight(world.player) : 0;
+  const view = useSyncExternalStore(
+      subscribeViews,
+      () => views.current,
+      () => views.current,
+    ),
+    device = useSyncExternalStore(
+      subscribeDevice,
+      () => hudEnvironment.current,
+      () => hudEnvironment.current,
+    );
+  const layouts = useRef<{
+    view: WindowView;
+    device: HudEnvironment;
+    height: number;
+    layout: HudLayout;
+  } | null>(null);
+  // The same function serves the viewport's own view listener, so a resized window is drawn with
+  // its layout in the same frame, and an unchanged input gives the very same object (the renderer
+  // takes a new object to mean a new layout).
+  const layoutFor = useCallback(
+    (shown: WindowView) => {
+      const last = layouts.current;
+      if (
+        last &&
+        last.view === shown &&
+        last.device === device &&
+        last.height === weaponPanelHeight
+      )
+        return last.layout;
+      const layout = shownHudLayout(shown, device.kind, weaponPanelHeight, device.insets);
+      layouts.current = { view: shown, device, height: weaponPanelHeight, layout };
+      return layout;
+    },
+    [device, weaponPanelHeight],
+  );
+  const hudPlacement = useMemo(() => layoutFor(view), [layoutFor, view]);
+  // The path Next.js's router holds, for tests: it must follow the address the frame writes.
+  const routerPath = usePathname();
+  const updateState = {
+    runInProgress: world !== null,
+    onMainMenu: !!pack && !!profile && screen === 'menu' && overlay === null,
+    unsaved: storageError || startUnsaved,
+  };
+  const mayReload = mayReloadForUpdate(updateState);
+  const atMenu = !!pack && !!profile && !selecting && screen === 'menu';
+  // Continue also takes up a save of an older version, as far as the plan's fallback goes, and
+  // the backup behind a newer one.
+  const continues =
+    savedRun === 'continue' || savedRun === 'outdated' || savedRun === 'older-backup';
+  // A run is never left unsaved without a word: the menu says what a run from Play would do, and
+  // a run that is not saved says so while it goes on. This notice is also the only warning before
+  // Continue replaces a save of another version.
+  const saveNotice = storageError
+    ? 'LOCAL SAVING UNAVAILABLE'
+    : atMenu && savedRun === 'unusable'
+      ? 'SAVED RUN COULD NOT BE READ · PLAY WILL NOT SAVE · NEW GAME REPLACES IT'
+      : atMenu && savedRun === 'outdated'
+        ? 'THE GAME WAS UPDATED · CONTINUE RESTARTS THE RUN AT YOUR LEVEL WITH YOUR TANKS'
+        : atMenu && savedRun === 'newer'
+          ? 'SAVED RUN IS FROM A NEWER VERSION · PLAY WILL NOT SAVE · NEW GAME REPLACES IT'
+          : atMenu && savedRun === 'older-backup'
+            ? 'SAVED RUN IS FROM A NEWER VERSION · CONTINUE PLAYS ITS BACKUP WITHOUT SAVING · NEW GAME REPLACES IT'
+            : atMenu && savedRun === 'keep'
+              ? 'SAVED RUN NOT AVAILABLE · PLAY MAY NOT SAVE'
+              : world && runUnsaved
+                ? 'THIS RUN IS NOT SAVED'
+                : startUnsaved
+                  ? 'CHANGES MAY NOT BE SAVED'
+                  : '';
+  // A reload asked for and still on its way is dropped as soon as it may not happen any more, for
+  // instance when the player starts a run. In the commit itself: no takeover can come between.
+  useLayoutEffect(() => {
+    if (!mayReload) appUpdate.cancel();
+  }, [appUpdate, mayReload]);
   return (
     <main
+      ref={shell}
       className="site-shell"
-      onPointerDownCapture={() => audio?.unlock()}
-      onKeyDownCapture={() => audio?.unlock()}
+      data-window-view=""
+      // A chosen draw size; without one (no profile yet, or none chosen) the stylesheet's default
+      // for the device is in charge.
+      style={
+        settings?.drawSize != null
+          ? ({ '--draw-size': settings.drawSize } as CSSProperties)
+          : undefined
+      }
+      data-router-path={routerPath}
+      onPointerDownCapture={() => audioOutput.unlock()}
+      // A touch counts as a user gesture for audio only when the finger lifts.
+      onPointerUpCapture={() => audioOutput.unlock()}
+      // A press from assistive technology may come as a click alone.
+      onClickCapture={() => audioOutput.unlock()}
+      onKeyDownCapture={() => audioOutput.unlock()}
     >
-      <header className="site-header">
-        <a className="project-name" href="/" aria-label="Soap Tank home">
-          <span className="brand-bubbles" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          SOAP TANK
-        </a>
-        <span className="header-caption">AN ARENA SHOOTER MADE OF BUBBLES</span>
-        <div className="window-actions">
-          <button
-            aria-label={actualSize ? 'Enlarge game' : 'Actual size'}
-            title="Toggle actual size"
-            onClick={() => setActualSize(!actualSize)}
-          >
-            {actualSize ? 'FIT' : '1×'}
-          </button>
-          <button
-            aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            title="Fullscreen"
-            onClick={() =>
-              void (fullscreen ? document.exitFullscreen() : frame.current?.requestFullscreen())
-            }
-          >
-            <Icon name="fullscreen" size={15} />
-          </button>
-        </div>
-      </header>
-      <div ref={frame} className={`stage-frame ${actualSize ? 'actual-size' : ''}`}>
-        <div ref={space} className="stage-space">
-          <MainStage runtime={stage} fps={profile?.settings.fps ?? 50}>
-            {!pack ? (
-              <AssetGate
-                onReady={(p) => {
-                  setPack(p);
-                  setMenuMotion(new MainMenuMotion());
-                  setMenuSettings(new MenuSettingsState(profile?.settings.mainFps ?? 50));
-                  setMusicRequest({ mode: 'menu' });
-                  showScreen('menu');
-                }}
-              />
-            ) : null}
+      <div ref={fitProbe} className="stage-fit-probe" aria-hidden="true" />
+      <div className="stage-frame">
+        <div ref={stageSpace} className="stage-space">
+          <MainStage runtime={stage} views={views}>
+            {!pack || selecting ? <AssetGate pack={pack} onReady={startProfile} /> : null}
             {pack && profile && screen === 'menu' ? (
               <MainMenu
                 stage={stage}
                 motion={menuMotion}
                 covered={overlay !== null}
+                main={savedRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
+                replaceable={savedRun === 'unusable' || savedRun === 'newer'}
                 overlayRoot={menuOverlay}
                 onAction={(name) => {
-                  if (menuMotion.busy) return;
+                  if (menuMotion.busy || resuming.current) return;
                   if (name === 'play_btn') {
+                    if (continues) void resumeRun();
+                    else if (savedRun !== 'unknown') openSources();
+                  } else if (name === 'newGame_btn') {
                     if (!menuMotion.open()) return;
-                    setContinueRun(false);
-                    setOverlay('sources');
+                    setOverlay('new-game');
                   } else if (name === 'settings_btn') {
                     if (!menuMotion.open()) return;
                     setOverlay('settings');
                   } else if (name === 'enemyCreator_btn') {
-                    edit({
-                      ...STARTER,
-                      id: 'new',
-                      name: 'My Enemy Tank',
-                      avatar: false,
-                      ...NEW_ENEMY_STATS,
-                      parts: [],
-                    });
+                    edit(newEnemyTank());
                   } else if (name === 'partsPacks_btn') showScreen('library');
+                  else if (name === 'arena_btn') showScreen('arena');
+                  else if (name === 'profiles_btn') openProfiles();
                 }}
               />
             ) : null}
             {pack &&
             profile &&
-            (screen === 'game' ||
+            (inPlay ||
               ((screen === 'creator' || screen === 'viewer') && editor?.returnTo === 'game')) &&
             world ? (
               <>
                 <GameViewport
+                  key={session}
                   world={world}
                   pack={pack}
                   settings={profile.settings}
                   audio={audio}
                   stage={stage}
+                  renderScale={renderScale}
+                  views={views}
+                  layout={hudPlacement}
+                  layoutFor={layoutFor}
+                  insets={device.insets}
+                  // The pause screen's settings are read against a clean picture, and the arena's
+                  // field has no tutorial to tell.
+                  // Nor under a pause button's words while a finger holds them up.
+                  hideCaptions={overlay === 'settings' || pauseHint || world.arena}
+                  // On an upright phone the tank goes too, behind settings and tank information.
+                  hideAvatar={overlay === 'settings' || pauseInfo}
+                  pace={world.arena ? pace : 1}
+                  onStickHeld={world.arena ? setStickHeld : undefined}
                   isUpgradeOpen={() => upgradeRef.current !== null}
+                  closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
                   onReady={() => {
                     if (startingWorld.current !== world) return;
@@ -438,81 +937,101 @@ export default function GameShell() {
                 />
                 <GameHud
                   world={world}
+                  layout={hudPlacement}
                   onMap={() => {
-                    world.cycleMap();
+                    world.command({ type: 'cycle-map' });
                     refresh();
                   }}
                   onPause={() => {
-                    world.pause();
+                    world.command({ type: 'pause' });
                     refresh();
                   }}
                   onEdit={() => {
                     if (!world.canEdit) return;
-                    world.pause();
+                    world.command({ type: 'pause' });
+                    world.command({ type: 'open-edit-offers' });
                     openUpgradeMenu(world, false);
-                    setOverlay('edit-confirm');
+                    setOverlay('edit-choice');
                     refresh();
                   }}
                 />
                 {upgrade ? <UpgradeBackdrop menu={upgrade.menu} /> : null}
-                {screen === 'game' &&
+                {screen === 'arena' && world.arena && world.mode === 'playing' ? (
+                  <ArenaPanel
+                    world={world}
+                    stickHeld={stickHeld}
+                    open={device.kind !== 'phone'}
+                    // Under the weapon panel; upright, where the panel is as wide as the
+                    // screen, under the minimap too.
+                    top={
+                      Math.max(
+                        hudPlacement.rects.weapons.y + weaponPanelHeight,
+                        hudPlacement.upright
+                          ? hudPlacement.rects.minimap.y + hudPlacement.rects.minimap.height
+                          : 0,
+                      ) + 4
+                    }
+                    pace={pace}
+                    onPace={setPace}
+                    onCommand={(command) => {
+                      world.command(command);
+                      refresh();
+                    }}
+                  />
+                ) : null}
+                {inPlay &&
                 world.mode === 'paused' &&
                 (overlay === null || overlay === 'settings') ? (
                   <PausePanel
+                    controls={pauseControls}
                     pack={pack}
+                    poses={world.poses}
                     closeKey={profile.settings.h5}
                     onResume={() => {
-                      world.resume();
+                      world.command({ type: 'resume' });
                       refresh();
                     }}
                     onSettings={() => setOverlay('settings')}
+                    onInfoChange={setPauseInfo}
+                    onHintHeld={setPauseHint}
                     tank={world.player}
                     stage={stage}
-                    fps={profile.settings.fps}
                     covered={overlay === 'settings'}
                     settings={profile.settings}
                     onSettingsChange={settingsChange}
                     onSettingsClose={closeOverlay}
                     onMenu={menu}
+                    renderScale={renderScale}
                   />
                 ) : null}
                 {upgrade ? (
                   <UpgradePanel
+                    renderScale={renderScale}
+                    efficient={profile.settings.efficient}
                     pack={pack}
                     stage={stage}
                     menu={upgrade.menu}
                     active={screen === 'game' && (upgrade.automatic || overlay === 'edit-choice')}
                     current={world.player.design}
                     onSelect={(tank) => {
-                      if (upgrade.automatic) {
-                        if (!world.placeUpgrade(tank)) return;
-                      } else world.editPlayer(tank);
+                      const type = upgrade.automatic ? 'place-upgrade' : 'edit-player';
+                      if (!world.command({ type, design: tank })) return;
                       upgrade.menu.beginClosing();
                       refresh();
                     }}
                     onEdit={(tank) => edit(tank, upgrade.automatic)}
+                    // Back is only in the menu that Edit opened: nothing was chosen, so it ends
+                    // like the old NO did (`cancel-edit`, which resumes the game).
+                    onBack={upgrade.automatic ? undefined : () => upgrade.menu.complete()}
                   />
                 ) : null}
-                {screen === 'game' && world.mode === 'secondary-help' ? (
+                {inPlay && world.mode === 'secondary-help' ? (
                   <SecondaryHelpPanel
+                    layout={hudPlacement}
+                    binding={profile.settings.h8}
                     onClose={() => {
-                      world.closeSecondaryHelp();
+                      world.command({ type: 'close-secondary-help' });
                       refresh();
-                    }}
-                  />
-                ) : null}
-                {screen === 'game' && overlay === 'edit-confirm' ? (
-                  <EditConfirmPanel
-                    onYes={() => {
-                      world.offers = world.getOffers();
-                      upgradeRef.current?.menu.setupOffers(
-                        world.player.design.classId,
-                        world.offers,
-                      );
-                      setOverlay('edit-choice');
-                    }}
-                    onNo={() => {
-                      upgradeRef.current?.menu.complete();
                     }}
                   />
                 ) : null}
@@ -523,9 +1042,8 @@ export default function GameShell() {
             ) : null}
             {pack && profile && screen === 'creator' && editor ? (
               <TankCreator
-                key={editor.initial.id}
+                key={`${session}:${editor.initial.id}`}
                 pack={pack}
-                fps={profile.settings.fps}
                 overGame={editor.returnTo === 'game'}
                 initial={editor.initial}
                 initialSaveName={editor.saveName}
@@ -535,10 +1053,11 @@ export default function GameShell() {
                 unlockedParts={editor.returnTo === 'game' ? world?.unlockedParts : undefined}
                 profileMaxClass={profileClass.value}
                 maxClass={
-                  editor.returnTo === 'game' ? Math.min(6, (world?.progression.level ?? 0) + 1) : 6
+                  editor.returnTo === 'game' ? classLimitForLevel(world?.progression.level ?? 0) : 6
                 }
                 onSave={saveTank}
                 onExit={exitEditor}
+                exitGuard={exitGuard}
                 onLoad={(limits) => {
                   upgradeRef.current?.menu.showChild('viewer');
                   setViewer(limits);
@@ -548,6 +1067,7 @@ export default function GameShell() {
             ) : null}
             {pack && profile && screen === 'viewer' && viewer && editor ? (
               <TankViewer
+                key={session}
                 pack={pack}
                 stage={stage}
                 tanks={profile.tanks}
@@ -567,6 +1087,7 @@ export default function GameShell() {
             ) : null}
             {pack && profile && screen === 'library' ? (
               <TankLibrary
+                key={session}
                 pack={pack}
                 tanks={profile.tanks}
                 onBack={() => showScreen('menu')}
@@ -591,13 +1112,32 @@ export default function GameShell() {
                 }
               }}
             >
-              {pack && settings && overlay === 'settings' && screen !== 'game' ? (
+              {pack && settings && overlay === 'settings' && !inPlay ? (
                 <SettingsPanel
-                  menuState={menuSettings}
                   settings={settings}
                   onChange={settingsChange}
                   onClose={closeOverlay}
                 />
+              ) : null}
+              {pack && profile && overlay === 'new-game' ? (
+                <Dialog title="Start a new game?" onClose={closeOverlay}>
+                  <p>Your saved run will be replaced when the new game starts.</p>
+                  <div className="dialog-actions" style={{ justifyContent: 'flex-end' }}>
+                    <button className="game-button" onClick={closeOverlay}>
+                      CANCEL
+                    </button>
+                    <button
+                      className="game-button primary"
+                      onClick={() => {
+                        replaceSave.current = true;
+                        setContinueRun(false);
+                        setOverlay('sources');
+                      }}
+                    >
+                      NEW GAME
+                    </button>
+                  </div>
+                </Dialog>
               ) : null}
               {pack && profile && overlay === 'sources' ? (
                 <Dialog title="Choose your tanks" onClose={closeOverlay}>
@@ -638,24 +1178,25 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
-      <footer className="site-footer">
-        <span>SOAP TANK</span>
-        <p>
-          <kbd>W</kbd>
-          <kbd>A</kbd>
-          <kbd>S</kbd>
-          <kbd>D</kbd> move <b>·</b> mouse aim & fire <b>·</b> <kbd>SPACE</kbd> secondary <b>·</b>{' '}
-          <kbd>P</kbd> / <kbd>ESC</kbd> pause
+      {/* The notices over the bottom of the window take no room from the stage. They stack, so
+          that no two overlap; on a short menu they keep to a corner, clear of the buttons. */}
+      <div className="notices" data-menu={atMenu || undefined}>
+        <UpdateNotice
+          shown={showsUpdateNotice({ ...updateState, updateReady })}
+          onReload={() => appUpdate.apply()}
+        />
+        <KeysNotice
+          text={
+            updateState.onMainMenu && profile && !profile.unsetKeysNoticeDismissed
+              ? unsetKeysNotice(profile.settings)
+              : ''
+          }
+          onDismiss={() => updateProfile((p) => ({ ...p, unsetKeysNoticeDismissed: true }))}
+        />
+        <p className="save-notice" aria-live="polite">
+          {saveNotice}
         </p>
-        <span>{storageError ? 'LOCAL SAVING UNAVAILABLE' : 'LOCAL SAVE'}</span>
-      </footer>
-      <details className="about-details">
-        <summary>About Soap Tank</summary>
-        <p>
-          Soap Tank is a free, open-source arena shooter where every tank is built from bubbles. The
-          artwork is a placeholder until the game&apos;s own artwork is ready.
-        </p>
-      </details>
+      </div>
     </main>
   );
 }

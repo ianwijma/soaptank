@@ -1,0 +1,209 @@
+// The one owner of the app frame's history (docs/architecture.md, "App frame and addresses").
+// Every history write and every traversal goes through `advance`: a pure step from the current
+// state and one event to the next state and at most one command. The shell only feeds events and
+// runs commands; it keeps no history flags of its own. No browser here.
+//
+// At any moment exactly one of these is in progress (`phase`):
+//   idle      nothing; an in-app area change is turned into a pushed address
+//   handling  a Back/Forward is being answered (the editor's exit request, the picker's back)
+//   settling  waiting for the screen to settle: an area change that a traversal caused has not
+//             been committed yet, or the moving menu keeps the next traversal waiting
+//
+// The frame never moves the browser through its history, and it never rewrites an entry. It does
+// not know where in the history the browser stands. When a Back/Forward lands on an address whose
+// area the frame is not going to show (the editor was asked to exit and has not confirmed yet,
+// the editor is inert, the traversal is refused), the address of the area it shows is pushed:
+// the address bar reads right at once, and the entries that were ahead are dropped, as after any
+// ordinary navigation. Confirming the editor's dialog is an ordinary area change in the app.
+//
+// Only the browser's latest position matters. A traversal that arrives while the sequencer is
+// busy replaces the one waiting (the browser already stands on it; the earlier ones are history),
+// and it is judged from the area the frame shows when the sequencer is free again.
+
+import {
+  addressOf,
+  popAction,
+  type FrameAddress,
+  type FrameScreen,
+  type PopAction,
+} from './app-frame';
+
+/** What the shell shows right now, as far as traversals care. */
+export interface FrameView {
+  screen: FrameScreen;
+  /** The screen the editor was opened from (null when no editor is open). */
+  returnTo: FrameScreen | null;
+  /** A settings or run-sources dialog is open on the menu. */
+  dialogOpen: boolean;
+  /** The menu's own motion is still running. */
+  busy: boolean;
+}
+
+type AppliedAction = 'open-menu' | 'open-library' | 'open-editor' | 'open-arena';
+type AskedAction = 'request-exit' | 'close-picker';
+
+export interface FrameHistory {
+  phase: 'idle' | 'handling' | 'settling';
+  /** False until the start screen is done: before Play nothing is queued or applied. */
+  started: boolean;
+  /** The address the browser is on, as of the latest popstate or push (null: not a frame path). */
+  browser: FrameAddress | null;
+  /** The address of the area the frame shows. */
+  frame: FrameAddress;
+  /** The address of the latest traversal that arrived while another step was in progress. */
+  pending: { address: FrameAddress | null } | null;
+  /** The traversal being answered (phase `handling`). */
+  current: { address: FrameAddress | null; action: AskedAction } | null;
+  /** `settling` only: a screen change was applied and its commit is awaited. */
+  applied: boolean;
+}
+
+export type FrameEvent =
+  /** The header link before Play: only the address moves. */
+  | { type: 'navigate'; address: FrameAddress }
+  /** Play was pressed: show the area the address names now. */
+  | { type: 'start' }
+  /** React committed a screen: the frame now shows `view.screen`. */
+  | { type: 'screen' }
+  /** The browser moved to another entry (`address` null: a path the frame has no area for). */
+  | { type: 'pop'; address: FrameAddress | null }
+  /** Time passed (a push, a stage step): see whether a waiting traversal can go on. */
+  | { type: 'settled' }
+  /** The shell ran `ask-exit` or `close-picker`: the editor has answered, whatever it said. */
+  | { type: 'answered' };
+
+export type FrameCommand =
+  | { type: 'push'; address: FrameAddress }
+  | { type: 'apply'; action: AppliedAction }
+  | { type: 'ask-exit' }
+  | { type: 'close-picker' };
+
+export interface FrameStep {
+  state: FrameHistory;
+  command: FrameCommand | null;
+}
+
+/** The state of a page that has just loaded on `address`. */
+export function createHistory(address: FrameAddress | null): FrameHistory {
+  return {
+    phase: 'idle',
+    started: false,
+    browser: address,
+    frame: '/',
+    pending: null,
+    current: null,
+    applied: false,
+  };
+}
+
+/** A menu that is still moving keeps its buttons from acting; a traversal waits for it too. */
+function ready(view: FrameView): boolean {
+  return !(view.screen === 'menu' && !view.dialogOpen && view.busy);
+}
+
+/** What Back/Forward does to this view: a dialog on the menu keeps the menu's buttons from acting. */
+export function resolveTraversal(view: FrameView, address: FrameAddress | null): PopAction {
+  const action = popAction(view.screen, view.returnTo, address);
+  return action !== 'none' && view.screen === 'menu' && view.dialogOpen ? 'refuse' : action;
+}
+
+function step(state: FrameHistory, command: FrameCommand | null = null): FrameStep {
+  return { state, command };
+}
+
+/** A new entry for `address`: the only place a push is decided. */
+function push(state: FrameHistory, address: FrameAddress): FrameStep {
+  return step(
+    {
+      ...state,
+      phase: state.pending ? 'settling' : 'idle',
+      applied: false,
+      current: null,
+      browser: address,
+    },
+    { type: 'push', address },
+  );
+}
+
+/** Idle with nothing pending: an area the address does not show yet gets its address pushed. */
+function settleIdle(state: FrameHistory): FrameStep {
+  const idle = { ...state, phase: 'idle' as const, applied: false };
+  return idle.frame === idle.browser ? step(idle) : push(idle, idle.frame);
+}
+
+/** Handle the waiting traversal, judged from the area the frame shows now. */
+function drain(state: FrameHistory, view: FrameView): FrameStep {
+  const next = state.pending;
+  if (!next) return settleIdle(state);
+  if (!ready(view)) return step({ ...state, phase: 'settling', applied: false });
+  const s = { ...state, pending: null };
+  const action = resolveTraversal(view, next.address);
+  if (action === 'none') return settleIdle(s);
+  if (action === 'request-exit' || action === 'close-picker')
+    return step(
+      { ...s, phase: 'handling', current: { address: next.address, action } },
+      { type: action === 'request-exit' ? 'ask-exit' : 'close-picker' },
+    );
+  // Refused: the area the frame shows gets its address back.
+  if (action === 'refuse') return push(s, addressOf(view.screen));
+  return step({ ...s, phase: 'settling', applied: true }, { type: 'apply', action });
+}
+
+function answered(state: FrameHistory, view: FrameView): FrameStep {
+  if (state.phase !== 'handling' || !state.current) return step(state);
+  const done = { ...state, current: null };
+  // A later traversal overtook the one that was answered: the browser stands there now, and
+  // that one is handled from the area the frame shows.
+  if (done.pending) return drain({ ...done, phase: 'idle' }, view);
+  // The frame stays in the area it shows (the editor with its dialog open, or inert behind its
+  // guide or dialog; the picker's back stays in the editor): its address goes back on top.
+  return push(done, addressOf(view.screen));
+}
+
+function pop(state: FrameHistory, address: FrameAddress | null, view: FrameView): FrameStep {
+  const base = { ...state, browser: address };
+  // Before Play there is no queue: the address moves and nothing else.
+  if (!state.started) return step(base);
+  // The latest position wins: a traversal still waiting is history now.
+  const queued = { ...base, pending: { address } };
+  const waiting = state.phase === 'settling' && !state.applied;
+  return state.phase === 'idle' || waiting ? drain(queued, view) : step(queued);
+}
+
+/** The next state and at most one command for `event`. `view` is what the shell shows right now. */
+export function advance(state: FrameHistory, event: FrameEvent, view: FrameView): FrameStep {
+  switch (event.type) {
+    case 'navigate':
+      return state.started || state.browser === event.address
+        ? step(state)
+        : push(state, event.address);
+    case 'start': {
+      if (state.started) return step(state);
+      // The menu's address, or a path with no area, shows the menu.
+      const area = popAction('menu', null, state.browser);
+      const action: AppliedAction =
+        area === 'open-editor' || area === 'open-library' || area === 'open-arena'
+          ? area
+          : 'open-menu';
+      return step(
+        { ...state, started: true, phase: 'settling', applied: true },
+        { type: 'apply', action },
+      );
+    }
+    case 'screen': {
+      if (!state.started) return step(state);
+      const shown = { ...state, frame: addressOf(view.screen) };
+      // The commit of a traversal's area change: the browser already moved, nothing is pushed.
+      if (shown.phase === 'settling' && shown.applied)
+        return drain({ ...shown, phase: 'idle', applied: false }, view);
+      if (shown.phase === 'idle') return settleIdle(shown);
+      return step(shown); // another step is in flight; it settles the address when it ends
+    }
+    case 'pop':
+      return pop(state, event.address, view);
+    case 'settled':
+      return state.phase === 'settling' && !state.applied ? drain(state, view) : step(state);
+    case 'answered':
+      return answered(state, view);
+  }
+}

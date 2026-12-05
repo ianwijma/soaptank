@@ -1,6 +1,6 @@
 import { importAvatarFixture } from './avatar-attachments';
 import { setFieldFixtureLayout } from './field-layout';
-import type { ArtClip } from '../../src/game/assets/art-clip';
+import type { ArtClip } from '../../src/game/core/art/art-clip';
 import { Container, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
@@ -91,7 +91,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
   try {
     panel('Actual enemy / ally / display-only order');
     const originals = actors.map(view);
-    const pose = pack.partClip(d, d.design.parts[0]);
+    const pose = world.poseStore.partClip(d, d.design.parts[0]);
     const poseState = (clip: ArtClip): unknown => ({
       age: clip.age,
       frame: clip.frame,
@@ -108,7 +108,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
     const pureReads =
       before ===
       JSON.stringify({
-        pose: poseState(pack.partClip(d, d.design.parts[0])),
+        pose: poseState(world.poseStore.partClip(d, d.design.parts[0])),
         rng: world.rng.state,
         age: d.artAge,
         children: d.displayChildren,
@@ -202,7 +202,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
       emptyInput(),
     );
     applyProjectileStatus(world, protectedTank, 'infect');
-    childView = new TankView(protectedTank.design, pack, textures);
+    childView = new TankView(protectedTank.design, pack, textures, world.poses);
     let paintIndex = 5;
     const paint = (label: string, target = childView!, tank = protectedTank) => {
       target.update(tank);
@@ -245,7 +245,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
     const statusTank = make('retained status', 'enemy', 0);
     applyProjectileStatus(world, statusTank, 'stun');
     applyProjectileStatus(world, statusTank, 'infect');
-    statusView = new TankView(statusTank.design, pack, textures);
+    statusView = new TankView(statusTank.design, pack, textures, world.poses);
     statusView.update(statusTank);
     const statusChildren = [...statusView.container.children];
     statusTank.dead = true;

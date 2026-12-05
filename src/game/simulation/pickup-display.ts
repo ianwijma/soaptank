@@ -1,9 +1,9 @@
 import type { Field, Pickup, Tank } from '../core/types';
 import metadata from '../data/pickup-display.json';
 import type { World } from './world';
-import { ArtClip } from '../assets/art-clip';
-import { DisplayListCache } from '../assets/display-list';
-import type { SpriteInfo } from '../assets/asset-pack';
+import { ArtClip } from '../core/art/art-clip';
+import { DisplayListCache } from '../core/art/display-list';
+import type { SpriteInfo } from '../core/art/art-types';
 
 const sprites = metadata.sprites as unknown as Record<number, SpriteInfo>;
 const lists = new DisplayListCache();
@@ -52,20 +52,18 @@ export class PickupDisplays {
   private instances = new WeakMap<Pickup, Instance>();
   private layers = new WeakMap<Field, Set<Pickup>>();
   private cohort = 0;
-  private clocks = new Set<WeakRef<Clock>>();
+  /** Advancing clocks in insertion order: construct or attach until removal or field unload. */
+  private clocks = new Set<Clock>();
+  private clockOf = new WeakMap<Pickup, Clock>();
   /** Independent host artwork entropy. Never consumes gameplay RNG or a UID. */
   constructor(private artworkRandom: () => number = Math.random) {}
-  private *liveClocks() {
-    for (const reference of this.clocks) {
-      const clock = reference.deref();
-      if (clock) yield clock;
-      else this.clocks.delete(reference);
-    }
+  get clockCount() {
+    return this.clocks.size;
   }
   /** Before the Main run: surviving timelines enter their next authored frame. */
   enterFrame() {
     this.cohort++;
-    for (const clock of this.liveClocks())
+    for (const clock of this.clocks)
       if (clock.initialized && this.cohort >= clock.advanceAt) clock.pose.enterFrame();
   }
   /** Initial frame scripts run after the constructor/Main listener, before EXIT.
@@ -73,7 +71,7 @@ export class PickupDisplays {
    * hold; zero/one self-targets and the unscripted31-frame root retain it.
    */
   advanceArtwork() {
-    for (const clock of this.liveClocks()) {
+    for (const clock of this.clocks) {
       if (!clock.initialized) {
         clock.pose.enterFrame();
         clock.pose.runFrameScripts();
@@ -91,14 +89,15 @@ export class PickupDisplays {
     const pose = new ArtClip(source.symbol, sourceClips, this.artworkRandom);
     pose.construct();
     const clock: Clock = { pose, born: this.cohort, initialized: false, advanceAt: Infinity };
-    this.clocks.add(new WeakRef(clock));
+    this.clocks.add(clock);
+    this.clockOf.set(pickup, clock);
     const clip: PickupClip = Object.freeze({
       symbol: source.symbol,
       totalFrames: source.frameCount,
       registersFrame1: source.registersFrame1,
       pose,
       get playback() {
-        // Retaining the lifetime handle also retains its clock, even after removeChild.
+        // The handle stays readable after removeChild, at the clock's last frame.
         return Object.freeze({
           status: 'retained' as const,
           currentFrame: clock.pose.frame,
@@ -121,6 +120,11 @@ export class PickupDisplays {
     if (!children) this.layers.set(field, (children = new Set()));
     children.add(pickup);
     instance.parent = field;
+    this.clocks.add(this.clockOf.get(pickup)!);
+  }
+  /** Field unload: the layer and its children are kept, but nothing on it animates again. */
+  unload(field: Field) {
+    for (const pickup of this.owned(field)) this.clocks.delete(this.clockOf.get(pickup)!);
   }
   /** Setup: denomination, callback, then avatar. No parenting or timeline writes. */
   setup(pickup: Pickup, value: number, callbackField: Field, avatar: Tank) {
@@ -137,6 +141,7 @@ export class PickupDisplays {
     if (!instance || instance.parent !== field) throw new PickupChildRemovalError();
     this.layers.get(field)!.delete(pickup);
     instance.parent = null;
+    this.clocks.delete(this.clockOf.get(pickup)!);
   }
   *owned(field: Field): IterableIterator<Pickup> {
     yield* this.layers.get(field) ?? [];

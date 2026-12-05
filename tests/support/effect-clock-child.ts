@@ -1,5 +1,5 @@
-import type { ArtClip } from '../../src/game/assets/art-clip';
-import type { DisplayPlacement } from '../../src/game/assets/asset-pack';
+import type { ArtClip } from '../../src/game/core/art/art-clip';
+import type { DisplayPlacement } from '../../src/game/core/art/art-types';
 
 /** getChildAt paths follow render order, not a retained Map's insertion history.
  * This maps the candidate's authored children only; it does not emulate

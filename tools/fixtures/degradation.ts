@@ -1,5 +1,6 @@
 import { Application } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { hitPart } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
 import { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
@@ -50,9 +51,10 @@ export async function showDegradationProof(pack: AssetPack, host: HTMLElement) {
       })),
     ],
   };
-  const enemy = createTank(500, design, 'enemy'),
-    player = createTank(501, { ...design, avatar: true }, 'player');
-  const view = new TankView(design, pack, textures);
+  // Enemy and player health come from the build, so the fixture gives both its own 100.
+  const enemy = createTank(500, design, 'enemy', 0, 0, design.life),
+    player = createTank(501, { ...design, avatar: true }, 'player', 0, 0, design.life);
+  const view = new TankView(design, pack, textures, world.poses);
   view.container.position.set(275, 225);
   app.stage.addChild(view.container);
   const hashSmall = () => {
@@ -71,7 +73,7 @@ export async function showDegradationProof(pack: AssetPack, host: HTMLElement) {
     ctx.drawImage(app.canvas, 0, 0, 550, 450);
     hashes.push(hashSmall());
     const p = tank.design.parts[2];
-    hits.push(pack.hitPart(tank, p, p.x, p.y));
+    hits.push(hitPart(world.poses, tank, p, p.x, p.y));
     hidden.push([...tank.hiddenParts]);
     // One row per snapshot, with an identical pose and scale.
     sheetContext.drawImage(canvas, 100, 195, 350, 60, 100, y, 350, 60);

@@ -1,13 +1,14 @@
 /** Candidate only: consumes already frozen words. Never produces an oracle. */
 import fixture from '../fixtures/world-motion.json';
 import { World, emptyInput } from '../../src/game/simulation/world';
+import { movementFrom } from '../../src/game/core/movement';
 import {
   displayMatrixPoint,
   displayMatrixProduct,
   inverseDisplayMatrix,
   type DisplayMatrix,
 } from '../../src/game/core/display-transform';
-import type { Vec } from '../../src/game/core/types';
+import type { InputFrame, Vec } from '../../src/game/core/types';
 
 type Row = (typeof fixture.samples)[number];
 export function values(row: Row): Record<string, number> {
@@ -87,9 +88,30 @@ interface CameraSnapshot {
   mask: number;
   rootGlobal: Vec;
 }
+/**
+ * The fixture was recorded with each velocity axis moving on its own. A diagonal no longer does
+ * (step 8: one top speed), so the diagonal phases move by that earlier rule, and the camera
+ * arithmetic is still compared with what was recorded. The straight phases use the game's rule.
+ */
+function moveEachAxis(world: World) {
+  (world as unknown as { movePlayer(input: InputFrame): void }).movePlayer = ({ move }) => {
+    const velocity = world.player.velocity;
+    for (const axis of ['x', 'y'] as const) {
+      let v = velocity[axis];
+      if (move[axis]) v = Math.max(-6, Math.min(6, v + Math.sign(move[axis]) * 0.6));
+      else {
+        v -= Math.sign(v) * 0.09;
+        if (Math.abs(v) < 0.5) v = 0;
+      }
+      velocity[axis] = v;
+    }
+    world.shiftFieldObjects(velocity);
+  };
+}
 export function publicSequence(phase: (typeof directions)[number]) {
   const world = new World([], [], 4),
     field = world.currentWrapper;
+  if (phase === 'both' || phase === 'negative') moveEachAxis(world);
   const snapshots: CameraSnapshot[] = [];
   const snapshot = (label: string, age: number) => {
     const read = world.fieldDisplays.read(field),
@@ -112,15 +134,20 @@ export function publicSequence(phase: (typeof directions)[number]) {
   };
   for (let age = 1; age <= 40; age++) {
     const input = emptyInput();
-    if (age <= 10) {
-      input.right = phase === 'right' || phase === 'both';
-      input.down = phase === 'down' || phase === 'both';
-      input.left = input.up = phase === 'negative';
-    }
+    if (age <= 10)
+      Object.assign(
+        input,
+        movementFrom({
+          right: phase === 'right' || phase === 'both',
+          down: phase === 'down' || phase === 'both',
+          left: phase === 'negative',
+          up: phase === 'negative',
+        }),
+      );
     world.step(input);
     if ([1, 2, 10, 20, 40].includes(age)) snapshot(phase, age);
   }
-  world.mainEffects.position = { x: 0.07, y: -0.07 };
+  world.shake.position = { x: 0.07, y: -0.07 };
   snapshot(phase + '-fraction', 40);
   if (phase === 'both') {
     const origin = world.actorParents.point(world.player, field)!;

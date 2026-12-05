@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { PAUSE, PauseMotion } from '../src/game/core/pause-motion';
+import { PAUSE, PAUSE_PROGRESS_LAST, PauseMotion } from '../src/game/core/pause-motion';
 import { displayPixel, displayAlpha } from '../src/game/core/display-values';
 const frames = (motion: PauseMotion, count: number) => {
   for (let i = 0; i < count; i++) motion.advance();
@@ -71,11 +71,32 @@ test('hover eases from base scales and resume waits for reverse preparation', ()
   motion.advance();
   expect(motion.scales.btn5_mc).toBeCloseTo(1.05, 8);
   frames(motion, 100);
-  expect(motion.blurFrame).toBe(39);
+  expect(motion.progress).toBe(39);
   motion.phase = 'closing';
   frames(motion, 40);
   expect(motion.finished).toBe(false);
   expect(motion.layerAlpha).toBeLessThanOrEqual(0);
+  motion.advance();
+  expect(motion.finished).toBe(true);
+});
+
+test('progress counts up to 39, holds in Info, and counts back down on close', () => {
+  const motion = new PauseMotion();
+  expect([motion.progress, motion.progressFraction]).toEqual([0, 0]);
+  frames(motion, 20);
+  expect(motion.progress).toBe(20);
+  expect(motion.progressFraction).toBeCloseTo(20 / PAUSE_PROGRESS_LAST, 12);
+  motion.phase = 'info';
+  frames(motion, 60);
+  expect([motion.progress, motion.progressFraction]).toEqual([39, 1]);
+  motion.phase = 'closing';
+  frames(motion, 19);
+  expect(motion.progress).toBe(20);
+  frames(motion, 20);
+  expect(motion.progress).toBe(0);
+  motion.advance();
+  expect([motion.progress, motion.progressFraction]).toEqual([-1, 0]);
+  expect(motion.finished).toBe(false);
   motion.advance();
   expect(motion.finished).toBe(true);
 });

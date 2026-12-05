@@ -41,7 +41,9 @@ import { createTank } from '../../src/game/simulation/tank';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { showTacticalHudProof } from './tactical-hud';
 import { runPlaythrough } from '../playthrough/browser';
+import { replayStoredRun } from './recorded-run';
 import { showPauseFlow } from './pause-flow';
+import { showHudLayoutFixture } from './hud-layout';
 import { showWinScreen } from './screens';
 import { showDegradationProof } from './degradation';
 import { showCrossingProof, showNestedCrossingProof } from './crossing';
@@ -60,8 +62,8 @@ import { showScreenEffectsProof } from './screen-effects';
 import { showMainEffects } from './main-effects';
 import { showCollapseProof } from './collapse';
 import { showGlowProof } from './glows';
+import { showFieldDiscProof } from './field-disc';
 import { showPartsProof } from './parts';
-import { showPartSnapshots } from './part-snapshots';
 import { showMountedArt } from './mounted-art';
 import { showTurretProtection } from './turret-protection';
 import { showShieldOwnership } from './shield-ownership';
@@ -73,7 +75,6 @@ import { showPartMotion } from './part-motion';
 const fixture = document.querySelector<HTMLSelectElement>('#fixture')!;
 const stage = document.querySelector<HTMLDivElement>('#stage')!;
 const status = document.querySelector<HTMLOutputElement>('#status')!;
-const zoom = document.querySelector<HTMLInputElement>('#zoom')!;
 let pack: AssetPack | undefined, renderer: GameRenderer | undefined, world: World | undefined;
 let unmountScreen: (() => void) | undefined;
 
@@ -92,14 +93,15 @@ function design(id: string, weapon?: number): TankDesign {
 function simulate(count: number) {
   if (!world || !renderer) return;
   const input = emptyInput();
-  world.viewZoom = Number(zoom.value) / 100;
   for (let i = 0; i < count; i++) world.step(input);
-  renderer.draw(world, { ...DEFAULT_SETTINGS, zoom: Number(zoom.value) / 100 });
+  renderer.draw(world, DEFAULT_SETTINGS);
   const beams = world.bullets.filter((b) => b.kind === 'beam' || b.kind === 'healBeam');
   const turrets = world.bullets.filter((b) => b.kind === 'turret');
   status.textContent = `Ready · frame ${world.stats.frames} · ${beams.length} beam(s) · ${turrets.length} turret(s) · builds ${turrets.map((b) => b.build).join(',')} · patients ${world.field.enemies.map((t) => Math.floor(t.life)).join(',')}`;
 }
+let resetSerial = 0;
 async function reset() {
+  resetSerial++;
   if (!pack) return;
   renderer?.destroy();
   unmountScreen?.();
@@ -288,6 +290,21 @@ async function reset() {
     status.textContent = 'Ready · complete control-only run through boss and win';
     return;
   }
+  if (fixture.value === 'recorded-run' || fixture.value === 'recorded-run-tampered') {
+    // Each reset has its own number; a replay that is no longer the latest stops and writes nothing.
+    const mine = resetSerial;
+    delete status.dataset.recordedRun;
+    const report = await replayStoredRun(
+      'bot-seed-17',
+      fixture.value === 'recorded-run-tampered',
+      (text) => (status.textContent = text),
+      () => mine === resetSerial,
+    );
+    if (!report) return;
+    status.dataset.recordedRun = JSON.stringify(report);
+    status.textContent = `Ready · replay of ${report.name}: ${report.ok ? 'every fingerprint matched' : `differs at frame ${report.mismatch?.frame}`}`;
+    return;
+  }
   if (fixture.value === 'part-motion') {
     status.dataset.partMotion = JSON.stringify(await showPartMotion(pack, stage));
     status.textContent = 'Ready · all31 weapon and behavior previews with their motion';
@@ -328,14 +345,14 @@ async function reset() {
     status.textContent = 'Ready · independent mounted charge playback and contact';
     return;
   }
-  if (fixture.value === 'part-snapshots') {
-    status.dataset.partSnapshots = JSON.stringify(await showPartSnapshots(pack, stage));
-    status.textContent = 'Ready · independent frozen part poses and body-only class counting';
-    return;
-  }
   if (fixture.value === 'parts') {
     status.dataset.parts = JSON.stringify(await showPartsProof(pack, stage));
     status.textContent = 'Ready · all gun and behavior module silhouettes';
+    return;
+  }
+  if (fixture.value === 'field-disc') {
+    status.dataset.fieldDisc = JSON.stringify(await showFieldDiscProof(stage));
+    status.textContent = 'Ready · the field disc against its picture';
     return;
   }
   if (fixture.value === 'glows') {
@@ -466,6 +483,11 @@ async function reset() {
     status.textContent = 'Ready · authored win screen';
     return;
   }
+  if (fixture.value === 'hud-layout') {
+    unmountScreen = showHudLayoutFixture(pack, stage);
+    status.textContent = 'Ready · HUD layout, driven by window.hudLayoutFixture';
+    return;
+  }
   if (fixture.value === 'tactical-hud') {
     const proof = await showTacticalHudProof(stage);
     status.dataset.tacticalHud = JSON.stringify(proof);
@@ -485,15 +507,6 @@ async function reset() {
     createTank(1001, design('patient'), 'enemy', 90, 0, 100, 50),
   ];
   importActorFixtures(world);
-  world.hitTest = pack.hitTest;
-  world.displayWidth = pack.tankDisplayWidth;
-  world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
-  world.projectileBounds = (b) =>
-    pack!.projectileBounds(
-      b,
-      b.kind === 'turret' ? world!.allTanks().find((t) => t.uid === b.owner) : undefined,
-    );
   setFieldFixtureLayout(world);
   renderer = new GameRenderer(pack);
   await renderer.init(stage, DEFAULT_SETTINGS);
@@ -513,4 +526,3 @@ fixture.addEventListener('change', () => {
     status.textContent = String(error);
   });
 });
-zoom.addEventListener('input', () => simulate(0));

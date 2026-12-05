@@ -1,4 +1,5 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { readCreatorDesign } from './helpers/creator';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -40,7 +41,7 @@ test(`creator: additive selection, marquee, mirrored group edits and undo`, asyn
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const canvas = page.locator('.creator-workspace canvas');
   // Exact drag coordinates need an unscaled workspace; fitted pointer events lose precision.
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(350);
   const at = async (x: number, y: number) => {
     const bounds = (await canvas.boundingBox())!;

@@ -1,7 +1,12 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { ColorMatrixFilter, Container, Graphics, Sprite } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
+import type { PoseReader } from '../core/art/pose-store';
+import { tankProtectionRadius } from '../core/art/tank-shapes';
 import type { Tank, TankChild, TankDesign } from '../core/types';
 import { partById } from '../data/catalog';
+import { GROWTH_BUBBLE, pinataMatrix, pinataTint } from './growth-colors';
+
+type ColorMatrix = ColorMatrixFilter['matrix'];
 import { SymbolView, type RasterTextures } from './symbol-view';
 
 /** Shared live pose for the world and tank-information portrait. No simulation clocks advance here. */
@@ -10,11 +15,15 @@ export class TankView {
   private parts: { root: Container; animation?: SymbolView; sprite?: Sprite }[];
   private shield = new Graphics();
   private statusMark = new Graphics();
+  private halo = new Graphics({ blendMode: 'add' });
+  private washFilter = new ColorMatrixFilter();
   private mountedShields = new Map<TankChild, Graphics>();
   constructor(
     readonly design: TankDesign,
     private assets: AssetPack,
     private textures: RasterTextures,
+    /** The world's poses. Reading a pose creates and moves nothing; the pack holds none. */
+    private poses: PoseReader,
   ) {
     this.parts = design.parts.map((p) => {
       const root = new Container(),
@@ -36,8 +45,39 @@ export class TankView {
       return { root, animation, sprite };
     });
   }
-  update(t: Tank) {
-    this.container.angle = t.rotation;
+  /** The sprites of the visible parts that draw pictures, each with how many stage pixels one
+   * authored pixel of its part covers now (the part's own scale and everything above it; not the
+   * animation's own scaling of a bubble inside the part). */
+  sprites(): { sprite: Sprite; scale: number }[] {
+    return this.parts.flatMap((part) => {
+      if (!part.root.visible) return [];
+      const t = part.root.worldTransform,
+        scale = Math.hypot(t.a, t.b);
+      return [...(part.sprite ? [part.sprite] : []), ...(part.animation?.sprites() ?? [])].map(
+        (sprite) => ({ sprite, scale }),
+      );
+    });
+  }
+  /** The pack's pictures changed scale: every part takes the new ones now. */
+  retexture() {
+    for (const [i, p] of this.design.parts.entries()) {
+      const { animation, sprite } = this.parts[i];
+      animation?.retexture();
+      if (sprite) {
+        const raster = this.assets.part(p.type);
+        sprite.texture = this.textures.get(raster);
+        sprite.position.set(raster.x, raster.y);
+        sprite.width = raster.width;
+        sprite.height = raster.height;
+      }
+    }
+  }
+  /**
+   * `angles` are the blended body angle and then each part's angle (see `tankAngles`); without
+   * them the tank is drawn at the angles it has now. Only placement is blended, never the poses.
+   */
+  update(t: Tank, angles?: readonly number[]) {
+    this.container.angle = angles ? angles[0] : t.rotation;
     this.container.alpha = 1;
     this.shield.alpha = t.alpha;
     for (const [i, part] of t.design.parts.entries()) {
@@ -46,10 +86,11 @@ export class TankView {
         t.displayChildren.includes(`part:${part.key}`) &&
         !t.hiddenParts.has(part.key) &&
         !t.removedParts.has(part.key);
-      view.root.angle = t.guns.find((g) => g.part.key === part.key)?.angle ?? part.rotation;
+      view.root.angle =
+        angles?.[i + 1] ?? t.guns.find((g) => g.part.key === part.key)?.angle ?? part.rotation;
       if (view.root.visible) {
         view.animation?.setParentAlpha(t.alpha);
-        view.animation?.updatePose(this.assets.partClip(t, part));
+        view.animation?.updatePose(this.poses.partClip(t, part));
         if (view.sprite) {
           view.sprite.alpha = t.alpha;
           const raster = this.assets.livePart(t, part);
@@ -93,17 +134,17 @@ export class TankView {
     ) {
       const diameter = shieldFilm
         ? t.side === 'player'
-          ? (t.shieldDiameter ?? this.assets.protectionRadius(t) * 2)
+          ? (t.shieldDiameter ?? tankProtectionRadius(this.poses, t) * 2)
           : t.radius * 2
-        : this.assets.forcefieldRadius(t) * 2.1;
+        : this.poses.forcefieldRadius(t) * 2.1;
       this.shield
         .circle(0, 0, Number.isNaN(diameter) ? 65 : diameter / 2)
         .fill({ color: 0xaaddff, alpha: 0.07 })
         .stroke({ color: 0xbbeeff, alpha: 0.65, width: 1.5 });
     }
     this.orderChildren(t);
-    this.container.filters = null;
     this.statusMark.clear();
+    this.drawPinata(t);
     if (t.displayChildren.includes('status') && t.status.stun > 0)
       this.statusMark.star(0, -t.radius - 6, 5, 5, 2).fill(0xffffff);
     if (t.displayChildren.includes('infection') && t.status.infect > 0)
@@ -111,6 +152,26 @@ export class TankView {
     else if (t.displayChildren.includes('status') && t.status.sticky > 0)
       this.container.tint = 0xbbb0ff;
     else this.container.tint = 0xffffff;
+  }
+  /** The piñata shimmers in the growth bubble's colours: a wash over the body plus an additive halo. */
+  private drawPinata(t: Tank) {
+    const shimmer = t.pinata ? pinataTint(t.age) : undefined;
+    this.halo.clear();
+    if (shimmer === undefined) {
+      this.container.filters = null;
+      if (this.halo.parent) this.container.removeChild(this.halo);
+      return;
+    }
+    this.washFilter.matrix = pinataMatrix(shimmer) as ColorMatrix;
+    this.container.filters = [this.washFilter];
+    const r = t.radius;
+    this.halo
+      .circle(0, 0, r + 5)
+      .fill({ color: GROWTH_BUBBLE.glow, alpha: 0.1 })
+      .circle(0, 0, r + 1)
+      .stroke({ color: shimmer, alpha: 0.9, width: 2 });
+    this.halo.alpha = t.alpha;
+    this.container.addChild(this.halo);
   }
   private orderChildren(tank: Tank) {
     const entries: [TankChild, Container][] = this.parts.map((view, i) => [
@@ -146,6 +207,8 @@ export class TankView {
     }
     this.shield.destroy();
     this.statusMark.destroy();
+    this.halo.destroy();
+    this.washFilter.destroy();
     for (const view of this.mountedShields.values()) view.destroy();
     this.mountedShields.clear();
     this.container.destroy({ children: true });

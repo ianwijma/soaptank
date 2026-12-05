@@ -1,7 +1,8 @@
 import geometry from '../data/upgrade-screen.json';
 import type { CreatorPrimitive } from './creator-controls';
+import * as exactMath from './exact-math';
 import type { CreatorField } from './creator-palette';
-import type { ArtMatrix } from '../assets/asset-pack';
+import type { ArtMatrix } from './art/art-types';
 import type { Rect, TankDesign, TankPart } from './types';
 import { partById } from '../data/catalog';
 import { displayPixel } from './display-values';
@@ -68,8 +69,8 @@ export function upgradeCardMatrix(index: number, count: number): ArtMatrix {
 
 export function upgradePartBounds(part: TankPart, bounds: Rect): Rect {
   const angle = (part.rotation * Math.PI) / 180,
-    c = Math.cos(angle) * part.scale,
-    s = Math.sin(angle) * part.scale;
+    c = exactMath.cos(angle) * part.scale,
+    s = exactMath.sin(angle) * part.scale;
   const corners = [bounds.x, bounds.x + bounds.width].flatMap((x) =>
     [bounds.y, bounds.y + bounds.height].map((y) => ({
       x: part.x + x * c - y * s,

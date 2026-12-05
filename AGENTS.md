@@ -16,3 +16,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - The JSON files in `src/game/data` are hand-maintained source. Edit them directly and cover rule-relevant changes with tests.
 - Run `bun run check` for rule changes and `bun run test:e2e` for affected browser flows. Run `bun run format` before handing over changes.
 - Deliver work as described in `docs/delivery.md`.
+- While the steps of section 8 of `docs/v2-plan.md` are being worked through, the [Soap Tank Roadmap](https://claude.ai/artifact/9A7gH4u7mQgGkzkathCC88) artifact shows their status. When a thread completes a step, update that step's status in the artifact (its `status` and `label` in the `STEPS` list). Change nothing else in the artifact.

@@ -9,14 +9,16 @@ import {
 } from 'react';
 import type { UpgradeMenu } from '@/game/services/upgrade-menu';
 import type { UpgradeSlotId } from '@/game/core/upgrade-loading';
-import type { AssetPack, ArtMatrix } from '@/game/assets/asset-pack';
+import type { AssetPack } from '@/game/assets/asset-pack';
+import type { ArtMatrix } from '@/game/core/art/art-types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { TankDesign } from '@/game/core/types';
 import { UPGRADE_SCREEN, upgradeWidget, upgradeWeaponSummary } from '@/game/core/upgrade-screen';
 import { CreatorPrimitives } from './creator-controls';
 import { CreatorText } from './creator-text';
-import { useUpgradeArtwork } from './upgrade-artwork';
+import { UPGRADE_ART_CANVAS, useUpgradeArtwork } from './upgrade-artwork';
 import { Dialog } from './ui';
+import type { RenderScaleSource } from '@/game/services/render-scale';
 
 const transform = (m: ArtMatrix) => `matrix(${m.a},${m.b},${m.c},${m.d},${m.tx / 20},${m.ty / 20})`;
 function Group({ matrix, children }: { matrix: ArtMatrix; children: ReactNode }) {
@@ -49,6 +51,9 @@ export function UpgradePanel({
   current,
   onSelect,
   onEdit,
+  onBack,
+  renderScale,
+  efficient,
 }: {
   pack: AssetPack;
   stage: StageRuntime;
@@ -57,6 +62,11 @@ export function UpgradePanel({
   current: TankDesign;
   onSelect: (tank: TankDesign) => void;
   onEdit: (tank: TankDesign) => void;
+  /** Only the menu the Edit button opened has a way back; an upgrade must be chosen. */
+  onBack?: () => void;
+  /** How big the stage is shown, for the previews' sharpness. */
+  renderScale?: RenderScaleSource;
+  efficient?: boolean;
 }) {
   const [hovered, setHovered] = useState(-1),
     [editHovered, setEditHovered] = useState(-1),
@@ -106,7 +116,7 @@ export function UpgradePanel({
       }),
     [menu],
   );
-  const error = useUpgradeArtwork(pack, stage, menu, canvases.current);
+  const error = useUpgradeArtwork(pack, stage, menu, canvases.current, renderScale, efficient);
   const clipId = `upgrade-${useId().replaceAll(':', '')}`,
     card = UPGRADE_SCREEN.viewers.cards[0],
     bounds = card.bounds;
@@ -118,12 +128,8 @@ export function UpgradePanel({
       className="stage-dialog upgrade-screen"
       active={active}
       scrimClassName={active ? '' : 'upgrade-retained-child'}
+      onClose={onBack && menu.motion.cardInputEnabled ? onBack : undefined}
     >
-      {loading.rootFrame !== 4 ? (
-        <Group matrix={UPGRADE_SCREEN.shade.matrix}>
-          <Art symbol={UPGRADE_SCREEN.shade.symbol} />
-        </Group>
-      ) : null}
       <svg width={0} height={0} aria-hidden="true">
         <defs>
           <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
@@ -275,8 +281,8 @@ export function UpgradePanel({
                       <Art symbol={edit.symbol} frame={editHovered === index ? 2 : 1} />
                     </Group>
                     <canvas
-                      width={1100}
-                      height={1100}
+                      width={UPGRADE_ART_CANVAS}
+                      height={UPGRADE_ART_CANVAS}
                       className="upgrade-tank-art"
                       aria-label={`${tank.name} animated tank preview`}
                       ref={(node) => {
@@ -343,6 +349,11 @@ export function UpgradePanel({
             );
           })}
         </div>
+        {onBack && menu.motion.cardInputEnabled ? (
+          <button className="game-button upgrade-back" aria-label="Back" onClick={onBack}>
+            BACK
+          </button>
+        ) : null}
       </div>
       {error ? (
         <output role="alert" className="upgrade-art-error">

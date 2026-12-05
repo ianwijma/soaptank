@@ -1,4 +1,6 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
+import { expectTankInfoSettled } from './helpers/tank-info';
 import { expect, test } from './helpers/frame-paced-test';
 
 test('Info exit keeps the immediate pause key on the returned dialog', async ({ page }) => {
@@ -47,7 +49,7 @@ test(`tank information shows class attributes and returns to a frozen pause`, as
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await page
     .getByRole('dialog', { name: 'Choose your tanks' })
     .getByRole('button', { name: 'PLAY', exact: true })
@@ -63,16 +65,9 @@ test(`tank information shows class attributes and returns to a frozen pause`, as
     'Class1Speed1Armor100%PrimaryWeaponsBasic CannonSecondaryWeaponsN/APassiveWeaponsN/A',
   );
   await expect(dialog.locator('.tank-portrait canvas')).toBeVisible();
-  await expect
-    .poll(
-      async () =>
-        dialog.locator('.tank-portrait').evaluate((node) => {
-          const matrix = new DOMMatrix(getComputedStyle(node.parentElement!).transform);
-          return Math.abs(matrix.e - 359.5);
-        }),
-      { timeout: 15000 },
-    )
-    .toBeLessThan(0.05);
+  // The piece rests at 359.5 of the 550x450 panel, with no view offset: the portrait's real
+  // rectangle is inside the panel and the window, and nothing is cut off.
+  await expectTankInfoSettled(page, dialog, 'tank information', page.viewportSize()!);
   await page.screenshot();
   await dialog.getByRole('button', { name: 'BACK', exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -109,7 +104,7 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
     await page.getByRole('button', { name: 'Win advance 20', exact: true }).click();
   await page.getByRole('button', { name: 'Win advance 5', exact: true }).click();
   await expect(dialog.locator('[data-win-age]')).toHaveAttribute('data-win-age', '63');
-  await expect(dialog.locator('[data-blur-passes]')).toHaveAttribute('data-blur-passes', '19');
+  await expect(dialog.locator('[data-dim-progress]')).toHaveAttribute('data-dim-progress', '39');
   const resume = dialog.getByRole('button', { name: 'Continue Your Game', exact: true });
   await expect(resume).toBeEnabled();
   await resume.hover();

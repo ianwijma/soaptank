@@ -11,15 +11,18 @@ import { tickGuns } from '../src/game/simulation/weapons';
 import { projectileTankCallback } from '../src/game/simulation/projectile-contact';
 import { tickPickups } from '../src/game/simulation/pickups';
 import type { Projectile } from '../src/game/core/types';
+import { projectileContact } from '../src/game/core/art/projectile-art';
 function setup() {
   const world = new World([], [], 10);
   world.hitTest = () => false;
   const target = createTank(
     world.nextId(),
-    { ...STARTER, avatar: false, life: 100, speed: 0 },
+    { ...STARTER, avatar: false },
     'enemy',
     100,
     0,
+    // An enemy's health comes from its build, so the test gives the fixture its own.
+    100,
   );
   world.field.enemies = [target];
   importActorFixtures(world);
@@ -101,7 +104,7 @@ test('friendly half-step contact needs a current-point layer hit; ordinary enemy
   world.hitTest = (t, x) => Math.abs(x - t.x) < 0.01;
   tick(world, b);
   expect(target.life).toBe(100); // Backward point alone cannot open the layer gate.
-  const blocker = createTank(world.nextId(), { ...target.design }, 'enemy', 10, 0);
+  const blocker = createTank(world.nextId(), { ...target.design }, 'enemy', 10, 0, 100);
   world.field.enemies.push(blocker);
   importActorFixtures(world);
   b.x = 10;
@@ -215,6 +218,7 @@ test('Leech creates an attracted avatar pickup before shield-blocked damage; it 
     );
   world.allies.push(owner);
   importActorFixtures(world);
+  world.player.life = 1;
   target.shield = 10;
   const b = bullet(world, { kind: 'leech', symbol: 1813, owner: owner.uid, x: 100, speed: 0 });
   world.hitTest = (t) => t === target;
@@ -226,8 +230,23 @@ test('Leech creates an attracted avatar pickup before shield-blocked damage; it 
   world.hitTest = () => false;
   for (let i = 0; i < 12; i++) tickPickups(world);
   expect(world.player.life).toBe(2);
+  expect(world.growth).toBe(0);
   expect(world.stats.collected).toBe(1);
   expect(world.pickups).toEqual([]);
+});
+
+test("the Leech's forced bubble is a bubble: with full health it fills the growth bar", () => {
+  const { world, target } = setup();
+  expect(world.player.life).toBe(world.player.maxLife);
+  const b = bullet(world, { kind: 'leech', symbol: 1813, owner: world.player.uid, x: 100 });
+  b.speed = 0;
+  world.hitTest = (t) => t === target;
+  tick(world, b);
+  expect(world.pickups.map((p) => [p.value, p.forced])).toEqual([[1, true]]);
+  world.hitTest = () => false;
+  for (let i = 0; i < 12; i++) tickPickups(world);
+  expect(world.player.life).toBe(world.player.maxLife);
+  expect(world.growth).toBe(1);
 });
 
 test('friendly seekers/infection ignore shots, Sappers ignore enemy shots, and armed mines preserve incoming shells', () => {
@@ -239,7 +258,7 @@ test('friendly seekers/infection ignore shots, Sappers ignore enemy shots, and a
       b = bullet(world, { kind, symbol, targetId: target.uid });
     const opposite = bullet(world, { enemy: true, speed: 0 });
     world.bullets.push(b, opposite);
-    world.hitProjectile = () => true;
+    expect(projectileContact(opposite, b.x, b.y)).toBe(true);
     tick(world, b);
     expect(b.dead).toBe(false);
   }
@@ -251,7 +270,7 @@ test('friendly seekers/infection ignore shots, Sappers ignore enemy shots, and a
     const sapper = bullet(world, { kind: 'sapper', symbol: 1831, owner: target.uid, enemy: true });
     const enemyShot = bullet(world, { enemy: true, speed: 0 });
     world.bullets.push(sapper, enemyShot);
-    world.hitProjectile = () => true;
+    expect(projectileContact(enemyShot, sapper.x, sapper.y)).toBe(true);
     tick(world, sapper);
     expect(sapper.dead).toBe(false);
   }
@@ -267,7 +286,7 @@ test('friendly seekers/infection ignore shots, Sappers ignore enemy shots, and a
   });
   const incoming = bullet(world, { speed: 0 });
   world.bullets.push(mine, incoming);
-  world.hitProjectile = () => true;
+  expect(projectileContact(incoming, mine.x, mine.y)).toBe(true);
   tick(world, mine);
   expect(mine.dead).toBe(true);
   expect(incoming.dead).toBe(false);

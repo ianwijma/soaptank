@@ -5,7 +5,6 @@ import type { Settings } from '../../src/game/core/types';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { StageRuntime } from '../../src/game/services/stage-runtime';
-import { StageCapture } from '../../src/game/services/stage-capture';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 
@@ -28,9 +27,9 @@ function PauseFixture({
     <>
       <PausePanel
         pack={pack}
+        poses={world.poses}
         tank={world.player}
         stage={stage}
-        fps={50}
         closeKey="KeyP"
         covered={covered}
         onResume={onResume}
@@ -46,47 +45,12 @@ function PauseFixture({
 
 /** Real pause/Info UI and a real paused World on one manually advanced stage clock. */
 export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
-  const captureProof = new StageCapture();
-  const early = captureProof.capture() === undefined;
-  const removeOverlay = captureProof.register({
-    order: 10,
-    draw: (context) => {
-      context.globalAlpha = 128 / 255;
-      context.fillStyle = '#ff0000';
-      context.fillRect(0, 0, 550, 450);
-      context.globalAlpha = 1;
-    },
-  });
-  const removeBase = captureProof.register({
-    order: 0,
-    base: true,
-    draw: (context) => {
-      context.fillStyle = '#0000ff';
-      context.fillRect(0, 0, 550, 450);
-      context.globalAlpha = 0.1; // The next layer must not inherit another provider's state.
-    },
-  });
-  const combined = [...captureProof.capture()!.data.slice(0, 4)];
-  removeOverlay();
-  const base = [...captureProof.capture()!.data.slice(0, 4)];
-  removeBase();
-  host.dataset.captureLayers = JSON.stringify({
-    early,
-    combined,
-    base,
-    released: captureProof.capture() === undefined,
-  });
   const world = new World([], [], 5),
     stage = new StageRuntime(world.mainEffects);
-  stage.random = () => world.rng.next();
   world.pause();
   const renderer = new GameRenderer(pack);
+  renderer.holdBehindScreens = true;
   await renderer.init(host, DEFAULT_SETTINGS);
-  const releaseCapture = stage.capture.register({
-    order: 0,
-    base: true,
-    draw: (context) => renderer.capture(context),
-  });
   const panel = document.createElement('div');
   panel.style.position = 'absolute';
   panel.style.inset = '0';
@@ -118,8 +82,7 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
     );
   };
   const unsubscribe = stage.subscribe({
-    elapsed: (milliseconds) => world.advanceTime(milliseconds),
-    step: () => world.step(emptyInput(), 0, false),
+    step: () => world.step(emptyInput()),
     draw: () => {
       renderer.draw(world, DEFAULT_SETTINGS);
       report();
@@ -129,7 +92,7 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
     const button = document.createElement('button');
     button.textContent = `Advance${count} frames`;
     button.onclick = () => {
-      for (let i = 0; i < count; i++) stage.advance(20, 50);
+      for (let i = 0; i < count; i++) stage.advance(20);
     };
     controls.appendChild(button);
   }
@@ -141,14 +104,11 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
     report();
   };
   controls.appendChild(reset);
-  const inspect = document.createElement('button');
-  inspect.textContent = 'Inspect live scene';
-  inspect.onclick = () => {
-    let hash = 2166136261;
-    for (const byte of stage.capture.capture()!.data) hash = Math.imul(hash ^ byte, 16777619);
-    host.dataset.sourceHash = String(hash >>> 0);
-  };
-  controls.appendChild(inspect);
+  // A slow, large burst: its artwork keeps advancing in paused steps too.
+  const burst = document.createElement('button');
+  burst.textContent = 'Add burst';
+  burst.onclick = () => world.addEffect({ x: -150, y: -110 }, 'burst', 90, 0xffffff, 600);
+  controls.appendChild(burst);
   host.before(controls);
   renderer.draw(world, DEFAULT_SETTINGS);
   report();
@@ -156,7 +116,6 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
   return () => {
     root.unmount();
     unsubscribe();
-    releaseCapture();
     renderer.destroy();
     panel.remove();
     controls.remove();

@@ -10,6 +10,9 @@ export default defineConfig({
     baseURL: 'http://localhost:3101',
     viewport: { width: 1200, height: 1000 },
     headless: true,
+    // The built game registers a service worker. It stays off, so that specs can hold back or
+    // change what a page loads; `e2e/offline.spec.ts` switches it on.
+    serviceWorkers: 'block',
     launchOptions: {
       executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
       args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],

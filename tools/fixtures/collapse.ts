@@ -3,8 +3,9 @@ import { importPickupFixtures } from './pickup-attachments';
 import { importActorFixtures } from './actor-attachments';
 import { captureCanvas } from './pixi-capture';
 import { Container, Graphics, Point, Rectangle } from 'pixi.js';
-import { AssetPack, type Raster, type SpriteInfo } from '../../src/game/assets/asset-pack';
-import { buildDisplayList } from '../../src/game/assets/display-list';
+import { AssetPack, type Raster } from '../../src/game/assets/asset-pack';
+import type { SpriteInfo } from '../../src/game/core/art/art-types';
+import { buildDisplayList } from '../../src/game/core/art/display-list';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
@@ -18,7 +19,7 @@ import { World, emptyInput } from '../../src/game/simulation/world';
 export async function showCollapseProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 41),
     renderer = new GameRenderer(pack, true);
-  const settings = { ...DEFAULT_SETTINGS, zoom: 0.75 };
+  const settings = { ...DEFAULT_SETTINGS };
   world.jump({ x: 1, y: 0 });
   for (let i = 0; world.transit && i < 300; i++) world.step(emptyInput());
   world.field.enemies = [];
@@ -28,7 +29,6 @@ export async function showCollapseProof(pack: AssetPack, host: HTMLElement) {
   world.player.x = 140;
   world.player.y = -70;
   world.player.guns = [];
-  world.viewZoom = settings.zoom;
   world.field.enemies.push(
     createTank(
       world.nextId(),
@@ -120,7 +120,7 @@ export async function showCollapseProof(pack: AssetPack, host: HTMLElement) {
     const completed = {
       mode: world.mode,
       hasCollapse: world.effects.includes(effect),
-      shake: world.mainEffects.remaining,
+      shake: world.shake.remaining,
       flash: world.effects.some((e) => e.symbol === 114),
     };
     const synthetic = new AssetPack(),

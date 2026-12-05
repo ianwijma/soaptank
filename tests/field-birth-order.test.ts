@@ -6,8 +6,8 @@ test('fresh boss field completes weapon Setup before drawing its display pose', 
   const world = new World([], [], 11);
   const fighters = ENEMIES.slice(0, 3);
   world.roster.units.set('SmallFighter', fighters);
-  world.progression.level = 5;
-  world.player.life = 1000;
+  world.progression.level = 6;
+  world.growth = 1000;
   const draws: number[][] = [];
   let position = 0,
     fighter = 0;
@@ -53,7 +53,7 @@ test('a normal scaled field samples fresh poses before the background scale sett
   expect(world.mapPosition).toEqual({ col: 2, row: 0 });
   // Isolate construction from corrected crossing duration and Main's entropy draws.
   // Recorded before the third jump, after 119 travel frames.
-  // The exact 33 construction draws and eight spawn poses remain below.
+  // The exact 35 construction draws and eight spawn poses remain below.
   world.rng.state = 612916067;
   const draws: number[][] = [];
   const int = world.rng.int.bind(world.rng);
@@ -71,7 +71,7 @@ test('a normal scaled field samples fresh poses before the background scale sett
   expect(field.enemies.map((tank) => tank.design.id)).toEqual([
     'E10000034',
     'E10000034',
-    'E10000037',
+    'E10000038',
     'E10000018',
     'E10000018',
     'E10000018',
@@ -79,8 +79,10 @@ test('a normal scaled field samples fresh poses before the background scale sett
     'E10000018',
   ]);
   // Wave selection at distance3: prepare both options' seven counts, then ticket15.
-  // Singleton roster lookups draw nothing. Sticky Again's weapon setup coin
-  // occurs immediately before that tank's X/Y/rotation, not before all births.
+  // The first rule's roster pool now holds two tanks (the widened bounds, step K2), so choosing
+  // from it draws [0, 1] before the first tank is built; a singleton pool draws nothing. The third
+  // tank is Hide and Seek (it joined EarlyHeavy), whose setup draws ([1, 2] twice) occur
+  // immediately before that tank's X/Y/rotation, not before all births.
   expect(draws).toEqual([
     [0, 2, 2],
     [1, 2, 1],
@@ -90,44 +92,47 @@ test('a normal scaled field samples fresh poses before the background scale sett
     [1, 2, 2],
     [1, 1, 1],
     [0, 100, 15],
-    [-200, 200, 147],
+    [0, 1, 1],
     [-200, 200, -10],
-    [-180, 180, 46],
-    [-200, 200, 104],
-    [-200, 200, 169],
-    [-180, 180, -102],
-    [1, 2, 1],
-    [-200, 200, 139],
-    [-200, 200, -160],
-    [-180, 180, 14],
-    [-200, 200, 52],
-    [-200, 200, 15],
-    [-180, 180, 126],
-    [-200, 200, -94],
-    [-200, 200, -2],
-    [-180, 180, -58],
-    [-200, 200, 147],
-    [-200, 200, -131],
-    [-180, 180, 146],
-    [-200, 200, -21],
-    [-200, 200, 172],
+    [-200, 200, 51],
     [-180, 180, 94],
+    [-200, 200, 169],
+    [-200, 200, -113],
+    [-180, 180, -114],
+    [1, 2, 2],
+    [1, 2, 1],
+    [-200, 200, 16],
+    [-200, 200, 52],
+    [-180, 180, 13],
+    [-200, 200, 140],
+    [-200, 200, -94],
+    [-180, 180, -2],
+    [-200, 200, -65],
+    [-200, 200, 147],
+    [-180, 180, -118],
+    [-200, 200, 163],
+    [-200, 200, -21],
+    [-180, 180, 155],
+    [-200, 200, 104],
     [-200, 200, 71],
-    [-200, 200, -103],
-    [-180, 180, -7],
+    [-180, 180, -93],
+    [-200, 200, -8],
+    [-200, 200, 194],
+    [-180, 180, -179],
   ]);
-  expect(field.enemies[2].guns[0].targeting!.target).toBe(world.player);
+  // Hide and Seek's first mount is a behavior part, so its weapon is the first with a target.
+  expect(field.enemies[2].guns.find((gun) => gun.targeting)!.targeting!.target).toBe(world.player);
   // Independent expectation: each integer X/Y draw times authored
   // BF_BG_mc.scaleX=1, before the world writes 1.2. Rotation is unscaled.
   expect(field.enemies.map((tank) => [tank.x, tank.y, tank.rotation])).toEqual([
-    [147, -10, 46],
-    [104, 169, -102],
-    [139, -160, 14],
-    [52, 15, 126],
-    [-94, -2, -58],
-    [147, -131, 146],
-    [-21, 172, 94],
-    [71, -103, -7],
+    [-10, 51, 94],
+    [169, -113, -114],
+    [16, 52, 13],
+    [140, -94, -2],
+    [-65, 147, -118],
+    [163, -21, 155],
+    [104, 71, -93],
+    [-8, 194, -179],
   ]);
 });
 

@@ -6,7 +6,6 @@ import { WinScreen } from '../src/game/services/win-screen';
 import { WorldFlow } from '../src/game/simulation/world-flow';
 import { STARTER } from '../src/game/data/catalog';
 import { createProjectile } from '../src/game/simulation/create-projectile';
-import { blurPauseBitmap, premultiplyBitmap } from '../src/game/core/bitmap-blur';
 
 function bossWorld(stage = new StageRuntime()) {
   const world = new World([], [STARTER, STARTER], 8, stage.effects);
@@ -59,25 +58,20 @@ test('win notification precedes force pickups, Edit, completion latch, map clear
 
 test('new win waits for the next cohort, shares catch-up, and retains stopped Run tail and art', () => {
   const { world, stage } = bossWorld();
-  stage.capture.capture = () => undefined;
   let screen: WinScreen | undefined;
   world.onWinScreenOpen = () => {
-    screen = new WinScreen(
-      stage,
-      () => {},
-      () => {},
-    );
+    screen = new WinScreen(stage, () => {});
   };
-  stage.subscribe({ mainStep: () => world.step(emptyInput(), 0, false) });
+  stage.subscribe({ mainStep: () => world.step(emptyInput()) });
   world.hitSoundTimer = 10;
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(screen!.motion.age).toBe(0);
   expect(world.hitSoundTimer).toBe(9);
   const age = world.player.age,
     frames = world.stats.frames,
     art = world.player.artAge;
   world.player.status.jam = 20;
-  stage.advance(100, 50);
+  stage.advance(100);
   expect(screen!.motion.age).toBe(5);
   expect(world.player.age).toBe(age);
   expect(world.stats.frames).toBe(frames);
@@ -87,58 +81,37 @@ test('new win waits for the next cohort, shares catch-up, and retains stopped Ru
   screen!.dispose();
 });
 
-test('win saves before nineteen blurs, raises frame2 on Run40 and tears down directly', () => {
+test('win prepares for 40 frames, raises frame2 on Run40 and tears down directly', () => {
   const stage = new StageRuntime();
-  const rgba = new Uint8ClampedArray(550 * 450 * 4);
-  rgba.set([255, 80, 30, 128], (225 * 550 + 275) * 4);
-  let captures = 0,
-    callbacks = 0;
-  stage.capture.capture = (options) => {
-    expect(options).toEqual({ refresh: true });
-    captures++;
-    return { data: rgba } as ImageData;
-  };
-  const screen = new WinScreen(
-    stage,
-    () => {},
-    () => {
-      callbacks++;
-      expect(screen.active).toBe(false);
-      expect(screen.history!.retainedBytes).toBe(0);
-    },
-  );
-  const initial = premultiplyBitmap(rgba);
-  stage.advance(20, 50);
-  expect(screen.history!.savedFrames).toBe(0);
-  stage.advance(20, 50);
-  expect(screen.history!.savedFrames).toBe(1);
-  expect(screen.history!.pixels).toEqual(blurPauseBitmap(initial.slice(), 550, 450));
-  // Reuse the bitmap primitive's reversal only to inspect the saved unfiltered slot.
-  const history = screen.history!;
-  expect(history.index).toBe(1);
-  const saved = (history as unknown as { history: Uint8ClampedArray[] }).history[0];
-  expect(saved).toEqual(initial);
-  for (let i = 0; i < 37; i++) stage.advance(20, 50);
-  expect([screen.motion.age, history.savedFrames, screen.foregroundRaised]).toEqual([
+  let callbacks = 0;
+  const screen = new WinScreen(stage, () => {
+    callbacks++;
+    expect(screen.active).toBe(false);
+  });
+  stage.advance(20);
+  expect([screen.motion.age, screen.motion.progress]).toEqual([1, 1]);
+  stage.advance(20);
+  expect([screen.motion.age, screen.motion.progress]).toEqual([2, 2]);
+  for (let i = 0; i < 37; i++) stage.advance(20);
+  expect([screen.motion.age, screen.motion.progress, screen.foregroundRaised]).toEqual([
     39,
-    19,
+    39,
     false,
   ]);
-  const blurred = history.pixels.slice();
-  stage.advance(20, 50);
+  stage.advance(20);
   expect([screen.motion.contentFrame, screen.motion.alpha, screen.foregroundRaised]).toEqual([
     2,
     0,
     true,
   ]);
-  expect(history.pixels).toEqual(blurred);
-  stage.advance(20, 50);
+  expect(screen.motion.progress).toBe(39);
+  stage.advance(20);
   expect([screen.motion.contentFrame, screen.motion.alpha]).toEqual([3, 22 / 256]);
   screen.complete('continue');
   const age = screen.motion.age;
-  stage.advance(100, 50);
+  stage.advance(100);
   screen.complete('menu');
-  expect([callbacks, captures, screen.motion.age]).toEqual([1, 1, age]);
+  expect([callbacks, screen.motion.age]).toEqual([1, age]);
 });
 
 test('Continue restores the shared saved mode, backgrounds and retained progression/world flags', () => {

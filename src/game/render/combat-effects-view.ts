@@ -2,7 +2,13 @@ import { Container, Graphics } from 'pixi.js';
 import type { Effect, Field } from '../core/types';
 import { FieldLowerEffectsView, type LowerEffectMaskPaint } from './field-lower-effects-view';
 import { readEffectPlayback } from '../simulation/effect-playback';
-import { STAGE } from '../core/constants';
+import {
+  coverRect,
+  SHAKE_MARGIN,
+  viewGeometry,
+  type ScreenRect,
+  type ViewGeometry,
+} from '../core/view-geometry';
 import screenArt from '../data/screen-effect-art.json';
 
 /** Paint projection retains the actual engine object independently of its transformed values. */
@@ -19,8 +25,21 @@ export class CombatEffectsView {
   screen = new Container();
   private effectNodes = new Map<Effect, Graphics>();
   private lowerViews = new Map<Field, FieldLowerEffectsView>();
-  constructor() {
-    this.screen.position.set(STAGE.cx, STAGE.cy);
+  private cover: ScreenRect;
+  /**
+   * The screen layer is centred on the view's centre (the box's centre) and its full-area effects
+   * (ink and the other screen clips) cover the whole visible area. Without a
+   * view it is the 550x450 one of the fixtures.
+   */
+  constructor(view: ViewGeometry = viewGeometry()) {
+    this.cover = coverRect(view, SHAKE_MARGIN);
+    this.screen.position.set(view.box.cx, view.box.cy);
+  }
+  /** The view changed size: the next `update` covers it. */
+  setView(view: ViewGeometry) {
+    // Reaching `SHAKE_MARGIN` past the view, like the flashes: a shaken picture leaves no strip.
+    this.cover = coverRect(view, SHAKE_MARGIN);
+    this.screen.position.set(view.box.cx, view.box.cy);
   }
   lower(field: Field) {
     return this.lowerViews.get(field);
@@ -81,7 +100,7 @@ export class CombatEffectsView {
           width: Math.max(1, 35 * (1 - progress)),
         });
       } else if (screenClip) {
-        graphics.rect(-STAGE.cx, -STAGE.cy, STAGE.width, STAGE.height).fill({
+        graphics.rect(this.cover.left, this.cover.top, this.cover.width, this.cover.height).fill({
           color: effect.symbol === screenArt.ink.symbol ? 0x101c36 : 0xffffff,
           alpha: screenClip.opacity[age] * (effect.symbol === screenArt.ink.symbol ? 0.85 : 1),
         });

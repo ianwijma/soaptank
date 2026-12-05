@@ -6,7 +6,6 @@ import { STARTER } from '../src/game/data/catalog';
 
 test('the birth frame finishes World.Run once, and the new menu begins on the next cohort', () => {
   const stage = new StageRuntime();
-  stage.capture.capture = () => undefined;
   const world = new World([], [], 1, stage.effects);
   world.secondaryHelpSeen = true;
   let menu: UpgradeMenu | undefined;
@@ -21,17 +20,17 @@ test('the birth frame finishes World.Run once, and the new menu begins on the ne
   stage.subscribe({
     mainStep: () => {
       if (menu) world.advanceArtwork();
-      else world.step(emptyInput(), 0, false);
+      else world.step(emptyInput());
     },
   });
-  world.player.life = 50;
-  stage.advance(20, 50);
+  world.growth = world.growthLength;
+  stage.advance(20);
   expect(captureAge).toBe(0); // Interface callback precedes the selected Run's avatar tail.
   expect(world.player.age).toBe(1);
   expect(world.player.artAge).toBe(1);
   expect(menu!.motion.counter).toBe(0);
   world.hitSoundTimer = 7;
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(menu!.motion.counter).toBe(1);
   expect(world.player.age).toBe(1);
   expect(world.player.artAge).toBe(2);
@@ -39,20 +38,20 @@ test('the birth frame finishes World.Run once, and the new menu begins on the ne
   expect(world.placeUpgrade(world.offers[0])).toBe(true);
   menu!.motion.beginClosing();
   const frames = world.stats.frames;
-  stage.advance(20, 50); // Counter0; first reverse draw.
-  stage.advance(20, 50); // Counter-1; final alpha write.
-  stage.advance(20, 50); // Destroy, after this frame's Main/world turn.
+  stage.advance(20); // Counter0; first reverse draw.
+  stage.advance(20); // Counter-1; final alpha write.
+  stage.advance(20); // Destroy, after this frame's Main/world turn.
   expect(menu).toBeUndefined();
   expect(world.stats.frames).toBe(frames);
   expect(world.mode).toBe('playing');
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(world.stats.frames).toBe(frames + 1);
   expect(world.hitSoundTimer).toBe(6);
 });
 
 test('attached artwork can advance without interface, field, actor or hit-timer work', () => {
   const world = new World([], [], 2);
-  world.player.life = 50;
+  world.growth = world.growthLength;
   world.player.status.jam = 20;
   world.hitSoundTimer = 10;
   const gun = world.player.guns[0],
@@ -76,7 +75,7 @@ test('upgrade destruction resumes backgrounds even when secondary help keeps wor
     if (running) stage.background.resume();
     else stage.background.stop();
   };
-  world.player.life = 50;
+  world.growth = world.growthLength;
   world.step(emptyInput());
   expect(events).toEqual([false]);
   expect(stage.background.running).toBe(false);
@@ -116,10 +115,10 @@ test('background recipients run after Main but before a later menu resumes them'
       stage.background.resume();
     },
   });
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(observed).toEqual([0, 0]);
   expect(stage.background.revision).toBe(0);
-  stage.advance(20, 50);
+  stage.advance(20);
   expect(observed).toEqual([0, 0, 0, 1]);
   expect(stage.background.revision).toBe(1);
 });

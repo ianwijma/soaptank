@@ -137,6 +137,7 @@ export class RegisteredEffects {
     if (previous) this.members.get(previous)!.delete(clip);
     this.parents.set(clip, layer);
     this.members.get(layer)!.add(clip);
+    if (isArtwork(clip)) this.artwork.retain(clip);
     this.completions.push({ clip, name, context, callback });
   }
   effectsFor(field: Field): readonly Effect[] {
@@ -187,6 +188,7 @@ export class RegisteredEffects {
       throw new EffectChildRemovalError('Effect is not a child of the resolved layer');
     this.members.get(layer)!.delete(entry.clip);
     this.parents.delete(entry.clip);
+    if (isArtwork(entry.clip)) this.artwork.release(entry.clip);
   }
   private complete(clip: EffectClip) {
     const index = this.completions.findIndex((entry) => entry.clip === clip);
@@ -204,6 +206,7 @@ export class RegisteredEffects {
     const parent = this.parents.get(clip);
     if (parent) this.members.get(parent)!.delete(clip);
     this.parents.delete(clip);
+    if (isArtwork(clip)) this.artwork.release(clip);
     this.completions = this.completions.filter((entry) => entry.clip !== clip);
   }
   /** Clearing removes registered records without calling their completions. */

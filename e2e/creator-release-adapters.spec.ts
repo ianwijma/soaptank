@@ -4,6 +4,7 @@ import reference from '../tests/fixtures/creator-release.json' with { type: 'jso
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { readCreatorDesign, readDisplayedCreatorDesign } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
   .avatar_defaults[0];
 const snapshot = (dpr: number, name: string): TankPart[] =>
@@ -30,10 +31,7 @@ async function openCreator(page: Page, parts: TankPart[]) {
   });
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'SAVE', exact: true }).hover();
-  await page.addStyleTag({
-    content:
-      '.stage-frame{position:fixed!important;left:0!important;top:0!important;width:550px!important;height:450px!important;max-width:none!important}',
-  });
+  await setStageScale(page, 1);
   await expect
     .poll(async () => (await page.locator('.creator-workspace canvas').boundingBox())!.width)
     .toBe(350);

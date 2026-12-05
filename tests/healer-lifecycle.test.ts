@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { STARTER } from '../src/game/data/catalog';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { createTank, healTank } from '../src/game/simulation/tank';
+import { fixtureEnemy } from './fixtures/fixture-enemy';
 import { tickHealer } from '../src/game/simulation/healing';
 import { StageRuntime } from '../src/game/services/stage-runtime';
 import { createBehaviorTarget } from '../src/game/simulation/behavior-targets';
@@ -54,24 +55,23 @@ function shell(world: World, values: Partial<Projectile> = {}): Projectile {
 }
 function stageFor(world: World) {
   const stage = new StageRuntime(world.mainEffects);
-  stage.random = () => 0.5;
   let callbacks = 0;
-  stage.subscribe({ mainStep: () => world.step(emptyInput(), 0, false) });
+  stage.subscribe({ mainStep: () => world.step(emptyInput()) });
   stage.subscribe({ step: () => callbacks++ });
-  return { advance: () => stage.advance(20, 50), callbacks: () => callbacks };
+  return { advance: () => stage.advance(20), callbacks: () => callbacks };
 }
 
 test('queued outgoing patient data aborts the incoming Healer catch retry, while stage frames recover', () => {
   const world = setup();
   const outgoing = world.field;
-  const patient = createTank(world.nextId(), design, 'enemy', 350, 0, 100, 1);
+  const patient = fixtureEnemy(world.nextId(), design, 350, 0, 100, 1);
   outgoing.enemies = [patient];
   world.attachActor(patient, outgoing);
-  const owner = createTank(world.nextId(), healer, 'enemy', -250, 0, 100, 100, world);
+  const owner = fixtureEnemy(world.nextId(), healer, -250, 0, 100, 100, world);
   const gun = owner.guns.find((gun) => gun.part.type === 6002)!;
   owner.rotation = 30;
   gun.counter = 2;
-  const sentinel = createTank(world.nextId(), design, 'enemy', -100, 150);
+  const sentinel = fixtureEnemy(world.nextId(), design, -100, 150);
   world.actorArtwork.construct(patient);
   world.actorArtwork.construct(sentinel);
   world.fields.set('1,0', {
@@ -239,6 +239,27 @@ test('lethal avatar life does not clear its data or prevent AddLife', () => {
   healTank(world.player, 1);
   expect(world.player.life).toBe(1);
   expect(world.player.dataActive).toBe(true);
+});
+
+test("an allied Healer's heal refills the player's health only: never past the bar, never growth", () => {
+  const world = setup();
+  world.growth = 300;
+  world.player.life = world.player.maxLife - 5;
+  // A Healer beam's contact calls AddLife (`healTank`) with the beam's damage.
+  healTank(world.player, 20);
+  expect(world.player.life).toBe(world.player.maxLife);
+  expect(world.growth).toBe(300);
+  healTank(world.player, 20);
+  expect(world.player.life).toBe(world.player.maxLife);
+  expect(world.growth).toBe(300);
+});
+
+test('a player-driven tank that is not an avatar design also stops at its health bar', () => {
+  const world = setup();
+  const tank = createTank(world.nextId(), { ...design, avatar: false }, 'player');
+  expect(tank.life).toBe(tank.maxLife);
+  healTank(tank, 50);
+  expect(tank.life).toBe(tank.maxLife);
 });
 
 test('AddLife preserves its signed int property assignment without deactivating on overflow', () => {

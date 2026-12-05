@@ -3,7 +3,7 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { STARTER } from '../../src/game/data/catalog';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { World, emptyInput } from '../../src/game/simulation/world';
-import { createTank } from '../../src/game/simulation/tank';
+import { fixtureEnemy } from './fixture-enemy';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { tickBullet } from '../../src/game/simulation/projectiles';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
@@ -13,17 +13,12 @@ import { tankHitDetail } from '../../src/game/simulation/hit-location';
 export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 4),
     renderer = new GameRenderer(pack);
-  world.hitTest = pack.hitTest;
-  world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
-  world.projectileWidth = pack.projectileWidth;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const body = { ...STARTER.parts[0], type: 1003, x: 0, y: 0, scale: 1, radius: 22.5 };
-  const target = createTank(
+  const target = fixtureEnemy(
     world.nextId(),
     { ...STARTER, avatar: false, life: 100, speed: 0, parts: [body] },
-    'enemy',
     100,
     0,
   );
@@ -31,7 +26,7 @@ export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElemen
   importActorFixtures(world);
   let edge = 100;
   for (let x = 50; x <= 100; x += 0.25)
-    if (pack.hitTest(target, x, 0)) {
+    if (world.hitTest(target, x, 0)) {
       edge = x;
       break;
     }
@@ -110,7 +105,7 @@ export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElemen
     };
     tickBullet(world, buster, emptyInput());
     tickBullet(world, deflected, emptyInput());
-    const massiveWidth = pack.projectileWidth({ ...shot, symbol: 1794, angle: 0, artScale: 1 });
+    const massiveWidth = world.projectileWidth({ ...shot, symbol: 1794, angle: 0, artScale: 1 });
     return {
       edge,
       snapshots,

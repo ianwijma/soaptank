@@ -1,4 +1,4 @@
-import { CONTACT_IDENTITY, type ContactMatrix } from '../assets/contact-transform';
+import { CONTACT_IDENTITY, type ContactMatrix } from '../core/art/contact-transform';
 import {
   AlphaFilter,
   Container,
@@ -8,8 +8,9 @@ import {
   type Texture,
   type BLEND_MODES,
 } from 'pixi.js';
-import type { AssetPack, DisplayPlacement, Raster } from '../assets/asset-pack';
-import { ArtClip, type ClipLine } from '../assets/art-clip';
+import type { AssetPack, Raster } from '../assets/asset-pack';
+import type { DisplayPlacement } from '../core/art/art-types';
+import { ArtClip, type ArtClipView, type ClipLine } from '../core/art/art-clip';
 import {
   composeColor,
   fixedColorMultiplier,
@@ -33,7 +34,7 @@ export class SymbolView {
     {
       id: number;
       view: SymbolView;
-      pose?: ArtClip;
+      pose?: ArtClipView;
     }
   >();
   private lastFrame = -1;
@@ -55,9 +56,10 @@ export class SymbolView {
   private effectiveBlend: BLEND_MODES = 'normal';
   private localBlend: BLEND_MODES = 'inherit';
   private ownedPose?: ArtClip;
-  private renderedPose?: ArtClip;
+  private renderedPose?: ArtClipView;
   private drawnLines?: readonly ClipLine[];
   private drawing?: Graphics;
+  private leaf?: Sprite;
   constructor(
     readonly id: number,
     private assets: AssetPack,
@@ -68,12 +70,29 @@ export class SymbolView {
     if (playback) this.ownedPose = new ArtClip(id, assets, playback.random);
     const r = assets.leaves.get(id);
     if (r) {
-      const s = new Sprite(textures.get(r));
-      s.position.set(r.x, r.y);
-      s.width = r.width;
-      s.height = r.height;
-      this.root.addChild(s);
+      this.leaf = new Sprite(textures.get(r));
+      this.leaf.position.set(r.x, r.y);
+      this.leaf.width = r.width;
+      this.leaf.height = r.height;
+      this.root.addChild(this.leaf);
     }
+  }
+  /** The sprites that draw pictures, here and in every child. */
+  sprites(): Sprite[] {
+    return [
+      ...(this.leaf ? [this.leaf] : []),
+      ...[...this.children.values()].flatMap((c) => c.view.sprites()),
+    ];
+  }
+  /** The pack's pictures changed scale: take the new ones, here and in every child. */
+  retexture() {
+    const r = this.assets.leaves.get(this.id);
+    if (r && this.leaf) {
+      this.leaf.texture = this.textures.get(r);
+      this.leaf.width = r.width;
+      this.leaf.height = r.height;
+    }
+    for (const child of this.children.values()) child.view.retexture();
   }
   update(age: number, heldFrame?: number, y = this.root.y) {
     if (this.ownedPose && heldFrame === undefined) {
@@ -84,7 +103,7 @@ export class SymbolView {
     const frame = heldFrame ?? age;
     this.paint(age, frame, undefined, heldFrame !== undefined);
   }
-  updatePose(pose: ArtClip) {
+  updatePose(pose: ArtClipView) {
     if (this.drawnLines !== pose.lines) {
       this.drawnLines = pose.lines;
       if (pose.lines.length || this.drawing) {
@@ -102,7 +121,7 @@ export class SymbolView {
     }
     this.paint(pose.age, pose.frame, pose);
   }
-  private paint(age: number, frame: number, pose?: ArtClip, held = false) {
+  private paint(age: number, frame: number, pose?: ArtClipView, held = false) {
     if (
       this.assets.leaves.has(this.id) ||
       (this.lastFrame === frame &&
@@ -243,7 +262,7 @@ export class SymbolView {
     const isolate = mode === 2;
     if (isolate !== !!this.isolation) {
       this.isolation?.destroy();
-      this.isolation = isolate ? new AlphaFilter({ alpha: 1 }) : null;
+      this.isolation = isolate ? new AlphaFilter({ alpha: 1, resolution: 'inherit' }) : null;
       this.refreshColor();
     }
     const local: BLEND_MODES =
@@ -274,7 +293,7 @@ export class SymbolView {
       if (this.glows[i]) this.glows[i].setOptions(f);
       else this.glows.push(new GlowFilter(f));
     });
-    if (p.cacheAsBitmap) this.bitmapCache ??= new AlphaFilter({ alpha: 1 });
+    if (p.cacheAsBitmap) this.bitmapCache ??= new AlphaFilter({ alpha: 1, resolution: 'inherit' });
     else {
       this.bitmapCache?.destroy();
       this.bitmapCache = null;

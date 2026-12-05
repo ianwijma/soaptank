@@ -1,6 +1,7 @@
 import geometry from '../data/settings-geometry.json';
 import type { Settings } from './types';
 import { displayPixel } from './display-values';
+import { canonicalHotkey, hotkeyLabel } from './hotkeys';
 export interface SettingsLeaf {
   name: string;
   symbol: number;
@@ -25,47 +26,97 @@ export const SETTINGS_SCREEN: Record<
   'menu' | 'pause',
   Record<'settings' | 'hotkeys', SettingsLayout>
 > = geometry;
+/** The bindable actions as the screen lists them, down the first column and then the second. */
 export const HOTKEYS = [
-  ['h1', 'Move up', 'Up_mc', 'up'],
-  ['h2', 'Move down', 'Down_mc', 'down'],
-  ['h3', 'Move left', 'Left_mc', 'left'],
-  ['h4', 'Move right', 'Right_mc', 'right'],
-  ['h5', 'Pause', 'Paused_mc', 'pause'],
+  ['h1', 'Move up', 'Up'],
+  ['h2', 'Move down', 'Down'],
+  ['h3', 'Move left', 'Left'],
+  ['h4', 'Move right', 'Right'],
+  ['h5', 'Pause', 'Pause'],
+  ['h7', 'Fire', 'Fire'],
+  ['h8', 'Secondary fire', 'Secondary'],
+  ['h6', 'Target lock', 'Lock'],
+  ['h9', 'Map', 'Map'],
 ] as const;
 export type Hotkey = (typeof HOTKEYS)[number][0];
+export type PadBinding = Hotkey extends `h${infer N}` ? `g${N}` : never;
+/** The setting that holds an action's gamepad button. */
+export const padSetting = (action: Hotkey) => `g${action.slice(1)}` as PadBinding;
+
+/**
+ * Binds the gamepad button `code` to `action`, refused like a key that another action holds. Pad
+ * buttons are compared with pad buttons only: the keys have bindings of their own.
+ */
+export function bindPadButton(
+  settings: Settings,
+  action: Hotkey,
+  code: string,
+): { settings: Settings; holder: null } | { settings: Settings; holder: Hotkey } {
+  const holder = HOTKEYS.find(
+    ([other]) => other !== action && settings[padSetting(other)] === code,
+  )?.[0];
+  return holder
+    ? { settings, holder }
+    : { settings: { ...settings, [padSetting(action)]: code }, holder: null };
+}
+
+/**
+ * Binds `code` to `action`. A key or button that another action holds is refused: that action
+ * keeps it and nothing changes. Escape is never bound: it cancels the choosing and always pauses.
+ */
+export function bindHotkey(
+  settings: Settings,
+  action: Hotkey,
+  code: string,
+): { settings: Settings; holder: null } | { settings: Settings; holder: Hotkey } {
+  const bound = canonicalHotkey(code);
+  if (bound === 'Escape') return { settings, holder: null };
+  const holder = HOTKEYS.find(([other]) => other !== action && settings[other] === bound)?.[0];
+  return holder
+    ? { settings, holder }
+    : { settings: { ...settings, [action]: bound }, holder: null };
+}
+
+/** What the player is told about a refused binding. */
+export function refusedBinding(code: string, holder: Hotkey, action: Hotkey) {
+  const name = (wanted: Hotkey) => HOTKEYS.find(([key]) => key === wanted)![1];
+  return `${hotkeyLabel(code)} stays with ${name(holder)}. Pick another for ${name(action)}.`;
+}
+
+/** The pointer to the actions that have no key, in the bottom notice's style; empty with none. */
+export function unsetKeysNotice(settings: Settings) {
+  const names = HOTKEYS.filter(([key]) => !settings[key]).map(([, name]) => name.toUpperCase());
+  if (!names.length) return '';
+  const last = names.pop()!;
+  const list = names.length ? `${names.join(', ')} AND ${last}` : last;
+  return `NO KEY SET FOR ${list}: SEE SETTINGS, HOTKEY OPTIONS`;
+}
+
+/** The bindings in `settings`: every action's key and pad button. */
+export function bindingsOf(settings: Settings) {
+  return Object.fromEntries(
+    HOTKEYS.flatMap(([key]) => [key, padSetting(key)]).map((key) => [key, settings[key]]),
+  );
+}
+
+/**
+ * What leaving the hot keys screen puts in force: all of the draft's bindings and its two switches
+ * (the swap of the touch sticks and aim assist), or none of them.
+ */
+export function leaveBindings(saved: Settings, draft: Settings, save: boolean): Settings {
+  if (!save) return saved;
+  const { swapSticks, aimAssist } = draft;
+  return { ...saved, ...bindingsOf(draft), swapSticks, aimAssist };
+}
+/**
+ * The volumes, each with the row of the authored screen it stands in: the places of the two
+ * buttons that row had (Off and On), which the slider takes.
+ */
+export const VOLUME_ROWS = [
+  { key: 'musicVolume', name: 'Music volume', places: ['m1', 'm2'] },
+  { key: 'soundVolume', name: 'Sound volume', places: ['s1', 's2'] },
+] as const;
 export const SETTING_ROWS = [
-  {
-    name: 'FrameRate_mc',
-    key: 'fps',
-    label: 'Frame Rate',
-    names: ['gs1', 'gs2', 'gs3'],
-    values: [35, 50, 65],
-    labels: ['Slow', 'Regular', 'Fast'],
-  },
-  {
-    name: 'Quality_mc',
-    key: 'quality',
-    label: 'Quality',
-    names: ['g1', 'g2', 'g3'],
-    values: ['low', 'medium', 'high'],
-    labels: ['Low', 'Medium', 'High'],
-  },
-  {
-    name: 'Music_mc',
-    key: 'music',
-    label: 'Music',
-    names: ['m1', 'm2'],
-    values: [false, true],
-    labels: ['Off', 'On'],
-  },
-  {
-    name: 'Sounds_mc',
-    key: 'sound',
-    label: 'Sound effects',
-    names: ['s1', 's2'],
-    values: [false, true],
-    labels: ['Off', 'On'],
-  },
   {
     name: 'ScreenShake_mc',
     key: 'shake',
@@ -86,51 +137,19 @@ export const SETTING_ROWS = [
 export function changeSetting(
   settings: Settings,
   key: (typeof SETTING_ROWS)[number]['key'],
-  value: string | number | boolean,
+  value: boolean,
 ): Settings {
-  if (key === 'efficient')
-    return {
-      ...settings,
-      efficient: !!value,
-      sound: !value,
-      music: !value,
-      shake: !value,
-      quality: value ? 'low' : 'high',
-      fps: value ? 90 : 50,
-    };
-  if (key === 'fps') {
-    if (![35, 50, 65].includes(value as number)) return settings;
-    return {
-      ...settings,
-      fps: value as Settings['mainFps'],
-      mainFps: value as Settings['mainFps'],
-    };
-  }
+  // Efficiency Mode turns shake off, and its Off turns it on again. It mutes as well, without
+  // touching the volumes (`heardVolumes`).
+  if (key === 'efficient') return { ...settings, efficient: value, shake: !value };
   return { ...settings, [key]: value };
 }
-/** The selector belongs to a menu instance, not its transient settings child. */
-export class MenuSettingsState {
-  selectedFps: Settings['mainFps'];
-  constructor(mainFps: Settings['mainFps']) {
-    this.selectedFps = mainFps;
-  }
-  change(key: (typeof SETTING_ROWS)[number]['key'], value: string | number | boolean) {
-    if (key === 'efficient') this.selectedFps = value ? 65 : 50;
-    else if (key === 'fps' && [35, 50, 65].includes(value as number))
-      this.selectedFps = value as Settings['mainFps'];
-  }
-}
-export function settingSelection(
-  settings: Settings,
-  key: (typeof SETTING_ROWS)[number]['key'],
-  overPause: boolean,
-  menu?: MenuSettingsState,
-) {
-  return key === 'fps'
-    ? !overPause
-      ? (menu?.selectedFps ?? settings.mainFps)
-      : settings.mainFps
-    : settings[key];
+/**
+ * What is played of the player's volumes: nothing under Efficiency Mode, and the volumes themselves
+ * again once it is off (decided by the maintainer).
+ */
+export function heardVolumes({ efficient, soundVolume, musicVolume }: Settings) {
+  return efficient ? { sound: 0, music: 0 } : { sound: soundVolume, music: musicVolume };
 }
 /** Gates see preceding setters in the same frame. */
 export class SettingsMotion {
@@ -188,8 +207,6 @@ export class SettingsMotion {
         SETTINGS_SCREEN.pause.settings.pieces,
         [
           'Title_mc',
-          'FrameRate_mc',
-          'Quality_mc',
           'Music_mc',
           'Sounds_mc',
           'ScreenShake_mc',

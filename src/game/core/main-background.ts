@@ -1,3 +1,4 @@
+import { VISIBLE_AREA } from './constants';
 import type { Vec } from './types';
 
 export interface BackgroundParticle extends Vec {
@@ -8,15 +9,61 @@ export interface BackgroundParticle extends Vec {
   dead: boolean;
 }
 
-/** Retained linked particles, not wrapping tiled stars. */
+/** The size the particles live in, in stage pixels. */
+export interface BackgroundArea {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Particles a layer keeps alive over the 550x450 area (the original game's number). */
+export const BASE_PARTICLE_COUNT = 15;
+/** Never fewer than this, so a tiny view still shows a few. */
+export const MIN_PARTICLE_COUNT = 5;
+
+/**
+ * Never more than this many particles a layer keeps, whatever the area: a layer's particles are
+ * moved, linked and painted every frame. 128 is the density of the original picture over a 4K
+ * screen at draw size 2 (1920x1080 stage pixels: 126), the largest view the maintainer has seen at
+ * the usual draw size. A view above it (a small draw size, a huge window) gets the same count over
+ * more area: sparser, and the same cost.
+ */
+export const MAX_PARTICLE_COUNT = 128;
+
+/**
+ * How many particles a layer tries to keep over `area`: the density of the original 550x450
+ * picture, so a wider window gets proportionally more and does not look empty, up to
+ * `MAX_PARTICLE_COUNT`. Exactly `BASE_PARTICLE_COUNT` at 550x450.
+ */
+export const particleTarget = (area: BackgroundArea): number =>
+  Math.min(
+    MAX_PARTICLE_COUNT,
+    Math.max(
+      MIN_PARTICLE_COUNT,
+      Math.round(
+        (BASE_PARTICLE_COUNT * (area.width * area.height)) /
+          (VISIBLE_AREA.width * VISIBLE_AREA.height),
+      ),
+    ),
+  );
+
+/**
+ * Retained linked particles, not wrapping tiled stars. They live in `area`, which is drawing-only
+ * state of the view (the whole window) with the same random draws in the same order whatever its
+ * size: a particle is born anywhere in it and dies when it leaves it.
+ */
 export class BackgroundParticles {
   readonly particles: BackgroundParticle[] = [];
   age = 0;
   private counter = 0;
   private length = 0;
   private shift = { x: 0, y: 0 };
+  private area: BackgroundArea = VISIBLE_AREA;
   constructor(private random: () => number) {
     for (let i = 0; i < 5; i++) this.spawn();
+  }
+  /** The area the particles are born and die in; they refill to its density as steps go by. */
+  setArea(area: BackgroundArea) {
+    this.area = area;
   }
   private integer(min: number, max: number) {
     return Math.round(this.random() * (max - min + 0.8) + min - 0.4);
@@ -25,8 +72,8 @@ export class BackgroundParticles {
     const vx = this.random() * 0.5 - 0.25,
       vy = this.random() * 0.5 - 0.25,
       color = this.integer(1, 17),
-      x = this.random() * 550,
-      y = this.random() * 450;
+      x = this.random() * this.area.width,
+      y = this.random() * this.area.height;
     const particle = {
       x,
       y,
@@ -52,8 +99,9 @@ export class BackgroundParticles {
     if (this.counter === 5 || this.counter === 10) this.spawn();
     if (this.counter === 10) this.counter = 0;
     // The length is the preceding update's visited count, including its removed head.
-    if (this.length < 15) {
-      const missing = 15 - this.length;
+    const target = particleTarget(this.area);
+    if (this.length < target) {
+      const missing = target - this.length;
       for (let i = 0; i < missing; i++) this.spawn();
     }
     this.counter++;
@@ -68,7 +116,7 @@ export class BackgroundParticles {
       p.y += this.shift.y / (1 + p.z / 2);
       p.x += p.vx;
       p.y += p.vy;
-      if (p.x < 0 || p.x > 550 || p.y < 0 || p.y > 450) p.dead = true;
+      if (p.x < 0 || p.x > this.area.width || p.y < 0 || p.y > this.area.height) p.dead = true;
       if (p.alpha < 136) p.dead = true;
     }
     // Keep this frame's painted pixels even when the first particle is unlinked below.
@@ -101,6 +149,10 @@ export class MainBackground {
   revision = 0;
   constructor(random: () => number = Math.random) {
     this.layers = [new BackgroundParticles(random), new BackgroundParticles(random)];
+  }
+  /** Both layers live in `area` (the visible area of the view) from now on. */
+  setArea(area: BackgroundArea) {
+    for (const layer of this.layers) layer.setArea(area);
   }
   move(x: number, y: number) {
     for (const layer of this.layers) layer.move(x, y);

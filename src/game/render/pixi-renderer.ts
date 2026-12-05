@@ -1,7 +1,30 @@
-import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import type { AssetPack } from '../assets/asset-pack';
-import { STAGE } from '../core/constants';
+import { Application, Container, Graphics, Sprite, Texture, type WebGLRenderer } from 'pixi.js';
+import type { AssetPack, Raster } from '../assets/asset-pack';
+import { ArtBuckets } from '../assets/art-buckets';
+import type { LoadPacer } from '../assets/load-steps';
+import { DEFAULT_HUD_LAYOUT, type HudLayout } from '../core/hud-layout';
+import type { PoseReader } from '../core/art/pose-store';
 import { DEG } from '../core/math';
+import {
+  boxOrigin,
+  coverRect,
+  SHAKE_MARGIN,
+  viewGeometry,
+  type ViewGeometry,
+} from '../core/view-geometry';
+import { collapseShakeCorrection, drawnShake, NO_SHAKE } from './drawn-shake';
+import {
+  ARTWORK_MEMORY_BUDGET,
+  ARTWORK_SCALE,
+  FALLBACK_MAX_TEXTURE_SIZE,
+  STAGE_ANTIALIAS,
+  UNSCALED,
+  artworkBytes,
+  stageResolution,
+  type ArtworkBucketInput,
+  type RenderScale,
+} from './sharpness';
+import { FieldDisc, type FieldDiscMesh } from './field-disc';
 import { MainBackgroundView } from './main-background-view';
 import type { Field, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
@@ -14,15 +37,14 @@ import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
 import { TacticalHudView } from './tactical-hud-view';
 import { TankView } from './tank-view';
+import { GROWTH_BUBBLE } from './growth-colors';
 import { CombatEffectsView } from './combat-effects-view';
-import {
-  avatarTransform,
-  fieldPoint,
-  fieldTransform,
-  worldLayerTransform,
-  type FieldTransform,
-} from './field-transform';
+import { fieldPoint, type FieldTransform } from './field-transform';
+import { MotionHistory } from './motion-history';
+import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
+import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
+import { HeldPicture, screenHoldsFlashes, screenHoldsPicture } from './held-picture';
 import { FieldUnderAvatarView } from './field-under-avatar-view';
 
 export class GameRenderer {
@@ -45,43 +67,134 @@ export class GameRenderer {
   private tacticalHud?: TacticalHudView;
   overlay = new Graphics();
   screenEffects = new Container();
-  private rasterTextures = new ArtTextures();
+  private rasterTextures = new ArtTextures(true);
   private ownedTextures: Texture[] = [];
   private tankNodes = new Map<Tank, TankView>();
   private actorLayers = new Map<Field, Container>();
-  private fieldNodes = new Map<Field, Sprite>();
-  private fieldTexture: Texture | null = null;
+  private fieldNodes = new Map<Field, FieldDiscMesh>();
+  private fieldDisc?: FieldDisc;
+  /** The artwork at the scale bucket the screen needs; the tank views draw from its `view`. */
+  private buckets?: ArtBuckets;
+  private art: AssetPack;
+  /** What the bucket rule needs to know about this pack and GPU. */
+  private artNeed?: Omit<ArtworkBucketInput, 'resolution' | 'magnification' | 'current'>;
+  private drawCount = 0;
+  private player?: Tank;
   private background: Sprite | null = null;
   private destroyed = false;
-  private quality: Settings['quality'] | null = null;
+  private history = new MotionHistory();
+  private renderScale: RenderScale = UNSCALED;
+  private view: ViewGeometry = viewGeometry();
+  private appliedResolution = 0;
+  private appliedSize = { width: 0, height: 0 };
+  private appliedEfficient: boolean | null = null;
+  private heldPicture = new HeldPicture();
+  /**
+   * Set by whoever shows the game to the player: the picture holds behind the screens that cover
+   * it (`screenHoldsPicture`). Left off, every draw follows the world (fixtures that stage a
+   * stopped world by hand).
+   */
+  holdBehindScreens = false;
+  /** Whether an upgrade or edit menu is up. The owner of the menus supplies it. */
+  menuOpen: () => boolean = () => false;
   constructor(
     public assets: AssetPack,
     private externalMainEffects = false,
-  ) {}
-  /** WebGL's default framebuffer may clear between RAFs: render and copy synchronously. */
-  capture(context: CanvasRenderingContext2D) {
-    this.app.render();
-    context.drawImage(this.app.canvas, 0, 0, 550, 450);
+  ) {
+    this.art = assets;
   }
+  /** How big the stage is shown; the next `draw` applies the matching canvas resolution. */
+  setRenderScale(scale: RenderScale) {
+    this.renderScale = scale;
+  }
+  /**
+   * Leaves out the fields' faint lettering (the tutorial and the logo), as under the pause screen's
+   * settings; the next `draw` applies it.
+   */
+  captionsHidden = false;
+  /** Whether the lettering is in the picture as last drawn. */
+  get captionsShown() {
+    return this.captions?.root.visible ?? false;
+  }
+  /**
+   * On an upright phone only: leaves the player's tank and the bubble under it out of the picture
+   * held behind pause, as behind its settings and tank information; the next `draw` applies it.
+   */
+  avatarHidden = false;
+  /** Whether the tank is in the picture as last drawn. */
+  get avatarShown() {
+    return this.underAvatars.visible;
+  }
+  private hudLayout = DEFAULT_HUD_LAYOUT;
+  /** Counts layout changes; a held picture is built again after one. */
+  private hudLayouts = 0;
+  /** Where the HUD goes in the view; the next `draw` applies it. */
+  setHudLayout(layout: HudLayout) {
+    if (layout === this.hudLayout) return;
+    this.hudLayout = layout;
+    this.hudLayouts++;
+  }
+  /**
+   * The view the canvas covers: its visible area is the canvas's size in stage pixels, and the
+   * simulation box sits centred in it. The next `draw` resizes the canvas. Never set (the fixtures'
+   * stages), it is the 550x450 view with the box filling it.
+   */
+  setView(view: ViewGeometry) {
+    this.view = view;
+  }
+  /**
+   * Where the box's top left is in the canvas, in stage pixels: everything drawn in box coordinates
+   * is moved by it. The view carries the place the stylesheet laid the box at (whole CSS pixels),
+   * so the canvas and the DOM overlays agree to the pixel.
+   */
+  private origin() {
+    return boxOrigin(this.view);
+  }
+  /** The backing store is rounded to whole pixels; the canvas is still shown at the view's size. */
+  private keepViewSize() {
+    this.app.canvas.style.width = `${this.view.visible.width}px`;
+    this.app.canvas.style.height = `${this.view.visible.height}px`;
+  }
+  private stageResolution(settings: Settings) {
+    return stageResolution({
+      ...this.renderScale,
+      stageWidth: this.view.visible.width,
+      stageHeight: this.view.visible.height,
+      efficient: settings.efficient,
+      maxCanvasSide: this.gpuCanvasSide,
+    });
+  }
+  /** The GPU's largest texture and renderbuffer side, once the renderer has started and says. */
+  private gpuCanvasSide?: number;
   async init(host: HTMLElement, settings: Settings) {
+    const resolution = this.stageResolution(settings);
+    this.appliedSize = { width: this.view.visible.width, height: this.view.visible.height };
     await this.app.init({
-      width: 550,
-      height: 450,
+      width: this.view.visible.width,
+      height: this.view.visible.height,
       backgroundAlpha: 0,
-      antialias: settings.quality === 'high',
-      resolution: settings.quality === 'high' ? 2 : 1,
+      antialias: STAGE_ANTIALIAS,
+      resolution,
       autoDensity: true,
       autoStart: false,
       preference: 'webgl',
       powerPreference: 'low-power',
     });
     this.app.canvas.setAttribute('aria-hidden', 'true');
+    // Added after Pixi's own listener, so Pixi has rebuilt its GPU state when this one runs.
+    this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
     host.appendChild(this.app.canvas);
-    this.quality = settings.quality;
+    this.appliedResolution = resolution;
+    this.keepViewSize();
+    this.appliedEfficient = settings.efficient;
+    this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     if (!this.externalMainEffects) {
-      const texture = Texture.from(new MainBackgroundView().canvas);
+      // The fixtures' own background (the game draws it as a separate canvas).
+      const texture = Texture.from(new MainBackgroundView(this.view).canvas);
       this.ownedTextures.push(texture);
       this.background = new Sprite(texture);
+      const origin = this.origin();
+      this.background.position.set(-origin.x, -origin.y);
       this.app.stage.addChild(this.background);
     }
     this.app.stage.addChild(this.root, this.screenEffects, this.mapArt, this.overlay);
@@ -94,7 +207,7 @@ export class GameRenderer {
     this.tacticalHud = new TacticalHudView();
     this.mapArt.addChild(this.tacticalHud.root);
     this.captions = new FieldCaptions();
-    this.combatEffects = new CombatEffectsView();
+    this.combatEffects = new CombatEffectsView(this.view);
     this.screenEffects.addChild(this.combatEffects.screen);
     this.root.addChild(
       this.fields,
@@ -106,37 +219,171 @@ export class GameRenderer {
       this.projectiles,
       this.combatEffects.top,
     );
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 860;
-    const c = cv.getContext('2d')!;
-    const g = c.createLinearGradient(0, 0, 0, 860);
-    g.addColorStop(0, '#0ba5b5');
-    g.addColorStop(1, '#084366');
-    c.beginPath();
-    c.arc(430, 430, 423.75, 0, Math.PI * 2);
-    c.fillStyle = g;
-    c.fill();
-    const rim = c.createRadialGradient(430, 430, 400, 430, 430, 424);
-    rim.addColorStop(0, 'rgba(180,245,255,0)');
-    rim.addColorStop(0.8, 'rgba(180,245,255,.07)');
-    rim.addColorStop(1, 'rgba(210,250,255,.45)');
-    c.fillStyle = rim;
-    c.fill();
-    this.fieldTexture = Texture.from(cv);
-    this.ownedTextures.push(this.fieldTexture);
+    this.fieldDisc = new FieldDisc();
+    const gl = (this.app.renderer as WebGLRenderer).gl;
+    // The first resolution was chosen before the GPU could be asked; the next draw applies this.
+    const textureLimit = gl?.getParameter(gl.MAX_TEXTURE_SIZE) as number | undefined,
+      renderbufferLimit = gl?.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number | undefined;
+    this.gpuCanvasSide =
+      textureLimit && renderbufferLimit ? Math.min(textureLimit, renderbufferLimit) : undefined;
+    // The pack is the base (ARTWORK_SCALE); the game draws from the bucket the screen needs.
+    this.artNeed = {
+      maxTextureSize: textureLimit || FALLBACK_MAX_TEXTURE_SIZE,
+      sizes: [...this.assets.leaves.values()].map((r) => ({ width: r.width, height: r.height })),
+      baseBytes: artworkBytes(this.assets.rasters(), ARTWORK_SCALE),
+      budget: ARTWORK_MEMORY_BUDGET,
+    };
+    this.buckets = new ArtBuckets(this.assets, {
+      prepare: (rasters, pacer, stop) => this.uploadAhead(rasters, pacer, stop),
+      onSwap: () => this.swapBucket(),
+      onRelease: (rasters) => this.rasterTextures.release(rasters),
+    });
+    this.art = this.buckets.view;
+  }
+  /**
+   * Counts the times the textures went away (a bucket switch, a restored graphics context); a held
+   * picture is rendered again after one.
+   */
+  private textureSwaps = 0;
+  /**
+   * True while the graphics context is lost (a phone takes it from a tab in the background):
+   * nothing can be drawn or uploaded. Asked of the context itself, which is lost before the
+   * browser's event says so. Only once `init` has resolved.
+   */
+  private get contextLost() {
+    return (this.app.renderer as WebGLRenderer).context.isLost;
+  }
+  /**
+   * True while the player has no picture: from the loss of the graphics context until a frame has
+   * been rendered on the restored one, whose canvas starts empty. Only once `init` has resolved.
+   */
+  get pictureLost() {
+    return this.contextLost || this.renderedRestores !== this.contextRestores;
+  }
+  /** Counts the restored graphics contexts: what was uploaded before one is gone. */
+  private contextRestores = 0;
+  /** `contextRestores` as it was at the latest render. */
+  private renderedRestores = 0;
+  private render() {
+    this.app.render();
+    this.renderedRestores = this.contextRestores;
+  }
+  /**
+   * Pixi makes its shaders, buffers and textures again from what it still holds (the artwork's
+   * canvases included) as the next render uses them. That render must happen even for a held
+   * picture, because the restored canvas is empty.
+   */
+  private contextRestored = () => {
+    this.contextRestores++;
+    this.textureSwaps++;
+  };
+  /**
+   * Upload a bucket's textures before the switch, one a frame, with their mipmaps: all at once in
+   * the first frame that draws them, they would hold that frame up. It waits while the graphics
+   * context is lost, and starts over after a restore; it is not done before both are past, since a
+   * loss during the last upload takes them all too.
+   */
+  private async uploadAhead(rasters: readonly Raster[], pacer: LoadPacer, stop: () => boolean) {
+    let restores = this.contextRestores,
+      next = 0;
+    while (next < rasters.length || this.contextLost || restores !== this.contextRestores) {
+      await pacer.paint();
+      if (stop()) return;
+      if (this.contextLost) continue;
+      if (restores !== this.contextRestores) {
+        restores = this.contextRestores;
+        next = 0;
+      }
+      // None when there are no pictures and only a restore kept the loop going.
+      const raster = rasters[next++];
+      if (raster)
+        (this.app.renderer as WebGLRenderer).texture.initSource(
+          this.rasterTextures.get(raster).source,
+        );
+    }
+  }
+  /** The tank views draw the new bucket: take its textures and drop the old ones. */
+  private swapBucket() {
+    this.textureSwaps++;
+    for (const node of this.tankNodes.values()) node.retexture();
+    this.rasterTextures.retain(new Set(this.art.rasters()));
+    this.publishArt(); // a held picture is not drawn again, so the attributes would stay stale
+  }
+  /** Tell the artwork what the screen needs now; it decides the bucket and draws it. */
+  private followArt(settings: Settings) {
+    if (this.artNeed)
+      this.buckets?.follow({
+        ...this.artNeed,
+        resolution: this.appliedResolution,
+        magnification: 1,
+      });
+  }
+  /** What the artwork is drawn at, for tests: the bucket, live textures, and the texels the player's
+   * pictures have per stage pixel they cover (the smallest). Written on the canvas as `data-art-*`. */
+  private publishArt() {
+    const canvas = this.app.canvas,
+      player = this.player && this.tankNodes.get(this.player);
+    let density = Infinity;
+    for (const { sprite, scale } of player?.sprites() ?? []) {
+      const shown = sprite.texture.orig.width * scale;
+      if (shown > 0) density = Math.min(density, sprite.texture.source.pixelWidth / shown);
+    }
+    canvas.dataset.artBucket = String(this.buckets?.bucket ?? ARTWORK_SCALE);
+    canvas.dataset.artTextures = String(this.rasterTextures.count);
+    canvas.dataset.artExtra = String(this.buckets?.extraRasters.length ?? 0);
+    canvas.dataset.artBuildMs = String(Math.round(this.buckets?.lastBuild?.ms ?? 0));
+    canvas.dataset.artDensity = Number.isFinite(density) ? density.toFixed(2) : '';
+    // Where the HUD groups are painted, in canvas (view) pixels: `x,y,width,height`, or empty.
+    const panels = this.hud?.paintedPanels(),
+      rect = (r: { x: number; y: number; width: number; height: number } | null | undefined) =>
+        r ? [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') : '';
+    const map = this.minimap?.root.visible ? this.minimap.root.getBounds() : null;
+    canvas.dataset.hudMinimap = rect(map && map.width > 0 ? map : null);
+    canvas.dataset.hudBars = rect(panels?.bars);
+    canvas.dataset.hudWeapons = rect(panels?.weapons);
   }
   private fieldNode(field: Field) {
     let node = this.fieldNodes.get(field);
     if (!node) {
-      node = new Sprite(this.fieldTexture!);
-      node.anchor.set(0.5);
+      node = this.fieldDisc!.mesh();
       node.scale.set(field.scale);
       this.fields.addChild(node);
       this.fieldNodes.set(field, node);
     }
     return node;
   }
-  private tank(t: Tank, transform: FieldTransform, parent: Container) {
+  /**
+   * Smooth motion: call once after every `World.step` and every `World.artworkFrame`. The next
+   * draws blend from the placements seen here to the world's next ones. Never calling it, or
+   * drawing with alpha 1, draws the world exactly as it is.
+   */
+  frame(world: World) {
+    recordWorld(this.history, world);
+  }
+  private holds(world: World) {
+    return this.holdBehindScreens && screenHoldsPicture(world.mode, this.menuOpen());
+  }
+  /**
+   * The blend a draw at `alpha` shows. A held picture is built from the latest step: a hold can
+   * begin between two steps, and holding that half-way blend would jump when the picture is built
+   * again or the world runs again.
+   */
+  motion(world: World, alpha: number) {
+    return new MotionView(this.history, world, this.holds(world) ? 1 : alpha);
+  }
+  /** How far a draw at `alpha` holds the camera back, for the background behind this canvas. */
+  cameraLag(world: World, alpha: number) {
+    return this.motion(world, alpha).cameraLag();
+  }
+  private tank(
+    t: Tank,
+    transform: FieldTransform,
+    parent: Container,
+    poses: PoseReader,
+    blended?: Placement,
+    /** The avatar sits at its transform's origin: only its angles are blended. */
+    avatar = false,
+  ) {
     let node = this.tankNodes.get(t);
     if (node && node.design !== t.design) {
       node.destroy();
@@ -144,32 +391,104 @@ export class GameRenderer {
       node = undefined;
     }
     if (!node) {
-      node = new TankView(t.design, this.assets, this.rasterTextures);
+      node = new TankView(t.design, this.art, this.rasterTextures, poses);
       this.tankNodes.set(t, node);
     }
     if (node.container.parent !== parent) parent.addChild(node.container);
-    node.update(t);
-    const point = fieldPoint(t, transform);
+    node.update(t, blended?.angles);
+    const point = fieldPoint(blended && !avatar ? { x: blended.x, y: blended.y } : t, transform);
     node.container.position.set(point.x, point.y);
     node.container.scale.set(transform.scale);
     return node;
   }
-  draw(world: World, settings: Settings) {
-    if (settings.quality !== this.quality) {
-      this.quality = settings.quality;
-      this.app.renderer.resize(550, 450, settings.quality === 'high' ? 2 : 1);
-      this.app.canvas.style.imageRendering = settings.quality === 'low' ? 'pixelated' : 'auto';
+  /**
+   * `alpha` in [0, 1) is the fraction of a step that has passed since the latest rule step: the
+   * picture blends from the previous step's placement to the latest (see `frame`). The default 1
+   * draws the latest state.
+   */
+  draw(world: World, settings: Settings, alpha = 1) {
+    if (this.contextLost) return;
+    const motion = this.motion(world, alpha);
+    const resolution = this.stageResolution(settings),
+      { width, height } = this.view.visible;
+    if (
+      resolution !== this.appliedResolution ||
+      width !== this.appliedSize.width ||
+      height !== this.appliedSize.height
+    ) {
+      this.appliedResolution = resolution;
+      this.appliedSize = { width, height };
+      this.app.renderer.resize(width, height, resolution);
+      this.keepViewSize();
+      this.combatEffects?.setView(this.view);
+    }
+    this.followArt(settings);
+    this.player = world.player;
+    if (settings.efficient !== this.appliedEfficient) {
+      this.appliedEfficient = settings.efficient;
+      this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
+    }
+    const offset = this.externalMainEffects ? NO_SHAKE : drawnShake(world, settings);
+    const correction = collapseShakeCorrection(world, settings);
+    const held = this.holds(world);
+    const action = this.heldPicture.next(
+      held,
+      resolution,
+      [
+        1,
+        offset.x,
+        offset.y,
+        correction.x,
+        correction.y,
+        world.revision,
+        this.hudLayouts,
+        width,
+        height,
+      ],
+      this.textureSwaps,
+    );
+    // On an upright phone the pause pieces would lie on the field's hint text and the large map's
+    // frame, so the picture held behind pause is without them.
+    const bare = held && this.hudLayout.upright && world.mode === 'paused' && !this.menuOpen();
+    // The lettering comes and goes under a pause screen, whose picture is held: it is switched
+    // in the picture as it stands, which is then rendered again. Building it anew would lose what
+    // the held picture carries of its moment, such as a screen flash.
+    const lettering = !this.captionsHidden && !bare;
+    // The tank behind an upright phone's pause settings and tank information, switched likewise.
+    const avatar = !(bare && this.avatarHidden);
+    const switched =
+      (!!this.captions && this.captions.root.visible !== lettering) ||
+      this.underAvatars.visible !== avatar;
+    if (switched) {
+      if (this.captions) this.captions.root.visible = lettering;
+      this.underAvatars.visible = avatar;
+      const node = this.tankNodes.get(world.player);
+      if (node) node.container.visible = avatar;
+    }
+    if (action === 'keep' && !switched) return;
+    if (action !== 'draw') {
+      this.render();
+      return;
     }
     this.overlay.clear();
-    const main = world.mainEffects;
-    this.app.stage.position.set(
-      this.externalMainEffects ? 0 : main.position.x,
-      this.externalMainEffects ? 0 : main.position.y,
+    // The stage is in box coordinates (the box's top left is its origin), as everything drawn in
+    // it was laid out; the canvas reaches beyond the box to the view's edges.
+    const origin = this.origin();
+    this.app.stage.position.set(offset.x + origin.x, offset.y + origin.y);
+    // The HUD groups are placed in VIEW coordinates (see `hud-layout.ts`): take the box's origin
+    // back off, so they are not shifted twice. The tactical HUD's positions are in view pixels
+    // around the visible centre; it rides on the avatar (the box centre), which is where the
+    // rounded origin puts it, a fraction of a pixel off the view's centre.
+    this.mapArt.position.set(-origin.x, -origin.y);
+    this.tacticalHud?.root.position.set(
+      origin.x + this.view.box.cx - this.view.visible.cx,
+      origin.y + this.view.box.cy - this.view.visible.cy,
     );
-    this.root.position.set(STAGE.cx, STAGE.cy);
-    this.root.scale.set(settings.zoom);
+    this.root.position.set(this.view.box.cx, this.view.box.cy);
+    this.root.scale.set(1);
     const activeFields = world.attachedFields().map(({ field }) => field);
-    this.captions?.update(world);
+    this.captions?.update(world, motion);
+    if (this.minimap) this.minimap.root.visible = !(bare && world.mapMode === 2);
     // Project renderable owners only; obsolete wrapper projections must not retain
     // historical worlds. The simulation retains identities and poses.
     for (const [field, view] of this.underAvatarNodes)
@@ -186,7 +505,7 @@ export class GameRenderer {
         this.underAvatarNodes.set(field, view);
         this.underAvatars.addChild(view.root);
       }
-      view.update(read, fieldTransform(world, field));
+      view.update(read, motion.field(field), motion.avatarUnder(field));
     }
 
     for (const [field, node] of this.fieldNodes)
@@ -196,11 +515,11 @@ export class GameRenderer {
       }
     const states = world.attachedFields().map((state) => ({
       ...state,
-      transform: fieldTransform(world, state.field, 'actors'),
+      transform: motion.field(state.field, 'actors'),
     }));
     for (const { field } of states) {
       const node = this.fieldNode(field),
-        transform = fieldTransform(world, field, 'background'),
+        transform = motion.field(field, 'background'),
         scale = transform.scale;
       node.visible = world.fieldDisplays.read(field).root.rooted;
       node.alpha = transform.alpha ?? 1;
@@ -227,14 +546,22 @@ export class GameRenderer {
       this.entities.setChildIndex(layer, index);
       layer.visible = (transform.alpha ?? 1) !== 0;
       return [...world.actorParents.owned(field)].map((tank, childIndex) => {
-        const view = this.tank(tank, transform, layer);
+        const view = this.tank(tank, transform, layer, world.poses, motion.tank(tank, field));
         layer.setChildIndex(view.container, childIndex);
-        return { tank, transform };
+        return { tank, transform, field: field as Field | undefined };
       });
     });
-    const playerTransform = avatarTransform(world);
-    const playerNode = this.tank(world.player, playerTransform, this.entities);
-    tanks.push({ tank: world.player, transform: playerTransform });
+    const playerTransform = motion.avatar();
+    const playerNode = this.tank(
+      world.player,
+      playerTransform,
+      this.entities,
+      world.poses,
+      motion.tank(world.player),
+      true,
+    );
+    playerNode.container.visible = avatar;
+    tanks.push({ tank: world.player, transform: playerTransform, field: undefined });
     const retained = new Set(tanks.map(({ tank }) => tank));
     for (const [tank, node] of this.tankNodes)
       if (!retained.has(tank)) {
@@ -256,7 +583,7 @@ export class GameRenderer {
         }
     for (const graphics of this.shotLayers.values()) graphics.clear();
     for (const { runtime, field } of states) {
-      const transform = worldLayerTransform(world, field, 'bullet');
+      const transform = motion.layer(field, 'bullet');
       let drawing = this.shotLayers.get(field);
       if (!drawing) {
         drawing = new Graphics();
@@ -269,60 +596,68 @@ export class GameRenderer {
         if (b.dead) continue;
         const owner =
           b.kind === 'turret' ? tanks.find(({ tank }) => tank.uid === b.owner) : undefined;
-        if (drawProjectile(drawing, b, owner?.tank)) continue;
-        if (b.artPose && !b.artPose.placements.length) continue;
-        const color = b.enemy ? 0xdf6688 : 0xff503b;
-        if (b.kind === 'whip') {
-          for (const p of whipSamples(b)) {
+        const moved = motion.bullet(b, field);
+        const target =
+          owner && tetherTarget(b, moved, motion.tank(owner.tank, owner.field) ?? owner.tank);
+        if (moved) blendProjectile(drawing, b, moved);
+        try {
+          if (drawProjectile(drawing, b, target)) continue;
+          if (b.artPose && !b.artPose.placements.length) continue;
+          const color = b.enemy ? 0xdf6688 : 0xff503b;
+          if (b.kind === 'whip') {
+            for (const p of whipSamples(b)) {
+              drawing
+                .circle(p.x, p.y, 5)
+                .fill({ color: 0xffcf46, alpha: 0.8 })
+                .stroke({ color: 0xffffae, alpha: 0.7, width: 1 });
+            }
+          } else if (b.kind === 'beam' || b.kind === 'healBeam') {
+            const ex = b.x + Math.cos(b.angle * DEG) * (b.beamLength ?? b.speed),
+              ey = b.y + Math.sin(b.angle * DEG) * (b.beamLength ?? b.speed);
             drawing
-              .circle(p.x, p.y, 5)
-              .fill({ color: 0xffcf46, alpha: 0.8 })
-              .stroke({ color: 0xffffae, alpha: 0.7, width: 1 });
+              .moveTo(b.x, b.y)
+              .lineTo(ex, ey)
+              .stroke({ color: b.kind === 'beam' ? 0xc9faff : 0x7dffad, width: 2, alpha: 0.85 });
+          } else if (b.kind === 'turret') {
+            drawing
+              .circle(b.x, b.y, 8)
+              .fill({ color: 0xa9b4ee, alpha: 0.3 })
+              .stroke({ color: 0xf5ebff, width: 1 });
+            drawing
+              .circle(b.x, b.y, Math.max(1, (b.build ?? 1) * 1.4))
+              .fill({ color: 0xe1dbff, alpha: 0.6 });
+          } else if (b.kind === 'mine' || b.kind === 'seekerMine') {
+            drawing
+              .circle(b.x, b.y, 4)
+              .fill({
+                color: b.kind === 'mine' ? 0xc7a5df : 0x79adb4,
+                alpha: b.kind === 'seekerMine' ? 0.35 : 0.8,
+              })
+              .stroke({ color: 0xffffff, width: 0.5, alpha: 0.6 });
+          } else {
+            const dx = Math.cos(b.angle * DEG),
+              dy = Math.sin(b.angle * DEG);
+            drawing
+              .moveTo(b.x - dx * 7, b.y - dy * 7)
+              .lineTo(b.x, b.y)
+              .stroke({
+                color: b.status ? 0xba7cdf : color,
+                width: Math.max(1, b.radius),
+                alpha: 0.7 * (b.artAlpha ?? 1),
+              });
+            drawing
+              .circle(b.x, b.y, Math.max(0.9, b.radius * 0.65))
+              .fill({ color: b.enemy ? 0xf5c9e4 : 0xfff2bf, alpha: b.artAlpha ?? 1 });
           }
-        } else if (b.kind === 'beam' || b.kind === 'healBeam') {
-          const ex = b.x + Math.cos(b.angle * DEG) * (b.beamLength ?? b.speed),
-            ey = b.y + Math.sin(b.angle * DEG) * (b.beamLength ?? b.speed);
-          drawing
-            .moveTo(b.x, b.y)
-            .lineTo(ex, ey)
-            .stroke({ color: b.kind === 'beam' ? 0xc9faff : 0x7dffad, width: 2, alpha: 0.85 });
-        } else if (b.kind === 'turret') {
-          drawing
-            .circle(b.x, b.y, 8)
-            .fill({ color: 0xa9b4ee, alpha: 0.3 })
-            .stroke({ color: 0xf5ebff, width: 1 });
-          drawing
-            .circle(b.x, b.y, Math.max(1, (b.build ?? 1) * 1.4))
-            .fill({ color: 0xe1dbff, alpha: 0.6 });
-        } else if (b.kind === 'mine' || b.kind === 'seekerMine') {
-          drawing
-            .circle(b.x, b.y, 4)
-            .fill({
-              color: b.kind === 'mine' ? 0xc7a5df : 0x79adb4,
-              alpha: b.kind === 'seekerMine' ? 0.35 : 0.8,
-            })
-            .stroke({ color: 0xffffff, width: 0.5, alpha: 0.6 });
-        } else {
-          const dx = Math.cos(b.angle * DEG),
-            dy = Math.sin(b.angle * DEG);
-          drawing
-            .moveTo(b.x - dx * 7, b.y - dy * 7)
-            .lineTo(b.x, b.y)
-            .stroke({
-              color: b.status ? 0xba7cdf : color,
-              width: Math.max(1, b.radius),
-              alpha: 0.7 * (b.artAlpha ?? 1),
-            });
-          drawing
-            .circle(b.x, b.y, Math.max(0.9, b.radius * 0.65))
-            .fill({ color: b.enemy ? 0xf5c9e4 : 0xfff2bf, alpha: b.artAlpha ?? 1 });
+        } finally {
+          if (moved) drawing.restore();
         }
       }
     }
     const displayedPickups = new Set<Pickup>();
     let pickupIndex = 0;
     for (const { field } of states) {
-      const transform = fieldTransform(world, field, 'life');
+      const transform = motion.field(field, 'life');
       for (const b of world.pickupDisplays.owned(field)) {
         const clip = world.pickupDisplays.read(b)!.clip;
         displayedPickups.add(b);
@@ -334,7 +669,8 @@ export class GameRenderer {
         }
         this.pickupArt.setChildIndex(drawing, pickupIndex++);
         drawing.clear();
-        const point = fieldPoint(b, transform);
+        const moved = motion.pickup(b, field);
+        const point = fieldPoint(moved ? { x: moved.x, y: moved.y } : b, transform);
         drawing.position.set(point.x, point.y);
         const authoredScale =
           clip.symbol === 1820 ? 2.2500152587890625 : clip.symbol === 1817 ? 1.6759185791015625 : 1;
@@ -342,12 +678,12 @@ export class GameRenderer {
         drawing.scale.set(transform.scale * pulse);
         drawing.alpha = transform.alpha ?? 1;
         const r = clip.symbol === 1820 ? 8 : clip.symbol === 1817 ? 4 : 2;
-        drawing.circle(0, 0, r + 2).fill({ color: 0x9dff35, alpha: 0.08 });
+        drawing.circle(0, 0, r + 2).fill({ color: GROWTH_BUBBLE.glow, alpha: 0.08 });
         drawing
           .circle(0, 0, r)
-          .fill({ color: 0x5bc52e, alpha: 0.4 })
-          .stroke({ color: 0xb6ff63, alpha: 0.85, width: 0.7 });
-        drawing.circle(-r * 0.35, -r * 0.35, Math.max(0.5, r * 0.18)).fill(0xeaffb9);
+          .fill({ color: GROWTH_BUBBLE.body, alpha: 0.4 })
+          .stroke({ color: GROWTH_BUBBLE.rim, alpha: 0.85, width: 0.7 });
+        drawing.circle(-r * 0.35, -r * 0.35, Math.max(0.5, r * 0.18)).fill(GROWTH_BUBBLE.highlight);
       }
     }
     for (const [pickup, drawing] of this.pickupNodes)
@@ -355,18 +691,35 @@ export class GameRenderer {
         drawing.destroy();
         this.pickupNodes.delete(pickup);
       }
-    this.combatEffects?.update(projectEffects(world), projectLowerEffectMasks(world));
-    this.tacticalHud?.update(world.tacticalHud);
-    this.minimap?.update(world);
-    this.hud?.update(world);
-    this.editSlider?.update(world.editSlider);
-    if (!this.externalMainEffects)
-      for (const flash of main.flashes)
-        this.overlay.rect(-40, -40, 630, 530).fill({
-          color: flash.color,
-          alpha: Math.max(0, flash.alpha) * flash.fillAlpha,
-        });
-    this.app.render();
+    this.combatEffects?.update(
+      projectEffects(world, correction, motion),
+      projectLowerEffectMasks(world, motion),
+    );
+    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view);
+    this.minimap?.update(world, this.hudLayout.offsets.minimap, this.hudLayout.largeMapWidth);
+    this.hud?.update(world, this.hudLayout);
+    this.editSlider?.update(world.editSlider, this.hudLayout.offsets.editSlider);
+    // A paused picture includes the flashes of its moment, under whatever covers the game.
+    if (!this.externalMainEffects || (held && screenHoldsFlashes(world.mode))) {
+      // A flash covers the whole view, and `SHAKE_MARGIN` past it for the shake.
+      const cover = coverRect(this.view, SHAKE_MARGIN);
+      for (const flash of world.mainEffects.flashes)
+        this.overlay
+          .rect(
+            this.view.box.cx + cover.left,
+            this.view.box.cy + cover.top,
+            cover.width,
+            cover.height,
+          )
+          .fill({
+            color: flash.color,
+            alpha: Math.max(0, flash.alpha) * flash.fillAlpha,
+          });
+    }
+    this.render();
+    // A held picture is drawn only when something changed, so what is published is stale unless
+    // it is written with it.
+    if (held || this.drawCount++ % 30 === 0) this.publishArt();
   }
   destroy() {
     if (this.destroyed) return;
@@ -380,8 +733,11 @@ export class GameRenderer {
     this.tacticalHud?.destroy();
     this.combatEffects?.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
+    this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
     this.app.destroy({ removeView: true }, { children: true });
+    this.buckets?.dispose();
     this.rasterTextures.destroy();
+    this.fieldDisc?.destroy();
     for (const tex of this.ownedTextures) tex.destroy(true);
     this.tankNodes.clear();
     this.actorLayers.clear();

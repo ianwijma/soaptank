@@ -1,0 +1,19 @@
+{
+  "tiers": [
+    { "speed": 1, "armor": 1, "ring": 35, "maxBodyPixels": 3465, "gunPoints": [2, 3, 5, 7, 10, 13] },
+    { "speed": 0.9, "armor": 1.1, "ring": 55, "maxBodyPixels": 7600, "gunPoints": [2, 4, 6, 8, 11, 14] },
+    { "speed": 0.8, "armor": 1.2, "ring": 75, "maxBodyPixels": 12370, "gunPoints": [0, 5, 7, 10, 13, 16] },
+    { "speed": 0.45, "armor": 2, "ring": 100, "maxBodyPixels": 18850, "gunPoints": [0, 0, 10, 13, 16, 20] },
+    { "speed": 0.4, "armor": 2.5, "ring": 137.5, "maxBodyPixels": 29700, "gunPoints": [0, 0, 0, 15, 18, 22] },
+    { "speed": 0.3, "armor": 3, "ring": 175, "gunPoints": [0, 0, 0, 0, 20, 25] }
+  ],
+  "levels": [
+    { "growth": 50 },
+    { "growth": 100 },
+    { "growth": 170 },
+    { "growth": 250 },
+    { "growth": 400 },
+    { "growth": 800 },
+    { "growth": 2000 }
+  ]
+}

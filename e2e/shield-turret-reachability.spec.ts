@@ -19,11 +19,12 @@ test(`valid Shield Turrets creator save enables the optional local-enemy caller`
   });
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const design = await readCreatorDesign(page);
-  expect(design.classId).toBe(3); // Derived from the body artwork's pixels.
+  expect(design.classId).toBe(3); // Calculated from the numeric size of the bodies.
   expect(design.parts.at(-1)!.type).toBe(4032);
-  // The unit proof validates this exact layout/class and its manual stats.
+  // The unit proof validates this exact layout and class. Its typed-in numbers (life 20,
+  // reward 5, speed 2) are replaced by the calculated ones when it opens.
   expect(design.parts).toEqual(shieldTurretCaller().parts);
-  expect(design).toMatchObject({ avatar: false, life: 20, reward: 5, speed: 2 });
+  expect(design).toMatchObject({ avatar: false, life: 56, reward: 14, speed: 0.5 });
   await page.locator('.creator').screenshot();
   await saveCreator(page, { name: 'Saved Shield Caller' });
   const saved = await page.evaluate(() =>
@@ -35,9 +36,9 @@ test(`valid Shield Turrets creator save enables the optional local-enemy caller`
     name: 'Saved Shield Caller',
     avatar: false,
     classId: 3,
-    life: 20,
-    reward: 5,
-    speed: 2,
+    life: 56,
+    reward: 14,
+    speed: 0.5,
   });
   expect(saved.parts.at(-1).type).toBe(4032);
   await page.getByRole('button', { name: 'Back to main menu', exact: true }).click();

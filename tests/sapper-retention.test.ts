@@ -30,7 +30,7 @@ function caller(): TankDesign {
 function setup() {
   const world = new World([], [], 19);
   world.player.life = 40;
-  world.hitTest = world.hitProjectile = () => false;
+  world.hitTest = () => false;
   const design = caller();
   const owner = createTank(world.nextId(), still(design), 'enemy', -100, 0, 100, 100, world);
   for (const gun of owner.guns) gun.counter = Infinity;
@@ -69,11 +69,15 @@ test('saved Sapper caller reaches an ordinary optional-local OpenFighter wave', 
   expect(validateBuild(design, 6, 6)).toEqual([]);
   const saved = submitCreatedTank(defaultProfile(), design).tank!;
   expect(saved.id).toBe('L10000001');
-  const world = new World([saved], [], 38);
+  // Seed 2, not 38: the roster pools changed with the widened bounds and calculated stats (this
+  // build calculates life 65, reward 19, difficulty 3, so it still fits OpenFighter), so the old
+  // seed no longer rolls this tank into the wave.
+  const world = new World([saved], [], 2);
   world.roster.update(10);
-  expect(world.roster.units.get('OpenFighter')!.some((tank) => tank === saved)).toBe(true);
+  // The World holds its own normalised copy of a design it is given: compare by id.
+  expect(world.roster.units.get('OpenFighter')!.some((tank) => tank.id === saved.id)).toBe(true);
   expect(
-    rollWave(10, world.rng, [saved], world.roster).designs.filter((tank) => tank === saved),
+    rollWave(10, world.rng, [saved], world.roster).designs.filter((tank) => tank.id === saved.id),
   ).toHaveLength(1);
 });
 

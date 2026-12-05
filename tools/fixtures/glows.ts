@@ -1,12 +1,8 @@
 import { captureFrame } from './pixi-capture';
 import { Application, Container, Rectangle } from 'pixi.js';
-import {
-  AssetPack,
-  type Raster,
-  type SpriteInfo,
-  type GlowFilter,
-} from '../../src/game/assets/asset-pack';
-import { buildDisplayList } from '../../src/game/assets/display-list';
+import { AssetPack, type Raster } from '../../src/game/assets/asset-pack';
+import type { SpriteInfo, GlowFilter } from '../../src/game/core/art/art-types';
+import { buildDisplayList } from '../../src/game/core/art/display-list';
 import { IDENTITY_COLOR, type ColorTransform } from '../../src/game/assets/color-transform';
 import { SymbolView } from '../../src/game/render/symbol-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
@@ -203,9 +199,117 @@ export async function showGlowProof(pack: AssetPack, host: HTMLElement) {
         const { pixels } = extract(scene);
         cache.push({ cached, layer, alpha: pixels[(64 * 128 + 70) * 4 + 3] });
       }
+    // Resolution: a glow keeps its size in stage pixels, and filtered symbols stay sharp.
+    const rowOf = (pixels: Uint8ClampedArray | Uint8Array, width: number, row: number) =>
+      Array.from({ length: width }, (_, x) => pixels[(row * width + x) * 4 + 3]);
+    /** Stage pixels from the shape's right edge (x = 80) to the last pixel at or above `threshold`. */
+    const glowExtent = (alphas: number[], resolution: number, threshold: number) => {
+      const edge = Math.round(80 * resolution);
+      let last = edge;
+      for (let x = edge; x < alphas.length; x++) if (alphas[x] >= threshold) last = x + 1;
+      return (last - edge) / resolution;
+    };
+    const scaleResults: { resolution: number; extents: number[] }[] = [];
+    const sharpness: { resolution: number; kind: string; fraction: number }[] = [];
+    /** Glow alpha of the device pixels just right of the striped shape at resolution 2. */
+    let stripeHalo: number[] = [];
+    // A 1-device-pixel stripe pattern drawn at resolution 2: a 1x intermediate would smear it.
+    const stripes = document.createElement('canvas');
+    stripes.width = 64;
+    stripes.height = 48;
+    const stripeCtx = stripes.getContext('2d')!,
+      stripePixels = stripeCtx.createImageData(64, 48);
+    for (let y = 0; y < 48; y++)
+      for (let x = 0; x < 64; x++) {
+        const i = (y * 64 + x) * 4;
+        stripePixels.data[i + 2] = 255;
+        stripePixels.data[i + 3] = x % 2 ? 0 : 255;
+      }
+    stripeCtx.putImageData(stripePixels, 0, 0);
+    synthetic.leaves.set(30003, {
+      canvas: stripes,
+      x: -16,
+      y: -12,
+      width: 32,
+      height: 24,
+      resolution: 2,
+      pixels: stripePixels.data,
+      url: '',
+    } satisfies Raster);
+    const striped: SpriteInfo = {
+      id: 30006,
+      frameCount: 1,
+      placements: [{ frame: 1, depth: 1, charId: 30003 }],
+    };
+    sprites.set(30006, striped);
+    const stripeView = new SymbolView(30006, synthetic, textures),
+      stripeScene = new Container();
+    stripeScene.addChild(stripeView.root);
+    stripeView.root.position.set(64, 64);
+    try {
+      let frameNumber = 1000;
+      for (const resolution of [1, 2, 2.5]) {
+        sprite.placements[0].filters = [];
+        sprite.placements[0].color = undefined;
+        Object.assign(sprite.placements[0], { charId: 30002, cacheAsBitmap: 0, blendMode: 1 });
+        view.setParentAlpha(1);
+        const extents: number[] = [];
+        for (const blur of [6, 12]) {
+          sprite.placements[0].filters = [{ ...baseFilter, blurX: blur, blurY: blur }];
+          view.update(frameNumber++);
+          const { pixels, width } = captureFrame(app.renderer, {
+            target: scene,
+            frame: new Rectangle(0, 0, 128, 128),
+            resolution,
+          });
+          extents.push(
+            glowExtent(rowOf(pixels, width, Math.round(64 * resolution)), resolution, 16),
+          );
+        }
+        scaleResults.push({ resolution, extents });
+        const stripeCases: [string, GlowFilter[], ColorTransform | undefined, number][] = [
+          ['glow', [{ ...baseFilter, blurX: 4, blurY: 4 }], undefined, 64],
+          [
+            'color',
+            [],
+            { mult: [0.5, 0.5, 0.5, 1], add: [0, 0, 0, 0] } satisfies ColorTransform,
+            200,
+          ],
+        ];
+        for (const [kind, filters, color, threshold] of stripeCases) {
+          striped.placements[0].filters = filters;
+          striped.placements[0].color = color;
+          stripeView.update(frameNumber++);
+          const { pixels, width } = captureFrame(app.renderer, {
+            target: stripeScene,
+            frame: new Rectangle(0, 0, 128, 128),
+            resolution,
+          });
+          const row = rowOf(pixels, width, Math.round(64 * resolution)),
+            from = Math.round(50 * resolution),
+            to = Math.round(78 * resolution);
+          let sharp = 0;
+          for (let x = from; x < to; x++) if (Math.abs(row[x + 1] - row[x]) >= threshold) sharp++;
+          sharpness.push({ resolution, kind, fraction: sharp / (to - from) });
+          // The shape ends at stage x = 80; its last stripe is one device pixel before that.
+          if (kind === 'glow' && resolution === 2) stripeHalo = row.slice(160, 165);
+        }
+      }
+    } finally {
+      stripeView.destroy();
+      stripeScene.destroy({ children: true });
+    }
     let hash = 2166136261;
     for (const byte of g.getImageData(0, 0, 550, 450).data) hash = Math.imul(hash ^ byte, 16777619);
-    return { variants: unique.size, results, cache, galleryHash: hash >>> 0 };
+    return {
+      variants: unique.size,
+      results,
+      cache,
+      scaleResults,
+      sharpness,
+      stripeHalo,
+      galleryHash: hash >>> 0,
+    };
   } finally {
     view.destroy();
     scene.destroy({ children: true });

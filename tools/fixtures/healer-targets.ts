@@ -18,7 +18,6 @@ export async function showHealerTargets(pack: AssetPack, host: HTMLElement) {
     world.progression.level = 6;
     world.player.life = 40;
     world.rng.next = () => 0.5;
-    world.hitTest = pack.hitTest;
     world.field.tutorial = 0;
     world.fieldDisplays.selectTutorial(world.field, 0);
     world.field.cleared = false;
@@ -83,9 +82,8 @@ export async function showHealerTargets(pack: AssetPack, host: HTMLElement) {
   importActorFixtures(fault);
   fault.rng.next = () => 1; // Inclusive1..length reads missing index2 in both part-call run attempts.
   const stage = new StageRuntime(fault.mainEffects);
-  stage.random = () => 0.5;
   let callbacks = 0;
-  stage.subscribe({ mainStep: () => fault.step(emptyInput(), 0, false) });
+  stage.subscribe({ mainStep: () => fault.step(emptyInput()) });
   stage.subscribe({ step: () => callbacks++ });
   const read = () => ({
     frames: fault.stats.frames,
@@ -97,11 +95,11 @@ export async function showHealerTargets(pack: AssetPack, host: HTMLElement) {
     beams: fault.bullets.filter((b) => b.kind === 'healBeam').length,
     target: owner.guns[0].behaviorTarget!.target === fault.player,
   });
-  stage.advance(20, 50);
+  stage.advance(20);
   const before = read();
   await draw(fault, 2, 'Failed target read: remaining Run aborted', 0);
   fault.player.life--;
-  for (let i = 0; i < 3; i++) stage.advance(20, 50);
+  for (let i = 0; i < 3; i++) stage.advance(20);
   const after = read();
   await draw(fault, 3, 'Later stage frames: resumed', 0);
   host.replaceChildren(gallery);

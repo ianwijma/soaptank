@@ -1,5 +1,6 @@
 import { svgMaskDefinition } from '../../src/game/assets/svg-mask';
 import { AssetPack, type Raster } from '../../src/game/assets/asset-pack';
+import { ArtLibrary } from '../../src/game/core/art/art-library';
 
 /** Stand-in leaf paint, as the asset pack prepares it: a canvas with its image URL. */
 function leaf(paint: (context: CanvasRenderingContext2D) => void): Raster {
@@ -21,9 +22,8 @@ function leaf(paint: (context: CanvasRenderingContext2D) => void): Raster {
 
 /** The real compiler must retain nested group transforms, holes and alpha-zero mask fills. */
 async function composedMask() {
-  const pack = new AssetPack();
   const matrix = (x = 0, y = 0) => ({ a: 1, b: 0, c: 0, d: 1, tx: x * 20, ty: y * 20 });
-  Object.assign(pack, {
+  const art = new ArtLibrary({
     shapes: new Map(
       [96001, 96002].map((id) => [
         id,
@@ -33,25 +33,6 @@ async function composedMask() {
         },
       ]),
     ),
-    leaves: new Map([
-      [
-        96001,
-        leaf((context) => {
-          context.fillStyle = 'red';
-          context.fillRect(0, 0, 100, 100);
-        }),
-      ],
-      [
-        96002,
-        leaf((context) => {
-          context.fillStyle = 'blue';
-          context.beginPath();
-          context.rect(0, 0, 40, 40);
-          context.rect(10, 10, 20, 20);
-          context.fill('evenodd');
-        }),
-      ],
-    ]),
     sprites: new Map([
       [
         96003,
@@ -79,6 +60,28 @@ async function composedMask() {
             { frame: 1, depth: 2, charId: 96001 },
           ],
         },
+      ],
+    ]),
+  });
+  const pack = new AssetPack(art);
+  Object.assign(pack, {
+    leaves: new Map([
+      [
+        96001,
+        leaf((context) => {
+          context.fillStyle = 'red';
+          context.fillRect(0, 0, 100, 100);
+        }),
+      ],
+      [
+        96002,
+        leaf((context) => {
+          context.fillStyle = 'blue';
+          context.beginPath();
+          context.rect(0, 0, 40, 40);
+          context.rect(10, 10, 20, 20);
+          context.fill('evenodd');
+        }),
       ],
     ]),
   });

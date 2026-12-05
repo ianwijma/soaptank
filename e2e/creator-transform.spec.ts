@@ -5,6 +5,7 @@ import reference from '../tests/fixtures/creator-transform.json' with { type: 'j
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { readCreatorDesign, readDisplayedCreatorDesign, saveCreator } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 
 const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
   .avatar_defaults[0];
@@ -47,10 +48,7 @@ for (const dpr of [1, 2])
       });
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await page.getByRole('button', { name: 'SAVE', exact: true }).hover();
-      await page.addStyleTag({
-        content:
-          '.stage-frame{position:fixed!important;left:0!important;top:0!important;width:550px!important;height:450px!important;max-width:none!important}',
-      });
+      await setStageScale(page, 1);
       await expect
         .poll(async () => (await page.locator('.creator-workspace canvas').boundingBox())!.width)
         .toBe(350);
@@ -126,10 +124,7 @@ test(`transform getters copy on a no-move release and cancel restores clips`, as
   });
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'SAVE', exact: true }).hover();
-  await page.addStyleTag({
-    content:
-      '.stage-frame{position:fixed!important;left:0!important;top:0!important;width:550px!important;height:450px!important;max-width:none!important}',
-  });
+  await setStageScale(page, 1);
   await expect
     .poll(async () => (await page.locator('.creator-workspace canvas').boundingBox())!.width)
     .toBe(350);

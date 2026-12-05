@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { FLAT_CREATOR_BACKDROP } from './helpers/flat-backdrop';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 test(`creator rows preserve row paint, fractional scrolling and capture cleanup`, async ({
   page,
 }, testInfo) => {
@@ -13,7 +15,7 @@ test(`creator rows preserve row paint, fractional scrolling and capture cleanup`
     port = page.getByRole('group', { name: 'Parts palette' }),
     scroll = page.getByRole('scrollbar', { name: 'Scroll parts' }),
     down = page.getByRole('button', { name: 'Scroll parts down', exact: true });
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await expect
     .poll(async () => (await page.locator('.creator-workspace canvas').boundingBox())?.width)
     .toBe(350);
@@ -66,7 +68,7 @@ test(`creator rows preserve row paint, fractional scrolling and capture cleanup`
   await expect(scroll).toHaveAttribute('aria-valuenow', '0');
   const barArt = scroll.locator(':scope > svg');
   const paint = async () => {
-    return barArt.screenshot();
+    return barArt.screenshot({ style: FLAT_CREATOR_BACKDROP });
   };
   await scroll.hover();
   const hoverPaint = await paint();

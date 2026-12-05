@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import type { ArtMatrix } from '@/game/assets/asset-pack';
+import type { ArtMatrix } from '@/game/core/art/art-types';
 import type { TankDesign, Rect } from '@/game/core/types';
 import { viewerWidget, viewerFit, type ViewerPiece } from '@/game/core/tank-viewer';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { holdHint } from '@/game/services/press-hold';
 import { CreatorPrimitives } from './creator-controls';
 import { CreatorText } from './creator-text';
 export const viewerTransform = (m: ArtMatrix) =>
@@ -83,6 +84,20 @@ export function ViewerButton({
         aria-label={label}
         style={{ left: b.x, top: b.y, width: b.width, height: b.height }}
         onClick={onClick}
+        // A button that describes itself on hover does so for a held finger too.
+        ref={
+          onHover &&
+          holdHint(
+            () => {
+              setOver(true);
+              onHover(label);
+            },
+            () => {
+              setOver(false);
+              onHover('');
+            },
+          )
+        }
         onPointerEnter={() => {
           setOver(true);
           onHover?.(label);

@@ -1,6 +1,6 @@
 'use client';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { canonicalHotkey } from '@/game/core/hotkeys';
+import { canonicalHotkey, mouseCode } from '@/game/core/hotkeys';
 export function BubbleText({
   children,
   size = 24,
@@ -29,12 +29,13 @@ export function Icon({
     | 'library'
     | 'back'
     | 'info'
-    | 'fullscreen'
     | 'pause'
     | 'close'
     | 'trash'
     | 'quit'
-    | 'undo';
+    | 'undo'
+    | 'profile'
+    | 'target';
   size?: number;
 }) {
   const paths = {
@@ -68,7 +69,6 @@ export function Icon({
         <path d="M12 10v7m0-11v1" />
       </>
     ),
-    fullscreen: <path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6" />,
     pause: <path d="M8 5v14M16 5v14" />,
     close: <path d="m5 5 14 14M5 19 19 5" />,
     trash: (
@@ -77,6 +77,21 @@ export function Icon({
       </>
     ),
     undo: <path d="m8 3-5 5 5 5M3 8h10a7 7 0 0 1 0 14" />,
+    // A head and shoulders: the stand-in glyph of the menu's Profiles button.
+    profile: (
+      <>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4.5 21a7.5 7.5 0 0 1 15 0" />
+      </>
+    ),
+    // A practice target: the stand-in glyph of the menu's Test arena button.
+    target: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <circle cx="12" cy="12" r="4.5" />
+        <circle cx="12" cy="12" r="0.8" fill="currentColor" />
+      </>
+    ),
   };
   return (
     <svg
@@ -131,6 +146,7 @@ export function Dialog({
   onShortcutClose,
   active = true,
   scrimClassName = '',
+  behind,
   busy = false,
 }: {
   title: string;
@@ -141,6 +157,8 @@ export function Dialog({
   onShortcutClose?: () => void;
   active?: boolean;
   scrimClassName?: string;
+  /** Drawn on the scrim, under the dialog: it spans the whole window, not only the dialog's box. */
+  behind?: React.ReactNode;
   /** While true, controls inside may be disabled; focus stays in the dialog. */
   busy?: boolean;
 }) {
@@ -160,6 +178,7 @@ export function Dialog({
       aria-hidden={!active || undefined}
       inert={!active}
     >
+      {behind}
       <div
         ref={ref}
         tabIndex={-1}
@@ -167,6 +186,13 @@ export function Dialog({
         aria-modal={active || undefined}
         aria-label={title}
         className={`dialog ${className}`}
+        // A pause bound to a mouse button resumes like the key does. Never the left button, which
+        // works the dialog's controls.
+        onMouseDown={(e) => {
+          if (!e.button || mouseCode(e.button) !== closeKey || !onClose) return;
+          e.preventDefault();
+          (onShortcutClose ?? onClose)();
+        }}
         onKeyDown={(e) => {
           const code = canonicalHotkey(e.code);
           if ((e.key === 'Escape' || code === closeKey) && onClose) {
@@ -187,10 +213,13 @@ export function Dialog({
             if (!nodes?.length) return;
             const first = nodes[0],
               last = nodes[nodes.length - 1];
-            if (e.shiftKey && document.activeElement === first) {
+            // A dialog opens with focus on its own container, which is before `first`: Shift+Tab
+            // from there would leave the dialog, so it counts as the start like `first` does.
+            const active = document.activeElement;
+            if (e.shiftKey && (active === first || active === ref.current)) {
               e.preventDefault();
               last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
+            } else if (!e.shiftKey && active === last) {
               e.preventDefault();
               first.focus();
             }

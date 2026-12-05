@@ -104,16 +104,13 @@ export async function showCrossingProof(pack: AssetPack, host: HTMLElement) {
     },
     next,
   );
-  world.hitTest = pack.hitTest;
-  world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
   importActorFixtures(world);
   await renderer.init(host, DEFAULT_SETTINGS);
   const snapshots = [];
   try {
     for (const [index, frames] of [0, 10, 10, 100].entries()) {
       for (let frame = 0; frame < frames && world.transit; frame++) world.step(emptyInput());
-      renderer.draw(world, { ...DEFAULT_SETTINGS, zoom: 0.65, shake: false });
+      renderer.draw(world, { ...DEFAULT_SETTINGS, shake: false });
       context.drawImage(
         renderer.app.canvas,
         (index % 2) * 275,
@@ -197,7 +194,8 @@ export async function showNestedCrossingProof(pack: AssetPack, host: HTMLElement
   world.player.x = world.transit!.offset.x - 200;
   setFieldFixtureLayout(world);
   importActorFixtures(world);
-  world.damage(world.player, 2);
+  // A lethal hit at level 0 throws the tank while it is still crossing.
+  world.damage(world.player, world.player.maxLife);
   const latest = world.transit!.next;
   for (const tank of world.actorParents.owned(latest)) world.actorParents.detach(tank);
   latest.enemies = [];

@@ -1,13 +1,29 @@
-import { CLASS_SPEED, FIELD_RADIUS, MAX_LIFE, STAGE } from '../core/constants';
-import { clamp, direction, distance, length, Random, rotate } from '../core/math';
+import type { WorldCommand } from '../core/commands';
+import * as exactMath from '../core/exact-math';
+import {
+  BOSS_TRIGGER_GROWTH,
+  FIELD_RADIUS,
+  GROWTH_LENGTH,
+  SIMULATION_BOX,
+} from '../core/constants';
+import { classLimitForLevel, LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
+import { direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
-import { protectionRadius } from '../core/protection-size';
+import { catalogArt } from '../core/art/art-library';
+import { PoseStore, type PoseReader } from '../core/art/pose-store';
+import {
+  hitPart as shapeHitPart,
+  hitTest as shapeHitTest,
+  tankDisplayWidth,
+  tankProtectionRadius,
+} from '../core/art/tank-shapes';
 import { ActorArtwork } from './actor-artwork';
 import { detachForcefield } from './forcefield';
 import { removeTankChild } from './tank-display';
 import { killMountedShield } from './shields';
 import { MainEffects } from './main-effects';
+import { ScreenShake } from './screen-shake';
 import { RunPartUnlocks } from '../core/part-unlocks';
 import { defaultUpgradeTank, upgradeClasses } from '../core/upgrade-offers';
 import { ProfileClassAllowance } from '../core/profile-class';
@@ -30,6 +46,7 @@ import type {
   WorldMode,
 } from '../core/types';
 import { AVATARS, STARTER } from '../data/catalog';
+import { normalizeDesign } from './design-stats';
 import { WEAPONS, type WeaponSpec } from '../data/weapons';
 import emitterData from '../data/emitters.json';
 import { moveActor } from './actor-movement';
@@ -47,8 +64,11 @@ import { TurretTargetReadError } from './turrets';
 import { SpikeTargetReadError } from './spikes';
 import { initializeHomingProjectile, HomingTargetReadError } from './homing-projectiles';
 import { FieldRuntime } from './field-runtime';
-import { WallTimers } from './wall-timers';
+import { StepTimers } from './step-timers';
 import { controlPlayerDirection } from './player-direction';
+import { playerVelocity } from './player-velocity';
+import { playerHandling } from './play-stats';
+import { DAMAGE_TARGET, arenaEnemy, fitsInField, type PracticeTarget } from './arena';
 import {
   tickGuns,
   triggerPlayerPrimaries,
@@ -63,14 +83,16 @@ import { spawnPickups, tickPickups } from './pickups';
 import { PickupDisplays, PickupChildRemovalError, clearPickups } from './pickup-display';
 import { damageTank } from './damage';
 import { rollBossWave, rollWave, UnitRoster } from './waves';
+import { PINATA_UID_BASE, pinataReward, pinataSeed, rollPinata } from './pinata';
+import { PINATA } from '../data/catalog';
 import { tickStatusDecoration, tickStatusTail } from './status';
 import fieldGeometry from '../data/field-geometry.json';
 import { nextMapMode, type MapMode } from '../core/minimap';
 import { HudState, firePanelHeight } from '../core/hud';
 import { EditSliderState } from '../core/edit-slider';
 import { tutorialForAttachment } from '../core/tutorial';
-import { FieldVisit } from '../core/field-visit';
-import { TacticalHudState } from '../core/tactical-hud';
+import { FieldVisit, holdsNoField } from '../core/field-visit';
+import { DEFAULT_VIEW_AREA, TacticalHudState, type HudView } from '../core/tactical-hud';
 import { disabledTargetLocks, type TargetLockHooks } from '../core/target-lock';
 import { combatEffect, type CombatEffect, type EffectOptions } from './effects';
 import { expireInfectionTarget } from './infection-projectile';
@@ -80,8 +102,8 @@ import { projectileFlags } from './projectile-flags';
 import mineArt from '../data/mine-art.json';
 import { initializeSapper } from './sapper';
 import { initializeAvatarSeeker } from './avatar-seeker';
-import { projectileContact } from '../assets/projectile-art';
-import { authoredProjectileBounds } from '../assets/projectile-geometry';
+import { projectileShapeBounds } from '../core/art/projectile-bounds';
+import { authoredProjectileBounds } from '../core/art/projectile-geometry';
 import {
   WorldFlow,
   CrossingTargetReadError,
@@ -110,13 +132,11 @@ export function fieldConnectionKey(from: FieldConnection['from'], to: FieldConne
   return [`${from.col},${from.row}`, `${to.col},${to.row}`].sort().join('|');
 }
 export const emptyInput = (): InputFrame => ({
-  up: false,
-  down: false,
-  left: false,
-  right: false,
+  move: { x: 0, y: 0 },
+  held: { x: false, y: false },
   fire: false,
   secondary: false,
-  aim: { x: STAGE.cx + 100, y: STAGE.cy },
+  aim: { x: SIMULATION_BOX.cx + 100, y: SIMULATION_BOX.cy },
 });
 export class World {
   private flow = new WorldFlow();
@@ -128,7 +148,13 @@ export class World {
   }
   hitSoundTimer = -1;
   readonly actorParents = new ActorParents();
-  readonly actorArtwork = new ActorArtwork();
+  /** The animation poses of every tank, for the simulation: only it creates and advances them. */
+  readonly poseStore = new PoseStore(catalogArt);
+  /** The same poses for readers: hits and sizes, the renderer and the components. */
+  get poses(): PoseReader {
+    return this.poseStore;
+  }
+  readonly actorArtwork = new ActorArtwork(this.poseStore);
   readonly pickupDisplays = new PickupDisplays();
   readonly effectEngine = new RegisteredEffects();
   player: Tank;
@@ -184,7 +210,7 @@ export class World {
   bulletGlobal(bullet: Projectile) {
     const parent = this.projectileParents.get(bullet);
     return parent
-      ? this.worldDisplays.layerGlobal(bullet, parent.field, 'bullet', this.mainEffects.position)
+      ? this.worldDisplays.layerGlobal(bullet, parent.field, 'bullet', this.shake.position)
       : null;
   }
   get pickups() {
@@ -328,11 +354,45 @@ export class World {
   mapMode: MapMode = 1;
   mapHovered = false;
   progression: Progression = { level: 0, history: [STARTER] };
+  /**
+   * The player's growth bar, from 0 to `growthLength`: the part of each collected bubble that
+   * health has no room for. Filling it upgrades the tank; hits never reduce it.
+   */
+  growth = 0;
+  /** The length of the growth bar at the run's level. */
+  get growthLength() {
+    return GROWTH_LENGTH[this.progression.level];
+  }
+  /**
+   * The field the player was in before it arrived in the current one, or null while it has not
+   * left the start field. A lethal hit at level 0 throws the tank back there.
+   */
+  cameFrom: { col: number; row: number } | null = null;
   private readonly partUnlocks = new RunPartUnlocks();
   get unlockedParts() {
     return this.partUnlocks.parts;
   }
+  /** Only a restore sets the unlocked parts from outside. */
+  restoreUnlockedParts(parts: readonly number[]) {
+    this.partUnlocks.restore([...parts]);
+  }
+  /**
+   * The random state and the unlocked parts the run keeps: an open edit menu's draws are left
+   * out, as Back would leave them.
+   */
+  get keptDraws() {
+    return {
+      rng: this.editMenu?.rng ?? this.rng.state,
+      unlockedParts: this.editMenu?.unlocks ?? this.partUnlocks.parts,
+    };
+  }
   offers: TankDesign[] = [];
+  /**
+   * While the edit menu is open and nothing is chosen: the random generator and the unlocked
+   * parts as they were before it drew its offers. `cancel-edit` (Back) puts both back, so Back
+   * leaves the run exactly as it was.
+   */
+  private editMenu: { rng: number; unlocks: readonly number[] } | null = null;
   stats: Stats = {
     damageDone: 0,
     enemyShots: 0,
@@ -349,14 +409,27 @@ export class World {
     frames: 0,
   };
   events: WorldEvent[] = [];
+  /**
+   * A save moment has passed and no save was taken for it yet (plan, workstream C): the start of
+   * the run, the arrival in a field, a field clear and a pause set it. Whoever saves the run clears
+   * it, between frames (`captureForSave`). No rule reads it. The arena has no save moments.
+   */
+  saveDue = true;
   achievements = new Set<string>();
   transit: Transit | null = null;
   targetLocks: TargetLockHooks = disabledTargetLocks;
   viewZoom = 1;
+  /**
+   * The visible area in stage pixels, set by the browser each step like `viewZoom`: the radar's
+   * off-screen test and the HUD's positions are drawn in it. Drawing only; no rule reads it, and the
+   * recorded-run fingerprint leaves it out.
+   */
+  viewArea: HudView['visible'] = DEFAULT_VIEW_AREA;
   bossTriggered = false;
   bossDefeated = false;
   secondaryCounter = 0;
-  screenShake = true;
+  /** Rule state: hit tests read the offset. The shake setting only decides whether it is drawn. */
+  readonly shake = new ScreenShake();
   collapse: {
     age: number;
     angle: number;
@@ -365,55 +438,50 @@ export class World {
     flashTimer: number;
     effect: Effect;
     field: Field;
+    /** The offset baked into the ring's position. Drawing takes it out unless shake is drawn. */
+    shakeAtStart: Vec;
   } | null = null;
   hud = new HudState();
   tacticalHud = new TacticalHudState();
   editSlider = new EditSliderState();
   revision = 0;
   private uid = 1;
-  private wallTimers = new WallTimers();
+  private stepTimers = new StepTimers();
   projectileTimelines = new ProjectileTimelines(() => this.rng.next());
   get mineTimelines() {
     return this.projectileTimelines;
   }
   rng: Random;
+  /** For draws only the renderer sees. Nothing a rule reads may come from it. */
+  visualRng: Random;
+  /**
+   * The piñata's own random stream (derived from the seed, saved with a checkpoint), apart from
+   * `rng` so that adding it moves no seeded sequence of the rules.
+   */
+  pinataRng: Random;
+  /** How many piñatas this world has spawned; they take uids from `PINATA_UID_BASE` upward. */
+  private pinataCount = 0;
   roster: UnitRoster;
-  hitTest: CollisionTest = geometricHit;
-  /** Browser assets supply Script width; headless callers may inject geometry. */
-  displayWidth = (tank: Tank) => tank.radius * 2;
-  /** Browser geometry supplies transformed Script bounds; headless callers can inject it. */
-  protectionRadius = (tank: Tank) =>
-    protectionRadius(
-      tank.design.parts.map((part) => ({
-        ...part,
-        width: part.radius * 2,
-        height: part.radius * 2,
-      })),
-    );
-  hitProjectile = projectileContact;
-  projectileBounds = (b: Projectile): Rect =>
-    authoredProjectileBounds(b) ?? {
-      x: b.x - b.radius,
-      y: b.y - b.radius,
-      width: b.radius * 2,
-      height: b.radius * 2,
-      ...(b.artPose && !b.artPose.placements.length
-        ? { x: b.x, y: b.y, width: 0, height: 0, empty: true }
-        : {}),
-    };
+  /*
+   * The tank shapes, from the numbers in `src/game/data` and this world's animation poses
+   * (`core/art/tank-shapes.ts`). They are the same in a browser, in a test and on a server.
+   * They stay fields only so an existing test can stand in a shape; nothing under `src/`
+   * assigns them (`tests/layer-imports.test.ts`).
+   */
+  hitTest: CollisionTest = (t, x, y) => shapeHitTest(this.poses, t, x, y);
+  displayWidth = (tank: Tank) => tankDisplayWidth(this.poses, tank);
+  protectionRadius = (tank: Tank) => tankProtectionRadius(this.poses, tank);
+  /** A stopped, finished turret is bounded with its gun aimed at its living owner. */
+  projectileBounds(b: Projectile): Rect {
+    const owner =
+      b.kind === 'turret' ? this.allTanks().find((tank) => tank.uid === b.owner) : undefined;
+    return authoredProjectileBounds(b, owner) ?? projectileShapeBounds(b);
+  }
   projectileWidth = (b: Projectile) => this.projectileBounds(b).width;
-  hitPart = (t: Tank, p: TankPart, x: number, y: number) => {
-    const pt = rotate({ x: x - t.x, y: y - t.y }, -t.rotation);
-    return (
-      t.displayChildren.includes(`part:${p.key}`) &&
-      !t.removedParts.has(p.key) &&
-      distance(pt, p) <= p.radius * p.scale
-    );
-  };
+  hitPart = (t: Tank, p: TankPart, x: number, y: number) => shapeHitPart(this.poses, t, p, x, y);
   onProgression: (history: TankDesign[]) => void = () => {};
   onAchievement: (name: string) => void = () => {};
   onCameraMove: (x: number, y: number) => void = () => {};
-  secondaryHelpSeen = false;
   onSecondaryHelp: () => void = () => {};
   onUpgradeMenuOpen: () => void = () => {};
   /** Field completion notification, before the calling field completes its tail. */
@@ -436,6 +504,13 @@ export class World {
     readonly profileClass = new ProfileClassAllowance(),
     public avatarLibrary: readonly TankDesign[] = localTanks.filter((tank) => tank.avatar),
     underAvatarSizeResolver: UnderAvatarSizeResolver = resolveUnderAvatarSize,
+    /** True once the player has had the secondary weapon help, in any run. */
+    public secondaryHelpSeen = false,
+    /**
+     * The test arena (plan, workstream F): one field, with no waves, upgrades or game over, and
+     * nothing awarded or saved. See `arena.ts`.
+     */
+    readonly arena = false,
   ) {
     this.fieldDisplays = new FieldDisplays(underAvatarSizeResolver);
     this.worldDisplays = new WorldDisplays(this.fieldDisplays, this.effectEngine);
@@ -444,26 +519,33 @@ export class World {
     this.fieldDisplays.onCollapseHighlightAlpha = (field, value) =>
       this.worldDisplays.setHighlightAlpha(field, value);
     this.rng = new Random(seed);
-    this.roster = new UnitRoster(this.rng, localTanks);
+    // Derived from the run's seed, so drawings repeat too. Zero would stall the generator.
+    this.visualRng = new Random((this.rng.state ^ 0x9e3779b9) >>> 0 || 1);
+    this.pinataRng = new Random(pinataSeed(this.rng.state));
+    // Door: every design the run is given is normalised (`normalizeDesign`), so what the rules
+    // read as `classId` and as a player tank's speed is calculated from the build.
+    this.localTanks = localTanks.map(normalizeDesign);
+    this.avatarLibrary = this.avatarLibrary.map(normalizeDesign);
+    this.roster = new UnitRoster(this.rng, this.localTanks);
     if (history.length)
       this.progression = {
-        level: Math.min(6, history.length - 1),
-        history: [...history.slice(0, 7)],
+        level: Math.min(MAX_LEVEL, history.length - 1),
+        history: history.slice(0, LEVEL_COUNT).map(normalizeDesign),
       };
-    const level = this.progression.level,
-      max = MAX_LIFE[level];
+    const level = this.progression.level;
     this.field = { col: 0, row: 0, scale: 1, enemies: [], cleared: true, boss: false, tutorial: 1 };
     this.fieldDisplays.create(this.field, true);
     this.fieldDisplays.attach(this.field, { x: 0, y: 0 });
     this.fieldDisplays.attachBottom(this.field);
+    // A new or continued run starts with full health and an empty growth bar.
     this.player = createTank(
       this.nextId(),
       this.progression.history[level],
       'player',
       0,
       0,
-      max,
-      Math.floor(max / 75) + 1,
+      undefined,
+      undefined,
       this,
     );
     this.fieldDisplays.updateAvatar(this.player, this.field, undefined, this.stats.frames);
@@ -474,6 +556,8 @@ export class World {
     this.effectEngine.register(this.effectEngine.layer(this.field, 'bottom')!);
     this.effectEngine.register(this.effectEngine.screen);
     this.actorParents.sync(this);
+    // The arena is no run: its start is no save moment either.
+    if (arena) this.saveDue = false;
   }
   nextId() {
     return this.uid++;
@@ -489,6 +573,7 @@ export class World {
   }
   pause() {
     if (this.flow.pause()) {
+      if (!this.arena) this.saveDue = true;
       this.backgroundState(false);
       this.revision++;
     }
@@ -508,15 +593,189 @@ export class World {
     this.targetLocks.cycle();
     this.revision++;
   }
-  advanceTime(milliseconds: number) {
-    this.wallTimers.advance(milliseconds);
+  /** In the arena: whether the player takes no damage. */
+  invulnerable = false;
+  /** In the arena: the damage target and what it has taken, or null. */
+  practiceTarget: PracticeTarget | null = null;
+  private placeTarget(at: Vec | null) {
+    const old = this.practiceTarget?.tank;
+    if (old) {
+      // Taken away, not killed: no bubbles, no pop and no kill counted.
+      deactivateTankData(old);
+      old.dead = true;
+      this.currentField.enemies.splice(this.currentField.enemies.indexOf(old), 1);
+      this.actorParents.detach(old);
+      this.actorArtwork.release(old);
+      this.practiceTarget = null;
+    }
+    if (!at) return;
+    const tank = this.spawnEnemy(DAMAGE_TARGET, at);
+    // The rules' stationary enemy: it neither drives nor turns, and no aim leads it.
+    tank.movement.stationary = true;
+    this.practiceTarget = { tank, hits: 0, last: 0, total: 0 };
   }
-  step(input: InputFrame, milliseconds = 20, advanceMainEffects = true) {
+  /** In the arena, in place of game over: at rest in the middle of the field, at full health. */
+  respawnInArena() {
+    const p = this.player;
+    p.life = p.maxLife;
+    p.velocity = { x: 0, y: 0 };
+    p.push = { x: 0, y: 0 };
+    this.shiftFieldObjects({ x: -p.x, y: -p.y });
+  }
+  /** Commands applied since the latest step began. The next step takes them as its own. */
+  private pendingCommands: WorldCommand[] = [];
+  /** The latest step's commands, in the order applied; they belong beside its input. */
+  lastStepCommands: readonly WorldCommand[] = [];
+  /** What the latest frame was: a full `step` or an `artwork`-only frame. */
+  lastFrameKind: 'step' | 'artwork' = 'step';
+  /** True while a step runs; a command issued then waits for the step to end. */
+  private stepping = false;
+  private deferredCommands: WorldCommand[] = [];
+  /**
+   * Applies a choice at once, between steps, and files it under the next step. A step is never
+   * changed from the inside: a command issued while one runs (from a rule callback, say) is
+   * applied when that step ends, which is also where a replay applies it (first thing in the
+   * next step). False means a `place-upgrade` or `edit-player` was refused (a state that refuses an
+   * edit, wrong mode, or a class above the level's limit); a deferred one reports true.
+   */
+  command(issued: WorldCommand): boolean {
+    // The record and the World each keep their own copy: later changes to the caller's design
+    // (its parts included) must not rewrite what was recorded or what the World holds.
+    const command = structuredClone(issued);
+    if (this.stepping) {
+      this.deferredCommands.push(command);
+      return true;
+    }
+    this.pendingCommands.push(command);
+    return this.applyCommand(structuredClone(command));
+  }
+  private applyCommand(command: WorldCommand): boolean {
+    switch (command.type) {
+      case 'pause':
+        this.pause();
+        break;
+      case 'resume':
+        // Play goes on: what an open edit menu drew stays, so a later Back cannot rewind the run.
+        this.editMenu = null;
+        this.resume();
+        break;
+      case 'cycle-map':
+        this.cycleMap();
+        break;
+      case 'cycle-lock':
+        this.cycleLock();
+        break;
+      case 'release-fire':
+        this.stopPrimaryFire();
+        break;
+      case 'open-edit-offers':
+        // The browser pauses first, after checking `canEdit`; the same rule decides here.
+        if (this.mode !== 'paused' || !this.acceptsEdit()) return false;
+        // Drawing the offers unlocks parts and uses the random generator. Back gives both back.
+        this.editMenu ??= { rng: this.rng.state, unlocks: this.partUnlocks.parts };
+        this.offers = this.getOffers();
+        break;
+      case 'cancel-edit':
+        if (this.editMenu) {
+          this.rng.state = this.editMenu.rng;
+          this.partUnlocks.restore(this.editMenu.unlocks);
+          this.editMenu = null;
+        }
+        this.offers = [];
+        this.resume();
+        break;
+      // Doors: a design a command carries is normalised here, so a recorded run and a live run
+      // (which issues the same command) see the same design.
+      // `placeUpgrade` and `editPlayer` normalise their design themselves (a direct call is a door
+      // too), and refuse one whose calculated class the level does not allow.
+      case 'place-upgrade':
+        return this.placeUpgrade(command.design);
+      case 'edit-player':
+        if (!this.acceptsEdit(command.design)) return false;
+        // The edit is chosen: what opening the menu did stays, as the old YES kept it.
+        this.editMenu = null;
+        return this.editPlayer(command.design);
+      case 'finish-upgrade':
+        this.finishUpgrade();
+        break;
+      case 'close-secondary-help':
+        this.closeSecondaryHelp();
+        break;
+      case 'continue-after-win':
+        this.continueAfterWin();
+        break;
+      case 'set-avatar-library':
+        this.avatarLibrary = command.designs.map(normalizeDesign);
+        break;
+      case 'arena-spawn-enemy': {
+        const design = this.arena ? arenaEnemy(command.id) : undefined;
+        if (!design || !fitsInField(design, command.at, this.currentField.scale)) return false;
+        this.spawnEnemy(design, command.at);
+        this.revision++;
+        break;
+      }
+      case 'arena-damage-target':
+        if (!this.arena) return false;
+        this.placeTarget(command.at);
+        this.revision++;
+        break;
+      case 'arena-invulnerable':
+        if (!this.arena) return false;
+        this.invulnerable = command.on;
+        this.revision++;
+        break;
+    }
+    return true;
+  }
+  /** `commands` are the step's recorded ones; live play has already issued its own. */
+  step(input: InputFrame, commands: readonly WorldCommand[] = []) {
+    this.beginFrame(commands, 'step');
+    try {
+      this.runStep(input);
+    } finally {
+      this.endFrame();
+    }
+  }
+  /**
+   * A frame that only advances artwork, for while the upgrade menu or edit flow is open. Poses
+   * advance (hit tests read them), but it reads no input and runs no rules: no shake, no step
+   * timers, no step tail. It takes and exposes commands like a step, and `lastFrameKind` says
+   * which kind of frame it was, so a record holds every frame that moved the world.
+   */
+  artworkFrame(commands: readonly WorldCommand[] = []) {
+    this.beginFrame(commands, 'artwork');
+    try {
+      this.advanceArtwork();
+    } finally {
+      this.endFrame();
+    }
+  }
+  private beginFrame(commands: readonly WorldCommand[], kind: 'step' | 'artwork') {
+    for (const command of commands) this.command(command);
+    this.lastStepCommands = this.pendingCommands;
+    this.lastFrameKind = kind;
+    this.pendingCommands = [];
+    this.stepping = true;
+  }
+  private endFrame() {
+    this.stepping = false;
+    const deferred = this.deferredCommands;
+    this.deferredCommands = [];
+    for (const command of deferred) this.command(command);
+  }
+  private runStep(input: InputFrame) {
     this.actorArtwork.enterFrame();
     this.effectEngine.enterFrame();
     this.pickupDisplays.enterFrame();
-    this.advanceTime(milliseconds);
-    if (advanceMainEffects) this.mainEffects.tick(() => this.rng.next());
+    // The shake moves, then the timers fire, before this step's rules run (the browser's old
+    // order: the stage aged the shake before the world stepped). Both hold while a dialog
+    // stops the world, so how long it stays open changes neither. Paused steps still advance
+    // projectile poses, so pause length is not wholly free of effect.
+    if (this.flow.state !== 'stopped') {
+      this.shake.tick(() => this.rng.next());
+      this.stepTimers.advance();
+    }
+    if (!this.mainEffects.hosted) this.mainEffects.tick();
     try {
       this.stepFrame(input);
       // The tail follows the mode switch, including state1 pause.
@@ -615,8 +874,16 @@ export class World {
         }
       }
     }
-    this.hud.advance(tank.life, firePanelHeight(tank));
-    this.hud.capture(tank, this.secondaryCounter);
+    this.hud.advance(
+      {
+        life: tank.life,
+        maxLife: tank.maxLife,
+        growth: this.growth,
+        growthLength: this.growthLength,
+      },
+      firePanelHeight(tank),
+    );
+    this.hud.capture(tank, this.secondaryCounter, this.growth, this.growthLength);
     if (tank.status.sticky > 0) tank.status.sticky--;
     this.checkProgression();
     this.editSlider.advance();
@@ -639,15 +906,19 @@ export class World {
     this.tacticalHud.updatePassives(
       tank,
       this.field.enemies,
-      this.viewZoom,
+      this.hudViewNow(),
       this.flow.state === 'collapse',
     );
+  }
+  /** What the tactical HUD is drawn for: the visible area and zoom the browser set (drawing only). */
+  private hudViewNow(): HudView {
+    return { visible: this.viewArea, zoom: this.viewZoom };
   }
   stopPrimaryFire() {
     for (const gun of this.player.guns) if (gun.part.type === 2017) stopDamageBeam(this, gun);
   }
   startRocketTimer(owner: Tank, gun: GunState) {
-    this.wallTimers.repeat(owner.uid, 100, 10, (index) => {
+    this.stepTimers.repeat(owner.uid, 5, 10, (index) => {
       if (owner !== this.player || owner.dead) return;
       this.spawnVolley(
         owner,
@@ -662,7 +933,7 @@ export class World {
   }
   private tickActiveFields(input: InputFrame) {
     this.actorParents.sync(this);
-    this.tacticalHud.updateAllies(this.allies, this.player, this.viewZoom);
+    this.tacticalHud.updateAllies(this.allies, this.player, this.hudViewNow());
     this.inField(this.currentField, () => this.tickField(input, this.fieldVisit));
     const transit = this.transit;
     if (transit) this.inField(transit.next, () => this.tickField(input, transit.visit));
@@ -675,6 +946,7 @@ export class World {
       if (index >= 0) {
         runtime.allies.splice(index, 1);
         this.actorParents.detach(tank);
+        this.actorArtwork.release(tank);
       }
     }
     runtime.allyRemovals = [];
@@ -709,7 +981,7 @@ export class World {
       this.tickProtection(tank);
       return;
     }
-    const boss = tank.side === 'enemy' && tank.design.id.startsWith('B');
+    const boss = tank.boss;
     if (!boss && tank.status.sticky > 0) tank.status.sticky--;
     tank.teleportReady = true;
     if (!tank.dataActive) {
@@ -718,6 +990,9 @@ export class World {
       if (boss && tank.design.id.startsWith('B1')) tank.x = tank.y = 0;
       throw new DeactivatedActorRunError();
     }
+    const target = tank === this.practiceTarget?.tank;
+    // Nothing pushes the damage target away.
+    if (target) tank.velocity = { x: 0, y: 0 };
     moveActor(tank, this.currentField.scale, this.rng, this.player);
     if (tank.status.jam > 0) tank.status.jam--;
     if (tank.status.jam === 0) this.tickGuns(tank, input);
@@ -727,6 +1002,7 @@ export class World {
     if (
       tank.dead ||
       boss ||
+      target ||
       length(tank) + tank.radius / 2 <= FIELD_RADIUS * this.currentField.scale
     )
       return;
@@ -736,7 +1012,7 @@ export class World {
     } else {
       // The base outside check deactivates allies directly, bypassing shield/forcefield damage.
       tank.life = 0;
-      this.dropBubbles(tank, tank.design.reward);
+      this.dropBubbles(tank, tank.reward);
       this.emit('pop');
       this.deactivateNpc(tank);
     }
@@ -744,10 +1020,12 @@ export class World {
   beginCollapse(angle: number) {
     if (this.collapse) return;
     this.runtime.apocalypse = false;
+    // The arena's one field cannot be destroyed.
+    if (this.arena) return;
     const effect = this.addCombatEffect(
       {
-        x: -this.player.x * this.viewZoom + this.mainEffects.position.x,
-        y: -this.player.y * this.viewZoom + this.mainEffects.position.y,
+        x: -this.player.x * this.viewZoom + this.shake.position.x,
+        y: -this.player.y * this.viewZoom + this.shake.position.y,
       },
       'collapse',
       {
@@ -768,10 +1046,11 @@ export class World {
       flashTimer: 0,
       effect,
       field: this.field,
+      shakeAtStart: { ...this.shake.position },
     };
     this.fieldDisplays.beginCollapse(this.field);
     this.flow.collapse();
-    this.tacticalHud.updatePassives(this.player, this.field.enemies, this.viewZoom, true);
+    this.tacticalHud.updatePassives(this.player, this.field.enemies, this.hudViewNow(), true);
     this.revision++;
   }
   private tickCollapse() {
@@ -779,19 +1058,19 @@ export class World {
     c.age++;
     this.fieldDisplays.shrink(c.field, this.currentField);
     if (c.shakeTimer-- <= 0) {
-      this.mainEffects.shake(++c.shakeCount);
+      this.shake.shake(++c.shakeCount);
       c.shakeTimer = c.shakeCount;
     }
     if (c.flashTimer-- <= 0) {
       this.mainEffects.flash();
-      c.flashTimer = this.rng.int(10, 40);
+      c.flashTimer = this.visualRng.int(10, 40);
     }
   }
   private finishCollapse() {
     this.fieldDisplays.finishCollapse(this.collapse!.field, this.currentField);
     for (const ally of this.allies) this.damage(ally, ally.life);
     for (const enemy of this.field.enemies) {
-      enemy.design = { ...enemy.design, reward: Math.floor(enemy.design.reward / 3) };
+      enemy.reward = Math.floor(enemy.reward / 3);
       this.damage(enemy, enemy.life);
     }
     // Destroy replaces the enemy list without flushing its deletion queue or medal checks.
@@ -837,20 +1116,12 @@ export class World {
   }
   private movePlayer(input: InputFrame) {
     const p = this.player,
-      speed = CLASS_SPEED[p.design.classId - 1] ?? 1;
-    const max = 6 * speed * (p.status.sticky > 0 ? 0.3 : 1);
-    for (const [axis, neg, pos] of [
-      ['x', input.left, input.right],
-      ['y', input.up, input.down],
-    ] as const) {
-      let v = p.velocity[axis];
-      if (neg || pos) v = clamp(v + ((pos ? 1 : 0) - (neg ? 1 : 0)) * 0.6 * speed, -max, max);
-      else {
-        v -= Math.sign(v) * 0.09;
-        if (Math.abs(v) < 0.5) v = 0;
-      }
-      p.velocity[axis] = v;
-    }
+      handling = playerHandling(p.design);
+    const max = handling.topSpeed * (p.status.sticky > 0 ? 0.3 : 1);
+    // In place: the camera and the tank's readers hold this object.
+    const next = playerVelocity(p.velocity, p.push, input, handling, max);
+    Object.assign(p.velocity, next.velocity);
+    p.push = next.push;
     this.shiftFieldObjects(p.velocity);
   }
   /** Shared camera operation, including teleport's destination-origin displacement. */
@@ -928,7 +1199,7 @@ export class World {
           return;
         if (carrier.kind === 'shield') killMountedShield(carrier.owner, carrier.gun);
         else {
-          if (this.screenShake) this.mainEffects.shake(20);
+          this.shake.shake(20);
           this.mainEffects.flash();
           this.spawnVolley(carrier.owner, carrier.gun, WEAPONS[3008]);
         }
@@ -955,7 +1226,7 @@ export class World {
   }
   kill(t: Tank) {
     if (t.dead) return;
-    if (t.side === 'enemy') this.dropBubbles(t, t.design.reward);
+    if (t.side === 'enemy') this.dropBubbles(t, t.reward, t.pinata === true);
     this.emit(t.side === 'ally' ? 'death' : 'pop');
     if (t.side === 'enemy' && t.status.infect > 0)
       for (let i = 0; i < 2; i++)
@@ -1040,17 +1311,21 @@ export class World {
         throw new FieldChildRemovalError();
       this.actorParents.detach(tank);
       this.field.enemies.splice(index, 1);
+      this.actorArtwork.release(tank);
     }
     runtime.enemyRemovals = [];
   }
-  dropBubbles(pos: Vec, amount: number) {
+  dropBubbles(pos: Vec, amount: number, burst = false) {
     spawnPickups(
       this,
       pos,
       amount,
       this.runtimeFor(this.currentField).pickups,
-      false,
+      // A piñata killed after the field is cleared: its bubbles are pulled to the player like
+      // the cleared field's other bubbles (`completeField` forces those).
+      burst && this.currentField.cleared === true,
       this.currentField,
+      burst,
     );
   }
   private completeField(field: Field, visit: FieldVisit) {
@@ -1084,6 +1359,7 @@ export class World {
     this.editSlider.trigger(this.progression.level, this.mapMode);
     visit.completed = true;
     field.cleared = true;
+    this.saveDue = true;
     const dot = this.fields.get(`${this.mapPosition.col},${this.mapPosition.row}`);
     if (dot) dot.cleared = true;
     for (const b of runtime.bullets)
@@ -1092,18 +1368,25 @@ export class World {
   }
 
   private checkProgression() {
+    // No upgrades or downgrades in the arena; zero health is handled by the damage itself.
+    if (this.arena) return;
     const p = this.player;
     if (p.life <= 0) {
       if (this.progression.level === 0) {
         this.escapeAtLevelZero();
       } else {
+        // The earlier tank starts with full health and an empty growth bar.
         this.progression.level--;
-        this.rebuildPlayer(this.progression.history[this.progression.level], true);
+        this.growth = 0;
+        this.rebuildPlayer(this.progression.history[this.progression.level]);
       }
       return;
     }
-    if (p.life === p.maxLife && this.progression.level < 6) {
+    if (this.growth >= this.growthLength && this.progression.level < 6) {
       this.progression.level++;
+      // The new level's bar empties here, once, also while the upgrade menu is open. What is
+      // collected after this moment stays, whether the tank is placed by the menu or re-earned.
+      this.growth = 0;
       this.profileClass.recordUpgrade(this.progression.level);
       this.emit('upgrade');
       const design = this.progression.history[this.progression.level];
@@ -1129,23 +1412,41 @@ export class World {
       // search is unavailable.
       this.rng.int(1, 2);
       const tank = defaultUpgradeTank(library, classId, level);
-      if (tank) offers.push(tank);
+      // The lookup matches by stored class, gun points and tier only; a tank above the level's
+      // class limit (a saved tier 3 body at level 1) is not an offer.
+      if (tank && this.withinClassLimit(tank)) offers.push(tank);
+    }
+    // An upgrade always has an offer. A continued history that holds only tanks above the level's
+    // class limit (it starts with a tier 4 tank, say) would leave none: the level's default tank
+    // is offered then, the lookup a fresh profile uses for the level's own class. It draws no
+    // random numbers. Level 0 has no default tank (no upgrade happens there).
+    if (!offers.length) {
+      const fallback = defaultUpgradeTank(library, classLimitForLevel(level), level);
+      if (fallback) offers.push(fallback);
     }
     return offers;
+  }
+  /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
+  private withinClassLimit(design: TankDesign) {
+    return design.classId <= classLimitForLevel(this.progression.level);
   }
   /** Headless choice adapter; the browser separates placement from presentation completion. */
   selectUpgrade(design: TankDesign) {
     if (!this.placeUpgrade(design)) return;
     this.finishUpgrade();
   }
-  /** Places the avatar before starting its retained presentation reversal. */
+  /**
+   * Places the avatar before starting its retained presentation reversal. A door: the design is
+   * normalised here, so a direct call and the command see the same one. False: not in the upgrade
+   * mode, or the design's calculated class is above the level's limit.
+   */
   placeUpgrade(design: TankDesign) {
-    if (this.mode !== 'upgrade') return false;
-    this.progression.history[this.progression.level] = design;
-    this.rebuildPlayer(design);
-    this.onProgression([...this.progression.history]);
-    this.revision++;
-    return true;
+    if (!this.acceptsUpgrade(design)) return false;
+    return this.install(normalizeDesign(design));
+  }
+  /** Whether `placeUpgrade` would take this design now. Pure: it changes nothing. */
+  acceptsUpgrade(design: TankDesign) {
+    return this.mode === 'upgrade' && this.withinClassLimit(normalizeDesign(design));
   }
   /** Destroy restores the shared saved mode only after presentation completes. */
   finishUpgrade() {
@@ -1159,26 +1460,69 @@ export class World {
     this.backgroundState(true);
     this.revision++;
   }
+  /**
+   * Same door and the same class limit as `placeUpgrade`; false when the design is refused.
+   * An in-run edit changes the build and nothing else (maintainer, 2026-12-03): growth is kept, and
+   * health keeps its number while its maximum becomes the new build's. Health never goes over its
+   * maximum, so a smaller maximum caps it (an unconfirmed reading in the plan, section K).
+   */
   editPlayer(design: TankDesign) {
+    if (!this.acceptsEdit(design)) return false;
+    return this.install(normalizeDesign(design), true);
+  }
+  /**
+   * Installs a normalised design as the player's tank; the caller asked `accepts…` first. An edit
+   * (`keepHealth`) keeps the health number, capped at the new maximum.
+   */
+  private install(design: TankDesign, keepHealth = false) {
+    const kept = this.player.life;
     this.progression.history[this.progression.level] = design;
     this.rebuildPlayer(design);
+    if (keepHealth) this.player.life = Math.min(kept, this.player.maxLife);
     this.onProgression([...this.progression.history]);
     this.revision++;
+    return true;
   }
+  /**
+   * The one rule for an edit, read by the Edit control (`canEdit`), by `open-edit-offers` (without
+   * a design), by `editPlayer` / `edit-player` and by the browser before it stores a saved tank
+   * (with the design). Pure: it changes nothing. Accepted: playing, or paused by the edit flow (the
+   * browser checks `canEdit`, then pauses before it offers the editor), and the secondary help that
+   * a saved edit opened while the flow is paused (the creator's save dialog can still say "Return
+   * to editing" behind it). Not during a crossing, not in the upgrade menu, the win screen or a
+   * collapse, not in the help of an upgrade or a downgrade, and not while the tank is dying
+   * (health at or below 0, its downgrade pending). An unconfirmed reading, plan section K. With a
+   * design, its calculated class must also be one the level allows (`classLimitForLevel`).
+   */
+  acceptsEdit(design?: TankDesign) {
+    return (
+      !this.arena &&
+      !this.transit &&
+      this.player.life > 0 &&
+      (this.mode === 'playing' || this.mode === 'paused' || this.flow.helpWhilePaused) &&
+      (!design || this.withinClassLimit(normalizeDesign(design)))
+    );
+  }
+  /** Whether the Edit control is on: an edit is accepted, while playing, once the slider is out. */
   get canEdit() {
     return (
-      !this.transit &&
+      this.acceptsEdit() &&
       this.editSlider.enabled &&
       this.progression.level >= 1 &&
       this.mode === 'playing'
     );
   }
-  private rebuildPlayer(design: TankDesign, death = false) {
+  /**
+   * After an upgrade, a downgrade or an edit: the new tank starts with full health (its build's
+   * player health); an edit sets health back to what it was, capped. The growth bar is not touched
+   * here: a downgrade empties it first, an upgrade emptied it when it happened (so bubbles
+   * collected since then stay), and an edit keeps it.
+   */
+  private rebuildPlayer(design: TankDesign) {
     this.targetLocks.clear(0);
     this.tacticalHud.clear();
-    const old = this.player,
-      max = MAX_LIFE[this.progression.level];
-    this.wallTimers.cancel(old.uid);
+    const old = this.player;
+    this.stepTimers.cancel(old.uid);
     this.stopPrimaryFire();
     this.player = createTank(
       this.nextId(),
@@ -1186,13 +1530,14 @@ export class World {
       'player',
       old.x,
       old.y,
-      max,
-      death ? max - 1 : Math.floor(max / 75) + 1,
+      undefined,
+      undefined,
       this,
     );
     this.actorParents.setAvatar(this.player);
     this.player.rotation = old.rotation;
     this.player.velocity = { ...old.velocity };
+    this.player.push = { ...old.push };
     this.fieldDisplays.updateAvatar(
       this.player,
       this.currentField,
@@ -1214,12 +1559,38 @@ export class World {
   closeSecondaryHelp() {
     if (this.flow.closeSecondaryHelp()) this.revision++;
   }
-  /** Damage handles a level-zero lethal hit synchronously, before pickups run. */
+  /**
+   * Health zero at level 0: the tank stays at level 0 with full health and a half-full growth bar,
+   * and is thrown into the field it came from, or into the nearest neighbouring field when it has
+   * not left the start field (or that field is gone). Damage handles it synchronously, before
+   * pickups run.
+   */
   escapeAtLevelZero() {
-    this.player.life = 1;
-    this.jump(nearestExit(this.avatarPosition()), true);
+    this.player.life = this.player.maxLife;
+    this.growth = Math.floor(this.growthLength / 2);
+    this.jump(this.throwDirection() ?? nearestExit(this.avatarPosition()), true);
+  }
+  /** The jump direction that lands exactly in `cameFrom`, or null if no jump does. */
+  private throwDirection(): Vec | null {
+    const target = this.cameFrom;
+    if (!target) return null;
+    const dir = {
+      x: Math.sign(target.col - this.mapPosition.col),
+      y: Math.sign(target.row - this.mapPosition.row),
+    };
+    if ((dir.x === 0) === (dir.y === 0)) return null;
+    // A jump passes over destroyed fields; see where this one would land.
+    let col = this.mapPosition.col + dir.x,
+      row = this.mapPosition.row + dir.y;
+    while (this.cache.get(col, row)?.destroyed) {
+      col += dir.x;
+      row += dir.y;
+    }
+    return col === target.col && row === target.row ? dir : null;
   }
   jump(dir: Vec, deadhead = false, { finalizeParts = true }: { finalizeParts?: boolean } = {}) {
+    // The arena is one field: driving past its edge crosses into nothing.
+    if (this.arena) return;
     const stopShoot = this.transit?.stopShoot ?? false;
     const tutorial = tutorialForAttachment(this.stats.visited);
     this.previousMapPosition = { ...this.mapPosition };
@@ -1246,21 +1617,62 @@ export class World {
     this.fieldDisplays.create(next);
     if (!stored) {
       const boss =
-        !deadhead && !this.bossTriggered && this.player.life >= 1000 && this.progression.level >= 5;
+        !deadhead &&
+        !this.bossTriggered &&
+        this.progression.level === 6 &&
+        this.growth >= BOSS_TRIGGER_GROWTH;
       const wave = boss
         ? rollBossWave(this.rng)
-        : rollWave(deadhead ? -1 : Math.hypot(col, row), this.rng, this.localTanks, this.roster);
+        : rollWave(
+            deadhead ? -1 : exactMath.hypot(col, row),
+            this.rng,
+            this.localTanks,
+            this.roster,
+          );
       if (boss) this.bossTriggered = true;
       next.scale = wave.scale;
       next.boss = boss;
       for (const design of wave.designs) {
-        const t = createTank(this.nextId(), design, 'enemy', 0, 0, undefined, undefined, this);
+        // Only the boss encounter's designs (the built-in `BOSSES` table) make a boss tank.
+        const t = createTank(
+          this.nextId(),
+          design,
+          'enemy',
+          0,
+          0,
+          undefined,
+          undefined,
+          this,
+          boss,
+        );
         // Setup finishes, then samples with the field background at scale 1.
         t.x = this.rng.int(-200, 200);
         t.y = this.rng.int(-200, 200);
         t.rotation = this.rng.int(-180, 180);
         this.attachActor(t, next);
         next.enemies.push(t);
+      }
+      // A normal wave (never the boss's) may bring one piñata. Everything it draws comes from its
+      // own stream, and its uid from its own range, so the rules' sequences stay as they were.
+      if (!boss && rollPinata(this.pinataRng) && wave.designs.length) {
+        const bonus = createTank(
+          PINATA_UID_BASE + this.pinataCount++,
+          PINATA,
+          'enemy',
+          0,
+          0,
+          undefined,
+          undefined,
+          this,
+          false,
+          true,
+        );
+        bonus.reward = pinataReward(wave.designs);
+        bonus.x = this.pinataRng.int(-200, 200);
+        bonus.y = this.pinataRng.int(-200, 200);
+        bonus.rotation = this.pinataRng.int(-180, 180);
+        this.attachActor(bonus, next);
+        next.enemies.push(bonus);
       }
       this.stats.visited++;
       if (this.stats.visited === 100) this.award('Explorer');
@@ -1291,7 +1703,7 @@ export class World {
       fieldGeometry.transitDiameter * next.scale +
       Math.trunc((fieldGeometry.transitDiameter * (this.currentField.scale - next.scale)) / 2) -
       4;
-    this.roster.update(Math.hypot(col, row));
+    this.roster.update(exactMath.hypot(col, row));
     const offset = { x: dir.x * spacing, y: dir.y * spacing };
     const entry = 317 * next.scale; // BF_over_detail_mc markers: ±6340 twips.
     if (this.transit) {
@@ -1319,14 +1731,14 @@ export class World {
     this.fieldDisplays.attachBottom(next);
     this.effectEngine.createFieldLayers(next);
     this.worldDisplays.construct(next, this.currentField);
-    if (!next.enemies.length) this.editSlider.trigger(this.progression.level, this.mapMode);
+    if (holdsNoField(next.enemies)) this.editSlider.trigger(this.progression.level, this.mapMode);
     else if (this.editSlider.atRest) this.editSlider.hide();
     this.flow.cross();
     // The caller-owned writes and finals run only after the field is attached
     // and the birth gate enabled. Death and Destroy attach the field directly.
     if (!deadhead && finalizeParts) {
       this.transit.stopShoot = true;
-      this.wallTimers.cancel(this.player.uid);
+      this.stepTimers.cancel(this.player.uid);
       this.stopPrimaryFire();
       this.tacticalHud.clearPassives();
       detachForcefield(this.player);
@@ -1341,12 +1753,10 @@ export class World {
     // The marker belongs to next.BF_over_detail_mc; the avatar belongs to World.
     // Both Point calls truncate separately, including fractional Main motion.
     const stage = displayMatrixPoint(
-      this.worldDisplays.fieldMatrix(tr.next, this.mainEffects.position, 'detail'),
+      this.worldDisplays.fieldMatrix(tr.next, this.shake.position, 'detail'),
       { x: displayTwips(-317 * tr.direction.x), y: displayTwips(-317 * tr.direction.y) },
     );
-    const inverse = inverseDisplayMatrix(
-      this.worldDisplays.worldMatrix(this.mainEffects.position),
-    )!;
+    const inverse = inverseDisplayMatrix(this.worldDisplays.worldMatrix(this.shake.position))!;
     const target = displayMatrixPoint(inverse, stage);
     const avatar = this.fieldDisplays.readAvatar().pose;
     const dx = target.x / 20 - avatar.x,
@@ -1359,6 +1769,7 @@ export class World {
       this.effectEngine.unregister('top');
       this.effectEngine.unregister('bottom');
       this.player.velocity = { x: 0, y: 0 };
+      this.player.push = { x: 0, y: 0 };
       // Deactivation clears only a completed wrapper. An uncleared detached
       // wrapper retains its collections; neither wrapper itself enters the cache.
       if (this.fieldVisit.completed) {
@@ -1382,6 +1793,7 @@ export class World {
         this.previousMapPosition.col,
         this.previousMapPosition.row,
       );
+      this.cameFrom = { col: outgoingField.col, row: outgoingField.row };
       this.field = tr.next;
       this.effectEngine.register(this.effectEngine.layer(this.field, 'top')!);
       this.effectEngine.register(this.effectEngine.layer(this.field, 'bottom')!);
@@ -1397,12 +1809,14 @@ export class World {
       this.fieldDisplays.arrive(this.currentField);
       this.projectAvatar(this.currentField);
       this.flow.arrive();
+      this.saveDue = true;
+      this.stopUnloadedArtwork(outgoingField);
       this.revision++;
     } else {
-      const angle = (360 * Math.atan2(dy, dx)) / (2 * Math.PI),
+      const angle = (360 * exactMath.atan2(dy, dx)) / (2 * Math.PI),
         speed = (Math.sqrt(dx * dx + dy * dy) / 10) * 0.9,
-        moveX = Math.cos((Math.PI * angle) / 180) * speed,
-        moveY = Math.sin((Math.PI * angle) / 180) * speed;
+        moveX = exactMath.cos((Math.PI * angle) / 180) * speed,
+        moveY = exactMath.sin((Math.PI * angle) / 180) * speed;
       this.fieldDisplays.moveCurrent(this.currentField, { x: moveX, y: moveY });
       this.projectAvatar(this.currentField);
       this.onCameraMove(moveX, moveY);
@@ -1410,6 +1824,22 @@ export class World {
       this.worldDisplays.follow(this.currentField, tr.next);
       this.fieldDisplays.updateMasks(this.currentField, tr.next);
     }
+  }
+  /** Field unload, on arrival. The outgoing wrapper is gone and superseded wrappers stay
+   * painted but never run: playback that nothing can advance into view again stops here.
+   */
+  private stopUnloadedArtwork(outgoing: Field) {
+    const attached = [this.currentField, ...this.orphaned.map(({ field }) => field)];
+    for (const field of [outgoing, ...this.orphaned.map(({ field }) => field)])
+      this.runtimeFor(field).releaseQueuedEffects();
+    this.pickupDisplays.unload(outgoing);
+    const kept = new Set<Tank>([this.player, ...this.cache.tanks()]);
+    for (const field of attached) {
+      for (const tank of this.actorParents.owned(field)) kept.add(tank);
+      for (const tank of field.enemies) kept.add(tank);
+      for (const tank of this.runtimeFor(field).allies) kept.add(tank);
+    }
+    this.actorArtwork.releaseAllBut(kept);
   }
   addEffect(pos: Vec, kind: Effect['kind'], radius: number, color: number, duration: number) {
     this.effectEngine.create(
@@ -1459,10 +1889,10 @@ export class World {
     this.runtimeFor(field).queueEffect(this.effectRequest(effect));
   }
   private registerEffectRequest(request: EffectRequest) {
-    this.effectEngine.createRequest(request, this.currentField, () => this.rng.next());
+    this.effectEngine.createRequest(request, this.currentField, () => this.visualRng.next());
   }
   award(name: string) {
-    if (this.achievements.has(name)) return;
+    if (this.arena || this.achievements.has(name)) return;
     this.achievements.add(name);
     this.emit('achievement', name);
     this.onAchievement(name);
@@ -1472,13 +1902,4 @@ export function nearestExit(pos: Vec): Vec {
   // Starts with left, then replaces only on a strictly shorter right/top/bottom distance.
   if (Math.abs(pos.x) >= Math.abs(pos.y)) return { x: Math.sign(pos.x) || -1, y: 0 };
   return { x: 0, y: Math.sign(pos.y) || 1 };
-}
-export function geometricHit(t: Tank, x: number, y: number) {
-  const local = rotate({ x: x - t.x, y: y - t.y }, -t.rotation);
-  return t.design.parts.some(
-    (p) =>
-      t.displayChildren.includes(`part:${p.key}`) &&
-      !t.removedParts.has(p.key) &&
-      Math.hypot(local.x - p.x, local.y - p.y) < p.radius * p.scale,
-  );
 }

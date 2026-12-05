@@ -16,7 +16,11 @@ test('retained pickup pose advances through pause and UID/Run edits instead of h
   expect(clip.pose.frame).toBe(15);
   expect(world.pickupDisplays.read(p)!.clip).toBe(clip);
   expect(clip.pose.placements[0].matrix.a).toBeLessThan(2.1);
+  // Removal stops the clock, however long the handle is held; attaching resumes it.
   world.pickupDisplays.remove(p, world.field);
+  for (let i = 0; i < 20; i++) world.step(emptyInput());
+  expect(clip.pose.frame).toBe(15);
+  world.pickupDisplays.attach(p, world.field);
   for (let i = 0; i < 20; i++) world.step(emptyInput());
   expect(clip.pose.frame).toBe(4);
 });

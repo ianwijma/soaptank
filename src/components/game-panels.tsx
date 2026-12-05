@@ -1,8 +1,22 @@
 'use client';
 import { Dialog } from './ui';
 import { HUD } from '@/game/core/hud';
+import { hotkeyLabel } from '@/game/core/hotkeys';
+import { DEFAULT_HUD_LAYOUT, type HudLayout } from '@/game/core/hud-layout';
 
-export function SecondaryHelpPanel({ onClose }: { onClose: () => void }) {
+export function SecondaryHelpPanel({
+  onClose,
+  layout = DEFAULT_HUD_LAYOUT,
+  binding = 'Space',
+}: {
+  onClose: () => void;
+  layout?: HudLayout;
+  /** What secondary fire is bound to. */
+  binding?: string;
+}) {
+  // Margins move the pieces from their places in the 550x450 layout to the view's centre.
+  const { x, y } = layout.offsets.secondaryHelp,
+    centred = { marginLeft: x, marginTop: y };
   const copy = (
     <>
       You have a secondary weapon
@@ -12,13 +26,17 @@ export function SecondaryHelpPanel({ onClose }: { onClose: () => void }) {
       <br />
       (Secondary weapons are used
       <br />
-      by pressing the spacebar)
+      by pressing{' '}
+      {binding === 'Space'
+        ? 'the spacebar'
+        : hotkeyLabel(binding) || 'a key you set in HotKey Options'}
+      )
     </>
   );
   return (
     <Dialog title="Secondary weapon help" className="stage-dialog secondary-help-screen">
       <p className="sr-only">{copy}</p>
-      <div className="secondary-help-copy" aria-hidden="true">
+      <div className="secondary-help-copy" aria-hidden="true" style={centred}>
         {copy}
       </div>
       {HUD.secondaryHelp.map((piece) =>
@@ -29,6 +47,7 @@ export function SecondaryHelpPanel({ onClose }: { onClose: () => void }) {
             aria-label="Close secondary weapon help"
             onClick={onClose}
             style={{
+              ...centred,
               left: piece.x + piece.bounds.x,
               top: piece.y + piece.bounds.y,
               width: piece.bounds.width,
@@ -41,40 +60,6 @@ export function SecondaryHelpPanel({ onClose }: { onClose: () => void }) {
           <span key={piece.symbol} aria-hidden="true" />
         ),
       )}
-    </Dialog>
-  );
-}
-
-export function EditConfirmPanel({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
-  return (
-    <Dialog title="Edit your tank?" className="stage-dialog edit-confirm-screen" onClose={onNo}>
-      <p className="sr-only">
-        Are you sure you want to edit your tank? Your bubble total will restart at the last upgrade
-        point.
-      </p>
-      {HUD.editConfirm.map((piece) => {
-        const label = piece.name === 'yes_btn' ? 'YES' : piece.name === 'no_btn' ? 'NO' : '';
-        return label ? (
-          <button
-            key={piece.symbol}
-            className="edit-confirm-button"
-            aria-label={label}
-            onClick={label === 'YES' ? onYes : onNo}
-            style={{
-              left: piece.x + piece.bounds.x,
-              top: piece.y + piece.bounds.y,
-              width: piece.bounds.width,
-              height: piece.bounds.height,
-            }}
-          >
-            {label}
-          </button>
-        ) : null;
-      })}
-      <div className="edit-confirm-copy" aria-hidden="true">
-        <p>Are you sure you want to edit your tank?</p>
-        <p>Your bubble total will restart at the last upgrade point.</p>
-      </div>
     </Dialog>
   );
 }

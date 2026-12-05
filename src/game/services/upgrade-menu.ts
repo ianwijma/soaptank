@@ -1,5 +1,4 @@
 import { UpgradeMenuMotion } from '../core/upgrade-motion';
-import { PauseBitmapHistory } from '../core/bitmap-blur';
 import type { StageRuntime } from './stage-runtime';
 import {
   UpgradeLoadingState,
@@ -13,14 +12,12 @@ import type { TankDesign } from '../core/types';
 export class UpgradeMenu {
   readonly motion = new UpgradeMenuMotion();
   readonly loading: UpgradeLoadingState<TankDesign>;
-  history: PauseBitmapHistory | undefined;
   private observers = new Set<() => void>();
   private unsubscribe: () => void;
   private disposed = false;
   private receipts = new Map<UpgradeSlotId, UpgradePreviewReceipt<TankDesign>>();
   private changes = new Set<() => void>();
   private revision = 0;
-  captureCount = 0;
 
   constructor(
     readonly stage: StageRuntime,
@@ -31,16 +28,10 @@ export class UpgradeMenu {
       avatarClass,
       UPGRADE_SCREEN.viewers.cards.map((card) => card.matrix.tx / 20) as [number, number, number],
     );
-    const capture = stage.capture.capture({ refresh: true });
-    if (capture) {
-      this.history = new PauseBitmapHistory(550, 450, capture.data);
-      this.captureCount = 1;
-    }
     this.unsubscribe = stage.subscribe({
       step: () => {
         this.loading.advanceLoadingAnimation();
         const commands = this.motion.advance();
-        this.history?.advance(this.motion.counter, this.motion.closing);
         if (commands.some((command) => command.type === 'finish')) this.complete();
       },
       draw: () => {
@@ -97,11 +88,6 @@ export class UpgradeMenu {
     this.changed();
   }
 
-  showConfirmation() {
-    this.loading.setRootFrame(4);
-    this.changed();
-  }
-
   beginClosing() {
     if (!this.motion.beginClosing()) return false;
     for (const { card } of this.loading.slots) {
@@ -131,7 +117,6 @@ export class UpgradeMenu {
     if (this.disposed) return;
     this.disposed = true;
     this.unsubscribe();
-    this.history?.dispose();
     this.observers.clear();
     this.changes.clear();
   }

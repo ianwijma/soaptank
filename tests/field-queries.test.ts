@@ -129,7 +129,7 @@ test('public player-root arguments remain distinct from stage Points under Main 
     geometry = source(),
     tank = createTank(77, STARTER, 'enemy', 900, 0);
   world.attachActor(tank, world.field);
-  world.mainEffects.position = { x: 1000, y: 0 };
+  world.shake.position = { x: 1000, y: 0 };
   // World's fixed centre puts the actor at root(1175,225), stage(2175,225).
   expect(fieldPlayerRootHitTestPoint(world, world.field, geometry, { x: 1175, y: 225 })).toBe(true);
   expect(fieldPlayerRootHitTestPoint(world, world.field, geometry, { x: 2175, y: 225 })).toBe(
@@ -151,7 +151,7 @@ test('field text receives actual World/Main ancestry beyond the existing authore
     kind: 'advanced-static-text',
     bounds: { xMin: 0, xMax: 20, yMin: 0, yMax: 20 },
   });
-  world.mainEffects.position = { x: 1000.075, y: -20.075 };
+  world.shake.position = { x: 1000.075, y: -20.075 };
   expect(fieldPlayerRootHitTestPoint(world, world.field, geometry, { x: 275, y: 225 })).toBe(true);
   expect(fieldStageShapeHit(world, world.field, geometry, { x: 1275.05, y: 204.95 })).toBe(true);
   expect(fieldStageShapeHit(world, world.field, geometry, { x: 275, y: 225 })).toBe(false);

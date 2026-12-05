@@ -5,7 +5,7 @@ import fixture from './fixtures/script-bounds.json';
 import setters from './fixtures/field-setters.json';
 import { RetainedTransform } from '../src/game/core/retained-transform';
 import { displayMatrixProduct, type DisplayMatrix } from '../src/game/core/display-transform';
-import { scriptTwipBounds } from '../src/game/assets/projectile-bounds';
+import { scriptTwipBounds } from '../src/game/core/art/projectile-bounds';
 import {
   FieldDisplays,
   IncompleteFieldGeometryError,
@@ -14,7 +14,9 @@ import {
 } from '../src/game/simulation/field-display';
 import type { Field, TankDesign } from '../src/game/core/types';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 import { STARTER } from '../src/game/data/catalog';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { cacheEmptyField } from './fixtures/empty-field';
 
 const field = (tutorial: Field['tutorial'] = 0): Field => ({
@@ -161,11 +163,10 @@ test('retained setter matrices reproduce the recorded child/root width controls 
 test('ordinary World movement performs separate truncating compound writes and the asymmetric mask latch', () => {
   const world = new World([], [], 4),
     wrapper = world.currentWrapper;
-  world.player.velocity = { x: 0.57, y: -0.57 };
+  world.player.velocity = { x: 0.57, y: 0 };
   world.step(emptyInput()); // friction produces0.48, then the velocity snap produces0.
   expect(world.fieldDisplays.read(wrapper).root.pose.x).toBe(0);
-  const input = emptyInput();
-  input.right = true;
+  const input = { ...emptyInput(), ...movementFrom({ right: true }) };
   world.step(input);
   let read = world.fieldDisplays.read(wrapper);
   expect(read.root.pose.x).toBe(-0.6);
@@ -306,7 +307,10 @@ test('transit sizes the captured old under-bubble and latest next, then promotio
   expect(retainedRequest.instance).toBe(world.fieldDisplays.read(first).slots.avatarUnder.id);
   expect(retainedRequest.input).toBe(firstWrites[0].input);
   expect(world.fieldDisplays.read(third).underAvatarSizing.writes).toHaveLength(2);
-  world.editPlayer({ ...STARTER, id: 'replacement', parts: [] });
+  // A replacement avatar mid-crossing, as a downgrade's rebuild makes one (an edit is refused there).
+  (world as unknown as { rebuildPlayer(design: TankDesign): void }).rebuildPlayer(
+    normalizeDesign({ ...STARTER, id: 'replacement', parts: [] }),
+  );
   expect(world.fieldDisplays.read(second).underAvatarSizing.writes).toHaveLength(promotedCount + 2);
   expect(world.fieldDisplays.read(third).underAvatarSizing.writes.at(-1)!.value).toBe(45);
 });

@@ -15,7 +15,7 @@ test('Apocalypse captures radial orientation, screen registration, scale and Mai
   w.player.y = -50;
   setFieldFixtureLayout(w);
   w.viewZoom = 0.75;
-  w.mainEffects.position = { x: 1.55, y: -2.25 };
+  w.shake.position = { x: 1.55, y: -2.25 };
   w.field.scale = 1.4;
   const bullet = createProjectile(w.nextId(), {
     owner: w.player.uid,
@@ -46,7 +46,7 @@ test('Apocalypse captures radial orientation, screen registration, scale and Mai
   expect(effect.rotation).not.toBe(bullet.angle);
   w.player.x = 200;
   setFieldFixtureLayout(w);
-  w.mainEffects.position = { x: 0, y: 0 };
+  w.shake.position = { x: 0, y: 0 };
   w.step(emptyInput());
   expect([effect.x, effect.y, effect.scale]).toEqual([-73.45, 35.25, effect.scale]);
 });
@@ -54,8 +54,8 @@ test('Apocalypse captures radial orientation, screen registration, scale and Mai
 test('collapse retains frame1 at birth and its first stage, then removes120 before another shrink', () => {
   const w = new World([], [], 5),
     shakes: number[] = [];
-  const shake = w.mainEffects.shake.bind(w.mainEffects);
-  w.mainEffects.shake = (duration) => {
+  const shake = w.shake.shake.bind(w.shake);
+  w.shake.shake = (duration) => {
     shakes.push(duration);
     shake(duration);
   };
@@ -70,7 +70,7 @@ test('collapse retains frame1 at birth and its first stage, then removes120 befo
   for (let i = 2; i < 119; i++) w.step(emptyInput());
   expect(effect.frame).toBe(119);
   expect(shakes).toEqual(Array.from({ length: 14 }, (_, i) => i + 1));
-  expect(w.mainEffects.remaining).toBe(0);
+  expect(w.shake.remaining).toBe(0);
   const jump = w.jump.bind(w);
   w.jump = (...args) => {
     expect(w.effects).toContain(effect);
@@ -80,7 +80,7 @@ test('collapse retains frame1 at birth and its first stage, then removes120 befo
   expect(effect.frame).toBe(120);
   expect(w.collapse).toBeNull();
   expect(w.mode).toBe('transit');
-  expect(w.mainEffects.remaining).toBe(0);
+  expect(w.shake.remaining).toBe(0);
   expect(shakes).toHaveLength(14);
   expect(w.effects).not.toContain(effect);
   expect(w.effects.some((e) => e.symbol === art.collapseFlash.symbol)).toBe(true);
@@ -94,6 +94,7 @@ test('collapse birth finishes the selected frame even when that frame opens an u
     { ...STARTER, parts: [STARTER.parts[0], { ...STARTER.parts[1], type: 5006 }] },
     'player',
   );
+  w.growth = w.growthLength;
   importAvatarFixture(w);
   const apocalypse = createProjectile(w.nextId(), {
     owner: w.player.uid,

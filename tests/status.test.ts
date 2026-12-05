@@ -4,6 +4,7 @@ import { FieldVisit } from '../src/game/core/field-visit';
 import { expect, test } from 'bun:test';
 import { STARTER } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
+import { fixtureEnemy } from './fixtures/fixture-enemy';
 import { applyProjectileStatus, decorateStatus } from '../src/game/simulation/status';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { WEAPONS } from '../src/game/data/weapons';
@@ -13,10 +14,9 @@ function frames(world: World, count: number) {
 }
 function patientWorld() {
   const world = new World([], [], 10);
-  const tank = createTank(
+  const tank = fixtureEnemy(
     100,
     { ...STARTER, avatar: false, speed: 0, life: 100, parts: [STARTER.parts[0]] },
-    'enemy',
     100,
     0,
   );

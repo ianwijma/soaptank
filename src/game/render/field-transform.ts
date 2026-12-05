@@ -1,6 +1,6 @@
 import type { Field, Vec } from '../core/types';
 import type { World } from '../simulation/world';
-import { STAGE } from '../core/constants';
+import { SIMULATION_BOX } from '../core/constants';
 import {
   displayMatrixPoint,
   displayMatrixProduct,
@@ -19,7 +19,11 @@ export interface FieldTransform extends Vec {
 }
 /** Remove the fixed World origin from stage matrices; Main/zoom stay view ancestors. */
 export function matrixTransform(stage: Readonly<DisplayMatrix>, alpha = 1): FieldTransform {
-  const matrix = { ...stage, tx: stage.tx - STAGE.cx * 20, ty: stage.ty - STAGE.cy * 20 };
+  const matrix = {
+    ...stage,
+    tx: stage.tx - SIMULATION_BOX.cx * 20,
+    ty: stage.ty - SIMULATION_BOX.cy * 20,
+  };
   return {
     x: matrix.tx / 20,
     y: matrix.ty / 20,
@@ -59,8 +63,8 @@ export function avatarTransform(world: World): FieldTransform {
   const transform = matrixTransform(
     {
       ...pose.matrix,
-      tx: pose.matrix.tx + STAGE.cx * 20,
-      ty: pose.matrix.ty + STAGE.cy * 20,
+      tx: pose.matrix.tx + SIMULATION_BOX.cx * 20,
+      ty: pose.matrix.ty + SIMULATION_BOX.cy * 20,
     },
     pose.alpha,
   );
@@ -77,6 +81,26 @@ export function tutorialTransform(world: World, field: Field) {
     ),
     read.root.pose.alpha * (slot ? read.slots[slot].pose.alpha : 1) * read.tutorial.pose.alpha,
   );
+}
+/**
+ * Where the renderer gets the transforms of a world. `plainTransforms` reads them as the world
+ * holds them; the smooth-motion view (`motion-view.ts`) blends them between two rule steps.
+ */
+export interface TransformSource {
+  field(field: Field, slot?: FieldSlot): FieldTransform;
+  layer(field: Field, kind: Exclude<WorldLayerKind, 'screen'>): FieldTransform;
+  bottom(field: Field): FieldTransform;
+  avatar(): FieldTransform;
+  tutorial(field: Field): FieldTransform;
+}
+export function plainTransforms(world: World): TransformSource {
+  return {
+    field: (field, slot) => fieldTransform(world, field, slot),
+    layer: (field, kind) => worldLayerTransform(world, field, kind),
+    bottom: (field) => bottomTransform(world, field),
+    avatar: () => avatarTransform(world),
+    tutorial: (field) => tutorialTransform(world, field),
+  };
 }
 export function fieldPoint<T extends Vec>(point: T, transform: FieldTransform): T {
   if (transform.matrix) {

@@ -1,5 +1,6 @@
 import { sameMenuTarget, type MenuTarget } from '../core/menu-hit';
 import type { Vec } from '../core/types';
+import { insideVisible, screenToVisible, viewGeometry } from '../core/view-geometry';
 
 interface MenuPointerOptions {
   enabled: () => boolean;
@@ -55,13 +56,11 @@ export class MenuPointer {
   refresh() {
     let target = this.options.enabled() ? this.keyboard : undefined;
     if (this.options.enabled() && this.client) {
-      const r = this.root.getBoundingClientRect(),
-        point = {
-          x: ((this.client.x - r.left) * 550) / r.width,
-          y: ((this.client.y - r.top) * 450) / r.height,
-        };
-      if (point.x >= 0 && point.x <= 550 && point.y >= 0 && point.y <= 450)
-        target = this.options.pick(point);
+      // The menu's own layout is the 550x450 box and `root` is that box's element, so its default
+      // view (the box filling the visible area) is the right one here, whatever the window is.
+      const view = viewGeometry(),
+        point = screenToVisible(view, this.root.getBoundingClientRect(), this.client);
+      if (insideVisible(view, point)) target = this.options.pick(point);
     }
     const changed = !sameMenuTarget(target, this.target),
       previous = this.target;

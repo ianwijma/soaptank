@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
 import { protectionRadius } from '../src/game/core/protection-size';
 import { STARTER, partById } from '../src/game/data/catalog';
-import { AssetPack } from '../src/game/assets/asset-pack';
+import { ArtLibrary } from '../src/game/core/art/art-library';
+import { PoseStore } from '../src/game/core/art/pose-store';
+import { tankProtectionRadius } from '../src/game/core/art/tank-shapes';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { detachForcefield, refreshForcefield } from '../src/game/simulation/forcefield';
@@ -22,68 +24,83 @@ test('protection uses successive axis records and the last record child dimensio
 });
 
 function geometry() {
-  const pack = new AssetPack(),
-    id = partById(2001)!.symbol;
-  // Stand-in parts without a timeline are sized from their poster, here an empty one.
-  const poster = {
-    x: 0,
-    y: 0,
-    width: 0,
-    height: 0,
-    resolution: 1,
-    canvas: { width: 1, height: 1 } as HTMLCanvasElement,
-    pixels: new Uint8ClampedArray(4),
-    url: '',
-  };
-  Object.assign(pack, {
-    frames: new Map([[5005, [poster]]]),
-    shapes: new Map([[70001, { id: 70001, bounds: { xMin: 0, yMin: 0, xMax: 400, yMax: 800 } }]]),
-    sprites: new Map([
-      [
-        id,
-        {
+  const id = partById(2001)!.symbol;
+  // Parts without a timeline (here the forcefield part) have no size.
+  const poses = new PoseStore(
+    new ArtLibrary({
+      shapes: new Map([[70001, { id: 70001, bounds: { xMin: 0, yMin: 0, xMax: 400, yMax: 800 } }]]),
+      sprites: new Map([
+        [
           id,
-          frameCount: 2,
-          placements: [
-            { depth: 1, charId: 70001, matrix: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, frame: 1 },
-            { depth: 1, matrix: { a: 2, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, frame: 2 },
-          ],
-        },
-      ],
-    ]),
-  });
+          {
+            id,
+            frameCount: 2,
+            placements: [
+              {
+                depth: 1,
+                charId: 70001,
+                matrix: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
+                frame: 1,
+              },
+              { depth: 1, matrix: { a: 2, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, frame: 2 },
+            ],
+          },
+        ],
+      ]),
+    }),
+  );
   const part = { ...STARTER.parts[1], type: 2001, x: 10, y: 0, rotation: 0, scale: 2, radius: 999 };
   const tank = createTank(99, { ...STARTER, parts: [part] }, 'player');
-  return { pack, tank, part };
+  return { poses, tank, part };
+}
+
+/**
+ * The pose of a tank at an art age, stepped the way the world's artwork pass steps it. A pose
+ * moves only when it is stepped, so a test that reads at a later age steps first.
+ */
+function showAt(poses: PoseStore, tank: ReturnType<typeof createTank>, artAge: number) {
+  poses.create(tank);
+  tank.artAge = artAge;
+  poses.exit(tank, artAge + 1);
+  poses.advanceAttachments(tank);
 }
 
 test('live sizing uses current gun angle, scale and retained Script bounds, not stored radius', () => {
-  const { pack, tank } = geometry();
+  const { poses, tank } = geometry();
   tank.rotation = 85;
   tank.guns[0].angle = 45;
-  expect(pack.protectionRadius(tank)).toBeCloseTo(106);
+  showAt(poses, tank, 0);
+  expect(tankProtectionRadius(poses, tank)).toBeCloseTo(106);
+  // The pose does not move until it is stepped.
   tank.artAge = 1;
-  expect(pack.protectionRadius(tank)).toBeCloseTo(138);
+  expect(tankProtectionRadius(poses, tank)).toBeCloseTo(106);
+  showAt(poses, tank, 1);
+  expect(tankProtectionRadius(poses, tank)).toBeCloseTo(138);
   tank.age = 1000;
-  expect(pack.protectionRadius(tank)).toBeCloseTo(138); // active age is not a display clock.
+  expect(tankProtectionRadius(poses, tank)).toBeCloseTo(138); // active age is not a display clock.
 });
 
 test('forcefield uses a fresh full-design clone, cached initial sizing and independent retained part clips', () => {
-  const { pack, tank, part } = geometry();
+  const { poses, tank, part } = geometry();
   tank.guns[0].angle = 45;
+  poses.create(tank);
+  poses.startForcefield(tank); // The field is set up as a rule event; the pass moves its clips.
   const initial = 10 + Math.hypot(40 / 1.25, 80 / 1.25);
-  expect(pack.forcefieldRadius(tank)).toBeCloseTo(initial);
-  const clone = pack.forcefieldPartClip(tank, part),
-    live = pack.partClip(tank, part);
+  expect(poses.forcefieldRadius(tank)).toBeCloseTo(initial);
+  const clone = poses.forcefieldPartClip(tank, part),
+    live = poses.partClip(tank, part);
   expect(clone).not.toBe(live);
   expect(clone.frame).toBe(1);
   tank.artAge = 1;
+  expect(poses.forcefieldPartClip(tank, part)).toBe(clone);
+  expect(clone.frame).toBe(1); // A read moves nothing.
+  showAt(poses, tank, 1);
   tank.hiddenParts.add(part.key);
   tank.removedParts.add(part.key);
-  expect(pack.forcefieldPartClip(tank, part)).toBe(clone);
+  expect(poses.forcefieldPartClip(tank, part)).toBe(clone);
   expect(clone.frame).toBe(2);
-  expect(pack.forcefieldRadius(tank)).toBeCloseTo(initial);
-  expect(pack.protectionRadius(tank)).toBeNaN();
+  expect(poses.forcefieldRadius(tank)).toBeCloseTo(initial);
+  expect(tankProtectionRadius(poses, tank)).toBeNaN();
 });
 
 test('player shields cache live diameter per mount, including NaN, and preserve the hit clip last created', () => {
@@ -116,23 +133,26 @@ test('player shields cache live diameter per mount, including NaN, and preserve 
 });
 
 test('Setup replaces the clone and restarts its age without rewinding live mounted art', () => {
-  const { pack, tank, part } = geometry();
+  const { poses, tank, part } = geometry();
   tank.design.parts.push({ ...part, key: 'forcefield', type: 5005, x: 0, y: 0 });
-  const old = pack.forcefieldPartClip(tank, part),
-    live = pack.partClip(tank, part);
-  tank.artAge = 9;
-  expect(pack.forcefieldPartClip(tank, part)).toBe(old);
+  poses.create(tank);
+  const old = poses.forcefieldPartClip(tank, part),
+    live = poses.partClip(tank, part);
+  showAt(poses, tank, 9);
+  expect(poses.forcefieldPartClip(tank, part)).toBe(old);
   expect(old.age).toBe(10);
   detachForcefield(tank);
-  refreshForcefield(tank);
-  const fresh = pack.forcefieldPartClip(tank, part);
+  refreshForcefield({ poseStore: poses } as unknown as World, tank);
+  const fresh = poses.forcefieldPartClip(tank, part);
   expect(fresh).not.toBe(old);
   expect(fresh.age).toBe(1);
   expect(fresh.frame).toBe(1);
-  expect(pack.partClip(tank, part)).toBe(live);
+  expect(poses.partClip(tank, part)).toBe(live);
   expect(live.age).toBe(10);
   tank.artAge++;
-  expect(pack.forcefieldPartClip(tank, part)).toBe(fresh);
+  expect(fresh.age).toBe(1); // A read moves nothing.
+  poses.advanceAttachments(tank);
+  expect(poses.forcefieldPartClip(tank, part)).toBe(fresh);
   expect(fresh.age).toBe(2);
   expect(fresh.frame).toBe(2);
 });

@@ -14,20 +14,16 @@ export async function runPlaythrough(
   const seed = 17,
     world = new World([], [], seed),
     pilot = new PlaythroughPilot();
-  world.hitTest = pack.hitTest;
-  world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
-  world.protectionRadius = pack.protectionRadius;
-  world.displayWidth = pack.tankDisplayWidth;
-  world.projectileBounds = (bullet) =>
-    pack.projectileBounds(
-      bullet,
-      bullet.kind === 'turret'
-        ? world.allTanks().find((tank) => tank.uid === bullet.owner)
-        : undefined,
-    );
+  // A task boundary without setTimeout's 4 ms clamp on nested timers, which alone
+  // cost about 5 seconds of idle time over the run's 1,300 yields.
+  const yields = new MessageChannel();
+  const nextTask = () =>
+    new Promise<void>((resolve) => {
+      yields.port1.onmessage = () => resolve();
+      yields.port2.postMessage(null);
+    });
   const renderer = new GameRenderer(pack),
-    settings = { ...DEFAULT_SETTINGS, quality: 'low' as const };
+    settings = { ...DEFAULT_SETTINGS };
   await renderer.init(host, settings);
   const sheet = document.createElement('canvas');
   sheet.id = 'run-history';
@@ -41,6 +37,7 @@ export async function runPlaythrough(
     frame: number;
     level: number;
     life: number;
+    growth: number;
     tank: string;
     field: string;
   }[] = [];
@@ -58,12 +55,17 @@ export async function runPlaythrough(
     ctx.drawImage(renderer.app.canvas, x, y, 275, 225);
     ctx.fillStyle = '#e7f7ff';
     ctx.font = '11px Arial';
-    ctx.fillText(`${label} · f${frame} · HP${world.player.life}`, x + 8, y + 243);
+    ctx.fillText(
+      `${label} · f${frame} · HP${world.player.life} · G${world.growth}`,
+      x + 8,
+      y + 243,
+    );
     milestones.push({
       label,
       frame,
       level: world.progression.level,
       life: world.player.life,
+      growth: world.growth,
       tank: world.player.design.id,
       field: `${world.field.col},${world.field.row}`,
     });
@@ -78,10 +80,10 @@ export async function runPlaythrough(
       }
       // Replay fingerprint includes every normal input; it is evidence, not a gameplay mutation.
       for (const value of [
-        Number(input.up),
-        Number(input.down),
-        Number(input.left),
-        Number(input.right),
+        Number(input.move.y < 0),
+        Number(input.move.y > 0),
+        Number(input.move.x < 0),
+        Number(input.move.x > 0),
         Number(input.fire),
         Number(input.secondary),
         Math.round(input.aim.x * 100),
@@ -98,18 +100,18 @@ export async function runPlaythrough(
       }
       if (frame % 1000 === 0) {
         progress(
-          `Run · frame${frame} · level${world.progression.level} · life${world.player.life} · ${world.stats.kills} kills`,
+          `Run · frame${frame} · level${world.progression.level} · life${world.player.life} · growth${world.growth} · ${world.stats.kills} kills`,
         );
       }
-      // The real viewport yields between stage callbacks. Keep accelerated jobs
-      // short too: WeakRef.deref retains targets until synchronous work ends, so
-      // 1,000-step jobs otherwise keep expired clip trees ticking for that batch.
+      // The real viewport yields between stage callbacks. Yield here too, so the page
+      // stays responsive and shows progress.
       // This changes no input, simulated milliseconds, frame cap or test budget.
-      if (frame % 50 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      if (frame % 50 === 0) await nextTask();
     }
+    yields.port1.close();
     if (world.mode !== 'won')
       throw new Error(
-        `Pilot did not win after${frame} frames: level${world.progression.level}, life${world.player.life}, boss${world.bossTriggered}/${world.bossDefeated}`,
+        `Pilot did not win after${frame} frames: level${world.progression.level}, life${world.player.life}, growth${world.growth}, boss${world.bossTriggered}/${world.bossDefeated}`,
       );
     capture('Boss defeated · won');
     const panel = document.createElement('div');
@@ -149,6 +151,7 @@ export async function runPlaythrough(
       },
     };
   } catch (error) {
+    yields.port1.close();
     renderer.destroy();
     throw error;
   }

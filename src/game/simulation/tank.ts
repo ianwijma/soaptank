@@ -7,6 +7,7 @@ import { Random } from '../core/math';
 import type { World } from './world';
 import { createPhasing } from './phasing';
 import { createActorMovement } from './actor-movement';
+import { playerHealth, playStats } from './play-stats';
 import { createWallFlower, setupSkittish } from './behavior-destinations';
 import { acquireBehaviorTarget, createBehaviorTarget } from './behavior-targets';
 import { acquireHealerTarget, requireHealerData } from './healer-target';
@@ -17,10 +18,21 @@ export function createTank(
   side: Tank['side'],
   x = 0,
   y = 0,
-  maxLife = design.life,
-  life = maxLife,
+  maxLifeOverride?: number,
+  lifeOverride?: number,
   world?: World,
+  /** True only for the game's own boss encounter's tank (see `Tank.boss`); enemies only. */
+  boss = false,
+  /** True only for the piñata the wave spawn adds (see `Tank.pinata`); enemies only. */
+  pinata = false,
 ): Tank {
+  const isBoss = boss && side === 'enemy',
+    isPinata = pinata && side === 'enemy' && !isBoss,
+    stats = side === 'enemy' ? playStats(design, isBoss, isPinata) : undefined,
+    // A player tank's health bar comes from its build (`playerHealth`); an ally keeps its own.
+    maxLife =
+      maxLifeOverride ?? stats?.life ?? (side === 'player' ? playerHealth(design) : design.life),
+    life = lifeOverride ?? maxLife;
   const cats = side === 'player' ? [2, 3, 5] : side === 'ally' ? [4, 6, 7] : [4, 6];
   const rng = world?.rng ?? new Random(uid || 1),
     registeredBehaviors = new Set<number>();
@@ -35,8 +47,12 @@ export function createTank(
     rotation: 0,
     life,
     maxLife,
+    reward: stats?.reward ?? design.reward,
+    boss: isBoss,
+    ...(isPinata && { pinata: true }),
     radius: tankRadius(design),
     velocity: { x: 0, y: 0 },
+    push: { x: 0, y: 0 },
     guns: [],
     status: { stun: 0, jam: 0, sticky: 0, ink: 0, weaken: 0, infect: 0 },
     infectCounter: 0,
@@ -138,7 +154,9 @@ export function healTank(t: Tank, value: number) {
   t.life = (t.life + (value | 0)) | 0;
   // Adding life increments its int property before the first life read.
   const data = requireHealerData(t);
-  if (t.life > data.maxLife && data.design.avatar) t.life = data.maxLife | 0;
+  // The player's health never goes over its bar, whatever the design (an avatar's never did).
+  if (t.life > data.maxLife && (data.design.avatar || t.side === 'player'))
+    t.life = data.maxLife | 0;
   if (t.side === 'enemy') {
     // AddLife restores bodies, then adds missing-health debt without clearing old debt/minimum.
     t.hiddenParts.clear();

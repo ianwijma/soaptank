@@ -1,39 +1,141 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import {
+  DEFAULT_HUD_LAYOUT,
+  hudLayout,
+  stageInsets,
+  type HudLayout,
+  type HudLayoutKind,
+  type Insets,
+} from '@/game/core/hud-layout';
 import type { Settings } from '@/game/core/types';
-import { GameInput } from '@/game/core/input';
+import { toggleLargeMap, type MapMode } from '@/game/core/minimap';
+import { viewGeometry, type ViewGeometry, type WindowView } from '@/game/core/view-geometry';
+import { drawnShake } from '@/game/render/drawn-shake';
+import { screenHoldsFlashes } from '@/game/render/held-picture';
+import { GameInput } from '@/game/services/game-input';
+import { GamepadDevice } from '@/game/services/gamepad-device';
+import { coveredByDialog } from '@/game/services/keyboard-mouse-device';
+import { SlowMotion, type Pace } from '@/game/services/slow-motion';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import type { RenderScaleSource } from '@/game/services/render-scale';
+import type { WindowViewSource } from '@/game/services/window-view';
+import { paintTouchSticks, TouchSticksLayer } from './touch-sticks';
+
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** The modes in which a panel stands over the run. */
+const screenOverRun = (mode: World['mode']) =>
+  mode === 'paused' || mode === 'secondary-help' || mode === 'upgrade' || mode === 'won';
+
+/**
+ * The one place that chooses the HUD layout of the running game, for the renderer and the DOM
+ * overlays alike: the real view of the window, the device kind (`phone` as the stylesheet's
+ * `--draw-size` media query decides it, see `isPhone`), the safe-area insets (CSS pixels, turned
+ * into stage pixels with the view's draw size) and the weapon panel's height
+ * (`firePanelHeight` of the player's tank). The shell calls it again whenever one of them changes.
+ */
+export function shownHudLayout(
+  view: ViewGeometry & { readonly drawSize: number },
+  kind: HudLayoutKind,
+  weaponPanelHeight: number,
+  insetsCss: Partial<Insets> = {},
+): HudLayout {
+  return hudLayout(view, kind, weaponPanelHeight, stageInsets(insetsCss, view.drawSize));
+}
 export function GameViewport({
   world,
   pack,
   settings,
   audio,
   stage,
+  renderScale,
+  views,
   onChange,
   onReady,
   isUpgradeOpen,
+  closePause,
+  layout = DEFAULT_HUD_LAYOUT,
+  layoutFor,
+  hideCaptions = false,
+  hideAvatar = false,
+  pace: chosenPace = 1,
+  insets = NO_INSETS,
+  onStickHeld,
 }: {
   world: World;
   pack: AssetPack;
   settings: Settings;
   audio: AudioManager | null;
   stage: StageRuntime;
+  /** How big the stage is shown. Without it the canvas is drawn at one pixel per stage pixel. */
+  renderScale?: RenderScaleSource;
+  /**
+   * The window's view: the canvas covers its visible area, the pointer is measured in it and the
+   * World's radar tests against it. Without it (the fixtures' stages) the view is the 550x450 one.
+   */
+  views?: WindowViewSource;
   onChange: () => void;
   onReady?: () => void;
   isUpgradeOpen?: () => boolean;
+  /** Closes the pause menu, for the gamepad's pause button. */
+  closePause?: () => void;
+  /** Where the HUD goes; the same value the DOM overlays get. */
+  layout?: HudLayout;
+  /**
+   * The layout for a view the window has just taken: the viewport draws at once on a new view, and
+   * the layout state has not caught up by then. Without it the layout above counts.
+   */
+  layoutFor?: (view: WindowView) => HudLayout;
+  /** Leave the fields' faint lettering out of the picture, so that it is not behind a panel. */
+  hideCaptions?: boolean;
+  /** The same for the player's tank, which the renderer leaves out on an upright phone only. */
+  hideAvatar?: boolean;
+  /** Step the world less often (`SlowMotion`); the rules themselves are unchanged. */
+  pace?: Pace;
+  /** The safe-area insets in CSS pixels: the touch controls keep inside them. */
+  insets?: Insets;
+  /** A touch stick is drawn from now on, or none is any more. */
+  onStickHeld?: (held: boolean) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
+    sticks = useRef<SVGSVGElement>(null),
     settingsRef = useRef(settings),
+    hideCaptionsRef = useRef(hideCaptions),
+    hideAvatarRef = useRef(hideAvatar),
+    paceRef = useRef(chosenPace),
+    layoutRef = useRef(layout),
+    layoutForRef = useRef(layoutFor),
     changeRef = useRef(onChange),
     readyRef = useRef(onReady),
     upgradeOpenRef = useRef(isUpgradeOpen),
+    closePauseRef = useRef(closePause),
+    insetsRef = useRef(insets),
+    stickHeldRef = useRef(onStickHeld),
     [error, setError] = useState('');
+  useLayoutEffect(() => {
+    insetsRef.current = insets;
+  }, [insets]);
+  useLayoutEffect(() => {
+    stickHeldRef.current = onStickHeld;
+  }, [onStickHeld]);
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+  useLayoutEffect(() => {
+    hideCaptionsRef.current = hideCaptions;
+    hideAvatarRef.current = hideAvatar;
+  }, [hideCaptions, hideAvatar]);
+  useLayoutEffect(() => {
+    paceRef.current = chosenPace;
+  }, [chosenPace]);
+  useLayoutEffect(() => {
+    layoutRef.current = layout;
+    layoutForRef.current = layoutFor;
+  }, [layout, layoutFor]);
   useEffect(() => {
     changeRef.current = onChange;
   }, [onChange]);
@@ -43,6 +145,9 @@ export function GameViewport({
   useLayoutEffect(() => {
     upgradeOpenRef.current = isUpgradeOpen;
   }, [isUpgradeOpen]);
+  useLayoutEffect(() => {
+    closePauseRef.current = closePause;
+  }, [closePause]);
   const mode = world.mode;
   useEffect(() => {
     if (mode === 'playing' || mode === 'transit' || mode === 'collapse' || mode === 'stopped')
@@ -66,68 +171,159 @@ export function GameViewport({
     };
   }, [world, stage]);
   useLayoutEffect(() => {
+    const still = stage.shakeOffset;
+    stage.shakeOffset = () => drawnShake(world, settingsRef.current);
+    return () => {
+      stage.shakeOffset = still;
+    };
+  }, [world, stage]);
+  useLayoutEffect(() => {
     let cancelled = false,
       unsubscribe: (() => void) | undefined,
-      releaseCapture: (() => void) | undefined,
+      unsubscribeScale: (() => void) | undefined,
+      unsubscribeView: (() => void) | undefined,
+      releaseFlashes: (() => void) | undefined,
+      releaseCameraLag: (() => void) | undefined,
       renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
-      input: GameInput | undefined;
+      input: GameInput | undefined,
+      stickHeld = false;
+    const reportStick = (held: boolean) => {
+      if (held === stickHeld) return;
+      stickHeld = held;
+      stickHeldRef.current?.(held);
+    };
     async function start() {
       const { GameRenderer } = await import('@/game/render/pixi-renderer');
       if (cancelled || !host.current) return;
       renderer = new GameRenderer(pack, true);
+      renderer.holdBehindScreens = true;
+      const drawing = renderer;
+      renderer.menuOpen = () => upgradeOpenRef.current?.() ?? false;
+      const fallbackView = viewGeometry(),
+        currentView = () => views?.current ?? fallbackView;
+      renderer.setView(currentView());
+      world.viewArea = currentView().visible;
+      let ready = false;
+      // A change of window or screen: the canvas takes the new size and the picture is drawn at
+      // once, so no frame shows the old picture at the new size.
+      unsubscribeView = views?.subscribe((next) => {
+        drawing.setView(next);
+        world.viewArea = next.visible;
+        // The HUD takes the layout of the new view in this very draw (a held picture is built
+        // again for it), so no frame shows the old layout in the new window.
+        const placed = layoutForRef.current?.(next);
+        if (placed) drawing.setHudLayout(placed);
+        if (ready) drawing.draw(world, settingsRef.current);
+      });
       try {
+        if (renderScale) {
+          const target = renderer;
+          target.setRenderScale(renderScale.current);
+          unsubscribeScale = renderScale.subscribe((scale) => target.setRenderScale(scale));
+        }
         await renderer.init(host.current, settingsRef.current);
         if (cancelled) {
           renderer.destroy();
           return;
         }
+        // What the map action closes the large map to.
+        let mapBefore: MapMode = 1;
+        const surface = host.current;
         input = new GameInput(
-          host.current,
+          surface,
           () => settingsRef.current,
           () => {
-            world.pause();
+            world.command({ type: 'pause' });
             input?.clear(false);
             changeRef.current();
           },
           () => {
-            world.cycleLock();
+            world.command({ type: 'cycle-lock' });
             changeRef.current();
           },
-          () => world.stopPrimaryFire(),
+          () => world.command({ type: 'release-fire' }),
+          {
+            view: currentView,
+            area: () => drawing.app.canvas,
+            devices: [
+              (emit) =>
+                new GamepadDevice(emit, {
+                  blocked: () => coveredByDialog(surface),
+                  closePause: () => closePauseRef.current?.(),
+                }),
+            ],
+            insets: () => insetsRef.current,
+            onMap: () => {
+              const next = toggleLargeMap(world.mapMode, mapBefore);
+              mapBefore = next.before;
+              for (let i = 0; i < next.cycles; i++) world.command({ type: 'cycle-map' });
+              changeRef.current();
+            },
+            // For aim assist, read only: the living enemies of the player's field, as seen from
+            // the tank. Between steps both are in the field's own pixels, like the aim.
+            enemies: () =>
+              world.currentWrapper.enemies.flatMap((enemy) =>
+                enemy.dead ? [] : [{ x: enemy.x - world.player.x, y: enemy.y - world.player.y }],
+              ),
+          },
         );
         world.onCameraMove = (x, y) => stage.background.move(x, y);
-        world.hitTest = (t, x, y) => pack.hitTest(t, x, y, settingsRef.current.zoom);
-        world.protectionRadius = pack.protectionRadius;
-        world.displayWidth = pack.tankDisplayWidth;
-        world.hitPart = (t, p, x, y) => pack.hitPart(t, p, x, y, settingsRef.current.zoom);
-        world.hitProjectile = pack.hitProjectile;
-        world.projectileBounds = (b) =>
-          pack.projectileBounds(
-            b,
-            b.kind === 'turret' ? world.allTanks().find((t) => t.uid === b.owner) : undefined,
-          );
+        const still = stage.cameraLag;
+        const slow = new SlowMotion();
+        stage.cameraLag = (alpha) => drawing.cameraLag(world, slow.blend(alpha));
+        releaseCameraLag = () => {
+          stage.cameraLag = still;
+        };
         host.current.focus({ preventScroll: true });
+        renderer.setHudLayout(layoutRef.current);
         renderer.draw(world, settingsRef.current);
-        releaseCapture = stage.capture.register({
-          order: 0,
-          base: true,
-          prepare: () => renderer!.draw(world, settingsRef.current),
-          draw: (context) => renderer!.capture(context),
-        });
+        ready = true;
+        const painted = stage.flashesHeld;
+        stage.flashesHeld = () => screenHoldsFlashes(world.mode);
+        releaseFlashes = () => {
+          stage.flashesHeld = painted;
+        };
         readyRef.current?.();
         let lastRevision = -1;
         unsubscribe = stage.subscribe({
-          elapsed: (elapsed) => world.advanceTime(elapsed),
           mainStep: () => {
-            world.viewZoom = settingsRef.current.zoom;
-            world.screenShake = settingsRef.current.shake;
+            // While the picture is lost the world gets no frame, so nobody is played against
+            // unseen; it goes on by itself once the picture is drawn again. No pause command: that
+            // would open the pause menu, which stays until the player closes it.
+            if (drawing.pictureLost) return;
+            // A step slow motion leaves out: only the pad's pause button is still read.
+            if (!slow.tick(paceRef.current)) {
+              input!.watch();
+              return;
+            }
+            world.viewZoom = 1;
+            world.viewArea = currentView().visible;
             // Choose once at entry: a newly born menu does not interrupt this world's run.
-            if (upgradeOpenRef.current?.()) world.advanceArtwork();
-            else world.step(input!.frame(), 0, false);
+            if (upgradeOpenRef.current?.()) {
+              input!.watch();
+              world.artworkFrame();
+            } else world.step(input!.frame());
+            // Every frame of the world, a step or an artwork-only one: a world that holds still
+            // then has the same placement before and after, so any alpha draws it still.
+            renderer!.frame(world);
             audio?.playEvents(world.drainEvents(), settingsRef.current);
           },
-          draw: () => {
-            renderer!.draw(world, settingsRef.current);
+          draw: (alpha) => {
+            renderer!.setHudLayout(layoutRef.current);
+            renderer!.captionsHidden = hideCaptionsRef.current;
+            renderer!.avatarHidden = hideAvatarRef.current;
+            renderer!.draw(world, settingsRef.current, slow.blend(alpha));
+            // No touch controls while a screen is up over the run: nothing there is to be driven.
+            const touching =
+              upgradeOpenRef.current?.() || screenOverRun(world.mode) ? null : input!.sticks();
+            if (sticks.current) paintTouchSticks(sticks.current, touching);
+            reportStick(!!(touching?.move || touching?.aim));
+            const captions = renderer!.captionsShown ? 'shown' : 'hidden';
+            if (host.current && host.current.dataset.captions !== captions)
+              host.current.dataset.captions = captions;
+            const avatar = renderer!.avatarShown ? 'shown' : 'hidden';
+            if (host.current && host.current.dataset.avatar !== avatar)
+              host.current.dataset.avatar = avatar;
             if (world.revision !== lastRevision) {
               lastRevision = world.revision;
               changeRef.current();
@@ -141,13 +337,17 @@ export function GameViewport({
     void start();
     return () => {
       cancelled = true;
-      releaseCapture?.();
+      releaseFlashes?.();
+      releaseCameraLag?.();
       unsubscribe?.();
+      unsubscribeScale?.();
+      unsubscribeView?.();
       input?.dispose();
+      reportStick(false);
       world.onCameraMove = () => {};
       if (renderer?.app.renderer) renderer.destroy();
     };
-  }, [world, pack, audio, stage]);
+  }, [world, pack, audio, stage, renderScale, views]);
   return (
     <div
       ref={host}
@@ -163,6 +363,7 @@ export function GameViewport({
           This game needs a browser with WebGL enabled.
         </div>
       ) : null}
+      <TouchSticksLayer ref={sticks} />
     </div>
   );
 }

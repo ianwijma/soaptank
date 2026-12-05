@@ -3,6 +3,7 @@ import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import type { Field, Projectile } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
+import { atan2 } from '../src/game/core/exact-math';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { tickBullet } from '../src/game/simulation/projectiles';
 import { createTank } from '../src/game/simulation/tank';
@@ -12,7 +13,7 @@ import { World, emptyInput } from '../src/game/simulation/world';
 
 function setup() {
   const world = new World([], [], 29);
-  world.hitTest = world.hitProjectile = () => false;
+  world.hitTest = () => false;
   world.player.life = 40;
   world.field.enemies = [];
   return world;
@@ -127,7 +128,7 @@ for (const kind of ['seeker', 'sapper'] as const)
       targetId: target.uid,
     });
     // Preserve the global Point subtraction, including Number cancellation.
-    expect(bullet.angle).toBe((360 * Math.atan2(325.05 - 225, 374.9 - 275)) / (2 * Math.PI));
+    expect(bullet.angle).toBe((360 * atan2(325.05 - 225, 374.9 - 275)) / (2 * Math.PI));
   });
 
 for (const [angle, x, y] of [
@@ -228,7 +229,7 @@ test('Sapper keeps its old steering/contact target while base Run refreshes the 
   world.player.forcefield = 0;
   world.actorParents.sync(world);
   tick(world, bullet);
-  expect(bullet.angle).toBe((360 * Math.atan2(-325, -475)) / (2 * Math.PI));
+  expect(bullet.angle).toBe((360 * atan2(-325, -475)) / (2 * Math.PI));
   expect(bullet.homing?.target === old).toBe(true);
   expect(bullet.homing?.avatar === world.player).toBe(true);
   let contact: unknown;

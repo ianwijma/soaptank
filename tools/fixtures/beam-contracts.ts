@@ -6,6 +6,7 @@ import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
 import { createTank } from '../../src/game/simulation/tank';
+import { fixtureEnemy } from './fixture-enemy';
 import { World, emptyInput } from '../../src/game/simulation/world';
 
 /** Real shell/primary/field dispatch with production asset contact and beam painting. */
@@ -29,12 +30,10 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
   world.field.cleared = false;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
-  world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
   // A fixed emitter isolates the shared grid from the separate mounted-matrix check.
   world.muzzle = () => ({ x: 0, y: 0 });
-  const victim = createTank(world.nextId(), design, 'enemy', 50, 0, 100, 1),
-    healthy = createTank(world.nextId(), design, 'enemy', 100, 0);
+  const victim = fixtureEnemy(world.nextId(), design, 50, 0, 100, 1),
+    healthy = fixtureEnemy(world.nextId(), design, 100, 0);
   world.field.enemies = [victim, healthy];
   importActorFixtures(world);
   importActorFixtures(world);
@@ -54,9 +53,11 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
   world.fireGun(world.player, world.player.guns[0], emptyInput());
   const beam = world.bullets.find((bullet) => bullet.kind === 'beam')!,
     samples: number[] = [];
+  // Sampling wraps the World's own default and is taken off again before the carrier steps.
+  const defaultHitTest = world.hitTest;
   world.hitTest = (tank, x, y) => {
     if (tank === healthy && victim.dead) samples.push(x);
-    return pack.hitTest(tank, x, y);
+    return defaultHitTest(tank, x, y);
   };
   const renderer = new GameRenderer(pack);
   await renderer.init(host, DEFAULT_SETTINGS);
@@ -122,22 +123,21 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
   }
   // A carrier-only enemy is a supported design. The excluded first raw
   // actor has no carrier refs, so filtered[0]'s real carrier pixels take damage.
+  world.hitTest = defaultHitTest;
   world.stopPrimaryFire();
-  const excluded = createTank(world.nextId(), design, 'enemy', -100, 0),
-    carrier = createTank(
+  const excluded = fixtureEnemy(world.nextId(), design, -100, 0),
+    carrier = fixtureEnemy(
       world.nextId(),
       {
         ...design,
         parts: [{ ...STARTER.parts[1], type: 4013, x: 0, y: 0, scale: 1 }],
       },
-      'enemy',
       100,
       0,
     );
   world.field.enemies = [excluded, carrier];
   importActorFixtures(world);
   importActorFixtures(world);
-  world.hitTest = pack.hitTest;
   for (let i = 0; i < 2; i++) world.step({ ...emptyInput(), fire: true });
   const carrierProof = {
     life: carrier.life,

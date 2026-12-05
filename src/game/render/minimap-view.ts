@@ -1,8 +1,9 @@
 import { Container, Graphics } from 'pixi.js';
 import { MINIMAP, mapCenter, mapDotFrame } from '../core/minimap';
+import type { Vec } from '../core/types';
 import type { World } from '../simulation/world';
 
-/** The compact / large / hidden map, fixed in stage coordinates. */
+/** The compact / large / hidden map, fixed in stage coordinates; `offset` is the HUD layout's. */
 export class MinimapView {
   root = new Container();
   private paint = new Graphics();
@@ -10,13 +11,27 @@ export class MinimapView {
     this.root.position.set(MINIMAP.origin.x, MINIMAP.origin.y);
     this.root.addChild(this.paint);
   }
-  update(world: World) {
-    this.draw(world);
+  /** `largeWidth` narrows the large map (the HUD layout's `largeMapWidth`). */
+  update(world: World, offset: Vec = { x: 0, y: 0 }, largeWidth?: number) {
+    this.root.position.set(MINIMAP.origin.x + offset.x, MINIMAP.origin.y + offset.y);
+    this.draw(world, largeWidth);
   }
-  private draw(world: World) {
+  private draw(world: World, largeWidth?: number) {
     const g = this.paint,
       mode = world.mapMode,
-      layout = MINIMAP.modes[mode - 1];
+      authored = MINIMAP.modes[mode - 1];
+    // A narrower large map keeps its cells' size and stays centred on the same field.
+    const cut =
+      mode === 2 && authored.size && largeWidth !== undefined
+        ? Math.max(0, authored.size.width - largeWidth)
+        : 0;
+    const layout = cut
+      ? {
+          scale: authored.scale,
+          center: { x: authored.center.x - cut / 2, y: authored.center.y },
+          size: { width: authored.size!.width - cut, height: authored.size!.height },
+        }
+      : authored;
     const center = mapCenter(world);
     g.clear();
     if (layout.size) {

@@ -6,33 +6,64 @@ import {
   type FilterSystem,
   type RenderSurface,
 } from 'pixi.js';
-import type { GlowFilter as GlowOptions } from '../assets/asset-pack';
-import { glowKernel, glowPadding, type BoxKernel } from '../assets/glow-kernel';
+import type { GlowFilter as GlowOptions } from '../core/art/art-types';
+import { glowPadding, scaledGlowKernel, steppedBox } from '../assets/glow-kernel';
 
 import { filterVertex as vertex } from './filter-shaders';
 
-const boxFragment = `
+const blurInputs = `
 in vec2 vTextureCoord;
 out vec4 finalColor;
 uniform sampler2D uTexture;
 uniform vec4 uInputPixel;
 uniform vec4 uInputClamp;
 uniform vec2 uAxis;
-uniform vec3 uKernel;
-float alphaAt(vec2 uv) {
-    if (any(lessThan(uv, uInputClamp.xy)) || any(greaterThan(uv, uInputClamp.zw))) return 0.0;
-    return texture(uTexture, uv).a;
-}
+uniform vec4 uKernel;
+vec4 texelAt(vec2 uv) {
+    if (any(lessThan(uv, uInputClamp.xy)) || any(greaterThan(uv, uInputClamp.zw))) return vec4(0.0);
+    return texture(uTexture, uv);
+}`;
+
+/** A stride-1 box over alpha. uKernel: size, extent, edge weight. */
+const boxSum = (result: string) => `${blurInputs}
 void main() {
     vec2 stepUV = uAxis * uInputPixel.zw;
-    float total = alphaAt(vTextureCoord);
-    for (int i = 1; i <= 127; i++) {
+    float own = texelAt(vTextureCoord).a;
+    float total = own;
+    for (int i = 1; i <= 191; i++) {
         if (float(i) > uKernel.y) break;
         float weight = float(i) == uKernel.y ? uKernel.z : 1.0;
         vec2 offset = stepUV * float(i);
-        total += (alphaAt(vTextureCoord + offset) + alphaAt(vTextureCoord - offset)) * weight;
+        total += (texelAt(vTextureCoord + offset).a + texelAt(vTextureCoord - offset).a) * weight;
     }
-    float alpha = floor((total / uKernel.x) * 255.0) / 255.0;
+    finalColor = ${result};
+}`;
+
+const boxFragment = boxSum('vec4(0.0, 0.0, 0.0, floor((total / uKernel.x) * 255.0) / 255.0)');
+/** Before a stepped box: the short box's average in alpha, the pixel's own alpha in red. */
+const preFragment = boxSum('vec4(own, 0.0, 0.0, total / uKernel.x)');
+
+/** See `steppedBox`. uKernel: width, steps, stride. uEdge: covered half width, first, last. */
+const steppedFragment = `${blurInputs}
+uniform vec4 uEdge;
+void main() {
+    vec2 stepUV = uAxis * uInputPixel.zw;
+    float boxes = texelAt(vTextureCoord).a;
+    for (int i = 1; i <= 191; i++) {
+        if (float(i) > uKernel.y) break;
+        vec2 offset = stepUV * (float(i) * uKernel.z);
+        boxes += texelAt(vTextureCoord + offset).a + texelAt(vTextureCoord - offset).a;
+    }
+    float total = boxes * uKernel.z;
+    for (int i = 0; i < 16; i++) {
+        float x = uEdge.y + float(i);
+        if (x > uEdge.z) break;
+        float weight = clamp(uKernel.x * 0.5 - x + 0.5, 0.0, 1.0) - clamp(uEdge.x - x + 0.5, 0.0, 1.0);
+        vec2 offset = stepUV * x;
+        total += (texelAt(vTextureCoord + offset).r + texelAt(vTextureCoord - offset).r) * weight;
+    }
+    // The small addition keeps a full box at 255 despite rounding in the sum.
+    float alpha = floor((total / uKernel.x) * 255.0 + 0.01) / 255.0;
     finalColor = vec4(0.0, 0.0, 0.0, alpha);
 }`;
 
@@ -66,23 +97,38 @@ void main() {
     }
 }`;
 
-function boxPass(axis: [number, number]) {
+function blurPass(name: string, fragment: string, axis: [number, number]) {
   return new Filter({
     glProgram: GlProgram.from({
       vertex,
-      fragment: boxFragment,
-      name: 'glow-box',
+      fragment,
+      name,
       preferredFragmentPrecision: 'highp',
     }),
-    resolution: 1,
+    resolution: 'inherit',
     blendMode: 'normal',
     resources: {
-      boxUniforms: {
+      blurUniforms: {
         uAxis: { value: new Float32Array(axis), type: 'vec2<f32>' },
-        uKernel: { value: new Float32Array(3), type: 'vec3<f32>' },
+        uKernel: { value: new Float32Array(4), type: 'vec4<f32>' },
+        uEdge: { value: new Float32Array(4), type: 'vec4<f32>' },
       },
     },
   });
+}
+
+/** One axis: `box` alone at stride 1, otherwise `pre` then `stepped`. */
+function axisPasses(axis: [number, number]) {
+  return {
+    box: blurPass('glow-box', boxFragment, axis),
+    pre: blurPass('glow-pre', preFragment, axis),
+    stepped: blurPass('glow-stepped', steppedFragment, axis),
+  };
+}
+
+function setUniform(filter: Filter, name: 'uKernel' | 'uEdge', values: number[]) {
+  (filter.resources.blurUniforms.uniforms[name] as Float32Array).set(values);
+  filter.resources.blurUniforms.update();
 }
 
 /**
@@ -95,14 +141,23 @@ function boxPass(axis: [number, number]) {
  * uniforms without allocating/recompiling filters. Source capture must render normally;
  * this.blendMode applies only when the final filtered quad is composited.
  *
- * Logical stage resolution is1: parent/field transforms do not scale the kernel.
- * Exact Stage/DPR scaling remains unverified.
+ * The filter runs at the resolution of what it draws into (`'inherit'`), and the authored blur
+ * stays in stage pixels: the kernel is scaled to the texture's resolution on every apply (see
+ * `scaledGlowKernel`), so a glow looks the same size at any resolution and is sharp on a sharp
+ * canvas. Parent/field transforms still do not scale the kernel. A filter stack runs at its
+ * lowest resolution; the kernel follows the input texture, so mixed stacks stay consistent.
+ *
+ * Where the kernel steps wider than one texture pixel, each axis takes two passes (`steppedBox`):
+ * stepped taps alone would miss detail narrower than a step and leave stripes in the halo.
  */
 export class GlowFilter extends Filter {
-  private readonly horizontal = boxPass([1, 0]);
-  private readonly vertical = boxPass([0, 1]);
-  private xKernel?: BoxKernel;
-  private yKernel?: BoxKernel;
+  private readonly horizontal = axisPasses([1, 0]);
+  private readonly vertical = axisPasses([0, 1]);
+  private blurX = 0;
+  private blurY = 0;
+  private kernelResolution = 0;
+  /** The blur filters of one authored pass, in order. */
+  private blur: Filter[] = [];
   private passes = 0;
 
   constructor(options: GlowOptions) {
@@ -113,7 +168,7 @@ export class GlowFilter extends Filter {
         name: 'glow',
         preferredFragmentPrecision: 'highp',
       }),
-      resolution: 1,
+      resolution: 'inherit',
       antialias: 'off',
       clipToViewport: false,
       resources: {
@@ -128,22 +183,12 @@ export class GlowFilter extends Filter {
     this.setOptions(options);
   }
   setOptions(options: GlowOptions) {
-    this.xKernel = glowKernel(options.blurX);
-    this.yKernel = glowKernel(options.blurY);
+    this.blurX = options.blurX;
+    this.blurY = options.blurY;
+    this.kernelResolution = 0;
     this.passes = options.passes;
+    // Padding is in stage pixels: the filter system pads the bounds before it scales to texture pixels.
     this.padding = glowPadding(options);
-    for (const [filter, kernel] of [
-      [this.horizontal, this.xKernel],
-      [this.vertical, this.yKernel],
-    ] as const) {
-      if (!kernel) continue;
-      (filter.resources.boxUniforms.uniforms.uKernel as Float32Array).set([
-        kernel.size,
-        kernel.extent,
-        kernel.edge,
-      ]);
-      filter.resources.boxUniforms.update();
-    }
     const uniforms = this.resources.glowUniforms.uniforms;
     (uniforms.uColor as Float32Array).set(options.color.map((c) => c / 255));
     (uniforms.uMode as Float32Array).set([
@@ -154,17 +199,42 @@ export class GlowFilter extends Filter {
     ]);
     this.resources.glowUniforms.update();
   }
+  /** Scale the blur kernels to the resolution of the texture being filtered. */
+  private setKernels(resolution: number) {
+    if (resolution === this.kernelResolution) return;
+    this.kernelResolution = resolution;
+    this.blur = [];
+    for (const [axis, width] of [
+      [this.horizontal, this.blurX],
+      [this.vertical, this.blurY],
+    ] as const) {
+      const kernel = scaledGlowKernel(width, resolution);
+      if (!kernel) continue;
+      const split = steppedBox(kernel);
+      if (!split) {
+        setUniform(axis.box, 'uKernel', [kernel.size, kernel.extent, kernel.edge, 0]);
+        this.blur.push(axis.box);
+        continue;
+      }
+      setUniform(axis.pre, 'uKernel', [split.pre.size, split.pre.extent, split.pre.edge, 0]);
+      setUniform(axis.stepped, 'uKernel', [split.width, split.steps, kernel.stride, 0]);
+      setUniform(axis.stepped, 'uEdge', [split.covered, split.first, split.last, 0]);
+      this.blur.push(axis.pre, axis.stepped);
+    }
+  }
   override apply(manager: FilterSystem, input: Texture, output: RenderSurface, clear: boolean) {
     const scratch: Texture[] = [];
+    const resolution = input.source.resolution;
+    this.setKernels(resolution);
     try {
       let source = input;
-      if (this.passes && (this.xKernel || this.yKernel)) {
+      if (this.passes && this.blur.length) {
         for (let i = 0; i < 2; i++)
           scratch.push(
             TexturePool.getOptimalTexture({
               width: input.frame.width,
               height: input.frame.height,
-              resolution: 1,
+              resolution,
               antialias: false,
               format: 'rgba8unorm',
               scaleMode: 'nearest',
@@ -172,11 +242,7 @@ export class GlowFilter extends Filter {
           );
         let index = 0;
         for (let pass = 0; pass < this.passes; pass++) {
-          for (const [filter, kernel] of [
-            [this.horizontal, this.xKernel],
-            [this.vertical, this.yKernel],
-          ] as const) {
-            if (!kernel) continue;
+          for (const filter of this.blur) {
             const destination = scratch[index];
             filter.apply(manager, source, destination, true);
             source = destination;
@@ -197,8 +263,8 @@ export class GlowFilter extends Filter {
     }
   }
   override destroy() {
-    this.horizontal.destroy();
-    this.vertical.destroy();
+    for (const axis of [this.horizontal, this.vertical])
+      for (const filter of Object.values(axis)) filter.destroy();
     super.destroy();
   }
 }

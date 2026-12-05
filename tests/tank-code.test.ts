@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { decodeTankCode, encodeTankCode } from '../src/game/services/tank-code';
 import { AVATARS, BOSSES, ENEMIES, STARTER, difficulty } from '../src/game/data/catalog';
+import { withCalculatedFields } from '../src/game/simulation/design-stats';
+import { tankStats } from '../src/game/simulation/tank-stats';
 import { createDecipheriv } from 'node:crypto';
 test('tank code encrypt/decrypt round-trip preserves all part geometry', async () => {
   const code = await encodeTankCode(STARTER);
@@ -19,8 +21,17 @@ test('all 75 built-in tank codes decode to their stored design', async () => {
   expect(builtin).toHaveLength(75);
   for (const design of builtin) {
     const decoded = await decodeTankCode(design.sourceCode!);
-    // Difficulty is recalculated on import, so it is checked by its own test below.
-    expect({ ...decoded, difficulty: 0 }).toEqual({ ...design, difficulty: 0 });
+    // An import takes the numbers the build decides (the tier for every tank, life, reward, speed
+    // and difficulty for an enemy, the tier's speed for an avatar); everything else is the stored
+    // design. Difficulty is also checked by its own test below.
+    const stats = tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' });
+    // `+ 0`: the stored formula can round to -0, which reads as 0.
+    const read = { ...decoded, difficulty: decoded.difficulty + 0 };
+    const expected = withCalculatedFields(design, stats);
+    // An avatar's placeholder difficulty is the import's own formula, as before.
+    expect(read).toEqual(design.avatar ? { ...expected, difficulty: read.difficulty } : expected);
+    if (design.avatar) expect(read).toEqual({ ...design, difficulty: read.difficulty });
+    expect(decoded.classId).toBe(design.classId);
   }
 });
 

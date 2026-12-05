@@ -31,8 +31,9 @@ test('matching saved candidates keep the offline choice but use its rounded inde
 
 test('the singleton builtin boss consumes its 1-based selection draw before Setup', () => {
   const world = new World([], [], 11);
-  world.progression.level = 5;
-  world.player.life = 1000;
+  // The boss trigger: the top level with at least 1000 growth.
+  world.progression.level = 6;
+  world.growth = 1000;
   const ranges: number[][] = [];
   let entropy = 0;
   world.rng.next = () => {

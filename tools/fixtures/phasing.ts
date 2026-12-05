@@ -3,7 +3,7 @@ import { Application } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { STARTER } from '../../src/game/data/catalog';
 import { World, emptyInput } from '../../src/game/simulation/world';
-import { createTank } from '../../src/game/simulation/tank';
+import { fixtureEnemy } from './fixture-enemy';
 import { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { captureFrame } from './pixi-capture';
@@ -15,7 +15,7 @@ export async function showPhasing(pack: AssetPack, host: HTMLElement) {
     world = new World([], [], 31);
   world.rng.next = () => 0.5;
   world.hitTest = () => false;
-  const tank = createTank(
+  const tank = fixtureEnemy(
     world.nextId(),
     {
       ...STARTER,
@@ -25,7 +25,6 @@ export async function showPhasing(pack: AssetPack, host: HTMLElement) {
       life: 100,
       parts: [STARTER.parts[0], { ...STARTER.parts[1], type: 6004 }],
     },
-    'enemy',
     0,
     0,
     undefined,
@@ -38,7 +37,7 @@ export async function showPhasing(pack: AssetPack, host: HTMLElement) {
   tank.guns[0].phasing!.counter = 0;
   // Retain one art pose: changing body geometry must not masquerade as an alpha change.
   const painted = { ...tank };
-  const view = new TankView(tank.design, pack, textures);
+  const view = new TankView(tank.design, pack, textures, world.poses);
   await app.init({
     width: 110,
     height: 110,

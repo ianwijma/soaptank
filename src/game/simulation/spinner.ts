@@ -1,4 +1,5 @@
 import { projectileOutside } from './projectile-boundary';
+import * as exactMath from '../core/exact-math';
 import { direction } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import type { Projectile, Tank } from '../core/types';
@@ -31,11 +32,11 @@ export function tickSpinner(world: World, b: Projectile) {
           enemy: true,
           kind: 'shell',
           symbol: 1717,
-          // The degree-valued angle is passed directly to Math.cos/sin here.
-          x: b.x + radius * Math.cos(a),
-          y: b.y + radius * Math.sin(a),
-          angle: (Math.atan2(vy, vx) * 180) / Math.PI,
-          speed: Math.hypot(vx, vy),
+          // The degree-valued angle is passed directly to cos/sin here.
+          x: b.x + radius * exactMath.cos(a),
+          y: b.y + radius * exactMath.sin(a),
+          angle: (exactMath.atan2(vy, vx) * 180) / Math.PI,
+          speed: exactMath.hypot(vx, vy),
           damage: 1,
         }),
       );

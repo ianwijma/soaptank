@@ -1,8 +1,12 @@
-import { GameInput } from '../../src/game/core/input';
+import { GameInput } from '../../src/game/services/game-input';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
-import { validateSettings } from '../../src/game/services/profile';
+import type { Settings } from '../../src/game/core/types';
 
-/** Real DOM keyboard events and production validation/controller, sampled without a wall clock. */
+/**
+ * Real DOM keyboard events and the production controller, sampled without a wall clock. The
+ * bindings are duplicates that no stored profile holds any more, set here directly: the device
+ * still gives them a defined meaning.
+ */
 export function showHotkeyInput(host: HTMLElement) {
   const surface = document.createElement('div');
   surface.tabIndex = 0;
@@ -21,15 +25,15 @@ export function showHotkeyInput(host: HTMLElement) {
   clear.textContent = 'Clear input';
   surface.append(mode, sample, clear);
   host.appendChild(surface);
-  let settings = validateSettings({
+  let settings: Settings = {
       ...DEFAULT_SETTINGS,
-      h1: 'ShiftRight',
+      h1: 'ShiftLeft',
       h2: 'ShiftLeft',
-      h3: 'ShiftRight',
+      h3: 'ShiftLeft',
       h4: 'ShiftLeft',
       h5: 'Semicolon',
-      h6: 'ControlRight',
-    }),
+      h6: 'ControlLeft',
+    },
     pauses = 0,
     locks = 0;
   const input = new GameInput(
@@ -44,13 +48,13 @@ export function showHotkeyInput(host: HTMLElement) {
   };
   mode.onchange = () => {
     const horizontal = mode.value === 'horizontal-space';
-    settings = validateSettings({
+    settings = {
       ...settings,
-      h1: mode.value === 'vertical-space' ? 'Space' : 'ShiftRight',
+      h1: mode.value === 'vertical-space' ? 'Space' : 'ShiftLeft',
       h2: 'ShiftLeft',
-      h3: horizontal ? 'Space' : 'ShiftRight',
+      h3: horizontal ? 'Space' : 'ShiftLeft',
       h4: horizontal ? 'Space' : 'ShiftLeft',
-    });
+    };
     surface.focus();
   };
   sample.onclick = report;

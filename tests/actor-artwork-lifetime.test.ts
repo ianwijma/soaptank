@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { AssetPack, type SpriteInfo } from '../src/game/assets/asset-pack';
 import { STARTER } from '../src/game/data/catalog';
 import metadata from '../src/game/data/part-timelines.json';
 import type { Tank, TankDesign } from '../src/game/core/types';
@@ -8,7 +7,6 @@ import { removeTankChild, addTankChild } from '../src/game/simulation/tank-displ
 import { World, emptyInput } from '../src/game/simulation/world';
 import { setFieldFixtureLayout } from './fixtures/field-layout';
 import { cacheEmptyField } from './fixtures/empty-field';
-
 const design: TankDesign = {
   ...STARTER,
   avatar: false,
@@ -24,15 +22,11 @@ const design: TankDesign = {
   })),
 };
 function setup() {
-  const world = new World([], [], 47),
-    pack = new AssetPack();
-  Object.assign(pack, {
-    sprites: new Map((metadata.sprites as SpriteInfo[]).map((s) => [s.id, s])),
-  });
+  const world = new World([], [], 47);
   const make = (uid = world.nextId()) =>
     createTank(uid, design, 'enemy', 0, 0, undefined, undefined, world);
-  const pose = (tank: Tank, index = 0) => pack.partClip(tank, tank.design.parts[index]);
-  return { world, pack, make, pose };
+  const pose = (tank: Tank, index = 0) => world.poses.partClip(tank, tank.design.parts[index]);
+  return { world, make, pose };
 }
 function art(world: World, frames: number) {
   for (let i = 0; i < frames; i++) world.advanceArtwork();
@@ -149,12 +143,13 @@ test('before-ENTER and inside-ENTER construction preserve the recorded 1/2/3 and
     world.attachActor(inside, world.field);
     insideSamples.push(pose(inside).frame);
   };
-  world.player.life = 50;
-  const advanceTime = world.advanceTime.bind(world);
-  world.advanceTime = (ms) => {
+  world.growth = world.growthLength;
+  // The last ENTER pass of World.step, just before Main's work.
+  const enterFrame = world.pickupDisplays.enterFrame.bind(world.pickupDisplays);
+  world.pickupDisplays.enterFrame = () => {
+    enterFrame();
     samples.push(pose(before).frame);
     if (inside) insideSamples.push(pose(inside).frame);
-    advanceTime(ms);
   };
   for (let i = 0; i < 3; i++) world.step(emptyInput());
   expect(samples).toEqual([1, 2, 3]);
@@ -164,12 +159,12 @@ test('before-ENTER and inside-ENTER construction preserve the recorded 1/2/3 and
   const beforeFrames: number[] = [],
     insideFrames: number[] = [];
   let enter = 4;
-  world.advanceTime = (ms) => {
+  world.pickupDisplays.enterFrame = () => {
+    enterFrame();
     if (windows.includes(enter)) {
       beforeFrames.push(pose(before).frame);
       insideFrames.push(pose(inside!).frame);
     }
-    advanceTime(ms);
   };
   for (; enter <= 550; enter++) world.step(emptyInput());
   // Literal deterministic negative-Y windows from both captures; no

@@ -86,6 +86,7 @@ test('production retained impact matches recorded pre-registration and removed r
   engine.createFieldLayers(owner);
   engine.register(engine.layer(owner, 'top')!);
   const clip = combatEffect(1, 'impact', {}, engine.artwork);
+  let held = false;
   for (let tick = 1; tick <= 243; tick++) {
     engine.enterFrame();
     if (tick === 7) {
@@ -96,6 +97,12 @@ test('production retained impact matches recorded pre-registration and removed r
       engine.create(clip, 'top', owner);
     }
     if (tick >= 7) engine.poll();
+    // Removal releases the clock; hold it explicitly to compare the removed timeline.
+    if (tick >= 7 && !held && !engine.parent(clip)) {
+      expect(engine.artwork.clockCount).toBe(0);
+      engine.artwork.retain(clip);
+      held = true;
+    }
     engine.advanceArtwork();
   }
   expect(engine.parent(clip)).toBeUndefined();

@@ -51,7 +51,12 @@ function enemy(world: World, x: number, y = 0, carrier = false) {
     'enemy',
     x,
     y,
+    // An enemy's life, speed and reward come from its build, so the fixture sets its own: 100
+    // life, held in place, no bubbles.
+    100,
   );
+  tank.reward = 0;
+  tank.movement.stationary = true;
   tank.radius = 20;
   world.field.enemies.push(tank);
   importActorFixtures(world);

@@ -48,13 +48,14 @@ test(`viewer profile class stays separate from current-level editor and selectio
   );
   for (let i = 0; i < 5; i++) await advance();
   // No GP overflow here: current-level class validation fails but the stored-class label is empty.
+  // The class is the one the build calculates: the bubbles of a real class 3 tank, no weapons.
+  const class3 = avatars.find((tank) => tank.classId === 3)!;
   await loadCode({
-    ...avatars[0],
+    ...class3,
     id: 'L-body-class3',
     name: 'Body Class3',
     sourceCode: undefined,
-    classId: 3,
-    parts: [avatars[0].parts[0]],
+    parts: class3.parts.filter((part) => part.type >= 1000 && part.type < 2000),
   });
   await expect(page.locator('.viewer-rejection')).toHaveAccessibleName(
     'You Cannot Select This Tank: Exceeds your',

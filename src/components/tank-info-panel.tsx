@@ -1,34 +1,54 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank } from '@/game/core/types';
 import { TANK_INFO, TankInfoMotion, tankInfoFields } from '@/game/core/tank-info';
+import { DEFAULT_HUD_LAYOUT, type HudLayout } from '@/game/core/hud-layout';
 import { BubbleText, Dialog } from './ui';
 import { TankPortrait } from './tank-portrait';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { STEPS_PER_SECOND, VISIBLE_AREA } from '@/game/core/constants';
+import type { RenderScaleSource } from '@/game/services/render-scale';
+
+const NO_OFFSET = { x: 0, y: 0 } as const;
 
 export function TankInfoPanel({
   pack,
+  poses,
   tank,
-  fps,
   onClose,
   onExitStart,
   phase,
   embedded = false,
   stage,
   frozen = false,
+  layout = DEFAULT_HUD_LAYOUT,
+  renderScale,
+  efficient,
 }: {
+  layout?: HudLayout;
   pack: AssetPack;
+  poses: PoseReader;
   tank: Tank;
-  fps: number;
   onClose: () => void;
   onExitStart?: () => void;
   phase?: 'closed' | 'open' | 'closing';
   embedded?: boolean;
   stage?: StageRuntime;
   frozen?: boolean;
+  renderScale?: RenderScaleSource;
+  efficient?: boolean;
 }) {
-  const [motion] = useState(() => new TankInfoMotion());
+  // Inside the pause panel the pieces are in the panel's own 550x450 box, which `--panel-scale`
+  // scales and centres on the view and which clips what is outside it: no view offset, and "out"
+  // means out of the box. Standing alone, the layer is the view and the HUD layout centres them.
+  const visible = embedded ? VISIBLE_AREA : layout.visible;
+  const { x: dx, y: dy } = embedded ? NO_OFFSET : layout.offsets.tankInfo;
+  const [motion] = useState(() => new TankInfoMotion(visible));
+  useLayoutEffect(() => {
+    motion.visible = visible;
+  }, [motion, visible]);
   const [startedExit, setStartedExit] = useState(false);
   const closing = phase ? phase !== 'open' : startedExit;
   const nodes = useRef(new Map<string, HTMLElement>());
@@ -43,7 +63,7 @@ export function TankInfoPanel({
     const paint = () => {
       for (const [name, node] of nodes.current) {
         const p = motion.positions[name];
-        node.style.transform = `translate(${p.x}px,${p.y}px)`;
+        node.style.transform = `translate(${p.x + dx}px,${p.y + dy}px)`;
       }
       if (motion.finished) closeRef.current();
     };
@@ -60,9 +80,9 @@ export function TankInfoPanel({
     const tick = (now: number) => {
       accumulator += Math.min(100, now - last);
       last = now;
-      while (accumulator >= 1000 / fps) {
+      while (accumulator >= 1000 / STEPS_PER_SECOND) {
         if (!frozen) motion.advance();
-        accumulator -= 1000 / fps;
+        accumulator -= 1000 / STEPS_PER_SECOND;
       }
       paint();
       if (motion.finished) {
@@ -72,7 +92,7 @@ export function TankInfoPanel({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [fps, motion, stage, frozen]);
+  }, [motion, stage, frozen, dx, dy]);
   const exit = () => {
     motion.exiting = true;
     setStartedExit(true);
@@ -102,13 +122,22 @@ export function TankInfoPanel({
               if (node) nodes.current.set(piece.name, node);
               else nodes.current.delete(piece.name);
             }}
-            style={{ transform: `translate(${p.x}px,${p.y}px)` }}
+            style={{ transform: `translate(${p.x + dx}px,${p.y + dy}px)` }}
           >
             {!image && !button ? <InfoPiece name={piece.name} /> : null}
             {piece.fields.map((field) => (
               <InfoText key={field.name} field={field} text={fields[field.name]} />
             ))}
-            {image && !closing ? <TankPortrait tank={tank} pack={pack} stage={stage} /> : null}
+            {image && !closing ? (
+              <TankPortrait
+                tank={tank}
+                pack={pack}
+                poses={poses}
+                stage={stage}
+                renderScale={renderScale}
+                efficient={efficient}
+              />
+            ) : null}
             {button ? (
               <button
                 className="tank-info-back"
@@ -151,6 +180,7 @@ function InfoText({
   return (
     <span
       className="tank-info-field"
+      data-field={field.name}
       aria-hidden="true"
       style={{
         left: field.x,

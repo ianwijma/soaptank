@@ -1,6 +1,6 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { test, expect, type Page } from '@playwright/test';
-import { watchAudio, musicPlaying, musicState, pauseMusic, soundPlayed } from './helpers/audio';
+import { watchAudio, musicPlaying, musicState, suspendAudio, soundPlayed } from './helpers/audio';
 async function play(page: Page) {
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -10,7 +10,7 @@ async function play(page: Page) {
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
 }
-test('sound, gesture resume, P/Escape, zoom, guide and centered creator button', async ({
+test('sound, gesture resume, P/Escape, draw size, guide and centered creator button', async ({
   page,
 }) => {
   await watchAudio(page);
@@ -30,10 +30,10 @@ test('sound, gesture resume, P/Escape, zoom, guide and centered creator button',
   expect(libraryBox!.x + libraryBox!.width).toBeLessThan(playBox!.x);
   await page.screenshot();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('slider', { name: 'Camera zoom' }).fill('65');
-  await expect(page.getByRole('slider', { name: 'Camera zoom' })).toHaveAttribute(
+  await page.getByRole('slider', { name: 'Draw size' }).fill('1.5');
+  await expect(page.getByRole('slider', { name: 'Draw size' })).toHaveAttribute(
     'aria-valuetext',
-    '65%',
+    '1.5×',
   );
   await page.screenshot();
   await page.getByRole('button', { name: 'DONE' }).click();
@@ -43,7 +43,8 @@ test('sound, gesture resume, P/Escape, zoom, guide and centered creator button',
   await page.getByRole('button', { name: 'Pause game' }).focus();
   await page.keyboard.press('KeyP');
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
-  await pauseMusic(page);
+  await suspendAudio(page);
+  expect(await musicPlaying(page)).toBe(false);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toHaveCount(0);
   await expect.poll(() => musicPlaying(page)).toBe(true);
@@ -56,8 +57,6 @@ test('sound, gesture resume, P/Escape, zoom, guide and centered creator button',
   await page.mouse.down();
   await expect.poll(() => soundPlayed(page)).toBe(true);
   await page.mouse.up();
-  await page.getByRole('button', { name: 'Enter fullscreen' }).click();
-  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   await page.screenshot();
   await page.keyboard.press('KeyP');
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
@@ -65,14 +64,11 @@ test('sound, gesture resume, P/Escape, zoom, guide and centered creator button',
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
-  await page.evaluate(() =>
-    document.fullscreenElement ? document.exitFullscreen() : Promise.resolve(),
-  );
   expect(
     await page.evaluate(
-      () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings.zoom,
+      () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings.drawSize,
     ),
-  ).toBe(0.65);
+  ).toBe(1.5);
 });
 
 test('cleared origin can be revisited and its traveled map edge is drawn once', async ({

@@ -1,28 +1,34 @@
 'use client';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import { measureClass } from '@/game/assets/class-measurement';
 import type { TankDesign, TankPart } from '@/game/core/types';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
-import { costs, gunBudget, PARTS, partById } from '@/game/data/catalog';
+import { costs, PARTS, partById } from '@/game/data/catalog';
 import { canPlacePart } from '@/game/simulation/designer';
+import { createStatsMemo, withCalculatedFields } from '@/game/simulation/design-stats';
 import { creatorSavePrerequisite } from '@/game/core/creator-save';
-import { CREATOR_EDIT_ERRORS, creatorEditError } from '@/game/simulation/editor-validation';
+import {
+  CREATOR_EDIT_ERRORS,
+  creatorBudget,
+  creatorEditError,
+  creatorFinalDesign,
+  creatorLimitMessage,
+} from '@/game/simulation/editor-validation';
+import { NudgeHold } from '@/game/simulation/nudge-hold';
 import {
   initialEditorSnapshots,
   acceptedEditorParts,
   appendEditorSnapshot,
   undoEditorSnapshot,
 } from '@/game/simulation/editor-history';
-import { creatorSuggestedStats, creatorImportedSuggested } from '@/game/core/creator-enemy-stats';
 import { firstAffordablePart, orderedPalette } from '@/game/simulation/editor-palette';
 import { CreatorButton, CreatorSlider } from './creator-controls';
 import { CREATOR_CONTROLS } from '@/game/core/creator-controls';
 import { EditorDisplayState, editorDisplayTopology } from '@/game/simulation/editor-display';
 import { DISPLAY_IDENTITY, displayMatrixProduct } from '@/game/core/display-transform';
-import { displayPixel, displayRotation, displayTwips } from '@/game/core/display-values';
+import { displayTwips } from '@/game/core/display-values';
 import { stageDisplayPoint } from './stage-pointer';
-import { CreatorSaveDialog } from './creator-save-dialog';
+import { CreatorSaveDialog, type CreatorSaveResult } from './creator-save-dialog';
 import { CreatorGuide } from './creator-guide';
 import { CreatorAlert } from './creator-alert';
 import { CreatorStats } from './creator-stats';
@@ -30,10 +36,11 @@ import { CreatorEnemyStats, CreatorStatsTab } from './creator-enemy-stats';
 import { CreatorPaletteFrame, CreatorPaletteTabs, CreatorPaletteRows } from './creator-palette';
 import { CREATOR_PALETTE } from '@/game/core/creator-palette';
 import { CreatorPartDetails } from './creator-part-details';
+import { CreatorHeldStrip, heldStripPlace, type HeldStripPlace } from './creator-held-strip';
 import { CreatorSelectionInfo } from './creator-selection-info';
 import { creatorWeaponIcons, type CreatorWeaponIcon } from '@/game/core/creator-details';
 import { creatorThumbnailScale, type CreatorDetailFocus } from '@/game/core/creator-details';
-import { CLASS_RINGS } from '@/game/core/constants';
+import { CLASS_RINGS, STEPS_PER_SECOND } from '@/game/core/constants';
 import {
   placementParts,
   acceptedPlacement,
@@ -69,9 +76,9 @@ export function TankCreator({
   maxClass,
   unlockedParts,
   profileMaxClass,
-  fps,
   onSave,
   onExit,
+  exitGuard,
   onLoad,
 }: {
   pack: AssetPack;
@@ -84,34 +91,41 @@ export function TankCreator({
   maxClass: number;
   unlockedParts?: readonly number[];
   profileMaxClass?: number;
-  fps: number;
-  onSave: (tank: TankDesign) => TankDesign | undefined;
+  onSave: (tank: TankDesign) => CreatorSaveResult;
   onExit: () => void;
+  /** Holds the exit button's own request, for the browser's Back: it returns false when refused. */
+  exitGuard?: { current: (() => boolean) | null };
   onLoad: (limits: ViewerLimits & { avatar: boolean }) => void;
 }) {
   const [design, setDesignState] = useState<TankDesign>(() => structuredClone(initial)),
     designLive = useRef(design);
   const [displayState] = useState(() => new EditorDisplayState(initial.parts));
   const displayedParts = displayState.present(design.parts);
-  // Class measurement constructs fresh clips from the tank detail metadata.
-  const measuredDesign = (tank: TankDesign) => ({
-    ...tank,
-    parts: tank.parts.map((part) => ({
-      ...part,
-      x: displayPixel(part.x),
-      y: displayPixel(part.y),
-      rotation: displayRotation(part.rotation),
-    })),
-  });
-  const [classId, setClassState] = useState(() => measureClass(measuredDesign(initial), pack)),
-    classLive = useRef(classId);
+  // The tier, and for an enemy tank life, reward and speed, are calculated from the parts
+  // (`tankStats`); nothing is typed in or measured from drawn pixels. Every read below (palette
+  // gates, build validation, the class meter, the save) takes the same numbers.
+  const role = design.avatar ? 'player' : 'enemy';
+  // A drag gives `design.parts` a new list every frame while the committed geometry is unchanged;
+  // the memo recounts only when a release saves new geometry. A held nudge moves the saved `x`
+  // every tick, so while it is held the numbers stay as they were and are recounted when it ends.
+  const [statsOf] = useState(createStatsMemo);
+  const [nudging, setNudging] = useState(false);
+  const stats = statsOf(design.parts, role, nudging);
+  const classId = stats.tier;
   const [guideActive, setGuideActive] = useState(() => !helpSeen),
     [alertRequest, setAlertRequest] = useState<{ message: string } | null>(null),
     [alertActive, setAlertActive] = useState(false);
-  const finalDesign = useMemo(() => ({ ...design, classId }), [design, classId]);
+  const finalDesign = useMemo(() => withCalculatedFields(design, stats), [design, stats]);
+  // In a run the design is played as the player's tank, whatever its stored `avatar` field says:
+  // the player's budget and part unlocks apply (a saved enemy flagged design must not get the
+  // enemy budget there). The standalone creator still follows the field.
+  const asPlayer = overGame || design.avatar;
   const { gp, bp } = costs(design.parts),
-    budget = design.avatar ? gunBudget(classId, level) : Math.floor(gunBudget(classId, 6) * 1.5);
-  const paletteContext = { avatar: design.avatar, level, classId, budget, gp, bp, unlockedParts };
+    budget = creatorBudget(classId, level, asPlayer);
+  // In a run the level caps the class and the gun points. A tank loaded into the creator is not
+  // checked by an edit, so a build over the cap (a code that declared a smaller class) is refused
+  // when it is saved, with the editor's own messages (from the final geometry, see `creatorFinalDesign`).
+  const paletteContext = { avatar: asPlayer, level, classId, budget, gp, bp, unlockedParts };
   const [category, setCategory] = useState(1),
     [chosen, setChosen] = useState<number | null>(() =>
       firstAffordablePart(
@@ -131,14 +145,12 @@ export function TankCreator({
     releasedEvents = useRef(new WeakSet<Event>());
   const [history, setHistory] = useState(() => initialEditorSnapshots(initial.parts)),
     historyLive = useRef(history);
-  const [suggested, setSuggested] = useState(
-    () =>
-      !initial.avatar &&
-      (initial.id === 'new' || creatorImportedSuggested(initial, { parts: [], classId: 1 })),
-  );
-  const [saveDialog, setSaveDialog] = useState<{ kind: 'save' | 'exit'; tank: TankDesign } | null>(
-    null,
-  );
+  // The limit message belongs to the captured final tank, not to the live editor's numbers.
+  const [saveDialog, setSaveDialog] = useState<{
+    kind: 'save' | 'exit';
+    tank: TankDesign;
+    limitError: string;
+  } | null>(null);
   const dialogOpener = useRef<HTMLElement | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const previewCanvas = useRef<HTMLCanvasElement>(null);
@@ -146,6 +158,9 @@ export function TankCreator({
     detailsCounter = useRef(0),
     detailsId = useId();
   const [details, setDetails] = useState<CreatorDetailFocus | null>(null);
+  // The words of the part a finger holds, and where in the window they go.
+  const creatorBox = useRef<HTMLDivElement>(null);
+  const [heldPart, setHeldPart] = useState<{ id: number; place: HeldStripPlace } | null>(null);
   const artwork = useRef<import('@/game/render/creator-artwork').CreatorArtwork | null>(null);
   const artworkFrame = useRef(1);
   const drawRef = useRef<() => void>(() => {});
@@ -205,10 +220,6 @@ export function TankCreator({
     selectionLive.current = next;
     setSelectionState(next);
   }
-  function setMeasuredClass(value: number) {
-    classLive.current = value;
-    setClassState(value);
-  }
   function setSnapshots(next: typeof history) {
     historyLive.current = next;
     setHistory(next);
@@ -218,30 +229,30 @@ export function TankCreator({
     const restored = { ...designLive.current, parts: acceptedEditorParts(historyLive.current) };
     displayState.reset(restored.parts);
     setDesign(restored);
-    setMeasuredClass(measureClass(measuredDesign(restored), pack));
     setSelection(emptySelection());
     setDetails(null);
     placement.current = null;
     setPlacing(null);
-    nudge.current = null;
+    nudge.end();
+    setNudging(false);
     controlBefore.current = null;
     artwork.current?.clearLayer('design');
     artwork.current?.clearLayer('draft');
     setAlertActive(true);
     setAlertRequest({ message });
   }
-  function commit(next: TankDesign, updateClass = true) {
-    const nextClass = updateClass ? measureClass(measuredDesign(next), pack) : classLive.current,
-      nextBudget = next.avatar
-        ? gunBudget(nextClass, level)
-        : Math.floor(gunBudget(nextClass, 6) * 1.5),
+  function commit(next: TankDesign) {
+    // Any edit command ends a nudge still running, so the stats are never held past it.
+    if (nudge.end()) setNudging(false);
+    // The render that follows takes the same stats from the memo.
+    const nextClass = statsOf(next.parts, role).tier,
+      nextBudget = creatorBudget(nextClass, level, overGame || next.avatar),
       error = creatorEditError(displayState.present(next.parts), nextClass, maxClass, nextBudget);
     if (error) {
       showEditorAlert(CREATOR_EDIT_ERRORS[error]);
       return false;
     }
     setDesign({ ...next, classId: nextClass });
-    setMeasuredClass(nextClass);
     setSnapshots(appendEditorSnapshot(historyLive.current, next.parts));
     setMessage('');
     return true;
@@ -251,9 +262,10 @@ export function TankCreator({
     displayed: TankPart[];
     field: 'scale' | 'rotation';
   } | null>(null);
-  const nudge = useRef<{ selection: PartSelection; direction: number } | null>(null);
+  const [nudge] = useState(() => new NudgeHold<PartSelection>());
   const transform = selectedTransform(displayedParts, selection);
   function beginControl(field: 'scale' | 'rotation') {
+    if (!endNudge()) return;
     const saved = designLive.current;
     controlBefore.current = {
       saved: structuredClone(saved),
@@ -271,17 +283,14 @@ export function TankCreator({
       displayState.adopt(before.displayed);
       setDesign(before.saved);
     } else
-      commit(
-        {
-          ...designLive.current,
-          parts: displayState.saveTransform(
-            designLive.current.parts,
-            selectionLive.current.keys,
-            before.field,
-          ),
-        },
-        before.field === 'scale',
-      );
+      commit({
+        ...designLive.current,
+        parts: displayState.saveTransform(
+          designLive.current.parts,
+          selectionLive.current.keys,
+          before.field,
+        ),
+      });
   }
   function nudgedDesign(direction: number, selected: PartSelection, frames = 1) {
     displayState.nudge(selected.keys, direction, frames);
@@ -291,15 +300,17 @@ export function TankCreator({
     };
   }
   function beginNudge(direction: number) {
-    nudge.current = { selection, direction };
+    nudge.begin(selection, direction);
+    setNudging(true);
   }
-  function endNudge() {
-    const current = nudge.current;
-    nudge.current = null;
-    if (!current) return;
+  /** Ends a running nudge and commits where it stopped; false when that commit was refused. */
+  function endNudge(): boolean {
+    const current = nudge.end();
+    setNudging(false);
+    if (!current) return true;
     // Target MOUSE_UP records held motion before stage selection callbacks.
     // The separate CLICK reads the surviving selection after those callbacks.
-    commit(designLive.current, false);
+    return commit(designLive.current);
   }
   function changePart(change: { rotation?: number; scale?: number }) {
     const saved = designLive.current;
@@ -317,10 +328,7 @@ export function TankCreator({
       // Accessible range input commits immediately; pointer gestures wait for release.
       marqueePending.current = false;
       const field = change.scale !== undefined ? 'scale' : 'rotation';
-      commit(
-        { ...next, parts: displayState.saveTransform(next.parts, selection.keys, field) },
-        field === 'scale',
-      );
+      commit({ ...next, parts: displayState.saveTransform(next.parts, selection.keys, field) });
     }
   }
   function draw() {
@@ -523,14 +531,13 @@ export function TankCreator({
           if (cancelled) return;
           accumulator += document.hidden ? 0 : Math.min(100, now - previous);
           previous = now;
-          const step = 1000 / fps;
+          const step = 1000 / STEPS_PER_SECOND;
           if (accumulator >= step) {
             const frames = Math.floor(accumulator / step);
             if (nudge.current) {
               const { selection, direction } = nudge.current;
               const next = nudgedDesign(direction, selection, frames);
               setDesign(next);
-              setMeasuredClass(measureClass(measuredDesign(next), pack));
             }
             artworkFrame.current += frames;
             accumulator %= step;
@@ -556,7 +563,7 @@ export function TankCreator({
       artwork.current = null;
       if (renderer) renderer.destroy();
     };
-  }, [pack, fps]);
+  }, [pack]);
   function hitPart(part: TankPart, x: number, y: number) {
     return artwork.current?.hitPart(part, x, y) ?? pack.hitDesignPart(part, x, y);
   }
@@ -674,8 +681,34 @@ export function TankCreator({
     }
     draw();
   }
+  // The one exit request: the exit button and the browser's Back both call it, so they cannot
+  // diverge. The save/discard dialog asks before anything is lost. While the guide, an alert or
+  // a dialog has the editor inert, the request does nothing and says so (false).
+  function requestExit(): boolean {
+    if (saveDialog || guideActive || alertActive) return false;
+    setDetails(null);
+    if (!endNudge()) return false;
+    dialogOpener.current = document.activeElement as HTMLElement | null;
+    const { tank, limit } = creatorFinalDesign(designLive.current, statsOf, {
+      overGame,
+      level,
+      maxClass,
+    });
+    setSaveDialog({ kind: 'exit', tank, limitError: creatorLimitMessage(limit) });
+    return true;
+  }
+  useEffect(() => {
+    if (exitGuard) exitGuard.current = requestExit;
+  });
+  useEffect(
+    () => () => {
+      if (exitGuard) exitGuard.current = null;
+    },
+    [exitGuard],
+  );
   const editor = (
     <div
+      ref={creatorBox}
       className={`creator stage-background ${overGame ? 'over-game' : ''}`}
       data-design={JSON.stringify(finalDesign)}
       data-displayed-design={JSON.stringify({ ...finalDesign, parts: displayedParts })}
@@ -721,32 +754,26 @@ export function TankCreator({
         label="SAVE"
         onClick={() => {
           setDetails(null);
-          const error = creatorSavePrerequisite(finalDesign);
+          // The saved design and the limit check come from the final geometry: a nudge still
+          // running is ended first and the stats are asked without the held shortcut.
+          if (!endNudge()) return;
+          const { tank, limit } = creatorFinalDesign(designLive.current, statsOf, {
+            overGame,
+            level,
+            maxClass,
+          });
+          const error =
+            creatorSavePrerequisite(tank) ?? (limit ? CREATOR_EDIT_ERRORS[limit] : null);
           if (error) {
             showEditorAlert(error);
             return;
           }
-          const tank = {
-            ...finalDesign,
-            ...(!design.avatar && suggested ? creatorSuggestedStats(finalDesign, 'save') : {}),
-          };
           setDesign(tank);
           dialogOpener.current = document.activeElement as HTMLElement | null;
-          setSaveDialog({
-            kind: 'save',
-            tank,
-          });
+          setSaveDialog({ kind: 'save', tank, limitError: '' });
         }}
       />
-      <CreatorButton
-        name="Exit_mc"
-        label="Exit tank creator"
-        onClick={() => {
-          setDetails(null);
-          dialogOpener.current = document.activeElement as HTMLElement | null;
-          setSaveDialog({ kind: 'exit', tank: finalDesign });
-        }}
-      />
+      <CreatorButton name="Exit_mc" label="Exit tank creator" onClick={() => void requestExit()} />
       <div className="creator-meters">
         <div>
           Class {classId}
@@ -877,19 +904,9 @@ export function TankCreator({
       </div>
       {!design.avatar ? (
         <CreatorEnemyStats
-          values={design}
-          suggested={suggested}
+          values={{ life: stats.health, reward: stats.reward, speed: stats.speed }}
           open={advanced}
-          fps={fps}
-          onOpen={() => {
-            setAdvanced(true);
-            if (suggested) setDesign({ ...design, ...creatorSuggestedStats(finalDesign) });
-          }}
-          onValues={(values) => setDesign({ ...design, ...values })}
-          onSuggested={(enabled) => {
-            setSuggested(enabled);
-            if (enabled) setDesign({ ...design, ...creatorSuggestedStats(finalDesign) });
-          }}
+          onOpen={() => setAdvanced(true)}
         />
       ) : null}
       {/* Source hides these clips without removing their later CLICK listeners. */}
@@ -913,26 +930,20 @@ export function TankCreator({
           name="BringFront_mc"
           label="To front"
           onClick={() =>
-            commit(
-              {
-                ...designLive.current,
-                parts: orderSelection(designLive.current.parts, selectionLive.current, true),
-              },
-              false,
-            )
+            commit({
+              ...designLive.current,
+              parts: orderSelection(designLive.current.parts, selectionLive.current, true),
+            })
           }
         />
         <CreatorButton
           name="SendBack_mc"
           label="To back"
           onClick={() =>
-            commit(
-              {
-                ...designLive.current,
-                parts: orderSelection(designLive.current.parts, selectionLive.current, false),
-              },
-              false,
-            )
+            commit({
+              ...designLive.current,
+              parts: orderSelection(designLive.current.parts, selectionLive.current, false),
+            })
           }
         />
         <CreatorButton
@@ -963,7 +974,6 @@ export function TankCreator({
             onClick={() => {
               const next = nudgedDesign(direction, selectionLive.current);
               setDesign(next);
-              setMeasuredClass(measureClass(measuredDesign(next), pack));
             }}
             onKeyboardClick={() => commit(nudgedDesign(direction, selectionLive.current))}
             onHoldStart={() => beginNudge(direction)}
@@ -1019,12 +1029,14 @@ export function TankCreator({
         label="Undo"
         disabled={history.length <= 1}
         onClick={() => {
+          // A nudge still running ends without committing: undo replaces the build it moved.
+          nudge.end();
+          setNudging(false);
           const next = undoEditorSnapshot(historyLive.current),
             restored = { ...designLive.current, parts: acceptedEditorParts(next) };
           setSnapshots(next);
           displayState.reset(restored.parts);
           setDesign(restored);
-          setMeasuredClass(measureClass(measuredDesign(restored), pack));
           artwork.current?.clearLayer('design');
           setSelection(emptySelection());
           setMessage('');
@@ -1111,6 +1123,13 @@ export function TankCreator({
         onDetails={(anchor) =>
           setDetails(anchor ? { ...anchor, instance: ++detailsCounter.current } : null)
         }
+        onHeld={(id) =>
+          setHeldPart(
+            id !== null && creatorBox.current
+              ? { id, place: heldStripPlace(creatorBox.current) }
+              : null,
+          )
+        }
         onChoose={(id) => {
           if (details && chosen !== id)
             setDetails({ ...details, id, selected: true, instance: ++detailsCounter.current });
@@ -1123,6 +1142,7 @@ export function TankCreator({
       />
       <CreatorSelectionInfo icons={selectionIcons} />
       <CreatorPartDetails focus={details} canvas={detailCanvas} id={detailsId} />
+      {heldPart ? <CreatorHeldStrip {...heldPart} /> : null}
     </div>
   );
   return (
@@ -1131,13 +1151,14 @@ export function TankCreator({
       {guideActive ? (
         <CreatorGuide seen={false} onStart={onHelpStart} onClose={() => setGuideActive(false)} />
       ) : null}
-      <CreatorAlert fps={fps} request={alertRequest} onActiveChange={setAlertActive} />
+      <CreatorAlert request={alertRequest} onActiveChange={setAlertActive} />
       {saveDialog ? (
         <CreatorSaveDialog
           kind={saveDialog.kind}
           tank={saveDialog.tank}
           initialName={initialSaveName}
           opener={dialogOpener.current}
+          limitError={saveDialog.limitError}
           onSave={onSave}
           onClose={() => setSaveDialog(null)}
           onExit={onExit}

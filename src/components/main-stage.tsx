@@ -1,76 +1,110 @@
 'use client';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import type { WindowViewSource } from '@/game/services/window-view';
+import { DrawLimiter } from '@/game/services/draw-limiter';
+import {
+  coverRect,
+  SHAKE_MARGIN,
+  viewGeometry,
+  type ViewGeometry,
+} from '@/game/core/view-geometry';
 import { MainBackground } from './main-background';
 
-/** Main includes game pixels, HUD, menus and independent flash rectangles. */
+/**
+ * The flash canvas covers the view's visible area and reaches `SHAKE_MARGIN` pixels past it on
+ * every side, for the shake. In whole pixels, because that is what a canvas is.
+ */
+const flashSize = (view: ViewGeometry) => {
+  const { width, height } = coverRect(view, SHAKE_MARGIN);
+  return { width: Math.ceil(width), height: Math.ceil(height) };
+};
+
+/**
+ * Main includes game pixels, HUD, menus and independent flash rectangles. `views` is the window's
+ * view: the flashes and the background cover all of it. Without it (the fixtures' stages) the view
+ * is the 550x450 one.
+ */
 export function MainStage({
   runtime,
-  fps,
+  views,
   children,
 }: {
   runtime: StageRuntime;
-  fps: number;
+  views?: WindowViewSource;
   children: ReactNode;
 }) {
   const main = useRef<HTMLDivElement>(null),
-    canvas = useRef<HTMLCanvasElement>(null),
-    fpsRef = useRef(fps);
-  useEffect(() => {
-    fpsRef.current = fps;
-  }, [fps]);
+    canvas = useRef<HTMLCanvasElement>(null);
+  const first = flashSize(views?.current ?? viewGeometry());
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
     if (!ctx || !main.current) return;
     let previousX = NaN,
       previousY = NaN,
-      paintedFlash = false;
+      paintedFlash = false,
+      size = flashSize(views?.current ?? viewGeometry());
     const presentTransform = () => {
-      const { x, y } = runtime.effects.position;
+      const { x, y } = runtime.shakeOffset();
       if (x === previousX && y === previousY) return;
       main.current!.style.transform = `translate(${x}px, ${y}px)`;
       previousX = x;
       previousY = y;
     };
     const paintFlashes = () => {
-      const { flashes } = runtime.effects;
-      if (paintedFlash || flashes.length) ctx.clearRect(0, 0, 630, 530);
+      // Held flashes are in the game picture, under the pause panel; they still age here.
+      const flashes = runtime.flashesHeld() ? [] : runtime.effects.flashes;
+      if (paintedFlash || flashes.length) ctx.clearRect(0, 0, size.width, size.height);
       for (const flash of flashes) {
         ctx.globalAlpha = Math.max(0, flash.alpha) * flash.fillAlpha;
         ctx.fillStyle = `#${(flash.color & 0xffffff).toString(16).padStart(6, '0')}`;
-        ctx.fillRect(0, 0, 630, 530);
+        ctx.fillRect(0, 0, size.width, size.height);
       }
       ctx.globalAlpha = 1;
       paintedFlash = flashes.length > 0;
     };
+    // A new view resizes (and so clears) the canvas: what is on it is painted again at once.
+    const unsubscribeView = views?.subscribe((view) => {
+      size = flashSize(view);
+      canvas.current!.width = size.width;
+      canvas.current!.height = size.height;
+      paintedFlash = false;
+      paintFlashes();
+    });
     // Resolve the transform before input reads mouse coordinates, including catch-up frames.
     const unsubscribe = runtime.subscribe({ beforeStep: presentTransform });
-    const releaseCapture = runtime.capture.register({
-      order: 10,
-      prepare: paintFlashes,
-      draw: (context) => context.drawImage(canvas.current!, -40, -40, 630, 530),
-    });
+    const limiter = new DrawLimiter();
     let frame = 0,
       last = performance.now();
     const tick = (now: number) => {
-      runtime.advance(now - last, fpsRef.current);
+      // Steps and the stage clock run on every animation frame; only the drawing is limited.
+      const draw = limiter.shouldDraw(now);
+      runtime.advance(now - last, draw);
       last = now;
-      presentTransform();
-      paintFlashes();
+      if (draw) {
+        presentTransform();
+        paintFlashes();
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
       unsubscribe();
-      releaseCapture();
+      unsubscribeView?.();
     };
-  }, [runtime]);
+  }, [runtime, views]);
   return (
     <div ref={main} className="main-stage">
-      <MainBackground stage={runtime} />
+      <MainBackground stage={runtime} views={views} />
       {children}
-      <canvas ref={canvas} className="main-flashes" width={630} height={530} aria-hidden="true" />
+      <canvas
+        ref={canvas}
+        className="main-flashes"
+        width={first.width}
+        height={first.height}
+        aria-hidden="true"
+      />
     </div>
   );
 }

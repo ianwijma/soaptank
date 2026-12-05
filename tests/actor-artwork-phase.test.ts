@@ -1,16 +1,13 @@
 import { expect, test } from 'bun:test';
-import { AssetPack, type SpriteInfo } from '../src/game/assets/asset-pack';
-import type { ArtClip } from '../src/game/assets/art-clip';
+import type { ArtClip } from '../src/game/core/art/art-clip';
 import type { Tank, TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
-import metadata from '../src/game/data/part-timelines.json';
 import { createTank } from '../src/game/simulation/tank';
 import { removeTankChild } from '../src/game/simulation/tank-display';
 import { World, emptyInput } from '../src/game/simulation/world';
 import first from './fixtures/actor-clock-a.json';
 import second from './fixtures/actor-clock-b.json';
 import { rows } from './support/actor-clock-rows.mjs';
-
 const names = ['wiggle-negative', 'wiggle-positive', 'rotor'];
 const design: TankDesign = {
   ...STARTER,
@@ -26,11 +23,7 @@ const design: TankDesign = {
   })),
 };
 function setup() {
-  const world = new World([], [], 47),
-    pack = new AssetPack();
-  Object.assign(pack, {
-    sprites: new Map((metadata.sprites as SpriteInfo[]).map((s) => [s.id, s])),
-  });
+  const world = new World([], [], 47);
   const make = () =>
     createTank(
       world.nextId(),
@@ -42,8 +35,9 @@ function setup() {
       undefined,
       world,
     );
-  const clips = (tank: Tank) => tank.design.parts.map((part) => pack.partClip(tank, part));
-  return { world, pack, make, clips };
+  const clips = (tank: Tank) =>
+    tank.design.parts.map((part) => world.poseStore.partClip(tank, part));
+  return { world, make, clips };
 }
 const frames = (clips: ArtClip[]) => clips.map((clip) => clip.frame);
 
@@ -110,10 +104,11 @@ for (const [capture, fixture] of [
       };
       world.pause();
       if (mode === 'World.step') {
-        const advanceTime = world.advanceTime.bind(world);
-        world.advanceTime = (ms) => {
+        // The last ENTER pass of World.step, just before Main's work.
+        const enter = world.pickupDisplays.enterFrame.bind(world.pickupDisplays);
+        world.pickupDisplays.enterFrame = () => {
+          enter();
           main();
-          advanceTime(ms);
         };
       } else {
         const enter = world.actorArtwork.enterFrame.bind(world.actorArtwork);
@@ -124,7 +119,7 @@ for (const [capture, fixture] of [
       }
       const gameplay = [world.rng.state, world.stats.frames, before.age];
       for (tick = 1; tick <= 550; tick++) {
-        if (mode === 'World.step') world.step(emptyInput(), 0, false);
+        if (mode === 'World.step') world.step(emptyInput());
         else world.advanceArtwork();
         sample('exit');
       }
@@ -147,20 +142,22 @@ for (const [capture, fixture] of [
 }
 
 test('the world update reads entered geometry; final own Y reaches the pending frame script', () => {
-  const { world, make, clips, pack } = setup(),
+  const { world, make, clips } = setup(),
     tank = make(),
     roots = clips(tank);
   world.pause();
   const entered: number[][] = [];
-  world.advanceTime = () => {
+  const enter = world.pickupDisplays.enterFrame.bind(world.pickupDisplays);
+  world.pickupDisplays.enterFrame = () => {
+    enter();
     entered.push(frames(clips(tank))); // Same contact/paint getter during Main.
     tank.design.parts[0].y = 20;
     tank.design.parts[1].y = -20;
   };
-  world.step(emptyInput(), 0, false);
+  world.step(emptyInput());
   expect(entered).toEqual([[1, 1, 1]]);
   expect(frames(roots)).toEqual([51, 1, 1]);
-  expect(pack.partClip(tank, tank.design.parts[0])).toBe(roots[0]);
+  expect(world.poseStore.partClip(tank, tank.design.parts[0])).toBe(roots[0]);
 });
 
 test('stage-owned roots ignore compatibility age edits and preserve mounted identities', () => {

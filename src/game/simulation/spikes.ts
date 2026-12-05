@@ -1,9 +1,10 @@
-import { STAGE } from '../core/constants';
+import { SIMULATION_BOX } from '../core/constants';
 import type { GunState, Tank, Vec } from '../core/types';
 import emitters from '../data/emitters.json';
 import { actorDirection } from './actor-movement';
 import { displayPixel } from '../core/display-values';
 import { createBehaviorTarget } from './behavior-targets';
+import { pushTank } from './player-velocity';
 import type { World } from './world';
 
 /** An unparented or deactivated clip read escapes the spike's behavior run listener. */
@@ -24,13 +25,10 @@ export function tickSpike(world: World, owner: Tank, gun: GunState) {
   gun.spikeContacts = contacts.filter((contact) => --contact.remaining !== 0);
   const avatar = world.actorParents.point(world.player, world.field);
   if (!avatar) throw new SpikeTargetReadError('Spike read an unparented avatar');
+  // The stage at zoom 1, moved by the run's shake. The zoom setting is not a rule.
   const global = (point: Vec) => ({
-    x: displayPixel(
-      STAGE.cx + (point.x - avatar.x) * world.viewZoom + world.mainEffects.position.x,
-    ),
-    y: displayPixel(
-      STAGE.cy + (point.y - avatar.y) * world.viewZoom + world.mainEffects.position.y,
-    ),
+    x: displayPixel(SIMULATION_BOX.cx + (point.x - avatar.x) + world.shake.position.x),
+    y: displayPixel(SIMULATION_BOX.cy + (point.y - avatar.y) + world.shake.position.y),
   });
   const vectorLength = (v: Vec) => Math.sqrt(v.x * v.x + v.y * v.y);
   const candidates = [...allies, world.player];
@@ -46,8 +44,8 @@ export function tickSpike(world: World, owner: Tank, gun: GunState) {
       if (
         !world.hitTest(
           target,
-          target.x + (point.x - targetPoint.x) / world.viewZoom,
-          target.y + (point.y - targetPoint.y) / world.viewZoom,
+          target.x + (point.x - targetPoint.x),
+          target.y + (point.y - targetPoint.y),
         )
       )
         continue;
@@ -61,10 +59,8 @@ export function tickSpike(world: World, owner: Tank, gun: GunState) {
       force.y *= normalize;
       force.x *= 8 - target.design.classId;
       force.y *= 8 - target.design.classId;
-      if (target.design.avatar) {
-        target.velocity.x += force.x;
-        target.velocity.y += force.y;
-      } else {
+      if (target.design.avatar) pushTank(target, force);
+      else {
         force.x *= 2;
         force.y *= 2;
         target.velocity = force;

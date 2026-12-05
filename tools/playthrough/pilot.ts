@@ -1,7 +1,9 @@
-import { FIELD_RADIUS, STAGE } from '../../src/game/core/constants';
+import { FIELD_RADIUS, SIMULATION_BOX } from '../../src/game/core/constants';
 import { direction, distance } from '../../src/game/core/math';
+import { movementFrom } from '../../src/game/core/movement';
 import type { InputFrame, TankDesign, Vec } from '../../src/game/core/types';
 import { WEAPONS } from '../../src/game/data/weapons';
+import { actorSpeed } from '../../src/game/simulation/play-stats';
 import { World, emptyInput } from '../../src/game/simulation/world';
 
 /** Test pilot observes state but can only issue ordinary controls and offered upgrade choices. */
@@ -67,11 +69,13 @@ export class PlaythroughPilot {
         id: selected.id,
         classId: selected.classId,
       });
-      world.selectUpgrade(selected);
+      // Every choice goes through the command channel, so that a recording holds it.
+      if (world.command({ type: 'place-upgrade', design: selected }))
+        world.command({ type: 'finish-upgrade' });
     }
     if (world.mode === 'secondary-help') {
       this.helpClosed++;
-      world.closeSecondaryHelp();
+      world.command({ type: 'close-secondary-help' });
     }
     const input = emptyInput(),
       player = world.player;
@@ -79,6 +83,9 @@ export class PlaythroughPilot {
     const targets = world.field.enemies.filter((enemy) => !enemy.dead);
     const target = targets.sort((a, b) => distance(player, a) - distance(player, b))[0];
     let movement = { x: 0, y: 0 };
+    // Only the bubbles a cleared field pulls in are waited for: the burst of a piñata that dies
+    // after the field cleared lies where it fell, and waiting for it would never end.
+    const incoming = world.pickups.some((pickup) => pickup.forced && !pickup.dead);
     const radius = FIELD_RADIUS * world.field.scale;
     if (target) {
       this.route = undefined;
@@ -97,21 +104,25 @@ export class PlaythroughPilot {
           movement.y += (((player.y - other.y) / d) * (120 - d)) / 35;
         }
       }
-      const lead = direction(target.rotation, target.design.speed * Math.min(30, gap / 10));
-      input.aim = { x: STAGE.cx + dx + lead.x, y: STAGE.cy + dy + lead.y };
+      const lead = direction(target.rotation, actorSpeed(target) * Math.min(30, gap / 10));
+      // Whole pixels keep a stored recording small; the aim stays a bot choice, not a rule.
+      input.aim = {
+        x: Math.round(SIMULATION_BOX.cx + dx + lead.x),
+        y: Math.round(SIMULATION_BOX.cy + dy + lead.y),
+      };
       input.fire = input.secondary = true;
       const radial = Math.hypot(player.x, player.y);
       if (radial > radius - 90) {
         movement.x -= ((player.x / radial) * (radial - radius + 90)) / 25;
         movement.y -= ((player.y / radial) * (radial - radius + 90)) / 25;
       }
-    } else if (world.pickups.length && world.field.cleared) {
+    } else if (incoming && world.field.cleared) {
       // Let forced rewards arrive before departure. Releasing the keys alone
       // coasts through the wall and can open first-secondary help mid-crossing.
       // Its Close selects ordinary mode while movement remains disabled.
       const gap = Math.hypot(player.x, player.y) || 1;
       movement = { x: -player.x / gap, y: -player.y / gap };
-    } else if (!world.pickups.length && world.field.cleared) {
+    } else if (!incoming && world.field.cleared) {
       const key = `${world.field.col},${world.field.row}`;
       if (!this.route || this.fieldKey !== key) {
         this.route = this.nextExit(world);
@@ -146,10 +157,15 @@ export class PlaythroughPilot {
     const radial = Math.hypot(player.x, player.y);
     if ((target || !world.field.cleared) && radial > radius - 50)
       movement = { x: -player.x / radial, y: -player.y / radial };
-    input.left = movement.x < -0.2;
-    input.right = movement.x > 0.2;
-    input.up = movement.y < -0.2;
-    input.down = movement.y > 0.2;
+    Object.assign(
+      input,
+      movementFrom({
+        left: movement.x < -0.2,
+        right: movement.x > 0.2,
+        up: movement.y < -0.2,
+        down: movement.y > 0.2,
+      }),
+    );
     return input;
   }
 }

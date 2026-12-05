@@ -1,5 +1,5 @@
-import { readActorArtworkPhase } from '../core/actor-artwork';
-import { FIELD_RADIUS, STAGE } from '../core/constants';
+import { FIELD_RADIUS, SIMULATION_BOX } from '../core/constants';
+import * as exactMath from '../core/exact-math';
 import { angleTo, direction, distance, length, rotate } from '../core/math';
 import { fireDamageBeam } from './beams';
 import { triggerMassiveCharge } from '../core/mounted-art';
@@ -30,8 +30,10 @@ import { convertDrones } from './converter';
 import { tickBehavior } from './behaviors';
 import { weaponAimPoint, finishWeaponAim } from './weapon-targets';
 import { actorAngle, actorHeading } from './actor-movement';
+import { actorSpeed } from './play-stats';
 import { weaponAimFlags } from '../core/weapon-aim';
 import { tickSpike } from './spikes';
+import { pushTank } from './player-velocity';
 
 export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: readonly number[]) {
   const guns =
@@ -73,7 +75,7 @@ export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: 
     }
     const aim =
       t.side === 'player'
-        ? { x: input.aim.x - STAGE.cx + t.x, y: input.aim.y - STAGE.cy + t.y }
+        ? { x: input.aim.x - SIMULATION_BOX.cx + t.x, y: input.aim.y - SIMULATION_BOX.cy + t.y }
         : id === 4032
           ? null
           : weaponAimPoint(world, t, g);
@@ -92,7 +94,7 @@ export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: 
       world.spawnVolley(t, g, { ...spec, angles: [world.rng.int(-10, 10)] }, index);
     }
     if (id === 5005 && t.side === 'player') {
-      refreshForcefield(t);
+      refreshForcefield(world, t);
       continue;
     }
     if (!spec || category === 6) continue;
@@ -166,7 +168,7 @@ function tickAutomatic(world: World, tank: Tank, gun: GunState, pos: Vec, input:
         enemy.rotation,
         enemy.status.stun > 0
           ? 0
-          : enemy.design.speed * (enemy.status.sticky > 0 ? 0.3 : 1) * frames,
+          : actorSpeed(enemy) * (enemy.status.sticky > 0 ? 0.3 : 1) * frames,
       );
       gun.angle =
         angleTo(pos, { x: enemy.x + offset.x + lead.x, y: enemy.y + offset.y + lead.y }) -
@@ -206,7 +208,7 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     return;
   }
   if (id === 3008) {
-    triggerMassiveCharge(gun, t.artAge, readActorArtworkPhase(t)?.frame);
+    triggerMassiveCharge(gun, t.artAge, world.poses.phase(t)?.frame);
     world.scheduleShot(t, gun, 26);
     gun.counter = spec.rate;
     return;
@@ -222,7 +224,11 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
       t.rotation + gun.angle,
     );
     const start = { x: t.x + mount.x + local.x, y: t.y + mount.y + local.y };
-    const dest = { x: t.x + input.aim.x - STAGE.cx, y: t.y + input.aim.y - STAGE.cy };
+    const point = input.teleport ?? input.aim;
+    const dest = {
+      x: t.x + point.x - SIMULATION_BOX.cx,
+      y: t.y + point.y - SIMULATION_BOX.cy,
+    };
     const limit = FIELD_RADIUS * world.currentWrapper.scale,
       l = length(dest);
     if (l > limit) {
@@ -305,10 +311,8 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
           angleTo(t, pos),
           (((15 - 2 * e.design.classId) * (120 - gap)) / 120) * (e.side === 'player' ? 1 : 2),
         );
-        if (e.side === 'player') {
-          e.velocity.x += force.x;
-          e.velocity.y += force.y;
-        } else e.velocity = force;
+        if (e.side === 'player') pushTank(e, force);
+        else e.velocity = force;
         if (gun.counter !== 0) {
           world.addCombatEffect(t, 'ripple', {}, false, world.currentWrapper);
           gun.counter = 0;
@@ -472,8 +476,8 @@ export function spawnVolley(
       if (kind === 'orbital') {
         const radius = (gun.part.type === 4010 ? world.displayWidth(t) / 2 : t.radius) + 10;
         const radians = (world.rng.int(0, 360) * Math.PI) / 180;
-        b.x = t.x + Math.cos(radians) * radius;
-        b.y = t.y + Math.sin(radians) * radius;
+        b.x = t.x + exactMath.cos(radians) * radius;
+        b.y = t.y + exactMath.sin(radians) * radius;
         // Radians + 90 are passed into the degree-based spawn API.
         b.angle = radians + 90;
         b.targetId = null;

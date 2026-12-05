@@ -185,7 +185,10 @@ test(`creator load uses the local viewer, animated cards, code view and fresh ed
     )
     .toBe(1);
   await page.getByRole('button', { name: `Details for ${custom.name}`, exact: true }).click();
-  await expect(viewer).toContainText(`Health: ${enemy.life}`);
+  // The detail screen shows the health the parts calculate (`playStats`), not the stored one:
+  // this enemy (Silent Killer's build) stores 24 and calculates 25.
+  expect(enemy.life).toBe(24);
+  await expect(viewer).toContainText('Health: 25');
   await expect(
     page.getByRole('button', { name: 'Tank equipment details', exact: true }),
   ).toBeVisible();

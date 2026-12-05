@@ -17,11 +17,17 @@ function setup() {
   world.progression.level = 6;
   const tank = createTank(
     world.nextId(),
+    // The stored numbers are the ones an ally made from this design plays with.
     { ...STARTER, avatar: false, life: 100, speed: 0, reward: 0, parts: [STARTER.parts[0]] },
     'enemy',
     100,
     0,
+    // An enemy's life, speed and reward come from its build, so the fixture sets its own: 100
+    // life, held in place, no bubbles.
+    100,
   );
+  tank.reward = 0;
+  tank.movement.stationary = true;
   world.field.enemies = [tank];
   importActorFixtures(world);
   world.actorParents.sync(world);
@@ -109,7 +115,6 @@ test('turret damage forwards its enemy flag and only the lethal turret callback 
     turretHome: tank,
   });
   world.bullets = [turret, shot()];
-  world.hitProjectile = () => true;
   tickTurret(world, turret);
   expect(turret.health).toBe(1);
   expect(hits()).toHaveLength(0);

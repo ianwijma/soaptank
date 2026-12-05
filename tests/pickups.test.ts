@@ -1,7 +1,8 @@
 import { importPickupFixtures } from './fixtures/pickup-attachments';
 import { expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
-import { movePickup, pickupValues } from '../src/game/simulation/pickups';
+import { collectBubble, movePickup, pickupValues } from '../src/game/simulation/pickups';
+import { STARTER } from '../src/game/data/catalog';
 import type { Pickup } from '../src/game/core/types';
 
 function pickup(world: World, x: number, options: Partial<Pickup> = {}): Pickup {
@@ -26,6 +27,7 @@ function pickup(world: World, x: number, options: Partial<Pickup> = {}): Pickup 
 
 test('pickup contact is checked before movement; a near-center latch pays on the following frame', () => {
   const world = new World([], [], 1);
+  world.player.life = 1;
   world.hitTest = (_, x) => x < 20;
   const value = pickup(world, 20, { forced: true });
   world.step(emptyInput());
@@ -45,9 +47,48 @@ test('pickup contact is checked before movement; a near-center latch pays on the
   expect(world.pickups).toEqual([]);
 });
 
+test('bubbles refill health first and only the overflow fills growth', () => {
+  const world = new World([], [STARTER, STARTER], 1);
+  expect(world.player.maxLife).toBe(50);
+  world.player.life = 40;
+  // Health only.
+  collectBubble(world, 5);
+  expect([world.player.life, world.growth]).toEqual([45, 0]);
+  // Split: 5 refill health, 45 go to growth.
+  collectBubble(world, 50);
+  expect([world.player.life, world.growth]).toEqual([50, 45]);
+  // Growth only, while health is full.
+  collectBubble(world, 1);
+  expect([world.player.life, world.growth]).toEqual([50, 46]);
+  // Growth stops at the level's length (100 at level 1); the rest is lost.
+  collectBubble(world, 50);
+  collectBubble(world, 50);
+  expect([world.player.life, world.growth]).toEqual([50, 100]);
+});
+
+test('a negative bubble value changes neither health nor growth', () => {
+  const world = new World([], [STARTER, STARTER], 1);
+  world.player.life = 40;
+  world.growth = 30;
+  collectBubble(world, -5);
+  expect([world.player.life, world.growth]).toEqual([40, 30]);
+  collectBubble(world, -1000);
+  expect([world.player.life, world.growth]).toEqual([40, 30]);
+});
+
+test('a collected pickup pays health first, then growth, through the field step', () => {
+  const world = new World([], [], 1);
+  world.player.life = 48;
+  pickup(world, 0, { value: 5 });
+  world.step(emptyInput());
+  expect(world.player.life).toBe(50);
+  expect(world.growth).toBe(3);
+});
+
 test('visible contact collects during scattering without taking a movement step', () => {
   const world = new World([], [], 1),
     value = pickup(world, 0, { vx: 20, scattering: true });
+  world.player.life = 1;
   world.step(emptyInput());
   expect(world.player.life).toBe(2);
   expect(value.x).toBe(0);
@@ -92,19 +133,19 @@ test('completion attraction cancels scattering and pulls at fourteen pixels from
   expect(value.vx).toBe(-14);
 });
 
-test('bounds are checked before moving; removal from the live vector defers its next pickup', () => {
+test('bounds are checked before moving; a pickup past the border bounces back at the same speed', () => {
   const world = new World([], [], 1);
   world.hitTest = () => false;
   const first = pickup(world, 414, { vx: 20, scattering: true });
-  const second = pickup(world, -200, { vx: 1, scattering: true });
   world.step(emptyInput());
   expect(first.x).toBe(432);
-  const secondX = second.x;
+  // Past the border: clamped to it, velocity reflected, then the normal step runs.
   world.step(emptyInput());
-  expect(world.pickups).toEqual([second]);
-  expect(second.x).toBe(secondX);
-  world.step(emptyInput());
-  expect(second.x).toBeGreaterThan(secondX);
+  expect(world.pickups).toEqual([first]);
+  expect(first.dead).toBe(false);
+  expect(first.vx).toBeCloseTo(-20 * 0.81);
+  expect(first.x).toBeCloseTo(415 + first.vx);
+  expect(first.x).toBeLessThan(415);
 });
 
 test('collection audio uses each field timer rather than the world-frame remainder and freezes in pause', () => {

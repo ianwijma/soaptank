@@ -1,13 +1,15 @@
 import { expect, test } from 'bun:test';
-import { ArtClip, type ClipSource } from '../src/game/assets/art-clip';
-import { AssetPack, type Bounds, type DisplayPlacement } from '../src/game/assets/asset-pack';
+import { ArtClip, type ClipSource } from '../src/game/core/art/art-clip';
+import { AssetPack } from '../src/game/assets/asset-pack';
+import type { Bounds, DisplayPlacement } from '../src/game/core/art/art-types';
 import {
   projectileScriptBounds,
   scriptBounds,
   type ScriptBoundsSource,
-} from '../src/game/assets/projectile-bounds';
+} from '../src/game/core/art/projectile-bounds';
 import type { Projectile } from '../src/game/core/types';
 import { overlaps } from '../src/game/simulation/mines';
+import { World } from '../src/game/simulation/world';
 
 const bullet = (changes: Partial<Projectile> = {}): Projectile => ({
   uid: 1,
@@ -224,6 +226,45 @@ test('unknown-symbol fallback bounds cover procedural mine/turret strokes and ro
     width: 2,
     height: 40,
   });
+});
+
+test('the world bounds an unknown symbol by its fallback shape without a browser', () => {
+  const world = new World([], [], 1);
+  close(world.projectileBounds(bullet({ x: 10, y: 20 })), {
+    x: 5.75,
+    y: 15.75,
+    width: 8.5,
+    height: 8.5,
+  });
+  close(world.projectileBounds(bullet({ kind: 'beam', x: 10, y: 20, angle: 90, beamLength: 40 })), {
+    x: 9,
+    y: 20,
+    width: 2,
+    height: 40,
+  });
+  expect(world.projectileWidth(bullet({ kind: 'turret' }))).toBe(17);
+});
+
+test('the world bounds a finished turret with its gun aimed at its living owner', () => {
+  const world = new World([], [], 1);
+  const turret = bullet({
+    kind: 'turret',
+    symbol: 2444,
+    owner: world.player.uid,
+    build: 4,
+    artFrame: 4,
+    stopped: true,
+  });
+  world.player.x = 0;
+  world.player.y = 100;
+  const aimed = world.projectileBounds(turret);
+  // The barrel points down at the owner instead of along the shot's own angle.
+  expect(aimed.width).toBeCloseTo(22.858, 2);
+  expect(aimed.height).toBeCloseTo(55.394, 2);
+  world.player.dead = true;
+  const unaimed = world.projectileBounds(turret);
+  expect(unaimed.width).toBeCloseTo(51.314, 2);
+  expect(unaimed.height).toBeCloseTo(26.088, 2);
 });
 
 test('retained child poses drive transformed Script bounds', () => {

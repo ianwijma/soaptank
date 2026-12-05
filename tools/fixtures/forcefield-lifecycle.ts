@@ -49,7 +49,7 @@ export async function showForcefieldLifecycle(pack: AssetPack, host: HTMLElement
   const tank = world.player;
   world.field.enemies = [];
   world.hitTest = () => false;
-  const tankView = new TankView(tank.design, pack, textures);
+  const tankView = new TankView(tank.design, pack, textures, world.poses);
   app.stage.addChild(tankView.container);
   // A detached forcefield has no tank child; extract an empty target for that zero-paint control.
   const empty = new Container();

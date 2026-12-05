@@ -1,5 +1,6 @@
+import { heardVolumes } from '../core/settings-screen';
 import type { Settings, WorldEvent } from '../core/types';
-import { synthAudio } from './synth-audio';
+import { SYNTH_RATE, synthAudio } from './synth-audio';
 import type { StageRuntime } from './stage-runtime';
 const SOUND_IDS: Partial<Record<WorldEvent['type'], number>> = {
   shoot: 561,
@@ -9,95 +10,161 @@ const SOUND_IDS: Partial<Record<WorldEvent['type'], number>> = {
   pop: 566,
   death: 565,
 };
+const VOLUME_RAMP_SECONDS = 0.03;
+/** One music voice: its volume stays while a finished source is replaced. */
+type Music = { buffer: AudioBuffer; gain: GainNode; source: AudioBufferSourceNode | null };
+/**
+ * The one AudioContext of the page. A browser starts it only inside a user gesture, and the first
+ * gesture (Play) comes before the sounds are built, so it lives apart from the `AudioManager` and
+ * the first `unlock` makes it.
+ */
+export class AudioOutput {
+  private made: AudioContext | null = null;
+  get context() {
+    return (this.made ??= new AudioContext());
+  }
+  /** Call inside a pointer or key gesture: starts the context, or wakes a suspended one. */
+  unlock() {
+    const context = this.context;
+    if (context.state !== 'running') void context.resume().catch(() => {});
+  }
+  dispose() {
+    const context = this.made;
+    this.made = null;
+    void context?.close().catch(() => {});
+  }
+}
 export class AudioManager {
-  private urls = new Map<number, string>();
-  private channels = new Set<HTMLAudioElement>();
-  private music: HTMLAudioElement | null = null;
+  private context: AudioContext;
+  /** One gain node per volume slider; every voice of a channel goes through it. */
+  private soundOutput: GainNode;
+  private musicOutput: GainNode;
+  private buffers = new Map<number, AudioBuffer>();
+  private channels = new Set<AudioBufferSourceNode>();
+  private music: Music | null = null;
   private wantedTrack = 0;
   private rememberedTrack = 0;
   private musicEnabled = true;
   private fade: { direction: 'in' | 'out'; frame: number; total: number; from: number } | null =
     null;
   private unsubscribe: () => void;
-  constructor(stage: StageRuntime) {
-    for (const id of [561, 562, 563, 564, 565, 566, 567, 568])
-      this.urls.set(id, URL.createObjectURL(synthAudio(id)));
+  constructor(stage: StageRuntime, output: AudioOutput) {
+    this.context = output.context;
+    this.soundOutput = this.createGain(1, this.context.destination);
+    this.musicOutput = this.createGain(1, this.context.destination);
+    for (const id of [561, 562, 563, 564, 565, 566, 567, 568]) {
+      const samples = synthAudio(id);
+      const buffer = this.context.createBuffer(1, samples.length, SYNTH_RATE);
+      buffer.copyToChannel(samples, 0);
+      this.buffers.set(id, buffer);
+    }
     // The music player registers on the stage before the World/Main listener.
     this.unsubscribe = stage.subscribe({ beforeStep: () => this.tickMusic() });
   }
+  private createSource(buffer: AudioBuffer, output: AudioNode) {
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(output);
+    return source;
+  }
+  private createGain(volume: number, output: AudioNode) {
+    const gain = this.context.createGain();
+    gain.gain.value = volume;
+    gain.connect(output);
+    return gain;
+  }
+  /**
+   * The volume settings, 0 to 1. They scale what is playing now as well, over a short ramp: a
+   * level that jumps while a tone plays clicks. Zero is off: the effects playing are cut, and the
+   * music stops and is not started until the volume comes back.
+   */
+  setVolumes(sound: number, music: number) {
+    if (!sound) this.stopEffects();
+    this.setMusicEnabled(music > 0);
+    const now = this.context.currentTime;
+    for (const [channel, volume] of [
+      [this.soundOutput, sound],
+      [this.musicOutput, music],
+    ] as const) {
+      channel.gain.cancelScheduledValues(now);
+      channel.gain.setValueAtTime(channel.gain.value, now);
+      channel.gain.linearRampToValueAtTime(volume, now + VOLUME_RAMP_SECONDS);
+    }
+  }
   playEvents(events: WorldEvent[], settings: Settings) {
-    if (!settings.sound) return;
+    // Decided by the maintainer (2026-12-04): an effect that is due while the context is not
+    // running, as while it wakes up after a tab switch, is dropped and never played late.
+    if (!heardVolumes(settings).sound || this.context.state !== 'running') return;
     for (const event of events) {
       const id = SOUND_IDS[event.type];
       if (!id) continue;
-      const url = this.urls.get(id);
-      if (!url || this.channels.size >= 10) continue;
-      const audio = new Audio(url);
-      audio.volume = id === 562 ? 0.6 : id === 564 ? 0.9 : 1;
-      this.channels.add(audio);
-      const release = () => this.channels.delete(audio);
-      audio.onended = release;
-      audio.onerror = release;
-      void audio.play().catch(release);
+      const buffer = this.buffers.get(id);
+      if (!buffer || this.channels.size >= 10) continue;
+      const gain = this.createGain(id === 562 ? 0.6 : id === 564 ? 0.9 : 1, this.soundOutput);
+      const source = this.createSource(buffer, gain);
+      this.channels.add(source);
+      source.onended = () => {
+        this.channels.delete(source);
+        gain.disconnect();
+      };
+      source.start();
     }
-  }
-  /** Re-enter playback inside a pointer/key gesture after autoplay rejection or media suspension. */
-  unlock() {
-    if (this.musicEnabled && this.music?.paused) void this.music.play().catch(() => {});
   }
   private startMusic(id: number, frames: number) {
     this.stopMusic();
     this.rememberedTrack = id;
-    const url = this.urls.get(id);
-    if (!url) return;
-    this.music = new Audio(url);
-    // The music player receives SOUND_COMPLETE and starts the same Sound again.
-    // Native looping would bypass its volume write during an active transition.
-    this.music.loop = false;
-    this.music.volume = frames ? 0 : 0.8;
-    const audio = this.music;
-    audio.onended = () => {
-      if (!this.musicEnabled || this.music !== audio) return;
-      audio.currentTime = 0;
-      audio.volume = 0.8;
-      // Completion replaces the voice, not the music player's transition/counter.
-      void audio.play().catch(() => {});
-    };
+    const buffer = this.buffers.get(id);
+    if (!buffer) return;
+    const gain = this.createGain(frames ? 0 : 0.8, this.musicOutput);
+    this.music = { buffer, gain, source: null };
     this.fade = frames ? { direction: 'in', frame: 0, total: frames, from: 0 } : null;
-    if (this.musicEnabled) void this.music.play().catch(() => {});
+    if (this.musicEnabled) this.playMusic(this.music);
+  }
+  private playMusic(music: Music) {
+    // The music player receives the end of the sound and starts the same sound again.
+    // Native looping would bypass its volume write during an active transition.
+    const source = this.createSource(music.buffer, music.gain);
+    music.source = source;
+    source.onended = () => {
+      if (!this.musicEnabled || this.music !== music) return;
+      music.gain.gain.value = 0.8;
+      // Completion replaces the voice, not the music player's transition/counter.
+      this.playMusic(music);
+    };
+    source.start();
   }
   private stopMusic() {
-    const audio = this.music;
+    const music = this.music;
     this.music = null;
-    if (audio) {
-      audio.onended = null;
-      audio.pause();
+    if (!music) return;
+    if (music.source) {
+      music.source.onended = null;
+      music.source.stop();
     }
+    music.gain.disconnect();
   }
   private tickMusic() {
     if (!this.musicEnabled || !this.fade || !this.music) return;
     const fade = this.fade,
       progress = Math.min(1, ++fade.frame / fade.total);
-    this.music.volume = fade.direction === 'in' ? 0.8 * progress : fade.from * (1 - progress);
+    this.music.gain.gain.value =
+      fade.direction === 'in' ? 0.8 * progress : fade.from * (1 - progress);
     if (progress === 1) {
       this.fade = null;
       if (fade.direction === 'out') this.startMusic(this.wantedTrack, 20);
     }
   }
-  setMusicEnabled(enabled: boolean) {
+  private setMusicEnabled(enabled: boolean) {
     if (enabled === this.musicEnabled) return;
     if (!enabled) {
-      if (this.musicEnabled && this.fade?.direction === 'out')
-        this.rememberedTrack = this.wantedTrack;
+      if (this.fade?.direction === 'out') this.rememberedTrack = this.wantedTrack;
       this.musicEnabled = false;
-      this.music?.pause();
+      this.stopMusic();
       this.fade = null;
       return;
     }
-    if (!this.musicEnabled) {
-      this.musicEnabled = true;
-      if (this.rememberedTrack) this.startMusic(this.rememberedTrack, 0);
-    }
+    this.musicEnabled = true;
+    if (this.rememberedTrack) this.startMusic(this.rememberedTrack, 0);
   }
   /** Music is requested for a fresh menu/game, including an already playing track. */
   requestMusic(mode: 'menu' | 'game') {
@@ -110,19 +177,17 @@ export class AudioManager {
       this.fade = { direction: 'out', frame: 0, total: 40, from: 0.8 };
     }
   }
-  setSound(enabled: boolean) {
-    if (!enabled) {
-      for (const channel of this.channels) channel.pause();
-      this.channels.clear();
-    }
+  private stopEffects() {
+    for (const channel of this.channels) channel.stop();
+    this.channels.clear();
   }
   dispose() {
     this.unsubscribe();
     this.stopMusic();
     this.fade = null;
-    for (const a of this.channels) a.pause();
-    for (const url of this.urls.values()) URL.revokeObjectURL(url);
-    this.channels.clear();
-    this.urls.clear();
+    this.stopEffects();
+    this.soundOutput.disconnect();
+    this.musicOutput.disconnect();
+    this.buffers.clear();
   }
 }

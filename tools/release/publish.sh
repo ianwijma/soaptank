@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Release workflow, `release` job: creates the GitHub Release for TAG. Its notes start with the
+# image reference (tag and digest), followed by GitHub's generated notes. On a re-run, when the
+# release already exists, it keeps the release and only rewrites the image section (a re-run of
+# the `images` job gives a new digest).
+#
+# Environment:
+#   TAG          the release tag (already pushed)
+#   VERSION      the version being released (the image tag)
+#   PRERELEASE   true|false
+#   IMAGE        the image repository, ghcr.io/ianwijma/soaptank
+#   DIGEST       the pushed image's digest (sha256:...)
+#   GH_TOKEN     for the gh CLI, with contents: write
+set -euo pipefail
+
+: "${TAG:?}" "${VERSION:?}" "${PRERELEASE:?}" "${IMAGE:?}" "${DIGEST:?}"
+if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "::error::Not an image digest: ${DIGEST}"
+  exit 1
+fi
+if [[ "$PRERELEASE" == "true" ]]; then
+  kind=(--prerelease)
+  deployed="A prerelease is not deployed."
+else
+  kind=(--latest)
+  deployed="Deployed to https://soaptank.wijma.cloud by the release run."
+fi
+
+# Everything up to and including this line is the image section.
+marker="<!-- release-images-end -->"
+images="## Container image
+
+| Image | Digest |
+|---|---|
+| \`${IMAGE}:${VERSION}\` | \`${DIGEST}\` |
+
+linux/amd64. ${deployed} How it runs: [docs/deployment.md](https://github.com/${GITHUB_REPOSITORY:?}/blob/${TAG}/docs/deployment.md).
+
+${marker}"
+
+# "Not there" is told apart from a failed query, as in plan.sh.
+if body="$(gh release view "$TAG" --json body --jq .body 2>&1)"; then
+  if [[ "$body" != *"$DIGEST"* ]]; then
+    # Keep what follows the image section (the generated notes and any edits made by hand).
+    if [[ "$body" == *"$marker"* ]]; then rest="${body#*"$marker"}"; else rest=$'\n\n'"$body"; fi
+    gh release edit "$TAG" --notes "${images}${rest}"
+  fi
+  exit 0
+elif [[ "$body" != *"release not found"* ]]; then
+  echo "::error::Could not look up the GitHub Release ${TAG}: ${body}"
+  exit 1
+fi
+
+gh release create "$TAG" --verify-tag --generate-notes --notes "$images" --title "$TAG" "${kind[@]}"

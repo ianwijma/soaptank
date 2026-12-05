@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
-// The full post-merge suite has a larger hosted wall-clock budget. The pilot's
+// CI gives the playthrough a larger hosted wall-clock budget. The pilot's
 // inputs, simulated frames, frame cap and all earned-progression assertions stay fixed.
 const playthroughTimeout = process.env.SOAPTANK_PLAYTHROUGH_LONG_RUN === '1' ? 600000 : 300000;
 test(`fresh game reaches the boss and win through ordinary controls`, async ({
@@ -31,7 +31,9 @@ test(`fresh game reaches the boss and win through ordinary controls`, async ({
   expect(proof.milestones[0]).toMatchObject({
     frame: 0,
     level: 0,
-    life: 1,
+    // A new game: full health, empty growth bar.
+    life: 50,
+    growth: 0,
     tank: 'A10000063',
     field: '0,0',
   });

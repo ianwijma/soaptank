@@ -1,6 +1,8 @@
 import layouts from '../data/part-geometry.json';
 import leafFacts from '../data/part-leaves.json';
-import type { Bounds, Raster, ArtMatrix } from './asset-pack';
+import type { Raster } from './raster';
+import { ARTWORK_SCALE } from '../render/sharpness';
+import type { Bounds, ArtMatrix } from '../core/art/art-types';
 
 interface LeafFacts {
   colors: { base: number; light: number; spot: number };
@@ -15,15 +17,6 @@ interface LeafFacts {
   }[];
 }
 const leaves = leafFacts as Record<number, LeafFacts>;
-/** Geometric procedural circles, including their rims, independent of paint alpha. */
-export function partLeafContact(id: number, x: number, y: number): boolean | undefined {
-  const facts = leaves[id];
-  return facts?.circles.some((circle) => {
-    const rx = circle.rx + circle.lineWidth / 2,
-      ry = circle.ry + circle.lineWidth / 2;
-    return ((x - circle.x) / rx) ** 2 + ((y - circle.y) / ry) ** 2 <= 1;
-  });
-}
 interface PartLayout {
   symbol: number;
   frame: number;
@@ -91,7 +84,7 @@ export function partArt(id: number): Raster {
           height: layout.bounds.height + 6,
         }
       : { x: -radius - 3, y: -radius - 3, width: radius * 2 + 6, height: radius * 2 + 6 };
-  return proceduralRaster(bounds, (ctx) => {
+  return proceduralRaster(bounds, ARTWORK_SCALE, (ctx) => {
     function bubble(x: number, y: number, r: number, armored = false) {
       const fill = ctx.createRadialGradient(x - r * 0.18, y - r * 0.22, 0, x, y, r);
       // Bodies have a blue film, not an empty center. Keep enough translucency
@@ -134,11 +127,12 @@ export function partArt(id: number): Raster {
   });
 }
 
-export function partLeaf(id: number, bounds: Bounds): Raster | undefined {
+export function partLeaf(id: number, bounds: Bounds, scale = ARTWORK_SCALE): Raster | undefined {
   const facts = leaves[id];
   if (!facts) return;
   return proceduralRaster(
     { x: bounds.x - 2, y: bounds.y - 2, width: bounds.width + 4, height: bounds.height + 4 },
+    scale,
     (ctx) => {
       paintWeapon(ctx, {
         symbol: id,
@@ -157,19 +151,17 @@ export function partLeaf(id: number, bounds: Bounds): Raster | undefined {
   );
 }
 
-function proceduralRaster(bounds: Bounds, paint: (ctx: CanvasRenderingContext2D) => void): Raster {
+function proceduralRaster(
+  bounds: Bounds,
+  scale: number,
+  paint: (ctx: CanvasRenderingContext2D) => void,
+): Raster {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(bounds.width * 2);
-  canvas.height = Math.ceil(bounds.height * 2);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.scale(2, 2);
+  canvas.width = Math.ceil(bounds.width * scale);
+  canvas.height = Math.ceil(bounds.height * scale);
+  const ctx = canvas.getContext('2d', { willReadFrequently: scale === ARTWORK_SCALE })!;
+  ctx.scale(scale, scale);
   ctx.translate(-bounds.x, -bounds.y);
   paint(ctx);
-  return {
-    ...bounds,
-    canvas,
-    resolution: 2,
-    pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data,
-    url: canvas.toDataURL('image/png'),
-  };
+  return { ...bounds, canvas, resolution: scale };
 }

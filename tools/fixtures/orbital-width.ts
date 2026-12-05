@@ -12,8 +12,6 @@ import { World } from '../../src/game/simulation/world';
 export async function showOrbitalWidth(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 31);
   world.rng.next = () => 0.5;
-  world.displayWidth = pack.tankDisplayWidth;
-  world.protectionRadius = pack.protectionRadius;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const tank = createTank(
@@ -54,7 +52,7 @@ export async function showOrbitalWidth(pack: AssetPack, host: HTMLElement) {
     ctx.fillText(label, x + 6, y + 17);
   };
   const launch = () => {
-    const width = pack.tankDisplayWidth(tank);
+    const width = world.displayWidth(tank);
     world.spawnVolley(tank, tank.guns[0], WEAPONS[4010]);
     const shot = world.bullets.at(-1)!;
     return { width, distance: Math.sqrt((shot.x - tank.x) ** 2 + (shot.y - tank.y) ** 2) };
@@ -71,11 +69,13 @@ export async function showOrbitalWidth(pack: AssetPack, host: HTMLElement) {
       marks: [{ x: 60, y: 0, angle: 0, frame: 3 }],
     };
     tank.displayChildren.push('status');
+    // The fixture supplies the rule event that begins the effect; reads only look.
+    world.poseStore.startStatus(tank);
     const read = () => {
-      const pose = pack.statusClip(tank, 0),
+      const pose = world.poses.statusClip(tank, 0),
         child = [...pose.children.values()][0]?.clip;
       return {
-        width: pack.tankDisplayWidth(tank),
+        width: world.displayWidth(tank),
         rootFrame: pose.frame,
         childAge: child?.age,
         childFrame: child?.frame,
@@ -84,6 +84,7 @@ export async function showOrbitalWidth(pack: AssetPack, host: HTMLElement) {
     const first = read();
     draw(1, 'Stopped status root · age0');
     tank.statusDecoration.artAge = 10;
+    world.poseStore.advanceAttachments(tank); // What the artwork pass does once the age has moved.
     const later = read();
     draw(2, 'Same root · live child age10');
     tank.shield = 100;

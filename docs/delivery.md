@@ -1,40 +1,122 @@
 # Delivery
 
-## Five-PR stacks
+## Small pull requests
 
-Work is delivered in batches of five dependent pull requests, merged into `develop` together. Keep each layer coherent and reviewable.
+Work is delivered as small pull requests, each merged into `develop` on its own. By default a pull request targets `develop`, not another pull request's branch.
+
+- **One coherent change per pull request.** A reviewer can read it in 5 to 10 minutes. A change that takes longer to review is split.
+- **Each pull request stands alone.** It passes CI and leaves `develop` working when merged, without waiting for a later one.
+- **Work that depends on an open pull request** waits for it to merge, then starts from the new `develop`.
+- **If `develop` moves** while a pull request is open, merge `develop` in and let CI run again before merging.
+
+## Stacks, when they help
+
+Stacking is allowed but is not the default. Use it only when one change is easier to review as a few dependent pull requests than as one.
 
 ```text
-develop ← PR1 ← PR2 ← PR3 ← PR4 ← PR5
+develop ← PR1 ← PR2 ← PR3
 ```
 
-The bottom PR targets `develop`. Each later PR targets the branch of the layer before it, so its review shows only that layer's change. Name batch branches `stack/<batch>-<layer>-<description>`, the first layer included.
+- Each later pull request targets the branch before it, so its review shows only its own change.
+- Every pull request in a stack gets CI and the second review, like any other.
+- Merge from the bottom up. When a pull request merges, point the next one at `develop`.
+- Keep stacks short. A fix goes on the branch that owns it and is carried into the branches above.
 
-While an earlier layer runs CI, build the next layer once its scope is clear. Up to five layers may be in flight at once. Make each fix on the branch that owns it, carry it through the layers above, and check each resulting head. Do not open a sixth layer, and do not fold a partial batch into `develop` just to avoid waiting.
+## Review
 
-For each finished PR, a separate agent inspects the current head's Actions and reviews, repairs concrete failures, and hands uncertain, fundamental changes back. Pending, missing or failed Actions are not green, but waiting on one layer does not block building the next.
+Every pull request gets a second review from a GPT model, Sol or Astra, before it merges. The author of the change does not count as its reviewer.
 
-The merge gate is the last PR's combined head: the `Rules, build and browser` job succeeds and no review finding needs action. Never remove assertions or test suites to get a green check.
+When no GPT model can be reached, a Claude model does the second review instead: Sonnet for a small pull request (up to about 100 changed lines), Opus for a larger one. Say in the review which model did it. No extra permission is needed for this fallback.
 
-Once five layers exist, gather every change on the last PR's branch and point that PR at `develop`. A top branch already contains the layers below it; check that ancestry and fold in any missing layer or fix. Validate the combined head once, rather than after every intermediate fold, and merge it to `develop` once. Earlier open layers can be pointed at `develop` so the combined merge accounts for their commits. If `develop` moves during the batch, merge it in and validate the result before the final merge. Check the fetched head and the resulting tree; do not assume an operation finished because it was queued.
+- **Feedback is addressed when it makes sense.** A finding is either fixed or answered on the pull request with the reason it was not followed. None is left without a reply.
+- **Uncertain, fundamental changes** that a review asks for go back to the maintainer. They are not decided in the pull request.
 
-## Quick PR checks and full develop validation
+## Merge gate
 
-| Event | What runs | Time limit |
-| --- | --- | --- |
-| Pull request | Formatting, `bun run check`, a production build and the quick browser check (`bun run test:e2e:smoke`) | 10 minutes |
-| Push to `develop`, manual run | Formatting, `bun run check`, a production build and the full browser suite (`bun run test:e2e`), including the bot playthrough | 45 minutes |
+A pull request merges when both hold:
 
-On `develop` the job sets `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, which gives the bot playthrough a 10-minute budget instead of the local 5 minutes. Its inputs, simulation cap and assertions stay the same.
+- The `Rules, build and browser` job succeeds on its current head. Pending, missing or failed runs are not green.
+- The second review is done and no finding still needs action.
 
-A passing quick check allows the merge. After merging, inspect the `develop` run and repair any concrete regression it finds. A batch is not finished while that run is pending or failed.
+Never remove assertions or test suites to get a green check. Check the fetched head and the resulting tree; do not assume an operation finished because it was queued.
 
-## Vercel preview builds
+## What CI runs
 
-Stacking alone does not stop preview builds. `vercel.json` sets `git.deploymentEnabled["stack/**"]` to false, so pushes to batch branches skip automatic Vercel deployments. Other branches, `develop` included, deploy as usual, which leaves the single `develop` merge as a batch's production deployment. A deliberate preview from another branch is still possible.
+Each kind of test has its own job, so a failure names its kind.
 
-Do not add a broad `true` rule that overlaps `stack/**`: Vercel deploys when any matching rule enables it. See [Vercel's Git configuration](https://vercel.com/docs/project-configuration/git-configuration).
+| Job | Runs on | What it does | Time limit |
+| --- | --- | --- | --- |
+| Changed files | Every event | Decides whether any code changed | 5 minutes |
+| Format and rule tests | Every event | `bun run format:check`, `bun run typecheck`, `bun run lint` and `bun run test` | 10 minutes |
+| Recorded runs | Every event | `bun run test:recorded`: replays the stored runs in `recordings/` without a browser or a build | 10 minutes |
+| Browser slice 1 to 15 | Every event | A production build and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 15 minutes each, for now (was 10; slice 3 runs at about 10 minutes, [#142](https://github.com/ianwijma/soaptank/issues/142)) |
+| Bot playthrough | Every event | A production build, then `e2e/playthrough.spec.ts` and `e2e/recorded-run.spec.ts` (one stored recording replayed in the browser) | 15 minutes |
+| Rules, build and browser | Every event | The merge gate. It succeeds only when every job above succeeded or was skipped on purpose | 5 minutes |
 
-A skipped preview on a batch branch is expected; Actions and reviews are still required. A failure caused by the daily deployment quota may be ignored. Investigate any other deployment failure. Do not retry deployments or change billing in response to quota exhaustion.
+Events are pull requests, pushes to `develop` and manual runs. All three run the same jobs, so a pull request gets the full browser suite.
 
-Validate repository configuration before pushing, and check the provider's feedback to confirm the skip happened. A valid configuration does not prove that Vercel honored the branch rule. This repository rule changes no provider account, production branch or billing setting.
+**The target is a whole run under 5 minutes** (plan, section 5, phase 0). It is not met at the moment: the last run of pull request #86 took about 8 minutes (see below). Measured on 2026-12-01 over four full runs in a row, when the suite was smaller: 3 min 12 s to 3 min 44 s. Before, the full run took 35.5 minutes. The first run with the Recorded runs job, on 2026-12-02, took 3 min 38 s; that job took 2 minutes of it, alongside the browser slices.
+
+On 2026-12-03 the browser slices of `develop` took 5 to 6 minutes (job time, run 47145271566: 1 min of setup and build plus up to 4.6 minutes of tests in the slowest slice), because the old cut had drifted. The wide-view pull request added 14 window-shape cases with a run each, and its first run took 6.5 to 8 minutes per slice, with four slices empty and one cancelled at its limit: the slices are cut at file boundaries, and three new files of 14 to 36 tests each were too big for the old weights. The fix is in the cut below, not in a longer limit: the files that were too big let Playwright cut inside them (`test.describe.configure({ mode: 'parallel' })`, one worker still), the wide HUD file runs one app start per window shape, and the weights follow the measured per-test times. Measured locally on 2026-12-04 (16 cores, software GL, one worker, the whole suite without the playthrough job: 340 tests in 32.9 minutes, which would be about 130 s of tests per slice when cut evenly). CI did not match that estimate. Measured on 2026-12-03 on the last run of pull request #86 (340 browser tests in 15 slices): the browser slices took 3.4 to 8.1 minutes, so the whole run takes about 8 minutes. The slowest slice holds the three `creator-point` drag tests (1.1 to 1.4 minutes each). This is under the then-current 10-minute limit per slice and over the 5 minute target.
+
+**The default window** stays 1200x1000 CSS pixels. Measured locally on 2026-12-04 over `journey-play`, `edit-flow`, `pause-backdrop`, `upgrade-backdrop`, `game`, `feedback`, `app-frame` and `profile-selector`: 1100x900 (the stage at exactly scale 2) was within 10% of 1200x1000 on each, and not faster in total, so the window's pixels are not what the slices spend their time on.
+
+Runner speed varies. One earlier run took 6 minutes, because the two slowest pause tests shared a slice and both ran twice as slow as usual. They are now in separate slices. If a run is slower than the last measurement above, look at the slowest tests in its summary first.
+
+The slices and the playthrough job together run every browser test once. The `Recorded runs` job uses no browser; the `Bot playthrough` job replays one of the recordings in a browser. The slices leave out the two files of the playthrough job (`--grep-invert`). The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
+
+**The player journeys run in the slices.** The three journeys (`e2e/journey-*.spec.ts`, see `docs/safety-net.md`) are ordinary browser tests, so every pull request that changes code runs them. They share a slice of their own with one small file, which is why there are 15 slices.
+
+**One worker per slice.** Two workers per slice were tried on 2026-12-01 over five full runs. Three of the five failed on timing, in seven tests across six files, so the trial was dropped.
+
+### How the slices are cut
+
+- **One setting.** `SHARD_WEIGHTS` in the `Changed files` job holds one number per slice: about how many tests that slice should get. Playwright keeps a file whole, so a slice can get a few more or fewer. The number of weights is the slice count.
+- **Why weights.** Playwright cuts the tests, in file order, into one run of consecutive tests per slice. Equal test counts gave very unequal times; one slice took 4.5 minutes. The weights are meant to make the slowest slice shortest; the measured slice times are above.
+- **A big file is made cuttable.** A file of many tests that each take seconds (the window-shape matrices, `edit-flow`, `profile-selector`, `art-buckets`, `app-frame`, `creator-point`) sets `test.describe.configure({ mode: 'parallel' })`, so every test is its own unit and a slice boundary can fall inside it. The run still has one worker. A new matrix file does the same, and runs one app start per case.
+- **At most 15 slices.** GitHub's free plan runs 20 jobs at once. The slices, the playthrough, the rule tests and the recorded runs start together (15 + 3 = 18 jobs); more jobs than fit wait in a queue and slow the run.
+- **When tests are added or removed,** Playwright scales the weights. Every test still runs once, but the balance drifts. Re-measure from the `browser-timings-slice-*` artifacts when a slice gets slow.
+- **`PWTEST_SHARD_WEIGHTS` is an internal Playwright setting,** not a documented option. `@playwright/test` is pinned to an exact version. If an upgrade drops the setting, the slices fall back to equal test counts: slower, but still every test once. Check the slice times after an upgrade.
+
+The browser jobs use the runner's own Chrome when it has one, as `playwright.config.ts` does, and install Playwright's Chromium only as a fallback.
+
+A change that touches only documents (`docs/**`, `*.md`, `LICENSE`) skips the browser jobs. Format and rule tests still run, and the gate still reports. Manual runs never skip.
+
+The playthrough job sets `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, which gives the bot playthrough a 10-minute budget instead of the local 5 minutes. Its inputs, simulation cap and assertions stay the same.
+
+Every browser job writes its 15 slowest tests to the run summary and uploads the per-test timings (a Playwright JSON report) as an artifact. Failed runs also upload their traces. The playthrough job uploads its evidence (`playthrough-evidence.json` and the replay's `recorded-run-evidence.json`) whenever the run got far enough to write it, so runs can be compared. Artifacts are kept for 7 days.
+
+After merging, inspect the `develop` run and repair any concrete regression it finds. A change is not finished while that run is pending or failed.
+
+## Recorded runs
+
+A recorded run is a stored play of the game: its start, every input and the checkpoints along the way. The files are in `recordings/`, one `<name>.run.txt` per run. The sources are listed in `tools/recorded-runs/sources.ts`.
+
+- **What they check.** The test replays each run without a browser and compares a fingerprint of the world every 50 frames. A failing replay names the first frame that differs and the last frame that matched.
+- **Where they run.** The `Recorded runs` job in CI. `bun run check` also replays them locally, and `bun run test:recorded` runs only them. One replay takes about 30 to 40 seconds, measured locally on 2026-12-02.
+- **The bot runs.** `bot-seed-<n>`: the bot plays a whole game from an empty start, on three seeds.
+- **The targeted runs.** Short runs, each for one thing. They start from their configuration alone and end soon after they have seen what they are for (`tools/recorded-runs/targeted.ts`). The replay checks that too: the same facts are kept while a run is replayed, and a replay that does not reach them fails.
+  - `tier-1` to `tier-6`: the bot fights for 1,500 frames as the built-in tank of that tier. The replay counts the frames and needs that tank on every one of them.
+  - `weapon-<family>`: one run for each weapon family, where the player's tank fires a weapon of that family. Weapons that only enemies carry get a custom enemy tank in the roster instead (`tools/recorded-runs/weapon-runs.ts`). A family is a group of parts that run the same code and no other; they are listed with the code that sets each apart in `tools/recorded-runs/weapon-families.ts`. Each run ends on a fact that only that weapon's own rule can cause (a hit, a status, a projectile that turns, a spawned tank), not on a cooldown or on another gun of the tank. For an enemy weapon the fact must come from the custom tank that was seen in the field: its own projectile (owner), its own mount (counter), its own beam or child. Damage that a weapon claims must not be an enemy thrown out by the wall of the field, which the game also counts as life lost. A test checks that every part of the catalog is in a family, that every family has a run, and that the only parts left out are the radar and the health readout, which no rule code reads.
+  - `boss`: from level 6 with an empty growth bar, until the boss is triggered (at the first crossing into a field not visited before, at level 6 with at least 1,000 growth) and defeated. It is the longest run, about 15,000 frames.
+  - `downgrade`: a level 2 avatar takes lethal damage and drops a level; the earlier tank has full health and an empty growth bar.
+  - `escape-level-0`: the starter takes a lethal hit and is thrown into another field, and arrives there at level 0 with full health and a half-full growth bar.
+  - `field-crossing`: out of the start field into a new field, damage there, back into the start field from the cache, into a second new field, damage there. The replay follows these steps in order.
+  - `custom-enemies`: two custom enemy tanks are in the roster and are both hurt, and the bot picks a custom avatar at its first upgrade.
+- **One replay in a real browser.** The `Bot playthrough` job also replays `recordings/bot-seed-17.run.txt` on the fixtures page (`e2e/recorded-run.spec.ts`) and compares every fingerprint with the stored ones. The page gets the committed file itself from the fixture server. The test reads the expected frame count, checkpoint count and first and last fingerprint from the same file, so a re-record needs no edit to it. Why: the Bun test runs on JavaScriptCore and Chrome runs V8, and the rules use their own exact math so both give the same bits; this check makes a difference between the two engines fail CI. A second test replays a copy with one fingerprint changed in memory and must fail at that frame, so the check cannot pass for nothing. The replay yields to the page every 50 frames (`replayRunAsync`, which shares its code with `replayRun`). Measured locally on 2026-12-02, in Chromium 156 (headless): 21.8 s and 24.0 s for the 68,800 frames; the test takes about 25 s with its page load. The CI time is not measured yet.
+- **Re-recording.** `bun run record` is the one command that re-records. `bun run record <name>` re-records only the named runs. It prints for each run whether the file changed. A full re-record also deletes files that no source owns.
+- **A change that re-records must say why in its pull request description.** A rule change that moves a recording is allowed, but the reviewer has to see that it was meant.
+- **The limit.** They guard the rules only. They do not check drawing or sound.
+
+## Deployments
+
+The game runs on own infrastructure: one container in the homelab k3s cluster, behind Cloudflare. How releases work is in [releasing.md](releasing.md); the container, the images and the previews are in [deployment.md](deployment.md).
+
+| Event | Deployment |
+| --- | --- |
+| Pull request | None, unless it has the `preview` label: then `https://soaptank-pr-<n>.wijma.cloud` |
+| Merge to `develop` | None. The `sha-<short sha>` and `develop` images are pushed |
+| Release candidate | None. The `X.Y.Z-rc.N` image is pushed |
+| Full release | Production, `https://soaptank.wijma.cloud` |
+
+A preview runs the pull request's code under `wijma.cloud`. Review a pull request before you label it; every later push deploys too.

@@ -1,20 +1,37 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import type { PoseReader } from '@/game/core/art/pose-store';
+import { VISIBLE_AREA } from '@/game/core/constants';
 import type { Tank } from '@/game/core/types';
+import type { RenderScaleSource } from '@/game/services/render-scale';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { useOffscreenResolution } from './offscreen-resolution';
 
 /** The current mounted tank above the blurred field; child clips keep their stage clock. */
 export function TankPortrait({
   pack,
+  poses,
   tank,
   stage,
+  renderScale,
+  efficient = false,
 }: {
   pack: AssetPack;
+  /** The world's poses: the portrait reads the tank's pose and keeps none of its own. */
+  poses: PoseReader;
   tank: Tank;
   stage?: StageRuntime;
+  renderScale?: RenderScaleSource;
+  efficient?: boolean;
 }) {
   const host = useRef<HTMLSpanElement>(null);
+  const resolution = useOffscreenResolution(
+    renderScale,
+    efficient,
+    VISIBLE_AREA.width,
+    VISIBLE_AREA.height,
+  );
   const [error, setError] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -34,9 +51,9 @@ export function TankPortrait({
       const app = new Application(),
         textures = new ArtTextures();
       await app.init({
-        width: 550,
-        height: 450,
-        resolution: 2,
+        width: VISIBLE_AREA.width,
+        height: VISIBLE_AREA.height,
+        resolution: resolution.current,
         backgroundAlpha: 0,
         antialias: true,
         autoStart: false,
@@ -44,9 +61,11 @@ export function TankPortrait({
         powerPreference: 'low-power',
         preserveDrawingBuffer: true,
       });
-      const view = new TankView(tank.design, pack, textures);
+      const view = new TankView(tank.design, pack, textures, poses);
       const unsubscribe = stage?.subscribe({
         draw: () => {
+          if (app.renderer.resolution !== resolution.current)
+            app.renderer.resize(VISIBLE_AREA.width, VISIBLE_AREA.height, resolution.current);
           view.update(tank);
           app.render();
         },
@@ -62,10 +81,10 @@ export function TankPortrait({
         return;
       }
       app.canvas.setAttribute('aria-hidden', 'true');
-      app.canvas.style.width = '550px';
-      app.canvas.style.height = '450px';
+      app.canvas.style.width = `${VISIBLE_AREA.width}px`;
+      app.canvas.style.height = `${VISIBLE_AREA.height}px`;
       host.current?.appendChild(app.canvas);
-      view.container.position.set(275, 225);
+      view.container.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
       view.update(tank);
       app.stage.addChild(view.container);
       app.render();
@@ -78,7 +97,7 @@ export function TankPortrait({
       cancelled = true;
       release();
     };
-  }, [pack, tank, stage]);
+  }, [pack, poses, tank, stage, resolution]);
   return (
     <span
       ref={host}

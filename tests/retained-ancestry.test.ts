@@ -1,6 +1,7 @@
 import points from './fixtures/actor-point.json';
 import { expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { movementFrom } from '../src/game/core/movement';
 import { createTank } from '../src/game/simulation/tank';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { STARTER } from '../src/game/data/catalog';
@@ -34,7 +35,7 @@ function setup(age: number) {
   world.beginCollapse(0);
   for (let i = 0; i < age; i++) world.step(emptyInput());
   // The synchronous shrink control never ticks Main between calls.
-  world.mainEffects.position = { x: 0, y: 0 };
+  world.shake.position = { x: 0, y: 0 };
   return { world, field, actor, bullet };
 }
 for (const age of [0, 1, 2, 51, 119])
@@ -54,7 +55,7 @@ for (const age of [0, 1, 2, 51, 119])
   });
 test('separate fractional Main and actual detach preserve recorded Point results', () => {
   const { world, field, actor, bullet } = setup(119);
-  world.mainEffects.position = { x: 0.07, y: -0.07 };
+  world.shake.position = { x: 0.07, y: -0.07 };
   for (const [role, point] of [
     ['root', world.actorParents.localToGlobal(actor, { x: 0, y: 0 })],
     ['avatar', world.actorParents.localToGlobal(world.player, { x: 100, y: 40 })],
@@ -105,7 +106,7 @@ for (const [phase, age] of [
 ] as const)
   test(`field Point inverses preserve recorded boundary losses: ${phase}/${age}`, () => {
     const { world, field } = setup(age);
-    if (phase !== 'collapse') world.mainEffects.position = { x: 0.07, y: -0.07 };
+    if (phase !== 'collapse') world.shake.position = { x: 0.07, y: -0.07 };
     if (phase === 'detach') world.fieldDisplays.detach(field);
     const rows = points.samples.filter(
       (row) =>
@@ -144,13 +145,13 @@ for (const rotation of [30, 60, 90])
 test('ordinary movement reads field-local avatar position from compound display writes', () => {
   const world = new World([], [], 4);
   for (let frame = 0; frame < 40; frame++) {
-    world.step({ ...emptyInput(), right: frame < 10, down: frame < 10 });
+    world.step({ ...emptyInput(), ...movementFrom({ right: frame < 10, down: frame < 10 }) });
     expect({ x: world.player.x, y: world.player.y }).toEqual(
       world.actorParents.point(world.player, world.currentWrapper)!,
     );
   }
-  expect(world.player.x).toBe(170.55);
-  expect(world.player.y).toBe(170.55);
+  expect(world.player.x).toBe(119.95);
+  expect(world.player.y).toBe(119.95);
 });
 
 test('movement callbacks observe field setters before sibling follow', () => {
@@ -164,7 +165,7 @@ test('movement callbacks observe field setters before sibling follow', () => {
     expect(world.fieldDisplays.readPose(field, 'avatarUnder').pose.x).toBe(0.6);
     expect(world.worldDisplays.read(field, 'bullet').pose.x).toBe(0);
   };
-  world.step({ ...emptyInput(), right: true });
+  world.step({ ...emptyInput(), ...movementFrom({ right: true }) });
   expect(calls).toBe(1);
   expect(world.worldDisplays.read(field, 'bullet').pose.x).toBe(-0.6);
 });

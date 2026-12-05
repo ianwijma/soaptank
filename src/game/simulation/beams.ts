@@ -1,4 +1,5 @@
 import { FIELD_RADIUS } from '../core/constants';
+import * as exactMath from '../core/exact-math';
 import { direction, length } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import type { GunState, Projectile, Tank, Vec } from '../core/types';
@@ -79,7 +80,7 @@ export function tickDamageBeam(world: World, beam: Projectile, targets: Tank[]) 
     if (
       Math.abs(angle) > 90
         ? distance > tank.radius
-        : Math.sin((angle * Math.PI) / 180) * distance > tank.radius
+        : exactMath.sin((angle * Math.PI) / 180) * distance > tank.radius
     )
       return false;
     min = Math.min(min, distance - tank.radius);
@@ -91,7 +92,7 @@ export function tickDamageBeam(world: World, beam: Projectile, targets: Tank[]) 
     const global = { x: origin.x + unit.x * n, y: origin.y + unit.y * n },
       local = world.actorParents.fieldLocal(global, world.field)!;
     beam.beamLength = n;
-    if (Math.hypot(local.x, local.y) > radius) {
+    if (exactMath.hypot(local.x, local.y) > radius) {
       beam.beamLength = Math.max(0, n - 5);
       break;
     }

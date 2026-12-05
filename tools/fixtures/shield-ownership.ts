@@ -3,6 +3,7 @@ import { setFieldFixtureLayout } from './field-layout';
 import { Application } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import type { Tank } from '../../src/game/core/types';
+import { hitPart, hitTest } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
 import { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
@@ -52,7 +53,7 @@ export async function showShieldOwnership(pack: AssetPack, host: HTMLElement) {
   let measurements = 0;
   world.protectionRadius = () => (++measurements === 1 ? 45 : 75);
   const [a, b] = tank.guns,
-    view = new TankView(design, pack, textures);
+    view = new TankView(design, pack, textures, world.poses);
   view.container.position.set(125, 75);
   app.stage.addChild(view.container);
   const panels: {
@@ -120,9 +121,9 @@ export async function showShieldOwnership(pack: AssetPack, host: HTMLElement) {
     for (let y = -90; y <= 90 && !contact; y += 2)
       for (let x = -90; x <= 90; x += 2)
         if (
-          pack.hitTest(isolated('shield-film:b:1'), x, y) &&
-          !pack.hitTest(isolated('shield-film:a:1'), x, y) &&
-          !design.parts.some((part) => pack.hitPart(tank, part, x, y))
+          hitTest(world.poses, isolated('shield-film:b:1'), x, y) &&
+          !hitTest(world.poses, isolated('shield-film:a:1'), x, y) &&
+          !design.parts.some((part) => hitPart(world.poses, tank, part, x, y))
         ) {
           contact = { x, y };
           break;

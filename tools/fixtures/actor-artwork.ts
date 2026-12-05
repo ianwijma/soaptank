@@ -1,9 +1,10 @@
 import { Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
-import type { ArtClip } from '../../src/game/assets/art-clip';
+import type { ArtClip } from '../../src/game/core/art/art-clip';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { hitPart } from '../../src/game/core/art/tank-shapes';
 import { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { addTankChild, removeTankChild } from '../../src/game/simulation/tank-display';
@@ -38,14 +39,14 @@ export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
   home.cleared = false;
   world.cache.store({ ...home, col: 1, enemies: [] });
   world.hitTest = () => false;
-  const view = new TankView(tank.design, pack, textures),
+  const view = new TankView(tank.design, pack, textures, world.poses),
     sheet = document.createElement('canvas');
   sheet.width = 550;
   sheet.height = 450;
   const ctx = sheet.getContext('2d')!;
   ctx.fillStyle = '#0b3c5a';
   ctx.fillRect(0, 0, 550, 450);
-  const roots = tank.design.parts.map((part) => pack.partClip(tank, part)),
+  const roots = tank.design.parts.map((part) => world.poseStore.partClip(tank, part)),
     rotor = roots[2];
   const child = rotor.children.get(1)!;
   const draw = () => renderer.draw(world, DEFAULT_SETTINGS);
@@ -60,7 +61,9 @@ export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
     y: Math.floor(i / 80) - 60,
   }));
   const contact = () =>
-    samples.map((p) => pack.hitPart(tank, tank.design.parts[0], p.x + tank.x, p.y + tank.y));
+    samples.map((p) =>
+      hitPart(world.poses, tank, tank.design.parts[0], p.x + tank.x, p.y + tank.y),
+    );
   const initialContact = contact();
   const panels: {
     label: string;
@@ -151,7 +154,7 @@ export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
     addTankChild(tank, 'part:mount-2');
     capture('Rotor reattached · same child at EXIT440');
     const mountedRetained =
-      roots.every((root, i) => pack.partClip(tank, tank.design.parts[i]) === root) &&
+      roots.every((root, i) => world.poses.partClip(tank, tank.design.parts[i]) === root) &&
       rotor.children.get(1) === child &&
       child.clip.age === childAge + 1;
     return {

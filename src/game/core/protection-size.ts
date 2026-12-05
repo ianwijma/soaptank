@@ -1,3 +1,4 @@
+import * as exactMath from './exact-math';
 import type { Vec } from './types';
 
 /** Largest radius from registration, including its strict-order comparison and NaN handling (both intentional). */
@@ -8,7 +9,7 @@ export function protectionRadius(children: readonly (Vec & { width: number; heig
     const next = Math.max(maximum, Math.abs(child.x), Math.abs(child.y));
     if (next > maximum) {
       maximum = next;
-      diagonal = Math.hypot(child.width / 1.25, child.height / 1.25);
+      diagonal = exactMath.hypot(child.width / 1.25, child.height / 1.25);
     }
   }
   return maximum + diagonal;

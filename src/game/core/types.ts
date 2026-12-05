@@ -1,5 +1,5 @@
 import type { RetainedEffectPlayback } from '../simulation/effect-playback';
-import type { ArtClip } from '../assets/art-clip';
+import type { ArtClip } from './art/art-clip';
 
 export interface Vec {
   x: number;
@@ -144,8 +144,28 @@ export interface Tank extends Vec {
   rotation: number;
   life: number;
   maxLife: number;
+  /**
+   * Bubbles dropped when it is destroyed. An enemy's comes from its build (`playStats`); the
+   * player's and an ally's from the design. A field collapse divides it by 3.
+   */
+  reward: number;
+  /**
+   * Set at creation, for the one tank the game's own boss encounter spawns (a design from the
+   * built-in `BOSSES` table, via `rollBossWave`). It keeps its hand-set stored stats and the
+   * boss movement and status rules. Never derived from a design's id, name or parts; the field
+   * cache keeps the tank itself, so the flag survives a revisit.
+   */
+  boss: boolean;
+  /**
+   * Set at creation, for the piñata the wave spawn adds (the `PINATA` design). It has hand-set
+   * stats, moves like other enemies, is not counted as a field enemy for clearing and drops a burst
+   * of small bubbles. The renderer reads it for the shimmer.
+   */
+  pinata?: boolean;
   radius: number;
   velocity: Vec;
+  /** The part of `velocity` that weapon pushes gave. Only the player's movement reads it. */
+  push: Vec;
   guns: GunState[];
   status: Record<Status, number>;
   statusDecoration?: StatusDecoration;
@@ -314,14 +334,25 @@ export interface Field {
 }
 export type WorldMode =
   'playing' | 'paused' | 'secondary-help' | 'upgrade' | 'transit' | 'won' | 'collapse' | 'stopped';
-export interface InputFrame {
-  up: boolean;
-  down: boolean;
-  left: boolean;
-  right: boolean;
+/** Where the player steers in one step. */
+export interface Movement {
+  /** Length at most 1; x to the right, y down. The rules read only its way, not its length. */
+  move: Vec;
+  /**
+   * Axes whose two opposite directions are held at once. They cancel in `move` (0 on that axis),
+   * but the axis keeps its velocity instead of coasting down.
+   */
+  held: { x: boolean; y: boolean };
+}
+export interface InputFrame extends Movement {
   fire: boolean;
   secondary: boolean;
   aim: Vec;
+  /**
+   * Where a teleport goes, in the simulation box like `aim`, when that is not the aim point: how far
+   * an aim stick is pushed sets the teleport's distance. Absent otherwise.
+   */
+  teleport?: Vec;
 }
 export interface Stats {
   damageDone: number;
@@ -343,27 +374,68 @@ export interface Progression {
   history: TankDesign[];
 }
 export interface Settings {
-  zoom: number;
-  sound: boolean;
-  music: boolean;
+  /** The chosen draw size (`core/draw-size.ts`), or null: not chosen, the device's default. */
+  drawSize: number | null;
+  /** Volume of the sound effects and of the music, 0 (off) to 1 (the sound as it is made). */
+  soundVolume: number;
+  musicVolume: number;
   shake: boolean;
-  fps: 35 | 50 | 65 | 90;
-  /** mainFps is saved separately from the live stage frame rate. */
-  mainFps: 35 | 50 | 65;
-  quality: 'high' | 'medium' | 'low';
   efficient: boolean;
+  /** The touch sticks swapped: the right half of the screen moves, the left one aims. */
+  swapSticks: boolean;
+  /** Aim assist for touch and gamepad aim. It never touches the mouse's. */
+  aimAssist: boolean;
+  /**
+   * Bindings, each a `KeyboardEvent.code` or a mouse button (`Mouse0`...): up, down, left, right,
+   * pause, target lock, primary fire, secondary fire and map.
+   */
   h1: string;
   h2: string;
   h3: string;
   h4: string;
   h5: string;
   h6: string;
+  h7: string;
+  h8: string;
+  h9: string;
+  /**
+   * The gamepad buttons of the same actions (`g1` is the pad's button for what `h1` is the key
+   * for), each `Pad0`..`Pad16` or empty. The sticks move and aim whatever is bound here.
+   */
+  g1: string;
+  g2: string;
+  g3: string;
+  g4: string;
+  g5: string;
+  g6: string;
+  g7: string;
+  g8: string;
+  g9: string;
 }
 export interface Profile {
-  version: 1;
+  version: number;
+  /**
+   * Identity of this profile, 1 to 64 characters; the empty string means "none yet". Pure code never
+   * makes one: the profile service assigns a fresh id when it first loads or creates the record.
+   */
+  id: string;
+  /** A label, 1 to 40 characters. Not unique. */
+  name: string;
+  /** Milliseconds since the epoch when the profile was last selected for play, or null. */
+  lastPlayed: number | null;
+  /**
+   * The highest level the profile ever reached, an integer from 0 to `MAX_LEVEL`. It only goes up:
+   * a fresh run replaces `progression`, but never lowers this.
+   */
+  highestLevel: number;
   secondaryHelpSeen: boolean;
   tankViewerHelpSeen: boolean;
   creatorHelpSeen: boolean;
+  /**
+   * The player dismissed the pointer to actions with no key. Holds only while an action has none,
+   * and an imported file never brings it along.
+   */
+  unsetKeysNoticeDismissed: boolean;
   progression: TankDesign[];
   tanks: TankDesign[];
   settings: Settings;

@@ -36,7 +36,8 @@ test(`creator guide follows its six pages and latches on entry`, async ({ page }
   }
   await next.click();
   await expect(guide).toHaveCount(0);
-  await page.reload();
+  // A reload would reopen the editor at /editor; the test starts the page again from the menu.
+  await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page, { creatorGuide: 'keep' });
   await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();

@@ -1,8 +1,14 @@
 import { BULLET_RADIUS } from '../core/constants';
+import * as exactMath from '../core/exact-math';
 import { direction, distance, length } from '../core/math';
 import type { Field, Pickup, Vec } from '../core/types';
 import { healTank } from './tank';
 import type { World } from './world';
+import { pinataPickupValues } from './pinata';
+
+/** The scatter speed range (pixels per frame) of a piñata's bubbles; a normal drop is 4 to 22. */
+const PINATA_SCATTER_MIN = 10;
+const PINATA_SCATTER_MAX = 40;
 
 /** Life bubble spawning, including its denomination rules, which are intentionally uneven. */
 export function pickupValues(amount: number) {
@@ -38,9 +44,13 @@ export function spawnPickups(
   into = world.pickups,
   forced = false,
   field: Field = world.field,
+  /** A piñata's burst: many one-value bubbles, thrown wider and faster than a normal drop. */
+  burst = false,
 ) {
-  for (const value of pickupValues(amount)) {
-    const speed = world.rng.int(4, 22),
+  for (const value of burst ? pinataPickupValues(amount) : pickupValues(amount)) {
+    const speed = burst
+        ? world.rng.int(PINATA_SCATTER_MIN, PINATA_SCATTER_MAX)
+        : world.rng.int(4, 22),
       rotation = world.rng.int(-180, 180);
     const velocity = direction(rotation, speed);
     // The pickup's constructor draws speed; Spawn then writes pose, adds the child,
@@ -72,6 +82,28 @@ export function spawnPickups(
   }
 }
 
+/**
+ * A collected bubble refills the player's health first; only the part health has no room for
+ * fills the growth bar, which stops at its length (plan: "Health first").
+ */
+export function splitBubble(
+  value: number,
+  health: { life: number; maxLife: number },
+  growth: number,
+  growthLength: number,
+) {
+  // A negative value changes nothing: it never lowers health or growth.
+  const amount = Math.max(0, value | 0),
+    toHealth = Math.max(0, Math.min(amount, health.maxLife - health.life));
+  return { toHealth, growth: Math.min(growthLength, growth + amount - toHealth) };
+}
+
+export function collectBubble(world: World, value: number) {
+  const split = splitBubble(value, world.player, world.growth, world.growthLength);
+  healTank(world.player, split.toHealth);
+  world.growth = split.growth;
+}
+
 /** Field collision runs before any pickup movement, even during scattering. */
 export function collectPickups(world: World) {
   const runtime = world.runtimeFor(world.field);
@@ -81,7 +113,7 @@ export function collectPickups(world: World) {
   );
   for (const pickup of contacts) {
     pickup.dead = true;
-    healTank(world.player, pickup.value);
+    collectBubble(world, pickup.value);
     world.stats.collected++;
     if (runtime.collectTimer === -1) {
       world.emit('collect');
@@ -102,12 +134,20 @@ function removePickup(world: World, pickup: Pickup, field: Field) {
 
 export function movePickup(world: World, pickup: Pickup) {
   // The pickup consults the current wrapper, which remains outgoing until promotion.
-  if (length(pickup) > BULLET_RADIUS * world.currentWrapper.scale) {
-    pickup.dead = true;
-    const callbackField = world.pickupDisplays.read(pickup)?.callbackField;
-    if (!callbackField) throw new Error('Pickup Run requires its Setup callback');
-    removePickup(world, pickup, callbackField);
-    return;
+  // A pickup past the border is not removed: it is put back on the border and its velocity is
+  // reflected off it (same speed), when it was heading outward.
+  const radius = BULLET_RADIUS * world.currentWrapper.scale,
+    reach = length(pickup);
+  if (reach > radius) {
+    const nx = pickup.x / reach,
+      ny = pickup.y / reach,
+      outward = pickup.vx * nx + pickup.vy * ny;
+    pickup.x = nx * radius;
+    pickup.y = ny * radius;
+    if (outward > 0) {
+      pickup.vx -= 2 * outward * nx;
+      pickup.vy -= 2 * outward * ny;
+    }
   }
   if (pickup.forced) pickup.scattering = false;
   if (pickup.scattering) {
@@ -115,14 +155,15 @@ export function movePickup(world: World, pickup: Pickup) {
     pickup.vy *= 0.9;
     pickup.x += pickup.vx;
     pickup.y += pickup.vy;
-    if (Math.hypot(pickup.vx, pickup.vy) < 0.5) pickup.scattering = false;
+    if (exactMath.hypot(pickup.vx, pickup.vy) < 0.5) pickup.scattering = false;
   }
   if (pickup.scattering) return;
   const gap = distance(pickup, world.player);
   // Acquisition is always 100px. Class changes pull speed, not acquisition range.
   if (!pickup.forced && gap >= 100) return;
   if (gap < 10) pickup.collected = true;
-  const speed = pickup.forced ? 14 : (1 - gap / (100 * world.player.design.classId ** 3)) * 7;
+  const classId = world.player.design.classId;
+  const speed = pickup.forced ? 14 : (1 - gap / (100 * (classId * classId * classId))) * 7;
   if (gap) {
     pickup.vx = ((world.player.x - pickup.x) / gap) * speed;
     pickup.vy = ((world.player.y - pickup.y) / gap) * speed;
@@ -133,7 +174,7 @@ export function movePickup(world: World, pickup: Pickup) {
 
 export function tickPickups(world: World) {
   collectPickups(world);
-  // Removals splice the live vector: the following pickup waits one frame.
+  // Movement never removes a pickup (bubbles bounce at the border); collection above does.
   for (let index = 0; index < world.pickups.length; index++) {
     const pickup = world.pickups[index];
     movePickup(world, pickup);

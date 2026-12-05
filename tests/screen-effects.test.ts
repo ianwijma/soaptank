@@ -104,9 +104,9 @@ test('queue registration consumes rotation RNG in queue order and each instance 
     ally = createTank(w.nextId(), { ...STARTER, avatar: false }, 'ally');
   applyProjectileStatus(w, ally, 'ink');
   applyProjectileStatus(w, ally, 'ink');
-  w.field.enemies = []; // Isolate effect registration from unrelated AI random draws.
+  w.field.enemies = [];
   let draws = 0;
-  w.rng.next = () => (++draws === 1 ? 0.25 : 0.75);
+  w.visualRng.next = () => (++draws === 1 ? 0.25 : 0.75);
   expect(draws).toBe(0);
   frames(w, 1);
   expect(w.effects.map((e) => [e.rotation, e.age])).toEqual([

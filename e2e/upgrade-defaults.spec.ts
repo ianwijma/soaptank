@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from './helpers/frame-paced-test';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { saveCreator } from './helpers/creator';
 import type { TankDesign } from '../src/game/core/types';
@@ -47,7 +48,7 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
   await page.goto('/');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: /My enemy tanks/ })).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
@@ -60,11 +61,23 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
   await visitAdjacentFieldAndReturn(page);
   const edit = page.getByRole('button', { name: 'Edit your tank', exact: true });
   await expect(edit).toBeEnabled();
+  // An edit keeps growth and the health number; the maximum becomes the new build's (capped).
+  const readHealth = async () => {
+    const text = (await page.getByLabel('Tank health').textContent()) ?? '';
+    const match = /: (\d+) of (\d+) health\. Growth (\d+) of/.exec(text);
+    if (!match) throw new Error(`unreadable health label: ${text}`);
+    return { life: Number(match[1]), max: Number(match[2]), growth: Number(match[3]) };
+  };
+  const expectKept = async (before: Awaited<ReturnType<typeof readHealth>>) => {
+    await expect
+      .poll(async () => {
+        const after = await readHealth();
+        return [after.life, after.growth];
+      })
+      .toEqual([Math.min(before.life, (await readHealth()).max), before.growth]);
+  };
+  const start = await readHealth();
   await edit.click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
   await expect(menu.locator('.upgrade-pick')).toHaveCount(2);
   await expect(menu.locator('canvas[data-upgrade-ready="true"]')).toHaveCount(2);
@@ -80,29 +93,22 @@ test(`exact upgrade defaults use newest saved avatars independently of enemy sou
   await menu
     .getByRole('button', { name: 'Choose Latest saved avatar', exact: true })
     .click({ position: { x: 88, y: 190 } });
-  await expect(page.getByLabel('Tank health')).toContainText(
-    'Latest saved avatar: 27 of 2000 health',
-  );
+  await expect(page.getByLabel('Tank health')).toContainText('Latest saved avatar:');
+  await expectKept(start);
+  const second = await readHealth();
   await edit.click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   await menu.getByRole('button', { name: 'Edit Latest saved avatar', exact: true }).click();
   await saveCreator(page, { name: 'Saved during this run' });
   await expect(page.getByLabel('Tank health')).toContainText('Saved during this run');
+  await expectKept(second);
+  const third = await readHealth();
   await edit.click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   await expect(menu.locator('.upgrade-pick').first()).toHaveAttribute(
     'aria-label',
     'Choose Saved during this run',
   );
   await menu.getByRole('button', { name: 'Choose Saved during this run', exact: true }).click();
-  await expect(page.getByLabel('Tank health')).toContainText(
-    'Saved during this run: 27 of 2000 health',
-  );
+  await expect(page.getByLabel('Tank health')).toContainText('Saved during this run:');
+  await expectKept(third);
   expect(errors).toEqual([]);
 });

@@ -1,4 +1,4 @@
-import { CONTACT_IDENTITY, contactTransform, descendContact } from '../assets/contact-transform';
+import { CONTACT_IDENTITY, contactTransform, descendContact } from '../core/art/contact-transform';
 import { Application, ColorMatrixFilter, Container } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
 import type { TankPart } from '../core/types';
@@ -8,6 +8,7 @@ import { ArtTextures } from './art-textures';
 import { creatorThumbnailScale } from '../core/creator-details';
 import { rotate } from '../core/math';
 import { GlowFilter } from './glow-filter';
+import { OFFSCREEN_ART_RESOLUTION } from './sharpness';
 import { VIEWER_HOVER_GLOW } from '../core/viewer-highlights';
 
 type Layer = 'design' | 'draft' | 'preview' | 'details' | `viewer:${string}`;
@@ -36,6 +37,7 @@ export class CreatorArtwork {
   constructor(
     private pack: AssetPack,
     private size = 350,
+    private resolution = OFFSCREEN_ART_RESOLUTION,
   ) {
     this.gray.greyscale(1, false);
   }
@@ -43,7 +45,7 @@ export class CreatorArtwork {
     await this.app.init({
       width: this.size,
       height: this.size,
-      resolution: 2,
+      resolution: this.resolution,
       backgroundAlpha: 0,
       antialias: true,
       autoStart: false,
@@ -52,6 +54,12 @@ export class CreatorArtwork {
       preserveDrawingBuffer: true,
     });
     if (this.destroyed) this.app.destroy({ removeView: true }, { children: true });
+  }
+  /** Draw at another resolution from the next `draw`; the clips and their clocks go on. */
+  resize(resolution: number) {
+    if (resolution === this.resolution || this.destroyed || !this.app.renderer) return;
+    this.resolution = resolution;
+    this.app.renderer.resize(this.size, this.size, resolution);
   }
   private group(layer: Layer) {
     let group = this.groups.get(layer);

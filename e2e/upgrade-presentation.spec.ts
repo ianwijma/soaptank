@@ -1,6 +1,7 @@
 import { expect, test } from './helpers/frame-paced-test';
 import { readFileSync } from 'node:fs';
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { exitCreator } from './helpers/creator';
 import { observeUpgradePreviewRenderer } from './helpers/upgrade-preview';
@@ -44,7 +45,7 @@ test(`upgrade screen preserves authored three-card geometry, summaries and live 
   await page.goto('/');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Actual size', exact: true }).click();
+  await setStageScale(page, 1);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
@@ -55,10 +56,6 @@ test(`upgrade screen preserves authored three-card geometry, summaries and live 
   await page.locator('.game-canvas').focus();
   await visitAdjacentFieldAndReturn(page);
   await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
   const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true }),
     cards = menu.locator('.upgrade-card'),
     canvases = cards.locator('canvas');
@@ -107,11 +104,10 @@ test(`upgrade screen preserves authored three-card geometry, summaries and live 
   expect(before.count).toBeGreaterThan(500);
   await expect.poll(async () => (await ink()).hash, { timeout: 5000 }).not.toBe(before.hash);
   await menu.screenshot();
-  const bitmap = page.locator('.upgrade-bitmap');
-  await expect(bitmap).toHaveAttribute('data-capture-count', '1');
-  await expect(bitmap).toHaveAttribute('data-saved-frames', '19');
+  const bitmap = page.locator('.upgrade-dim');
+  await expect(bitmap).toHaveAttribute('data-dim-progress', '39');
   await expect(menu.locator('.upgrade-foreground')).toHaveAttribute('data-upgrade-alpha', '1');
-  // The owning menu and its saved bitmap survive creator and nested viewer visits.
+  // The owning menu and its dim survive creator and nested viewer visits.
   await bitmap.evaluate((node) => {
     (node as HTMLElement).dataset.retainedMenu = 'same-menu';
   });
@@ -143,8 +139,7 @@ test(`upgrade screen preserves authored three-card geometry, summaries and live 
   await assertRetainedPreview(viewerAge);
   await expect(bitmap).toHaveAttribute('data-upgrade-child', 'creator');
   await expect(bitmap).toHaveAttribute('data-retained-menu', 'same-menu');
-  await expect(bitmap).toHaveAttribute('data-upgrade-counter', '39');
-  await expect(bitmap).toHaveAttribute('data-capture-count', '1');
+  await expect(bitmap).toHaveAttribute('data-dim-progress', '39');
   await exitCreator(page); // Existing progression slot: direct Destroy, no card reversal.
   await expect(bitmap).toHaveCount(0);
   await expect(menu).toHaveCount(0);
@@ -152,11 +147,7 @@ test(`upgrade screen preserves authored three-card geometry, summaries and live 
   const disposedAge = await retainedPreview!.getAttribute('data-upgrade-age');
   const disposedDraws = await retainedPreview!.getAttribute('data-observed-upgrade-draws');
   await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Edit your tank?', exact: true })
-    .getByRole('button', { name: 'YES', exact: true })
-    .click();
-  await expect(bitmap).toHaveAttribute('data-upgrade-counter', '39');
+  await expect(bitmap).toHaveAttribute('data-dim-progress', '39');
   expect(await retainedPreview!.getAttribute('data-upgrade-age')).toBe(disposedAge);
   expect(await retainedPreview!.getAttribute('data-observed-upgrade-draws')).toBe(disposedDraws);
   await menu
@@ -177,7 +168,6 @@ test(`upgrade screen preserves authored three-card geometry, summaries and live 
       Number(await menu.locator('.upgrade-foreground').getAttribute('data-upgrade-alpha')),
     )
     .toBeLessThan(1);
-  await expect(bitmap).toHaveAttribute('data-capture-count', '1');
   await expect(menu).toHaveCount(0);
   await expect(bitmap).toHaveCount(0);
   expect(errors).toEqual([]);

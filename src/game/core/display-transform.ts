@@ -80,7 +80,7 @@ export function displayMatrixRectangle(
 }
 export function inverseDisplayMatrix(matrix: Readonly<DisplayMatrix>): DisplayMatrix | null {
   const det = subtract(multiply(matrix.a, matrix.d), multiply(matrix.b, matrix.c));
-  if (!(Math.abs(det) > 2 ** -23)) return null;
+  if (!(Math.abs(det) > 1 / 8388608)) return null; // 2^-23, an exact power of two
   return {
     a: divide(matrix.d, det),
     b: divide(matrix.b, -det),

@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { EditSliderState } from '../core/edit-slider';
+import type { Vec } from '../core/types';
 
 export class EditSliderView {
   root = new Container();
@@ -11,10 +12,12 @@ export class EditSliderView {
   constructor() {
     this.root.addChild(this.shape, this.text);
   }
-  update(state: EditSliderState) {
-    this.root.position.set(state.x, state.y);
+  update(state: EditSliderState, offset: Vec = { x: 0, y: 0 }) {
+    this.root.position.set(state.x + offset.x, state.y + offset.y);
     const hovered = state.hovered && state.enabled;
     const b = state.layout.bounds;
+    // Slid out in its own layout: an offset (a safe-area inset) must not bring it back on screen.
+    this.root.visible = state.x + b.x + b.width > 0;
     this.shape
       .clear()
       .roundRect(b.x, b.y, b.width, b.height, 6)

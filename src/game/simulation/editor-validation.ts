@@ -1,6 +1,9 @@
-import type { TankPart } from '../core/types';
+import type { TankDesign, TankPart } from '../core/types';
+import { withCalculatedFields } from './design-stats';
+import type { StatPart, TankRole, TankStats } from './tank-stats';
 import { CLASS_RINGS } from '../core/constants';
-import { costs, partById } from '../data/catalog';
+import { costs, gunBudget, partById } from '../data/catalog';
+import { MAX_LEVEL } from '../core/tiers';
 
 export type CreatorEditError = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const CREATOR_EDIT_ERRORS = {
@@ -12,6 +15,60 @@ export const CREATOR_EDIT_ERRORS = {
   6: 'Exceeds max complexity.',
   7: 'You may only place one type of Behavior Part.',
 } as const;
+
+/** The message of a limit code ('' for 0: nothing is over). */
+export function creatorLimitMessage(limit: CreatorEditError): string {
+  return limit ? CREATOR_EDIT_ERRORS[limit] : '';
+}
+
+/**
+ * The weapon points the creator allows a build of this class. A tank that is played as the
+ * player's (a design flagged `avatar`, or any design edited in a run, whatever its stored flag
+ * says) has the level's budget; an enemy being built has one and a half times the top level's.
+ * The budget follows how the design is used, never only its stored field.
+ */
+export function creatorBudget(classId: number, level: number, asPlayer: boolean): number {
+  return asPlayer ? gunBudget(classId, level) : Math.floor(gunBudget(classId, MAX_LEVEL) * 1.5);
+}
+
+/**
+ * What the SAVE click checks of a build the player did not edit (a tank loaded into the creator
+ * already over the level's limits): only the calculated tier and the weapon points against what
+ * the level allows, with the codes and order `creatorEditError` uses for them (1 or 5 for the
+ * class, 2 for the gun points). 0 means the build may be saved.
+ */
+export function creatorSaveLimitError(
+  parts: readonly TankPart[],
+  classId: number,
+  maxClass: number,
+  budget: number,
+): CreatorEditError {
+  if (maxClass < 6 && classId > maxClass) return 1;
+  if (((budget - Math.max(0, costs(parts).gp)) | 0) < 0) return 2;
+  return classId > maxClass ? 5 : 0;
+}
+
+/**
+ * The design a SAVE (or an exit dialog) hands on, and the limit check made before it, both taken
+ * from the final geometry: `statsOf` is asked without the held-nudge shortcut, so a nudge still
+ * running (the button held while SAVE is activated by keyboard) cannot leave the previous tier
+ * in the saved design or in the check. `limit` is 0 outside a run (`overGame` false).
+ */
+export function creatorFinalDesign(
+  design: TankDesign,
+  statsOf: (parts: readonly StatPart[], role: TankRole) => TankStats,
+  context: { overGame: boolean; level: number; maxClass: number },
+): { tank: TankDesign; limit: CreatorEditError } {
+  const stats = statsOf(design.parts, design.avatar ? 'player' : 'enemy'),
+    tank = withCalculatedFields(design, stats),
+    budget = creatorBudget(stats.tier, context.level, context.overGame || design.avatar);
+  return {
+    tank,
+    limit: context.overGame
+      ? creatorSaveLimitError(design.parts, stats.tier, context.maxClass, budget)
+      : 0,
+  };
+}
 
 /** The caller supplies the retained class and budget values. */
 export function creatorEditError(

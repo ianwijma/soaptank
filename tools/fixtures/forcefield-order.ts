@@ -48,7 +48,7 @@ export async function showForcefieldOrder(pack: AssetPack, host: HTMLElement) {
   world.field.enemies = [];
   world.hitTest = () => false;
   const tank = world.player,
-    view = new TankView(tank.design, pack, textures);
+    view = new TankView(tank.design, pack, textures, world.poses);
   view.container.position.set(125, 60);
   app.stage.addChild(view.container);
   const sheet = document.createElement('canvas');

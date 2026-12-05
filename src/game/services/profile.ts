@@ -1,22 +1,29 @@
-import { DEFAULT_SETTINGS } from '../core/constants';
-import { validHotkey, canonicalHotkey } from '../core/hotkeys';
-import type { Profile, Settings, TankDesign, TankPart } from '../core/types';
-import { PART_BY_ID, AVATARS, ENEMIES, BOSSES, difficulty } from '../data/catalog';
-const KEY = 'soaptank.profile.v1';
-const builtinIds = new Set([...AVATARS, ...ENEMIES, ...BOSSES].map((tank) => tank.id));
-export function defaultProfile(): Profile {
-  return {
-    version: 1,
-    secondaryHelpSeen: false,
-    tankViewerHelpSeen: false,
-    creatorHelpSeen: false,
-    progression: [],
-    tanks: [],
-    settings: { ...DEFAULT_SETTINGS },
-    achievements: [],
-    nextTankId: 10000001,
-  };
-}
+import {
+  PROFILE_UPGRADES,
+  PROFILE_VERSION,
+  type ProfileUpgradeStep,
+} from '../core/profile-upgrade';
+import {
+  BUILTIN_TANK_IDS,
+  defaultProfile,
+  restoreSettings,
+  validateDesign,
+  validateSettings,
+} from '../core/profile-validation';
+import type { Profile, TankDesign } from '../core/types';
+import { difficulty } from '../data/catalog';
+import { normalizeDesign } from '../simulation/design-stats';
+import {
+  loadInMemoryProfile,
+  loadSelectedProfile,
+  loadSlot,
+  saveSelectedProfile,
+  type SlotExpectation,
+} from './profile-slots';
+
+// The validation lives in the core so a `.soapprofile` import shares it; these stay importable here.
+export { defaultProfile, restoreSettings, validateDesign, validateSettings };
+
 /** A valid creator export is a fresh local design, including edits of saved tanks. */
 export function saveCreatedTank(profile: Profile, design: TankDesign) {
   const tank: TankDesign = {
@@ -33,7 +40,7 @@ export function saveCreatedTank(profile: Profile, design: TankDesign) {
       tanks,
       nextTankId: profile.nextTankId + 1,
       achievements:
-        tanks.filter((tank) => !builtinIds.has(tank.id)).length >= 3
+        tanks.filter((tank) => !BUILTIN_TANK_IDS.has(tank.id)).length >= 3
           ? [...new Set([...profile.achievements, 'Tank Creator'])]
           : profile.achievements,
     },
@@ -45,105 +52,76 @@ export function submitCreatedTank(profile: Profile, design: TankDesign) {
     return { tank: null, profile: { ...profile, nextTankId: profile.nextTankId + 1 } };
   return saveCreatedTank(profile, design);
 }
-export function validateDesign(value: unknown): value is TankDesign {
-  if (!value || typeof value !== 'object') return false;
-  const t = value as TankDesign;
-  return (
-    (t.sourceCode === undefined ||
-      (typeof t.sourceCode === 'string' &&
-        t.sourceCode.length <= 200000 &&
-        /^([a-f0-9]{3})(?:[a-f0-9]{32})+([a-f0-9]{3})$/i.test(t.sourceCode))) &&
-    typeof t.name === 'string' &&
-    t.name.length <= 100 &&
-    typeof t.id === 'string' &&
-    typeof t.author === 'string' &&
-    typeof t.avatar === 'boolean' &&
-    Number.isInteger(t.classId) &&
-    t.classId >= 1 &&
-    t.classId <= 6 &&
-    Number.isFinite(t.life) &&
-    t.life > 0 &&
-    t.life <= 100000 &&
-    Number.isFinite(t.speed) &&
-    t.speed >= 0 &&
-    t.speed <= 4 &&
-    Number.isFinite(t.reward) &&
-    t.reward >= 0 &&
-    t.reward <= 10000 &&
-    Array.isArray(t.parts) &&
-    t.parts.length > 0 &&
-    t.parts.length <= 400 &&
-    t.parts.every(
-      (p: TankPart) =>
-        p &&
-        typeof p.key === 'string' &&
-        PART_BY_ID.has(p.type) &&
-        [p.x, p.y, p.rotation, p.scale, p.radius].every(Number.isFinite) &&
-        Math.abs(p.x) <= 2000 &&
-        Math.abs(p.y) <= 2000 &&
-        p.scale > 0 &&
-        p.scale <= 3 &&
-        p.radius > 0 &&
-        p.radius <= 200,
-    )
-  );
+/** What the save needs from its surroundings (the editor opened from a run). */
+export interface InRunSave {
+  /** Pure: would the World take this tank now? (`World.acceptsEdit` / `acceptsUpgrade`) */
+  accepts: (tank: TankDesign) => boolean;
+  /** In memory only: the live profile gets the library entry and the id counter. */
+  adopt: (profile: Profile) => void;
+  /**
+   * Installs the tank; it was accepted before, so false is a bug. The install records the new
+   * progression (`World.onProgression`), which writes the live profile. A browser that refuses
+   * that write only shows "LOCAL SAVING UNAVAILABLE"; the save has happened in memory.
+   */
+  install: (tank: TankDesign) => boolean;
 }
-export function validateSettings(value: unknown): Settings {
-  const d = { ...DEFAULT_SETTINGS } as Settings;
-  if (!value || typeof value !== 'object') return d;
-  const s = value as Settings;
-  if (Number.isFinite(s.zoom)) d.zoom = Math.max(0.5, Math.min(1.5, s.zoom));
-  for (const key of ['sound', 'music', 'shake', 'efficient'] as const)
-    if (typeof s[key] === 'boolean') d[key] = s[key];
-  if ([35, 50, 65, 90].includes(s.fps)) d.fps = s.fps;
-  if ([35, 50, 65].includes(s.mainFps)) d.mainFps = s.mainFps;
-  else if ([35, 50, 65].includes(s.fps)) d.mainFps = s.fps as Settings['mainFps'];
-  if (['low', 'medium', 'high'].includes(s.quality)) d.quality = s.quality;
-  for (const key of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const)
-    if (validHotkey(s[key])) d[key] = canonicalHotkey(s[key]);
-  return d;
+/**
+ * `submitCreatedTank` for a save that must also be installed. Order: `accepts` (refused: nothing
+ * changes anywhere), `adopt` (library and counter into the live profile), `install` (which writes
+ * the profile). The profile is stored whole in one write, so every write after `adopt` holds the
+ * library entry, the counter and the progression that points at the tank together, or fails as a
+ * whole. `profile` is returned unchanged for `refused`.
+ */
+export function saveCreatedTankInRun(profile: Profile, design: TankDesign, run: InRunSave) {
+  const saved = submitCreatedTank(profile, design);
+  if (!saved.tank) return { status: 'empty' as const, profile: saved.profile, tank: null };
+  const { tank } = saved;
+  if (!run.accepts(tank)) return { status: 'refused' as const, profile, tank: null };
+  run.adopt(saved.profile);
+  if (!run.install(tank))
+    return { status: 'install-failed' as const, profile: saved.profile, tank: null };
+  return { status: 'saved' as const, profile: saved.profile, tank };
 }
-export function loadProfile(): Profile {
+/**
+ * The profile of the slot the game plays (see `profile-slots.ts`). `steps` and `current` default
+ * to the real chain; tests pass their own.
+ */
+export function loadProfile(
+  steps: readonly ProfileUpgradeStep[] = PROFILE_UPGRADES,
+  current: number = PROFILE_VERSION,
+): Profile {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultProfile();
-    const p = JSON.parse(raw) as Partial<Profile>;
-    if (p.version !== 1) return defaultProfile();
-    return {
-      ...defaultProfile(),
-      secondaryHelpSeen: p.secondaryHelpSeen === true,
-      tankViewerHelpSeen: p.tankViewerHelpSeen === true,
-      creatorHelpSeen: p.creatorHelpSeen === true,
-      settings: restoreSettings(p.settings),
-      tanks: Array.isArray(p.tanks) ? p.tanks.filter(validateDesign).slice(0, 200) : [],
-      progression: Array.isArray(p.progression)
-        ? p.progression.filter(validateDesign).slice(0, 7)
-        : [],
-      achievements: Array.isArray(p.achievements)
-        ? p.achievements.filter((n) => typeof n === 'string').slice(0, 30)
-        : [],
-      nextTankId: Number.isSafeInteger(p.nextTankId) ? p.nextTankId! : 10000001,
-    };
+    return loadSelectedProfile({ steps, current }).profile;
   } catch {
     return defaultProfile();
   }
 }
+/**
+ * Exactly the given slot's profile (the one the player chose with Play: the slot and the record it
+ * held), bound for saving; null when it no longer loads or holds something else. A null slot is the
+ * in-memory profile that never saves.
+ */
+export function loadProfileOfSlot(
+  slot: number | null,
+  expected: SlotExpectation | null,
+  steps: readonly ProfileUpgradeStep[] = PROFILE_UPGRADES,
+  current: number = PROFILE_VERSION,
+): Profile | null {
+  try {
+    if (slot === null) return loadInMemoryProfile();
+    if (!expected) return null;
+    return loadSlot(slot, expected, { steps, current })?.profile ?? null;
+  } catch {
+    return null;
+  }
+}
+/** Saves only a profile of the game that is bound (same id): a left game's callback is refused. */
 export function saveProfile(profile: Profile): boolean {
   try {
-    // Saving writes mainFPS, not Stage.frameRate; the efficiency flag is session-only.
-    const { mainFps, ...settings } = profile.settings;
-    localStorage.setItem(
-      KEY,
-      JSON.stringify({ ...profile, settings: { ...settings, fps: mainFps, efficient: false } }),
-    );
-    return true;
+    return saveSelectedProfile(profile);
   } catch {
     return false;
   }
-}
-export function restoreSettings(value: unknown): Settings {
-  const settings = validateSettings(value);
-  return { ...settings, fps: settings.mainFps, efficient: false };
 }
 export function exportDesign(design: TankDesign) {
   const url = URL.createObjectURL(
@@ -159,5 +137,5 @@ export function importDesign(text: string): TankDesign {
   const value = JSON.parse(text);
   if (!validateDesign(value))
     throw new Error('This file does not contain a valid local tank design.');
-  return value;
+  return normalizeDesign(value);
 }

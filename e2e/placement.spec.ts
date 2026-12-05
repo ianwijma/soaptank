@@ -1,4 +1,5 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { setStageScale } from './helpers/stage-scale';
 import { test, expect } from '@playwright/test';
 import { readCreatorDesign, dropPreview } from './helpers/creator';
 import reference from '../tests/fixtures/creator-point.json' with { type: 'json' };
@@ -12,19 +13,16 @@ test(`creator uses preview placement, repeated drops, axis snap and cancellation
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy tank creator' }).click({ timeout: 60000 });
-  expect(await snapshot(page)).toMatchObject({ parts: [], life: 20, reward: 20, speed: 2 });
+  expect(await snapshot(page)).toMatchObject({ parts: [], life: 1, reward: 1, speed: 2.8 });
   const row = page.getByRole('button', { name: 'Place Medium Bubble', exact: true });
   await row.click();
   await expect(row).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.creator-workspace canvas').click({ position: { x: 175, y: 175 } });
   expect((await snapshot(page)).parts).toEqual([]); // Palette selection does not arm canvas clicks.
   // Replay a recorded gesture: canvas-relative integers at the fitted
-  // 1.6× scale do not survive the Point/display conversions unchanged.
+  // window scale (2 here) do not survive the Point/display conversions unchanged.
   const placement = reference.placement.find((row) => row.name === 'placement-eighth-scale1')!;
-  await page.addStyleTag({
-    content:
-      '.stage-frame{position:fixed!important;left:0!important;top:0!important;width:550px!important;height:450px!important;max-width:none!important}',
-  });
+  await setStageScale(page, 1);
   await expect
     .poll(async () => (await page.locator('.creator-workspace canvas').boundingBox())!.width)
     .toBe(350);

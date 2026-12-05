@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { STARTER } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
+import { fixtureEnemy } from './fixtures/fixture-enemy';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { tickBullet } from '../src/game/simulation/projectiles';
 import { projectileFlags } from '../src/game/simulation/projectile-flags';
@@ -14,11 +15,9 @@ import type { Projectile } from '../src/game/core/types';
 function setup() {
   const world = new World([], [], 3);
   world.hitTest = () => false;
-  world.hitProjectile = () => false;
-  const enemy = createTank(
+  const enemy = fixtureEnemy(
     world.nextId(),
     { ...STARTER, avatar: false, life: 100, speed: 0 },
-    'enemy',
     100,
     0,
   );
@@ -119,7 +118,7 @@ test('Starburst fuse counts subtype movement updates and fresh fragments retain 
 
 test('Repulsor needs an enemy-layer pixel gate and respects ordered prior-contact blocking', () => {
   const { world, enemy, shot } = setup();
-  const second = createTank(world.nextId(), { ...enemy.design }, 'enemy', 0, 0);
+  const second = fixtureEnemy(world.nextId(), { ...enemy.design }, 0, 0);
   enemy.x = 0;
   world.field.enemies.push(second);
   importActorFixtures(world);
@@ -256,8 +255,8 @@ test('Converter uses homing flags, excludes even armed seeker mines and resets a
 
 test('conversion target selection excludes the last entry; detached avatar-seeker targets retarget first', () => {
   const { world, enemy, shot } = setup();
-  const middle = createTank(world.nextId(), enemy.design, 'enemy', 0, 100);
-  const last = createTank(world.nextId(), enemy.design, 'enemy', 1, 0);
+  const middle = fixtureEnemy(world.nextId(), enemy.design, 0, 100);
+  const last = fixtureEnemy(world.nextId(), enemy.design, 1, 0);
   world.field.enemies.push(middle, last);
   importActorFixtures(world);
   world.actorParents.sync(world);

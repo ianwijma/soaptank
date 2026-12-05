@@ -16,10 +16,6 @@ import { World, emptyInput } from '../../src/game/simulation/world';
 export async function showSpecialProjectilesProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 23),
     renderer = new GameRenderer(pack);
-  world.hitTest = pack.hitTest;
-  world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
-  world.projectileBounds = (b) => pack.projectileBounds(b);
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   world.player.life = 40;

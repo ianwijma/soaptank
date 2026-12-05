@@ -2,6 +2,7 @@ import { setFieldFixtureLayout } from './fixtures/field-layout';
 import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
 import { STARTER } from '../src/game/data/catalog';
+import { atan2 } from '../src/game/core/exact-math';
 import { createTank } from '../src/game/simulation/tank';
 import { World } from '../src/game/simulation/world';
 import { cacheEmptyField } from './fixtures/empty-field';
@@ -66,7 +67,7 @@ test('each carrier seeker steers during Setup from its own final birth point', (
     [99, 70],
   ];
   expect(world.bullets.map((b) => b.angle)).toEqual(
-    positions.map(([x, y]) => (360 * Math.atan2(-y, 200 - x)) / (2 * Math.PI)),
+    positions.map(([x, y]) => (360 * atan2(-y, 200 - x)) / (2 * Math.PI)),
   );
 });
 

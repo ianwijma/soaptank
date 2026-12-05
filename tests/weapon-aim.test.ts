@@ -79,6 +79,12 @@ test('B1 disables primary rotation only when its first primary has the rotate fl
       world.nextId(),
       { ...design([first as number, 4001]), id: 'B1-custom', avatar: false },
       'enemy',
+      0,
+      0,
+      undefined,
+      undefined,
+      undefined,
+      true, // the boss encounter's tank; the id alone no longer makes a boss
     );
     moveActor(tank, 1, world.rng, { x: 0, y: -100 });
     expect(tank.guns[1].aim!.rotates).toBe(expected as boolean);

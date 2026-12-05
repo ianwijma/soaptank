@@ -54,7 +54,7 @@ export async function showTurretProtection(pack: AssetPack, host: HTMLElement) {
   importActorFixtures(world);
   world.hitTest = () => false;
   const gun = tank.guns[0],
-    view = new TankView(tank.design, pack, textures);
+    view = new TankView(tank.design, pack, textures, world.poses);
   gun.counter = -1000;
   view.container.position.set(125, 75);
   app.stage.addChild(view.container);

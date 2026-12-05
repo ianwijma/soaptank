@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { createTank } from '../../src/game/simulation/tank';
+import { fixtureEnemy } from './fixture-enemy';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { WEAPONS } from '../../src/game/data/weapons';
 
@@ -12,10 +13,6 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 3),
     renderer = new GameRenderer(pack);
   world.rng.next = () => 0.99;
-  world.hitTest = pack.hitTest;
-  world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
-  world.viewZoom = 0.75;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   world.field.cleared = false;
@@ -25,7 +22,7 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
   const body = { ...STARTER.parts[0], type: 1003, radius: 22.5 },
     base = { ...STARTER, avatar: false, speed: 0, life: 100, parts: [body] },
     ally = createTank(world.nextId(), base, 'ally', 80, 100, undefined, undefined, world),
-    owner = createTank(
+    owner = fixtureEnemy(
       world.nextId(),
       {
         ...base,
@@ -36,7 +33,6 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
           { ...STARTER.parts[1], type: 4001, key: 'bottom', x: 0, y: 10 },
         ],
       },
-      'enemy',
       -100,
       0,
       undefined,
@@ -64,7 +60,7 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
       for (const gun of owner.guns) gun.counter = WEAPONS[4001].rate - 1;
       world.step(emptyInput());
       if (frame === 1) {
-        renderer.draw(world, { ...DEFAULT_SETTINGS, zoom: 0.75 });
+        renderer.draw(world, DEFAULT_SETTINGS);
         canvas.getContext('2d')!.drawImage(renderer.app.canvas, 0, 0, 550, 450);
       }
       snapshots.push({

@@ -1,14 +1,16 @@
 'use client';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank, Settings } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { PAUSE, PauseMotion } from '@/game/core/pause-motion';
 import { BubbleText, Dialog, Icon } from './ui';
-import { cssFontFamily } from './font-family';
 import { TankInfoPanel } from './tank-info-panel';
-import { PauseBackdrop } from './pause-backdrop';
+import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
 import { SettingsPanel } from './settings-panel';
+import { holdHint } from '@/game/services/press-hold';
+import type { RenderScaleSource } from '@/game/services/render-scale';
 
 const buttons = [
   {
@@ -34,15 +36,21 @@ const buttons = [
     action: 'settings',
   },
 ] as const;
-const pauseMatrix = (m: (typeof PAUSE.root)[number]['matrix']) =>
-  `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.tx / 20} ${m.ty / 20})`;
+
+export interface PauseControls {
+  /**
+   * Resumes, if the pause menu itself is in front. With the settings or the tank information over
+   * it, nothing: the gamepad drives no other menu.
+   */
+  closeByPad: () => void;
+}
 
 /** One retained button layer, shared alpha and stage clock for pause and Info. */
 export function PausePanel({
   pack,
+  poses,
   tank,
   stage,
-  fps,
   closeKey,
   onResume,
   onSettings,
@@ -51,11 +59,21 @@ export function PausePanel({
   settings,
   onSettingsChange,
   onSettingsClose,
+  renderScale,
+  controls,
+  onInfoChange,
+  onHintHeld,
 }: {
+  /** Tells when the tank information is up, for the picture behind it. */
+  onInfoChange?: (open: boolean) => void;
+  /** Tells while a finger holds a button's words up, for the lettering behind them. */
+  onHintHeld?: (held: boolean) => void;
+  /** For the gamepad, whose pause button closes this menu. */
+  controls?: Ref<PauseControls>;
   pack: AssetPack;
+  poses: PoseReader;
   tank: Tank;
   stage: StageRuntime;
-  fps: number;
   closeKey: string;
   onResume: () => void;
   onSettings: () => void;
@@ -64,6 +82,8 @@ export function PausePanel({
   settings: Settings;
   onSettingsChange: (settings: Settings, control?: 'shake' | 'efficiency') => void;
   onSettingsClose: () => void;
+  /** How big the stage is shown, for the tank portrait's sharpness. */
+  renderScale?: RenderScaleSource;
 }) {
   const [motion] = useState(() => new PauseMotion());
   const [info, setInfo] = useState<'closed' | 'open' | 'closing'>('closed');
@@ -73,10 +93,11 @@ export function PausePanel({
   const settingsControls = useRef<{ back: () => void }>(null);
   const [closing, setClosing] = useState(false);
   const [caption, setCaption] = useState('');
+  const [held, setHeld] = useState(false);
   const captionPiece = PAUSE.pieces.find((piece) => piece.name === 'rollover_txt')!;
   const nodes = useRef(new Map<string, HTMLElement>());
   const layer = useRef<HTMLDivElement>(null);
-  const shade = useRef<SVGSVGElement>(null);
+  const dim = useRef<HTMLDivElement>(null);
   const resumeRef = useRef(onResume);
   const infoSeen = useRef(false),
     resumeSent = useRef(false);
@@ -89,6 +110,14 @@ export function PausePanel({
   useLayoutEffect(() => {
     if (!covered) (layer.current?.closest('[role="dialog"]') as HTMLElement | null)?.focus();
   }, [covered]);
+  useLayoutEffect(() => {
+    onInfoChange?.(info === 'open');
+    return () => onInfoChange?.(false);
+  }, [info, onInfoChange]);
+  useLayoutEffect(() => {
+    onHintHeld?.(held);
+    return () => onHintHeld?.(false);
+  }, [held, onHintHeld]);
   useLayoutEffect(() => {
     if (info !== 'closed')
       (layer.current?.closest('[role="dialog"]') as HTMLElement | null)?.focus();
@@ -104,8 +133,10 @@ export function PausePanel({
             layer.current.dataset.pauseAge = String(motion.age);
             layer.current.dataset.pausePhase = motion.phase;
           }
-          if (shade.current)
-            shade.current.style.opacity = String((PAUSE.shade.color[3] / 255) * motion.layerAlpha);
+          if (dim.current) {
+            dim.current.style.opacity = String(dimOpacity(SCREEN_DIM, motion.progressFraction));
+            dim.current.dataset.dimProgress = String(motion.progress);
+          }
           for (const [name, node] of nodes.current) {
             const p = motion.positions[name],
               piece = PAUSE.pieces.find((piece) => piece.name === name)!;
@@ -145,6 +176,17 @@ export function PausePanel({
     motion.phase = 'closing';
     setClosing(true);
   };
+  useImperativeHandle(
+    controls,
+    () => ({
+      closeByPad: () => {
+        if (covered || info !== 'closed') return;
+        motion.phase = 'closing';
+        setClosing(true);
+      },
+    }),
+    [covered, info, motion],
+  );
   const hover = (name = '', text = '') => {
     motion.hovered = name;
     setCaption(text);
@@ -165,51 +207,14 @@ export function PausePanel({
     <Dialog
       title={covered ? 'Settings' : info === 'open' ? 'Tank information' : 'Paused'}
       className="stage-dialog pause-screen"
-      closeKey={covered && settingsHotkeys ? undefined : closeKey}
+      closeKey={covered && settingsHotkeys ? undefined : closeKey || undefined}
       onClose={close}
       onShortcutClose={resume}
-      scrimClassName="pause-bitmap-scrim"
+      scrimClassName="pause-scrim"
+      // The live game view stays visible behind this layer; it dims in and out with the pause. The
+      // dim sits on the scrim, which covers the whole window, not in the box-sized dialog.
+      behind={<DimLayer ref={dim} dim={SCREEN_DIM} progress={motion.progressFraction} />}
     >
-      <svg className="pause-root" viewBox="0 0 550 450" aria-hidden="true">
-        {PAUSE.root.map((piece) => {
-          return (
-            <g key={piece.depth} transform={pauseMatrix(piece.matrix)}>
-              <g transform={pauseMatrix(piece.textMatrix)}>
-                {piece.glyphs.map((glyph, i) => (
-                  <text
-                    key={i}
-                    x={glyph.x}
-                    y={glyph.y}
-                    fontSize={glyph.size}
-                    fontFamily={cssFontFamily(glyph.font)}
-                    fill={`rgb(${glyph.color.join(',')})`}
-                  >
-                    {glyph.text}
-                  </text>
-                ))}
-              </g>
-            </g>
-          );
-        })}
-      </svg>
-      <PauseBackdrop stage={stage} motion={motion} />
-      {/* Multiply the flat shade by the source parent alpha before CSS clamps it. */}
-      <svg
-        ref={shade}
-        className="pause-shade"
-        viewBox="0 0 550 450"
-        aria-hidden="true"
-        style={{ opacity: (PAUSE.shade.color[3] / 255) * motion.layerAlpha }}
-      >
-        <rect
-          transform={pauseMatrix(PAUSE.shade.matrix)}
-          x={PAUSE.shade.bounds.x}
-          y={PAUSE.shade.bounds.y}
-          width={PAUSE.shade.bounds.width}
-          height={PAUSE.shade.bounds.height}
-          fill={`rgb(${PAUSE.shade.color.slice(0, 3).join(',')})`}
-        />
-      </svg>
       <div
         ref={layer}
         className="pause-button-layer"
@@ -245,7 +250,21 @@ export function PausePanel({
                 style={pieceStyle(piece)}
                 ref={(node) => {
                   if (node) nodes.current.set(button.name, node);
-                  else nodes.current.delete(button.name);
+                  // A held finger shows the caption the way hovering does.
+                  const release = holdHint(
+                    () => {
+                      hover(button.name, button.caption);
+                      setHeld(true);
+                    },
+                    () => {
+                      hover();
+                      setHeld(false);
+                    },
+                  )(node);
+                  return () => {
+                    nodes.current.delete(button.name);
+                    release?.();
+                  };
                 }}
                 onPointerEnter={() => hover(button.name, button.caption)}
                 onPointerLeave={() => hover()}
@@ -273,6 +292,7 @@ export function PausePanel({
           })}
           <div
             className="pause-caption"
+            data-held={held || undefined}
             aria-live="polite"
             style={{
               left: captionPiece.x + captionPiece.bounds.x,
@@ -306,9 +326,11 @@ export function PausePanel({
         />
         <TankInfoPanel
           pack={pack}
+          poses={poses}
           tank={tank}
-          fps={fps}
           stage={stage}
+          renderScale={renderScale}
+          efficient={settings.efficient}
           embedded
           frozen={closing || infoFrozen || !infoSeen.current}
           phase={info}

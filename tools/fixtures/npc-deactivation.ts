@@ -1,6 +1,7 @@
 import { setFieldFixtureLayout } from './field-layout';
 import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
+import { hitTest } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Projectile, TankDesign } from '../../src/game/core/types';
 import { STARTER } from '../../src/game/data/catalog';
@@ -45,7 +46,6 @@ export async function showNpcDeactivation(pack: AssetPack, host: HTMLElement) {
     world.fieldDisplays.selectTutorial(world.field, 0);
     world.player.x = 200;
     setFieldFixtureLayout(world);
-    world.hitTest = pack.hitTest;
     const victim = createTank(
       world.nextId(),
       scenario.design,
@@ -83,7 +83,7 @@ export async function showNpcDeactivation(pack: AssetPack, host: HTMLElement) {
     };
     let contact = false;
     if (!scenario.outside) {
-      contact = pack.hitTest(victim, victim.x, victim.y);
+      contact = hitTest(world.poses, victim, victim.x, victim.y);
       add(
         createProjectile(world.nextId(), {
           owner: world.player.uid,

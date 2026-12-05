@@ -6,7 +6,9 @@ import { STARTER } from '../src/game/data/catalog';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { cacheEmptyField } from './fixtures/empty-field';
-function scenario(ids: number[], { x = 0, y = 0, speed = 2 } = {}) {
+// The enemy moves by the speed its parts calculate (2.8, a tier 1 build); `still` holds it in
+// place with the stationary flag, as no calculated enemy has speed 0.
+function scenario(ids: number[], { x = 0, y = 0, still = false } = {}) {
   const world = new World([], [], 1);
   world.rng.next = () => 0.5;
   const tank = createTank(
@@ -15,17 +17,16 @@ function scenario(ids: number[], { x = 0, y = 0, speed = 2 } = {}) {
       ...STARTER,
       id: 'E-live-behavior',
       avatar: false,
-      life: 100,
-      speed,
       parts: ids.map((type, i) => ({ ...STARTER.parts[1], key: `part-${i}`, type })),
     },
     'enemy',
     x,
     y,
-    undefined,
+    100,
     undefined,
     world,
   );
+  tank.movement.stationary = still;
   world.field.enemies = [tank];
   importActorFixtures(world);
   world.field.cleared = false;
@@ -40,7 +41,7 @@ test('World translates with preceding rotation and twips before updating behavio
   tank.movement.rate = 3;
   tank.velocity = { x: 0.08, y: 0.08 };
   world.step(emptyInput());
-  expect([tank.x, tank.y, tank.rotation]).toEqual([2.05, 0.05, 3]);
+  expect([tank.x, tank.y, tank.rotation]).toEqual([2.85, 0.05, 3]);
   expect(tank.movement.swarmPoint).toEqual({ x: 300, y: 0 });
   expect(tank.movement.frames).toBe(1);
   expect(tank.guns[0].behaviorTarget!.target).toBe(world.player);
@@ -73,7 +74,8 @@ test('Skittish setup changes the first safety turn before any active behavior ca
   tank.status.jam = 3;
   world.step(emptyInput());
   expect(tank.movement.hold).toBe(9);
-  expect(tank.movement.frames).toBe(25);
+  // A 150 degree turn at 4.2 degrees a frame is 36 frames, halved for Skittish.
+  expect(tank.movement.frames).toBe(18);
   expect(tank.movement.safety).toBe(true);
   expect(tank.movement.swarmPoint).toBeNull();
 });
@@ -83,16 +85,16 @@ test('jam blocks Wall Flower while movement advances, then reset resumes and stu
   const wall = tank.guns[0].wallFlower!;
   tank.status.jam = 2;
   world.step(emptyInput());
-  expect(tank.x).toBe(102);
+  expect(tank.x).toBe(102.8);
   expect(tank.movement.wallFlower).toBe(false);
   expect(wall.point).toBeUndefined();
   world.step(emptyInput());
-  expect(tank.x).toBe(104);
+  expect(tank.x).toBe(105.6);
   expect(tank.movement.wallFlower).toBe(true);
   expect(wall.age).toBe(0);
   tank.status.stun = 1;
   world.step(emptyInput());
-  expect(tank.x).toBe(104);
+  expect(tank.x).toBe(105.6);
   expect(wall.age).toBe(0);
   world.pause();
   world.step(emptyInput());
@@ -141,13 +143,14 @@ test('Healer retains its beam/patient owner and writes the post-run patient dest
   const { world, tank } = scenario([6002], { x: 100 });
   const patient = createTank(
     world.nextId(),
-    { ...STARTER, parts: [], avatar: false, life: 100, speed: 0 },
+    { ...STARTER, parts: [], avatar: false },
     'enemy',
     250,
     0,
     100,
     50,
   );
+  patient.movement.stationary = true;
   world.field.enemies.push(patient);
   importActorFixtures(world);
   world.step(emptyInput());
@@ -156,7 +159,7 @@ test('Healer retains its beam/patient owner and writes the post-run patient dest
 });
 
 test('destination behavior retains an outgoing ally and uses current-wrapper population through travel', () => {
-  const { world } = scenario([], { speed: 0 });
+  const { world } = scenario([], { still: true });
   cacheEmptyField(world);
   const ally = createTank(
     world.nextId(),
@@ -198,7 +201,7 @@ test('destination behavior retains an outgoing ally and uses current-wrapper pop
 });
 
 test('allied 7001 and 4001 primary weapons keep authored order before behavior writes', () => {
-  const { world } = scenario([], { x: 100, speed: 0 });
+  const { world } = scenario([], { x: 100, still: true });
   const ally = createTank(
     world.nextId(),
     {

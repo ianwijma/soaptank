@@ -14,14 +14,6 @@ import { Rectangle } from 'pixi.js';
 export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 12),
     renderer = new GameRenderer(pack);
-  world.hitTest = pack.hitTest;
-  world.hitPart = pack.hitPart;
-  world.hitProjectile = pack.hitProjectile;
-  world.projectileBounds = (b) =>
-    pack.projectileBounds(
-      b,
-      b.kind === 'turret' ? world.allTanks().find((t) => t.uid === b.owner) : undefined,
-    );
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const owner = createTank(
