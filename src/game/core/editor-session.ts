@@ -15,21 +15,22 @@ export interface EditorWork {
 }
 
 export interface EditorDraft extends EditorWork {
+  /** The tank last put into the editor, opened or loaded: the avatar picker's back returns to it. */
+  base: TankDesign;
   /** The name the save dialog starts with. */
   saveName: string;
-  /** `openingKey` of the tank the editor was opened on. */
-  opened: string;
 }
 
-/** The drafts by the id of the tank the editor was opened on. */
+/** The drafts by `editorDraftKey` of the tank the editor was opened on. */
 export type EditorDrafts = Readonly<Record<string, EditorDraft>>;
 
 /**
- * What an editor opened on this tank starts from. A draft made from another build under the same id
- * is not this tank's draft.
+ * Which draft is a tank's. The id alone does not tell tanks apart (two imported files can bring the
+ * same one), and a draft made from another build is not this tank's, so the build is part of it.
  */
-export function openingKey(tank: TankDesign): string {
+export function editorDraftKey(tank: TankDesign): string {
   return JSON.stringify([
+    tank.id,
     tank.name,
     tank.avatar,
     tank.parts.map((p) => [p.key, p.type, p.x, p.y, p.rotation, p.scale, p.twin]),
@@ -41,8 +42,8 @@ export function newEditorDraft(tank: TankDesign, saveName: string): EditorDraft 
   return {
     design: structuredClone(tank),
     history: initialEditorSnapshots(tank.parts),
+    base: structuredClone(tank),
     saveName,
-    opened: openingKey(tank),
   };
 }
 
@@ -52,18 +53,17 @@ export function openEditorDraft(
   tank: TankDesign,
   saveName: string,
 ): EditorDraft {
-  const kept = Object.hasOwn(drafts, tank.id) ? drafts[tank.id] : undefined;
-  return kept?.opened === openingKey(tank) ? kept : newEditorDraft(tank, saveName);
+  return drafts[editorDraftKey(tank)] ?? newEditorDraft(tank, saveName);
 }
 
 export function keepEditorDraft(
   drafts: EditorDrafts,
-  id: string,
+  key: string,
   draft: EditorDraft,
 ): EditorDrafts {
-  return { ...drafts, [id]: draft };
+  return { ...drafts, [key]: draft };
 }
 
-export function dropEditorDraft(drafts: EditorDrafts, id: string): EditorDrafts {
-  return Object.fromEntries(Object.entries(drafts).filter(([key]) => key !== id));
+export function dropEditorDraft(drafts: EditorDrafts, key: string): EditorDrafts {
+  return Object.fromEntries(Object.entries(drafts).filter(([other]) => other !== key));
 }

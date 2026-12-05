@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   dropEditorDraft,
+  editorDraftKey,
   keepEditorDraft,
   newEditorDraft,
   openEditorDraft,
@@ -32,7 +33,7 @@ function edit(drafts: EditorDrafts, tank: TankDesign) {
   const draft = openEditorDraft(drafts, tank, tank.name),
     parts = [...draft.design.parts, bubble],
     history = appendEditorSnapshot(draft.history, parts);
-  return keepEditorDraft(drafts, tank.id, {
+  return keepEditorDraft(drafts, editorDraftKey(tank), {
     ...draft,
     design: { ...draft.design, parts },
     history,
@@ -56,6 +57,8 @@ describe('editor session', () => {
     expect(again.design.parts).toHaveLength(2);
     expect(again.history).toHaveLength(3);
     expect(acceptedEditorParts(undoEditorSnapshot(again.history))).toEqual([bubble]);
+    // The tank it was opened on stays as it was.
+    expect(again.base).toEqual(blank);
   });
 
   test('each tank has its own draft', () => {
@@ -66,6 +69,15 @@ describe('editor session', () => {
     );
   });
 
+  test('two tanks that share an id keep a draft each', () => {
+    const other = { ...library, name: 'Pike', parts: library.parts.slice(1) },
+      drafts = edit(edit({}, library), other);
+    expect(openEditorDraft(drafts, library, '').design.parts).toHaveLength(
+      library.parts.length + 1,
+    );
+    expect(openEditorDraft(drafts, other, '').design.parts).toHaveLength(other.parts.length + 1);
+  });
+
   test('a draft of another build under the same id is not taken up', () => {
     const drafts = edit({}, library),
       changed = { ...library, parts: library.parts.slice(1) };
@@ -73,13 +85,8 @@ describe('editor session', () => {
   });
 
   test('a dropped draft is gone and the others stay', () => {
-    const drafts = dropEditorDraft(edit(edit({}, blank), library), 'new');
-    expect(Object.keys(drafts)).toEqual(['L10000001']);
+    const drafts = dropEditorDraft(edit(edit({}, blank), library), editorDraftKey(blank));
+    expect(Object.keys(drafts)).toEqual([editorDraftKey(library)]);
     expect(openEditorDraft(drafts, blank, '').history).toEqual([[]]);
-  });
-
-  test('an id that is also an object property name has no draft of its own accord', () => {
-    const odd = { ...library, id: 'constructor' };
-    expect(openEditorDraft({}, odd, '')).toEqual(newEditorDraft(odd, ''));
   });
 });

@@ -63,6 +63,7 @@ import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import type { EditorSnapshots } from '@/game/simulation/editor-history';
 import {
   dropEditorDraft,
+  editorDraftKey,
   keepEditorDraft,
   newEditorDraft,
   openEditorDraft,
@@ -94,8 +95,10 @@ interface EditorContext {
   initial: TankDesign;
   /** The undo history the creator takes up again; absent for a tank just opened. */
   history?: EditorSnapshots;
-  /** Where the frame's editor session keeps the unsaved work; null for an edit in a run. */
-  draft: { id: string; opened: string } | null;
+  /** The tank last put into the creator (`EditorDraft.base`). */
+  base: TankDesign;
+  /** The key of the draft in the frame's editor session; null for an edit in a run. */
+  draftKey: string | null;
   saveName: string;
   returnTo: Screen;
   upgrade: boolean;
@@ -610,7 +613,8 @@ export default function GameShell() {
     setEditor({
       initial: draft.design,
       history: draft.history,
-      draft: inRun ? null : { id: initial.id, opened: draft.opened },
+      base: draft.base,
+      draftKey: inRun ? null : editorDraftKey(initial),
       saveName: draft.saveName,
       returnTo: screen,
       upgrade,
@@ -619,13 +623,16 @@ export default function GameShell() {
     setOverlay(null);
   }
   /** The open editor's work changed: the session keeps it. */
-  function keepWork({ design, history }: EditorWork, saveName = editor?.saveName ?? '') {
-    if (editor?.draft)
-      drafts.current = keepEditorDraft(drafts.current, editor.draft.id, {
+  function keepWork(
+    { design, history }: EditorWork,
+    { base, saveName } = editor ?? { base: design, saveName: '' },
+  ) {
+    if (editor?.draftKey)
+      drafts.current = keepEditorDraft(drafts.current, editor.draftKey, {
         design,
         history,
+        base,
         saveName,
-        opened: editor.draft.opened,
       });
   }
   function saveTank(design: TankDesign): CreatorSaveResult {
@@ -666,7 +673,7 @@ export default function GameShell() {
     if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
     // Saved: nothing of this build is unsaved. A later edit starts a draft again.
-    if (editor.draft) drafts.current = dropEditorDraft(drafts.current, editor.draft.id);
+    if (editor.draftKey) drafts.current = dropEditorDraft(drafts.current, editor.draftKey);
     setEditor({ ...editor, saved: true });
     refresh();
     return tank;
@@ -701,7 +708,7 @@ export default function GameShell() {
       (viewer.avatar
         ? editor.returnTo === 'game' && world
           ? world.player.design
-          : editor.initial
+          : editor.base
         : {
             ...STARTER,
             id: 'new',
@@ -712,9 +719,10 @@ export default function GameShell() {
           });
     // What the picker hands back replaces the work, and so the draft of the tank opened.
     const loaded = newEditorDraft(initial, editor.returnTo === 'game' ? initial.name : '');
-    keepWork(loaded, loaded.saveName);
+    keepWork(loaded, loaded);
     setEditor({
       ...editor,
+      base: loaded.base,
       initial: loaded.design,
       history: loaded.history,
       saveName: loaded.saveName,
@@ -1147,7 +1155,7 @@ export default function GameShell() {
                   updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }))
                 }
                 onDelete={(tank) => {
-                  drafts.current = dropEditorDraft(drafts.current, tank.id);
+                  drafts.current = dropEditorDraft(drafts.current, editorDraftKey(tank));
                   updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
                 }}
               />
@@ -1163,7 +1171,7 @@ export default function GameShell() {
                   updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }))
                 }
                 onDelete={(tank) => {
-                  drafts.current = dropEditorDraft(drafts.current, tank.id);
+                  drafts.current = dropEditorDraft(drafts.current, editorDraftKey(tank));
                   updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
                 }}
               />
