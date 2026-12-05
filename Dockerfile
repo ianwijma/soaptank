@@ -1,5 +1,5 @@
 # Build context: repository root.
-#   docker build -t soaptank .
+#   docker build --build-arg BUILD_COMMIT="$(git rev-parse HEAD)" -t soaptank .
 # Runs the Next.js standalone server (next.config.ts, `output: 'standalone'`) on port 8080. See
 # docs/deployment.md, "Images".
 FROM oven/bun:1.3.9-alpine AS bun
@@ -14,6 +14,10 @@ RUN bun install --frozen-lockfile
 # Everything else the build reads (see .dockerignore).
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+# The menu's version label (docs/deployment.md, "Version label"): the commit, and "1" for a release.
+ARG BUILD_COMMIT=
+ARG BUILD_RELEASE=
+ENV BUILD_COMMIT=$BUILD_COMMIT BUILD_RELEASE=$BUILD_RELEASE
 RUN bun run build
 
 # Alpine on both sides, so the native packages the build installed (sharp) match the runtime.

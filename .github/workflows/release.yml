@@ -257,6 +257,7 @@ jobs:
         with:
           sha: ${{ steps.commit.outputs.sha }}
           version: ${{ needs.plan.outputs.version }}
+          release: "true"
           tags: ${{ needs.plan.outputs.version }}
           token: ${{ secrets.GITHUB_TOKEN }}
 

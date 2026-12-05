@@ -205,6 +205,7 @@
     "upgrade-motion.test.ts": "presentation",
     "upgrade-offers.test.ts": "engine",
     "upgrade-screen.test.ts": "presentation",
+    "version-label.test.ts": "engine",
     "view-geometry.test.ts": "engine",
     "viewer-code-flow.test.ts": "presentation",
     "viewer-fades.test.ts": "presentation",

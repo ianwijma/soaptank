@@ -25,7 +25,7 @@ The pages, icons and `sw.js` are built into the image, so the server writes noth
 Build and try it locally from the repo root:
 
 ```sh
-docker build -t soaptank .
+docker build --build-arg BUILD_COMMIT="$(git rev-parse HEAD)" -t soaptank .
 docker run --rm --read-only --tmpfs /tmp --tmpfs /app/.next/cache:uid=1000,gid=1000 -p 8080:8080 soaptank
 curl localhost:8080/healthz
 ```
@@ -44,6 +44,18 @@ The build uses Node for `next build` and Bun for the install, with pinned base i
 | `pr-<n>-<head sha>` | A preview, pushed by `preview.yml`. Deleted when the PR closes. |
 
 There is no `latest`. It can also be run by hand from the Actions tab (`workflow_dispatch`, `develop` only). The build itself (Dockerfile, labels, cache) is the composite action `.github/actions/build-image`, which `preview.yml` and `release.yml` use too.
+
+### Version label
+
+The main menu (top right) shows the build:
+
+| Build | Label |
+| --- | --- |
+| Release image (`release.yml`, the commit tagged `vX.Y.Z`) | `v0.1.1` |
+| Any other build (develop and preview images, Vercel, local) | `v0.1.1 · abc1234` (short commit) |
+| No commit known (e.g. a build outside git) | `v0.1.1` |
+
+`next.config.ts` inlines `package.json`'s version and the commit as `NEXT_PUBLIC_*` values. The commit is the `BUILD_COMMIT` Docker build arg (the image build has no `.git`), else Vercel's `VERCEL_GIT_COMMIT_SHA`, else `git rev-parse HEAD`. A build is a release only when `BUILD_RELEASE=1`: `.github/actions/build-image` sets it from its `release` input, which only the tagged image job in `release.yml` passes. The untagged preflight build (`image-check`, before the version bump) leaves it off, so it shows the old version and its commit.
 
 ## Preview deployments
 

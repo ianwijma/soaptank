@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { MAIN_MENU, type MainMenuMotion } from '@/game/core/main-menu';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { BubbleText, Icon } from './ui';
+import { buildVersionLabel } from './version-label';
 import { menuTarget, SAVED_MENU_CONTROLS, type MenuTarget } from '@/game/core/menu-hit';
 import { MenuPointer } from '@/game/services/menu-pointer';
 import { holdHint } from '@/game/services/press-hold';
@@ -279,7 +280,7 @@ export function MainMenu({
         {error ? <span role="alert">Menu artwork could not start.</span> : null}
       </div>
       {/* Outside the menu's box: it stays in the window's corner when the box is scaled. */}
-      <span className="menu-version">SOAP TANK · 0.1</span>
+      <span className="menu-version">{buildVersionLabel()}</span>
     </>
   );
 }
