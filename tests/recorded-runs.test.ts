@@ -1,4 +1,4 @@
-import { expect, test as bunTest } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { WorldCommand } from '../src/game/core/commands';
 import { movementFrom } from '../src/game/core/movement';
@@ -27,9 +27,6 @@ import {
 import { RUN_SOURCES, type RunSource } from '../tools/recorded-runs/sources';
 import { Damage } from '../tools/recorded-runs/facts';
 import { NO_RULE_PARTS, WEAPON_FAMILIES } from '../tools/recorded-runs/weapon-families';
-
-// disabled until replays check outcomes, not frames — see #145
-const test = bunTest.skip;
 
 const config: RunConfig = { seed: 7, localTanks: [], history: [], secondaryHelpSeen: false };
 
@@ -997,7 +994,8 @@ test('an enemy thrown out by the wall of the field is not damage by a weapon', (
   expect(again.frame(world(3, 0, 1)).hurt.map((e) => e.uid)).toEqual([9]);
 });
 
-test('a weapon run counts when its fact is seen, not the frames after it', () => {
+// disabled until replays check outcomes, not frames — see #145
+test.skip('a weapon run counts when its fact is seen, not the frames after it', () => {
   // The run goes on 100 frames after the fact. The fact is what is proven, so a recording that
   // ends on the frame of the fact reaches its end, and one that ends a frame before does not.
   for (const name of [

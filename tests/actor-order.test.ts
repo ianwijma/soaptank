@@ -211,5 +211,6 @@ test('destination enemy boundaries and death drops intentionally use the outgoin
   // The drop is outside the outgoing border; it is clamped there instead of removed.
   world.step(emptyInput());
   expect(world.pickups).toHaveLength(1);
-  expect(Math.hypot(world.pickups[0].x, world.pickups[0].y)).toBeLessThanOrEqual(415 * 2);
+  // The border it is clamped to is the outgoing wrapper's: 415 * 0.5, not the destination's 415 * 2.
+  expect(Math.hypot(world.pickups[0].x, world.pickups[0].y)).toBeLessThanOrEqual(415 * 0.5);
 });

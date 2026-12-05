@@ -26,9 +26,6 @@ const expected: RecordingSummary = JSON.parse(
 // the same larger wall-clock budget as the bot playthrough; nothing it checks changes.
 const replayTimeout = process.env.SOAPTANK_PLAYTHROUGH_LONG_RUN === '1' ? 600000 : 300000;
 
-// disabled until replays check outcomes, not frames — see #145
-test.skip(true, 'disabled until replays check outcomes, not frames — see #145');
-
 async function replayInPage(page: Page, fixture: string, timeout: number) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -41,7 +38,8 @@ async function replayInPage(page: Page, fixture: string, timeout: number) {
   return { report, errors };
 }
 
-test(`${name} replays in a real browser with every stored fingerprint`, async ({
+// disabled until replays check outcomes, not frames — see #145
+test.skip(`${name} replays in a real browser with every stored fingerprint`, async ({
   page,
 }, testInfo) => {
   test.setTimeout(replayTimeout);
@@ -84,7 +82,11 @@ test(`${name} with one changed fingerprint is reported at that frame`, async ({ 
   expect(errors).toEqual([]);
 });
 
-test(`a replay that was left for another fixture does not write its result`, async ({ page }) => {
+// It needs the stored run to replay cleanly while the page switches fixtures.
+// disabled until replays check outcomes, not frames — see #145
+test.skip(`a replay that was left for another fixture does not write its result`, async ({
+  page,
+}) => {
   await page.goto('http://127.0.0.1:3102');
   await page.getByLabel('Fixture').selectOption('recorded-run');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
