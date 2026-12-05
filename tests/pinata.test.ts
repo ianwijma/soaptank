@@ -162,6 +162,21 @@ describe('the spawn', () => {
     expect(result.world.pinataRng.state).toBe(world.pinataRng.state);
     expect(result.world.field.enemies.filter((tank) => tank.pinata)).toHaveLength(1);
   });
+
+  test('a cleared field resumed with a living piñata still shows the edit slider', () => {
+    const world = arrival(21, true);
+    world.field.enemies = world.field.enemies.filter((tank) => tank.pinata);
+    world.field.cleared = true;
+    world.fieldVisit.completed = true;
+    world.progression.history.push(world.progression.history[0] ?? world.player.design);
+    world.progression.level = 1;
+    const captured = captureCheckpoint(world);
+    if (!captured.safe) throw new Error(captured.reason);
+    const result = restoreCheckpoint(JSON.parse(JSON.stringify(captured.checkpoint)));
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.world.field.enemies.some((tank) => tank.pinata)).toBe(true);
+    expect(result.world.editSlider.enabled).toBe(true);
+  });
 });
 
 describe('the wave rules', () => {
@@ -288,6 +303,28 @@ describe('the drop', () => {
     normal.dropBubbles({ x: 0, y: 0 }, 240);
     expect(Math.max(...field.map((pickup) => Math.hypot(pickup.vx, pickup.vy)))).toBeLessThan(23);
     expect(world.mode).toBe('playing');
+  });
+
+  test('in a crossing lands where a normal enemy drop lands', () => {
+    const landing = (pinata: boolean) => {
+      const world = new World([], [], 21);
+      world.pinataRng.next = () => (pinata ? 0 : 0.99);
+      world.jump({ x: 1, y: 0 });
+      const next = world.transit!.next;
+      const victim = next.enemies.find((tank) => !!tank.pinata === pinata)!;
+      victim.reward = 40;
+      const outgoing = world.runtimeFor(world.currentWrapper).pickups.length;
+      const incoming = world.runtimeFor(next).pickups.length;
+      world.kill(victim);
+      return {
+        outgoing: world.runtimeFor(world.currentWrapper).pickups.length - outgoing,
+        incoming: world.runtimeFor(next).pickups.length - incoming,
+      };
+    };
+    const normal = landing(false),
+      bonus = landing(true);
+    expect(normal.incoming > 0).toBe(bonus.incoming > 0);
+    expect(normal.outgoing > 0).toBe(bonus.outgoing > 0);
   });
 
   test('is pulled to the player when the piñata dies after the field is cleared', () => {

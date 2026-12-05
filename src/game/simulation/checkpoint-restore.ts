@@ -129,7 +129,9 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
     world.attachActor(ally, current);
     runtime.allies.push(ally);
   }
-  if (!current.enemies.length) world.editSlider.trigger(level, world.mapMode);
+  // A living piñata does not hold the field: the slider shows as if the field were empty.
+  if (current.enemies.every((enemy) => enemy.pinata))
+    world.editSlider.trigger(level, world.mapMode);
   // A destroyed enemy that still waited for its removal: a stand-in for the removal to count.
   for (const identity of map.uncounted) {
     const gone = createTank(world.nextId(), ENEMIES[0], 'enemy');
