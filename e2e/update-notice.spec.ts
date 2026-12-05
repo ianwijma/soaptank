@@ -50,6 +50,13 @@ test.use({ serviceWorkers: 'allow' });
 test.describe.configure({ mode: 'parallel' });
 
 const notice = (page: Page) => page.getByText('UPDATE READY');
+const updateDialog = (page: Page) => page.getByRole('dialog', { name: 'An update is available' });
+/** The dialog is dismissed when it shows; the corner notice stays. */
+async function dismissDialog(page: Page) {
+  await expect(updateDialog(page)).toBeVisible();
+  await updateDialog(page).getByRole('button', { name: 'DISMISS', exact: true }).click();
+  await expect(updateDialog(page)).toHaveCount(0);
+}
 const reloadButton = (page: Page) => page.getByRole('button', { name: 'RELOAD', exact: true });
 const startScreen = (page: Page) =>
   page.getByRole('heading', { name: 'Build a tank out of bubbles.' });
@@ -152,6 +159,7 @@ for (const device of [
       await waitForMainMenu(page);
       server.release();
       await findNewVersion(page);
+      await dismissDialog(page);
       await expect(notice(page)).toBeVisible();
       await expect(page.locator('.keys-notice')).toContainText('NO KEY SET');
       await expect(page.getByRole('button', { name: 'New game', exact: true })).toBeVisible();
@@ -182,6 +190,51 @@ for (const device of [
     });
   });
 
+test('a new version opens a dialog once; dismissing leaves the corner notice', async ({
+  page,
+  server,
+}) => {
+  await openGame(page);
+  await workerReady(page);
+  await expect(updateDialog(page)).toHaveCount(0);
+  server.release();
+  await findNewVersion(page);
+  await expect(updateDialog(page)).toBeVisible();
+  // The corner notice waits until the dialog is dismissed.
+  await expect(notice(page)).toHaveCount(0);
+  // Nothing behind the dialog can be reached.
+  await expect(page.locator('.main-menu-controls')).toHaveAttribute('inert', '');
+  await expect(page.locator('.notices')).toHaveAttribute('inert', '');
+  await expect(updateDialog(page)).toBeFocused();
+  // Escape dismisses it.
+  await page.keyboard.press('Escape');
+  await expect(updateDialog(page)).toHaveCount(0);
+  await expect(reloadButton(page)).toBeVisible();
+  await expect(page.locator('.notices')).not.toHaveAttribute('inert', '');
+  // What is remembered is the build the worker reported, never a blank.
+  expect(
+    await page.evaluate(() => localStorage.getItem('soaptank.update-dialog.dismissed')),
+  ).toMatch(/^[0-9a-z-]+$/);
+
+  // The same version does not ask again after a reload; only the corner notice shows.
+  await reloadGame(page);
+  await expect(notice(page)).toBeVisible();
+  await expect(updateDialog(page)).toHaveCount(0);
+});
+
+test('Update now in the dialog takes the new version', async ({ page, server }) => {
+  await openGame(page);
+  await workerReady(page);
+  server.release();
+  await findNewVersion(page);
+  await expect(updateDialog(page)).toBeVisible();
+  await mark(page);
+  await page.getByRole('button', { name: 'UPDATE NOW', exact: true }).click();
+  await expect(startScreen(page)).toBeVisible();
+  expect(await marked(page)).toBe(false);
+  await expectStored(page, 1);
+});
+
 test('on the main menu a new version is offered, and reload takes it', async ({ page, server }) => {
   const errors = watchForPageErrors(page);
   await openGame(page);
@@ -191,6 +244,7 @@ test('on the main menu a new version is offered, and reload takes it', async ({ 
 
   server.release();
   await findNewVersion(page);
+  await dismissDialog(page);
   await expect(notice(page)).toBeVisible();
   // A dialog over the menu hides it.
   await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -228,8 +282,10 @@ test('a run is not interrupted, also when another window takes the new version',
 
   server.release();
   await findNewVersion(page);
+  await dismissDialog(other);
   await expect(notice(other)).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
+  await expect(updateDialog(page)).toHaveCount(0);
 
   await reloadButton(other).click();
   await expect(startScreen(other)).toBeVisible();
@@ -245,6 +301,8 @@ test('a run is not interrupted, also when another window takes the new version',
 
   await page.bringToFront();
   await quitToMainMenu(page);
+  // The other window dismissed this version: only the corner notice shows here.
+  await expect(updateDialog(page)).toHaveCount(0);
   await expect(notice(page)).toBeVisible();
   await reloadButton(page).click();
   await expect(startScreen(page)).toBeVisible();
@@ -266,6 +324,7 @@ test('the old files go once the window that needed them is closed', async ({
 
   server.release();
   await findNewVersion(page);
+  await dismissDialog(other);
   await reloadButton(other).click();
   await expect(startScreen(other)).toBeVisible();
   expect(await storedVersions(other)).toHaveLength(2);
@@ -281,6 +340,7 @@ test('a version already waiting when the page loads is offered', async ({ page, 
   await findNewVersion(page);
 
   await reloadGame(page);
+  await dismissDialog(page);
   await expect(notice(page)).toBeVisible();
   // Tidying leaves the waiting version's files alone.
   await comeBack(page);
@@ -297,6 +357,7 @@ test('a reload asked for just before Play does not land in the run', async ({ pa
   await workerReady(page);
   server.release();
   await findNewVersion(page);
+  await dismissDialog(page);
   // Hold the message to the waiting worker back until the run has started, as a slow takeover would.
   await page.evaluate(() => {
     const post = ServiceWorker.prototype.postMessage;
@@ -331,6 +392,7 @@ test('no reload is offered while the profile cannot be saved', async ({ page, se
   await workerReady(page);
   server.release();
   await findNewVersion(page);
+  await dismissDialog(page);
   await expect(notice(page)).toBeVisible();
 
   await page.evaluate(() => {

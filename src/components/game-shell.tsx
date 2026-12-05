@@ -73,7 +73,8 @@ import { WinPanel } from './win-panel';
 import { Dialog } from './ui';
 import { UpdateNotice } from './update-notice';
 import { KeysNotice } from './keys-notice';
-import { mayReloadForUpdate, showsUpdateNotice } from '@/game/core/app-update';
+import { mayReloadForUpdate, showsUpdateDialog, showsUpdateNotice } from '@/game/core/app-update';
+import { readDismissedUpdate, rememberDismissedUpdate } from '@/game/services/update-dialog-memory';
 import { AppUpdate } from '@/game/services/service-worker';
 
 /** How long the menu waits for the run save before it stops holding up Play and Continue. */
@@ -215,11 +216,29 @@ export default function GameShell() {
     (onChange: () => void) => appUpdate.subscribe(onChange),
     [appUpdate],
   );
-  const updateReady = useSyncExternalStore(
+  // '' while nothing is ready; otherwise '#' and the offered build, which is not known at first.
+  const updateKey = useSyncExternalStore(
     subscribeUpdate,
-    () => appUpdate.ready,
-    () => false,
+    () => (appUpdate.ready ? `#${appUpdate.version}` : ''),
+    () => '',
   );
+  const updateReady = updateKey !== '';
+  const updateVersion = updateKey.slice(1);
+  // The version whose dialog was dismissed; read after mount, so that the server's page matches.
+  const [dismissedUpdate, setDismissedUpdate] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    setDismissedUpdate(readDismissedUpdate());
+    // A dismissal in another tab counts here too.
+    const sync = () => setDismissedUpdate(readDismissedUpdate());
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+  function dismissUpdate() {
+    // Only a known version is remembered; without one only the corner notice is offered.
+    if (!updateVersion) return;
+    rememberDismissedUpdate(updateVersion);
+    setDismissedUpdate(updateVersion);
+  }
   useEffect(() => {
     // The start screen draws with the efficiency setting of the profile that will be preselected.
     // The game loads its profile when Play is pressed (`startProfile`).
@@ -811,6 +830,10 @@ export default function GameShell() {
     unsaved: storageError || startUnsaved,
   };
   const mayReload = mayReloadForUpdate(updateState);
+  // The dialog first; the corner notice takes over once it is dismissed.
+  const updateDialogShown =
+    dismissedUpdate !== undefined &&
+    showsUpdateDialog({ ...updateState, updateReady }, updateVersion, dismissedUpdate);
   const atMenu = !!pack && !!profile && !selecting && screen === 'menu';
   // Continue also takes up a save of an older version, as far as the plan's fallback goes, and
   // the backup behind a newer one.
@@ -870,7 +893,7 @@ export default function GameShell() {
               <MainMenu
                 stage={stage}
                 motion={menuMotion}
-                covered={overlay !== null}
+                covered={overlay !== null || updateDialogShown}
                 main={savedRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
                 replaceable={savedRun === 'unusable' || savedRun === 'newer'}
                 overlayRoot={menuOverlay}
@@ -1132,6 +1155,19 @@ export default function GameShell() {
                   </div>
                 </Dialog>
               ) : null}
+              {updateDialogShown ? (
+                <Dialog title="An update is available" onClose={dismissUpdate}>
+                  <p>A new version of the game is ready.</p>
+                  <div className="dialog-actions" style={{ justifyContent: 'flex-end' }}>
+                    <button className="game-button" onClick={dismissUpdate}>
+                      DISMISS
+                    </button>
+                    <button className="game-button primary" onClick={() => appUpdate.apply()}>
+                      UPDATE NOW
+                    </button>
+                  </div>
+                </Dialog>
+              ) : null}
               {pack && profile && overlay === 'sources' ? (
                 <Dialog title="Choose your tanks" onClose={closeOverlay}>
                   <p className="source-intro">
@@ -1173,9 +1209,9 @@ export default function GameShell() {
       </div>
       {/* The notices over the bottom of the window take no room from the stage. They stack, so
           that no two overlap; on a short menu they keep to a corner, clear of the buttons. */}
-      <div className="notices" data-menu={atMenu || undefined}>
+      <div className="notices" data-menu={atMenu || undefined} inert={updateDialogShown}>
         <UpdateNotice
-          shown={showsUpdateNotice({ ...updateState, updateReady })}
+          shown={showsUpdateNotice({ ...updateState, updateReady }) && !updateDialogShown}
           onReload={() => appUpdate.apply()}
         />
         <KeysNotice

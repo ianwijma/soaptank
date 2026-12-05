@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
-import { mayReloadForUpdate, showsUpdateNotice } from '../src/game/core/app-update';
+import {
+  mayReloadForUpdate,
+  showsUpdateDialog,
+  showsUpdateNotice,
+} from '../src/game/core/app-update';
 
 const onMainMenu = { runInProgress: false, onMainMenu: true, unsaved: false };
 
@@ -25,6 +29,16 @@ test('no reload is offered while the profile cannot be saved', () => {
   const state = { ...onMainMenu, unsaved: true };
   expect(showsUpdateNotice({ ...state, updateReady: true })).toBe(false);
   expect(mayReloadForUpdate(state)).toBe(false);
+});
+
+test('the dialog shows once per version, where the notice would', () => {
+  const ready = { ...onMainMenu, updateReady: true };
+  expect(showsUpdateDialog(ready, 'a', null)).toBe(true);
+  expect(showsUpdateDialog(ready, 'a', 'a')).toBe(false);
+  expect(showsUpdateDialog(ready, 'b', 'a')).toBe(true);
+  expect(showsUpdateDialog(ready, '', null)).toBe(false);
+  expect(showsUpdateDialog({ ...ready, runInProgress: true }, 'a', null)).toBe(false);
+  expect(showsUpdateDialog({ ...ready, updateReady: false }, 'a', null)).toBe(false);
 });
 
 test('without an update there is no notice', () => {
