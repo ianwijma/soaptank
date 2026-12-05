@@ -91,7 +91,7 @@ import { nextMapMode, type MapMode } from '../core/minimap';
 import { HudState, firePanelHeight } from '../core/hud';
 import { EditSliderState } from '../core/edit-slider';
 import { tutorialForAttachment } from '../core/tutorial';
-import { FieldVisit, holdsNoField } from '../core/field-visit';
+import { FieldVisit, holdsNoField, pinataAlive } from '../core/field-visit';
 import { DEFAULT_VIEW_AREA, TacticalHudState, type HudView } from '../core/tactical-hud';
 import { disabledTargetLocks, type TargetLockHooks } from '../core/target-lock';
 import { combatEffect, type CombatEffect, type EffectOptions } from './effects';
@@ -1226,6 +1226,11 @@ export class World {
   }
   kill(t: Tank) {
     if (t.dead) return;
+    // Both wrappers tick during a crossing: the release looks at the tank's own field, while the
+    // burst lands where every drop lands (the current field).
+    const owner = this.callbackFields.get(t) ?? this.field;
+    const dropped = this.runtimeFor(this.currentField).pickups;
+    const before = dropped.length;
     if (t.side === 'enemy') this.dropBubbles(t, t.reward, t.pinata === true);
     this.emit(t.side === 'ally' ? 'death' : 'pop');
     if (t.side === 'enemy' && t.status.infect > 0)
@@ -1253,6 +1258,7 @@ export class World {
           orbit: 0,
         });
     this.deactivateNpc(t);
+    if (t.pinata) this.releasePull(owner, dropped.slice(before));
   }
   /** Deactivation: primary finals precede data clearing, dead flag and field callback. */
   private deactivateNpc(t: Tank) {
@@ -1321,12 +1327,21 @@ export class World {
       pos,
       amount,
       this.runtimeFor(this.currentField).pickups,
-      // A piñata killed after the field is cleared: its bubbles are pulled to the player like
-      // the cleared field's other bubbles (`completeField` forces those).
-      burst && this.currentField.cleared === true,
+      false,
       this.currentField,
       burst,
     );
+  }
+  /**
+   * The XP pull of a cleared field starts once no piñata is alive: the bubbles the field waited
+   * with, and the piñata's own burst, are all pulled to the player together.
+   */
+  private releasePull(field: Field, burst: readonly Pickup[] = []) {
+    if (field.cleared !== true || pinataAlive(field.enemies)) return;
+    for (const b of [...this.runtimeFor(field).pickups, ...burst]) {
+      b.forced = true;
+      b.scattering = false;
+    }
   }
   private completeField(field: Field, visit: FieldVisit) {
     if (!visit.canComplete(field)) return;
@@ -1355,10 +1370,11 @@ export class World {
       if (extremes.includes(this.stats.visited)) this.award('Masochist');
     }
     const runtime = this.runtimeFor(field);
-    for (const b of runtime.pickups) b.forced = true;
     this.editSlider.trigger(this.progression.level, this.mapMode);
     visit.completed = true;
     field.cleared = true;
+    // A living piñata holds the pull back; its death releases it (`kill`).
+    this.releasePull(field);
     this.saveDue = true;
     const dot = this.fields.get(`${this.mapPosition.col},${this.mapPosition.row}`);
     if (dot) dot.cleared = true;
