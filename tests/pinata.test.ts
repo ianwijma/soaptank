@@ -163,6 +163,20 @@ describe('the spawn', () => {
     expect(result.world.field.enemies.filter((tank) => tank.pinata)).toHaveLength(1);
   });
 
+  test('re-entering a cleared field with a living piñata shows the edit slider', () => {
+    const world = arrival(21, true);
+    world.progression.level = 1;
+    const bonus = world.field.enemies.find((tank) => tank.pinata)!;
+    bonus.x = bonus.y = 0;
+    // The next cell was visited and cleared before, and only its piñata is left.
+    world.cache.store({ ...world.field, enemies: [bonus] }, 2, 0);
+    world.fields.set('2,0', { ...world.field, col: 2, row: 0, cleared: true, enemies: [bonus] });
+    world.editSlider.enabled = false;
+    world.jump({ x: 1, y: 0 });
+    expect(world.transit!.next.enemies).toEqual([bonus]);
+    expect(world.editSlider.enabled).toBe(true);
+  });
+
   test('a cleared field resumed with a living piñata still shows the edit slider', () => {
     const world = arrival(21, true);
     world.field.enemies = world.field.enemies.filter((tank) => tank.pinata);

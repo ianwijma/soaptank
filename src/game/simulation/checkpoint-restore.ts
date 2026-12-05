@@ -1,4 +1,4 @@
-import { FieldVisit } from '../core/field-visit';
+import { FieldVisit, holdsNoField } from '../core/field-visit';
 import type { ProfileClassAllowance } from '../core/profile-class';
 import type { Field, Stats, Tank, TankDesign } from '../core/types';
 import type { TutorialStage } from '../core/tutorial';
@@ -130,8 +130,7 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
     runtime.allies.push(ally);
   }
   // A living piñata does not hold the field: the slider shows as if the field were empty.
-  if (current.enemies.every((enemy) => enemy.pinata))
-    world.editSlider.trigger(level, world.mapMode);
+  if (holdsNoField(current.enemies)) world.editSlider.trigger(level, world.mapMode);
   // A destroyed enemy that still waited for its removal: a stand-in for the removal to count.
   for (const identity of map.uncounted) {
     const gone = createTank(world.nextId(), ENEMIES[0], 'enemy');

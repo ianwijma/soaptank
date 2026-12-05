@@ -91,7 +91,7 @@ import { nextMapMode, type MapMode } from '../core/minimap';
 import { HudState, firePanelHeight } from '../core/hud';
 import { EditSliderState } from '../core/edit-slider';
 import { tutorialForAttachment } from '../core/tutorial';
-import { FieldVisit } from '../core/field-visit';
+import { FieldVisit, holdsNoField } from '../core/field-visit';
 import { DEFAULT_VIEW_AREA, TacticalHudState, type HudView } from '../core/tactical-hud';
 import { disabledTargetLocks, type TargetLockHooks } from '../core/target-lock';
 import { combatEffect, type CombatEffect, type EffectOptions } from './effects';
@@ -1731,7 +1731,7 @@ export class World {
     this.fieldDisplays.attachBottom(next);
     this.effectEngine.createFieldLayers(next);
     this.worldDisplays.construct(next, this.currentField);
-    if (!next.enemies.length) this.editSlider.trigger(this.progression.level, this.mapMode);
+    if (holdsNoField(next.enemies)) this.editSlider.trigger(this.progression.level, this.mapMode);
     else if (this.editSlider.atRest) this.editSlider.hide();
     this.flow.cross();
     // The caller-owned writes and finals run only after the field is attached
