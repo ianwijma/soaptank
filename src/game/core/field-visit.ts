@@ -5,6 +5,11 @@ export function holdsNoField(enemies: readonly { pinata?: boolean }[]) {
   return enemies.every((enemy) => enemy.pinata);
 }
 
+/** The XP pull of a cleared field waits while any piñata is alive. */
+export function pinataAlive(enemies: readonly { pinata?: boolean; dead?: boolean }[]) {
+  return enemies.some((enemy) => enemy.pinata && !enemy.dead);
+}
+
 /** The visit belongs to a live Bubblefield wrapper, never its cached enemy list. */
 export class FieldVisit {
   completed = false;
