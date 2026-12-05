@@ -66,6 +66,8 @@ test(`in-run save refuses a build over the level's class, with the editor's own 
   await expect(page.locator('.creator')).toBeVisible();
   // The creator shows the calculated class, not the stored one.
   await expect(page.locator('.creator-meters')).toContainText('Class 4');
+  // The tank is played as the player's here, so the level it can be used from is shown.
+  await expect(page.locator('.creator-meters')).toContainText(/Usable from level \d/);
   await page.getByRole('button', { name: 'SAVE', exact: true }).click();
   const alert = page.getByRole('alertdialog', { name: 'Tank creator error' });
   await expect(alert).toContainText('Exceeds maximum tank size');

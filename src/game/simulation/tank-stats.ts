@@ -1,6 +1,7 @@
 import type { TankPart } from '../core/types';
-import { TIERS } from '../core/tiers';
-import { costs } from '../data/catalog';
+import { partUnlocked } from '../core/part-unlocks';
+import { classLimitForLevel, MAX_LEVEL, TIERS } from '../core/tiers';
+import { costs, gunBudget } from '../data/catalog';
 import { bodyCells } from './body-size';
 import { classFromPixelCount } from './designer';
 
@@ -123,6 +124,32 @@ export interface TankStats {
   weaponPoints: number;
   /** Integer, today's `difficulty()` formula; can be negative and has no upper bound. */
   difficulty: number;
+}
+
+/**
+ * The weapon points a tank of this tier may carry. A player tank has the level's budget; an enemy
+ * has one and a half times the top level's, whatever the level.
+ */
+export function weaponPointsAllowed(tier: number, role: TankRole, level: number): number {
+  return role === 'player' ? gunBudget(tier, level) : Math.floor(gunBudget(tier, MAX_LEVEL) * 1.5);
+}
+
+/**
+ * The first level at which a player can use a tank of this tier with these parts: the tier is
+ * unlocked, every weapon is unlocked and the weapon points fit the level's budget (plan,
+ * workstream H, "Usable"). The tank's role is for the caller to check. `null`: at no level.
+ */
+export function usableFromLevel(tier: number, parts: readonly Pick<TankPart, 'type'>[]) {
+  const points = costs(parts).gp;
+  for (let level = 0; level <= MAX_LEVEL; level++)
+    if (
+      tier <= classLimitForLevel(level) &&
+      points <= weaponPointsAllowed(tier, 'player', level) &&
+      // Body parts are never locked, as in the tank viewer's load check.
+      parts.every((p) => (p.type >= 1000 && p.type <= 1999) || partUnlocked(p.type, level))
+    )
+      return level;
+  return null;
 }
 
 /** Whether a part lies within profile validation's limits; other parts are ignored entirely. */

@@ -7,6 +7,8 @@ import { costs, PARTS, partById } from '@/game/data/catalog';
 import { canPlacePart } from '@/game/simulation/designer';
 import { createStatsMemo, withCalculatedFields } from '@/game/simulation/design-stats';
 import { creatorSavePrerequisite } from '@/game/core/creator-save';
+import { distanceToNextTier } from '@/game/core/tiers';
+import { usableFromLevel } from '@/game/simulation/tank-stats';
 import {
   CREATOR_EDIT_ERRORS,
   creatorBudget,
@@ -122,6 +124,9 @@ export function TankCreator({
   const asPlayer = overGame || design.avatar;
   const { gp, bp } = costs(design.parts),
     budget = creatorBudget(classId, level, asPlayer);
+  const toNextTier = distanceToNextTier(stats.size);
+  // Only a tank played as the player's can be "usable" (plan, workstream H).
+  const usableFrom = asPlayer ? usableFromLevel(classId, design.parts) : undefined;
   // In a run the level caps the class and the gun points. A tank loaded into the creator is not
   // checked by an edit, so a build over the cap (a code that declared a smaller class) is refused
   // when it is saved, with the editor's own messages (from the final geometry, see `creatorFinalDesign`).
@@ -781,12 +786,18 @@ export function TankCreator({
             <i style={{ width: `${(classId / maxClass) * 100}%` }} />
           </span>
           <small>Max Class: {maxClass}</small>
+          <small>{toNextTier === null ? 'Largest class' : `Next class: +${toNextTier}`}</small>
         </div>
         <div>
           Complexity
           <span className={`creator-meter ${bp > 100 ? 'invalid' : ''}`}>
             <i style={{ width: `${Math.min(100, bp)}%` }} />
           </span>
+          {usableFrom === undefined ? null : (
+            <small>
+              {usableFrom === null ? 'Usable at no level' : `Usable from level ${usableFrom}`}
+            </small>
+          )}
         </div>
         <div className={gp > budget ? 'invalid' : ''}>
           GP: {gp}

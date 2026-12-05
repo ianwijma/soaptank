@@ -1,9 +1,8 @@
 import type { TankDesign, TankPart } from '../core/types';
 import { withCalculatedFields } from './design-stats';
-import type { StatPart, TankRole, TankStats } from './tank-stats';
+import { weaponPointsAllowed, type StatPart, type TankRole, type TankStats } from './tank-stats';
 import { CLASS_RINGS } from '../core/constants';
-import { costs, gunBudget, partById } from '../data/catalog';
-import { MAX_LEVEL } from '../core/tiers';
+import { costs, partById } from '../data/catalog';
 
 export type CreatorEditError = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const CREATOR_EDIT_ERRORS = {
@@ -28,7 +27,7 @@ export function creatorLimitMessage(limit: CreatorEditError): string {
  * The budget follows how the design is used, never only its stored field.
  */
 export function creatorBudget(classId: number, level: number, asPlayer: boolean): number {
-  return asPlayer ? gunBudget(classId, level) : Math.floor(gunBudget(classId, MAX_LEVEL) * 1.5);
+  return weaponPointsAllowed(classId, asPlayer ? 'player' : 'enemy', level);
 }
 
 /**
