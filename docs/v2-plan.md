@@ -34,7 +34,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | npm                                        | No package name is reserved. It only matters if a library is published.                                                                                                                                                                                                        | Decided |
 | Trademark                                  | None is registered, and the trademark registers are not searched. Soap Tank was named without a search.                                                                                                                                                                        | Decided |
 | When Soap Tank work starts                 | After the repository meets the requirements in section 3, on a date the maintainer chooses.                                                                                                                                                                                    | Decided |
-| Compatibility with today's saves and codes | None required. Today's saves do not carry over, and Soap Tank gets its own tank code (workstream D).                                                                                                                                                                           | Decided |
+| Compatibility with today's saves and codes | None required. Today's saves do not carry over, and Soap Tank gets its own tank code (workstream D). A pasted code in today's format is imported and converted to the new code (decided on 2026-12-06).                                                                                                                                                                           | Decided |
 | Test safety net                            | Before Soap Tank changes the game, tests pin what it does today, both in the rules and in the browser.                                                                                                                                                                         | Decided |
 | Fast CI first                              | Before any other work, the full CI run is brought under 5 minutes, or under 10 if 5 needs fragile workarounds (section 5, phase 0).                                                                                                                                            | Decided |
 | Delivery                                   | Small pull requests, each reviewable in 5 to 10 minutes and merged into `develop` on its own. Stacked pull requests are allowed when they make a change easier to review, but are not the default (`docs/delivery.md`).                                                        | Decided |
@@ -294,7 +294,7 @@ The maintainer settled these before step 9 of section 8 (the community track: wo
 
 | Topic | Decision | State |
 | --- | --- | --- |
-| Tank code format (workstream D, "New tank code") | Confirmed as proposed: a link names a tank by id and version and never carries the code. The full code holds the whole build, as packed, URL-safe text with the format version at the front, and no compression at first. The version is there so that codes can be upgraded later. | Decided |
+| Tank code format (workstream D, "New tank code") | Confirmed as proposed: a link names a tank by id and version, in the address forms of section 4, and never carries the code. The full code holds the whole build, as packed, URL-safe text with the format version at the front, and no compression at first. The version is there so that codes can be upgraded later. | Decided |
 | Old codes (workstream D, "Today's codes") | Import only: a pasted code in today's format is read and converted to the new code. An old code from the original game that a player finds should be usable the same way. Whether such codes equal today's format is not checked yet (section 10). | Decided |
 | Address spellings (section 4) | Full words everywhere, no short forms: `/workshop/tank/<id>`, `/workshop/tank/<id>/version/<n>`, `/workshop/user/<handle>`, `/workshop/packs/<week>`. In the editor and the arena: `?tank=local:<id>`, `?tank=<id>&version=<n>` and `enemy=<id>`. | Decided |
 | Tank roles (workstream G, "Role rule") | Enemy tanks and player tanks follow the same pattern and the same stats. A tank can be marked usable as an enemy, usable by the player, or both: two checkboxes. How the marks enter the code and what "both" means where one role is picked are still open (section 9). | Decided |
@@ -309,7 +309,7 @@ The maintainer settled these before step 9 of section 8 (the community track: wo
 | Backend domain (section 4, "Backend") | `soaptank-api.wijma.cloud` now, `api.soaptank.net` at launch, together with the frontend. | Decided |
 | Error reporting and uptime (section 4, "Operations") | Self-hosted in the homelab. | Decided |
 | Publishing before the terms (workstream G; section 8, step 11) | Publishing opens with placeholder terms. | Decided |
-| Guest library at first login (workstream G, "Library") | Account creation finds the local tanks in all six profile slots and asks whether to import them into the account. Each gets a placeholder name, "<username> tank 1" and so on, which the player can change. Import makes private, unpublished copies in the account; the local tanks stay in their profiles. | Decided |
+| Guest library at first login (workstream G, "Library") | Account creation finds the local tanks in all six profile slots and asks whether to import them into the account. Each gets a placeholder name, `<username> tank 1` and so on, which the player can change. Import makes private, unpublished copies in the account; the local tanks stay in their profiles. | Decided |
 | Bans and appeals (workstream G, "Moderation and removal") | An appeal goes through the Soap Tank Discord server. A ban stops publishing and reporting, not playing or browsing. | Decided |
 | Limit numbers (workstream G, "Popularity" and "Publishing and versions") | The work picks starting values for the versions per tank per day, the request limits per device and per address, and the time limit on late offline reports, and records them as unconfirmed. | Decided |
 | Order (section 8, step 9) | Pull requests of later sub-steps that depend on nothing earlier may run alongside D. Each still merges on its own. | Decided |
@@ -492,7 +492,7 @@ A second container in the homelab k3s cluster, behind Cloudflare, like the front
 
 - **Stack.** Bun, the Hono web framework, the Drizzle SQL layer and SQLite.
 - **Stateless program, one data file.** The program keeps nothing in memory between requests. All data is in one SQLite file on a persistent disk.
-- **Backups.** Nightly copies taken in a way that is safe while the database is in use, kept off the server, with a restore that is actually tried. Where they go is open again now that the backend itself runs in the homelab: not on the same cluster storage (section 9).
+- **Backups.** Nightly copies taken in a way that is safe while the database is in use, kept off the server, with a restore that is actually tried. Where they go is open again now that the backend itself runs in the homelab (section 9).
 - **Scheduled jobs as plain commands.** Backups, count roll-ups and the weekly pack build. The pack build can be re-run safely and catches up after downtime.
 - **Configuration by environment variables.**
 - **Same repository as the game,** so the server runs the same validation and stat calculation as the browser.
@@ -1075,7 +1075,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 - **During a run** the versions in play are fixed. An update takes effect from the next run.
 - **Guest.** Without login the library is kept on the device. Clearing the browser's storage clears it.
 - **Account.** With login the library is tied to the account and follows the player to other devices. This arrives with the workshop backend; until then every library is a guest library.
-- **First login (decided on 2026-12-06).** As part of account creation the game finds the local tanks in all six profile slots (tanks are stored per slot) and asks whether to import them into the account. Each gets a placeholder name, "<username> tank 1" and so on, which the player can change. Import makes private, unpublished copies in the account; the local tanks stay in their profiles.
+- **First login (decided on 2026-12-06).** As part of account creation the game finds the local tanks in all six profile slots (tanks are stored per slot) and asks whether to import them into the account. Each gets a placeholder name, `<username> tank 1` and so on, which the player can change. Import makes private, unpublished copies in the account; the local tanks stay in their profiles.
 
 **Publishing and versions.**
 
@@ -1314,7 +1314,7 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 
 - How tiers 7 and 8 open after the first boss: together, or tier 8 at a later level (section 2, workstream I).
 - How link preview pages are routed on the same site address (workstream D).
-- Where the off-server backups go (section 4, "Backend"). With the backend in the homelab they cannot stay on the same cluster storage, so the target is undecided again.
+- Where the off-server backups go (section 4, "Backend"). The homelab target was chosen before the backend itself moved to the homelab, so the target is undecided again. A reading, not a decision: the backups should not stay on the same cluster storage.
 - Tank roles (workstream G, "Role rule"): how the two role marks enter the code and the build's identity (workstream D still says a build is made for one role), how "the same stats" relates to the player health factor per tier (section 2, step 6), and what a tank marked for both does where one role is picked: the editor's Test, the code window and publishing.
 - Whether old codes from the original game equal today's format (workstream D, "Today's codes"). A fact to check, then report.
 
