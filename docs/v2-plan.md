@@ -1236,6 +1236,10 @@ The first scheme is the starting point. The others can be tried in the test aren
 
 So a small tank with late-game weapons is already possible, within its smaller budget. Soap Tank keeps this model and extends it to level 8 and tier 8.
 
+### L. Feedback from the game
+
+Players report problems and ideas from inside the game, as issues in the private repository `ianwijma/soaptank-feedback`. The plan, phases and decisions are in `docs/feedback-plan.md` and `docs/decisions.md`.
+
 ## 7. Requirements across workstreams
 
 - **Phones.** The target is a mid-range phone. The maintainer's high-end iPhone is the main test device, so iPhone Safari and an installed copy are tested throughout. Frame-time, memory and download-size limits are set once the wide view runs on a phone, and large tanks and large enemy sources are part of that test. Browser emulation is not enough: sound, graphics-context loss and the editor's touch controls are checked on real devices.
@@ -1261,10 +1265,12 @@ So a small tank with late-game weapons is already possible, within its smaller b
    4. H. Enemy sources and the new upgrade screen, with library tanks
    5. Backend, then G. Workshop and packs, which also brings Publish, subscriptions and workshop tanks into E, F and H
 10. **I. Further gameplay:** tiers 7 and 8, then the endgame.
-11. **Public launch** at `soaptank.net`: the artwork overhaul and the publishing terms.
+11. **Public launch** at `soaptank.net`: the artwork overhaul, the publishing terms, and feedback from the game (L1 and L2) covered by the privacy page.
 12. **Later:** link preview images, community-made bosses, difficulty levels.
 
 **J. Own artwork and sound** runs alongside from step 6: the stand-in artwork stops being a fallback, own sound effects and music replace the placeholders, and new parts get artwork as they are added.
+
+**L. Feedback from the game** starts after step 9.5 (the backend) and is needed before step 11: a Feedback button in the menus and the pause panel sends the player's message, a picture of the game, the save and game details through a route on the backend to issues in the private repository `ianwijma/soaptank-feedback` (L1 text reports, L2 attachments). A triage agent, run by hand, groups new reports into issues in `soaptank` and links both ways (L3). An in-browser recording from the last checkpoint comes later, after L3 (L4). The plan is in `docs/feedback-plan.md`.
 
 Delivery follows `docs/delivery.md`: small pull requests, each merged into `develop` on its own after a second review.
 
