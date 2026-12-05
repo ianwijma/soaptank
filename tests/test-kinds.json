@@ -185,6 +185,7 @@
     "tank-bounds.test.ts": "engine",
     "tank-code-format.test.ts": "engine",
     "tank-code.test.ts": "engine",
+    "tank-draw-shapes.test.ts": "presentation",
     "tank-eligibility.test.ts": "engine",
     "tank-info.test.ts": "presentation",
     "tank-stats.test.ts": "engine",
