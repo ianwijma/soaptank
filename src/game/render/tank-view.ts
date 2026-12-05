@@ -16,7 +16,9 @@ export class TankView {
   private shield = new Graphics();
   private statusMark = new Graphics();
   private halo = new Graphics({ blendMode: 'add' });
-  private washFilter = new ColorMatrixFilter();
+  // The filter's own texture holds the whole tank and the halo ring. Left at its default of 1 it
+  // is smaller than the screen on any sharper stage and the ring is stretched soft.
+  private washFilter = new ColorMatrixFilter({ resolution: 'inherit' });
   private mountedShields = new Map<TankChild, Graphics>();
   constructor(
     readonly design: TankDesign,
