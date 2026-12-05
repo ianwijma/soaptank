@@ -170,11 +170,15 @@ test(`placing and removing a part changes the three numbers and the class bar`, 
   };
   expect(await read()).toEqual(['1', '1', '2.8']);
   await expect(bar).toContainText('Class 1');
+  await expect(bar).toContainText('Next class: +3466');
+  // An enemy tank is never usable by the player.
+  await expect(page.locator('.creator-meters')).not.toContainText('Usable');
 
   await page.getByRole('button', { name: 'Place Huge Base Bubble', exact: true }).click();
   await dropPreview(page, 0, 0);
   expect(await read()).toEqual(['1', '1', '0.9']);
   await expect(bar).toContainText('Class 2');
+  await expect(bar).toContainText(/Next class: \+\d+/);
 
   await page.getByRole('button', { name: 'Place Huge Bubble', exact: true }).click();
   await dropPreview(page, 40, 0);
