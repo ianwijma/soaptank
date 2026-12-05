@@ -165,7 +165,7 @@ export function movePickup(world: World, pickup: Pickup) {
 
 export function tickPickups(world: World) {
   collectPickups(world);
-  // Removals splice the live vector: the following pickup waits one frame.
+  // Movement never removes a pickup (bubbles bounce at the border); collection above does.
   for (let index = 0; index < world.pickups.length; index++) {
     const pickup = world.pickups[index];
     movePickup(world, pickup);
