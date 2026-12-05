@@ -36,6 +36,7 @@ test('the dialog shows once per version, where the notice would', () => {
   expect(showsUpdateDialog(ready, 'a', null)).toBe(true);
   expect(showsUpdateDialog(ready, 'a', 'a')).toBe(false);
   expect(showsUpdateDialog(ready, 'b', 'a')).toBe(true);
+  expect(showsUpdateDialog(ready, '', null)).toBe(false);
   expect(showsUpdateDialog({ ...ready, runInProgress: true }, 'a', null)).toBe(false);
   expect(showsUpdateDialog({ ...ready, updateReady: false }, 'a', null)).toBe(false);
 });

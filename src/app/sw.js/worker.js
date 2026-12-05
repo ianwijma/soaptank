@@ -19,6 +19,8 @@ self.addEventListener('message', (event) => {
   if (event.source?.type !== 'window') return;
   if (event.data === 'skip-waiting') self.skipWaiting();
   if (event.data === 'tidy') event.waitUntil(removeOldFiles());
+  // The page asks which build it is offered; it dismisses its update dialog by that.
+  if (event.data === 'version') event.source.postMessage({ version: VERSION });
 });
 
 // Kept in a build's own cache when its worker takes over: the windows that were open then. They

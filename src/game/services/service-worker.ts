@@ -1,16 +1,6 @@
 /** How often a page that stays open asks the server for a new worker. */
 const CHECK_EVERY = 60 * 60 * 1000;
 
-/** The version of the worker the server offers now: the one in `/sw.js`, which is never stored. */
-async function currentVersion() {
-  try {
-    const answer = await fetch('/sw.js', { cache: 'no-store' });
-    return /const VERSION = '([^']+)'/.exec(await answer.text())?.[1] ?? '';
-  } catch {
-    return '';
-  }
-}
-
 /**
  * The browser side of the worker that lets the built game load without a network (`src/app/sw.js`):
  * it registers it, and knows when a newer version is ready. Nothing here reloads the page unless
@@ -20,9 +10,12 @@ async function currentVersion() {
 export class AppUpdate {
   /** A newer version waits, or has already taken over from the one this page was loaded with. */
   ready = false;
-  /** The version that is ready (the worker's own `VERSION`); '' where it could not be read. */
+  /**
+   * The build of the worker that is offered, as that worker reports it; '' until it has, and
+   * where it never does. Only a known version can be dismissed.
+   */
   version = '';
-  private finding = false;
+  private offered: ServiceWorker | null = null;
   private registration: ServiceWorkerRegistration | undefined;
   private applying = false;
   private listeners = new Set<() => void>();
@@ -45,8 +38,19 @@ export class AppUpdate {
       'controllerchange',
       () => {
         if (this.applying) window.location.reload();
-        else if (controller) this.markReady();
+        else if (controller) this.markReady(container.controller);
         controller = container.controller;
+      },
+      { signal },
+    );
+    // The offered worker says which build it is.
+    container.addEventListener(
+      'message',
+      (event) => {
+        const version = (event.data as { version?: unknown } | null)?.version;
+        if (typeof version !== 'string' || !version || event.source !== this.offered) return;
+        this.version = version;
+        this.notify();
       },
       { signal },
     );
@@ -75,7 +79,7 @@ export class AppUpdate {
         this.registration = registration;
         // On a first visit nothing is active while the worker waits: that is no update.
         const look = () => {
-          if (registration.waiting && registration.active) this.markReady();
+          if (registration.waiting && registration.active) this.markReady(registration.waiting);
         };
         const watch = () =>
           registration.installing?.addEventListener('statechange', look, { signal });
@@ -108,14 +112,20 @@ export class AppUpdate {
     this.applying = false;
   }
 
-  private markReady() {
-    if (this.ready || this.finding) return;
-    this.finding = true;
-    // The version is known first, so that the dialog and the notice appear together.
-    void currentVersion().then((version) => {
-      this.version = version;
-      this.ready = true;
-      for (const listener of this.listeners) listener();
-    });
+  /**
+   * A version is ready: the notice shows at once, and the dialog once the worker has said which
+   * build it is. A different worker than before is a new version, which asks again.
+   */
+  private markReady(worker: ServiceWorker | null) {
+    if (this.ready && worker === this.offered) return;
+    this.ready = true;
+    this.offered = worker;
+    this.version = '';
+    this.notify();
+    worker?.postMessage('version');
+  }
+
+  private notify() {
+    for (const listener of this.listeners) listener();
   }
 }

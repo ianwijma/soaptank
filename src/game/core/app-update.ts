@@ -23,7 +23,8 @@ export function showsUpdateDialog(
   version: string,
   dismissed: string | null,
 ) {
-  return showsUpdateNotice(state) && dismissed !== version;
+  // Without a known version the corner notice stands alone: nothing could be remembered.
+  return showsUpdateNotice(state) && version !== '' && dismissed !== version;
 }
 
 /** Whether the "update ready" notice shows. */

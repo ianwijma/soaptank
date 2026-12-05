@@ -202,15 +202,19 @@ test('a new version opens a dialog once; dismissing leaves the corner notice', a
   await expect(updateDialog(page)).toBeVisible();
   // The corner notice waits until the dialog is dismissed.
   await expect(notice(page)).toHaveCount(0);
-  await page.waitForTimeout(1500);
-  await page.screenshot({ path: process.env.SHOT_DIALOG ?? 'test-results/update-dialog.png' });
-
-  await page.getByRole('button', { name: 'DISMISS', exact: true }).click();
+  // Nothing behind the dialog can be reached.
+  await expect(page.locator('.main-menu-controls')).toHaveAttribute('inert', '');
+  await expect(page.locator('.notices')).toHaveAttribute('inert', '');
+  await expect(updateDialog(page)).toBeFocused();
+  // Escape dismisses it.
+  await page.keyboard.press('Escape');
   await expect(updateDialog(page)).toHaveCount(0);
   await expect(reloadButton(page)).toBeVisible();
-  await page.screenshot({
-    path: process.env.SHOT_DISMISSED ?? 'test-results/update-dismissed.png',
-  });
+  await expect(page.locator('.notices')).not.toHaveAttribute('inert', '');
+  // What is remembered is the build the worker reported, never a blank.
+  expect(
+    await page.evaluate(() => localStorage.getItem('soaptank.update-dialog.dismissed')),
+  ).toMatch(/^[0-9a-z-]+$/);
 
   // The same version does not ask again after a reload; only the corner notice shows.
   await reloadGame(page);
@@ -297,7 +301,8 @@ test('a run is not interrupted, also when another window takes the new version',
 
   await page.bringToFront();
   await quitToMainMenu(page);
-  await dismissDialog(page);
+  // The other window dismissed this version: only the corner notice shows here.
+  await expect(updateDialog(page)).toHaveCount(0);
   await expect(notice(page)).toBeVisible();
   await reloadButton(page).click();
   await expect(startScreen(page)).toBeVisible();
