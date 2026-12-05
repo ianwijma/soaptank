@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import type { TankDesign } from '../src/game/core/types';
 import { Random } from '../src/game/core/math';
-import { STARTER } from '../src/game/data/catalog';
-import { availableWaves, rollWave, UnitRoster } from '../src/game/simulation/waves';
+import { tankRosterIdentity } from '../src/game/core/tank-identity';
+import { ENEMIES, STARTER } from '../src/game/data/catalog';
+import rules from '../src/game/data/rules.json';
+import { availableWaves, matchesRule, rollWave, UnitRoster } from '../src/game/simulation/waves';
 import { World } from '../src/game/simulation/world';
 
 // Characterization: these pin today's seeded selections exactly. A change in any
@@ -182,12 +184,50 @@ test('distance bands switch at 0, 10 and 20 and local-only options need saved en
   ]);
 });
 
-test('a missing roster key cuts the wave short and never falls back to built-in enemies', () => {
+test('a missing roster key takes one built-in enemy and the roster keeps it', () => {
   const roster = new UnitRoster(new Random(781));
+  const full = rollWave(1, new Random(781), [], roster);
   roster.units.delete('SmallDeadHead');
-  expect(names(rollWave(1, new Random(781), [], roster).designs)).toEqual(['Whispy']);
-  roster.units.delete('TinyDeadHead');
-  expect(rollWave(1, new Random(781), [], roster)).toEqual({ scale: 1, designs: [] });
+  const wave = rollWave(1, new Random(781), [], roster);
+  // The same option and counts as with the key loaded, and every position is filled.
+  expect(wave.scale).toBe(full.scale);
+  expect(wave.designs).toHaveLength(full.designs.length);
+  const kept = roster.units.get('SmallDeadHead')!;
+  expect(kept).toHaveLength(1);
+  expect(ENEMIES).toContain(kept[0]);
+  expect(matchesRule(kept[0], rules.SmallDeadHead)).toBe(true);
+  expect(wave.designs.slice(1).every((tank) => tank === kept[0])).toBe(true);
+  expect(roster.lookupKey(tankRosterIdentity(kept[0]))).toBe('SmallDeadHead');
+  // The next wave takes the same tank and draws no new one.
+  rollWave(1, new Random(781), [], roster);
+  expect(roster.units.get('SmallDeadHead')).toEqual(kept);
+});
+
+// Plan, workstream H, "Gaps": community-only sources, or a tier nothing enabled has, still fill
+// every wave. A roster without a key is what such a source leaves behind.
+test.each([
+  ['community-only with no matching tank', []],
+  ['community-only with one tier empty elsewhere', ['OpenFighter']],
+] as const)('every wave is filled: %s', (_, communityKeys) => {
+  const community = localEnemy();
+  const keys = Object.keys(rules) as (keyof typeof rules)[];
+  const full = new UnitRoster(new Random(1));
+  for (const key of keys) full.units.set(key, [ENEMIES.find((t) => matchesRule(t, rules[key]))!]);
+  for (const distance of [-1, 0, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28])
+    for (let seed = 0; seed < 60; seed++) {
+      const roster = new UnitRoster(new Random(seed));
+      roster.units.clear();
+      for (const key of communityKeys) roster.units.set(key, [community]);
+      const wave = rollWave(distance, new Random(seed), [community], roster);
+      const expected = rollWave(distance, new Random(seed), [community], full);
+      expect(wave.designs).toHaveLength(expected.designs.length);
+      for (const [key, [tank]] of roster.units)
+        if (!(communityKeys as readonly string[]).includes(key)) {
+          expect(ENEMIES).toContain(tank);
+          expect(matchesRule(tank, rules[key as keyof typeof rules])).toBe(true);
+        }
+      expect(wave.designs.every((tank) => tank === community || ENEMIES.includes(tank))).toBe(true);
+    }
 });
 
 test('a new seeded world fills its first field with these enemies, positions and facings', () => {

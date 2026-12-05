@@ -89,11 +89,9 @@ export function rollWave(
     previousIndex = -1;
   for (const instruction of option.instructions) {
     const rule = rules[instruction.key as keyof typeof rules];
-    const pool =
-      roster?.units.get(instruction.key) ??
-      (roster ? [] : [...ENEMIES, ...localTanks].filter((t) => !t.avatar && matchesRule(t, rule)));
-    // The offline adapter retains a resolved prefix; the missing-key failure is separate.
-    if (!pool.length) break;
+    const pool = roster
+      ? roster.tanksFor(instruction.key)
+      : [...ENEMIES, ...localTanks].filter((t) => !t.avatar && matchesRule(t, rule));
     if (instruction.key !== previousKey) previousIndex = -1;
     let index = 0;
     if (pool.length > 1)
@@ -136,6 +134,21 @@ export class UnitRoster {
     this.stage = saved.stage;
     this.traversed = saved.traversed;
     this.tenLoaded = saved.tenLoaded;
+  }
+  /**
+   * The tanks a wave takes for a rule key. A key with none, because no enabled tank matches its
+   * rule, takes a built-in tank and keeps it like a loaded pick: no wave comes up short, and the
+   * tank counts under that key. Every rule matches a built-in enemy (never the piñata, which is
+   * not in `ENEMIES`).
+   */
+  tanksFor(key: string): TankDesign[] {
+    const loaded = this.units.get(key);
+    if (loaded?.length) return loaded;
+    const rule = rules[key as keyof typeof rules];
+    const builtin = ENEMIES.filter((t) => matchesRule(t, rule));
+    const list = [builtin[this.rng.int(0, builtin.length - 1)]];
+    this.units.set(key, list);
+    return list;
   }
   /** Walks the key-sorted unit table and returns its first exact identity match. */
   lookupKey(identity: string): string {
