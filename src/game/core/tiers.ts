@@ -39,3 +39,13 @@ export const MAX_LEVEL = LEVEL_COUNT - 1;
 export function classLimitForLevel(level: number): number {
   return Math.min(6, level + 1);
 }
+
+/**
+ * How much a tank of this size (`TankStats.size`, a whole number) still has to grow to reach the
+ * next tier: one more than what its own tier may hold. `null` in the last tier.
+ */
+export function distanceToNextTier(size: number): number | null {
+  for (const { maxBodyPixels } of TIERS)
+    if (maxBodyPixels !== undefined && size <= maxBodyPixels) return maxBodyPixels + 1 - size;
+  return null;
+}
