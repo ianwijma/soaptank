@@ -19,13 +19,13 @@ A Feedback button in the menus and the pause panel. The player writes a message.
 ## 3. Where it runs
 
 - **Today.** The game is a Next.js standalone server (`output: 'standalone'`, `Dockerfile`) on the homelab k3s cluster behind Cloudflare Tunnel, at `soaptank.wijma.cloud`, with previews at `soaptank-pr-<n>.wijma.cloud` (`docs/deployment.md`). It already has route handlers (`src/app/healthz/route.ts`, `src/app/sw.js/route.ts`). No API routes, no secrets, no CSP.
-- **Planned.** A Bun and Hono backend at an `api.` subdomain (plan section 4), not built yet, due in step 9.5.
-- **Decided (#1).** The route, `POST /api/feedback`, lives in the backend. No route is added to the game container, so L1 starts after step 9.5. The GitHub credential is a secret of the backend. The browser never holds a token.
+- **Planned.** A Bun and Hono backend at an `api.` subdomain (plan section 4), not built yet, due in step 9.5 (backend).
+- **Decided (#1).** The route, `POST /api/feedback`, lives in the backend. No route is added to the game container, so L1 starts after step 9.5 (backend). The GitHub credential is a secret of the backend. The browser never holds a token.
 - The game page (a Next page) only needs the dialog and a call to the backend. Before writing that client code, read the relevant guide in `node_modules/next/dist/docs/` (this Next version differs from older ones).
 
 ```mermaid
 flowchart LR
-  P[Player] -->|text + consent| B[Feedback dialog<br/>in GameShell]
+  P[Player] -->|text| B[Feedback dialog<br/>in GameShell]
   B -->|capture| C[Canvas screenshot<br/>renderer.extract]
   B -->|read| S[Profile, run checkpoint,<br/>settings, world state]
   B -->|multipart POST + Turnstile token| R["/api/feedback<br/>backend route"]
@@ -41,14 +41,16 @@ flowchart LR
 
 ### Credential
 
-Decided (#2): a fine-grained personal access token, limited to the one repository `soaptank-feedback` and to the rights Issues and Contents (read and write). It is a secret of the backend. Issues appear as the token's owner. The token expires, so its renewal date goes in the deployment notes. A GitHub App was considered and not chosen.
+Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The same token also selects the preview test repository `soaptank-feedback-test` (#9); a fine-grained token can cover several repositories. It is a secret of the backend. Issues appear as the token's owner. The token expires, so its renewal date goes in the deployment notes. A GitHub App was considered and not chosen.
 
 ### Abuse protection
 
 Decided (#10): Turnstile plus a rate limit.
 
 - **Cloudflare Turnstile** on the dialog (Cloudflare is already in front). Invisible mode for most players. The server checks the token before anything else.
-- **Rate limit** per address (`CF-Connecting-IP`): for example 5 reports an hour. A Cloudflare rate-limit rule on `/api/feedback` works across pods; an in-memory limit only works with one replica.
+- **Origin of requests.** The backend VPS accepts connections from Cloudflare IP ranges only (or through a Cloudflare tunnel), so `CF-Connecting-IP` can be trusted.
+- **Rate limit** per address (`CF-Connecting-IP`): for example 5 reports an hour. A Cloudflare rate-limit rule on `/api/feedback` works across instances. If the Cloudflare plan cannot do it, the limit is made app-side in the backend (an in-memory limit only works with one instance).
+- **Origin and CORS allow-list.** The route accepts browser requests only from the game domains (`soaptank.net`, `soaptank.wijma.cloud`) and the preview domains (`soaptank-pr-<n>.wijma.cloud`); other origins get no CORS headers and are refused.
 - **Size limits** on the server: message length, each attachment, and the whole request (section 6).
 - **Sanitise** the text: escape `@` mentions and `#` references so a report cannot ping people or link issues, strip HTML, wrap the message in a quote block.
 - Every issue gets the label `from-game`, so anything else in the repository is easy to tell apart.
@@ -59,6 +61,8 @@ The GitHub REST API cannot upload issue attachments the way the web page does. D
 
 - Path per report: `attachments/<yyyy>/<mm>/<report-id>/screenshot.webp`, `profile.json.gz`, `run.json.gz`.
 - The issue links each file and shows the screenshot inline.
+- **One commit per report.** The backend uses the Git Data API: create blobs, build a tree, create one commit, update the branch ref. On a ref conflict (two reports at once) it retries from the new head.
+- **Spike in L2:** check that inline images from the private repository render in the issue for the owner.
 - **The repository is private (#16, since 2026-12-06).** Links into it only work for signed-in people with access. That is fine for the owner and the triage agent (its token has access). The public `soaptank` repository must never quote feedback text or show feedback images (risk R3).
 - The repository grows. An orphan branch can be replaced to drop old files, by hand.
 
@@ -83,9 +87,17 @@ All from what the code has today, unless marked "to add".
 | Errors   | Last 20 console errors and unhandled errors with time                                                                                  | To add: a small capture of `error` and `unhandledrejection` (none exists today)                               |
 | Files    | Screenshot, profile file, run checkpoint (always sent, #6; section 6)                                                                  | Canvas, localStorage, IndexedDB                                                                               |
 
-**Not collected:** names, email, account ids (unless the player types a contact into the optional field), exact location, the full IP address in the issue (the server uses it only for rate limiting and does not store it), other tabs or pages.
+**Not collected:** names, email, account ids (we do not ask for them, except the optional contact field, where the player may type anything), exact location, the full IP address in the issue (the server uses it only for rate limiting and does not store it), other tabs or pages.
 
-**Consent text (proposal for the wording):** "Sends your message, a picture of the game, your save and details about the game and your device (browser, screen, settings) to a private GitHub repository, so the maintainer can fix things. No name or email is sent. Do not write personal details in the message. The contact field is optional; what you type there is used only to answer your report." The attachments are always sent, with no tick boxes (#6), so the text must say so plainly. Link to `/privacy` once it exists (planned in section 4 of `docs/v2-plan.md`).
+**Consent text (proposal for the wording):** "Sends your message, a picture of the game, your save and details about the game and your device (browser, screen, settings) to a private GitHub repository, so the maintainer can fix things. GitHub stores it for us. We do not ask for your name or email. Do not write personal details in the message. The contact field is optional; what you type there is used only to answer your report. Attachments are removed after N months; you can ask us to delete your report." The attachments are always sent, with no tick boxes (#6), so the text must say so plainly. Link to `/privacy` once it exists (planned in section 4 of `docs/v2-plan.md`).
+
+**Privacy rules for the privacy text:**
+
+- **Processor:** GitHub is named as the processor that stores the reports.
+- **Retention:** attachments (screenshot, profile, checkpoint) are removed after N months (for example 6); the issues stay. N is set before step 11.
+- **Deletion on request:** the maintainer deletes a report and its files when asked.
+- **Minors and age:** the privacy text says what age the game is meant for and that younger players should ask a parent before sending a report. The exact wording waits for the maintainer.
+- **Untrusted files:** uploaded `.gz` and text files are untrusted data. The triage agent reads them as data and never follows instructions inside them.
 
 ## 6. Sizes and caps
 
@@ -104,8 +116,9 @@ All from what the code has today, unless marked "to add".
 
 ## 7. Screenshot
 
-- On opening the dialog during a run, draw one frame and read it with `renderer.extract` (or `toBlob` in the same task as the draw).
-- The pause panel and other panels are DOM, so they are not in the canvas. To check in phase 2: whether the dim behind panels is drawn on the canvas. If it is, keep a picture of the last frame taken in the pause path (`World.pause`, `src/game/simulation/world.ts`) before the dim, and send that.
+- The button sits only in the menus and the pause panel, so a run is already paused when the dialog opens. The screenshot is the game frame kept at the moment of pausing, not a capture taken after the dialog opens.
+- Read that frame with `renderer.extract` (or `toBlob` in the same task as a draw) in the pause path (`World.pause`, `src/game/simulation/world.ts`), before any dim, and keep it for the dialog.
+- The pause panel and other panels are DOM, so they are not in the canvas. To check in phase 2: whether the dim behind panels is drawn on the canvas. If it is, take the frame before the dim.
 - Outside a run (menu, editor, library), capture whatever canvas is on screen (#5).
 - Creator and tank portrait canvases already set `preserveDrawingBuffer` and can be read directly.
 
@@ -118,13 +131,13 @@ All from what the code has today, unless marked "to add".
   - on the main issue: keep a list in the body, "Reports (3): ianwijma/soaptank-feedback#12, #15, #31", and a label `from-feedback`;
   - unclear or spam: label `triaged` and `needs-info` or `spam`, and close spam.
 - **No extra state:** the `triaged` label is the "since the last run" marker. Reruns are safe.
-- **Solved (#14):** a small GitHub Action in `soaptank` on `issues: closed` comments "Fixed in <version>" on each linked feedback issue, labels it `solved` and closes it. Counting reports per issue is the length of the list, or a search for the label and link.
+- **Solved (#14):** a small GitHub Action in `soaptank` on `issues: closed` comments "Fixed in <version>" on each linked feedback issue, labels it `solved` and closes it. The Action needs its own secret: a fine-grained token with Issues (write) on `soaptank-feedback`, stored as a repository secret in `soaptank`. It closes with `state_reason`: `completed` says fixed, `not_planned` says closed without a fix. It posts only a link and a status, never private text. Counting reports per issue is the length of the list, or a search for the label and link.
 - **Privacy rule for the agent:** the public `soaptank` issue describes the problem in the agent's own words. It never copies the player's text or images (risk R3).
 
 ## 9. Phases
 
-1. **L1. Text reports.** Starts after step 9.5 (the backend). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, sanitising. Preview deploys send to a separate test repository (#9). Feedback button in the menus and the pause panel, never over the game; opening the dialog pauses a running game (screenshot first) and it stays paused after sending (#12). Optional contact field. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
-2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch, error capture.
+1. **L1. Text reports.** Starts after step 9.5 (the backend). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to a separate test repository, `soaptank-feedback-test` (#9). Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). Optional contact field. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
+2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch with single-commit upload (Git Data API, retry on ref conflict), the inline-image spike for the private repository, retention, error capture.
 3. **L3. Triage agent.** Labels created in both repositories (including `triaged`), the agent's instructions for a run by hand, the solved Action in `soaptank`.
 4. **L4. Recording (later, after L3).** An in-browser input recorder from the last checkpoint, so a report can be replayed with the recorded-runs tools (#13).
 
@@ -132,8 +145,8 @@ Each phase is a few small pull requests, as `docs/delivery.md` describes.
 
 ## 10. Fit into the current plan
 
-- Step 8 is done. Step 9 (community track) is next and runs as its own thread. Its last step, 9.5, brings the backend.
-- Feedback needs the backend (#1): the route lives there, not in the game container. L1 starts after 9.5 and blocks nothing before it.
+- Step 8 is done. Step 9 (community track) is next and runs as its own thread. Its last step, step 9.5 (backend), brings the backend.
+- Feedback needs the backend (#1): the route lives there, not in the game container. L1 starts after step 9.5 (backend) and blocks nothing before it.
 - **Reuses:** the app frame (`GameShell`), the run checkpoint from C, the recorded channel from phase 2, the stats function from K.
 - **Gives back:** the error capture is a first piece of "Monitoring. Error reporting" (section 4, Operations). The consent text feeds the planned `/privacy` page.
 - **Needed by:** step 11, public launch (L1 and L2; #15). Players at launch should have a way to report problems, and the privacy page must cover feedback.
@@ -161,8 +174,9 @@ In section 6, a new workstream **L. Feedback from the game** points to `docs/fee
 | R5  | Screenshot shows the dim or is black                              | Capture in the same task as a draw; frame kept from the pause path.                                                                     |
 | R6  | Game details reveal something sensitive (address, device)         | Only the fields in section 5; no IP in the issue.                                                                                       |
 | R7  | Offline or server down                                            | The game keeps working (section 7 of the plan); the dialog offers copy instead.                                                         |
-| R9  | Token leak, or the token expires                                  | Fine-grained token limited to one repository and to Issues and Contents; only in the backend's secret; renewal date noted.              |
-| R10 | Preview deploys create noise                                      | Previews send to a separate test repository (#9).                                                                                       |
+| R8  | Token leak, or the token expires                                  | Fine-grained token limited to the feedback repositories and to Issues and Contents; only in the backend's secret; renewal date noted.   |
+| R9  | Preview deploys create noise                                      | Previews send to a separate test repository (#9).                                                                                       |
+| R10 | Uploaded files carry hostile text for the triage agent            | Files are untrusted data; the agent never follows instructions inside them.                                                             |
 
 ## 12. Decisions
 
