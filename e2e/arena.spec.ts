@@ -217,6 +217,47 @@ test('Back out of the pause settings leaves no settings panel behind', async ({ 
   expect(errors).toEqual([]);
 });
 
+test('"Try it" in the code window drives that tank and keeps it out of the library', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await page.getByRole('button', { name: 'My tanks', exact: true }).click();
+  const saved = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks);
+  const before = await saved();
+  await page.getByRole('button', { name: 'PASTE CODE' }).click();
+  const code = page.getByRole('dialog', { name: 'Import tank code' });
+  const field = code.getByRole('textbox', { name: 'Tank code' });
+  const tryIt = code.getByRole('button', { name: 'TRY IT' });
+
+  // A bad code and an enemy tank's code say why, and nothing opens.
+  await field.fill('not a code');
+  await tryIt.click();
+  await expect(code.getByRole('alert')).toHaveText('Paste a complete tank code.');
+  await field.fill(tanks.enemy_tanks[0].sourceCode);
+  await tryIt.click();
+  await expect(code.getByRole('alert')).toHaveText(
+    'This is an enemy tank. Only a player tank can be driven.',
+  );
+
+  const chosen = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  await field.fill(chosen.sourceCode);
+  await tryIt.click();
+  await arenaShown(page);
+  expect(path(page)).toBe('/arena');
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe(chosen.name);
+  expect(await saved()).toEqual(before);
+
+  // The choice is for that visit: from the menu the arena drives the last-used or basic tank.
+  await page.goBack();
+  await page.getByRole('button', { name: 'Back to main menu' }).click();
+  await waitForMainMenu(page);
+  await enter(page);
+  expect(await withWorld(page, (world) => world.player.design.name)).not.toBe(chosen.name);
+  expect(errors).toEqual([]);
+});
+
 test('the panel starts under the weapon panel of a tank with many weapons', async ({ page }) => {
   // The Assassin: three kinds of weapon, a secondary one among them.
   const heavy = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;

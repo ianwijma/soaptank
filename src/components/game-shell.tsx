@@ -122,6 +122,8 @@ export default function GameShell() {
   const [pace, setPace] = useState<Pace>(1);
   // While a touch stick is held the arena's panel folds out of the way.
   const [stickHeld, setStickHeld] = useState(false);
+  // The tank a caller asked the arena to drive, for that one visit; null: the last-used one.
+  const [arenaChoice, setArenaChoice] = useState<TankDesign | null>(null);
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
@@ -351,6 +353,7 @@ export default function GameShell() {
       if (overlay === 'settings' && profile) persist(profile);
       setOverlay(null);
       setWorld(null);
+      setArenaChoice(null);
       setMusicRequest({ mode: 'menu' });
     }
     if (next === 'menu' && screen !== 'menu' && profile) {
@@ -518,13 +521,13 @@ export default function GameShell() {
     setOverlay(null);
   }
   /**
-   * A World with the arena option, driving the last-used or the basic tank. It has no callbacks
-   * and no run keeper: nothing that happens in it reaches the profile or a run save.
+   * A World with the arena option, driving the chosen, the last-used or the basic tank. It has no
+   * callbacks and no run keeper: nothing that happens in it reaches the profile or a run save.
    */
   function startArena(current: Profile) {
     const next = new World(
       [],
-      [arenaTank(current.progression, STARTER)],
+      [arenaTank(current.progression, STARTER, arenaChoice)],
       undefined,
       stage.effects,
       new ProfileClassAllowance(),
@@ -545,6 +548,13 @@ export default function GameShell() {
   useEffect(() => {
     if (screen === 'arena' && pack && profile && !world) startArena(profile);
   }, [screen, pack, profile, world]);
+  /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
+  function tryInArena(tank: TankDesign) {
+    // Already in the arena: drop its World, so the next one drives the new tank.
+    if (screen === 'arena') setWorld(null);
+    setArenaChoice(tank);
+    showScreen('arena');
+  }
   function openUpgradeMenu(target: World, automatic: boolean) {
     upgradeRef.current?.menu.dispose();
     const menu = new UpgradeMenu(
@@ -1115,6 +1125,7 @@ export default function GameShell() {
                 tanks={profile.tanks}
                 onBack={() => showScreen('menu')}
                 onEdit={(t) => edit(t)}
+                onTry={tryInArena}
                 onImport={(tank) =>
                   updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }))
                 }

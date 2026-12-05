@@ -18,8 +18,14 @@ export function arenaPlace(player: Vec, distance: number): Vec {
 }
 
 /**
- * The tank the arena drives: the last one of the saved progression, which is the latest run's
- * highest, or the basic tank.
+ * The tank the arena drives: the one a caller chose, or else the last one of the saved progression
+ * (the latest run's highest), or the basic tank.
  */
-export const arenaTank = (progression: readonly TankDesign[], basic: TankDesign) =>
-  progression.at(-1) ?? basic;
+export const arenaTank = (
+  progression: readonly TankDesign[],
+  basic: TankDesign,
+  chosen: TankDesign | null = null,
+) => chosen ?? progression.at(-1) ?? basic;
+
+/** Whether the arena can drive a design: a player tank (`avatar`), not an enemy one. */
+export const drivableInArena = (design: TankDesign) => design.avatar;
