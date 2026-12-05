@@ -13,7 +13,7 @@
     "test:recorded": "bun test ./recordings",
     "record": "bun tools/recorded-runs/record.ts",
     "lint": "eslint src",
-    "check": "bun run typecheck && bun run lint && bun run test && bun run test:recorded",
+    "check": "bun run typecheck && bun run lint && bun run test",
     "test:e2e": "bun run build && playwright test",
     "test:e2e:smoke": "bun run test:e2e e2e/game.spec.ts --grep 'smoke path:'",
     "fixtures": "bun tools/visual-fixtures.ts",

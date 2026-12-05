@@ -2,7 +2,7 @@ import { setFieldFixtureLayout } from '../tools/fixtures/field-layout';
 import { expect, test } from 'bun:test';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { spawnPickups, tickPickups } from '../src/game/simulation/pickups';
-import { clearPickups, PickupChildRemovalError } from '../src/game/simulation/pickup-display';
+import { clearPickups } from '../src/game/simulation/pickup-display';
 import { Random } from '../src/game/core/math';
 
 const children = (world: World, field = world.field) => [...world.pickupDisplays.owned(field)];
@@ -116,15 +116,16 @@ test('collection explicitly removes the actual child and keeps its detached life
   expect(world.stats.collected).toBe(1);
 });
 
-test('outside callback splices before physical removal and defers the next Run entry', () => {
+test('a pickup outside the border stays in play, clamped to it', () => {
   const world = born(),
     [a, b] = world.pickups;
   a.x = 1000;
-  const x = b.x;
+  a.y = 0;
   tickPickups(world);
-  expect(children(world)).toEqual([b]);
-  expect(world.pickups).toEqual([b]);
-  expect(b.x).toBe(x);
+  expect(children(world)).toEqual([a, b]);
+  expect(world.pickups).toEqual([a, b]);
+  expect(a.dead).toBe(false);
+  expect(a.x).toBeLessThanOrEqual(415);
 });
 
 test('bulk cleanup walks the Run vector; array-removed display-only children survive', () => {
@@ -135,19 +136,6 @@ test('bulk cleanup walks the Run vector; array-removed display-only children sur
   expect(world.pickups).toEqual([]);
   expect(children(world)).toEqual([a]);
   expect(world.pickupDisplays.read(b)?.parent).toBeNull();
-});
-
-test('stale callbacks keep the splice-before-removeChild failure instead of removing a new parent', () => {
-  const world = born(1),
-    old = world.field,
-    a = world.pickups[0];
-  world.jump({ x: 1, y: 0 });
-  const next = world.transit!.next;
-  world.pickupDisplays.attach(a, next);
-  a.x = 1000;
-  expect(() => tickPickups(world)).toThrow(PickupChildRemovalError);
-  expect(world.runtimeFor(old).pickups).toEqual([]);
-  expect(children(world, next)).toEqual([a]);
 });
 
 test('playback keeps its roots and animated poses without consuming gameplay RNG', () => {

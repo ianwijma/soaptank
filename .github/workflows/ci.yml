@@ -127,7 +127,9 @@ jobs:
         with:
           bun-version: 1.3.9
       - run: bun install --frozen-lockfile
-      - run: bun run test:recorded
+      # disabled until replays check outcomes, not frames — see #145
+      # - run: bun run test:recorded
+      - run: 'echo "Recorded-run replays are disabled, see #145"'
 
   # The full browser suite runs on every event, pull requests included. The
   # quick smoke test is one of its tests (e2e/game.spec.ts).

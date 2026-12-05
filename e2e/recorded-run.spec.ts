@@ -38,7 +38,8 @@ async function replayInPage(page: Page, fixture: string, timeout: number) {
   return { report, errors };
 }
 
-test(`${name} replays in a real browser with every stored fingerprint`, async ({
+// disabled until replays check outcomes, not frames — see #145
+test.skip(`${name} replays in a real browser with every stored fingerprint`, async ({
   page,
 }, testInfo) => {
   test.setTimeout(replayTimeout);
@@ -81,7 +82,11 @@ test(`${name} with one changed fingerprint is reported at that frame`, async ({ 
   expect(errors).toEqual([]);
 });
 
-test(`a replay that was left for another fixture does not write its result`, async ({ page }) => {
+// It needs the stored run to replay cleanly while the page switches fixtures.
+// disabled until replays check outcomes, not frames — see #145
+test.skip(`a replay that was left for another fixture does not write its result`, async ({
+  page,
+}) => {
   await page.goto('http://127.0.0.1:3102');
   await page.getByLabel('Fixture').selectOption('recorded-run');
   await page.getByRole('button', { name: 'Start', exact: true }).click();

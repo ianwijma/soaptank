@@ -125,12 +125,20 @@ function removePickup(world: World, pickup: Pickup, field: Field) {
 
 export function movePickup(world: World, pickup: Pickup) {
   // The pickup consults the current wrapper, which remains outgoing until promotion.
-  if (length(pickup) > BULLET_RADIUS * world.currentWrapper.scale) {
-    pickup.dead = true;
-    const callbackField = world.pickupDisplays.read(pickup)?.callbackField;
-    if (!callbackField) throw new Error('Pickup Run requires its Setup callback');
-    removePickup(world, pickup, callbackField);
-    return;
+  // A pickup past the border is not removed: it is put back on the border and its velocity is
+  // reflected off it (same speed), when it was heading outward.
+  const radius = BULLET_RADIUS * world.currentWrapper.scale,
+    reach = length(pickup);
+  if (reach > radius) {
+    const nx = pickup.x / reach,
+      ny = pickup.y / reach,
+      outward = pickup.vx * nx + pickup.vy * ny;
+    pickup.x = nx * radius;
+    pickup.y = ny * radius;
+    if (outward > 0) {
+      pickup.vx -= 2 * outward * nx;
+      pickup.vy -= 2 * outward * ny;
+    }
   }
   if (pickup.forced) pickup.scattering = false;
   if (pickup.scattering) {
@@ -157,7 +165,7 @@ export function movePickup(world: World, pickup: Pickup) {
 
 export function tickPickups(world: World) {
   collectPickups(world);
-  // Removals splice the live vector: the following pickup waits one frame.
+  // Movement never removes a pickup (bubbles bounce at the border); collection above does.
   for (let index = 0; index < world.pickups.length; index++) {
     const pickup = world.pickups[index];
     movePickup(world, pickup);
