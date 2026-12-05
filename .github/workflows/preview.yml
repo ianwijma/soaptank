@@ -2,8 +2,8 @@ name: Preview
 
 # Per-PR preview deployments (see "Preview deployments" in docs/deployment.md).
 #
-# For an open PR from a branch in this repo that has the `preview` label, this runs the CI checks
-# and then pushes one image built from the PR's head commit:
+# For an open PR from a branch in this repo that has the `preview` label, this pushes one image
+# built from the PR's head commit (the CI checks are not run here; the PR's own CI runs them):
 #
 #   ghcr.io/ianwijma/soaptank:pr-<n>-<head sha>
 #
@@ -43,8 +43,9 @@ env:
   HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
 jobs:
-  checks:
+  image:
     # Same-repo PRs only; open; and either just labelled `preview` or a new commit on a labelled PR.
+    # No CI checks first: the PR's own CI runs them, and a preview should be up as fast as possible.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.state == 'open' && (
@@ -52,16 +53,6 @@ jobs:
         (contains(fromJSON('["opened", "synchronize", "reopened"]'), github.event.action) &&
          contains(github.event.pull_request.labels.*.name, 'preview'))
       )
-    permissions:
-      contents: read
-    uses: ./.github/workflows/ci.yml
-    with:
-      # The head commit, the one the image is built from, not the merge commit the PR's own CI
-      # checks: a fix on the base must not make a preview pass that lacks it.
-      ref: ${{ github.event.pull_request.head.sha }}
-
-  image:
-    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

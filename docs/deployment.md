@@ -49,9 +49,9 @@ There is no `latest`. It can also be run by hand from the Actions tab (`workflow
 
 Any open PR from a branch in this repo can get its own copy of the game. The homelab's Argo CD ApplicationSet (pull request generator) deploys it; this repo builds the image.
 
-**To get one, add the `preview` label to the PR.** After the checks pass, a comment on the PR gives the address, `https://soaptank-pr-<n>.wijma.cloud`, where `<n>` is the PR number.
+**To get one, add the `preview` label to the PR.** Once the image is built, a comment on the PR gives the address, `https://soaptank-pr-<n>.wijma.cloud`, where `<n>` is the PR number.
 
-**When it updates.** Every push to a labelled PR runs the CI checks, builds the image from the PR's head commit and updates the comment. Argo CD polls, so the new commit goes live about 3 to 5 minutes after the comment changes. A new push cancels a build that is still running.
+**When it updates.** Every push to a labelled PR builds the image (without waiting for the CI checks, which run as the PR's own CI) from the PR's head commit and updates the comment. Argo CD polls, so the new commit goes live about 3 to 5 minutes after the comment changes. A new push cancels a build that is still running.
 
 **When it is deleted.** Removing the label, closing the PR or merging it deletes the preview (Argo CD stops seeing the PR), and the comment says so. Closing or merging also deletes the PR's images from GHCR. Removing the label keeps them, so adding it back on the same commit is quick.
 
@@ -74,12 +74,12 @@ Preview images are built without a provenance attestation, so each tag is exactl
 
 | File | Runs on | Does |
 | --- | --- | --- |
-| `.github/workflows/preview.yml` | `pull_request`: opened, synchronize, reopened, labeled, unlabeled, closed | Runs `ci.yml`, builds and pushes the image, keeps the sticky comment, deletes `pr-<n>-*` versions on close |
+| `.github/workflows/preview.yml` | `pull_request`: opened, synchronize, reopened, labeled, unlabeled, closed | Builds and pushes the image, keeps the sticky comment, deletes `pr-<n>-*` versions on close |
 | `.github/workflows/preview-expiry.yml` | Daily at 04:17 UTC, and by hand | Removes the label from PRs whose head commit is older than `MAX_AGE_DAYS` (7), updates the comment |
-| `.github/workflows/ci.yml` | Also `workflow_call` | The checks a preview and a release need to pass first |
+| `.github/workflows/ci.yml` | Also `workflow_call` | The checks a release needs to pass first (a preview does not wait for them) |
 | `.github/actions/build-image` | Used by `images.yml`, `preview.yml` and `release.yml` | Builds and pushes the image |
 
-A labelled PR runs the CI suite twice: once as the PR's own CI and once inside the preview. Both start together, so they compete for GitHub's 20 parallel jobs (see [delivery.md](delivery.md), "What CI runs").
+A labelled PR runs the CI suite once, as the PR's own CI. The preview builds in parallel and does not wait for it, so a preview can go live from a commit whose checks fail.
 
 Run the expiry by hand from the Actions tab; the dry-run box is ticked by default and only lists what would expire. A label removed by the expiry workflow does not trigger `preview.yml` (GitHub does not start workflows from `GITHUB_TOKEN` events), so the expiry workflow writes the comment itself.
 
