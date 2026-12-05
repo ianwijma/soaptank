@@ -1,5 +1,5 @@
 # Build context: repository root.
-#   docker build -t soaptank .
+#   docker build --build-arg BUILD_COMMIT="$(git rev-parse HEAD)" -t soaptank .
 # Runs the Next.js standalone server (next.config.ts, `output: 'standalone'`) on port 8080. See
 # docs/deployment.md, "Images".
 FROM oven/bun:1.3.9-alpine AS bun

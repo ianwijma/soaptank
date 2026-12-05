@@ -5,11 +5,23 @@ export function versionLabel(version: string, commit: string, release: boolean):
   return release || !short ? name : `${name} · ${short}`;
 }
 
-/** Set at build time by next.config.ts. Reads must stay literal so Next inlines them. */
+/**
+ * Set at build time by next.config.ts. Each read must stay a literal `process.env.NAME` so Next
+ * inlines it. Bundlers that define nothing (the Bun browser fixtures) leave `process` undefined,
+ * so a failed read falls back to no value.
+ */
+function read(get: () => string | undefined): string | undefined {
+  try {
+    return get();
+  } catch {
+    return undefined;
+  }
+}
+
 export function buildVersionLabel(): string {
   return versionLabel(
-    process.env.NEXT_PUBLIC_APP_VERSION ?? '0.0.0',
-    process.env.NEXT_PUBLIC_BUILD_COMMIT ?? '',
-    process.env.NEXT_PUBLIC_BUILD_RELEASE === '1',
+    read(() => process.env.NEXT_PUBLIC_APP_VERSION) ?? '0.0.0',
+    read(() => process.env.NEXT_PUBLIC_BUILD_COMMIT) ?? '',
+    read(() => process.env.NEXT_PUBLIC_BUILD_RELEASE) === '1',
   );
 }
