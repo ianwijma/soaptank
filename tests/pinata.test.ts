@@ -129,10 +129,14 @@ describe('the spawn', () => {
     expect(boss.transit!.next.enemies.some((tank) => tank.pinata)).toBe(false);
   });
 
-  test('moves no sequence of the rules: the world generator ends where it did without it', () => {
+  test('moves no roll of the rules at its spawn: the world generator is unchanged up to and including it', () => {
+    // After the spawn only: the piñata then moves like other enemies, on the shared generator.
     const state = (spawns: boolean) => {
-      const world = arrival(33, spawns);
-      return { rng: world.rng.state, uid: world.nextId(), kinds: world.field.enemies.length };
+      const world = new World([], [], 33);
+      world.pinataRng.next = () => (spawns ? 0 : 0.99);
+      world.jump({ x: 1, y: 0 });
+      const next = world.transit!.next;
+      return { rng: world.rng.state, uid: world.nextId(), kinds: next.enemies.length };
     };
     const without = state(false),
       withOne = state(true);
@@ -208,56 +212,43 @@ describe('the wave rules', () => {
   });
 });
 
-describe('the flight', () => {
-  const fresh = (x: number, y: number, rotation = 0) => {
-    const tank = createTank(1, PINATA, 'enemy', x, y, undefined, undefined, undefined, false, true);
-    tank.rotation = rotation;
-    return tank;
-  };
-
-  test('runs away from the avatar at its speed', () => {
-    const tank = fresh(100, 0, 0),
-      avatar = { x: 0, y: 0 };
-    const rng = new Random(1);
-    let before = Math.hypot(tank.x - avatar.x, tank.y - avatar.y);
-    for (let i = 0; i < 30; i++) {
-      moveActor(tank, 1, rng, avatar);
-      const gap = Math.hypot(tank.x - avatar.x, tank.y - avatar.y);
-      expect(gap).toBeGreaterThan(before);
-      expect(gap - before).toBeLessThanOrEqual(2.5 + 1e-6);
-      before = gap;
-    }
+describe('the movement', () => {
+  test('is the movement of other enemies, at its own speed: it does not flee', () => {
+    const tank = createTank(
+      1,
+      PINATA,
+      'enemy',
+      100,
+      0,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      true,
+    );
+    tank.rotation = 0;
+    // Facing the avatar, it keeps its heading and moves forward by its speed; it does not turn away.
+    moveActor(tank, 1, new Random(1), { x: 200, y: 0 });
+    expect(tank.rotation).toBe(0);
+    expect(tank.x).toBeCloseTo(100 + PINATA_SPEED, 1);
+    expect(tank.y).toBe(0);
   });
 
-  test('turns round to run away when the avatar is in front, at most by its turn rate', () => {
-    const tank = fresh(100, 0, 180),
-      avatar = { x: 0, y: 0 };
-    moveActor(tank, 1, new Random(1), avatar);
-    expect(180 - Math.abs(tank.rotation)).toBeCloseTo(2.5 * TURN_PER_SPEED, 5);
-  });
-
-  test('slides along the edge and never leaves the field', () => {
-    const tank = fresh(380, 0, 0),
-      avatar = { x: 300, y: 0 };
-    const rng = new Random(1);
-    for (let i = 0; i < 600; i++) {
-      moveActor(tank, 1, rng, avatar);
-      expect(Math.hypot(tank.x, tank.y)).toBeLessThanOrEqual(FIELD_RADIUS);
-    }
-    // Pressed against the wall, it kept moving along it instead of sticking.
-    const here = { x: tank.x, y: tank.y };
-    for (let i = 0; i < 30; i++) moveActor(tank, 1, rng, avatar);
-    expect(Math.hypot(tank.x - here.x, tank.y - here.y)).toBeGreaterThan(20);
-  });
-
-  test('is not popped by the sumo rule, whatever the ring', () => {
+  test('is popped by the edge rule, like other enemies', () => {
     const world = arrival(21, true);
     const bonus = world.field.enemies.find((tank) => tank.pinata)!;
     bonus.x = FIELD_RADIUS * 2;
     bonus.y = 0;
+    bonus.reward = 240;
+    const pickups = world.runtimeFor(world.currentWrapper).pickups;
+    const before = pickups.length;
     world.step(emptyInput());
-    expect(bonus.dead).toBe(false);
-    expect(world.stats.sumo).toBe(0);
+    expect(bonus.dead).toBe(true);
+    expect(world.stats.sumo).toBe(1);
+    // It still drops its burst of reward bubbles.
+    const dropped = pickups.slice(before);
+    expect(dropped.length).toBeGreaterThan(1);
+    expect(sum(dropped.map((pickup) => pickup.value))).toBe(240);
   });
 });
 

@@ -1002,8 +1002,6 @@ export class World {
     if (
       tank.dead ||
       boss ||
-      // The piñata flees along the edge and is never popped by the sumo rule.
-      tank.pinata ||
       target ||
       length(tank) + tank.radius / 2 <= FIELD_RADIUS * this.currentField.scale
     )

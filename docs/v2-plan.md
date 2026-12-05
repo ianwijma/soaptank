@@ -282,7 +282,7 @@ The maintainer confirmed these. Levelling is too slow today, and the piñata spe
 | Reward | 3 times the reward of the strongest enemy in the same wave, capped at the reward cap of 500. | Decided |
 | Stats | Hand-set, like the bosses. This is an exception to "Stats come from the build" and "Boss stats" above. | Decided |
 | Look | A normal tank with a bubble-colour shimmer (the colours of the growth bubbles), drawn by the renderer. | Decided |
-| Movement | It flees from the player. | Decided |
+| Movement | It moves like other enemies, at its own speed. The edge rule applies to it like any other enemy. | Decided |
 | Death drop | A burst of many small bubbles. | Decided |
 | Late kill | The bubbles of a piñata killed after the field is cleared are pulled to the player, like the cleared field's other bubbles. | Decided |
 
@@ -1282,7 +1282,7 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 
 **Left for implementation:**
 
-- The piñata tank must not count toward or break the wave rules (see the wave-cut-short gap in workstream H). Its exact health and flee speed are left for implementation.
+- The piñata tank must not count toward or break the wave rules (see the wave-cut-short gap in workstream H). Its exact health and speed are left for implementation.
 
 Decided on 2026-12-03 and recorded in section 2: what happens when health reaches zero at the lowest level, what editing the tank in a run keeps (health and growth), the boss trigger (level 6 with the growth bar half full, on the first crossing into a field not visited before), the Back button of the edit menu, health from weapons, the player health factors and the lowest player health, speed from size alone at the start, the widened wave bounds, the stats panel of today's creator, and the profiles (six slots, the selector, broken profiles and the `.soapprofile` file).
 

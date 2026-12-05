@@ -158,7 +158,7 @@ export interface Tank extends Vec {
   boss: boolean;
   /**
    * Set at creation, for the piñata the wave spawn adds (the `PINATA` design). It has hand-set
-   * stats, flees from the player, is not counted as a field enemy for clearing and drops a burst
+   * stats, moves like other enemies, is not counted as a field enemy for clearing and drops a burst
    * of small bubbles. The renderer reads it for the shimmer.
    */
   pinata?: boolean;

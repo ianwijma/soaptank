@@ -18,7 +18,7 @@ const vectorLength = (v: Vec) => Math.sqrt(v.x * v.x + v.y * v.y);
 export type MovingActor = Pick<
   Tank,
   'x' | 'y' | 'side' | 'design' | 'boss' | 'rotation' | 'radius' | 'velocity' | 'status'
-> & { pinata?: boolean; movement: ActorMovementState; guns?: Tank['guns'] };
+> & { movement: ActorMovementState; guns?: Tank['guns'] };
 export const createActorMovement = (point: Vec = { x: 0, y: 0 }): ActorMovementState => ({
   frames: 0,
   rate: 0,
@@ -86,43 +86,6 @@ function advanceTurn(t: MovingActor, scale: number, speed: number, turn: number,
     m.lastAngle = actorHeading({ x: 0, y: 0 }, t);
   }
 }
-/**
- * The piñata's flight: it turns (at its turn rate) to face directly away from the avatar and
- * moves forward at its speed. The field's edge does not stop it from sliding: the direction it
- * aims for loses its outward part at the edge, and the position never leaves the field.
- */
-function fleeActor(t: MovingActor, fieldScale: number, speed: number, turn: number, avatar?: Vec) {
-  const limit = FIELD_RADIUS * fieldScale - t.radius / 2;
-  if (avatar) {
-    let away = { x: t.x - avatar.x, y: t.y - avatar.y };
-    const gap = vectorLength(away);
-    if (gap > 0) away = { x: away.x / gap, y: away.y / gap };
-    else away = actorDirection(t.rotation, 1);
-    const reach = vectorLength(t);
-    if (reach > 0 && reach + speed * 10 >= limit) {
-      const nx = t.x / reach,
-        ny = t.y / reach,
-        outward = away.x * nx + away.y * ny;
-      if (outward > 0) {
-        away = { x: away.x - outward * nx, y: away.y - outward * ny };
-        // Straight against the edge: either way along it, so it never sticks.
-        if (vectorLength(away) < 0.1) away = { x: -ny, y: nx };
-      }
-    }
-    const delta = actorAngle(actorHeading({ x: 0, y: 0 }, away) - t.rotation);
-    t.rotation = actorAngle(t.rotation + Math.max(-turn, Math.min(turn, delta)));
-  }
-  const forward = actorDirection(t.rotation, speed);
-  t.x += forward.x + t.velocity.x;
-  t.y += forward.y + t.velocity.y;
-  const reach = vectorLength(t);
-  if (reach > limit) {
-    t.x *= limit / reach;
-    t.y *= limit / reach;
-  }
-  t.x = displayPixel(t.x);
-  t.y = displayPixel(t.y);
-}
 /** The behavior run sets next-frame swarmPoint. */
 export function moveActor(t: MovingActor, fieldScale: number, rng: Random, avatar?: Vec) {
   const m = t.movement,
@@ -141,11 +104,6 @@ export function moveActor(t: MovingActor, fieldScale: number, rng: Random, avata
     m.lastAngle = 0;
     // The boss turns by its base speed, without a sticky shot's slowdown.
     if (avatar) planTurn(t, avatar, turnRate(t, 1, actorSpeed(t)));
-    dampForce(t);
-    return;
-  }
-  if (t.pinata) {
-    fleeActor(t, fieldScale, speed, turn, avatar);
     dampForce(t);
     return;
   }
