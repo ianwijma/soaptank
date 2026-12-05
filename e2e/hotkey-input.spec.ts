@@ -90,7 +90,9 @@ async function rightClickPlaces(page: Page) {
   return { onStage: { x: box.x + box.width * 0.8, y }, outside: { x: box.x / 2, y } };
 }
 
-test('with the right button unbound the context menu is blocked nowhere', async ({ page }) => {
+test('with the right button unbound the context menu is still blocked everywhere', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await waitForMainMenu(page);
@@ -105,7 +107,7 @@ test('with the right button unbound the context menu is blocked nowhere', async 
   for (const place of [onStage, outside]) {
     await page.evaluate(() => delete document.body.dataset.contextMenu);
     await page.mouse.click(place.x, place.y, { button: 'right' });
-    await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'false');
+    await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'true');
   }
 });
 
@@ -161,11 +163,11 @@ test('the right button fires once bound, with no context menu; a conflicting bin
   await expect.poll(() => shotsFired(page), { timeout: 15000 }).toBeGreaterThan(before);
   await page.mouse.up({ button: 'right' });
   await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'true');
-  // Beside the stage the browser keeps its menu, during play too. That menu would swallow the
-  // button's release, so the fire stops although the button is still down here.
+  // Beside the stage the game cancels the menu too (`GameShell`), but still lets go of the fire,
+  // as the button's release could go astray, so the fire stops although the button is still down.
   await page.mouse.move(outside.x, outside.y);
   await page.mouse.down({ button: 'right' });
-  await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'false');
+  await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'true');
   const stopped = await worldStats(page);
   await expect
     .poll(async () => (await worldStats(page)).frames, { timeout: 15000 })
