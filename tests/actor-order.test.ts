@@ -208,6 +208,8 @@ test('destination enemy boundaries and death drops intentionally use the outgoin
   expect(world.runtimeFor(next).pickups).toEqual([]);
   expect(world.pickups.map((pickup) => pickup.value)).toEqual([5]);
   expect(world.pickups[0].x).toBe(250);
+  // The drop is outside the outgoing border; it is clamped there instead of removed.
   world.step(emptyInput());
-  expect(world.pickups).toEqual([]);
+  expect(world.pickups).toHaveLength(1);
+  expect(Math.hypot(world.pickups[0].x, world.pickups[0].y)).toBeLessThanOrEqual(415 * 2);
 });

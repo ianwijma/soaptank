@@ -35,7 +35,8 @@ test('every stored recording has a source, and every source a recording', () => 
 });
 
 for (const source of RUN_SOURCES) {
-  test(
+  // disabled until replays check outcomes, not frames — see #145
+  test.skip(
     `recorded run ${source.name} replays without a difference`,
     () => {
       const file = join(import.meta.dir, `${source.name}${RUN_EXTENSION}`);

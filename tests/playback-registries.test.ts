@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import type { Tank } from '../src/game/core/types';
 import { clearPickups } from '../src/game/simulation/pickup-display';
-import { movePickup, spawnPickups, tickPickups } from '../src/game/simulation/pickups';
+import { spawnPickups, tickPickups } from '../src/game/simulation/pickups';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
 import { setFieldFixtureLayout } from './fixtures/field-layout';
@@ -94,7 +94,7 @@ test('a disposed pose store stops advancing the clips it created for live tanks'
   expect(clip.age).toBe(age);
 });
 
-test('a collected, escaped or cleared pickup releases its clock', () => {
+test('a collected or cleared pickup releases its clock', () => {
   const world = new World([], [], 5);
   const spawn = () => {
     spawnPickups(world, far, 1);
@@ -103,11 +103,6 @@ test('a collected, escaped or cleared pickup releases its clock', () => {
   };
   spawn().collected = true;
   tickPickups(world);
-  expect(counts(world).pickups).toBe(0);
-
-  const escaped = spawn();
-  escaped.x = 10000;
-  movePickup(world, escaped);
   expect(counts(world).pickups).toBe(0);
 
   spawn();

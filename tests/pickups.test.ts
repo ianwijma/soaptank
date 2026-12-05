@@ -133,19 +133,19 @@ test('completion attraction cancels scattering and pulls at fourteen pixels from
   expect(value.vx).toBe(-14);
 });
 
-test('bounds are checked before moving; removal from the live vector defers its next pickup', () => {
+test('bounds are checked before moving; a pickup past the border bounces back at the same speed', () => {
   const world = new World([], [], 1);
   world.hitTest = () => false;
   const first = pickup(world, 414, { vx: 20, scattering: true });
-  const second = pickup(world, -200, { vx: 1, scattering: true });
   world.step(emptyInput());
   expect(first.x).toBe(432);
-  const secondX = second.x;
+  // Past the border: clamped to it, velocity reflected, then the normal step runs.
   world.step(emptyInput());
-  expect(world.pickups).toEqual([second]);
-  expect(second.x).toBe(secondX);
-  world.step(emptyInput());
-  expect(second.x).toBeGreaterThan(secondX);
+  expect(world.pickups).toEqual([first]);
+  expect(first.dead).toBe(false);
+  expect(first.vx).toBeCloseTo(-20 * 0.81);
+  expect(first.x).toBeCloseTo(415 + first.vx);
+  expect(first.x).toBeLessThan(415);
 });
 
 test('collection audio uses each field timer rather than the world-frame remainder and freezes in pause', () => {
