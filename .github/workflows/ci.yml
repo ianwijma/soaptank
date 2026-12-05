@@ -5,13 +5,12 @@ on:
   push:
     branches: [develop]
   workflow_dispatch:
-  # preview.yml and release.yml run these checks before they build an image.
+  # release.yml runs these checks before it builds an image.
   workflow_call:
     inputs:
       ref:
         description: >-
-          The commit to check. preview.yml passes the PR's head commit, the one
-          its image is built from. Empty checks the event's default commit (the
+          The commit to check. Empty checks the event's default commit (the
           merge commit for a pull request).
         type: string
         required: false
@@ -22,8 +21,8 @@ permissions:
 
 # A newer push to a pull request replaces its older run. Runs on develop and
 # manual runs each get their own group, so none cancels another. When called,
-# github.workflow is the caller's name, so a preview's checks and the pull
-# request's own CI run do not cancel each other.
+# github.workflow is the caller's name, so a release's checks and any other
+# CI run do not cancel each other.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
