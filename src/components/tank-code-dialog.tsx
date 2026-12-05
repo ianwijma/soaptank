@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { drivableInArena } from '@/game/core/arena-setup';
 import type { TankDesign } from '@/game/core/types';
 import { decodeTankCode, encodeTankCode } from '@/game/services/tank-code';
@@ -20,12 +20,21 @@ export function TankCodeDialog({
     [error, setError] = useState(''),
     [busy, setBusy] = useState(!!tank),
     [copied, setCopied] = useState(false);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   /** Reads the pasted code and hands the tank on; a bad one says why and changes nothing. */
   async function read(use: (design: TankDesign) => void) {
     setBusy(true);
     setError('');
     try {
-      use(await decodeTankCode(code));
+      const design = await decodeTankCode(code);
+      // Closed while the code was being read: nothing is done with it.
+      if (open.current) use(design);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to import this tank.');
     } finally {

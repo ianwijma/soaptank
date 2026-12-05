@@ -258,6 +258,29 @@ test('"Try it" in the code window drives that tank and keeps it out of the libra
   expect(errors).toEqual([]);
 });
 
+test('a code window closed while its code is read opens no arena', async ({ page }) => {
+  await openGame(page);
+  await page.getByRole('button', { name: 'My tanks', exact: true }).click();
+  await page.getByRole('button', { name: 'PASTE CODE' }).click();
+  const code = page.getByRole('dialog', { name: 'Import tank code' });
+  await code.getByRole('textbox', { name: 'Tank code' }).fill(tanks.avatar_defaults[0].sourceCode);
+  // The reading waits until the test lets it go on.
+  await page.evaluate(() => {
+    const real = crypto.subtle.importKey.bind(crypto.subtle) as (...a: unknown[]) => unknown;
+    const held = new Promise<void>((release) => Object.assign(window, { releaseCode: release }));
+    Object.assign(crypto.subtle, {
+      importKey: async (...a: unknown[]) => (await held, real(...a)),
+    });
+  });
+  await code.getByRole('button', { name: 'TRY IT' }).click();
+  await code.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(code).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as { releaseCode: () => void }).releaseCode());
+  await page.waitForTimeout(1000);
+  expect(path(page)).toBe('/library');
+  await expect(panel(page)).toHaveCount(0);
+});
+
 test('the panel starts under the weapon panel of a tank with many weapons', async ({ page }) => {
   // The Assassin: three kinds of weapon, a secondary one among them.
   const heavy = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
