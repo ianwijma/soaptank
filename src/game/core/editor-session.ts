@@ -5,7 +5,10 @@
 // Saving a tank ends its draft: nothing is unsaved then. Editing in a run keeps no draft; the run's
 // own tank is what is edited.
 
-import { initialEditorSnapshots, type EditorSnapshots } from '../simulation/editor-history';
+import { STARTER } from '../data/catalog';
+import { acceptedEditorParts, initialEditorSnapshots } from '../simulation/editor-history';
+import type { EditorSnapshots } from '../simulation/editor-history';
+import { validateDesign } from './profile-validation';
 import type { TankDesign } from './types';
 
 /** The build being worked on and its undo history. */
@@ -66,4 +69,83 @@ export function keepEditorDraft(
 
 export function dropEditorDraft(drafts: EditorDrafts, key: string): EditorDrafts {
   return Object.fromEntries(Object.entries(drafts).filter(([other]) => other !== key));
+}
+
+// --- Drafts on the device ---------------------------------------------------------------------
+// The drafts of one profile as text, so that the work survives a reload. The history has no cap in
+// the session, but a device's storage has: the text keeps the newest `PERSISTED_HISTORY` snapshots
+// of each draft (undo then reaches back that far after a reload; the build itself is whole).
+
+/** The version of the stored text; text of another version is not read. */
+export const EDITOR_DRAFTS_VERSION = 1;
+/** How many of the newest history snapshots of a draft are stored. */
+export const PERSISTED_HISTORY = 50;
+/** The most snapshots a stored draft may hold, whatever wrote it. */
+const HISTORY_READ_MAX = 1000;
+
+export function encodeEditorDrafts(
+  profileId: string,
+  drafts: EditorDrafts,
+  keep: number = PERSISTED_HISTORY,
+): string {
+  const kept = Object.fromEntries(
+    Object.entries(drafts).map(([key, draft]) => [
+      key,
+      { ...draft, history: draft.history.slice(-Math.max(1, keep)) },
+    ]),
+  );
+  return JSON.stringify({ version: EDITOR_DRAFTS_VERSION, profileId, drafts: kept });
+}
+
+/** A design the editor can hold: any valid design, and also one with no parts yet. */
+function editableDesign(value: unknown): value is TankDesign {
+  if (!value || typeof value !== 'object') return false;
+  const { parts } = value as TankDesign;
+  return (
+    Array.isArray(parts) &&
+    validateDesign(parts.length ? value : { ...value, parts: STARTER.parts })
+  );
+}
+
+function sameParts(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function readableDraft(value: unknown): value is EditorDraft {
+  if (!value || typeof value !== 'object') return false;
+  const { design, history, base, saveName } = value as EditorDraft;
+  return (
+    editableDesign(design) &&
+    editableDesign(base) &&
+    typeof saveName === 'string' &&
+    saveName.length <= 100 &&
+    Array.isArray(history) &&
+    history.length >= 1 &&
+    history.length <= HISTORY_READ_MAX &&
+    history.every((snapshot) =>
+      editableDesign({ ...STARTER, parts: Array.isArray(snapshot) ? snapshot : null }),
+    ) &&
+    // What the editor shows is what its history last accepted.
+    sameParts(acceptedEditorParts(history), design.parts)
+  );
+}
+
+/**
+ * The drafts a stored text holds for this profile. Text that is missing, damaged, of another
+ * version or another profile gives none; a draft that is not valid is left out, the others stay.
+ */
+export function decodeEditorDrafts(text: string | null, profileId: string): EditorDrafts {
+  if (!text) return {};
+  try {
+    const record: unknown = JSON.parse(text);
+    if (!record || typeof record !== 'object') return {};
+    const stored = record as { version?: unknown; profileId?: unknown; drafts?: unknown };
+    if (stored.version !== EDITOR_DRAFTS_VERSION || stored.profileId !== profileId) return {};
+    if (!stored.drafts || typeof stored.drafts !== 'object') return {};
+    return Object.fromEntries(
+      Object.entries(stored.drafts).filter(([, draft]) => readableDraft(draft)),
+    ) as EditorDrafts;
+  } catch {
+    return {};
+  }
 }

@@ -26,6 +26,7 @@ import {
 } from '../core/profile-validation';
 import { profileFromFile, profileToFile, readProfileValue } from '../core/profile-file';
 import type { Profile } from '../core/types';
+import { removeEditorDrafts } from './editor-drafts';
 import { runSaves } from './run-saves';
 
 export const SLOT_COUNT = 6;
@@ -524,8 +525,8 @@ export function duplicateSlot(
  * removed. If the removal of the record then fails, the selection is put back (best effort) and
  * the result is a failure.
  *
- * A deleted profile's run save is removed too. That is not waited for and a failure is not
- * reported: the profile is gone either way.
+ * A deleted profile's run save and editor drafts are removed too. That is not waited for and a
+ * failure is not reported: the profile is gone either way.
  */
 export function deleteSlot(
   slot: number,
@@ -544,6 +545,7 @@ export function deleteSlot(
     }
     localStorage.removeItem(slotKey(slot));
     runSaves.remove(slot);
+    removeEditorDrafts(slot);
     return { ok: true };
   } catch {
     if (unselected) {
