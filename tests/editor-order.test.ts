@@ -91,6 +91,8 @@ test('move to index drops the selection as one block at a list position', () => 
   expect(keys(moveToIndex(singles(), ['a'], -3))).toBe('b c d e a');
   expect(keys(moveToIndex(singles(), ['e'], 99))).toBe('e a b c d');
   expect(keys(moveToIndex(singles(), ['a'], Number.NaN))).toBe('b c d e a');
+  expect(keys(moveToIndex(singles(), ['e'], Infinity))).toBe('e a b c d');
+  expect(keys(moveToIndex(singles(), ['a'], -Infinity))).toBe('b c d e a');
   const parts = singles();
   expect(moveToIndex(parts, ['c'], 2)).toBe(parts);
 });
@@ -137,8 +139,13 @@ test('members that are apart are gathered at the first member, by every move', (
   expect(keys(normalizeGroups(apart))).toBe('a b x y');
   expect(placedRows(apart).map((r) => r.keys.join('+'))).toEqual(['y', 'x', 'a+b']);
   expect(keys(moveToFront(apart, ['x']))).toBe('a b y x');
-  expect(keys(moveUp(apart, ['y']))).toBe('a b x y');
   expect(keys(moveDown(apart, ['x']))).toBe('x a b y');
+  // A blocked move changes nothing, not even the gathering: the draw order stays as it is.
+  expect(moveUp(apart, ['y'])).toBe(apart);
+  expect(moveDown(apart, ['a'])).toBe(apart);
+  expect(moveToFront(apart, ['y'])).toBe(apart);
+  expect(moveToBack(apart, ['b'])).toBe(apart);
+  expect(moveToIndex(apart, ['y'], 0)).toBe(apart);
   // Already together: the same array comes back.
   const together = [part('a', 'b'), part('b', 'a'), part('x')];
   expect(normalizeGroups(together)).toBe(together);

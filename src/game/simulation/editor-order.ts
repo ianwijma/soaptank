@@ -40,6 +40,13 @@ const flatten = (parts: TankPart[], rows: TankPart[][]) => {
   return sameOrder(parts, result) ? parts : result;
 };
 
+/**
+ * The result of a move. When no row changed its place the move is a no-op and the parts come
+ * back untouched, even if some group is apart: a blocked move never changes the draw order.
+ */
+const settle = (parts: TankPart[], before: TankPart[][], after: TankPart[][]) =>
+  after.every((row, i) => row === before[i]) ? parts : flatten(parts, after);
+
 /** The list rows, front first. */
 export const placedRows = (parts: TankPart[]): PlacedRow[] =>
   rowsOf(parts)
@@ -60,7 +67,7 @@ export function moveToFront(parts: TankPart[], keys: string[]): TankPart[] {
   const rows = rowsOf(parts),
     picked = selectedRows(rows, keys);
   if (!picked.includes(true)) return parts;
-  return flatten(parts, [
+  return settle(parts, rows, [
     ...rows.filter((_, i) => !picked[i]),
     ...rows.filter((_, i) => picked[i]),
   ]);
@@ -71,7 +78,7 @@ export function moveToBack(parts: TankPart[], keys: string[]): TankPart[] {
   const rows = rowsOf(parts),
     picked = selectedRows(rows, keys);
   if (!picked.includes(true)) return parts;
-  return flatten(parts, [
+  return settle(parts, rows, [
     ...rows.filter((_, i) => picked[i]),
     ...rows.filter((_, i) => !picked[i]),
   ]);
@@ -82,7 +89,8 @@ export function moveToBack(parts: TankPart[], keys: string[]): TankPart[] {
  * front of it up to the front stays, so a block at the front does not move.
  */
 export function moveUp(parts: TankPart[], keys: string[]): TankPart[] {
-  const rows = rowsOf(parts),
+  const before = rowsOf(parts),
+    rows = [...before],
     picked = selectedRows(rows, keys);
   if (!picked.includes(true)) return parts;
   for (let i = rows.length - 2; i >= 0; i--) {
@@ -90,12 +98,13 @@ export function moveUp(parts: TankPart[], keys: string[]): TankPart[] {
     [rows[i], rows[i + 1]] = [rows[i + 1], rows[i]];
     [picked[i], picked[i + 1]] = [picked[i + 1], picked[i]];
   }
-  return flatten(parts, rows);
+  return settle(parts, before, rows);
 }
 
 /** Move each selected row one place toward the back. A block at the back does not move. */
 export function moveDown(parts: TankPart[], keys: string[]): TankPart[] {
-  const rows = rowsOf(parts),
+  const before = rowsOf(parts),
+    rows = [...before],
     picked = selectedRows(rows, keys);
   if (!picked.includes(true)) return parts;
   for (let i = 1; i < rows.length; i++) {
@@ -103,7 +112,7 @@ export function moveDown(parts: TankPart[], keys: string[]): TankPart[] {
     [rows[i], rows[i - 1]] = [rows[i - 1], rows[i]];
     [picked[i], picked[i - 1]] = [picked[i - 1], picked[i]];
   }
-  return flatten(parts, rows);
+  return settle(parts, before, rows);
 }
 
 /**
@@ -117,7 +126,8 @@ export function moveToIndex(parts: TankPart[], keys: string[], index: number): T
   if (!picked.includes(true)) return parts;
   const moving = rows.filter((_, i) => picked[i]).reverse(),
     staying = rows.filter((_, i) => !picked[i]).reverse();
-  const at = Math.max(0, Math.min(staying.length, Math.trunc(Number.isFinite(index) ? index : 0)));
+  // NaN is the front; an infinite index clamps to the back like any index past the end.
+  const at = Math.max(0, Math.min(staying.length, Math.trunc(Number.isNaN(index) ? 0 : index)));
   staying.splice(at, 0, ...moving);
-  return flatten(parts, staying.reverse());
+  return settle(parts, rows, staying.reverse());
 }
