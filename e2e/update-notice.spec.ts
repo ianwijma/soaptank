@@ -252,7 +252,7 @@ test('on the main menu a new version is offered, and reload takes it', async ({ 
   // Escape does nothing while the menu is still moving.
   await expect(page.locator('.main-menu-overlay')).toHaveAttribute('data-menu-busy', 'false');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Choose your tanks' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Enemy sources' })).toHaveCount(0);
   await expect(notice(page)).toBeVisible();
 
   await mark(page);

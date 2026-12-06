@@ -39,7 +39,7 @@ async function startRun(page: Page, savedAvatars: boolean, replaces = false) {
       .getByRole('button', { name: 'NEW GAME', exact: true })
       .click();
   } else await page.getByRole('button', { name: 'Play', exact: true }).click();
-  const sources = page.getByRole('dialog', { name: 'Choose your tanks' });
+  const sources = page.getByRole('dialog', { name: 'Enemy sources' });
   const saved = sources.getByRole('checkbox', { name: 'Use saved avatars from previous game' });
   if (savedAvatars) await saved.check();
   else if (await saved.isChecked()) await saved.uncheck();

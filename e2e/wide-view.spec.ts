@@ -303,7 +303,7 @@ for (const device of devices) {
       expect(Math.abs((await stageWidth()) - 550 * menuScale)).toBeLessThan(1);
       await page.getByRole('button', { name: 'Play', exact: true }).click();
       await page
-        .getByRole('dialog', { name: 'Choose your tanks' })
+        .getByRole('dialog', { name: 'Enemy sources' })
         .getByRole('button', { name: 'PLAY', exact: true })
         .click();
       await expect(page.locator('.game-canvas canvas')).toBeVisible();
@@ -331,7 +331,7 @@ for (const device of devices) {
         .getByRole('button', { name: 'NEW GAME', exact: true })
         // Waits until the menu behind has finished moving and the dialog takes presses.
         .click();
-      await expect(page.getByRole('dialog', { name: 'Choose your tanks' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Enemy sources' })).toBeVisible();
       expect(
         await page.evaluate(() => (window as unknown as { wrongScale: string[] }).wrongScale),
       ).toEqual([]);

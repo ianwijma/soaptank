@@ -51,11 +51,8 @@ export function validEnemySources(value: unknown): EnemySources {
 /** The choice with the player's library switched on or off; other sources and the mix stay. */
 export function withLibrary(choice: EnemySources, on: boolean): EnemySources {
   const others = choice.sources.filter((id) => id !== LIBRARY_SOURCE);
-  if (!on)
-    return {
-      mix: choice.mix === 'community' && !others.length ? 'builtin' : choice.mix,
-      sources: others,
-    };
+  // With no community source left there is nothing to mix in or to choose alone.
+  if (!on) return { mix: others.length ? choice.mix : 'builtin', sources: others };
   return {
     mix: choice.mix === 'builtin' ? 'mixed' : choice.mix,
     // Room is kept for it: a stored list never holds more than `SOURCE_COUNT_MAX`.

@@ -1,0 +1,217 @@
+'use client';
+import { enemyPool } from '@/game/core/enemy-pool';
+import {
+  DEFAULT_ENEMY_SOURCES,
+  LIBRARY_SOURCE,
+  SOURCE_MIXES,
+  withLibrary,
+  type EnemySources,
+  type SourceMix,
+} from '@/game/core/enemy-sources';
+import type { TankDesign } from '@/game/core/types';
+import { ENEMIES } from '@/game/data/catalog';
+import { Dialog } from './ui';
+
+const MIX_NAMES: Record<SourceMix, string> = {
+  builtin: 'Built-in only',
+  mixed: 'Mixed',
+  community: 'Community only',
+};
+/** How many names the pool lists before it says how many more there are. */
+const CHIPS = 8;
+
+/**
+ * The enemy sources screen (plan, workstream H; the maintainer's variant 1B): the mix and the
+ * sources on the left, the tier chart of the resulting pool on the right. The choice is the
+ * caller's `choice`; every change goes out through `onChange`, and nothing is kept until the
+ * caller does.
+ */
+export function EnemySourcesScreen({
+  choice,
+  library,
+  useAvatars,
+  canUseAvatars,
+  onChange,
+  onUseAvatars,
+  onPlay,
+  onClose,
+}: {
+  choice: EnemySources;
+  /** The player's saved tanks, avatars included: the screen counts the ones that can be enemies. */
+  library: readonly TankDesign[];
+  useAvatars: boolean;
+  canUseAvatars: boolean;
+  onChange: (choice: EnemySources) => void;
+  onUseAvatars: (on: boolean) => void;
+  onPlay: () => void;
+  onClose: () => void;
+}) {
+  const saved = library.filter((tank) => !tank.avatar).length;
+  // Saved tanks are in the pool only while a mix that takes community tanks is chosen.
+  const libraryOn =
+    choice.sources.includes(LIBRARY_SOURCE) && saved > 0 && choice.mix !== 'builtin';
+  /** A mix with community tanks needs a source that has some: it switches the library on. */
+  const pickMix = (mix: SourceMix) =>
+    onChange(
+      mix !== 'builtin' && !choice.sources.includes(LIBRARY_SOURCE)
+        ? withLibrary({ ...choice, mix }, true)
+        : { ...choice, mix },
+    );
+  const pool = enemyPool(choice, library);
+  // The share of saved tanks a mixed pool would have, for the bar of the mix cards.
+  const mixed = enemyPool({ mix: 'mixed', sources: choice.sources }, library);
+  const share = mixed.total ? (mixed.names.filter((n) => n.mine).length / mixed.total) * 100 : 0;
+  const builtinOn = choice.mix !== 'community';
+  return (
+    <Dialog title="Enemy sources" onClose={onClose} className="sources-screen">
+      <div className="sources-columns">
+        <div className="sources-pane">
+          <p className="sources-label" id="sources-mix-label">
+            MIX
+          </p>
+          <div className="sources-mix" role="radiogroup" aria-labelledby="sources-mix-label">
+            {SOURCE_MIXES.map((mix) => (
+              <label key={mix} className="sources-mix-card" data-selected={choice.mix === mix}>
+                <input
+                  type="radio"
+                  name="enemy-mix"
+                  className="sources-input"
+                  checked={choice.mix === mix}
+                  // With no saved tank there is nothing to mix in or to choose alone.
+                  disabled={mix !== 'builtin' && saved === 0}
+                  onChange={() => pickMix(mix)}
+                />
+                <span className="sources-bar" aria-hidden="true">
+                  {mix !== 'community' ? (
+                    <i
+                      className="sources-builtin"
+                      style={{ width: mix === 'mixed' ? `${100 - share}%` : '100%' }}
+                    />
+                  ) : null}
+                  {mix !== 'builtin' ? (
+                    <i
+                      className="sources-mine"
+                      style={{ width: mix === 'mixed' ? `${share}%` : '100%' }}
+                    />
+                  ) : null}
+                </span>
+                {MIX_NAMES[mix]}
+              </label>
+            ))}
+          </div>
+          <p className="sources-label">SOURCES</p>
+          <div className="sources-tiles">
+            <label className="sources-tile" data-on={builtinOn}>
+              <input
+                type="checkbox"
+                checked={builtinOn}
+                // The built-in tanks stay on until a saved source can take their place.
+                disabled={builtinOn && !libraryOn}
+                onChange={(e) =>
+                  onChange({ ...choice, mix: e.target.checked ? 'mixed' : 'community' })
+                }
+              />
+              <strong>
+                <i className="sources-swatch sources-builtin" />
+                Built-in tanks
+              </strong>
+              <small>{ENEMIES.length} enemies that come with the game</small>
+            </label>
+            <label className="sources-tile" data-on={libraryOn}>
+              <input
+                type="checkbox"
+                checked={libraryOn}
+                disabled={!saved}
+                onChange={(e) => onChange(withLibrary(choice, e.target.checked))}
+              />
+              <strong>
+                <i className="sources-swatch sources-mine" />
+                My enemy tanks
+              </strong>
+              <small>{saved} from your library</small>
+            </label>
+            <div className="sources-tile" data-soon="true">
+              <strong>Installed packs</strong>
+              <small>Downloaded tank packs</small>
+              <span className="sources-soon">Coming with the workshop</span>
+            </div>
+            <div className="sources-tile" data-soon="true">
+              <strong>Subscribed tanks</strong>
+              <small>Single tanks you follow</small>
+              <span className="sources-soon">Coming with the workshop</span>
+            </div>
+          </div>
+          <label className="sources-avatars">
+            <input
+              type="checkbox"
+              checked={useAvatars}
+              disabled={!canUseAvatars}
+              onChange={(e) => onUseAvatars(e.target.checked)}
+            />{' '}
+            Use saved avatars from previous game
+          </label>
+        </div>
+        <div className="sources-pane">
+          <p className="sources-label">YOUR ENEMY POOL</p>
+          <div className="sources-pool">
+            <p className="sources-total" aria-live="polite">
+              <strong data-testid="pool-total">{pool.total}</strong>
+              <span>tanks, each equally likely where its tier fits</span>
+            </p>
+            <div className="sources-chart" role="group" aria-label="Tanks in the pool by tier">
+              {pool.tiers.map(({ tier, builtin, mine }) => (
+                <div className="sources-row" key={tier}>
+                  <span>Tier {tier}</span>
+                  <span className="sources-track" aria-hidden="true">
+                    <i
+                      className="sources-builtin"
+                      style={{ width: `${pool.total ? (builtin / pool.total) * 100 : 0}%` }}
+                    />
+                    <i
+                      className="sources-mine"
+                      style={{ width: `${pool.total ? (mine / pool.total) * 100 : 0}%` }}
+                    />
+                  </span>
+                  <span className="sources-count">{builtin + mine}</span>
+                </div>
+              ))}
+            </div>
+            <p className="sources-legend">
+              <span>
+                <i className="sources-swatch sources-builtin" />
+                Built-in
+              </span>
+              <span>
+                <i className="sources-swatch sources-mine" />
+                My tanks
+              </span>
+            </p>
+            <ul className="sources-chips" aria-label="Tanks in the pool">
+              {pool.names.slice(0, CHIPS).map((tank, index) => (
+                <li key={index} data-mine={tank.mine}>
+                  {tank.name}
+                </li>
+              ))}
+              {pool.names.length > CHIPS ? <li>+ {pool.names.length - CHIPS} more</li> : null}
+            </ul>
+            <p className="sources-note">
+              A wave that no chosen tank fits uses a built-in tank instead. The run keeps these
+              choices until it ends.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className="dialog-actions">
+        <button
+          className="text-button"
+          onClick={() => onChange({ ...DEFAULT_ENEMY_SOURCES, sources: [] })}
+        >
+          Reset to built-in only
+        </button>
+        <button className="game-button primary" onClick={onPlay}>
+          PLAY <span aria-hidden="true">→</span>
+        </button>
+      </div>
+    </Dialog>
+  );
+}

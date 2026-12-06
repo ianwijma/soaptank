@@ -146,7 +146,7 @@ test('New game asks first; cancel keeps the save and confirming replaces it', as
   // Backing out after the confirmation, at the choice of tanks, keeps it too.
   await button(page, 'New game').click();
   await ask.getByRole('button', { name: 'NEW GAME' }).click();
-  const sources = page.getByRole('dialog', { name: 'Choose your tanks' });
+  const sources = page.getByRole('dialog', { name: 'Enemy sources' });
   await sources.getByRole('button', { name: 'Close' }).click();
   await waitForMainMenu(page);
   expect(await checkpoint(page)).toEqual(saved);

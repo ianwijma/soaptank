@@ -326,7 +326,7 @@ for (const device of devices) {
       await waitForMainMenu(page);
       // The menu maps the pointer through the stage's scale: its Play button opens the sources.
       await point(page.getByRole('button', { name: 'Play', exact: true }));
-      await expect(page.getByRole('dialog', { name: 'Choose your tanks' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Enemy sources' })).toBeVisible();
     });
 
     test('the unsaved notice stays inside the window and does not move the stage', async ({

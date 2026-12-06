@@ -45,7 +45,7 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   const canvas = page.locator('.game-canvas canvas').first();

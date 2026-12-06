@@ -75,7 +75,7 @@ test('muted game entry does not replace the menu track remembered by paused Sett
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks', exact: true })
+    .getByRole('dialog', { name: 'Enemy sources', exact: true })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();

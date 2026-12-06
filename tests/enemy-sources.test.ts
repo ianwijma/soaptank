@@ -53,6 +53,11 @@ describe('the stored choice', () => {
       sources: ['pack:1'],
     });
     expect(withLibrary({ mix: 'community', sources: [LIBRARY_SOURCE] }, false).mix).toBe('builtin');
+    // A mix that takes community tanks has none to take once the last source is off.
+    expect(withLibrary({ mix: 'mixed', sources: [LIBRARY_SOURCE] }, false)).toEqual({
+      mix: 'builtin',
+      sources: [],
+    });
   });
   test('switching the library on at the size limit still keeps it, so the stored list holds it', () => {
     const full = Array.from({ length: SOURCE_COUNT_MAX }, (_, i) => `s${i}`);
