@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test';
 import {
   BUILD_LIMITS,
+  buildIdentity,
   buildProblem,
   canonicalBuild,
   designPartsFromBuild,
+  lookIdentity,
   marksOfDesign,
   partRadius,
   type TankBuild,
@@ -242,4 +244,85 @@ test("every built-in tank has a canonical build that stays within today's precis
     });
     expect(canonicalBuild(back, marksOfDesign(tank.avatar))).toEqual(built);
   }
+});
+
+test('identical builds have the same identity, whatever made them; stored examples', () => {
+  const starter = canonicalBuild(STARTER.parts, marksOfDesign(true));
+  const renamed = canonicalBuild(
+    STARTER.parts.map((p) => ({ ...p, key: `other-${p.key}`, radius: 1 })),
+    marksOfDesign(true),
+  );
+  expect(buildIdentity(renamed)).toBe(buildIdentity(starter));
+  expect(buildIdentity(starter)).toBe('e6e339a753818cb44c77cc4de9771b98');
+  expect(
+    buildIdentity({ enemy: true, player: true, parts: [{ ...starter.parts[0], scale: 10000 }] }),
+  ).toBe('f182edf30f27fcb92211faa467425d79');
+  expect(buildIdentity(starter)).toMatch(/^[0-9a-f]{32}$/);
+  expect(lookIdentity(STARTER.parts)).toBe('90fb392898f03b9c0243a231f96af33f');
+});
+
+test('one change to a build gives another identity', () => {
+  const base = build(ring(4));
+  const seen = new Set([buildIdentity(base)]);
+  const parts = (edit: (p: TankPart, i: number) => Partial<TankPart>) =>
+    build(ring(4).map((p, i) => ({ ...p, ...edit(p, i) })));
+  const changed = [
+    parts((p, i) => (i === 3 ? { type: 2001 } : {})),
+    parts((p, i) => (i === 3 ? { x: p.x + 0.01 } : {})),
+    parts((p, i) => (i === 3 ? { y: p.y - 0.01 } : {})),
+    parts((p, i) => (i === 3 ? { rotation: 0.01 } : {})),
+    parts((p, i) => (i === 3 ? { scale: 0.9999 } : {})),
+    // Another group: 0 and 1 a pair, 2 and 3 a pair.
+    parts((p, i) => ({ twin: ['k1', 'k0', 'k3', 'k2'][i] })),
+    // The same parts in the other order (the order is the render height).
+    { ...base, parts: [...base.parts].reverse().map((p) => ({ ...p, twin: 3 - p.twin })) },
+    // One member fewer.
+    {
+      ...base,
+      parts: base.parts.slice(0, 3).map((p) => ({ ...p, twin: p.twin === 3 ? 0 : p.twin })),
+    },
+    { ...base, enemy: false },
+    { ...base, player: false },
+  ];
+  for (const other of changed) seen.add(buildIdentity(other));
+  expect(seen.size).toBe(11);
+});
+
+test('a build with a problem has no identity', () => {
+  const ok = build([part()]);
+  expect(() => buildIdentity({ ...ok, parts: [{ ...ok.parts[0], x: 1.5 }] })).toThrow(
+    'no identity',
+  );
+});
+
+test('the look identity follows what is drawn and never refuses', () => {
+  const look = lookIdentity(ring(4));
+  // Not drawn: keys, twins, radius. Rounded as a build rounds them.
+  expect(
+    lookIdentity(ring(4).map((p) => ({ ...p, key: 'z', twin: '', radius: 50, x: p.x + 0.001 }))),
+  ).toBe(look);
+  const edit = (change: Partial<TankPart>) =>
+    lookIdentity(ring(4).map((p, i) => (i === 2 ? { ...p, ...change } : p)));
+  const seen = new Set([
+    look,
+    edit({ type: 2001 }),
+    edit({ x: 9 }),
+    edit({ y: 9 }),
+    edit({ rotation: 9 }),
+    edit({ scale: 1.5 }),
+    lookIdentity(ring(4).slice(1)),
+    lookIdentity([...ring(4)].reverse()),
+  ]);
+  expect(seen.size).toBe(8);
+  // A number a build could not hold is written as it is: two different drawings, two keys.
+  const odd = (change: Partial<TankPart>) => lookIdentity([part(change)]);
+  expect(odd({ rotation: 360 * 2 ** 56 })).not.toBe(odd({ rotation: 0 }));
+  expect(odd({ x: 5000 })).not.toBe(odd({ x: 5001 }));
+  expect(odd({ scale: 3.5 })).not.toBe(odd({ scale: 4 }));
+  expect(odd({ scale: 0 })).not.toBe(odd({ scale: -1 }));
+  expect(odd({ x: NaN })).not.toBe(odd({ x: 0 }));
+  // Sharing below the build's unit is on purpose: 0.004 is invisible.
+  expect(odd({ x: 0.004 })).toBe(odd({ x: -0.004 }));
+  expect(() => lookIdentity([part({ x: NaN, rotation: Infinity, scale: -4 })])).not.toThrow();
+  expect(lookIdentity([part({ x: 5000, scale: 9 })])).toMatch(/^[0-9a-f]{32}$/);
 });

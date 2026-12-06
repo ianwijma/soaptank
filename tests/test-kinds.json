@@ -193,6 +193,7 @@
     "tier-counts.test.ts": "engine",
     "tier-table.test.ts": "engine",
     "tank-bounds.test.ts": "engine",
+    "sha256.test.ts": "engine",
     "tank-build.test.ts": "engine",
     "tank-card-renderer.test.ts": "presentation",
     "tank-code-format.test.ts": "engine",

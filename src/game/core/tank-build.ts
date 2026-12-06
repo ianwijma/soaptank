@@ -1,5 +1,6 @@
 import radii from '../data/part-radius.json';
 import { PART_BY_ID } from '../data/catalog';
+import { sha256Hex } from './sha256';
 import type { TankPart } from './types';
 
 /**
@@ -196,4 +197,51 @@ export function designPartsFromBuild(build: TankBuild): TankPart[] {
     scale: part.scale / SCALE_UNIT,
     radius: partRadius(part.type),
   }));
+}
+
+/** The first 128 bits of the SHA-256 of an ASCII text, as 32 hex characters. */
+const hash128 = (text: string) => sha256Hex(text).slice(0, 32);
+
+/**
+ * The identity of a build: a hash of its canonical data (marks, then every part's numbers, twins
+ * and order), 32 hex characters. The same build always has the same identity and any change to it
+ * has another, so it tells whether a library entry is unchanged. It is taken from the data, before
+ * any code text or compression. The `build1` tag lets a later rule change it on purpose.
+ */
+export function buildIdentity(build: TankBuild): string {
+  const problem = buildProblem(build);
+  if (problem) throw new Error(`A build with a problem has no identity: ${problem}`);
+  const marks = `${build.enemy ? 1 : 0}${build.player ? 1 : 0}`;
+  return hash128(
+    `build1|${marks}|${build.parts.map((p) => `${p.type} ${p.x} ${p.y} ${p.rotation} ${p.scale} ${p.twin}`).join(';')}`,
+  );
+}
+
+/**
+ * The identity of what a tank looks like: each part's type, place, turn and scale in drawing order.
+ * Marks, twins, keys and names are not in it, and unlike a build's identity it never refuses (a
+ * drawing is made of whatever numbers the tank holds). It is the key of a drawn picture.
+ *
+ * Numbers a build could hold are rounded as a build rounds them (a part 0.004 away draws the same
+ * picture). Numbers it could not hold (far away, no or huge scale, turns of more than a hundred
+ * revolutions, not a number) are written as they are, so two different drawings never share a key.
+ */
+export function lookIdentity(
+  parts: readonly Pick<TankPart, 'type' | 'x' | 'y' | 'rotation' | 'scale'>[],
+): string {
+  const inBuild = (p: (typeof parts)[number]) =>
+    Math.abs(p.x) <= BUILD_LIMITS.maxPosition / POSITION_UNIT &&
+    Math.abs(p.y) <= BUILD_LIMITS.maxPosition / POSITION_UNIT &&
+    Math.abs(p.rotation) <= 36000 &&
+    p.scale > 0 &&
+    p.scale <= BUILD_LIMITS.maxScale / SCALE_UNIT;
+  return hash128(
+    `look1|${parts
+      .map((p) =>
+        inBuild(p)
+          ? `${p.type} ${whole(p.x * POSITION_UNIT)} ${whole(p.y * POSITION_UNIT)} ${foldRotation(p.rotation)} ${whole(p.scale * SCALE_UNIT)}`
+          : `raw ${p.type} ${p.x} ${p.y} ${p.rotation} ${p.scale}`,
+      )
+      .join(';')}`,
+  );
 }

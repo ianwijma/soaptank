@@ -5,6 +5,7 @@ import {
   paintShapes,
   TankCardRenderer,
 } from '../src/components/tank-card-renderer';
+import { lookIdentity } from '../src/game/core/tank-build';
 import { STARTER, AVATARS } from '../src/game/data/catalog';
 import type { TankDesign } from '../src/game/core/types';
 import { tankShapes } from '../src/game/render/tank-shapes';
@@ -62,6 +63,14 @@ test('a radius that leaves the framing alone leaves the picture, and so the key,
   // Both sit inside the smallest extent a card frames (24 units).
   expect(withRadius(5)).toBe(withRadius(6));
   expect(withRadius(5)).not.toBe(withRadius(60));
+});
+
+test('the key is made from the look identity of the build, the framing scale and the size', () => {
+  expect(cardKey(STARTER, 110)).toStartWith(`${lookIdentity(STARTER.parts)}/`);
+  expect(cardKey(STARTER, 110)).toEndWith('@110');
+  // A design the library would refuse (far away, no scale) still gets a key and a picture.
+  const odd = { parts: [{ ...STARTER.parts[0], x: 9000, scale: 0 }] };
+  expect(cardKey(odd, 110)).toBe(cardKey(odd, 110));
 });
 
 test('the built-in avatars have a key each', () => {

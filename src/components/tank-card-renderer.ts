@@ -1,3 +1,4 @@
+import { lookIdentity } from '@/game/core/tank-build';
 import type { TankDesign } from '@/game/core/types';
 import { ARTWORK_SCALE } from '@/game/render/sharpness';
 import { previewScale, TankPose, tankShapes, type TankShape } from '@/game/render/tank-shapes';
@@ -12,25 +13,11 @@ import { previewScale, TankPose, tankShapes, type TankShape } from '@/game/rende
  * A stable key for the picture of a design at a size. It reads only what the picture shows: for
  * every part its type, place, turn and scale, in drawing order, and the scale that fits the tank to
  * the card (a part's radius shows only through that). Names, ids and stats do not change the
- * picture, so they are not in it. (Until the build identity of step 9, row D8, this stands in for it.)
+ * picture, so they are not in it. The part numbers are the build identity's look (`lookIdentity`,
+ * rounded as a build rounds them); the framing scale is added because a radius moves the framing.
  */
 export function cardKey(design: Pick<TankDesign, 'parts'>, size: number): string {
-  // cyrb53: a 53-bit string hash, so two different designs do not share a picture by accident.
-  let h1 = 0xdeadbeef,
-    h2 = 0x41c6ce57;
-  const text = JSON.stringify([
-    previewScale(design, size),
-    design.parts.map((p) => [p.type, p.x, p.y, p.rotation, p.scale]),
-  ]);
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 2654435761);
-    h2 = Math.imul(h2 ^ c, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  const hash = 4294967296 * (2097151 & h2) + (h1 >>> 0);
-  return `${hash.toString(36)}@${size}`;
+  return `${lookIdentity(design.parts)}/${previewScale(design, size)}@${size}`;
 }
 
 /** A cache that forgets the picture asked for longest ago once it holds `limit` of them. */
