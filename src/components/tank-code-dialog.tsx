@@ -3,12 +3,34 @@ import { useEffect, useRef, useState } from 'react';
 import { drivableInArena } from '@/game/core/arena-setup';
 import type { TankDesign } from '@/game/core/types';
 import { decodeTankCode } from '@/game/services/tank-code';
+import { tankStats } from '@/game/simulation/tank-stats';
+import { TankPreview } from './tank-preview';
 import { Dialog } from './ui';
+
+/** What a pasted tank is, as the window shows it beside its picture. */
+function tankFacts(design: TankDesign): [string, string][] {
+  const stats = tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' });
+  return [
+    ['Role', design.avatar ? 'Player' : 'Enemy'],
+    ['Tier', String(stats.tier)],
+    ['Life', String(stats.health)],
+    ['Reward', String(stats.reward)],
+    ['Weapon points', String(stats.weaponPoints)],
+    ['Parts', String(design.parts.length)],
+  ];
+}
+
+/**
+ * The "enter tank code" window (plan, section 4). The player pastes a code and sees the tank it
+ * holds, drawn, with its facts. From there the tank is copied to the library, and where the caller
+ * offers it, tried in the arena. A code that cannot be read says why and changes nothing.
+ */
 export function TankCodeDialog({
   onImport,
   onTry,
   onClose,
 }: {
+  /** Copies the tank to the library. */
   onImport: (t: TankDesign) => void;
   /** Offers "try it": the pasted tank is driven in the arena and stays out of the library. */
   onTry?: (t: TankDesign) => void;
@@ -16,7 +38,9 @@ export function TankCodeDialog({
 }) {
   const [code, setCode] = useState(''),
     [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    // The tank the pasted code holds, once it has been read.
+    [shown, setShown] = useState<TankDesign | null>(null);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -24,6 +48,25 @@ export function TankCodeDialog({
       open.current = false;
     };
   }, []);
+  // The code is read as it is pasted, so the tank is on screen before any button is pressed.
+  useEffect(() => {
+    setShown(null);
+    if (!code.trim()) return setError('');
+    let current = true;
+    decodeTankCode(code).then(
+      (design) => {
+        if (!current) return;
+        setError('');
+        setShown(design);
+      },
+      (e) => {
+        if (current) setError(e instanceof Error ? e.message : 'Unable to read this tank code.');
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [code]);
   /** Reads the pasted code and hands the tank on; a bad one says why and changes nothing. */
   async function read(use: (design: TankDesign) => void) {
     setBusy(true);
@@ -39,14 +82,15 @@ export function TankCodeDialog({
     }
   }
   return (
-    <Dialog title="Import tank code" onClose={onClose} busy={busy}>
+    <Dialog title="Enter tank code" onClose={onClose} busy={busy}>
       <p>
         {onTry
-          ? 'Paste a tank code to add it to your local library, or to try it in the arena.'
-          : 'Paste a tank code to add it to your local library.'}
+          ? 'Paste a tank code to see the tank, then copy it to your library or try it in the arena.'
+          : 'Paste a tank code to see the tank, then copy it to your library.'}
       </p>
       <textarea
-        className="tank-code"
+        // Shorter once the tank is shown, so the tank and the buttons stay in the window.
+        className={shown ? 'tank-code tank-code-short' : 'tank-code'}
         aria-label="Tank code"
         spellCheck={false}
         value={code}
@@ -57,6 +101,23 @@ export function TankCodeDialog({
         <p className="form-error" role="alert">
           {error}
         </p>
+      ) : null}
+      {shown ? (
+        <div className="code-tank" aria-label="Tank in the code">
+          <TankPreview tank={shown} size={110} />
+          <div>
+            <strong>{shown.name}</strong>
+            <span>by {shown.author}</span>
+            <dl>
+              {tankFacts(shown).map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
       ) : null}
       <div className="dialog-actions">
         <button className="text-button" onClick={onClose}>
@@ -87,7 +148,7 @@ export function TankCodeDialog({
             })
           }
         >
-          {busy ? 'READING…' : 'IMPORT'}
+          {busy ? 'READING…' : 'COPY TO LIBRARY'}
         </button>
       </div>
     </Dialog>
