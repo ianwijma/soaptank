@@ -1904,6 +1904,8 @@ p {
   height: 100%;
   margin: 0 auto;
   padding: 10px 16px 8px;
+  /* The layout below answers to the width of this column, in stage pixels. */
+  container-type: inline-size;
 }
 .upgrade-main {
   display: flex;
@@ -1911,6 +1913,13 @@ p {
   gap: 6px;
   height: 100%;
   min-height: 0;
+  /* On a view too short for everything (a large draw size), the screen scrolls: Browse and the
+     foot stay reachable. */
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.upgrade-main > * {
+  flex-shrink: 0;
 }
 .upgrade-top {
   display: flex;
@@ -2298,6 +2307,21 @@ p {
   }
   .upgrade-row-lines {
     font-size: 9px;
+  }
+}
+/* A narrow column (a phone held upright): two cards a row, and the weapon lines of a row stacked,
+   so their labels do not run into each other. */
+@container (max-width: 480px) {
+  .upgrade-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .upgrade-row-lines {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+  .upgrade-row-lines .upgrade-line i {
+    display: inline;
+    margin-right: 3px;
   }
 }
 .upgrade-row .upgrade-row-edit {

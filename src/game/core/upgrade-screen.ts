@@ -60,11 +60,22 @@ export function upgradeWeaponSummary(tank: TankDesign, category: 2 | 3 | 5) {
 }
 
 /**
- * One weapon line of the new upgrade screen, named in full: the same count and names as
- * `upgradeWeaponSummary` without its trailing comma ("1 Mega Cannon", "N/A").
+ * One weapon line of the new upgrade screen, named in full however many kinds there are (the old
+ * screen shortened them at three; this one has room): "1 Mega Cannon, 2 Rocket Launchers", "N/A".
  */
 export function upgradeWeaponLine(tank: TankDesign, category: 2 | 3 | 5) {
-  return upgradeWeaponSummary(tank, category).replace(/, $/, '');
+  const counts = new Map<number, number>();
+  for (const part of tank.parts)
+    if (Math.floor(part.type / 1000) === category)
+      counts.set(part.type, (counts.get(part.type) ?? 0) + 1);
+  if (!counts.size) return 'N/A';
+  return [...counts]
+    .sort(([a], [b]) => a - b)
+    .map(([id, count]) => {
+      const part = partById(id);
+      return `${count} ${(count === 1 ? part?.name : part?.pluralName) ?? ''}`;
+    })
+    .join(', ');
 }
 
 /** Available adjacent-class slots are recentered after removing their unavailable siblings. */

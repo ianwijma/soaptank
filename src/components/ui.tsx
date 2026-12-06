@@ -214,9 +214,13 @@ export function Dialog({
             const first = nodes[0],
               last = nodes[nodes.length - 1];
             // A dialog opens with focus on its own container, which is before `first`: Shift+Tab
-            // from there would leave the dialog, so it counts as the start like `first` does.
+            // from there would leave the dialog, so it counts as the start like `first` does. So does
+            // a panel that took the focus when it opened and says so with `data-tab-start`.
             const active = document.activeElement;
-            if (e.shiftKey && (active === first || active === ref.current)) {
+            if (
+              e.shiftKey &&
+              (active === first || active === ref.current || active?.hasAttribute('data-tab-start'))
+            ) {
               e.preventDefault();
               last.focus();
             } else if (!e.shiftKey && active === last) {

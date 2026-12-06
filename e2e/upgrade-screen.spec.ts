@@ -90,6 +90,10 @@ test(`a full growth bar opens four suggested cards; Browse lists every tank; sta
   const groups = panel.locator('.upgrade-group-head');
   expect(await groups.count()).toBeGreaterThanOrEqual(1);
   await expect(panel.locator('.upgrade-tag')).toHaveText('Your tier');
+  // Shift+Tab from the panel wraps round inside it (it must not reach the screen behind).
+  await page.keyboard.press('Shift+Tab');
+  expect(await panel.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+  expect(await panel.evaluate((node) => node === document.activeElement)).toBe(false);
   // Escape closes the panel, not the menu, and the Browse button has the focus again.
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);

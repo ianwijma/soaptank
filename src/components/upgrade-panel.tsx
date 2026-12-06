@@ -322,6 +322,8 @@ function Browse({
         className="upgrade-panel"
         aria-label="All tanks"
         data-whole={!onClose}
+        // Over the main screen the list is where focus starts, and Shift+Tab from it wraps round.
+        data-tab-start={onClose ? '' : undefined}
       >
         <div className="upgrade-panel-head">
           <h3 className="bubble-lettering">All tanks</h3>

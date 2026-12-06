@@ -43,14 +43,32 @@ describe('favoriteTanksOf', () => {
 });
 
 describe('upgradeWeaponLine', () => {
+  const kinds = (tank: (typeof AVATARS)[number], category: number) =>
+    new Set(tank.parts.filter((p) => Math.floor(p.type / 1000) === category).map((p) => p.type))
+      .size;
+
   test('is the weapon summary without its trailing comma, N/A when the tank has none', () => {
     for (const { tank } of usable)
       for (const category of [2, 3, 5] as const) {
         const line = upgradeWeaponLine(tank, category);
         expect(line.endsWith(', ')).toBe(false);
-        expect(line).toBe(upgradeWeaponSummary(tank, category).replace(/, $/, ''));
+        // The old screen shortened the names at three kinds; this one never does.
+        if (kinds(tank, category) <= 2)
+          expect(line).toBe(upgradeWeaponSummary(tank, category).replace(/, $/, ''));
       }
     expect(upgradeWeaponLine({ ...AVATARS[0], parts: [] }, 3)).toBe('N/A');
+  });
+
+  test('three kinds in one category are still named in full', () => {
+    const many = usableTanks(AVATARS, 10).find(({ tank }) =>
+      ([2, 3, 5] as const).some((category) => kinds(tank, category) >= 3),
+    );
+    expect(many).toBeDefined();
+    const category = ([2, 3, 5] as const).find((c) => kinds(many!.tank, c) >= 3)!;
+    const line = upgradeWeaponLine(many!.tank, category);
+    expect(line.split(', ')).toHaveLength(kinds(many!.tank, category));
+    expect(line).not.toContain("'s");
+    expect(upgradeWeaponSummary(many!.tank, category)).toContain("'s");
   });
 
   test('names the weapons in full', () => {
