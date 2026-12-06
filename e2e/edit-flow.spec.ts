@@ -66,6 +66,8 @@ test(`in-run save refuses a build over the level's class, with the editor's own 
   await expect(page.locator('.creator')).toBeVisible();
   // The creator shows the calculated class, not the stored one.
   await expect(page.locator('.creator-meters')).toContainText('Class 4');
+  // A player-role tank shows the level it can be used from.
+  await expect(page.locator('.creator-meters')).toContainText(/Usable from level \d/);
   await page.getByRole('button', { name: 'SAVE', exact: true }).click();
   const alert = page.getByRole('alertdialog', { name: 'Tank creator error' });
   await expect(alert).toContainText('Exceeds maximum tank size');
@@ -121,6 +123,8 @@ test(`in-run save judges an enemy-flagged progression tank by the player's gun p
     .getByRole('button', { name: 'Edit Your Current Tank', exact: true })
     .click();
   await expect(page.locator('.creator')).toBeVisible();
+  // Played as the player's here, but not a player-role tank: no usable level.
+  await expect(page.locator('.creator-meters')).not.toContainText('Usable');
   await page.getByRole('button', { name: 'SAVE', exact: true }).click();
   const alert = page.getByRole('alertdialog', { name: 'Tank creator error' });
   await expect(alert).toContainText('Not enough Gun Points!');

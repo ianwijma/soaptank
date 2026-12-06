@@ -1,6 +1,7 @@
 import type { TankDesign, TankPart } from '../core/types';
 import type { Bounds } from '../core/art/art-types';
 import { ARTWORK_SCALE } from '../render/sharpness';
+import { previewScale } from '../render/tank-shapes';
 
 export interface Raster extends Bounds {
   canvas: HTMLCanvasElement;
@@ -56,11 +57,7 @@ export function tankPreview(
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size * ARTWORK_SCALE;
   const ctx = canvas.getContext('2d')!;
-  const extent = Math.max(
-    24,
-    ...design.parts.map((p) => Math.hypot(p.x, p.y) + p.radius * p.scale),
-  );
-  const s = Math.min(1.5, (size - 16) / (extent * 2));
+  const s = previewScale(design, size);
   ctx.translate(size, size);
   ctx.scale(s * ARTWORK_SCALE, s * ARTWORK_SCALE);
   for (const p of design.parts) drawPart(ctx, p);

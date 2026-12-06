@@ -1,22 +1,9 @@
 import layouts from '../data/part-geometry.json';
-import leafFacts from '../data/part-leaves.json';
 import type { Raster } from './raster';
 import { ARTWORK_SCALE } from '../render/sharpness';
+import { bubbleEllipses, LEAVES as leaves, type Rgb } from '../render/tank-shapes';
 import type { Bounds, ArtMatrix } from '../core/art/art-types';
 
-interface LeafFacts {
-  colors: { base: number; light: number; spot: number };
-  rim: number;
-  circles: {
-    x: number;
-    y: number;
-    rx: number;
-    ry: number;
-    lineWidth: number;
-    glints: { x: number; y: number; rx: number; ry: number; rotation: number; color: number }[];
-  }[];
-}
-const leaves = leafFacts as Record<number, LeafFacts>;
 interface PartLayout {
   symbol: number;
   frame: number;
@@ -39,32 +26,28 @@ export function partLayout(id: number): PartLayout | undefined {
   return (layouts as Record<number, PartLayout>)[id === 2013 ? 5003 : id];
 }
 
+const css = (color: Rgb) => `rgb(${color.join(',')})`;
+
 function paintWeapon(ctx: CanvasRenderingContext2D, layout: PartLayout) {
   for (const bubble of layout.bubbles) {
-    const { matrix: m, x, y, rx, ry, tint, alpha } = bubble;
+    const { matrix: m, x, y, tint, alpha } = bubble;
     const facts = leaves[bubble.leaf];
     const circle = facts.circles.reduce((a, b) =>
       Math.hypot(a.x - x, a.y - y) < Math.hypot(b.x - x, b.y - y) ? a : b,
     );
-    const color = (n: number) => {
-      return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((c) => Math.max(0, Math.min(255, c * tint[0] + tint[1]))).join(',')})`;
-    };
     ctx.save();
     ctx.transform(m.a, m.b, m.c, m.d, m.tx / 20, m.ty / 20);
     ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fillStyle = color(facts.colors.base);
-    ctx.fill();
-    ctx.lineWidth = bubble.lineWidth;
-    ctx.strokeStyle = color(facts.rim);
-    if (bubble.lineWidth > 0) ctx.stroke();
     // Area/covariance ellipses approximate each visible glint.
-    for (const glint of circle.glints) {
+    for (const e of bubbleEllipses(facts, bubble, circle.glints, tint)) {
       ctx.beginPath();
-      ctx.ellipse(glint.x, glint.y, glint.rx, glint.ry, glint.rotation, 0, Math.PI * 2);
-      ctx.fillStyle = color(glint.color);
+      ctx.ellipse(e.x, e.y, e.rx, e.ry, e.rotation, 0, Math.PI * 2);
+      ctx.fillStyle = css(e.fill);
       ctx.fill();
+      if (!e.stroke) continue;
+      ctx.lineWidth = e.stroke.width;
+      ctx.strokeStyle = css(e.stroke.color);
+      ctx.stroke();
     }
     ctx.restore();
   }

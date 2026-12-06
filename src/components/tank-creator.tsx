@@ -7,6 +7,8 @@ import { costs, PARTS, partById } from '@/game/data/catalog';
 import { canPlacePart } from '@/game/simulation/designer';
 import { createStatsMemo, withCalculatedFields } from '@/game/simulation/design-stats';
 import { creatorSavePrerequisite } from '@/game/core/creator-save';
+import { distanceToNextTier } from '@/game/core/tiers';
+import { usableFromLevel } from '@/game/simulation/tank-stats';
 import {
   CREATOR_EDIT_ERRORS,
   creatorBudget,
@@ -20,7 +22,9 @@ import {
   acceptedEditorParts,
   appendEditorSnapshot,
   undoEditorSnapshot,
+  type EditorSnapshots,
 } from '@/game/simulation/editor-history';
+import type { EditorWork } from '@/game/core/editor-session';
 import { firstAffordablePart, orderedPalette } from '@/game/simulation/editor-palette';
 import { CreatorButton, CreatorSlider } from './creator-controls';
 import { CREATOR_CONTROLS } from '@/game/core/creator-controls';
@@ -71,6 +75,8 @@ export function TankCreator({
   overGame = false,
   initial,
   initialSaveName = initial.name,
+  initialHistory,
+  onWork,
   helpSeen = true,
   onHelpStart,
   level,
@@ -86,6 +92,10 @@ export function TankCreator({
   overGame?: boolean;
   initial: TankDesign;
   initialSaveName?: string;
+  /** The undo history of work taken up again; absent for a tank just opened. */
+  initialHistory?: EditorSnapshots;
+  /** The build and its history, each time an edit has changed them (never mid-gesture). */
+  onWork?: (work: EditorWork) => void;
   helpSeen?: boolean;
   onHelpStart?: () => void;
   level: number;
@@ -123,6 +133,10 @@ export function TankCreator({
   const asPlayer = overGame || design.avatar;
   const { gp, bp } = costs(design.parts),
     budget = creatorBudget(classId, level, asPlayer);
+  const toNextTier = distanceToNextTier(stats.size);
+  // Only a player-role tank can be "usable" (plan, workstream H): the design's own role, also when
+  // a run plays an enemy-flagged design as the player's tank.
+  const usableFrom = design.avatar ? usableFromLevel(classId, design.parts) : undefined;
   // In a run the level caps the class and the gun points. A tank loaded into the creator is not
   // checked by an edit, so a build over the cap (a code that declared a smaller class) is refused
   // when it is saved, with the editor's own messages (from the final geometry, see `creatorFinalDesign`).
@@ -144,7 +158,9 @@ export function TankCreator({
     workspaceSuspended = useRef(false),
     canceledPointers = useRef(new Set<number>()),
     releasedEvents = useRef(new WeakSet<Event>());
-  const [history, setHistory] = useState(() => initialEditorSnapshots(initial.parts)),
+  const [history, setHistory] = useState(
+      () => initialHistory ?? initialEditorSnapshots(initial.parts),
+    ),
     historyLive = useRef(history);
   // The limit message belongs to the captured final tank, not to the live editor's numbers.
   const [saveDialog, setSaveDialog] = useState<{
@@ -266,6 +282,15 @@ export function TankCreator({
     field: 'scale' | 'rotation';
   } | null>(null);
   const [nudge] = useState(() => new NudgeHold<PartSelection>());
+  // Hands the work to the frame's editor session. A tank only just opened has nothing to hand on,
+  // and a drag, a slider or a held nudge hands on what its end leaves.
+  const handedOn = useRef({ design, history });
+  useEffect(() => {
+    if (drag.current || controlBefore.current || nudge.current) return;
+    if (handedOn.current.design === design && handedOn.current.history === history) return;
+    handedOn.current = { design, history };
+    onWork?.({ design, history });
+  }, [design, history, nudge, onWork]);
   const transform = selectedTransform(displayedParts, selection);
   function beginControl(field: 'scale' | 'rotation') {
     if (!endNudge()) return;
@@ -811,12 +836,18 @@ export function TankCreator({
             <i style={{ width: `${(classId / maxClass) * 100}%` }} />
           </span>
           <small>Max Class: {maxClass}</small>
+          <small>{toNextTier === null ? 'Largest class' : `Next class: +${toNextTier}`}</small>
         </div>
         <div>
           Complexity
           <span className={`creator-meter ${bp > 100 ? 'invalid' : ''}`}>
             <i style={{ width: `${Math.min(100, bp)}%` }} />
           </span>
+          {usableFrom === undefined ? null : (
+            <small>
+              {usableFrom === null ? 'Usable at no level' : `Usable from level ${usableFrom}`}
+            </small>
+          )}
         </div>
         <div className={gp > budget ? 'invalid' : ''}>
           GP: {gp}

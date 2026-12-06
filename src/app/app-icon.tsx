@@ -12,9 +12,15 @@ const ICON_BACKGROUND = '#0b2029';
  */
 export type IconShape = 'rounded' | 'square' | 'maskable';
 
+/** The tab icon (`icon.svg`) as a data URI, for an `<img>` inside an `ImageResponse`. */
+export async function iconDataUri() {
+  const svg = await readFile(join(process.cwd(), 'src/app/icon.svg'), 'base64');
+  return `data:image/svg+xml;base64,${svg}`;
+}
+
 /** A PNG of the tab icon (`icon.svg`), drawn when the game is built. */
 export async function appIcon(size: number, shape: IconShape) {
-  const svg = await readFile(join(process.cwd(), 'src/app/icon.svg'), 'base64');
+  const src = await iconDataUri();
   const art = shape === 'maskable' ? Math.round(size * 0.9) : size;
   return new ImageResponse(
     <div
@@ -27,7 +33,7 @@ export async function appIcon(size: number, shape: IconShape) {
         background: shape === 'rounded' ? 'transparent' : ICON_BACKGROUND,
       }}
     >
-      <img src={`data:image/svg+xml;base64,${svg}`} width={art} height={art} alt="" />
+      <img src={src} width={art} height={art} alt="" />
     </div>,
     { width: size, height: size },
   );
