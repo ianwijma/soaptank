@@ -18,6 +18,62 @@ const decode = (page: Page, src: string) =>
     };
   }, src);
 
+test('the page asks iOS for a full-screen web app with a see-through status bar', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('meta[name="mobile-web-app-capable"]')).toHaveAttribute(
+    'content',
+    'yes',
+  );
+  await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute(
+    'content',
+    'yes',
+  );
+  await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute(
+    'content',
+    'Soap Tank',
+  );
+  await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute(
+    'content',
+    'black-translucent',
+  );
+});
+
+test('every iPhone screen size has a startup image of its own size', async ({ page, request }) => {
+  await page.goto('/');
+  const links = await page.locator('link[rel="apple-touch-startup-image"]').evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      href: node.getAttribute('href')!,
+      media: node.getAttribute('media')!,
+    })),
+  );
+  expect(links.length).toBeGreaterThanOrEqual(20);
+  expect(new Set(links.map((link) => link.media)).size).toBe(links.length);
+  const orientations = links.map((link) => link.media.match(/orientation: (\w+)/)![1]);
+  expect(orientations.filter((o) => o === 'portrait')).toHaveLength(links.length / 2);
+  expect(orientations.filter((o) => o === 'landscape')).toHaveLength(links.length / 2);
+  for (const { href, media } of links) {
+    // The media query names the screen in points (as held upright) and the ratio; the file has
+    // the pixels, with the sides swapped for landscape.
+    const [, portraitWidth, portraitHeight, ratio, orientation] = media.match(
+      /device-width: (\d+)px.*device-height: (\d+)px.*pixel-ratio: (\d+).*orientation: (\w+)/,
+    )!;
+    const [width, height] =
+      orientation === 'landscape'
+        ? [portraitHeight, portraitWidth]
+        : [portraitWidth, portraitHeight];
+    const response = await request.get(href);
+    expect(response.headers()['content-type']).toBe('image/png');
+    const png = await response.body();
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([
+      Number(width) * Number(ratio),
+      Number(height) * Number(ratio),
+    ]);
+  }
+});
+
 test('the manifest is served, parses and its icons load', async ({ page, request }) => {
   await page.goto('/');
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');
