@@ -1,0 +1,185 @@
+import radii from '../data/part-radius.json';
+import { PART_BY_ID } from '../data/catalog';
+import type { TankPart } from './types';
+
+/**
+ * The canonical build: what a tank's code and identity are made of. Pure data and pure rules, no
+ * browser. The same placement always gives the same numbers, so the same characters follow.
+ *
+ * Every number is a whole count of a fixed unit, so there is one form of zero and one way to write
+ * a value:
+ * - position: hundredths of a tank unit (12.35 is 1235), the editor's own counter (decision 48);
+ * - rotation: hundredths of a degree, folded into -180 (excluded) to 180 (included);
+ * - scale: ten-thousandths (0.8553 is 8553), above 0 and at most 3 (today's library rule).
+ *
+ * What stays out: name, author and id (they travel beside the code), tier, health, speed, reward
+ * and difficulty (calculated from the build), the parts' keys (made again from the order) and each
+ * part's radius (looked up from its type).
+ */
+export const POSITION_UNIT = 100;
+export const ROTATION_UNIT = 100;
+export const SCALE_UNIT = 10000;
+/** Same limits as the library's tank check (`profile-validation.ts`). */
+export const BUILD_LIMITS = {
+  maxParts: 400,
+  maxPosition: 2000 * POSITION_UNIT,
+  maxScale: 3 * SCALE_UNIT,
+  /** Members of one mirror group: a part with its copies (two to four). */
+  maxGroup: 4,
+} as const;
+const HALF_TURN = 180 * ROTATION_UNIT;
+const FULL_TURN = 360 * ROTATION_UNIT;
+
+/** All whole numbers. `twin` is the index of the next member of the mirror group, or -1. */
+export interface BuildPart {
+  type: number;
+  x: number;
+  y: number;
+  rotation: number;
+  scale: number;
+  twin: number;
+}
+/**
+ * Two marks, not one role (decision 3b): a tank can be usable as an enemy, by the player, or both.
+ * Playing a build still means choosing one role for that run (`designPartsFromBuild` leaves the
+ * role to the caller).
+ */
+export interface BuildMarks {
+  enemy: boolean;
+  player: boolean;
+}
+/** Parts in placed order: the order is the render height, front last. */
+export interface TankBuild extends BuildMarks {
+  parts: BuildPart[];
+}
+
+/** Round half away from zero, so a value and its mirror image round alike; never -0. */
+function whole(value: number): number {
+  const n = Math.sign(value) * Math.round(Math.abs(value));
+  return n === 0 ? 0 : n;
+}
+/** Any finite angle in degrees, as whole hundredths in (-180, 180]. */
+function foldRotation(degrees: number): number {
+  let units = whole((degrees % 360) * ROTATION_UNIT);
+  units = ((units % FULL_TURN) + FULL_TURN) % FULL_TURN;
+  if (units > HALF_TURN) units -= FULL_TURN;
+  return units === 0 ? 0 : units;
+}
+
+/**
+ * The radius of a part at scale 1, the number a tank design stores in `TankPart.radius`. Consumers
+ * multiply it by the part's scale, as they do today. Built from the radii the 75 built-in tanks
+ * carry (the most common one per type); the types no built-in uses are measured from the art data.
+ */
+export function partRadius(type: number): number {
+  const radius = (radii as Record<string, number>)[type];
+  if (radius === undefined) throw new Error(`Unknown part type ${type}.`);
+  return radius;
+}
+
+/**
+ * Why a build cannot be a tank, or null. A canonical build always passes; a decoded one must.
+ * Mirror groups are cycles of `twin` links (each part's twin is the next member), two to four long.
+ */
+export function buildProblem(build: TankBuild): string | null {
+  if (typeof build.enemy !== 'boolean' || typeof build.player !== 'boolean')
+    return 'A tank needs its two marks, usable as enemy and usable by player.';
+  const { parts } = build;
+  if (!Array.isArray(parts) || parts.length < 1) return 'A tank needs at least one part.';
+  if (parts.length > BUILD_LIMITS.maxParts)
+    return `A tank can have at most ${BUILD_LIMITS.maxParts} parts.`;
+  for (const part of parts) {
+    if (!PART_BY_ID.has(part.type) || !(part.type in radii))
+      return `Unknown part type ${part.type}.`;
+    for (const value of [part.x, part.y, part.rotation, part.scale, part.twin])
+      if (!Number.isSafeInteger(value)) return 'A part has a number that is not a whole count.';
+    if (Object.is(part.x, -0) || Object.is(part.y, -0) || Object.is(part.rotation, -0))
+      return 'A part has a negative zero.';
+    if (Math.abs(part.x) > BUILD_LIMITS.maxPosition || Math.abs(part.y) > BUILD_LIMITS.maxPosition)
+      return 'A part is too far from the tank centre.';
+    if (part.rotation <= -HALF_TURN || part.rotation > HALF_TURN)
+      return 'A part has a rotation outside -180 to 180 degrees.';
+    if (part.scale < 1 || part.scale > BUILD_LIMITS.maxScale)
+      return 'A part has a scale outside above 0 to 300 %.';
+    if (part.twin < -1 || part.twin >= parts.length)
+      return 'A part is twinned with a part that is not there.';
+  }
+  return twinProblem(parts);
+}
+
+function twinProblem(parts: readonly BuildPart[]): string | null {
+  const taken = new Set<number>();
+  for (const [index, part] of parts.entries()) {
+    if (part.twin < 0) continue;
+    if (part.twin === index) return 'A part cannot be its own twin.';
+    if (taken.has(part.twin)) return 'Two parts name the same twin.';
+    taken.add(part.twin);
+  }
+  for (const [index, part] of parts.entries()) {
+    if (part.twin < 0) continue;
+    let size = 1;
+    for (let at = part.twin; at !== index; at = parts[at].twin, size++)
+      if (at < 0 || size >= BUILD_LIMITS.maxGroup)
+        return `A mirror group is a loop of two to ${BUILD_LIMITS.maxGroup} parts.`;
+  }
+  return null;
+}
+
+/**
+ * The canonical build of a tank's parts. Values are rounded to the fixed units and rotations are
+ * folded; abusive values (not a number, far away, no or huge scale, twins that are not a loop of
+ * two to four) are refused with a message, never repaired.
+ */
+export function canonicalBuild(parts: readonly TankPart[], marks: BuildMarks): TankBuild {
+  const index = new Map<string, number>();
+  for (const [at, part] of parts.entries()) {
+    if (index.has(part.key)) throw new Error('Two parts have the same key.');
+    index.set(part.key, at);
+  }
+  const build: TankBuild = {
+    enemy: marks.enemy,
+    player: marks.player,
+    parts: parts.map((part) => {
+      for (const value of [part.x, part.y, part.rotation, part.scale])
+        if (!Number.isFinite(value)) throw new Error('A part has a number that is not finite.');
+      const twin = part.twin === '' ? -1 : index.get(part.twin);
+      if (twin === undefined) throw new Error('A part is twinned with a part that is not there.');
+      return {
+        type: part.type,
+        x: whole(part.x * POSITION_UNIT),
+        y: whole(part.y * POSITION_UNIT),
+        rotation: foldRotation(part.rotation),
+        scale: whole(part.scale * SCALE_UNIT),
+        twin,
+      };
+    }),
+  };
+  const problem = buildProblem(build);
+  if (problem) throw new Error(problem);
+  return build;
+}
+
+/**
+ * Today's designs hold one role flag: a player tank is marked usable by the player, any other
+ * usable as an enemy. A tank marked both comes from the editor, not from a design.
+ */
+export function marksOfDesign(avatar: boolean): BuildMarks {
+  return { enemy: !avatar, player: avatar };
+}
+
+/** The tank parts of a build, ready for a design. Keys are made from the order, so they are stable. */
+export function designPartsFromBuild(build: TankBuild): TankPart[] {
+  const problem = buildProblem(build);
+  if (problem) throw new Error(problem);
+  const keyOf = (index: number) => `part-${index}`;
+  return build.parts.map((part, index) => ({
+    key: keyOf(index),
+    type: part.type,
+    twin: part.twin < 0 ? '' : keyOf(part.twin),
+    x: part.x / POSITION_UNIT,
+    y: part.y / POSITION_UNIT,
+    rotation: part.rotation / ROTATION_UNIT,
+    scale: part.scale / SCALE_UNIT,
+    radius: partRadius(part.type),
+  }));
+}
