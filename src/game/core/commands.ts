@@ -24,4 +24,6 @@ export type WorldCommand =
   | { type: 'arena-spawn-enemy'; id: string; at: Vec }
   /** Places the damage target at `at`, replacing one already there; null removes it. */
   | { type: 'arena-damage-target'; at: Vec | null }
-  | { type: 'arena-invulnerable'; on: boolean };
+  | { type: 'arena-invulnerable'; on: boolean }
+  /** Whether enemies shoot: off, their shots are never made. A world starts with it on. */
+  | { type: 'arena-enemy-fire'; on: boolean };

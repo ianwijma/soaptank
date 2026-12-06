@@ -1511,6 +1511,10 @@ p {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+.arena-actions {
+  display: grid;
+  gap: 3px;
+}
 .arena-body p {
   margin: 0;
   opacity: 0.6;
@@ -1563,10 +1567,17 @@ p {
   .arena-controls {
     grid-template-columns: 1fr 1fr;
   }
+  /* The two switches share a row, and Share tank with Restart, so the panel keeps its height. */
   .arena-controls > select,
-  .arena-controls > .arena-switch,
   .arena-controls > .arena-paces {
     grid-column: 1 / -1;
+  }
+  .arena-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .arena-controls > .arena-switch {
+    gap: 4px;
+    padding-inline: calc(6px / var(--stage-fit));
   }
 }
 

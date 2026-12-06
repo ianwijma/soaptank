@@ -33,6 +33,7 @@ const INVENTORY: Record<string, Kind> = {
   secondaryHelpSeen: 'plain',
   arena: 'plain',
   invulnerable: 'plain',
+  enemyFire: 'plain',
   // graph
   player: 'graph',
   practiceTarget: 'graph',

@@ -60,6 +60,7 @@ const COMMAND_TYPES: Record<WorldCommand['type'], true> = {
   'arena-spawn-enemy': true,
   'arena-damage-target': true,
   'arena-invulnerable': true,
+  'arena-enemy-fire': true,
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -256,7 +257,10 @@ function checkCommand(command: unknown, line: number): WorldCommand {
     point(command.at);
   }
   if (command.type === 'arena-damage-target' && command.at !== null) point(command.at);
-  if (command.type === 'arena-invulnerable' && typeof command.on !== 'boolean')
+  if (
+    (command.type === 'arena-invulnerable' || command.type === 'arena-enemy-fire') &&
+    typeof command.on !== 'boolean'
+  )
     fail(line, 'the command.on must be a boolean');
   return command as WorldCommand;
 }
