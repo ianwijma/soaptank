@@ -1,5 +1,6 @@
 import { emptyInput, type World } from '../../src/game/simulation/world';
 import { movementFrom } from '../../src/game/core/movement';
+import { ENEMIES } from '../../src/game/data/catalog';
 import type { InputFrame, TankDesign } from '../../src/game/core/types';
 import { avatar, defaultAvatar, enemy, historyTo, variant } from './designs';
 import {
@@ -263,6 +264,76 @@ const CUSTOM_ENEMIES = source(
   }),
 );
 
+// ---------------------------------------------------------------- Enemy sources
+
+const SOURCE_TANKS = [RUSTBUCKET, DRIFTWOOD];
+const SOURCE_TANK_IDS = new Set(SOURCE_TANKS.map((tank) => tank.id));
+const BUILT_IN_IDS = new Set(ENEMIES.map((tank) => tank.id));
+const library = (mix: 'mixed' | 'community'): RunConfig['enemySources'] => ({
+  mix,
+  sources: ['library'],
+});
+
+/** A built-in tank (the piñata is not one) of the field that has been hurt. */
+const builtInHurt = (world: World) =>
+  world.field.enemies.some((e) => BUILT_IN_IDS.has(e.design.id) && (e.life < e.maxLife || e.dead));
+
+/** Roster entries that hold a custom tank and a built-in one side by side. */
+const sharedKeys = (world: World) =>
+  [...world.roster.units].filter(
+    ([, tanks]) =>
+      tanks.some((tank) => SOURCE_TANK_IDS.has(tank.id)) &&
+      tanks.some((tank) => BUILT_IN_IDS.has(tank.id)),
+  );
+
+/**
+ * Mixed enemy sources (step 9, H1): the two custom enemies sit in the pool with the built-in
+ * tanks that fit the same rules, and a wave picks uniformly from all of them. `reached`: a custom
+ * enemy and a built-in one were both in the field and were hurt, and at the end a roster entry
+ * holds a custom tank and a built-in one together.
+ */
+const SOURCES_MIXED = source(
+  'sources-mixed',
+  { ...configOf(2, [], SOURCE_TANKS), enemySources: library('mixed') },
+  9000,
+  () => ({
+    steer: botSteer(),
+    facts: {
+      custom: (w) => hurt(RUSTBUCKET.id)(w) || hurt(DRIFTWOOD.id)(w),
+      builtIn: builtInHurt,
+    },
+    final: (w) => w.enemySources.mix === 'mixed' && sharedKeys(w).length > 0,
+  }),
+);
+
+/**
+ * Community only: the roster entries the custom enemies fit hold only them, and a rule none of
+ * them fits is filled with a built-in tank, so no wave comes up short. `reached`: both custom
+ * enemies were hurt, a built-in tank turned up where no custom one fitted, and at the end the
+ * two roster keys of the custom tanks hold custom tanks and nothing else, and no roster entry
+ * holds a custom tank and a built-in one together.
+ */
+const SOURCES_COMMUNITY = source(
+  'sources-community-only',
+  { ...configOf(3, [], SOURCE_TANKS), enemySources: library('community') },
+  9000,
+  () => ({
+    steer: eastBotSteer(),
+    facts: {
+      rustbucket: hurt(RUSTBUCKET.id),
+      driftwood: hurt(DRIFTWOOD.id),
+      fallback: builtInHurt,
+    },
+    final: (w) =>
+      w.enemySources.mix === 'community' &&
+      sharedKeys(w).length === 0 &&
+      ['TinyDeadHead', 'SmallDeadHead'].every((key) => {
+        const tanks = w.roster.units.get(key) ?? [];
+        return tanks.length > 0 && tanks.every((tank) => SOURCE_TANK_IDS.has(tank.id));
+      }),
+  }),
+);
+
 export const TARGETED_SOURCES: RunSource[] = [
   ...[1, 2, 3, 4, 5, 6].map(tierRun),
   BOSS,
@@ -270,4 +341,6 @@ export const TARGETED_SOURCES: RunSource[] = [
   ESCAPE_AT_LEVEL_0,
   FIELD_CROSSING,
   CUSTOM_ENEMIES,
+  SOURCES_MIXED,
+  SOURCES_COMMUNITY,
 ];
