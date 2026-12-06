@@ -197,3 +197,58 @@ export function designPartsFromBuild(build: TankBuild): TankPart[] {
     radius: partRadius(part.type),
   }));
 }
+
+/** cyrb128: four 32-bit lanes over the text's UTF-16 units, as 32 hex characters. */
+function hash128(text: string): string {
+  let h1 = 1779033703,
+    h2 = 3144134277,
+    h3 = 1013904242,
+    h4 = 2773480762;
+  for (let i = 0; i < text.length; i++) {
+    const k = text.charCodeAt(i);
+    h1 = h2 ^ Math.imul(h1 ^ k, 597399067);
+    h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+    h3 = h4 ^ Math.imul(h3 ^ k, 951274213);
+    h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+  }
+  h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
+  h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
+  h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
+  h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+  const lanes = [(h1 ^ h2 ^ h3 ^ h4) >>> 0, (h2 ^ h1) >>> 0, (h3 ^ h1) >>> 0, (h4 ^ h1) >>> 0];
+  return lanes.map((lane) => lane.toString(16).padStart(8, '0')).join('');
+}
+
+/**
+ * The identity of a build: a hash of its canonical data (marks, then every part's numbers, twins
+ * and order), 32 hex characters. The same build always has the same identity and any change to it
+ * has another, so it tells whether a library entry is unchanged. It is taken from the data, before
+ * any code text or compression. The `build1` tag lets a later rule change it on purpose.
+ */
+export function buildIdentity(build: TankBuild): string {
+  const problem = buildProblem(build);
+  if (problem) throw new Error(`A build with a problem has no identity: ${problem}`);
+  const marks = `${build.enemy ? 1 : 0}${build.player ? 1 : 0}`;
+  return hash128(
+    `build1|${marks}|${build.parts.map((p) => `${p.type} ${p.x} ${p.y} ${p.rotation} ${p.scale} ${p.twin}`).join(';')}`,
+  );
+}
+
+/**
+ * The identity of what a tank looks like: each part's type, place, turn and scale in drawing order,
+ * rounded as a build rounds them. Marks, twins, keys and names are not in it, and unlike a build's
+ * identity it never refuses (a drawing is made of whatever numbers the tank holds). It is the key
+ * of a drawn picture.
+ */
+export function lookIdentity(
+  parts: readonly Pick<TankPart, 'type' | 'x' | 'y' | 'rotation' | 'scale'>[],
+): string {
+  return hash128(
+    `look1|${parts
+      .map(
+        (p) =>
+          `${p.type} ${whole(p.x * POSITION_UNIT)} ${whole(p.y * POSITION_UNIT)} ${foldRotation(p.rotation)} ${whole(p.scale * SCALE_UNIT)}`,
+      )
+      .join(';')}`,
+  );
+}
