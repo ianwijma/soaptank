@@ -56,33 +56,53 @@ export function EditorMirrorDock({
   onChange: (mode: MirrorMode) => void;
 }) {
   const [held, setHeld] = useState<MirrorMode | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const hold = useRef<{ mode: MirrorMode; fired: boolean } | null>(null);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // Escape hides the names until the pointer or focus comes to a button again.
+  const [dismissed, setDismissed] = useState(false);
+  // The press being timed: one pointer at a time (a second finger is not a second hold).
+  const hold = useRef<{ pointer: number; fired: boolean } | null>(null);
+  // A held press ended on a button: the click that follows it must not choose the mode.
+  const swallow = useRef(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const tipTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(holdTimer.current);
+      clearTimeout(tipTimer.current);
+    },
+    [],
+  );
 
-  function press(next: MirrorMode) {
-    clearTimeout(timer.current);
-    hold.current = { mode: next, fired: false };
-    timer.current = setTimeout(() => {
+  function press(pointer: number, next: MirrorMode) {
+    if (hold.current) return;
+    clearTimeout(tipTimer.current);
+    setHeld(null);
+    swallow.current = false;
+    hold.current = { pointer, fired: false };
+    holdTimer.current = setTimeout(() => {
       if (hold.current) hold.current.fired = true;
       setHeld(next);
     }, MIRROR_HOLD_MS);
   }
-  function release() {
-    clearTimeout(timer.current);
-    if (!hold.current?.fired) {
-      hold.current = null;
-      return;
-    }
-    // The name stays a moment after the finger lifts; the click that follows must not choose.
-    timer.current = setTimeout(() => {
-      hold.current = null;
-      setHeld(null);
-    }, TIP_AFTER_HOLD_MS);
+  /** The pointer of the press lifted (`up`, a click follows) or left or was cancelled. */
+  function release(pointer: number, up: boolean) {
+    if (hold.current?.pointer !== pointer) return;
+    clearTimeout(holdTimer.current);
+    const fired = hold.current.fired;
+    hold.current = null;
+    if (!fired) return;
+    swallow.current = up;
+    // The name stays a moment after the finger lifts.
+    tipTimer.current = setTimeout(() => setHeld(null), TIP_AFTER_HOLD_MS);
   }
 
   return (
-    <div className="editor-mirror" role="group" aria-label="Mirror">
+    <div
+      className="editor-mirror"
+      role="group"
+      aria-label="Mirror"
+      data-dismissed={dismissed ? '' : undefined}
+      onKeyDown={(event) => event.key === 'Escape' && setDismissed(true)}
+    >
       {MIRROR_MODES.map((id) => (
         <button
           key={id}
@@ -90,14 +110,17 @@ export function EditorMirrorDock({
           aria-label={LABEL[id]}
           aria-pressed={mode === id}
           data-held={held === id ? '' : undefined}
-          onPointerDown={() => press(id)}
-          onPointerUp={release}
-          onPointerCancel={release}
-          onPointerLeave={release}
+          onPointerEnter={() => setDismissed(false)}
+          onFocus={() => setDismissed(false)}
+          onPointerDown={(event) => press(event.pointerId, id)}
+          onPointerUp={(event) => release(event.pointerId, true)}
+          onPointerCancel={(event) => release(event.pointerId, false)}
+          onPointerLeave={(event) => release(event.pointerId, false)}
           onContextMenu={(event) => event.preventDefault()}
-          onClick={() => {
-            const wasHold = hold.current?.fired;
-            hold.current = null;
+          onClick={(event) => {
+            // A keyboard click has no pointer (detail 0) and always chooses.
+            const wasHold = swallow.current && event.detail > 0;
+            swallow.current = false;
             if (!wasHold) onChange(id);
           }}
         >

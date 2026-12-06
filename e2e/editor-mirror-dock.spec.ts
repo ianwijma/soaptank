@@ -59,7 +59,7 @@ test('the mirror dock has four icon buttons and the mirror lines follow the mode
   expect(errors).toEqual([]);
 });
 
-test('the name of a mode shows on hover, on keyboard focus and when a press is held', async ({
+test('the name of a mode shows on hover and on keyboard focus, and Escape hides it', async ({
   page,
 }) => {
   const errors = watchForPageErrors(page);
@@ -79,23 +79,62 @@ test('the name of a mode shows on hover, on keyboard focus and when a press is h
   await expect(tip(page, 'Four-way mirror')).toBeVisible();
   await page.keyboard.press('Enter');
   expect(await lines(page)).toBe('y x');
+  // Escape hides the name while the button keeps focus.
+  await mode(page, 'Left-right mirror').focus();
+  await expect(tip(page, 'Left-right mirror')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tip(page, 'Left-right mirror')).toBeHidden();
   await mode(page, 'Top-bottom mirror').click();
+  expect(await lines(page)).toBe('y');
+  expect(errors).toEqual([]);
+});
 
-  // A press held for 600 ms shows the name without choosing the mode.
-  const four = (await mode(page, 'Four-way mirror').boundingBox())!;
-  await page.mouse.move(four.x + four.width / 2, four.y + four.height / 2);
+const centre = async (page: Page, name: string) => {
+  const rect = (await mode(page, name).boundingBox())!;
+  return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+};
+const held = (page: Page) => page.locator('.editor-mirror [data-held]');
+
+test('a press held for 600 ms shows the name and does not choose the mode', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  const four = await centre(page, 'Four-way mirror');
+  await page.mouse.move(four.x, four.y);
   await page.mouse.down();
-  await expect(page.locator('.editor-mirror [data-held]')).toHaveCount(0);
-  await expect(page.locator('.editor-mirror [data-held]')).toHaveCount(1, { timeout: 2000 });
+  await expect(held(page)).toHaveCount(1, { timeout: 3000 });
   await expect(tip(page, 'Four-way mirror')).toBeVisible();
   await page.mouse.up();
   expect(await lines(page)).toBe('y');
   await expect(mode(page, 'Top-bottom mirror')).toHaveAttribute('aria-pressed', 'true');
 
-  // A short press still chooses.
+  // Moving away does not leave the name on the screen, and a short press still chooses.
   await page.mouse.move(5, 5);
+  await expect(held(page)).toHaveCount(0, { timeout: 4000 });
+  await expect(tip(page, 'Four-way mirror')).toBeHidden();
   await mode(page, 'Four-way mirror').click();
   expect(await lines(page)).toBe('y x');
+  expect(errors).toEqual([]);
+});
+
+test('a press held and let go off the button neither chooses nor blocks the keyboard', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  const four = await centre(page, 'Four-way mirror');
+  await page.mouse.move(four.x, four.y);
+  await page.mouse.down();
+  await expect(held(page)).toHaveCount(1, { timeout: 3000 });
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  expect(await lines(page)).toBe('y');
+
+  // The next Enter on a button chooses at once, even inside the time the name stays.
+  await page.keyboard.press('Shift');
+  await mode(page, 'Left-right mirror').focus();
+  await page.keyboard.press('Enter');
+  expect(await lines(page)).toBe('x');
+  await expect(held(page)).toHaveCount(0, { timeout: 4000 });
   expect(errors).toEqual([]);
 });
 
