@@ -53,11 +53,22 @@ export function stepZoom(zoom: number, direction: 1 | -1) {
   return [...ZOOM_STEPS].reverse().find((step) => step < now - epsilon) ?? ZOOM_MIN;
 }
 
-function clampCenter(view: EditorView): EditorView {
+/** Only the zoom is limited; zoom and fit never move the centre away from what they computed. */
+const sane = (view: EditorView): EditorView => ({
+  zoom: clampZoom(view.zoom),
+  centerX: finite(view.centerX, 0),
+  centerY: finite(view.centerY, 0),
+});
+/**
+ * Pan and jump stop at `PAN_LIMIT`. A centre that already lies beyond it (a draft part past ±2000,
+ * after Fit) may only move back towards the limit, never further out.
+ */
+function clampPan(from: Readonly<EditorView>, view: EditorView): EditorView {
+  const limit = (was: number) => Math.max(PAN_LIMIT, Math.abs(finite(was, 0)));
   return {
     zoom: clampZoom(view.zoom),
-    centerX: clamp(finite(view.centerX, 0), -PAN_LIMIT, PAN_LIMIT),
-    centerY: clamp(finite(view.centerY, 0), -PAN_LIMIT, PAN_LIMIT),
+    centerX: clamp(finite(view.centerX, 0), -limit(from.centerX), limit(from.centerX)),
+    centerY: clamp(finite(view.centerY, 0), -limit(from.centerY), limit(from.centerY)),
   };
 }
 
@@ -93,7 +104,7 @@ export function zoomAround(
 ): EditorView {
   const next = clampZoom(zoom),
     anchor = screenToTank(view, viewport, screenPoint);
-  return clampCenter({
+  return sane({
     zoom: next,
     centerX: anchor.x - (screenPoint.x - viewport.width / 2) / next,
     centerY: anchor.y - (screenPoint.y - viewport.height / 2) / next,
@@ -117,13 +128,13 @@ export const zoomStep = (view: Readonly<EditorView>, viewport: Viewport, directi
 
 /** Drag on empty space: the tank follows the pointer by `dx`, `dy` screen pixels. */
 export const panBy = (view: Readonly<EditorView>, dx: number, dy: number): EditorView =>
-  clampCenter({
+  clampPan(view, {
     ...view,
     centerX: view.centerX - finite(dx, 0) / view.zoom,
     centerY: view.centerY - finite(dy, 0) / view.zoom,
   });
 export const centerOn = (view: Readonly<EditorView>, point: Vec): EditorView =>
-  clampCenter({ ...view, centerX: point.x, centerY: point.y });
+  clampPan(view, { ...view, centerX: point.x, centerY: point.y });
 
 export const unionBounds = (a: Bounds | null, b: Bounds | null): Bounds | null =>
   !a || !b
@@ -141,11 +152,19 @@ export const ringBounds = (ring: number): Bounds => ({
   xMax: ring,
   yMax: ring,
 });
-/** Every part with its radius, so a part is never cut at the edge. `null` without parts. */
-export function partsBounds(parts: readonly Pick<TankPart, 'x' | 'y' | 'radius' | 'scale'>[]) {
+type Placed = Pick<TankPart, 'x' | 'y' | 'radius' | 'scale'>;
+/** How far a part's artwork reaches from its position, in tank units. */
+export type PartReach = (part: Placed) => number;
+const radiusReach: PartReach = (part) => Math.abs(part.radius * part.scale);
+/**
+ * Every part with its reach, so a part is never cut at the edge. `reach` defaults to the part's
+ * `radius × scale`; the canvas passes the real reach of the drawn artwork, which can be larger
+ * (weapons stick out further than their radius). `null` without parts.
+ */
+export function partsBounds(parts: readonly Placed[], reachOf: PartReach = radiusReach) {
   let bounds: Bounds | null = null;
   for (const part of parts) {
-    const reach = Math.abs(part.radius * part.scale);
+    const reach = Math.abs(finite(reachOf(part), 0));
     bounds = unionBounds(bounds, {
       xMin: part.x - reach,
       yMin: part.y - reach,
@@ -170,7 +189,7 @@ export function fitView(
       y: Math.max(1, viewport.height - 2 * padding),
     },
     zoom = Math.min(width > 0 ? room.x / width : Infinity, height > 0 ? room.y / height : Infinity);
-  return clampCenter({
+  return sane({
     zoom: Number.isFinite(zoom) ? zoom : 1,
     centerX: (bounds.xMin + bounds.xMax) / 2,
     centerY: (bounds.yMin + bounds.yMax) / 2,
@@ -181,11 +200,15 @@ export function fitView(
  * fits the ring alone.
  */
 export const fitTank = (
-  parts: readonly Pick<TankPart, 'x' | 'y' | 'radius' | 'scale'>[],
+  parts: readonly Placed[],
   viewport: Viewport,
   ring?: number,
+  reachOf?: PartReach,
 ) =>
-  fitView(unionBounds(partsBounds(parts), ring === undefined ? null : ringBounds(ring)), viewport);
+  fitView(
+    unionBounds(partsBounds(parts, reachOf), ring === undefined ? null : ringBounds(ring)),
+    viewport,
+  );
 
 /** Mini-map: the whole `world` drawn uniformly scaled and centred inside `size`. */
 function minimapLayout(world: Bounds, size: Viewport) {

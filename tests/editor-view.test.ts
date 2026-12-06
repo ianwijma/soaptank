@@ -154,6 +154,42 @@ test('panning moves the tank with the pointer and stays inside the limit', () =>
   expect(centerOn(view, { x: 99999, y: -5 })).toEqual({ zoom: 2, centerX: PAN_LIMIT, centerY: -5 });
 });
 
+test('fit uses the artwork reach the canvas passes, which can be larger than radius × scale', () => {
+  const parts = [part(0, -175, 10.5, 1)],
+    plain = fitTank(parts, viewport, 175),
+    wide = fitTank(parts, viewport, 175, () => 31.3);
+  expect(wide.zoom).toBeLessThan(plain.zoom);
+  const top = tankToScreen(wide, viewport, { x: 0, y: -175 - 31.3 });
+  expect(top.y).toBeGreaterThanOrEqual(FIT_PADDING - 1e-6);
+  expect(partsBounds(parts, () => 31.3)).toEqual({
+    xMin: -31.3,
+    yMin: -206.3,
+    xMax: 31.3,
+    yMax: -143.7,
+  });
+});
+
+test('fit shows a draft part past the pan limit; pan can only move back from there', () => {
+  const far = [part(2100, 0, 10, 1)],
+    view = fitTank(far, viewport);
+  expect(onScreen(far, view)).toBe(true);
+  expect(view.centerX).toBe(2100);
+  expect(panBy(view, 100, 0).centerX).toBeLessThan(2100);
+  expect(panBy(view, -100, 0).centerX).toBe(2100);
+  expect(centerOn(view, { x: 99999, y: 0 }).centerX).toBe(2100);
+  expect(centerOn(view, { x: 0, y: 0 }).centerX).toBe(0);
+});
+
+test('zoom around a point still holds the point when the view sits at the pan limit', () => {
+  const view = { zoom: 1, centerX: PAN_LIMIT, centerY: -PAN_LIMIT },
+    cursor = { x: 0, y: 0 },
+    anchor = screenToTank(view, viewport, cursor),
+    next = zoomAround(view, viewport, cursor, 0.5),
+    at = tankToScreen(next, viewport, anchor);
+  expect(at.x).toBeCloseTo(0, 9);
+  expect(at.y).toBeCloseTo(0, 9);
+});
+
 test('bounds of parts include their radius and scale; no parts, no bounds', () => {
   expect(partsBounds([])).toBeNull();
   expect(partsBounds([part(10, -20, 5, 2), part(-30, 4, 1, 1)])).toEqual({
