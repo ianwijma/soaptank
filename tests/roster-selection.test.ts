@@ -103,17 +103,86 @@ test('the repeat batch loads only on a multiple of 15 visits and at distance 30 
 test('saved enemy tanks switch to the Local batches and join only the keys they match', () => {
   const local = localEnemy();
   const roster = new UnitRoster(new Random(781), [local]);
-  // The starter matches no initial key, so no extra coin is drawn and the table is unchanged.
+  // The starter matches no initial key, so the table is unchanged.
   expect(table(roster)).toEqual(initialTable);
   for (const distance of [1, 2, 3, 4, 5, 7, 8, 9, 10, 12]) roster.update(distance);
   const after = table(roster);
-  expect(after.OpenEarlyUnit).toEqual(['Disgusted', 'Incoming', 'Double Blaster']);
-  expect(after.OpenFighter).toEqual(['Quil-Bug', 'Local enemy', 'Returned']);
-  expect(after.OpenHeavy).toEqual(['Fully Loaded', 'Cruiser']);
-  expect(after.OpenMiniBoss).toEqual(['Ajax', 'Loki']);
-  expect(Object.entries(after).filter(([, list]) => list.includes('Local enemy'))).toEqual([
-    ['OpenFighter', ['Quil-Bug', 'Local enemy', 'Returned']],
+  // Re-pinned for step 9 (H1): a mixed pool is uniform over its tanks, so a key that fits the
+  // saved tank draws once and no coin first, and the draws after it move.
+  expect(after.OpenEarlyUnit).toEqual([
+    'Disgusted',
+    'Incoming',
+    'Carrier Fighter',
+    'Double Barrel',
   ]);
+  expect(after.OpenFighter).toEqual(['Double Barrel', 'Quil-Bug', 'Whispy']);
+  expect(after.OpenHeavy).toEqual(['Fully Loaded', 'Stun and Kill']);
+  expect(after.OpenMiniBoss).toEqual(['Ajax', 'Loki']);
+  // Only a key whose rule it matches can hold it.
+  for (const { key, tanks } of roster.snapshot().units)
+    if (tanks.includes(local))
+      expect(matchesRule(local, rules[key as keyof typeof rules])).toBe(true);
+});
+
+// What the saved tank's share of a key is, over many seeds: one pick, uniform over every tank.
+const KEY = 'OpenFighter';
+function shareOf(mix: 'builtin' | 'mixed' | 'community', locals: TankDesign[]) {
+  let local = 0,
+    total = 0;
+  for (let seed = 1; seed <= 1500; seed++) {
+    const roster = new UnitRoster(new Random(seed), locals, mix);
+    for (const distance of [1, 2, 3, 4, 5, 7, 8, 9, 10, 12]) roster.update(distance);
+    for (const tank of roster.units.get(KEY) ?? []) {
+      total++;
+      if (locals.includes(tank)) local++;
+    }
+  }
+  return { local, total };
+}
+const fighters = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    ...localEnemy(),
+    id: `L1000000${i + 1}`,
+    name: `Local ${i + 1}`,
+  }));
+
+test('mixed mode picks uniformly from the matching tanks, saved and built-in alike', () => {
+  const rule = rules[KEY as keyof typeof rules];
+  const builtin = ENEMIES.filter((tank) => matchesRule(tank, rule)).length;
+  const locals = fighters(3);
+  expect(locals.every((tank) => matchesRule(tank, rule))).toBe(true);
+  const { local, total } = shareOf('mixed', locals);
+  // Three of (builtin + 3) tanks fit; the old even odds would have given one half.
+  expect(Math.abs(local / total - 3 / (builtin + 3))).toBeLessThan(0.04);
+  expect(local / total).toBeLessThan(0.45);
+});
+
+test('community mode picks only saved tanks where one fits, and built-in ones elsewhere', () => {
+  const locals = fighters(2);
+  const { local, total } = shareOf('community', locals);
+  expect(total).toBeGreaterThan(0);
+  expect(local).toBe(total);
+  // A key no saved tank fits is filled when a wave asks for it, with a built-in tank.
+  const roster = new UnitRoster(new Random(5), locals, 'community');
+  expect(roster.units.get('TinyDeadHead')).toBeUndefined();
+  const list = roster.tanksFor('TinyDeadHead');
+  expect(list).toHaveLength(1);
+  expect(ENEMIES).toContain(list[0]);
+});
+
+test('built-in mode ignores the saved tanks: the roster is the one without them', () => {
+  const locals = fighters(3);
+  const plain = new Random(781),
+    kept = new Random(781);
+  const without = new UnitRoster(plain);
+  const ignoring = new UnitRoster(kept, locals, 'builtin');
+  for (const distance of [1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 20, 30, 31]) {
+    without.update(distance);
+    ignoring.update(distance);
+  }
+  expect(table(ignoring)).toEqual(table(without));
+  expect(kept.state).toBe(plain.state);
+  expect(ignoring.localTanks).toEqual([]);
 });
 
 test('seed 781 rolls these waves from its own roster at each distance', () => {

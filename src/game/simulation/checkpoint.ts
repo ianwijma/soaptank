@@ -1,4 +1,5 @@
 import type { Field, GunState, Stats, Status, Tank, TankDesign, Vec } from '../core/types';
+import type { SourceMix } from '../core/enemy-sources';
 import { STAT_FORMULA_VERSION } from './tank-stats';
 import type { FieldConnection, World } from './world';
 
@@ -97,6 +98,12 @@ export interface Checkpoint {
   boss: { triggered: boolean; defeated: boolean };
   enemySources: {
     localTanks: TankDesign[];
+    /**
+     * The run's mix and the community sources switched on for it. A save from before sources
+     * existed has neither: its mix was mixed with the player's tanks, if it had any.
+     */
+    mix?: SourceMix;
+    sources?: string[];
     /** The tanks picked for the run's waves, and how far the roster has moved on. */
     roster: {
       units: { key: string; tanks: TankDesign[] }[];
@@ -285,6 +292,8 @@ function readRun(world: World): Checkpoint {
     boss: { triggered: world.bossTriggered, defeated: world.bossDefeated },
     enemySources: {
       localTanks: world.localTanks.map(copyDesign),
+      mix: world.enemySources.mix,
+      sources: [...world.enemySources.sources],
       roster: {
         ...roster,
         units: roster.units.map(({ key, tanks }) => ({ key, tanks: tanks.map(copyDesign) })),

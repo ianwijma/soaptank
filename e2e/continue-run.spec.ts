@@ -146,7 +146,7 @@ test('New game asks first; cancel keeps the save and confirming replaces it', as
   // Backing out after the confirmation, at the choice of tanks, keeps it too.
   await button(page, 'New game').click();
   await ask.getByRole('button', { name: 'NEW GAME' }).click();
-  const sources = page.getByRole('dialog', { name: 'Choose your tanks' });
+  const sources = page.getByRole('dialog', { name: 'Enemy sources' });
   await sources.getByRole('button', { name: 'Close' }).click();
   await waitForMainMenu(page);
   expect(await checkpoint(page)).toEqual(saved);
@@ -277,6 +277,16 @@ test('a save of an older version restarts from the profile’s tanks, and is rep
   await leaveSavedRun(page, { myEnemies: true });
   expect((await checkpoint(page)).level).toBe(0);
   expect((await checkpoint(page)).enemySources.localTanks).toHaveLength(1);
+  // The run's choice is kept in its save, and the profile keeps it for the next run.
+  expect((await checkpoint(page)).enemySources).toMatchObject({
+    mix: 'mixed',
+    sources: ['library'],
+  });
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).enemySources,
+    ),
+  ).toEqual({ mix: 'mixed', sources: ['library'] });
   await spoil(page, 'older');
   const before = await records(page);
   // The enemy tank has changed since: the restarted run takes it as it is now.

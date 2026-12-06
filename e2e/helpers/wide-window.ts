@@ -39,7 +39,7 @@ export async function beginRun(page: Page) {
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await fixNextRunSeed(page, 185);
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 60000 });

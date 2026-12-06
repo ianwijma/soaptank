@@ -1,4 +1,4 @@
-import { FIELD_RADIUS } from '../core/constants';
+import { FIELD_RADIUS, STEPS_PER_SECOND } from '../core/constants';
 import { arenaPlace } from '../core/arena-setup';
 import { length } from '../core/math';
 import type { Tank, TankDesign, Vec } from '../core/types';
@@ -55,7 +55,19 @@ export interface TargetDamage {
 /** The damage target in the field, with its count. */
 export interface PracticeTarget extends TargetDamage {
   tank: Tank;
+  /** The hits of the last second of steps: the step each came in and its damage. */
+  recent: { frame: number; damage: number }[];
 }
+
+/**
+ * The damage the target took in the last second: the last `STEPS_PER_SECOND` steps up to and
+ * including step `frame`. Counted in steps, like every rule, so slow motion slows it with the game.
+ */
+export const damagePerSecond = (target: PracticeTarget, frame: number) =>
+  target.recent.reduce(
+    (sum, hit) => (hit.frame > frame - STEPS_PER_SECOND ? sum + hit.damage : sum),
+    0,
+  );
 
 /**
  * An enemy the arena can spawn, by its design id: a built-in one, or an enemy-role tank of the
@@ -107,12 +119,16 @@ export function arenaSpawnPoint(
   return null;
 }
 
-/** One hit on the damage target. It loses nothing: the hit is only counted. */
-export function countTargetHit(target: PracticeTarget, damage: number) {
+/** One hit on the damage target, in step `frame`. It loses nothing: the hit is only counted. */
+export function countTargetHit(target: PracticeTarget, damage: number, frame: number) {
   if (damage <= 0) return;
   target.hits++;
   target.last = damage;
   target.total += damage;
+  // Hits older than a second no longer count to the per-second figure: forget them.
+  while (target.recent.length && target.recent[0].frame <= frame - STEPS_PER_SECOND)
+    target.recent.shift();
+  target.recent.push({ frame, damage });
 }
 
 export interface ArenaReadout {
@@ -122,8 +138,10 @@ export interface ArenaReadout {
   /** Degrees the hull turns a step at top speed; null when it faces the aim instead. */
   turnRate: number | null;
   invulnerable: boolean;
-  /** Null while no damage target is placed. */
-  target: TargetDamage | null;
+  /** Whether enemies shoot. */
+  enemyFire: boolean;
+  /** Null while no damage target is placed. `perSecond`: the damage of the last 50 steps. */
+  target: (TargetDamage & { perSecond: number }) | null;
 }
 
 /** What the arena's readout shows. Reads the World and changes nothing. */
@@ -136,6 +154,12 @@ export function arenaReadout(world: World): ArenaReadout {
     handling,
     turnRate: facesAim(design) ? null : handling.topSpeed * handling.turnPerSpeed,
     invulnerable: world.invulnerable,
-    target: target && { hits: target.hits, last: target.last, total: target.total },
+    enemyFire: world.enemyFire,
+    target: target && {
+      hits: target.hits,
+      last: target.last,
+      total: target.total,
+      perSecond: damagePerSecond(target, world.stats.frames),
+    },
   };
 }

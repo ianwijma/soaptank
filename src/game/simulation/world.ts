@@ -1,5 +1,6 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
+import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
 import {
   BOSS_TRIGGER_GROWTH,
   FIELD_RADIUS,
@@ -283,6 +284,10 @@ export class World {
   /** Spawning declines new shots while in transit. Timers still run. */
   addBullet(bullet: Projectile, home?: Tank, target?: Tank, prepare?: () => void) {
     if (this.transit) return false;
+    // The arena's switch: an enemy's shot is not made at all, like one declined in transit. Some
+    // shots (the sapper, the turret) are marked as an enemy's only in `prepare`, so the shooter
+    // counts too.
+    if (!this.enemyFire && (bullet.enemy || home?.side === 'enemy')) return false;
     prepare?.();
     // Spawning assigns display coordinates before virtual Setup reads them.
     bullet.x = displayPixel(bullet.x);
@@ -462,6 +467,8 @@ export class World {
   /** How many piñatas this world has spawned; they take uids from `PINATA_UID_BASE` upward. */
   private pinataCount = 0;
   roster: UnitRoster;
+  /** The run's enemy sources: chosen when it starts, never changed, kept in its save. */
+  readonly enemySources: EnemySources;
   /*
    * The tank shapes, from the numbers in `src/game/data` and this world's animation poses
    * (`core/art/tank-shapes.ts`). They are the same in a browser, in a test and on a server.
@@ -511,7 +518,13 @@ export class World {
      * nothing awarded or saved. See `arena.ts`.
      */
     readonly arena = false,
+    /**
+     * The enemy sources of the run, fixed for its whole length. Left out, the choice is the one a
+     * run had before sources existed: the player's tanks in `localTanks`, if any, mixed in.
+     */
+    enemySources: EnemySources = enemySourcesOf(localTanks.length > 0),
   ) {
+    this.enemySources = validEnemySources(enemySources);
     this.fieldDisplays = new FieldDisplays(underAvatarSizeResolver);
     this.worldDisplays = new WorldDisplays(this.fieldDisplays, this.effectEngine);
     this.fieldDisplays.onCollapseSiblingScale = (field, kind, axis, value) =>
@@ -526,7 +539,9 @@ export class World {
     // read as `classId` and as a player tank's speed is calculated from the build.
     this.localTanks = localTanks.map(normalizeDesign);
     this.avatarLibrary = this.avatarLibrary.map(normalizeDesign);
-    this.roster = new UnitRoster(this.rng, this.localTanks);
+    // The pool is what the run's sources put there: a run with no source switched on has none.
+    const pool = this.enemySources.sources.length ? this.localTanks : [];
+    this.roster = new UnitRoster(this.rng, pool, this.enemySources.mix);
     if (history.length)
       this.progression = {
         level: Math.min(MAX_LEVEL, history.length - 1),
@@ -595,6 +610,8 @@ export class World {
   }
   /** In the arena: whether the player takes no damage. */
   invulnerable = false;
+  /** In the arena: whether enemies shoot. Off, no shot of an enemy is made. */
+  enemyFire = true;
   /** In the arena: the damage target and what it has taken, or null. */
   practiceTarget: PracticeTarget | null = null;
   private placeTarget(at: Vec | null) {
@@ -612,7 +629,7 @@ export class World {
     const tank = this.spawnEnemy(DAMAGE_TARGET, at);
     // The rules' stationary enemy: it neither drives nor turns, and no aim leads it.
     tank.movement.stationary = true;
-    this.practiceTarget = { tank, hits: 0, last: 0, total: 0 };
+    this.practiceTarget = { tank, hits: 0, last: 0, total: 0, recent: [] };
   }
   /** In the arena, in place of game over: at rest in the middle of the field, at full health. */
   respawnInArena() {
@@ -722,6 +739,11 @@ export class World {
       case 'arena-invulnerable':
         if (!this.arena) return false;
         this.invulnerable = command.on;
+        this.revision++;
+        break;
+      case 'arena-enemy-fire':
+        if (!this.arena) return false;
+        this.enemyFire = command.on;
         this.revision++;
         break;
     }
@@ -1642,7 +1664,7 @@ export class World {
         : rollWave(
             deadhead ? -1 : exactMath.hypot(col, row),
             this.rng,
-            this.localTanks,
+            this.roster.localTanks,
             this.roster,
           );
       if (boss) this.bossTriggered = true;

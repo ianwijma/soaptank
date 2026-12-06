@@ -69,10 +69,11 @@ test('saved Sapper caller reaches an ordinary optional-local OpenFighter wave', 
   expect(validateBuild(design, 6, 6)).toEqual([]);
   const saved = submitCreatedTank(defaultProfile(), design).tank!;
   expect(saved.id).toBe('L10000001');
-  // Seed 2, not 38: the roster pools changed with the widened bounds and calculated stats (this
-  // build calculates life 65, reward 19, difficulty 3, so it still fits OpenFighter), so the old
-  // seed no longer rolls this tank into the wave.
-  const world = new World([saved], [], 2);
+  // Seed 38: the roster pools changed with the widened bounds and calculated stats (this build
+  // calculates life 65, reward 19, difficulty 3, so it still fits OpenFighter), and again with
+  // the uniform mixed pick of step 9 (H1), which draws once where it drew a coin and then a
+  // tank. Of seeds 1 to 40 only this one rolls the tank into the roster and into the wave.
+  const world = new World([saved], [], 38);
   world.roster.update(10);
   // The World holds its own normalised copy of a design it is given: compare by id.
   expect(world.roster.units.get('OpenFighter')!.some((tank) => tank.id === saved.id)).toBe(true);

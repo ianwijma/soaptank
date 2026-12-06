@@ -1,4 +1,5 @@
 import type { WorldCommand } from '../../src/game/core/commands';
+import type { EnemySources } from '../../src/game/core/enemy-sources';
 import type { InputFrame, TankDesign } from '../../src/game/core/types';
 import { World } from '../../src/game/simulation/world';
 
@@ -10,6 +11,12 @@ export interface RunConfig {
   /** The starting progression. */
   history: TankDesign[];
   secondaryHelpSeen: boolean;
+  /**
+   * The run's enemy sources. A config without them (every recording made before sources existed)
+   * reads as the choice such a run had: its `localTanks`, if any, mixed in. The text has the key
+   * only when the config has it, so those recordings keep their text.
+   */
+  enemySources?: EnemySources;
   /** True for a run in the test arena; left out otherwise. */
   arena?: true;
 }
@@ -79,5 +86,6 @@ export function createWorld(config: RunConfig): World {
     undefined,
     config.secondaryHelpSeen,
     config.arena,
+    structuredClone(config.enemySources),
   );
 }

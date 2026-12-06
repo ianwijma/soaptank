@@ -17,6 +17,8 @@ import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
 import { arenaLibraryEnemies } from '@/game/simulation/arena';
 import { arenaTank } from '@/game/core/arena-setup';
+import { communityTanks, enemySourcesOf, type EnemySources } from '@/game/core/enemy-sources';
+import { EnemySourcesScreen } from './enemy-sources-screen';
 import type { Pace } from '@/game/services/slow-motion';
 import { ArenaPanel } from './arena-panel';
 import { AudioManager, AudioOutput } from '@/game/services/audio';
@@ -141,8 +143,9 @@ export default function GameShell() {
     [overlay, setOverlay] = useState<Overlay>(null),
     [world, setWorld] = useState<World | null>(null),
     [, setRevision] = useState(0),
-    [localSources, setLocalSources] = useState(false),
     [continueRun, setContinueRun] = useState(false),
+    // The enemy sources the open "Enemy sources" screen shows; the profile keeps them at Play.
+    [sourcesDraft, setSourcesDraft] = useState<EnemySources | null>(null),
     [editor, setEditor] = useState<EditorContext | null>(null),
     [viewer, setViewer] = useState<(ViewerLimits & { avatar: boolean }) | null>(null),
     [storageError, setStorageError] = useState(false),
@@ -154,6 +157,8 @@ export default function GameShell() {
   const [stickHeld, setStickHeld] = useState(false);
   // The tank a caller asked the arena to drive, for that one visit; null: the last-used one.
   const [arenaChoice, setArenaChoice] = useState<TankDesign | null>(null);
+  // The arena's two switches across a restart, read by the next World; null otherwise.
+  const arenaSwitches = useRef<{ invulnerable: boolean; enemyFire: boolean } | null>(null);
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
@@ -389,6 +394,7 @@ export default function GameShell() {
       setOverlay(null);
       setWorld(null);
       setArenaChoice(null);
+      arenaSwitches.current = null;
       setMusicRequest({ mode: 'menu' });
     }
     if (next === 'menu' && screen !== 'menu' && profile) {
@@ -410,18 +416,19 @@ export default function GameShell() {
     if (!profile) return;
     const replace = replaceSave.current;
     replaceSave.current = false;
-    beginRun(
-      localSources ? profile.tanks.filter((t) => !t.avatar) : [],
-      continueRun ? profile.progression : [],
-      replace,
-    );
+    // The choice of the dialog becomes the profile's last-used one only when the run starts.
+    const sources = sourcesDraft ?? profile.enemySources;
+    updateProfile((p) => ({ ...p, enemySources: sources }));
+    beginRun(sources, continueRun ? profile.progression : [], replace);
   }
   /**
    * Starts a run at the start field: `history` is the player's tank of each level reached so far.
-   * `replace` takes the old run save's place; without it that save is left as it is.
+   * `replace` takes the old run save's place; without it that save is left as it is. The enemy
+   * sources are the run's for good: the world copies them and its save keeps them.
    */
-  function beginRun(localTanks: TankDesign[], history: TankDesign[], replace: boolean) {
+  function beginRun(sources: EnemySources, history: TankDesign[], replace: boolean) {
     if (!profile) return;
+    const localTanks = communityTanks(sources, profile.tanks);
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
@@ -444,6 +451,8 @@ export default function GameShell() {
         profile.tanks.filter((tank) => tank.avatar),
         undefined,
         profile.secondaryHelpSeen,
+        false,
+        sources,
       ),
       saves,
     );
@@ -459,7 +468,7 @@ export default function GameShell() {
     const history = profile.progression;
     // The editor's class allowance is the session's: the run had reached these levels.
     if (history.length > 1) profileClass.recordUpgrade(history.length - 1);
-    beginRun(localSources ? profile.tanks.filter((t) => !t.avatar) : [], history, true);
+    beginRun(enemySourcesOf(localSources), history, true);
   }
   /**
    * Goes on with the saved run: from where it was, or, for a save of an older version, from the
@@ -507,6 +516,7 @@ export default function GameShell() {
     if (!menuMotion.open()) return;
     replaceSave.current = false;
     setContinueRun(false);
+    setSourcesDraft(profile?.enemySources ?? null);
     setOverlay('sources');
   }
   function enterRun(next: World, saves: RunSaves | null) {
@@ -573,11 +583,27 @@ export default function GameShell() {
       true,
       true,
     );
+    // A restart keeps the player's two switches: it clears the field, not the choices.
+    const kept = arenaSwitches.current;
+    arenaSwitches.current = null;
+    if (kept) {
+      next.command({ type: 'arena-invulnerable', on: kept.invulnerable });
+      next.command({ type: 'arena-enemy-fire', on: kept.enemyFire });
+    }
     startingWorld.current = next;
     keeper.current = null;
     setPace(1);
     setWorld(next);
     setMusicRequest({ mode: 'game' });
+  }
+  /**
+   * Starts the arena's field over: a new World with the same tank, no enemies, target or shots, the
+   * player at rest in the middle at full health, at the normal pace. The switches stay as set.
+   */
+  function restartArena() {
+    if (!world?.arena) return;
+    arenaSwitches.current = { invulnerable: world.invulnerable, enemyFire: world.enemyFire };
+    setWorld(null);
   }
   // The arena's World is made once the arena shows, however it was reached: the menu, Back or
   // Forward, or a page loaded on `/arena`.
@@ -824,7 +850,6 @@ export default function GameShell() {
     endSession();
     setStartUnsaved(false);
     setOverlay(null);
-    setLocalSources(false);
     setContinueRun(false);
     setProfileClass(new ProfileClassAllowance());
     drafts.current = {};
@@ -1105,6 +1130,7 @@ export default function GameShell() {
                     }}
                     onImportTank={copyToLibrary}
                     onTryTank={tryInArena}
+                    onRestart={restartArena}
                   />
                 ) : null}
                 {inPlay &&
@@ -1284,39 +1310,16 @@ export default function GameShell() {
                 </Dialog>
               ) : null}
               {pack && profile && overlay === 'sources' ? (
-                <Dialog title="Choose your tanks" onClose={closeOverlay}>
-                  <p className="source-intro">
-                    Explore an endless world of bubblefields with the built-in tank collection.
-                  </p>
-                  <label className="source-option">
-                    <input type="checkbox" checked readOnly /> Built-in tanks{' '}
-                    <span>43 built-in enemies</span>
-                  </label>
-                  <label className="source-option">
-                    <input
-                      type="checkbox"
-                      checked={localSources}
-                      disabled={!profile.tanks.some((t) => !t.avatar)}
-                      onChange={(e) => setLocalSources(e.target.checked)}
-                    />{' '}
-                    My enemy tanks{' '}
-                    <span>{profile.tanks.filter((t) => !t.avatar).length} saved</span>
-                  </label>
-                  <label className="source-option continue-option">
-                    <input
-                      type="checkbox"
-                      checked={continueRun}
-                      disabled={!profile.progression.length}
-                      onChange={(e) => setContinueRun(e.target.checked)}
-                    />{' '}
-                    Use saved avatars from previous game
-                  </label>
-                  <div className="dialog-actions" style={{ justifyContent: 'flex-end' }}>
-                    <button className="game-button primary" onClick={startRun}>
-                      PLAY <span aria-hidden="true">→</span>
-                    </button>
-                  </div>
-                </Dialog>
+                <EnemySourcesScreen
+                  choice={sourcesDraft ?? profile.enemySources}
+                  library={profile.tanks}
+                  useAvatars={continueRun}
+                  canUseAvatars={profile.progression.length > 0}
+                  onChange={setSourcesDraft}
+                  onUseAvatars={setContinueRun}
+                  onPlay={startRun}
+                  onClose={closeOverlay}
+                />
               ) : null}
             </fieldset>
           </MainStage>

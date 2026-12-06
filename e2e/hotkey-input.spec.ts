@@ -98,7 +98,7 @@ test('with the right button unbound the context menu is still blocked everywhere
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
@@ -149,7 +149,7 @@ test('the right button fires once bound, with no context menu; a conflicting bin
 
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   const canvas = page.locator('.game-canvas canvas');
@@ -196,7 +196,7 @@ test('the map and pause work from mouse buttons', async ({ page }) => {
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
@@ -226,7 +226,7 @@ test('modifier pause binding resumes through the production dialog with either a
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();

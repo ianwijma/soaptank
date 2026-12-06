@@ -88,8 +88,10 @@ test('the arena opens from the menu, drives, counts damage, slows down and saves
   // The damage target counts what the player's shots do to it. First, while the player is still
   // in the middle of the field, in range of where the target goes.
   await expect(readout(page, 'Total damage')).toHaveText('–');
+  await expect(readout(page, 'Damage a second')).toHaveText('–');
   await button(page, 'Place target').click();
   await expect(readout(page, 'Total damage')).toHaveText('0');
+  await expect(readout(page, 'Damage a second')).toHaveText('0');
   const aim = await withWorld(page, (world) => ({
     x: (world.practiceTarget.tank.x - world.player.x) as number,
     y: (world.practiceTarget.tank.y - world.player.y) as number,
@@ -100,7 +102,12 @@ test('the arena opens from the menu, drives, counts damage, slows down and saves
   await expect
     .poll(async () => Number(await readout(page, 'Total damage').textContent()), { timeout: 15000 })
     .toBeGreaterThan(0);
+  // While shots land the second's figure is above zero; a second after the last one it is back.
+  await expect
+    .poll(async () => Number(await readout(page, 'Damage a second').textContent()))
+    .toBeGreaterThan(0);
   await page.mouse.up();
+  await expect(readout(page, 'Damage a second')).toHaveText('0', { timeout: 5000 });
   await expect(readout(page, 'Last hit')).not.toHaveText('0');
   await button(page, 'Remove target').click();
   await expect(readout(page, 'Total damage')).toHaveText('–');
@@ -327,6 +334,51 @@ test('an enemy tank of the library is an opponent, a player tank of it is not', 
       ),
     )
     .toEqual([mine.id]);
+  expect(errors).toEqual([]);
+});
+
+test('enemy fire can be switched off, and Restart clears the field but keeps the switches', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const fire = panel(page).getByRole('switch', { name: 'Enemy fire' });
+  await expect(fire).toBeChecked();
+  await expect(fire).toHaveText('Enemy fireON');
+  await fire.click();
+  await expect(fire).not.toBeChecked();
+  await expect(fire).toHaveText('Enemy fireOFF');
+  await expect(page.locator('.game-canvas')).toBeFocused();
+  expect(await withWorld(page, (world) => world.enemyFire as boolean)).toBe(false);
+
+  // A field with an enemy, a target and the player moved away from the middle.
+  await button(page, 'Spawn enemy').click();
+  await button(page, 'Place target').click();
+  await panel(page).getByRole('switch', { name: 'Invulnerable' }).click();
+  await expect(readout(page, 'Total damage')).toHaveText('0');
+  await page.keyboard.down('d');
+  await expect.poll(() => withWorld(page, (world) => world.player.x as number)).toBeGreaterThan(20);
+  await page.keyboard.up('d');
+  await withWorld(page, (world) => void world.damage(world.player, 5));
+  const before = await frames(page);
+  expect(before).toBeGreaterThan(0);
+
+  await button(page, 'Restart').click();
+  await expect(readout(page, 'Total damage')).toHaveText('–');
+  await expect(panel(page).getByRole('switch', { name: 'Enemy fire' })).not.toBeChecked();
+  await expect(panel(page).getByRole('switch', { name: 'Invulnerable' })).toBeChecked();
+  const field = await withWorld(page, (world) => ({
+    enemies: world.field.enemies.length as number,
+    x: world.player.x as number,
+    y: world.player.y as number,
+    full: world.player.life === world.player.maxLife,
+    fire: world.enemyFire as boolean,
+    frames: world.stats.frames as number,
+  }));
+  expect(field).toMatchObject({ enemies: 0, x: 0, y: 0, full: true, fire: false });
+  expect(field.frames).toBeLessThan(before);
+  expect(path(page)).toBe('/arena');
   expect(errors).toEqual([]);
 });
 

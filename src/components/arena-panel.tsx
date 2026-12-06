@@ -50,6 +50,7 @@ export function ArenaPanel({
   onCommand,
   onImportTank,
   onTryTank,
+  onRestart,
 }: {
   world: World;
   /**
@@ -67,6 +68,8 @@ export function ArenaPanel({
   onImportTank: (tank: TankDesign) => void;
   /** A tank entered from a code is driven in the arena instead; it stays out of the library. */
   onTryTank: (tank: TankDesign) => void;
+  /** Starts the field over: a new World with the same tank and the same switches. */
+  onRestart: () => void;
 }) {
   const [open, setOpen] = useState(startsOpen);
   /** What shows now. A held stick folds it without changing what the player chose. */
@@ -76,7 +79,7 @@ export function ArenaPanel({
   const library = arenaLibraryEnemies(world.localTanks);
   const [sharing, setSharing] = useState(false),
     [entering, setEntering] = useState(false);
-  const { speed, handling, turnRate, invulnerable, target } = arenaReadout(world);
+  const { speed, handling, turnRate, invulnerable, enemyFire, target } = arenaReadout(world);
   /** Runs a control and gives the keyboard back to the game. */
   const act = (element: HTMLElement, run: () => void) => {
     run();
@@ -92,6 +95,7 @@ export function ArenaPanel({
     ['Braking', number(handling.braking)],
     ['Turn rate', turnRate === null ? 'follows aim' : `${number(turnRate)}°`],
     ['Last hit', target ? String(target.last) : '–'],
+    ['Damage a second', target ? String(target.perSecond) : '–'],
     ['Total damage', target ? String(target.total) : '–'],
   ];
   const panel = shown ? (
@@ -125,7 +129,7 @@ export function ArenaPanel({
                   </div>
                 ))}
               </dl>
-              <p>Values per step, 50 steps a second.</p>
+              <p>Per step; damage per 50 steps.</p>
               {/* With the driven tank's readout, where it adds no height to a phone's panel. */}
               <div className="arena-actions">
                 <button onClick={(event) => act(event.currentTarget, () => setSharing(true))}>
@@ -137,6 +141,7 @@ export function ArenaPanel({
                 >
                   Enter code
                 </button>
+                <button onClick={(event) => act(event.currentTarget, onRestart)}>Restart</button>
               </div>
             </div>
             <div className="arena-controls">
@@ -205,6 +210,19 @@ export function ArenaPanel({
               >
                 Invulnerable
                 <span aria-hidden="true">{invulnerable ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                className="arena-switch"
+                role="switch"
+                aria-checked={enemyFire}
+                onClick={(event) =>
+                  act(event.currentTarget, () =>
+                    onCommand({ type: 'arena-enemy-fire', on: !enemyFire }),
+                  )
+                }
+              >
+                Enemy fire
+                <span aria-hidden="true">{enemyFire ? 'ON' : 'OFF'}</span>
               </button>
               <fieldset className="arena-paces">
                 <legend>Slow motion</legend>

@@ -139,7 +139,7 @@ test('two profiles are listed with their summaries and the menu switches without
   await page.getByRole('button', { name: 'Back to main menu' }).click();
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  const sources = page.getByRole('dialog', { name: 'Choose your tanks' });
+  const sources = page.getByRole('dialog', { name: 'Enemy sources' });
   await sources.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await sources.getByRole('checkbox', { name: /My enemy tanks/ }).check();
   await sources.getByRole('button', { name: 'Close' }).click();
@@ -757,7 +757,7 @@ test('Tab and Shift+Tab stay inside any dialog, also right after it opens', asyn
   await openGame(page);
   await play(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  const sources = page.getByRole('dialog', { name: 'Choose your tanks' });
+  const sources = page.getByRole('dialog', { name: 'Enemy sources' });
   await expect(sources).toBeVisible();
   const inside = () =>
     page.evaluate(() => {

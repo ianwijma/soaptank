@@ -524,6 +524,56 @@ test('a creator tank with an undefined sourceCode records, and records the same 
   ).toThrow('not exactly representable');
 });
 
+test('a config names its enemy sources, or reads as the choice a run had before they existed', () => {
+  const design = { ...STARTER, id: 'armed', name: 'Armed' };
+  const driver: Driver = () => ({ ...emptyInput(), ...movementFrom({ right: true }) });
+  const record = (patch: Partial<RunConfig>) =>
+    recordRun(
+      { seed: 4, localTanks: [design], history: [], secondaryHelpSeen: false, ...patch },
+      driver,
+      {
+        maxFrames: 30,
+      },
+    );
+  // No key in the text for a config without sources: a recording made before them is the same.
+  const old = record({});
+  expect(encodeRecording(old)).not.toContain('enemySources');
+  expect(old.config.enemySources).toBeUndefined();
+  // That config reads as mixed with the saved tanks, which is what it did before.
+  const mixed = record({ enemySources: { mix: 'mixed', sources: ['library'] } });
+  expect(replayRun(decodeRecording(encodeRecording(old)))).toEqual({ ok: true, frames: 30 });
+  expect(encodeRecording(mixed)).toContain('"enemySources":{"mix":"mixed","sources":["library"]}');
+  const community = decodeRecording(
+    encodeRecording(record({ enemySources: { mix: 'community', sources: ['library'] } })),
+  );
+  expect(community.config.enemySources).toEqual({ mix: 'community', sources: ['library'] });
+  expect(replayRun(community)).toEqual({ ok: true, frames: 30 });
+  // The recording owns its copy.
+  const given: RunConfig = {
+    ...config,
+    enemySources: { mix: 'builtin', sources: [] },
+  };
+  const copy = recordRun(given, driver, { maxFrames: 5 });
+  given.enemySources!.sources.push('library');
+  expect(copy.config.enemySources).toEqual({ mix: 'builtin', sources: [] });
+});
+
+test('the decoder refuses enemy sources that are not a mix and a list of names', () => {
+  const header = 'soaptank-run 1';
+  const configWith = (sources: unknown) =>
+    `config ${JSON.stringify({ seed: 1, localTanks: [], history: [], secondaryHelpSeen: false, enemySources: sources })}`;
+  const refused = (sources: unknown) =>
+    expect(() => decodeRecording([header, configWith(sources), 'end 0', ''].join('\n'))).toThrow(
+      'the config.enemySources must be a mix and a list of distinct source names',
+    );
+  refused('mixed');
+  refused({ mix: 'everything', sources: [] });
+  refused({ mix: 'mixed', sources: 'library' });
+  refused({ mix: 'mixed', sources: [''] });
+  refused({ mix: 'mixed', sources: ['library', 'library'] });
+  refused({ mix: 'mixed', sources: [], extra: 1 });
+});
+
 test('the encoder refuses more frames than the limit', () => {
   const frames = { length: 10_000_001 } as RecordedFrame[];
   expect(() => encodeRecording({ config, frames, fingerprints: [] })).toThrow(
@@ -884,7 +934,7 @@ test('a bot run records the bot own choices and replays them', () => {
 const targeted = RUN_SOURCES.filter((source) => !source.name.startsWith('bot-seed-'));
 const sourceNamed = (name: string) => RUN_SOURCES.find((source) => source.name === name);
 const TARGETED_NAME =
-  /^(tier-[1-6]|weapon-[a-z-]+|boss|downgrade|escape-level-0|field-crossing|custom-enemies)$/;
+  /^(tier-[1-6]|weapon-[a-z-]+|boss|downgrade|escape-level-0|field-crossing|custom-enemies|sources-mixed|sources-community-only)$/;
 
 test('every run source has a unique kebab-case name', () => {
   const names = RUN_SOURCES.map((source) => source.name);
@@ -909,6 +959,19 @@ test('the targeted runs cover every tier, the boss, death, crossing and custom e
   const custom = sourceNamed('custom-enemies')?.config.localTanks ?? [];
   expect(custom.filter((tank) => !tank.avatar).length).toBeGreaterThanOrEqual(2);
   expect(custom.some((tank) => tank.avatar)).toBe(true);
+});
+
+test('each enemy source mix with saved tanks has a run that states its mix', () => {
+  expect(sourceNamed('sources-mixed')?.config.enemySources).toEqual({
+    mix: 'mixed',
+    sources: ['library'],
+  });
+  expect(sourceNamed('sources-community-only')?.config.enemySources).toEqual({
+    mix: 'community',
+    sources: ['library'],
+  });
+  for (const name of ['sources-mixed', 'sources-community-only'])
+    expect(sourceNamed(name)?.config.localTanks.length).toBeGreaterThanOrEqual(2);
 });
 
 test('every part of the catalog from 2000 up is in exactly one weapon family', () => {

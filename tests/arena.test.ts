@@ -263,11 +263,16 @@ describe('the arena commands', () => {
     world.command({ type: 'arena-damage-target', at: { x: 120, y: 0 } });
     const target = world.practiceTarget!.tank;
     const { life } = target;
-    expect(arenaReadout(world).target).toEqual({ hits: 0, last: 0, total: 0 });
+    expect(arenaReadout(world).target).toEqual({ hits: 0, last: 0, total: 0, perSecond: 0 });
     world.damage(target, 3);
-    expect(arenaReadout(world).target).toEqual({ hits: 1, last: 3, total: 3 });
+    expect(arenaReadout(world).target).toEqual({ hits: 1, last: 3, total: 3, perSecond: 3 });
     world.damage(target, 100000);
-    expect(arenaReadout(world).target).toEqual({ hits: 2, last: 100000, total: 100003 });
+    expect(arenaReadout(world).target).toEqual({
+      hits: 2,
+      last: 100000,
+      total: 100003,
+      perSecond: 100003,
+    });
     world.damage(target, 0);
     expect(arenaReadout(world).target!.hits).toBe(2);
     target.velocity = { x: 40, y: 40 };
@@ -275,6 +280,35 @@ describe('the arena commands', () => {
     expect([target.x, target.y, target.life, target.dead]).toEqual([120, 0, life, false]);
     expect(world.field.enemies).toEqual([target]);
     expect(world.stats.kills).toBe(0);
+  });
+
+  test('damage a second is what the last 50 steps did, and ages out by steps', () => {
+    const world = arena();
+    world.command({ type: 'arena-damage-target', at: { x: 120, y: 0 } });
+    const target = world.practiceTarget!.tank;
+    const perSecond = () => arenaReadout(world).target!.perSecond;
+    world.damage(target, 3);
+    run(world, 10);
+    world.damage(target, 4);
+    expect(perSecond()).toBe(7);
+    // The first hit was 50 steps ago once 50 steps passed since it: it no longer counts.
+    run(world, 39);
+    expect(perSecond()).toBe(7);
+    run(world, 1);
+    expect(perSecond()).toBe(4);
+    run(world, 9);
+    expect(perSecond()).toBe(4);
+    run(world, 1);
+    expect(perSecond()).toBe(0);
+    // The total and the hit count keep everything.
+    expect(arenaReadout(world).target).toMatchObject({ hits: 2, total: 7 });
+    // Many hits in one second add up, and the list of recent hits stays short.
+    for (let i = 0; i < 400; i++) {
+      world.damage(target, 1);
+      if (i === 399) expect(perSecond()).toBe(50);
+      run(world, 1);
+    }
+    expect(world.practiceTarget!.recent.length).toBeLessThanOrEqual(50);
   });
 
   test("the player's own shots hit the target", () => {
@@ -295,12 +329,74 @@ describe('the arena commands', () => {
     world.command({ type: 'arena-damage-target', at: { x: -120, y: 0 } });
     expect(first.dead).toBe(true);
     expect(world.field.enemies).toEqual([world.practiceTarget!.tank]);
-    expect(arenaReadout(world).target).toEqual({ hits: 0, last: 0, total: 0 });
+    expect(arenaReadout(world).target).toEqual({ hits: 0, last: 0, total: 0, perSecond: 0 });
     run(world, 10);
     world.command({ type: 'arena-damage-target', at: null });
     run(world, 10);
     expect([world.practiceTarget, world.field.enemies.length]).toEqual([null, 0]);
     expect([world.stats.kills, world.runtimeFor(world.field).pickups.length]).toEqual([0, 0]);
+  });
+
+  test('enemy fire off makes no enemy shot, and the player still shoots', () => {
+    /** Enemy shots made in 300 steps by `id` near the player, with fire on or off. */
+    const shots = (id: string, on: boolean) => {
+      const world = arena();
+      world.command({ type: 'arena-enemy-fire', on });
+      world.command({ type: 'arena-spawn-enemy', id, at: { x: 120, y: 0 } });
+      world.command({ type: 'arena-invulnerable', on: true });
+      run(world, 300, fireAt(world, 120, 0));
+      return {
+        enemy: world.stats.enemyShots,
+        player: world.stats.shots,
+        inFlight: world.bullets.some((b) => b.enemy),
+      };
+    };
+    const shooter = ENEMIES.find((design) => shots(design.id, true).enemy > 0)!;
+    expect(shooter).toBeDefined();
+    const [on, off] = [shots(shooter.id, true), shots(shooter.id, false)];
+    expect(on.enemy).toBeGreaterThan(0);
+    expect(off.enemy).toBe(0);
+    expect(off.inFlight).toBe(false);
+    // The player's own shots are not touched.
+    expect(off.player).toBeGreaterThan(0);
+    expect(arenaReadout(arena()).enemyFire).toBe(true);
+    const world = arena();
+    world.command({ type: 'arena-enemy-fire', on: false });
+    expect(arenaReadout(world).enemyFire).toBe(false);
+    world.command({ type: 'arena-enemy-fire', on: true });
+    expect(arenaReadout(world).enemyFire).toBe(true);
+  });
+
+  test('enemy fire off also stops the sapper and the turret, which are marked as enemy shots late', () => {
+    const base = ENEMIES.find((design) => design.parts.some((part) => part.type === 4001))!;
+    for (const type of [4012, 4032]) {
+      const design = {
+        ...base,
+        id: 'L10000009',
+        name: 'Special shooter',
+        parts: base.parts.map((part) => (part.type === 4001 ? { ...part, type } : part)),
+      };
+      const shots = (on: boolean) => {
+        const world = new World(
+          [design],
+          [STARTER],
+          5,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          false,
+          true,
+        );
+        world.command({ type: 'arena-enemy-fire', on });
+        world.command({ type: 'arena-spawn-enemy', id: design.id, at: { x: 120, y: 0 } });
+        world.command({ type: 'arena-invulnerable', on: true });
+        run(world, 300);
+        return [world.stats.enemyShots, world.bullets.filter((bullet) => bullet.enemy).length];
+      };
+      expect(shots(true)[0], String(type)).toBeGreaterThan(0);
+      expect(shots(false), String(type)).toEqual([0, 0]);
+    }
   });
 
   test('invulnerable takes no damage until it is switched off', () => {
@@ -346,6 +442,7 @@ describe('the arena commands', () => {
         { type: 'arena-spawn-enemy', id: ENEMIES[0].id, at: { x: 150, y: 0 } },
         { type: 'arena-damage-target', at: { x: -120, y: 0 } },
         { type: 'arena-invulnerable', on: true },
+        { type: 'arena-enemy-fire', on: false },
       ],
       [{ type: 'arena-damage-target', at: null }],
     ];
@@ -371,6 +468,9 @@ describe('the arena commands', () => {
     const text = encodeRecording({ config, frames, fingerprints: [] });
     expect(decodeRecording(text).frames).toEqual(frames);
     expect(() => decodeRecording(text.replace('"on":true', '"on":1'))).toThrow('must be a boolean');
+    expect(() => decodeRecording(text.replace('"on":false', '"on":0'))).toThrow(
+      'must be a boolean',
+    );
   });
 });
 
@@ -381,7 +481,9 @@ test('a normal world refuses every arena command and keeps its rules', () => {
   expect(world.command({ type: 'arena-spawn-enemy', id: ENEMIES[0].id, at })).toBe(false);
   expect(world.command({ type: 'arena-damage-target', at })).toBe(false);
   expect(world.command({ type: 'arena-invulnerable', on: true })).toBe(false);
+  expect(world.command({ type: 'arena-enemy-fire', on: false })).toBe(false);
   expect([world.arena, world.invulnerable, world.practiceTarget]).toEqual([false, false, null]);
+  expect(world.enemyFire).toBe(true);
   expect([world.field.enemies.length, world.rng.state]).toEqual([0, before]);
   world.damage(world.player, 10);
   expect(world.player.life).toBe(world.player.maxLife - 10);

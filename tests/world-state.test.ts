@@ -28,10 +28,12 @@ const INVENTORY: Record<string, Kind> = {
   pinataCount: 'plain',
   backgroundActive: 'plain',
   localTanks: 'plain',
+  enemySources: 'plain',
   avatarLibrary: 'plain',
   secondaryHelpSeen: 'plain',
   arena: 'plain',
   invulnerable: 'plain',
+  enemyFire: 'plain',
   // graph
   player: 'graph',
   practiceTarget: 'graph',

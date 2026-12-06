@@ -23,7 +23,7 @@ test('smoke path: menu, local enemy creator, settings, exploration and pause', a
   await page.getByRole('button', { name: 'DONE' }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
