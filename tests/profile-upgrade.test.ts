@@ -48,7 +48,11 @@ test('step 7 -> 8 gives an older profile an empty favorites list and keeps the r
 
 test('favorites: a stored list is cleaned, a bad one is empty, marking and unmarking work', () => {
   const read = (favoriteTanks: unknown) => validateProfile({ favoriteTanks }, 8).favoriteTanks;
-  expect(read(['a', 'b', 'a', 3, '', 'x'.repeat(65), null, 'c'])).toEqual(['a', 'b', 'c']);
+  expect(read(['a', 'b', 'a', 3, '', null, 'c'])).toEqual(['a', 'b', 'c']);
+  // A tank id has no length limit, so a long one can still be marked and survives a reload.
+  const long = 'x'.repeat(65);
+  expect(read([long])).toEqual([long]);
+  expect(setFavorite(defaultProfile(), long, true).favoriteTanks).toEqual([long]);
   expect(read('a')).toEqual([]);
   expect(read(undefined)).toEqual([]);
   expect(read(Array.from({ length: 400 }, (_, i) => `t${i}`))).toHaveLength(FAVORITE_TANKS_MAX);
