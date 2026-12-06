@@ -41,6 +41,7 @@ const PACE_NAMES: Record<Pace, [string, string]> = {
  */
 export function ArenaPanel({
   world,
+  shown = true,
   stickHeld,
   open: startsOpen,
   top,
@@ -51,6 +52,11 @@ export function ArenaPanel({
   onTryTank,
 }: {
   world: World;
+  /**
+   * Whether the panel itself shows. While the game is paused it does not, but its windows stay,
+   * so a code being typed survives a switch to another app (which pauses the game).
+   */
+  shown?: boolean;
   stickHeld: boolean;
   open: boolean;
   top: number;
@@ -88,7 +94,7 @@ export function ArenaPanel({
     ['Last hit', target ? String(target.last) : '–'],
     ['Total damage', target ? String(target.total) : '–'],
   ];
-  const panel = (
+  const panel = shown ? (
     <div className="arena-layer">
       <section
         className="arena-panel"
@@ -218,7 +224,7 @@ export function ArenaPanel({
         ) : null}
       </section>
     </div>
-  );
+  ) : null;
   // Beside the layer, which lets the pointer through to the field.
   return (
     <>

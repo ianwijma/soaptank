@@ -1079,9 +1079,12 @@ export default function GameShell() {
                   }}
                 />
                 {upgrade ? <UpgradeBackdrop menu={upgrade.menu} /> : null}
-                {screen === 'arena' && world.arena && world.mode === 'playing' ? (
+                {screen === 'arena' &&
+                world.arena &&
+                (world.mode === 'playing' || world.mode === 'paused') ? (
                   <ArenaPanel
                     world={world}
+                    shown={world.mode === 'playing'}
                     stickHeld={stickHeld}
                     open={device.kind !== 'phone'}
                     // Under the weapon panel; upright, where the panel is as wide as the
