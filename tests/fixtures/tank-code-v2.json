@@ -1,0 +1,29 @@
+[
+  {
+    "name": "the starter tank: a body and one weapon, player only",
+    "build": {
+      "enemy": false,
+      "player": true,
+      "parts": [
+        { "type": 1003, "x": 0, "y": 0, "rotation": 0, "scale": 8553, "twin": -1 },
+        { "type": 2001, "x": -100, "y": 0, "rotation": 0, "scale": 9342, "twin": -1 }
+      ]
+    },
+    "code": "ST2.AgLrBwAAAOlCANEPxwEAAP5IAA"
+  },
+  {
+    "name": "a four-part mirror group on a body, usable both ways, with negative numbers and a tiny scale",
+    "build": {
+      "enemy": true,
+      "player": true,
+      "parts": [
+        { "type": 1003, "x": 0, "y": 0, "rotation": 0, "scale": 10000, "twin": -1 },
+        { "type": 2001, "x": 1235, "y": -540, "rotation": -3500, "scale": 8600, "twin": 2 },
+        { "type": 3004, "x": -1235, "y": -540, "rotation": 3500, "scale": 8600, "twin": 3 },
+        { "type": 4001, "x": -1235, "y": 540, "rotation": 14500, "scale": 10000, "twin": 4 },
+        { "type": 1002, "x": 1235, "y": 540, "rotation": -14500, "scale": 25, "twin": 1 }
+      ]
+    },
+    "code": "ST2.AwXrBwAAAJBOANEPphO3CNc2mEMDvBelE7cI2DaYQwShH6UTuAjI4gGQTgXqB6YTuAjH4gEZAg"
+  }
+]
