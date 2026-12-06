@@ -47,6 +47,7 @@ import type {
   WorldMode,
 } from '../core/types';
 import { AVATARS, STARTER } from '../data/catalog';
+import { usableTanks, type UsableTank } from './usable-tanks';
 import { normalizeDesign } from './design-stats';
 import { WEAPONS, type WeaponSpec } from '../data/weapons';
 import emitterData from '../data/emitters.json';
@@ -1463,6 +1464,20 @@ export class World {
       if (fallback) offers.push(fallback);
     }
     return offers;
+  }
+  /**
+   * Every tank the player can use at the current level (plan, workstream H, "Usable"): the built-in
+   * tanks and the run's avatar library, each judged by `usableTanks`. The new upgrade screen and
+   * the in-run Edit menu list this. Pure: no random number is drawn, no part is unlocked and
+   * nothing is changed, so it can be asked at any time. Built-in tanks come first, then the
+   * library; a tank in both lists under one id is listed once, in its library form (the newest
+   * form wins, as in the default-tank lookup). The level alone decides: the unlocks that a
+   * downgraded run keeps are not read here.
+   */
+  usableOffers(): UsableTank[] {
+    const byId = new Map<string, TankDesign>();
+    for (const tank of [...AVATARS, ...this.avatarLibrary]) byId.set(tank.id, tank);
+    return usableTanks([...byId.values()], this.progression.level);
   }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
   private withinClassLimit(design: TankDesign) {
