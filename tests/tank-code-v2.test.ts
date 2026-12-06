@@ -64,10 +64,15 @@ test('every built-in tank round-trips, and its code is far smaller than the old 
   expect(longest).toBeLessThan(5000);
 });
 
-test('the version comes first; surrounding blanks are fine, blanks inside are not', () => {
+test('the version comes first; decoding is strict, pasted blanks are cleaned up by the reader', () => {
   const code = examples[0].code;
   expect(code.startsWith('ST2.')).toBe(true);
-  expect(decodeBuildCode(`  ${code}\n`)).toEqual(examples[0].build);
+  // Decoding takes the text as it is, so one build has one text and the size limit holds.
+  expect(refusal(`  ${code}\n`)).toContain('Paste a complete tank code');
+  expect(refusal(`${' '.repeat(10 ** 6)}${code}`)).toContain('too long');
+  expect(readPastedTank(`  ${code}\n`)).toEqual({ kind: 'code', build: examples[0].build });
+  expect(() => readPastedTank(`${' '.repeat(10 ** 6)}${code}`)).toThrow('too long');
+  expect(isBuildCode(` ${code}`)).toBe(false);
   expect(refusal(`${code.slice(0, 10)} ${code.slice(10)}`)).toContain('Paste a complete tank code');
   expect(refusal(`${code.slice(0, 10)}\n${code.slice(10)}`)).toContain(
     'Paste a complete tank code',
@@ -176,7 +181,18 @@ test('a tank link or address is read as a workshop reference', () => {
     id: 'abc123',
     version: 12,
   });
-  expect(read('  https://soaptank.net/workshop/tank/abc123#top \n')).toEqual({ id: 'abc123' });
+  expect(read('https://soaptank.net/workshop/tank/abc123#top')).toEqual({ id: 'abc123' });
+  expect(readPastedTank(' https://soaptank.net/workshop/tank/abc123 \n')).toEqual({
+    kind: 'reference',
+    reference: { id: 'abc123' },
+  });
+  // A long host still fits: 253 characters, a 64-character id and a version.
+  const host = `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(61)}`;
+  expect(read(`https://${host}/workshop/tank/${'x'.repeat(64)}/version/1`)).toEqual({
+    id: 'x'.repeat(64),
+    version: 1,
+  });
+  expect(read('/arena/?tank=abc123')).toEqual({ id: 'abc123' });
   expect(read('/editor?tank=abc123')).toEqual({ id: 'abc123' });
   expect(read('https://soaptank.net/arena?tank=abc123&version=3')).toEqual({
     id: 'abc123',
@@ -208,6 +224,12 @@ test('what is no workshop reference is not read as one', () => {
     '/workshop/tank/abc/version/1234567',
     '/workshop/tank/abc/extra',
     '/workshop/tank/abc?x=1',
+    // The query form belongs to a bare query and to the editor and arena only.
+    '/library?tank=abc',
+    '/workshop/tank/abc/extra?tank=def',
+    'https://soaptank.net/?tank=abc',
+    ' /workshop/tank/abc',
+    '/workshop/tank/abc\n',
     '/workshop/tank/%41',
     `/workshop/tank/${'a'.repeat(65)}`,
     'javascript:alert(1)',

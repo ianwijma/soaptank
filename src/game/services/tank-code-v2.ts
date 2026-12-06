@@ -81,15 +81,17 @@ export function encodeBuildCode(build: TankBuild): string {
   return `ST${TANK_CODE_VERSION}.${toBase64Url(bytes)}`;
 }
 
-/** Shape test on trimmed text: a version-2 code has the right front and nothing after it that is not URL-safe. */
+/** Shape test: a version-2 code has the right front and nothing after it that is not URL-safe. */
 export function isBuildCode(code: string): boolean {
-  const match = PREFIX.exec(code.trim());
+  const match = PREFIX.exec(code);
   return match !== null && Number(match[1]) === TANK_CODE_VERSION;
 }
 
-/** The build a code holds. A code that is not exactly what encoding writes is refused. */
-export function decodeBuildCode(code: string): TankBuild {
-  const text = code.trim();
+/**
+ * The build a code holds. A code that is not exactly what encoding writes is refused, blanks
+ * included: cleaning up pasted text is `readPastedTank`'s job.
+ */
+export function decodeBuildCode(text: string): TankBuild {
   if (text.length > MAX_CODE_LENGTH) throw bad('is too long');
   const match = PREFIX.exec(text);
   if (!match) throw new Error('Paste a complete tank code.');
@@ -141,6 +143,8 @@ export interface WorkshopReference {
 /** Characters and size of an id (UNCONFIRMED: the backend has not fixed its id shape yet). */
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const VERSION = /^[1-9]\d{0,5}$/;
+/** A link with a host of 253 characters, a 64-character id and a version fits (UNCONFIRMED). */
+const MAX_REFERENCE_LENGTH = 2048;
 function reference(id: string | null | undefined, version?: string | null) {
   if (!id || !ID.test(id)) return null;
   if (version === undefined || version === null) return { id };
@@ -150,21 +154,22 @@ function reference(id: string | null | undefined, version?: string | null) {
 /**
  * Reads a tank link or address as a workshop reference: `/workshop/tank/<id>`,
  * `/workshop/tank/<id>/version/<n>`, or an editor or arena address `?tank=<id>[&version=<n>]`,
- * with or without a host in front. A local tank (`local:<id>`), a full code or anything else is
- * not a workshop reference: null.
+ * with or without a host in front; the query form only on its own or on `/editor` and `/arena`.
+ * A local tank (`local:<id>`), a full code or anything else is not a workshop reference: null.
+ * The text is read as it is: no blanks anywhere.
  */
 export function parseWorkshopReference(text: string): WorkshopReference | null {
-  const trimmed = text.trim();
-  if (trimmed === '' || /\s/.test(trimmed) || trimmed.length > 300) return null;
+  if (text === '' || /\s/.test(text) || text.length > MAX_REFERENCE_LENGTH) return null;
   let url: URL;
   try {
-    url = new URL(trimmed, 'https://soaptank.invalid');
+    url = new URL(text, 'https://soaptank.invalid');
   } catch {
     return null;
   }
   if (!/^https?:$/.test(url.protocol)) return null;
   const path = /^\/workshop\/tank\/([^/]+)(?:\/version\/([^/]+))?\/?$/.exec(url.pathname);
   if (path) return url.search === '' ? reference(path[1], path[2]) : null;
+  if (!text.startsWith('?') && !/^\/(?:editor|arena)\/?$/.test(url.pathname)) return null;
   const tank = url.searchParams.getAll('tank'),
     version = url.searchParams.getAll('version');
   if (tank.length !== 1 || version.length > 1) return null;
@@ -178,9 +183,15 @@ export function workshopReferencePath(ref: WorkshopReference): string {
 /** What a pasted text is: a full code, a workshop reference, or neither. */
 export type PastedTank =
   { kind: 'code'; build: TankBuild } | { kind: 'reference'; reference: WorkshopReference };
-/** Reads pasted text. A full code that is bad throws its message; text that is neither throws the plain one. */
+/**
+ * Reads pasted text: blanks around it are cleaned up, then it is a full code or a reference. A bad
+ * full code throws its message; text that is neither throws the plain one. Text far longer than any
+ * code is refused before it is cleaned.
+ */
 export function readPastedTank(text: string): PastedTank {
-  const reference = parseWorkshopReference(text);
+  if (text.length > MAX_CODE_LENGTH + 1024) throw bad('is too long');
+  const clean = text.trim();
+  const reference = parseWorkshopReference(clean);
   if (reference) return { kind: 'reference', reference };
-  return { kind: 'code', build: decodeBuildCode(text) };
+  return { kind: 'code', build: decodeBuildCode(clean) };
 }
