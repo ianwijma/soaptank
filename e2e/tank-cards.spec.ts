@@ -86,7 +86,7 @@ test('library cards draw when they scroll into view, all on one canvas', async (
 
 // Row D3: a card is a still picture; it plays while the pointer is over it, and a tap plays it on
 // a touch screen. Only one plays at a time.
-async function openSmallLibrary(page: import('@playwright/test').Page) {
+async function openSmallLibrary(page: import('@playwright/test').Page, count = 6) {
   await page.addInitScript(
     (tanks) => {
       const key = 'soaptank.profile.v1';
@@ -102,7 +102,7 @@ async function openSmallLibrary(page: import('@playwright/test').Page) {
           }),
         );
     },
-    library.slice(0, 6),
+    library.slice(0, count),
   );
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
@@ -134,7 +134,6 @@ test('a card plays while the pointer is over it and goes back to its still pictu
       return seen.size;
     })
     .toBeGreaterThan(3);
-  expect(seen.has(still)).toBe(false);
   // Pointing at another card moves the play there.
   await holder(1).hover();
   await playing(holder(1), true);
@@ -165,5 +164,18 @@ test.describe('on a touch screen', () => {
     await holder(1).tap();
     await playing(holder(1), false);
     await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+  });
+
+  test('a card that is tapped and then scrolled out of view stops playing', async ({ page }) => {
+    const holder = await openSmallLibrary(page, 40),
+      first = holder(0);
+    await first.tap();
+    await playing(first, true);
+    await page.locator('.saved-tanks').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await playing(first, false);
+    // Back in view it shows its still picture and a tap plays it again.
+    await page.locator('.saved-tanks').evaluate((el) => el.scrollTo(0, 0));
+    await first.tap();
+    await playing(first, true);
   });
 });

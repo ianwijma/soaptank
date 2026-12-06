@@ -158,8 +158,8 @@ export class TankCardRenderer {
     onEnd: () => void,
     clock: CardClock = browserClock,
   ): () => void {
-    this.playing?.();
-    const pose = new TankPose(design);
+    const pose = new TankPose(design),
+      previous = this.playing;
     let last: number | null = null,
       owed = 0,
       request = 0,
@@ -181,8 +181,11 @@ export class TankCardRenderer {
       for (let i = 0; i < frames; i++) pose.step();
       onPicture(this.render(design, pose.shapes(), size));
     };
+    // This one is registered before the one before it ends, so an `onEnd` that starts another
+    // tank ends this one in turn, and never leaves two loops running.
     this.playing = stop;
-    request = clock.request(tick);
+    previous?.();
+    if (!stopped) request = clock.request(tick);
     return stop;
   }
 }

@@ -12,6 +12,7 @@ export function TankPreview({ tank, size = 130 }: { tank: TankDesign; size?: num
   const holder = useRef<HTMLSpanElement>(null),
     stopPlay = useRef<(() => void) | null>(null),
     touched = useRef(false),
+    wanted = useRef(false),
     [near, setNear] = useState(false),
     // The picture is kept with the key it was drawn for, so a card that is given another tank
     // shows nothing, not the old tank, until the new picture is drawn.
@@ -24,11 +25,14 @@ export function TankPreview({ tank, size = 130 }: { tank: TankDesign; size?: num
     const node = holder.current;
     if (!node) return;
     if (typeof IntersectionObserver === 'undefined') return setNear(true);
+    // Kept after the first draw: a card that scrolls out of view stops playing.
     const watch = new IntersectionObserver(
       (seen) => {
-        if (seen.some((s) => s.isIntersecting)) {
-          setNear(true);
-          watch.disconnect();
+        const last = seen[seen.length - 1];
+        if (last.isIntersecting) setNear(true);
+        else {
+          wanted.current = false;
+          stopPlay.current?.();
         }
       },
       { rootMargin: '120px' },
@@ -41,14 +45,25 @@ export function TankPreview({ tank, size = 130 }: { tank: TankDesign; size?: num
   }, [near, key, tank, size]);
   // Another tank or size ends the play; so does leaving the screen.
   useEffect(() => () => stopPlay.current?.(), [key]);
+  // `wanted`: the pointer is on the card, or it was tapped, and it should play. If its still
+  // picture is not drawn yet, it starts to play as soon as it is.
   const play = () => {
+    wanted.current = true;
     if (!ready || stopPlay.current) return;
     stopPlay.current = cardRenderer.play(tank, size, setFrame, () => {
+      // Ended, by this card or by another tank starting to play.
       stopPlay.current = null;
+      wanted.current = false;
       setFrame('');
     });
   };
-  const stop = () => stopPlay.current?.();
+  const stop = () => {
+    wanted.current = false;
+    stopPlay.current?.();
+  };
+  useEffect(() => {
+    if (ready && wanted.current && !stopPlay.current) play();
+  }, [ready]);
   return (
     <span
       ref={holder}
@@ -65,7 +80,7 @@ export function TankPreview({ tank, size = 130 }: { tank: TankDesign; size?: num
         touched.current = false;
         // A tap plays the card; it does not also press the button the picture sits in.
         e.stopPropagation();
-        if (stopPlay.current) stop();
+        if (wanted.current) stop();
         else play();
       }}
     >

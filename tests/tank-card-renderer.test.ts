@@ -248,6 +248,41 @@ test('only one tank plays at a time: a new one ends the one before', () => {
   expect(time.pending()).toBe(0);
 });
 
+test('an onEnd that starts another tank does not leave two tanks playing', () => {
+  installDocument();
+  const renderer = new TankCardRenderer(),
+    time = manualClock();
+  let third: (() => void) | undefined;
+  renderer.play(
+    STARTER,
+    110,
+    () => {},
+    () => {
+      third = renderer.play(
+        AVATARS[2],
+        110,
+        () => {},
+        () => {},
+        time.clock,
+      );
+    },
+    time.clock,
+  );
+  const second = renderer.play(
+    AVATARS[1],
+    110,
+    () => {},
+    () => {},
+    time.clock,
+  );
+  // The second ended the first; the first's onEnd started the third, which ended the second.
+  expect(time.pending()).toBe(1);
+  third!();
+  expect(time.pending()).toBe(0);
+  second();
+  expect(time.pending()).toBe(0);
+});
+
 function makeContext(): CanvasRenderingContext2D {
   const canvas = (globalThis as unknown as { document: Document }).document.createElement('canvas');
   return canvas.getContext('2d')!;
