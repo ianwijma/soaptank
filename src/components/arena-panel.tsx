@@ -111,7 +111,7 @@ export function ArenaPanel({
                   </div>
                 ))}
               </dl>
-              <p>Speeds per step, 50 steps a second. Damage a second adds the last 50 steps.</p>
+              <p>Per step; damage per 50 steps.</p>
               {/* With the driven tank's readout, where it adds no height to a phone's panel. */}
               <button onClick={(event) => act(event.currentTarget, () => setSharing(true))}>
                 Share tank
