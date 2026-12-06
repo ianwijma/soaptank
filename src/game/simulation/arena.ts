@@ -56,8 +56,20 @@ export interface PracticeTarget extends TargetDamage {
   tank: Tank;
 }
 
-/** A built-in enemy the arena can spawn, by its design id. */
-export const arenaEnemy = (id: string) => ENEMIES.find((design) => design.id === id);
+/**
+ * An enemy the arena can spawn, by its design id: a built-in one, or an enemy-role tank of the
+ * library (`library`). A player tank is never an opponent (role rule, plan workstream G), and a
+ * built-in design wins over a library design with the same id.
+ */
+export const arenaEnemy = (id: string, library: readonly TankDesign[] = []) =>
+  ENEMIES.find((design) => design.id === id) ??
+  library.find((design) => design.id === id && !design.avatar);
+
+/** The enemy-role tanks of the library, the ones the arena can spawn besides the built-in ones. */
+export const arenaLibraryEnemies = (library: readonly TankDesign[]) =>
+  library.filter(
+    (design) => !design.avatar && !ENEMIES.some((builtin) => builtin.id === design.id),
+  );
 
 /**
  * Whether an enemy spawned at `at` is still inside the field after its first move, by the rule

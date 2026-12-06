@@ -6,7 +6,7 @@ import type { InputFrame } from '../src/game/core/types';
 import { AVATARS, ENEMIES, STARTER, tankRadius } from '../src/game/data/catalog';
 import { RunKeeper, createRunSaves } from '../src/game/services/run-saves';
 import type { RunStore } from '../src/game/services/run-store';
-import { arenaReadout } from '../src/game/simulation/arena';
+import { arenaLibraryEnemies, arenaReadout } from '../src/game/simulation/arena';
 import { captureCheckpoint } from '../src/game/simulation/checkpoint';
 import { playStats, playerHandling } from '../src/game/simulation/play-stats';
 import { World, emptyInput } from '../src/game/simulation/world';
@@ -146,6 +146,35 @@ describe('the arena commands', () => {
     run(world, 30);
     expect([enemy.x, enemy.y]).not.toEqual([150, -40]);
     expect(world.command({ type: 'arena-spawn-enemy', id: 'nobody', at })).toBe(false);
+    expect(world.field.enemies).toHaveLength(1);
+  });
+
+  test('spawn an enemy-role tank of the library, and never a player tank or a stranger', () => {
+    const mine = { ...ENEMIES[0], id: 'L10000001', name: 'Mine' };
+    const driven = { ...AVATARS[0], id: 'L10000002', name: 'Driven' };
+    const world = new World(
+      [mine, driven],
+      [STARTER],
+      5,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      true,
+    );
+    const at = { x: 150, y: -40 };
+    expect(arenaLibraryEnemies([mine, driven, ENEMIES[0]]).map((design) => design.id)).toEqual([
+      mine.id,
+    ]);
+    expect(world.command({ type: 'arena-spawn-enemy', id: mine.id, at })).toBe(true);
+    const [enemy] = world.field.enemies;
+    expect([enemy.design.id, enemy.side, enemy.x, enemy.y]).toEqual([mine.id, 'enemy', 150, -40]);
+    run(world, 30);
+    expect([enemy.x, enemy.y]).not.toEqual([150, -40]);
+    // A player tank of the library is not an opponent, and neither is an unknown id.
+    expect(world.command({ type: 'arena-spawn-enemy', id: driven.id, at })).toBe(false);
+    expect(world.command({ type: 'arena-spawn-enemy', id: 'L1', at })).toBe(false);
     expect(world.field.enemies).toHaveLength(1);
   });
 

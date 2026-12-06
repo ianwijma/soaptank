@@ -281,6 +281,35 @@ test('a code window closed while its code is read opens no arena', async ({ page
   await expect(panel(page)).toHaveCount(0);
 });
 
+test('an enemy tank of the library is an opponent, a player tank of it is not', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  const mine = { ...tanks.enemy_tanks[0], id: 'L10000001', name: 'My opponent' };
+  const driven = { ...tanks.avatar_defaults[0], id: 'L10000002', name: 'My driver' };
+  await page.addInitScript(
+    (designs) =>
+      localStorage.setItem('soaptank.profile.v1', JSON.stringify({ version: 1, tanks: designs })),
+    [mine, driven],
+  );
+  await openGame(page);
+  await enter(page);
+  const enemy = panel(page).getByRole('combobox', { name: 'Enemy' });
+  // The built-in roster first, then the library's enemy tanks; no player tank among them.
+  await expect(enemy.locator('optgroup')).toHaveCount(2);
+  await expect(enemy.locator('optgroup[label="My tanks"] option')).toHaveText(['My opponent']);
+  await enemy.selectOption({ label: 'My opponent' });
+  await button(page, 'Spawn enemy').click();
+  await expect
+    .poll(() =>
+      withWorld(page, (world) =>
+        world.field.enemies.map((tank: { design: { id: string } }) => tank.design.id),
+      ),
+    )
+    .toEqual([mine.id]);
+  expect(errors).toEqual([]);
+});
+
 test('the panel starts under the weapon panel of a tank with many weapons', async ({ page }) => {
   // The Assassin: three kinds of weapon, a secondary one among them.
   const heavy = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
