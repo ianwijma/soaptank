@@ -50,6 +50,25 @@ test('library cards draw when they scroll into view, all on one canvas', async (
   await expect
     .poll(() => pictures.first().evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBe(220);
+  // Every drawn picture shows a tank (it has opaque pixels), and different tanks differ.
+  const shown = await pictures.evaluateAll(async (images: HTMLImageElement[]) => {
+    const inked: number[] = [];
+    for (const img of images) {
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let n = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 200) n++;
+      inked.push(n);
+    }
+    return { inked, sources: new Set(images.map((img) => img.src)).size };
+  });
+  expect(Math.min(...shown.inked)).toBeGreaterThan(500);
+  expect(shown.sources).toBe(shown.inked.length);
   const card = (i: number) => cards.nth(i).locator('.tank-preview');
   await expect(card(0)).toHaveCount(1);
   await expect(card(30)).toHaveCount(0);

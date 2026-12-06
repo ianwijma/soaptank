@@ -48,11 +48,20 @@ test('every change a card can show changes the key', () => {
     change((p) => ({ y: p.y + 1 })),
     change((p) => ({ rotation: p.rotation + 1 })),
     change((p) => ({ scale: p.scale + 0.1 })),
-    change((p) => ({ radius: p.radius + 1 })),
+    // A radius that moves the framing of the card.
+    change((p) => ({ radius: p.radius + 500 })),
     cardKey({ parts: STARTER.parts.slice(1) }, 110),
     cardKey({ parts: [...STARTER.parts].reverse() }, 110),
   ]);
   expect(seen.size).toBe(9);
+});
+
+test('a radius that leaves the framing alone leaves the picture, and so the key, alone', () => {
+  const part = { ...STARTER.parts[0], x: 0, y: 0, scale: 1 },
+    withRadius = (radius: number) => cardKey({ parts: [{ ...part, radius }] }, 110);
+  // Both sit inside the smallest extent a card frames (24 units).
+  expect(withRadius(5)).toBe(withRadius(6));
+  expect(withRadius(5)).not.toBe(withRadius(60));
 });
 
 test('the built-in avatars have a key each', () => {

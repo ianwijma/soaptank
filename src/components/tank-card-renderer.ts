@@ -10,17 +10,18 @@ import { previewScale, tankShapes, type TankShape } from '@/game/render/tank-sha
 
 /**
  * A stable key for the picture of a design at a size. It reads only what the picture shows: for
- * every part its type, place, turn, scale and radius, in drawing order. Names, ids and stats do not
- * change the picture, so they are not in it. (Until the build identity of step 9, row D8, this
- * stands in for it.)
+ * every part its type, place, turn and scale, in drawing order, and the scale that fits the tank to
+ * the card (a part's radius shows only through that). Names, ids and stats do not change the
+ * picture, so they are not in it. (Until the build identity of step 9, row D8, this stands in for it.)
  */
 export function cardKey(design: Pick<TankDesign, 'parts'>, size: number): string {
   // cyrb53: a 53-bit string hash, so two different designs do not share a picture by accident.
   let h1 = 0xdeadbeef,
     h2 = 0x41c6ce57;
-  const text = JSON.stringify(
-    design.parts.map((p) => [p.type, p.x, p.y, p.rotation, p.scale, p.radius]),
-  );
+  const text = JSON.stringify([
+    previewScale(design, size),
+    design.parts.map((p) => [p.type, p.x, p.y, p.rotation, p.scale]),
+  ]);
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
     h1 = Math.imul(h1 ^ c, 2654435761);
