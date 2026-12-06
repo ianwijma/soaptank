@@ -12,6 +12,8 @@ import type { PartSelection } from './editor-selection';
  * mirror image, and the part count and the part keys stay as they are.
  */
 
+/** The farthest an edit puts a part: 2000 pixels, what a saved tank allows. Keeps counts exact. */
+export const MAX_COUNTS = 200000;
 export const toCounts = (value: number) => Math.round(value * 100) || 0;
 export const fromCounts = (counts: number) => counts / 100 || 0;
 
@@ -28,6 +30,11 @@ export const nextNudgeStep = (step: number): NudgeStep =>
 export const SCALE_MIN_PERCENT = 25;
 export const SCALE_MAX_PERCENT = 300;
 export const toPercent = (scale: number) => Math.round(scale * 100);
+/** Whole degrees as the dock shows them, -179 to 180: 180 and -180 face the same way. */
+export const shownRotation = (rotation: number) => {
+  const whole = Math.round(displayRotation(rotation)) || 0;
+  return whole === -180 ? 180 : whole;
+};
 export const clampPercent = (percent: number) =>
   Math.max(SCALE_MIN_PERCENT, Math.min(SCALE_MAX_PERCENT, Math.round(percent)));
 
@@ -38,11 +45,26 @@ interface Unit {
   members: { part: TankPart; op: MirrorOp | 'same' }[];
 }
 
-/** How a member lies against the driver, by where it is. Nearest reading, so old pairs work. */
+/** Which way a member lies on one axis: flipped across the line, or not. Both on the line: either. */
+const lies = (a: number, b: number) =>
+  Math.abs(a) < 0.005 && Math.abs(b) < 0.005 ? [false, true] : [Math.abs(a + b) < Math.abs(a - b)];
+
+/**
+ * How a member lies against the driver, by where it is (nearest reading, so old pairs that are
+ * not exact mirrors work). Where the positions cannot tell, because both lie on a mirror line,
+ * the rotation does: the copy whose rotation is the mirror image is the one. Else a plain flip
+ * across y, as a pair always was.
+ */
 function relation(driver: TankPart, member: TankPart): MirrorOp {
-  const flipX = Math.abs(driver.x + member.x) < Math.abs(driver.x - member.x),
-    flipY = Math.abs(driver.y + member.y) < Math.abs(driver.y - member.y);
-  return flipX && flipY ? 'xy' : flipX ? 'x' : 'y';
+  const ops = new Set<MirrorOp>();
+  for (const flipY of lies(driver.y, member.y))
+    for (const flipX of lies(driver.x, member.x))
+      ops.add(flipX && flipY ? 'xy' : flipX ? 'x' : 'y');
+  const found = [...ops];
+  return (
+    (found.length > 1 && found.find((op) => mirrored(driver, op).rotation === member.rotation)) ||
+    found[0]
+  );
 }
 
 /**
@@ -57,7 +79,8 @@ function unitsOf(parts: TankPart[], selection: PartSelection): Unit[] {
     if (seen.has(key) || !byKey.has(key)) continue;
     const keys = groupKeys(parts, key);
     keys.forEach((k) => seen.add(k));
-    const chosen = keys.filter((k) => selection.keys.includes(k)),
+    const inGroup = new Set(keys),
+      chosen = selection.keys.filter((k) => inGroup.has(k)),
       leader = chosen.find((k) => !selection.ghosts.includes(k)) ?? chosen[0],
       driver = byKey.get(leader);
     if (!driver) continue;
@@ -95,13 +118,15 @@ export function nudgeParts(
   dy = Math.round(dy) || 0;
   if (!dx && !dy) return parts;
   const changed = new Map<string, TankPart>();
+  // An axis that is not nudged is left exactly as it is, even if it holds an older, finer number.
+  const move = (value: number, by: number) =>
+    by ? fromCounts(Math.max(-MAX_COUNTS, Math.min(MAX_COUNTS, toCounts(value) + by))) : value;
   for (const unit of unitsOf(parts, selection))
-    for (const { part, op } of unit.members)
-      changed.set(part.key, {
-        ...part,
-        x: fromCounts(toCounts(part.x) + (flips(op, 'x') ? -dx : dx)),
-        y: fromCounts(toCounts(part.y) + (flips(op, 'y') ? -dy : dy)),
-      });
+    for (const { part, op } of unit.members) {
+      const x = move(part.x, flips(op, 'x') ? -dx : dx),
+        y = move(part.y, flips(op, 'y') ? -dy : dy);
+      if (x !== part.x || y !== part.y) changed.set(part.key, { ...part, x, y });
+    }
   return apply(parts, changed);
 }
 
@@ -191,7 +216,8 @@ export function transformReadout(
     parts: units.reduce((n, u) => n + u.members.length, 0),
     x: shared((p) => toCounts(p.x)),
     y: shared((p) => toCounts(p.y)),
-    rotation: shared((p) => Math.round(displayRotation(p.rotation)) || 0),
+    // 180 and -180 face the same way: the readout has one name for it.
+    rotation: shared((p) => shownRotation(p.rotation)),
     scale: shared((p) => toPercent(p.scale)),
     centre,
   };

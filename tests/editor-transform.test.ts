@@ -307,3 +307,57 @@ test('the save check also reports the weapon-point limit when a budget is given'
   // Past the edge is named first.
   expect(editorSaveCheck([...gun, part('b', 190, 0)], 5, 6, 0).message).toBe(PAST_EDGE_MESSAGE);
 });
+
+test('a group on a mirror line keeps its direction: the rotation tells the copy from the part', () => {
+  const side = placed('left-right', 40, -30);
+  const onLine = moveSelectionTo(side, select(side, 'p'), { x: 0 });
+  expect(at(onLine)).toEqual([
+    ['p', 0, -30],
+    ['p-twin', 0, -30],
+  ]);
+  // Nudge right: the part goes right, its left-right copy goes left.
+  expect(at(nudgeParts(onLine, select(onLine, 'p'), 1, 0))).toEqual([
+    ['p', 0.01, -30],
+    ['p-twin', -0.01, -30],
+  ]);
+  expect(setRotation(onLine, select(onLine, 'p'), 20).map((p) => p.rotation)).toEqual([20, 160]);
+  const turned = setRotation(onLine, select(onLine, 'p'), 20);
+  expect(nudgeParts(turned, select(turned, 'p'), 1, 0).map((p) => p.x)).toEqual([0.01, -0.01]);
+  // A top-bottom pair on the line x = 0 still moves together.
+  const top = placed('top-bottom', 0, -30);
+  expect(at(nudgeParts(top, select(top, 'p'), 1, 0))).toEqual([
+    ['p', 0.01, -30],
+    ['p-twin', 0.01, 30],
+  ]);
+});
+
+test('the leader is the first selected part that is not faded, in selection order', () => {
+  const four = placed('four-way', 40, -30);
+  const selection: PartSelection = { keys: ['p', 'p-twin-3', 'p-twin'], ghosts: ['p'] };
+  const moved = moveSelectionTo(four, selection, { x: 1235 });
+  expect(moved.find((p) => p.key === 'p-twin-3')?.x).toBe(12.35);
+});
+
+test('editing X leaves a finer Y alone', () => {
+  const parts = [part('a', 5, 2.003, { twin: '' })];
+  const moved = moveSelectionTo(parts, select(parts, 'a'), { x: 600 });
+  expect([moved[0].x, moved[0].y]).toEqual([6, 2.003]);
+  expect(nudgeParts(parts, select(parts, 'a'), 0, 1)[0].y).toBe(2.01);
+});
+
+test('180 and -180 degrees are one rotation in the readout', () => {
+  const parts = [part('a', 1, 1, { rotation: 180 }), part('b', 2, 2, { rotation: -180 })];
+  expect(transformReadout(parts, select(parts, 'a', 'b'))?.rotation).toBe(180);
+  expect(transformReadout(parts, select(parts, 'b'))?.rotation).toBe(180);
+});
+
+test('a typed number far beyond the area stops at 2000 pixels and stays exact', () => {
+  const parts = [part('a', 5, 0)];
+  const far = moveSelectionTo(parts, select(parts, 'a'), { x: 1e20 });
+  expect(far[0].x).toBe(2000);
+  expect(moveSelectionTo(far, select(far, 'a'), { x: 1000 })[0].x).toBe(10);
+  // At the limit a nudge outward changes nothing and gives the same array back.
+  expect(nudgeParts(far, select(far, 'a'), 1, 0)).toBe(far);
+  expect(nudgeParts(far, select(far, 'a'), -1, 0)[0].x).toBe(1999.99);
+  expect(moveSelectionTo(parts, select(parts, 'a'), { x: -1e20 })[0].x).toBe(-2000);
+});
