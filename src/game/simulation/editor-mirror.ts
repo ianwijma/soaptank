@@ -40,6 +40,9 @@ export const modeAxes = (mode: MirrorMode): ('x' | 'y')[] =>
 export const roundPosition = (value: number) => Math.round(value * 100) / 100 || 0;
 const SAME = 0.005;
 const near = (a: number, b: number) => Math.abs(a - b) < SAME;
+/** Two parts lie on top of each other. */
+export const sameSpot = (a: Pick<TankPart, 'x' | 'y'>, b: Pick<TankPart, 'x' | 'y'>) =>
+  near(a.x, b.x) && near(a.y, b.y);
 
 /** Position and rotation of a copy. Top-bottom: r to -r. Left-right: r to 180 - r. Both: r + 180. */
 export function mirrored(
@@ -129,16 +132,34 @@ function freshKey(parts: TankPart[], base: string, taken: Set<string>) {
   return key;
 }
 
+/**
+ * Turn every other member of the group of `anchor` the way a mirror image of the anchor turns,
+ * by where the member lies (across y, across x, or both). Positions and the cycle stay.
+ */
+export function alignRotations(parts: TankPart[], anchor: string): TankPart[] {
+  const base = parts.find((p) => p.key === anchor);
+  if (!base) return parts;
+  const members = new Set(groupKeys(parts, anchor));
+  return parts.map((p) => {
+    if (p.key === anchor || !members.has(p.key)) return p;
+    const op: MirrorOp = near(p.x, base.x) ? 'y' : near(p.y, base.y) ? 'x' : 'xy';
+    const rotation = mirrored(base, op).rotation;
+    return rotation === p.rotation ? p : { ...p, rotation };
+  });
+}
+
 /** Parts for a new placement: the part and its copies, linked as one cycle. */
 export function placementGroup(
   base: TankPart,
   mode: MirrorMode,
-  newKey: (base: string) => string = (b) => `${b}-twin`,
+  newKey?: (base: string) => string,
   round = roundPosition,
 ): TankPart[] {
+  let made = 0;
+  const nameCopy = newKey ?? ((b: string) => `${b}-twin${++made > 1 ? `-${made}` : ''}`);
   const copies = wantedCopies(base, mode, round).map((c) => ({
     ...base,
-    key: newKey(base.key),
+    key: nameCopy(base.key),
     x: c.x,
     y: c.y,
     rotation: c.rotation,

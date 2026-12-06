@@ -5,6 +5,7 @@ import {
   groupAnchor,
   groupKeys,
   groupMode,
+  placementGroup,
   setGroupMode,
   type MirrorMode,
 } from '../src/game/simulation/editor-mirror';
@@ -265,4 +266,55 @@ test('a left-right drag onto x = 0 merges the pair, and leaving splits it with t
     ['p', 7, 5, 70, 'p-twin-1'],
     ['p-twin-1', -7, 5, 110, 'p'],
   ]);
+});
+test('leaving a line splits even when the move is not a whole count', () => {
+  const pair = placementParts(1001, 10, { x: 20, y: 5 }, 'left-right', 'p');
+  const keys = pair.map((p) => p.key);
+  let drag = beginSelectionDrag(pair, { keys, ghosts: ['p-twin'] }, { x: 20, y: 5 }, 'left-right');
+  drag = advanceSelectionDrag(drag, { x: 0, y: 5 });
+  drag = advanceSelectionDrag(drag, { x: 0, y: 5 });
+  expect(drag.parts).toHaveLength(1);
+  drag = advanceSelectionDrag(drag, { x: 7.123, y: 5 });
+  expect(drag.parts.map((p) => [p.x, p.y])).toEqual([
+    [7.12, 5],
+    [-7.12, 5],
+  ]);
+});
+test('merging a rotated four-way group keeps the turns of the survivors mirrored', () => {
+  const ring = four().map((p) => ({ ...p, rotation: 0 }));
+  const turned = setGroupMode([{ ...ring[0], twin: '', rotation: 70 }], ['p'], 'four-way');
+  const keys = ['p-twin-3', 'p', 'p-twin', 'p-twin-2'];
+  // The left member (rotation 110) is the one that was clicked.
+  let drag = beginSelectionDrag(
+    turned,
+    { keys, ghosts: keys.slice(1) },
+    { x: -40, y: -30 },
+    'four-way',
+  );
+  drag = advanceSelectionDrag(drag, { x: 0, y: -30 });
+  drag = advanceSelectionDrag(drag, { x: 0, y: -30 });
+  expect(drag.parts.map((p) => [p.key, p.x, p.y, p.rotation])).toEqual([
+    ['p-twin', 0, 30, -110],
+    ['p-twin-3', 0, -30, 110],
+  ]);
+});
+test('the old flag still merges linked parts that are on the line but not exactly above each other', () => {
+  const linked = [part('a', 20, 10, 'b'), part('b', 21, -10, 'a')];
+  let drag = beginSelectionDrag(
+    linked,
+    { keys: ['a', 'b'], ghosts: ['b'] },
+    { x: 20, y: 10 },
+    true,
+  );
+  drag = advanceSelectionDrag(drag, { x: 20, y: 0 });
+  drag = advanceSelectionDrag(drag, { x: 20, y: 0 });
+  expect(drag.parts.map((p) => p.key)).toEqual(['a']);
+});
+test('placementGroup names its own copies when it is given no key maker', () => {
+  const group = placementGroup(
+    { key: 'p', type: 1001, radius: 5, x: 4, y: 3, rotation: 0, scale: 1, twin: '' },
+    'four-way',
+  );
+  expect(group.map((p) => p.key)).toEqual(['p', 'p-twin', 'p-twin-2', 'p-twin-3']);
+  expect(group.map((p) => p.twin)).toEqual(['p-twin', 'p-twin-2', 'p-twin-3', 'p']);
 });

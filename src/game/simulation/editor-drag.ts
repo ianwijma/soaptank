@@ -3,7 +3,9 @@ import { displayPixel } from '../core/display-values';
 import { type PartSelection, removeParts, unlinkSelection } from './editor-selection';
 import {
   type MirrorMode,
+  alignRotations,
   completeGroup,
+  sameSpot,
   groupKeys,
   mirrorMode,
   modeAxes,
@@ -183,7 +185,7 @@ export function advanceSelectionDrag(before: SelectionDrag, cursor: Vec): Select
   });
   let nextTwin = before.nextTwin;
   for (const axis of axes) {
-    const { changed, locked, delta } = steps[axis];
+    const { changed, locked } = steps[axis];
     if (changed && locked) {
       // Twin merge: members of one group that are exactly on top of each other become one.
       for (const key of selection.keys) {
@@ -192,13 +194,17 @@ export function advanceSelectionDrag(before: SelectionDrag, cursor: Vec): Select
         const twin = groupKeys(parts, key)
           .filter((k) => k !== key && selection.keys.includes(k))
           .map((k) => parts.find((other) => other.key === k))
-          .find((other) => other && other.x === p.x && other.y === p.y);
+          .find((other) => other && other[axis] === 0 && (axes.length === 1 || sameSpot(other, p)));
         if (!twin) continue;
         const removed =
           selection.ghosts.includes(p.key) && !selection.ghosts.includes(twin.key)
             ? p.key
             : twin.key;
+        const kept = removed === p.key ? twin.key : p.key;
         parts = removeParts(parts, [removed]);
+        // The survivor's copies turn the way its own mirror images do, whichever twin went.
+        const anchor = groupKeys(parts, kept).find((k) => !selection.ghosts.includes(k)) ?? kept;
+        parts = alignRotations(parts, anchor);
         selection = {
           keys: selection.keys.filter((k) => k !== removed),
           ghosts: selection.ghosts.filter((k) => k !== removed),
@@ -208,10 +214,9 @@ export function advanceSelectionDrag(before: SelectionDrag, cursor: Vec): Select
       }
     } else if (changed && !locked) {
       // Split: a part that has just left the line gets the copies its mode needs.
-      const candidates = selection.keys.filter((key) => {
-        const p = parts.find((p) => p.key === key);
-        return p && (p[axis] - delta === 0 || p[axis] + delta === 0);
-      });
+      const candidates = selection.keys.filter(
+        (key) => before.parts.find((p) => p.key === key)?.[axis] === 0,
+      );
       for (const key of candidates) {
         const index = parts.findIndex((p) => p.key === key),
           p = parts[index];
