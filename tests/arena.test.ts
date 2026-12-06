@@ -1,12 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorldCommand } from '../src/game/core/commands';
+import { arenaPlace } from '../src/game/core/arena-setup';
 import { FIELD_RADIUS } from '../src/game/core/constants';
+import { length } from '../src/game/core/math';
 import { movementFrom } from '../src/game/core/movement';
 import type { InputFrame } from '../src/game/core/types';
-import { AVATARS, ENEMIES, STARTER, tankRadius } from '../src/game/data/catalog';
+import { AVATARS, BOSSES, ENEMIES, STARTER, tankRadius } from '../src/game/data/catalog';
 import { RunKeeper, createRunSaves } from '../src/game/services/run-saves';
 import type { RunStore } from '../src/game/services/run-store';
-import { arenaLibraryEnemies, arenaReadout } from '../src/game/simulation/arena';
+import {
+  arenaEnemy,
+  arenaLibraryEnemies,
+  arenaReadout,
+  arenaSpawnPoint,
+  fitsInField,
+} from '../src/game/simulation/arena';
 import { captureCheckpoint } from '../src/game/simulation/checkpoint';
 import { playStats, playerHandling } from '../src/game/simulation/play-stats';
 import { World, emptyInput } from '../src/game/simulation/world';
@@ -176,6 +184,36 @@ describe('the arena commands', () => {
     expect(world.command({ type: 'arena-spawn-enemy', id: driven.id, at })).toBe(false);
     expect(world.command({ type: 'arena-spawn-enemy', id: 'L1', at })).toBe(false);
     expect(world.field.enemies).toHaveLength(1);
+  });
+
+  test('a library tank with a shared id is listed once, and a large one is placed nearer', () => {
+    const first = { ...ENEMIES[0], id: 'L10000001', name: 'First' };
+    const second = { ...ENEMIES[1], id: 'L10000001', name: 'Second' };
+    expect(arenaLibraryEnemies([first, second]).map((design) => design.name)).toEqual(['First']);
+    expect(arenaEnemy(first.id, [first, second])?.name).toBe('First');
+
+    const big = { ...BOSSES[0], id: 'L10000003', avatar: false };
+    const player = { x: 0, y: 0 };
+    // It does not fit at the usual distance, so the point moves in until it does.
+    expect(fitsInField(big, arenaPlace(player, 200), 1)).toBe(false);
+    const at = arenaSpawnPoint(big, player, 1, 200)!;
+    expect(length(at)).toBeLessThan(200);
+    expect(fitsInField(big, at, 1)).toBe(true);
+    const world = new World(
+      [big],
+      [STARTER],
+      5,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      true,
+    );
+    expect(world.command({ type: 'arena-spawn-enemy', id: big.id, at })).toBe(true);
+    // A small one keeps the usual place; one that fits nowhere has none.
+    expect(arenaSpawnPoint(ENEMIES[0], player, 1, 200)).toEqual(arenaPlace(player, 200));
+    expect(arenaSpawnPoint(big, player, 0.01, 200)).toBeNull();
   });
 
   test('an enemy is spawned only inside the field, where it does not die at once', () => {

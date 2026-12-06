@@ -1,4 +1,5 @@
 import { FIELD_RADIUS } from '../core/constants';
+import { arenaPlace } from '../core/arena-setup';
 import { length } from '../core/math';
 import type { Tank, TankDesign, Vec } from '../core/types';
 import { ENEMIES, tankRadius } from '../data/catalog';
@@ -65,10 +66,17 @@ export const arenaEnemy = (id: string, library: readonly TankDesign[] = []) =>
   ENEMIES.find((design) => design.id === id) ??
   library.find((design) => design.id === id && !design.avatar);
 
-/** The enemy-role tanks of the library, the ones the arena can spawn besides the built-in ones. */
+/**
+ * The enemy-role tanks of the library, the ones the arena can spawn besides the built-in ones. Two
+ * library tanks can share an id; the first one is the one the arena knows (`arenaEnemy`), so only
+ * that one is listed.
+ */
 export const arenaLibraryEnemies = (library: readonly TankDesign[]) =>
   library.filter(
-    (design) => !design.avatar && !ENEMIES.some((builtin) => builtin.id === design.id),
+    (design, index) =>
+      !design.avatar &&
+      !ENEMIES.some((builtin) => builtin.id === design.id) &&
+      library.findIndex((other) => other.id === design.id) === index,
   );
 
 /**
@@ -77,6 +85,27 @@ export const arenaLibraryEnemies = (library: readonly TankDesign[]) =>
  */
 export const fitsInField = (design: TankDesign, at: Vec, fieldScale: number) =>
   length(at) + tankRadius(design) / 2 + playStats(design).speed <= FIELD_RADIUS * fieldScale;
+
+/** How much closer to the middle a large design's spawn point moves at a time. */
+const SPAWN_STEP = 10;
+
+/**
+ * Where the arena spawns `design`: `distance` from the middle on the far side from the player, or
+ * as far out as still fits the field when a large design does not fit there. Null when it fits
+ * nowhere.
+ */
+export function arenaSpawnPoint(
+  design: TankDesign,
+  player: Vec,
+  fieldScale: number,
+  distance: number,
+): Vec | null {
+  for (let reach = distance; reach >= 0; reach -= SPAWN_STEP) {
+    const at = arenaPlace(player, reach);
+    if (fitsInField(design, at, fieldScale)) return at;
+  }
+  return null;
+}
 
 /** One hit on the damage target. It loses nothing: the hit is only counted. */
 export function countTargetHit(target: PracticeTarget, damage: number) {

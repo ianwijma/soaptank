@@ -5,7 +5,12 @@ import type { WorldCommand } from '@/game/core/commands';
 import { TOUCH_BUTTON_RADIUS, TOUCH_BUTTON_REST_BOTTOM } from '@/game/core/touch-stick';
 import { ENEMIES } from '@/game/data/catalog';
 import { PACES, type Pace } from '@/game/services/slow-motion';
-import { arenaLibraryEnemies, arenaReadout } from '@/game/simulation/arena';
+import {
+  arenaEnemy,
+  arenaLibraryEnemies,
+  arenaReadout,
+  arenaSpawnPoint,
+} from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
 
 const number = (value: number) => value.toFixed(2);
@@ -130,13 +135,19 @@ export function ArenaPanel({
               </select>
               <button
                 onClick={(event) =>
-                  act(event.currentTarget, () =>
-                    onCommand({
-                      type: 'arena-spawn-enemy',
-                      id: enemy,
-                      at: arenaPlace(world.player, ARENA_SPAWN_DISTANCE),
-                    }),
-                  )
+                  act(event.currentTarget, () => {
+                    const design = arenaEnemy(enemy, world.localTanks);
+                    // A large design is placed nearer the middle, where it fits the field.
+                    const at =
+                      design &&
+                      arenaSpawnPoint(
+                        design,
+                        world.player,
+                        world.field.scale,
+                        ARENA_SPAWN_DISTANCE,
+                      );
+                    if (at) onCommand({ type: 'arena-spawn-enemy', id: enemy, at });
+                  })
                 }
               >
                 Spawn enemy
