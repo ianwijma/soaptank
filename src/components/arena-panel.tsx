@@ -45,6 +45,7 @@ export function ArenaPanel({
   pace,
   onPace,
   onCommand,
+  onRestart,
 }: {
   world: World;
   stickHeld: boolean;
@@ -53,6 +54,8 @@ export function ArenaPanel({
   pace: Pace;
   onPace: (pace: Pace) => void;
   onCommand: (command: WorldCommand) => void;
+  /** Starts the field over: a new World with the same tank and the same switches. */
+  onRestart: () => void;
 }) {
   const [open, setOpen] = useState(startsOpen);
   /** What shows now. A held stick folds it without changing what the player chose. */
@@ -61,7 +64,7 @@ export function ArenaPanel({
   /** The library's enemy tanks, listed after the built-in roster. */
   const library = arenaLibraryEnemies(world.localTanks);
   const [sharing, setSharing] = useState(false);
-  const { speed, handling, turnRate, invulnerable, target } = arenaReadout(world);
+  const { speed, handling, turnRate, invulnerable, enemyFire, target } = arenaReadout(world);
   /** Runs a control and gives the keyboard back to the game. */
   const act = (element: HTMLElement, run: () => void) => {
     run();
@@ -113,9 +116,12 @@ export function ArenaPanel({
               </dl>
               <p>Per step; damage per 50 steps.</p>
               {/* With the driven tank's readout, where it adds no height to a phone's panel. */}
-              <button onClick={(event) => act(event.currentTarget, () => setSharing(true))}>
-                Share tank
-              </button>
+              <div className="arena-actions">
+                <button onClick={(event) => act(event.currentTarget, () => setSharing(true))}>
+                  Share tank
+                </button>
+                <button onClick={(event) => act(event.currentTarget, onRestart)}>Restart</button>
+              </div>
             </div>
             <div className="arena-controls">
               <select
@@ -183,6 +189,19 @@ export function ArenaPanel({
               >
                 Invulnerable
                 <span aria-hidden="true">{invulnerable ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                className="arena-switch"
+                role="switch"
+                aria-checked={enemyFire}
+                onClick={(event) =>
+                  act(event.currentTarget, () =>
+                    onCommand({ type: 'arena-enemy-fire', on: !enemyFire }),
+                  )
+                }
+              >
+                Enemy fire
+                <span aria-hidden="true">{enemyFire ? 'ON' : 'OFF'}</span>
               </button>
               <fieldset className="arena-paces">
                 <legend>Slow motion</legend>

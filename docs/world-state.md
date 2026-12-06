@@ -46,6 +46,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `secondaryHelpSeen` | plain | Start configuration: help already seen | yes |
 | `arena` | plain | Start configuration: this world is the test arena | no |
 | `invulnerable` | plain | Arena only: the player takes no damage | no |
+| `enemyFire` | plain | Arena only: whether enemy shots are made; true in every other world | no |
 | `player` | graph | The player's `Tank` | partly |
 | `practiceTarget` | graph | Arena only: the damage target's `Tank` and what it has taken, or null | no |
 | `currentField` | graph | The field the player is in | partly |

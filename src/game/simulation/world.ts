@@ -284,6 +284,8 @@ export class World {
   /** Spawning declines new shots while in transit. Timers still run. */
   addBullet(bullet: Projectile, home?: Tank, target?: Tank, prepare?: () => void) {
     if (this.transit) return false;
+    // The arena's switch: an enemy's shot is not made at all, like one declined in transit.
+    if (bullet.enemy && !this.enemyFire) return false;
     prepare?.();
     // Spawning assigns display coordinates before virtual Setup reads them.
     bullet.x = displayPixel(bullet.x);
@@ -606,6 +608,8 @@ export class World {
   }
   /** In the arena: whether the player takes no damage. */
   invulnerable = false;
+  /** In the arena: whether enemies shoot. Off, no shot of an enemy is made. */
+  enemyFire = true;
   /** In the arena: the damage target and what it has taken, or null. */
   practiceTarget: PracticeTarget | null = null;
   private placeTarget(at: Vec | null) {
@@ -733,6 +737,11 @@ export class World {
       case 'arena-invulnerable':
         if (!this.arena) return false;
         this.invulnerable = command.on;
+        this.revision++;
+        break;
+      case 'arena-enemy-fire':
+        if (!this.arena) return false;
+        this.enemyFire = command.on;
         this.revision++;
         break;
     }

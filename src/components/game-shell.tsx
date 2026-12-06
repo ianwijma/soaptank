@@ -162,6 +162,8 @@ export default function GameShell() {
   const [stickHeld, setStickHeld] = useState(false);
   // The tank a caller asked the arena to drive, for that one visit; null: the last-used one.
   const [arenaChoice, setArenaChoice] = useState<TankDesign | null>(null);
+  // The arena's two switches across a restart, read by the next World; null otherwise.
+  const arenaSwitches = useRef<{ invulnerable: boolean; enemyFire: boolean } | null>(null);
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
@@ -397,6 +399,7 @@ export default function GameShell() {
       setOverlay(null);
       setWorld(null);
       setArenaChoice(null);
+      arenaSwitches.current = null;
       setMusicRequest({ mode: 'menu' });
     }
     if (next === 'menu' && screen !== 'menu' && profile) {
@@ -585,11 +588,27 @@ export default function GameShell() {
       true,
       true,
     );
+    // A restart keeps the player's two switches: it clears the field, not the choices.
+    const kept = arenaSwitches.current;
+    arenaSwitches.current = null;
+    if (kept) {
+      next.command({ type: 'arena-invulnerable', on: kept.invulnerable });
+      next.command({ type: 'arena-enemy-fire', on: kept.enemyFire });
+    }
     startingWorld.current = next;
     keeper.current = null;
     setPace(1);
     setWorld(next);
     setMusicRequest({ mode: 'game' });
+  }
+  /**
+   * Starts the arena's field over: a new World with the same tank, no enemies, target or shots, the
+   * player at rest in the middle at full health, at the normal pace. The switches stay as set.
+   */
+  function restartArena() {
+    if (!world?.arena) return;
+    arenaSwitches.current = { invulnerable: world.invulnerable, enemyFire: world.enemyFire };
+    setWorld(null);
   }
   // The arena's World is made once the arena shows, however it was reached: the menu, Back or
   // Forward, or a page loaded on `/arena`.
@@ -1107,6 +1126,7 @@ export default function GameShell() {
                       world.command(command);
                       refresh();
                     }}
+                    onRestart={restartArena}
                   />
                 ) : null}
                 {inPlay &&

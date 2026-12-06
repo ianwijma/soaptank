@@ -138,6 +138,8 @@ export interface ArenaReadout {
   /** Degrees the hull turns a step at top speed; null when it faces the aim instead. */
   turnRate: number | null;
   invulnerable: boolean;
+  /** Whether enemies shoot. */
+  enemyFire: boolean;
   /** Null while no damage target is placed. `perSecond`: the damage of the last 50 steps. */
   target: (TargetDamage & { perSecond: number }) | null;
 }
@@ -152,6 +154,7 @@ export function arenaReadout(world: World): ArenaReadout {
     handling,
     turnRate: facesAim(design) ? null : handling.topSpeed * handling.turnPerSpeed,
     invulnerable: world.invulnerable,
+    enemyFire: world.enemyFire,
     target: target && {
       hits: target.hits,
       last: target.last,
