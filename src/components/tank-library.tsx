@@ -12,6 +12,7 @@ export function TankLibrary({
   tanks,
   onEdit,
   onImport,
+  onTry,
   onDelete,
   onBack,
 }: {
@@ -19,6 +20,8 @@ export function TankLibrary({
   tanks: TankDesign[];
   onEdit: (t: TankDesign) => void;
   onImport: (t: TankDesign) => void;
+  /** Drive a tank from a code in the arena, without adding it to the library. */
+  onTry: (t: TankDesign) => void;
   onDelete: (tank: TankDesign) => void;
   onBack: () => void;
 }) {
@@ -110,6 +113,7 @@ export function TankLibrary({
         <TankCodeDialog
           tank={codeTank ?? undefined}
           onImport={onImport}
+          onTry={onTry}
           onClose={() => setCodeTank(undefined)}
         />
       ) : null}
