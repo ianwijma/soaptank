@@ -116,6 +116,7 @@ The game frame is loaded once and stays mounted; moving between areas never relo
 
 The game draws all of its artwork from numbers in `src/game/data`; no picture files are loaded. `src/game/core/art` owns the numeric shapes and their playback (clip timelines, display lists, part and status playback, projectile, contact and tank-bounds geometry), so the rules can read them without a browser. `src/game/assets` owns painting them.
 
+- **Tank shapes.** `src/game/render/tank-shapes.ts` turns a tank's data into the ellipses of its still pose (each with a matrix, colours and alpha) with no DOM, canvas or Pixi, so a server can use it too (plan, workstream D). The painters of the leaf and weapon pictures (`part-art.ts`) take their ellipses from it. `tests/tank-draw-shapes.test.ts` compiles it without the DOM library.
 - **Bubbles.** `src/game/assets/part-art.ts` paints the 20 body parts from numeric circles in `part-leaves.json` and their animation from `part-timelines.json`.
 - **Weapons and modules.** The other 73 parts are painted from numeric layouts in `part-geometry.json`.
 - **Projectiles.** `src/game/core/art/projectile-art.ts` builds cached polygons for each shot from `projectile-geometry.json`, and `src/game/render/projectile-view.ts` paints them. Painting and hit testing use the same polygons.

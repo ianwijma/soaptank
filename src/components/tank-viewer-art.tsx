@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { ArtMatrix } from '@/game/core/art/art-types';
-import type { TankDesign, Rect } from '@/game/core/types';
+import type { TankDesign } from '@/game/core/types';
 import { viewerWidget, viewerFit, type ViewerPiece } from '@/game/core/tank-viewer';
+import { placedBounds } from '@/game/render/tank-shapes';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { holdHint } from '@/game/services/press-hold';
 import { CreatorPrimitives } from './creator-controls';
@@ -181,28 +182,9 @@ export function useViewerArtwork(pack: AssetPack, stage: StageRuntime, jobs: Vie
           ctx.clearRect(-275, -275, 550, 550);
           if (job.fit && !scales.has(job.key)) {
             renderer.draw(ctx, layer, parts, age);
-            const boxes: Rect[] = job.tank.parts.flatMap((part) => {
+            const boxes = job.tank.parts.flatMap((part) => {
               const b = renderer!.localBounds(part, layer);
-              if (!b) return [];
-              const a = (part.rotation * Math.PI) / 180,
-                c = Math.cos(a) * part.scale,
-                s = Math.sin(a) * part.scale;
-              const ps = [b.x, b.x + b.width].flatMap((x) =>
-                [b.y, b.y + b.height].map((y) => ({
-                  x: part.x + x * c - y * s,
-                  y: part.y + x * s + y * c,
-                })),
-              );
-              const x = Math.min(...ps.map((p) => p.x)),
-                y = Math.min(...ps.map((p) => p.y));
-              return [
-                {
-                  x,
-                  y,
-                  width: Math.max(...ps.map((p) => p.x)) - x,
-                  height: Math.max(...ps.map((p) => p.y)) - y,
-                },
-              ];
+              return b ? [placedBounds(part, b)] : [];
             });
             scales.set(job.key, viewerFit(job.tank, boxes));
             ctx.clearRect(-275, -275, 550, 550);
