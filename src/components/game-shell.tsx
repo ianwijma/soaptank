@@ -681,11 +681,11 @@ export default function GameShell() {
   }
   /** The open editor's work changed: the session keeps it. */
   function keepWork(
-    { design, history }: EditorWork,
+    { design, history, redo }: EditorWork,
     { base, saveName } = editor ?? { base: design, saveName: '' },
   ) {
     if (!editor?.draftKey) return;
-    const draft = { design, history, base, saveName };
+    const draft = { design, history, redo, base, saveName };
     drafts.current = keepEditorDraft(drafts.current, editor.draftKey, draft);
     changeDeviceDraft(editor.draftKey, draft);
   }

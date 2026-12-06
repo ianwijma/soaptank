@@ -11,10 +11,14 @@ import type { EditorSnapshots } from '../simulation/editor-history';
 import { validateDesign } from './profile-validation';
 import type { TankDesign, TankPart } from './types';
 
-/** The build being worked on and its undo history. */
+/**
+ * The build being worked on, its undo history and what undo took away (`redo`, the next redo
+ * last). A new edit clears `redo` (`recordEditorEdit`); an editor without redo hands on none.
+ */
 export interface EditorWork {
   design: TankDesign;
   history: EditorSnapshots;
+  redo: EditorSnapshots;
 }
 
 export interface EditorDraft extends EditorWork {
@@ -46,6 +50,7 @@ export function newEditorDraft(tank: TankDesign, saveName: string): EditorDraft 
   return {
     design: structuredClone(tank),
     history: initialEditorSnapshots(tank.parts),
+    redo: [],
     base: structuredClone(tank),
     saveName,
   };
@@ -75,17 +80,22 @@ export function dropEditorDraft(drafts: EditorDrafts, key: string): EditorDrafts
 // --- Drafts on the device ---------------------------------------------------------------------
 // The drafts of one profile as text, so that the work survives a reload. The history has no cap in
 // the session, but a device's storage has: the text keeps the newest `PERSISTED_HISTORY` snapshots
-// of each draft (undo then reaches back that far after a reload; the build itself is whole).
+// of each draft (undo then reaches back that far after a reload; the build itself is whole) and
+// as many redo snapshots, the ones nearest to the build.
 
-/** The version of the stored text; text of another version is not read. */
-export const EDITOR_DRAFTS_VERSION = 1;
-/** How many of the newest history snapshots of a draft are stored. */
+/**
+ * The version of the stored text. Version 1 had no redo list: its drafts are read with an empty
+ * one. Text of any other version is not read.
+ */
+export const EDITOR_DRAFTS_VERSION = 2;
+/** How many of the newest history snapshots of a draft are stored, and as many redo ones. */
 export const PERSISTED_HISTORY = 50;
-/** The most snapshots a stored draft may hold, whatever wrote it. */
+/** The most snapshots a stored draft may hold (history or redo), whatever wrote it. */
 const HISTORY_READ_MAX = 1000;
 /** The most parts a stored build or snapshot may hold. */
 const PARTS_READ_MAX = 400;
 
+/** `keep` of 1 stores the builds alone: no older history and no redo. */
 export function encodeEditorDrafts(
   profileId: string,
   drafts: EditorDrafts,
@@ -94,7 +104,11 @@ export function encodeEditorDrafts(
   const kept = Object.fromEntries(
     Object.entries(drafts).map(([key, draft]) => [
       key,
-      { ...draft, history: draft.history.slice(-Math.max(1, keep)) },
+      {
+        ...draft,
+        history: draft.history.slice(-Math.max(1, keep)),
+        redo: keep > 1 ? draft.redo.slice(-keep) : [],
+      },
     ]),
   );
   return JSON.stringify({ version: EDITOR_DRAFTS_VERSION, profileId, drafts: kept });
@@ -130,7 +144,7 @@ function editableDesign(value: unknown): value is TankDesign {
 
 function readableDraft(value: unknown): value is EditorDraft {
   if (!value || typeof value !== 'object') return false;
-  const { design, history, base, saveName } = value as EditorDraft;
+  const { design, history, redo, base, saveName } = value as EditorDraft;
   return (
     editableDesign(design) &&
     editableDesign(base) &&
@@ -139,8 +153,16 @@ function readableDraft(value: unknown): value is EditorDraft {
     Array.isArray(history) &&
     history.length >= 1 &&
     history.length <= HISTORY_READ_MAX &&
-    history.every(editableParts)
+    history.every(editableParts) &&
+    Array.isArray(redo) &&
+    redo.length <= HISTORY_READ_MAX &&
+    redo.every(editableParts)
   );
+}
+
+/** A stored draft of this version; version 1 had no redo list, so its drafts get an empty one. */
+function withRedo(draft: unknown, version: unknown): unknown {
+  return version === 1 && draft && typeof draft === 'object' ? { ...draft, redo: [] } : draft;
 }
 
 /**
@@ -153,10 +175,13 @@ export function decodeEditorDrafts(text: string | null, profileId: string): Edit
     const record: unknown = JSON.parse(text);
     if (!record || typeof record !== 'object') return {};
     const stored = record as { version?: unknown; profileId?: unknown; drafts?: unknown };
-    if (stored.version !== EDITOR_DRAFTS_VERSION || stored.profileId !== profileId) return {};
+    if (stored.version !== 1 && stored.version !== EDITOR_DRAFTS_VERSION) return {};
+    if (stored.profileId !== profileId) return {};
     if (!stored.drafts || typeof stored.drafts !== 'object') return {};
     return Object.fromEntries(
-      Object.entries(stored.drafts).filter(([, draft]) => readableDraft(draft)),
+      Object.entries(stored.drafts)
+        .map(([key, draft]) => [key, withRedo(draft, stored.version)] as const)
+        .filter(([, draft]) => readableDraft(draft)),
     ) as EditorDrafts;
   } catch {
     return {};
