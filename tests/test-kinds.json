@@ -342,6 +342,7 @@
     "settings-screen.spec.ts": "presentation",
     "settings-session.spec.ts": "engine",
     "shape-contact.spec.ts": "engine",
+    "share.spec.ts": "presentation",
     "shield-ownership.spec.ts": "engine",
     "shield-turret-reachability.spec.ts": "engine",
     "special-projectiles.spec.ts": "engine",
