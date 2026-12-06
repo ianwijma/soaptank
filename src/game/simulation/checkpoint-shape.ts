@@ -176,6 +176,7 @@ const checkpoint = shape<Checkpoint>({
   // A zero state would stop the generator.
   rng: integer(1, 0xffffffff),
   pinataRng: optional(integer(1, 0xffffffff)),
+  suggestRng: optional(integer(1, 0xffffffff)),
   level: integer(0, MAX_LEVEL),
   history: list(design, 1, LEVEL_COUNT),
   tank: shape<Checkpoint['tank']>({ ...point, rotation: number, design, life: number }),

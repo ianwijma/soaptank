@@ -185,6 +185,7 @@
     "stage-runtime-cohort.test.ts": "engine",
     "stage-size.test.ts": "engine",
     "status.test.ts": "engine",
+    "suggested.test.ts": "engine",
     "tactical-hud.test.ts": "presentation",
     "tank-art.test.ts": "presentation",
     "tier-counts.test.ts": "engine",

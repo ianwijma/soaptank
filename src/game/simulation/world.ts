@@ -86,6 +86,7 @@ import { PickupDisplays, PickupChildRemovalError, clearPickups } from './pickup-
 import { damageTank } from './damage';
 import { rollBossWave, rollWave, UnitRoster } from './waves';
 import { PINATA_UID_BASE, pinataReward, pinataSeed, rollPinata } from './pinata';
+import { pickSuggested, suggestSeed } from './suggested';
 import { PINATA } from '../data/catalog';
 import { tickStatusDecoration, tickStatusTail } from './status';
 import fieldGeometry from '../data/field-geometry.json';
@@ -465,6 +466,18 @@ export class World {
    * `rng` so that adding it moves no seeded sequence of the rules.
    */
   pinataRng: Random;
+  /**
+   * The upgrade screen's Suggested draws come from this stream (derived from the seed, saved with
+   * a checkpoint), apart from `rng` so that the suggestions move no seeded sequence of the rules.
+   */
+  suggestRng: Random;
+  /**
+   * The ids of the player's favorite tanks, set by the shell from the profile. The Suggested
+   * section reads them; no rule does, so they are not part of a run's recording.
+   */
+  favoriteTanks: readonly string[] = [];
+  /** The four tanks the upgrade screen suggests, drawn when it opens; empty otherwise. */
+  suggested: TankDesign[] = [];
   /** How many piñatas this world has spawned; they take uids from `PINATA_UID_BASE` upward. */
   private pinataCount = 0;
   roster: UnitRoster;
@@ -536,6 +549,7 @@ export class World {
     // Derived from the run's seed, so drawings repeat too. Zero would stall the generator.
     this.visualRng = new Random((this.rng.state ^ 0x9e3779b9) >>> 0 || 1);
     this.pinataRng = new Random(pinataSeed(this.rng.state));
+    this.suggestRng = new Random(suggestSeed(this.rng.state));
     // Door: every design the run is given is normalised (`normalizeDesign`), so what the rules
     // read as `classId` and as a player tank's speed is calculated from the build.
     this.localTanks = localTanks.map(normalizeDesign);
@@ -1432,6 +1446,7 @@ export class World {
       if (design) this.rebuildPlayer(design);
       else {
         this.offers = this.getOffers();
+        this.suggested = this.suggestTanks();
         this.flow.openUpgrade();
         this.backgroundState(false);
         this.onUpgradeMenuOpen();
@@ -1482,6 +1497,13 @@ export class World {
       byId.set(found.tank.id, found);
     return [...byId.values()];
   }
+  /**
+   * What the upgrade screen suggests now (`pickSuggested`): the favorites first, then random
+   * usable tanks. It draws only from `suggestRng`, never from `rng`.
+   */
+  private suggestTanks(): TankDesign[] {
+    return pickSuggested(this.usableOffers(), this.favoriteTanks, this.suggestRng);
+  }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
   private withinClassLimit(design: TankDesign) {
     return design.classId <= classLimitForLevel(this.progression.level);
@@ -1509,6 +1531,7 @@ export class World {
     this.flow.closeUpgrade();
     this.backgroundState(true);
     this.offers = [];
+    this.suggested = [];
     this.revision++;
   }
   continueAfterWin() {
