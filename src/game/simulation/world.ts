@@ -708,7 +708,7 @@ export class World {
         this.avatarLibrary = command.designs.map(normalizeDesign);
         break;
       case 'arena-spawn-enemy': {
-        const design = this.arena ? arenaEnemy(command.id) : undefined;
+        const design = this.arena ? arenaEnemy(command.id, this.localTanks) : undefined;
         if (!design || !fitsInField(design, command.at, this.currentField.scale)) return false;
         this.spawnEnemy(design, command.at);
         this.revision++;

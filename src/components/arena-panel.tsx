@@ -5,7 +5,12 @@ import type { WorldCommand } from '@/game/core/commands';
 import { TOUCH_BUTTON_RADIUS, TOUCH_BUTTON_REST_BOTTOM } from '@/game/core/touch-stick';
 import { ENEMIES } from '@/game/data/catalog';
 import { PACES, type Pace } from '@/game/services/slow-motion';
-import { arenaReadout } from '@/game/simulation/arena';
+import {
+  arenaEnemy,
+  arenaLibraryEnemies,
+  arenaReadout,
+  arenaSpawnPoint,
+} from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
 import { SharePanel } from './share-panel';
 
@@ -53,6 +58,8 @@ export function ArenaPanel({
   /** What shows now. A held stick folds it without changing what the player chose. */
   const unfolded = open && !stickHeld;
   const [enemy, setEnemy] = useState(ENEMIES[0].id);
+  /** The library's enemy tanks, listed after the built-in roster. */
+  const library = arenaLibraryEnemies(world.localTanks);
   const [sharing, setSharing] = useState(false);
   const { speed, handling, turnRate, invulnerable, target } = arenaReadout(world);
   /** Runs a control and gives the keyboard back to the game. */
@@ -115,21 +122,38 @@ export function ArenaPanel({
                 value={enemy}
                 onChange={(event) => act(event.target, () => setEnemy(event.target.value))}
               >
-                {ENEMIES.map((design) => (
-                  <option key={design.id} value={design.id}>
-                    {design.name}
-                  </option>
-                ))}
+                <optgroup label="Built in">
+                  {ENEMIES.map((design) => (
+                    <option key={design.id} value={design.id}>
+                      {design.name}
+                    </option>
+                  ))}
+                </optgroup>
+                {library.length ? (
+                  <optgroup label="My tanks">
+                    {library.map((design) => (
+                      <option key={design.id} value={design.id}>
+                        {design.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
               </select>
               <button
                 onClick={(event) =>
-                  act(event.currentTarget, () =>
-                    onCommand({
-                      type: 'arena-spawn-enemy',
-                      id: enemy,
-                      at: arenaPlace(world.player, ARENA_SPAWN_DISTANCE),
-                    }),
-                  )
+                  act(event.currentTarget, () => {
+                    const design = arenaEnemy(enemy, world.localTanks);
+                    // A large design is placed nearer the middle, where it fits the field.
+                    const at =
+                      design &&
+                      arenaSpawnPoint(
+                        design,
+                        world.player,
+                        world.field.scale,
+                        ARENA_SPAWN_DISTANCE,
+                      );
+                    if (at) onCommand({ type: 'arena-spawn-enemy', id: enemy, at });
+                  })
                 }
               >
                 Spawn enemy

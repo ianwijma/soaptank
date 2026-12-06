@@ -15,6 +15,7 @@ import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
+import { arenaLibraryEnemies } from '@/game/simulation/arena';
 import { arenaTank } from '@/game/core/arena-setup';
 import type { Pace } from '@/game/services/slow-motion';
 import { ArenaPanel } from './arena-panel';
@@ -545,7 +546,8 @@ export default function GameShell() {
    */
   function startArena(current: Profile) {
     const next = new World(
-      [],
+      // The library's enemy tanks, for the arena's opponent list; there are no waves to use them.
+      arenaLibraryEnemies(current.tanks),
       [arenaTank(current.progression, STARTER, arenaChoice)],
       undefined,
       stage.effects,
