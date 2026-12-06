@@ -1,0 +1,275 @@
+/*
+ * The new tank editor (step 9, workstream E). It fills the window beside the stage, so its sizes
+ * are real pixels, not the stage's 550x450 box. Same look as the game's other screens
+ * (docs: mockups/style-notes): the teal scene stays behind, dark-teal panels with 7px rows, round
+ * glass controls, glow only on orbs; touch targets of 44px.
+ */
+.editor-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(230px, 290px) minmax(0, 1fr) 250px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
+    calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  color: var(--ink);
+  font-size: 14px;
+}
+
+/* --- Top bar ---------------------------------------------------------------------------------- */
+.editor-top {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.editor-top-space {
+  flex: 1 1 0;
+}
+.editor-pill,
+.editor-orb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid #c7f4ff33;
+  background: #a2d8e933;
+  box-shadow: inset 0 0 12px #c9fdff22;
+  color: #e9fbff;
+  white-space: nowrap;
+}
+.editor-pill {
+  padding: 0 18px;
+  border-radius: 22px;
+}
+.editor-orb {
+  width: 44px;
+  border-radius: 50%;
+}
+.editor-pill:hover:not(:disabled),
+.editor-orb:hover:not(:disabled) {
+  background: #c9faff50;
+  box-shadow:
+    0 0 14px #c9faff33,
+    inset 0 0 12px #c9fdff33;
+}
+.editor-pill.primary {
+  background: radial-gradient(ellipse at 45% 50%, #b6e6ed88, #8bd6e655 60%, #9cecff33);
+  font-weight: bold;
+  letter-spacing: 1px;
+  padding: 0 24px;
+}
+.editor-name {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 190px;
+  max-width: 340px;
+  padding: 6px 8px 6px 18px;
+  border-radius: 22px;
+  background: #0c3f52d9;
+  border: 1px solid #c7f4ff3b;
+  box-shadow: 0 8px 40px #06273d40;
+}
+.editor-name-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.editor-name-line strong {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  color: #fff;
+}
+.editor-save {
+  flex: none;
+  min-height: 28px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: #a2d8e933;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+.editor-save:hover:not(:disabled) {
+  background: #c9faff50;
+}
+.editor-name-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+  font-size: 11px;
+  color: #9ccad6;
+}
+.editor-version {
+  padding: 1px 9px;
+  border-radius: 9px;
+  background: #c7f4ff22;
+  color: #d2fbff;
+  font-weight: bold;
+}
+.editor-draft:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #a6f3ff;
+}
+
+/* --- Docks ------------------------------------------------------------------------------------ */
+.editor-dock,
+.editor-stats {
+  background: #0c3f52d9;
+  border: 1px solid #c7f4ff3b;
+  border-radius: 13px;
+  box-shadow: 0 8px 40px #06273d40;
+}
+.editor-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px;
+}
+.editor-dock-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.editor-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.editor-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 22px;
+  background: #a2d8e91f;
+  color: #b9e5ef;
+}
+.editor-tab[aria-selected='true'] {
+  background: #a2d8e955;
+  color: #fff;
+  box-shadow: inset 0 0 12px #c9fdff22;
+}
+.editor-count {
+  min-width: 26px;
+  padding: 1px 8px;
+  border-radius: 12px;
+  background: #06273d99;
+  font-size: 12px;
+  text-align: center;
+}
+.editor-empty {
+  margin: 0;
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.editor-canvas-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 13px;
+  border: 1px dashed #c7f4ff26;
+}
+
+/* --- Stats bar -------------------------------------------------------------------------------- */
+.editor-stats {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) minmax(170px, 1fr) minmax(0, 3fr);
+  gap: 22px;
+  align-items: end;
+  padding: 12px 18px;
+}
+.editor-meter-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: #b9e5ef;
+}
+.editor-meter-head strong {
+  font-size: 19px;
+  color: #fff;
+}
+.editor-meter-bar {
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid #bbddeb55;
+  background: #06273d99;
+}
+.editor-meter-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #7fe0f0, #a6f3ff);
+}
+.editor-meter.over .editor-meter-head strong {
+  color: #ffb49b;
+}
+.editor-meter.over .editor-meter-bar i {
+  background: #ffb49b;
+}
+.editor-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 22px;
+  margin: 0;
+}
+.editor-facts dt {
+  font-size: 12px;
+  color: #9ccad6;
+}
+.editor-facts dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: bold;
+  color: #fff;
+  white-space: nowrap;
+}
+
+/* A narrow window: one column, the docks above and below the canvas (the phone layout comes later). */
+@media (max-width: 899px) {
+  .editor-screen {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    overflow-y: auto;
+  }
+  .editor-left-dock {
+    max-height: 190px;
+  }
+  .editor-right-dock {
+    max-height: 140px;
+  }
+  .editor-canvas-slot {
+    min-height: 160px;
+  }
+  .editor-stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}

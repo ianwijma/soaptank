@@ -67,6 +67,8 @@ import { MainMenuMotion } from '@/game/core/main-menu';
 import { GameHud } from './game-hud';
 import { SettingsPanel } from './settings-panel';
 import { TankCreator } from './tank-creator';
+import { EditorScreen } from './editor/editor-screen';
+import { newEditorRequested } from '@/game/core/editor-layout';
 import type { CreatorSaveResult } from './creator-save-dialog';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import type { EditorSnapshots } from '@/game/simulation/editor-history';
@@ -105,6 +107,10 @@ interface EditorContext {
   initial: TankDesign;
   /** The undo history the creator takes up again; absent for a tank just opened. */
   history?: EditorSnapshots;
+  /** What undo took away from that history (the new editor's redo). */
+  redo?: EditorSnapshots;
+  /** The session already held a draft of this tank when the editor opened. */
+  resumed?: boolean;
   /** The tank last put into the creator (`EditorDraft.base`). */
   base: TankDesign;
   /** The key of the draft in the frame's editor session; null for an edit in a run. */
@@ -137,6 +143,12 @@ export default function GameShell() {
   const drafts = useRef<EditorDrafts>({});
   /** Drafts whose tank was saved or deleted, still on the device until the profile write lands. */
   const endedDrafts = useRef<string[]>([]);
+  // The new editor is shown only when the page was loaded with `?layout=new` (a development
+  // switch, `core/editor-layout.ts`); the in-app address changes that follow drop the query, so it
+  // is read once. Only the editor outside a run: an edit in a run keeps the old one.
+  const [newEditorAsked] = useState(
+    () => typeof window !== 'undefined' && newEditorRequested(window.location.search),
+  );
   const [pack, setPack] = useState<AssetPack | null>(null),
     [profile, setProfile] = useState<Profile | null>(null),
     [screen, setScreen] = useState<Screen>('menu'),
@@ -670,6 +682,8 @@ export default function GameShell() {
     setEditor({
       initial: draft.design,
       history: draft.history,
+      redo: draft.redo,
+      resumed: !inRun && editorDraftKey(initial) in drafts.current,
       base: draft.base,
       draftKey: inRun ? null : editorDraftKey(initial),
       saveName: draft.saveName,
@@ -798,6 +812,8 @@ export default function GameShell() {
       base: loaded.base,
       initial: loaded.design,
       history: loaded.history,
+      redo: loaded.redo,
+      resumed: false,
       saveName: loaded.saveName,
     });
     setViewer(null);
@@ -996,6 +1012,7 @@ export default function GameShell() {
   useLayoutEffect(() => {
     if (!mayReload) appUpdate.cancel();
   }, [appUpdate, mayReload]);
+  const showsNewEditor = newEditorAsked && editor?.returnTo !== 'game';
   return (
     <main
       ref={shell}
@@ -1194,7 +1211,7 @@ export default function GameShell() {
                 ) : null}
               </>
             ) : null}
-            {pack && profile && screen === 'creator' && editor ? (
+            {pack && profile && screen === 'creator' && editor && !showsNewEditor ? (
               <TankCreator
                 key={`${session}:${editor.initial.id}`}
                 pack={pack}
@@ -1325,6 +1342,21 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
+      {/* The new editor fills the window, so it sits beside the stage, not in its scaled box. */}
+      {pack && profile && screen === 'creator' && editor && showsNewEditor ? (
+        <EditorScreen
+          key={`${session}:${editor.initial.id}`}
+          initial={editor.initial}
+          initialHistory={editor.history}
+          initialRedo={editor.redo}
+          resumed={editor.resumed ?? false}
+          backLabel={editor.returnTo === 'library' ? 'Library' : 'Menu'}
+          level={6}
+          onWork={keepWork}
+          onExit={exitEditor}
+          exitGuard={exitGuard}
+        />
+      ) : null}
       {/* The notices over the bottom of the window take no room from the stage. They stack, so
           that no two overlap; on a short menu they keep to a corner, clear of the buttons. */}
       <div className="notices" data-menu={atMenu || undefined} inert={updateDialogShown}>
