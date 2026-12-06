@@ -15,7 +15,7 @@ test('offline builtin candidates use the rounded index instead of a floor pick',
   expect(roster.units.get('Balanced')).toEqual([pool[1]]);
 });
 
-test('matching saved candidates keep the offline choice but use its rounded index', () => {
+test('matching saved candidates join the built-in ones in one uniform pick by rounded index', () => {
   const template = ENEMIES.find((tank) => matchesRule(tank, rules.Balanced))!;
   const saved = [0, 1, 2].map((index) => {
     const tank = { ...template, id: `saved-balanced-${index}` };
@@ -23,10 +23,11 @@ test('matching saved candidates keep the offline choice but use its rounded inde
     return tank;
   });
   const rng = new Random(11);
-  // The existing offline 1..2 roll chooses the saved pool; its following 0..2 roll chooses1.
+  // Step 9 (H1): the pool is the three saved tanks, then the three built-in ones, and one 0..5
+  // roll picks from it: round(.33 * (5 + .8) - .4) = 2. It was a coin first and then a pick.
   rng.next = () => 0.33;
   const roster = new UnitRoster(rng, saved);
-  expect(roster.units.get('Balanced')).toEqual([saved[1]]);
+  expect(roster.units.get('Balanced')).toEqual([saved[2]]);
 });
 
 test('the singleton builtin boss consumes its 1-based selection draw before Setup', () => {

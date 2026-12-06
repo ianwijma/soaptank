@@ -3,6 +3,7 @@
  * the `.soapprofile` import share this one validation.
  */
 import { DEFAULT_SETTINGS, VOLUME_STEPS } from './constants';
+import { DEFAULT_ENEMY_SOURCES, validEnemySources } from './enemy-sources';
 import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
@@ -34,6 +35,7 @@ export function defaultProfile(): Profile {
     unsetKeysNoticeDismissed: false,
     progression: [],
     tanks: [],
+    enemySources: { ...DEFAULT_ENEMY_SOURCES, sources: [] },
     settings: { ...DEFAULT_SETTINGS },
     achievements: [],
     nextTankId: 10000001,
@@ -206,6 +208,7 @@ export function validateProfile(record: Record<string, unknown>, version: number
       ? p.tanks.filter(validateDesign).slice(0, 200).map(normalizeDesign)
       : [],
     progression,
+    enemySources: validEnemySources(p.enemySources),
     achievements: Array.isArray(p.achievements)
       ? p.achievements.filter((n) => typeof n === 'string').slice(0, 30)
       : [],

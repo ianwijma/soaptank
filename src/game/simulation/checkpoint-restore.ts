@@ -1,3 +1,4 @@
+import { enemySourcesOf } from '../core/enemy-sources';
 import { FieldVisit, holdsNoField } from '../core/field-visit';
 import type { ProfileClassAllowance } from '../core/profile-class';
 import type { Field, Stats, Tank, TankDesign } from '../core/types';
@@ -55,6 +56,11 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
     checkpoint.avatarLibrary,
     undefined,
     options.secondaryHelpSeen,
+    false,
+    // A save from before sources existed says neither: it had its tanks mixed in, if it had any.
+    enemySources.mix
+      ? { mix: enemySources.mix, sources: enemySources.sources ?? [] }
+      : enemySourcesOf(enemySources.localTanks.length > 0),
   );
   world.progression = { level, history: checkpoint.history.map(normalizeDesign) };
   world.growth = checkpoint.growth;

@@ -3,6 +3,7 @@ import rules from '../data/rules.json';
 import batches from '../data/roster.json';
 import { BOSSES, ENEMIES, PINATA, costs, isSupport } from '../data/catalog';
 import type { TankDesign } from '../core/types';
+import type { SourceMix } from '../core/enemy-sources';
 import { Random } from '../core/math';
 import { tankRosterIdentity } from '../core/tank-identity';
 import { playStats } from './play-stats';
@@ -113,10 +114,20 @@ export class UnitRoster {
   stage = 1;
   traversed = 0;
   private tenLoaded = false;
+  /** The community tanks of the pool: none for a run of built-in tanks only. */
+  readonly localTanks: readonly TankDesign[];
+  /**
+   * `mix` says how the community tanks meet the built-in ones: `builtin` leaves them out, `mixed`
+   * picks uniformly from every tank that matches the rule, built-in or not, and `community` picks
+   * from the community tanks alone while one matches (a rule none matches takes a built-in tank,
+   * see `tanksFor`).
+   */
   constructor(
     private rng: Random,
-    private localTanks: readonly TankDesign[] = [],
+    localTanks: readonly TankDesign[] = [],
+    private mix: SourceMix = 'mixed',
   ) {
+    this.localTanks = mix === 'builtin' ? [] : localTanks;
     this.load(batches.initial);
   }
   /** The roster as plain data. The tank lists are the live ones: copy to keep them. */
@@ -162,7 +173,9 @@ export class UnitRoster {
       const rule = rules[key as keyof typeof rules];
       const local = this.localTanks.filter((t) => !t.avatar && matchesRule(t, rule));
       const builtin = ENEMIES.filter((t) => matchesRule(t, rule));
-      const pool = local.length && this.rng.int(1, 2) === 1 ? local : builtin;
+      // Mixed odds are uniform over the tanks that fit, so a rule with many community tanks and
+      // few built-in ones shows mostly the community ones (decided on 2026-12-06).
+      const pool = this.mix === 'community' ? local : [...local, ...builtin];
       if (!pool.length) continue;
       const list = this.units.get(key) ?? [],
         tank = pool[this.rng.int(0, pool.length - 1)];

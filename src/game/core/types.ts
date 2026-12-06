@@ -1,5 +1,6 @@
 import type { RetainedEffectPlayback } from '../simulation/effect-playback';
 import type { ArtClip } from './art/art-clip';
+import type { EnemySources } from './enemy-sources';
 
 export interface Vec {
   x: number;
@@ -438,6 +439,8 @@ export interface Profile {
   unsetKeysNoticeDismissed: boolean;
   progression: TankDesign[];
   tanks: TankDesign[];
+  /** The enemy sources of the last run started, which the next one begins with. */
+  enemySources: EnemySources;
   settings: Settings;
   achievements: string[];
   nextTankId: number;
