@@ -53,15 +53,22 @@ export interface TankBuild extends BuildMarks {
   parts: BuildPart[];
 }
 
-/** Round half away from zero, so a value and its mirror image round alike; never -0. */
+/**
+ * Round half away from zero, so a value and its mirror image round alike; never -0. The product of
+ * a decimal and its unit can land a hair under a half (0.285 * 100), so it is trimmed to 12
+ * significant digits first: the decimal the author meant decides.
+ */
 function whole(value: number): number {
-  const n = Math.sign(value) * Math.round(Math.abs(value));
+  const n = Math.sign(value) * Math.round(Number(Math.abs(value).toPrecision(12)));
   return n === 0 ? 0 : n;
 }
-/** Any finite angle in degrees, as whole hundredths in (-180, 180]. */
+/**
+ * Any finite angle in degrees, as whole hundredths in (-180, 180]. The angle is first put into one
+ * turn (0 to 360) and only then rounded, so equivalent angles (-0.125 and 359.875) give one result.
+ */
 function foldRotation(degrees: number): number {
-  let units = whole((degrees % 360) * ROTATION_UNIT);
-  units = ((units % FULL_TURN) + FULL_TURN) % FULL_TURN;
+  const turn = ((degrees % 360) + 360) % 360;
+  let units = whole(turn * ROTATION_UNIT) % FULL_TURN;
   if (units > HALF_TURN) units -= FULL_TURN;
   return units === 0 ? 0 : units;
 }
@@ -93,7 +100,7 @@ export function buildProblem(build: TankBuild): string | null {
       return `Unknown part type ${part.type}.`;
     for (const value of [part.x, part.y, part.rotation, part.scale, part.twin])
       if (!Number.isSafeInteger(value)) return 'A part has a number that is not a whole count.';
-    if (Object.is(part.x, -0) || Object.is(part.y, -0) || Object.is(part.rotation, -0))
+    if ([part.x, part.y, part.rotation, part.scale, part.twin].some((n) => Object.is(n, -0)))
       return 'A part has a negative zero.';
     if (Math.abs(part.x) > BUILD_LIMITS.maxPosition || Math.abs(part.y) > BUILD_LIMITS.maxPosition)
       return 'A part is too far from the tank centre.';
@@ -142,6 +149,13 @@ export function canonicalBuild(parts: readonly TankPart[], marks: BuildMarks): T
     parts: parts.map((part) => {
       for (const value of [part.x, part.y, part.rotation, part.scale])
         if (!Number.isFinite(value)) throw new Error('A part has a number that is not finite.');
+      // Limits are the library's, on the raw numbers: rounding must not let a value past them.
+      if (Math.abs(part.x) > BUILD_LIMITS.maxPosition / POSITION_UNIT)
+        throw new Error('A part is too far from the tank centre.');
+      if (Math.abs(part.y) > BUILD_LIMITS.maxPosition / POSITION_UNIT)
+        throw new Error('A part is too far from the tank centre.');
+      if (!(part.scale > 0 && part.scale <= BUILD_LIMITS.maxScale / SCALE_UNIT))
+        throw new Error('A part has a scale outside above 0 to 300 %.');
       const twin = part.twin === '' ? -1 : index.get(part.twin);
       if (twin === undefined) throw new Error('A part is twinned with a part that is not there.');
       return {

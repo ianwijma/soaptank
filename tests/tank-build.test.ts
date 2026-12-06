@@ -73,8 +73,10 @@ test('numbers are whole counts of one unit and a mirror image rounds the same wa
   expect([left.x, left.y]).toEqual([1, 0]);
   expect([right.x, right.y]).toEqual([-1, 0]);
   expect(Object.is(right.y, -0)).toBe(false);
-  // 0.285 is not exact in binary; it still lands on one count, the same every time.
-  expect(build([part({ x: 0.285 })]).parts[0].x).toBe(build([part({ x: 0.285 })]).parts[0].x);
+  // 0.285 is not exact in binary (0.285 * 100 is 28.499999999999996); the decimal meant wins.
+  expect(build([part({ x: 0.285, y: -0.285 })]).parts[0]).toMatchObject({ x: 29, y: -29 });
+  expect(build([part({ scale: 0.00285 })]).parts[0].scale).toBe(29);
+  expect(build([part({ rotation: 0.285 })]).parts[0].rotation).toBe(29);
 });
 
 test('a single zero: negative zero and tiny negatives become 0', () => {
@@ -92,6 +94,11 @@ test('rotation is folded into -180 (excluded) to 180 (included)', () => {
   expect(fold(180.004)).toBe(18000);
   expect(fold(-179.996)).toBe(18000);
   expect(fold(1e15 + 0.5)).toBe(fold((1e15 + 0.5) % 360));
+  // Equivalent angles are one build, also at a rounding half.
+  expect(fold(-0.125)).toBe(fold(359.875));
+  expect(fold(-0.125)).toBe(-12);
+  for (const degrees of [-90.005, 10.125, 179.995, -179.995, 0.005])
+    expect(fold(degrees)).toBe(fold(degrees + 360));
 });
 
 test('scale is above 0 and at most 3, in ten-thousandths', () => {
@@ -100,13 +107,14 @@ test('scale is above 0 and at most 3, in ten-thousandths', () => {
   expect(scale(0.0001)).toBe(1);
   expect(scale(0.25)).toBe(2500);
   expect(scale(0.8552631578947368)).toBe(8553);
-  for (const bad of [0, -1, 0.00004, 3.0001, 4, Infinity, NaN])
+  // Rounding never lets a raw value past the library's limit (3.00004 would round to 3).
+  for (const bad of [0, -1, 0.00004, 3.00004, 3.0001, 4, Infinity, NaN])
     expect(() => build([part({ scale: bad })])).toThrow();
 });
 
 test('positions beyond 2000 and values that are not numbers are refused', () => {
   expect(build([part({ x: 2000, y: -2000 })]).parts[0].x).toBe(200000);
-  for (const bad of [2000.01, -2001, Infinity, NaN])
+  for (const bad of [2000.004, 2000.01, -2000.004, -2001, Infinity, NaN])
     for (const field of ['x', 'y', 'rotation'] as const)
       if (field === 'rotation' && Number.isFinite(bad)) continue;
       else expect(() => build([part({ [field]: bad })])).toThrow();
@@ -186,6 +194,8 @@ test('a build that is not canonical is told why', () => {
   expect(bad({ rotation: 18001 })).toContain('rotation');
   expect(bad({ scale: 0 })).toContain('scale');
   expect(bad({ twin: 5 })).toContain('not there');
+  expect(bad({ twin: -0 })).toContain('negative zero');
+  expect(bad({ scale: -0 })).toContain('negative zero');
   expect(bad({ type: 1 })).toContain('Unknown part type');
 });
 
