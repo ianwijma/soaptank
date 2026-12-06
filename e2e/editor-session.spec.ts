@@ -113,11 +113,14 @@ test('a reload keeps the unsaved build and its undo history', async ({ page }) =
   expect(await parts(page)).toEqual(two);
   await undo(page).click();
   expect(await parts(page)).toEqual(one);
+  // An undone state is a draft too, not the same as no draft: it is not empty.
+  await reloadIntoEditor(page);
+  expect(await parts(page)).toEqual(one);
   await undo(page).click();
   expect(await parts(page)).toEqual([]);
   await expect(undo(page)).toBeDisabled();
 
-  // The undone state is a draft too.
+  // The state undone to the start is a draft too.
   await reloadIntoEditor(page);
   expect(await parts(page)).toEqual([]);
   await placePartAgain(page);

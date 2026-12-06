@@ -5,11 +5,11 @@
 // Saving a tank ends its draft: nothing is unsaved then. Editing in a run keeps no draft; the run's
 // own tank is what is edited.
 
-import { STARTER } from '../data/catalog';
-import { acceptedEditorParts, initialEditorSnapshots } from '../simulation/editor-history';
+import { PART_BY_ID, STARTER } from '../data/catalog';
+import { initialEditorSnapshots } from '../simulation/editor-history';
 import type { EditorSnapshots } from '../simulation/editor-history';
 import { validateDesign } from './profile-validation';
-import type { TankDesign } from './types';
+import type { TankDesign, TankPart } from './types';
 
 /** The build being worked on and its undo history. */
 export interface EditorWork {
@@ -35,6 +35,7 @@ export function editorDraftKey(tank: TankDesign): string {
   return JSON.stringify([
     tank.id,
     tank.name,
+    tank.author,
     tank.avatar,
     tank.parts.map((p) => [p.key, p.type, p.x, p.y, p.rotation, p.scale, p.twin]),
   ]);
@@ -82,6 +83,8 @@ export const EDITOR_DRAFTS_VERSION = 1;
 export const PERSISTED_HISTORY = 50;
 /** The most snapshots a stored draft may hold, whatever wrote it. */
 const HISTORY_READ_MAX = 1000;
+/** The most parts a stored build or snapshot may hold. */
+const PARTS_READ_MAX = 400;
 
 export function encodeEditorDrafts(
   profileId: string,
@@ -97,18 +100,32 @@ export function encodeEditorDrafts(
   return JSON.stringify({ version: EDITOR_DRAFTS_VERSION, profileId, drafts: kept });
 }
 
-/** A design the editor can hold: any valid design, and also one with no parts yet. */
+/**
+ * Parts the editor can hold, none included. The library's position and size limits are not applied:
+ * the editor accepts what a held nudge reaches, and a stored build must not be refused for it. A
+ * part key is one part: two parts of a key would be drawn as one.
+ */
+function editableParts(parts: unknown): parts is TankPart[] {
+  if (!Array.isArray(parts) || parts.length > PARTS_READ_MAX) return false;
+  const keys = new Set<string>();
+  return parts.every((p: TankPart) => {
+    if (!p || typeof p.key !== 'string' || keys.has(p.key)) return false;
+    keys.add(p.key);
+    return (
+      PART_BY_ID.has(p.type) &&
+      typeof p.twin === 'string' &&
+      [p.x, p.y, p.rotation, p.scale, p.radius].every(Number.isFinite) &&
+      p.scale > 0 &&
+      p.radius > 0
+    );
+  });
+}
+
+/** A design the editor can hold: a valid design in every field but its parts, which may be none. */
 function editableDesign(value: unknown): value is TankDesign {
   if (!value || typeof value !== 'object') return false;
   const { parts } = value as TankDesign;
-  return (
-    Array.isArray(parts) &&
-    validateDesign(parts.length ? value : { ...value, parts: STARTER.parts })
-  );
-}
-
-function sameParts(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return editableParts(parts) && validateDesign({ ...value, parts: STARTER.parts });
 }
 
 function readableDraft(value: unknown): value is EditorDraft {
@@ -122,11 +139,7 @@ function readableDraft(value: unknown): value is EditorDraft {
     Array.isArray(history) &&
     history.length >= 1 &&
     history.length <= HISTORY_READ_MAX &&
-    history.every((snapshot) =>
-      editableDesign({ ...STARTER, parts: Array.isArray(snapshot) ? snapshot : null }),
-    ) &&
-    // What the editor shows is what its history last accepted.
-    sameParts(acceptedEditorParts(history), design.parts)
+    history.every(editableParts)
   );
 }
 

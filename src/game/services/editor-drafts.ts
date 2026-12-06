@@ -6,7 +6,13 @@
  * Nothing here throws: a read that fails gives no drafts, a write that fails returns false and the
  * drafts stay in the session. A text too big for the device is stored again with the least history.
  */
-import { decodeEditorDrafts, encodeEditorDrafts, type EditorDrafts } from '../core/editor-session';
+import {
+  decodeEditorDrafts,
+  dropEditorDraft,
+  encodeEditorDrafts,
+  type EditorDraft,
+  type EditorDrafts,
+} from '../core/editor-session';
 
 const key = (slot: number) => `soaptank.editor-drafts.v1.${slot}`;
 
@@ -18,8 +24,27 @@ export function readEditorDrafts(slot: number, profileId: string): EditorDrafts 
   }
 }
 
+/**
+ * Keeps one draft (`draft`) or forgets it (`null`) among the stored ones. The stored text is read
+ * again for every change, so that another tab's drafts of the same profile stay. The caller has
+ * checked that the slot still holds this profile (the text of another profile is replaced).
+ */
+export function changeStoredDraft(
+  slot: number,
+  profileId: string,
+  draftKey: string,
+  draft: EditorDraft | null,
+): boolean {
+  try {
+    const others = dropEditorDraft(readEditorDrafts(slot, profileId), draftKey);
+    return writeEditorDrafts(slot, profileId, draft ? { ...others, [draftKey]: draft } : others);
+  } catch {
+    return false;
+  }
+}
+
 /** Stores the drafts of the profile in the slot; no drafts removes the text. */
-export function writeEditorDrafts(slot: number, profileId: string, drafts: EditorDrafts): boolean {
+function writeEditorDrafts(slot: number, profileId: string, drafts: EditorDrafts): boolean {
   if (!Object.keys(drafts).length) return removeEditorDrafts(slot);
   // The newest history first; a device that cannot hold that gets the builds alone.
   for (const keep of [undefined, 1]) {

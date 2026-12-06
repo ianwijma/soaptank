@@ -44,8 +44,13 @@ import {
   saveCreatedTankInRun,
   saveProfile,
 } from '@/game/services/profile';
-import { readEditorDrafts, writeEditorDrafts } from '@/game/services/editor-drafts';
-import { endSession, PROFILE_CHANGED, type PlayChoice } from '@/game/services/profile-slots';
+import { changeStoredDraft, readEditorDrafts } from '@/game/services/editor-drafts';
+import {
+  endSession,
+  PROFILE_CHANGED,
+  slotExpectation,
+  type PlayChoice,
+} from '@/game/services/profile-slots';
 import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
 import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
@@ -68,6 +73,7 @@ import {
   keepEditorDraft,
   newEditorDraft,
   openEditorDraft,
+  type EditorDraft,
   type EditorDrafts,
   type EditorWork,
 } from '@/game/core/editor-session';
@@ -126,6 +132,8 @@ export default function GameShell() {
   // kept on the device too (`services/editor-drafts.ts`). A ref: nothing is drawn from it before
   // the editor is opened again.
   const drafts = useRef<EditorDrafts>({});
+  /** Drafts whose tank was saved or deleted, still on the device until the profile write lands. */
+  const endedDrafts = useRef<string[]>([]);
   const [pack, setPack] = useState<AssetPack | null>(null),
     [profile, setProfile] = useState<Profile | null>(null),
     [screen, setScreen] = useState<Screen>('menu'),
@@ -351,6 +359,11 @@ export default function GameShell() {
     const saved = saveProfile(next);
     setStorageError(!saved);
     if (saved) setStartUnsaved(false);
+    // The tanks this write holds no longer need their drafts on the device.
+    if (saved) {
+      const ended = endedDrafts.current.splice(0);
+      for (const key of ended) changeDeviceDraft(key, null);
+    }
   }
   /**
    * Changes the profile of this session. A call that belongs to an earlier session (this function
@@ -629,15 +642,28 @@ export default function GameShell() {
     { design, history }: EditorWork,
     { base, saveName } = editor ?? { base: design, saveName: '' },
   ) {
-    if (editor?.draftKey)
-      holdDrafts(
-        keepEditorDraft(drafts.current, editor.draftKey, { design, history, base, saveName }),
-      );
+    if (!editor?.draftKey) return;
+    const draft = { design, history, base, saveName };
+    drafts.current = keepEditorDraft(drafts.current, editor.draftKey, draft);
+    changeDeviceDraft(editor.draftKey, draft);
   }
-  /** The session's drafts are now these; the profile's slot on the device keeps them too. */
-  function holdDrafts(next: EditorDrafts) {
-    drafts.current = next;
-    if (slot.current !== null && profile?.id) writeEditorDrafts(slot.current, profile.id, next);
+  /**
+   * Keeps (`draft`) or forgets (`null`) a draft on the device, in the slot of this profile and only
+   * while the slot still holds it: a tab left open on a deleted profile writes nothing.
+   */
+  function changeDeviceDraft(key: string, draft: EditorDraft | null) {
+    if (slot.current === null || !profile?.id) return;
+    const held = slotExpectation(slot.current);
+    if (held?.state === 'ok' && held.id === profile.id)
+      changeStoredDraft(slot.current, profile.id, key, draft);
+  }
+  /**
+   * A draft ends (its tank was saved or deleted). The session lets go at once; the device does so
+   * once the profile has been written (`persist`), so that a refused write loses neither.
+   */
+  function endDraft(key: string) {
+    drafts.current = dropEditorDraft(drafts.current, key);
+    if (!endedDrafts.current.includes(key)) endedDrafts.current.push(key);
   }
   function saveTank(design: TankDesign): CreatorSaveResult {
     if (!profile || !editor) return;
@@ -672,12 +698,13 @@ export default function GameShell() {
     if (saved.status === 'refused' || saved.status === 'install-failed')
       return { refused: CREATOR_EDIT_ERRORS[1] };
     const tank = saved.tank;
+    // Saved: nothing of this build is unsaved. A later edit starts a draft again. Before the write
+    // below, which is what lets the device forget the draft.
+    if (tank && editor.draftKey) endDraft(editor.draftKey);
     // An in-run save was adopted and written above; the others (no run, or nothing to install) here.
     // (`install` always records the progression, which writes the profile.)
     if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
-    // Saved: nothing of this build is unsaved. A later edit starts a draft again.
-    if (editor.draftKey) holdDrafts(dropEditorDraft(drafts.current, editor.draftKey));
     setEditor({ ...editor, saved: true });
     refresh();
     return tank;
@@ -785,6 +812,7 @@ export default function GameShell() {
     setContinueRun(false);
     setProfileClass(new ProfileClassAllowance());
     drafts.current = {};
+    endedDrafts.current = [];
     setMenuMotion(new MainMenuMotion());
     setProfile(null);
     setSelecting(true);
@@ -1162,7 +1190,7 @@ export default function GameShell() {
                   updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }))
                 }
                 onDelete={(tank) => {
-                  holdDrafts(dropEditorDraft(drafts.current, editorDraftKey(tank)));
+                  endDraft(editorDraftKey(tank));
                   updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
                 }}
               />
@@ -1178,7 +1206,7 @@ export default function GameShell() {
                   updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }))
                 }
                 onDelete={(tank) => {
-                  holdDrafts(dropEditorDraft(drafts.current, editorDraftKey(tank)));
+                  endDraft(editorDraftKey(tank));
                   updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
                 }}
               />

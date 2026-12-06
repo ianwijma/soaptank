@@ -14,9 +14,9 @@ import type { TankDesign, TankPart } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
 import { appendEditorSnapshot } from '../src/game/simulation/editor-history';
 import {
+  changeStoredDraft,
   readEditorDrafts,
   removeEditorDrafts,
-  writeEditorDrafts,
 } from '../src/game/services/editor-drafts';
 import {
   deleteSlot,
@@ -75,6 +75,27 @@ describe('drafts as text', () => {
     expect(back.design).toEqual(kept[key].design);
   });
 
+  test('a part the editor reached but the library would refuse is kept', () => {
+    // A held nudge goes on past the library's limit of 2000; the history may end apart from the build
+    // (a click on a nudge button changes the build alone).
+    const far = { ...bubble(1), x: 2001 },
+      draft = edited(blank, 1),
+      kept = {
+        [editorDraftKey(blank)]: {
+          ...draft,
+          design: { ...draft.design, parts: [far] },
+          history: appendEditorSnapshot(draft.history, [far, bubble(2)]),
+        },
+      };
+    expect(decodeEditorDrafts(encodeEditorDrafts('p1', kept), 'p1')).toEqual(kept);
+  });
+
+  test('tanks that differ only in their author have a draft each', () => {
+    expect(editorDraftKey({ ...library, author: 'a' })).not.toBe(
+      editorDraftKey({ ...library, author: 'b' }),
+    );
+  });
+
   test('text of another profile, another version or no text gives no drafts', () => {
     const text = encodeEditorDrafts('p1', drafts([blank, 1]));
     expect(decodeEditorDrafts(text, 'p2')).toEqual({});
@@ -99,8 +120,12 @@ describe('drafts as text', () => {
       (d) => (d.saveName = 7),
       (d) => (d.base = { ...STARTER, parts: [{ key: 'x', type: -1 }] }),
       (d) => ((d.design as TankDesign).life = -5),
-      // The history and the build disagree about what is placed.
-      (d) => ((d.design as TankDesign).parts = []),
+      // Two parts of one key would be drawn as one.
+      (d) => {
+        const parts = (d.design as TankDesign).parts;
+        (d.design as TankDesign).parts = [...parts, { ...parts[0] }];
+      },
+      (d) => ((d.history as TankPart[][])[0] = [{ ...bubble(1), scale: 0 }]),
     ];
     for (const change of damage) {
       const record = structuredClone(parsed);
@@ -136,24 +161,41 @@ function withStorage(run: (items: Map<string, string>) => void, limit = Infinity
   }
 }
 
+/** Keeps each of `kept` among the stored drafts of the profile, one change at a time. */
+const keepStored = (slot: number, profileId: string, kept: EditorDrafts) =>
+  Object.entries(kept).every(([key, draft]) => changeStoredDraft(slot, profileId, key, draft));
+
 describe('drafts on the device', () => {
   test('each slot keeps its own, and a profile that replaced the slot reads none', () => {
     withStorage(() => {
       const one = drafts([blank, 2]),
         two = drafts([library, 1]);
-      expect(writeEditorDrafts(1, 'p1', one)).toBe(true);
-      expect(writeEditorDrafts(2, 'p2', two)).toBe(true);
+      expect(keepStored(1, 'p1', one)).toBe(true);
+      expect(keepStored(2, 'p2', two)).toBe(true);
       expect(readEditorDrafts(1, 'p1')).toEqual(one);
       expect(readEditorDrafts(2, 'p2')).toEqual(two);
       expect(readEditorDrafts(1, 'p2')).toEqual({});
     });
   });
 
-  test('no drafts left removes the text', () => {
+  test('a change keeps the drafts another tab stored for other tanks', () => {
+    withStorage(() => {
+      const first = drafts([blank, 1]),
+        second = drafts([library, 2]);
+      // Two tabs of one profile, each with only the draft it made.
+      expect(keepStored(1, 'p1', first)).toBe(true);
+      expect(keepStored(1, 'p1', second)).toBe(true);
+      expect(readEditorDrafts(1, 'p1')).toEqual({ ...first, ...second });
+      expect(changeStoredDraft(1, 'p1', editorDraftKey(blank), null)).toBe(true);
+      expect(readEditorDrafts(1, 'p1')).toEqual(second);
+    });
+  });
+
+  test('forgetting the last draft removes the text', () => {
     withStorage((items) => {
-      writeEditorDrafts(1, 'p1', drafts([blank, 1]));
+      keepStored(1, 'p1', drafts([blank, 1]));
       expect(items.size).toBe(1);
-      expect(writeEditorDrafts(1, 'p1', {})).toBe(true);
+      expect(changeStoredDraft(1, 'p1', editorDraftKey(blank), null)).toBe(true);
       expect(items.size).toBe(0);
       expect(removeEditorDrafts(1)).toBe(true);
     });
@@ -166,7 +208,7 @@ describe('drafts on the device', () => {
       small = encodeEditorDrafts('p1', kept, 1).length;
     expect(small).toBeLessThan(full);
     withStorage(() => {
-      expect(writeEditorDrafts(1, 'p1', kept)).toBe(true);
+      expect(keepStored(1, 'p1', kept)).toBe(true);
       const back = readEditorDrafts(1, 'p1')[key];
       expect(back.design).toEqual(kept[key].design);
       expect(back.history).toHaveLength(1);
@@ -175,13 +217,13 @@ describe('drafts on the device', () => {
 
   test('a device that holds nothing fails the write and throws nothing', () => {
     withStorage(() => {
-      expect(writeEditorDrafts(1, 'p1', drafts([blank, 1]))).toBe(false);
+      expect(keepStored(1, 'p1', drafts([blank, 1]))).toBe(false);
     }, 10);
     const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     Reflect.deleteProperty(globalThis, 'localStorage');
     try {
       expect(readEditorDrafts(1, 'p1')).toEqual({});
-      expect(writeEditorDrafts(1, 'p1', drafts([blank, 1]))).toBe(false);
+      expect(keepStored(1, 'p1', drafts([blank, 1]))).toBe(false);
       expect(removeEditorDrafts(1)).toBe(false);
     } finally {
       if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
@@ -192,8 +234,8 @@ describe('drafts on the device', () => {
     withStorage((items) => {
       const profile = { ...defaultProfile(), id: 'p1' };
       expect(saveSlot(1, profile)).toBe(true);
-      writeEditorDrafts(1, 'p1', drafts([blank, 1]));
-      writeEditorDrafts(2, 'p2', drafts([blank, 1]));
+      keepStored(1, 'p1', drafts([blank, 1]));
+      keepStored(2, 'p2', drafts([blank, 1]));
       const expected = slotExpectation(1) ?? { state: 'empty' as const };
       expect(deleteSlot(1, expected)).toEqual({ ok: true });
       expect(readEditorDrafts(1, 'p1')).toEqual({});
