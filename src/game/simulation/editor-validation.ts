@@ -3,6 +3,7 @@ import { withCalculatedFields } from './design-stats';
 import { weaponPointsAllowed, type StatPart, type TankRole, type TankStats } from './tank-stats';
 import { CLASS_RINGS } from '../core/constants';
 import { costs, partById } from '../data/catalog';
+import { invalidParts } from './editor-transform';
 
 export type CreatorEditError = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const CREATOR_EDIT_ERRORS = {
@@ -45,6 +46,30 @@ export function creatorSaveLimitError(
   if (maxClass < 6 && classId > maxClass) return 1;
   if (((budget - Math.max(0, costs(parts).gp)) | 0) < 0) return 2;
   return classId > maxClass ? 5 : 0;
+}
+
+export const PAST_EDGE_MESSAGE = 'Past the edge: move it inside to save';
+
+/**
+ * The new editor's save check (row 50). A part past the edge, or outside the ring of the
+ * tier, stays where it is but blocks saving, whatever the tier: `invalid` lists them. The limits
+ * of `creatorSaveLimitError` are checked too when a `budget` is given (a tank edited in a run).
+ * `message` is what to tell the player ('' when the build may be saved).
+ */
+export function editorSaveCheck(
+  parts: readonly TankPart[],
+  tier: number,
+  maxTier: number,
+  budget?: number,
+): { blocked: boolean; limit: CreatorEditError; invalid: TankPart[]; message: string } {
+  const invalid = invalidParts([...parts], tier, maxTier),
+    limit = budget === undefined ? 0 : creatorSaveLimitError(parts, tier, maxTier, budget);
+  return {
+    blocked: invalid.length > 0 || limit !== 0,
+    limit,
+    invalid,
+    message: invalid.length ? PAST_EDGE_MESSAGE : creatorLimitMessage(limit),
+  };
 }
 
 /**
