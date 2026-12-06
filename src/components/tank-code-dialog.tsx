@@ -27,11 +27,14 @@ function tankFacts(design: TankDesign): [string, string][] {
  */
 export function TankCodeDialog({
   onImport,
+  onLoad,
   onTry,
   onClose,
 }: {
-  /** Copies the tank to the library. */
-  onImport: (t: TankDesign) => void;
+  /** Copies the tank to the library; absent where the window does not offer it. */
+  onImport?: (t: TankDesign) => void;
+  /** Offers "load in editor": the pasted tank becomes the editor's work, one undo step. */
+  onLoad?: (t: TankDesign) => void;
   /** Offers "try it": the pasted tank is driven in the arena and stays out of the library. */
   onTry?: (t: TankDesign) => void;
   onClose: () => void;
@@ -84,9 +87,11 @@ export function TankCodeDialog({
   return (
     <Dialog title="Enter tank code" onClose={onClose} busy={busy}>
       <p>
-        {onTry
-          ? 'Paste a tank code to see the tank, then copy it to your library or try it in the arena.'
-          : 'Paste a tank code to see the tank, then copy it to your library.'}
+        {onLoad
+          ? 'Paste a tank code to see the tank, then load it into the editor. You can undo it.'
+          : onTry
+            ? 'Paste a tank code to see the tank, then copy it to your library or try it in the arena.'
+            : 'Paste a tank code to see the tank, then copy it to your library.'}
       </p>
       <textarea
         // Shorter once the tank is shown, so the tank and the buttons stay in the window.
@@ -138,18 +143,34 @@ export function TankCodeDialog({
             TRY IT
           </button>
         ) : null}
-        <button
-          className="game-button"
-          disabled={busy || !code}
-          onClick={() =>
-            void read((design) => {
-              onImport(design);
-              onClose();
-            })
-          }
-        >
-          {busy ? 'READING…' : 'COPY TO LIBRARY'}
-        </button>
+        {onImport ? (
+          <button
+            className="game-button"
+            disabled={busy || !code}
+            onClick={() =>
+              void read((design) => {
+                onImport(design);
+                onClose();
+              })
+            }
+          >
+            {busy ? 'READING…' : 'COPY TO LIBRARY'}
+          </button>
+        ) : null}
+        {onLoad ? (
+          <button
+            className="game-button"
+            disabled={busy || !code}
+            onClick={() =>
+              void read((design) => {
+                onLoad(design);
+                onClose();
+              })
+            }
+          >
+            {busy ? 'READING…' : 'LOAD IN EDITOR'}
+          </button>
+        ) : null}
       </div>
     </Dialog>
   );

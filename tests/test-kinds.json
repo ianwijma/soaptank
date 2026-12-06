@@ -299,6 +299,7 @@
     "edit-flow.spec.ts": "presentation",
     "enemy-sources.spec.ts": "presentation",
     "editor-canvas.spec.ts": "presentation",
+    "editor-code-share.spec.ts": "presentation",
     "editor-frame.spec.ts": "presentation",
     "editor-session.spec.ts": "engine",
     "effect-ownership.spec.ts": "presentation",
