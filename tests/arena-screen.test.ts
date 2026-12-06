@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
-import { ARENA_SPAWN_DISTANCE, arenaPlace, arenaTank } from '../src/game/core/arena-setup';
+import {
+  ARENA_SPAWN_DISTANCE,
+  arenaPlace,
+  arenaTank,
+  drivableInArena,
+} from '../src/game/core/arena-setup';
 import { AVATARS, ENEMIES, STARTER } from '../src/game/data/catalog';
 import { PACES, SlowMotion } from '../src/game/services/slow-motion';
 import { fitsInField } from '../src/game/simulation/arena';
@@ -65,4 +70,15 @@ test('with the player in the middle, it is placed to the left, clear of the pane
 test('the arena drives the last tank of the saved progression, or the basic one', () => {
   expect(arenaTank([], STARTER)).toBe(STARTER);
   expect(arenaTank([STARTER, AVATARS[3]], STARTER)).toBe(AVATARS[3]);
+});
+
+test('a tank a caller chose is driven in place of the last one', () => {
+  expect(arenaTank([STARTER, AVATARS[3]], STARTER, AVATARS[5])).toBe(AVATARS[5]);
+  expect(arenaTank([], STARTER, AVATARS[5])).toBe(AVATARS[5]);
+  expect(arenaTank([AVATARS[3]], STARTER, null)).toBe(AVATARS[3]);
+});
+
+test('the arena drives player tanks, not enemy ones', () => {
+  expect(AVATARS.every(drivableInArena)).toBe(true);
+  expect(ENEMIES.some(drivableInArena)).toBe(false);
 });

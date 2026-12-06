@@ -13,6 +13,7 @@ export function TankLibrary({
   tanks,
   onEdit,
   onImport,
+  onTry,
   onDelete,
   onBack,
 }: {
@@ -20,6 +21,8 @@ export function TankLibrary({
   tanks: TankDesign[];
   onEdit: (t: TankDesign) => void;
   onImport: (t: TankDesign) => void;
+  /** Drive a tank from a code in the arena, without adding it to the library. */
+  onTry: (t: TankDesign) => void;
   onDelete: (tank: TankDesign) => void;
   onBack: () => void;
 }) {
@@ -108,7 +111,9 @@ export function TankLibrary({
           </button>
         </div>
       )}
-      {pasting ? <TankCodeDialog onImport={onImport} onClose={() => setPasting(false)} /> : null}
+      {pasting ? (
+        <TankCodeDialog onImport={onImport} onTry={onTry} onClose={() => setPasting(false)} />
+      ) : null}
       {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
     </div>
   );
