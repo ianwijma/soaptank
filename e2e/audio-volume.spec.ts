@@ -70,7 +70,7 @@ test('a volume at zero silences its own channel only; a pause change is stored b
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();

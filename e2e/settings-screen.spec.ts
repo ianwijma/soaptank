@@ -86,7 +86,7 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   expect([value.musicVolume, value.soundVolume]).toEqual([0.3, 0.9]);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
@@ -146,7 +146,7 @@ test('leaving the hotkeys with BACK or Escape discards the unsaved bindings', as
   await dialog.getByRole('button', { name: 'DONE' }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await page.getByRole('button', { name: 'Pause game' }).click({ timeout: 30000 });
@@ -263,7 +263,7 @@ for (const device of [
     await startGame(page);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page
-      .getByRole('dialog', { name: 'Choose your tanks' })
+      .getByRole('dialog', { name: 'Enemy sources' })
       .getByRole('button', { name: 'PLAY', exact: true })
       .click();
     await expect(page.locator('.game-canvas canvas')).toBeVisible();

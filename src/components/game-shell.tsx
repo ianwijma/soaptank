@@ -17,13 +17,8 @@ import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
 import { arenaLibraryEnemies } from '@/game/simulation/arena';
 import { arenaTank } from '@/game/core/arena-setup';
-import {
-  communityTanks,
-  enemySourcesOf,
-  LIBRARY_SOURCE,
-  withLibrary,
-  type EnemySources,
-} from '@/game/core/enemy-sources';
+import { communityTanks, enemySourcesOf, type EnemySources } from '@/game/core/enemy-sources';
+import { EnemySourcesScreen } from './enemy-sources-screen';
 import type { Pace } from '@/game/services/slow-motion';
 import { ArenaPanel } from './arena-panel';
 import { AudioManager, AudioOutput } from '@/game/services/audio';
@@ -149,7 +144,7 @@ export default function GameShell() {
     [world, setWorld] = useState<World | null>(null),
     [, setRevision] = useState(0),
     [continueRun, setContinueRun] = useState(false),
-    // The enemy sources the open "Choose your tanks" dialog shows; the profile keeps them at Play.
+    // The enemy sources the open "Enemy sources" screen shows; the profile keeps them at Play.
     [sourcesDraft, setSourcesDraft] = useState<EnemySources | null>(null),
     [editor, setEditor] = useState<EditorContext | null>(null),
     [viewer, setViewer] = useState<(ViewerLimits & { avatar: boolean }) | null>(null),
@@ -1287,46 +1282,16 @@ export default function GameShell() {
                 </Dialog>
               ) : null}
               {pack && profile && overlay === 'sources' ? (
-                <Dialog title="Choose your tanks" onClose={closeOverlay}>
-                  <p className="source-intro">
-                    Explore an endless world of bubblefields with the built-in tank collection.
-                  </p>
-                  <label className="source-option">
-                    <input type="checkbox" checked readOnly /> Built-in tanks{' '}
-                    <span>43 built-in enemies</span>
-                  </label>
-                  <label className="source-option">
-                    <input
-                      type="checkbox"
-                      checked={
-                        (sourcesDraft ?? profile.enemySources).mix !== 'builtin' &&
-                        (sourcesDraft ?? profile.enemySources).sources.includes(LIBRARY_SOURCE)
-                      }
-                      disabled={!profile.tanks.some((t) => !t.avatar)}
-                      onChange={(e) =>
-                        setSourcesDraft(
-                          withLibrary(sourcesDraft ?? profile.enemySources, e.target.checked),
-                        )
-                      }
-                    />{' '}
-                    My enemy tanks{' '}
-                    <span>{profile.tanks.filter((t) => !t.avatar).length} saved</span>
-                  </label>
-                  <label className="source-option continue-option">
-                    <input
-                      type="checkbox"
-                      checked={continueRun}
-                      disabled={!profile.progression.length}
-                      onChange={(e) => setContinueRun(e.target.checked)}
-                    />{' '}
-                    Use saved avatars from previous game
-                  </label>
-                  <div className="dialog-actions" style={{ justifyContent: 'flex-end' }}>
-                    <button className="game-button primary" onClick={startRun}>
-                      PLAY <span aria-hidden="true">→</span>
-                    </button>
-                  </div>
-                </Dialog>
+                <EnemySourcesScreen
+                  choice={sourcesDraft ?? profile.enemySources}
+                  library={profile.tanks}
+                  useAvatars={continueRun}
+                  canUseAvatars={profile.progression.length > 0}
+                  onChange={setSourcesDraft}
+                  onUseAvatars={setContinueRun}
+                  onPlay={startRun}
+                  onClose={closeOverlay}
+                />
               ) : null}
             </fieldset>
           </MainStage>

@@ -947,35 +947,260 @@ p {
   margin-top: 20px;
   gap: 15px;
 }
-.source-intro {
-  max-width: 340px;
-  margin: 0 auto 20px;
-  line-height: 1.8;
-}
-.source-option {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  font-size: 11px;
-  padding: 11px 10px;
+/* The enemy sources screen: two panes, the choices left and the tier chart of the pool right. */
+.dialog.sources-screen {
+  --builtin: #62c7e0;
+  --mine: #e8b95e;
+  width: min(540px, calc(var(--view-width) - 24px));
+  max-height: min(420px, calc(var(--view-height) - 24px));
+  padding: 16px 22px 14px;
   text-align: left;
-  background: #8aeaff08;
-  border-bottom: 1px solid #8dd6eb12;
+  /* The panes scroll where the window is short; the buttons stay in view. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
-.source-option input {
+.sources-screen .sources-columns {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.sources-screen .dialog-heading {
+  margin-bottom: 12px;
+}
+.sources-screen h2 {
+  text-align: left;
+}
+.sources-screen .dialog-heading > .icon-button {
+  right: -8px;
+  top: -6px;
+}
+.sources-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.sources-pane {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sources-label {
+  margin: 0 0 6px;
+  font-size: 8px !important;
+  letter-spacing: 1.5px;
+  color: #6fa2b2 !important;
+}
+/* The card is the radio: its own input covers it, unseen, and takes the press and the focus. */
+.sources-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.sources-builtin {
+  background: var(--builtin);
+}
+.sources-mine {
+  background: var(--mine);
+}
+.sources-swatch {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  margin-right: 5px;
+}
+.sources-mix {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.sources-mix-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 4px 6px;
+  border: 1px solid #8dd6eb26;
+  border-radius: 7px;
+  background: #8aeaff08;
+  font-size: 9px;
+  font-weight: bold;
+  color: #b8d5de;
+  text-align: center;
+  cursor: pointer;
+}
+.sources-mix-card[data-selected='true'] {
+  border-color: #a6f3ff;
+  background: #558a9c33;
+  color: #f4fbff;
+}
+.sources-mix-card:has(:focus-visible),
+.sources-tile:has(:focus-visible) {
+  outline: 2px solid #d2fbff;
+  outline-offset: 2px;
+}
+.sources-bar {
+  display: flex;
+  width: 70%;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #ffffff14;
+}
+.sources-bar i,
+.sources-track i {
+  display: block;
+  height: 100%;
+}
+.sources-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.sources-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 62px;
+  padding: 8px 9px 7px;
+  border: 1px solid #8dd6eb26;
+  border-radius: 8px;
+  background: #8aeaff08;
+  cursor: pointer;
+}
+.sources-tile[data-on='true'] {
+  border-color: #8fe3f488;
+  background: #8aeaff12;
+}
+.sources-tile[data-soon='true'] {
+  border-style: dashed;
+  opacity: 0.55;
+  cursor: default;
+}
+.sources-tile > input {
+  position: absolute;
+  top: 7px;
+  right: 7px;
   margin: 0;
 }
-.source-option > span {
-  margin-left: auto;
-  color: #6fa2b2;
-  font-size: 8px;
+.sources-tile strong {
+  font-size: 10px;
+  padding-right: 14px;
 }
-.continue-option {
-  background: transparent;
-  border: 0;
-  margin-top: 13px;
+.sources-tile small {
+  font-size: 8px;
+  line-height: 1.4;
+  color: #6fa2b2;
+}
+.sources-soon {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 1px 5px;
+  border: 1px solid #f0c36a55;
+  border-radius: 8px;
+  font-size: 7px;
+  color: #f0c36a;
+}
+.sources-avatars {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
   font-size: 9px;
 }
+.sources-pool {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #0a171e;
+}
+.sources-total {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0 0 8px;
+}
+.sources-total strong {
+  font:
+    normal 26px 'Trebuchet MS',
+    Verdana,
+    sans-serif;
+  color: #a6f3ff;
+}
+.sources-total span {
+  font-size: 9px;
+}
+.sources-chart {
+  display: grid;
+  gap: 5px;
+}
+.sources-row {
+  display: grid;
+  grid-template-columns: 32px 1fr 20px;
+  align-items: center;
+  gap: 6px;
+  font-size: 8px;
+  color: #b8d5de;
+}
+.sources-track {
+  display: flex;
+  height: 8px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #ffffff0d;
+}
+.sources-count {
+  text-align: right;
+  color: #6fa2b2;
+}
+.sources-legend {
+  display: flex;
+  gap: 10px;
+  margin: 8px 0 6px;
+  font-size: 8px !important;
+}
+.sources-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sources-chips li {
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: #62c7e01f;
+  font-size: 8px;
+  color: #cdeef6;
+}
+.sources-chips li[data-mine='true'] {
+  background: #e8b95e24;
+  color: #f3dcae;
+}
+.sources-note {
+  margin: auto 0 0;
+  padding-top: 8px;
+  border-top: 1px solid #8dd6eb12;
+  font-size: 8px !important;
+  line-height: 1.6;
+  color: #789ca5 !important;
+}
+.sources-screen .dialog-actions {
+  margin-top: 12px;
+}
+
 .draw-size {
   position: absolute;
   left: 33px;
@@ -2869,6 +3094,19 @@ p {
  * `translate` adds to the `transform` a piece already has, its motion included.
  */
 @media (orientation: portrait) and (pointer: coarse) and (max-device-width: 599px) {
+  /* The enemy sources screen: one column, 360 stage pixels wide shown at the width of the
+     screen, with the pool's chart below the sources. */
+  .dialog.sources-screen {
+    width: 360px;
+    max-height: calc((var(--view-height) - 24px) / var(--upright-wide));
+    transform: scale(var(--upright-wide));
+  }
+  .sources-columns {
+    grid-template-columns: 1fr;
+  }
+  .sources-pane + .sources-pane {
+    margin-top: 12px;
+  }
   /* Settings, from the menu (`.settings-screen`) and from pause: one column. */
   .authored-settings .draw-size {
     left: 209px;

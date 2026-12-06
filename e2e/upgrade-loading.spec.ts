@@ -47,7 +47,7 @@ test(`missing class-three level-one default retains loading and stable offstage 
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();

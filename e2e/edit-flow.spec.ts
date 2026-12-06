@@ -50,7 +50,7 @@ test(`in-run save refuses a build over the level's class, with the editor's own 
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
@@ -109,7 +109,7 @@ test(`in-run save judges an enemy-flagged progression tank by the player's gun p
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
@@ -167,7 +167,7 @@ async function startGuardedRun(page: Page) {
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();

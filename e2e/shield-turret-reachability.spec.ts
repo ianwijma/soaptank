@@ -48,9 +48,9 @@ test(`valid Shield Turrets creator save enables the optional local-enemy caller`
   await expect(local).toBeEnabled();
   await expect(local).not.toBeChecked();
   await local.check();
-  await page.getByRole('dialog', { name: 'Choose your tanks' }).screenshot();
+  await page.getByRole('dialog', { name: 'Enemy sources' }).screenshot();
   await page
-    .getByRole('dialog', { name: 'Choose your tanks' })
+    .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
