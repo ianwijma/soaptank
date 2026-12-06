@@ -31,6 +31,8 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `growth` | plain | The player's growth bar, 0 to the level's length (`growthLength`) | yes |
 | `cameFrom` | plain | Map column and row of the field the player was in before the current one, or null | yes |
 | `offers` | plain | Designs offered by the edit flow | no |
+| `suggested` | plain | The four tanks the upgrade screen suggests (`pickSuggested`), drawn when it opens, empty otherwise | no |
+| `favoriteTanks` | plain | The profile's favorite tank ids, set by the shell; only the Suggested draw reads them | no |
 | `editMenu` | plain | While the edit menu is open and nothing is chosen: the random generator's state and the unlocked parts from before it drew its offers, or null. Back (`cancel-edit`) puts both back; choosing an edit clears it | no |
 | `stats` | plain | The run's counters | yes |
 | `achievements` | plain | `Set` of earned achievement names | no |
@@ -84,6 +86,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `shake` | instance | `ScreenShake`: offset the hit tests read | partly (position, remaining) |
 | `rng` | instance | The rules' seeded `Random` | yes (its state) |
 | `pinataRng` | instance | The piñata spawn's own seeded `Random`, apart from `rng` so no rule sequence moves | yes (its state) |
+| `suggestRng` | instance | The upgrade screen's Suggested draws, an own seeded `Random` apart from `rng` so no rule sequence moves | yes (its state) |
 | `roster` | instance | `UnitRoster`: enemy tables, stage, traversed count | no |
 | `partUnlocks` | instance | `RunPartUnlocks`: parts unlocked in this run | no |
 | `cache` | instance | `FieldCache`: stored enemies per field | partly |

@@ -154,6 +154,7 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
   // Last: building the tanks drew numbers of its own.
   world.rng.state = checkpoint.rng;
   if (checkpoint.pinataRng !== undefined) world.pinataRng.state = checkpoint.pinataRng;
+  if (checkpoint.suggestRng !== undefined) world.suggestRng.state = checkpoint.suggestRng;
   return world;
 }
 

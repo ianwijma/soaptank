@@ -1,0 +1,172 @@
+import { describe, expect, test } from 'bun:test';
+import { Random } from '../src/game/core/math';
+import { AVATARS } from '../src/game/data/catalog';
+import { captureCheckpoint } from '../src/game/simulation/checkpoint';
+import { restoreCheckpoint } from '../src/game/simulation/checkpoint-restore';
+import { pinataSeed } from '../src/game/simulation/pinata';
+import {
+  pickSuggested,
+  SUGGESTED_COUNT,
+  SUGGESTED_FAVORITES_MAX,
+  suggestSeed,
+} from '../src/game/simulation/suggested';
+import { usableTanks } from '../src/game/simulation/usable-tanks';
+import { World, emptyInput } from '../src/game/simulation/world';
+
+// The Suggested section of the upgrade screen (decisions rows 55, 56 and 58): four tanks, up to
+// three usable favorites first, at least one random, empty favorite slots filled with random
+// usable tanks, all draws from an own seeded stream.
+
+const level5 = usableTanks(AVATARS, 5); // 25 tanks
+const ids = (tanks: { id: string }[]) => tanks.map((tank) => tank.id);
+const favoriteIds = (count: number) => level5.slice(0, count).map((found) => found.tank.id);
+const pick = (favorites: string[], seed = 7, usable = level5) =>
+  pickSuggested(usable, favorites, new Random(seed));
+
+describe('pickSuggested', () => {
+  test('shows four distinct usable tanks', () => {
+    for (const favorites of [[], favoriteIds(1), favoriteIds(3), favoriteIds(9)]) {
+      const shown = pick(favorites);
+      expect(shown).toHaveLength(SUGGESTED_COUNT);
+      expect(new Set(ids(shown)).size).toBe(SUGGESTED_COUNT);
+      for (const tank of shown) expect(level5.some((u) => u.tank === tank)).toBe(true);
+    }
+  });
+
+  test('no favorites: all four are random', () => {
+    expect(ids(pick([], 1))).not.toEqual(ids(pick([], 2)));
+  });
+
+  test('favorites come first, in the order they were marked, and random tanks fill the rest', () => {
+    const favorites = favoriteIds(2).reverse();
+    const shown = ids(pick(favorites));
+    expect(shown.slice(0, 2)).toEqual(favorites);
+    expect(shown.slice(2).every((id) => !favorites.includes(id))).toBe(true);
+  });
+
+  test('three favorites fill three slots and leave one random', () => {
+    const favorites = favoriteIds(3);
+    const shown = ids(pick(favorites));
+    expect(shown.slice(0, SUGGESTED_FAVORITES_MAX)).toEqual(favorites);
+    expect(favorites).not.toContain(shown[3]);
+  });
+
+  test('more favorites than three: three of them, drawn, and still one random', () => {
+    const favorites = favoriteIds(9);
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const shown = ids(pick(favorites, seed));
+      expect(shown.slice(0, 3).every((id) => favorites.includes(id))).toBe(true);
+      expect(shown[3]).toBeDefined();
+      for (const id of shown.slice(0, 3)) seen.add(id);
+    }
+    // The draw varies: over many seeds more than the first three favorites show up.
+    expect(seen.size).toBeGreaterThan(3);
+  });
+
+  test('a favorite that is not usable is not suggested, and its slot is random', () => {
+    const shown = ids(pick(['no-such-tank', ...favoriteIds(1)]));
+    expect(shown).toHaveLength(SUGGESTED_COUNT);
+    expect(shown[0]).toBe(favoriteIds(1)[0]);
+    expect(shown).not.toContain('no-such-tank');
+  });
+
+  test('a repeated favorite takes one slot', () => {
+    const [one] = favoriteIds(1);
+    const shown = ids(pick([one, one, one]));
+    expect(shown.filter((id) => id === one)).toHaveLength(1);
+    expect(shown).toHaveLength(SUGGESTED_COUNT);
+  });
+
+  test('fewer than four usable tanks: all of them, favorites first', () => {
+    const level0 = usableTanks(AVATARS, 0); // one tank
+    expect(ids(pick([], 3, level0))).toEqual(ids(level0.map((u) => u.tank)));
+    const three = level5.slice(0, 3);
+    const [a, b, c] = three.map((u) => u.tank.id);
+    expect(ids(pick([c], 3, three))[0]).toBe(c);
+    expect(new Set(ids(pick([c], 3, three)))).toEqual(new Set([a, b, c]));
+    expect(pick([], 3, [])).toEqual([]);
+  });
+
+  test('the same stream gives the same tanks; no draw is made when none is needed', () => {
+    expect(ids(pick([], 5))).toEqual(ids(pick([], 5)));
+    const rng = new Random(5);
+    const before = rng.state;
+    pickSuggested(level5.slice(0, 4), favoriteIds(3), rng); // four tanks, all shown: favorites then the one left
+    expect(rng.state).not.toBe(before); // the one random slot drew
+    const calm = new Random(5);
+    pickSuggested([], [], calm);
+    expect(calm.state).toBe(5);
+  });
+});
+
+describe('World suggestions', () => {
+  /** A world at level 1, its upgrade menu opened by a full growth bar. */
+  function opened(seed: number, favorites: readonly string[] = [], own?: Random) {
+    const world = new World([], [], seed);
+    world.favoriteTanks = favorites;
+    if (own) world.suggestRng = own;
+    world.growth = 50;
+    world.step(emptyInput());
+    expect(world.mode).toBe('upgrade');
+    return world;
+  }
+
+  test('opening the upgrade menu suggests four tanks, favorites first; finishing clears them', () => {
+    const level1 = new World([], [AVATARS[0], AVATARS[0]], 3).usableOffers();
+    expect(level1.length).toBeGreaterThan(1);
+    const favorite = level1[level1.length - 1].tank.id;
+    const world = opened(3, [favorite]);
+    expect(world.suggested.length).toBe(Math.min(SUGGESTED_COUNT, level1.length));
+    expect(world.suggested[0].id).toBe(favorite);
+    const usable = new Set(world.usableOffers().map((u) => u.tank.id));
+    for (const tank of world.suggested) expect(usable.has(tank.id)).toBe(true);
+    world.selectUpgrade(world.offers[0]);
+    expect(world.suggested).toEqual([]);
+  });
+
+  test('the suggestions draw nothing from the rules stream or the offers', () => {
+    const plain = opened(11);
+    // Another suggestion stream and other favorites change the suggestions only.
+    const other = opened(11, [plain.usableOffers()[0].tank.id], new Random(999));
+    expect(other.rng.state).toBe(plain.rng.state);
+    expect(other.pinataRng.state).toBe(plain.pinataRng.state);
+    expect(other.offers.map((tank) => tank.id)).toEqual(plain.offers.map((tank) => tank.id));
+    expect(plain.suggestRng.state).not.toBe(suggestSeed(new Random(11).state));
+  });
+
+  test('the same run suggests the same tanks', () => {
+    expect(opened(5).suggested.map((t) => t.id)).toEqual(opened(5).suggested.map((t) => t.id));
+  });
+
+  test('a checkpoint keeps the stream where it was; one without it starts from the seed', () => {
+    const world = new World([], [], 5);
+    world.suggestRng.next();
+    const captured = captureCheckpoint(world);
+    if (!captured.safe) throw new Error(captured.reason);
+    const stored = JSON.parse(JSON.stringify(captured.checkpoint));
+    expect(stored.suggestRng).toBe(world.suggestRng.state);
+    const restored = restoreCheckpoint(stored);
+    if (!restored.ok) throw new Error(restored.reason);
+    expect(restored.world.suggestRng.state).toBe(world.suggestRng.state);
+    delete stored.suggestRng;
+    const older = restoreCheckpoint(stored);
+    if (!older.ok) throw new Error(older.reason);
+    // An older save has no stream: it starts its own (the generator is never at zero).
+    expect(older.world.suggestRng.state).toBeGreaterThan(0);
+    expect(older.world.suggestRng.state).not.toBe(world.suggestRng.state);
+  });
+
+  test('suggestSeed differs from the run seed and from the piñata seed', () => {
+    for (const seed of [1, 7, 21, 0xffffffff]) {
+      expect(suggestSeed(seed)).not.toBe(seed);
+      expect(suggestSeed(seed)).not.toBe(pinataSeed(seed));
+      expect(suggestSeed(seed)).toBeGreaterThan(0);
+    }
+  });
+
+  test('a world has its own suggestion stream, derived from the seed', () => {
+    const world = new World([], [], 9);
+    expect(world.suggestRng.state).toBe(suggestSeed(new Random(9).state));
+  });
+});

@@ -15,9 +15,17 @@ export const PINATA_UID_BASE = 0x40000000;
 
 /** The seed of the piñata's own random stream: the run's seed, mixed so it differs from the others. */
 export function pinataSeed(seed: number): number {
+  return mixedSeed(seed, 0x2545f491);
+}
+
+/**
+ * The seed of an own random stream: the run's seed mixed with a number of that stream's own
+ * (`salt`), so each own stream differs from the others and from the run's.
+ */
+export function mixedSeed(seed: number, salt: number): number {
   // The 32-bit finalizer of MurmurHash3: seeds that differ in one bit start streams that do not
   // look alike (a plain xorshift's first draws of neighbouring seeds are nearly the same).
-  let h = (seed ^ 0x2545f491) >>> 0;
+  let h = (seed ^ salt) >>> 0;
   h ^= h >>> 16;
   h = Math.imul(h, 0x85ebca6b) >>> 0;
   h ^= h >>> 13;

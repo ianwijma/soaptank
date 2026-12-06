@@ -66,6 +66,8 @@ export interface Checkpoint {
   rng: number;
   /** The state of the piñata's own random generator; a save without it starts it from the seed. */
   pinataRng?: number;
+  /** The state of the upgrade screen's suggestion generator; a save without it starts from the seed. */
+  suggestRng?: number;
   level: number;
   /** The player's tank of every level the run has had one for. */
   history: TankDesign[];
@@ -246,6 +248,7 @@ function readRun(world: World): Checkpoint {
     statFormulaVersion: STAT_FORMULA_VERSION,
     rng,
     pinataRng: world.pinataRng.state,
+    suggestRng: world.suggestRng.state,
     level: world.progression.level,
     history: world.progression.history.map(copyDesign),
     tank: {
