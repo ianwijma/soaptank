@@ -1,6 +1,6 @@
 import { composeColor, IDENTITY_COLOR, type ColorTransform } from '../assets/color-transform';
 import { partSnapshot } from '../assets/part-snapshot';
-import type { ArtClipView } from '../core/art/art-clip';
+import type { ArtClip, ArtClipView } from '../core/art/art-clip';
 import { catalogArt, type ArtLibrary } from '../core/art/art-library';
 import type { Rect, TankDesign, TankPart } from '../core/types';
 import { partById } from '../data/catalog';
@@ -170,20 +170,43 @@ function clipShapes(
 }
 
 /**
- * The still pose of a tank as leaves of ellipses, back to front. Every part is at the first frame of its
- * timeline, with phases that depend only on the part's type, so the same data always gives the same
- * shapes. A part type the catalog does not know draws nothing.
+ * A tank that can be drawn at a frame and moved on by one frame. Every part starts at the first
+ * frame of its timeline, with phases that depend only on the part's type, so the same data always
+ * gives the same shapes at the same frame. A part type the catalog does not know draws nothing.
+ * Frames are counted, not timed: how often to step is up to the caller.
  */
+export class TankPose {
+  private readonly parts: { part: TankPart; clip: ArtClip }[] = [];
+  private age = 1;
+  constructor(design: Pick<TankDesign, 'parts'>, art: ArtLibrary = catalogArt) {
+    for (const part of design.parts) {
+      const definition = partById(part.type);
+      if (definition)
+        this.parts.push({ part, clip: partSnapshot(definition, art, 'poster', part.y) });
+    }
+  }
+  /** The frame the tank is at; the first frame is 1. */
+  get frame() {
+    return this.age;
+  }
+  /** The tank as leaves of ellipses, back to front, at the current frame. */
+  shapes(): TankShape[] {
+    const out: TankShape[] = [];
+    for (const { part, clip } of this.parts)
+      clipShapes(clip, part.key, partMatrix(part), IDENTITY_COLOR, out);
+    return out;
+  }
+  /** Move every part on by one frame. */
+  step() {
+    this.age++;
+    for (const { part, clip } of this.parts) clip.advance(this.age, part.y);
+  }
+}
+
+/** The still pose of a tank: its first frame. */
 export function tankShapes(
   design: Pick<TankDesign, 'parts'>,
   art: ArtLibrary = catalogArt,
 ): TankShape[] {
-  const out: TankShape[] = [];
-  for (const part of design.parts) {
-    const definition = partById(part.type);
-    if (!definition) continue;
-    const pose = partSnapshot(definition, art, 'poster', part.y);
-    clipShapes(pose, part.key, partMatrix(part), IDENTITY_COLOR, out);
-  }
-  return out;
+  return new TankPose(design, art).shapes();
 }

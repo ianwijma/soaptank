@@ -165,6 +165,89 @@ test('a leaf is drawn as ellipses under its own matrix, back to front', () => {
   // One transform per leaf, after the base one.
   expect(calls.filter((c) => c === 'transform')).toHaveLength(shapes.length);
 });
+
+/** A clock the test turns by hand. */
+function manualClock() {
+  let next = 1;
+  const waiting = new Map<number, (now: number) => void>();
+  return {
+    clock: {
+      request: (tick: (now: number) => void) => {
+        waiting.set(next, tick);
+        return next++;
+      },
+      cancel: (id: number) => void waiting.delete(id),
+    },
+    pending: () => waiting.size,
+    /** Time passes: the tick that is waiting runs at `now`. */
+    at(now: number) {
+      const [id, tick] = [...waiting][0];
+      waiting.delete(id);
+      tick(now);
+    },
+  };
+}
+
+test('a tank plays one picture per frame of the art, and stops when told', () => {
+  installDocument();
+  const renderer = new TankCardRenderer(),
+    time = manualClock(),
+    pictures: string[] = [];
+  let ended = 0;
+  const stop = renderer.play(
+    STARTER,
+    110,
+    (src) => pictures.push(src),
+    () => ended++,
+    time.clock,
+  );
+  // The first tick only starts the clock; the art is at its first frame, the still picture.
+  time.at(0);
+  expect(pictures).toHaveLength(0);
+  // Less than a frame later nothing is drawn. A frame is a thirtieth of a second.
+  time.at(20);
+  expect(pictures).toHaveLength(0);
+  time.at(40);
+  expect(pictures).toHaveLength(1);
+  // A stall steps on by a few frames but draws one picture, and never more than 100 ms of it.
+  time.at(2000);
+  expect(pictures).toHaveLength(2);
+  expect(made).toHaveLength(1);
+  expect(ended).toBe(0);
+  stop();
+  stop();
+  expect(ended).toBe(1);
+  expect(time.pending()).toBe(0);
+  // Playing does not fill the cache.
+  expect(renderer.drawn).toBe(0);
+});
+
+test('only one tank plays at a time: a new one ends the one before', () => {
+  installDocument();
+  const renderer = new TankCardRenderer(),
+    time = manualClock(),
+    ended: string[] = [];
+  renderer.play(
+    STARTER,
+    110,
+    () => {},
+    () => ended.push('first'),
+    time.clock,
+  );
+  const stopSecond = renderer.play(
+    AVATARS[1],
+    110,
+    () => {},
+    () => ended.push('second'),
+    time.clock,
+  );
+  expect(ended).toEqual(['first']);
+  expect(time.pending()).toBe(1);
+  stopSecond();
+  expect(ended).toEqual(['first', 'second']);
+  expect(time.pending()).toBe(0);
+});
+
 function makeContext(): CanvasRenderingContext2D {
   const canvas = (globalThis as unknown as { document: Document }).document.createElement('canvas');
   return canvas.getContext('2d')!;

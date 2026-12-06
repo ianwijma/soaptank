@@ -1,6 +1,6 @@
 import type { TankDesign } from '@/game/core/types';
 import { ARTWORK_SCALE } from '@/game/render/sharpness';
-import { previewScale, tankShapes, type TankShape } from '@/game/render/tank-shapes';
+import { previewScale, TankPose, tankShapes, type TankShape } from '@/game/render/tank-shapes';
 
 /*
  * The one renderer that draws a tank for a card. Browsers limit how many graphics contexts a page
@@ -99,29 +99,91 @@ export function paintShapes(
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
+/** The art runs at 30 frames a second. */
+export const CARD_FRAME_MS = 1000 / 30;
+/** The longest stretch of time one tick counts, and so the most frames it steps on after a stall. */
+const CARD_MAX_STALL_MS = 100;
+
+/** Where the next tick of an animation comes from: the browser's frames, or a test's own. */
+export interface CardClock {
+  request(tick: (now: number) => void): number;
+  cancel(id: number): void;
+}
+const browserClock: CardClock = {
+  request: (tick) => requestAnimationFrame(tick),
+  cancel: (id) => cancelAnimationFrame(id),
+};
+
 export class TankCardRenderer {
   /** The finished pictures, as PNG data URLs. */
   readonly pictures = new PictureCache<string>(400);
   /** How many pictures were drawn (not found in the cache). */
   drawn = 0;
   private canvas: HTMLCanvasElement | null = null;
+  private playing: (() => void) | null = null;
 
-  /** The picture of a tank in a square of `size` CSS pixels. Drawn on first ask, then kept. */
-  picture(design: TankDesign, size: number): string {
-    const key = cardKey(design, size),
-      known = this.pictures.get(key);
-    if (known !== undefined) return known;
+  /** Draw shapes on the one canvas, as a picture of a design in a square of `size` CSS pixels. */
+  private render(design: TankDesign, shapes: readonly TankShape[], size: number): string {
     // Made on the first draw, and only the one: every card is drawn on this canvas in turn.
     const canvas = (this.canvas ??= document.createElement('canvas')),
       pixels = size * ARTWORK_SCALE;
     // Setting the size also clears the canvas.
     canvas.width = canvas.height = pixels;
     const ctx = canvas.getContext('2d')!;
-    paintShapes(ctx, tankShapes(design), pixels / 2, previewScale(design, size) * ARTWORK_SCALE);
-    const url = canvas.toDataURL('image/png');
+    paintShapes(ctx, shapes, pixels / 2, previewScale(design, size) * ARTWORK_SCALE);
+    return canvas.toDataURL('image/png');
+  }
+
+  /** The still picture of a tank in a square of `size` CSS pixels. Drawn on first ask, then kept. */
+  picture(design: TankDesign, size: number): string {
+    const key = cardKey(design, size),
+      known = this.pictures.get(key);
+    if (known !== undefined) return known;
+    const url = this.render(design, tankShapes(design), size);
     this.drawn++;
     this.pictures.set(key, url);
     return url;
+  }
+
+  /**
+   * Play a tank: `onPicture` gets a new picture for every frame the art moves on, from the second
+   * frame (the first is the still picture). Only one tank plays at a time: a new one stops the
+   * one before. `onEnd` is called when this one stops, however it stops. Animated pictures are not
+   * kept. Returns the function that stops it.
+   */
+  play(
+    design: TankDesign,
+    size: number,
+    onPicture: (src: string) => void,
+    onEnd: () => void,
+    clock: CardClock = browserClock,
+  ): () => void {
+    this.playing?.();
+    const pose = new TankPose(design);
+    let last: number | null = null,
+      owed = 0,
+      request = 0,
+      stopped = false;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      clock.cancel(request);
+      if (this.playing === stop) this.playing = null;
+      onEnd();
+    };
+    const tick = (now: number) => {
+      request = clock.request(tick);
+      owed += Math.min(CARD_MAX_STALL_MS, last === null ? 0 : now - last);
+      last = now;
+      const frames = Math.floor(owed / CARD_FRAME_MS);
+      if (!frames) return;
+      owed -= frames * CARD_FRAME_MS;
+      for (let i = 0; i < frames; i++) pose.step();
+      onPicture(this.render(design, pose.shapes(), size));
+    };
+    this.playing = stop;
+    request = clock.request(tick);
+    return stop;
   }
 }
 

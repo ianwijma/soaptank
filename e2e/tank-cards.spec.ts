@@ -83,3 +83,87 @@ test('library cards draw when they scroll into view, all on one canvas', async (
   ).toBe(1);
   expect(errors).toEqual([]);
 });
+
+// Row D3: a card is a still picture; it plays while the pointer is over it, and a tap plays it on
+// a touch screen. Only one plays at a time.
+async function openSmallLibrary(page: import('@playwright/test').Page) {
+  await page.addInitScript(
+    (tanks) => {
+      const key = 'soaptank.profile.v1';
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            version: 1,
+            tankViewerHelpSeen: true,
+            creatorHelpSeen: true,
+            tanks,
+            settings: {},
+          }),
+        );
+    },
+    library.slice(0, 6),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  const holder = (i: number) =>
+    page.locator('.saved-tanks article').nth(i).locator('.tank-card-holder');
+  await expect(holder(5).locator('.tank-preview')).toBeVisible();
+  return holder;
+}
+const playing = (holder: import('@playwright/test').Locator, on: boolean) =>
+  expect(holder).toHaveAttribute('data-playing', String(on));
+
+test('a card plays while the pointer is over it and goes back to its still picture', async ({
+  page,
+}) => {
+  const holder = await openSmallLibrary(page),
+    first = holder(0),
+    image = first.locator('.tank-preview'),
+    still = (await image.getAttribute('src'))!;
+  await playing(first, false);
+  await first.hover();
+  await playing(first, true);
+  // Pictures keep coming, each of a later frame.
+  const seen = new Set<string>();
+  await expect
+    .poll(async () => {
+      seen.add((await image.getAttribute('src'))!);
+      return seen.size;
+    })
+    .toBeGreaterThan(3);
+  expect(seen.has(still)).toBe(false);
+  // Pointing at another card moves the play there.
+  await holder(1).hover();
+  await playing(holder(1), true);
+  await playing(first, false);
+  await expect(image).toHaveAttribute('src', still);
+  // Leaving the cards ends it.
+  await page.mouse.move(2, 2);
+  await playing(holder(1), false);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+  test('a tap plays a card without opening it, and the next tap stops it', async ({ page }) => {
+    const holder = await openSmallLibrary(page),
+      first = holder(0),
+      image = first.locator('.tank-preview'),
+      still = (await image.getAttribute('src'))!;
+    await first.tap();
+    await playing(first, true);
+    await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+    await expect(image).not.toHaveAttribute('src', still);
+    // A tap on another card plays that one and stops this one.
+    await holder(1).tap();
+    await playing(holder(1), true);
+    await playing(first, false);
+    await expect(image).toHaveAttribute('src', still);
+    // A second tap on the same card stops it.
+    await holder(1).tap();
+    await playing(holder(1), false);
+    await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+  });
+});
