@@ -934,7 +934,7 @@ test('a bot run records the bot own choices and replays them', () => {
 const targeted = RUN_SOURCES.filter((source) => !source.name.startsWith('bot-seed-'));
 const sourceNamed = (name: string) => RUN_SOURCES.find((source) => source.name === name);
 const TARGETED_NAME =
-  /^(tier-[1-6]|weapon-[a-z-]+|boss|downgrade|escape-level-0|field-crossing|custom-enemies)$/;
+  /^(tier-[1-6]|weapon-[a-z-]+|boss|downgrade|escape-level-0|field-crossing|custom-enemies|sources-mixed|sources-community-only)$/;
 
 test('every run source has a unique kebab-case name', () => {
   const names = RUN_SOURCES.map((source) => source.name);
@@ -959,6 +959,19 @@ test('the targeted runs cover every tier, the boss, death, crossing and custom e
   const custom = sourceNamed('custom-enemies')?.config.localTanks ?? [];
   expect(custom.filter((tank) => !tank.avatar).length).toBeGreaterThanOrEqual(2);
   expect(custom.some((tank) => tank.avatar)).toBe(true);
+});
+
+test('each enemy source mix with saved tanks has a run that states its mix', () => {
+  expect(sourceNamed('sources-mixed')?.config.enemySources).toEqual({
+    mix: 'mixed',
+    sources: ['library'],
+  });
+  expect(sourceNamed('sources-community-only')?.config.enemySources).toEqual({
+    mix: 'community',
+    sources: ['library'],
+  });
+  for (const name of ['sources-mixed', 'sources-community-only'])
+    expect(sourceNamed(name)?.config.localTanks.length).toBeGreaterThanOrEqual(2);
 });
 
 test('every part of the catalog from 2000 up is in exactly one weapon family', () => {
