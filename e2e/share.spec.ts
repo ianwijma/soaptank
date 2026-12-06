@@ -92,10 +92,10 @@ test.describe('desktop', () => {
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByRole('button', { name: 'Confirm delete' }).click();
     await expect(page.locator('.saved-tanks strong')).toHaveCount(0);
-    await page.getByRole('button', { name: 'PASTE CODE' }).click();
-    const entry = page.getByRole('dialog', { name: 'Import tank code' });
+    await page.getByRole('button', { name: 'ENTER TANK CODE' }).click();
+    const entry = page.getByRole('dialog', { name: 'Enter tank code' });
     await entry.getByRole('textbox', { name: 'Tank code' }).fill(code);
-    await entry.getByRole('button', { name: 'IMPORT' }).click();
+    await entry.getByRole('button', { name: 'COPY TO LIBRARY' }).click();
     await expect(page.locator('.saved-tanks strong')).toHaveText(['Shared one']);
     expect(await shared(page)).toEqual([]);
     expect(errors).toEqual([]);

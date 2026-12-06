@@ -29,7 +29,7 @@ test('right-click opens no browser menu, game text cannot be selected, inputs st
   await page.mouse.up();
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
-  await page.getByRole('button', { name: 'PASTE CODE' }).click();
+  await page.getByRole('button', { name: 'ENTER TANK CODE' }).click();
   const field = page.getByRole('textbox', { name: 'Tank code' });
   await field.fill('sample tank code');
   await field.selectText();

@@ -610,6 +610,10 @@ export default function GameShell() {
   useEffect(() => {
     if (screen === 'arena' && pack && profile && !world) startArena(profile);
   }, [screen, pack, profile, world]);
+  /** A tank entered from a code joins the library, unless the library already has it. */
+  function copyToLibrary(tank: TankDesign) {
+    updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }));
+  }
   /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
   function tryInArena(tank: TankDesign) {
     // Already in the arena: drop its World, so the next one drives the new tank.
@@ -1100,9 +1104,12 @@ export default function GameShell() {
                   }}
                 />
                 {upgrade ? <UpgradeBackdrop menu={upgrade.menu} /> : null}
-                {screen === 'arena' && world.arena && world.mode === 'playing' ? (
+                {screen === 'arena' &&
+                world.arena &&
+                (world.mode === 'playing' || world.mode === 'paused') ? (
                   <ArenaPanel
                     world={world}
+                    shown={world.mode === 'playing'}
                     stickHeld={stickHeld}
                     open={device.kind !== 'phone'}
                     // Under the weapon panel; upright, where the panel is as wide as the
@@ -1121,6 +1128,8 @@ export default function GameShell() {
                       world.command(command);
                       refresh();
                     }}
+                    onImportTank={copyToLibrary}
+                    onTryTank={tryInArena}
                     onRestart={restartArena}
                   />
                 ) : null}
@@ -1203,6 +1212,7 @@ export default function GameShell() {
                   editor.returnTo === 'game' ? classLimitForLevel(world?.progression.level ?? 0) : 6
                 }
                 onSave={saveTank}
+                onImportCode={copyToLibrary}
                 onExit={exitEditor}
                 exitGuard={exitGuard}
                 onLoad={(limits) => {
@@ -1240,9 +1250,7 @@ export default function GameShell() {
                 onBack={() => showScreen('menu')}
                 onEdit={(t) => edit(t)}
                 onTry={tryInArena}
-                onImport={(tank) =>
-                  updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }))
-                }
+                onImport={copyToLibrary}
                 onDelete={(tank) => {
                   endDraft(editorDraftKey(tank));
                   updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));

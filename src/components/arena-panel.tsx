@@ -12,7 +12,9 @@ import {
   arenaSpawnPoint,
 } from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
+import type { TankDesign } from '@/game/core/types';
 import { SharePanel } from './share-panel';
+import { TankCodeDialog } from './tank-code-dialog';
 
 const number = (value: number) => value.toFixed(2);
 
@@ -39,21 +41,33 @@ const PACE_NAMES: Record<Pace, [string, string]> = {
  */
 export function ArenaPanel({
   world,
+  shown = true,
   stickHeld,
   open: startsOpen,
   top,
   pace,
   onPace,
   onCommand,
+  onImportTank,
+  onTryTank,
   onRestart,
 }: {
   world: World;
+  /**
+   * Whether the panel itself shows. While the game is paused it does not, but its windows stay,
+   * so a code being typed survives a switch to another app (which pauses the game).
+   */
+  shown?: boolean;
   stickHeld: boolean;
   open: boolean;
   top: number;
   pace: Pace;
   onPace: (pace: Pace) => void;
   onCommand: (command: WorldCommand) => void;
+  /** A tank entered from a code is copied to the library. */
+  onImportTank: (tank: TankDesign) => void;
+  /** A tank entered from a code is driven in the arena instead; it stays out of the library. */
+  onTryTank: (tank: TankDesign) => void;
   /** Starts the field over: a new World with the same tank and the same switches. */
   onRestart: () => void;
 }) {
@@ -63,7 +77,8 @@ export function ArenaPanel({
   const [enemy, setEnemy] = useState(ENEMIES[0].id);
   /** The library's enemy tanks, listed after the built-in roster. */
   const library = arenaLibraryEnemies(world.localTanks);
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState(false),
+    [entering, setEntering] = useState(false);
   const { speed, handling, turnRate, invulnerable, enemyFire, target } = arenaReadout(world);
   /** Runs a control and gives the keyboard back to the game. */
   const act = (element: HTMLElement, run: () => void) => {
@@ -83,7 +98,7 @@ export function ArenaPanel({
     ['Damage a second', target ? String(target.perSecond) : '–'],
     ['Total damage', target ? String(target.total) : '–'],
   ];
-  const panel = (
+  const panel = shown ? (
     <div className="arena-layer">
       <section
         className="arena-panel"
@@ -119,6 +134,12 @@ export function ArenaPanel({
               <div className="arena-actions">
                 <button onClick={(event) => act(event.currentTarget, () => setSharing(true))}>
                   Share tank
+                </button>
+                <button
+                  aria-label="Enter tank code"
+                  onClick={(event) => act(event.currentTarget, () => setEntering(true))}
+                >
+                  Enter code
                 </button>
                 <button onClick={(event) => act(event.currentTarget, onRestart)}>Restart</button>
               </div>
@@ -221,12 +242,19 @@ export function ArenaPanel({
         ) : null}
       </section>
     </div>
-  );
+  ) : null;
   // Beside the layer, which lets the pointer through to the field.
   return (
     <>
       {panel}
       {sharing ? <SharePanel tank={world.player.design} onClose={() => setSharing(false)} /> : null}
+      {entering ? (
+        <TankCodeDialog
+          onImport={onImportTank}
+          onTry={onTryTank}
+          onClose={() => setEntering(false)}
+        />
+      ) : null}
     </>
   );
 }

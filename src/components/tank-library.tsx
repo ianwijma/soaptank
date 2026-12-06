@@ -35,7 +35,7 @@ export function TankLibrary({
         </button>
         <h2>MY TANKS</h2>
         <button className="game-button" onClick={() => setPasting(true)}>
-          PASTE CODE
+          ENTER TANK CODE
         </button>
         <label className="game-button">
           IMPORT FILE

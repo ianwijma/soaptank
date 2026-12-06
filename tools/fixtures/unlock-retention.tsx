@@ -49,6 +49,7 @@ export function showUnlockRetention(pack: AssetPack, host: HTMLElement) {
             return tank;
           }}
           onExit={() => {}}
+          onImportCode={() => {}}
           onLoad={viewer}
         />
       </StrictMode>,

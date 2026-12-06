@@ -233,8 +233,8 @@ test('"Try it" in the code window drives that tank and keeps it out of the libra
   const saved = () =>
     page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks);
   const before = await saved();
-  await page.getByRole('button', { name: 'PASTE CODE' }).click();
-  const code = page.getByRole('dialog', { name: 'Import tank code' });
+  await page.getByRole('button', { name: 'ENTER TANK CODE' }).click();
+  const code = page.getByRole('dialog', { name: 'Enter tank code' });
   const field = code.getByRole('textbox', { name: 'Tank code' });
   const tryIt = code.getByRole('button', { name: 'TRY IT' });
 
@@ -265,11 +265,31 @@ test('"Try it" in the code window drives that tank and keeps it out of the libra
   expect(errors).toEqual([]);
 });
 
+test("the arena's code window and its code survive a switch to another app", async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  await button(page, 'Enter tank code').click();
+  const code = page.getByRole('dialog', { name: 'Enter tank code' });
+  const field = code.getByRole('textbox', { name: 'Tank code' });
+  const chosen = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  await field.fill(chosen.sourceCode);
+
+  // Leaving the window pauses the game; the panel goes, the code window stays as it was.
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect.poll(() => withWorld(page, (world) => world.mode)).toBe('paused');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(code).toBeVisible();
+  await expect(field).toHaveValue(chosen.sourceCode);
+  await expect(code.getByRole('button', { name: 'TRY IT' })).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
 test('a code window closed while its code is read opens no arena', async ({ page }) => {
   await openGame(page);
   await page.getByRole('button', { name: 'My tanks', exact: true }).click();
-  await page.getByRole('button', { name: 'PASTE CODE' }).click();
-  const code = page.getByRole('dialog', { name: 'Import tank code' });
+  await page.getByRole('button', { name: 'ENTER TANK CODE' }).click();
+  const code = page.getByRole('dialog', { name: 'Enter tank code' });
   await code.getByRole('textbox', { name: 'Tank code' }).fill(tanks.avatar_defaults[0].sourceCode);
   // The reading waits until the test lets it go on.
   await page.evaluate(() => {

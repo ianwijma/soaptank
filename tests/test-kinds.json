@@ -289,6 +289,7 @@
     "enemy-sources.spec.ts": "presentation",
     "editor-session.spec.ts": "engine",
     "effect-ownership.spec.ts": "presentation",
+    "enter-tank-code.spec.ts": "presentation",
     "feedback.spec.ts": "presentation",
     "field-disc.spec.ts": "presentation",
     "forcefield-lifecycle.spec.ts": "engine",
