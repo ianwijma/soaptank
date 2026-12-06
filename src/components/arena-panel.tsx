@@ -77,6 +77,7 @@ export function ArenaPanel({
     ['Braking', number(handling.braking)],
     ['Turn rate', turnRate === null ? 'follows aim' : `${number(turnRate)}°`],
     ['Last hit', target ? String(target.last) : '–'],
+    ['Damage a second', target ? String(target.perSecond) : '–'],
     ['Total damage', target ? String(target.total) : '–'],
   ];
   const panel = (

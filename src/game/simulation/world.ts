@@ -612,7 +612,7 @@ export class World {
     const tank = this.spawnEnemy(DAMAGE_TARGET, at);
     // The rules' stationary enemy: it neither drives nor turns, and no aim leads it.
     tank.movement.stationary = true;
-    this.practiceTarget = { tank, hits: 0, last: 0, total: 0 };
+    this.practiceTarget = { tank, hits: 0, last: 0, total: 0, recent: [] };
   }
   /** In the arena, in place of game over: at rest in the middle of the field, at full health. */
   respawnInArena() {

@@ -88,8 +88,10 @@ test('the arena opens from the menu, drives, counts damage, slows down and saves
   // The damage target counts what the player's shots do to it. First, while the player is still
   // in the middle of the field, in range of where the target goes.
   await expect(readout(page, 'Total damage')).toHaveText('–');
+  await expect(readout(page, 'Damage a second')).toHaveText('–');
   await button(page, 'Place target').click();
   await expect(readout(page, 'Total damage')).toHaveText('0');
+  await expect(readout(page, 'Damage a second')).toHaveText('0');
   const aim = await withWorld(page, (world) => ({
     x: (world.practiceTarget.tank.x - world.player.x) as number,
     y: (world.practiceTarget.tank.y - world.player.y) as number,
@@ -100,7 +102,12 @@ test('the arena opens from the menu, drives, counts damage, slows down and saves
   await expect
     .poll(async () => Number(await readout(page, 'Total damage').textContent()), { timeout: 15000 })
     .toBeGreaterThan(0);
+  // While shots land the second's figure is above zero; a second after the last one it is back.
+  await expect
+    .poll(async () => Number(await readout(page, 'Damage a second').textContent()))
+    .toBeGreaterThan(0);
   await page.mouse.up();
+  await expect(readout(page, 'Damage a second')).toHaveText('0', { timeout: 5000 });
   await expect(readout(page, 'Last hit')).not.toHaveText('0');
   await button(page, 'Remove target').click();
   await expect(readout(page, 'Total damage')).toHaveText('–');

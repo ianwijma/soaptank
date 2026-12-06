@@ -263,11 +263,16 @@ describe('the arena commands', () => {
     world.command({ type: 'arena-damage-target', at: { x: 120, y: 0 } });
     const target = world.practiceTarget!.tank;
     const { life } = target;
-    expect(arenaReadout(world).target).toEqual({ hits: 0, last: 0, total: 0 });
+    expect(arenaReadout(world).target).toEqual({ hits: 0, last: 0, total: 0, perSecond: 0 });
     world.damage(target, 3);
-    expect(arenaReadout(world).target).toEqual({ hits: 1, last: 3, total: 3 });
+    expect(arenaReadout(world).target).toEqual({ hits: 1, last: 3, total: 3, perSecond: 3 });
     world.damage(target, 100000);
-    expect(arenaReadout(world).target).toEqual({ hits: 2, last: 100000, total: 100003 });
+    expect(arenaReadout(world).target).toEqual({
+      hits: 2,
+      last: 100000,
+      total: 100003,
+      perSecond: 100003,
+    });
     world.damage(target, 0);
     expect(arenaReadout(world).target!.hits).toBe(2);
     target.velocity = { x: 40, y: 40 };
@@ -275,6 +280,35 @@ describe('the arena commands', () => {
     expect([target.x, target.y, target.life, target.dead]).toEqual([120, 0, life, false]);
     expect(world.field.enemies).toEqual([target]);
     expect(world.stats.kills).toBe(0);
+  });
+
+  test('damage a second is what the last 50 steps did, and ages out by steps', () => {
+    const world = arena();
+    world.command({ type: 'arena-damage-target', at: { x: 120, y: 0 } });
+    const target = world.practiceTarget!.tank;
+    const perSecond = () => arenaReadout(world).target!.perSecond;
+    world.damage(target, 3);
+    run(world, 10);
+    world.damage(target, 4);
+    expect(perSecond()).toBe(7);
+    // The first hit was 50 steps ago once 50 steps passed since it: it no longer counts.
+    run(world, 39);
+    expect(perSecond()).toBe(7);
+    run(world, 1);
+    expect(perSecond()).toBe(4);
+    run(world, 9);
+    expect(perSecond()).toBe(4);
+    run(world, 1);
+    expect(perSecond()).toBe(0);
+    // The total and the hit count keep everything.
+    expect(arenaReadout(world).target).toMatchObject({ hits: 2, total: 7 });
+    // Many hits in one second add up, and the list of recent hits stays short.
+    for (let i = 0; i < 400; i++) {
+      world.damage(target, 1);
+      if (i === 399) expect(perSecond()).toBe(50);
+      run(world, 1);
+    }
+    expect(world.practiceTarget!.recent.length).toBeLessThanOrEqual(50);
   });
 
   test("the player's own shots hit the target", () => {
@@ -295,7 +329,7 @@ describe('the arena commands', () => {
     world.command({ type: 'arena-damage-target', at: { x: -120, y: 0 } });
     expect(first.dead).toBe(true);
     expect(world.field.enemies).toEqual([world.practiceTarget!.tank]);
-    expect(arenaReadout(world).target).toEqual({ hits: 0, last: 0, total: 0 });
+    expect(arenaReadout(world).target).toEqual({ hits: 0, last: 0, total: 0, perSecond: 0 });
     run(world, 10);
     world.command({ type: 'arena-damage-target', at: null });
     run(world, 10);
