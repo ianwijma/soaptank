@@ -1,5 +1,6 @@
 import type { TankPart, Vec } from '../core/types';
 import { displayRotation } from '../core/display-values';
+import { type MirrorMode, groupKeys, mirrorMode, removeFromGroups } from './editor-mirror';
 
 /** Transient creator state, never serialized into a tank code. */
 export interface PartSelection {
@@ -8,34 +9,35 @@ export interface PartSelection {
 }
 export const emptySelection = (): PartSelection => ({ keys: [], ghosts: [] });
 
-// Selecting a mirrored part also selects its
-// twin, moves that twin to the end of the selection, and fades it to 25%.
+// Selecting a mirrored part also selects the rest of its group (its twin, or the
+// whole cycle), moves those to the end of the selection, and fades them to 25%.
+// `symmetric` is the old flag or a mirror mode; the mode `off` selects the part alone.
 export function addSelection(
   parts: TankPart[],
   selection: PartSelection,
   key: string,
-  symmetric: boolean,
+  symmetric: MirrorMode | boolean,
 ): PartSelection {
   const part = parts.find((p) => p.key === key);
   if (!part || selection.keys.includes(key)) return selection;
-  const twin = symmetric && parts.some((p) => p.key === part.twin) ? part.twin : '';
+  const others = mirrorMode(symmetric) === 'off' ? [] : groupKeys(parts, key).slice(1);
   return {
-    keys: [...selection.keys.filter((k) => k !== twin), key, ...(twin ? [twin] : [])],
-    ghosts: [...selection.ghosts.filter((k) => k !== key && k !== twin), ...(twin ? [twin] : [])],
+    keys: [...selection.keys.filter((k) => !others.includes(k)), key, ...others],
+    ghosts: [...selection.ghosts.filter((k) => k !== key && !others.includes(k)), ...others],
   };
 }
 export function toggleSelection(
   parts: TankPart[],
   selection: PartSelection,
   key: string | undefined,
-  symmetric: boolean,
+  symmetric: MirrorMode | boolean,
 ): PartSelection {
   if (!key) return emptySelection();
   if (!selection.keys.includes(key)) return addSelection(parts, selection, key, symmetric);
-  const twin = parts.find((p) => p.key === key)?.twin;
+  const group = groupKeys(parts, key);
   return {
     keys: selection.keys.filter((k) => k !== key),
-    ghosts: selection.ghosts.filter((k) => k !== key && k !== twin),
+    ghosts: selection.ghosts.filter((k) => !group.includes(k)),
   };
 }
 
@@ -46,7 +48,7 @@ export function marqueeSelection(
   selection: PartSelection,
   from: Vec,
   to: Vec,
-  symmetric: boolean,
+  symmetric: MirrorMode | boolean,
   hit: (part: TankPart, x: number, y: number) => boolean,
   {
     rectangle = true,
@@ -86,24 +88,21 @@ export function marqueeSelection(
   return found ? result : emptySelection();
 }
 
+/** Every group that has a selected member loses its links: its members become single parts. */
 export function unlinkSelection(parts: TankPart[], selection: PartSelection) {
-  const affected = new Set(
-    parts.filter((p) => selection.keys.includes(p.key)).flatMap((p) => [p.key, p.twin]),
-  );
+  const affected = new Set(selection.keys.flatMap((key) => groupKeys(parts, key)));
   return parts.map((p) => (affected.has(p.key) ? { ...p, twin: '' } : p));
 }
-/** A pair is broken when only one member remains selected after editing. */
+/** A group is broken when only some of its members remain selected after editing. */
 export function unlinkPartialSelection(parts: TankPart[], selection: PartSelection) {
-  const partial = parts.filter(
-    (p) => selection.keys.includes(p.key) && p.twin && !selection.keys.includes(p.twin),
+  const partial = selection.keys.filter(
+    (key) => !groupKeys(parts, key).every((member) => selection.keys.includes(member)),
   );
-  return unlinkSelection(parts, { keys: partial.map((p) => p.key), ghosts: [] });
+  return unlinkSelection(parts, { keys: partial, ghosts: [] });
 }
+/** Remove parts; a group they were in closes up around the gap (a lone member is unlinked). */
 export function removeParts(parts: TankPart[], keys: string[]) {
-  const removed = new Set(keys);
-  return parts
-    .filter((p) => !removed.has(p.key))
-    .map((p) => (removed.has(p.twin) ? { ...p, twin: '' } : p));
+  return removeFromGroups(parts, keys);
 }
 export function transformSelection(
   parts: TankPart[],
