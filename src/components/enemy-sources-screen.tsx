@@ -47,7 +47,16 @@ export function EnemySourcesScreen({
   onClose: () => void;
 }) {
   const saved = library.filter((tank) => !tank.avatar).length;
-  const libraryOn = choice.sources.includes(LIBRARY_SOURCE) && saved > 0;
+  // Saved tanks are in the pool only while a mix that takes community tanks is chosen.
+  const libraryOn =
+    choice.sources.includes(LIBRARY_SOURCE) && saved > 0 && choice.mix !== 'builtin';
+  /** A mix with community tanks needs a source that has some: it switches the library on. */
+  const pickMix = (mix: SourceMix) =>
+    onChange(
+      mix !== 'builtin' && !choice.sources.includes(LIBRARY_SOURCE)
+        ? withLibrary({ ...choice, mix }, true)
+        : { ...choice, mix },
+    );
   const pool = enemyPool(choice, library);
   // The share of saved tanks a mixed pool would have, for the bar of the mix cards.
   const mixed = enemyPool({ mix: 'mixed', sources: choice.sources }, library);
@@ -68,7 +77,9 @@ export function EnemySourcesScreen({
                   name="enemy-mix"
                   className="sources-input"
                   checked={choice.mix === mix}
-                  onChange={() => onChange({ ...choice, mix })}
+                  // With no saved tank there is nothing to mix in or to choose alone.
+                  disabled={mix !== 'builtin' && saved === 0}
+                  onChange={() => pickMix(mix)}
                 />
                 <span className="sources-bar" aria-hidden="true">
                   {mix !== 'community' ? (
@@ -109,7 +120,7 @@ export function EnemySourcesScreen({
             <label className="sources-tile" data-on={libraryOn}>
               <input
                 type="checkbox"
-                checked={choice.sources.includes(LIBRARY_SOURCE) && saved > 0}
+                checked={libraryOn}
                 disabled={!saved}
                 onChange={(e) => onChange(withLibrary(choice, e.target.checked))}
               />
@@ -142,8 +153,8 @@ export function EnemySourcesScreen({
         </div>
         <div className="sources-pane">
           <p className="sources-label">YOUR ENEMY POOL</p>
-          <div className="sources-pool" aria-live="polite">
-            <p className="sources-total">
+          <div className="sources-pool">
+            <p className="sources-total" aria-live="polite">
               <strong data-testid="pool-total">{pool.total}</strong>
               <span>tanks, each equally likely where its tier fits</span>
             </p>

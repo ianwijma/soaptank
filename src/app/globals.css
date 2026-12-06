@@ -1077,6 +1077,9 @@ p {
   background: #8aeaff08;
   cursor: pointer;
 }
+.sources-tile:has(> input:disabled) {
+  cursor: not-allowed;
+}
 .sources-tile[data-on='true'] {
   border-color: #8fe3f488;
   background: #8aeaff12;

@@ -25,8 +25,18 @@ test.beforeEach(async ({ page }) => {
       if (!localStorage.getItem('soaptank.profile.v1'))
         localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
     },
-    { version: 3, tanks: mine },
+    { version: 3, tanks: test.info().title.includes('no saved tank') ? [] : mine },
   );
+});
+
+test('with no saved tank the mixes that need one cannot be chosen', async ({ page }) => {
+  await openGame(page);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(dialog(page).getByRole('radio', { name: 'Built-in only' })).toBeChecked();
+  await expect(dialog(page).getByRole('radio', { name: 'Mixed' })).toBeDisabled();
+  await expect(dialog(page).getByRole('radio', { name: 'Community only' })).toBeDisabled();
+  await expect(dialog(page).getByRole('checkbox', { name: /My enemy tanks/ })).toBeDisabled();
+  await expect(total(page)).toHaveText(String(BUILT_IN));
 });
 
 test('the screen shows the pool of the choice and a tier chart that follows it', async ({
@@ -60,7 +70,21 @@ test('the screen shows the pool of the choice and a tier chart that follows it',
   await expect(dialog(page).getByRole('checkbox', { name: /Built-in tanks/ })).not.toBeChecked();
   await dialog(page).getByRole('radio', { name: 'Built-in only' }).check();
   await expect(total(page)).toHaveText(String(BUILT_IN));
+  // The tile follows the pool: with Built-in only no saved tank is in it, so it is off, and
+  // switching it on again goes back to Mixed.
+  await expect(library).not.toBeChecked();
+  await expect(dialog(page).getByRole('checkbox', { name: /Built-in tanks/ })).toBeDisabled();
+  await library.check();
+  await expect(dialog(page).getByRole('radio', { name: 'Mixed' })).toBeChecked();
+  // With no saved source left, a mix with saved tanks has nothing to mix: back to built-in only.
   await library.uncheck();
+  await expect(dialog(page).getByRole('radio', { name: 'Built-in only' })).toBeChecked();
+  // Picking a mix with saved tanks switches the library on.
+  await dialog(page).getByRole('radio', { name: 'Community only' }).check();
+  await expect(library).toBeChecked();
+  await expect(total(page)).toHaveText(String(mine.length));
+  await library.uncheck();
+  await expect(dialog(page).getByRole('radio', { name: 'Built-in only' })).toBeChecked();
   await expect(dialog(page).getByRole('checkbox', { name: /Built-in tanks/ })).toBeDisabled();
 
   // The workshop's sources are shown and cannot be chosen yet.
