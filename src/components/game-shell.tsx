@@ -60,6 +60,16 @@ import { SettingsPanel } from './settings-panel';
 import { TankCreator } from './tank-creator';
 import type { CreatorSaveResult } from './creator-save-dialog';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
+import type { EditorSnapshots } from '@/game/simulation/editor-history';
+import {
+  dropEditorDraft,
+  editorDraftKey,
+  keepEditorDraft,
+  newEditorDraft,
+  openEditorDraft,
+  type EditorDrafts,
+  type EditorWork,
+} from '@/game/core/editor-session';
 import { TankLibrary } from './tank-library';
 import { TankViewer } from './tank-viewer';
 import type { ViewerLimits } from '@/game/core/tank-viewer';
@@ -83,6 +93,12 @@ type Screen = FrameScreen;
 type Overlay = 'settings' | 'sources' | 'edit-choice' | 'new-game' | null;
 interface EditorContext {
   initial: TankDesign;
+  /** The undo history the creator takes up again; absent for a tank just opened. */
+  history?: EditorSnapshots;
+  /** The tank last put into the creator (`EditorDraft.base`). */
+  base: TankDesign;
+  /** The key of the draft in the frame's editor session; null for an edit in a run. */
+  draftKey: string | null;
   saveName: string;
   returnTo: Screen;
   upgrade: boolean;
@@ -105,6 +121,9 @@ function newEnemyTank(): TankDesign {
   };
 }
 export default function GameShell() {
+  // The frame's editor session (`core/editor-session.ts`): unsaved drafts, kept while the profile
+  // is loaded. A ref: nothing is drawn from it before the editor is opened again.
+  const drafts = useRef<EditorDrafts>({});
   const [pack, setPack] = useState<AssetPack | null>(null),
     [profile, setProfile] = useState<Profile | null>(null),
     [screen, setScreen] = useState<Screen>('menu'),
@@ -585,14 +604,36 @@ export default function GameShell() {
   function edit(initial: TankDesign, upgrade = false, blankName = screen === 'menu') {
     world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
+    const saveName = blankName ? '' : initial.name;
+    // A run's tank is edited as it is now; outside a run the tank's unsaved draft is taken up.
+    const inRun = screen === 'game';
+    const draft = inRun
+      ? newEditorDraft(initial, saveName)
+      : openEditorDraft(drafts.current, initial, saveName);
     setEditor({
-      initial,
-      saveName: blankName ? '' : initial.name,
+      initial: draft.design,
+      history: draft.history,
+      base: draft.base,
+      draftKey: inRun ? null : editorDraftKey(initial),
+      saveName: draft.saveName,
       returnTo: screen,
       upgrade,
     });
     showScreen('creator');
     setOverlay(null);
+  }
+  /** The open editor's work changed: the session keeps it. */
+  function keepWork(
+    { design, history }: EditorWork,
+    { base, saveName } = editor ?? { base: design, saveName: '' },
+  ) {
+    if (editor?.draftKey)
+      drafts.current = keepEditorDraft(drafts.current, editor.draftKey, {
+        design,
+        history,
+        base,
+        saveName,
+      });
   }
   function saveTank(design: TankDesign): CreatorSaveResult {
     if (!profile || !editor) return;
@@ -631,6 +672,8 @@ export default function GameShell() {
     // (`install` always records the progression, which writes the profile.)
     if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
+    // Saved: nothing of this build is unsaved. A later edit starts a draft again.
+    if (editor.draftKey) drafts.current = dropEditorDraft(drafts.current, editor.draftKey);
     setEditor({ ...editor, saved: true });
     refresh();
     return tank;
@@ -665,7 +708,7 @@ export default function GameShell() {
       (viewer.avatar
         ? editor.returnTo === 'game' && world
           ? world.player.design
-          : editor.initial
+          : editor.base
         : {
             ...STARTER,
             id: 'new',
@@ -674,10 +717,15 @@ export default function GameShell() {
             ...EMPTY_ENEMY_FIELDS,
             parts: [],
           });
+    // What the picker hands back replaces the work, and so the draft of the tank opened.
+    const loaded = newEditorDraft(initial, editor.returnTo === 'game' ? initial.name : '');
+    keepWork(loaded, loaded);
     setEditor({
       ...editor,
-      initial: structuredClone(initial),
-      saveName: editor.returnTo === 'game' ? initial.name : '',
+      base: loaded.base,
+      initial: loaded.design,
+      history: loaded.history,
+      saveName: loaded.saveName,
     });
     setViewer(null);
     showScreen('creator');
@@ -729,6 +777,7 @@ export default function GameShell() {
     setLocalSources(false);
     setContinueRun(false);
     setProfileClass(new ProfileClassAllowance());
+    drafts.current = {};
     setMenuMotion(new MainMenuMotion());
     setProfile(null);
     setSelecting(true);
@@ -1070,6 +1119,8 @@ export default function GameShell() {
                 overGame={editor.returnTo === 'game'}
                 initial={editor.initial}
                 initialSaveName={editor.saveName}
+                initialHistory={editor.history}
+                onWork={keepWork}
                 helpSeen={profile.creatorHelpSeen}
                 onHelpStart={() => updateProfile((p) => ({ ...p, creatorHelpSeen: true }))}
                 level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : 6}
@@ -1103,9 +1154,10 @@ export default function GameShell() {
                 onSaveLocal={(tank) =>
                   updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }))
                 }
-                onDelete={(tank) =>
-                  updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }))
-                }
+                onDelete={(tank) => {
+                  drafts.current = dropEditorDraft(drafts.current, editorDraftKey(tank));
+                  updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
+                }}
               />
             ) : null}
             {pack && profile && screen === 'library' ? (
@@ -1118,9 +1170,10 @@ export default function GameShell() {
                 onImport={(tank) =>
                   updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }))
                 }
-                onDelete={(tank) =>
-                  updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }))
-                }
+                onDelete={(tank) => {
+                  drafts.current = dropEditorDraft(drafts.current, editorDraftKey(tank));
+                  updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
+                }}
               />
             ) : null}
             <fieldset

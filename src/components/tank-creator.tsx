@@ -22,7 +22,9 @@ import {
   acceptedEditorParts,
   appendEditorSnapshot,
   undoEditorSnapshot,
+  type EditorSnapshots,
 } from '@/game/simulation/editor-history';
+import type { EditorWork } from '@/game/core/editor-session';
 import { firstAffordablePart, orderedPalette } from '@/game/simulation/editor-palette';
 import { CreatorButton, CreatorSlider } from './creator-controls';
 import { CREATOR_CONTROLS } from '@/game/core/creator-controls';
@@ -72,6 +74,8 @@ export function TankCreator({
   overGame = false,
   initial,
   initialSaveName = initial.name,
+  initialHistory,
+  onWork,
   helpSeen = true,
   onHelpStart,
   level,
@@ -87,6 +91,10 @@ export function TankCreator({
   overGame?: boolean;
   initial: TankDesign;
   initialSaveName?: string;
+  /** The undo history of work taken up again; absent for a tank just opened. */
+  initialHistory?: EditorSnapshots;
+  /** The build and its history, each time an edit has changed them (never mid-gesture). */
+  onWork?: (work: EditorWork) => void;
   helpSeen?: boolean;
   onHelpStart?: () => void;
   level: number;
@@ -149,7 +157,9 @@ export function TankCreator({
     workspaceSuspended = useRef(false),
     canceledPointers = useRef(new Set<number>()),
     releasedEvents = useRef(new WeakSet<Event>());
-  const [history, setHistory] = useState(() => initialEditorSnapshots(initial.parts)),
+  const [history, setHistory] = useState(
+      () => initialHistory ?? initialEditorSnapshots(initial.parts),
+    ),
     historyLive = useRef(history);
   // The limit message belongs to the captured final tank, not to the live editor's numbers.
   const [saveDialog, setSaveDialog] = useState<{
@@ -269,6 +279,15 @@ export function TankCreator({
     field: 'scale' | 'rotation';
   } | null>(null);
   const [nudge] = useState(() => new NudgeHold<PartSelection>());
+  // Hands the work to the frame's editor session. A tank only just opened has nothing to hand on,
+  // and a drag, a slider or a held nudge hands on what its end leaves.
+  const handedOn = useRef({ design, history });
+  useEffect(() => {
+    if (drag.current || controlBefore.current || nudge.current) return;
+    if (handedOn.current.design === design && handedOn.current.history === history) return;
+    handedOn.current = { design, history };
+    onWork?.({ design, history });
+  }, [design, history, nudge, onWork]);
   const transform = selectedTransform(displayedParts, selection);
   function beginControl(field: 'scale' | 'rotation') {
     if (!endNudge()) return;
