@@ -1,7 +1,6 @@
-import type { TankDesign, TankPart } from '../core/types';
+import type { TankPart } from '../core/types';
 import type { Bounds } from '../core/art/art-types';
 import { ARTWORK_SCALE } from '../render/sharpness';
-import { previewScale } from '../render/tank-shapes';
 
 export interface Raster extends Bounds {
   canvas: HTMLCanvasElement;
@@ -48,20 +47,6 @@ export function drawPlacedRaster(ctx: CanvasRenderingContext2D, r: Raster, p: Ta
   ctx.scale(p.scale, p.scale);
   ctx.drawImage(r.canvas, r.x, r.y, r.width, r.height);
   ctx.restore();
-}
-export function tankPreview(
-  design: TankDesign,
-  size: number,
-  drawPart: (ctx: CanvasRenderingContext2D, p: TankPart) => void,
-): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size * ARTWORK_SCALE;
-  const ctx = canvas.getContext('2d')!;
-  const s = previewScale(design, size);
-  ctx.translate(size, size);
-  ctx.scale(s * ARTWORK_SCALE, s * ARTWORK_SCALE);
-  for (const p of design.parts) drawPart(ctx, p);
-  return canvas.toDataURL('image/png');
 }
 export function alphaHit(r: Raster, x: number, y: number) {
   const px = Math.floor((x - r.x) * r.resolution),

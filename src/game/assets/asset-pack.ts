@@ -1,4 +1,4 @@
-import type { Projectile, TankDesign, TankPart } from '../core/types';
+import type { Projectile, TankPart } from '../core/types';
 import type { ArtMatrix, Bounds, DisplayPlacement } from '../core/art/art-types';
 import { rotate } from '../core/math';
 import type { ArtClipView } from '../core/art/art-clip';
@@ -16,7 +16,7 @@ import { composeSymbol } from './svg-compose';
 import { PartCache } from './part-cache';
 import { drawLeafArt, drawStandInArt } from './stand-in-art';
 import type { LoadPacer } from './load-steps';
-import { alphaHit, drawPlacedRaster, rasterComposed, tankPreview, type Raster } from './raster';
+import { alphaHit, drawPlacedRaster, rasterComposed, type Raster } from './raster';
 
 export type { Raster } from './raster';
 
@@ -100,9 +100,6 @@ export class AssetPack extends PartCache {
   hitProjectile = (b: Projectile, x: number, y: number) => projectileContact(b, x, y);
   projectileBounds = (b: Projectile, owner?: { x: number; y: number }): Bounds =>
     authoredProjectileBounds(b, owner) ?? projectileShapeBounds(b);
-  preview(design: TankDesign, size = 130): string {
-    return tankPreview(design, size, (ctx, p) => this.drawPart(ctx, p));
-  }
   drawPart(ctx: CanvasRenderingContext2D, p: TankPart) {
     drawPlacedRaster(ctx, this.part(p.type, 0, p.y), p);
   }
