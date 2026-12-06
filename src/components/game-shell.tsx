@@ -584,6 +584,10 @@ export default function GameShell() {
   useEffect(() => {
     if (screen === 'arena' && pack && profile && !world) startArena(profile);
   }, [screen, pack, profile, world]);
+  /** A tank entered from a code joins the library, unless the library already has it. */
+  function copyToLibrary(tank: TankDesign) {
+    updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }));
+  }
   /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
   function tryInArena(tank: TankDesign) {
     // Already in the arena: drop its World, so the next one drives the new tank.
@@ -1096,6 +1100,8 @@ export default function GameShell() {
                       world.command(command);
                       refresh();
                     }}
+                    onImportTank={copyToLibrary}
+                    onTryTank={tryInArena}
                   />
                 ) : null}
                 {inPlay &&
@@ -1177,6 +1183,7 @@ export default function GameShell() {
                   editor.returnTo === 'game' ? classLimitForLevel(world?.progression.level ?? 0) : 6
                 }
                 onSave={saveTank}
+                onImportCode={copyToLibrary}
                 onExit={exitEditor}
                 exitGuard={exitGuard}
                 onLoad={(limits) => {
@@ -1214,9 +1221,7 @@ export default function GameShell() {
                 onBack={() => showScreen('menu')}
                 onEdit={(t) => edit(t)}
                 onTry={tryInArena}
-                onImport={(tank) =>
-                  updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }))
-                }
+                onImport={copyToLibrary}
                 onDelete={(tank) => {
                   endDraft(editorDraftKey(tank));
                   updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));

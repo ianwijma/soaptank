@@ -12,7 +12,9 @@ import {
   arenaSpawnPoint,
 } from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
+import type { TankDesign } from '@/game/core/types';
 import { SharePanel } from './share-panel';
+import { TankCodeDialog } from './tank-code-dialog';
 
 const number = (value: number) => value.toFixed(2);
 
@@ -45,6 +47,8 @@ export function ArenaPanel({
   pace,
   onPace,
   onCommand,
+  onImportTank,
+  onTryTank,
 }: {
   world: World;
   stickHeld: boolean;
@@ -53,6 +57,10 @@ export function ArenaPanel({
   pace: Pace;
   onPace: (pace: Pace) => void;
   onCommand: (command: WorldCommand) => void;
+  /** A tank entered from a code is copied to the library. */
+  onImportTank: (tank: TankDesign) => void;
+  /** A tank entered from a code is driven in the arena instead; it stays out of the library. */
+  onTryTank: (tank: TankDesign) => void;
 }) {
   const [open, setOpen] = useState(startsOpen);
   /** What shows now. A held stick folds it without changing what the player chose. */
@@ -60,7 +68,8 @@ export function ArenaPanel({
   const [enemy, setEnemy] = useState(ENEMIES[0].id);
   /** The library's enemy tanks, listed after the built-in roster. */
   const library = arenaLibraryEnemies(world.localTanks);
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState(false),
+    [entering, setEntering] = useState(false);
   const { speed, handling, turnRate, invulnerable, target } = arenaReadout(world);
   /** Runs a control and gives the keyboard back to the game. */
   const act = (element: HTMLElement, run: () => void) => {
@@ -112,9 +121,17 @@ export function ArenaPanel({
               </dl>
               <p>Values per step, 50 steps a second.</p>
               {/* With the driven tank's readout, where it adds no height to a phone's panel. */}
-              <button onClick={(event) => act(event.currentTarget, () => setSharing(true))}>
-                Share tank
-              </button>
+              <div className="arena-actions">
+                <button onClick={(event) => act(event.currentTarget, () => setSharing(true))}>
+                  Share tank
+                </button>
+                <button
+                  aria-label="Enter tank code"
+                  onClick={(event) => act(event.currentTarget, () => setEntering(true))}
+                >
+                  Enter code
+                </button>
+              </div>
             </div>
             <div className="arena-controls">
               <select
@@ -207,6 +224,13 @@ export function ArenaPanel({
     <>
       {panel}
       {sharing ? <SharePanel tank={world.player.design} onClose={() => setSharing(false)} /> : null}
+      {entering ? (
+        <TankCodeDialog
+          onImport={onImportTank}
+          onTry={onTryTank}
+          onClose={() => setEntering(false)}
+        />
+      ) : null}
     </>
   );
 }

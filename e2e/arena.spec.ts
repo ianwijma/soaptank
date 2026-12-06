@@ -226,8 +226,8 @@ test('"Try it" in the code window drives that tank and keeps it out of the libra
   const saved = () =>
     page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks);
   const before = await saved();
-  await page.getByRole('button', { name: 'PASTE CODE' }).click();
-  const code = page.getByRole('dialog', { name: 'Import tank code' });
+  await page.getByRole('button', { name: 'ENTER TANK CODE' }).click();
+  const code = page.getByRole('dialog', { name: 'Enter tank code' });
   const field = code.getByRole('textbox', { name: 'Tank code' });
   const tryIt = code.getByRole('button', { name: 'TRY IT' });
 
@@ -261,8 +261,8 @@ test('"Try it" in the code window drives that tank and keeps it out of the libra
 test('a code window closed while its code is read opens no arena', async ({ page }) => {
   await openGame(page);
   await page.getByRole('button', { name: 'My tanks', exact: true }).click();
-  await page.getByRole('button', { name: 'PASTE CODE' }).click();
-  const code = page.getByRole('dialog', { name: 'Import tank code' });
+  await page.getByRole('button', { name: 'ENTER TANK CODE' }).click();
+  const code = page.getByRole('dialog', { name: 'Enter tank code' });
   await code.getByRole('textbox', { name: 'Tank code' }).fill(tanks.avatar_defaults[0].sourceCode);
   // The reading waits until the test lets it go on.
   await page.evaluate(() => {

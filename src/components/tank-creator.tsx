@@ -34,6 +34,7 @@ import { displayTwips } from '@/game/core/display-values';
 import { stageDisplayPoint } from './stage-pointer';
 import { CreatorSaveDialog, type CreatorSaveResult } from './creator-save-dialog';
 import { SharePanel } from './share-panel';
+import { TankCodeDialog } from './tank-code-dialog';
 import { CreatorGuide } from './creator-guide';
 import { CreatorAlert } from './creator-alert';
 import { CreatorStats } from './creator-stats';
@@ -87,6 +88,7 @@ export function TankCreator({
   onExit,
   exitGuard,
   onLoad,
+  onImportCode,
 }: {
   pack: AssetPack;
   overGame?: boolean;
@@ -107,6 +109,8 @@ export function TankCreator({
   /** Holds the exit button's own request, for the browser's Back: it returns false when refused. */
   exitGuard?: { current: (() => boolean) | null };
   onLoad: (limits: ViewerLimits & { avatar: boolean }) => void;
+  /** A tank entered from a code is copied to the library; the build on screen is not touched. */
+  onImportCode: (tank: TankDesign) => void;
 }) {
   const [design, setDesignState] = useState<TankDesign>(() => structuredClone(initial)),
     designLive = useRef(design);
@@ -171,6 +175,8 @@ export function TankCreator({
   const dialogOpener = useRef<HTMLElement | null>(null);
   // The build the Share panel offers, as it was when Share was pressed.
   const [sharing, setSharing] = useState<TankDesign | null>(null);
+  // The enter-tank-code window is open.
+  const [entering, setEntering] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const previewCanvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null),
@@ -624,6 +630,7 @@ export function TankCreator({
       alertActive ||
       saveDialog ||
       sharing ||
+      entering ||
       releasedEvents.current.has(event.nativeEvent)
     )
       return;
@@ -714,7 +721,7 @@ export function TankCreator({
   // diverge. The save/discard dialog asks before anything is lost. While the guide, an alert or
   // a dialog has the editor inert, the request does nothing and says so (false).
   function requestExit(): boolean {
-    if (saveDialog || sharing || guideActive || alertActive) return false;
+    if (saveDialog || sharing || entering || guideActive || alertActive) return false;
     setDetails(null);
     if (!endNudge()) return false;
     dialogOpener.current = document.activeElement as HTMLElement | null;
@@ -765,7 +772,14 @@ export function TankCreator({
     if (wasSharing.current && !sharing) shareButton.current?.focus({ preventScroll: true });
     wasSharing.current = !!sharing;
   }, [sharing]);
-  const covered = !!saveDialog || !!sharing || guideActive || alertActive;
+  // The same for the code window: the button takes the focus back when it closes.
+  const codeButton = useRef<HTMLButtonElement>(null),
+    wasEntering = useRef(false);
+  useEffect(() => {
+    if (wasEntering.current && !entering) codeButton.current?.focus({ preventScroll: true });
+    wasEntering.current = entering;
+  }, [entering]);
+  const covered = !!saveDialog || !!sharing || entering || guideActive || alertActive;
   const editor = (
     <div
       ref={creatorBox}
@@ -828,6 +842,15 @@ export function TankCreator({
         onClick={() => setSharing(finishedTank('share') ?? null)}
       >
         Share
+      </button>
+      <button
+        type="button"
+        ref={codeButton}
+        className="creator-code finger-target"
+        aria-label="Enter tank code"
+        onClick={() => setEntering(true)}
+      >
+        Code
       </button>
       <div className="creator-meters">
         <div>
@@ -1214,6 +1237,9 @@ export function TankCreator({
       ) : null}
       <CreatorAlert request={alertRequest} onActiveChange={setAlertActive} />
       {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
+      {entering ? (
+        <TankCodeDialog onImport={onImportCode} onClose={() => setEntering(false)} />
+      ) : null}
       {saveDialog ? (
         <CreatorSaveDialog
           kind={saveDialog.kind}
