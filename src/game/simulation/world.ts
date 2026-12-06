@@ -284,8 +284,10 @@ export class World {
   /** Spawning declines new shots while in transit. Timers still run. */
   addBullet(bullet: Projectile, home?: Tank, target?: Tank, prepare?: () => void) {
     if (this.transit) return false;
-    // The arena's switch: an enemy's shot is not made at all, like one declined in transit.
-    if (bullet.enemy && !this.enemyFire) return false;
+    // The arena's switch: an enemy's shot is not made at all, like one declined in transit. Some
+    // shots (the sapper, the turret) are marked as an enemy's only in `prepare`, so the shooter
+    // counts too.
+    if (!this.enemyFire && (bullet.enemy || home?.side === 'enemy')) return false;
     prepare?.();
     // Spawning assigns display coordinates before virtual Setup reads them.
     bullet.x = displayPixel(bullet.x);

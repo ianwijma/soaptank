@@ -367,6 +367,38 @@ describe('the arena commands', () => {
     expect(arenaReadout(world).enemyFire).toBe(true);
   });
 
+  test('enemy fire off also stops the sapper and the turret, which are marked as enemy shots late', () => {
+    const base = ENEMIES.find((design) => design.parts.some((part) => part.type === 4001))!;
+    for (const type of [4012, 4032]) {
+      const design = {
+        ...base,
+        id: 'L10000009',
+        name: 'Special shooter',
+        parts: base.parts.map((part) => (part.type === 4001 ? { ...part, type } : part)),
+      };
+      const shots = (on: boolean) => {
+        const world = new World(
+          [design],
+          [STARTER],
+          5,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          false,
+          true,
+        );
+        world.command({ type: 'arena-enemy-fire', on });
+        world.command({ type: 'arena-spawn-enemy', id: design.id, at: { x: 120, y: 0 } });
+        world.command({ type: 'arena-invulnerable', on: true });
+        run(world, 300);
+        return [world.stats.enemyShots, world.bullets.filter((bullet) => bullet.enemy).length];
+      };
+      expect(shots(true)[0], String(type)).toBeGreaterThan(0);
+      expect(shots(false), String(type)).toEqual([0, 0]);
+    }
+  });
+
   test('invulnerable takes no damage until it is switched off', () => {
     const world = arena();
     const { maxLife } = world.player;
