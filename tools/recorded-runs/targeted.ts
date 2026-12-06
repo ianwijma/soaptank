@@ -278,11 +278,19 @@ const library = (mix: 'mixed' | 'community'): RunConfig['enemySources'] => ({
 const builtInHurt = (world: World) =>
   world.field.enemies.some((e) => BUILT_IN_IDS.has(e.design.id) && (e.life < e.maxLife || e.dead));
 
+/** Roster entries that hold a custom tank and a built-in one side by side. */
+const sharedKeys = (world: World) =>
+  [...world.roster.units].filter(
+    ([, tanks]) =>
+      tanks.some((tank) => SOURCE_TANK_IDS.has(tank.id)) &&
+      tanks.some((tank) => BUILT_IN_IDS.has(tank.id)),
+  );
+
 /**
  * Mixed enemy sources (step 9, H1): the two custom enemies sit in the pool with the built-in
  * tanks that fit the same rules, and a wave picks uniformly from all of them. `reached`: a custom
- * enemy and a built-in one were both in the field and were hurt, and the run held the mix it was
- * given.
+ * enemy and a built-in one were both in the field and were hurt, and at the end a roster entry
+ * holds a custom tank and a built-in one together.
  */
 const SOURCES_MIXED = source(
   'sources-mixed',
@@ -294,7 +302,7 @@ const SOURCES_MIXED = source(
       custom: (w) => hurt(RUSTBUCKET.id)(w) || hurt(DRIFTWOOD.id)(w),
       builtIn: builtInHurt,
     },
-    final: (w) => w.enemySources.mix === 'mixed',
+    final: (w) => w.enemySources.mix === 'mixed' && sharedKeys(w).length > 0,
   }),
 );
 
@@ -302,7 +310,8 @@ const SOURCES_MIXED = source(
  * Community only: the roster entries the custom enemies fit hold only them, and a rule none of
  * them fits is filled with a built-in tank, so no wave comes up short. `reached`: both custom
  * enemies were hurt, a built-in tank turned up where no custom one fitted, and at the end the
- * two roster keys of the custom tanks hold custom tanks and nothing else.
+ * two roster keys of the custom tanks hold custom tanks and nothing else, and no roster entry
+ * holds a custom tank and a built-in one together.
  */
 const SOURCES_COMMUNITY = source(
   'sources-community-only',
@@ -317,6 +326,7 @@ const SOURCES_COMMUNITY = source(
     },
     final: (w) =>
       w.enemySources.mix === 'community' &&
+      sharedKeys(w).length === 0 &&
       ['TinyDeadHead', 'SmallDeadHead'].every((key) => {
         const tanks = w.roster.units.get(key) ?? [];
         return tanks.length > 0 && tanks.every((tank) => SOURCE_TANK_IDS.has(tank.id));
