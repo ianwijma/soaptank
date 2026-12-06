@@ -114,6 +114,20 @@ test('the canvas draws the tank with zoom, fit, pan, wheel and a mini-map', asyn
   await expect.poll(() => zoom(page)).toBeLessThan(fitted);
   await page.getByRole('button', { name: 'Fit to tank', exact: true }).click();
 
+  // The point under the pointer stays put: zooming in with the pointer low and to the right moves
+  // the view's centre that way (the mini-map's frame centre), not just the zoom number.
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  const centre = (r: { x: number; y: number; width: number; height: number }) => ({
+    x: r.x + r.width / 2,
+    y: r.y + r.height / 2,
+  });
+  const centreBefore = centre(await frame(page));
+  await page.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.85);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => centre(await frame(page)).x).toBeGreaterThan(centreBefore.x + 1);
+  expect(centre(await frame(page)).y).toBeGreaterThan(centreBefore.y + 1);
+  await page.getByRole('button', { name: 'Fit to tank', exact: true }).click();
+
   // Zoomed in, a drag on empty space pans: the mini-map's frame moves the other way.
   for (let i = 0; i < 3; i++)
     await page.getByRole('button', { name: 'Zoom in', exact: true }).click();

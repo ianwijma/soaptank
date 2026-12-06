@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { CLASS_RINGS } from '@/game/core/constants';
 import { pinchStep, wheelZoomFactor, type Touches } from '@/game/render/editor-canvas-input';
-import { canvasPixelRatio } from '@/game/render/sharpness';
+import { usePixelRatio } from './use-pixel-ratio';
 import {
   DEFAULT_VIEW,
   ZOOM_MAX,
@@ -51,6 +51,7 @@ export function EditorCanvas({
     canvas = useRef<HTMLCanvasElement>(null),
     [viewport, setViewport] = useState<Viewport | null>(null),
     [view, setViewState] = useState<EditorView>({ ...DEFAULT_VIEW }),
+    dpr = usePixelRatio(),
     viewRef = useRef(view),
     viewportRef = useRef(viewport),
     fitted = useRef(false),
@@ -103,11 +104,10 @@ export function EditorCanvas({
   useEffect(() => {
     const element = canvas.current;
     if (!element || !viewport || viewport.width < 1 || viewport.height < 1) return;
-    const dpr = canvasPixelRatio(),
-      pixels = {
-        width: Math.round(viewport.width * dpr),
-        height: Math.round(viewport.height * dpr),
-      };
+    const pixels = {
+      width: Math.round(viewport.width * dpr),
+      height: Math.round(viewport.height * dpr),
+    };
     if (element.width !== pixels.width || element.height !== pixels.height) {
       element.width = pixels.width;
       element.height = pixels.height;
@@ -132,7 +132,7 @@ export function EditorCanvas({
       parts.filter((p) => invalid.has(p.key)),
       reach,
     );
-  }, [view, viewport, shapes, reach, parts, tier, lines, invalid]);
+  }, [view, viewport, shapes, reach, parts, tier, lines, invalid, dpr]);
 
   // The wheel zooms around the pointer. It is a native listener: a React one cannot stop the page
   // from scrolling.

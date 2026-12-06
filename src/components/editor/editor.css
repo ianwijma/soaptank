@@ -198,6 +198,13 @@
   min-height: 0;
   overflow: hidden;
   border-radius: 13px;
+  container-type: inline-size;
+}
+/* A canvas too narrow for the zoom pill and the mini-map side by side keeps the pill. */
+@container (max-width: 400px) {
+  .editor-minimap {
+    display: none;
+  }
 }
 .editor-canvas-draw {
   position: absolute;
@@ -245,6 +252,9 @@
   color: #fff;
 }
 .editor-minimap {
+  /* The picture is the size given and the border lies outside it, so a pointer in the picture and
+     the frame's left and top share one corner. */
+  box-sizing: content-box;
   position: absolute;
   right: 12px;
   top: 12px;

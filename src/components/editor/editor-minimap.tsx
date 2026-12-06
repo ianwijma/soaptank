@@ -13,7 +13,7 @@ import {
 } from '@/game/core/editor-view';
 import type { TankPart } from '@/game/core/types';
 import { drawMinimap } from '@/game/render/editor-canvas-view';
-import { canvasPixelRatio } from '@/game/render/sharpness';
+import { usePixelRatio } from './use-pixel-ratio';
 
 /** The mini-map's size in CSS pixels. */
 const SIZE: Viewport = { width: 132, height: 112 };
@@ -38,7 +38,8 @@ export function EditorMinimap({
   onJump: (view: EditorView) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null),
-    dragging = useRef(false);
+    dragging = useRef(false),
+    dpr = usePixelRatio();
   const ring = CLASS_RINGS[CLASS_RINGS.length - 1];
   // The world the map shows: the largest ring and every part, so nothing is cut off.
   const world = useMemo(() => {
@@ -63,15 +64,15 @@ export function EditorMinimap({
     const element = canvas.current;
     const ctx = element?.getContext('2d');
     if (!element || !ctx) return;
-    const dpr = canvasPixelRatio();
     element.width = Math.round(SIZE.width * dpr);
     element.height = Math.round(SIZE.height * dpr);
     drawMinimap(ctx, world, SIZE, dpr, ring, parts, reach);
-  }, [world, parts, reach, ring]);
+  }, [world, parts, reach, ring, dpr]);
 
   const frame = minimapFrame(view, viewport, world, SIZE);
   const jump = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
+    // From the drawing's own corner, which the frame is laid out from too (not the border's).
+    const rect = (canvas.current ?? event.currentTarget).getBoundingClientRect();
     onJump(
       centerOn(
         view,
