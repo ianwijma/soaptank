@@ -10,6 +10,7 @@ import {
   LEAVES,
   placedBounds,
   previewScale,
+  TankPose,
   tankShapes,
   type TankShape,
 } from '../src/game/render/tank-shapes';
@@ -22,6 +23,27 @@ const digest = (shapes: TankShape[]) =>
     .update(JSON.stringify(shapes, (_, v) => (typeof v === 'number' ? round(v) : v)))
     .digest('hex')
     .slice(0, 16);
+
+test('a tank pose starts at the still shapes, moves on by frames and repeats exactly', () => {
+  for (const tank of [STARTER, ...BUILT_IN.slice(0, 6)]) {
+    const pose = new TankPose(tank),
+      other = new TankPose(tank),
+      first = digest(pose.shapes());
+    expect(pose.frame).toBe(1);
+    expect(first).toBe(digest(tankShapes(tank)));
+    const seen = new Set([first]);
+    for (let i = 0; i < 40; i++) {
+      pose.step();
+      other.step();
+      seen.add(digest(pose.shapes()));
+      // Two poses of the same tank are at the same shapes at the same frame.
+      expect(digest(other.shapes())).toBe(digest(pose.shapes()));
+    }
+    expect(pose.frame).toBe(41);
+    // The art moves: after 40 frames the tank has been in more than one pose.
+    expect(seen.size).toBeGreaterThan(1);
+  }
+});
 
 test('a few built-in tanks give their stored shapes', () => {
   for (const example of stored.tanks) {
