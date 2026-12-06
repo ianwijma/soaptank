@@ -1,6 +1,6 @@
 # Soap Tank: plan
 
-**Status: plan. Steps 0 to 7 of section 8 are done. The rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
+**Status: plan. Steps 0 to 8 of section 8 are done. The rest is not implemented yet.** It records the maintainer's decisions. No game code was run for this plan. Counts come from reading the source and data files, except the numbers of tests run, which come from test runs; code references may drift.
 
 ## 1. What Soap Tank is
 
@@ -34,7 +34,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | npm                                        | No package name is reserved. It only matters if a library is published.                                                                                                                                                                                                        | Decided |
 | Trademark                                  | None is registered, and the trademark registers are not searched. Soap Tank was named without a search.                                                                                                                                                                        | Decided |
 | When Soap Tank work starts                 | After the repository meets the requirements in section 3, on a date the maintainer chooses.                                                                                                                                                                                    | Decided |
-| Compatibility with today's saves and codes | None required. Today's saves do not carry over, and Soap Tank gets its own tank code (workstream D).                                                                                                                                                                           | Decided |
+| Compatibility with today's saves and codes | None required. Today's saves do not carry over, and Soap Tank gets its own tank code (workstream D). A pasted code in today's format is imported and converted to the new code (decided on 2026-12-06).                                                                                                                                                                           | Decided |
 | Test safety net                            | Before Soap Tank changes the game, tests pin what it does today, both in the rules and in the browser.                                                                                                                                                                         | Decided |
 | Fast CI first                              | Before any other work, the full CI run is brought under 5 minutes, or under 10 if 5 needs fragile workarounds (section 5, phase 0).                                                                                                                                            | Decided |
 | Delivery                                   | Small pull requests, each reviewable in 5 to 10 minutes and merged into `develop` on its own. Stacked pull requests are allowed when they make a change easier to review, but are not the default (`docs/delivery.md`).                                                        | Decided |
@@ -46,7 +46,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | Game data                                  | The JSON files in `src/game/data` are hand-maintained source, edited directly and guarded by the tests.                                                                                                                                                                        | Decided |
 | Exact math in the rules                    | The rules use their own sin, cos, atan2 and hypot (`src/game/core/exact-math.ts`) so a run gives the same result in every engine (verified for Bun and V8 only). Chosen on 2026-12-02 after a benchmark of eight options; an npm dependency and WebAssembly were dropped.      | Decided |
 | Frontend hosting                           | Own infrastructure: one container in the homelab k3s cluster behind Cloudflare, at `soaptank.wijma.cloud` (`docs/deployment.md`). Not Vercel. Changed on 2026-12-05.                                                                                                           | Decided |
-| Backend hosting                            | A small rented VPS, built so it can move to another host later. Not Vercel (cost).                                                                                                                                                                                             | Decided |
+| Backend hosting                            | Own infrastructure: a second container in the homelab k3s cluster behind Cloudflare, like the frontend, at `soaptank-api.wijma.cloud` now and `api.soaptank.net` at launch. Built so it can move to another host later. Not Vercel (cost). The rented VPS was dropped on 2026-12-06, see "Decided on 2026-12-06, for step 9". | Decided |
 | Phones                                     | Must run well on a mid-range phone. The maintainer's high-end iPhone is the main test device.                                                                                                                                                                                  | Decided |
 
 ### Artwork, screen and controls
@@ -288,6 +288,39 @@ The maintainer confirmed these. Levelling is too slow today, and the piñata spe
 | XP pull waits | The field still clears, and the edit slider still shows, without the piñata. The XP pull (the cleared field's bubbles flying to the player) waits while any piñata is alive; once it dies, all bubbles, its burst included, are pulled together. Decided by the maintainer on 2026-12-06 from playtest feedback. | Decided |
 | Leaving with a piñata alive | Crossing out of a cleared field before the piñata dies stays allowed. The piñata and the XP waiting for it are lost with the field. Decided by the maintainer on 2026-12-06 (review of the XP pull change). | Decided |
 
+### Decided on 2026-12-06, for step 9
+
+The maintainer settled these before step 9 of section 8 (the community track: workstreams D, E, F, H, the backend and G) started. Where they differ from the text of those workstreams or of section 4, these hold. The Topic column names the line each one settles.
+
+| Topic | Decision | State |
+| --- | --- | --- |
+| Tank code format (workstream D, "New tank code") | Confirmed as proposed: a link names a tank by id and version, in the address forms of section 4, and never carries the code. The full code holds the whole build, as packed, URL-safe text with the format version at the front, and no compression at first. The version is there so that codes can be upgraded later. | Decided |
+| Old codes (workstream D, "Today's codes") | Import only: a pasted code in today's format is read and converted to the new code. An old code from the original game that a player finds should be usable the same way. Whether such codes equal today's format is not checked yet (section 10). | Decided |
+| Address spellings (section 4) | Full words everywhere, no short forms: `/workshop/tank/<id>`, `/workshop/tank/<id>/version/<n>`, `/workshop/user/<handle>`, `/workshop/packs/<week>`. In the editor and the arena: `?tank=local:<id>`, `?tank=<id>&version=<n>` and `enemy=<id>`. | Decided |
+| Tank roles (workstream G, "Role rule") | Enemy tanks and player tanks follow the same pattern and the same stats. A tank can be marked usable as an enemy, usable by the player, or both: two checkboxes. How the marks enter the code and what "both" means where one role is picked are still open (section 9). | Decided |
+| Mockups for new screens (section 7) | Every new screen gets mockups that the maintainer judges before it is built. The editor gets 4 variants, after in-depth research into editor layouts; other screens (enemy sources, upgrade screen, workshop pages) get 2 variants each. | Decided |
+| Look of new screens (section 7) | New screens follow the style the game has today. Said on seeing the first mockups: the first mockups of the enemy sources screen and the upgrade screen were rejected because they looked completely apart from the bubbly feeling of the current game. | Decided |
+| Editor layout (workstream E) | It must be able to hold future tier 7 and tier 8 tanks and bosses; building boss editing stays in step 12. Mobile editing is supported if possible: one responsive editor if it can be made good, or two editors, one for desktop and one for mobile, with 4 mockups for each. | Decided |
+| Quick play (workstream F, "Quick play"; workstream H) | Play is quick play with the last-used enemy sources. A separate "Enemy sources" button opens the sources screen. | Decided |
+| Mixed mode (workstream H, "Mix") | A wave picks uniformly from all matching tanks in the pool, community and built-in alike. This replaces today's even odds per pick. | Decided |
+| Upgrade screen (workstream H) | It has both search and favorites. | Decided |
+| In-run Edit menu (workstream H) | It shows the same full list as the new upgrade screen. | Decided |
+| Hosting cost (section 4, "Operations") | No VPS. The backend is hosted in the homelab, so its hosting cost is ideally nothing. | Decided |
+| Backend hosting (section 4, "Backend") | A second container in the homelab k3s cluster, behind Cloudflare, like the game. The rented VPS is dropped. | Decided |
+| Backend domain (section 4, "Backend") | `soaptank-api.wijma.cloud` now, `api.soaptank.net` at launch, together with the frontend. | Decided |
+| Error reporting and uptime (section 4, "Operations") | Self-hosted in the homelab. | Decided |
+| Off-server backups (section 4, "Backend") | The backup goes to the homelab itself. A separate system of the maintainer's, outside this project, copies it off the machine. The project does not build or plan an off-site copy. This replaces the earlier choice of "homelab over SSH". Decided in the second question round of 2026-12-06. | Decided |
+| Publishing before the terms (workstream G; section 8, step 11) | Publishing opens with placeholder terms. | Decided |
+| Guest library at first login (workstream G, "Library") | Account creation finds the local tanks in all six profile slots and asks whether to import them into the account. Each gets a placeholder name, `<username> tank 1` and so on, which the player can change. Import makes private, unpublished copies in the account; the local tanks stay in their profiles. | Decided |
+| Bans and appeals (workstream G, "Moderation and removal") | An appeal goes through the Soap Tank Discord server. A ban stops publishing and reporting, not playing or browsing. | Decided |
+| Limit numbers (workstream G, "Popularity" and "Publishing and versions") | The work picks starting values for the versions per tank per day, the request limits per device and per address, and the time limit on late offline reports, and records them as unconfirmed. | Decided |
+| Order (section 8, step 9) | Pull requests of later sub-steps that depend on nothing earlier may run alongside D. Each still merges on its own. | Decided |
+
+Readings that go beyond the maintainer's words, not confirmed:
+
+- **UNCONFIRMED: old codes of the original game.** If codes of the original game differ from today's format, the work reports back before building that part. Not checked yet.
+- **UNCONFIRMED: tank roles against the plan.** The two role marks replace the plan's "a tank has exactly one role" (workstream G, "Role rule"; workstream D, "The flag stays"). If that conflict turns out to be fundamental, it goes back to the maintainer as a question.
+
 ### Workshop
 
 | Topic                  | Decision                                                                                                                                                                                                                                                                | State   |
@@ -312,7 +345,7 @@ The maintainer confirmed these. Levelling is too slow today, and the piñata spe
 | Copies                 | Copying someone's tank, changing it and publishing it as your own is allowed. Exact copies are not refused.                                                                                                                                                             | Decided |
 | Tanks during a run     | A run keeps the versions it started with. Nothing changes mid-run.                                                                                                                                                                                                      | Decided |
 | Tank code              | Deterministic: the same build always produces the same code. Two kinds: a full code holding the whole tank, and a workshop reference pointing to a published tank. A full code is text to copy and paste, never part of a link.                                         | Decided |
-| Weekly pack            | The most used tanks of the past week, top 10 per tier, installable in one click. Other "top X" packs later. It ranks enemy-role tanks only (the role rule, workstream G).                                                                                               | Decided |
+| Weekly pack            | The most used tanks of the past week, top 10 per tier, installable in one click. Other "top X" packs later. It ranks only tanks marked usable as an enemy (the role rule, workstream G).                                                                                           | Decided |
 | Weekly pack version    | The pack takes each tank's latest version at the moment it is built and keeps that version.                                                                                                                                                                             | Decided |
 | Weekly pack schedule   | Built automatically every Friday at 06:00 UTC. Past weeks stay playable, and the current week is advertised in the game.                                                                                                                                                | Decided |
 | Packs and stat changes | Old packs play with the current stat formulas.                                                                                                                                                                                                                          | Decided |
@@ -397,15 +430,15 @@ Each area still has its own address, so that it can be linked, bookmarked and re
 | `/arena`                 | Test arena                                          |
 | `/library`               | The player's own and subscribed tanks               |
 | `/workshop`              | Browse community tanks                              |
-| `/workshop/t/<id>`       | One tank, latest version                            |
-| `/workshop/t/<id>/v/<n>` | One version of a tank                               |
-| `/workshop/u/<handle>`   | One publisher                                       |
+| `/workshop/tank/<id>`       | One tank, latest version                            |
+| `/workshop/tank/<id>/version/<n>` | One version of a tank                               |
+| `/workshop/user/<handle>`   | One publisher                                       |
 | `/workshop/packs`        | The weekly packs, this week's first                 |
 | `/workshop/packs/<week>` | One pack                                            |
 | `/moderation`            | The report queue, for moderators and the owner      |
 | `/terms`, `/privacy`     | What a publisher agrees to, and what data is stored |
 
-The spellings are a first proposal and can change in implementation. What is decided is that each of these has an address.
+The spellings are decided (2026-12-06, section 2): full words everywhere, no short forms.
 
 **No address on purpose.** Settings are a panel over the game. A run in progress has no address either: saves live on the device, so a link to one would mean nothing to anyone else.
 
@@ -416,7 +449,7 @@ The spellings are a first proposal and can change in implementation. What is dec
 | Nothing            | Editor: a new tank. Arena: the tank used last, or the basic tank if there is none. | Anyone                     |
 | `?tank=local:<id>` | A tank kept in the player's library: unpublished, or a copy                        | Only the player who has it |
 | `?tank=<id>`       | A published tank, latest version                                                   | Anyone                     |
-| `?tank=<id>&v=<n>` | One version of a published tank                                                    | Anyone                     |
+| `?tank=<id>&version=<n>` | One version of a published tank                                                    | Anyone                     |
 
 What the editor does with each:
 
@@ -424,7 +457,7 @@ What the editor does with each:
 - **The player's own published tank** opens the working copy that becomes its next version. With a version number, the next version starts from that older version.
 - **Someone else's published tank** opens for viewing only, with "copy to my library" to edit it. This keeps the rule that only your own tanks can be edited.
 
-The arena drives the named tank. A second value, `enemy=`, names the opponent, which is how "fight it" on a tank page works. Under the role rule (workstream G), `tank=` names a player-role tank and `enemy=` an enemy-role tank.
+The arena drives the named tank. A second value, `enemy=<id>`, names the opponent, which is how "fight it" on a tank page works. Under the role rule (workstream G), `tank=` names a tank marked usable by the player and `enemy=` a tank marked usable as an enemy; a tank marked for both can be named by either.
 
 **No tank codes in addresses.** A link names a tank by its id and never carries the code itself. The code of a large tank is too long for an address: among today's built-in tanks the median code is about 1,400 characters and the largest about 32,000, and browsers, servers and chat apps cut off or reject addresses far shorter than that. A tank therefore needs an id before it can be linked, and it gets one by being published.
 
@@ -462,25 +495,25 @@ A client-side app, served as one container (the Next.js standalone server) on ow
 
 ### Backend
 
-One container on a small VPS, at an `api.` subdomain of the game's domain.
+A second container in the homelab k3s cluster, behind Cloudflare, like the frontend (decided on 2026-12-06; the rented VPS is dropped). Its address is `soaptank-api.wijma.cloud` while the game is at `soaptank.wijma.cloud`, and `api.soaptank.net` at launch, when the frontend moves to `soaptank.net`.
 
 - **Stack.** Bun, the Hono web framework, the Drizzle SQL layer and SQLite.
 - **Stateless program, one data file.** The program keeps nothing in memory between requests. All data is in one SQLite file on a persistent disk.
-- **Backups.** Nightly copies taken in a way that is safe while the database is in use, kept off the server, with a restore that is actually tried.
+- **Backups.** Nightly copies taken in a way that is safe while the database is in use, with a restore that is actually tried. They go to the homelab itself. A separate system of the maintainer's, outside this project, copies them off the machine; the project builds and plans no off-site copy (decided on 2026-12-06).
 - **Scheduled jobs as plain commands.** Backups, count roll-ups and the weekly pack build. The pack build can be re-run safely and catches up after downtime.
 - **Configuration by environment variables.**
 - **Same repository as the game,** so the server runs the same validation and stat calculation as the browser.
 
-**Moving later.** Database access goes through one layer, so the host can change. That is a bounded piece of work, not a switch: moving from SQLite to another database needs a data migration, and moving to Cloudflare Workers changes how scheduled jobs run. If the VPS is outgrown, Cloudflare Workers with D1 is the likely destination.
+**Moving later.** Database access goes through one layer, so the host can change. That is a bounded piece of work, not a switch: moving from SQLite to another database needs a data migration, and moving to Cloudflare Workers changes how scheduled jobs run. If the homelab is outgrown, Cloudflare Workers with D1 is the likely destination.
 
-**Scaling while on the VPS.** Cloudflare's free tier in front caches public, anonymous read endpoints for a short time. Use counts are batched.
+**Scaling while in the homelab.** Cloudflare's free tier in front caches public, anonymous read endpoints for a short time. Use counts are batched.
 
 ### Security
 
 To be designed before the backend is built:
 
 - **Login.** Discord sign-in with the standard protection against forged login responses.
-- **Sessions.** A cookie the page's scripts cannot read, sent only over HTTPS, and revocable on the server. The site and the `api.` address count as different origins, so the server lists exactly which origin may call it with a login.
+- **Sessions.** A cookie the page's scripts cannot read, sent only over HTTPS, and revocable on the server. The site and the API address count as different origins, so the server lists exactly which origin may call it with a login.
 - **Forged requests.** Protection so another website cannot publish or report in a logged-in player's name.
 - **Permissions.** Every change is checked against the account making it. Three roles exist: player, moderator and owner.
 - **Caching.** Only anonymous responses are cached. Nothing tied to a login is. Cached pages are purged when moderation removes a tank.
@@ -489,8 +522,8 @@ To be designed before the backend is built:
 
 ### Operations
 
-- **Monitoring.** Error reporting and an uptime check for the backend.
-- **Cost.** A stated monthly ceiling for the VPS and CDN. Not set yet.
+- **Monitoring.** Error reporting and an uptime check for the backend, both self-hosted in the homelab (decided on 2026-12-06).
+- **Cost.** No VPS: the backend is hosted in the homelab, so its hosting cost is ideally nothing (decided on 2026-12-06).
 - **Moderation.** Reports are handled by moderators that the owner appoints (workstream G).
 
 ## 5. Safety net and code modernization
@@ -948,7 +981,7 @@ Today the menu has no Continue button. Its "Use saved avatars from previous game
 
 **Today's code, for reference.** `src/game/services/tank-code.ts` holds author, name, player-or-enemy flag, class, life, reward, speed, difficulty, and for each part a name, type, twin link, position, rotation, scale and radius. Among the 75 built-in tanks the median code is about 1,400 characters and the largest, a 227-part boss, about 32,000. Each encoding of the same tank differs, because the code includes random characters used as its key. It is obfuscated, not secret: the key is derived from the code itself and a constant in the source.
 
-**New tank code (the determinism is decided; the format is proposed).**
+**New tank code (decided; the format was confirmed on 2026-12-06).**
 
 - **Full code.** Holds a whole tank. It is text to copy and paste. Entering one in the "enter tank code" window shows the tank, and the player can then copy it to the library, edit it or try it.
 - **Workshop reference.** A short id pointing to a published tank, which is also what a link carries. Opening one shows the tank's workshop page, where the player can subscribe.
@@ -957,9 +990,9 @@ Today the menu has no Continue button. Its "Use saved avatars from previous game
 - **The flag stays.** Weapons are registered differently for player and enemy tanks (`src/game/simulation/tank.ts`), so a build is made for one role.
 - **Exact rules for numbers.** One fixed precision, allowed ranges, rotations folded into one range, and a single form of zero. The same placement must always give the same characters.
 - **Part order is kept.** It is the layer order, so it is part of the build.
-- **Plain and compact.** No encryption. A packed, URL-safe encoding with a format version at the front. Compression may be added on top; a build's identity is taken before compression.
+- **Plain and compact.** No encryption. A packed, URL-safe encoding with a format version at the front, so that codes can be upgraded later. No compression at first. Compression may be added on top later; a build's identity is taken before compression.
 - **Identity.** A hash of the canonical data identifies a build. It tells whether a library entry is unchanged, and it is the key for drawn-picture caches.
-- **Today's codes.** Soap Tank does not write them. The 75 built-in tanks are converted once from their current codes to the new format and stay built-in tanks. The stats stored in those codes are dropped and calculated from the build (workstream K), except for the boss, whose hand-set stats are kept as trusted game data outside the tank code. Imported and published tanks cannot carry such overrides. Reading a code in today's format that a player pastes is optional and low priority.
+- **Today's codes.** Soap Tank does not write them. The 75 built-in tanks are converted once from their current codes to the new format and stay built-in tanks. The stats stored in those codes are dropped and calculated from the build (workstream K), except for the boss, whose hand-set stats are kept as trusted game data outside the tank code. Imported and published tanks cannot carry such overrides. A code in today's format that a player pastes is read and converted to the new code: import only (decided on 2026-12-06). An old code from the original game that a player finds should be usable the same way; whether such codes equal today's format is not checked yet (section 10).
 
 **Links and codes.** A link names a published tank by its id and opens it with "subscribe", "copy to library", "open in editor" and "try it". A full code is never put in a link, because large tanks make it too long. It is copied as text and pasted into the game's "enter tank code" window, which needs no server. The addresses, the ways a link names a tank, the code window and the share button are set out in section 4.
 
@@ -977,6 +1010,7 @@ A new editor at `/editor`, built on the existing editor rule modules (`src/game/
 - **The address names the tank being edited** (section 4): a library tank, the player's own published tank, or one of its versions. A reload returns to the same tank.
 - **Enter tank code** loads a tank from a pasted code as a draft.
 - **Share** gives a link to the tank when it is published, and its code to copy when it is not.
+- **Layout (decided on 2026-12-06).** In-depth research into editor layouts comes first, then 4 mockup variants for the maintainer to judge before the editor is built (section 7). The layout must be able to hold future tier 7 and tier 8 tanks and bosses; building boss editing stays in step 12. Mobile editing is supported if possible: one responsive editor (side panels and so on) if it can be made good, or two editors, one for desktop and one for mobile, with 4 mockups for each.
 - Full-window workspace with zoom and pan.
 - Touch-friendly palette and controls. Today's 20-pixel palette rows are too small for phones.
 - Drafts save automatically.
@@ -991,7 +1025,7 @@ Possible later addition on wide screens: editor and live arena side by side.
 
 **Test arena.** One field with no waves, upgrades or game over.
 
-- **Opponents.** Spawn any enemy-role tank on demand (role rule, workstream G): built-in roster or library. Workshop tanks join when workstream G exists.
+- **Opponents.** Spawn any tank marked usable as an enemy on demand (role rule, workstream G): built-in roster or library. Workshop tanks join when workstream G exists.
 - **Damage.** A practice target that does not die and reports damage per hit, per second and in total.
 - **Speed.** A live movement-speed readout with the tank's stats.
 - **Controls.** Invulnerability, enemy fire on or off, restart, slow motion.
@@ -999,7 +1033,7 @@ Possible later addition on wide screens: editor and live arena side by side.
 
 The engine already supports the core of this: a world can start with a chosen tank, and `spawnEnemy` in `src/game/simulation/world.ts` places a specific design at a point. A mode with waves and progression switched off is needed and has not been scoped.
 
-**Quick play.** One click from the menu, the editor or a workshop tank starts a normal run with no setup. Every run begins as the basic tank and works up. Enemy sources are the ones used last time.
+**Quick play.** One click from the menu, the editor or a workshop tank starts a normal run with no setup. Every run begins as the basic tank and works up. Enemy sources are the ones used last time. On the menu, Play is quick play with the last-used sources, and a separate "Enemy sources" button opens the sources screen (decided on 2026-12-06).
 
 - **"Play now" on a workshop tank** subscribes to it and starts a run. The tank appears among the upgrade choices when the run reaches a level where it can be used. Driving a tank immediately is what the test arena is for.
 - **Starting as another tank.** A run that begins as a chosen or random higher tank is not quick play. It could be a separate mode later. The rules agreed for it: upgrades work as in a normal run from there on, and death drops the player to the built-in default tank one tier below.
@@ -1014,7 +1048,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 
 **Tank page.** Live drawing, stats, the list of versions, and the actions: subscribe, copy to library, try it (arena), play now, fight it (arena, as an enemy), share and report. Each version has its own address.
 
-**Publisher page (`/workshop/u/<handle>`).**
+**Publisher page (`/workshop/user/<handle>`).**
 
 - The publisher's tanks, one entry each however many versions, with the same sorts and filters and a total of uses.
 - The author name on every card links to it.
@@ -1027,7 +1061,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 - **Use is the rating.** There are no star ratings. A tank's standing is how much it is played.
 - **Two figures.** Overall use since publication, and recent use. Recent means the past 30 days (decided).
 - **Versions share the figures.** A new version does not reset anything. If an update makes the tank worse or better, the recent figure shows it.
-- **Easy to inflate.** A counter like this can be pushed up by a script. That is accepted for now. Cheap protections only: request limits per device and per address, a unique id per run so a resend is not counted twice, and a time limit on late offline reports. There is no daily cap per device: each run counts once, as below.
+- **Easy to inflate.** A counter like this can be pushed up by a script. That is accepted for now. Cheap protections only: request limits per device and per address, a unique id per run so a resend is not counted twice, and a time limit on late offline reports. The work picks starting values for these limits and records them as unconfirmed (decided on 2026-12-06). There is no daily cap per device: each run counts once, as below.
 
 **Use count.**
 
@@ -1048,6 +1082,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 - **During a run** the versions in play are fixed. An update takes effect from the next run.
 - **Guest.** Without login the library is kept on the device. Clearing the browser's storage clears it.
 - **Account.** With login the library is tied to the account and follows the player to other devices. This arrives with the workshop backend; until then every library is a guest library.
+- **First login (decided on 2026-12-06).** As part of account creation the game finds the local tanks in all six profile slots (tanks are stored per slot) and asks whether to import them into the account. Each gets a placeholder name, `<username> tank 1` and so on, which the player can change. Import makes private, unpublished copies in the account; the local tanks stay in their profiles.
 
 **Publishing and versions.**
 
@@ -1056,13 +1091,13 @@ The engine already supports the core of this: a world can start with a chosen ta
 - **Versions never change.** Each published version is fixed for good. Older versions stay listed on the tank page.
 - **Latest by default.** Cards, the tank page and subscriptions use the latest version.
 - **Tier.** A new version can be a different size, so the tank is listed under its latest version's tier.
-- **Limits.** A cap on new versions per tank per day.
+- **Limits.** A cap on new versions per tank per day. The work picks its starting value and records it as unconfirmed (decided on 2026-12-06).
 - **Name and change log (decided).** The name belongs to the tank. Each version can carry a short note saying what changed, and the tank page shows these notes as a change log.
 
 **Packs.**
 
 - **Weekly top pack.** The most used tanks of the past seven days, 10 per tier with the number adjustable: up to 60 tanks across six tiers and 80 with tiers 7 and 8. One click installs it as an enemy source.
-- **Role rule (decided).** The pack ranks enemy-role tanks only, because the role flag decides how weapons are registered and the enemy roster skips player tanks (`waves.ts`). The same restriction applies everywhere a role matters: enemy sources and arena opponents take enemy-role tanks; driving, "play now" and upgrade choices take player-role tanks. A tank page offers only the actions its role allows. Using a build in the other role would need its own design, because weapons are registered by side (`src/game/simulation/tank.ts`).
+- **Role rule (decided; changed on 2026-12-06).** A tank can be marked usable as an enemy, usable by the player, or both: two checkboxes. Enemy tanks and player tanks follow the same pattern and the same stats. The pack ranks only tanks marked usable as an enemy. The same restriction applies everywhere a role matters: enemy sources and arena opponents take tanks marked usable as an enemy; driving, "play now" and upgrade choices take tanks marked usable by the player. A tank page offers only the actions its marks allow. Today weapons are registered by side (`src/game/simulation/tank.ts`) and the enemy roster skips player tanks (`waves.ts`), so a tank marked for both needs its own design there. How the marks enter the code and the build's identity, and what a tank marked for both does where one role is picked, are open (section 9).
 - **Ranking.** By uses in that week where players chose the tank themselves. Uses that came from a pack are left out, or pack tanks would keep their place indefinitely. Ties go to the tank with the higher overall use since publication (decided). If that is also equal, the tank published first gets the place.
 - **Which version.** The latest version of each tank at the moment the pack is built. The pack keeps that version whatever is published later.
 - **Schedule.** A job builds the pack every Friday at 06:00 UTC, so it is ready for the weekend. Nobody curates it by hand.
@@ -1084,7 +1119,9 @@ The engine already supports the core of this: a world can start with a chosen ta
 - **Everything can be undone.** Every moderator action is logged with who did it and when. The owner can restore one tank, or undo everything one moderator did in a period, in case an account is misused or taken over.
 - **Limits of removal.** Copies already installed on a device cannot be recalled; the game drops them the next time it is online.
 - **Account deletion.** Supported, because the server stores personal data (a Discord id and a handle) and European privacy law lets people have theirs erased. The personal details are erased for good. Published tanks stay, shown under "deleted user". This is the one case where something is truly erased.
-- **Also needed.** A name filter, bans, an appeal route, and a statement of what a publisher agrees to, including that publishing is permanent.
+- **Bans and appeals (decided on 2026-12-06).** A ban stops publishing and reporting, not playing or browsing. An appeal goes through the Soap Tank Discord server.
+- **Terms.** A statement of what a publisher agrees to, including that publishing is permanent. Publishing opens with placeholder terms (decided on 2026-12-06); the final terms come with the public launch (section 8, step 11).
+- **Also needed.** A name filter.
 
 **Data.**
 
@@ -1098,16 +1135,17 @@ The engine already supports the core of this: a world can start with a chosen ta
 **As enemies.** The engine already accepts custom enemy designs per run. A wave asks for an enemy by rule: tier, weapon and body points, difficulty, speed, reward, support role and health (`matchesRule` in `src/game/simulation/waves.ts`). Where a custom tank matches a rule, the game today picks it or a built-in one at even odds, behind one switch (`UnitRoster`). Soap Tank replaces the switch with an **enemy sources** screen:
 
 - **Sources.** Toggle the built-in roster, the library, each installed pack and individual subscribed tanks.
-- **Mix.** Built-in only, mixed or community only.
-- **Per run.** Chosen when starting a run and fixed for that run.
+- **Mix.** Built-in only, mixed or community only. In mixed mode a wave picks uniformly from all matching tanks in the pool, community and built-in alike. This replaces today's even odds per pick (decided on 2026-12-06).
+- **Per run.** Chosen when starting a run and fixed for that run. Play starts with the last-used sources; the "Enemy sources" button on the menu opens this screen (workstream F, "Quick play").
 - **Gaps.** A wave whose rule no enabled tank matches must fall back to a built-in tank. Today a missing match can cut a wave short.
 - **Stat changes move tanks.** Because waves pick by stats, recalculating stats (workstream K) changes which tanks fit which waves, not only how tough they are. Step 6 widens the wave bounds so that every rule keeps its built-in tanks (section 2, decided on 2026-12-03); the new stats and bounds still decide which other tanks qualify.
 
 **As the player's tank.** The upgrade screen is rebuilt.
 
 - **Today** it offers at most three tanks: one default each for the tier below, the same tier and the tier above (`getOffers` in `src/game/simulation/world.ts`).
-- **Soap Tank** shows every tank the player can use at the new level: built-in tanks, their own tanks and subscribed workshop tanks. There can be many, so the screen needs grouping by tier, scrolling and a search or favorites.
-- **Usable** means the tank is a player-role tank (role rule, workstream G), its tier is unlocked, its weapons are unlocked and its weapon points fit the level's budget.
+- **Soap Tank** shows every tank the player can use at the new level: built-in tanks, their own tanks and subscribed workshop tanks. There can be many, so the screen needs grouping by tier, scrolling, and both search and favorites (decided on 2026-12-06).
+- **The in-run Edit menu** shows the same full list as the new upgrade screen (decided on 2026-12-06).
+- **Usable** means the tank is marked usable by the player (role rule, workstream G), its tier is unlocked, its weapons are unlocked and its weapon points fit the level's budget.
 
 ### I. Further gameplay
 
@@ -1244,6 +1282,7 @@ Players report problems and ideas from inside the game, as issues in the private
 
 - **Phones.** The target is a mid-range phone. The maintainer's high-end iPhone is the main test device, so iPhone Safari and an installed copy are tested throughout. Frame-time, memory and download-size limits are set once the wide view runs on a phone, and large tanks and large enemy sources are part of that test. Browser emulation is not enough: sound, graphics-context loss and the editor's touch controls are checked on real devices.
 - **Accessibility.** Menus, the editor and the workshop are usable by keyboard with a visible focus. Text has enough contrast. A setting reduces flashes and screen shake.
+- **Mockups for new screens.** Every new screen gets mockups that the maintainer judges before it is built: 4 variants for the editor (workstream E), 2 for each other screen, such as the enemy sources screen, the upgrade screen and the workshop pages (decided on 2026-12-06). New screens follow the style the game has today: the first mockups of the enemy sources and upgrade screens were rejected for looking completely apart from the bubbly feeling of the current game (decided on 2026-12-06).
 - **Works without the backend.** The game, the editor and installed packs keep working when the server is down or the device is offline.
 - **Name and rights.** Soap Tank lives at `soaptank.net` (section 3). The name and the documents are Soap Tank's own. The stand-in artwork still uses part names, texts, layouts and colors taken from the original game (`NOTICE.md`), and those stay for now by decision. Before the public launch come the artwork overhaul and the terms under which players publish tanks.
 
@@ -1264,6 +1303,8 @@ Players report problems and ideas from inside the game, as issues in the private
    3. F. Full test arena and quick play
    4. H. Enemy sources and the new upgrade screen, with library tanks
    5. Backend, then G. Workshop and packs, which also brings Publish, subscriptions and workshop tanks into E, F and H
+
+   Pull requests of later sub-steps that depend on nothing earlier may run alongside D. Each still merges on its own (decided on 2026-12-06).
 10. **I. Further gameplay:** tiers 7 and 8, then the endgame.
 11. **Public launch** at `soaptank.net`: the artwork overhaul, the publishing terms, and feedback from the game (L1 and L2) covered by the privacy page.
 12. **Later:** link preview images, community-made bosses, difficulty levels.
@@ -1278,15 +1319,14 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 
 **Undecided, needed later:**
 
-- The monthly cost ceiling for the VPS and CDN (section 4).
 - How tiers 7 and 8 open after the first boss: together, or tier 8 at a later level (section 2, workstream I).
 - How link preview pages are routed on the same site address (workstream D).
+- Tank roles (workstream G, "Role rule"): how the two role marks enter the code and the build's identity (workstream D still says a build is made for one role), how "the same stats" relates to the player health factor per tier (section 2, step 6), and what a tank marked for both does where one role is picked: the editor's Test, the code window and publishing.
+- Whether old codes from the original game equal today's format (workstream D, "Today's codes"). A fact to check, then report, before that part is built.
 
 **Proposed, not yet confirmed:**
 
 - The store texts and tags (section 3).
-- The address spellings (section 4).
-- The new tank code format; its determinism is decided (workstream D).
 
 **Left for implementation:**
 
@@ -1297,6 +1337,8 @@ Decided on 2026-12-03 and recorded in section 2: what happens when health reache
 Also decided for step 7 and recorded in section 2: no aim limit for now, how much of the field is shown, the draw size and its steps, no Quality setting, at most 60 frames a second, what counts as a phone, the bars on a phone and on a narrow view, the dim behind the panels, the removed pause placeholder, key hints, About and page header, the second review during step 7, and which screens fill the window.
 
 Also decided for step 8 and recorded in section 2: the movement rule, the most recently used device, stick aim and teleport distance, where handling values are shown, the map key, refused conflicting bindings, gamepad rebinding, who sees touch controls, the secondary-fire button, how aim assist values are set (the starting values themselves are unconfirmed), portrait, separate volume sliders, app icons, the update notice, IndexedDB for run saves, what a run save is, pickups at a field clear, Continue, what makes a save no longer match, the arena mode (a World option), the basic arena, the `/arena` address, graphics context loss, audio after a tab switch, the iPhone silent switch, the restored position, the tanks and avatar library stored in a save, the installed app display mode, asking before a new game replaces a save, page zoom, what a run save leaves out (the player's own effects, uncollected bubbles) and keeps (allies), a save belonging to its profile, Duplicate and Download leaving the run save out, who does the second review, two devices in the same instant, that the volume sliders replace the on/off switches and what they are called, Escape while rebinding, leaving the hotkey menu, what the map key opens, an older profile that already uses a key that a new action has as its default (the old binding wins), pushes ignoring the speed cap, longer coasting after a diagonal push, the right-click menu on the game stage, the pointer on the menu for actions without a key, where the update notice shows, Efficiency Mode and volume, sticks giving only a direction, the gamepad in menus, the portrait pause button, the large map in portrait, settings, tank info and the start screen in portrait, the arena field edge, zero health in the arena, the damage target, what the pointer for actions without a key looks at, the gamepad teleport with the aim stick at rest, the tank hidden behind settings and tank info in portrait, the New game button, a damaged saved run, the arena panel, arena slow motion, the arena menu button, hints on controls that act on tap, the touch secondary-fire button resting at a fixed spot, the Swap sticks setting, aim assist and the arena damage target, aim assist and teleport, where the aim assist switch sits, separate touch and gamepad aim distances, the save after a game update (Continue with a notice, replacing the old save without a confirm, tanks from the profile, the same enemy choice), a save from a newer game version, the arena panel while a touch stick is held, the word "Click" in hints on touch, creator hints on touch, and the hold time for hints.
+
+Also decided for step 9 and recorded in section 2 ("Decided on 2026-12-06, for step 9"): the tank code format, import of old codes, the address spellings, tank roles as two marks, mockups for new screens, the look of new screens, the editor layout, quick play and the "Enemy sources" button, mixed-mode weighing, search and favorites on the upgrade screen, the in-run Edit menu, no VPS and its cost, backend hosting in the homelab, the backend domain, self-hosted error reporting and uptime, where the backups go, placeholder terms, the guest library at first login, bans and appeals, who picks the limit numbers, and the allowed overlap in the step 9 order.
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 
@@ -1318,6 +1360,7 @@ Left for the implementation phase, by decision: the balance between tiers, the s
 - Performance of tier 8 tanks on a phone.
 - The length of a new full code for large tanks. It no longer limits links, but a very long code may still be awkward to paste into some chat apps.
 - Which browsers offer a share window. The copy panel is the fallback.
+- Whether old codes from the original game equal today's tank code format, so that the import of today's codes reads them too (workstream D).
 - Whether "Soap Tank" is free in the trademark registers (not searched, by decision).
 - Whether the kept content may be published under these terms. No legal review has been done.
 - itch.io's current tag list and Discord's length limit for a server description.
