@@ -68,6 +68,7 @@
     "editor-order.test.ts": "engine",
     "editor-placement.test.ts": "engine",
     "editor-selection.test.ts": "engine",
+    "editor-transform.test.ts": "engine",
     "editor-validation.test.ts": "engine",
     "effect-clock.test.ts": "presentation",
     "effect-playback.test.ts": "presentation",
