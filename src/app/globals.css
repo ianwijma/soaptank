@@ -722,8 +722,8 @@ p {
       (var(--view-width) - var(--visible-width) - var(--view-left))
   );
   top: calc(15px + var(--safe-top) / var(--stage-fit) - var(--view-top));
-  /* At least 8 screen pixels, so that it stays readable where the stage is shrunk (a phone). */
-  font-size: max(6px, calc(8px / var(--stage-fit)));
+  /* At least 10 screen pixels, so that it stays readable where the stage is shrunk (a phone). */
+  font-size: max(6px, calc(10px / var(--stage-fit)));
   letter-spacing: 1px;
   color: #9de9f4;
 }
