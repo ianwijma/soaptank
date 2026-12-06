@@ -253,12 +253,12 @@ test('identical builds have the same identity, whatever made them; stored exampl
     marksOfDesign(true),
   );
   expect(buildIdentity(renamed)).toBe(buildIdentity(starter));
-  expect(buildIdentity(starter)).toBe('7e811959d7d5f644696bc429c03f2b34');
+  expect(buildIdentity(starter)).toBe('e6e339a753818cb44c77cc4de9771b98');
   expect(
     buildIdentity({ enemy: true, player: true, parts: [{ ...starter.parts[0], scale: 10000 }] }),
-  ).toBe('8c5da4dd3c0441ad8787359437ded0e4');
+  ).toBe('f182edf30f27fcb92211faa467425d79');
   expect(buildIdentity(starter)).toMatch(/^[0-9a-f]{32}$/);
-  expect(lookIdentity(STARTER.parts)).toBe('967509da1416722756ff88bbd49cf346');
+  expect(lookIdentity(STARTER.parts)).toBe('90fb392898f03b9c0243a231f96af33f');
 });
 
 test('one change to a build gives another identity', () => {
@@ -314,6 +314,15 @@ test('the look identity follows what is drawn and never refuses', () => {
     lookIdentity([...ring(4)].reverse()),
   ]);
   expect(seen.size).toBe(8);
+  // A number a build could not hold is written as it is: two different drawings, two keys.
+  const odd = (change: Partial<TankPart>) => lookIdentity([part(change)]);
+  expect(odd({ rotation: 360 * 2 ** 56 })).not.toBe(odd({ rotation: 0 }));
+  expect(odd({ x: 5000 })).not.toBe(odd({ x: 5001 }));
+  expect(odd({ scale: 3.5 })).not.toBe(odd({ scale: 4 }));
+  expect(odd({ scale: 0 })).not.toBe(odd({ scale: -1 }));
+  expect(odd({ x: NaN })).not.toBe(odd({ x: 0 }));
+  // Sharing below the build's unit is on purpose: 0.004 is invisible.
+  expect(odd({ x: 0.004 })).toBe(odd({ x: -0.004 }));
   expect(() => lookIdentity([part({ x: NaN, rotation: Infinity, scale: -4 })])).not.toThrow();
   expect(lookIdentity([part({ x: 5000, scale: 9 })])).toMatch(/^[0-9a-f]{32}$/);
 });

@@ -1,5 +1,6 @@
 import radii from '../data/part-radius.json';
 import { PART_BY_ID } from '../data/catalog';
+import { sha256Hex } from './sha256';
 import type { TankPart } from './types';
 
 /**
@@ -198,26 +199,8 @@ export function designPartsFromBuild(build: TankBuild): TankPart[] {
   }));
 }
 
-/** cyrb128: four 32-bit lanes over the text's UTF-16 units, as 32 hex characters. */
-function hash128(text: string): string {
-  let h1 = 1779033703,
-    h2 = 3144134277,
-    h3 = 1013904242,
-    h4 = 2773480762;
-  for (let i = 0; i < text.length; i++) {
-    const k = text.charCodeAt(i);
-    h1 = h2 ^ Math.imul(h1 ^ k, 597399067);
-    h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
-    h3 = h4 ^ Math.imul(h3 ^ k, 951274213);
-    h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
-  }
-  h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
-  h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
-  h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
-  h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
-  const lanes = [(h1 ^ h2 ^ h3 ^ h4) >>> 0, (h2 ^ h1) >>> 0, (h3 ^ h1) >>> 0, (h4 ^ h1) >>> 0];
-  return lanes.map((lane) => lane.toString(16).padStart(8, '0')).join('');
-}
+/** The first 128 bits of the SHA-256 of an ASCII text, as 32 hex characters. */
+const hash128 = (text: string) => sha256Hex(text).slice(0, 32);
 
 /**
  * The identity of a build: a hash of its canonical data (marks, then every part's numbers, twins
@@ -235,19 +218,29 @@ export function buildIdentity(build: TankBuild): string {
 }
 
 /**
- * The identity of what a tank looks like: each part's type, place, turn and scale in drawing order,
- * rounded as a build rounds them. Marks, twins, keys and names are not in it, and unlike a build's
- * identity it never refuses (a drawing is made of whatever numbers the tank holds). It is the key
- * of a drawn picture.
+ * The identity of what a tank looks like: each part's type, place, turn and scale in drawing order.
+ * Marks, twins, keys and names are not in it, and unlike a build's identity it never refuses (a
+ * drawing is made of whatever numbers the tank holds). It is the key of a drawn picture.
+ *
+ * Numbers a build could hold are rounded as a build rounds them (a part 0.004 away draws the same
+ * picture). Numbers it could not hold (far away, no or huge scale, turns of more than a hundred
+ * revolutions, not a number) are written as they are, so two different drawings never share a key.
  */
 export function lookIdentity(
   parts: readonly Pick<TankPart, 'type' | 'x' | 'y' | 'rotation' | 'scale'>[],
 ): string {
+  const inBuild = (p: (typeof parts)[number]) =>
+    Math.abs(p.x) <= BUILD_LIMITS.maxPosition / POSITION_UNIT &&
+    Math.abs(p.y) <= BUILD_LIMITS.maxPosition / POSITION_UNIT &&
+    Math.abs(p.rotation) <= 36000 &&
+    p.scale > 0 &&
+    p.scale <= BUILD_LIMITS.maxScale / SCALE_UNIT;
   return hash128(
     `look1|${parts
-      .map(
-        (p) =>
-          `${p.type} ${whole(p.x * POSITION_UNIT)} ${whole(p.y * POSITION_UNIT)} ${foldRotation(p.rotation)} ${whole(p.scale * SCALE_UNIT)}`,
+      .map((p) =>
+        inBuild(p)
+          ? `${p.type} ${whole(p.x * POSITION_UNIT)} ${whole(p.y * POSITION_UNIT)} ${foldRotation(p.rotation)} ${whole(p.scale * SCALE_UNIT)}`
+          : `raw ${p.type} ${p.x} ${p.y} ${p.rotation} ${p.scale}`,
       )
       .join(';')}`,
   );
