@@ -1,3 +1,4 @@
+import { SOURCE_COUNT_MAX, SOURCE_ID_MAX, SOURCE_MIXES } from '../core/enemy-sources';
 import { TIER_COUNT, LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
 import type { Stats, TankDesign, TankPart } from '../core/types';
 import { TUTORIAL } from '../core/tutorial';
@@ -198,6 +199,14 @@ const checkpoint = shape<Checkpoint>({
   boss: shape<Checkpoint['boss']>({ triggered: boolean, defeated: boolean }),
   enemySources: shape<Checkpoint['enemySources']>({
     localTanks: list(design, 0, SAFETY_MAX_SAVED_TANKS),
+    mix: optional((value) => SOURCE_MIXES.some((mix) => mix === value)),
+    sources: optional(
+      list(
+        (id) => typeof id === 'string' && id.length >= 1 && id.length <= SOURCE_ID_MAX,
+        0,
+        SOURCE_COUNT_MAX,
+      ),
+    ),
     roster,
   }),
 });

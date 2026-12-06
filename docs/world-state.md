@@ -41,6 +41,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `pinataCount` | plain | How many piñatas were spawned; their ids start at `PINATA_UID_BASE`, apart from `uid` | no (the counter is not) |
 | `backgroundActive` | plain | Last background command | no |
 | `localTanks` | plain | Start configuration: the player's saved designs | no |
+| `enemySources` | plain | Start configuration: the run's mix (built-in only, mixed, community only) and its community sources, fixed for the run and kept in its save | no |
 | `avatarLibrary` | plain | Start configuration: avatar designs; a command can replace it | no |
 | `secondaryHelpSeen` | plain | Start configuration: help already seen | yes |
 | `arena` | plain | Start configuration: this world is the test arena | no |

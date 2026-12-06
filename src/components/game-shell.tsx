@@ -16,6 +16,13 @@ import { STARTER } from '@/game/data/catalog';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
 import { arenaTank } from '@/game/core/arena-setup';
+import {
+  communityTanks,
+  enemySourcesOf,
+  LIBRARY_SOURCE,
+  withLibrary,
+  type EnemySources,
+} from '@/game/core/enemy-sources';
 import type { Pace } from '@/game/services/slow-motion';
 import { ArenaPanel } from './arena-panel';
 import { AudioManager, AudioOutput } from '@/game/services/audio';
@@ -130,7 +137,6 @@ export default function GameShell() {
     [overlay, setOverlay] = useState<Overlay>(null),
     [world, setWorld] = useState<World | null>(null),
     [, setRevision] = useState(0),
-    [localSources, setLocalSources] = useState(false),
     [continueRun, setContinueRun] = useState(false),
     [editor, setEditor] = useState<EditorContext | null>(null),
     [viewer, setViewer] = useState<(ViewerLimits & { avatar: boolean }) | null>(null),
@@ -394,18 +400,16 @@ export default function GameShell() {
     if (!profile) return;
     const replace = replaceSave.current;
     replaceSave.current = false;
-    beginRun(
-      localSources ? profile.tanks.filter((t) => !t.avatar) : [],
-      continueRun ? profile.progression : [],
-      replace,
-    );
+    beginRun(profile.enemySources, continueRun ? profile.progression : [], replace);
   }
   /**
    * Starts a run at the start field: `history` is the player's tank of each level reached so far.
-   * `replace` takes the old run save's place; without it that save is left as it is.
+   * `replace` takes the old run save's place; without it that save is left as it is. The enemy
+   * sources are the run's for good: the world copies them and its save keeps them.
    */
-  function beginRun(localTanks: TankDesign[], history: TankDesign[], replace: boolean) {
+  function beginRun(sources: EnemySources, history: TankDesign[], replace: boolean) {
     if (!profile) return;
+    const localTanks = communityTanks(sources, profile.tanks);
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
@@ -428,6 +432,8 @@ export default function GameShell() {
         profile.tanks.filter((tank) => tank.avatar),
         undefined,
         profile.secondaryHelpSeen,
+        false,
+        sources,
       ),
       saves,
     );
@@ -443,7 +449,7 @@ export default function GameShell() {
     const history = profile.progression;
     // The editor's class allowance is the session's: the run had reached these levels.
     if (history.length > 1) profileClass.recordUpgrade(history.length - 1);
-    beginRun(localSources ? profile.tanks.filter((t) => !t.avatar) : [], history, true);
+    beginRun(enemySourcesOf(localSources), history, true);
   }
   /**
    * Goes on with the saved run: from where it was, or, for a save of an older version, from the
@@ -784,7 +790,6 @@ export default function GameShell() {
     endSession();
     setStartUnsaved(false);
     setOverlay(null);
-    setLocalSources(false);
     setContinueRun(false);
     setProfileClass(new ProfileClassAllowance());
     drafts.current = {};
@@ -1250,9 +1255,17 @@ export default function GameShell() {
                   <label className="source-option">
                     <input
                       type="checkbox"
-                      checked={localSources}
+                      checked={
+                        profile.enemySources.mix !== 'builtin' &&
+                        profile.enemySources.sources.includes(LIBRARY_SOURCE)
+                      }
                       disabled={!profile.tanks.some((t) => !t.avatar)}
-                      onChange={(e) => setLocalSources(e.target.checked)}
+                      onChange={(e) =>
+                        updateProfile((p) => ({
+                          ...p,
+                          enemySources: withLibrary(p.enemySources, e.target.checked),
+                        }))
+                      }
                     />{' '}
                     My enemy tanks{' '}
                     <span>{profile.tanks.filter((t) => !t.avatar).length} saved</span>

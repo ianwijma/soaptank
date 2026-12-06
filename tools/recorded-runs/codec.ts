@@ -1,4 +1,5 @@
 import type { WorldCommand } from '../../src/game/core/commands';
+import { SOURCE_MIXES } from '../../src/game/core/enemy-sources';
 import { movementFrom } from '../../src/game/core/movement';
 import type { InputFrame, Movement } from '../../src/game/core/types';
 import {
@@ -146,6 +147,8 @@ function textOf(recording: Recording, version: Version): string {
         localTanks: config.localTanks,
         history: config.history,
         secondaryHelpSeen: config.secondaryHelpSeen,
+        // Only a run that names its enemy sources has the key, so older recordings keep their text.
+        ...(config.enemySources ? { enemySources: config.enemySources } : {}),
         // Only an arena run has the key, so every other recording keeps its text.
         ...(config.arena ? { arena: true } : {}),
       },
@@ -267,6 +270,18 @@ function checkConfig(config: unknown, line: number): RunConfig {
     fail(line, 'the config.secondaryHelpSeen must be a boolean');
   if (config.arena !== undefined && config.arena !== true)
     fail(line, 'the config.arena must be true when present');
+  if (config.enemySources !== undefined) {
+    const { enemySources } = config;
+    const fine =
+      isObject(enemySources) &&
+      Object.keys(enemySources).length === 2 &&
+      SOURCE_MIXES.some((mix) => mix === enemySources.mix) &&
+      Array.isArray(enemySources.sources) &&
+      enemySources.sources.every((id) => typeof id === 'string' && id.length > 0) &&
+      new Set(enemySources.sources).size === enemySources.sources.length;
+    if (!fine)
+      fail(line, 'the config.enemySources must be a mix and a list of distinct source names');
+  }
   checkDesigns(config.localTanks, line, 'the config.localTanks');
   checkDesigns(config.history, line, 'the config.history');
   return config as unknown as RunConfig;

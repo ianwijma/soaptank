@@ -98,6 +98,7 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
         'unsetKeysNoticeDismissed',
         'progression',
         'tanks',
+        'enemySources',
         'settings',
         'achievements',
         'nextTankId',
