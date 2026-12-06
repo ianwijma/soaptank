@@ -2,24 +2,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { drivableInArena } from '@/game/core/arena-setup';
 import type { TankDesign } from '@/game/core/types';
-import { decodeTankCode, encodeTankCode } from '@/game/services/tank-code';
+import { decodeTankCode } from '@/game/services/tank-code';
 import { Dialog } from './ui';
 export function TankCodeDialog({
-  tank,
   onImport,
   onTry,
   onClose,
 }: {
-  tank?: TankDesign;
-  onImport?: (t: TankDesign) => void;
+  onImport: (t: TankDesign) => void;
   /** Offers "try it": the pasted tank is driven in the arena and stays out of the library. */
   onTry?: (t: TankDesign) => void;
   onClose: () => void;
 }) {
   const [code, setCode] = useState(''),
     [error, setError] = useState(''),
-    [busy, setBusy] = useState(!!tank),
-    [copied, setCopied] = useState(false);
+    [busy, setBusy] = useState(false);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -41,46 +38,20 @@ export function TankCodeDialog({
       setBusy(false);
     }
   }
-  useEffect(() => {
-    if (!tank) return;
-    let cancelled = false;
-    void encodeTankCode(tank)
-      .then((value) => {
-        if (!cancelled) {
-          setCode(value);
-          setBusy(false);
-        }
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          setError(e.message);
-          setBusy(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [tank]);
   return (
-    <Dialog title={tank ? 'Share tank code' : 'Import tank code'} onClose={onClose} busy={busy}>
+    <Dialog title="Import tank code" onClose={onClose} busy={busy}>
       <p>
-        {tank
-          ? 'Copy this code to share your tank.'
-          : onTry
-            ? 'Paste a tank code to add it to your local library, or to try it in the arena.'
-            : 'Paste a tank code to add it to your local library.'}
+        {onTry
+          ? 'Paste a tank code to add it to your local library, or to try it in the arena.'
+          : 'Paste a tank code to add it to your local library.'}
       </p>
       <textarea
         className="tank-code"
         aria-label="Tank code"
         spellCheck={false}
         value={code}
-        readOnly={!!tank}
         placeholder="Paste tank code…"
         onChange={(e) => setCode(e.target.value)}
-        onFocus={(e) => {
-          if (tank) e.currentTarget.select();
-        }}
       />
       {error ? (
         <p className="form-error" role="alert">
@@ -91,52 +62,33 @@ export function TankCodeDialog({
         <button className="text-button" onClick={onClose}>
           Back
         </button>
-        {tank ? (
+        {onTry ? (
           <button
             className="game-button"
             disabled={busy || !code}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(code);
-                setCopied(true);
-              } catch {
-                setError('Select and copy the code from the box.');
-              }
-            }}
+            onClick={() =>
+              void read((design) => {
+                if (!drivableInArena(design))
+                  throw new Error('This is an enemy tank. Only a player tank can be driven.');
+                onTry(design);
+              })
+            }
           >
-            {copied ? 'COPIED' : 'COPY CODE'}
+            TRY IT
           </button>
-        ) : (
-          <>
-            {onTry ? (
-              <button
-                className="game-button"
-                disabled={busy || !code}
-                onClick={() =>
-                  void read((design) => {
-                    if (!drivableInArena(design))
-                      throw new Error('This is an enemy tank. Only a player tank can be driven.');
-                    onTry(design);
-                  })
-                }
-              >
-                TRY IT
-              </button>
-            ) : null}
-            <button
-              className="game-button"
-              disabled={busy || !code}
-              onClick={() =>
-                void read((design) => {
-                  onImport?.(design);
-                  onClose();
-                })
-              }
-            >
-              {busy ? 'READING…' : 'IMPORT'}
-            </button>
-          </>
-        )}
+        ) : null}
+        <button
+          className="game-button"
+          disabled={busy || !code}
+          onClick={() =>
+            void read((design) => {
+              onImport(design);
+              onClose();
+            })
+          }
+        >
+          {busy ? 'READING…' : 'IMPORT'}
+        </button>
       </div>
     </Dialog>
   );
