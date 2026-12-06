@@ -1,0 +1,254 @@
+import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import {
+  BUILD_LIMITS,
+  canonicalBuild,
+  marksOfDesign,
+  type TankBuild,
+} from '../src/game/core/tank-build';
+import { AVATARS, BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
+import {
+  MAX_CODE_LENGTH,
+  decodeBuildCode,
+  encodeBuildCode,
+  isBuildCode,
+  parseWorkshopReference,
+  readPastedTank,
+  workshopReferencePath,
+} from '../src/game/services/tank-code-v2';
+import examples from './fixtures/tank-code-v2.json';
+
+const text = (bytes: number[]) => `ST2.${Buffer.from(bytes).toString('base64url')}`;
+/** One part as bytes: type 1003 (2 bytes), everything else zero, scale 1, no twin. */
+const PART = [0xeb, 0x07, 0, 0, 0, 1, 0];
+const refusal = (code: string) => {
+  try {
+    decodeBuildCode(code);
+  } catch (error) {
+    return (error as Error).message;
+  }
+  return null;
+};
+const builtIns = [...AVATARS, ...ENEMIES, ...BOSSES];
+const buildOf = (tank: (typeof builtIns)[number]) =>
+  canonicalBuild(tank.parts, marksOfDesign(tank.avatar));
+
+test('stored examples: each build gives exactly its code and each code its build', () => {
+  for (const { build, code } of examples) {
+    expect(encodeBuildCode(build)).toBe(code);
+    expect(decodeBuildCode(code)).toEqual(build);
+  }
+  expect(encodeBuildCode(buildOf(STARTER))).toBe(examples[0].code);
+});
+
+test('the same build always gives the same code, whatever made it', () => {
+  const [one, two] = [
+    STARTER,
+    { ...STARTER, parts: STARTER.parts.map((p) => ({ ...p, key: `k-${p.key}` })) },
+  ];
+  expect(encodeBuildCode(buildOf(one))).toBe(encodeBuildCode(buildOf(two)));
+  expect(encodeBuildCode(buildOf(one))).toBe(encodeBuildCode(buildOf(one)));
+});
+
+test('every built-in tank round-trips, and its code is far smaller than the old one', () => {
+  expect(builtIns.length).toBeGreaterThan(70);
+  for (const tank of builtIns) {
+    const build = buildOf(tank),
+      code = encodeBuildCode(build);
+    expect(isBuildCode(code)).toBe(true);
+    expect(code.length).toBeLessThanOrEqual(MAX_CODE_LENGTH);
+    expect(code).toMatch(/^ST2\.[A-Za-z0-9_-]+$/);
+    expect(decodeBuildCode(code)).toEqual(build);
+  }
+  const longest = Math.max(...builtIns.map((t) => encodeBuildCode(buildOf(t)).length));
+  expect(longest).toBeLessThan(5000);
+});
+
+test('the version comes first; decoding is strict, pasted blanks are cleaned up by the reader', () => {
+  const code = examples[0].code;
+  expect(code.startsWith('ST2.')).toBe(true);
+  // Decoding takes the text as it is, so one build has one text and the size limit holds.
+  expect(refusal(`  ${code}\n`)).toContain('Paste a complete tank code');
+  expect(refusal(`${' '.repeat(10 ** 6)}${code}`)).toContain('too long');
+  expect(readPastedTank(`  ${code}\n`)).toEqual({ kind: 'code', build: examples[0].build });
+  expect(() => readPastedTank(`${' '.repeat(10 ** 6)}${code}`)).toThrow('too long');
+  expect(isBuildCode(` ${code}`)).toBe(false);
+  expect(refusal(`${code.slice(0, 10)} ${code.slice(10)}`)).toContain('Paste a complete tank code');
+  expect(refusal(`${code.slice(0, 10)}\n${code.slice(10)}`)).toContain(
+    'Paste a complete tank code',
+  );
+});
+
+test('text that is no code, an old code, or a code of another version changes nothing and says why', () => {
+  for (const nonsense of [
+    '',
+    '   ',
+    'hello',
+    'ST2',
+    'ST2.',
+    'st2.AA',
+    'ST2.A=',
+    'ST2.AA==',
+    'ST2.A+/B',
+  ])
+    expect(refusal(nonsense)).not.toBeNull();
+  expect(refusal('')).toBe('Paste a complete tank code.');
+  expect(refusal(STARTER.sourceCode ?? '')).toBe('Paste a complete tank code.');
+  expect(refusal(`ST3.${examples[0].code.slice(4)}`)).toContain('newer version');
+  expect(refusal(`ST1.${examples[0].code.slice(4)}`)).toContain('format this game cannot read');
+});
+
+test('a damaged code is refused: cut short, extra bytes, padding bits, odd marks, long numbers', () => {
+  const code = examples[0].code;
+  for (const cut of [5, 6, 10, code.length - 2])
+    expect(refusal(code.slice(0, cut))).toContain('cut short');
+  expect(refusal(text([3, 1, ...PART, 0]))).toContain('more after the last part');
+  // Same bytes, but the unused low bits of the last character set: another text for one build.
+  expect(refusal(`${code.slice(0, -1)}B`)).toContain('standard form');
+  expect(refusal(text([4, 1, ...PART]))).toContain('marks');
+  expect(refusal(text([3, 0]))).toContain('1 to 400');
+  // The type written with a needless extra byte (1003 as 0xEB 0x87 0x00).
+  expect(refusal(text([3, 1, 0xeb, 0x87, 0, 0, 0, 0, 1, 0]))).toContain('standard form');
+  // A number of six bytes.
+  expect(refusal(text([3, 1, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01, 0, 0, 0, 1, 0]))).toContain(
+    'too long',
+  );
+});
+
+test('a code that is not a valid tank is refused with the reason', () => {
+  const part = (over: Partial<Record<'type' | 'x' | 'scale' | 'twin', number[]>>) => [
+    ...(over.type ?? [0xeb, 0x07]),
+    ...(over.x ?? [0]),
+    0,
+    0,
+    ...(over.scale ?? [1]),
+    ...(over.twin ?? [0]),
+  ];
+  expect(refusal(text([3, 1, ...part({ type: [0x01] })]))).toContain('Unknown part type');
+  expect(refusal(text([3, 1, ...part({ scale: [0] })]))).toContain('scale');
+  expect(refusal(text([3, 1, ...part({ twin: [1] })]))).toContain('own twin');
+  expect(refusal(text([3, 1, ...part({ twin: [9] })]))).toContain('not there');
+  // Further than 2000 from the centre: zigzag(200001) = 400002.
+  expect(refusal(text([3, 1, ...part({ x: [0x82, 0xb5, 0x18] })]))).toContain('too far');
+  // A group of five.
+  const ring5 = [3, 5, ...[2, 3, 4, 5, 1].flatMap((twin) => part({ twin: [twin] }))];
+  expect(refusal(text(ring5))).toContain('loop');
+});
+
+test('size: 400 parts fit, a count of 401 and a text past the limit are refused before reading', () => {
+  const widest: TankBuild = {
+    enemy: true,
+    player: true,
+    parts: Array.from({ length: BUILD_LIMITS.maxParts }, (_, i) => ({
+      type: 7001,
+      x: i % 2 ? -BUILD_LIMITS.maxPosition : BUILD_LIMITS.maxPosition,
+      y: i % 2 ? BUILD_LIMITS.maxPosition : -BUILD_LIMITS.maxPosition,
+      rotation: 18000,
+      scale: BUILD_LIMITS.maxScale,
+      twin: -1,
+    })),
+  };
+  const code = encodeBuildCode(widest);
+  expect(code.length).toBeLessThanOrEqual(MAX_CODE_LENGTH);
+  expect(decodeBuildCode(code)).toEqual(widest);
+  expect(MAX_CODE_LENGTH).toBeLessThan(10000);
+  expect(refusal(text([3, 0x91, 0x03]))).toContain('401');
+  expect(refusal(`ST2.${'A'.repeat(MAX_CODE_LENGTH)}`)).toContain('too long');
+  expect(refusal(`ST2.${'A'.repeat(10 ** 6)}`)).toContain('too long');
+  expect(() => encodeBuildCode({ ...widest, parts: [...widest.parts, widest.parts[0]] })).toThrow(
+    'at most 400',
+  );
+  expect(() => encodeBuildCode({ enemy: true, player: true, parts: [] })).toThrow(
+    'at least one part',
+  );
+});
+
+test('the code module uses no browser and no crypto', () => {
+  const source = readFileSync(
+    new URL('../src/game/services/tank-code-v2.ts', import.meta.url),
+    'utf8',
+  );
+  for (const word of ['document', 'window', 'crypto', 'btoa', 'atob', 'Buffer', 'localStorage'])
+    expect(source).not.toContain(word);
+});
+
+test('a tank link or address is read as a workshop reference', () => {
+  const read = parseWorkshopReference;
+  expect(read('/workshop/tank/abc123')).toEqual({ id: 'abc123' });
+  expect(read('/workshop/tank/abc123/')).toEqual({ id: 'abc123' });
+  expect(read('/workshop/tank/abc_1-Z/version/7')).toEqual({ id: 'abc_1-Z', version: 7 });
+  expect(read('https://soaptank.net/workshop/tank/abc123/version/12')).toEqual({
+    id: 'abc123',
+    version: 12,
+  });
+  expect(read('https://soaptank.net/workshop/tank/abc123#top')).toEqual({ id: 'abc123' });
+  expect(readPastedTank(' https://soaptank.net/workshop/tank/abc123 \n')).toEqual({
+    kind: 'reference',
+    reference: { id: 'abc123' },
+  });
+  // A long host still fits: 253 characters, a 64-character id and a version.
+  const host = `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(61)}`;
+  expect(read(`https://${host}/workshop/tank/${'x'.repeat(64)}/version/1`)).toEqual({
+    id: 'x'.repeat(64),
+    version: 1,
+  });
+  expect(read('/arena/?tank=abc123')).toEqual({ id: 'abc123' });
+  expect(read('/editor?tank=abc123')).toEqual({ id: 'abc123' });
+  expect(read('https://soaptank.net/arena?tank=abc123&version=3')).toEqual({
+    id: 'abc123',
+    version: 3,
+  });
+  expect(read('?tank=abc123&version=3&enemy=x')).toEqual({ id: 'abc123', version: 3 });
+  for (const ref of [{ id: 'abc' }, { id: 'abc', version: 4 }])
+    expect(read(workshopReferencePath(ref))).toEqual(ref);
+});
+
+test('what is no workshop reference is not read as one', () => {
+  for (const other of [
+    '',
+    'abc123',
+    examples[0].code,
+    STARTER.sourceCode ?? 'x',
+    '/library',
+    '/editor?tank=local:L1',
+    '/editor?tank=',
+    '/editor?tank=a&tank=b',
+    '/editor?tank=abc&version=0',
+    '/editor?tank=abc&version=01',
+    '/editor?tank=abc&version=1&version=2',
+    '/editor?tank=abc&version=x',
+    '/workshop/tank/',
+    '/workshop/tank/a b',
+    '/workshop/tank/abc/version/',
+    '/workshop/tank/abc/version/0',
+    '/workshop/tank/abc/version/1234567',
+    '/workshop/tank/abc/extra',
+    '/workshop/tank/abc?x=1',
+    // The query form belongs to a bare query and to the editor and arena only.
+    '/library?tank=abc',
+    '/workshop/tank/abc/extra?tank=def',
+    'https://soaptank.net/?tank=abc',
+    ' /workshop/tank/abc',
+    '/workshop/tank/abc\n',
+    '/workshop/tank/%41',
+    `/workshop/tank/${'a'.repeat(65)}`,
+    'javascript:alert(1)',
+    'ftp://soaptank.net/workshop/tank/abc',
+  ])
+    expect(parseWorkshopReference(other)).toBeNull();
+  expect(parseWorkshopReference(`/workshop/tank/${'a'.repeat(64)}`)).toEqual({
+    id: 'a'.repeat(64),
+  });
+});
+
+test('pasted text is a full code or a reference, and bad text says so', () => {
+  expect(readPastedTank(examples[1].code)).toEqual({ kind: 'code', build: examples[1].build });
+  expect(readPastedTank('/workshop/tank/abc/version/2')).toEqual({
+    kind: 'reference',
+    reference: { id: 'abc', version: 2 },
+  });
+  expect(() => readPastedTank('not a code')).toThrow('Paste a complete tank code.');
+  expect(isBuildCode(examples[0].code)).toBe(true);
+  expect(isBuildCode('/workshop/tank/abc')).toBe(false);
+  expect(isBuildCode('ST3.AA')).toBe(false);
+});

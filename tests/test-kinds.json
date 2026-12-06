@@ -195,6 +195,7 @@
     "tank-build.test.ts": "engine",
     "tank-card-renderer.test.ts": "presentation",
     "tank-code-format.test.ts": "engine",
+    "tank-code-v2.test.ts": "engine",
     "tank-code.test.ts": "engine",
     "tank-draw-shapes.test.ts": "presentation",
     "tank-eligibility.test.ts": "engine",
