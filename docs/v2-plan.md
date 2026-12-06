@@ -321,6 +321,42 @@ Readings that go beyond the maintainer's words, not confirmed:
 - **UNCONFIRMED: old codes of the original game.** If codes of the original game differ from today's format, the work reports back before building that part. Not checked yet.
 - **UNCONFIRMED: tank roles against the plan.** The two role marks replace the plan's "a tank has exactly one role" (workstream G, "Role rule"; workstream D, "The flag stays"). If that conflict turns out to be fundamental, it goes back to the maintainer as a question.
 
+### Decided on 2026-12-07, for step 9 (mockups)
+
+The maintainer judged the mockups of the enemy sources screen, the upgrade screen and the editor in three rounds (section 7, "Mockups for new screens"). Where a later round differs from an earlier one, the later round wins; the Topic column names the line each one settles. Where they differ from the text of workstreams E and H, these hold.
+
+| Topic | Decision | State |
+| --- | --- | --- |
+| Style of the mockups (section 7) | The restyled mockups fit the game. | Decided |
+| Enemy sources layout (workstream H, "Sources") | Variant 1B: two panes, the sources on the left and a live tier chart of the enemy pool on the right. | Decided |
+| Editor on a phone (workstream E, "Layout") | Upright only. It has everything the desktop editor has. | Decided |
+| Editor scale (workstream E) | No scale control: weapons come in one size. Rotation stays. | Decided |
+| Editor tools (workstream E) | Nudge in steps, with bigger steps while Ctrl or Shift is held. Horizontal, vertical and four-way mirror. Editable X and Y. A parts tray of the available parts. Live stats. The tank's name and version at the top left. A clear cost per part next to the complexity bar, in GP and BP. | Decided |
+| Nudge steps (workstream E) | The arrow key moves 1 pixel, Shift 5, Ctrl 10, Shift and Ctrl together 50. There is no step chooser; the panel shows the step that applies while the keys are held. On a phone, tapping the centre of the nudge pad cycles the step through 1, 5, 10 and 50. | Decided |
+| Mirror modes (workstream E) | Three modes, shown as icons only, in a small dock. | Decided |
+| Editor layout (workstream E, "Layout") | Variant E1, "Tidy E", three docks: the parts on the left, with pill tabs; a slim right dock of about 250 px for the selected part; the overview of the tank's stats at the bottom. Part menus are a normal right-click menu. This closes the layout choice that the mockup rounds left open. | Decided |
+| Layers (workstream E) | No layers. The left dock has two tabs: the available parts, and an ordered list of the parts placed on the tank. The order of that list is the height a part is drawn at. The list allows selecting several parts. This replaces the layers wanted in the first round. | Decided |
+| Mirror copies in the placed-parts list (workstream E) | A part and its mirror copies share one row, with a mirror mark. They move and reorder together. | Decided |
+| Several parts selected (workstream E) | The right dock shows the count. Nudge and rotate apply to the whole selection. X and Y show only when they are equal. | Decided |
+| Placed-parts menu (workstream E) | Five items: to top, to bottom, up one, down one, delete. Rows can also be dragged. | Decided |
+| Tier 7 and 8 caps (workstream E, section 9) | The GP and BP caps for tier 7 and tier 8 are set in step 12. Step 9 keeps room for them in the layout and leaves today's cap of 100 BP as it is. | Decided |
+| Upgrade screen cards (workstream H) | Neither of the first two variants. A card shows the primary, secondary and passive weapon by full name, as today's screen does. | Decided |
+| Upgrade screen layout (workstream H, "As the player's tank") | Variant 3B: a Suggested section first, and the full list in a separate Browse panel. | Decided |
+| Suggested tanks (workstream H) | A mix with no toggle: mostly the player's favorites, plus one or two random usable tanks. | Decided |
+| Tier or Class (workstream H) | "Tier" everywhere; the cards say Tier, not Class. | Decided |
+
+Readings that go beyond the maintainer's words, not confirmed:
+
+- **UNCONFIRMED: hiding parts.** With the layers gone, showing and hiding per layer is gone too. Selecting and deleting a part that is covered by another stays possible from the placed-parts list (it has a delete item).
+- **UNCONFIRMED: the touch form of the placed-parts menu.** On a phone there is no right-click and the menu needs a touch form. A press-and-hold menu or buttons were the lead's suggestion; the maintainer has not chosen.
+- **UNCONFIRMED: scale in the code.** The maintainer's words were about the editor control. Whether the new tank code still stores a scale per part (workstream D) is not decided.
+- **UNCONFIRMED: part order in the code.** Workstream D calls the stored order of parts the "layer order". With no layers, the order of the placed-parts list is the height a part is drawn at; reading both as the same order is the lead's reading, and the word "layer" in workstream D is left unchanged.
+
+Left open by these decisions:
+
+- How many tanks the Suggested section shows, and what it shows for a player without favorites. The record gives only the mix of favorites and one or two random usable tanks.
+- Whether the in-run Edit menu gets the Suggested section as well as the full list.
+
 ### Workshop
 
 | Topic                  | Decision                                                                                                                                                                                                                                                                | State   |
@@ -1010,11 +1046,19 @@ A new editor at `/editor`, built on the existing editor rule modules (`src/game/
 - **The address names the tank being edited** (section 4): a library tank, the player's own published tank, or one of its versions. A reload returns to the same tank.
 - **Enter tank code** loads a tank from a pasted code as a draft.
 - **Share** gives a link to the tank when it is published, and its code to copy when it is not.
-- **Layout (decided on 2026-12-06).** In-depth research into editor layouts comes first, then 4 mockup variants for the maintainer to judge before the editor is built (section 7). The layout must be able to hold future tier 7 and tier 8 tanks and bosses; building boss editing stays in step 12. Mobile editing is supported if possible: one responsive editor (side panels and so on) if it can be made good, or two editors, one for desktop and one for mobile, with 4 mockups for each.
+- **Layout (decided on 2026-12-06; superseded by "Chosen layout" below).** In-depth research into editor layouts comes first, then 4 mockup variants for the maintainer to judge before the editor is built (section 7). The layout must be able to hold future tier 7 and tier 8 tanks and bosses; building boss editing stays in step 12. Mobile editing is supported if possible: one responsive editor (side panels and so on) if it can be made good, or two editors, one for desktop and one for mobile, with 4 mockups for each.
+- **Chosen layout (decided on 2026-12-07; changed from the "Layout" line above).** After three rounds of mockups the maintainer chose variant E1, "Tidy E", with three docks (section 2, "Decided on 2026-12-07, for step 9 (mockups)"). One responsive editor; on a phone it is used upright only and has every feature of the desktop editor.
+  - **Left dock.** Pill tabs: the available parts, and an ordered list of the parts placed on the tank. The order is the height a part is drawn at. Several parts can be selected. A part and its mirror copies share one row with a mirror mark and move together. The list's menu has to top, to bottom, up one, down one and delete, and rows can be dragged. There are no layers.
+  - **Right dock.** About 250 px wide, for the selected part only: rotation, X and Y, and nudging. With several parts selected it shows the count; nudge and rotate apply to all of them, and X and Y show only when they are equal. There is no scale control: weapons come in one size.
+  - **Nudge.** Arrow keys move 1 pixel; Shift 5, Ctrl 10, Shift and Ctrl together 50. There is no step chooser; the panel shows the step that applies while the keys are held. On a phone, tapping the centre of the nudge pad cycles the step through 1, 5, 10 and 50.
+  - **Mirror.** Horizontal, vertical and four-way, as icons only in a small dock.
+  - **Top left.** The tank's name and its current version.
+  - **Cost.** Each part's cost in GP and BP is clear next to the complexity bar.
+  - **Tier 7 and 8.** The layout keeps room for them. Their GP and BP caps are set in step 12; today's cap of 100 BP stays in step 9.
 - Full-window workspace with zoom and pan.
 - Touch-friendly palette and controls. Today's 20-pixel palette rows are too small for phones.
 - Drafts save automatically.
-- **Live stats.** A panel shows the calculated tier, size and distance to the next tier, health, speed, turn rate, weapon points used and allowed, the level from which the tank can be used, and difficulty, updating as parts are placed (workstream K). Today's sliders for an enemy's life, reward and speed are removed.
+- **Live stats.** The bottom dock shows the overview of the tank's stats: the calculated tier, size and distance to the next tier, health, speed, turn rate, weapon points used and allowed, the level from which the tank can be used, and difficulty, updating as parts are placed (workstream K). Today's sliders for an enemy's life, reward and speed are removed.
 - **Test** opens the arena with the current tank and returns to the editor exactly as it was, undo history included. Under the role rule (workstream G), a player-role design is driven, and an enemy-role design becomes the opponent of the player's last-used tank (the basic tank if there is none). An unfinished design says what is missing instead of failing.
 - **Only your own tanks can be edited.** A subscribed workshop tank must first be copied to the library.
 - **Publish** sends the tank to the workshop. The button arrives with workstream G.
@@ -1134,7 +1178,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 
 **As enemies.** The engine already accepts custom enemy designs per run. A wave asks for an enemy by rule: tier, weapon and body points, difficulty, speed, reward, support role and health (`matchesRule` in `src/game/simulation/waves.ts`). Where a custom tank matches a rule, the game today picks it or a built-in one at even odds, behind one switch (`UnitRoster`). Soap Tank replaces the switch with an **enemy sources** screen:
 
-- **Sources.** Toggle the built-in roster, the library, each installed pack and individual subscribed tanks.
+- **Sources.** Toggle the built-in roster, the library, each installed pack and individual subscribed tanks. Layout (decided on 2026-12-07): two panes, the sources on the left and a live tier chart of the enemy pool on the right.
 - **Mix.** Built-in only, mixed or community only. In mixed mode a wave picks uniformly from all matching tanks in the pool, community and built-in alike. This replaces today's even odds per pick (decided on 2026-12-06).
 - **Per run.** Chosen when starting a run and fixed for that run. Play starts with the last-used sources; the "Enemy sources" button on the menu opens this screen (workstream F, "Quick play").
 - **Gaps.** A wave whose rule no enabled tank matches must fall back to a built-in tank. Today a missing match can cut a wave short.
@@ -1143,8 +1187,10 @@ The engine already supports the core of this: a world can start with a chosen ta
 **As the player's tank.** The upgrade screen is rebuilt.
 
 - **Today** it offers at most three tanks: one default each for the tier below, the same tier and the tier above (`getOffers` in `src/game/simulation/world.ts`).
-- **Soap Tank** shows every tank the player can use at the new level: built-in tanks, their own tanks and subscribed workshop tanks. There can be many, so the screen needs grouping by tier, scrolling, and both search and favorites (decided on 2026-12-06).
-- **The in-run Edit menu** shows the same full list as the new upgrade screen (decided on 2026-12-06).
+- **Soap Tank** makes every tank the player can use at the new level available: built-in tanks, their own tanks and subscribed workshop tanks. There can be many, so the screen needs grouping by tier, scrolling, and both search and favorites (decided on 2026-12-06). It does not show them all at once; see "Layout" below (decided on 2026-12-07).
+- **Layout (decided on 2026-12-07; changed from showing every tank at once).** Showing every tank at once is too much. A Suggested section comes first, and the full list sits in a separate Browse panel. Where the search and the favorites sit in that layout is not decided. Suggested is a mix with no toggle: mostly the player's favorites, plus one or two random usable tanks. How many it shows, and what it shows for a player without favorites, is not decided.
+- **Cards (decided on 2026-12-07).** A card shows the tank's primary, secondary and passive weapon by full name, as today's screen does, which the first mockups had lost. The label is "Tier", never "Class".
+- **The in-run Edit menu** shows the same full list as the new upgrade screen (decided on 2026-12-06). Whether it also gets the Suggested section is not decided.
 - **Usable** means the tank is marked usable by the player (role rule, workstream G), its tier is unlocked, its weapons are unlocked and its weapon points fit the level's budget.
 
 ### I. Further gameplay
@@ -1282,7 +1328,7 @@ Players report problems and ideas from inside the game, as issues in the private
 
 - **Phones.** The target is a mid-range phone. The maintainer's high-end iPhone is the main test device, so iPhone Safari and an installed copy are tested throughout. Frame-time, memory and download-size limits are set once the wide view runs on a phone, and large tanks and large enemy sources are part of that test. Browser emulation is not enough: sound, graphics-context loss and the editor's touch controls are checked on real devices.
 - **Accessibility.** Menus, the editor and the workshop are usable by keyboard with a visible focus. Text has enough contrast. A setting reduces flashes and screen shake.
-- **Mockups for new screens.** Every new screen gets mockups that the maintainer judges before it is built: 4 variants for the editor (workstream E), 2 for each other screen, such as the enemy sources screen, the upgrade screen and the workshop pages (decided on 2026-12-06). New screens follow the style the game has today: the first mockups of the enemy sources and upgrade screens were rejected for looking completely apart from the bubbly feeling of the current game (decided on 2026-12-06).
+- **Mockups for new screens.** Every new screen gets mockups that the maintainer judges before it is built: 4 variants for the editor (workstream E), 2 for each other screen, such as the enemy sources screen, the upgrade screen and the workshop pages (decided on 2026-12-06). New screens follow the style the game has today: the first mockups of the enemy sources and upgrade screens were rejected for looking completely apart from the bubbly feeling of the current game (decided on 2026-12-06). Three rounds on 2026-12-07 chose the enemy sources layout, the upgrade screen layout and the editor layout (section 2, "Decided on 2026-12-07, for step 9 (mockups)").
 - **Works without the backend.** The game, the editor and installed packs keep working when the server is down or the device is offline.
 - **Name and rights.** Soap Tank lives at `soaptank.net` (section 3). The name and the documents are Soap Tank's own. The stand-in artwork still uses part names, texts, layouts and colors taken from the original game (`NOTICE.md`), and those stay for now by decision. Before the public launch come the artwork overhaul and the terms under which players publish tanks.
 
@@ -1323,6 +1369,8 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 - How link preview pages are routed on the same site address (workstream D).
 - Tank roles (workstream G, "Role rule"): how the two role marks enter the code and the build's identity (workstream D still says a build is made for one role), how "the same stats" relates to the player health factor per tier (section 2, step 6), and what a tank marked for both does where one role is picked: the editor's Test, the code window and publishing.
 - Whether old codes from the original game equal today's format (workstream D, "Today's codes"). A fact to check, then report, before that part is built.
+- The GP and BP caps for tiers 7 and 8 are left to step 12 by decision (section 2, "Decided on 2026-12-07, for step 9 (mockups)"). Step 9 keeps today's cap of 100 BP.
+- How many tanks the upgrade screen's Suggested section shows, and what it shows for a player without favorites (workstream H).
 
 **Proposed, not yet confirmed:**
 
@@ -1339,6 +1387,8 @@ Also decided for step 7 and recorded in section 2: no aim limit for now, how muc
 Also decided for step 8 and recorded in section 2: the movement rule, the most recently used device, stick aim and teleport distance, where handling values are shown, the map key, refused conflicting bindings, gamepad rebinding, who sees touch controls, the secondary-fire button, how aim assist values are set (the starting values themselves are unconfirmed), portrait, separate volume sliders, app icons, the update notice, IndexedDB for run saves, what a run save is, pickups at a field clear, Continue, what makes a save no longer match, the arena mode (a World option), the basic arena, the `/arena` address, graphics context loss, audio after a tab switch, the iPhone silent switch, the restored position, the tanks and avatar library stored in a save, the installed app display mode, asking before a new game replaces a save, page zoom, what a run save leaves out (the player's own effects, uncollected bubbles) and keeps (allies), a save belonging to its profile, Duplicate and Download leaving the run save out, who does the second review, two devices in the same instant, that the volume sliders replace the on/off switches and what they are called, Escape while rebinding, leaving the hotkey menu, what the map key opens, an older profile that already uses a key that a new action has as its default (the old binding wins), pushes ignoring the speed cap, longer coasting after a diagonal push, the right-click menu on the game stage, the pointer on the menu for actions without a key, where the update notice shows, Efficiency Mode and volume, sticks giving only a direction, the gamepad in menus, the portrait pause button, the large map in portrait, settings, tank info and the start screen in portrait, the arena field edge, zero health in the arena, the damage target, what the pointer for actions without a key looks at, the gamepad teleport with the aim stick at rest, the tank hidden behind settings and tank info in portrait, the New game button, a damaged saved run, the arena panel, arena slow motion, the arena menu button, hints on controls that act on tap, the touch secondary-fire button resting at a fixed spot, the Swap sticks setting, aim assist and the arena damage target, aim assist and teleport, where the aim assist switch sits, separate touch and gamepad aim distances, the save after a game update (Continue with a notice, replacing the old save without a confirm, tanks from the profile, the same enemy choice), a save from a newer game version, the arena panel while a touch stick is held, the word "Click" in hints on touch, creator hints on touch, and the hold time for hints.
 
 Also decided for step 9 and recorded in section 2 ("Decided on 2026-12-06, for step 9"): the tank code format, import of old codes, the address spellings, tank roles as two marks, mockups for new screens, the look of new screens, the editor layout, quick play and the "Enemy sources" button, mixed-mode weighing, search and favorites on the upgrade screen, the in-run Edit menu, no VPS and its cost, backend hosting in the homelab, the backend domain, self-hosted error reporting and uptime, where the backups go, placeholder terms, the guest library at first login, bans and appeals, who picks the limit numbers, and the allowed overlap in the step 9 order.
+
+Also decided for step 9 on 2026-12-07 and recorded in section 2 ("Decided on 2026-12-07, for step 9 (mockups)"): the style of the mockups, the enemy sources layout, the editor on a phone, no scale control, the nudge steps, the mirror modes, the editor layout, no layers and the placed-parts list with its menu, several parts selected, the point caps of tiers 7 and 8, the upgrade screen layout and cards, the suggested tanks and the word "Tier".
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 
