@@ -97,8 +97,8 @@ describe('drafts as text', () => {
       back = decodeEditorDrafts(encodeEditorDrafts('p1', kept), 'p1')[key];
     expect(kept[key].redo).toHaveLength(PERSISTED_HISTORY + 10);
     expect(back.redo).toHaveLength(PERSISTED_HISTORY);
-    // The next redo is the last one, and it is kept.
-    expect(back.redo.at(-1)).toEqual(kept[key].redo.at(-1));
+    // The newest ones are kept in order: the next redo is the last one.
+    expect(back.redo).toEqual(kept[key].redo.slice(-PERSISTED_HISTORY));
     expect(back.design).toEqual(kept[key].design);
   });
 
