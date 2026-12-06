@@ -29,15 +29,17 @@ function filled(): Profile {
     tanks: [enemy],
     settings: { ...DEFAULT_SETTINGS, drawSize: 1.25, h1: 'ArrowUp' },
     achievements: ['Tank Creator'],
+    favoriteTanks: ['L10000001'],
     nextTankId: 10000002,
   };
 }
 
 test('the file is the stored record as 2-space indented JSON', () => {
   const text = profileToFile({ ...filled(), settings: { ...filled().settings, efficient: true } });
-  expect(text).toStartWith('{\n  "version": 7,\n  "id": "ada-id",\n  "name": "Ada",');
+  expect(text).toStartWith('{\n  "version": 8,\n  "id": "ada-id",\n  "name": "Ada",');
   const record = JSON.parse(text);
-  expect(record.version).toBe(7);
+  expect(record.version).toBe(8);
+  expect(record.favoriteTanks).toEqual(['L10000001']);
   expect(record.settings.efficient).toBe(false);
   expect(Object.keys(record)).toContain('lastPlayed');
 });
@@ -79,12 +81,15 @@ test('the file keeps a chosen or an unchosen draw size, and an old zoom is dropp
 
 test('a version 3 file loads its switches as volumes; stored volumes are kept in range', () => {
   const { soundVolume: _s, musicVolume: _m, ...old } = filled().settings;
+  // A version 3 record has no favorites; the upgrade gives it an empty list.
+  const { favoriteTanks: _f, ...v3 } = filled();
+  const noFavorites = { ...filled(), favoriteTanks: [] };
   const switched = (music: boolean) =>
-    JSON.stringify({ ...filled(), version: 3, settings: { ...old, sound: true, music } });
-  expect(profileFromFile(switched(true))).toEqual({ ok: true, profile: filled() });
+    JSON.stringify({ ...v3, version: 3, settings: { ...old, sound: true, music } });
+  expect(profileFromFile(switched(true))).toEqual({ ok: true, profile: noFavorites });
   expect(profileFromFile(switched(false))).toEqual({
     ok: true,
-    profile: { ...filled(), settings: { ...filled().settings, musicVolume: 0 } },
+    profile: { ...noFavorites, settings: { ...filled().settings, musicVolume: 0 } },
   });
   const volumes = (soundVolume: unknown, musicVolume: unknown) => {
     const result = profileFromFile(
@@ -101,11 +106,17 @@ test('a version 3 file loads its switches as volumes; stored volumes are kept in
 
 test('a version 1 file upgrades to the default name and no last-played time', () => {
   // A real version 1 file has no name, no last-played time and no id.
-  const { name: _n, lastPlayed: _l, id: _i, ...v1 } = { ...filled(), version: 1 };
+  const {
+    name: _n,
+    lastPlayed: _l,
+    id: _i,
+    favoriteTanks: _f,
+    ...v1
+  } = { ...filled(), version: 1 };
   const read = profileFromFile(JSON.stringify(v1, null, 2));
   expect(read).toEqual({
     ok: true,
-    profile: { ...filled(), name: 'Player', lastPlayed: null, id: '' },
+    profile: { ...filled(), name: 'Player', lastPlayed: null, id: '', favoriteTanks: [] },
   });
 });
 
@@ -155,7 +166,7 @@ test('each bad input gives its reason', () => {
   expect(reason('')).toContain('not valid JSON');
   for (const text of ['null', '42', '[]', '"x"', '{}', '{"version":"2"}', '{"version":0}'])
     expect(reason(text)).toBe('This file is not a profile.');
-  expect(reason(JSON.stringify({ ...filled(), version: 8 }))).toContain('newer version');
+  expect(reason(JSON.stringify({ ...filled(), version: 9 }))).toContain('newer version');
 });
 
 test('a step that fails gives the failed-upgrade reason', () => {

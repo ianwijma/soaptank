@@ -443,6 +443,12 @@ export interface Profile {
   enemySources: EnemySources;
   settings: Settings;
   achievements: string[];
+  /**
+   * The ids of the tanks this profile marked as favorites (built-in and own tanks alike), in the
+   * order they were marked. Kept per profile slot. The upgrade screen suggests them first. An id
+   * whose tank is gone stays here and is simply not suggested.
+   */
+  favoriteTanks: string[];
   nextTankId: number;
 }
 export interface WorldEvent {

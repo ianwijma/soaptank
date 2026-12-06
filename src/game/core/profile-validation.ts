@@ -38,8 +38,39 @@ export function defaultProfile(): Profile {
     enemySources: { ...DEFAULT_ENEMY_SOURCES, sources: [] },
     settings: { ...DEFAULT_SETTINGS },
     achievements: [],
+    favoriteTanks: [],
     nextTankId: 10000001,
   };
+}
+
+/** The most favorites a profile keeps; more than a profile holds tanks, built-in ones included. */
+export const FAVORITE_TANKS_MAX = 300;
+
+/** A stored list of favorite tank ids: strings of 1 to 64 characters, once each, at most 300. */
+export function validFavorites(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  for (const id of value)
+    if (typeof id === 'string' && id.length >= 1 && id.length <= PROFILE_ID_MAX) seen.add(id);
+  return [...seen].slice(0, FAVORITE_TANKS_MAX);
+}
+
+/**
+ * The profile with a tank marked or unmarked as a favorite. A new favorite goes last; at the limit
+ * it is refused (the profile comes back unchanged).
+ */
+export function setFavorite(profile: Profile, tankId: string, favorite: boolean): Profile {
+  const has = profile.favoriteTanks.includes(tankId);
+  if (favorite === has) return profile;
+  if (!favorite)
+    return { ...profile, favoriteTanks: profile.favoriteTanks.filter((id) => id !== tankId) };
+  if (
+    !tankId ||
+    tankId.length > PROFILE_ID_MAX ||
+    profile.favoriteTanks.length >= FAVORITE_TANKS_MAX
+  )
+    return profile;
+  return { ...profile, favoriteTanks: [...profile.favoriteTanks, tankId] };
 }
 
 export function validateDesign(value: unknown): value is TankDesign {
@@ -212,6 +243,7 @@ export function validateProfile(record: Record<string, unknown>, version: number
     achievements: Array.isArray(p.achievements)
       ? p.achievements.filter((n) => typeof n === 'string').slice(0, 30)
       : [],
+    favoriteTanks: validFavorites(p.favoriteTanks),
     nextTankId: Number.isSafeInteger(p.nextTankId) ? p.nextTankId! : 10000001,
   };
 }

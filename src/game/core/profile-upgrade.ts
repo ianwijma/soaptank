@@ -4,7 +4,7 @@
  */
 
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 7;
+export const PROFILE_VERSION = 8;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -77,6 +77,8 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
       aimAssist: true,
     },
   }),
+  // 7 -> 8: the profile can mark favorite tanks for the upgrade screen. An older profile has none.
+  (stored) => ({ ...stored, favoriteTanks: [] }),
 ];
 
 export type ProfileUpgrade =

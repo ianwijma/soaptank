@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { profileFromFile } from '../src/game/core/profile-file';
-import { validateProfile } from '../src/game/core/profile-validation';
+import {
+  defaultProfile,
+  FAVORITE_TANKS_MAX,
+  setFavorite,
+  validateProfile,
+} from '../src/game/core/profile-validation';
 import { unsetKeysNotice } from '../src/game/core/settings-screen';
 import {
   PROFILE_UPGRADES,
@@ -24,13 +29,44 @@ function chain(log: string[]): ProfileUpgradeStep[] {
 }
 
 test('the real chain has one step per version below the current one', () => {
-  expect(PROFILE_VERSION).toBe(7);
+  expect(PROFILE_VERSION).toBe(8);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
+});
+
+test('step 7 -> 8 gives an older profile an empty favorites list and keeps the rest', () => {
+  const stored = { version: 7, name: 'Ada', tanks: [], settings: { aimAssist: false } };
+  expect(upgradeProfile(stored)).toEqual({
+    ok: true,
+    value: { ...stored, version: 8, favoriteTanks: [] },
+  });
+  // The whole chain from version 1 ends with the list too, and the input is untouched.
+  const old = { version: 1 };
+  const all = upgradeProfile(old);
+  expect(all.ok && all.value.favoriteTanks).toEqual([]);
+  expect(old).toEqual({ version: 1 });
+});
+
+test('favorites: a stored list is cleaned, a bad one is empty, marking and unmarking work', () => {
+  const read = (favoriteTanks: unknown) => validateProfile({ favoriteTanks }, 8).favoriteTanks;
+  expect(read(['a', 'b', 'a', 3, '', 'x'.repeat(65), null, 'c'])).toEqual(['a', 'b', 'c']);
+  expect(read('a')).toEqual([]);
+  expect(read(undefined)).toEqual([]);
+  expect(read(Array.from({ length: 400 }, (_, i) => `t${i}`))).toHaveLength(FAVORITE_TANKS_MAX);
+  const profile = defaultProfile();
+  const marked = setFavorite(setFavorite(profile, 'avatar-2', true), 'L1', true);
+  expect(marked.favoriteTanks).toEqual(['avatar-2', 'L1']);
+  expect(setFavorite(marked, 'L1', true)).toBe(marked);
+  expect(setFavorite(marked, 'avatar-2', false).favoriteTanks).toEqual(['L1']);
+  expect(setFavorite(marked, 'nope', false)).toBe(marked);
+  expect(setFavorite(profile, '', true)).toBe(profile);
+  const full = { ...profile, favoriteTanks: read(Array.from({ length: 300 }, (_, i) => `t${i}`)) };
+  expect(setFavorite(full, 'one-more', true)).toBe(full);
+  expect(profile.favoriteTanks).toEqual([]);
 });
 
 test('step 6 -> 7 turns aim assist on and keeps every other setting', () => {
   const settings = { swapSticks: true, g7: 'Pad0' };
-  expect(upgradeProfile({ version: 6, name: 'Ada', settings })).toEqual({
+  expect(upgradeProfile({ version: 6, name: 'Ada', settings }, PROFILE_UPGRADES, 7)).toEqual({
     ok: true,
     value: { version: 7, name: 'Ada', settings: { ...settings, aimAssist: true } },
   });
