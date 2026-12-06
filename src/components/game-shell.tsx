@@ -1173,7 +1173,6 @@ export default function GameShell() {
             {pack && profile && screen === 'library' ? (
               <TankLibrary
                 key={session}
-                pack={pack}
                 tanks={profile.tanks}
                 onBack={() => showScreen('menu')}
                 onEdit={(t) => edit(t)}

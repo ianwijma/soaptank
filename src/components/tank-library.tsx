@@ -1,6 +1,5 @@
 'use client';
 import { useState } from 'react';
-import type { AssetPack } from '@/game/assets/asset-pack';
 import type { TankDesign } from '@/game/core/types';
 import { exportDesign, importDesign } from '@/game/services/profile';
 import { viewerTankIdentity } from '@/game/core/viewer-storage';
@@ -9,7 +8,6 @@ import { TankCodeDialog } from './tank-code-dialog';
 import { TankPreview } from './tank-preview';
 import { Icon } from './ui';
 export function TankLibrary({
-  pack,
   tanks,
   onEdit,
   onImport,
@@ -17,7 +15,6 @@ export function TankLibrary({
   onDelete,
   onBack,
 }: {
-  pack: AssetPack;
   tanks: TankDesign[];
   onEdit: (t: TankDesign) => void;
   onImport: (t: TankDesign) => void;
@@ -71,7 +68,7 @@ export function TankLibrary({
           {tanks.map((t) => (
             <article key={`${t.id}:${t.avatar}:${viewerTankIdentity(t)}`}>
               <button className="saved-tank-image" onClick={() => onEdit(t)}>
-                <TankPreview tank={t} pack={pack} size={110} />
+                <TankPreview tank={t} size={110} />
                 <strong>{t.name}</strong>
                 <span>
                   {t.avatar ? 'Avatar' : 'Enemy'} · Class {t.classId}
