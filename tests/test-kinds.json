@@ -236,6 +236,7 @@
     "world-motion.test.ts": "presentation",
     "world-poses.test.ts": "engine",
     "world-state.test.ts": "engine",
+    "world-usable-offers.test.ts": "engine",
     "world.test.ts": "engine"
   },
   "e2e": {
