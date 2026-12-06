@@ -1,0 +1,168 @@
+// What the new editor's canvas draws around and over the tank: the tier rings, the mirror lines,
+// the red outline of parts that are not valid, and the mini-map. Plain 2D canvas calls in CSS
+// pixels (`dpr` turns them into device pixels); the tank itself is drawn by `paintShapes` from
+// `tank-shapes.ts`. The view transform is `core/editor-view.ts`; nothing here owns state.
+
+import {
+  tankToMinimap,
+  tankToScreen,
+  type Bounds,
+  type EditorView,
+  type Viewport,
+} from '../core/editor-view';
+import type { TankPart } from '../core/types';
+import type { TankShape } from './tank-shapes';
+
+/** A line of the mirror: `y` is the horizontal line y = 0, `x` the vertical line x = 0. */
+export type MirrorLine = 'x' | 'y';
+
+/**
+ * How far each part's artwork reaches from the part's own position, in tank units, read from the
+ * shapes drawn for it (a weapon sticks out further than its radius). A part without shapes is not
+ * in the result.
+ */
+export function artworkReach(
+  shapes: readonly TankShape[],
+  parts: readonly Pick<TankPart, 'key' | 'x' | 'y'>[],
+): Map<string, number> {
+  const origin = new Map(parts.map((p) => [p.key, p] as const)),
+    reach = new Map<string, number>();
+  for (const { part, matrix, ellipses } of shapes) {
+    const from = origin.get(part);
+    if (!from) continue;
+    const [a, b, c, d, e, f] = matrix,
+      // The leaves are scaled alike in both directions: a part's scale and its art's own.
+      scale = Math.hypot(a, b);
+    for (const ellipse of ellipses) {
+      const x = a * ellipse.x + c * ellipse.y + e,
+        y = b * ellipse.x + d * ellipse.y + f,
+        size = (Math.max(ellipse.rx, ellipse.ry) + (ellipse.stroke?.width ?? 0) / 2) * scale,
+        far = Math.hypot(x - from.x, y - from.y) + size;
+      if (Number.isFinite(far)) reach.set(part, Math.max(reach.get(part) ?? 0, far));
+    }
+  }
+  return reach;
+}
+
+const INK = '210 251 255';
+const rgba = (alpha: number) => `rgb(${INK} / ${alpha})`;
+
+export interface BackdropOptions {
+  /** The radius of each tier's ring, tier 1 first. */
+  rings: readonly number[];
+  /** The tank's tier (1 to ...): its ring stands out. */
+  tier: number;
+  /** The mirror lines of the mode in use. */
+  lines: readonly MirrorLine[];
+}
+
+/** Clears the canvas and draws the tier rings and the mirror lines under the tank. */
+export function drawBackdrop(
+  ctx: CanvasRenderingContext2D,
+  view: Readonly<EditorView>,
+  viewport: Viewport,
+  dpr: number,
+  { rings, tier, lines }: BackdropOptions,
+) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, viewport.width, viewport.height);
+  const middle = tankToScreen(view, viewport, { x: 0, y: 0 });
+  rings.forEach((radius, index) => {
+    const current = index + 1 === tier;
+    ctx.beginPath();
+    ctx.arc(middle.x, middle.y, radius * view.zoom, 0, Math.PI * 2);
+    if (current) {
+      ctx.fillStyle = rgba(0.05);
+      ctx.fill();
+    }
+    ctx.lineWidth = current ? 2 : 1;
+    ctx.strokeStyle = rgba(current ? 0.5 : 0.2);
+    ctx.stroke();
+  });
+  ctx.save();
+  ctx.setLineDash([9, 7]);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgb(141 233 248 / 0.85)';
+  ctx.fillStyle = 'rgb(141 233 248 / 0.95)';
+  ctx.font = '13px Verdana, Arial, sans-serif';
+  for (const line of lines) {
+    ctx.beginPath();
+    if (line === 'y') {
+      ctx.moveTo(0, middle.y);
+      ctx.lineTo(viewport.width, middle.y);
+    } else {
+      ctx.moveTo(middle.x, 0);
+      ctx.lineTo(middle.x, viewport.height);
+    }
+    ctx.stroke();
+  }
+  if (lines.length) {
+    ctx.setLineDash([]);
+    ctx.fillText('mirror axis', 10, Math.min(viewport.height - 6, Math.max(16, middle.y - 8)));
+  }
+  ctx.restore();
+}
+
+/** A red dashed outline round each of `parts`, over the tank: they are not valid where they are. */
+export function drawInvalidOutlines(
+  ctx: CanvasRenderingContext2D,
+  view: Readonly<EditorView>,
+  viewport: Viewport,
+  dpr: number,
+  parts: readonly Pick<TankPart, 'key' | 'x' | 'y' | 'radius' | 'scale'>[],
+  reach: ReadonlyMap<string, number>,
+) {
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.setLineDash([6, 4]);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#ff6b5a';
+  ctx.fillStyle = 'rgb(255 107 90 / 0.14)';
+  for (const part of parts) {
+    const at = tankToScreen(view, viewport, part),
+      radius = (reach.get(part.key) ?? Math.abs(part.radius * part.scale)) * view.zoom + 4;
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, Math.max(radius, 6), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The colours of a part in the mini-map: bubbles blue, everything else gold, as in the art. */
+const MINIMAP_BODY = '#35a9e6';
+const MINIMAP_WEAPON = '#d6a900';
+
+/**
+ * The tank in the mini-map: the largest tier's ring and each part as a dot, scaled into `size` as
+ * `world` is (the same layout as `minimapFrame` and `minimapToTank` of `core/editor-view.ts`).
+ */
+export function drawMinimap(
+  ctx: CanvasRenderingContext2D,
+  world: Bounds,
+  size: Viewport,
+  dpr: number,
+  ring: number,
+  parts: readonly Pick<TankPart, 'key' | 'type' | 'x' | 'y' | 'radius' | 'scale'>[],
+  reach: ReadonlyMap<string, number>,
+) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size.width, size.height);
+  const middle = tankToMinimap(world, size, { x: 0, y: 0 }),
+    edge = tankToMinimap(world, size, { x: ring, y: 0 });
+  ctx.beginPath();
+  ctx.arc(middle.x, middle.y, Math.abs(edge.x - middle.x), 0, Math.PI * 2);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = rgba(0.3);
+  ctx.stroke();
+  for (const part of parts) {
+    const at = tankToMinimap(world, size, part),
+      reached = reach.get(part.key) ?? Math.abs(part.radius * part.scale),
+      far = tankToMinimap(world, size, { x: part.x + reached, y: part.y }),
+      radius = Math.max(1.2, Math.abs(far.x - at.x));
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = part.type < 2000 ? MINIMAP_BODY : MINIMAP_WEAPON;
+    ctx.fill();
+  }
+}

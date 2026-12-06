@@ -13,17 +13,28 @@ import {
   type EditorSnapshots,
   type EditorTimeline,
 } from '@/game/simulation/editor-history';
+import { modeAxes } from '@/game/simulation/editor-mirror';
+import { validPlacement } from '@/game/simulation/editor-placement';
+import { EditorCanvas } from './editor-canvas';
 import { EditorLeftDock } from './editor-left-dock';
 import { EditorStatsBar } from './editor-stats-bar';
 import { EditorTopBar } from './editor-top-bar';
 import './editor.css';
 
+/** The highest tier a tank may have in the standalone editor. */
+const MAX_TIER = 6;
+/**
+ * The mirror lines drawn until the mirror dock chooses them: the top-bottom mode, as new parts
+ * are placed today.
+ */
+const MIRROR_LINES = modeAxes('top-bottom');
+
 /**
  * The new tank editor's frame (plan, workstream E; shown only behind `/editor?layout=new` until it
  * replaces the old one): the top bar, three docks and the stats bar, laid out over the whole
- * window. The docks and the canvas are empty slots; the steps that fill them come after this one.
- * Back, Undo and Redo work and the stats follow the build, which the session keeps as it does for
- * the old editor.
+ * window. The canvas shows the tank with zoom, pan and a mini-map; the docks are empty slots that
+ * the steps after this one fill. Back, Undo and Redo work and the stats follow the build, which the
+ * session keeps as it does for the old editor.
  */
 export function EditorScreen({
   initial,
@@ -66,6 +77,16 @@ export function EditorScreen({
   const stats = useMemo(
     () => editorStatsBar(design.parts, design.avatar, level),
     [design.parts, design.avatar, level],
+  );
+  // A part past the edge stays where it is and is outlined; saving is refused for it later.
+  const invalid = useMemo(
+    () =>
+      new Set(
+        design.parts
+          .filter((part) => !validPlacement(part, stats.tierNumber, MAX_TIER))
+          .map((part) => part.key),
+      ),
+    [design.parts, stats.tierNumber],
   );
 
   // Hands the work to the session when it changes, but not as the editor opens.
@@ -110,9 +131,12 @@ export function EditorScreen({
         onRedo={() => move(redoEditorStep(timeline))}
       />
       <EditorLeftDock placed={design.parts.length} />
-      <section className="editor-canvas-slot" aria-label="Tank">
-        <p className="editor-empty">The tank is drawn here.</p>
-      </section>
+      <EditorCanvas
+        parts={design.parts}
+        tier={stats.tierNumber}
+        lines={MIRROR_LINES}
+        invalid={invalid}
+      />
       <aside className="editor-dock editor-right-dock" aria-label="Selected part">
         <p className="editor-empty">Select a part to see it here.</p>
       </aside>

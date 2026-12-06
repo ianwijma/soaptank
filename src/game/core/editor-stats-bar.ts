@@ -22,6 +22,8 @@ export interface EditorStatsBar {
   /** Complexity (bubble points) used and allowed. */
   bp: EditorMeter;
   tier: string;
+  /** The tier as a number (1 to 6), for what is drawn by it. */
+  tierNumber: number;
   health: string;
   speed: string;
   turnRate: string;
@@ -60,6 +62,7 @@ export function editorStatsBar(
     gp: meter(gp, creatorBudget(stats.tier, level, asPlayer)),
     bp: meter(bp, EDITOR_BP_CAP),
     tier: `Tier ${stats.tier}`,
+    tierNumber: stats.tier,
     health: String(stats.health),
     // A player's speed is its tier's factor, shown as a percent as the old creator does.
     speed: avatar ? `${Math.round(stats.speed * 100)}%` : trimmed(stats.speed),
