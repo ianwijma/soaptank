@@ -91,7 +91,9 @@ export function UpgradePanel({
   onEdit: (tank: TankDesign) => void;
   onBack?: () => void;
 }) {
-  const [browsing, setBrowsing] = useState(suggested.length === 0),
+  // The Edit menu has no suggestions: its list is the whole screen, between the header and the foot.
+  const whole = suggested.length === 0;
+  const [browsing, setBrowsing] = useState(whole),
     [ready, setReady] = useState(menu.motion.bottomHandlersAttached);
   useSyncExternalStore(menu.subscribe, menu.snapshot, menu.snapshot);
   const foreground = useRef<HTMLDivElement>(null),
@@ -130,11 +132,24 @@ export function UpgradePanel({
   };
   // Escape closes the list first, when the list is a panel over the main screen.
   const closeKey =
-    browsing && suggested.length
+    browsing && !whole
       ? () => setBrowsing(false)
       : onBack && menu.motion.cardInputEnabled
         ? onBack
         : undefined;
+  const browse = (
+    <Browse
+      panelRef={panel}
+      tanks={tanks}
+      current={current}
+      favorites={favoriteSet}
+      input={input}
+      onFavorite={toggle}
+      onSelect={pick}
+      onEdit={(tank) => input && onEdit(tank)}
+      onClose={whole ? undefined : () => setBrowsing(false)}
+    />
+  );
   return (
     <Dialog
       title="Upgrade your tank"
@@ -144,7 +159,7 @@ export function UpgradePanel({
       onClose={closeKey}
     >
       <div ref={foreground} className="upgrade-foreground" data-upgrade-ready={input}>
-        <div className="upgrade-main" inert={browsing}>
+        <div className="upgrade-main" inert={browsing && !whole}>
           <header className="upgrade-top">
             <h2 className="bubble-lettering">Upgrade Your Tank</h2>
             <button
@@ -157,7 +172,8 @@ export function UpgradePanel({
               Edit Your Current Tank
             </button>
           </header>
-          {suggested.length ? (
+          {whole ? browse : null}
+          {!whole ? (
             <section className="upgrade-suggested" aria-label="Suggested for you">
               <p className="upgrade-heading">
                 <b>Suggested for you</b> <small>Choose or modify a premade tank</small>
@@ -204,7 +220,7 @@ export function UpgradePanel({
               </div>
             </section>
           ) : null}
-          {chips.length ? (
+          {!whole && chips.length ? (
             <div className="upgrade-favorites" role="group" aria-label="Your favorites">
               <span className="upgrade-label">
                 <span aria-hidden="true">★</span> Your favorites
@@ -229,16 +245,18 @@ export function UpgradePanel({
               ) : null}
             </div>
           ) : null}
-          <button
-            ref={browseButton}
-            type="button"
-            className="upgrade-browse"
-            disabled={!input}
-            onClick={() => setBrowsing(true)}
-          >
-            <Icon name="library" size={16} />
-            Browse all {tanks.length} tanks
-          </button>
+          {!whole ? (
+            <button
+              ref={browseButton}
+              type="button"
+              className="upgrade-browse"
+              disabled={!input}
+              onClick={() => setBrowsing(true)}
+            >
+              <Icon name="library" size={16} />
+              Browse all {tanks.length} tanks
+            </button>
+          ) : null}
           <footer className="upgrade-foot">
             <span className="upgrade-soon">
               <i>SOON</i> Workshop tanks
@@ -255,19 +273,7 @@ export function UpgradePanel({
             ) : null}
           </footer>
         </div>
-        {browsing ? (
-          <Browse
-            panelRef={panel}
-            tanks={tanks}
-            current={current}
-            favorites={favoriteSet}
-            input={input}
-            onFavorite={toggle}
-            onSelect={pick}
-            onEdit={(tank) => input && onEdit(tank)}
-            onClose={suggested.length ? () => setBrowsing(false) : undefined}
-          />
-        ) : null}
+        {!whole && browsing ? browse : null}
       </div>
     </Dialog>
   );
