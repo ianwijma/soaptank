@@ -68,6 +68,15 @@ describe('World.usableOffers', () => {
     expect(found[0].tank.parts.map((p) => p.type)).toEqual(newer.parts.map((p) => p.type));
   });
 
+  test('a locked library form does not hide the built-in tank of the same id', () => {
+    const locked = own(AVATARS[0].id, [3001]), // Sticky Burst, from level 2
+      at0 = worldAt(0, [locked]).usableOffers(),
+      at2 = worldAt(2, [locked]).usableOffers();
+    expect(at0.map((u) => u.tank.id)).toEqual(ids(worldAt(0)));
+    expect(at0[0].tank.parts).toEqual(AVATARS[0].parts);
+    expect(at2.find((u) => u.tank.id === locked.id)!.tank.parts).toEqual(locked.parts);
+  });
+
   test('the answer is the usable-tank function over the built-in tanks and the library', () => {
     const library = [own('L1', [2001]), own('L2', [2002, 2002])];
     for (let level = 0; level <= MAX_LEVEL; level++)

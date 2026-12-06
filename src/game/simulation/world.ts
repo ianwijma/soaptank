@@ -1470,14 +1470,17 @@ export class World {
    * tanks and the run's avatar library, each judged by `usableTanks`. The new upgrade screen and
    * the in-run Edit menu list this. Pure: no random number is drawn, no part is unlocked and
    * nothing is changed, so it can be asked at any time. Built-in tanks come first, then the
-   * library; a tank in both lists under one id is listed once, in its library form (the newest
-   * form wins, as in the default-tank lookup). The level alone decides: the unlocks that a
+   * library; a tank in both lists under one id is listed once, in its library form if that form is
+   * usable (the newest form wins, as in the default-tank lookup), else in its built-in form. The level alone decides: the unlocks that a
    * downgraded run keeps are not read here.
    */
   usableOffers(): UsableTank[] {
-    const byId = new Map<string, TankDesign>();
-    for (const tank of [...AVATARS, ...this.avatarLibrary]) byId.set(tank.id, tank);
-    return usableTanks([...byId.values()], this.progression.level);
+    const byId = new Map<string, UsableTank>();
+    // Usable first, then one entry per id: a library form that is not usable (a locked weapon)
+    // must not hide the built-in tank of the same id.
+    for (const found of usableTanks([...AVATARS, ...this.avatarLibrary], this.progression.level))
+      byId.set(found.tank.id, found);
+    return [...byId.values()];
   }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
   private withinClassLimit(design: TankDesign) {
