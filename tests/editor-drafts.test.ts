@@ -12,7 +12,7 @@ import {
 import { defaultProfile } from '../src/game/core/profile-validation';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
-import { appendEditorSnapshot } from '../src/game/simulation/editor-history';
+import { appendEditorSnapshot, undoEditorStep } from '../src/game/simulation/editor-history';
 import {
   changeStoredDraft,
   readEditorDrafts,
@@ -51,6 +51,13 @@ function edited(tank: TankDesign, edits: number): EditorDraft {
   }
   return draft;
 }
+/** `draft` with its last `undone` edits undone: they wait in the redo list, the build follows. */
+function undone(draft: EditorDraft, count: number): EditorDraft {
+  let timeline = { history: draft.history, redo: draft.redo };
+  for (let i = 0; i < count; i += 1) timeline = undoEditorStep(timeline);
+  const parts = timeline.history.at(-1) ?? [];
+  return { ...draft, ...timeline, design: { ...draft.design, parts: structuredClone([...parts]) } };
+}
 const drafts = (...tanks: [TankDesign, number][]): EditorDrafts =>
   Object.fromEntries(tanks.map(([tank, edits]) => [editorDraftKey(tank), edited(tank, edits)]));
 
@@ -73,6 +80,47 @@ describe('drafts as text', () => {
     expect(back.history).toHaveLength(PERSISTED_HISTORY);
     expect(back.history.at(-1)).toEqual(kept[key].history.at(-1));
     expect(back.design).toEqual(kept[key].design);
+  });
+
+  test('what undo took away comes back as it was', () => {
+    const key = editorDraftKey(blank),
+      kept = { [key]: undone(edited(blank, 4), 2) };
+    expect(kept[key].redo).toHaveLength(2);
+    const back = decodeEditorDrafts(encodeEditorDrafts('p1', kept), 'p1');
+    expect(back).toEqual(kept);
+    expect(back[key].redo).toHaveLength(2);
+  });
+
+  test('only the redo snapshots nearest to the build are stored', () => {
+    const key = editorDraftKey(blank),
+      kept = { [key]: undone(edited(blank, PERSISTED_HISTORY + 20), PERSISTED_HISTORY + 10) },
+      back = decodeEditorDrafts(encodeEditorDrafts('p1', kept), 'p1')[key];
+    expect(kept[key].redo).toHaveLength(PERSISTED_HISTORY + 10);
+    expect(back.redo).toHaveLength(PERSISTED_HISTORY);
+    // The newest ones are kept in order: the next redo is the last one.
+    expect(back.redo).toEqual(kept[key].redo.slice(-PERSISTED_HISTORY));
+    expect(back.design).toEqual(kept[key].design);
+  });
+
+  test('text of version 1 reads with an empty redo list', () => {
+    const key = editorDraftKey(library),
+      kept = drafts([blank, 2], [library, 1]),
+      parsed = JSON.parse(encodeEditorDrafts('p1', kept)),
+      old = { ...parsed, version: 1 };
+    for (const draft of Object.values<Record<string, unknown>>(old.drafts)) delete draft.redo;
+    const back = decodeEditorDrafts(JSON.stringify(old), 'p1');
+    expect(back).toEqual(kept);
+    expect(back[key].redo).toEqual([]);
+    expect(EDITOR_DRAFTS_VERSION).toBe(2);
+  });
+
+  test('a draft of this version without its redo list is left out', () => {
+    const kept = drafts([blank, 1], [library, 1]),
+      parsed = JSON.parse(encodeEditorDrafts('p1', kept));
+    delete parsed.drafts[editorDraftKey(library)].redo;
+    expect(Object.keys(decodeEditorDrafts(JSON.stringify(parsed), 'p1'))).toEqual([
+      editorDraftKey(blank),
+    ]);
   });
 
   test('a part the editor reached but the library would refuse is kept', () => {
@@ -126,6 +174,8 @@ describe('drafts as text', () => {
         (d.design as TankDesign).parts = [...parts, { ...parts[0] }];
       },
       (d) => ((d.history as TankPart[][])[0] = [{ ...bubble(1), scale: 0 }]),
+      (d) => (d.redo = 'no'),
+      (d) => (d.redo = [[{ ...bubble(1), scale: 0 }]]),
     ];
     for (const change of damage) {
       const record = structuredClone(parsed);
@@ -202,8 +252,8 @@ describe('drafts on the device', () => {
   });
 
   test('a device too small for the history stores the builds alone', () => {
-    const kept = drafts([blank, 30]),
-      key = editorDraftKey(blank),
+    const key = editorDraftKey(blank),
+      kept = { [key]: undone(edited(blank, 30), 5) },
       full = encodeEditorDrafts('p1', kept).length,
       small = encodeEditorDrafts('p1', kept, 1).length;
     expect(small).toBeLessThan(full);
@@ -212,6 +262,7 @@ describe('drafts on the device', () => {
       const back = readEditorDrafts(1, 'p1')[key];
       expect(back.design).toEqual(kept[key].design);
       expect(back.history).toHaveLength(1);
+      expect(back.redo).toEqual([]);
     }, small);
   });
 

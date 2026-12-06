@@ -295,7 +295,8 @@ export function TankCreator({
     if (drag.current || controlBefore.current || nudge.current) return;
     if (handedOn.current.design === design && handedOn.current.history === history) return;
     handedOn.current = { design, history };
-    onWork?.({ design, history });
+    // This editor has no redo: whatever a stored draft held ends with its first edit.
+    onWork?.({ design, history, redo: [] });
   }, [design, history, nudge, onWork]);
   const transform = selectedTransform(displayedParts, selection);
   function beginControl(field: 'scale' | 'rotation') {
