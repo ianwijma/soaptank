@@ -64,6 +64,7 @@
     "editor-drag.test.ts": "engine",
     "editor-palette.test.ts": "engine",
     "editor-mirror.test.ts": "engine",
+    "editor-order.test.ts": "engine",
     "editor-placement.test.ts": "engine",
     "editor-selection.test.ts": "engine",
     "editor-validation.test.ts": "engine",
