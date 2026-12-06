@@ -2,7 +2,11 @@
 // the page's address asks for it as `/editor?layout=new`. Nothing in the game links to it. Pure
 // data, no browser.
 
-/** Whether an address's query (`location.search`) asks for the new editor. */
-export function newEditorRequested(search: string): boolean {
-  return new URLSearchParams(search).get('layout') === 'new';
+import { parseAddress } from './app-frame';
+
+/** Whether an address (`location.pathname` and `location.search`) asks for the new editor. */
+export function newEditorRequested(pathname: string, search: string): boolean {
+  return (
+    parseAddress(pathname) === '/editor' && new URLSearchParams(search).get('layout') === 'new'
+  );
 }

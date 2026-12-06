@@ -147,7 +147,9 @@ export default function GameShell() {
   // switch, `core/editor-layout.ts`); the in-app address changes that follow drop the query, so it
   // is read once. Only the editor outside a run: an edit in a run keeps the old one.
   const [newEditorAsked] = useState(
-    () => typeof window !== 'undefined' && newEditorRequested(window.location.search),
+    () =>
+      typeof window !== 'undefined' &&
+      newEditorRequested(window.location.pathname, window.location.search),
   );
   const [pack, setPack] = useState<AssetPack | null>(null),
     [profile, setProfile] = useState<Profile | null>(null),
@@ -697,21 +699,25 @@ export default function GameShell() {
   function keepWork(
     { design, history, redo }: EditorWork,
     { base, saveName } = editor ?? { base: design, saveName: '' },
-  ) {
+  ): boolean | undefined {
     if (!editor?.draftKey) return;
     const draft = { design, history, redo, base, saveName };
     drafts.current = keepEditorDraft(drafts.current, editor.draftKey, draft);
-    changeDeviceDraft(editor.draftKey, draft);
+    // Whether the device holds it too, for the new editor's "Draft saved".
+    return changeDeviceDraft(editor.draftKey, draft);
   }
   /**
    * Keeps (`draft`) or forgets (`null`) a draft on the device, in the slot of this profile and only
    * while the slot still holds it: a tab left open on a deleted profile writes nothing.
    */
-  function changeDeviceDraft(key: string, draft: EditorDraft | null) {
-    if (slot.current === null || !profile?.id) return;
+  function changeDeviceDraft(key: string, draft: EditorDraft | null): boolean {
+    if (slot.current === null || !profile?.id) return false;
     const held = slotExpectation(slot.current);
-    if (held?.state === 'ok' && held.id === profile.id)
-      changeStoredDraft(slot.current, profile.id, key, draft);
+    return (
+      held?.state === 'ok' &&
+      held.id === profile.id &&
+      changeStoredDraft(slot.current, profile.id, key, draft)
+    );
   }
   /**
    * A draft ends (its tank was saved or deleted). The session lets go at once; the device does so

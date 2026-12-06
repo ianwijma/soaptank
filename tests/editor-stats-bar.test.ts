@@ -54,7 +54,7 @@ describe('the new editor stats bar', () => {
     expect(bar.usableFrom).toBe(usable === null ? 'No level' : String(usable));
   });
 
-  test('an enemy tank shows its speed in pixels a frame', () => {
+  test('an enemy tank shows its speed as the plain number, not a percent', () => {
     const bar = editorStatsBar(STARTER.parts, false, 6),
       stats = tankStats({ parts: STARTER.parts, role: 'enemy' });
     expect(bar.speed).toBe(String(Math.round(stats.speed * 100) / 100));
@@ -97,12 +97,15 @@ describe('the new editor stats bar', () => {
 });
 
 describe('the development switch', () => {
-  test('only ?layout=new asks for the new editor', () => {
-    expect(newEditorRequested('?layout=new')).toBe(true);
-    expect(newEditorRequested('?tank=a&layout=new')).toBe(true);
-    expect(newEditorRequested('')).toBe(false);
-    expect(newEditorRequested('?layout=old')).toBe(false);
-    expect(newEditorRequested('?layout=')).toBe(false);
-    expect(newEditorRequested('?LAYOUT=new')).toBe(false);
+  test('only /editor?layout=new asks for the new editor', () => {
+    expect(newEditorRequested('/editor', '?layout=new')).toBe(true);
+    expect(newEditorRequested('/editor/', '?tank=a&layout=new')).toBe(true);
+    expect(newEditorRequested('/editor', '')).toBe(false);
+    expect(newEditorRequested('/editor', '?layout=old')).toBe(false);
+    expect(newEditorRequested('/editor', '?layout=')).toBe(false);
+    expect(newEditorRequested('/editor', '?LAYOUT=new')).toBe(false);
+    // Other addresses of the frame, and paths it has no area for, never show it.
+    for (const path of ['/', '/library', '/arena', '/other'])
+      expect(newEditorRequested(path, '?layout=new')).toBe(false);
   });
 });

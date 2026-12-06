@@ -47,8 +47,11 @@ export function EditorScreen({
   backLabel: string;
   /** The level that sets the gun points allowed. */
   level: number;
-  /** The build and its history, each time an edit has changed them. */
-  onWork?: (work: EditorWork) => void;
+  /**
+   * The build and its history, each time an edit has changed them. It answers whether the device
+   * holds the draft (false: only the session does, a reload would lose it).
+   */
+  onWork?: (work: EditorWork) => boolean | void;
   onExit: () => void;
   /** Holds the exit request for the browser's Back; the editor has no dialog to ask first. */
   exitGuard?: { current: (() => boolean) | null };
@@ -59,6 +62,7 @@ export function EditorScreen({
     redo: initialRedo ?? [],
   }));
   const [touched, setTouched] = useState(false);
+  const [deviceFailed, setDeviceFailed] = useState(false);
   const stats = useMemo(
     () => editorStatsBar(design.parts, design.avatar, level),
     [design.parts, design.avatar, level],
@@ -69,7 +73,8 @@ export function EditorScreen({
   useEffect(() => {
     if (handedOn.current.design === design && handedOn.current.timeline === timeline) return;
     handedOn.current = { design, timeline };
-    onWork?.({ design, history: timeline.history, redo: timeline.redo });
+    const stored = onWork?.({ design, history: timeline.history, redo: timeline.redo });
+    setDeviceFailed(stored === false);
   }, [design, timeline, onWork]);
 
   // The browser's Back leaves like the Back button: a draft is kept, so nothing is asked.
@@ -97,7 +102,7 @@ export function EditorScreen({
       <EditorTopBar
         name={design.name}
         backLabel={backLabel}
-        draftSaved={resumed || touched}
+        draft={deviceFailed ? 'unsaved' : resumed || touched ? 'saved' : 'none'}
         canUndo={canUndoEditor(timeline)}
         canRedo={canRedoEditor(timeline)}
         onBack={onExit}

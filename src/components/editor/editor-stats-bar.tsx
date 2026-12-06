@@ -16,7 +16,8 @@ function Meter({ label, unit, value }: { label: string; unit: string; value: Edi
         role="meter"
         aria-label={label}
         aria-valuemin={0}
-        aria-valuemax={value.allowed}
+        // A build over its limit still reads as a valid value; the text says it is over.
+        aria-valuemax={Math.max(value.allowed, value.used)}
         aria-valuenow={value.used}
         aria-valuetext={`${value.used} of ${value.allowed} ${unit}${value.over ? ', over the limit' : ''}`}
       >

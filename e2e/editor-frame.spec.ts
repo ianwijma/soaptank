@@ -100,6 +100,58 @@ test('the old editor still opens without the switch', async ({ page }) => {
   await expect(page.locator('.editor-screen')).toHaveCount(0);
 });
 
+test('the switch counts only on the editor address', async ({ page }) => {
+  await page.goto('/?layout=new');
+  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await openEditor(page);
+  await expect(page.locator('.creator')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+});
+
+test('the parts tabs move with the arrow keys', async ({ page }) => {
+  await openNewEditor(page);
+  const available = page.getByRole('tab', { name: 'Available' }),
+    placedTab = page.getByRole('tab', { name: /^Placed/ });
+  await available.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(placedTab).toBeFocused();
+  await expect(placedTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel')).toHaveCount(1);
+  await page.keyboard.press('Home');
+  await expect(available).toHaveAttribute('aria-selected', 'true');
+  // One stop in the Tab order: the tab that is not selected is skipped.
+  await expect(placedTab).toHaveAttribute('tabindex', '-1');
+});
+
+test('a device that refuses the draft says so', async ({ page }) => {
+  await openGame(page);
+  await openEditor(page);
+  await placePart(page, 'Small Bubble');
+  const saved = await saveTank(page, 'Refused Minnow');
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.includes('editor-drafts')) throw new Error('quota');
+      return set.call(this, key, value);
+    };
+  });
+  await openNewEditor(page);
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  await page
+    .locator('.saved-tanks article')
+    .filter({ has: page.getByText(saved.name, { exact: true }) })
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await undo(page).click();
+  await expect(page.locator('.editor-draft')).toHaveText('Draft not saved on this device');
+  await expect(redo(page)).toBeEnabled();
+});
+
 test('the stats follow the loaded tank, and undo and redo walk the work, kept as a draft', async ({
   page,
 }) => {

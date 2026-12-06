@@ -11,7 +11,7 @@ const SOON = 'Not available yet';
 export function EditorTopBar({
   name,
   backLabel,
-  draftSaved,
+  draft,
   canUndo,
   canRedo,
   onBack,
@@ -21,8 +21,11 @@ export function EditorTopBar({
   name: string;
   /** Where Back goes: the screen the editor was opened from. */
   backLabel: string;
-  /** Whether a draft of the work is kept (the work differs from how the tank was opened). */
-  draftSaved: boolean;
+  /**
+   * Whether a draft of the work is kept: not yet (`none`), on the device (`saved`), or only in
+   * this session because the device refused it (`unsaved`).
+   */
+  draft: 'none' | 'saved' | 'unsaved';
   canUndo: boolean;
   canRedo: boolean;
   onBack: () => void;
@@ -44,7 +47,12 @@ export function EditorTopBar({
         </div>
         <div className="editor-name-sub">
           <span className="editor-version">Not published</span>
-          {draftSaved ? <span className="editor-draft">Draft saved</span> : null}
+          {draft === 'saved' ? <span className="editor-draft">Draft saved</span> : null}
+          {draft === 'unsaved' ? (
+            <span className="editor-draft failed" role="status">
+              Draft not saved on this device
+            </span>
+          ) : null}
         </div>
       </div>
       <button

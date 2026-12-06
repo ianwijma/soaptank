@@ -127,6 +127,13 @@
   background: #a6f3ff;
 }
 
+.editor-draft.failed {
+  color: #ffb49b;
+}
+.editor-draft.failed:before {
+  background: #ffb49b;
+}
+
 /* --- Docks ------------------------------------------------------------------------------------ */
 .editor-dock,
 .editor-stats {
