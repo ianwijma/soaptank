@@ -41,7 +41,7 @@ for (const size of [
     // The top bar, the three docks and the stats bar, each in its place and inside the window.
     const top = await box(page, '.editor-top'),
       left = await box(page, '.editor-left-dock'),
-      canvas = await box(page, '.editor-canvas-slot'),
+      canvas = await box(page, '.editor-canvas'),
       right = await box(page, '.editor-right-dock'),
       stats = await box(page, '.editor-stats');
     expect(top.bottom).toBeLessThanOrEqual(left.y + 1);

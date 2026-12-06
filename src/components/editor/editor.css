@@ -190,14 +190,82 @@
   line-height: 1.5;
   color: var(--muted);
 }
-.editor-canvas-slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+
+/* --- Canvas ----------------------------------------------------------------------------------- */
+.editor-canvas {
+  position: relative;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   border-radius: 13px;
-  border: 1px dashed #c7f4ff26;
+}
+.editor-canvas-draw {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.editor-canvas-draw:active {
+  cursor: grabbing;
+}
+.editor-zoom {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 28px;
+  background: #0c3f52d9;
+  border: 1px solid #c7f4ff3b;
+  box-shadow: 0 8px 40px #06273d40;
+}
+.editor-zoom button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 24px;
+  line-height: 1;
+  color: #d9f4fa;
+}
+.editor-zoom button:hover:not(:disabled) {
+  background: #a2d8e933;
+}
+.editor-zoom output {
+  min-width: 60px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: bold;
+  color: #fff;
+}
+.editor-minimap {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: #0c3f52d9;
+  border: 1px solid #c7f4ff3b;
+  box-shadow: 0 8px 40px #06273d40;
+  cursor: pointer;
+  touch-action: none;
+}
+.editor-minimap canvas {
+  display: block;
+}
+.editor-minimap-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #d2fbff;
+  border-radius: 3px;
+  background: #d2fbff18;
+  pointer-events: none;
 }
 
 /* --- Stats bar -------------------------------------------------------------------------------- */
@@ -272,8 +340,12 @@
   .editor-right-dock {
     max-height: 140px;
   }
-  .editor-canvas-slot {
+  .editor-canvas {
     min-height: 160px;
+  }
+  /* The mini-map is for the desktop editor; a narrow window has the Fit button. */
+  .editor-minimap {
+    display: none;
   }
   .editor-stats {
     grid-template-columns: minmax(0, 1fr);
