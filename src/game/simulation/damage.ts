@@ -10,7 +10,7 @@ export function damageTank(world: World, tank: Tank, amount: number, bullet?: Pr
   const damage = ((amount | 0) * (tank.status.weaken > 0 ? 2 : 1)) | 0;
   const target = world.practiceTarget;
   if (target?.tank === tank) {
-    countTargetHit(target, damage);
+    countTargetHit(target, damage, world.stats.frames);
     return;
   }
   if (tank === world.player && world.invulnerable) return;
