@@ -41,7 +41,10 @@ export function usability(tank: TankDesign): UsableTank | null {
 /**
  * The tanks the player can use at this level, in the order given. A tank usable at a level stays
  * usable at every higher one: the tier limit, the unlocked parts and the weapon-point budget only
- * grow with the level (a test holds this).
+ * grow with the level (a test holds this). Unlocks are what a run has reached by `level`
+ * (`usableFromLevel`); a run that was downgraded keeps unlocks of its higher level, which this
+ * level-only answer does not know. A caller that needs them (the in-run Edit menu) passes the
+ * run's own level or extends this with the run's unlock list.
  */
 export function usableTanks(tanks: readonly TankDesign[], level: number): UsableTank[] {
   const usable: UsableTank[] = [];

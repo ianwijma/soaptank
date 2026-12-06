@@ -79,6 +79,18 @@ describe('usable tanks: the four checks', () => {
     expect(ids(MAX_LEVEL, [enemy])).toEqual([]);
     expect(ids(0, [library('L2', [2001])])).toEqual(['L2']);
   });
+  test('the tier must be unlocked', () => {
+    // A tier 2 hull (the body parts of a built-in tier 2 tank) with one Basic Cannon: the weapon
+    // is unlocked and its point fits the budget at level 0, but tier 2 opens at level 1.
+    const hull = AVATARS.find((t) => t.id === 'A10000037')!.parts.filter(
+      (p) => Math.floor(p.type / 1000) === 1,
+    );
+    const tank = { ...library('L1', []), parts: [...hull, part(2001, 'w0')] };
+    expect(weaponPointsAllowed(2, 'player', 0)).toBeGreaterThanOrEqual(1);
+    expect(usability(tank)).toEqual({ tank, tier: 2, fromLevel: 1 });
+    expect(ids(0, [tank])).toEqual([]);
+    expect(ids(1, [tank])).toEqual(['L1']);
+  });
   test('the weapons must be unlocked', () => {
     const tanks = [library('L1', [2001]), library('L2', [2002]), library('L3', [3001])];
     expect(ids(0, tanks)).toEqual(['L1']);
