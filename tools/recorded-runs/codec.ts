@@ -57,6 +57,7 @@ const COMMAND_TYPES: Record<WorldCommand['type'], true> = {
   'close-secondary-help': true,
   'continue-after-win': true,
   'set-avatar-library': true,
+  'set-favorite-tanks': true,
   'arena-spawn-enemy': true,
   'arena-damage-target': true,
   'arena-invulnerable': true,
@@ -248,6 +249,11 @@ function checkCommand(command: unknown, line: number): WorldCommand {
       fail(line, 'a set-avatar-library command needs a designs array');
     checkDesigns(command.designs, line, 'the command.designs');
   }
+  if (
+    command.type === 'set-favorite-tanks' &&
+    !(Array.isArray(command.ids) && command.ids.every((id) => typeof id === 'string'))
+  )
+    fail(line, 'a set-favorite-tanks command needs an ids array of strings');
   const point = (at: unknown) => {
     if (!isObject(at)) fail(line, 'the command.at must be a point');
     checkMembers(at, ['x', 'y'], [], line, 'the command.at');

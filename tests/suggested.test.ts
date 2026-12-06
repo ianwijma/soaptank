@@ -125,6 +125,22 @@ describe('World suggestions', () => {
     expect(world.suggested).toEqual([]);
   });
 
+  test('the favorites arrive as a command, and a later command replaces them', () => {
+    // The upgrade to level 2 suggests from the tanks usable at level 2.
+    const world = new World([], [AVATARS[0], AVATARS[0]], 3);
+    const level2 = usableTanks(AVATARS, 2);
+    const [first, last] = [level2[0].tank.id, level2.at(-1)!.tank.id];
+    world.command({ type: 'set-favorite-tanks', ids: [last] });
+    expect(world.favoriteTanks).toEqual([last]);
+    world.command({ type: 'set-favorite-tanks', ids: [first, last] });
+    expect(world.favoriteTanks).toEqual([first, last]);
+    world.growth = world.growthLength;
+    world.step(emptyInput());
+    expect(world.mode).toBe('upgrade');
+    expect(world.progression.level).toBe(2);
+    expect(world.suggested.slice(0, 2).map((tank) => tank.id)).toEqual([first, last]);
+  });
+
   test('the suggestions draw nothing from the rules stream or the offers', () => {
     const plain = opened(11);
     // Another suggestion stream and other favorites change the suggestions only.

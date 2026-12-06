@@ -57,7 +57,8 @@ import {
 import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
 import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
-import { recordLevelReached, recordProgression } from '@/game/core/profile-validation';
+import { recordLevelReached, recordProgression, setFavorite } from '@/game/core/profile-validation';
+import type { UsableTank } from '@/game/simulation/usable-tanks';
 import { heardVolumes, unsetKeysNotice } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
 import { GameViewport, shownHudLayout } from './game-viewport';
@@ -118,6 +119,9 @@ interface UpgradeContext {
   menu: UpgradeMenu;
   world: World;
   automatic: boolean;
+  /** Every tank the player can use when the menu opened, and the ones the run suggests. */
+  tanks: UsableTank[];
+  suggested: TankDesign[];
 }
 /** The empty design the menu's "Enemy tank creator" opens. */
 function newEnemyTank(): TankDesign {
@@ -204,6 +208,11 @@ export default function GameShell() {
   const slot = useRef<number | null>(null),
     keeper = useRef<RunKeeper | null>(null);
   useEffect(() => (world ? keeper.current?.watch(stage) : undefined), [world, stage]);
+  // The upgrade screen's Suggested draw reads the favorites; no rule does.
+  const favoriteTanks = profile?.favoriteTanks;
+  useEffect(() => {
+    if (world && favoriteTanks) world.command({ type: 'set-favorite-tanks', ids: favoriteTanks });
+  }, [world, favoriteTanks]);
   // Whether the menu has a run to continue; `lookup` is the answer on its way.
   const [savedRun, setSavedRun] = useState<SavedRun['status'] | 'unknown'>('unknown');
   const lookup = useRef<Promise<SavedRun> | null>(null);
@@ -638,9 +647,15 @@ export default function GameShell() {
       },
       target.player.design.classId,
     );
-    // An upgrade has its offers already; an edit asks the World for them (`open-edit-offers`).
-    menu.setupOffers(target.player.design.classId, target.offers);
-    const context = { menu, world: target, automatic };
+    // An upgrade has its suggestions already; an edit asked the World to open its offers
+    // (`open-edit-offers`) and has none. Both list every tank the player can use.
+    const context = {
+      menu,
+      world: target,
+      automatic,
+      tanks: target.usableOffers(),
+      suggested: [...target.suggested],
+    };
     upgradeRef.current = context;
     setUpgrade(context);
   }
@@ -1160,13 +1175,17 @@ export default function GameShell() {
                 ) : null}
                 {upgrade ? (
                   <UpgradePanel
-                    renderScale={renderScale}
-                    efficient={profile.settings.efficient}
-                    pack={pack}
-                    stage={stage}
                     menu={upgrade.menu}
                     active={screen === 'game' && (upgrade.automatic || overlay === 'edit-choice')}
                     current={world.player.design}
+                    suggested={upgrade.suggested}
+                    tanks={upgrade.tanks}
+                    favorites={profile.favoriteTanks}
+                    onFavorite={(tank) =>
+                      updateProfile((p) =>
+                        setFavorite(p, tank.id, !p.favoriteTanks.includes(tank.id)),
+                      )
+                    }
                     onSelect={(tank) => {
                       const type = upgrade.automatic ? 'place-upgrade' : 'edit-player';
                       if (!world.command({ type, design: tank })) return;

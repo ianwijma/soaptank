@@ -1,85 +1,105 @@
 'use client';
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { UpgradeMenu } from '@/game/services/upgrade-menu';
-import type { UpgradeSlotId } from '@/game/core/upgrade-loading';
-import type { AssetPack } from '@/game/assets/asset-pack';
-import type { ArtMatrix } from '@/game/core/art/art-types';
-import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { TankDesign } from '@/game/core/types';
-import { UPGRADE_SCREEN, upgradeWidget, upgradeWeaponSummary } from '@/game/core/upgrade-screen';
-import { CreatorPrimitives } from './creator-controls';
-import { CreatorText } from './creator-text';
-import { UPGRADE_ART_CANVAS, useUpgradeArtwork } from './upgrade-artwork';
-import { Dialog } from './ui';
-import type { RenderScaleSource } from '@/game/services/render-scale';
+import { BUILTIN_TANK_IDS } from '@/game/core/profile-validation';
+import { upgradeWeaponLine } from '@/game/core/upgrade-screen';
+import { groupByTier, favoriteTanksOf, type TierGroup } from '@/game/core/upgrade-list';
+import type { UsableTank } from '@/game/simulation/usable-tanks';
+import { Dialog, Icon } from './ui';
+import { TankPreview } from './tank-preview';
 
-const transform = (m: ArtMatrix) => `matrix(${m.a},${m.b},${m.c},${m.d},${m.tx / 20},${m.ty / 20})`;
-function Group({ matrix, children }: { matrix: ArtMatrix; children: ReactNode }) {
+/** How many favorites the row on the main screen names; the rest are in the Browse list. */
+const FAVORITE_CHIPS = 6;
+
+/** The three weapon lines of a tank, named in full: primary, secondary and passive. */
+function WeaponLines({ tank, className }: { tank: TankDesign; className: string }) {
   return (
-    <div className="upgrade-group" style={{ transform: transform(matrix) }}>
-      {children}
-    </div>
+    <span className={className}>
+      {(
+        [
+          ['Primary', 2],
+          ['Secondary', 3],
+          ['Passive', 5],
+        ] as const
+      ).map(([label, category]) => (
+        <span key={label} className="upgrade-line">
+          <i>{label}:</i> {upgradeWeaponLine(tank, category)}
+        </span>
+      ))}
+    </span>
   );
 }
-function Art({ symbol, frame = 1 }: { symbol: number; frame?: number }) {
-  const widget = upgradeWidget(symbol, frame);
+
+/** The star that marks a tank as a favorite. A sibling of the tank's own button, never inside it. */
+function Star({
+  tank,
+  on,
+  disabled,
+  onToggle,
+}: {
+  tank: TankDesign;
+  on: boolean;
+  disabled: boolean;
+  onToggle: (tank: TankDesign) => void;
+}) {
   return (
-    <svg className="upgrade-art" width={1} height={1} aria-hidden="true">
-      <CreatorPrimitives
-        pieces={widget.art.map((piece) =>
-          piece.kind === 'text'
-            ? { ...piece, font: 'Arial', bold: piece.font === 'display-heavy' || piece.bold }
-            : piece,
-        )}
-      />
-    </svg>
+    <button
+      type="button"
+      className="upgrade-star"
+      aria-pressed={on}
+      aria-label={`Favorite ${tank.name}`}
+      disabled={disabled}
+      data-on={on}
+      onClick={() => onToggle(tank)}
+    >
+      <span aria-hidden="true">{on ? '★' : '☆'}</span>
+    </button>
   );
 }
 
+/**
+ * The upgrade screen (plan, workstream H, "As the player's tank"; mockup variant 3B): the tanks
+ * the run suggests come first, as four cards, then the player's favorites and one Browse button
+ * that opens the list of every tank the player can use. The in-run Edit menu has no suggestions,
+ * so its Browse list is open from the start. Only the menu that Edit opened has a way back; an
+ * upgrade must be chosen.
+ */
 export function UpgradePanel({
-  pack,
-  stage,
   menu,
   active = true,
   current,
+  suggested,
+  tanks,
+  favorites,
+  onFavorite,
   onSelect,
   onEdit,
   onBack,
-  renderScale,
-  efficient,
 }: {
-  pack: AssetPack;
-  stage: StageRuntime;
   menu: UpgradeMenu;
   active?: boolean;
   current: TankDesign;
+  /** The tanks the world suggests for this upgrade; empty for the Edit menu. */
+  suggested: readonly TankDesign[];
+  /** Every tank the player can use now. */
+  tanks: readonly UsableTank[];
+  /** The ids of the favorite tanks. */
+  favorites: readonly string[];
+  onFavorite: (tank: TankDesign) => void;
   onSelect: (tank: TankDesign) => void;
   onEdit: (tank: TankDesign) => void;
-  /** Only the menu the Edit button opened has a way back; an upgrade must be chosen. */
   onBack?: () => void;
-  /** How big the stage is shown, for the previews' sharpness. */
-  renderScale?: RenderScaleSource;
-  efficient?: boolean;
 }) {
-  const [hovered, setHovered] = useState(-1),
-    [editHovered, setEditHovered] = useState(-1),
-    [buildHovered, setBuildHovered] = useState(false);
+  const [browsing, setBrowsing] = useState(suggested.length === 0),
+    [ready, setReady] = useState(menu.motion.bottomHandlersAttached);
   useSyncExternalStore(menu.subscribe, menu.snapshot, menu.snapshot);
-  const canvases = useRef(new Map<UpgradeSlotId, HTMLCanvasElement>());
-  const foreground = useRef<HTMLDivElement>(null);
-  const loadingArt = useRef<HTMLDivElement>(null);
-  const { loading } = menu;
-  const rootPieces = UPGRADE_SCREEN.rootFrames.find(
-    ({ frame }) => frame === loading.rootFrame,
-  )!.pieces;
-  const rootMatrix = (name: string) => rootPieces.find((piece) => piece.name === name)!.matrix;
+  const foreground = useRef<HTMLDivElement>(null),
+    browseButton = useRef<HTMLButtonElement>(null),
+    panel = useRef<HTMLElement>(null),
+    opened = useRef(false);
+  // The menu's clock fades the screen out as it closes and says when its controls take presses
+  // (a moment after it opens, so a press meant for the game does not pick a tank).
   useLayoutEffect(
     () =>
       menu.observe(() => {
@@ -88,278 +108,323 @@ export function UpgradePanel({
         layer.style.opacity = String(menu.motion.foregroundAlpha);
         layer.dataset.upgradeAlpha = String(menu.motion.foregroundAlpha);
         layer.dataset.upgradeCounter = String(menu.motion.counter);
-        for (const button of layer.querySelectorAll<HTMLButtonElement>(
-          '.upgrade-pick,.upgrade-edit',
-        )) {
-          const id = Number(
-            button.closest<HTMLElement>('[data-upgrade-slot]')!.dataset.upgradeSlot,
-          ) as UpgradeSlotId;
-          button.disabled =
-            !menu.motion.cardInputEnabled ||
-            loading.rootFrame !== 2 ||
-            !loading.slot(id).card.clickListener;
-        }
-        const build = layer.querySelector<HTMLButtonElement>('.upgrade-current-button');
-        if (build) build.disabled = !menu.motion.bottomInputEnabled;
-        if (loadingArt.current) {
-          const frame = loading.loadingAnimationFrame;
-          loadingArt.current.dataset.upgradeLoadingFrame = String(frame);
-          for (const dot of loadingArt.current.querySelectorAll<HTMLElement>(
-            '[data-upgrade-dot]',
-          )) {
-            const pose = UPGRADE_SCREEN.loading.animation.frames[frame - 1].find(
-              (p) => p.depth === Number(dot.dataset.upgradeDot),
-            )!;
-            dot.style.opacity = String(pose.alpha);
-          }
-        }
+        if (menu.motion.bottomHandlersAttached) setReady(true);
       }),
     [menu],
   );
-  const error = useUpgradeArtwork(pack, stage, menu, canvases.current, renderScale, efficient);
-  const clipId = `upgrade-${useId().replaceAll(':', '')}`,
-    card = UPGRADE_SCREEN.viewers.cards[0],
-    bounds = card.bounds;
-  const cardArt = upgradeWidget(card.symbol),
-    edit = UPGRADE_SCREEN.edit;
+  const input = ready && menu.motion.cardInputEnabled;
+  // The list takes the keyboard when it opens; closing it gives the Browse button back its focus.
+  useEffect(() => {
+    if (browsing) panel.current?.focus({ preventScroll: true });
+    else if (opened.current) browseButton.current?.focus({ preventScroll: true });
+    opened.current = true;
+  }, [browsing]);
+  const tierOf = useMemo(() => new Map(tanks.map((u) => [u.tank.id, u.tier])), [tanks]),
+    favoriteSet = useMemo(() => new Set(favorites), [favorites]),
+    chips = useMemo(() => favoriteTanksOf(tanks, favorites), [tanks, favorites]);
+  const toggle = (tank: TankDesign) => {
+    if (input) onFavorite(tank);
+  };
+  const pick = (tank: TankDesign) => {
+    if (input) onSelect(tank);
+  };
+  // Escape closes the list first, when the list is a panel over the main screen.
+  const closeKey =
+    browsing && suggested.length
+      ? () => setBrowsing(false)
+      : onBack && menu.motion.cardInputEnabled
+        ? onBack
+        : undefined;
   return (
     <Dialog
       title="Upgrade your tank"
       className="stage-dialog upgrade-screen"
       active={active}
       scrimClassName={active ? '' : 'upgrade-retained-child'}
-      onClose={onBack && menu.motion.cardInputEnabled ? onBack : undefined}
+      onClose={closeKey}
     >
-      <svg width={0} height={0} aria-hidden="true">
-        <defs>
-          <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
-            {cardArt.art.flatMap((piece, index) =>
-              piece.paths
-                ?.filter((path) => path.fill)
-                .map((path, j) => (
-                  <path
-                    key={`${index}:${j}`}
-                    d={path.d}
-                    fillRule={path.rule}
-                    transform={`translate(${-bounds.x} ${-bounds.y}) ${transform(piece.matrix)}`}
-                  />
-                )),
-            )}
-          </clipPath>
-        </defs>
-      </svg>
-      <div
-        ref={foreground}
-        className="upgrade-foreground"
-        data-upgrade-root-frame={loading.rootFrame}
-        data-upgrade-pending={loading.pending}
-      >
-        {UPGRADE_SCREEN.foreground.map((piece) => (
-          <Group key={piece.name} matrix={rootMatrix(piece.name)}>
-            {piece.name === 'buildTank_mc' ? (
-              <button
-                className="upgrade-current-button"
-                aria-label="Edit Your Current Tank"
-                disabled={!menu.motion.bottomInputEnabled}
-                onClick={() => {
-                  if (menu.motion.bottomInputEnabled) onEdit(current);
-                }}
-                style={{
-                  left: piece.bounds.x,
-                  top: piece.bounds.y,
-                  width: piece.bounds.width,
-                  height: piece.bounds.height,
-                }}
-                onPointerEnter={() => setBuildHovered(true)}
-                onPointerLeave={() => setBuildHovered(false)}
-                onFocus={() => setBuildHovered(true)}
-                onBlur={() => setBuildHovered(false)}
-              >
-                <span
-                  className="upgrade-group"
-                  style={{ left: -piece.bounds.x, top: -piece.bounds.y }}
-                >
-                  <Art symbol={piece.symbol} frame={buildHovered ? 2 : 1} />
-                </span>
-              </button>
-            ) : (
-              <Art symbol={piece.symbol} />
-            )}
-          </Group>
-        ))}
-        <div
-          className="upgrade-group"
-          ref={loadingArt}
-          style={{ transform: transform(rootMatrix('loadingBar_mc')) }}
-        >
-          {loading.rootFrame === 1 ? (
-            <span className="sr-only" role="status">
-              Loading tanks
-            </span>
-          ) : null}
-          <Group matrix={UPGRADE_SCREEN.loading.label.matrix}>
-            <Art symbol={UPGRADE_SCREEN.loading.label.symbol} />
-          </Group>
-          <Group matrix={UPGRADE_SCREEN.loading.animation.matrix}>
-            {UPGRADE_SCREEN.loading.animation.frames[0].map((dot) => (
-              <span
-                key={dot.depth}
-                className="upgrade-group"
-                data-upgrade-dot={dot.depth}
-                style={{ transform: transform(dot.matrix), opacity: dot.alpha }}
-              >
-                <Art symbol={dot.symbol} />
-              </span>
-            ))}
-          </Group>
-        </div>
-        <div
-          className="upgrade-group"
-          style={{ transform: transform(rootMatrix('viewers_mc')) }}
-          inert={loading.rootFrame !== 2}
-        >
-          {loading.slots.map((slot) => {
-            const tank = slot.tank,
-              index = slot.id - 1;
-            if (!tank || !slot.card.attached) return null;
-            return (
-              <Group
-                key={slot.id}
-                matrix={{ ...UPGRADE_SCREEN.viewers.cards[index].matrix, tx: slot.card.x * 20 }}
-              >
-                <article
-                  className="upgrade-card"
-                  data-upgrade-slot={slot.id}
-                  data-upgrade-card-frame={hovered === index ? 2 : 1}
-                  style={{
-                    left: bounds.x,
-                    top: bounds.y,
-                    width: bounds.width,
-                    height: bounds.height,
-                  }}
-                  onPointerEnter={() => {
-                    if (menu.motion.cardInputEnabled) setHovered(index);
-                  }}
-                  onPointerLeave={() => {
-                    if (!menu.motion.cardInputEnabled) return;
-                    setHovered(-1);
-                    setEditHovered(-1);
-                  }}
-                  onFocusCapture={() => {
-                    if (menu.motion.cardInputEnabled) setHovered(index);
-                  }}
-                  onBlurCapture={(event) => {
-                    if (!menu.motion.cardInputEnabled) return;
-                    if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-                      setHovered(-1);
-                      setEditHovered(-1);
-                    }
-                  }}
-                >
-                  <div className="upgrade-group" style={{ left: -bounds.x, top: -bounds.y }}>
-                    <Art symbol={card.symbol} frame={hovered === index ? 2 : 1} />
-                    {cardArt.fields.map((field) => (
-                      <Group key={field.name} matrix={field.matrix}>
-                        <CreatorText
-                          field={field}
-                          text={
-                            (
-                              {
-                                tankName_dt: tank.name,
-                                creator_dt: `by ${tank.author}`,
-                                class_dt: `Class: ${tank.classId}`,
-                                primary_dt: `Primary: ${upgradeWeaponSummary(tank, 2)}`,
-                                secondary_dt: `Secondary: ${upgradeWeaponSummary(tank, 3)}`,
-                                passive_dt: `Passive: ${upgradeWeaponSummary(tank, 5)}`,
-                              } as Record<string, string>
-                            )[field.name]
-                          }
-                        />
-                      </Group>
-                    ))}
-                    <Group matrix={edit.matrix}>
-                      <Art symbol={edit.symbol} frame={editHovered === index ? 2 : 1} />
-                    </Group>
-                    <canvas
-                      width={UPGRADE_ART_CANVAS}
-                      height={UPGRADE_ART_CANVAS}
-                      className="upgrade-tank-art"
-                      aria-label={`${tank.name} animated tank preview`}
-                      ref={(node) => {
-                        if (node) canvases.current.set(slot.id, node);
-                        else canvases.current.delete(slot.id);
-                      }}
+      <div ref={foreground} className="upgrade-foreground" data-upgrade-ready={input}>
+        <div className="upgrade-main" inert={browsing}>
+          <header className="upgrade-top">
+            <h2 className="bubble-lettering">Upgrade Your Tank</h2>
+            <button
+              type="button"
+              className="upgrade-current"
+              aria-label="Edit Your Current Tank"
+              disabled={!input}
+              onClick={() => input && onEdit(current)}
+            >
+              Edit Your Current Tank
+            </button>
+          </header>
+          {suggested.length ? (
+            <section className="upgrade-suggested" aria-label="Suggested for you">
+              <p className="upgrade-heading">
+                <b>Suggested for you</b> <small>Choose or modify a premade tank</small>
+              </p>
+              <div className="upgrade-cards">
+                {suggested.map((tank) => (
+                  <article key={tank.id} className="upgrade-card" data-tank={tank.id}>
+                    <button
+                      type="button"
+                      className="upgrade-pick"
+                      aria-label={`Choose ${tank.name}`}
+                      disabled={!input}
+                      onClick={() => pick(tank)}
+                    >
+                      <span className="upgrade-card-head">
+                        <b>{tank.name}</b>
+                        <small>by {tank.author}</small>
+                      </span>
+                      <span className="upgrade-art">
+                        <TankPreview tank={tank} size={72} />
+                      </span>
+                      <WeaponLines tank={tank} className="upgrade-info" />
+                    </button>
+                    <span className="upgrade-tier">
+                      Tier: {tierOf.get(tank.id) ?? tank.classId}
+                    </span>
+                    <Star
+                      tank={tank}
+                      on={favoriteSet.has(tank.id)}
+                      disabled={!input}
+                      onToggle={toggle}
                     />
-                  </div>
-                  <button
-                    className="upgrade-pick"
-                    aria-label={`Choose ${tank.name}`}
-                    disabled={
-                      !menu.motion.cardInputEnabled ||
-                      !slot.card.clickListener ||
-                      loading.rootFrame !== 2
-                    }
-                    onClick={() => {
-                      if (
-                        menu.motion.cardInputEnabled &&
-                        slot.card.clickListener &&
-                        loading.rootFrame === 2
-                      )
-                        onSelect(tank);
-                    }}
-                    style={{ clipPath: `url(#${clipId})` }}
-                  />
-                  <button
-                    className="upgrade-edit"
-                    aria-label={`Edit ${tank.name}`}
-                    disabled={
-                      !menu.motion.cardInputEnabled ||
-                      !slot.card.editClickListener ||
-                      loading.rootFrame !== 2
-                    }
-                    onClick={() => {
-                      if (
-                        menu.motion.cardInputEnabled &&
-                        slot.card.editClickListener &&
-                        loading.rootFrame === 2
-                      )
-                        onEdit(tank);
-                    }}
-                    style={{
-                      left: edit.matrix.tx / 20 + edit.bounds.x - bounds.x,
-                      top: edit.matrix.ty / 20 + edit.bounds.y - bounds.y,
-                      width: edit.bounds.width,
-                      height: edit.bounds.height,
-                    }}
-                    onPointerEnter={() => {
-                      if (menu.motion.cardInputEnabled) setEditHovered(index);
-                    }}
-                    onPointerLeave={() => {
-                      if (menu.motion.cardInputEnabled) setEditHovered(-1);
-                    }}
-                    onFocus={() => {
-                      if (menu.motion.cardInputEnabled) setEditHovered(index);
-                    }}
-                    onBlur={() => {
-                      if (menu.motion.cardInputEnabled) setEditHovered(-1);
-                    }}
-                  />
-                </article>
-              </Group>
-            );
-          })}
-        </div>
-        {onBack && menu.motion.cardInputEnabled ? (
-          <button className="game-button upgrade-back" aria-label="Back" onClick={onBack}>
-            BACK
+                    <button
+                      type="button"
+                      className="upgrade-edit"
+                      aria-label={`Edit ${tank.name}`}
+                      disabled={!input}
+                      onClick={() => input && onEdit(tank)}
+                    >
+                      Edit
+                    </button>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
+          {chips.length ? (
+            <div className="upgrade-favorites" role="group" aria-label="Your favorites">
+              <span className="upgrade-label">
+                <span aria-hidden="true">★</span> Your favorites
+              </span>
+              {chips.slice(0, FAVORITE_CHIPS).map((tank) => (
+                <button
+                  key={tank.id}
+                  type="button"
+                  className="upgrade-chip"
+                  aria-label={`Choose favorite ${tank.name}`}
+                  disabled={!input}
+                  onClick={() => pick(tank)}
+                >
+                  <TankPreview tank={tank} size={24} />
+                  {tank.name}
+                </button>
+              ))}
+              {chips.length > FAVORITE_CHIPS ? (
+                <span className="upgrade-label">
+                  +{chips.length - FAVORITE_CHIPS} more in Browse
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          <button
+            ref={browseButton}
+            type="button"
+            className="upgrade-browse"
+            disabled={!input}
+            onClick={() => setBrowsing(true)}
+          >
+            <Icon name="library" size={16} />
+            Browse all {tanks.length} tanks
           </button>
+          <footer className="upgrade-foot">
+            <span className="upgrade-soon">
+              <i>SOON</i> Workshop tanks
+            </span>
+            {onBack && menu.motion.cardInputEnabled ? (
+              <button
+                type="button"
+                className="game-button upgrade-back"
+                aria-label="Back"
+                onClick={onBack}
+              >
+                BACK
+              </button>
+            ) : null}
+          </footer>
+        </div>
+        {browsing ? (
+          <Browse
+            panelRef={panel}
+            tanks={tanks}
+            current={current}
+            favorites={favoriteSet}
+            input={input}
+            onFavorite={toggle}
+            onSelect={pick}
+            onEdit={(tank) => input && onEdit(tank)}
+            onClose={suggested.length ? () => setBrowsing(false) : undefined}
+          />
         ) : null}
       </div>
-      {error ? (
-        <output role="alert" className="upgrade-art-error">
-          {error}
-        </output>
-      ) : null}
     </Dialog>
+  );
+}
+
+/** The panel with every tank the player can use, in groups by tier. */
+function Browse({
+  panelRef,
+  tanks,
+  current,
+  favorites,
+  input,
+  onFavorite,
+  onSelect,
+  onEdit,
+  onClose,
+}: {
+  panelRef: React.RefObject<HTMLElement | null>;
+  tanks: readonly UsableTank[];
+  current: TankDesign;
+  favorites: ReadonlySet<string>;
+  input: boolean;
+  onFavorite: (tank: TankDesign) => void;
+  onSelect: (tank: TankDesign) => void;
+  onEdit: (tank: TankDesign) => void;
+  /** Absent when the list is the whole screen (the Edit menu). */
+  onClose?: () => void;
+}) {
+  const groups = useMemo(() => groupByTier(tanks), [tanks]);
+  // The player's own tier is open to begin with; the other tiers open one at a time.
+  const [open, setOpen] = useState<ReadonlySet<number>>(
+    () => new Set([groups.some((g) => g.tier === current.classId) ? current.classId : 0]),
+  );
+  const flip = (tier: number) =>
+    setOpen((now) => {
+      const next = new Set(now);
+      if (!next.delete(tier)) next.add(tier);
+      return next;
+    });
+  return (
+    <>
+      {onClose ? <div className="upgrade-scrim" aria-hidden="true" onClick={onClose} /> : null}
+      <section
+        ref={panelRef}
+        tabIndex={-1}
+        className="upgrade-panel"
+        aria-label="All tanks"
+        data-whole={!onClose}
+      >
+        <div className="upgrade-panel-head">
+          <h3 className="bubble-lettering">All tanks</h3>
+          <small>{tanks.length} you can change into</small>
+          {onClose ? (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close the list"
+              onClick={onClose}
+            >
+              <Icon name="close" size={18} />
+            </button>
+          ) : null}
+        </div>
+        <div className="upgrade-list">
+          {groups.map((group) => (
+            <Group
+              key={group.tier}
+              group={group}
+              mine={group.tier === current.classId}
+              open={open.has(group.tier)}
+              favorites={favorites}
+              input={input}
+              onFlip={flip}
+              onFavorite={onFavorite}
+              onSelect={onSelect}
+              onEdit={onEdit}
+            />
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Group({
+  group,
+  mine,
+  open,
+  favorites,
+  input,
+  onFlip,
+  onFavorite,
+  onSelect,
+  onEdit,
+}: {
+  group: TierGroup;
+  mine: boolean;
+  open: boolean;
+  favorites: ReadonlySet<string>;
+  input: boolean;
+  onFlip: (tier: number) => void;
+  onFavorite: (tank: TankDesign) => void;
+  onSelect: (tank: TankDesign) => void;
+  onEdit: (tank: TankDesign) => void;
+}) {
+  return (
+    <section className="upgrade-group" aria-label={`Tier ${group.tier}`}>
+      <button
+        type="button"
+        className="upgrade-group-head"
+        aria-expanded={open}
+        onClick={() => onFlip(group.tier)}
+      >
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        Tier {group.tier}
+        {mine ? <em className="upgrade-tag">Your tier</em> : null}
+        <small>
+          {group.tanks.length} {group.tanks.length === 1 ? 'tank' : 'tanks'}
+        </small>
+      </button>
+      {open
+        ? group.tanks.map(({ tank }) => (
+            <div key={tank.id} className="upgrade-row" data-tank={tank.id}>
+              <button
+                type="button"
+                className="upgrade-row-pick"
+                aria-label={`Choose ${tank.name}`}
+                disabled={!input}
+                onClick={() => onSelect(tank)}
+              >
+                <TankPreview tank={tank} size={36} />
+                <span className="upgrade-row-name">
+                  <b>{tank.name}</b>
+                  <small>
+                    Tier {group.tier} · {BUILTIN_TANK_IDS.has(tank.id) ? 'Built-in' : 'My tank'}
+                  </small>
+                </span>
+                <WeaponLines tank={tank} className="upgrade-row-lines" />
+              </button>
+              <button
+                type="button"
+                className="upgrade-edit upgrade-row-edit"
+                aria-label={`Edit ${tank.name}`}
+                disabled={!input}
+                onClick={() => onEdit(tank)}
+              >
+                Edit
+              </button>
+              <Star
+                tank={tank}
+                on={favorites.has(tank.id)}
+                disabled={!input}
+                onToggle={onFavorite}
+              />
+            </div>
+          ))
+        : null}
+    </section>
   );
 }

@@ -59,6 +59,14 @@ export function upgradeWeaponSummary(tank: TankDesign, category: 2 | 3 | 5) {
     .join('');
 }
 
+/**
+ * One weapon line of the new upgrade screen, named in full: the same count and names as
+ * `upgradeWeaponSummary` without its trailing comma ("1 Mega Cannon", "N/A").
+ */
+export function upgradeWeaponLine(tank: TankDesign, category: 2 | 3 | 5) {
+  return upgradeWeaponSummary(tank, category).replace(/, $/, '');
+}
+
 /** Available adjacent-class slots are recentered after removing their unavailable siblings. */
 export function upgradeCardMatrix(index: number, count: number): ArtMatrix {
   const card = UPGRADE_SCREEN.viewers.cards[index];

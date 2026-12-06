@@ -739,6 +739,9 @@ export class World {
       case 'set-avatar-library':
         this.avatarLibrary = command.designs.map(normalizeDesign);
         break;
+      case 'set-favorite-tanks':
+        this.favoriteTanks = [...command.ids];
+        break;
       case 'arena-spawn-enemy': {
         const design = this.arena ? arenaEnemy(command.id, this.localTanks) : undefined;
         if (!design || !fitsInField(design, command.at, this.currentField.scale)) return false;
