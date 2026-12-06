@@ -58,7 +58,8 @@ export function withLibrary(choice: EnemySources, on: boolean): EnemySources {
     };
   return {
     mix: choice.mix === 'builtin' ? 'mixed' : choice.mix,
-    sources: [...others, LIBRARY_SOURCE],
+    // Room is kept for it: a stored list never holds more than `SOURCE_COUNT_MAX`.
+    sources: [...others.slice(0, SOURCE_COUNT_MAX - 1), LIBRARY_SOURCE],
   };
 }
 

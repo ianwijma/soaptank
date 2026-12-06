@@ -138,6 +138,8 @@ export default function GameShell() {
     [world, setWorld] = useState<World | null>(null),
     [, setRevision] = useState(0),
     [continueRun, setContinueRun] = useState(false),
+    // The enemy sources the open "Choose your tanks" dialog shows; the profile keeps them at Play.
+    [sourcesDraft, setSourcesDraft] = useState<EnemySources | null>(null),
     [editor, setEditor] = useState<EditorContext | null>(null),
     [viewer, setViewer] = useState<(ViewerLimits & { avatar: boolean }) | null>(null),
     [storageError, setStorageError] = useState(false),
@@ -400,7 +402,10 @@ export default function GameShell() {
     if (!profile) return;
     const replace = replaceSave.current;
     replaceSave.current = false;
-    beginRun(profile.enemySources, continueRun ? profile.progression : [], replace);
+    // The choice of the dialog becomes the profile's last-used one only when the run starts.
+    const sources = sourcesDraft ?? profile.enemySources;
+    updateProfile((p) => ({ ...p, enemySources: sources }));
+    beginRun(sources, continueRun ? profile.progression : [], replace);
   }
   /**
    * Starts a run at the start field: `history` is the player's tank of each level reached so far.
@@ -497,6 +502,7 @@ export default function GameShell() {
     if (!menuMotion.open()) return;
     replaceSave.current = false;
     setContinueRun(false);
+    setSourcesDraft(profile?.enemySources ?? null);
     setOverlay('sources');
   }
   function enterRun(next: World, saves: RunSaves | null) {
@@ -1256,15 +1262,14 @@ export default function GameShell() {
                     <input
                       type="checkbox"
                       checked={
-                        profile.enemySources.mix !== 'builtin' &&
-                        profile.enemySources.sources.includes(LIBRARY_SOURCE)
+                        (sourcesDraft ?? profile.enemySources).mix !== 'builtin' &&
+                        (sourcesDraft ?? profile.enemySources).sources.includes(LIBRARY_SOURCE)
                       }
                       disabled={!profile.tanks.some((t) => !t.avatar)}
                       onChange={(e) =>
-                        updateProfile((p) => ({
-                          ...p,
-                          enemySources: withLibrary(p.enemySources, e.target.checked),
-                        }))
+                        setSourcesDraft(
+                          withLibrary(sourcesDraft ?? profile.enemySources, e.target.checked),
+                        )
                       }
                     />{' '}
                     My enemy tanks{' '}

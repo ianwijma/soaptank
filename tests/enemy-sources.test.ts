@@ -54,6 +54,12 @@ describe('the stored choice', () => {
     });
     expect(withLibrary({ mix: 'community', sources: [LIBRARY_SOURCE] }, false).mix).toBe('builtin');
   });
+  test('switching the library on at the size limit still keeps it, so the stored list holds it', () => {
+    const full = Array.from({ length: SOURCE_COUNT_MAX }, (_, i) => `s${i}`);
+    const on = withLibrary({ mix: 'mixed', sources: full }, true);
+    expect(on.sources).toHaveLength(SOURCE_COUNT_MAX);
+    expect(validEnemySources(on).sources).toContain(LIBRARY_SOURCE);
+  });
 });
 
 describe('the community pool', () => {
@@ -88,6 +94,10 @@ describe('a run fixes its choice', () => {
       mix: 'mixed',
       sources: [LIBRARY_SOURCE],
     });
+  });
+  test('a run with no source switched on has no pool, whatever tanks it was given', () => {
+    expect(worldOf([mine], { mix: 'community', sources: [] }).roster.localTanks).toEqual([]);
+    expect(worldOf([mine], { mix: 'mixed', sources: [] }).roster.localTanks).toEqual([]);
   });
   test('a built-in mix leaves the tanks out of the roster', () => {
     const world = worldOf([mine], { mix: 'builtin', sources: [] });

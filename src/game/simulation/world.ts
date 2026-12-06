@@ -535,7 +535,9 @@ export class World {
     // read as `classId` and as a player tank's speed is calculated from the build.
     this.localTanks = localTanks.map(normalizeDesign);
     this.avatarLibrary = this.avatarLibrary.map(normalizeDesign);
-    this.roster = new UnitRoster(this.rng, this.localTanks, this.enemySources.mix);
+    // The pool is what the run's sources put there: a run with no source switched on has none.
+    const pool = this.enemySources.sources.length ? this.localTanks : [];
+    this.roster = new UnitRoster(this.rng, pool, this.enemySources.mix);
     if (history.length)
       this.progression = {
         level: Math.min(MAX_LEVEL, history.length - 1),
