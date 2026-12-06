@@ -58,6 +58,7 @@
     "draw-size.test.ts": "engine",
     "edit-slider.test.ts": "presentation",
     "editor-display.test.ts": "engine",
+    "editor-drafts.test.ts": "engine",
     "editor-session.test.ts": "engine",
     "editor-stats.test.ts": "engine",
     "editor-drag.test.ts": "engine",
