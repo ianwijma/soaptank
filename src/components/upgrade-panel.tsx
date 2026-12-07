@@ -4,7 +4,14 @@ import type { UpgradeMenu } from '@/game/services/upgrade-menu';
 import type { TankDesign } from '@/game/core/types';
 import { BUILTIN_TANK_IDS } from '@/game/core/profile-validation';
 import { upgradeWeaponLine } from '@/game/core/upgrade-screen';
-import { groupByTier, favoriteTanksOf, type TierGroup } from '@/game/core/upgrade-list';
+import {
+  BROWSE_FILTERS,
+  filterTanks,
+  groupByTier,
+  favoriteTanksOf,
+  type BrowseFilter,
+  type TierGroup,
+} from '@/game/core/upgrade-list';
 import type { UsableTank } from '@/game/simulation/usable-tanks';
 import { Dialog, Icon } from './ui';
 import { TankPreview } from './tank-preview';
@@ -254,7 +261,7 @@ export function UpgradePanel({
               onClick={() => setBrowsing(true)}
             >
               <Icon name="library" size={16} />
-              Browse all {tanks.length} tanks
+              Browse and search all {tanks.length} tanks
             </button>
           ) : null}
           <footer className="upgrade-foot">
@@ -302,10 +309,19 @@ function Browse({
   /** Absent when the list is the whole screen (the Edit menu). */
   onClose?: () => void;
 }) {
-  const groups = useMemo(() => groupByTier(tanks), [tanks]);
-  // The player's own tier is open to begin with; the other tiers open one at a time.
+  const [query, setQuery] = useState(''),
+    [filter, setFilter] = useState<BrowseFilter>('all');
+  // Searching or filtering shows every match, all tiers open; without either the list is the
+  // whole set in groups, and the player's own tier is open to begin with.
+  const searching = query.trim() !== '' || filter !== 'all';
+  const shown = useMemo(
+    () => (searching ? filterTanks(tanks, filter, query, favorites) : tanks),
+    [searching, tanks, filter, query, favorites],
+  );
+  const groups = useMemo(() => groupByTier(shown), [shown]);
   const [open, setOpen] = useState<ReadonlySet<number>>(
-    () => new Set([groups.some((g) => g.tier === current.classId) ? current.classId : 0]),
+    () =>
+      new Set([groupByTier(tanks).some((g) => g.tier === current.classId) ? current.classId : 0]),
   );
   const flip = (tier: number) =>
     setOpen((now) => {
@@ -327,7 +343,11 @@ function Browse({
       >
         <div className="upgrade-panel-head">
           <h3 className="bubble-lettering">All tanks</h3>
-          <small>{tanks.length} you can change into</small>
+          <small>
+            {searching
+              ? `${shown.length} of ${tanks.length} tanks`
+              : `${tanks.length} you can change into`}
+          </small>
           {onClose ? (
             <button
               type="button"
@@ -339,13 +359,49 @@ function Browse({
             </button>
           ) : null}
         </div>
+        <div className="upgrade-search">
+          <input
+            type="search"
+            aria-label="Search tanks"
+            placeholder="Search tanks"
+            value={query}
+            autoComplete="off"
+            onChange={(e) => setQuery(e.target.value)}
+            // Escape clears a search before it closes anything.
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) {
+                e.preventDefault();
+                e.stopPropagation();
+                setQuery('');
+              }
+            }}
+          />
+          <div role="group" aria-label="Show" className="upgrade-filters">
+            {BROWSE_FILTERS.map((entry) => (
+              <button
+                key={entry.filter}
+                type="button"
+                className="upgrade-filter"
+                aria-pressed={filter === entry.filter}
+                onClick={() => setFilter(entry.filter)}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="upgrade-list">
+          {searching && !groups.length ? (
+            <p className="upgrade-empty" role="status">
+              No tank matches.
+            </p>
+          ) : null}
           {groups.map((group) => (
             <Group
               key={group.tier}
               group={group}
               mine={group.tier === current.classId}
-              open={open.has(group.tier)}
+              open={searching || open.has(group.tier)}
               favorites={favorites}
               input={input}
               onFlip={flip}

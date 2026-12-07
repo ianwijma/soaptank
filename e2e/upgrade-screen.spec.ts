@@ -78,7 +78,7 @@ test(`a full growth bar opens four suggested cards; Browse lists every tank; sta
   await expect(menu).toBeVisible();
 
   // Browse: a panel with every usable tank in groups by tier; the screen behind it is inert.
-  const browse = menu.getByRole('button', { name: /^Browse all \d+ tanks/ });
+  const browse = menu.getByRole('button', { name: /^Browse and search all \d+ tanks/ });
   const count = Number(/\d+/.exec((await browse.textContent())!)![0]);
   expect(count).toBeGreaterThanOrEqual(4);
   await browse.click();
@@ -127,6 +127,36 @@ test(`a full growth bar opens four suggested cards; Browse lists every tank; sta
   await expect(rowStar).toHaveAttribute('aria-pressed', 'true');
   await rowStar.click();
   await expect.poll(stored).toEqual([]);
+
+  // Search: every match shows, all tiers open; filters narrow it; Escape clears the text first.
+  const rowName = (await row
+    .getByRole('button', { name: /^Choose / })
+    .getAttribute('aria-label'))!.replace(/^Choose /, '');
+  const search = panel.getByRole('searchbox', { name: 'Search tanks' });
+  await search.fill(rowName.toUpperCase());
+  await expect(panel.locator(`.upgrade-row[data-tank="${id}"]`)).toBeVisible();
+  await expect(panel.locator('.upgrade-group-head[aria-expanded="false"]')).toHaveCount(0);
+  await expect(panel.locator('.upgrade-panel-head small')).toContainText(/^\d+ of \d+ tanks$/);
+  await search.fill('zzzz no such tank');
+  await expect(panel.getByRole('status')).toHaveText('No tank matches.');
+  await expect(panel.locator('.upgrade-row')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.upgrade-panel-head small')).toContainText('you can change into');
+  const show = panel.getByRole('group', { name: 'Show' });
+  await show.getByRole('button', { name: 'Favorites', exact: true }).click();
+  await expect(panel.getByRole('status')).toHaveText('No tank matches.');
+  await show.getByRole('button', { name: 'My tanks', exact: true }).click();
+  await expect(panel.getByRole('status')).toHaveText('No tank matches.');
+  await show.getByRole('button', { name: 'Built-in', exact: true }).click();
+  await expect(show.getByRole('button', { name: 'Built-in', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(panel.locator(`.upgrade-row[data-tank="${id}"]`)).toBeVisible();
+  await show.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(panel.locator('.upgrade-panel-head small')).toContainText('you can change into');
   await page.keyboard.press('Escape');
   await expect(menu.getByRole('group', { name: 'Your favorites' })).toHaveCount(0);
 

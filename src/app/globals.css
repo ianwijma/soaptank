@@ -2178,6 +2178,54 @@ p {
   top: -3px;
   background: #a2d8e933;
 }
+.upgrade-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.upgrade-search input {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 4px 10px;
+  border: 2px solid #ffffff66;
+  border-radius: 999px;
+  background: #00131f66;
+  font: inherit;
+  font-size: 10px;
+  color: #fff;
+}
+.upgrade-search input::placeholder {
+  color: #9ccad6;
+}
+.upgrade-search input:focus-visible {
+  border-color: #fff;
+  outline: 0;
+}
+.upgrade-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.upgrade-filter {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #a2d8e922;
+  font-size: 9px;
+  color: #fff;
+}
+.upgrade-filter:hover {
+  background: #c9faff40;
+}
+.upgrade-filter[aria-pressed='true'] {
+  background: rgb(81 188 201);
+}
+.upgrade-empty {
+  margin: 10px 4px;
+  font-size: 10px;
+  color: #cdebf2;
+}
 .upgrade-list {
   flex: 1;
   min-height: 0;
