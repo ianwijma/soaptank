@@ -9,7 +9,7 @@ Goals, in priority order:
 3. A community forms around it: people build tanks, share them, and fight each other's designs.
 4. Gameplay is improved wherever it is awkward. No rule is fixed.
 
-Soap Tank uses its own artwork and sound, and never reads another game's files. It does not have to stay compatible with today's saves and tank codes; until the new tank code exists, the game still reads the current code format. It lives at `soaptank.net`.
+Soap Tank uses its own artwork and sound, and never reads another game's files. It does not have to stay compatible with today's saves and tank codes; until the new tank code exists, the game still reads the current code format. It lives at `soaptank.wijma.cloud`.
 
 Out of scope: payments of any kind. The workshop is a free gallery.
 

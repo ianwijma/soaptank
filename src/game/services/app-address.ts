@@ -34,13 +34,17 @@ export function currentTank(): string | null {
  * A new history entry, so the browser's Back button returns to the area left behind. The tank the
  * editor or arena shows goes into the address (`?tank=local:<id>`), so a reload returns to it.
  */
-export function pushAddress(address: FrameAddress, tank: string | null = null) {
-  window.history.pushState(null, '', addressText(address, tank));
+export function pushAddress(address: FrameAddress, tank: string | null = null, newEditor = false) {
+  window.history.pushState(null, '', addressText(address, tank, newEditor));
 }
 
 /** The entry the browser stands on gets the address of what the frame shows; no new entry. */
-export function replaceAddress(address: FrameAddress, tank: string | null = null) {
-  window.history.replaceState(null, '', addressText(address, tank));
+export function replaceAddress(
+  address: FrameAddress,
+  tank: string | null = null,
+  newEditor = false,
+) {
+  window.history.replaceState(null, '', addressText(address, tank, newEditor));
 }
 
 /** Call `onChange` when Back or Forward lands on another entry; returns the way to stop. */

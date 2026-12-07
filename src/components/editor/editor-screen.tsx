@@ -47,12 +47,17 @@ import { tankStats } from '@/game/simulation/tank-stats';
 import { Icon } from '../ui';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
+import { EditorAvailable } from './editor-available';
 import { EditorCanvas } from './editor-canvas';
 import { EditorLeftDock } from './editor-left-dock';
 import { EditorMirrorDock } from './editor-mirror-dock';
+import { EditorPhoneHistory } from './editor-phone-history';
+import { EditorPhoneTabs } from './editor-phone-tabs';
+import { EditorPlaced } from './editor-placed';
 import { EditorRightDock } from './editor-right-dock';
-import { EditorStatsBar } from './editor-stats-bar';
+import { EditorFacts, EditorMeters, EditorStatsBar } from './editor-stats-bar';
 import { EditorTopBar } from './editor-top-bar';
+import { usePhoneUpright } from './use-phone-upright';
 import './editor.css';
 
 /** A press in a field: it types, so no key of the editor applies. */
@@ -396,14 +401,54 @@ export function EditorScreen({
     if (!missing) onTestInArena(tank);
   }
 
+  // The phone held upright has its own layout; every other window keeps the three docks.
+  const phone = usePhoneUpright();
+  const canUndo = canUndoEditor(timeline),
+    canRedo = canRedoEditor(timeline);
+  const placedDock = {
+    parts: design.parts,
+    selection,
+    invalid,
+    onSelect: selectRows,
+    onParts: (next: TankPart[]) => setParts(next),
+  };
+  const availableDock = {
+    context: paletteContext,
+    chosen,
+    onChoose: arm,
+    copies: modeOps(mirror).length + 1,
+    message,
+  };
+  const rightDock = (
+    <EditorRightDock
+      summary={summary}
+      step={stepBase}
+      held={held}
+      onNudge={nudge}
+      onCycleStep={() => setStepBase(nextNudgeStep(stepBase))}
+      onMove={(axis, counts) =>
+        setParts(moveSelectionTo(partsRef.current, selection, { [axis]: counts }))
+      }
+      onRotation={(degrees, record) =>
+        setParts(setRotation(partsRef.current, selection, degrees), record)
+      }
+      onScale={(percent, record) =>
+        setParts(setScale(partsRef.current, selection, percent), record)
+      }
+      onHit={(percent, record) => setParts(setHit(partsRef.current, selection, percent), record)}
+      onCommit={commit}
+    />
+  );
+
   return (
-    <div className="editor-screen">
+    <div className="editor-screen" data-phone={phone ? '' : undefined}>
       <EditorTopBar
         name={design.name}
         backLabel={backLabel}
         draft={deviceFailed ? 'unsaved' : resumed || touched ? 'saved' : 'none'}
-        canUndo={canUndoEditor(timeline)}
-        canRedo={canRedoEditor(timeline)}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        phone={phone}
         onBack={onExit}
         onUndo={() => move(undoEditorStep(timeline))}
         onRedo={() => move(redoEditorStep(timeline))}
@@ -422,22 +467,13 @@ export function EditorScreen({
           </button>
         </p>
       ) : null}
-      <EditorLeftDock
-        placed={{
-          parts: design.parts,
-          selection,
-          invalid,
-          onSelect: selectRows,
-          onParts: (next) => setParts(next),
-        }}
-        available={{
-          context: paletteContext,
-          chosen,
-          onChoose: arm,
-          copies: modeOps(mirror).length + 1,
-          message,
-        }}
-      />
+      {phone ? (
+        <div className="editor-phone-meters" role="group" aria-label="Gun points and complexity">
+          <EditorMeters stats={stats} />
+        </div>
+      ) : (
+        <EditorLeftDock placed={placedDock} available={availableDock} />
+      )}
       <EditorCanvas
         parts={design.parts}
         tier={stats.tierNumber}
@@ -450,26 +486,36 @@ export function EditorScreen({
         onPlace={chosen === null ? undefined : place}
       >
         <EditorMirrorDock mode={shownMode} onChange={chooseMirror} />
+        {phone ? (
+          <EditorPhoneHistory
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={() => move(undoEditorStep(timeline))}
+            onRedo={() => move(redoEditorStep(timeline))}
+          />
+        ) : null}
       </EditorCanvas>
-      <EditorRightDock
-        summary={summary}
-        step={stepBase}
-        held={held}
-        onNudge={nudge}
-        onCycleStep={() => setStepBase(nextNudgeStep(stepBase))}
-        onMove={(axis, counts) =>
-          setParts(moveSelectionTo(partsRef.current, selection, { [axis]: counts }))
-        }
-        onRotation={(degrees, record) =>
-          setParts(setRotation(partsRef.current, selection, degrees), record)
-        }
-        onScale={(percent, record) =>
-          setParts(setScale(partsRef.current, selection, percent), record)
-        }
-        onHit={(percent, record) => setParts(setHit(partsRef.current, selection, percent), record)}
-        onCommit={commit}
-      />
-      <EditorStatsBar stats={stats} />
+      {phone ? (
+        <EditorPhoneTabs
+          placedCount={design.parts.length}
+          panels={{
+            parts: <EditorAvailable {...availableDock} placeHint="tap the canvas to place" />,
+            placed: <EditorPlaced {...placedDock} />,
+            edit: rightDock,
+            stats: (
+              <div className="editor-phone-stats">
+                <span className="editor-eyebrow">Live stats</span>
+                <EditorFacts stats={stats} />
+              </div>
+            ),
+          }}
+        />
+      ) : (
+        <>
+          {rightDock}
+          <EditorStatsBar stats={stats} />
+        </>
+      )}
       {entering ? <TankCodeDialog onLoad={loadCode} onClose={() => setEntering(false)} /> : null}
       {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
     </div>

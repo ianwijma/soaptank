@@ -2,11 +2,17 @@
 // the page's address asks for it as `/editor?layout=new`. Nothing in the game links to it. Pure
 // data, no browser.
 
-import { parseAddress } from './app-frame';
+import { NEW_EDITOR_SWITCH, parseAddress } from './app-frame';
 
-/** Whether an address (`location.pathname` and `location.search`) asks for the new editor. */
+const [SWITCH_NAME, SWITCH_VALUE] = NEW_EDITOR_SWITCH.split('=');
+
+/**
+ * Whether an address (`location.pathname` and `location.search`) asks for the new editor. The
+ * frame keeps the switch in the editor's address while the new editor is shown (`addressText`).
+ */
 export function newEditorRequested(pathname: string, search: string): boolean {
   return (
-    parseAddress(pathname) === '/editor' && new URLSearchParams(search).get('layout') === 'new'
+    parseAddress(pathname) === '/editor' &&
+    new URLSearchParams(search).get(SWITCH_NAME) === SWITCH_VALUE
   );
 }
