@@ -15,8 +15,8 @@ export function EditorPartDetails({ type }: { type: number }) {
       <dl>
         {damage ? (
           <div>
-            <dt>Damage</dt>
-            <dd>{damage.replace(/^Damage:\s*/, '')}</dd>
+            <dt>{damage.label}</dt>
+            <dd>{damage.value}</dd>
           </div>
         ) : null}
         <div>
