@@ -3,12 +3,12 @@ import {
   cardKey,
   PictureCache,
   paintShapes,
-  pictureScale,
   TankCardRenderer,
 } from '../src/components/tank-card-renderer';
 import { lookIdentity } from '../src/game/core/tank-build';
 import { STARTER, AVATARS } from '../src/game/data/catalog';
 import type { TankDesign } from '../src/game/core/types';
+import { CARD_PICTURE_MAX_SCALE, cardPictureScale } from '../src/game/render/sharpness';
 import { tankShapes } from '../src/game/render/tank-shapes';
 
 // The card renderer keeps its pictures by the key of a design and a size, and draws every card on
@@ -170,21 +170,36 @@ test('a picture follows the screen: never below 2 pixels per pixel, 3 on a 3x sc
   try {
     installDocument();
     const renderer = new TankCardRenderer();
-    const widthAt = (devicePixelRatio: number | undefined, size = 110) => {
+    // A new size each time, so that nothing comes from the cache.
+    let size = 100;
+    const widthAt = (devicePixelRatio: number | undefined, layoutScale?: number) => {
       (globalThis as { window?: unknown }).window = { devicePixelRatio };
-      renderer.picture(STARTER, size);
-      return made[0].width;
+      size += 12; // a multiple of 4, so that a quarter step makes whole pixels
+      renderer.picture(STARTER, size, cardPictureScale(layoutScale));
+      return made[0].width / size;
     };
-    expect(widthAt(1)).toBe(220);
-    expect(widthAt(2)).toBe(220);
-    expect(widthAt(3)).toBe(330);
+    expect(widthAt(1)).toBe(2);
+    expect(widthAt(2)).toBe(2);
+    expect(widthAt(3)).toBe(3);
     // A screen denser than 3x is held to 3 (the cap of `canvasPixelRatio`); a broken value to 2.
-    expect(widthAt(4, 72)).toBe(216);
-    expect(widthAt(NaN, 73)).toBe(146);
-    expect(widthAt(undefined, 74)).toBe(148);
-    // A fractional ratio rounds the picture up, never down.
-    expect(widthAt(2.625, 100)).toBe(263);
-    expect(pictureScale()).toBe(2.625);
+    expect(widthAt(4)).toBe(3);
+    expect(widthAt(NaN)).toBe(2);
+    expect(widthAt(undefined)).toBe(2);
+    // A fractional ratio is stepped up to a quarter, never down.
+    expect(widthAt(2.625)).toBe(2.75);
+    // The stage is shown larger than its pixels (the draw size): the card follows it.
+    expect(widthAt(1, 1.5)).toBe(2);
+    expect(widthAt(1, 2.5)).toBe(2.5);
+    expect(widthAt(2, 2)).toBe(4);
+    expect(widthAt(3, 2)).toBe(6);
+    // Shrunk (a scaled-down panel): still the base. A huge screen is held to the most.
+    expect(widthAt(2, 0.7)).toBe(2);
+    expect(widthAt(3, 5)).toBe(CARD_PICTURE_MAX_SCALE);
+    expect(widthAt(1, 0)).toBe(2);
+    // Without a layout scale the picture is drawn for the screen's own ratio.
+    (globalThis as { window?: unknown }).window = { devicePixelRatio: 3 };
+    renderer.picture(STARTER, 55);
+    expect(made[0].width).toBe(165);
   } finally {
     (globalThis as { window?: unknown }).window = realWindow;
   }

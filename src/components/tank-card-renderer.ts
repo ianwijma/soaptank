@@ -1,6 +1,6 @@
 import { lookIdentity } from '@/game/core/tank-build';
 import type { TankDesign } from '@/game/core/types';
-import { ARTWORK_SCALE, canvasPixelRatio } from '@/game/render/sharpness';
+import { cardPictureScale } from '@/game/render/sharpness';
 import { previewScale, TankPose, tankShapes, type TankShape } from '@/game/render/tank-shapes';
 
 /*
@@ -18,16 +18,6 @@ import { previewScale, TankPose, tankShapes, type TankShape } from '@/game/rende
  */
 export function cardKey(design: Pick<TankDesign, 'parts'>, size: number): string {
   return `${lookIdentity(design.parts)}/${previewScale(design, size)}@${size}`;
-}
-
-/**
- * The canvas pixels a card's picture has for each CSS pixel it is shown at: the screen's own pixel
- * ratio (`canvasPixelRatio`, 1 to 3), and never below the base `ARTWORK_SCALE`, so a picture is
- * never smaller than what the screen shows and a phone at 3x gets 3 pixels where it shows 3. Read
- * when a picture is drawn, so a window moved to another screen follows on the next draw.
- */
-export function pictureScale(): number {
-  return Math.max(ARTWORK_SCALE, canvasPixelRatio());
 }
 
 /** A cache that forgets the picture asked for longest ago once it holds `limit` of them. */
@@ -144,11 +134,14 @@ export class TankCardRenderer {
     return canvas.toDataURL('image/png');
   }
 
-  /** The still picture of a tank in a square of `size` CSS pixels. Drawn on first ask, then kept. */
-  picture(design: TankDesign, size: number): string {
+  /**
+   * The still picture of a tank in a square of `size` card pixels. Drawn on first ask, then kept.
+   * `scale` is the canvas pixels per card pixel (`cardPictureScale`): a card that knows how large
+   * the screen shows it says so, otherwise it is the screen's own pixel ratio.
+   */
+  picture(design: TankDesign, size: number, scale = cardPictureScale()): string {
     // The scale is part of the key: the same card asked for on a denser screen is another picture.
-    const scale = pictureScale(),
-      key = `${cardKey(design, size)}x${scale}`,
+    const key = `${cardKey(design, size)}x${scale}`,
       known = this.pictures.get(key);
     if (known !== undefined) return known;
     const url = this.render(design, tankShapes(design), size, scale);
@@ -169,6 +162,7 @@ export class TankCardRenderer {
     onPicture: (src: string) => void,
     onEnd: () => void,
     clock: CardClock = browserClock,
+    scale = cardPictureScale(),
   ): () => void {
     const pose = new TankPose(design),
       previous = this.playing;
@@ -191,7 +185,7 @@ export class TankCardRenderer {
       if (!frames) return;
       owed -= frames * CARD_FRAME_MS;
       for (let i = 0; i < frames; i++) pose.step();
-      onPicture(this.render(design, pose.shapes(), size, pictureScale()));
+      onPicture(this.render(design, pose.shapes(), size, scale));
     };
     // This one is registered before the one before it ends, so an `onEnd` that starts another
     // tank ends this one in turn, and never leaves two loops running.

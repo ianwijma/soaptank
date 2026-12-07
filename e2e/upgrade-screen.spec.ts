@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from './helpers/frame-paced-test';
 import { waitForMainMenu } from './helpers/main-menu';
-import { setStageScale } from './helpers/stage-scale';
+import { setStageScale, stageScale } from './helpers/stage-scale';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { saveCreator } from './helpers/creator';
 import { withWorld } from './helpers/wide-window';
@@ -415,6 +415,8 @@ test(`the upgrade screen's Tab order is its visible controls, and a pick disable
   });
   const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
   await expect(menu).toBeVisible({ timeout: 30000 });
+  // The dialog opens with the focus on itself, so the first Tab starts the loop (not the game).
+  await expect(menu).toBeFocused();
   const choose = menu.getByRole('button', { name: /^Choose / });
   await expect(choose.first()).toBeEnabled({ timeout: 30000 });
   await expect(menu.locator('.upgrade-card')).toHaveCount(4);
@@ -426,8 +428,8 @@ test(`the upgrade screen's Tab order is its visible controls, and a pick disable
     .click();
   await expect(menu.getByRole('group', { name: 'Your favorites' })).toBeVisible();
 
-  // Tab from the dialog itself, as when it opens: the Edit button first, then each card (Choose,
-  // Favorite, Edit), the favorites, Browse.
+  // Tab from the dialog itself, as when it opens (the star took the focus): the Edit button first,
+  // then each card (Choose, Favorite, Edit), the favorites, Browse.
   await menu.focus();
   const order = await tabLoop(page, menu);
   expect(order).toEqual(await controls(menu));
@@ -440,21 +442,18 @@ test(`the upgrade screen's Tab order is its visible controls, and a pick disable
   await page.keyboard.press('Shift+Tab');
   expect(await activeName(page)).toMatch(/^Browse and search all/);
 
-  // A pick: the avatar changes at once and every control is off while the menu fades out.
+  // A pick: the avatar changes at once and every control is off within two frames of the click,
+  // while the menu fades out (not a moment later, when the HUD has caught up).
   const name = (await choose.first().getAttribute('aria-label'))!.replace(/^Choose /, '');
-  await choose.first().click();
+  expect(await menu.getByRole('button').count()).toBeGreaterThan(8);
+  const stillEnabled = await choose.first().evaluate(async (button) => {
+    const dialog = button.closest('[role="dialog"]')!;
+    (button as HTMLElement).click();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return Array.from(dialog.querySelectorAll('button')).filter((b) => !b.disabled).length;
+  });
+  expect(stillEnabled).toBe(0);
   await expect(page.getByLabel('Tank health')).toContainText(`${name}:`);
-  const buttons = menu.getByRole('button');
-  const count = await buttons.count();
-  expect(count).toBeGreaterThan(8);
-  await expect
-    .poll(
-      async () =>
-        await buttons.evaluateAll(
-          (all) => all.filter((b) => !(b as HTMLButtonElement).disabled).length,
-        ),
-    )
-    .toBe(0);
   // A second pick, however it arrives, changes nothing: the tank is the first pick.
   await menu.evaluate((dialog) => {
     for (const node of dialog.querySelectorAll<HTMLElement>('.upgrade-pick,.upgrade-chip'))
@@ -507,10 +506,17 @@ test(`the Edit menu's Tab order is its list, ends on Back and never leaves the d
 
 // Replaces "the upgrade menu's tank pictures follow the shown size" (retired with the old cards,
 // plan, "Tests retired or rewritten", row H6). Every picture of the screen has at least as many
-// pixels as the screen shows it with: a card, a favorite chip and a Browse row, on a 1x screen and
-// on a 3x screen, which a fixed 2x picture left soft.
-for (const deviceScaleFactor of [1, 3])
-  test.describe(`on a ${deviceScaleFactor}x screen`, () => {
+// pixels as the screen shows it with: a card, a favorite chip and a Browse row, on a 1x and a 3x
+// screen (a fixed 2x picture left a 3x screen soft), with the stage shown at twice its size (the
+// draw size: a 2x screen then shows a card with four device pixels per pixel), and when the screen
+// changes while the menu is open (the retired test went from 1x to 2x and back).
+for (const { deviceScaleFactor, stage, change } of [
+  { deviceScaleFactor: 1, stage: 1, change: 0 },
+  { deviceScaleFactor: 3, stage: 1, change: 0 },
+  { deviceScaleFactor: 2, stage: 2, change: 0 },
+  { deviceScaleFactor: 1, stage: 1, change: 3 },
+])
+  test.describe(`on a ${deviceScaleFactor}x screen, stage ${stage}x${change ? `, then ${change}x` : ''}`, () => {
     test.use({ deviceScaleFactor });
     test(`the upgrade screen's tank pictures are sharp`, async ({ page }) => {
       test.setTimeout(120000);
@@ -523,6 +529,11 @@ for (const deviceScaleFactor of [1, 3])
         tanks: [],
         progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
       });
+      if (stage !== 1) {
+        // The draw size, by the stylesheet (the window is big enough for 2x of the 550x450 stage).
+        await page.addStyleTag({ content: `.site-shell{--draw-size:${stage}!important}` });
+        await expect.poll(() => stageScale(page)).toBeCloseTo(stage, 5);
+      }
       await withWorld(page, (world) => {
         world.growth = world.growthLength;
       });
@@ -546,24 +557,40 @@ for (const deviceScaleFactor of [1, 3])
           images.map((node) => {
             const image = node as HTMLImageElement;
             return {
+              size: Number(image.getAttribute('width')),
               shown: image.getBoundingClientRect().width * window.devicePixelRatio,
               pixels: image.naturalWidth,
               loaded: image.complete,
             };
           }),
         );
-      await expect
-        .poll(async () => {
-          const all = await sharp();
-          return (
-            all.length >= 6 &&
-            all.every((image) => image.loaded && image.pixels >= Math.floor(image.shown))
-          );
-        })
-        .toBe(true);
+      const expectSharp = () =>
+        expect
+          .poll(async () => {
+            const all = await sharp();
+            return (
+              all.length >= 6 &&
+              all.every((image) => image.loaded && image.pixels >= Math.floor(image.shown))
+            );
+          })
+          .toBe(true);
+      await expectSharp();
       // The sizes seen: the 72 px card, the 24 px chip and the 36 px row, every one of them.
-      const widths = (await sharp()).map((image) => Math.round(image.shown));
-      for (const css of [72, 24, 36]) expect(widths).toContain(css * deviceScaleFactor);
+      expect(new Set((await sharp()).map((image) => image.size))).toEqual(new Set([72, 24, 36]));
+      if (change) {
+        // The window moves to a denser screen: the menu draws its pictures again for it.
+        const { width, height } = page.viewportSize()!;
+        await (
+          await page.context().newCDPSession(page)
+        ).send('Emulation.setDeviceMetricsOverride', {
+          width: width + 2,
+          height: height + 2,
+          deviceScaleFactor: change,
+          mobile: false,
+        });
+        await expect.poll(async () => page.evaluate(() => window.devicePixelRatio)).toBe(change);
+        await expectSharp();
+      }
       expect(errors).toEqual([]);
     });
   });

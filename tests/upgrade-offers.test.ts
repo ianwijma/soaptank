@@ -118,14 +118,17 @@ test('an upgrade offers the newest saved avatar of its class, whatever the enemy
     newest = copy('L-newest'),
     // Saved after the newest avatar, but an enemy tank of the player's: it is never offered.
     enemy = copy('L-enemy', { avatar: false });
-  const library = [earlier, newest];
+  // As a run is made (`communityTanks`): the enemy roster holds only the player's non-avatar tanks,
+  // while the avatar library is every saved tank, and the lookup keeps to the avatars.
+  const roster = [enemy],
+    library = [earlier, newest, enemy];
   for (const sources of [
     enemySourcesOf(false),
     enemySourcesOf(true),
     { mix: 'community' as const, sources: ['pack-1'] },
   ]) {
     const world = new World(
-      [earlier, newest, enemy],
+      roster,
       [STARTER, STARTER],
       3,
       undefined,
