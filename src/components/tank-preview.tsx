@@ -14,13 +14,17 @@ export function TankPreview({
   tank,
   size = 130,
   tapPlays = true,
+  autoplay = false,
 }: {
   tank: TankDesign;
   size?: number;
   tapPlays?: boolean;
+  /** Plays as soon as it is drawn, and for as long as it is on screen (the workshop's tank page). */
+  autoplay?: boolean;
 }) {
   const holder = useRef<HTMLSpanElement>(null),
     stopPlay = useRef<(() => void) | null>(null),
+    resume = useRef<() => void>(() => {}),
     touched = useRef(false),
     wanted = useRef(false),
     [near, setNear] = useState(false),
@@ -51,8 +55,11 @@ export function TankPreview({
     const watch = new IntersectionObserver(
       (seen) => {
         const last = seen[seen.length - 1];
-        if (last.isIntersecting) setNear(true);
-        else {
+        if (last.isIntersecting) {
+          setNear(true);
+          // A picture that plays by itself plays again when it scrolls back into view.
+          resume.current();
+        } else {
           wanted.current = false;
           stopPlay.current?.();
         }
@@ -86,13 +93,21 @@ export function TankPreview({
       scale,
     );
   };
+  resume.current = () => {
+    if (!autoplay) return;
+    wanted.current = true;
+    if (ready && !stopPlay.current) play();
+  };
   const stop = () => {
+    // A picture that plays by itself does not stop when the pointer leaves it.
+    if (autoplay) return;
     wanted.current = false;
     stopPlay.current?.();
   };
   useEffect(() => {
+    if (autoplay) wanted.current = true;
     if (ready && wanted.current && !stopPlay.current) play();
-  }, [ready]);
+  }, [ready, autoplay]);
   return (
     <span
       ref={holder}

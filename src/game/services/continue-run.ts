@@ -3,6 +3,7 @@
  * saves with. A save is replaced only by New game after its confirm, and by the restart that
  * Continue makes of a save of an older version. Nothing here throws.
  */
+import { SOURCE_MIXES, validEnemySources, type EnemySources } from '../core/enemy-sources';
 import { CHECKPOINT_VERSION, type Checkpoint } from '../simulation/checkpoint';
 import { restoreCheckpoint } from '../simulation/checkpoint-restore';
 import { slotExpectation } from './profile-slots';
@@ -17,8 +18,10 @@ export type SavedRun =
    * There is a save of an older save-format version: it no longer matches (plan, workstream C,
    * "After a game update"). Continue restarts the run from the profile's progression and replaces
    * it; New game replaces it too. `localSources`: the saved run had the player's enemy tanks.
+   * `enemySources`: the sources it had chosen, when it names any (decision 161): the restart keeps
+   * them all.
    */
-  | { status: 'outdated'; localSources: boolean }
+  | { status: 'outdated'; localSources: boolean; enemySources?: EnemySources }
   /** There is a save of a newer version of the game: only New game replaces it. */
   | { status: 'newer' }
   /** The save is of a newer version, and its backup is not: it can be played, not saved over. */
@@ -46,6 +49,20 @@ function judge(record: unknown, profileId: string): Verdict {
   if (result.reason !== 'does-not-match') return 'unreadable';
   const { version } = save.checkpoint as { version: number };
   return version > CHECKPOINT_VERSION ? 'newer' : 'older';
+}
+
+/**
+ * The enemy sources an old save had chosen (decision 161), read as a stored choice is: a save that
+ * names no source, or whose mix is not one known today, gives none here, and the restart falls back
+ * to what `hadLocalSources` says.
+ */
+function savedEnemySources(record: unknown): EnemySources | null {
+  const { checkpoint } = record as { checkpoint?: { enemySources?: unknown } };
+  const stored = checkpoint?.enemySources as { mix?: unknown; sources?: unknown } | undefined;
+  if (!stored || typeof stored !== 'object' || !Array.isArray(stored.sources)) return null;
+  if (!SOURCE_MIXES.some((mix) => mix === stored.mix)) return null;
+  const choice = validEnemySources(stored);
+  return choice.sources.length > 0 ? choice : null;
 }
 
 /**
@@ -96,8 +113,14 @@ export async function findSavedRun(
       saves.remove(slot);
       return { status: 'none' };
     }
-    if (verdict === 'older')
-      return { status: 'outdated', localSources: hadLocalSources(read.checkpoint) };
+    if (verdict === 'older') {
+      const enemySources = savedEnemySources(read.checkpoint);
+      return {
+        status: 'outdated',
+        localSources: hadLocalSources(read.checkpoint),
+        ...(enemySources ? { enemySources } : {}),
+      };
+    }
     current = verdict === 'newer' ? 'newer' : 'unusable';
   }
   return { status: current ?? 'none' };

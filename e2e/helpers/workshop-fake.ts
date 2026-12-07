@@ -73,8 +73,9 @@ export function fakeCards(count: number): FakeCard[] {
       usableAsEnemy: !tank.player || i % 4 === 0,
       usableByPlayer: tank.player,
       uses: { total: 1000 * (count - i), recent: 100 * (count - i) },
-      createdAt: 1_700_000_000 + i * 100,
-      updatedAt: 1_700_000_000 + i * 100,
+      // Milliseconds, as the server stores them: a day apart.
+      createdAt: 1_760_000_000_000 + i * 86_400_000,
+      updatedAt: 1_760_000_000_000 + i * 86_400_000,
     };
   });
 }
@@ -167,10 +168,50 @@ export async function fakePacks(
 }
 
 export interface FakeWorkshop {
-  /** Every list call the page made, as its address. */
+  /** Every call the page made, as its address. */
   calls: string[];
   /** Answer with a refused connection until `reachable(true)`. */
   reachable(on: boolean): void;
+  /** The bodies of the reports the page sent. */
+  reports: { tankId: string; version?: number; reason: string }[];
+  /** What a report is answered with (201 filed, 401 no login, ...). */
+  reportStatus: number;
+  /** Ids the server no longer has (a removed tank): 404. */
+  gone: Set<string>;
+}
+
+/** What `GET /tanks/<id>[/versions/<n>]` answers: the card's tank at version `n` (the latest by default). */
+function tankAnswer(card: FakeCard, n: number | null) {
+  const shown = n ?? card.version;
+  return {
+    id: card.id,
+    name: card.name,
+    publisher: card.publisher,
+    latestVersion: card.version,
+    uses: card.uses,
+    createdAt: card.createdAt,
+    updatedAt: card.updatedAt,
+    version: {
+      version: shown,
+      changeNote: shown === 1 ? null : `Version ${shown}: a better gun`,
+      publishedAt: card.createdAt + shown * 86_400_000,
+      tier: card.tier,
+      usableAsEnemy: card.usableAsEnemy,
+      usableByPlayer: card.usableByPlayer,
+      code: card.code,
+      fromLevel: card.fromLevel,
+      stats: null,
+      statsVersion: 1,
+    },
+    versions: Array.from({ length: card.version }, (_, i) => ({
+      version: i + 1,
+      changeNote: i === 0 ? null : `Version ${i + 1}: a better gun`,
+      publishedAt: card.createdAt + (i + 1) * 86_400_000,
+      tier: card.tier,
+      usableAsEnemy: card.usableAsEnemy,
+      usableByPlayer: card.usableByPlayer,
+    })),
+  };
 }
 
 /** Answers the list calls of the page from `cards`, `pageSize` to a page. */
@@ -179,13 +220,46 @@ export async function fakeWorkshop(
   cards: FakeCard[],
   pageSize = 6,
 ): Promise<FakeWorkshop> {
-  const fake: FakeWorkshop = { calls: [], reachable: () => {} };
+  const fake: FakeWorkshop = {
+    calls: [],
+    reachable: () => {},
+    reports: [],
+    reportStatus: 201,
+    gone: new Set(),
+  };
   let up = true;
   fake.reachable = (on) => (up = on);
   await page.route(API_HOST, (route) => {
-    const url = new URL(route.request().url());
+    const request = route.request();
+    const url = new URL(request.url());
+    // The login cookie goes to the API with a CORS call that names its origin, not `*`.
+    const credentialed = {
+      'access-control-allow-origin': request.headers()['origin'] ?? '*',
+      'access-control-allow-credentials': 'true',
+    };
+    if (request.method() === 'OPTIONS')
+      return route.fulfill({
+        status: 204,
+        headers: {
+          ...credentialed,
+          'access-control-allow-methods': 'GET, POST',
+          'access-control-allow-headers': 'Content-Type',
+        },
+      });
     fake.calls.push(url.pathname + url.search);
     if (!up) return route.abort('connectionrefused');
+    if (url.pathname === '/me/reports' && request.method() === 'POST') {
+      fake.reports.push(JSON.parse(request.postData() ?? '{}'));
+      return route.fulfill({ status: fake.reportStatus, headers: credentialed, json: {} });
+    }
+    const one = /^\/tanks\/([^/]+)(?:\/versions\/(\d+))?$/.exec(url.pathname);
+    if (one) {
+      const card = cards.find((c) => c.id === one[1]);
+      const n = one[2] === undefined ? null : Number(one[2]);
+      if (!card || fake.gone.has(card.id) || (n !== null && n > card.version))
+        return route.fulfill({ status: 404, headers: credentialed, json: { error: 'not_found' } });
+      return route.fulfill({ status: 200, headers: credentialed, json: tankAnswer(card, n) });
+    }
     if (url.pathname !== '/tanks')
       return route.fulfill({ status: 404, json: { error: 'not_found' } });
     const q = url.searchParams;

@@ -7,11 +7,12 @@
  * characters, a query, a fragment) falls back to `/`.
  *
  * The known areas are the ones of the plan's address list: `/`, `/editor`, `/library`, `/arena`
- * and `/workshop/...`. UNCONFIRMED: the segments after them are letters, digits, `_` and `-`, at
- * most four, and a query is not carried (the plan fixes the page addresses, not how a login keeps
- * the rest of the address).
+ * and `/workshop/...`, and the moderation page, `/moderation` (the login a moderator or the owner
+ * must repeat every 7 days ends there). UNCONFIRMED: the segments after them are letters, digits,
+ * `_` and `-`, at most four, and a query is not carried (the plan fixes the page addresses, not how
+ * a login keeps the rest of the address).
  */
-const AREA = /^\/(?:(?:editor|library|arena|workshop)(?:\/[A-Za-z0-9_-]{1,64}){0,4})?$/;
+const AREA = /^\/(?:(?:editor|library|arena|workshop|moderation)(?:\/[A-Za-z0-9_-]{1,64}){0,4})?$/;
 const MAX_LENGTH = 200;
 
 /** The path to go back to: the asked one if it is a known area, otherwise `/`. */
