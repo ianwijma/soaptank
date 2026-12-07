@@ -138,6 +138,7 @@ Rules that hold everywhere:
 - Nobody may ban or end the sessions of their own account; the owner may act on players and moderators; a moderator on players only. A moderator whose powers are paused is still protected from other moderators.
 - Both conditions failing (two-step off and a login over 7 days old) is reported as `two_step_off`.
 - The names of the four `/me/account` fields.
+- The owner's "end all sessions of another account" is `POST /moderation/accounts/<id>/end-sessions` (answer `{ok, ended}`). It refuses the owner's own account (they have log out everywhere). **It is not written to the moderation log:** the log's kinds are fixed by the data schema (BE3) and none fits; a new kind needs a migration of the log table, which belongs with the log work (G15). Open for the maintainer or the lead.
 
 ## 5. Input checks
 
