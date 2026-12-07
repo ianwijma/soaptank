@@ -117,6 +117,40 @@ describe('findSavedRun', () => {
     expect(await findSavedRun(1, 'ann', slot(odd))).toEqual(outdated);
   });
 
+  test('gives every enemy source an old save had chosen, the subscribed one too (decision 161)', async () => {
+    const chosen = older();
+    chosen.checkpoint.enemySources.mix = 'community';
+    chosen.checkpoint.enemySources.sources = ['library', 'subscribed'];
+    expect(await findSavedRun(1, 'ann', slot(chosen))).toEqual({
+      ...outdated,
+      enemySources: { mix: 'community', sources: ['library', 'subscribed'] },
+    });
+    // Only the subscribed source: no local tanks, the sources are still there.
+    const followed = older();
+    followed.checkpoint.enemySources.mix = 'mixed';
+    followed.checkpoint.enemySources.sources = ['subscribed'];
+    expect(await findSavedRun(1, 'ann', slot(followed))).toEqual({
+      ...outdated,
+      enemySources: { mix: 'mixed', sources: ['subscribed'] },
+    });
+  });
+
+  test('a save that names no source, or a damaged list, gives none', async () => {
+    const none = older();
+    delete (none.checkpoint.enemySources as { sources?: unknown }).sources;
+    expect(await findSavedRun(1, 'ann', slot(none))).toEqual(outdated);
+    const odd = older();
+    (odd.checkpoint.enemySources as { sources: unknown }).sources = 'subscribed';
+    expect(await findSavedRun(1, 'ann', slot(odd))).toEqual(outdated);
+    const noMix = older();
+    noMix.checkpoint.enemySources.sources = ['subscribed'];
+    (noMix.checkpoint.enemySources as { mix: unknown }).mix = 'everything';
+    expect(await findSavedRun(1, 'ann', slot(noMix))).toEqual(outdated);
+    const junk = older();
+    (junk.checkpoint.enemySources as { sources: unknown }).sources = [7, ''];
+    expect(await findSavedRun(1, 'ann', slot(junk))).toEqual(outdated);
+  });
+
   test('keeps a damaged save damaged, whatever its backup of another version is', async () => {
     for (const current of ['junk', { profileId: 'ann' }, versioned(-1), versioned(1.5)])
       for (const backup of [older(), newer(), save('bob')]) {
