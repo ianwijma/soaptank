@@ -15,8 +15,13 @@ import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
 import { World } from '@/game/simulation/world';
-import { arenaLibraryEnemies } from '@/game/simulation/arena';
-import { arenaTank } from '@/game/core/arena-setup';
+import { arenaEnemy, arenaLibraryEnemies, arenaSpawnPoint } from '@/game/simulation/arena';
+import {
+  ARENA_EDITOR_TEST_ID,
+  ARENA_SPAWN_DISTANCE,
+  arenaTank,
+  drivableInArena,
+} from '@/game/core/arena-setup';
 import { communityTanks, enemySourcesOf, type EnemySources } from '@/game/core/enemy-sources';
 import { EnemySourcesScreen } from './enemy-sources-screen';
 import type { Pace } from '@/game/services/slow-motion';
@@ -120,6 +125,8 @@ interface EditorContext {
   returnTo: Screen;
   upgrade: boolean;
   saved?: boolean;
+  /** The device refused the draft when the editor was left for the arena (the new editor says so). */
+  unsaved?: boolean;
 }
 interface UpgradeContext {
   menu: UpgradeMenu;
@@ -175,6 +182,14 @@ export default function GameShell() {
   const [stickHeld, setStickHeld] = useState(false);
   // The tank a caller asked the arena to drive, for that one visit; null: the last-used one.
   const [arenaChoice, setArenaChoice] = useState<TankDesign | null>(null);
+  // The enemy tank a test from the editor fights, for that one visit (it is in the arena's
+  // opponent list for good); `opponentToPlace` is whether it is still to be put in the field.
+  const [arenaOpponent, setArenaOpponent] = useState<TankDesign | null>(null);
+  const opponentToPlace = useRef(false);
+  // The editor a test in the arena started from: leaving the arena returns to it, with its work.
+  const arenaReturn = useRef<EditorContext | null>(null);
+  // Whether the device refused the latest draft the editor handed on.
+  const draftRefused = useRef(false);
   // The arena's two switches across a restart, read by the next World; null otherwise.
   const arenaSwitches = useRef<{ invulnerable: boolean; enemyFire: boolean } | null>(null);
   // A run and the test arena are both a world on the stage, at the draw size.
@@ -417,6 +432,9 @@ export default function GameShell() {
       setOverlay(null);
       setWorld(null);
       setArenaChoice(null);
+      setArenaOpponent(null);
+      opponentToPlace.current = false;
+      arenaReturn.current = null;
       arenaSwitches.current = null;
       setMusicRequest({ mode: 'menu' });
     }
@@ -593,9 +611,11 @@ export default function GameShell() {
    * callbacks and no run keeper: nothing that happens in it reaches the profile or a run save.
    */
   function startArena(current: Profile) {
+    // A tank tested from the editor is the opponent as it is in the editor, beside the library's.
+    const library = arenaOpponent ? [arenaOpponent, ...current.tanks] : current.tanks;
     const next = new World(
       // The library's enemy tanks, for the arena's opponent list; there are no waves to use them.
-      arenaLibraryEnemies(current.tanks),
+      arenaLibraryEnemies(library),
       [arenaTank(current.progression, STARTER, arenaChoice)],
       undefined,
       stage.effects,
@@ -613,6 +633,14 @@ export default function GameShell() {
       next.command({ type: 'arena-invulnerable', on: kept.invulnerable });
       next.command({ type: 'arena-enemy-fire', on: kept.enemyFire });
     }
+    // The enemy of a test from the editor stands in the field from the start, where the arena's
+    // own "spawn enemy" puts it.
+    if (arenaOpponent && opponentToPlace.current) {
+      const design = arenaEnemy(arenaOpponent.id, next.localTanks);
+      const at =
+        design && arenaSpawnPoint(design, next.player, next.field.scale, ARENA_SPAWN_DISTANCE);
+      if (at) next.command({ type: 'arena-spawn-enemy', id: arenaOpponent.id, at });
+    }
     startingWorld.current = next;
     keeper.current = null;
     setPace(1);
@@ -626,6 +654,8 @@ export default function GameShell() {
   function restartArena() {
     if (!world?.arena) return;
     arenaSwitches.current = { invulnerable: world.invulnerable, enemyFire: world.enemyFire };
+    // A restart clears the field, the editor's opponent with it.
+    opponentToPlace.current = false;
     setWorld(null);
   }
   // The arena's World is made once the arena shows, however it was reached: the menu, Back or
@@ -643,6 +673,45 @@ export default function GameShell() {
     if (screen === 'arena') setWorld(null);
     setArenaChoice(tank);
     showScreen('arena');
+  }
+  /**
+   * The new editor's "Test in arena": a player tank is driven, an enemy tank is the opponent of the
+   * last-used player tank (the basic one if there is none). The editor stays as it is in the
+   * session; leaving the arena brings it back (`backToEditor`).
+   */
+  function testFromEditor(tank: TankDesign) {
+    if (!editor) return;
+    arenaReturn.current = editor;
+    if (drivableInArena(tank)) {
+      setArenaChoice(tank);
+      setArenaOpponent(null);
+      opponentToPlace.current = false;
+    } else {
+      setArenaChoice(null);
+      setArenaOpponent({ ...tank, id: ARENA_EDITOR_TEST_ID });
+      opponentToPlace.current = true;
+    }
+    showScreen('arena');
+  }
+  /** The editor a test in the arena started from, with the work, undo and redo the session holds. */
+  function backToEditor(back: EditorContext) {
+    arenaReturn.current = null;
+    const draft = back.draftKey ? drafts.current[back.draftKey] : undefined;
+    setEditor({
+      ...back,
+      ...(draft
+        ? {
+            initial: draft.design,
+            history: draft.history,
+            redo: draft.redo,
+            base: draft.base,
+            saveName: draft.saveName,
+          }
+        : {}),
+      resumed: back.resumed || !!draft,
+      unsaved: draftRefused.current,
+    });
+    showScreen('creator');
   }
   function openUpgradeMenu(target: World, automatic: boolean) {
     upgradeRef.current?.menu.dispose();
@@ -674,6 +743,13 @@ export default function GameShell() {
     setUpgrade(context);
   }
   function menu() {
+    // An arena test started in the editor ends where the browser's Back does: the editor's entry
+    // before the arena's. The traversal is handled like any Back (`backToEditor`), so the history
+    // holds no second editor entry that Back would bounce off.
+    if (arenaReturn.current) {
+      window.history.back();
+      return;
+    }
     world?.command({ type: 'pause' });
     // The World is dropped here, so no later step would take a due save.
     keeper.current?.leave();
@@ -696,6 +772,7 @@ export default function GameShell() {
     const draft = inRun
       ? newEditorDraft(initial, saveName)
       : openEditorDraft(drafts.current, initial, saveName);
+    draftRefused.current = false;
     setEditor({
       initial: draft.design,
       history: draft.history,
@@ -719,7 +796,9 @@ export default function GameShell() {
     const draft = { design, history, redo, base, saveName };
     drafts.current = keepEditorDraft(drafts.current, editor.draftKey, draft);
     // Whether the device holds it too, for the new editor's "Draft saved".
-    return changeDeviceDraft(editor.draftKey, draft);
+    const stored = changeDeviceDraft(editor.draftKey, draft);
+    draftRefused.current = !stored;
+    return stored;
   }
   /**
    * Keeps (`draft`) or forgets (`null`) a draft on the device, in the slot of this profile and only
@@ -916,8 +995,12 @@ export default function GameShell() {
       pushAddress(command.address);
       feed({ type: 'settled' }); // a traversal that waited for the push may go on
     } else if (command.type === 'apply') {
-      if (command.action === 'open-editor') edit(newEnemyTank(), false, true);
-      else if (command.action === 'open-arena') showScreen('arena');
+      if (command.action === 'open-editor') {
+        // Back from an arena test returns to the editor it started from.
+        const back = arenaReturn.current;
+        if (back) backToEditor(back);
+        else edit(newEnemyTank(), false, true);
+      } else if (command.action === 'open-arena') showScreen('arena');
       else showScreen(command.action === 'open-library' ? 'library' : 'menu');
     } else if (command.type === 'ask-exit') {
       exitGuard.current?.(); // the editor opens its dialog, or stays inert: either way it stays
@@ -1375,10 +1458,12 @@ export default function GameShell() {
           initialHistory={editor.history}
           initialRedo={editor.redo}
           resumed={editor.resumed ?? false}
+          unsaved={editor.unsaved}
           backLabel={editor.returnTo === 'library' ? 'Library' : 'Menu'}
           level={6}
           onWork={keepWork}
           onExit={exitEditor}
+          onTestInArena={testFromEditor}
           exitGuard={exitGuard}
         />
       ) : null}

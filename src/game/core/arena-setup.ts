@@ -6,6 +6,13 @@ export const ARENA_SPAWN_DISTANCE = 200;
 export const ARENA_TARGET_DISTANCE = 150;
 
 /**
+ * The id the arena gives an enemy tank tested from the editor. The arena looks an enemy up by id
+ * and a built-in tank wins, so the editor's build (which may carry a built-in tank's id) gets one
+ * of its own.
+ */
+export const ARENA_EDITOR_TEST_ID = 'ARENA-EDITOR-TEST';
+
+/**
  * A point that far from the field's middle, on the far side of it from the player (to the left when
  * the player is in the middle, away from the arena panel on the right): inside the field wherever
  * the player is, and not on them.
