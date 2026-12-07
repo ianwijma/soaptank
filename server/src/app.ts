@@ -30,13 +30,14 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
     });
   });
 
-  // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
-  app.route('/', tankRoutes(connection, options));
-
   // Everything behind a login: CORS for the game's origin alone, checks on every change, never
-  // cached (`routes/private.ts`). The routes themselves are added to these prefixes.
+  // cached (`routes/private.ts`). First of all the routes: Hono runs middleware only on the routes
+  // added after it, so every route that is later added to these prefixes sits behind it.
   const guard = privateGuard(options.auth ?? null);
   for (const prefix of PRIVATE_PREFIXES) app.use(prefix, guard).use(`${prefix}/*`, guard);
+
+  // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
+  app.route('/', tankRoutes(connection, options));
 
   // Answers are JSON, and errors never carry a stack or a message from inside the program.
   app.notFound((c) => c.json({ error: 'not_found' }, 404, { 'Cache-Control': 'no-store' }));

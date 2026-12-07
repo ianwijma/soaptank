@@ -2,18 +2,9 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { createApp } from '../src/app';
 import type { AuthConfig } from '../src/config';
 import type { Connection } from '../src/db';
-import { NOW, throwawayDatabase } from './helpers';
+import { NOW, TEST_AUTH, throwawayDatabase } from './helpers';
 
-const GAME = 'https://soaptank.wijma.cloud';
-export const TEST_AUTH: AuthConfig = {
-  gameOrigin: GAME,
-  apiOrigin: 'https://api-soaptank.wijma.cloud',
-  discordClientId: '1234',
-  discordClientSecret: 'a-fake-client-secret',
-  secret: 'a-test-secret-that-is-at-least-32-characters-long',
-  ownerDiscordId: '98765',
-  behindCloudflare: false,
-};
+const GAME = TEST_AUTH.gameOrigin;
 
 const open: Connection[] = [];
 afterEach(() => {
@@ -30,6 +21,11 @@ function guarded(auth: AuthConfig | null = TEST_AUTH) {
     app.on(['PUT', 'PATCH', 'DELETE'], `${prefix}/thing`, (c) => c.json({ changed: true }));
   }
   app.get('/me', (c) => c.json({ ok: true }));
+  // Answers a route builds by hand, without the context's helpers.
+  app.get('/me/raw', () => new Response('{}'));
+  app.get('/me/redirect', () => Response.redirect('https://soaptank.wijma.cloud/', 302));
+  // A method no browser form or script sends without asking first.
+  app.on('PURGE', '/me/thing', (c) => c.json({ changed: true }));
   // A route that tries to be cached and to leak: the guard must win.
   app.get('/me/leaky', (c) =>
     c.json({ ok: true }, 200, { 'Cache-Control': 'public, s-maxage=600' }),
@@ -56,6 +52,33 @@ describe('every private answer', () => {
   test('a route cannot make its answer cacheable', async () => {
     const response = await guarded().request('/me/leaky');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  test.each(['/me/raw', '/me/redirect'])(
+    'an answer a route built by hand carries every header too (%s)',
+    async (path) => {
+      const response = await guarded().request(path, { headers: { Origin: GAME } });
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.headers.get('content-security-policy')).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+      expect(response.headers.get('vary')).toContain('Origin');
+      expect(response.headers.get('access-control-allow-origin')).toBe(GAME);
+      expect(response.headers.get('access-control-allow-credentials')).toBe('true');
+    },
+  );
+
+  test('the guard is registered before every route, so none added later can miss it', () => {
+    const app = guarded();
+    const at = (path: string) => app.routes.findIndex((r) => r.path === path);
+    for (const prefix of ['/auth', '/me', '/moderation']) {
+      expect(at(prefix)).toBeGreaterThanOrEqual(0);
+      expect(at(`${prefix}/*`)).toBeGreaterThanOrEqual(0);
+    }
+    // Everything the app itself mounts after the probe (the public reads) comes after the guard.
+    const publicRoute = app.routes.findIndex((r) => r.path.startsWith('/tanks'));
+    expect(publicRoute).toBeGreaterThan(at('/me/*'));
   });
 
   test('errors under a private prefix are private too', async () => {
@@ -193,6 +216,17 @@ describe('a request that changes something', () => {
       });
       expect(ok.status).toBe(200);
     }
+  });
+
+  test('a method that is not a read at all is checked too, known or not', async () => {
+    const app = guarded();
+    const refused = await app.request('/me/thing', { method: 'PURGE', headers: json });
+    expect(refused.status).toBe(403);
+    const ok = await app.request('/me/thing', {
+      method: 'PURGE',
+      headers: { Origin: GAME, ...json },
+    });
+    expect(ok.status).toBe(200);
   });
 
   test('a GET changes nothing, so it needs no origin and no type', async () => {

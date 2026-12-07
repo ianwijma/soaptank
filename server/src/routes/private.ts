@@ -21,7 +21,8 @@ import type { AuthConfig } from '../config';
  */
 export const PRIVATE_PREFIXES = ['/auth', '/me', '/moderation'] as const;
 
-const CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+/** Only these never change anything: every other method, known or not, passes the checks. */
+const READING_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** What the game uses from a page of its own: the methods and the one header of a JSON body. */
 const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE';
 const ALLOWED_HEADERS = 'Content-Type';
@@ -30,20 +31,23 @@ const PREFLIGHT_SECONDS = 600;
 
 export function privateGuard(auth: AuthConfig | null) {
   return createMiddleware(async (c, next) => {
-    // Set before anything else: a refusal made below carries them too.
-    c.header('Cache-Control', 'private, no-store');
-    c.header('X-Content-Type-Options', 'nosniff');
-    c.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
-    c.header('Vary', 'Origin');
+    const fromGame = auth !== null && c.req.header('Origin') === auth.gameOrigin;
+    const headers: [string, string][] = [
+      ['Cache-Control', 'private, no-store'],
+      ['X-Content-Type-Options', 'nosniff'],
+      ['Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'"],
+      ['Vary', 'Origin'],
+    ];
+    if (fromGame) {
+      headers.push(['Access-Control-Allow-Origin', auth.gameOrigin]);
+      headers.push(['Access-Control-Allow-Credentials', 'true']);
+    }
+    // Set before anything else, so a refusal made below carries them; set again once the route has
+    // answered, so they hold even for an answer a route built by hand (`new Response`, a redirect)
+    // and over anything the route said itself.
+    for (const [name, value] of headers) c.header(name, value);
 
     if (!auth) return c.json({ error: 'login_unavailable' }, 503);
-
-    const origin = c.req.header('Origin');
-    const fromGame = origin === auth.gameOrigin;
-    if (fromGame) {
-      c.header('Access-Control-Allow-Origin', auth.gameOrigin);
-      c.header('Access-Control-Allow-Credentials', 'true');
-    }
 
     if (c.req.method === 'OPTIONS') {
       // A preflight from anybody else gets no CORS headers at all, so the browser refuses the call.
@@ -54,13 +58,12 @@ export function privateGuard(auth: AuthConfig | null) {
       return c.body(null, 204);
     }
 
-    if (CHANGING_METHODS.has(c.req.method)) {
+    if (!READING_METHODS.has(c.req.method)) {
       if (!fromGame) return c.json({ error: 'origin_not_allowed' }, 403);
       const type = (c.req.header('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
       if (type !== 'application/json') return c.json({ error: 'json_only' }, 415);
     }
     await next();
-    // Whatever the route said, a private answer is never kept by a cache.
-    c.res.headers.set('Cache-Control', 'private, no-store');
+    for (const [name, value] of headers) c.res.headers.set(name, value);
   });
 }
