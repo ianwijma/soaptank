@@ -47,6 +47,16 @@
   font-size: 13px;
 }
 
+/* The tier row (decision 130) is the Browse band's, alone in its glass band. */
+.library-screen .library-band {
+  flex: none;
+}
+.library-screen .library-none {
+  margin: 8px 0;
+  color: #d9f3f8;
+  font-size: 14px;
+}
+
 /* A text link of the strip: the own tank's Edit, JSON, Share and Delete, and the subscribed tank's
    Try, Copy to library and Unsubscribe. */
 .wk-link {
