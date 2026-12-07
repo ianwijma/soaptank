@@ -104,10 +104,11 @@ describe('the times of the library', () => {
   test('a profile validates its record, and one without it has none', () => {
     expect(defaultProfile().libraryChanged).toEqual({});
     expect(validateProfile({}, 10).libraryChanged).toEqual({});
-    expect(
-      validateProfile({ libraryChanged: { 'own:L1': 5, x: 'no' } }, 10).libraryChanged,
-    ).toEqual({
-      'own:L1': 5,
-    });
+    const stored = {
+      tanks: [own('L1')],
+      libraryChanged: { 'own:L1': 5, 'own:deleted': 9, x: 'no' },
+    };
+    // The time of a tank that is gone is not kept, so deleted tanks never fill the record.
+    expect(validateProfile(stored, 10).libraryChanged).toEqual({ 'own:L1': 5 });
   });
 });

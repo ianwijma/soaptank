@@ -1,5 +1,5 @@
 import { ownKey, stampLibrary, subscribedKey } from '../core/library-order';
-import { OWN_TANKS_MAX } from '../core/profile-validation';
+import { OWN_NAME_MAX, OWN_TANKS_MAX } from '../core/profile-validation';
 import {
   hasUnseenVersion,
   markSeen,
@@ -38,7 +38,7 @@ export function subscriptionDesign(subscription: Subscription): TankDesign | nul
     const design = designFromBuild(decodeBuildCode(subscription.code), subscription.code);
     return {
       ...design,
-      id: subscriptionTankId(subscription.id, subscription.version),
+      id: subscriptionTankId(subscription.id),
       name: subscription.name,
       author: subscription.handle ?? DELETED_USER,
     };
@@ -56,7 +56,10 @@ export async function fetchSubscription(
   return subscriptionOf(await client().tank(id, version));
 }
 
-export type SubscribeProfile = { status: 'subscribed' | 'already' | 'full'; profile: Profile };
+export type SubscribeProfile = {
+  status: 'subscribed' | 'already' | 'full' | 'unreadable';
+  profile: Profile;
+};
 
 /**
  * The profile with the tank subscribed to, unless it is subscribed already or the list is full. A
@@ -95,12 +98,9 @@ export function unsubscribeProfile(profile: Profile, id: string): Profile {
  */
 export function pickVersionProfile(profile: Profile, tank: WorkshopTank, now: number): Profile {
   const held = subscriptionOfId(profile.subscriptions, tank.id);
-  if (!held) return profile;
-  return stampLibrary(
-    replaceSubscription(profile, pickVersion(held, tank)),
-    subscribedKey(tank.id),
-    now,
-  );
+  const picked = held && pickVersion(held, tank);
+  if (!picked) return profile;
+  return stampLibrary(replaceSubscription(profile, picked), subscribedKey(tank.id), now);
 }
 
 /** A look at the workshop found the newest version of a subscribed tank: noted, nothing else moves. */
@@ -150,6 +150,8 @@ export function copySubscription(
   if (profile.tanks.length >= OWN_TANKS_MAX) return { status: 'full', profile };
   const tank: TankDesign = {
     ...design,
+    // An own tank's name is kept to 100 characters (`validateDesign`), or it would vanish on reload.
+    name: design.name.slice(0, OWN_NAME_MAX),
     id: `L${profile.nextTankId}`,
     difficulty: difficulty(design),
   };

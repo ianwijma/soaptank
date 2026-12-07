@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   SUBSCRIPTIONS_MAX,
   hasUnseenVersion,
+  pickVersion,
   subscribe,
   subscriptionOf,
   subscriptionTankId,
@@ -47,8 +48,9 @@ const answer = (shown: number, latest: number) =>
       stats: null,
       statsVersion: 1,
     },
-    versions: Array.from({ length: latest }, (_, i) => ({
-      version: i + 1,
+    // Only the versions the test names: a latest of a billion must not make a billion entries.
+    versions: [...new Set([1, shown, latest])].map((version) => ({
+      version,
       changeNote: null,
       publishedAt: 1000,
       tier: 1,
@@ -79,9 +81,26 @@ describe('a subscription', () => {
     expect(hasUnseenVersion(sub({ latestVersion: 3, seenVersion: 3 }))).toBe(false);
   });
 
-  test('names a tank and its version in a design id that no local tank can have', () => {
-    expect(subscriptionTankId('abc', 4)).toBe('workshop:abc:4');
-    expect(subscriptionTankId('abc', 4)).not.toMatch(/^[LAC]\d/);
+  test('names a tank in a design id that no local tank can have and that holds no version', () => {
+    expect(subscriptionTankId('abc')).toBe('workshop:abc');
+    expect(subscriptionTankId('abc')).not.toMatch(/^[LAC]\d/);
+  });
+
+  test('is refused when a stored profile would not keep it (it must survive a reload)', () => {
+    const odd = [
+      sub({ code: 'ST3.futurecode' }),
+      sub({ name: 'x'.repeat(1001) }),
+      sub({ version: 1_000_000_000 }),
+    ];
+    for (const one of odd) {
+      const result = subscribe([], one);
+      expect(result.status).toBe('unreadable');
+      expect(result.subscriptions).toEqual([]);
+    }
+    // And a pick of such a version leaves the subscription as it is.
+    const odd2 = answer(1_000_000_000, 1_000_000_000);
+    expect(pickVersion(sub(), odd2)).toBeNull();
+    expect(pickVersion(sub(), answer(1, 3))?.version).toBe(1);
   });
 });
 

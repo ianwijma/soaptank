@@ -98,6 +98,7 @@ import { TankLibrary } from './tank-library';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
+import { ownKey, stampLibrary } from '@/game/core/library-order';
 import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel, type PauseControls } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
@@ -684,7 +685,11 @@ export default function GameShell() {
   }, [screen, pack, profile, world]);
   /** A tank entered from a code joins the library, unless the library already has it. */
   function copyToLibrary(tank: TankDesign) {
-    updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }));
+    updateProfile((p) => {
+      const tanks = appendViewerTank(p.tanks, tank);
+      // A tank that joined is the library's newest entry (decision 140).
+      return tanks === p.tanks ? p : stampLibrary({ ...p, tanks }, ownKey(tank.id), Date.now());
+    });
   }
   /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
   function tryInArena(tank: TankDesign) {
@@ -851,21 +856,27 @@ export default function GameShell() {
       tanks: next.tanks,
       nextTankId: next.nextTankId,
       achievements: next.achievements,
+      libraryChanged: next.libraryChanged,
     });
-    const saved = saveCreatedTankInRun(profile, design, {
-      accepts: (tank) =>
-        !inRun || (editor.upgrade ? inRun.acceptsUpgrade(tank) : inRun.acceptsEdit(tank)),
-      // Before the install, so every write the install's updates cause holds the library too.
-      adopt: (next) => {
-        if (inRun) updateProfile((p) => withLibrary(p, next), false);
+    const saved = saveCreatedTankInRun(
+      profile,
+      design,
+      {
+        accepts: (tank) =>
+          !inRun || (editor.upgrade ? inRun.acceptsUpgrade(tank) : inRun.acceptsEdit(tank)),
+        // Before the install, so every write the install's updates cause holds the library too.
+        adopt: (next) => {
+          if (inRun) updateProfile((p) => withLibrary(p, next), false);
+        },
+        install: (tank) => {
+          if (!inRun) return true;
+          const installed = inRun.command({ type: command, design: tank });
+          if (installed) inRun.command({ type: 'pause' });
+          return installed;
+        },
       },
-      install: (tank) => {
-        if (!inRun) return true;
-        const installed = inRun.command({ type: command, design: tank });
-        if (installed) inRun.command({ type: 'pause' });
-        return installed;
-      },
-    });
+      Date.now(),
+    );
     if (saved.status === 'refused' || saved.status === 'install-failed')
       return { refused: CREATOR_EDIT_ERRORS[1] };
     const tank = saved.tank;

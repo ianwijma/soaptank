@@ -56,13 +56,28 @@ export function stampLibrary(profile: Profile, key: string, now: number): Profil
   return { ...profile, libraryChanged };
 }
 
-/** A stored record of stamps: keys with a finite, non-negative time, at most `LIBRARY_STAMPS_MAX`. */
-export function validLibraryChanged(value: unknown): Record<string, number> {
+/**
+ * A stored record of stamps: keys with a finite, non-negative time, at most `LIBRARY_STAMPS_MAX`.
+ * With the library's tanks and subscriptions given, only the times of entries that exist stay.
+ */
+export function validLibraryChanged(
+  value: unknown,
+  tanks?: readonly TankDesign[],
+  subscriptions?: readonly Subscription[],
+): Record<string, number> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const alive =
+    tanks && subscriptions
+      ? new Set([
+          ...tanks.map((tank) => ownKey(tank.id)),
+          ...subscriptions.map((held) => subscribedKey(held.id)),
+        ])
+      : null;
   const kept: Record<string, number> = {};
   let count = 0;
   for (const [key, at] of Object.entries(value)) {
     if (typeof at !== 'number' || !Number.isFinite(at) || at < 0) continue;
+    if (alive && !alive.has(key)) continue;
     if (count >= LIBRARY_STAMPS_MAX) break;
     kept[key] = at;
     count++;

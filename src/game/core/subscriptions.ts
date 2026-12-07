@@ -42,9 +42,12 @@ const MAX_VERSION = 999_999_999;
 /** Name and handle lengths the game tolerates in a stored subscription (the server keeps them shorter). */
 const MAX_TEXT = 1000;
 
-/** The design id of a subscribed tank at its version: it names the tank, never a local tank. */
-export function subscriptionTankId(id: string, version: number): string {
-  return `workshop:${id}:${version}`;
+/**
+ * The design id of a subscribed tank: it names the tank, never a local tank. It holds no version
+ * (UNCONFIRMED), so a favorite mark stays when the player picks another version.
+ */
+export function subscriptionTankId(id: string): string {
+  return `workshop:${id}`;
 }
 
 /** A subscription made from a tank page's answer: the version it shows, with the latest as seen. */
@@ -70,11 +73,12 @@ export function hasUnseenVersion(subscription: Subscription): boolean {
 /**
  * The subscription at another version: the player picked it in the version picker (back to an older
  * one, or on to a newer one; decision 103). The answer is the tank at that version. Picking
- * means the picker was open, so the newest version counts as seen (decision 128).
+ * means the picker was open, so the newest version counts as seen (decision 128). Null when that
+ * version is not one a stored profile would keep (see `subscribe`): the subscription stays as it is.
  */
-export function pickVersion(subscription: Subscription, tank: WorkshopTank): Subscription {
+export function pickVersion(subscription: Subscription, tank: WorkshopTank): Subscription | null {
   const latest = Math.max(tank.latestVersion, tank.version.version, subscription.latestVersion);
-  return {
+  return validSubscription({
     ...subscription,
     version: tank.version.version,
     code: tank.version.code,
@@ -83,7 +87,7 @@ export function pickVersion(subscription: Subscription, tank: WorkshopTank): Sub
     latestVersion: latest,
     seenVersion: latest,
     uses: tank.uses.total,
-  };
+  });
 }
 
 /**
@@ -119,18 +123,26 @@ export type SubscribeResult =
   | { status: 'subscribed'; subscriptions: Subscription[] }
   /** The tank is subscribed already: nothing changes (a version is picked in the picker). */
   | { status: 'already'; subscriptions: Subscription[] }
-  | { status: 'full'; subscriptions: Subscription[] };
+  | { status: 'full'; subscriptions: Subscription[] }
+  /** The answer holds something a stored subscription may not (a code or name of another shape). */
+  | { status: 'unreadable'; subscriptions: Subscription[] };
 
-/** The list with one more subscription at the end, unless the tank is in it already or the list is full. */
+/**
+ * The list with one more subscription at the end, unless the tank is in it already, the list is
+ * full, or the subscription is not one a stored profile would keep: it must still be there after
+ * a reload.
+ */
 export function subscribe(
   subscriptions: readonly Subscription[],
   next: Subscription,
 ): SubscribeResult {
   if (subscriptionOfId(subscriptions, next.id))
     return { status: 'already', subscriptions: [...subscriptions] };
+  const storable = validSubscription(next);
+  if (!storable) return { status: 'unreadable', subscriptions: [...subscriptions] };
   if (subscriptions.length >= SUBSCRIPTIONS_MAX)
     return { status: 'full', subscriptions: [...subscriptions] };
-  return { status: 'subscribed', subscriptions: [...subscriptions, next] };
+  return { status: 'subscribed', subscriptions: [...subscriptions, storable] };
 }
 
 /** The list without the tank. */

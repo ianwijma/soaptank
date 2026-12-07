@@ -67,7 +67,7 @@ function tankAt(version: number, latest: number): WorkshopTank {
 describe('the design of a subscription', () => {
   test('is the code drawn under the workshop name and publisher, with an id of its own', () => {
     const design = subscriptionDesign(sub())!;
-    expect(design.id).toBe('workshop:abc_DEF-123:2');
+    expect(design.id).toBe('workshop:abc_DEF-123');
     expect(design.name).toBe('Pops');
     expect(design.author).toBe('ann');
     expect(design.sourceCode).toBe(BOTH);
@@ -136,12 +136,12 @@ describe('subscribing with a fake server', () => {
   test('unsubscribing removes it and keeps the favorite mark and the library', () => {
     const profile = {
       ...defaultProfile(),
-      favoriteTanks: ['workshop:abc_DEF-123:2'],
+      favoriteTanks: ['workshop:abc_DEF-123'],
       subscriptions: [sub(), sub({ id: 'other' })],
     };
     const left = unsubscribeProfile(profile, 'abc_DEF-123');
     expect(left.subscriptions.map((s) => s.id)).toEqual(['other']);
-    expect(left.favoriteTanks).toEqual(['workshop:abc_DEF-123:2']);
+    expect(left.favoriteTanks).toEqual(['workshop:abc_DEF-123']);
     expect(unsubscribeProfile(left, 'abc_DEF-123')).toBe(left);
   });
 });
@@ -236,5 +236,22 @@ describe('versions and "seen" (decisions 102, 103, 128)', () => {
     expect(newer.subscriptions[0].code).toBe(BOTH);
     // A tank that is not subscribed is not added by a pick.
     expect(pickVersionProfile(held, { ...tankAt(1, 4), id: 'nope' }, 1)).toBe(held);
+  });
+
+  test('a pick keeps the tank id, so a favorite mark stays, and a version it cannot keep changes nothing', () => {
+    const marked = { ...held, favoriteTanks: ['workshop:abc_DEF-123'] };
+    const picked = pickVersionProfile(marked, tankAt(1, 4), 5);
+    expect(picked.favoriteTanks).toEqual(['workshop:abc_DEF-123']);
+    expect(subscriptionDesign(picked.subscriptions[0])!.id).toBe('workshop:abc_DEF-123');
+    const huge = { ...tankAt(1, 4), version: { ...tankAt(1, 4).version, version: 1_000_000_000 } };
+    expect(pickVersionProfile(held, huge, 5)).toBe(held);
+  });
+
+  test('copying a tank with a long name keeps it to what a stored tank may have', () => {
+    const long = sub({ name: 'n'.repeat(500) });
+    const result = copySubscription({ ...defaultProfile(), subscriptions: [long] }, long, 1);
+    if (result.status !== 'copied') throw new Error(result.status);
+    expect(result.tank.name).toHaveLength(100);
+    expect(validateDesign(result.tank)).toBe(true);
   });
 });
