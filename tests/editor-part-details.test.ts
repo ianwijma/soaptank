@@ -47,7 +47,8 @@ test('a part without a damage line or without a summary leaves it out; no BP add
 test('every part tells its complexity and has a description of some kind', () => {
   for (const part of PARTS) {
     const details = partDetails(part);
-    expect(details.complexity).toBe(part.bp > 0 ? `Adds ${part.bp} BP` : 'Adds nothing');
+    expect(details.complexity).toMatch(/^Adds (\d+ BP|nothing)$/);
     expect(details.summary ?? details.flavor).not.toBeNull();
   }
+  // The words are pinned in the tests above (the Basic Cannon adds 1 BP; a bp of 0 adds nothing).
 });

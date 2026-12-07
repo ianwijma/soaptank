@@ -226,6 +226,21 @@ test('a part picked in the tray shows its details in the right dock before it is
   expect(errors).toEqual([]);
 });
 
+test('select all lets go of a card armed for placing: the dock shows the selection', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  const dock = page.locator('.editor-right-dock');
+  await card(page, 1001).click();
+  await expect(dock).toContainText('Picked, not placed yet');
+  await page.locator('.editor-canvas-draw').focus();
+  await page.keyboard.press('Control+A');
+  await expect(dock).not.toContainText('Picked, not placed yet');
+  await expect(dock.getByRole('region', { name: 'Small Bubble details' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('a part the build cannot take is refused with the old editor message', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openNewEditor(page);

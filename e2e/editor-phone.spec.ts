@@ -198,7 +198,7 @@ test.describe('on a phone held upright', () => {
     await tab(page, 'Edit').tap();
     await expect(tab(page, 'Edit')).toHaveAttribute('aria-selected', 'true');
     await expect(field(page, 'X')).toHaveValue('-6000');
-    // The selected part's details sit under the controls of the sheet (decision 158).
+    // The selected part's details lead the sheet, above the controls (decision 158).
     await expect(sheet(page).getByRole('region', { name: 'Small Bubble details' })).toContainText(
       'ComplexityAdds 1 BP',
     );

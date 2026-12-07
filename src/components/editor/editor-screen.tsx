@@ -375,10 +375,13 @@ export function EditorScreen({
     const settled = unrecorded.current ? recordEditorEdit(timeline, parts) : timeline;
     if (action.kind === 'undo') move(undoEditorStep(settled), settled);
     else if (action.kind === 'redo') move(redoEditorStep(settled), settled);
-    else
+    else {
+      // Select all: a card armed for placing is let go, as with any other selection.
+      arm(null);
       setPicked(
         wholeGroups(parts, selectionLeaders(parts, { keys: parts.map((p) => p.key), ghosts: [] })),
       );
+    }
   };
   useEffect(() => {
     const down = (event: KeyboardEvent) => keyboard.current(event);
