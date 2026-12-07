@@ -28,7 +28,8 @@ export function authRoutes(connection: Connection, options: AuthRoutesOptions = 
   // Log out everywhere: every session of the account ends, this one too.
   routes.post('/auth/logout-all', (c) => {
     const id = sessionIdOf(c);
-    const session = id === undefined ? null : useSession(connection, id, now());
+    // A lookup, not a use: the session is about to end, so it is not extended first.
+    const session = id === undefined ? null : useSession(connection, id, now(), false);
     if (session) endAllSessions(connection, session.account.id);
     clearSessionCookie(c);
     return c.json({ ok: true });

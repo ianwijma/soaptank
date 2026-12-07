@@ -41,16 +41,25 @@ export function sessionIdOf(c: Context): string | undefined {
 }
 
 /**
- * Looks the session up for the routes after it. A valid session is used (its end moves 30 days
- * on) and the cookie is sent again with a fresh `Max-Age`, so the browser keeps it as long as the
- * server does. Public routes never use this: their answer must not depend on who asks.
+ * Looks the session up for the routes after it. A session used by the game itself (the request's
+ * `Origin` is the game's origin: the game's calls always carry it) is used: its end moves 30 days
+ * on and the cookie is sent again with a fresh `Max-Age`, so the browser keeps it as long as the
+ * server does. A request from anywhere else that carries the cookie (a page on a sibling
+ * `*.wijma.cloud` host, a link followed) is let through as that account's own but does not extend
+ * anything: such a page could otherwise keep an abandoned session alive for good. Public routes
+ * never use this: their answer must not depend on who asks.
  */
-export function readSession(connection: Pick<Connection, 'db'>, now: () => number) {
+export function readSession(
+  connection: Pick<Connection, 'db'>,
+  now: () => number,
+  gameOrigin: string | null,
+) {
   return createMiddleware<SessionEnv>(async (c, next) => {
     const id = sessionIdOf(c);
-    const found = id === undefined ? null : useSession(connection, id, now());
+    const fromGame = gameOrigin !== null && c.req.header('Origin') === gameOrigin;
+    const found = id === undefined ? null : useSession(connection, id, now(), fromGame);
     c.set('session', found);
-    if (found && id !== undefined) setSessionCookie(c, id);
+    if (found && id !== undefined && fromGame) setSessionCookie(c, id);
     await next();
   });
 }

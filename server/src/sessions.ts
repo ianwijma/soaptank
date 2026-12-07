@@ -58,12 +58,15 @@ export function startSession(
 /**
  * The session a cookie value stands for, or null: no such session, it has run out, or its account
  * is deleted (a deletion ends every session, so this is only a second lock). A session that is
- * found is used: its end moves 30 days on from now. Never throws for a malformed value.
+ * found is used: its end moves 30 days on from now, unless `extend` is false (a lookup that is not
+ * a use: a request that did not come from the game itself, or an ending). Never throws for a
+ * malformed value.
  */
 export function useSession(
   connection: Pick<Connection, 'db'>,
   id: string,
   now: number,
+  extend = true,
 ): (SessionContext & { expiresAt: number }) | null {
   if (!/^[A-Za-z0-9_-]{43}$/.test(id)) return null;
   const idHash = sha256Hex(id);
@@ -79,11 +82,12 @@ export function useSession(
       tx.delete(sessions).where(eq(sessions.idHash, idHash)).run();
       return null;
     }
-    const expiresAt = now + SESSION_LIFETIME_MS;
-    tx.update(sessions)
-      .set({ lastSeenAt: now, expiresAt })
-      .where(eq(sessions.idHash, idHash))
-      .run();
+    const expiresAt = extend ? now + SESSION_LIFETIME_MS : row.session.expiresAt;
+    if (extend)
+      tx.update(sessions)
+        .set({ lastSeenAt: now, expiresAt })
+        .where(eq(sessions.idHash, idHash))
+        .run();
     return {
       account: row.account,
       idHash,

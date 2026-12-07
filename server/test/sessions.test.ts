@@ -34,6 +34,8 @@ function appAt(connection: Connection, clock = { now: NOW }) {
   return { app: createApp(connection, { now: () => clock.now, auth: TEST_AUTH }), clock };
 }
 const cookie = (id: string) => ({ Cookie: `${SESSION_COOKIE_FULL_NAME}=${id}` });
+/** A call as the game makes it: the cookie, and the game's own origin (cross-origin fetches carry it). */
+const fromGame = (id: string) => ({ ...cookie(id), Origin: GAME });
 function count(connection: Connection) {
   return connection.db.select().from(sessions).all().length;
 }
@@ -204,7 +206,7 @@ describe('GET /me/account', () => {
     const c = database();
     const { id } = startSession(c, addUser(c), false, NOW);
     const { app } = appAt(c);
-    const response = await app.request('/me/account', { headers: cookie(id) });
+    const response = await app.request('/me/account', { headers: fromGame(id) });
     const set = response.headers.get('set-cookie')!;
     expect(set.startsWith(`${SESSION_COOKIE_FULL_NAME}=${id};`)).toBe(true);
     expect(set).toContain('Max-Age=2592000');
@@ -220,11 +222,58 @@ describe('GET /me/account', () => {
     const { id } = startSession(c, addUser(c), false, NOW);
     const { app, clock } = appAt(c);
     clock.now = NOW + 29 * DAY;
-    expect((await app.request('/me/account', { headers: cookie(id) })).status).toBe(200);
+    expect((await app.request('/me/account', { headers: fromGame(id) })).status).toBe(200);
     clock.now = NOW + 58 * DAY;
-    expect((await app.request('/me/account', { headers: cookie(id) })).status).toBe(200);
+    expect((await app.request('/me/account', { headers: fromGame(id) })).status).toBe(200);
     clock.now = NOW + 58 * DAY + SESSION_LIFETIME_MS;
-    expect((await app.request('/me/account', { headers: cookie(id) })).status).toBe(401);
+    expect((await app.request('/me/account', { headers: fromGame(id) })).status).toBe(401);
+  });
+
+  test.each([
+    ['no Origin (a link followed, a command line tool)', {}],
+    ['a sibling host', { Origin: 'https://soaptank-pr-12.wijma.cloud' }],
+    ['another site', { Origin: 'https://evil.example' }],
+  ])(
+    'a read with the cookie from %s is let through but extends nothing and sends no cookie',
+    async (_name, extra) => {
+      const c = database();
+      const { id } = startSession(c, addUser(c), false, NOW);
+      const { app, clock } = appAt(c);
+      clock.now = NOW + 20 * DAY;
+      for (const path of ['/me/account', '/me/nothing-here']) {
+        const response = await app.request(path, { headers: { ...cookie(id), ...extra } });
+        expect(response.status).toBe(path === '/me/account' ? 200 : 404);
+        expect(response.headers.get('set-cookie')).toBeNull();
+      }
+      expect(c.db.select().from(sessions).get()).toMatchObject({
+        lastSeenAt: NOW,
+        expiresAt: NOW + 30 * DAY,
+      });
+    },
+  );
+
+  test('the game’s own call, even to an unknown path, is a use', async () => {
+    const c = database();
+    const { id } = startSession(c, addUser(c), false, NOW);
+    const { app, clock } = appAt(c);
+    clock.now = NOW + 20 * DAY;
+    await app.request('/me/nothing-here', { headers: fromGame(id) });
+    expect(c.db.select().from(sessions).get()!.expiresAt).toBe(NOW + 50 * DAY);
+  });
+
+  test('a change from another origin is refused before the session is looked at: nothing moves', async () => {
+    const c = database();
+    const { id } = startSession(c, addUser(c), false, NOW);
+    const { app, clock } = appAt(c);
+    clock.now = NOW + 20 * DAY;
+    const response = await app.request('/me/anything', {
+      method: 'POST',
+      headers: { ...json, ...cookie(id), Origin: 'https://soaptank-pr-12.wijma.cloud' },
+      body: '{}',
+    });
+    expect(response.status).toBe(403);
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(c.db.select().from(sessions).get()!.expiresAt).toBe(NOW + 30 * DAY);
   });
 
   test('a banned player still has the account and sees that they are banned', async () => {
@@ -345,6 +394,29 @@ describe('logging out', () => {
     const setCookies = response.headers.getSetCookie();
     expect(setCookies).toHaveLength(1);
     expect(setCookies[0]).toContain('Max-Age=0');
+  });
+
+  test('log out everywhere looks the session up without using it', async () => {
+    const c = database();
+    const user = addUser(c);
+    const { id } = startSession(c, user, false, NOW);
+    const other = startSession(c, addUser(c), false, NOW);
+    const { app, clock } = appAt(c);
+    clock.now = NOW + 5 * DAY;
+    const request = post('/auth/logout-all', id);
+    await app.request(request.path, request.init);
+    // Only the account's own sessions are gone; the other account's session was never touched.
+    expect(c.db.select().from(sessions).all()).toEqual([
+      {
+        idHash: sha256Hex(other.id),
+        userId: expect.any(String),
+        createdAt: NOW,
+        lastSeenAt: NOW,
+        expiresAt: NOW + 30 * DAY,
+        twoStep: false,
+      },
+    ]);
+    expect(useSession(c, id, NOW + 5 * DAY, false)).toBeNull();
   });
 });
 
