@@ -638,7 +638,7 @@ A second container in the homelab k3s cluster, behind Cloudflare, like the front
 
 ### Security
 
-To be designed before the backend is built:
+To be designed before the backend is built. The design is in [backend-security.md](backend-security.md), awaiting the maintainer's approval.
 
 - **Login.** Discord sign-in with the standard protection against forged login responses.
 - **Sessions.** A cookie the page's scripts cannot read, sent only over HTTPS, and revocable on the server. The site and the API address count as different origins, so the server lists exactly which origin may call it with a login.
