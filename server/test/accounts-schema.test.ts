@@ -65,10 +65,33 @@ describe('what a soft-deleted account keeps (BE5 migration)', () => {
       ),
     ).toMatch(/UNIQUE/);
     expect(refused(c, 'update users set erased_at = 9 where id = ?', a)).toMatch(/CHECK/);
+    // Each kept column alone is enough to refuse the erased mark.
+    c.sqlite.run("update users set kept_discord_id = null, kept_handle = 'x' where id = ?", [a]);
+    expect(refused(c, 'update users set erased_at = 9 where id = ?', a)).toMatch(/CHECK/);
     c.sqlite.run(
       'update users set kept_discord_id = null, kept_handle = null, erased_at = 9 where id = ?',
       [a],
     );
+  });
+
+  test('one account per Discord id, whether it is the live id or the kept one', () => {
+    const c = database();
+    const ada = addUser(c, { discordId: '100' });
+    c.sqlite.run(
+      "update users set deleted_at = 5, discord_id = null, kept_discord_id = '100' where id = ?",
+      [ada],
+    );
+    // A new account with the id of a soft-deleted one is refused: a login returns to the old one.
+    expect(() => addUser(c, { discordId: '100' })).toThrow(/UNIQUE/);
+    // The other way round: a kept id that a live account already has.
+    addUser(c, { discordId: '200' });
+    const other = addUser(c);
+    expect(
+      refused(c, "update users set deleted_at = 5, kept_discord_id = '200' where id = ?", other),
+    ).toMatch(/UNIQUE/);
+    // Accounts with no Discord id at all (erased shells) do not collide with each other.
+    addUser(c);
+    addUser(c);
   });
 });
 
@@ -99,7 +122,7 @@ describe('a pack’s credit can be put back', () => {
   function packWithEntry(c: Connection, owner: string, handle: string | null) {
     const tank = addTank(c, owner);
     const packId = newId();
-    c.sqlite.run("insert into packs values (?, 'weekly-top', '2026-W50', 3, ?)", [packId, NOW]);
+    c.sqlite.run("insert into packs values (?, 'weekly-top', ?, 3, ?)", [packId, packId, NOW]);
     c.sqlite.run("insert into pack_entries values (?, 1, 1, ?, 1, 'A', ?, 'c')", [
       packId,
       tank,
@@ -120,6 +143,20 @@ describe('a pack’s credit can be put back', () => {
     expect(c.sqlite.query('select publisher_handle from pack_entries').get()).toEqual({
       publisher_handle: 'Ada',
     });
+  });
+
+  test('the owner’s own handle only: not in another letter case, not when the owner has none', () => {
+    const c = database();
+    const owner = addUser(c, { handle: 'Ada' });
+    const packId = packWithEntry(c, owner, null);
+    expect(
+      refused(c, "update pack_entries set publisher_handle = 'ada' where pack_id = ?", packId),
+    ).toMatch(/own copy/);
+    const gone = addUser(c);
+    const otherPack = packWithEntry(c, gone, null);
+    expect(
+      refused(c, "update pack_entries set publisher_handle = 'Eve' where pack_id = ?", otherPack),
+    ).toMatch(/own copy/);
   });
 
   test('a person who came back under a new name gets the new name on the copy', () => {

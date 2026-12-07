@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
@@ -51,6 +52,7 @@ export const users = sqliteTable(
     uniqueIndex('users_discord_id_unique').on(t.discordId),
     uniqueIndex('users_handle_unique').on(t.handle),
     uniqueIndex('users_kept_discord_id_unique').on(t.keptDiscordId),
+    uniqueIndex('users_identity_unique').on(sql`coalesce(${t.discordId}, ${t.keptDiscordId})`),
     index('users_ban_hash_idx').on(t.banHash),
   ],
 );

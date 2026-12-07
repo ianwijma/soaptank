@@ -23,6 +23,10 @@ ALTER TABLE `users` ADD `ban_hash` text;
 --> statement-breakpoint
 CREATE UNIQUE INDEX `users_kept_discord_id_unique` ON `users` (`kept_discord_id`);
 --> statement-breakpoint
+-- One account per Discord id, whichever column holds it: a live account and a soft-deleted one can
+-- never have the same id, so a login finds exactly one account to return to.
+CREATE UNIQUE INDEX `users_identity_unique` ON `users` (coalesce(`discord_id`, `kept_discord_id`));
+--> statement-breakpoint
 CREATE INDEX `users_ban_hash_idx` ON `users` (`ban_hash`);
 --> statement-breakpoint
 -- A session: the hash of the random id the cookie holds, never the id itself, so a copied database
