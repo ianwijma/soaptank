@@ -156,7 +156,8 @@ describe('POST /moderation/accounts/:id/end-sessions', () => {
   test('an id that is no account, or no id at all, is 404', async () => {
     const { login, endSessions } = world();
     const owner = login({ discordId: OWNER_ID });
-    for (const id of ['no-such-account', 'a'.repeat(65), 'x%20y', '..']) {
+    // (A `..` is made part of the address by the client before it is sent, so it is no id here.)
+    for (const id of ['no-such-account', 'a'.repeat(65), 'x%20y', 'x.y', '%2e%2e']) {
       const response = await endSessions(owner, id);
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({ error: 'not_found' });
@@ -164,18 +165,26 @@ describe('POST /moderation/accounts/:id/end-sessions', () => {
   });
 
   test('the guard of the private routes still applies: wrong origin, no origin, no JSON body', async () => {
-    const { login, endSessions, sessionsOf } = world();
+    const { login, endSessions, sessionsOf, app } = world();
     const owner = login({ discordId: OWNER_ID });
     const target = login({ discordId: '20' });
-    for (const extra of [
-      { Origin: 'https://evil.example' },
-      { Origin: 'https://soaptank-pr-1.wijma.cloud' },
-      { 'Content-Type': 'text/plain' },
-    ]) {
+    for (const [extra, status, error] of [
+      [{ Origin: 'https://evil.example' }, 403, 'origin_not_allowed'],
+      [{ Origin: 'https://soaptank-pr-1.wijma.cloud' }, 403, 'origin_not_allowed'],
+      [{ 'Content-Type': 'text/plain' }, 415, 'json_only'],
+    ] as const) {
       const response = await endSessions(owner, target.userId, extra);
-      expect(response.status).toBeGreaterThanOrEqual(400);
-      expect(response.status).toBeLessThan(500);
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ error });
     }
+    // No Origin at all (a form post from a script, a command line tool).
+    const bare = await app.request(`/moderation/accounts/${target.userId}/end-sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: owner.cookie },
+      body: '{}',
+    });
+    expect(bare.status).toBe(403);
+    expect(await bare.json()).toEqual({ error: 'origin_not_allowed' });
     expect(sessionsOf(target.userId)).toBe(1);
   });
 
