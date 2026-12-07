@@ -243,6 +243,11 @@ export function EditorScreen({
     setMessage('');
     if (id !== null) setPicked(emptySelection());
   }
+  /** A selection made in the placed list: a part armed for placing is put down first. */
+  function selectRows(next: PartSelection) {
+    arm(null);
+    setPicked(next);
+  }
   /** Adds the armed part at a point of the tank, as one edit; a refused part says why. */
   function place(point: Vec, dropped?: number) {
     const type = dropped ?? chosen;
@@ -417,7 +422,13 @@ export function EditorScreen({
         </p>
       ) : null}
       <EditorLeftDock
-        placed={design.parts.length}
+        placed={{
+          parts: design.parts,
+          selection,
+          invalid,
+          onSelect: selectRows,
+          onParts: (next) => setParts(next),
+        }}
         available={{
           context: paletteContext,
           chosen,

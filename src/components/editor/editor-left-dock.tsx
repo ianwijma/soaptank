@@ -1,24 +1,25 @@
 'use client';
 import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 import { EditorAvailable } from './editor-available';
+import { EditorPlaced } from './editor-placed';
 
 type Tab = 'available' | 'placed';
 const TABS: [Tab, string][] = [
   ['available', 'Available'],
   ['placed', 'Placed'],
 ];
-const EMPTY = 'The parts on the tank are listed here.';
 
 /**
  * The left dock: pill tabs for the parts available and the parts placed on the tank. The
- * available tab lists the parts to place; the placed tab is still an empty slot. The tabs follow
- * the usual pattern: one stop in the Tab order, arrow keys and Home/End move between them.
+ * available tab lists the parts to place; the placed tab lists the parts on the tank in draw
+ * order. The tabs follow the usual pattern: one stop in the Tab order, arrow keys and Home/End
+ * move between them.
  */
 export function EditorLeftDock({
   placed,
   available,
 }: {
-  placed: number;
+  placed: ComponentProps<typeof EditorPlaced>;
   available: ComponentProps<typeof EditorAvailable>;
 }) {
   const [tab, setTab] = useState<Tab>('available');
@@ -62,7 +63,7 @@ export function EditorLeftDock({
             onClick={() => setTab(id)}
           >
             {label}
-            {id === 'placed' ? <span className="editor-count">{placed}</span> : null}
+            {id === 'placed' ? <span className="editor-count">{placed.parts.length}</span> : null}
           </button>
         ))}
       </div>
@@ -75,11 +76,7 @@ export function EditorLeftDock({
           className="editor-dock-body"
           hidden={tab !== id}
         >
-          {id === 'available' ? (
-            <EditorAvailable {...available} />
-          ) : (
-            <p className="editor-empty">{EMPTY}</p>
-          )}
+          {id === 'available' ? <EditorAvailable {...available} /> : <EditorPlaced {...placed} />}
         </div>
       ))}
     </aside>
