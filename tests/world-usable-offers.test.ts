@@ -85,6 +85,23 @@ describe('World.usableOffers', () => {
       );
   });
 
+  test('a downgraded run keeps its unlocks: its Edit list has the tanks they allow', () => {
+    const kept = own('L2', [3001]); // Sticky Burst, unlocked at level 2; the tank itself is tier 2
+    const run = worldAt(1, [kept]);
+    expect(ids(run)).not.toContain('L2'); // level 1 has not unlocked it yet
+    // The run reached level 2 earlier and went down: the part stays unlocked.
+    const unlocked = run.unlockedParts;
+    run.restoreUnlockedParts([...unlocked, 3001]);
+    expect(ids(run)).toContain('L2');
+    expect(run.progression.level).toBe(1);
+    // The tier and the weapon points still follow the level: nothing above them comes in.
+    for (const u of run.usableOffers()) expect(u.tier).toBeLessThanOrEqual(2);
+    // It never takes a tank away: whatever the level alone lists stays listed.
+    expect(ids(run)).toEqual(expect.arrayContaining(ids(worldAt(1))));
+    // And it is still a pure read: the run's own list is not changed.
+    expect(run.unlockedParts).toContain(3001);
+  });
+
   test('it changes nothing: no random number, no unlock, the offers stay as they were', () => {
     const world = worldAt(3, [own('L1', [2001])]),
       before = { rng: world.keptDraws, offers: [...world.offers] };
