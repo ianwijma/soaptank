@@ -820,6 +820,10 @@ describe('what the login leaves in the database', () => {
       world.connection.db.select().from(sessions).all(),
       world.connection.db.select().from(loginStates).all(),
     ]);
-    expect(text).not.toMatch(/Ada|Lovelace|ada/);
+    // Whole values only: random ids and hashes may contain "ada" by chance (hex digits do).
+    expect(text).not.toMatch(/Lovelace|"ada"|"Ada"/i);
+    expect(text).not.toContain('Ada Lovelace');
+    const everything = Buffer.from(world.connection.sqlite.serialize()).toString('latin1');
+    expect(everything).not.toContain('Lovelace');
   });
 });
