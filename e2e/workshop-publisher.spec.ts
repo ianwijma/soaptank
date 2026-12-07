@@ -137,6 +137,54 @@ test('on your own page the eye hides a tank and shows it again; a hidden tank is
   expect(here(page)).toContain('/workshop/user/pub-foam');
 });
 
+test('a tank hidden during the visit stays on your page when a filter changes, to be shown again', async ({
+  page,
+}) => {
+  const fake = await fakeWorkshop(page, CARDS);
+  fake.me = OWN;
+  await openWorkshop(page, '/workshop/user/pub-foam');
+  const first = page.locator('.wk-card:not([data-hidden])').first();
+  const id = (await first.getAttribute('data-tank-id'))!;
+  const tier = FOAM.find((c) => c.id === id)!.tier;
+  await first.getByTestId('hide-tank').click();
+  await expect(page.locator(`[data-tank-id="${id}"]`)).toHaveAttribute('data-hidden', 'true');
+  // The server leaves a hidden tank out of every list: a new list must not lose it from the page.
+  await page.getByRole('button', { name: `Tier ${tier}`, exact: true }).click();
+  await expect.poll(() => here(page)).toContain(`tier=${tier}`);
+  await expect(page.getByTestId('workshop-count')).toBeVisible();
+  const card = page.locator(`[data-tank-id="${id}"]`);
+  await expect(card).toHaveAttribute('data-hidden', 'true');
+  await card.getByTestId('hide-tank').click();
+  await expect(card).not.toHaveAttribute('data-hidden', 'true');
+  expect(fake.patches.map((p) => p.hidden)).toEqual([true, false]);
+});
+
+test('the list grows as it is scrolled even when the publisher answers after the first page', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 520 });
+  const many = fakeCards(80);
+  const theirs = many.filter((c) => c.publisher.id === 'pub-foam');
+  await fakeWorkshop(page, many);
+  // The page's data comes last: the list is on its way, and shown, only after it.
+  await page.route(/\/publishers\//, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.fallback();
+  });
+  await openWorkshop(page, '/workshop/user/pub-foam');
+  await expect(cards(page).first()).toBeVisible();
+  const list = page.getByTestId('workshop-list');
+  await expect
+    .poll(
+      async () => {
+        await list.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+        return cards(page).count();
+      },
+      { timeout: 20000 },
+    )
+    .toBe(theirs.length);
+});
+
 test('the handle is changed from your own page: a taken one is refused, a free one shows at once', async ({
   page,
 }) => {

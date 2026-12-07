@@ -170,8 +170,13 @@ export function useOwnPage(publisherId: string): OwnPage {
         const hidden = new Set(was.hidden);
         if (hide) hidden.add(card.id);
         else hidden.delete(card.id);
-        // A hidden tank that was shown again stays in `extra` (undashed) until the next visit.
-        return { ...was, hidden };
+        // A tank hidden now is in no list from the next call on (a filter changed): `extra` keeps
+        // it, so the owner can still show it again. One shown again stays there (undashed) until
+        // the next visit.
+        const extra = was.extra.some((held) => held.id === card.id)
+          ? was.extra
+          : [card, ...was.extra];
+        return { ...was, hidden, extra };
       });
       return outcome;
     },

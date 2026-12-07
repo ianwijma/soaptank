@@ -94,7 +94,8 @@ export function PublisherPage({
   const tier = effectiveTier(filters.tier, null);
   const query = useMemo(() => listQueryOf(filters, tier, id), [filters, tier, id]);
   const { state, failure, more } = useWorkshopList(load.status === 'gone' ? null : query);
-  const { scroller, end } = useScrollToMore(state, more);
+  // The list's own element is there once the publisher has answered.
+  const { scroller, end } = useScrollToMore(state, more, load.status === 'ready');
   const [sharing, setSharing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [said, setSaid] = useState('');
