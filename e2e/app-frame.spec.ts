@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openGame } from './helpers/journey/app';
 import { readCreatorDesign } from './helpers/creator';
-import { leaveEditor, openEditor, openMyTanks, placePart } from './helpers/journey/editor';
+import { leaveEditor, openEditor, openMyTanks, placePart } from './helpers/journey/legacy-editor';
 import { quitToMainMenu, startNewGame } from './helpers/journey/play';
 import { dismissCreatorGuide, waitForMainMenu } from './helpers/main-menu';
 

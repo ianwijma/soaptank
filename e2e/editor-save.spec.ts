@@ -45,7 +45,7 @@ const past = tankOf('past16', 'Past Tank', [
 ]);
 
 async function openTank(page: Page, tank: TankDesign) {
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();

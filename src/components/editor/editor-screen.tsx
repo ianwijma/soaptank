@@ -81,8 +81,8 @@ const MAX_TIER = 6;
 const FIRST_MIRROR_MODE: MirrorMode = 'top-bottom';
 
 /**
- * The new tank editor's frame (plan, workstream E; shown only behind `/editor?layout=new` until it
- * replaces the old one): the top bar, three docks and the stats bar, laid out over the whole
+ * The new tank editor's frame (plan, workstream E; the editor everywhere since step 9, row E21):
+ * the top bar, three docks and the stats bar, laid out over the whole
  * window. The canvas shows the tank with zoom, pan and a mini-map; the docks are empty slots that
  * the steps after this one fill. Back, Undo and Redo work and the stats follow the build, which the
  * session keeps as it does for the old editor.
@@ -518,6 +518,8 @@ export function EditorScreen({
       className="editor-screen"
       data-phone={phone ? '' : undefined}
       data-run={run ? '' : undefined}
+      // What the browser tests read of the build (the parts, as `JSON.stringify` has them).
+      data-parts-json={partsNow}
     >
       <EditorTopBar
         name={design.name}

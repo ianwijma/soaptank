@@ -11,9 +11,9 @@ const parts: { id: number; name: string; gp: number; bp: number }[] = JSON.parse
 );
 const starter: TankDesign = builtInTanks.avatar_defaults[0];
 
-/** The editor's own address with the switch; Play on the start screen: a new enemy tank. */
+/** The editor's own address; Play on the start screen: a new enemy tank. */
 async function openNewEditor(page: Page) {
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();

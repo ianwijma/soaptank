@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { LEGACY_CREATOR_STATE } from './legacy-creator';
 import { waitForMainMenu } from './helpers/main-menu';
 
-test.use({ storageState: { cookies: [], origins: [] } });
+// Its own (empty) storage state replaces the project's, so it carries the old creator's cookie too.
+test.use({ storageState: LEGACY_CREATOR_STATE });
 test(`creator guide follows its six pages and latches on entry`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

@@ -1,19 +1,12 @@
-// The development switch of the new editor (plan, workstream E): until it replaces the old one,
-// the page's address asks for it with `?layout=new` (`/editor?layout=new`, or `/?layout=new` for an
-// edit in a run, which has no editor address when the page loads). Nothing in the game links to
-// it. Pure data, no browser.
+// The old tank creator's temporary switch (plan, workstream E, step 9 rows E21 and E22): the new
+// editor is the editor everywhere. Until the old creator's code is deleted (E22), a cookie keeps it
+// reachable for the browser specs that still run against it. Nothing in the game sets the cookie.
+// Pure data, no browser.
 
-import { NEW_EDITOR_SWITCH, parseAddress } from './app-frame';
+/** The cookie, as `document.cookie` spells it. */
+export const LEGACY_CREATOR_COOKIE = 'soaptank-creator=old';
 
-const [SWITCH_NAME, SWITCH_VALUE] = NEW_EDITOR_SWITCH.split('=');
-
-/**
- * Whether an address (`location.pathname` and `location.search`) asks for the new editor, on any
- * address of the frame. The frame keeps the switch in the editor's address while the new editor is
- * shown (`addressText`).
- */
-export function newEditorRequested(pathname: string, search: string): boolean {
-  return (
-    parseAddress(pathname) !== null && new URLSearchParams(search).get(SWITCH_NAME) === SWITCH_VALUE
-  );
+/** Whether a `document.cookie` value asks for the old creator in place of the new editor. */
+export function legacyCreatorRequested(cookie: string): boolean {
+  return cookie.split(';').some((part) => part.trim() === LEGACY_CREATOR_COOKIE);
 }

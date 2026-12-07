@@ -44,7 +44,7 @@ async function openLibraryEditor(page: Page, tank: TankDesign, progression: Tank
     },
     { tank, progression },
   );
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();
@@ -207,7 +207,7 @@ test('an unfinished or invalid build says what is missing and stays in the edito
   page,
 }) => {
   const errors = watchForPageErrors(page);
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();

@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { watchForPageErrors } from './helpers/journey/app';
 
-/** Load the editor's own address with the development switch, and press Play on the start screen. */
+/** Load the editor's own address, and press Play on the start screen. */
 async function openNewEditor(page: Page) {
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-canvas')).toBeVisible();

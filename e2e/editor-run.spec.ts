@@ -8,8 +8,7 @@ import { STARTER, builtInTank, openCurrentTankEditor, startSeededRun } from './h
 // Publish or Test in arena, Back returns to the upgrade screen and a save puts the tank into the run.
 test.describe.configure({ mode: 'parallel' });
 
-/** Until E21 removes the switch, the run asks for the new editor in its address. */
-const RUN = '/?layout=new';
+const RUN = '/';
 const header = (page: Page) => page.getByLabel('Editor tools');
 const upgrade = (page: Page) =>
   page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });

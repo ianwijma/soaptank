@@ -8,7 +8,6 @@ import {
   popAction,
   type FrameScreen,
 } from '../src/game/core/app-frame';
-import { newEditorRequested } from '../src/game/core/editor-layout';
 
 test('each screen has the address the plan gives it; the menu and a run share one', () => {
   expect(addressOf('menu')).toBe('/');
@@ -124,23 +123,17 @@ test('the address written for a screen names its tank on the editor and the aren
   }
 });
 
-test('the new editor keeps its switch in the editor address, before the tank', () => {
-  expect(addressText('/editor', null, true)).toBe('/editor?layout=new');
-  expect(addressText('/editor', 'L1', true)).toBe('/editor?layout=new&tank=local:L1');
-  // Only the editor's address: nothing else asks for the new editor.
-  expect(addressText('/arena', 'L1', true)).toBe('/arena?tank=local:L1');
-  expect(addressText('/library', null, true)).toBe('/library');
-  expect(addressText('/', null, true)).toBe('/');
-  // The old editor's address is as before.
-  expect(addressText('/editor', 'L1', false)).toBe('/editor?tank=local:L1');
-  // What is written reads back: the editor is the new one, and it names the same tank.
+test('the editor address names only the tank, with no layout switch', () => {
+  expect(addressText('/editor')).toBe('/editor');
+  expect(addressText('/editor', 'L1')).toBe('/editor?tank=local:L1');
+  expect(addressText('/arena', 'L1')).toBe('/arena?tank=local:L1');
+  expect(addressText('/library')).toBe('/library');
+  expect(addressText('/')).toBe('/');
+  // What is written reads back: the same tank.
   for (const id of ['L1', 'A+B', 'a&b=c', 'é/ü?']) {
-    const text = addressText('/editor', id, true);
-    const search = text.slice(text.indexOf('?'));
-    expect(newEditorRequested('/editor', search)).toBe(true);
-    expect(parseLocalTank(search)).toBe(id);
+    const text = addressText('/editor', id);
+    expect(parseLocalTank(text.slice(text.indexOf('?')))).toBe(id);
   }
-  expect(newEditorRequested('/editor', '?tank=local:L1')).toBe(false);
 });
 
 test('an unknown address is refused wherever the frame is', () => {

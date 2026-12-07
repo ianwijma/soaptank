@@ -3,9 +3,9 @@ import { backToMainMenu, openGame, watchForPageErrors } from './helpers/journey/
 import { openEditor, openMyTanks, placePart, saveTank } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
-/** Load the editor's own address with the development switch, and press Play on the start screen. */
+/** Load the editor's own address, and press Play on the start screen. */
 async function openNewEditor(page: Page) {
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();
@@ -29,9 +29,7 @@ for (const size of [
   { width: 1200, height: 1000 },
   { width: 1600, height: 900 },
 ]) {
-  test(`the new editor opens behind ?layout=new at ${size.width}x${size.height}`, async ({
-    page,
-  }) => {
+  test(`the new editor opens at ${size.width}x${size.height}`, async ({ page }) => {
     const errors = watchForPageErrors(page);
     await page.setViewportSize(size);
     await openNewEditor(page);
@@ -98,23 +96,23 @@ for (const size of [
   });
 }
 
-test('the old editor still opens without the switch', async ({ page }) => {
+test('the menu opens the new editor with no switch in the address', async ({ page }) => {
   await openGame(page);
-  await openEditor(page);
-  await expect(page.locator('.editor-screen')).toHaveCount(0);
-});
-
-test('the switch counts on any address of the frame, so a run can open the new editor', async ({
-  page,
-}) => {
-  // (E21 lets an edit in a run open the new editor; a run has no editor address to load.)
-  await page.goto('/?layout=new');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
-  await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(page.locator('.creator')).toHaveCount(0);
+  expect(new URL(page.url()).search).toBe('');
+});
+
+test("the old creator's cookie keeps the old creator until its code is deleted", async ({
+  page,
+  baseURL,
+}) => {
+  await page.context().addCookies([{ name: 'soaptank-creator', value: 'old', url: baseURL! }]);
+  await openGame(page);
+  await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  await expect(page.locator('.creator')).toBeVisible();
 });
 
 test('the parts tabs move with the arrow keys', async ({ page }) => {

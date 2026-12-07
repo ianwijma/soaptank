@@ -56,7 +56,7 @@ test('after a first visit the game loads and plays offline', async ({ page, cont
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   // Play builds the artwork before the editor opens, which a busy machine does slowly.
-  await expect(page.locator('.creator')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
 
   // Playwright's offline switch does not reach the worker's own requests, so check too that
   // everything the offline visit asked for is stored.

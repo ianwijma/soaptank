@@ -8,7 +8,7 @@ import {
   openMyTanks,
   placePart,
   saveTank,
-} from './helpers/journey/editor';
+} from './helpers/journey/legacy-editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
 const parts = async (page: Page) => (await readCreatorDesign(page)).parts;
