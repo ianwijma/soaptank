@@ -1,5 +1,6 @@
 import type { Connection } from '../db';
 import { rollUpUses } from './rollup';
+import { buildWeeklyPacks } from './weekly-pack';
 
 /**
  * The scheduled jobs, as plain commands (plan, section 4, "Backend": scheduled jobs are plain
@@ -20,6 +21,7 @@ export interface JobContext {
 }
 
 export const JOBS: Record<string, (context: JobContext) => unknown> = {
+  'weekly-pack': ({ connection, now }) => buildWeeklyPacks(connection, now),
   rollup: ({ connection, now }) => rollUpUses(connection, now),
 };
 

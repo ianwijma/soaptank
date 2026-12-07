@@ -13,6 +13,7 @@ import { moderationUserRoutes } from './routes/moderation-users';
 import { PRIVATE_PREFIXES, privateGuard } from './routes/private';
 import type { CachePurge } from './purge';
 import { ownTankRoutes } from './routes/own-tanks';
+import { packRoutes } from './routes/packs';
 import { publishRoutes } from './routes/publish';
 import { publisherRoutes } from './routes/publishers';
 import { reportRoutes } from './routes/reports';
@@ -71,6 +72,7 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   app.route('/', useRoutes(connection, counters, options));
   app.route('/', publishRoutes(connection, options));
   app.route('/', ownTankRoutes(connection, options));
+  app.route('/', packRoutes(connection));
 
   // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
   app.route('/', tankRoutes(connection, options));
