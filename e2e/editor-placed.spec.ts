@@ -225,6 +225,8 @@ test('the menu sends a row to the bottom and the draw order shows on the canvas'
   await item(page, 'Send to bottom').click();
   await expect(menu(page)).toHaveCount(0);
   expect(await order(page)).toEqual(['pair', 'solo', 'bg', 'over']);
+  // The row that was sent keeps its selection.
+  await expect(row(page, 'over')).toHaveAttribute('data-selected', 'true');
   // The cannon now lies under the bubble copy: another colour where they overlap.
   const behind = await pixel(page, SPOT);
   expect(behind).not.toEqual(front);

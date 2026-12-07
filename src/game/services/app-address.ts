@@ -1,4 +1,4 @@
-import { addressText, parseAddress, parseLocalTank, type FrameAddress } from '../core/app-frame';
+import { addressText, parseAddress, parseAddressTank, type FrameAddress } from '../core/app-frame';
 import { canonicalWorkshopTail } from '../core/workshop-address';
 
 // The browser side of the app frame's addresses (docs/architecture.md, "App frame and addresses").
@@ -21,16 +21,17 @@ export function currentAddress(): FrameAddress | null {
 }
 
 /**
- * The library tank the address names (`?tank=local:<id>`), only on the editor's and the arena's
- * address: no other area takes a tank from it. In the workshop the same slot holds the tail of the
- * address in its one spelling (where in the area the page is), null for the list with no filters.
+ * The key of the tank the address names (a library tank, `?tank=local:<id>`, or a workshop tank,
+ * `?tank=<id>[&version=<n>]`; see `parseAddressTank`), only on the editor's and the arena's
+ * address. In the workshop area the same slot holds the tail of the address in its one spelling
+ * (where in the area the page is), null for the list with no filters.
  */
 export function currentTank(): string | null {
   const address = currentAddress();
   if (address === '/workshop')
     return canonicalWorkshopTail(window.location.pathname, window.location.search) || null;
   return address === '/editor' || address === '/arena'
-    ? parseLocalTank(window.location.search)
+    ? parseAddressTank(window.location.search)
     : null;
 }
 

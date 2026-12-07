@@ -2,6 +2,12 @@ import { expect, test } from 'bun:test';
 import { canonicalBuild, partRadius } from '../src/game/core/tank-build';
 import type { TankPart } from '../src/game/core/types';
 import type { MirrorMode } from '../src/game/simulation/editor-mirror';
+import {
+  acceptedEditorParts,
+  appendEditorSnapshot,
+  initialEditorSnapshots,
+  undoEditorSnapshot,
+} from '../src/game/simulation/editor-history';
 import { placementParts } from '../src/game/simulation/editor-placement';
 import {
   type PartSelection,
@@ -24,6 +30,7 @@ import {
   transformReadout,
 } from '../src/game/simulation/editor-transform';
 import { PAST_EDGE_MESSAGE, editorSaveCheck } from '../src/game/simulation/editor-validation';
+import { tankStats } from '../src/game/simulation/tank-stats';
 
 const part = (key: string, x: number, y: number, extra: Partial<TankPart> = {}): TankPart => ({
   key,
@@ -320,6 +327,24 @@ test('scale on several parts with different sizes sets them all', () => {
   expect(transformReadout(same, select(same, 'a', 'b'))?.scale).toBe(120);
 });
 
+// Replaces the old creator's "resize rejection" test: a resize is never refused or reverted (row
+// 50); a body that grows past the tier the level allows keeps its new size, Save says so, and
+// shrinking it back takes the message away.
+test('growing a body past the tier a level allows keeps the resize and Save says so', () => {
+  const tierOf = (list: TankPart[]) => tankStats({ parts: list, role: 'enemy' }).tier;
+  const parts = [part('body', 0, 0, { type: 1004, scale: 1, radius: 28.75 })];
+  expect(tierOf(parts)).toBe(1);
+  expect(editorSaveCheck(parts, 1, 1, 99).blocked).toBe(false);
+  const grown = setScale(parts, select(parts, 'body'), 200);
+  expect(grown[0].scale).toBe(2);
+  expect(tierOf(grown)).toBe(3);
+  const check = editorSaveCheck(grown, tierOf(grown), 1, 99);
+  expect(check.blocked).toBe(true);
+  expect(check.message).toBe('Exceeds maximum tank size');
+  const back = setScale(grown, select(grown, 'body'), 100);
+  expect(editorSaveCheck(back, tierOf(back), 1, 99).blocked).toBe(false);
+});
+
 test('a part past the edge stays and is listed invalid; the others are not', () => {
   const parts = [part('in', 170, 0), part('out', 100, 0)];
   const moved = nudgeParts(parts, select(parts, 'out'), 8000, 0);
@@ -412,6 +437,23 @@ test('180 and -180 degrees are one rotation in the readout', () => {
   const parts = [part('a', 1, 1, { rotation: 180 }), part('b', 2, 2, { rotation: -180 })];
   expect(transformReadout(parts, select(parts, 'a', 'b'))?.rotation).toBe(180);
   expect(transformReadout(parts, select(parts, 'b'))?.rotation).toBe(180);
+});
+
+// Replaces the old creator's `creator-coordinate-state` browser spec: a saved tank may hold a finer
+// number than the hundredths the editor shows, and keeps it until the editor moves that axis.
+test('finer saved coordinates show as hundredths, keep their other axis through a nudge, and come back with undo', () => {
+  // (Not a tie, so the shown number does not depend on how a half count rounds.)
+  const parts = [part('a', 7.126, -9.876)];
+  expect(transformReadout(parts, select(parts, 'a'))).toMatchObject({ x: 713, y: -988 });
+  const nudged = nudgeParts(parts, select(parts, 'a'), 1, 0);
+  // The nudged axis moves one count from the shown number; the other keeps its exact value.
+  expect([nudged[0].x, nudged[0].y]).toEqual([7.14, -9.876]);
+  expect(transformReadout(nudged, select(nudged, 'a'))).toMatchObject({ x: 714, y: -988 });
+  // Each undo step restores the exact stored numbers, not the shown ones.
+  let history = appendEditorSnapshot(initialEditorSnapshots(parts), nudged);
+  expect(acceptedEditorParts(history)[0]).toMatchObject({ x: 7.14, y: -9.876 });
+  history = undoEditorSnapshot(history);
+  expect(acceptedEditorParts(history)[0]).toMatchObject({ x: 7.126, y: -9.876 });
 });
 
 test('a typed number far beyond the area stops at 2000 pixels and stays exact', () => {

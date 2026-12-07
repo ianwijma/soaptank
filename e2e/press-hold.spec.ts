@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { HOLD_MS, HOLD_SLOP } from '../src/game/core/press-hold';
 import { watchForPageErrors } from './helpers/journey/app';
-import { dismissCreatorGuide, waitForMainMenu } from './helpers/main-menu';
+import { waitForMainMenu } from './helpers/main-menu';
 import { beginRun } from './helpers/wide-window';
 
 // Press and hold (decided by the maintainer): on a control that acts on a tap, a held finger
@@ -41,17 +41,6 @@ async function holdAndLift(page: Page, target: Locator, held: () => Promise<void
   await touch.rest();
   await held();
   await touch.lift();
-}
-
-/** The creator from the main menu, with the weapons' rows listed. */
-async function openWeaponRows(page: Page) {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).tap();
-  await waitForMainMenu(page, { creatorGuide: 'keep' });
-  await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).tap();
-  await expect(page.getByRole('dialog', { name: 'Tank creator guide' })).toBeVisible();
-  await dismissCreatorGuide(page);
-  await page.getByRole('button', { name: 'Weapons', exact: true }).tap();
 }
 
 for (const phone of [
@@ -180,75 +169,8 @@ for (const phone of [
       await expect(map).toHaveAttribute('aria-expanded', 'true');
       expect(errors).toEqual([]);
     });
-
-    test('a creator part row: hold shows the part, a tap chooses it', async ({ page }) => {
-      const errors = watchForPageErrors(page);
-      await openWeaponRows(page);
-      const row = page.getByRole('group', { name: 'Parts palette' }).getByRole('button').nth(1),
-        details = page.locator('.creator-part-details'),
-        strip = page.locator('.creator-held-strip');
-      await expect(row).toHaveAttribute('aria-pressed', 'false');
-      await holdAndLift(page, row, async () => {
-        await expect(strip).toContainText('Gun Points:');
-        // Not at the row: the strip is in the window, clear of the whole creator, so of the finger,
-        // every button and the drawing; and its words are not scaled down with the stage.
-        await expect(details).toHaveCount(0);
-        const words = (await strip.boundingBox())!,
-          creator = (await page.locator('.creator').boundingBox())!;
-        expect(words.y + words.height <= creator.y || words.x + words.width <= creator.x).toBe(
-          true,
-        );
-        expect(words.x).toBeGreaterThanOrEqual(0);
-        expect(words.y).toBeGreaterThanOrEqual(0);
-        expect(words.y + words.height).toBeLessThanOrEqual(phone.height);
-        // Nothing of the words is cut off.
-        expect(await strip.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
-        const size = await strip.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
-        expect(size).toBeGreaterThanOrEqual(11);
-      });
-      await expect(strip).toHaveCount(0);
-      await expect(details).toHaveCount(0);
-      await expect(row).toHaveAttribute('aria-pressed', 'false');
-      await row.tap();
-      await expect(row).toHaveAttribute('aria-pressed', 'true');
-      expect(errors).toEqual([]);
-    });
   });
 }
-
-// A 4:3 tablet on its side has no free window above or beside the creator (decided by the
-// maintainer: there the same strip lies over the creator's top edge while the finger holds).
-test.describe('tablet, landscape 4:3', () => {
-  test.use({
-    viewport: { width: 1024, height: 768 },
-    screen: { width: 1024, height: 768 },
-    isMobile: true,
-    hasTouch: true,
-  });
-
-  test('a creator part row: the strip lies over the top, clear of the row', async ({ page }) => {
-    const errors = watchForPageErrors(page);
-    await openWeaponRows(page);
-    const row = page.getByRole('group', { name: 'Parts palette' }).getByRole('button').nth(1),
-      strip = page.locator('.creator-held-strip');
-    await holdAndLift(page, row, async () => {
-      await expect(strip).toContainText('Gun Points:');
-      await expect(page.locator('.creator-part-details')).toHaveCount(0);
-      const words = (await strip.boundingBox())!,
-        creator = (await page.locator('.creator').boundingBox())!,
-        held = (await row.boundingBox())!;
-      // At the creator's top edge, inside its sides, and over before the held row starts.
-      expect(Math.abs(words.y - creator.y)).toBeLessThanOrEqual(8);
-      expect(words.x).toBeGreaterThanOrEqual(creator.x);
-      expect(words.x + words.width).toBeLessThanOrEqual(creator.x + creator.width);
-      expect(words.y + words.height).toBeLessThan(held.y);
-      expect(await strip.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
-    });
-    await expect(strip).toHaveCount(0);
-    await expect(row).toHaveAttribute('aria-pressed', 'false');
-    expect(errors).toEqual([]);
-  });
-});
 
 test.describe('a finger on the field', () => {
   test.use({

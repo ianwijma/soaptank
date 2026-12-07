@@ -1,6 +1,8 @@
 import type { RetainedEffectPlayback } from '../simulation/effect-playback';
 import type { ArtClip } from './art/art-clip';
 import type { EnemySources } from './enemy-sources';
+import type { PublishedLink } from './published';
+import type { Subscription } from './subscriptions';
 
 export interface Vec {
   x: number;
@@ -459,6 +461,22 @@ export interface Profile {
    * whose tank is gone stays here and is simply not suggested.
    */
   favoriteTanks: string[];
+  /**
+   * The workshop tanks this profile subscribed to: read-only library entries, each at one fixed
+   * version that never moves by itself (`core/subscriptions.ts`). Kept per profile slot.
+   */
+  subscriptions: Subscription[];
+  /**
+   * When each library entry was last changed or added (milliseconds), for the order of My tanks
+   * (`core/library-order.ts`): the key of an own tank or of a subscription gives the time.
+   */
+  libraryChanged: Record<string, number>;
+  /**
+   * The own tanks the player published, with the newest version of each (`core/published.ts`). A
+   * record from before the field has none: it needs no upgrade step, like a field that only ever
+   * starts empty.
+   */
+  published: PublishedLink[];
   nextTankId: number;
 }
 export interface WorldEvent {

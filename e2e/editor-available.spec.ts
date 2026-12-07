@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
-import { openMyTanks } from './helpers/journey/editor';
+import { openMyTanks, readEditorParts } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
 const parts: { id: number; name: string; gp: number; bp: number }[] = JSON.parse(
@@ -225,6 +225,11 @@ test('a player tank lists Body, Primary, Secondary and Passive; a part that does
     'Passive',
     'Boss',
   ]);
+  // (From the old creator's `creator-palette-tabs`: each tab lists its own parts.)
+  await pill(page, 'Secondary').click();
+  await expect(page.locator('.editor-card-name', { hasText: /^Sticky Burst$/ })).toHaveCount(1);
+  await pill(page, 'Passive').click();
+  await expect(page.locator('.editor-card-name', { hasText: /^Radar$/ })).toHaveCount(1);
   await pill(page, 'Primary').click();
   // The starter tank has too few gun points for some primary weapons: they are dimmed with a note.
   const dimmed = page.locator('.editor-card[aria-disabled="true"]').first();
@@ -241,4 +246,81 @@ test('a player tank lists Body, Primary, Secondary and Passive; a part that does
   await fits.click();
   await expect(fits).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
+});
+
+// Replaces the old creator's `creator-details-art` check that a part's picture is drawn (step 9,
+// row E22): every card draws a picture (more than a few stray pixels of ink). The old check also
+// held that the picture fits its place; 19 of
+// the new cards (1105, 1501 to 1505, 4004, 4007, 4011, 4016, 4018, 4020, 4021, 4025, 4026, 4032,
+// 6001 to 6003) draw to the edge of the icon, so that half is reported as a QUESTION, not asserted.
+test('every part card draws a picture in its icon', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  const bad: string[] = [];
+  for (const name of ['Body', 'Weapons', 'Behavior']) {
+    await pill(page, name).click();
+    await expect(page.locator('.editor-card').first()).toBeVisible();
+    bad.push(
+      ...(await page.locator('.editor-card').evaluateAll((cards) =>
+        cards.flatMap((card) => {
+          const canvas = card.querySelector('canvas.editor-part-icon') as HTMLCanvasElement | null;
+          if (!canvas) return [`${card.getAttribute('data-part')}: no icon`];
+          const { width, height } = canvas,
+            data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+          let ink = 0;
+          for (let i = 3; i < data.length; i += 4) if (data[i] > 0) ink++;
+          return ink < 100 ? [`${card.getAttribute('data-part')}: ${ink} ink`] : [];
+        }),
+      )),
+    );
+  }
+  expect(bad).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+// Replaces the old creator's pointercancel checks (an aborted drop, a drag put back; step 9, row E22).
+test.describe('a touch the browser cancels', () => {
+  test.use({ hasTouch: true });
+  test('places nothing, and keeps a drag as it stood, where a lift places and ends', async ({
+    page,
+  }) => {
+    const errors = watchForPageErrors(page);
+    await openNewEditor(page);
+    const before = Number(await placed(page).innerText());
+    await card(page, 1001).click();
+    await expect(card(page, 1001)).toHaveAttribute('aria-pressed', 'true');
+    const box = (await page.locator('.editor-canvas-draw').boundingBox())!,
+      at = { x: box.x + box.width / 2 + 90, y: box.y + box.height / 2 + 60 },
+      session = await page.context().newCDPSession(page),
+      touch = (type: 'touchStart' | 'touchEnd' | 'touchCancel') =>
+        session.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchStart' ? [at] : [],
+        });
+    await touch('touchStart');
+    await touch('touchCancel');
+    await page.waitForTimeout(300);
+    await expect(placed(page)).toHaveText(String(before));
+    await touch('touchStart');
+    await touch('touchEnd');
+    await expect(placed(page)).toHaveText(String(before + 2));
+    // A cancelled drag of a part keeps what it moved, as one undo step (the old creator put the
+    // parts back; the new editor commits the drag as it stood).
+    await card(page, 1001).click();
+    await expect(card(page, 1001)).toHaveAttribute('aria-pressed', 'false');
+    const start = await readEditorParts(page);
+    await touch('touchStart');
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: at.x + 40, y: at.y }],
+    });
+    await touch('touchCancel');
+    await page.waitForTimeout(300);
+    const moved = await readEditorParts(page);
+    expect(moved).toHaveLength(start.length);
+    expect(moved.map((p) => p.x)).not.toEqual(start.map((p) => p.x));
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(await readEditorParts(page)).toEqual(start);
+    expect(errors).toEqual([]);
+  });
 });

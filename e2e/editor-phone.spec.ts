@@ -322,6 +322,18 @@ test.describe('on a phone held upright', () => {
     expect(errors).toEqual([]);
   });
 
+  // A touch laptop has a mouse too: a press elsewhere closes what a tap opened.
+  test('a mouse press outside the menu closes it as well', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await openTank(page);
+    await page.getByRole('button', { name: 'More' }).tap();
+    await expect(page.getByRole('menu', { name: 'More' })).toBeVisible();
+    const target = (await page.locator('.editor-phone-meters').boundingBox())!;
+    await page.mouse.click(target.x + 12, target.y + 12);
+    await expect(page.getByRole('menu', { name: 'More' })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   // Some browsers, iPhone Safari among them, do not focus a button that is tapped. What a tap
   // shows must not lean on focus to stay (it guards `useTapAway`, which the tap-hints specs of
   // the old viewer covered, E22a).

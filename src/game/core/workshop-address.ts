@@ -55,9 +55,19 @@ export const BROWSE_PLACE: WorkshopPlace = { page: 'browse', filters: NO_FILTERS
 /** The longest publisher name the address keeps; a handle is at most 32 characters (decision 121). */
 export const MAX_ADDRESS_NAME = 64;
 
+/**
+ * `text` cut to `max` UTF-16 units, never in the middle of a surrogate pair: half of one makes
+ * `encodeURIComponent` throw when the address is written.
+ */
+function clip(text: string, max: number): string {
+  const cut = text.slice(0, max),
+    last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
 /** The search as written: trimmed, runs of white space one space, at most the API's length. */
 export function cleanSearch(text: string): string {
-  return text.replace(/\s+/g, ' ').trim().slice(0, MAX_SEARCH_LENGTH).trim();
+  return clip(text.replace(/\s+/g, ' ').trim(), MAX_SEARCH_LENGTH).trim();
 }
 
 function readFilters(query: URLSearchParams, withSearch: boolean): WorkshopFilters {
@@ -114,7 +124,7 @@ export function parseWorkshopPlace(pathname: string, search = ''): WorkshopPlace
     return null;
   }
   if (parts[0] === 'user' && parts.length === 2 && isWorkshopId(id)) {
-    const name = (query.get('name') ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_ADDRESS_NAME);
+    const name = clip((query.get('name') ?? '').replace(/\s+/g, ' ').trim(), MAX_ADDRESS_NAME);
     return { page: 'publisher', id, name: name || null, filters: readFilters(query, false) };
   }
   return null;
@@ -129,7 +139,7 @@ export function workshopTail(place: WorkshopPlace): string {
   if (place.page === 'browse') return query(writeFilters(place.filters, true));
   if (place.page === 'tank')
     return `/tank/${place.id}${place.version === null ? '' : `/version/${place.version}`}`;
-  const name = place.name?.trim().slice(0, MAX_ADDRESS_NAME);
+  const name = place.name === null ? '' : clip(place.name.trim(), MAX_ADDRESS_NAME);
   return `/user/${place.id}${query([
     ...(name ? [`name=${encodeURIComponent(name)}`] : []),
     ...writeFilters(place.filters, false),

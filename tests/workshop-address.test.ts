@@ -66,6 +66,24 @@ test('a search is cleaned: runs of space are one, no space at the ends, at most 
   expect(workshopTail(place!)).toBe('?q=foam%20fort');
 });
 
+test('a cut never leaves half of an emoji, so writing the address cannot throw', () => {
+  // 63 letters and an emoji (two UTF-16 units): the cut at 64 would split the pair.
+  const text = `${'a'.repeat(63)}😀`;
+  expect(cleanSearch(text)).toBe('a'.repeat(63));
+  expect(canonicalWorkshopTail('/workshop', `?q=${encodeURIComponent(text)}`)).toBe(
+    `?q=${'a'.repeat(63)}`,
+  );
+  const name = `${'a'.repeat(63)}😀`;
+  expect(canonicalWorkshopTail('/workshop/user/abc', `?name=${encodeURIComponent(name)}`)).toBe(
+    `/user/abc?name=${'a'.repeat(63)}`,
+  );
+  expect(workshopTail({ page: 'publisher', id: 'abc', name, filters: filters({}) })).toBe(
+    `/user/abc?name=${'a'.repeat(63)}`,
+  );
+  // A pair that fits whole stays.
+  expect(cleanSearch(`${'a'.repeat(62)}😀`)).toBe(`${'a'.repeat(62)}😀`);
+});
+
 test('a tank, and one version of it', () => {
   expect(parseWorkshopPlace('/workshop/tank/abc_DEF-1')).toEqual({
     page: 'tank',

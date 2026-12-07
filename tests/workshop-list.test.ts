@@ -202,6 +202,22 @@ describe('the loader', () => {
     expect(other.failure).toBeNull();
   });
 
+  test('an old failure of a request shown again does not fail the call that is waiting', async () => {
+    const { client, calls } = fakeClient();
+    const list = new WorkshopList(client);
+    list.show({ tier: 1, sort: 'newest' }); // call 0
+    list.show({ tier: 2, sort: 'newest' }); // call 1
+    list.show({ tier: 1, sort: 'newest' }); // call 2: the first request again
+    calls[0]!.answer(new WorkshopError('unreachable', 'x'));
+    await tick();
+    expect(list.state.status).toBe('loading');
+    expect(list.failure).toBeNull();
+    calls[2]!.answer(page(['one']));
+    await tick();
+    expect(list.state).toMatchObject({ status: 'ready' });
+    expect(list.state.cards.map((c) => c.id)).toEqual(['one']);
+  });
+
   test('a failure says why, keeps the cards, and asking again tries the same page', async () => {
     const { client, calls } = fakeClient();
     const list = new WorkshopList(client);

@@ -22,6 +22,34 @@
       "when": 1796774400000,
       "tag": "0002_server_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796860800000,
+      "tag": "0003_report_reasons",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796947200000,
+      "tag": "0004_log_kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797033600000,
+      "tag": "0005_bans",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797120000000,
+      "tag": "0006_log_account_erased",
+      "breakpoints": true
     }
   ]
 }
