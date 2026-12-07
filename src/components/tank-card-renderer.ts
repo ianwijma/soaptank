@@ -49,16 +49,21 @@ type Layered = CanvasRenderingContext2D & { beginLayer?: () => void; endLayer?: 
 const css = (rgb: readonly number[]) =>
   `rgb(${Math.round(rgb[0])},${Math.round(rgb[1])},${Math.round(rgb[2])})`;
 
-/** Draw leaves of ellipses on `ctx`, whose origin is the middle of the tank, at `scale` pixels per unit. */
+/**
+ * Draw leaves of ellipses on `ctx`, whose origin is the middle of the tank, at `scale` pixels per
+ * unit. `centre` is where that middle is on the canvas, in canvas pixels: one number for both axes,
+ * or a point (the editor's canvas pans).
+ */
 export function paintShapes(
   ctx: CanvasRenderingContext2D,
   shapes: readonly TankShape[],
-  centre: number,
+  centre: number | { x: number; y: number },
   scale: number,
 ) {
-  const layered = ctx as Layered;
+  const layered = ctx as Layered,
+    at = typeof centre === 'number' ? { x: centre, y: centre } : centre;
   for (const shape of shapes) {
-    ctx.setTransform(scale, 0, 0, scale, centre, centre);
+    ctx.setTransform(scale, 0, 0, scale, at.x, at.y);
     ctx.transform(...shape.matrix);
     // A leaf is one picture that fades as a whole. Without layers it is drawn ellipse by ellipse,
     // which only matters for a leaf that is faded, and none of the built-in tanks has one.

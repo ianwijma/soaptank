@@ -100,8 +100,8 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
   await expect(canvas).toBeVisible();
   expect(await sameCanvas()).toBe(true);
 
-  // The dim covers the whole game view (the canvas, which covers the window), and the 550x450
-  // menu is centred on it.
+  // The dim covers the whole game view (the canvas, which covers the window), and the menu fills
+  // that view too (its content keeps to a column in the middle).
   const view = (await page.locator('.game-canvas canvas').boundingBox())!;
   expect((await dim.boundingBox())!).toEqual(view);
   const box = (await menu.boundingBox())!;
@@ -116,13 +116,10 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
 
   // A game area the menu does not cover is half as bright under the dim, and not black.
   await page.mouse.move(0, 0);
-  const area = [200, 440, 150, 8];
-  const { dimmed, undimmed } = await dimmedAndUndimmed(
-    page,
-    dim,
-    () => page.locator('.stage-space').screenshot(),
-    area,
-  );
+  // The menu fills the view but keeps its content to a 760 px column, so the window's left edge
+  // is game picture and dim only.
+  const area = [20, 440, 150, 8];
+  const { dimmed, undimmed } = await dimmedAndUndimmed(page, dim, () => page.screenshot(), area);
   expect(undimmed).toBeGreaterThan(10);
   expect(dimmed).toBeLessThan(undimmed * 0.6);
   expect(dimmed).toBeGreaterThan(undimmed * 0.4);

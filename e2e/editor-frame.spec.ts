@@ -41,7 +41,7 @@ for (const size of [
     // The top bar, the three docks and the stats bar, each in its place and inside the window.
     const top = await box(page, '.editor-top'),
       left = await box(page, '.editor-left-dock'),
-      canvas = await box(page, '.editor-canvas-slot'),
+      canvas = await box(page, '.editor-canvas'),
       right = await box(page, '.editor-right-dock'),
       stats = await box(page, '.editor-stats');
     expect(top.bottom).toBeLessThanOrEqual(left.y + 1);
@@ -60,11 +60,14 @@ for (const size of [
     });
     expect(overflow).toEqual([0, 0]);
 
-    // The top bar: Back works, the name has its Save and version, and nothing unwired is live.
+    // The top bar: Back, the tank code window and Share work (`editor-code-share.spec.ts`); the
+    // name has its Save and version, and nothing else unwired is live.
     await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeEnabled();
     await expect(page.locator('.editor-name')).toContainText('My Enemy Tank');
     await expect(page.locator('.editor-version')).toHaveText('Not published');
-    for (const name of ['Save', 'Enter tank code', 'Share', 'Publish', 'Test in arena'])
+    for (const name of ['Enter tank code', 'Share'])
+      await expect(page.getByRole('button', { name, exact: true })).toBeEnabled();
+    for (const name of ['Save', 'Publish', 'Test in arena'])
       await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
     await expect(undo(page)).toBeDisabled();
     await expect(redo(page)).toBeDisabled();

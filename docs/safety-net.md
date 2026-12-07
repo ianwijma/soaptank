@@ -43,6 +43,8 @@ This does not rule out a test that fails now and then on one worker. If a test t
 
 [^pause]: `pause-bitmap.spec.ts` was retired in workstream A and replaced by `pause-backdrop.spec.ts`.
 
+The `upgrade-presentation`, `upgrade-defaults` and `upgrade-loading` specs pinned the three-card, artwork-based upgrade screen. They were retired in H6d with that screen; `upgrade-screen.spec.ts` covers the new one.
+
 CI is faster than this run because it splits the browser suite over many machines and runs the bot playthrough in a job of its own (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough faster (commit `db214ea` records 1.6 minutes to 26 seconds locally); no other test changed.
 
 ## Coverage map

@@ -1880,76 +1880,515 @@ p {
 .stage-space:has(.upgrade-dim) .creator.over-game {
   backdrop-filter: none;
 }
-.upgrade-screen {
+/*
+ * The upgrade screen (mockup variant 3B, `mockups/v3`): the game's look, white outlines on glass,
+ * bubble lettering for the title, round pills, over the dim of `.upgrade-dim`. Sizes are stage
+ * pixels, like the other new screens (`.sources-screen`).
+ */
+/*
+ * The screen fills the view (the mockups are full-window, a phone held sideways included); its
+ * content keeps to the middle 760 stage pixels of a wide view.
+ */
+.stage-dialog.upgrade-screen {
+  left: 0;
+  top: 0;
+  width: var(--view-width);
+  height: var(--view-height);
   margin: 0;
+  text-align: left;
+  transform: none;
 }
-.upgrade-group {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform-origin: 0 0;
-  pointer-events: none;
+.upgrade-foreground {
+  position: relative;
+  width: min(100%, 760px);
+  height: 100%;
+  margin: 0 auto;
+  padding: 10px 16px 8px;
+  /* The layout below answers to the width of this column, in stage pixels. */
+  container-type: inline-size;
 }
-.upgrade-art {
-  position: absolute;
-  left: 0;
-  top: 0;
-  overflow: visible;
-  pointer-events: none;
+.upgrade-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+  /* On a view too short for everything (a large draw size), the screen scrolls: Browse and the
+     foot stay reachable. */
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.upgrade-main > * {
+  flex-shrink: 0;
+}
+.upgrade-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.upgrade-top h2 {
+  width: auto;
+  font-size: 26px;
+  white-space: nowrap;
+}
+.upgrade-screen button {
+  font: inherit;
+  color: inherit;
+}
+.upgrade-screen button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+/* A round pill in the look of the menu's orbs. */
+.upgrade-current,
+.upgrade-browse,
+.upgrade-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  background: #a2d8e933;
+  color: #fff;
+  box-shadow: inset 0 0 7px #c9fdff08;
+}
+.upgrade-current:hover:not(:disabled),
+.upgrade-browse:hover:not(:disabled),
+.upgrade-chip:hover:not(:disabled) {
+  background: #c9faff50;
+  box-shadow: 0 0 14px #c9faff33;
+}
+.upgrade-current {
+  margin-left: auto;
+  padding: 7px 14px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.upgrade-heading {
+  margin: 0 0 4px;
+  font-size: 11px !important;
+  color: #fff !important;
+}
+.upgrade-heading small {
+  margin-left: 6px;
+  font-size: 9px;
+  color: #cdebf2;
+}
+.upgrade-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 .upgrade-card {
-  position: absolute;
-  pointer-events: none;
+  position: relative;
+  min-width: 0;
+  border: 2px solid #fff;
+  border-radius: 7px;
+  background: #ffffff1f;
+  overflow: hidden;
 }
-.upgrade-pick,
-.upgrade-edit,
-.upgrade-current-button {
-  position: absolute;
+.upgrade-card:hover,
+.upgrade-card:focus-within {
+  background: #ffffff38;
+}
+.upgrade-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  pointer-events: auto;
+  text-align: left;
+  /* The card takes the mouse as a whole: a press on its picture goes to `.upgrade-card`'s button. */
+  cursor: pointer;
 }
-.upgrade-pick {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 2;
+.upgrade-card-head {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 40px 0 7px;
 }
-.upgrade-edit {
-  z-index: 3;
+.upgrade-card-head b {
+  font-size: 10px;
+  line-height: 1.2;
+  color: #fff;
+  overflow-wrap: anywhere;
 }
-.upgrade-pick:disabled,
-.upgrade-edit:disabled,
-.upgrade-current-button:disabled {
-  opacity: 1;
+.upgrade-card-head small,
+.upgrade-tier {
+  font-size: 8px;
+  color: #d9f3f8;
 }
-/* The Back button of the menu that Edit opens (maintainer, 2026-12-03). It is not part of the
-   authored artwork, so it uses the plain `.game-button` look below the "Edit Your Current Tank"
-   bar. */
-.upgrade-back {
+.upgrade-tier {
   position: absolute;
-  left: 50%;
-  top: 402px;
-  transform: translateX(-50%);
-  z-index: 3;
-  pointer-events: auto;
-}
-.upgrade-tank-art {
-  position: absolute;
-  left: -275px;
-  top: -275px;
-  width: 550px;
-  height: 550px;
-  max-width: none;
+  right: 7px;
+  top: 17px;
   pointer-events: none;
 }
-.upgrade-art-error {
-  position: absolute;
-  bottom: 0;
-  left: 0;
+.upgrade-art {
+  display: grid;
+  place-items: center;
+  height: 76px;
+}
+.upgrade-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 7px 22px;
+  border-top: 2px solid #fff;
+  font-size: 8px;
+  line-height: 1.3;
   color: #fff;
-  background: #600;
+}
+.upgrade-line i {
+  font-style: normal;
+  color: #bfeaf3;
+}
+.upgrade-star {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 1;
+  color: #9ccad6aa;
+}
+.upgrade-star[data-on='true'] {
+  color: #ffd45a;
+  text-shadow: 0 0 8px #ffd45a66;
+}
+.upgrade-star:hover:not(:disabled) {
+  background: #9cdceb22;
+}
+/* The flat teal tab of the creator's controls, at the card's bottom right. */
+.upgrade-edit {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  padding: 2px 12px;
+  border-radius: 3px;
+  background: rgb(81 188 201);
+  color: #fff;
+  font-size: 9px;
+}
+.upgrade-edit:hover:not(:disabled) {
+  background: rgb(111 208 220);
+}
+.upgrade-favorites {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.upgrade-label {
+  font-size: 9px;
+  color: #cdebf2;
+}
+.upgrade-chip {
+  padding: 2px 10px 2px 4px;
+  font-size: 9px;
+}
+.upgrade-browse {
+  justify-content: flex-start;
+  flex: none;
+  padding: 8px 16px;
+  border: 2px solid #fff;
+  background: #ffffff1c;
+  font-size: 11px;
+}
+.upgrade-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  font-size: 9px;
+  color: #cdebf2;
+}
+.upgrade-soon i {
+  margin-right: 5px;
+  padding: 1px 6px;
+  border: 1px solid #ffd1ba88;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 7px;
+  letter-spacing: 1px;
+  color: #ffd1ba;
+}
+/* The Back button of the menu that Edit opens (maintainer, 2026-12-03). */
+.upgrade-back {
+  margin-left: auto;
+}
+.upgrade-scrim {
+  position: absolute;
+  inset: 0;
+  background: #021a2a99;
+  backdrop-filter: blur(2px);
+  border-radius: 12px;
+}
+.upgrade-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(100%, 440px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 2px solid #fff;
+  border-radius: 12px;
+  background: #0c2f40fa;
+  box-shadow: -10px 0 40px #00131f88;
+  outline: 0;
+  overflow-y: auto;
+}
+/* The Edit menu's list sits in the flow of the screen, between its header and its foot. */
+.upgrade-panel[data-whole='true'] {
+  position: static;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  box-shadow: none;
+}
+.upgrade-panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  position: relative;
+  padding-right: 32px;
+}
+.upgrade-panel-head h3 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.5px;
+}
+.upgrade-panel-head small {
+  font-size: 9px;
+  color: #cdebf2;
+}
+.upgrade-panel-head .icon-button {
+  position: absolute;
+  right: -4px;
+  top: -3px;
+  background: #a2d8e933;
+}
+.upgrade-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.upgrade-search input {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 4px 10px;
+  border: 2px solid #ffffff66;
+  border-radius: 999px;
+  background: #00131f66;
+  font: inherit;
+  font-size: 10px;
+  color: #fff;
+}
+.upgrade-search input::placeholder {
+  color: #9ccad6;
+}
+.upgrade-search input:focus-visible {
+  border-color: #fff;
+  outline: 0;
+}
+.upgrade-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.upgrade-filter {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #a2d8e922;
+  font-size: 9px;
+  color: #fff;
+}
+.upgrade-filter:hover {
+  background: #c9faff40;
+}
+.upgrade-filter[aria-pressed='true'] {
+  background: rgb(81 188 201);
+}
+.upgrade-empty {
+  margin: 10px 4px;
+  font-size: 10px;
+  color: #cdebf2;
+}
+/* The list keeps room for a few rows; when the head and the search take the rest of a short view
+   the panel scrolls, so the results never shrink to nothing. */
+.upgrade-list {
+  flex: 1 0 96px;
+  min-height: 96px;
+  overflow-y: auto;
+}
+.upgrade-panel > :not(.upgrade-list) {
+  flex-shrink: 0;
+}
+.upgrade-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 3px 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #a2d8e922;
+  font-size: 10px;
+  color: #fff;
+  text-align: left;
+}
+.upgrade-group-head small {
+  margin-left: auto;
+  font-size: 8px;
+  color: #cdebf2;
+}
+.upgrade-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #c9faff40;
+  font-style: normal;
+  font-size: 7px;
+  letter-spacing: 0.5px;
+}
+.upgrade-row {
+  position: relative;
+  margin-bottom: 4px;
+  border: 2px solid #ffffff66;
+  border-radius: 9px;
+  background: #ffffff14;
+}
+.upgrade-row:hover,
+.upgrade-row:focus-within {
+  border-color: #fff;
+  background: #ffffff26;
+}
+.upgrade-row-pick {
+  display: grid;
+  grid-template-columns: 36px 86px 1fr;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 74px 3px 5px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.upgrade-row-name b {
+  display: block;
+  font-size: 10px;
+  line-height: 1.15;
+  color: #fff;
+}
+.upgrade-row-name small {
+  font-size: 8px;
+  color: #cdebf2;
+}
+.upgrade-row-lines {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 8px;
+  line-height: 1.25;
+  color: #fff;
+}
+.upgrade-row-lines .upgrade-line i {
+  display: block;
+  font-size: 7px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #9be2ed;
+}
+/* A phone held sideways: the view is as short as the phone (390 stage pixels), so the screen is
+   tighter, with the text at 10 (the mockup's phone size). */
+@media (max-height: 460px) {
+  .upgrade-foreground {
+    padding: 4px 14px 4px;
+  }
+  .upgrade-main {
+    gap: 3px;
+  }
+  .upgrade-top h2 {
+    font-size: 20px;
+  }
+  .upgrade-heading {
+    margin-bottom: 2px;
+  }
+  .upgrade-art {
+    height: 50px;
+  }
+  .upgrade-art .tank-card-holder {
+    transform: scale(0.7);
+  }
+  .upgrade-card-head {
+    padding-top: 3px;
+  }
+  .upgrade-card-head b {
+    font-size: 11px;
+  }
+  .upgrade-card-head small,
+  .upgrade-tier {
+    font-size: 9px;
+  }
+  .upgrade-tier {
+    top: 15px;
+  }
+  .upgrade-info {
+    padding-top: 3px;
+    padding-bottom: 20px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  .upgrade-edit {
+    font-size: 10px;
+    padding: 1px 12px;
+  }
+  .upgrade-browse {
+    padding: 5px 14px;
+  }
+  .upgrade-row-lines {
+    font-size: 9px;
+  }
+}
+/* A narrow column (a phone held upright): two cards a row, and the weapon lines of a row stacked,
+   so their labels do not run into each other. */
+@container (max-width: 480px) {
+  .upgrade-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .upgrade-row-lines {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+  .upgrade-row-lines .upgrade-line i {
+    display: inline;
+    margin-right: 3px;
+  }
+}
+.upgrade-row .upgrade-row-edit {
+  right: 32px;
+  top: 50%;
+  bottom: auto;
+  margin-top: -9px;
+}
+.upgrade-row .upgrade-star {
+  right: 6px;
+  top: 50%;
+  margin-top: -10px;
+  font-size: 15px;
 }
 
 .tank-card-holder {

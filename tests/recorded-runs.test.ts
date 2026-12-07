@@ -622,15 +622,24 @@ test('the decoder checks the shape of every design and the config, and refuses -
     bad(JSON.stringify({ type: 'pause', extra: 1 }).replace('1}', '1e400}')),
     'not exactly representable',
   );
+  refused(
+    bad('{"type":"set-favorite-tanks","ids":[1]}'),
+    'a set-favorite-tanks command needs an ids array of strings',
+  );
+  refused(
+    bad('{"type":"set-favorite-tanks"}'),
+    'a set-favorite-tanks command needs an ids array of strings',
+  );
   // A real design is accepted, in a command and in the config.
   const good = [
     configWith({ localTanks: [design], history: [design] }),
     frame,
     `C ${JSON.stringify({ type: 'place-upgrade', design })}`,
     `C ${JSON.stringify({ type: 'set-avatar-library', designs: [design] })}`,
+    `C ${JSON.stringify({ type: 'set-favorite-tanks', ids: ['a', 'L1'] })}`,
     'end 1',
   ];
-  expect(decodeRecording([header, ...good, ''].join('\n')).frames[0].commands).toHaveLength(2);
+  expect(decodeRecording([header, ...good, ''].join('\n')).frames[0].commands).toHaveLength(3);
 });
 
 test('only canonical text is accepted', () => {

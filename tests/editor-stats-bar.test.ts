@@ -40,6 +40,7 @@ describe('the new editor stats bar', () => {
       toNext = distanceToNextTier(stats.size);
     expect(STARTER.avatar).toBe(true);
     expect(bar.tier).toBe(`Tier ${stats.tier}`);
+    expect(bar.tierNumber).toBe(stats.tier);
     expect(bar.health).toBe(String(stats.health));
     expect(bar.gp.used).toBe(costs(parts).gp);
     expect(bar.bp.used).toBe(costs(parts).bp);

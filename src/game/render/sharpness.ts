@@ -88,6 +88,17 @@ export function stageResolution(input: StageResolutionInput): number {
 }
 
 /**
+ * The device pixels per CSS pixel a plain canvas that is laid out in CSS pixels is drawn at (the new
+ * editor's canvas and mini-map): the screen's own ratio, at least 1 and at most 3 so a very dense
+ * screen does not hold a huge backing store. Read when the canvas is drawn, so a window moved to
+ * another screen follows.
+ */
+export function canvasPixelRatio(): number {
+  const ratio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
+  return Number.isFinite(ratio) && ratio > 0 ? Math.min(3, Math.max(1, ratio)) : 1;
+}
+
+/**
  * The scale the stand-in artwork is drawn at. This is a compile-time constant on purpose: the
  * editor's pixel hit tests read these pixels. It must not follow settings or the device
  * until they stop reading drawn pixels. The pack always keeps this copy (the "base"); the main
