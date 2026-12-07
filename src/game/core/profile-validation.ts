@@ -7,6 +7,8 @@ import { DEFAULT_ENEMY_SOURCES, validEnemySources } from './enemy-sources';
 import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
+import { validLibraryChanged } from './library-order';
+import { validSubscriptions } from './subscriptions';
 import { MAX_CODE_LENGTH, isBuildCode } from './tank-code-v2';
 import { validHotkey, canonicalHotkey, validPadCode } from './hotkeys';
 import { HOTKEYS, padSetting, unsetKeysNotice } from './settings-screen';
@@ -18,6 +20,12 @@ import { normalizeDesign } from '../simulation/design-stats';
 export const BUILTIN_TANK_IDS: ReadonlySet<string> = new Set(
   [...AVATARS, ...ENEMIES, ...BOSSES].map((tank) => tank.id),
 );
+
+/** The most own tanks a profile keeps: a stored library is cut to this many when it is read. */
+export const OWN_TANKS_MAX = 200;
+
+/** The longest name a stored tank design has. */
+export const OWN_NAME_MAX = 100;
 
 /** The name of a new profile and of an upgraded one that had none. */
 export const DEFAULT_PROFILE_NAME = 'Player';
@@ -40,6 +48,8 @@ export function defaultProfile(): Profile {
     settings: { ...DEFAULT_SETTINGS },
     achievements: [],
     favoriteTanks: [],
+    subscriptions: [],
+    libraryChanged: {},
     nextTankId: 10000001,
   };
 }
@@ -88,7 +98,7 @@ export function validateDesign(value: unknown): value is TankDesign {
   return (
     (t.sourceCode === undefined || validSourceCode(t.sourceCode)) &&
     typeof t.name === 'string' &&
-    t.name.length <= 100 &&
+    t.name.length <= OWN_NAME_MAX &&
     typeof t.id === 'string' &&
     typeof t.author === 'string' &&
     typeof t.avatar === 'boolean' &&
@@ -229,6 +239,10 @@ export function validateProfile(record: Record<string, unknown>, version: number
     ? p.progression.filter(validateDesign).slice(0, LEVEL_COUNT).map(normalizeDesign)
     : [];
   const settings = restoreSettings(p.settings);
+  const tanks = Array.isArray(p.tanks)
+    ? p.tanks.filter(validateDesign).slice(0, OWN_TANKS_MAX).map(normalizeDesign)
+    : [];
+  const subscriptions = validSubscriptions(p.subscriptions);
   return {
     ...defaultProfile(),
     // The version the record was upgraded to, so a save does not write an older number.
@@ -244,15 +258,16 @@ export function validateProfile(record: Record<string, unknown>, version: number
     // With every action on a key there is nothing a dismissal could still be about.
     unsetKeysNoticeDismissed: p.unsetKeysNoticeDismissed === true && !!unsetKeysNotice(settings),
     settings,
-    tanks: Array.isArray(p.tanks)
-      ? p.tanks.filter(validateDesign).slice(0, 200).map(normalizeDesign)
-      : [],
+    tanks,
     progression,
     enemySources: validEnemySources(p.enemySources),
     achievements: Array.isArray(p.achievements)
       ? p.achievements.filter((n) => typeof n === 'string').slice(0, 30)
       : [],
     favoriteTanks: validFavorites(p.favoriteTanks),
+    subscriptions,
+    // Only the times of entries the library still has: a tank deleted since leaves none behind.
+    libraryChanged: validLibraryChanged(p.libraryChanged, tanks, subscriptions),
     nextTankId: Number.isSafeInteger(p.nextTankId) ? p.nextTankId! : 10000001,
   };
 }

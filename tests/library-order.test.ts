@@ -1,0 +1,114 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  LIBRARY_STAMPS_MAX,
+  libraryOrder,
+  ownKey,
+  stampLibrary,
+  subscribedKey,
+  validLibraryChanged,
+} from '../src/game/core/library-order';
+import { defaultProfile, validateProfile } from '../src/game/core/profile-validation';
+import type { Subscription } from '../src/game/core/subscriptions';
+import { encodeBuildCode } from '../src/game/core/tank-code-v2';
+import type { TankDesign } from '../src/game/core/types';
+import { STARTER } from '../src/game/data/catalog';
+
+const CODE = encodeBuildCode({
+  enemy: true,
+  player: false,
+  parts: [{ type: 1003, x: 0, y: 0, rotation: 0, scale: 10000, twin: -1 }],
+});
+const own = (id: string): TankDesign => ({ ...STARTER, id, name: id });
+const sub = (id: string): Subscription => ({
+  id,
+  version: 1,
+  code: CODE,
+  name: id,
+  handle: null,
+  latestVersion: 1,
+  seenVersion: 1,
+  uses: 0,
+});
+const keys = (profile: Parameters<typeof libraryOrder>[0]) =>
+  libraryOrder(profile).map((e) => e.key);
+
+describe('the order of My tanks (decision 140)', () => {
+  test('the tank last changed or added comes first, own and subscribed mixed', () => {
+    const profile = {
+      ...defaultProfile(),
+      tanks: [own('L1'), own('L2')],
+      subscriptions: [sub('s1'), sub('s2')],
+      libraryChanged: { 'own:L1': 400, 'own:L2': 100, 'workshop:s1': 300, 'workshop:s2': 200 },
+    };
+    expect(keys(profile)).toEqual(['own:L1', 'workshop:s1', 'workshop:s2', 'own:L2']);
+    const first = libraryOrder(profile)[0];
+    expect(first.kind === 'own' && first.tank.id).toBe('L1');
+    const second = libraryOrder(profile)[1];
+    expect(second.kind === 'subscribed' && second.subscription.id).toBe('s1');
+  });
+
+  test('entries with no time count as oldest; equal times keep the later one of a list first', () => {
+    const profile = {
+      ...defaultProfile(),
+      tanks: [own('L1'), own('L2')],
+      subscriptions: [sub('s1')],
+      libraryChanged: { 'own:L1': 50 },
+    };
+    // L1 has a time; L2 and s1 have none: the later of the lists first (s1, then L2).
+    expect(keys(profile)).toEqual(['own:L1', 'workshop:s1', 'own:L2']);
+    expect(keys({ ...profile, libraryChanged: {} })).toEqual(['workshop:s1', 'own:L2', 'own:L1']);
+  });
+
+  test('does not change the profile and an empty library is an empty list', () => {
+    const profile = { ...defaultProfile(), tanks: [own('L1'), own('L2')] };
+    const frozen = structuredClone(profile);
+    libraryOrder(profile);
+    expect(profile).toEqual(frozen);
+    expect(libraryOrder(defaultProfile())).toEqual([]);
+  });
+});
+
+describe('the times of the library', () => {
+  const base = {
+    ...defaultProfile(),
+    tanks: [own('L1')],
+    subscriptions: [sub('s1')],
+    libraryChanged: { 'own:L1': 10, 'workshop:s1': 20, 'own:gone': 5, 'workshop:gone': 5 },
+  };
+
+  test('stamping one entry sets its time and drops the times of entries that are gone', () => {
+    const next = stampLibrary(base, ownKey('L1'), 99);
+    expect(next.libraryChanged).toEqual({ 'own:L1': 99, 'workshop:s1': 20 });
+    expect(base.libraryChanged['own:L1']).toBe(10);
+    // An entry that is not in the library gets no time.
+    expect(stampLibrary(base, subscribedKey('nope'), 7).libraryChanged).toEqual({
+      'own:L1': 10,
+      'workshop:s1': 20,
+    });
+  });
+
+  test('a stored record keeps finite, non-negative times only, at most the limit', () => {
+    expect(
+      validLibraryChanged({ a: 1, b: -1, c: NaN, d: '5', e: null, f: Infinity, g: 0 }),
+    ).toEqual({
+      a: 1,
+      g: 0,
+    });
+    for (const bad of [undefined, null, [], 'x', 3]) expect(validLibraryChanged(bad)).toEqual({});
+    const many = Object.fromEntries(
+      Array.from({ length: LIBRARY_STAMPS_MAX + 10 }, (_, i) => [`k${i}`, i]),
+    );
+    expect(Object.keys(validLibraryChanged(many))).toHaveLength(LIBRARY_STAMPS_MAX);
+  });
+
+  test('a profile validates its record, and one without it has none', () => {
+    expect(defaultProfile().libraryChanged).toEqual({});
+    expect(validateProfile({}, 10).libraryChanged).toEqual({});
+    const stored = {
+      tanks: [own('L1')],
+      libraryChanged: { 'own:L1': 5, 'own:deleted': 9, x: 'no' },
+    };
+    // The time of a tank that is gone is not kept, so deleted tanks never fill the record.
+    expect(validateProfile(stored, 10).libraryChanged).toEqual({ 'own:L1': 5 });
+  });
+});
