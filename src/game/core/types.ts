@@ -1,6 +1,7 @@
 import type { RetainedEffectPlayback } from '../simulation/effect-playback';
 import type { ArtClip } from './art/art-clip';
 import type { EnemySources } from './enemy-sources';
+import type { PublishedLink } from './published';
 import type { Subscription } from './subscriptions';
 
 export interface Vec {
@@ -470,6 +471,12 @@ export interface Profile {
    * (`core/library-order.ts`): the key of an own tank or of a subscription gives the time.
    */
   libraryChanged: Record<string, number>;
+  /**
+   * The own tanks the player published, with the newest version of each (`core/published.ts`). A
+   * record from before the field has none: it needs no upgrade step, like a field that only ever
+   * starts empty.
+   */
+  published: PublishedLink[];
   nextTankId: number;
 }
 export interface WorldEvent {
