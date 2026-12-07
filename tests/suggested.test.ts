@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Random } from '../src/game/core/math';
+import { classLimitForLevel } from '../src/game/core/tiers';
+import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { AVATARS } from '../src/game/data/catalog';
 import { captureCheckpoint } from '../src/game/simulation/checkpoint';
 import { restoreCheckpoint } from '../src/game/simulation/checkpoint-restore';
@@ -165,6 +167,50 @@ describe('World suggestions', () => {
       expect(world.suggested).toHaveLength(SUGGESTED_COUNT);
       expect(world.suggested.map((tank) => tank.id)).not.toContain(driven);
     }
+  });
+
+  // Plan, "How the items were read (step 6)": an upgrade with no offer shows the level's default
+  // tank. On the new screen the same fallback stands in when nothing can be suggested.
+  test('a history above the tier limit still gets four suggestions the player can pick', () => {
+    const tier4 = AVATARS.find((avatar) => normalizeDesign(avatar).classId === 4)!;
+    expect(classLimitForLevel(2)).toBeLessThan(4);
+    const world = new World([], [tier4, tier4], 5);
+    world.growth = world.growthLength;
+    world.step(emptyInput());
+    expect(world.mode).toBe('upgrade');
+    expect(world.progression.level).toBe(2);
+    expect(world.offers.length).toBeGreaterThan(0);
+    expect(world.suggested).toHaveLength(SUGGESTED_COUNT);
+    for (const tank of world.suggested)
+      expect(classLimitForLevel(2)).toBeGreaterThanOrEqual(tank.classId);
+    expect(world.acceptsUpgrade(world.suggested[0])).toBe(true);
+    world.selectUpgrade(world.suggested[0]);
+    expect(world.mode).not.toBe('upgrade');
+  });
+
+  test('with nothing to suggest, the level’s offers stand in, and nothing random is drawn', () => {
+    const tier4 = AVATARS.find((avatar) => normalizeDesign(avatar).classId === 4)!;
+    const make = () => {
+      const world = new World([], [tier4, tier4], 5);
+      world.growth = world.growthLength;
+      return world;
+    };
+    const plain = make(),
+      empty = make();
+    // Nothing usable: no tank can be suggested.
+    empty.usableOffers = () => [];
+    plain.step(emptyInput());
+    empty.step(emptyInput());
+    expect(empty.mode).toBe('upgrade');
+    expect(empty.offers.length).toBeGreaterThan(0);
+    expect(empty.suggested.map((tank) => tank.id)).toEqual(empty.offers.map((tank) => tank.id));
+    expect(empty.rng.state).toBe(plain.rng.state);
+    expect(empty.suggestRng.state).toBe(suggestSeed(new Random(5).state));
+    // The player can choose it and the menu closes.
+    expect(empty.acceptsUpgrade(empty.suggested[0])).toBe(true);
+    empty.selectUpgrade(empty.suggested[0]);
+    expect(empty.mode).not.toBe('upgrade');
+    expect(empty.suggested).toEqual([]);
   });
 
   test('the favorites arrive as a command, and a later command replaces them', () => {
