@@ -6,7 +6,6 @@ import {
   type EditorMeter,
 } from '../src/game/core/editor-stats-bar';
 import { addressText } from '../src/game/core/app-frame';
-import { legacyCreatorRequested } from '../src/game/core/editor-layout';
 import type { TankPart } from '../src/game/core/types';
 import { costs, STARTER } from '../src/game/data/catalog';
 import { creatorBudget } from '../src/game/simulation/editor-validation';
@@ -113,15 +112,8 @@ describe('the new editor stats bar', () => {
   });
 });
 
-describe("the old creator's temporary switch", () => {
-  test('only its cookie asks for the old creator; the new editor is the default', () => {
-    expect(legacyCreatorRequested('soaptank-creator=old')).toBe(true);
-    expect(legacyCreatorRequested('a=1; soaptank-creator=old; b=2')).toBe(true);
-    expect(legacyCreatorRequested('')).toBe(false);
-    expect(legacyCreatorRequested('soaptank-creator=new')).toBe(false);
-    expect(legacyCreatorRequested('soaptank-creator=')).toBe(false);
-    expect(legacyCreatorRequested('x-soaptank-creator=old')).toBe(false);
-    // An address never asks for it: the old `?layout=new` and `?layout=old` mean nothing now.
+describe("the editor's address", () => {
+  test('names the tank and nothing else (no `?layout` switch, no cookie)', () => {
     expect(addressText('/editor', 'L1')).toBe('/editor?tank=local:L1');
     expect(addressText('/editor')).toBe('/editor');
   });

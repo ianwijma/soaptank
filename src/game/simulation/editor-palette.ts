@@ -41,16 +41,6 @@ export function orderedPalette(parts: readonly PartDefinition[], context: Palett
   );
 }
 
-/** Initially selects the first affordable unlocked row in the sorted library. */
-export function firstAffordablePart(parts: readonly PartDefinition[], context: PaletteContext) {
-  return (
-    orderedPalette(parts, context).find((part) => {
-      const state = paletteState(part, context);
-      return !state.locked && state.affordable;
-    })?.id ?? null
-  );
-}
-
 export function affordabilityHint(part: PartDefinition, reason: AffordabilityReason) {
   switch (reason) {
     case 'complexity':

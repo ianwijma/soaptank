@@ -9,6 +9,9 @@ playwright-report
 docs
 recordings
 e2e
+# The type check in `next build` reads every .ts file in the context, and
+# tests/fixtures/shield-turret-caller.ts imports this one file from the browser specs.
+!e2e/helpers/built-in-tanks.ts
 assets
 *.swf
 .env*

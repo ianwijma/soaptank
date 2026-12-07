@@ -135,6 +135,7 @@ function fakeClient() {
         calls.push({ query, answer: (v) => (v instanceof Error ? reject(v) : resolve(v)) }),
       ),
     tank: () => Promise.reject(new Error('not used')),
+    exists: () => Promise.reject(new Error('not used')),
   };
   return { client, calls };
 }

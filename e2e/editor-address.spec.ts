@@ -67,7 +67,6 @@ test('a link to a library tank opens it in the new editor, and a reload returns 
   await page.goto('/editor?tank=local:L10000001');
   await pressPlay(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
-  await expect(page.locator('.creator')).toHaveCount(0);
   await expect(editorName(page)).toHaveText(first.name);
   const count = await placed(page).textContent();
   expect(Number(count)).toBeGreaterThan(0);
