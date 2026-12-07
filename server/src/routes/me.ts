@@ -36,6 +36,9 @@ export function meRoutes(connection: Connection, options: MeRoutesOptions = {}) 
       account: {
         id: account.id,
         handle: account.handle,
+        // When the account was made, so the game can tell a login that made it (the guest library
+        // is offered for import then) from a later one. UNCONFIRMED: the name of this field.
+        createdAt: account.createdAt,
         banned: actor.banned,
         // A banned player's way back is a link to the Discord server, nothing more (decision 15):
         // only a banned account is told (`null`: no link is set up).

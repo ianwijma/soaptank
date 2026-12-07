@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
-import { encodeFixtureBuild } from './helpers/tank-code';
+import { encodeFixtureBothRoles, encodeFixtureBuild } from './helpers/tank-code';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 
 // Workstream G, G13 (decision 151): subscribed tanks are enemies only when their own source on the
@@ -116,7 +116,7 @@ test('with no subscribed tank the source cannot be chosen', async ({ page }) => 
   await expect(total(page)).toHaveText(String(BUILT_IN));
 });
 
-test('a subscribed tank for the player is never an enemy, even with the source on', async ({
+test('a subscribed tank for the player alone is never an enemy, even with the source on', async ({
   page,
 }) => {
   await withSubscriptions(page, [FOLLOWED[2]]);
@@ -126,4 +126,23 @@ test('a subscribed tank for the player is never an enemy, even with the source o
   await expect(tile(page)).toBeDisabled();
   await expect(dialog(page).getByText('0 enemy tanks you follow')).toBeVisible();
   await expect(total(page)).toHaveText(String(BUILT_IN));
+});
+
+test('a subscribed tank for both roles joins the enemies when the source is on (decision 160)', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await withSubscriptions(page, [
+    subscription('both-one', 'Both ways', encodeFixtureBothRoles(builtInTanks.avatar_defaults[0])),
+  ]);
+  await openGame(page);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(dialog(page).getByText('1 enemy tanks you follow')).toBeVisible();
+  await expect(total(page)).toHaveText(String(BUILT_IN));
+  await tile(page).check();
+  await expect(total(page)).toHaveText(String(BUILT_IN + 1));
+  await expect(dialog(page).locator('.sources-chips li[data-subscribed="true"]')).toHaveText([
+    'Both ways',
+  ]);
+  expect(errors).toEqual([]);
 });

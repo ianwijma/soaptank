@@ -1,6 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { banAccountIn, unbanAccountIn } from './accounts';
-import type { Connection, Db } from './db';
+import { writeTransaction, type Connection, type Db } from './db';
 import { moderationLog, reports, tanks } from './schema';
 
 /**
@@ -56,7 +56,7 @@ export function removeTank(
   connection: Pick<Connection, 'db'>,
   input: { tankId: string; actorId: string; reason: string; now: number },
 ): TankActionResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const tank = tx.select().from(tanks).where(eq(tanks.id, input.tankId)).get();
     if (!tank) return { ok: false, error: 'not_found' };
     if (tank.removedAt !== null) return { ok: false, error: 'already_removed' };
@@ -102,7 +102,7 @@ export function dismissReportsOf(
   connection: Pick<Connection, 'db'>,
   input: { tankId: string; actorId: string; now: number },
 ): TankActionResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const tank = tx.select().from(tanks).where(eq(tanks.id, input.tankId)).get();
     if (!tank) return { ok: false, error: 'not_found' };
     const open = tx
@@ -134,7 +134,7 @@ export function banWithLog(
   connection: Pick<Connection, 'db'>,
   input: { userId: string; actorId: string; reason: string; now: number },
 ): boolean {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     if (!banAccountIn(tx, input.userId, input.now, { by: input.actorId, reason: input.reason }))
       return false;
     logAction(tx, {
@@ -154,7 +154,7 @@ export function unbanWithLog(
   connection: Pick<Connection, 'db'>,
   input: { userId: string; actorId: string; reason: string | null; now: number },
 ): boolean {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     if (!unbanAccountIn(tx, input.userId, { now: input.now, by: input.actorId })) return false;
     logAction(tx, {
       actorId: input.actorId,

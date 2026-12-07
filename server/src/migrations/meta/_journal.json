@@ -62,7 +62,14 @@
       "idx": 8,
       "version": "6",
       "when": 1797292800000,
-      "tag": "0008_log_setting_changed",
+      "tag": "0008_account_library",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797379200000,
+      "tag": "0009_log_setting_changed",
       "breakpoints": true
     }
   ]

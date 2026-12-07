@@ -170,13 +170,13 @@ describe('migration 0004 (log kinds)', () => {
   });
 });
 
-describe('migration 0008 (setting_changed)', () => {
+describe('migration 0009 (setting_changed)', () => {
   test('log rows, ids and undone marks survive; the new kind and target work; the rules hold', () => {
     const dir = throwawayDirectory();
     cleanups.push(dir.remove);
     const connection = openDatabase(join(dir.path, 'soaptank.sqlite'));
     cleanups.push(() => connection.close());
-    migrateDatabase(connection, foldersUpTo(8, join(dir.path, 'old-migrations')));
+    migrateDatabase(connection, foldersUpTo(9, join(dir.path, 'old-migrations')));
     const { sqlite } = connection;
     sqlite.run("insert into users (id, created_at) values ('mod', 1), ('owner', 1)");
     sqlite.run(
