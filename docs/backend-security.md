@@ -161,7 +161,7 @@ The API must still be reachable through the Cloudflare Tunnel alone. No other in
 
 The device id is a random id the game makes and keeps on the device. It is easy to change, so it only slows down casual abuse (accepted in the plan, G "Popularity").
 
-| What | Limit (all UNCONFIRMED; the two address limits have no number yet) |
+| What | Limit (all UNCONFIRMED) |
 | --- | --- |
 | New versions per tank | 5 a day |
 | New tanks per account | 20 a day |
