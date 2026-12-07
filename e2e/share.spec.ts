@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -9,8 +8,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 // the tank's code: in the library, the editor and the arena.
 test.describe.configure({ mode: 'parallel' });
 
-const starter: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
-  .avatar_defaults[0];
+const starter: TankDesign = builtInTanks.avatar_defaults[0];
 const tank: TankDesign = { ...starter, id: 'L10000001', name: 'Shared one', avatar: false };
 delete tank.sourceCode;
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks } from './helpers/journey/editor';
@@ -8,8 +9,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 const parts: { id: number; name: string; gp: number; bp: number }[] = JSON.parse(
   readFileSync('src/game/data/parts.json', 'utf8'),
 );
-const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
-  .avatar_defaults[0];
+const starter: TankDesign = builtInTanks.avatar_defaults[0];
 
 /** The editor's own address with the switch; Play on the start screen: a new enemy tank. */
 async function openNewEditor(page: Page) {

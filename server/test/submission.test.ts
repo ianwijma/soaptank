@@ -10,6 +10,7 @@ import {
   decodeBuildCode,
   encodeBuildCode,
 } from '../../src/game/core/tank-code-v2';
+import { BOSSES } from '../../src/game/data/catalog';
 import { STAT_FORMULA_VERSION, tankStats } from '../../src/game/simulation/tank-stats';
 import { browserStats, statExamples, statReport } from '../../tools/fixtures/server-stats';
 import { checkTankCode, statsOfBuild, versionFieldsOf } from '../src/tank-submission';
@@ -83,15 +84,21 @@ describe('the same code as the browser, not a copy', () => {
   test('for every example build (the 75 built-in tanks and the abusive ones) the server gives the browser path’s stats', () => {
     const rows = statReport();
     expect(rows.length).toBeGreaterThan(75);
+    const floors = new Map(statExamples().map((example) => [example.label, example.minHit]));
     let checked = 0;
     for (const row of rows) {
-      expect(row.browser, row.label).toEqual(browserStats(row.code));
+      expect(row.browser, row.label).toEqual(browserStats(row.code, floors.get(row.label)));
       if ('error' in row.server) continue;
       expect(row.server.stats, row.label).toEqual(row.browser);
       checked++;
     }
     // The built-in tanks are not all publishable, but the abusive builds that fit are many too.
     expect(checked).toBeGreaterThan(5);
+  });
+
+  test('the server refuses the Boss’s own code: a hit size under 100 % is for the built-in tanks only', () => {
+    const boss = statReport().find((row) => row.label.startsWith(`built-in ${BOSSES[0].name} `))!;
+    expect(boss.server).toEqual({ error: expect.stringContaining('hit size') });
   });
 
   test('the server source holds no copy of the rules: it imports them from the game', async () => {

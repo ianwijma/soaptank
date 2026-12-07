@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -253,9 +252,7 @@ test('a damaged save is reported, kept until New game, and then replaced', async
   expect(errors).toEqual([]);
 });
 
-const tanks: { avatar_defaults: TankDesign[]; enemy_tanks: TankDesign[] } = JSON.parse(
-  readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
-);
+const tanks: { avatar_defaults: TankDesign[]; enemy_tanks: TankDesign[] } = builtInTanks;
 /** The player's tank of level 0 and level 1, as a profile keeps them. */
 const avatars = tanks.avatar_defaults;
 const progression = [avatars[0], avatars.find((tank) => tank.name === 'Sturdy')!];

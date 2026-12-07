@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { waitForMainMenu } from './helpers/main-menu';
 import { dropPreview, exitCreator, readCreatorDesign } from './helpers/creator';
 
-const starter = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
-  .avatar_defaults[0];
+const starter = builtInTanks.avatar_defaults[0];
 test(`creator restores empty-save alert, retained fade and fresh name defaults`, async ({
   page,
 }) => {

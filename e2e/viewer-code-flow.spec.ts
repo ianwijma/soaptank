@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-const enemies = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8')).enemy_tanks;
+import { builtInTanks } from './helpers/built-in-tanks';
+const enemies = builtInTanks.enemy_tanks;
 test(`viewer code entry disposes previews, fades separate controls and returns to page one`, async ({
   page,
 }) => {

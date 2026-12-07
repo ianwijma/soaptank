@@ -1,10 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { encodeFixtureTank } from './helpers/tank-code';
-const avatars: TankDesign[] = JSON.parse(
-  readFileSync('src/game/data/tanks.json', 'utf8'),
-).avatar_defaults;
+const avatars: TankDesign[] = builtInTanks.avatar_defaults;
 test(`viewer profile class stays separate from current-level editor and selection limits`, async ({
   page,
 }) => {

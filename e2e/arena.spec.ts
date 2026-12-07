@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import tanks from '../src/game/data/tanks.json' with { type: 'json' };
+import { builtInTanks as tanks } from './helpers/built-in-tanks';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import { SHIELDED, touch } from './helpers/touch';

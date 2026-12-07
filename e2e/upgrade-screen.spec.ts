@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { expect, test } from './helpers/frame-paced-test';
 import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale, stageScale } from './helpers/stage-scale';
@@ -11,9 +11,7 @@ import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 // The upgrade screen (plan, workstream H; mockup variant 3B): four suggested cards, the favorites,
 // one Browse button and the list of every tank the player can use. The in-run Edit menu is that list.
 
-const avatars: TankDesign[] = JSON.parse(
-  readFileSync('src/game/data/tanks.json', 'utf8'),
-).avatar_defaults;
+const avatars: TankDesign[] = builtInTanks.avatar_defaults;
 
 async function startRun(page: import('@playwright/test').Page, profile: object) {
   await page.addInitScript(

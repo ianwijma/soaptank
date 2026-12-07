@@ -10,8 +10,7 @@ import {
 import { validateBuild } from '../src/game/simulation/designer';
 import { affordabilityHint } from '../src/game/simulation/editor-palette';
 import { placementNote } from '../src/game/core/editor-available';
-import { partById } from '../src/game/data/catalog';
-import avatarDefaults from '../src/game/data/tanks.json';
+import { partById, STARTER as starter } from '../src/game/data/catalog';
 
 test('the editor says "Tier", never "class", in what it tells the player (decision 27)', () => {
   const words = /\bclass(es)?\b/i;
@@ -29,8 +28,6 @@ test('the editor says "Tier", never "class", in what it tells the player (decisi
     );
   }
   // The build check's messages (`validateBuild`) follow.
-  const starter = (avatarDefaults as { avatar_defaults: Parameters<typeof validateBuild>[0][] })
-    .avatar_defaults[0];
   const errors = validateBuild({ ...starter, classId: 4 }, 1, 2);
   expect(errors).toContain('This build exceeds Tier 2.');
   for (const error of errors) expect(error).not.toMatch(words);

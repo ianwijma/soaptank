@@ -13,11 +13,11 @@ import {
 import { canonicalBuild, designPartsFromBuild, marksOfDesign } from '../src/game/core/tank-build';
 import { decodeBuildCode, encodeBuildCode } from '../src/game/core/tank-code-v2';
 import { AVATARS, BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
+import { OLD_STARTER, OLD_STARTER_CODE, legacyDesign } from './fixtures/legacy-design';
 
 const FIXED_BYTES = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc];
 /** Recorded from the old encoder before the format interface existed. */
-const GOLDEN =
-  '1235da44040bc502b6c07b9dba3e2aa24dc7c9d844e9089d300b26a687c1b9c8360d90b0a7bfb8399e73e61e2eff943571bf53ee159fe9da2f9d78079f785585903bfa8cc69ee4d93e55b3dda3f8bd25e2d5685d874b18e5aeb2fef10228c718635eabadb936cd45911451b364418c6bca34c6680d283c9b0e637c26e6257e1e7f4ec19ed78f0e6da1c3f6e3f10c1b0658d789';
+const GOLDEN = OLD_STARTER_CODE;
 
 /** Runs `run` with `crypto.getRandomValues` filling fixed bytes. */
 async function withFixedRandom<T>(run: () => Promise<T>): Promise<T> {
@@ -37,10 +37,11 @@ async function withFixedRandom<T>(run: () => Promise<T>): Promise<T> {
 
 const builtin = () => [AVATARS, ENEMIES, BOSSES].flat();
 /** Every built-in tank in the old code, the way a player would have copied it before. */
-const oldCodes = () => Promise.all(builtin().map((design) => encryptedTankCode.encode(design)));
+const oldCodes = () =>
+  Promise.all(builtin().map((design) => encryptedTankCode.encode(legacyDesign(design))));
 
 test('the old format still writes its stored code, but the game writes the new one', async () => {
-  expect(await withFixedRandom(() => encryptedTankCode.encode(STARTER))).toBe(GOLDEN);
+  expect(await withFixedRandom(() => encryptedTankCode.encode(OLD_STARTER))).toBe(GOLDEN);
   const code = await encodeTankCode(STARTER);
   expect(code).toBe(encodeBuildCode(canonicalBuild(STARTER.parts, marksOfDesign(true))));
   expect(code.startsWith('ST2.')).toBe(true);
@@ -60,7 +61,8 @@ test('every built-in code, old or new, is recognised by exactly one registered f
     expect(tankCodeFormatFor(code)).toBe(encryptedTankCode);
   }
   for (const design of builtin()) {
-    const code = await encodeTankCode(design);
+    // The Boss's own code has hit sizes below the art, which the game never writes for a player.
+    const code = design.sourceCode!;
     expect(TANK_CODE_FORMATS.filter((f) => f.recognises(code))).toHaveLength(1);
     expect(tankCodeFormatFor(code)).toBe(buildTankCode);
   }

@@ -1,5 +1,5 @@
 import type { CDPSession } from '@playwright/test';
-import tanks from '../../src/game/data/tanks.json' with { type: 'json' };
+import { builtInTanks as tanks } from './built-in-tanks';
 import type { TankDesign } from '../../src/game/core/types';
 
 const STARTER = tanks.avatar_defaults[0] as TankDesign;

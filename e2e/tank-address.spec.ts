@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { readCreatorDesign } from './helpers/creator';
@@ -12,7 +11,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 // not have says so and opens what the address names without one.
 test.describe.configure({ mode: 'parallel' });
 
-const data = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'));
+const data = builtInTanks;
 const player: TankDesign = { ...data.avatar_defaults[0], id: 'L10000001', name: 'Address one' };
 const enemy: TankDesign = { ...data.enemy_tanks[0], id: 'L10000002', name: 'Address two' };
 delete player.sourceCode;

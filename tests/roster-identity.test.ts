@@ -18,26 +18,38 @@ function emptyRoster() {
   return roster;
 }
 
-test('every built-in design carries a tank code that is its roster identity', () => {
+test('every built-in design carries a tank code, and its roster identity is its ID and that code', () => {
   const builtin = [AVATARS, ENEMIES, BOSSES].flat();
   expect(builtin).toHaveLength(75);
   for (const design of builtin) {
-    // Compare booleans so a failed assertion cannot dump encrypted strings.
+    // Compare booleans so a failed assertion cannot dump long codes.
     expect(typeof design.sourceCode === 'string').toBe(true);
-    expect(tankRosterIdentity(design) === design.sourceCode).toBe(true);
+    expect(tankRosterIdentity(design) === `${design.id}:${design.sourceCode}`).toBe(true);
   }
   expect(new Set(builtin.map(tankRosterIdentity)).size).toBe(builtin.length);
 });
 
-test('decoding a tank code gives the trimmed new code as the roster identity', async () => {
+test('decoding a tank code gives the trimmed new code, with the ID of its build, as the roster identity', async () => {
   const code = await encodeTankCode(STARTER);
   const decoded = await decodeTankCode(`\n ${code} \n`);
   expect(decoded.sourceCode === code).toBe(true);
-  expect(tankRosterIdentity(decoded) === code).toBe(true);
+  expect(tankRosterIdentity(decoded) === `${decoded.id}:${code}`).toBe(true);
   // An old code is converted: the tank is known by the new code of its build.
   const old = await decodeTankCode(`\n ${await encryptedTankCode.encode(STARTER)} \n`);
   expect(old.sourceCode === code).toBe(true);
-  expect(tankRosterIdentity(old) === code).toBe(true);
+  expect(tankRosterIdentity(old) === `${old.id}:${code}`).toBe(true);
+});
+
+test('a pasted copy of a built-in tank is not that tank in the roster, and the same paste twice is one tank', async () => {
+  const roster = emptyRoster();
+  roster.units.set('Fighter', [STARTER]);
+  const first = await decodeTankCode(STARTER.sourceCode!);
+  const second = await decodeTankCode(`\n ${STARTER.sourceCode} \n`);
+  expect(first.sourceCode === STARTER.sourceCode).toBe(true);
+  expect(tankRosterIdentity(first) === tankRosterIdentity(STARTER)).toBe(false);
+  expect(roster.lookupKey(tankRosterIdentity(first))).toBe('');
+  expect(roster.lookupKey(tankRosterIdentity(STARTER))).toBe('Fighter');
+  expect(tankRosterIdentity(first) === tankRosterIdentity(second)).toBe(true);
 });
 
 test('canonical identity includes every design field rather than only ID or weapon points', () => {

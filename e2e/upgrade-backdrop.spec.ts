@@ -1,5 +1,6 @@
 import { expect, test } from './helpers/frame-paced-test';
 import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { waitForMainMenu } from './helpers/main-menu';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { dimmedAndUndimmed, meanColor } from './helpers/brightness';
@@ -9,9 +10,7 @@ import { exitCreator } from './helpers/creator';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import type { TankDesign } from '../src/game/core/types';
 
-const avatars: TankDesign[] = JSON.parse(
-  readFileSync('src/game/data/tanks.json', 'utf8'),
-).avatar_defaults;
+const avatars: TankDesign[] = builtInTanks.avatar_defaults;
 // The Edit button's hit bounds in the compact map's layout.
 const editBounds: { x: number } = JSON.parse(
   readFileSync('src/game/data/hud-geometry.json', 'utf8'),

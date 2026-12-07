@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import reference from '../tests/fixtures/creator-point.json' with { type: 'json' };
 import { readCreatorDesign, readDisplayedCreatorDesign, exitCreator } from './helpers/creator';
@@ -9,8 +9,7 @@ import { setStageScale } from './helpers/stage-scale';
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
 
-const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
-  .avatar_defaults[0];
+const starter: TankDesign = builtInTanks.avatar_defaults[0];
 const coordinates = (parts: TankPart[]) =>
   parts.map(({ key, twin, x, y }) => ({ key, twin, x, y }));
 for (const dpr of [1, 2])

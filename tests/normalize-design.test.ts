@@ -19,6 +19,7 @@ import {
   withCalculatedFields,
 } from '../src/game/simulation/design-stats';
 import { actorSpeed } from '../src/game/simulation/play-stats';
+import { legacyDesign } from './fixtures/legacy-design';
 import { tankStats } from '../src/game/simulation/tank-stats';
 import { matchesRule } from '../src/game/simulation/waves';
 import { World } from '../src/game/simulation/world';
@@ -724,7 +725,9 @@ test('G2: a history that starts above the level’s class limit still gets an of
 
 // Third review, finding 4: a save that changes nothing does not recalculate the library.
 const bigBuild = (seed: number): TankDesign => {
-  const boss = [...BOSSES].sort((a, b) => b.parts.length - a.parts.length)[0];
+  // The Boss's parts without their hit sizes: a player's profile cannot hold the smaller-than-art
+  // hit circles of the Boss itself.
+  const boss = legacyDesign([...BOSSES].sort((a, b) => b.parts.length - a.parts.length)[0]);
   return {
     ...boss,
     id: `L${10001000 + seed}`,

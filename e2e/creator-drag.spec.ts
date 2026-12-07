@@ -1,12 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { readCreatorDesign, readDisplayedCreatorDesign } from './helpers/creator';
 import { setStageScale } from './helpers/stage-scale';
 import { waitForMainMenu } from './helpers/main-menu';
 
-const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
-  .avatar_defaults[0];
+const starter: TankDesign = builtInTanks.avatar_defaults[0];
 // Public Save/Copy exports from the recorded drag scenario.
 const pair: TankPart[] = [-10, 10].map((y, i) => ({
   key: `${i + 1}_mc`,

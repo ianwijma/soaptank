@@ -173,7 +173,9 @@ export function buildProblem(build: TankBuild, minHit = PLAYER_MIN_HIT): string 
     if (part.hit !== undefined) {
       if (!Number.isSafeInteger(part.hit)) return 'A part has a number that is not a whole count.';
       if (part.hit === HIT_UNIT || part.hit < minHit || part.hit > BUILD_LIMITS.maxHit)
-        return `A part has a hit size outside ${minHit === PLAYER_MIN_HIT ? 'above 100' : (minHit / HIT_UNIT) * 100} to 500 % (100 % is no hit size).`;
+        return minHit === PLAYER_MIN_HIT
+          ? "A part's hit size must be more than 100 % and at most 500 %."
+          : `A part's hit size must be from ${(minHit / HIT_UNIT) * 100} to 500 %, but not exactly 100 %.`;
     }
   }
   return twinProblem(parts);

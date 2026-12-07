@@ -9,6 +9,7 @@ import { validateDesign } from '../src/game/services/profile';
 import type { TankDesign } from '../src/game/core/types';
 import { AVATARS, BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
 import { actorSpeed, enemyStats, playerHealth, playStats } from '../src/game/simulation/play-stats';
+import { legacyDesign } from './fixtures/legacy-design';
 import { createTank } from '../src/game/simulation/tank';
 import { tankStats } from '../src/game/simulation/tank-stats';
 import { World, emptyInput } from '../src/game/simulation/world';
@@ -53,7 +54,10 @@ test('a design that borrows the boss id, or copies the boss exactly, is not a bo
 test('an exact copy of the boss design from a profile file spawns with calculated stats', () => {
   // The profile validation accepts it (a boss id is only reserved for the built-ins' own
   // records, not checked in a file); the copy then matches a wave rule like any local tank.
-  const copy = JSON.parse(JSON.stringify(boss)) as TankDesign;
+  // A file cannot hold the Boss's own hit circles (some are smaller than its art, decision 84):
+  // its exact copy is refused, and the copy with hit circles of the art's size is a plain tank.
+  expect(validateDesign(JSON.parse(JSON.stringify(boss)))).toBe(false);
+  const copy = JSON.parse(JSON.stringify(legacyDesign(boss))) as TankDesign;
   expect(validateDesign(copy)).toBe(true);
   expect(matchesRule(copy, rules.OpenMiniBoss)).toBe(true);
   const roster = new UnitRoster(new Random(3), [copy]);

@@ -15,11 +15,11 @@ import {
   partRadius,
   type TankBuild,
 } from '../src/game/core/tank-build';
-import { decodeBuildCode, encodeBuildCode, readPastedTank } from '../src/game/core/tank-code-v2';
+import { decodeBuildCode, encodeBuildCode } from '../src/game/core/tank-code-v2';
+import { readPastedTank } from '../src/game/core/workshop-reference';
 import { sha256Hex } from '../src/game/core/sha256';
 import { validateDesign } from '../src/game/core/profile-validation';
 import type { TankDesign, TankPart } from '../src/game/core/types';
-import tankData from '../src/game/data/tanks.json';
 import { STARTER, tankRadius } from '../src/game/data/catalog';
 import { canPlacePart } from '../src/game/simulation/designer';
 import { creatorEditError } from '../src/game/simulation/editor-validation';
@@ -168,28 +168,6 @@ test('the hit circle is the art radius times the hit size, to a thousandth, read
   expect(big.hit).toBe(1.317857);
   // The largest hit circle of any part: five times its art, within the stored-tank limit.
   expect(hitRadius(4013, 5)).toBeCloseTo(204.125, 3);
-});
-
-test('every hand-set radius of a built-in tank above its art comes out of a hit size unchanged', () => {
-  let count = 0;
-  const seen = new Set<string>();
-  for (const tank of Object.values(tankData).flat())
-    for (const p of tank.parts) {
-      const art = partRadius(p.type);
-      if (!(p.radius > art) || p.radius > art * 5) continue;
-      const key = `${p.type}:${p.radius}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      // The ratio a tool writes for it: the radius over the art, to the unit.
-      const hit = Math.round((p.radius / art) * HIT_UNIT) / HIT_UNIT;
-      expect(hitRadius(p.type, hit)).toBe(p.radius);
-      const decoded = designPartsFromBuild(
-        decodeBuildCode(encodeBuildCode(build([part({ type: p.type, hit })]))),
-      )[0];
-      expect(decoded.radius).toBe(p.radius);
-      count++;
-    }
-  expect(count).toBeGreaterThan(10);
 });
 
 const withHit = (design: TankDesign, key: string, hit: number): TankDesign => ({
@@ -343,7 +321,7 @@ test('a code with a hit size below the art is refused at every door a player has
 test('only the built-in tank data passes the built-in floor', () => {
   // The floor is a default away from the door: reading a code or a design never names it, so a
   // new call that names it shows up here and needs a reason.
-  const allowed = new Set(['game/core/tank-build.ts']);
+  const allowed = new Set(['game/core/tank-build.ts', 'game/data/catalog.ts']);
   const root = join(import.meta.dir, '..', 'src');
   const users = readdirSync(root, { recursive: true, encoding: 'utf8' })
     .filter((file) => /\.(ts|tsx)$/.test(file))

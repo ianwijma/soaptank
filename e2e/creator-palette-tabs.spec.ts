@@ -1,13 +1,11 @@
 import { exitCreator } from './helpers/creator';
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { createHash } from 'node:crypto';
 import { FLAT_CREATOR_BACKDROP } from './helpers/flat-backdrop';
 import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
-const STARTER = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
-  .avatar_defaults[0];
+const STARTER = builtInTanks.avatar_defaults[0];
 test(`creator category tabs keep their geometry, rollover paint and mode-specific choices`, async ({
   page,
 }) => {

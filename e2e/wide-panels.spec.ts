@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import type { TankDesign } from '../src/game/core/types';
@@ -31,8 +31,7 @@ test.describe.configure({ mode: 'parallel' });
 // view, under a dim that covers the whole window. The upgrade screen is the exception (H6): it
 // fills the window, with its content in a centred column.
 const BOX = { width: 550, height: 450 };
-const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
-  .avatar_defaults[0];
+const starter: TankDesign = builtInTanks.avatar_defaults[0];
 
 const sizeOf = (page: Page) => page.viewportSize()!;
 

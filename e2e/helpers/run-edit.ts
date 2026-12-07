@@ -1,21 +1,17 @@
 import { expect, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { TankDesign } from '../../src/game/core/types';
+import { builtInTanks } from './built-in-tanks';
 import { visitAdjacentFieldAndReturn } from './field-travel';
 import { waitForMainMenu } from './main-menu';
 import { setStageScale } from './stage-scale';
 
 /** The starter avatar of the data, the first tank of every run. */
-export const STARTER: TankDesign = JSON.parse(
-  readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
-).avatar_defaults[0];
+export const STARTER: TankDesign = builtInTanks.avatar_defaults[0];
 
 /** A tank of the built-in data by its id (avatar defaults and enemies). */
 export function builtInTank(pick: (tank: TankDesign) => boolean): TankDesign {
-  const data = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'));
-  const found = [...data.avatar_defaults, ...data.enemy_tanks].find(pick);
+  const found = [...builtInTanks.avatar_defaults, ...builtInTanks.enemy_tanks].find(pick);
   if (!found) throw new Error('No such built-in tank.');
   return found;
 }

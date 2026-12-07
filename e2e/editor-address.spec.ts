@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -12,7 +11,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 // the same tank, and a link to a tank the library lacks says so.
 test.describe.configure({ mode: 'parallel' });
 
-const data = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'));
+const data = builtInTanks;
 const first: TankDesign = { ...data.avatar_defaults[0], id: 'L10000001', name: 'Address one' };
 const second: TankDesign = { ...data.avatar_defaults[1], id: 'L10000002', name: 'Address two' };
 delete first.sourceCode;
