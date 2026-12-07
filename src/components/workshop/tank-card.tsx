@@ -1,0 +1,130 @@
+'use client';
+import type { MouseEvent } from 'react';
+import { DELETED_USER, cardWeaponLines, tankCardFacts } from '@/game/core/workshop-card';
+import type { WorkshopCard } from '@/game/core/workshop-api';
+import { TankPreview } from '../tank-preview';
+import { useCardDesign } from './use-card-design';
+import './workshop.css';
+
+/** The square the tank is drawn in, in card pixels. */
+export const CARD_ART_SIZE = 96;
+
+/**
+ * The one tank card of the workshop (mockup `browse.png` variant A, decisions 91 and 119): the
+ * upgrade screen's glass card grown a uses strip. The Browse grid, the publisher page and the
+ * library show tanks with it; there is no second card. The picture is the shared renderer's
+ * (`TankPreview`), drawn once the card scrolls into view, so a long list holds no canvas per card.
+ *
+ * The card opens its tank (`onOpen`) when pressed anywhere. The publisher's name opens the
+ * publisher (`onPublisher`) and is plain text for a deleted account (decision 73) or when the page
+ * has nowhere to send it.
+ */
+export function WorkshopTankCard({
+  card,
+  onOpen,
+  onPublisher,
+  hidden = false,
+}: {
+  card: WorkshopCard;
+  onOpen?: (card: WorkshopCard) => void;
+  onPublisher?: (card: WorkshopCard) => void;
+  /** A tank its publisher hid (shown only on the publisher's own page): drawn faded and dashed. */
+  hidden?: boolean;
+}) {
+  const facts = tankCardFacts(card),
+    design = useCardDesign(card.code),
+    linked = facts.publisher !== null && !!onPublisher;
+  return (
+    <article
+      className="wk-card"
+      data-testid="workshop-card"
+      data-tank-id={card.id}
+      data-hidden={hidden || undefined}
+      data-open={onOpen ? 'true' : undefined}
+      onClick={onOpen ? () => onOpen(card) : undefined}
+    >
+      <header className="wk-card-head">
+        <span className="wk-card-name">
+          {onOpen ? (
+            <button
+              type="button"
+              className="wk-card-title"
+              // The article already opens the tank; this button is the keyboard's way in.
+              onClick={(e: MouseEvent) => {
+                e.stopPropagation();
+                onOpen(card);
+              }}
+            >
+              {facts.name}
+            </button>
+          ) : (
+            <b className="wk-card-title">{facts.name}</b>
+          )}
+          <small>
+            by{' '}
+            {linked ? (
+              <button
+                type="button"
+                className="wk-card-publisher"
+                onClick={(e: MouseEvent) => {
+                  e.stopPropagation();
+                  onPublisher(card);
+                }}
+              >
+                {facts.publisher}
+              </button>
+            ) : (
+              <span className="wk-card-publisher">{facts.publisher ?? DELETED_USER}</span>
+            )}
+          </small>
+        </span>
+        <span className="wk-card-rating">
+          <b data-testid="card-tier">{facts.tierLabel}</b>
+          {facts.fromLevel ? <small>{facts.fromLevel}</small> : null}
+        </span>
+      </header>
+      <div className="wk-card-art">
+        {design ? (
+          <TankPreview tank={design} size={CARD_ART_SIZE} />
+        ) : (
+          <span
+            className="wk-card-blank"
+            role={design === null ? 'img' : undefined}
+            aria-label={design === null ? 'This tank cannot be drawn' : undefined}
+          >
+            {design === null ? '?' : ''}
+          </span>
+        )}
+        <span className="wk-card-roles">
+          {facts.roles.map((role) => (
+            <span key={role} className={`wk-pill${role === 'Enemy' ? ' wk-pill-enemy' : ''}`}>
+              {role}
+            </span>
+          ))}
+        </span>
+        <span className="wk-pill wk-pill-ver">{facts.version}</span>
+      </div>
+      <div className="wk-card-uses">
+        <span>
+          <b data-testid="card-uses-total">{facts.usesTotal}</b>
+          uses overall
+        </span>
+        <span>
+          <b data-testid="card-uses-recent">{facts.usesRecent}</b>
+          last 30 days
+        </span>
+      </div>
+      <div className="wk-card-info">
+        {design ? (
+          cardWeaponLines(design).map((line) => (
+            <span key={line.label} className="wk-card-line">
+              <i>{line.label}:</i> {line.text}
+            </span>
+          ))
+        ) : (
+          <span className="wk-card-line">{design === null ? 'Weapons unknown' : ' '}</span>
+        )}
+      </div>
+    </article>
+  );
+}
