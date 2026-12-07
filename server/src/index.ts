@@ -16,7 +16,7 @@ const server = Bun.serve({
   // is not read at all. A chunked body declares nothing: a route that takes a tank counts it with
   // `tankBodyLimit` (the plan's input limits: size limits on every route that accepts a tank).
   maxRequestBodySize: MAX_TANK_REQUEST_BYTES,
-  fetch: createApp(connection).fetch,
+  fetch: createApp(connection, { auth: config.auth }).fetch,
 });
 console.log(`Soap Tank backend listening on ${server.hostname}:${server.port}`);
 
