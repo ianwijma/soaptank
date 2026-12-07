@@ -131,10 +131,19 @@ export function backupDatabase(
   const names = readdirSync(folder)
     .filter((name) => BACKUP_NAME.test(name))
     .sort();
-  const pruned = names
+  const old = names
     .slice(0, Math.max(0, names.length - keep))
     .filter((name) => name !== basename(final));
-  for (const name of pruned) rmSync(join(folder, name));
+  // The backup is made: a file that cannot be removed is said, not turned into a failed backup.
+  const pruned: string[] = [];
+  for (const name of old) {
+    try {
+      rmSync(join(folder, name));
+      pruned.push(name);
+    } catch (error) {
+      console.error(`Could not remove the old backup ${name}: ${(error as Error).message}`);
+    }
+  }
   return { file: final, bytes: statSync(final).size, pruned };
 }
 
@@ -196,12 +205,26 @@ export function restoreDatabase(
     if (again !== null) throw new Error(`The restored file was not used: ${again}`);
     chmodSync(partial, 0o600);
     if (existsSync(databasePath)) {
-      keptAside = `${databasePath}.before-restore-${backupFileName(now).slice('soaptank-'.length, -'.sqlite'.length)}`;
-      renameSync(databasePath, keptAside);
+      const aside = `${databasePath}.before-restore-${backupFileName(now).slice('soaptank-'.length, -'.sqlite'.length)}`;
+      // Never over an earlier file kept aside: that one is the data a restore replaced.
+      if (existsSync(aside))
+        throw new Error(`${aside} already exists; wait a second and run again.`);
+      renameSync(databasePath, aside);
+      keptAside = aside;
     }
     renameSync(partial, databasePath);
   } catch (error) {
     rmSync(partial, { force: true });
+    // The old file was moved but the new one could not be put in its place: put the old one back.
+    if (keptAside !== null && !existsSync(databasePath)) {
+      try {
+        renameSync(keptAside, databasePath);
+      } catch {
+        throw new Error(
+          `${(error as Error).message} The old data file is at ${keptAside}; move it back by hand.`,
+        );
+      }
+    }
     throw error;
   }
   return { restored: resolve(databasePath), keptAside };
@@ -234,8 +257,9 @@ export function runBackupCommand(
     if (!folder || args.length > 1)
       throw new Error(`Usage: backup [folder]. Without a folder, ${BACKUP_DIR_VARIABLE} is used.`);
     const rawKeep = env[BACKUP_KEEP_VARIABLE]?.trim();
+    // An empty variable is the same as not set, as in the configuration.
     const keep = rawKeep ? Number(rawKeep) : DEFAULT_BACKUP_KEEP;
-    if (!/^\d+$/.test(rawKeep ?? '1') || !Number.isSafeInteger(keep) || keep < 1)
+    if (!/^\d+$/.test(rawKeep || '1') || !Number.isSafeInteger(keep) || keep < 1)
       throw new Error(`${BACKUP_KEEP_VARIABLE} must be a whole number of 1 or more.`);
     if (databasePath === ':memory:' || !existsSync(databasePath))
       throw new Error(`There is no data file at ${databasePath} to back up.`);

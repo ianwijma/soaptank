@@ -80,8 +80,13 @@ describe('backupDatabase', () => {
 
   test('a copy taken while another process is writing is whole: no half of a transaction', async () => {
     const w = world();
-    w.connection.sqlite.run('create table pairs (n integer)');
-    // A second process that writes two rows in each transaction, as fast as it can.
+    const BATCH = 300;
+    w.connection.sqlite.run('create table batches (n integer)');
+    // Some data to copy, so a copy takes a moment: a whole number of batches.
+    w.connection.sqlite.run(
+      `with recursive r(n) as (select 1 union all select n + 1 from r where n < ${BATCH * 600}) insert into batches select n from r`,
+    );
+    // A second process that writes one batch of rows in each transaction.
     const writer = Bun.spawn(
       [
         'bun',
@@ -90,33 +95,38 @@ describe('backupDatabase', () => {
         import { Database } from 'bun:sqlite';
         const db = new Database(process.env.FILE);
         db.run('PRAGMA busy_timeout = 5000');
-        const insert = db.prepare('insert into pairs values (?)');
-        const pair = db.transaction(() => { insert.run(1); insert.run(2); });
-        while (true) pair();
+        const insert = db.prepare('insert into batches values (?)');
+        const batch = db.transaction(() => { for (let i = 0; i < ${BATCH}; i++) insert.run(i); });
+        // Steady, not flat out, and never for long even if the test is killed: it stops by itself.
+        const stop = Date.now() + 40000;
+        while (Date.now() < stop) { batch(); Bun.sleepSync(3); }
         `,
       ],
       { env: { ...process.env, FILE: w.path }, stdout: 'ignore', stderr: 'ignore' },
     );
     cleanups.push(() => writer.kill());
     const count = () =>
-      (w.connection.sqlite.query('select count(*) as n from pairs').get() as { n: number }).n;
-    for (let tries = 0; count() === 0 && tries < 200; tries++) await Bun.sleep(25);
-    expect(count()).toBeGreaterThan(0);
-    const sizes: number[] = [];
-    for (let at = 0; at < 6; at++) {
+      (w.connection.sqlite.query('select count(*) as n from batches').get() as { n: number }).n;
+    const start = count();
+    for (let tries = 0; count() === start && tries < 400; tries++) await Bun.sleep(25);
+    expect(count()).toBeGreaterThan(start);
+    let wroteDuringACopy = 0;
+    for (let at = 0; at < 20; at++) {
+      const before = count();
       const { file } = backupDatabase(w.connection, w.backups, NOW + at * 1000, 100);
+      if (count() > before) wroteDuringACopy += 1;
       expect(problemWithDatabaseFile(file)).toBeNull();
       const copy = new Database(file, { readonly: true });
-      const n = (copy.query('select count(*) as n from pairs').get() as { n: number }).n;
+      const n = (copy.query('select count(*) as n from batches').get() as { n: number }).n;
       copy.close();
-      expect(n % 2).toBe(0);
-      sizes.push(n);
-      await Bun.sleep(30);
+      // Whole batches only: the copy is one moment of the file, never the middle of a transaction.
+      expect(n % BATCH).toBe(0);
+      expect(n).toBeGreaterThanOrEqual(before);
     }
-    // The writer really went on while the copies were taken.
-    expect(sizes[sizes.length - 1]!).toBeGreaterThan(sizes[0]!);
+    // The writer really was writing while copies were being taken.
+    expect(wroteDuringACopy).toBeGreaterThan(0);
     writer.kill();
-  }, 30000);
+  }, 60000);
 
   test('keeps the newest backups and removes only older files of its own name', () => {
     const w = world();
@@ -140,6 +150,15 @@ describe('backupDatabase', () => {
     expect(() => backupDatabase(w.connection, w.backups, NOW)).toThrow(/already exists/);
     expect(() => backupDatabase(w.connection, w.backups, NOW + 1000, 0)).toThrow(/at least one/);
     expect(readdirSync(w.backups)).toEqual(['soaptank-20261207T000000Z.sqlite']);
+  });
+
+  test('an old backup that cannot be removed does not fail the backup that was made', () => {
+    const w = world();
+    // A directory with a backup's name: removing it as a file fails.
+    mkdirSync(join(w.backups, 'soaptank-20200101T000000Z.sqlite'), { recursive: true });
+    const result = backupDatabase(w.connection, w.backups, NOW, 1);
+    expect(result.pruned).toEqual([]);
+    expect(problemWithDatabaseFile(result.file)).toBeNull();
   });
 
   test('the file name pattern is the one pruning uses', () => {
@@ -190,6 +209,22 @@ describe('restoreDatabase', () => {
     const back = new Database(stopped, { readonly: true });
     expect((back.query('select count(*) as n from users').get() as { n: number }).n).toBe(1);
     back.close();
+  });
+
+  test('never replaces a file kept aside by an earlier restore (same second)', () => {
+    const w = world();
+    const { file } = backupDatabase(w.connection, w.backups, NOW);
+    const stopped = join(w.dir.path, 'stopped', 'soaptank.sqlite');
+    mkdirSync(join(w.dir.path, 'stopped'));
+    copyFileSync(file, stopped);
+    restoreDatabase(file, stopped, NOW + 1000);
+    const aside = `${stopped}.before-restore-20261207T000001Z`;
+    const kept = new Database(aside, { readonly: true });
+    kept.close();
+    expect(() => restoreDatabase(file, stopped, NOW + 1000)).toThrow(/already exists/);
+    // Still both: the data file in place, and the first file kept aside.
+    expect(problemWithDatabaseFile(stopped)).toBeNull();
+    expect(problemWithDatabaseFile(aside)).toBeNull();
   });
 
   test('refuses while a write-ahead log is beside the file (a server is running or crashed)', () => {
@@ -290,5 +325,11 @@ describe('the commands of the program', () => {
     });
     expect(badKeep.code).toBe(1);
     expect(badKeep.err).toMatch(/SOAPTANK_BACKUP_KEEP/);
+    // An empty value is "not set", for the keep count as for the folder.
+    const emptyKeep = await run(['backup', w.backups], {
+      DATABASE_PATH: w.path,
+      SOAPTANK_BACKUP_KEEP: '',
+    });
+    expect(emptyKeep.code).toBe(0);
   }, 30000);
 });
