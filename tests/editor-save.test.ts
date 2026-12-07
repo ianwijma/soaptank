@@ -60,6 +60,19 @@ test('a part past the edge blocks saving, whatever the tier', () => {
   expect(editorSaveBlock({ name: 'T', avatar: false, parts: [bubble] }, 1, 6)).toBeNull();
 });
 
+test('a run holds a save to the level’s tier and gun points, with the old creator’s words', () => {
+  const tank = { name: 'T', avatar: true, parts: [bubble, gun] };
+  // Outside a run no budget is given, so nothing of the level is checked.
+  expect(editorSaveBlock(tank, 3, 2)).toBeNull();
+  // In a run the tier over the level's limit and the gun points over its budget refuse the save.
+  expect(editorSaveBlock(tank, 3, 2, 99)).toBe('Exceeds maximum tank size');
+  expect(editorSaveBlock(tank, 1, 2, 0)).toBe('Not enough Gun Points!');
+  expect(editorSaveBlock(tank, 1, 2, 99)).toBeNull();
+  // A part past the edge is named first, as it is outside a run.
+  const far = part(1001, { key: 'far', x: 900 });
+  expect(editorSaveBlock({ ...tank, parts: [bubble, gun, far] }, 1, 2, 99)).toBe(PAST_EDGE_MESSAGE);
+});
+
 test('an empty name blocks saving, after the build’s own problems', () => {
   expect(editorSaveBlock({ name: ' ', avatar: false, parts: [bubble, gun] }, 1, 6)).toBe(
     NAME_REQUIRED_MESSAGE,

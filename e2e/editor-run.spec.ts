@@ -1,0 +1,152 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { TankDesign } from '../src/game/core/types';
+import { STARTER, builtInTank, openCurrentTankEditor, startSeededRun } from './helpers/run-edit';
+
+// The new editor in a run (docs/v2-plan.md, section 8 step 9, row E21; decision 42): "Edit Your
+// Current Tank" opens it in run mode. The level's limits hold, there is no Enter tank code, Share,
+// Publish or Test in arena, Back returns to the upgrade screen and a save puts the tank into the run.
+test.describe.configure({ mode: 'parallel' });
+
+/** Until E21 removes the switch, the run asks for the new editor in its address. */
+const RUN = '/?layout=new';
+const header = (page: Page) => page.getByLabel('Editor tools');
+const upgrade = (page: Page) =>
+  page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+const guard: TankDesign = {
+  ...STARTER,
+  id: 'guard',
+  name: 'Guarded Minnow',
+  parts: [...STARTER.parts, { ...STARTER.parts[1], key: 'forcefield', type: 5005, x: 0, y: 0 }],
+};
+/** The first view (the fit of the tank) lands once the canvas has a size: wait until it stays. */
+async function viewSettled(page: Page) {
+  const canvas = page.locator('.editor-canvas');
+  let last = '',
+    same = 0;
+  await expect
+    .poll(
+      async () => {
+        const now = (await canvas.getAttribute('data-view')) ?? '';
+        same = now === last ? same + 1 : 0;
+        last = now;
+        return same;
+      },
+      { intervals: [300], timeout: 15000 },
+    )
+    .toBeGreaterThanOrEqual(3);
+}
+/** A level-6 run with the guarded tank. */
+const guardedRun = (page: Page) =>
+  startSeededRun(page, [STARTER, ...Array(6).fill(guard)] as TankDesign[], RUN);
+
+test('an edit in a run opens the editor in run mode: no code, Share, Publish or arena test', async ({
+  page,
+}) => {
+  const { edit, errors } = await guardedRun(page);
+  const profile = () => page.evaluate(() => localStorage.getItem('soaptank.profile.v1'));
+  const before = await profile();
+  await openCurrentTankEditor(page, edit);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(header(page).locator('.editor-rename')).toHaveText('Guarded Minnow');
+  // What a library edit has and a run's has not.
+  for (const name of ['Enter tank code', 'Share', 'Publish', 'Test in arena'])
+    await expect(header(page).getByRole('button', { name })).toHaveCount(0);
+  await expect(header(page).getByRole('button', { name: /^Save/ })).toBeVisible();
+  // The tank is the player's: the player's categories and the level's gun points.
+  await expect(page.locator('.editor-pills button')).toHaveText([
+    'Body',
+    'Primary',
+    'Secondary',
+    'Passive',
+    'Boss',
+  ]);
+  // No draft is kept for a run, so the bar does not claim one.
+  await expect(header(page).getByText('Draft saved')).toHaveCount(0);
+
+  // Back returns to the upgrade screen, with nothing changed, and Back from there to the game.
+  await header(page).getByRole('button', { name: 'Upgrade', exact: true }).click();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  await expect(upgrade(page)).toBeVisible();
+  await upgrade(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(edit).toBeEnabled();
+  expect(await profile()).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('a save in a run puts the edited tank into the run and leaves the editor', async ({
+  page,
+}) => {
+  // (The guarded tank's force field already needs a larger tier, so no part can be added to it.)
+  const minnow: TankDesign = { ...STARTER, id: 'run-minnow', name: 'Run Minnow' };
+  const { edit, errors } = await startSeededRun(page, [STARTER, ...Array(6).fill(minnow)], RUN);
+  await openCurrentTankEditor(page, edit);
+  const placed = page.locator('.editor-count');
+  const before = Number(await placed.innerText());
+  await viewSettled(page);
+  // A new name and one more part, then Save.
+  await header(page).locator('.editor-rename').click();
+  await header(page).getByRole('textbox', { name: 'Tank name' }).fill('Run Edit');
+  await page.keyboard.press('Enter');
+  await page
+    .getByRole('group', { name: 'Mirror' })
+    .getByRole('button', { name: 'No mirror', exact: true })
+    .click();
+  await page.locator('.editor-card[data-part="1001"]').click();
+  const box = (await page.locator('.editor-canvas-draw').boundingBox())!;
+  await page
+    .locator('.editor-canvas-draw')
+    .click({ position: { x: box.width / 2 + 90, y: box.height / 2 + 60 } });
+  await expect(page.locator('.editor-available-message')).toHaveCount(0);
+  await expect(placed).toHaveText(String(before + 1));
+  await header(page).getByRole('button', { name: /^Save/ }).click();
+  // The editor is done: the run goes on with the saved tank.
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByLabel('Tank health')).toContainText('Run Edit:');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!));
+  expect(saved.tanks.map((tank: TankDesign) => tank.name)).toContain('Run Edit');
+  expect(errors).toEqual([]);
+});
+
+test("a save in a run is refused above the level's tier, in the editor's own words", async ({
+  page,
+}) => {
+  // A saved tank whose build is tier 4 sits in a level-1 run (the most a level-1 tank may be is
+  // tier 2). It is never edited in the editor, so only the save can notice.
+  const big = builtInTank((tank) => tank.avatar && tank.classId === 4);
+  const { edit, errors } = await startSeededRun(
+    page,
+    [STARTER, { ...big, id: 'big-at-level-one', classId: 1 }],
+    RUN,
+  );
+  await openCurrentTankEditor(page, edit);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  // The editor shows the calculated tier, not the stored one, and the level a player-role tank
+  // can be used from.
+  await expect(page.locator('.editor-facts')).toContainText('Tier 4');
+  await expect(page.locator('.editor-facts')).toContainText(/Usable from level\d/);
+  // `aria-disabled` makes Playwright wait for "enabled": the press is forced, as a finger would.
+  await header(page).getByRole('button', { name: /^Save/ }).click({ force: true });
+  await expect(page.locator('.editor-notice')).toContainText('Exceeds maximum tank size');
+  // Nothing was installed: the editor stays.
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a save in a run judges an enemy-flagged progression tank by the player's gun points", async ({
+  page,
+}) => {
+  // A profile file can hold a design flagged as an enemy in the progression. Edited in a run it is
+  // the player's tank: Talon (tier 1, 9 gun points) must not get the enemy budget (19 at level 1).
+  const talon = builtInTank((tank) => tank.id === 'E10000046');
+  expect(talon.avatar).toBe(false);
+  const { edit, errors } = await startSeededRun(page, [STARTER, talon], RUN);
+  await openCurrentTankEditor(page, edit);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  // Played as the player's here, but not a player-role tank: no usable level.
+  await expect(page.locator('.editor-facts')).toContainText('Usable from level—');
+  await header(page).getByRole('button', { name: /^Save/ }).click({ force: true });
+  await expect(page.locator('.editor-notice')).toContainText('Not enough Gun Points!');
+  expect(errors).toEqual([]);
+});

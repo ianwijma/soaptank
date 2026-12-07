@@ -174,8 +174,7 @@ export default function GameShell() {
   const endedDrafts = useRef<string[]>([]);
   // The new editor is shown only when the page was loaded with `?layout=new` (a development
   // switch, `core/editor-layout.ts`), read once. The editor's address keeps the switch while the new
-  // editor is shown (`addressText`), so a reload returns to it. Only the editor outside a run: an
-  // edit in a run keeps the old one.
+  // editor is shown (`addressText`), so a reload returns to it. A run's edit opens it in run mode.
   const [newEditorAsked] = useState(
     () =>
       typeof window !== 'undefined' &&
@@ -194,8 +193,8 @@ export default function GameShell() {
     [viewer, setViewer] = useState<(ViewerLimits & { avatar: boolean }) | null>(null),
     [storageError, setStorageError] = useState(false),
     [audio, setAudio] = useState<AudioManager | null>(null);
-  // The editor shown is the new one (not for a run's edit); its address keeps the switch.
-  const showsNewEditor = newEditorAsked && editor?.returnTo !== 'game';
+  // The editor shown is the new one, for a run's edit too (run mode); its address keeps the switch.
+  const showsNewEditor = newEditorAsked;
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
   // The test arena's slow motion; every visit starts at the normal pace.
   const [pace, setPace] = useState<Pace>(1);
@@ -890,7 +889,7 @@ export default function GameShell() {
     setEditor({
       ...editor,
       saved: true,
-      ...(showsNewEditor
+      ...(showsNewEditor && !inRun
         ? {
             // (The id stays: it keys the mounted editor.)
             initial: { ...structuredClone(design), id: editor.initial.id },
@@ -902,11 +901,16 @@ export default function GameShell() {
     refresh();
     return tank;
   }
-  function exitEditor() {
+  /**
+   * The editor is left. `back`: the new editor's Back button (decision 42), which always returns to
+   * the upgrade screen of a run; a save in a run, and the old creator's exit, finish it instead
+   * when the level already has its tank.
+   */
+  function exitEditor(back = false) {
     if (editor) {
       const context = upgradeRef.current;
       if (editor.returnTo === 'game' && context) {
-        if (context.world.progression.history[context.world.progression.level]) {
+        if (!back && context.world.progression.history[context.world.progression.level]) {
           context.menu.complete();
         } else {
           // The same menu returns to its offers after an unsaved return.
@@ -1441,7 +1445,7 @@ export default function GameShell() {
                 }
                 onSave={saveTank}
                 onImportCode={copyToLibrary}
-                onExit={exitEditor}
+                onExit={() => exitEditor()}
                 exitGuard={exitGuard}
                 onLoad={(limits) => {
                   upgradeRef.current?.menu.showChild('viewer');
@@ -1562,8 +1566,22 @@ export default function GameShell() {
           initialRedo={editor.redo}
           resumed={editor.resumed ?? false}
           unsaved={editor.unsaved}
-          backLabel={editor.returnTo === 'library' ? 'Library' : 'Menu'}
-          level={6}
+          backLabel={
+            editor.returnTo === 'library'
+              ? 'Library'
+              : editor.returnTo === 'game'
+                ? 'Upgrade'
+                : 'Menu'
+          }
+          level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : 6}
+          run={
+            editor.returnTo === 'game'
+              ? {
+                  maxTier: classLimitForLevel(world?.progression.level ?? 0),
+                  unlockedParts: world?.unlockedParts,
+                }
+              : undefined
+          }
           onWork={keepWork}
           onExit={exitEditor}
           onSave={saveTank}

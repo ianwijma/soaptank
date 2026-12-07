@@ -68,7 +68,10 @@ export function editorSaveCheck(
     blocked: invalid.length > 0 || limit !== 0,
     limit,
     invalid,
-    message: invalid.length ? PAST_EDGE_MESSAGE : creatorLimitMessage(limit),
+    // A build over the tier its level allows says so (the old creator's words): its parts are past
+    // that tier's ring too, but the size is the reason. Otherwise a part past the edge comes first.
+    message:
+      invalid.length && limit !== 1 && limit !== 5 ? PAST_EDGE_MESSAGE : creatorLimitMessage(limit),
   };
 }
 

@@ -98,15 +98,17 @@ describe('the new editor stats bar', () => {
 });
 
 describe('the development switch', () => {
-  test('only /editor?layout=new asks for the new editor', () => {
+  test('only ?layout=new on an address of the frame asks for the new editor', () => {
     expect(newEditorRequested('/editor', '?layout=new')).toBe(true);
     expect(newEditorRequested('/editor/', '?tank=a&layout=new')).toBe(true);
+    // An edit in a run is opened from the start page, which is not the editor's address.
+    for (const path of ['/', '/library', '/arena'])
+      expect(newEditorRequested(path, '?layout=new')).toBe(true);
     expect(newEditorRequested('/editor', '')).toBe(false);
     expect(newEditorRequested('/editor', '?layout=old')).toBe(false);
     expect(newEditorRequested('/editor', '?layout=')).toBe(false);
     expect(newEditorRequested('/editor', '?LAYOUT=new')).toBe(false);
-    // Other addresses of the frame, and paths it has no area for, never show it.
-    for (const path of ['/', '/library', '/arena', '/other'])
-      expect(newEditorRequested(path, '?layout=new')).toBe(false);
+    // A path the frame has no area for never shows it.
+    expect(newEditorRequested('/other', '?layout=new')).toBe(false);
   });
 });

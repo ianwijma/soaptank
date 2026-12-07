@@ -94,6 +94,7 @@ export function EditorScreen({
   unsaved = false,
   backLabel,
   level,
+  run,
   onWork,
   onExit,
   onSave,
@@ -114,11 +115,19 @@ export function EditorScreen({
   /** The level that sets the gun points allowed. */
   level: number;
   /**
+   * Set when the editor was opened during a run (decision 42, "run mode"): the tank is played as
+   * the player's, the level's limits hold (`maxTier`, the parts `unlockedParts` names), there is no
+   * Enter tank code, Share, Publish or Test in arena, and a save that was taken leaves the editor
+   * (the run goes on with the tank). Back returns to the upgrade screen.
+   */
+  run?: { maxTier: number; unlockedParts?: readonly number[] };
+  /**
    * The build and its history, each time an edit has changed them. It answers whether the device
    * holds the draft (false: only the session does, a reload would lose it).
    */
   onWork?: (work: EditorWork) => boolean | void;
-  onExit: () => void;
+  /** Leaves the editor. `back`: by Back (a run returns to its upgrade screen), not by a save. */
+  onExit: (back?: boolean) => void;
   /**
    * Writes the finished tank to the library, by the rules the old creator's Save used (a new
    * library tank each time); answers the saved tank, or why it was refused.
@@ -164,27 +173,32 @@ export function EditorScreen({
   const [sharing, setSharing] = useState<TankDesign | null>(null);
   // What the last button press could not do, said in words until the next press.
   const [notice, setNotice] = useState('');
+  // In a run the tank is the player's, whatever its stored role says (the level's budget and the
+  // unlocked parts hold), and no tier above the level's limit is built.
+  const asPlayer = run !== undefined || design.avatar;
+  const maxTier = run?.maxTier ?? MAX_TIER;
   const stats = useMemo(
-    () => editorStatsBar(design.parts, design.avatar, level),
-    [design.parts, design.avatar, level],
+    () => editorStatsBar(design.parts, design.avatar, level, asPlayer),
+    [design.parts, design.avatar, level, asPlayer],
   );
   const paletteContext: PaletteContext = {
-    avatar: design.avatar,
+    avatar: asPlayer,
     level,
     classId: stats.tierNumber,
     budget: stats.gp.allowed,
     gp: stats.gp.used,
     bp: stats.bp.used,
+    unlockedParts: run?.unlockedParts,
   };
   // A part past the edge stays where it is and is outlined; saving is refused for it later.
   const invalid = useMemo(
     () =>
       new Set(
         design.parts
-          .filter((part) => !validPlacement(part, stats.tierNumber, MAX_TIER))
+          .filter((part) => !validPlacement(part, stats.tierNumber, maxTier))
           .map((part) => part.key),
       ),
-    [design.parts, stats.tierNumber],
+    [design.parts, stats.tierNumber, maxTier],
   );
 
   const summary = useMemo(
@@ -241,7 +255,7 @@ export function EditorScreen({
     if (!exitGuard) return;
     exitGuard.current = () => {
       if (entering || sharing) return false;
-      onExit();
+      onExit(true);
       return true;
     };
     return () => {
@@ -272,11 +286,7 @@ export function EditorScreen({
     let key: string;
     do key = `part-${Date.now().toString(36)}-${nextKey.current++}`;
     while (parts.some((p) => p.key === key || p.key.startsWith(`${key}-twin`)));
-    const added = addPart(parts, type, point, mirror, key, {
-      avatar: design.avatar,
-      level,
-      maxTier: MAX_TIER,
-    });
+    const added = addPart(parts, type, point, mirror, key, { avatar: asPlayer, level, maxTier });
     if ('error' in added) {
       setMessage(added.error);
       return;
@@ -405,7 +415,7 @@ export function EditorScreen({
     );
     const missing =
       creatorSavePrerequisite(tank, 'test') ??
-      (editorSaveCheck(design.parts, stats.tierNumber, MAX_TIER).message || null);
+      (editorSaveCheck(design.parts, stats.tierNumber, maxTier).message || null);
     setNotice(missing ?? '');
     if (!missing) onTestInArena(tank);
   }
@@ -416,7 +426,13 @@ export function EditorScreen({
   const [savedAt, setSavedAt] = useState<{ parts: string; name: string } | null>(null);
   const partsNow = useMemo(() => JSON.stringify(design.parts), [design.parts]);
   const saved = savedAt !== null && savedAt.parts === partsNow && savedAt.name === design.name;
-  const saveReason = editorSaveBlock(design, stats.tierNumber, MAX_TIER);
+  // A run also holds a save to the level's tier and gun points (`creatorSaveLimitError`).
+  const saveReason = editorSaveBlock(
+    design,
+    stats.tierNumber,
+    maxTier,
+    run ? stats.gp.allowed : undefined,
+  );
   /** The tap on the name took a new one: it is part of the work and of the draft, no undo step. */
   function rename(name: string) {
     setDesign((was) => ({ ...was, name }));
@@ -442,7 +458,11 @@ export function EditorScreen({
     });
     if (!result) setNotice(EMPTY_CREATOR_SUBMISSION);
     else if ('refused' in result) setNotice(result.refused);
-    else setSavedAt({ parts: partsNow, name: design.name });
+    else {
+      setSavedAt({ parts: partsNow, name: design.name });
+      // A run's save has installed the tank: the run goes on with it, so the editor is done.
+      if (run) onExit();
+    }
   }
 
   // The phone held upright has its own layout; every other window keeps the three docks.
@@ -485,11 +505,16 @@ export function EditorScreen({
   );
 
   return (
-    <div className="editor-screen" data-phone={phone ? '' : undefined}>
+    <div
+      className="editor-screen"
+      data-phone={phone ? '' : undefined}
+      data-run={run ? '' : undefined}
+    >
       <EditorTopBar
         name={design.name}
         backLabel={backLabel}
-        draft={deviceFailed ? 'unsaved' : resumed || touched ? 'saved' : 'none'}
+        // A run's edit keeps no draft (Back drops it), so the bar does not say one is kept.
+        draft={run ? 'none' : deviceFailed ? 'unsaved' : resumed || touched ? 'saved' : 'none'}
         saved={saved}
         save={{
           state: saved ? 'saved' : saveReason ? 'blocked' : 'ready',
@@ -499,8 +524,9 @@ export function EditorScreen({
         canUndo={canUndo}
         canRedo={canRedo}
         phone={phone}
+        run={run !== undefined}
         onRename={rename}
-        onBack={onExit}
+        onBack={() => onExit(true)}
         onUndo={() => move(undoEditorStep(timeline))}
         onRedo={() => move(redoEditorStep(timeline))}
         onEnterCode={() => {

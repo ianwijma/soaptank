@@ -318,6 +318,7 @@
     "editor-save.spec.ts": "presentation",
     "editor-placed.spec.ts": "presentation",
     "editor-right-dock.spec.ts": "presentation",
+    "editor-run.spec.ts": "engine",
     "editor-session.spec.ts": "engine",
     "editor-test-arena.spec.ts": "presentation",
     "effect-ownership.spec.ts": "presentation",

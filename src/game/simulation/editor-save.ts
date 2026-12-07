@@ -28,15 +28,18 @@ export function renamedTank(text: string): string | null {
  * Why Save cannot be used now, in words for the player, or null when it can. The checks and words
  * of the old creator's save click (`creatorSavePrerequisite`), the new editor's own (decision 50: a
  * part past the edge blocks saving) and a name to save under. The build's own problems come first.
+ * An edit in a run passes the `budget` of gun points it is allowed: the tier and the gun points
+ * then have to fit the level too (`creatorSaveLimitError`, the words of the old creator).
  */
 export function editorSaveBlock(
   design: Pick<TankDesign, 'name' | 'avatar' | 'parts'>,
   tier: number,
   maxTier: number,
+  budget?: number,
 ): string | null {
   return (
     creatorSavePrerequisite(design as TankDesign, 'save') ??
-    (editorSaveCheck(design.parts, tier, maxTier).message || null) ??
+    (editorSaveCheck(design.parts, tier, maxTier, budget).message || null) ??
     (design.name.trim() ? null : NAME_REQUIRED_MESSAGE)
   );
 }
