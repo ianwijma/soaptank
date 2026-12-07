@@ -28,7 +28,7 @@ This does not rule out a test that fails now and then on one worker. If a test t
 | ------------------------------ | ------------------------------------------- | ------------: |
 | `playthrough.spec.ts`          | fresh game reaches the boss and win         |         204.0 |
 | `secondary-help.spec.ts`       | secondary help pauses on avatar replacement |          23.2 |
-| `upgrade-presentation.spec.ts` | upgrade screen three-card geometry          |          17.9 |
+| `upgrade-presentation.spec.ts`[^upgrade] | upgrade screen three-card geometry          |          17.9 |
 | `game.spec.ts`                 | smoke path                                  |          17.5 |
 | `edit-flow.spec.ts`            | edit slider                                 |          16.3 |
 | `creator-point.spec.ts`        | public drag exports (two tests)             | 16.0 and 13.5 |
@@ -36,14 +36,14 @@ This does not rule out a test that fails now and then on one worker. If a test t
 | `pause-flow.spec.ts`           | pause and Info share transition frames      |          14.4 |
 | `settings-screen.spec.ts`      | paused settings                             |          14.2 |
 | `creator-enemy-stats.spec.ts`  | enemy info defaults and sliders             |          13.6 |
-| `upgrade-defaults.spec.ts`     | exact upgrade defaults                      |          13.6 |
+| `upgrade-defaults.spec.ts`[^upgrade] | exact upgrade defaults                      |          13.6 |
 | `pause-bitmap.spec.ts`[^pause] | pause captures once                         |          12.4 |
 | `creator-alert.spec.ts`        | empty-save alert                            |          12.3 |
-| `upgrade-loading.spec.ts`      | missing default retains loading             |          11.9 |
+| `upgrade-loading.spec.ts`[^upgrade] | missing default retains loading             |          11.9 |
 
 [^pause]: `pause-bitmap.spec.ts` was retired in workstream A and replaced by `pause-backdrop.spec.ts`.
 
-The `upgrade-presentation`, `upgrade-defaults` and `upgrade-loading` specs pinned the three-card, artwork-based upgrade screen. They were retired in H6d with that screen; `upgrade-screen.spec.ts` covers the new one.
+[^upgrade]: The `upgrade-presentation`, `upgrade-defaults` and `upgrade-loading` specs pinned the three-card, artwork-based upgrade screen. They were retired in H6d (#197) with that screen, together with the upgrade-picture test of `offscreen-sharpness.spec.ts` (the portrait test stays). `upgrade-defaults` and `upgrade-loading` were engine tests. The replacements are named one by one in the plan's table "Tests retired or rewritten" (`docs/v2-plan.md`): `upgrade-screen.spec.ts` for the screen, its Tab order, its input while it opens and the sharpness of its pictures, `tests/upgrade-offers.test.ts` for the newest saved avatar rule, `tests/suggested.test.ts` for an upgrade with nothing to suggest.
 
 CI is faster than this run because it splits the browser suite over many machines and runs the bot playthrough in a job of its own (`docs/delivery.md`). Since the first commit, phase 0 made the bot playthrough faster (commit `db214ea` records 1.6 minutes to 26 seconds locally); no other test changed.
 
