@@ -116,6 +116,7 @@ A ban is a mark on an account, not a role. A banned player may only browse, subs
 | Restore a removed tank, undo a moderator's actions in a period | no | no | no | yes |
 | See a removed tank | no | no | no | yes |
 | End all sessions of another account | no | no | no | yes |
+| Read and change the server settings (publishes a day, tanks per tier of a pack) | no | no | no | yes |
 
 Rules that hold everywhere:
 
