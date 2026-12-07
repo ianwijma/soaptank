@@ -1,4 +1,6 @@
 import type { TankDesign } from './types';
+import { BUILTIN_TANK_IDS } from './profile-validation';
+import { upgradeWeaponLine } from './upgrade-screen';
 import type { UsableTank } from '../simulation/usable-tanks';
 
 /** The tanks of one tier in the Browse list of the upgrade screen. */
@@ -19,6 +21,54 @@ export function groupByTier(tanks: readonly UsableTank[]): TierGroup[] {
     else groups.set(usable.tier, [usable]);
   }
   return [...groups].sort(([a], [b]) => b - a).map(([tier, list]) => ({ tier, tanks: list }));
+}
+
+/** Which tanks the Browse list shows besides the search text. */
+export type BrowseFilter = 'all' | 'favorites' | 'builtin' | 'mine';
+
+export const BROWSE_FILTERS: readonly { filter: BrowseFilter; label: string }[] = [
+  { filter: 'all', label: 'All' },
+  { filter: 'favorites', label: 'Favorites' },
+  { filter: 'builtin', label: 'Built-in' },
+  { filter: 'mine', label: 'My tanks' },
+];
+
+/** The text a search looks in: the name, the author, the tier and the three weapon lines. */
+function searchText(usable: UsableTank): string {
+  const { tank, tier } = usable;
+  return [
+    tank.name,
+    tank.author,
+    `tier ${tier}`,
+    upgradeWeaponLine(tank, 2),
+    upgradeWeaponLine(tank, 3),
+    upgradeWeaponLine(tank, 5),
+  ]
+    .join(' ')
+    .toLowerCase();
+}
+
+/**
+ * The tanks that pass the filter and the search. The search is every word of the text, in any
+ * order, anywhere in the text (case does not matter); an empty search passes all. The order of
+ * the tanks is kept.
+ */
+export function filterTanks(
+  tanks: readonly UsableTank[],
+  filter: BrowseFilter,
+  query: string,
+  favorites: ReadonlySet<string>,
+): UsableTank[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return tanks.filter((usable) => {
+    const id = usable.tank.id;
+    if (filter === 'favorites' && !favorites.has(id)) return false;
+    if (filter === 'builtin' && !BUILTIN_TANK_IDS.has(id)) return false;
+    if (filter === 'mine' && BUILTIN_TANK_IDS.has(id)) return false;
+    if (!words.length) return true;
+    const text = searchText(usable);
+    return words.every((word) => text.includes(word));
+  });
 }
 
 /** The usable favorites, in the order they were marked; an id with no usable tank is left out. */

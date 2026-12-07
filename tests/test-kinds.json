@@ -303,6 +303,7 @@
     "enemy-sources.spec.ts": "presentation",
     "editor-canvas.spec.ts": "presentation",
     "editor-available.spec.ts": "presentation",
+    "editor-code-share.spec.ts": "presentation",
     "editor-frame.spec.ts": "presentation",
     "editor-mirror-dock.spec.ts": "presentation",
     "editor-session.spec.ts": "engine",
