@@ -8,6 +8,7 @@ import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
 import { validLibraryChanged } from './library-order';
+import { validPublished } from './published';
 import { validSubscriptions } from './subscriptions';
 import { MAX_CODE_LENGTH, isBuildCode } from './tank-code-v2';
 import { validHotkey, canonicalHotkey, validPadCode } from './hotkeys';
@@ -50,6 +51,7 @@ export function defaultProfile(): Profile {
     favoriteTanks: [],
     subscriptions: [],
     libraryChanged: {},
+    published: [],
     nextTankId: 10000001,
   };
 }
@@ -268,6 +270,7 @@ export function validateProfile(record: Record<string, unknown>, version: number
     subscriptions,
     // Only the times of entries the library still has: a tank deleted since leaves none behind.
     libraryChanged: validLibraryChanged(p.libraryChanged, tanks, subscriptions),
+    published: validPublished(p.published, tanks),
     nextTankId: Number.isSafeInteger(p.nextTankId) ? p.nextTankId! : 10000001,
   };
 }

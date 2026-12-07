@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test';
-import type { FrameAddress, FrameScreen } from '../src/game/core/app-frame';
+import {
+  addressText,
+  parseAddressTank,
+  workshopTankKey,
+  type FrameAddress,
+  type FrameScreen,
+} from '../src/game/core/app-frame';
 import {
   advance,
   createHistory,
@@ -845,6 +851,44 @@ test('a random walk of user actions keeps the address and the frame in step (see
 
 test('random walks from 300 other seeds keep the invariant too', () => {
   for (let seed = 1; seed <= 300; seed++) walk(seed, 500);
+});
+
+// A workshop tank in the address (`?tank=<id>[&version=<n>]`, plan G8) is one more kind of tank key:
+// the sequencer treats it like a library tank's, and the address it writes reads back as the same.
+test('a workshop tank key is opened and kept in the address like a library id', () => {
+  const key = workshopTankKey({ id: 'pops', version: 3 });
+  const run = new Run('/editor', view('menu'), key);
+  expect(run.start()).toEqual({ type: 'apply', action: 'open-editor', tank: key });
+  run.commit(view('creator', { returnTo: 'menu', tank: key }));
+  expect(run.pushes()).toEqual([]);
+  expect(run.state).toMatchObject({ browserTank: key, frameTank: key });
+  // Another tank opened in the same area is a new place, with its own address text.
+  run.commit(view('creator', { returnTo: 'menu', tank: 'L1' }));
+  const push = run.commands.at(-1);
+  expect(push).toEqual({ type: 'push', address: '/editor', tank: 'L1' });
+});
+
+test('a link to a workshop tank the frame could not open is rewritten, not pushed on', () => {
+  const key = workshopTankKey({ id: 'gone' });
+  const run = new Run('/arena', view('menu'), key);
+  expect(run.start()).toEqual({ type: 'apply', action: 'open-arena', tank: key });
+  run.commit(view('arena', { tank: null }));
+  expect(run.commands.at(-1)).toEqual({ type: 'replace', address: '/arena' });
+  expect(run.pushes()).toEqual([]);
+});
+
+test('a workshop tank key reaches the address as the workshop spelling and reads back', () => {
+  const key = workshopTankKey({ id: 'pops' });
+  const run = new Run('/arena', view('menu'), 'L1');
+  run.start();
+  run.commit(view('arena', { tank: 'L1' }));
+  run.commands.length = 0;
+  run.commit(view('arena', { tank: key }));
+  const push = run.commands.at(-1);
+  if (push?.type !== 'push' || !push.tank) throw new Error('no push');
+  const text = addressText(push.address, push.tank);
+  expect(text).toBe('/arena?tank=pops');
+  expect(parseAddressTank(text.slice(text.indexOf('?')))).toBe(key);
 });
 
 test('random walks with an editor that leaves at once (the new editor) keep the invariant', () => {
