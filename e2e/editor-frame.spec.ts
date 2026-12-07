@@ -104,14 +104,17 @@ test('the old editor still opens without the switch', async ({ page }) => {
   await expect(page.locator('.editor-screen')).toHaveCount(0);
 });
 
-test('the switch counts only on the editor address', async ({ page }) => {
+test('the switch counts on any address of the frame, so a run can open the new editor', async ({
+  page,
+}) => {
+  // (E21 lets an edit in a run open the new editor; a run has no editor address to load.)
   await page.goto('/?layout=new');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
-  await openEditor(page);
-  await expect(page.locator('.creator')).toBeVisible();
-  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(page.locator('.creator')).toHaveCount(0);
 });
 
 test('the parts tabs move with the arrow keys', async ({ page }) => {

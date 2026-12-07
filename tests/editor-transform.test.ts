@@ -359,6 +359,18 @@ test('the save check also reports the weapon-point limit when a budget is given'
   expect(editorSaveCheck([...gun, part('b', 190, 0)], 5, 6, 0).message).toBe(PAST_EDGE_MESSAGE);
 });
 
+test('a build over the tier its level allows says so, not that a part is past the edge', () => {
+  // Tier 3 where a level allows 1: its parts are outside that ring too, but the size is the reason.
+  const big = [part('far', 170, 0)];
+  expect(invalidParts(big, 3, 1).map((p) => p.key)).toEqual(['far']);
+  const check = editorSaveCheck(big, 3, 1, 99);
+  expect(check.limit).toBe(1);
+  expect(check.blocked).toBe(true);
+  expect(check.message).toBe('Exceeds maximum tank size');
+  // Without a budget (outside a run) the limit is not checked and the edge is named.
+  expect(editorSaveCheck(big, 3, 1).message).toBe(PAST_EDGE_MESSAGE);
+});
+
 test('a group on a mirror line keeps its direction: the rotation tells the copy from the part', () => {
   const side = placed('left-right', 40, -30);
   const onLine = moveSelectionTo(side, select(side, 'p'), { x: 0 });

@@ -17,6 +17,13 @@
   color: var(--ink);
   font-size: 14px;
 }
+/*
+ * In a run the editor sits over the paused game and the upgrade screen, which stay mounted behind
+ * it: it gets the stage's own background, so nothing of them shows through.
+ */
+.editor-screen[data-run] {
+  background: linear-gradient(180deg, rgb(7 163 180) 0%, rgb(6 61 96) 100%);
+}
 
 /* --- Top bar ---------------------------------------------------------------------------------- */
 .editor-top {

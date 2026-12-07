@@ -44,10 +44,13 @@ function NameSub({ draft, saved }: { draft: 'none' | 'saved' | 'unsaved'; saved:
  */
 function OverflowMenu({
   save,
+  run,
   onEnterCode,
   onShare,
 }: {
   save: SaveButton;
+  /** In a run only Save is left in the menu. */
+  run: boolean;
   onEnterCode: () => void;
   onShare: () => void;
 }) {
@@ -147,9 +150,9 @@ function OverflowMenu({
           >
             {saveLabel(save)}
           </button>
-          {item('Enter tank code', 'code', onEnterCode)}
-          {item('Share', 'share', onShare)}
-          {item('Publish', 'publish')}
+          {run ? null : item('Enter tank code', 'code', onEnterCode)}
+          {run ? null : item('Share', 'share', onShare)}
+          {run ? null : item('Publish', 'publish')}
         </div>
       ) : null}
     </div>
@@ -160,7 +163,8 @@ function OverflowMenu({
  * The top bar. Back, the name (tap to rename), Save, Undo, Redo, Enter tank code, Share and Test
  * in arena work; Publish is shown but off until its step. On the phone (`phone`) the bar is Back,
  * the name, Test and a menu: undo and redo sit on the canvas, and Save, Enter tank code, Share and
- * Publish are in the menu.
+ * Publish are in the menu. In a run (`run`, decision 42) there is no Enter tank code, Share,
+ * Publish or Test in arena: the tank is for the run, not for a code, the workshop or the arena.
  */
 export function EditorTopBar({
   name,
@@ -171,6 +175,7 @@ export function EditorTopBar({
   canUndo,
   canRedo,
   phone = false,
+  run = false,
   onRename,
   onBack,
   onUndo,
@@ -194,6 +199,8 @@ export function EditorTopBar({
   canRedo: boolean;
   /** The phone upright layout. */
   phone?: boolean;
+  /** An edit during a run: no code, Share, Publish or arena test. */
+  run?: boolean;
   /** The tank got a new name (tap the name to edit it). */
   onRename: (name: string) => void;
   onBack: () => void;
@@ -215,15 +222,17 @@ export function EditorTopBar({
         <EditorName name={name} onRename={onRename}>
           <NameSub draft={draft} saved={saved} />
         </EditorName>
-        <button
-          type="button"
-          className="editor-orb primary"
-          aria-label="Test in arena"
-          onClick={onTest}
-        >
-          <Icon name="play" size={22} />
-        </button>
-        <OverflowMenu save={save} onEnterCode={onEnterCode} onShare={onShare} />
+        {run ? null : (
+          <button
+            type="button"
+            className="editor-orb primary"
+            aria-label="Test in arena"
+            onClick={onTest}
+          >
+            <Icon name="play" size={22} />
+          </button>
+        )}
+        <OverflowMenu save={save} run={run} onEnterCode={onEnterCode} onShare={onShare} />
       </header>
     );
   return (
@@ -270,23 +279,27 @@ export function EditorTopBar({
         <Icon name="redo" size={22} />
       </button>
       <span className="editor-top-space" />
-      <button type="button" className="editor-pill" onClick={onEnterCode}>
-        <Icon name="code" size={20} />
-        Enter tank code
-      </button>
-      <button type="button" className="editor-pill" onClick={onShare}>
-        <Icon name="share" size={20} />
-        Share
-      </button>
-      {/* Reserved: the workshop's Publish takes this place (workstream G). */}
-      <button type="button" className="editor-pill" disabled title={SOON}>
-        <Icon name="publish" size={20} />
-        Publish
-      </button>
-      <button type="button" className="editor-pill primary" onClick={onTest}>
-        <Icon name="play" size={20} />
-        Test in arena
-      </button>
+      {run ? null : (
+        <>
+          <button type="button" className="editor-pill" onClick={onEnterCode}>
+            <Icon name="code" size={20} />
+            Enter tank code
+          </button>
+          <button type="button" className="editor-pill" onClick={onShare}>
+            <Icon name="share" size={20} />
+            Share
+          </button>
+          {/* Reserved: the workshop's Publish takes this place (workstream G). */}
+          <button type="button" className="editor-pill" disabled title={SOON}>
+            <Icon name="publish" size={20} />
+            Publish
+          </button>
+          <button type="button" className="editor-pill primary" onClick={onTest}>
+            <Icon name="play" size={20} />
+            Test in arena
+          </button>
+        </>
+      )}
     </header>
   );
 }
