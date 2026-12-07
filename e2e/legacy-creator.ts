@@ -63,6 +63,8 @@ export const LEGACY_CREATOR_SPECS = [
   'viewer-save.spec.ts',
   'viewer-sort-statistics.spec.ts',
   'wide-panels.spec.ts',
+  // New on develop while this row was open: it reaches the Tank viewer through the old creator.
+  'workshop-offline.spec.ts',
 ];
 
 /** Playwright's storage state with the old creator's cookie (a cookie has no port). */
