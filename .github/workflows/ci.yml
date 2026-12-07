@@ -50,7 +50,7 @@ jobs:
       # tests, Playwright scales them, and every test still runs exactly once.
       # The old creator's specs are retired (step 9, row E22): one Playwright project runs
       # every spec in file order. The weights were cut when the old creator's specs came
-      # last (rows E21d and E21e) and are cut again at the end of row E22.
+      # last (rows E21d and E21e) and are cut again in the last PR of row E22 (E22i).
       # GitHub's free plan runs at most 20 jobs at once. The slices, the
       # playthrough, the rule tests and the recorded runs start together, so
       # keep slices + 4 at 19 or fewer to leave room: 15 slices + playthrough

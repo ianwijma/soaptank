@@ -225,6 +225,11 @@ test('a player tank lists Body, Primary, Secondary and Passive; a part that does
     'Passive',
     'Boss',
   ]);
+  // (From the old creator's `creator-palette-tabs`: each tab lists its own parts.)
+  await pill(page, 'Secondary').click();
+  await expect(page.locator('.editor-card-name', { hasText: /^Sticky Burst$/ })).toHaveCount(1);
+  await pill(page, 'Passive').click();
+  await expect(page.locator('.editor-card-name', { hasText: /^Radar$/ })).toHaveCount(1);
   await pill(page, 'Primary').click();
   // The starter tank has too few gun points for some primary weapons: they are dimmed with a note.
   const dimmed = page.locator('.editor-card[aria-disabled="true"]').first();
@@ -244,10 +249,11 @@ test('a player tank lists Body, Primary, Secondary and Passive; a part that does
 });
 
 // Replaces the old creator's `creator-details-art` check that a part's picture is drawn (step 9,
-// row E22): every card draws ink. The old check also held that the picture fits its place; 19 of
+// row E22): every card draws a picture (more than a few stray pixels of ink). The old check also
+// held that the picture fits its place; 19 of
 // the new cards (1105, 1501 to 1505, 4004, 4007, 4011, 4016, 4018, 4020, 4021, 4025, 4026, 4032,
 // 6001 to 6003) draw to the edge of the icon, so that half is reported as a QUESTION, not asserted.
-test('every part card draws its picture in its icon', async ({ page }) => {
+test('every part card draws a picture in its icon', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openNewEditor(page);
   const bad: string[] = [];
@@ -263,7 +269,7 @@ test('every part card draws its picture in its icon', async ({ page }) => {
             data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
           let ink = 0;
           for (let i = 3; i < data.length; i += 4) if (data[i] > 0) ink++;
-          return ink === 0 ? [`${card.getAttribute('data-part')}: no ink`] : [];
+          return ink < 100 ? [`${card.getAttribute('data-part')}: ${ink} ink`] : [];
         }),
       )),
     );
