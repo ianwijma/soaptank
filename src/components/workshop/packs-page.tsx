@@ -83,7 +83,7 @@ export function PacksPage({
         )}
       </section>
       {pack.status === 'ready' ? (
-        <Poster pack={pack.value} onPlace={onPlace} />
+        <Poster key={pack.value.week} pack={pack.value} onPlace={onPlace} />
       ) : pack.status === 'failed' ? (
         <PackFailed load={pack} retry={retry} />
       ) : null}
@@ -147,10 +147,21 @@ function Ribbon({
     const node = track.current;
     const chip = node?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (node && chip) {
-      node.scrollLeft = Math.max(0, chip.offsetLeft - (node.clientWidth - chip.offsetWidth) / 2);
+      // Measured against the track on screen, not the chip's offset parent, which is not the track.
+      const inside = chip.getBoundingClientRect().left - node.getBoundingClientRect().left;
+      node.scrollLeft = Math.max(
+        0,
+        node.scrollLeft + inside - (node.clientWidth - chip.offsetWidth) / 2,
+      );
     }
     measure();
   }, [shown, weeks.length]);
+  // A turned phone or a resized window changes how much of the ribbon fits.
+  useEffect(() => {
+    const onResize = () => measure();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const step = (direction: -1 | 1) =>
     track.current?.scrollBy({
       left: direction * track.current.clientWidth * 0.8,
@@ -227,7 +238,7 @@ function PackHead({
       </div>
       <div className="wk-pack-actions">
         {actions}
-        <ShareButton week={pack.week} title={weekTitle(pack.week)} />
+        <ShareButton key={pack.week} week={pack.week} title={weekTitle(pack.week)} />
       </div>
     </header>
   );
@@ -244,7 +255,6 @@ const SHARE_WORDS: Record<ShareResult, string> = {
 function ShareButton({ week, title }: { week: string; title: string }) {
   const [result, setResult] = useState<ShareResult | null>(null);
   const link = () => `${window.location.origin}${packPath(week)}`;
-  useEffect(() => setResult(null), [week]);
   return (
     <span className="wk-share">
       <button

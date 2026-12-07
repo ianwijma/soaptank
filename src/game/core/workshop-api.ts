@@ -430,6 +430,14 @@ export function readWorkshopPackList(value: unknown): WorkshopPackSummary[] {
   return packs;
 }
 
+/** The largest time a Date can hold; a build time past it cannot be written out. */
+const MAX_DATE_MS = 8.64e15;
+const readBuiltAt = (value: unknown): number => {
+  const at = count(value, 'a time');
+  if (at > MAX_DATE_MS) throw new WorkshopAnswerError('a time is out of range');
+  return at;
+};
+
 /** One pack. The tiers come in order and once each, their tanks by rank; any other shape is refused. */
 export function readWorkshopPack(value: unknown): WorkshopPack {
   const o = record(value, 'the pack');
@@ -437,6 +445,7 @@ export function readWorkshopPack(value: unknown): WorkshopPack {
     throw new WorkshopAnswerError('the tiers are not a list of a usable length');
   let total = 0;
   let lastTier = 0;
+  const seen = new Set<string>();
   const tiers = o.tiers.map((entry): WorkshopPackTier => {
     const tier = record(entry, 'a tier');
     const number = readTier(tier.tier);
@@ -453,9 +462,13 @@ export function readWorkshopPack(value: unknown): WorkshopPack {
         const rank = count(tank.rank, 'a rank', 1);
         if (rank <= lastRank) throw new WorkshopAnswerError('the ranks are not in order');
         lastRank = rank;
+        const id = readId(tank.id);
+        // A tank is in a pack once: a second place for it would be a pack the page cannot draw.
+        if (seen.has(id)) throw new WorkshopAnswerError('a tank is in the pack twice');
+        seen.add(id);
         return {
           rank,
-          id: readId(tank.id),
+          id,
           version: count(tank.version, 'a version', 1),
           name: text(tank.name, 'a name'),
           publisher: readPublisher(tank.publisher),
@@ -467,7 +480,7 @@ export function readWorkshopPack(value: unknown): WorkshopPack {
   return {
     week: readWeek(o.week),
     perTier: count(o.perTier, 'the tanks per tier', 1),
-    builtAt: count(o.builtAt, 'a time'),
+    builtAt: readBuiltAt(o.builtAt),
     tiers,
   };
 }

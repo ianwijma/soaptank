@@ -113,6 +113,9 @@ describe('the pack readers', () => {
       { tiers: [{ tier: 1, tanks: [packTank(1, { id: 'no good id' })] }] },
       { tiers: 'none' },
       { week: 'soon' },
+      { tiers: [{ tier: 1, tanks: [packTank(1), packTank(2, { id: 'tank-1' })] }] }, // a tank twice
+      { tiers: [tierOf(1, 1), { tier: 2, tanks: [packTank(1, { id: 't1-1' })] }] }, // twice, in two tiers
+      { builtAt: 8.64e15 + 1 }, // a time no date can hold
     ];
     for (const change of bad)
       expect(() => readWorkshopPack(packAnswer(change))).toThrow(WorkshopAnswerError);

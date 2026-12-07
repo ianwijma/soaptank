@@ -16,8 +16,9 @@ const failed = (error: unknown): Load<never> => ({
 });
 
 /**
- * A pack never changes once it is built (the server's own copy is cached for a day), so a pack
- * that was read is kept for the page's life: a week chosen again from the ribbon shows at once.
+ * A pack that was read is kept for the page's life, so a week chosen again from the ribbon shows at
+ * once. A tank removed after the build leaves a gap in its pack, so a kept pack is asked for again
+ * and replaced when it answers.
  */
 const packs = new Map<string, WorkshopPack>();
 
@@ -33,7 +34,11 @@ export function usePacks(asked: string | null): {
   retry: () => void;
 } {
   const [list, setList] = useState<Load<WorkshopPackSummary[]>>({ status: 'loading' });
-  const [pack, setPack] = useState<Load<WorkshopPack>>({ status: 'loading' });
+  // The answer carries the week it is for, so a week just changed to never shows the last one's.
+  const [got, setGot] = useState<{ week: string | null; load: Load<WorkshopPack> }>({
+    week: null,
+    load: { status: 'loading' },
+  });
   const [tries, setTries] = useState(0);
   const retry = useCallback(() => setTries((n) => n + 1), []);
 
@@ -55,30 +60,27 @@ export function usePacks(asked: string | null): {
   // the shown one, which needs the list.
   const week = shownWeek(list.status === 'ready' ? list.value : [], asked);
   useEffect(() => {
-    if (week === null) {
-      setPack({ status: 'loading' });
-      return;
-    }
-    const kept = packs.get(week);
-    if (kept) {
-      setPack({ status: 'ready', value: kept });
-      return;
-    }
+    if (week === null) return;
     let current = true;
-    setPack({ status: 'loading' });
+    const kept = packs.get(week);
+    if (kept) setGot({ week, load: { status: 'ready', value: kept } });
+    else setGot({ week, load: { status: 'loading' } });
     workshop()
       .pack(week)
       .then(
         (value) => {
           packs.set(week, value);
-          if (current) setPack({ status: 'ready', value });
+          if (current) setGot({ week, load: { status: 'ready', value } });
         },
-        (error) => current && setPack(failed(error)),
+        // A kept pack stays on the page when the second ask fails.
+        (error) => current && !kept && setGot({ week, load: failed(error) }),
       );
     return () => {
       current = false;
     };
   }, [week, tries]);
 
+  const pack: Load<WorkshopPack> =
+    week !== null && got.week === week ? got.load : { status: 'loading' };
   return { list, week, pack, retry };
 }
