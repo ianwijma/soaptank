@@ -129,16 +129,18 @@ export function EditorScreen({
   });
 
   /** Adds the armed part at a point of the tank, as one edit; a refused part says why. */
-  function place(point: Vec) {
-    if (chosen === null) return;
-    const added = addPart(
-      design.parts,
-      chosen,
-      point,
-      MIRROR_MODE,
-      `part-${Date.now().toString(36)}-${nextKey.current++}`,
-      { avatar: design.avatar, level, maxTier: MAX_TIER },
-    );
+  function place(point: Vec, dropped?: number) {
+    const type = dropped ?? chosen;
+    if (type === null) return;
+    // A new key that no part holds, nor any copy of it (`<key>-twin`, `<key>-twin-2`, ...).
+    let key: string;
+    do key = `part-${Date.now().toString(36)}-${nextKey.current++}`;
+    while (design.parts.some((p) => p.key === key || p.key.startsWith(`${key}-twin`)));
+    const added = addPart(design.parts, type, point, MIRROR_MODE, key, {
+      avatar: design.avatar,
+      level,
+      maxTier: MAX_TIER,
+    });
     if ('error' in added) {
       setMessage(added.error);
       return;

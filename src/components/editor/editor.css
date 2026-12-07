@@ -305,7 +305,8 @@
   background: #0a7ab5;
 }
 .editor-card[aria-pressed='true'] {
-  background: #c76605;
+  /* The creator's orange, a little darker so the white text keeps 4.5:1. */
+  background: #a85400;
   border-color: #ffd29a;
 }
 .editor-card[aria-disabled='true'] {
@@ -315,6 +316,10 @@
 }
 .editor-card[aria-disabled='true'] .editor-part-icon {
   opacity: 0.45;
+}
+.editor-card[aria-disabled='true'][aria-pressed='true'] {
+  background: #a85400;
+  color: #fff;
 }
 .editor-card-name {
   font-weight: bold;

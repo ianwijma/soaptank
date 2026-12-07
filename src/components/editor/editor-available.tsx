@@ -125,7 +125,9 @@ export function EditorAvailable({
               draggable={card.placeable}
               onDragStart={(event) => (card.placeable ? drag(event, card.id) : undefined)}
               onClick={() => {
-                if (card.placeable) onChoose(chosen === card.id ? null : card.id);
+                // A card armed before the budget changed can still be put down.
+                if (card.placeable || chosen === card.id)
+                  onChoose(chosen === card.id ? null : card.id);
               }}
             >
               <PartIcon type={card.id} />

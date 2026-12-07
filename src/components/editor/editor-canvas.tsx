@@ -1,5 +1,14 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
 import { PART_DRAG_TYPE } from '@/game/core/editor-available';
 import { CLASS_RINGS } from '@/game/core/constants';
 import { pinchStep, wheelZoomFactor, type Touches } from '@/game/render/editor-canvas-input';
@@ -54,9 +63,10 @@ export function EditorCanvas({
   invalid: ReadonlySet<string>;
   /**
    * Present while a part is armed for placing: a click that is not a pan, or a part card dropped on
-   * the canvas, asks for a part at that point of the tank.
+   * the canvas (which names it), or Enter on the focused canvas, asks for a part at that point of
+   * the tank.
    */
-  onPlace?: (point: Vec) => void;
+  onPlace?: (point: Vec, part?: number) => void;
 }) {
   const holder = useRef<HTMLElement>(null),
     tap = useRef<{ id: number; start: Vec; moved: boolean } | null>(null),
@@ -169,7 +179,7 @@ export function EditorCanvas({
     return () => element.removeEventListener('wheel', onWheel);
   }, []);
 
-  const local = (event: PointerEvent): Vec => {
+  const local = (event: MouseEvent): Vec => {
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
@@ -178,8 +188,12 @@ export function EditorCanvas({
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, local(event));
     // A press that stays put is a click; one that moves, or a second finger, is a pan or a pinch.
-    if (pointers.current.size > 1 && tap.current) tap.current.moved = true;
-    else tap.current = { id: event.pointerId, start: local(event), moved: false };
+    // A finger that lands while another is down never makes a click, nor does the one left after.
+    tap.current = {
+      id: event.pointerId,
+      start: local(event),
+      moved: pointers.current.size > 1,
+    };
   }
   function move(event: PointerEvent<HTMLCanvasElement>) {
     const known = pointers.current.get(event.pointerId),
@@ -219,24 +233,26 @@ export function EditorCanvas({
     tap.current = null;
     pointers.current.delete(event.pointerId);
   }
-  // A part card dropped on the canvas places that part where it was dropped.
+  // A part card dropped on the drawing places that part where it was dropped. Only the drawing
+  // takes a drop: the zoom pill and the mini-map over it do not.
   const carriesPart = (event: DragEvent) => event.dataTransfer.types.includes(PART_DRAG_TYPE);
-  function dragOver(event: DragEvent<HTMLElement>) {
+  function dragOver(event: DragEvent<HTMLCanvasElement>) {
     if (!onPlace || !carriesPart(event)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
   }
-  function drop(event: DragEvent<HTMLElement>) {
-    const size = viewportRef.current;
-    if (!onPlace || !size || !carriesPart(event)) return;
+  function drop(event: DragEvent<HTMLCanvasElement>) {
+    const size = viewportRef.current,
+      id = Number(event.dataTransfer.getData(PART_DRAG_TYPE));
+    if (!onPlace || !size || !carriesPart(event) || !Number.isInteger(id)) return;
     event.preventDefault();
-    const rect = canvas.current!.getBoundingClientRect();
-    onPlace(
-      screenToTank(viewRef.current, size, {
-        x: event.clientX - rect.left,
-        y: event.clientY - rect.top,
-      }),
-    );
+    onPlace(screenToTank(viewRef.current, size, local(event)), id);
+  }
+  // With a part armed, Enter or Space places it in the middle of the view (a keyboard has no click).
+  function key(event: KeyboardEvent<HTMLCanvasElement>) {
+    if (!onPlace || (event.key !== 'Enter' && event.key !== ' ')) return;
+    event.preventDefault();
+    onPlace({ x: viewRef.current.centerX, y: viewRef.current.centerY });
   }
 
   const size = viewport && viewport.width >= 1 && viewport.height >= 1 ? viewport : null;
@@ -248,13 +264,15 @@ export function EditorCanvas({
       data-parts={parts.length}
       data-invalid={invalid.size}
       data-placing={onPlace ? '' : undefined}
-      onDragOver={dragOver}
-      onDrop={drop}
     >
       <canvas
         ref={canvas}
         className="editor-canvas-draw"
         aria-label="Tank drawing"
+        tabIndex={onPlace ? 0 : undefined}
+        onKeyDown={key}
+        onDragOver={dragOver}
+        onDrop={drop}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}

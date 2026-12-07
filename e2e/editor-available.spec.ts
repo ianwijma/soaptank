@@ -119,6 +119,15 @@ test('a part is placed by picking it and clicking the canvas, and again by dragg
   await expect(placed(page)).toHaveText(String(before + 4));
   await expect(page.locator('.editor-available-foot')).toContainText('Basic Cannon adds');
 
+  // The zoom pill over the canvas takes no drop; the canvas with focus places on Enter.
+  await card(page, 4001).dragTo(page.locator('.editor-zoom'));
+  await expect(placed(page)).toHaveText(String(before + 4));
+  await canvas.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => Number(await placed(page).innerText())).toBeGreaterThan(before + 4);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(placed(page)).toHaveText(String(before + 4));
+
   // Undo takes the last placing away, copy and all; the card still armed places again.
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(placed(page)).toHaveText(String(before + 2));
