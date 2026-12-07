@@ -389,9 +389,12 @@
   list-style: none;
 }
 .mod-chip {
-  flex: none;
+  /* A long chip wraps on a narrow phone instead of running out of the page. */
+  flex: 0 1 auto;
   min-height: 30px;
-  padding: 0 14px;
+  height: auto;
+  padding: 4px 14px;
+  white-space: normal;
 }
 .mod-chip[data-tone='warn'] {
   background: #ffe9a3;
@@ -550,6 +553,14 @@
 /* On a user's page the actions follow the chips; they are not pushed to the foot of the area. */
 .mod-actions-user {
   margin-top: 0;
+}
+/* A long name in a button wraps rather than overflowing a narrow phone. */
+.mod-actions .editor-pill {
+  height: auto;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* The log: newest first, a line for each entry. */

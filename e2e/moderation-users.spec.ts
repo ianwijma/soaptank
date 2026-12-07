@@ -179,7 +179,7 @@ test.describe('dismiss all open reports', () => {
     await openReporter(page, 'tubcaptain');
     await page.getByTestId('action-dismiss-all').click();
     await expect(page.getByTestId('user-note')).toHaveText(
-      'Dismissed the open reports of tubcaptain.',
+      'Dismissed 2 open reports of tubcaptain.',
     );
     expect(posts(fake)).toEqual([
       { method: 'POST', path: '/moderation/accounts/u-tub/dismiss-reports', body: {} },
@@ -385,5 +385,27 @@ test.describe('a phone held upright', () => {
       expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.getByRole('button', { name: 'Back' }).click();
     await expect(page.getByTestId('detail-name')).toBeVisible();
+  });
+
+  test('an inbox that empties under an open user page leaves the page where it is', async ({
+    page,
+  }) => {
+    const fake = await open(page);
+    // Only tubcaptain has open reports, so dismissing them all empties the inbox.
+    for (const tank of fake.world.tanks)
+      tank.reports = tank.reports.filter((r) => r.reporter.id === 'u-tub');
+    await page.getByTestId('inbox-card').first().click();
+    await page
+      .getByTestId('detail-report')
+      .getByTestId('user-pill')
+      .filter({ hasText: 'tubcaptain' })
+      .click();
+    await page.getByTestId('action-dismiss-all').click();
+    await expect(page.getByTestId('user-note')).toContainText('Dismissed');
+    await expect(page.getByTestId('inbox-title')).toContainText('0 tanks reported');
+    // The page the moderator is reading stays; the way back leads to the empty inbox.
+    await expect(page.getByTestId('user-name')).toHaveText('tubcaptain');
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page.getByTestId('inbox-empty')).toBeVisible();
   });
 });

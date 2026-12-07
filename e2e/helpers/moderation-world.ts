@@ -590,7 +590,7 @@ function userAnswer(
           target: { type: 'report', id: r.id },
           tank: { id: t.id, name: t.name, version: r.version, publisher: person(t.publisher) },
           user: null,
-          note: null,
+          note: 'with all open reports of this user',
         });
       }
       return {
