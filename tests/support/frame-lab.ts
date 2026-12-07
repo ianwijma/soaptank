@@ -35,7 +35,10 @@ import {
 export interface Entry {
   /** The frame address the entry's path belongs to; null: an entry of another site. */
   address: FrameAddress | null;
-  /** The tank the entry's query names (`?tank=local:<id>`); absent or null: none. */
+  /**
+   * The tank the entry's query names (`?tank=local:<id>`); absent or null: none. For a workshop
+   * entry it is the tail of the address, the place in the area.
+   */
   tank?: string | null;
 }
 
@@ -224,6 +227,9 @@ export class FrameLab {
       if (command.action === 'open-menu') this.show('menu', null);
       else if (command.action === 'open-library') this.show('library', null);
       else if (command.action === 'open-arena') this.show('arena', null, this.found(command.tank));
+      // The workshop takes its place from the tail of the address, whatever it is.
+      else if (command.action === 'open-workshop')
+        this.show('workshop', null, command.tank ?? null);
       else this.show('creator', this.screen, this.found(command.tank));
     } else if (command.type === 'ask-exit') {
       const left = this.requestExit() === 'left';
@@ -278,6 +284,13 @@ export class FrameLab {
   openEditor(tank: string | null = null) {
     this.show('creator', this.screen, tank);
   }
+  /**
+   * The workshop opens in the app, or moves to another place in it: `tail` is the rest of its
+   * address (null: the list). The shell shows the place and the sequencer carries the tail.
+   */
+  openWorkshop(tail: string | null = null) {
+    this.show('workshop', null, tail);
+  }
   openPicker() {
     this.show('viewer', this.returnTo);
   }
@@ -320,7 +333,11 @@ export class FrameLab {
     const next = this.commits.shift();
     if (!next) return false;
     // The first commit after Play always runs the shell's effect (the asset pack just arrived).
-    const changed = next.screen !== this.screen || this.fresh;
+    // A move to another place in the workshop is a change the shell's effect sees, too.
+    const changed =
+      next.screen !== this.screen ||
+      this.fresh ||
+      (next.screen === 'workshop' && next.tank !== this.tank);
     this.fresh = false;
     if (inEditor(this.screen) && !inEditor(next.screen)) {
       expect(
@@ -331,8 +348,11 @@ export class FrameLab {
     }
     if (inEditor(next.screen)) this.allowDrop = false;
     this.screen = next.screen;
-    // Only the editor and the arena show a tank of the address.
-    this.tank = inEditor(next.screen) || next.screen === 'arena' ? next.tank : null;
+    // Only the editor and the arena show a tank of the address; the workshop its place.
+    this.tank =
+      inEditor(next.screen) || next.screen === 'arena' || next.screen === 'workshop'
+        ? next.tank
+        : null;
     this.returnTo = inEditor(next.screen) ? next.returnTo : null;
     if (!inEditor(next.screen)) this.editorDialog = false;
     if (next.screen === 'menu' && changed) this.busy = true;

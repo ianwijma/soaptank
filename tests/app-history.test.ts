@@ -871,3 +871,210 @@ test('random walks with an editor that leaves at once (the new editor) keep the 
   // The walk really leaves editors at once, not only asks.
   expect(l.lefts).toBeGreaterThan(20);
 });
+
+// ---- The workshop: one area, many places ---------------------------------------------------------
+// The workshop is one area (`/workshop`). Where in it the frame stands (the list with its filters, a
+// tank, a publisher) is the tail of the address, which the sequencer carries beside the address as it
+// does the tank of the editor. Unlike the editor, a traversal inside the area changes the place.
+
+const LIST = '?tier=3&type=both';
+const TANK = '/tank/abc';
+
+test('a page loaded on a workshop place opens it after Play and pushes nothing', () => {
+  const l = new FrameLab('/workshop', [], TANK);
+  l.play();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('workshop');
+  expect(l.tank).toBe(TANK);
+  expect(l.pushes).toEqual([]);
+  expect(l.commands.find((c) => c.type === 'apply')).toEqual({
+    type: 'apply',
+    action: 'open-workshop',
+    tank: TANK,
+  });
+});
+
+test('opening the workshop and moving about in it pushes each place once', () => {
+  const l = new FrameLab('/');
+  l.play();
+  l.quiesce();
+  l.openWorkshop();
+  l.quiesce();
+  l.openWorkshop(LIST);
+  l.quiesce();
+  l.openWorkshop(TANK);
+  l.quiesce();
+  l.check();
+  expect(l.pushes.map((c) => c.type === 'push' && [c.address, c.tank ?? null])).toEqual([
+    ['/workshop', null],
+    ['/workshop', LIST],
+    ['/workshop', TANK],
+  ]);
+  expect(l.browser.entries.map((e) => [e.address, e.tank ?? null])).toEqual([
+    ['/', null],
+    ['/workshop', null],
+    ['/workshop', LIST],
+    ['/workshop', TANK],
+  ]);
+});
+
+test('Back and Forward move between the places of the workshop, and out of it and in again', () => {
+  const l = new FrameLab('/');
+  l.play();
+  l.quiesce();
+  l.openWorkshop(LIST);
+  l.quiesce();
+  l.openWorkshop(TANK);
+  l.quiesce();
+  l.back();
+  l.quiesce();
+  l.check();
+  expect([l.screen, l.tank]).toEqual(['workshop', LIST]);
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('menu');
+  l.forward();
+  l.quiesce();
+  l.check();
+  expect([l.screen, l.tank]).toEqual(['workshop', LIST]);
+  l.forward();
+  l.quiesce();
+  l.check();
+  expect([l.screen, l.tank]).toEqual(['workshop', TANK]);
+  // Going back to the list with no filters: the tail is empty, never a stale one.
+  l.openWorkshop(null);
+  l.quiesce();
+  l.back();
+  l.quiesce();
+  l.back();
+  l.quiesce();
+  l.check();
+  expect([l.screen, l.tank]).toEqual(['workshop', LIST]);
+});
+
+test('a traversal onto the entry the workshop already shows changes nothing', () => {
+  const l = new FrameLab('/');
+  l.play();
+  l.quiesce();
+  l.openWorkshop(TANK);
+  l.quiesce();
+  const before = l.commands.length;
+  l.browser.addHash();
+  l.quiesce();
+  l.check();
+  expect(l.commands.slice(before).filter((c) => c.type === 'apply')).toEqual([]);
+});
+
+test('a run in progress refuses a traversal onto the workshop and puts its own address back', () => {
+  const l = new FrameLab('/');
+  l.play();
+  l.quiesce();
+  l.openWorkshop(TANK);
+  l.quiesce();
+  l.show('menu', null);
+  l.quiesce();
+  l.startRun();
+  l.quiesce();
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('game');
+  expect(l.state.frame).toBe('/');
+});
+
+/** The invariant over a random walk that moves about the workshop. The seeds are fixed. */
+function workshopWalk(seed: number, steps: number) {
+  const random = mulberry32(seed),
+    below = (n: number) => Math.floor(random() * n);
+  const tails = [null, LIST, TANK, '/tank/abc/version/2', '/user/p1?name=Ann', '?sort=updated'];
+  const first = (['/', '/workshop', '/workshop', '/library'] as const)[below(4)]!;
+  const older: Entry[] = Array.from({ length: below(4) }, () => ({
+    address: [null, '/', '/workshop', '/library'][below(4)] as FrameAddress | null,
+    tank: tails[below(tails.length)],
+  }));
+  const l = new FrameLab(first, older, first === '/workshop' ? tails[below(tails.length)]! : null);
+  l.play();
+  l.quiesce();
+  l.check();
+  const actions: Record<string, () => void> = {
+    openWorkshop: () => l.openWorkshop(null),
+    openPlace: () => l.openWorkshop(tails[below(tails.length)]!),
+    openLibrary: () => l.openLibrary(),
+    openArena: () => l.openArena(),
+    startRun: () => l.startRun(),
+    toMenu: () => l.show('menu', null),
+    toggleDialog: () => l.toggleDialog(),
+    goHome: () => l.goHome(),
+    back: () => l.back(),
+    forward: () => l.forward(),
+    back2: () => (l.back(), l.back()),
+    jump: () => l.browser.jump(l.browser.entries[below(l.browser.entries.length)]!),
+    addHash: () => l.browser.addHash(),
+  };
+  const names = Object.keys(actions);
+  const weight = (name: string) =>
+    ({ back: 4, forward: 3, back2: 2, jump: 2, addHash: 1, openPlace: 5 })[name] ?? 2;
+  const bag = names.flatMap((name) => Array<string>(weight(name)).fill(name));
+  const done: string[] = [];
+  for (let i = 0; i < steps; i++) {
+    const name = bag[below(bag.length)]!;
+    const menuActs = l.screen === 'menu' && !l.busy && !l.dialogOpen;
+    const allowed: Record<string, boolean> = {
+      openWorkshop: menuActs,
+      openPlace: l.screen === 'workshop',
+      openLibrary: menuActs,
+      openArena: menuActs,
+      startRun: menuActs,
+      toggleDialog: l.screen === 'menu',
+      toMenu: l.screen === 'workshop' || l.screen === 'library' || l.screen === 'game',
+    };
+    if (allowed[name] === false) continue;
+    if (
+      [
+        'openWorkshop',
+        'openPlace',
+        'openLibrary',
+        'openArena',
+        'startRun',
+        'toMenu',
+        'goHome',
+      ].includes(name) &&
+      l.committing
+    )
+      continue;
+    done.push(name);
+    actions[name]!();
+    for (let t = below(4); t > 0; t--) {
+      const kind = below(4);
+      if (kind === 0) l.browser.execute();
+      else if (kind === 1) l.commit();
+      else if (kind === 2 && l.busy) l.settleMenu();
+      else l.feed({ type: 'settled' });
+    }
+    if (random() < 0.2) {
+      l.quiesce();
+      try {
+        l.check();
+      } catch (error) {
+        throw new Error(`seed ${seed}, step ${i}: ${done.slice(-12).join(', ')}\n${error}`);
+      }
+    }
+  }
+  l.quiesce();
+  l.check();
+  return l;
+}
+
+test('a random walk about the workshop keeps the address and the frame in step (seed 20261208)', () => {
+  const l = workshopWalk(20261208, 20000);
+  const applies = l.commands.filter((c) => c.type === 'apply' && c.action === 'open-workshop');
+  // The walk really moves between places by Back and Forward, not only by pushing.
+  expect(applies.length).toBeGreaterThan(20);
+  expect(l.pushes.length).toBeGreaterThan(100);
+});
+
+test('random walks about the workshop from 300 other seeds keep the invariant too', () => {
+  for (let seed = 1; seed <= 300; seed++) workshopWalk(seed, 500);
+});

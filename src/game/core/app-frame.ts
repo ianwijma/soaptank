@@ -2,8 +2,8 @@
 // screen of the frame has, and what the browser's Back and Forward may do. Pure data, no browser.
 
 /** The screens the frame switches between. The menu and a run share one address. */
-export type FrameScreen = 'menu' | 'game' | 'creator' | 'library' | 'viewer' | 'arena';
-export type FrameAddress = '/' | '/editor' | '/library' | '/arena';
+export type FrameScreen = 'menu' | 'game' | 'creator' | 'library' | 'viewer' | 'arena' | 'workshop';
+export type FrameAddress = '/' | '/editor' | '/library' | '/arena' | '/workshop';
 
 /** What Back or Forward does when the address changes under the frame. */
 export type PopAction =
@@ -12,6 +12,7 @@ export type PopAction =
   | 'open-library' // to My tanks
   | 'open-editor' // to a new tank in the editor
   | 'open-arena' // to the test arena
+  | 'open-workshop' // to the workshop, or to another place in it (its tail is the address's)
   | 'request-exit' // the editor's own "Exit tank creator" request (its save/discard dialog)
   | 'close-picker' // the "load a tank" picker's own back
   | 'refuse'; // the screen cannot be entered from here: keep what is shown
@@ -24,13 +25,18 @@ const ADDRESS: Record<FrameScreen, FrameAddress> = {
   viewer: '/editor',
   library: '/library',
   arena: '/arena',
+  workshop: '/workshop',
 };
 
 /** What shows an address's area from outside it; the menu's own address is `open-menu`. */
-const OPEN: Record<Exclude<FrameAddress, '/'>, 'open-editor' | 'open-library' | 'open-arena'> = {
+const OPEN: Record<
+  Exclude<FrameAddress, '/'>,
+  'open-editor' | 'open-library' | 'open-arena' | 'open-workshop'
+> = {
   '/editor': 'open-editor',
   '/library': 'open-library',
   '/arena': 'open-arena',
+  '/workshop': 'open-workshop',
 };
 
 export function addressOf(screen: FrameScreen): FrameAddress {
@@ -39,11 +45,13 @@ export function addressOf(screen: FrameScreen): FrameAddress {
 
 /**
  * The frame address a path belongs to, or null for a path the frame has no area for.
- * Only the path counts: a query or hash on the address never changes the area.
+ * Only the path counts: a query or hash on the address never changes the area. Everything under
+ * `/workshop` is the workshop's area (the place in it is the address's tail, `workshop-address.ts`).
  */
 export function parseAddress(pathname: string): FrameAddress | null {
   const bare = pathname.split(/[?#]/, 1)[0];
   const path = bare.length > 1 ? bare.replace(/\/+$/, '') : bare;
+  if (path === '/workshop' || path.startsWith('/workshop/')) return '/workshop';
   return path === '/' || Object.hasOwn(OPEN, path) ? (path as FrameAddress) : null;
 }
 
@@ -66,6 +74,9 @@ export function parseLocalTank(search: string): string | null {
  * `A B`.
  */
 export function addressText(address: FrameAddress, tank: string | null = null): string {
+  // In the workshop the "tank" the sequencer carries is the tail of the address: where in the
+  // area the frame stands (`workshop-address.ts`), already in its one spelling.
+  if (address === '/workshop') return `${address}${tank ?? ''}`;
   const query: string[] = [];
   if (tank !== null && (address === '/editor' || address === '/arena'))
     query.push(`tank=local:${encodeURIComponent(tank)}`);
@@ -73,9 +84,12 @@ export function addressText(address: FrameAddress, tank: string | null = null): 
 }
 
 /** The screen a freshly loaded page shows once the start screen is done. */
-export function entryScreen(pathname: string): 'menu' | 'creator' | 'library' | 'arena' {
+export function entryScreen(
+  pathname: string,
+): 'menu' | 'creator' | 'library' | 'arena' | 'workshop' {
   const address = parseAddress(pathname);
   if (address === '/editor') return 'creator';
+  if (address === '/workshop') return 'workshop';
   return address === '/library' ? 'library' : address === '/arena' ? 'arena' : 'menu';
 }
 

@@ -45,12 +45,13 @@ export interface FrameView {
   /**
    * The library tank the editor or the arena shows, which its address names (`?tank=local:<id>`);
    * absent or null when the screen shows no such tank (a new tank, the last-used one, any other
-   * screen).
+   * screen). In the workshop it is the tail of the address, the place in the area (`null`: the list
+   * with no filters), and the sequencer treats it the same way: carried beside the address.
    */
   tank?: string | null;
 }
 
-type AppliedAction = 'open-menu' | 'open-library' | 'open-editor' | 'open-arena';
+type AppliedAction = 'open-menu' | 'open-library' | 'open-editor' | 'open-arena' | 'open-workshop';
 type AskedAction = 'request-exit' | 'close-picker';
 
 /** A traversal's landing place: the address, and the tank it names (absent: none). */
@@ -144,8 +145,18 @@ function ready(view: FrameView): boolean {
 }
 
 /** What Back/Forward does to this view: a dialog on the menu keeps the menu's buttons from acting. */
-export function resolveTraversal(view: FrameView, address: FrameAddress | null): PopAction {
+export function resolveTraversal(
+  view: FrameView,
+  address: FrameAddress | null,
+  tank: string | null = null,
+): PopAction {
   const action = popAction(view.screen, view.returnTo, address);
+  // Inside the workshop a traversal moves between places of the one area (the list, a tank, a
+  // publisher): the tail of the address says which, so the same area with another tail is a
+  // change of place, not "nothing to do". (For the editor and the arena the same area with another
+  // tank changes nothing and only rewrites the entry.)
+  if (action === 'none' && view.screen === 'workshop' && address === '/workshop')
+    return (view.tank ?? null) === tank ? 'none' : 'open-workshop';
   return action !== 'none' && view.screen === 'menu' && view.dialogOpen ? 'refuse' : action;
 }
 
@@ -209,7 +220,7 @@ function drain(state: FrameHistory, view: FrameView): FrameStep {
   if (!next) return settleIdle(state);
   if (!ready(view)) return step({ ...state, phase: 'settling', applied: false });
   const s = { ...state, pending: null };
-  const action = resolveTraversal(view, next.address);
+  const action = resolveTraversal(view, next.address, next.tank ?? null);
   if (action === 'none') return settleIdle(s);
   if (action === 'request-exit' || action === 'close-picker')
     return step(
@@ -223,7 +234,10 @@ function drain(state: FrameHistory, view: FrameView): FrameStep {
     {
       type: 'apply',
       action,
-      tank: action === 'open-editor' || action === 'open-arena' ? next.tank : undefined,
+      tank:
+        action === 'open-editor' || action === 'open-arena' || action === 'open-workshop'
+          ? next.tank
+          : undefined,
     },
   );
 }
@@ -272,7 +286,10 @@ export function advance(state: FrameHistory, event: FrameEvent, view: FrameView)
       // The menu's address, or a path with no area, shows the menu.
       const area = popAction('menu', null, state.browser);
       const action: AppliedAction =
-        area === 'open-editor' || area === 'open-library' || area === 'open-arena'
+        area === 'open-editor' ||
+        area === 'open-library' ||
+        area === 'open-arena' ||
+        area === 'open-workshop'
           ? area
           : 'open-menu';
       return step(
