@@ -33,6 +33,12 @@ test('the browser and the server calculate identical stats for every example bui
 
   // The examples are not an empty list, and include the 75 built-in tanks and the abusive builds.
   expect(bun.length).toBeGreaterThan(75);
+  // The server's check says yes to most of them and no to some: if every verdict were a refusal in
+  // both engines, the stats comparison below would have nothing to compare.
+  const accepted = (rows: StatReportRow[]) => rows.filter((row) => !('error' in row.server)).length;
+  expect(accepted(bun)).toBeGreaterThan(70);
+  expect(accepted(bun)).toBeLessThan(bun.length);
+  expect(accepted(chrome)).toBe(accepted(bun));
   expect(chrome.map((row) => row.code)).toEqual(bun.map((row) => row.code));
   for (const [at, row] of bun.entries()) {
     // Same code, same stats from the editor's path, same verdict and numbers from the server's check.

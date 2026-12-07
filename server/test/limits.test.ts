@@ -47,7 +47,30 @@ describe('the limit on a request that carries a tank', () => {
     expect(response.status).toBe(413);
   });
 
-  test('the server setting the program uses cuts off a body over the limit before any route sees it', async () => {
+  test('over a real connection, a chunked body with no declared length is counted by the middleware', async () => {
+    const server = Bun.serve({ port: 0, fetch: app().fetch });
+    try {
+      const chunk = new TextEncoder().encode('x'.repeat(1024));
+      let sent = 0;
+      const response = await fetch(`http://127.0.0.1:${server.port}/tanks`, {
+        method: 'POST',
+        body: new ReadableStream({
+          pull(controller) {
+            sent += chunk.length;
+            controller.enqueue(chunk);
+            if (sent > MAX_TANK_REQUEST_BYTES * 2) controller.close();
+          },
+        }),
+        // @ts-expect-error Bun's fetch wants this for a streamed body.
+        duplex: 'half',
+      });
+      expect(response.status).toBe(413);
+    } finally {
+      await server.stop(true);
+    }
+  });
+
+  test('the server setting the program uses cuts off a body that declares more than the limit before any route sees it', async () => {
     const server = Bun.serve({
       port: 0,
       maxRequestBodySize: MAX_TANK_REQUEST_BYTES,

@@ -10,8 +10,11 @@ export const MAX_TANK_REQUEST_BYTES = MAX_CODE_LENGTH + 4096;
 
 /**
  * Hono middleware for every route that accepts a tank, not only the ones that draw one (plan,
- * section 4, "Input limits"): a body over the limit is refused with 413 before it is read, also
- * when the sender lies about its length.
+ * section 4, "Input limits"): a body over the limit is refused with 413. A body that declares its
+ * length is judged by it (the HTTP server itself cuts off a sender that sends more than it said);
+ * a body that declares none (chunked) is counted as it arrives. The program's own ceiling
+ * (`maxRequestBodySize` in `index.ts`) only covers declared lengths, so a route that takes a tank
+ * must use this middleware.
  */
 export function tankBodyLimit(maxSize = MAX_TANK_REQUEST_BYTES) {
   return bodyLimit({

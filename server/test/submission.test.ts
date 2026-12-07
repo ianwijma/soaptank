@@ -13,6 +13,9 @@ import {
 import { STAT_FORMULA_VERSION, tankStats } from '../../src/game/simulation/tank-stats';
 import { browserStats, statExamples, statReport } from '../../tools/fixtures/server-stats';
 import { checkTankCode, statsOfBuild, versionFieldsOf } from '../src/tank-submission';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO, importGraph } from './import-graph';
 
 const part = (type: number, x = 0, y = 0, scale = 10000, extra: Partial<BuildPart> = {}) =>
   ({ type, x, y, rotation: 0, scale, twin: -1, ...extra }) satisfies BuildPart;
@@ -92,24 +95,48 @@ describe('the same code as the browser, not a copy', () => {
   });
 
   test('the server source holds no copy of the rules: it imports them from the game', async () => {
-    const { readdirSync, readFileSync } = await import('node:fs');
-    const { join } = await import('node:path');
+    const { readFileSync } = await import('node:fs');
     const folder = join(import.meta.dir, '..', 'src');
-    const files = readdirSync(folder, { recursive: true, withFileTypes: true })
+    const own = readdirSync(folder, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile() && /\.ts$/.test(entry.name))
       .map((entry) => join(entry.parentPath, entry.name));
-    expect(files.length).toBeGreaterThan(5);
-    for (const file of files) {
+    expect(own.length).toBeGreaterThan(5);
+    for (const file of own) {
       const text = readFileSync(file, 'utf8');
-      // No second definition of what the game owns.
+      // No second definition of what the game owns, by its name or under another one.
       expect(text, file).not.toMatch(
         /function (tankStats|decodeBuildCode|buildProblem|canonicalBuild)\b/,
       );
       expect(text, file).not.toMatch(/STAT_FORMULA_VERSION\s*=/);
-      // What it takes from the game is the rule layers only: no drawing, no browser services.
-      for (const [, path] of text.matchAll(/from '((?:\.\.\/)+src\/[^']+)'/g))
-        expect(path, file).toMatch(/\/src\/game\/(core|simulation|data)\//);
+      expect(text, file).not.toMatch(/\b(HEALTH_DIVISOR|REWARD_DIVISOR|WEAPON_LOAD_CAP)\s*=/);
     }
+  });
+
+  test('everything the server source reaches of the game is rule code: core, simulation and data', () => {
+    // Every file of the server, since no route wires the check in yet.
+    const folder = join(REPO, 'server', 'src');
+    const graphs = readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.ts$/.test(entry.name))
+      .map((entry) => importGraph(join(entry.parentPath, entry.name)));
+    const graph = {
+      files: new Set(graphs.flatMap((g) => [...g.files])),
+      packages: new Set(graphs.flatMap((g) => [...g.packages])),
+      unfollowable: graphs.flatMap((g) => g.unfollowable),
+    };
+    expect(graph.unfollowable).toEqual([]);
+    const game = [...graph.files].filter((file) => file.startsWith('src/'));
+    // It does reach the game (the stats are the game's own), and only the rule layers of it.
+    expect(game).toContain('src/game/simulation/tank-stats.ts');
+    expect(game).toContain('src/game/core/tank-code-v2.ts');
+    for (const file of game) expect(file, file).toMatch(/^src\/game\/(core|simulation|data)\//);
+    // No drawing, React, Next or browser package is pulled in through them.
+    for (const name of graph.packages) expect(name, name).toMatch(/^(hono|drizzle-orm|node:|bun:)/);
+  });
+
+  test('the walk would notice a forbidden import: it finds the render layer from a file that has one', () => {
+    const graph = importGraph(join(REPO, 'src', 'components', 'editor', 'editor-screen.tsx'));
+    expect([...graph.files].some((file) => file.startsWith('src/game/render/'))).toBe(true);
+    expect(graph.packages.has('react')).toBe(true);
   });
 });
 
@@ -191,12 +218,15 @@ describe('the editor’s rules, for each role the tank is marked for', () => {
   });
 
   test('more gun points than the tier carries are refused', () => {
-    const guns = Array.from({ length: 80 }, (_, i) =>
-      part(2002, (i % 10) * 30, Math.floor(i / 10) * 30),
-    );
-    expect(refused(encodeBuildCode(build([part(BUBBLE), ...guns])))).toMatch(
-      /Gun Points|complexity/,
-    );
+    // A big body (tier 4) with Dual Large MGs (4 gun points each): 7 make 28 of 30 allowed, 8 make
+    // 32. Complexity stays far below 100 either way, so only the gun points can refuse it.
+    const guns = (count: number) =>
+      build([
+        part(BUBBLE, 0, 0, 30000),
+        ...Array.from({ length: count }, (_, i) => part(2005, (i - 4) * 500, 2000)),
+      ]);
+    expect(checkTankCode(encodeBuildCode(guns(7))).ok).toBe(true);
+    expect(refused(encodeBuildCode(guns(8)))).toBe('Not enough Gun Points!');
   });
 
   test('two different behaviors are refused', () => {
