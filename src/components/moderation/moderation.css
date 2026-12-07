@@ -473,7 +473,8 @@
   .mod-queue {
     display: block;
   }
-  .mod-queue[data-pane='inbox'] .mod-area,
+  /* The notice of an empty (or still loading) inbox is the one area that stays on the inbox view. */
+  .mod-queue[data-pane='inbox'] .mod-area:not(.mod-area-empty),
   .mod-queue[data-pane='detail'] .mod-inbox {
     display: none;
   }

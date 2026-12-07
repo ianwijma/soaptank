@@ -72,7 +72,7 @@ export function ReportDetail({
 }: {
   tankId: string;
   /** The queue changed (a tank was handled, or the list is out of date): read it again. */
-  onChanged: (flash: string | null) => void;
+  onChanged: (flash: string | null, shown: boolean) => void;
   /** Phone: back to the inbox. */
   onBack: () => void;
 }) {
@@ -90,6 +90,14 @@ export function ReportDetail({
   // The queue's own "read again", which is a new function each render.
   const changed = useRef(onChanged);
   changed.current = onChanged;
+  // Whether this tank is still the one on show (the moderator may open another while an action runs).
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const mine = ++asked.current;
@@ -107,7 +115,7 @@ export function ReportDetail({
         setFailure(failureNotice(kind).title);
         setStatus('failed');
         // A tank that is not there any more (or may not be handled) is not in the queue either.
-        if (kind === 'not-found' || kind === 'forbidden') changed.current(null);
+        if (kind === 'not-found' || kind === 'forbidden') changed.current(null, true);
       },
     );
   }, [calls, tankId, reload, lost]);
@@ -131,7 +139,9 @@ export function ReportDetail({
       try {
         await act();
       } catch (error) {
-        if (lost(error)) return null;
+        // The shell takes the page away when access is gone; if it did not (the next ask says the
+        // account is still allowed), the window must not say the action worked.
+        if (lost(error)) return 'Your access changed, so this was not done. Try again.';
         const kind = error instanceof ModerationError ? error.kind : 'unreachable';
         const code = error instanceof ModerationError ? error.code : null;
         const problem = actionProblem(kind, code);
@@ -139,14 +149,14 @@ export function ReportDetail({
         // the inbox says what happened, as this tank may not be on show any more.
         if (code === 'already_banned') {
           // The tank itself is as it was; only the account is.
-          setReload((n) => n + 1);
+          if (alive.current) setReload((n) => n + 1);
         } else if (kind === 'conflict' || kind === 'not-found') {
-          changed.current(problem);
-          setReload((n) => n + 1);
+          changed.current(problem, alive.current);
+          if (alive.current) setReload((n) => n + 1);
         }
         return problem;
       }
-      changed.current(flash);
+      changed.current(flash, alive.current);
       return null;
     },
     [lost],
@@ -180,6 +190,9 @@ export function ReportDetail({
     );
 
   const { tank } = view;
+  // A read again that failed leaves the old answer on screen: say so, not only the action's problem.
+  const shownProblem =
+    problem ?? (status === 'failed' ? `${failure}. What is shown may be out of date.` : null);
   const publisher = personName(tank.publisher);
   const reportsText = `${view.openReports.length} ${view.openReports.length === 1 ? 'report' : 'reports'}`;
   const weapons = design ? cardWeaponLines(design) : null;
@@ -295,9 +308,9 @@ export function ReportDetail({
           ))}
         </ul>
 
-        {problem ? (
+        {shownProblem ? (
           <p className="mod-problem" role="alert" data-testid="detail-problem">
-            {problem}
+            {shownProblem}
           </p>
         ) : null}
         <div className="mod-actions">

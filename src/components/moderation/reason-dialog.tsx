@@ -66,7 +66,6 @@ export function ReasonDialog({
             ref={field}
             value={text}
             rows={4}
-            maxLength={WRITTEN_REASON_MAX + 200}
             placeholder="The reason, in your own words. It goes in the log."
             aria-label="Reason"
             aria-invalid={problem !== null}
