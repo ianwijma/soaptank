@@ -469,13 +469,13 @@ The maintainer judged the mockups of the workshop pages in three rounds and answ
 | Weekly packs page (workstream G, "Packs") | Variant A (a poster of six tier columns), changed: this week's pack sits directly below the header. There is no "earlier weeks" block at the bottom; instead a ribbon to go back to previous weeks, and a button to jump straight back to this week. | Decided |
 | Publish in the editor (workstream E, "Publish"; workstream G, "Publishing and versions") | Variant B: three steps. | Decided |
 | Moderation queue layout (workstream G, "Moderation and removal") | A combination: the inbox on the left ("it gives you a clear thing to execute on"); on the right the report's detail with a preview of the tank that can be opened, and the log. Three columns, but the second and third must read as one area: the left is the inbox, the right is everything about the tank. Also wanted: a view of one user, with their past removed tanks and their past reports, to spot someone who reports in bulk for no reason. | Decided |
-| Browse: tier on opening (workstream G, "Browse") | The tier looked at last, remembered on the device. Replaced by the "All" choice (see "Tiers: an All choice" below). | Replaced |
+| Browse: tier on opening (workstream G, "Browse") | The tier looked at last, remembered on the device. The opening tier is replaced by the "All" choice (see "Tiers: an All choice" below). | Partly replaced |
 | Browse: search (workstream G, "Browse") | One search box over tank names and publisher handles. | Decided |
 | Browse: type filter (workstream G, "Browse") | Three choices: Player, Enemy, and its own "Both" for tanks marked for both. | Decided |
 | Browse: loading more (workstream G, "Browse") | Endless scroll. | Decided |
 | Tank page: subscribe button (workstream G, "Tank page") | It becomes "Subscribed". Pressing it again unsubscribes, after a short confirm. Unsubscribing is also possible from the library. | Decided |
 | What a subscription is (workstream G, "Library"; section 2, "Workshop", Library) | This replaces "follows the latest version". A subscription adds a read-only tank to the library. It does not update by itself. The maintainer's reason: if the owner makes a new version "very offensive, I don't want it to appear in everyone's library by default". A new version shows as available; the player compares it with the one they have and decides. | Decided |
-| Version picker (workstream G, "Library") | In the library a subscribed tank has a button to pick a version: back to an older one or on to a newer one. When a new version was released that the player has not seen yet, the same button reads "Upgrade"; it opens the same pop-up, which then points out the new version, to pick or not. "The difference between the version picker and the upgrade is very minor, basically just a label." The game must keep track of whether the player has seen the newest version. The pop-up shows the tank, its specs and the versions on the side, and needs a mockup. | Decided |
+| Version picker (workstream G, "Library") | In the library a subscribed tank has a button to pick a version: back to an older one or on to a newer one. When a new version was released that the player has not seen yet, the same button reads "Upgrade"; it opens the same pop-up, which then points out the new version, to pick or not. "The difference between the version picker and the upgrade is very minor, basically just a label." The game must keep track of whether the player has seen the newest version. The pop-up shows the tank, its specs and the versions on the side, and needs a mockup. The pop-up's layout is then set by the two version picker rows below. | Decided |
 | Tank page: report (workstream G, "Moderation and removal") | A reason from a short list plus an optional note. Replaced by the four reasons below. | Replaced |
 | Tank page: stats (workstream G, "Tank page") | It shows the part count and the point costs (GP and BP) next to the other stats. | Decided |
 | The old Tank viewer screen (workstream E; workstream D, "Shared renderer") | It may be removed, on the condition that a tank can be drawn from the data sent to the client. That holds: the shared in-page card renderer draws a tank from its code, and the stats come from the same code. (Done in row E22a of section 6.) | Decided |
@@ -1301,7 +1301,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 
 - The publisher's tanks as a card grid, one entry each however many versions, with the same sorts and filters (including the "All" tier button, which shows all of the publisher's tanks) and the publisher's totals: the number of tanks and the total uses. There is no 30-day figure.
 - The author name on every card links to it.
-- An owner can hide a tank. A hidden tank is reachable only by its link: it is left out of this page and also out of Browse and search, and it stays in packs and with its subscribers. (Decided on 2026-12-07; this goes further than hiding it from the page alone.)
+- An owner can hide a tank. A hidden tank is reachable only by its link: it is left out of this page and also out of Browse and search, and subscribers keep it. UNCONFIRMED: it stays in packs, as before; the decision does not mention packs. (Decided on 2026-12-07; this goes further than hiding it from the page alone.)
 - Publishers pick a unique handle the first time they publish: up to 32 characters, spaces allowed, and it may be changed freely. Discord names are not unique and some people will not want theirs shown.
 - Authorship comes from the account, never from free text in a tank.
 
@@ -1610,7 +1610,7 @@ Also decided, and recorded in the sections above: Soap Tank never reads another 
 
 The smaller proposals were all confirmed: the 30-day recent window, the aim-reach limit, names with a per-version change log, and weekly-pack ties going to the tank with the higher overall use. The aim-reach limit was replaced on 2026-12-03: there is no limit for now (section 2).
 
-Left for the implementation phase, by decision: the balance between tiers, the size and weapons of tiers 7 and 8, the design of the bosses and special fields, and how the report queue works.
+Left for the implementation phase, by decision: the balance between tiers, the size and weapons of tiers 7 and 8, the design of the bosses and special fields, and how the report queue works beyond the screen decided on 2026-12-07.
 
 ## 10. Not verified
 
