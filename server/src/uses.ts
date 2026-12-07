@@ -1,6 +1,7 @@
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { sha256Hex } from './crypto';
 import type { Connection } from './db';
+import { MAX_TANK_REQUEST_BYTES } from './limits';
 import { tanks, tankVersions, useCounts, useDeviceBuckets, useRuns } from './schema';
 
 /**
@@ -27,13 +28,14 @@ export const DEVICE_LIMIT = { limit: 60, windowMs: HOUR_MS } as const;
 /**
  * The size of one report. UNCONFIRMED starting values: a run has the enemy sources switched on for
  * it (a weekly pack is up to 60 tanks, 80 with tiers 7 and 8) and the player's tank, so a run holds
- * up to 200 uses; a batch is the runs of a player's offline time. The body limit is below the
- * program's ceiling in `index.ts`.
+ * up to 100 uses; a batch is the runs of a player's offline time. The program's own ceiling on any
+ * body (`index.ts`, the longest tank code and a little more, about 14 KiB) is the byte limit, so a
+ * report of 22-character ids fits about 200 uses: a client with more sends more reports.
  */
 export const MAX_RUNS_PER_REPORT = 20;
-export const MAX_USES_PER_RUN = 200;
-export const MAX_USES_PER_REPORT = 600;
-export const MAX_USE_REPORT_BYTES = 48 * 1024;
+export const MAX_USES_PER_RUN = 100;
+export const MAX_USES_PER_REPORT = 200;
+export const MAX_USE_REPORT_BYTES = MAX_TANK_REQUEST_BYTES;
 
 export const USE_KINDS = ['chosen', 'pack'] as const;
 export type UseKind = (typeof USE_KINDS)[number];

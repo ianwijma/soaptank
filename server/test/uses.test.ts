@@ -13,6 +13,7 @@ import {
   MAX_RUNS_PER_REPORT,
   MAX_USES_PER_REPORT,
   MAX_USES_PER_RUN,
+  MAX_USE_REPORT_BYTES,
   countUses,
   runInWindow,
   takeDeviceSlot,
@@ -235,8 +236,8 @@ describe('what a report may hold', () => {
       expect((await json(response)).error, label).toBe('bad_report');
     }
     // A whole report over the number of uses.
-    const many = Array.from({ length: 4 }, () =>
-      run(Array.from({ length: MAX_USES_PER_REPORT / 4 + 1 }, () => ({ tank }))),
+    const many = Array.from({ length: 3 }, () =>
+      run(Array.from({ length: Math.floor(MAX_USES_PER_REPORT / 3) + 1 }, () => ({ tank }))),
     );
     expect((await report(many)).status).toBe(400);
     // The device id and the fields of the report.
@@ -251,9 +252,29 @@ describe('what a report may hold', () => {
   test('a body over the limit is refused with 413', async () => {
     const { send, run, tank, total } = world();
     const response = await send(
-      JSON.stringify({ device: 'x'.repeat(60_000), runs: [run([{ tank }])] }),
+      JSON.stringify({ device: 'x'.repeat(100_000), runs: [run([{ tank }])] }),
     );
     expect(response.status).toBe(413);
+    expect(total()).toBe(0);
+  });
+
+  test('a report of the most uses, with ids as long as the game makes them, fits the body limit', async () => {
+    const { report, run, total } = world();
+    // 22 characters, as `newId` makes them. The tanks are not there, so nothing counts.
+    const unknown = (i: number) => ({ tank: `${'t'.repeat(18)}${String(i).padStart(4, '0')}` });
+    const runs = Array.from({ length: 2 }, (_, r) =>
+      run(Array.from({ length: MAX_USES_PER_REPORT / 2 }, (_, i) => unknown(r * 1000 + i))),
+    );
+    const size = JSON.stringify({ device: randomId('dev'), runs }).length;
+    expect(size).toBeGreaterThan(10_000);
+    expect(size).toBeLessThan(MAX_USE_REPORT_BYTES);
+    const response = await report(runs);
+    expect(response.status).toBe(200);
+    expect(await json(response)).toEqual({
+      counted: 0,
+      duplicates: 0,
+      ignored: MAX_USES_PER_REPORT,
+    });
     expect(total()).toBe(0);
   });
 });

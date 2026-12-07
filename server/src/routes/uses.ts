@@ -110,13 +110,16 @@ export function useRoutes(
 
   routes.post(
     '/uses',
+    // The address first, before the session is read (reading it can write): it costs nothing and
+    // is the coarsest limit (memory only, decision 80).
+    async (c, next) => {
+      const address = counters.hit('useReport', addressOf(c, auth.behindCloudflare), now());
+      if (!address.allowed) return tooMany(c, address.retryAfterSeconds);
+      await next();
+    },
     readSession(connection, now, auth.gameOrigin),
     tankBodyLimit(MAX_USE_REPORT_BYTES),
     async (c) => {
-      // The address first: it costs nothing and is the coarsest limit (memory only, decision 80).
-      const address = counters.hit('useReport', addressOf(c, auth.behindCloudflare), now());
-      if (!address.allowed) return tooMany(c, address.retryAfterSeconds);
-
       const read = await readJsonObject(c, ['device', 'runs']);
       if (!read.ok) return read.response;
       const { device, runs: rawRuns } = read.body;
