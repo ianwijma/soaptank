@@ -49,6 +49,8 @@ function fake(
   const client: () => WorkshopClient = () => ({
     list: () => Promise.reject(new WorkshopError('refused', 'no list')),
     exists: () => Promise.reject(new WorkshopError('refused', 'no exists')),
+    packs: () => Promise.reject(new WorkshopError('refused', 'no packs')),
+    pack: () => Promise.reject(new WorkshopError('refused', 'no packs')),
     tank: async (_id, version) => {
       calls.push(version);
       live += 1;

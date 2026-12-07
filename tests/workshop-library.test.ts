@@ -116,6 +116,8 @@ describe('subscribing with a fake server', () => {
     () => ({
       list: () => Promise.reject(new WorkshopError('refused', 'no list')),
       exists: () => Promise.reject(new WorkshopError('refused', 'no exists')),
+      packs: () => Promise.reject(new WorkshopError('refused', 'no packs')),
+      pack: () => Promise.reject(new WorkshopError('refused', 'no packs')),
       tank: async (id, version) => answer(id, version),
     });
 
@@ -138,6 +140,8 @@ describe('subscribing with a fake server', () => {
     const down: () => WorkshopClient = () => ({
       list: () => Promise.reject(new WorkshopError('unreachable', 'down')),
       exists: () => Promise.reject(new WorkshopError('unreachable', 'down')),
+      packs: () => Promise.reject(new WorkshopError('unreachable', 'down')),
+      pack: () => Promise.reject(new WorkshopError('unreachable', 'down')),
       tank: () => Promise.reject(new WorkshopError('unreachable', 'down')),
     });
     await expect(fetchSubscription('abc', undefined, down)).rejects.toBeInstanceOf(WorkshopError);

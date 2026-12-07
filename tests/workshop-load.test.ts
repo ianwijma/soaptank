@@ -74,6 +74,8 @@ function fake(reply: (id: string, version?: number) => WorkshopTank | WorkshopEr
   const client: () => WorkshopClient = () => ({
     list: () => Promise.reject(new WorkshopError('refused', 'no list')),
     exists: () => Promise.reject(new WorkshopError('refused', 'no exists')),
+    packs: () => Promise.reject(new WorkshopError('refused', 'no packs')),
+    pack: () => Promise.reject(new WorkshopError('refused', 'no packs')),
     tank: async (id, version) => {
       calls.push([id, version]);
       const result = reply(id, version);

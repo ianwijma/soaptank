@@ -1,11 +1,17 @@
 import {
+  WORKSHOP_PACKS_PATH,
   WorkshopAnswerError,
   readWorkshopExists,
+  readWorkshopPack,
+  readWorkshopPackList,
   readWorkshopPage,
   readWorkshopTank,
   workshopExistsPath,
   workshopListPath,
+  workshopPackPath,
   workshopTankPath,
+  type WorkshopPack,
+  type WorkshopPackSummary,
   type WorkshopPage,
   type WorkshopQuery,
   type WorkshopTank,
@@ -73,6 +79,10 @@ export interface WorkshopClient {
    * game drops a removed tank from what a player holds on this answer (G19).
    */
   exists(ids: readonly string[]): Promise<string[]>;
+  /** The weeks that have a weekly pack, the newest first (G12). */
+  packs(): Promise<WorkshopPackSummary[]>;
+  /** One weekly pack by the date of its Friday (decision 111); `not-found` when it has none. */
+  pack(week: string): Promise<WorkshopPack>;
 }
 
 export interface WorkshopClientOptions {
@@ -212,6 +222,14 @@ export function createWorkshopClient(options: WorkshopClientOptions): WorkshopCl
         (answer) => readWorkshopExists(answer, ids),
       ),
     list: (query) => ask(() => workshopListPath(query), readWorkshopPage),
+    packs: () => ask(() => WORKSHOP_PACKS_PATH, readWorkshopPackList),
+    pack: async (week) => {
+      const pack = await ask(() => workshopPackPath(week), readWorkshopPack);
+      // The answer must be the week that was asked for: a cache mix-up must not show another pack.
+      if (pack.week !== week)
+        throw new WorkshopError('bad-answer', 'The workshop answered with another pack.');
+      return pack;
+    },
     tank: async (id, version) => {
       const tank = await ask(() => workshopTankPath(id, version), readWorkshopTank);
       // The answer must be the tank and the version that were asked for, and list the version it

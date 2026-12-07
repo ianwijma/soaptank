@@ -245,6 +245,7 @@
     "workshop-list.test.ts": "engine",
     "workshop-load.test.ts": "engine",
     "workshop-open.test.ts": "engine",
+    "workshop-packs.test.ts": "engine",
     "workshop-removed.test.ts": "engine",
     "workshop-tank.test.ts": "engine",
     "world-commands.test.ts": "engine",
@@ -379,6 +380,7 @@
     "workshop-address.spec.ts": "engine",
     "workshop-browse.spec.ts": "presentation",
     "workshop-offline.spec.ts": "engine",
+    "workshop-packs.spec.ts": "presentation",
     "workshop-removed.spec.ts": "engine"
   }
 }
