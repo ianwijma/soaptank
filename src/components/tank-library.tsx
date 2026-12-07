@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import { exportDesign, importDesign } from '@/game/services/profile';
 import { viewerTankIdentity } from '@/game/core/viewer-storage';
@@ -28,7 +28,10 @@ export function TankLibrary({
   onTry,
   onDelete,
   onBack,
+  accountSection,
 }: {
+  /** The account's own library, shown only while logged in (`AccountLibrarySection`). */
+  accountSection?: ReactNode;
   tanks: TankDesign[];
   /** Workshop tanks the player subscribed to: read-only, each at one fixed version. */
   subscriptions?: Subscription[];
@@ -103,7 +106,7 @@ export function TankLibrary({
           {notice}
         </p>
       ) : null}
-      {tanks.length || subscribed.length ? (
+      {tanks.length || subscribed.length || accountSection ? (
         <div className="saved-tanks">
           {tanks.map((t) => (
             <article key={`${t.id}:${t.avatar}:${viewerTankIdentity(t)}`}>
@@ -184,6 +187,7 @@ export function TankLibrary({
               </div>
             </article>
           ))}
+          {accountSection}
         </div>
       ) : (
         <div className="empty-library">

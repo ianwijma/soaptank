@@ -25,7 +25,7 @@ import {
   profileRecord,
 } from '../core/profile-validation';
 import { profileFromFile, profileToFile, readProfileValue } from '../core/profile-file';
-import type { Profile } from '../core/types';
+import type { Profile, TankDesign } from '../core/types';
 import { removeEditorDrafts } from './editor-drafts';
 import { runSaves } from './run-saves';
 
@@ -243,6 +243,22 @@ export function readSlots(chain: Chain = REAL): SlotReading[] {
     if (found.state === 'broken')
       return { info: { slot, state: 'broken', reason: found.reason }, expect };
     return { info: { slot, state: found.state }, expect };
+  });
+}
+
+/**
+ * The tanks of every slot that loads, with the slot and the profile's name, read fresh and never
+ * written: what the guest import at account creation offers (plan, "Library", decision 14). A
+ * slot that is empty, broken or unavailable has none. Never throws.
+ */
+export function readSlotTanks(
+  chain: Chain = REAL,
+): { slot: number; name: string; tanks: readonly TankDesign[] }[] {
+  return SLOTS.flatMap((slot) => {
+    const found = inspect(slot, chain);
+    return found.state === 'ok'
+      ? [{ slot, name: found.profile.name, tanks: found.profile.tanks }]
+      : [];
   });
 }
 

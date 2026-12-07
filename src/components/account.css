@@ -91,6 +91,85 @@
   color: #5b4300;
   font-size: 12px;
 }
+/* The account's library under the tanks of this device (decision 81). */
+.saved-tanks .account-library-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.account-library-save {
+  grid-column: 1 / -1;
+  display: flex;
+}
+.account-library-save .library-pill {
+  min-height: 30px;
+  padding: 0 14px;
+  border: 1px solid #c7f4ff55;
+  border-radius: 15px;
+  background: #a2d8e933;
+  color: #e9fbff;
+  font-size: 9px;
+  font-weight: bold;
+  letter-spacing: 0.8px;
+}
+.account-library-save .library-pill:hover {
+  background: #c9faff50;
+}
+/* The guest import (decision 14): the tanks of this device with a name field each. */
+.dialog.import-dialog {
+  width: min(560px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+}
+.import-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(300px, 40vh);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.import-list label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 10px;
+}
+.import-from {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.import-from small {
+  color: #d9f3f8;
+}
+/* A field in the light glass look; the input itself is the editor's `.editor-field input`. */
+.glass-field {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  border: 1px solid #ffffffaa;
+  background: #ffffff26;
+  color: #fff;
+}
+.glass-field input {
+  text-align: left;
+}
+.glass-field:focus-within {
+  border-color: #fff;
+  background: #ffffff40;
+}
+.import-failed {
+  margin: 8px 0;
+  padding: 8px 12px 8px 26px;
+  border-radius: 14px;
+  background: #ffe9a3;
+  color: #5b4300;
+  font-size: 12px;
+}
 /* The corner pill on the menu: the user pill, small, in the window's top left. */
 .account-pill {
   position: absolute;
