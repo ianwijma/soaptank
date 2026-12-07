@@ -4,7 +4,6 @@ import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import type { TankDesign } from '../src/game/core/types';
 import { stageResolution } from '../src/game/render/sharpness';
 import { watchForPageErrors } from './helpers/journey/app';
-import { dismissCreatorGuide } from './helpers/main-menu';
 import { expectTankInfoSettled } from './helpers/tank-info';
 import {
   beginRun,
@@ -380,11 +379,11 @@ test.describe('the window changes during a run', () => {
   });
 });
 
-// The editor opens over a run from the upgrade menu. It is a 550x450 screen: it shows at
-// min(draw size, fit) like the panels, on a window where that is less than the draw size.
+// The editor opens over a run from the upgrade menu. It is a window-filling screen: the stage keeps
+// one scale while it is open, and the run behind it is drawn for that scale.
 test.describe('1366x768: the editor opened over a run', () => {
   test.use({ viewport: { width: 1366, height: 768 } });
-  test('fits the window, at the fit scale, with the run kept behind it', async ({ page }) => {
+  test('fills the window, with the run kept behind it', async ({ page }) => {
     test.setTimeout(180000);
     const errors = watchForPageErrors(page);
     const device: Device = { name: '1366x768', width: 1366, height: 768, phone: false };
@@ -394,55 +393,41 @@ test.describe('1366x768: the editor opened over a run', () => {
     });
     const upgrade = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
     await expect(upgrade).toBeVisible({ timeout: 30000 });
-    // The upgrade screen fills the window; the editor over it shows at the fit, 1.7067 (at the draw
-    // size 2 it would be cut to the window's 768).
-    const fit = Math.min(1366 / 550, 768 / 450);
-    expect(fit).toBeLessThan(2);
+    // The upgrade screen fills the window, and so does the editor over it (E21: the new editor is a
+    // window-filling screen, not a 550x450 layout).
     await expectScreenFillsWindow(page, upgrade, '.dim-layer.upgrade-dim', 'upgrade screen');
     await upgrade
       .getByRole('button', { name: /^Edit / })
       .first()
       .click();
-    const creator = page.locator('.creator');
+    const creator = page.locator('.editor-screen');
     await expect(creator).toBeVisible({ timeout: 30000 });
-    // The screen is a creator: the stage is laid out at min(draw size, fit), once, and the editor
-    // is inside the window, centred.
-    await expect
-      .poll(() =>
-        page
-          .locator('.stage-space')
-          .evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).a),
-      )
-      .toBeCloseTo(fit, 5);
-    expect(await page.locator('.site-shell').getAttribute('data-stage-scale')).toBe('fit');
     const editor = (await creator.boundingBox())!;
-    expect(editor.x).toBeGreaterThanOrEqual(-0.5);
-    expect(editor.y).toBeGreaterThanOrEqual(-0.5);
-    expect(editor.x + editor.width).toBeLessThanOrEqual(1366.5);
-    expect(editor.y + editor.height).toBeLessThanOrEqual(768.5);
-    expect(Math.abs(editor.width - 550 * fit)).toBeLessThan(1.5);
-    expect(Math.abs(editor.x + editor.width / 2 - 683)).toBeLessThan(1.5);
-    expect(Math.abs(editor.y + editor.height / 2 - 384)).toBeLessThan(1.5);
-    // The run behind it is drawn for the same stage scale (no frame at another one): its visible
-    // area is the window over the fit, and the canvas still covers the window.
+    expect(Math.abs(editor.x)).toBeLessThan(1);
+    expect(Math.abs(editor.y)).toBeLessThan(1);
+    expect(Math.abs(editor.width - 1366)).toBeLessThan(1);
+    expect(Math.abs(editor.height - 768)).toBeLessThan(1);
+    // The run behind it is drawn for the stage scale the stage has (no frame at another one): its
+    // visible area is the window over that scale, and the canvas still covers the window.
+    const scale = await page
+      .locator('.stage-space')
+      .evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).a);
     const area = await withWorld(page, (world) => world.viewArea);
-    expect(Math.abs(area.width - 1366 / fit)).toBeLessThan(0.01);
+    expect(Math.abs(area.width - 1366 / scale)).toBeLessThan(0.01);
     const canvas = (await page.locator('.game-canvas canvas').boundingBox())!;
     // (At a fit scale such as 1.7067 the window in stage pixels is not whole: a hair of rounding.)
     [canvas.x, canvas.y, canvas.width - 1366, canvas.height - 768].forEach((n) =>
       expect(Math.abs(n)).toBeLessThan(0.05),
     );
-    // The editor's pointer mapping is exact at this scale: a click on its own EXIT lands.
-    await dismissCreatorGuide(page);
-    const leave = page.getByRole('button', { name: 'Exit tank creator', exact: true });
+    // A click at the drawn place of its Back button lands.
+    const leave = page.getByLabel('Editor tools').getByRole('button', {
+      name: 'Upgrade',
+      exact: true,
+    });
     await expect(leave).toBeVisible();
     const exit = (await leave.boundingBox())!;
-    // Inside the window, and a click at its drawn place lands (the stage's scale is exact).
     expect(exit.x + exit.width).toBeLessThanOrEqual(1366.5);
     await page.mouse.click(exit.x + exit.width / 2, exit.y + exit.height / 2);
-    const confirm = page.getByRole('dialog', { name: 'Exit tank creator?', exact: true });
-    await expect(confirm).toBeVisible();
-    await confirm.getByRole('button', { name: 'Exit without saving', exact: true }).click();
     // Back in the run the stage is at the draw size again, and the upgrade screen fills the window.
     await expect
       .poll(() =>
