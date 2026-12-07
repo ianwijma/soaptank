@@ -17,13 +17,6 @@ import { showBeamContracts } from './beam-contracts';
 import { showActorBehaviors } from './actor-behaviors';
 import { showPhasing } from './phasing';
 import { showSvgMasks } from './svg-masks';
-import { showCreatorStatistics } from './creator-stats';
-import { showCreatorPaletteRows } from './creator-palette';
-import { showCreatorText } from './creator-text';
-import { showCreatorSaveDialog } from './creator-save-dialog';
-import { showCreatorDetailsArt } from './creator-details-art';
-import { showCreatorSelectionInfo } from './creator-selection-info';
-import { showCreatorControls } from './creator-controls';
 import { showMainMenuFlow } from './main-menu';
 import { showHotkeyInput } from './hotkey-input';
 import { FieldVisit } from '../../src/game/core/field-visit';
@@ -181,41 +174,6 @@ async function reset() {
   if (fixture.value === 'hotkey-input') {
     unmountScreen = showHotkeyInput(stage);
     status.textContent = 'Ready · production keyboard input and profile validation';
-    return;
-  }
-  if (fixture.value === 'creator-stats') {
-    unmountScreen = showCreatorStatistics(stage);
-    status.textContent = 'Ready · isolated creator statistics';
-    return;
-  }
-  if (fixture.value === 'creator-palette-rows') {
-    unmountScreen = showCreatorPaletteRows(stage);
-    status.textContent = 'Ready · isolated locked creator palette';
-    return;
-  }
-  if (fixture.value === 'creator-save-dialog') {
-    unmountScreen = showCreatorSaveDialog(stage);
-    status.textContent = 'Ready · isolated creator save dialog';
-    return;
-  }
-  if (fixture.value === 'creator-selection-info') {
-    unmountScreen = showCreatorSelectionInfo(stage);
-    status.textContent = 'Ready · production selection-info popup lifecycle';
-    return;
-  }
-  if (fixture.value === 'creator-details-art') {
-    unmountScreen = await showCreatorDetailsArt(pack, stage);
-    status.textContent = 'Ready · creator details caches and thumbnail lifecycle';
-    return;
-  }
-  if (fixture.value === 'creator-text') {
-    unmountScreen = showCreatorText(stage);
-    status.textContent = 'Ready · isolated creator text fields';
-    return;
-  }
-  if (fixture.value === 'creator-controls') {
-    unmountScreen = showCreatorControls(stage);
-    status.textContent = 'Ready · isolated creator control components';
     return;
   }
   if (fixture.value === 'svg-masks') {

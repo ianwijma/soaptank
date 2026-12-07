@@ -1,8 +1,10 @@
 import {
   WorkshopAnswerError,
+  readWorkshopExists,
   readWorkshopPage,
   readWorkshopPublisher,
   readWorkshopTank,
+  workshopExistsPath,
   workshopListPath,
   workshopPublisherPath,
   workshopTankPath,
@@ -16,9 +18,11 @@ import {
  * The game's one way to talk to the workshop's public API (plan, workstream G, "Workshop
  * client"). The game is fully playable without it, so this client:
  *
- * - **Never speaks on its own.** Nothing here runs at start-up or in the background. A call
- *   happens only when something asks (a workshop page the player opened); `community` in
- *   `extensions.ts` and the game's menus make none.
+ * - **Speaks only when something asks.** Nothing here runs by itself. A call happens when a
+ *   workshop page, the version picker or an address asks, and once per game start, for a player
+ *   who holds subscribed tanks, to learn which of them were removed (`exists`, G19; the game
+ *   drops them "the next time it is online"); `community` in `extensions.ts` and the game's
+ *   menus make none.
  * - **Reads only.** `GET`, no cookie and no credentials (`credentials: 'omit'`), no custom header
  *   (so the browser never has to ask first), no referrer, no redirect followed. The public
  *   routes are open to any site and the same for everyone (docs/backend-security.md, section 3).
@@ -69,6 +73,11 @@ export interface WorkshopClient {
   tank(id: string, version?: number): Promise<WorkshopTank>;
   /** A publisher: their handle and the totals of their page. `not-found` when they have no page. */
   publisher(id: string): Promise<WorkshopPublisherPage>;
+  /**
+   * Which of these tanks (1 to 100 ids) the workshop still has: published and not removed. The
+   * game drops a removed tank from what a player holds on this answer (G19).
+   */
+  exists(ids: readonly string[]): Promise<string[]>;
 }
 
 export interface WorkshopClientOptions {
@@ -202,6 +211,11 @@ export function createWorkshopClient(options: WorkshopClientOptions): WorkshopCl
   }
 
   return {
+    exists: (ids) =>
+      ask(
+        () => workshopExistsPath(ids),
+        (answer) => readWorkshopExists(answer, ids),
+      ),
     list: (query) => ask(() => workshopListPath(query), readWorkshopPage),
     publisher: async (id) => {
       const publisher = await ask(() => workshopPublisherPath(id), readWorkshopPublisher);

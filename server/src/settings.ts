@@ -29,6 +29,13 @@ export const SETTINGS = {
     min: 1,
     max: 1000,
   },
+  'tanks-per-tier': {
+    description:
+      'How many tanks of each tier the weekly pack takes (decision 112). Read when a pack is built.',
+    default: 10,
+    min: 1,
+    max: 50,
+  },
 } as const satisfies Record<string, SettingDefinition>;
 
 export type SettingName = keyof typeof SETTINGS;

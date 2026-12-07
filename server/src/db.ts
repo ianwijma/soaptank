@@ -33,6 +33,21 @@ export function openDatabase(path: string): Connection {
   return { db: drizzle(sqlite, { schema }), sqlite, close: () => sqlite.close() };
 }
 
+type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * A transaction that reads and then writes, taking the write lock at the start. Another process
+ * (a scheduled job, `jobs/index.ts`) writes to the same file, and a plain (deferred) transaction
+ * that has read and then finds the file written to in between cannot upgrade: SQLite refuses at
+ * once, whatever `busy_timeout` says. An immediate transaction waits its turn instead.
+ */
+export function writeTransaction<T>(
+  connection: Pick<Connection, 'db'>,
+  work: (tx: Transaction) => T,
+): T {
+  return connection.db.transaction(work, { behavior: 'immediate' });
+}
+
 /** Whether the database answers a query. The only thing a health check needs to know of it. */
 export function databaseAnswers(connection: Pick<Connection, 'sqlite'>): boolean {
   try {

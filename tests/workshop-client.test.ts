@@ -252,6 +252,31 @@ describe('a call that works', () => {
     expect(server.calls).toHaveLength(0);
   });
 
+  test('asks which tanks still exist with one request, and reads the ones that do', async () => {
+    const server = fakeServer(() => json({ exist: ['b_2', 'a-1'] }));
+    const found = await clientOn(server.fetcher).exists(['a-1', 'b_2', 'gone', 'a-1']);
+    expect(server.calls.map((c) => c.url)).toEqual([`${API}/exists?tanks=a-1,b_2,gone`]);
+    expect(found.sort()).toEqual(['a-1', 'b_2']);
+  });
+
+  test('an answer to "which exist" that is not what was asked is refused, and nothing is guessed', async () => {
+    for (const body of [{}, { exist: 'a-1' }, { exist: ['other'] }, { exist: [3] }, []]) {
+      const server = fakeServer(() => json(body));
+      expect(await failure(clientOn(server.fetcher).exists(['a-1']))).toBe('bad-answer');
+    }
+  });
+
+  test('"which exist" is refused before it leaves for no tank, too many, or a bad id', async () => {
+    const server = fakeServer(() => json({ exist: [] }));
+    const client = clientOn(server.fetcher);
+    expect(await failure(client.exists([]))).toBe('refused');
+    expect(await failure(client.exists(['a b']))).toBe('refused');
+    expect(await failure(client.exists(Array.from({ length: 101 }, (_, i) => `tank${i}`)))).toBe(
+      'refused',
+    );
+    expect(server.calls).toEqual([]);
+  });
+
   test('an address with a path in the setting still asks the API host', async () => {
     const server = fakeServer(() => json(page()));
     await createWorkshopClient({ baseUrl: `${API}/some/path/`, fetch: server.fetcher }).list({

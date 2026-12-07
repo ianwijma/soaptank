@@ -64,7 +64,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.headers.has('RSC')) return;
   const path = decodeURIComponent(url.pathname);
-  if (FILES.has(path)) event.respondWith(answer(request, path, CACHE));
+  // A place inside the workshop (a tank, a publisher) is the workshop's one page: the page reads
+  // its place from the address, so the stored `/workshop` answers for all of them.
+  const stored = request.mode === 'navigate' && path.startsWith('/workshop/') ? '/workshop' : path;
+  if (FILES.has(stored)) event.respondWith(answer(request, stored, CACHE));
   // A file of an older build, asked for by a window that still runs it. Its name holds a hash
   // of its content, so any stored copy is the right one.
   else if (path.startsWith('/_next/static/')) event.respondWith(answer(request, path));

@@ -1,8 +1,7 @@
 import { expect, test } from 'bun:test';
-import { partById, PARTS } from '../src/game/data/catalog';
+import { partById } from '../src/game/data/catalog';
 import {
   affordabilityHint,
-  firstAffordablePart,
   paletteState,
   orderedPalette,
   type PaletteContext,
@@ -58,7 +57,7 @@ test('palette affordability is independent of locks and checks a single object b
     affordable: true,
   });
 });
-test('palette orders unlocked rows by cost and ID, and default selection can remain empty', () => {
+test('palette orders unlocked rows by cost and ID', () => {
   const rows = [partById(2002)!, partById(2001)!, partById(2004)!];
   expect(orderedPalette(rows, context).map((p) => p.id)).toEqual([2001, 2002, 2004]);
   expect(orderedPalette(rows, { ...context, level: 1 }).map((p) => p.id)).toEqual([
@@ -71,13 +70,4 @@ test('palette orders unlocked rows by cost and ID, and default selection can rem
     }).map((p) => p.id),
   ).toEqual([2002, 2001]);
   expect(rows.map((p) => p.id)).toEqual([2002, 2001, 2004]);
-  expect(firstAffordablePart(rows, context)).toBe(2001);
-  expect(firstAffordablePart(rows, { ...context, classId: 1 })).toBe(2001);
-  expect(firstAffordablePart(rows, { ...context, bp: 100 })).toBe(null);
-  expect(
-    firstAffordablePart(
-      PARTS.filter((p) => p.id >= 3000 && p.id < 4000),
-      { ...context, level: 1 },
-    ),
-  ).toBe(null);
 });

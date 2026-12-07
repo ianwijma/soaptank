@@ -404,6 +404,8 @@ describe('a new version', () => {
       ann.userId,
       id,
     ]);
+    // To anyone but the owner a removed tank is not there at all.
+    expect((await addVersion(bob, id, { code: code() })).status).toBe(404);
     const removed = await addVersion(ann, id, { code: code() });
     expect(removed.status).toBe(403);
     expect(await json(removed)).toMatchObject({ error: 'removed' });

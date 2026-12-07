@@ -36,13 +36,25 @@ import type { WindowView } from '@/game/core/view-geometry';
 import { usePathname } from 'next/navigation';
 import { workshopReferenceOfKey, workshopTankKey, type FrameScreen } from '@/game/core/app-frame';
 import { subscriptionOf, subscriptionOfId } from '@/game/core/subscriptions';
-import {
-  copySubscription,
-  subscribeProfile,
-  unsubscribeProfile,
-} from '@/game/services/workshop-library';
 import type { TankPageHandlers } from './workshop/tank-page';
 import { loadWorkshopTank } from '@/game/services/workshop-open';
+import type { Subscription } from '@/game/core/subscriptions';
+import {
+  copySubscription,
+  markSeenProfile,
+  noteLatestProfile,
+  pickVersionProfile,
+  subscribeProfile,
+  subscribedDesigns,
+  subscribedEnemyDesigns,
+  unsubscribeProfile,
+  type CopyResult,
+} from '@/game/services/workshop-library';
+import {
+  dropRemovedProfile,
+  removedNotice,
+  removedSubscriptions,
+} from '@/game/services/workshop-removed';
 import {
   advance,
   createHistory,
@@ -86,12 +98,10 @@ import { MainMenu } from './main-menu';
 import { MainMenuMotion } from '@/game/core/main-menu';
 import { GameHud } from './game-hud';
 import { SettingsPanel } from './settings-panel';
-import { TankCreator } from './tank-creator';
 import { EditorScreen } from './editor/editor-screen';
 import { WorkshopScreen } from './workshop/workshop-screen';
 import { workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
-import { legacyCreatorRequested } from '@/game/core/editor-layout';
-import type { CreatorSaveResult } from './creator-save-dialog';
+import type { CreatorSaveResult } from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import type { EditorSnapshots } from '@/game/simulation/editor-history';
 import {
@@ -109,6 +119,7 @@ import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
 import { ownKey, stampLibrary } from '@/game/core/library-order';
+import { VersionPicker } from './version-picker';
 import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel, type PauseControls } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
@@ -183,12 +194,6 @@ export default function GameShell() {
   const drafts = useRef<EditorDrafts>({});
   /** Drafts whose tank was saved or deleted, still on the device until the profile write lands. */
   const endedDrafts = useRef<string[]>([]);
-  // The new editor is the editor everywhere (a run's edit opens it in run mode). Until the old
-  // creator's code is deleted (step 9, row E22), the browser specs that still run against it ask for
-  // it with a cookie (`core/editor-layout.ts`), read once.
-  const [legacyCreatorAsked] = useState(
-    () => typeof document !== 'undefined' && legacyCreatorRequested(document.cookie),
-  );
   const [pack, setPack] = useState<AssetPack | null>(null),
     [profile, setProfile] = useState<Profile | null>(null),
     [screen, setScreen] = useState<Screen>('menu'),
@@ -201,7 +206,6 @@ export default function GameShell() {
     [editor, setEditor] = useState<EditorContext | null>(null),
     [storageError, setStorageError] = useState(false),
     [audio, setAudio] = useState<AudioManager | null>(null);
-  const showsNewEditor = !legacyCreatorAsked;
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
   // The test arena's slow motion; every visit starts at the normal pace.
   const [pace, setPace] = useState<Pace>(1);
@@ -221,6 +225,8 @@ export default function GameShell() {
   // gets no screen commit while it is set: a commit of the screen the player came from would be
   // taken for the area change the address asked for, and push that screen's address over the link.
   const loading = useRef(0);
+  // The subscribed tank whose version picker is open over the library (null: none).
+  const [pickingId, setPickingId] = useState<string | null>(null);
   const startedProfile = useRef<Profile | null>(null);
   // The enemy tank a test from the editor fights, for that one visit (it is in the arena's
   // opponent list for good); `opponentToPlace` is whether it is still to be put in the field.
@@ -297,7 +303,11 @@ export default function GameShell() {
   // The run in play writes no run save: the player is told for as long as it goes on.
   const [runUnsaved, setRunUnsaved] = useState(false);
   // A continued run draws its offers from the library in its save, until the player's changes.
-  const savedLibrary = useRef<{ world: World; tanks: TankDesign[] } | null>(null);
+  const savedLibrary = useRef<{
+    world: World;
+    tanks: TankDesign[];
+    subscribed: TankDesign[];
+  } | null>(null);
   const shownScreen = useRef<Screen>(screen);
   useLayoutEffect(() => {
     shownScreen.current = screen;
@@ -436,15 +446,31 @@ export default function GameShell() {
     },
     [],
   );
+  // The subscribed tanks as designs, at the versions held: choices of the upgrade menu when their
+  // role is the player's (G13), and enemies of a run when their source is on and their role is the
+  // enemy's. A tank for both roles is both (decision 160).
+  const subscribed = useMemo(
+    () => subscribedDesigns(profile?.subscriptions ?? []),
+    [profile?.subscriptions],
+  );
+  const subscribedEnemies = useMemo(
+    () => subscribedEnemyDesigns(profile?.subscriptions ?? []),
+    [profile?.subscriptions],
+  );
   useEffect(() => {
     // The profile library stays live while the editor child is open.
     const kept = savedLibrary.current;
-    if (world && profile && !(kept?.world === world && kept.tanks === profile.tanks))
+    if (
+      world &&
+      profile &&
+      !(kept?.world === world && kept.tanks === profile.tanks && kept.subscribed === subscribed)
+    )
       world.command({
         type: 'set-avatar-library',
-        designs: profile.tanks.filter((tank) => tank.avatar),
+        // The player's own tanks and the subscribed ones whose role is the player's (G13).
+        designs: [...profile.tanks, ...subscribed].filter((tank) => tank.avatar),
       });
-  }, [world, profile?.tanks]);
+  }, [world, profile?.tanks, subscribed]);
   /** Saves the profile and shows whether the browser took it. */
   function persist(next: Profile) {
     const saved = saveProfile(next);
@@ -472,6 +498,7 @@ export default function GameShell() {
   function showScreen(next: Screen) {
     openToken.current += 1;
     loading.current = 0;
+    setPickingId(null);
     // Nothing of an arena is kept: leaving it drops its World, and the next visit makes another.
     if (screen === 'arena' && next !== 'arena') {
       // Back and Forward can leave with the pause screen's settings open: they close with it.
@@ -517,7 +544,8 @@ export default function GameShell() {
    */
   function beginRun(sources: EnemySources, history: TankDesign[], replace: boolean) {
     if (!profile) return;
-    const localTanks = communityTanks(sources, profile.tanks);
+    // The designs are copied into the run: a version picked later does not change it (G13).
+    const localTanks = communityTanks(sources, profile.tanks, subscribedEnemies);
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
@@ -537,7 +565,7 @@ export default function GameShell() {
         undefined,
         stage.effects,
         profileClass,
-        profile.tanks.filter((tank) => tank.avatar),
+        [...profile.tanks, ...subscribed].filter((tank) => tank.avatar),
         undefined,
         profile.secondaryHelpSeen,
         false,
@@ -549,15 +577,16 @@ export default function GameShell() {
   /**
    * The fallback after a game update (plan, workstream C): the saved run cannot be restored, so a
    * run starts again with the profile's tank of each level, at the highest of them, and takes the
-   * old save's place. It has the enemy choice of the saved run, with the player's enemy tanks as
-   * the profile has them now.
+   * old save's place. It has the enemy choice of the saved run, every source of it (decision 161),
+   * with the player's enemy tanks and the subscribed ones as the profile has them now. A save that
+   * names no source has the choice it had before sources existed.
    */
-  function restartRun(localSources: boolean) {
+  function restartRun(localSources: boolean, chosen?: EnemySources) {
     if (!profile) return;
     const history = profile.progression;
     // The editor's class allowance is the session's: the run had reached these levels.
     if (history.length > 1) profileClass.recordUpgrade(history.length - 1);
-    beginRun(enemySourcesOf(localSources), history, true);
+    beginRun(chosen ?? enemySourcesOf(localSources), history, true);
   }
   /**
    * Goes on with the saved run: from where it was, or, for a save of an older version, from the
@@ -575,7 +604,7 @@ export default function GameShell() {
     resuming.current = false;
     if (at !== liveSession.current || shownScreen.current !== 'menu') return;
     lookup.current = Promise.resolve(found);
-    if (found.status === 'outdated') return restartRun(found.localSources);
+    if (found.status === 'outdated') return restartRun(found.localSources, found.enemySources);
     const restored =
       found.status === 'continue' || found.status === 'older-backup'
         ? restoreCheckpoint(found.checkpoint, {
@@ -589,7 +618,7 @@ export default function GameShell() {
       // The editor's class allowance is the session's: the run had reached these levels.
       const reached = next.progression.history.length - 1;
       if (reached > 0) profileClass.recordUpgrade(reached);
-      savedLibrary.current = { world: next, tanks: profile.tanks };
+      savedLibrary.current = { world: next, tanks: profile.tanks, subscribed };
       // The restore moved the field before anything listened: the background follows now.
       stage.background.move(next.player.x, next.player.y);
       // Saving over the backup of a newer save would push that save out: nothing is written.
@@ -718,6 +747,18 @@ export default function GameShell() {
       // A tank that joined is the library's newest entry (decision 140).
       return tanks === p.tanks ? p : stampLibrary({ ...p, tanks }, ownKey(tank.id), Date.now());
     });
+  }
+  /**
+   * "Copy to library" on a subscribed tank: an editable copy of the version held (decision 102).
+   * The answer says what happened, for the library's message.
+   */
+  function copySubscribed(subscription: Subscription): CopyResult['status'] {
+    if (!profile) return 'unreadable';
+    const now = Date.now();
+    const result = copySubscription(profile, subscription, now);
+    if (result.status === 'copied')
+      updateProfile((p) => copySubscription(p, subscription, now).profile);
+    return result.status;
   }
   /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
   function tryInArena(tank: TankDesign) {
@@ -924,13 +965,15 @@ export default function GameShell() {
     if (!tank) return;
     // The draft is gone, so a test in the arena and back must find the saved build, not the one the
     // editor opened on: it becomes the starting point (a later change starts a draft again).
-    // Only for the new editor, which stays open after a save and has the arena to go to.
+    // Only outside a run: the editor stays open after a save and has the arena to go to.
     setEditor({
       ...editor,
       saved: true,
-      // The save is the player's own tank now: the address no longer names the workshop's.
+      // The save is the player's own tank now: the address no longer names the workshop's but the
+      // new library tank, like any library tank's (a reload opens it).
       workshopKey: undefined,
-      ...(showsNewEditor && !inRun
+      ...(editor.workshopKey && !inRun ? { slotTank: tank } : {}),
+      ...(!inRun
         ? {
             // (The id stays: it keys the mounted editor.)
             initial: { ...structuredClone(design), id: editor.initial.id },
@@ -1102,7 +1145,7 @@ export default function GameShell() {
    * an unsaved copy to edit (UNCONFIRMED: the plan does not say what the editor does with a tank
    * that is not the player's own), which saves as a tank of the player's own.
    */
-  function openWorkshopTank(key: string, target: 'creator' | 'arena') {
+  function openWorkshopTank(key: string, target: 'creator' | 'arena', as?: 'try' | 'fight') {
     const reference = workshopReferenceOfKey(key);
     // At the start, the address opens in the same step that loads the profile, before the state
     // holds it: the profile just loaded is the one to look in.
@@ -1124,14 +1167,16 @@ export default function GameShell() {
         return;
       }
       if (target === 'creator') return edit(loaded.design, false, false, key);
-      if (drivableInArena(loaded.design)) {
+      if (as !== 'fight' && drivableInArena(loaded.design)) {
         setArenaChoice(loaded.design);
         setArenaOpponent(null);
         opponentToPlace.current = false;
       } else {
-        // An enemy tank is fought: it stands in the field against the last-used player tank.
+        // An enemy tank is fought: it stands in the field against the last-used player tank. The
+        // workshop page's "Fight it" asks for this on a tank marked for both roles too, which then
+        // stands there as an enemy (`avatar` off).
         setArenaChoice(null);
-        setArenaOpponent({ ...loaded.design, id: ARENA_EDITOR_TEST_ID });
+        setArenaOpponent({ ...loaded.design, avatar: false, id: ARENA_EDITOR_TEST_ID });
         opponentToPlace.current = true;
       }
       setArenaTankKey(key);
@@ -1172,14 +1217,13 @@ export default function GameShell() {
         ? 'Your library is full. Remove a tank to make room.'
         : 'This tank cannot be read by this version of the game.';
     },
-    onUse: (tank) =>
+    onUse: (tank, as) =>
       openWorkshopTank(
-        workshopTankKey({
-          id: tank.id,
-          // The latest version is the plain address.
-          version: tank.version.version === tank.latestVersion ? undefined : tank.version.version,
-        }),
+        // The version the page shows, named: with none named, a tank of the player's own opens
+        // as its working copy and a subscription as the version held, not the one on the page.
+        workshopTankKey({ id: tank.id, version: tank.version.version }),
         'arena',
+        as,
       ),
   };
   /** The arena drives the tank `?tank=local:<id>` names; the last-used one when it names none. */
@@ -1249,6 +1293,29 @@ export default function GameShell() {
     };
   }, [stage]);
   if (profile) library.current = profile.tanks;
+  // Removed tanks leave the device the next time it is online (G19): once per game start, a player
+  // who holds subscribed tanks asks the workshop which of them are still there and drops the rest.
+  // A workshop that does not answer drops nothing, and the game never waits for it.
+  const removalChecked = useRef(0);
+  // The subscriptions as they are now, for an answer that comes in after the player changed them.
+  const subscriptionsNow = useRef<readonly Subscription[]>([]);
+  subscriptionsNow.current = profile?.subscriptions ?? [];
+  useEffect(() => {
+    if (!pack || !profile || removalChecked.current === session) return;
+    removalChecked.current = session;
+    if (profile.subscriptions.length === 0) return;
+    void removedSubscriptions(profile.subscriptions).then((answered) => {
+      // The player left this profile meanwhile: the answer is not theirs to act on.
+      if (answered.length === 0 || session !== liveSession.current) return;
+      // A tank the player unsubscribed from meanwhile is not told about.
+      const removed = answered.filter((gone) =>
+        subscriptionsNow.current.some((held) => held.id === gone.id),
+      );
+      if (removed.length === 0) return;
+      updateProfile((p) => dropRemovedProfile(p, removed));
+      setAddressNotice(removedNotice(removed));
+    });
+  }, [pack, profile, session]);
   // The tank the address names can change with no screen change (Try It in the arena).
   const shownTankId = shownTank();
   useEffect(() => {
@@ -1538,33 +1605,16 @@ export default function GameShell() {
                 ) : null}
               </>
             ) : null}
-            {pack && profile && screen === 'creator' && editor && !showsNewEditor ? (
-              <TankCreator
-                key={`${session}:${editor.initial.id}`}
-                pack={pack}
-                overGame={editor.returnTo === 'game'}
-                initial={editor.initial}
-                initialSaveName={editor.saveName}
-                initialHistory={editor.history}
-                onWork={keepWork}
-                helpSeen={profile.creatorHelpSeen}
-                onHelpStart={() => updateProfile((p) => ({ ...p, creatorHelpSeen: true }))}
-                level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : 6}
-                unlockedParts={editor.returnTo === 'game' ? world?.unlockedParts : undefined}
-                profileMaxClass={profileClass.value}
-                maxClass={
-                  editor.returnTo === 'game' ? classLimitForLevel(world?.progression.level ?? 0) : 6
-                }
-                onSave={saveTank}
-                onImportCode={copyToLibrary}
-                onExit={() => exitEditor()}
-                exitGuard={exitGuard}
-              />
-            ) : null}
             {pack && profile && screen === 'library' ? (
               <TankLibrary
                 key={session}
                 tanks={profile.tanks}
+                subscriptions={profile.subscriptions}
+                onCopy={copySubscribed}
+                onUnsubscribe={(subscription) =>
+                  updateProfile((p) => unsubscribeProfile(p, subscription.id))
+                }
+                onOpenVersions={setPickingId}
                 onBack={() => showScreen('menu')}
                 onEdit={(t) => edit(t)}
                 onTry={tryInArena}
@@ -1631,6 +1681,7 @@ export default function GameShell() {
                 <EnemySourcesScreen
                   choice={sourcesDraft ?? profile.enemySources}
                   library={profile.tanks}
+                  subscribed={subscribedEnemies}
                   useAvatars={continueRun}
                   canUseAvatars={profile.progression.length > 0}
                   onChange={setSourcesDraft}
@@ -1643,8 +1694,32 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
+      {/* The version picker is a window-sized pop-up of the library: real pixels, like the editor. */}
+      {pack && profile && screen === 'library' && pickingId
+        ? (() => {
+            const picking = profile.subscriptions.find((held) => held.id === pickingId);
+            return picking ? (
+              <div className="vp-window">
+                <VersionPicker
+                  key={`${session}:${picking.id}`}
+                  subscription={picking}
+                  onOpened={() => updateProfile((p) => markSeenProfile(p, picking.id))}
+                  // The newest version the workshop has is noted first, and then counts as seen: the
+                  // picker is open, which is what "seen" means (decision 128).
+                  onLatest={(latest, uses) =>
+                    updateProfile((p) =>
+                      markSeenProfile(noteLatestProfile(p, picking.id, latest, uses), picking.id),
+                    )
+                  }
+                  onPick={(tank) => updateProfile((p) => pickVersionProfile(p, tank, Date.now()))}
+                  onClose={() => setPickingId(null)}
+                />
+              </div>
+            ) : null;
+          })()
+        : null}
       {/* The new editor fills the window, so it sits beside the stage, not in its scaled box. */}
-      {pack && profile && screen === 'creator' && editor && showsNewEditor ? (
+      {pack && profile && screen === 'creator' && editor ? (
         <EditorScreen
           key={`${session}:${editor.initial.id}`}
           initial={editor.initial}
