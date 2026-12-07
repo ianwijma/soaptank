@@ -44,6 +44,41 @@ test('the extent of a plain circle is its radius, plus half its outline', () => 
   expect(shapesExtent(moved)).toBeCloseTo(5 + 6 + 2);
 });
 
+test('the extent follows a turned ellipse and a turned matrix', () => {
+  const shape = (
+    matrix: readonly [number, number, number, number, number, number],
+    rotation: number,
+    stroke?: number,
+  ) => [
+    {
+      part: 'p',
+      matrix,
+      alpha: 1,
+      ellipses: [
+        {
+          x: 0,
+          y: 0,
+          rx: 6,
+          ry: 2,
+          rotation,
+          fill: [0, 0, 0] as const,
+          stroke: stroke ? { color: [0, 0, 0] as const, width: stroke } : undefined,
+        },
+      ],
+    },
+  ];
+  const identity = [1, 0, 0, 1, 0, 0] as const;
+  // A long ellipse lying flat reaches 6; stood up by a quarter turn it reaches 6 the other way.
+  expect(shapesExtent(shape(identity, 0))).toBeCloseTo(6);
+  expect(shapesExtent(shape(identity, Math.PI / 2))).toBeCloseTo(6);
+  // At 45 degrees it reaches sqrt((6^2 + 2^2) / 2) on both axes.
+  expect(shapesExtent(shape(identity, Math.PI / 4))).toBeCloseTo(Math.sqrt(20));
+  // The same ellipse under a matrix that turns a quarter (x to y, y to -x), with a scale of 2.
+  expect(shapesExtent(shape([0, 2, -2, 0, 0, 0], 0))).toBeCloseTo(12);
+  // A shift of the matrix and an outline under a scale of 3: half of 1 times 3 more.
+  expect(shapesExtent(shape([3, 0, 0, 3, 10, 0], 0, 1))).toBeCloseTo(10 + 18 + 1.5);
+});
+
 test('the art of every part fits inside its icon, with the margin to spare', () => {
   const over: string[] = [];
   for (const id of ids) {
