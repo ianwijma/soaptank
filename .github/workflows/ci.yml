@@ -48,11 +48,9 @@ jobs:
       # measured per-test timings, to make the slowest slice as short as
       # possible (see docs/delivery.md). If they no longer match the number of
       # tests, Playwright scales them, and every test still runs exactly once.
-      # The old creator's specs are a second Playwright project (e2e/legacy-creator.ts),
-      # so they come after all the others; the weights were cut for that order
-      # (step 9, rows E21d and E21e, from the per-test timings of #237's run, with a test
-      # group going to the slice that holds its first test) and are cut again as row E22
-      # retires them.
+      # The old creator's specs are retired (step 9, row E22): one Playwright project runs
+      # every spec in file order. The weights were cut when the old creator's specs came
+      # last (rows E21d and E21e) and are cut again in the last PR of row E22 (E22i).
       # GitHub's free plan runs at most 20 jobs at once. The slices, the
       # playthrough, the rule tests and the recorded runs start together, so
       # keep slices + 4 at 19 or fewer to leave room: 15 slices + playthrough

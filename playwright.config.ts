@@ -1,16 +1,10 @@
 import { defineConfig } from '@playwright/test';
 import { existsSync } from 'node:fs';
-import { LEGACY_CREATOR_SPECS, LEGACY_CREATOR_STATE } from './e2e/legacy-creator';
 
-const legacy = LEGACY_CREATOR_SPECS.map((name) => `**/${name}`);
 export default defineConfig({
   testDir: './e2e',
-  // The new editor is the editor everywhere. The specs that still run against the old creator
-  // (`e2e/legacy-creator.ts`, until row E22 retires them) run with its cookie.
-  projects: [
-    { name: 'editor', testIgnore: legacy },
-    { name: 'old-creator', testMatch: legacy, use: { storageState: LEGACY_CREATOR_STATE } },
-  ],
+  // The new editor is the editor everywhere: one project runs every spec.
+  projects: [{ name: 'editor' }],
   outputDir: './test-results/playwright',
   fullyParallel: false,
   workers: 1,
