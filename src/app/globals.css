@@ -1199,6 +1199,10 @@ p {
   background: #e8b95e24;
   color: #f3dcae;
 }
+.sources-chips li[data-subscribed='true'] {
+  background: #9be28f24;
+  color: #d3f3cd;
+}
 .sources-note {
   margin: auto 0 0;
   padding-top: 8px;
