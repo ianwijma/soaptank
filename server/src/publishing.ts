@@ -1,5 +1,6 @@
 import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { writeTransaction, type Connection, type Db } from './db';
+import { foldHandle, holderOfHandle } from './handle-key';
 import { newId } from './ids';
 import { packEntries, tanks, tankVersions, users } from './schema';
 import { versionFieldsOf, type CheckedTank } from './tank-submission';
@@ -92,9 +93,11 @@ export function publishNewTank(
       let publisherHandle = owner.handle;
       if (publisherHandle === null) {
         if (handle === undefined) return { ok: false, error: 'handle_required' };
-        const taken = tx.select({ id: users.id }).from(users).where(eq(users.handle, handle)).get();
-        if (taken) return { ok: false, error: 'handle_taken' };
-        tx.update(users).set({ handle }).where(eq(users.id, ownerId)).run();
+        if (holderOfHandle(tx, handle)) return { ok: false, error: 'handle_taken' };
+        tx.update(users)
+          .set({ handle, handleKey: foldHandle(handle) })
+          .where(eq(users.id, ownerId))
+          .run();
         creditBlankPackEntries(tx, ownerId, handle);
         publisherHandle = handle;
       } else if (handle !== undefined) {
@@ -209,10 +212,13 @@ export function changeHandle(
       const account = tx.select().from(users).where(eq(users.id, userId)).get();
       if (!account || account.deletedAt !== null)
         return { ok: false as const, error: 'not_found' as const };
-      const other = tx.select({ id: users.id }).from(users).where(eq(users.handle, handle)).get();
+      const other = holderOfHandle(tx, handle);
       if (other && other.id !== userId)
         return { ok: false as const, error: 'handle_taken' as const };
-      tx.update(users).set({ handle }).where(eq(users.id, userId)).run();
+      tx.update(users)
+        .set({ handle, handleKey: foldHandle(handle) })
+        .where(eq(users.id, userId))
+        .run();
       creditBlankPackEntries(tx, userId, handle);
       return { ok: true as const, handle };
     });
