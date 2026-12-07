@@ -30,7 +30,11 @@ const subscription = {
 
 async function withProfile(page: Page, extra: Record<string, unknown> = {}) {
   await page.addInitScript(
-    (record) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(record)),
+    // Only the first load seeds it: a reload keeps what the player did (a save).
+    (record) => {
+      if (localStorage.getItem('soaptank.profile.v1') === null)
+        localStorage.setItem('soaptank.profile.v1', JSON.stringify(record));
+    },
     {
       version: 10,
       creatorHelpSeen: true,
@@ -126,6 +130,30 @@ test('a subscribed tank opens in the editor from the profile, and a reload retur
   await expect(shownName(page)).toHaveText('Held tank');
   expect(where(page).tank).toBe('held');
   expect(seen).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('after Save the address names the new library tank, and a reload opens it', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await fakeWorkshop(page, {});
+  await withProfile(page);
+  await page.goto('/editor?tank=held');
+  await pressPlay(page);
+  await expect(shownName(page)).toHaveText('Held tank');
+  await shownName(page).click();
+  await page.getByLabel('Editor tools').getByRole('textbox', { name: 'Tank name' }).fill('My copy');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
+  await expect(page.getByLabel('Editor tools').getByText('Saved to library')).toBeVisible();
+  // Not the workshop's tank any more, but the library tank the save made.
+  await expect.poll(() => where(page).tank).toMatch(/^local:L\d+$/);
+  expect(where(page).path).toBe('/editor');
+  expect(where(page).version).toBeNull();
+  await page.reload();
+  await pressPlay(page);
+  await expect(shownName(page)).toHaveText('My copy');
   expect(errors).toEqual([]);
 });
 
