@@ -465,6 +465,11 @@ export interface Profile {
    * version that never moves by itself (`core/subscriptions.ts`). Kept per profile slot.
    */
   subscriptions: Subscription[];
+  /**
+   * When each library entry was last changed or added (milliseconds), for the order of My tanks
+   * (`core/library-order.ts`): the key of an own tank or of a subscription gives the time.
+   */
+  libraryChanged: Record<string, number>;
   nextTankId: number;
 }
 export interface WorldEvent {

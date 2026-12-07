@@ -7,6 +7,7 @@ import { DEFAULT_ENEMY_SOURCES, validEnemySources } from './enemy-sources';
 import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
+import { validLibraryChanged } from './library-order';
 import { validSubscriptions } from './subscriptions';
 import { MAX_CODE_LENGTH, isBuildCode } from './tank-code-v2';
 import { validHotkey, canonicalHotkey, validPadCode } from './hotkeys';
@@ -45,6 +46,7 @@ export function defaultProfile(): Profile {
     achievements: [],
     favoriteTanks: [],
     subscriptions: [],
+    libraryChanged: {},
     nextTankId: 10000001,
   };
 }
@@ -259,6 +261,7 @@ export function validateProfile(record: Record<string, unknown>, version: number
       : [],
     favoriteTanks: validFavorites(p.favoriteTanks),
     subscriptions: validSubscriptions(p.subscriptions),
+    libraryChanged: validLibraryChanged(p.libraryChanged),
     nextTankId: Number.isSafeInteger(p.nextTankId) ? p.nextTankId! : 10000001,
   };
 }

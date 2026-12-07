@@ -1,38 +1,21 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import { exportDesign, importDesign } from '@/game/services/profile';
 import { viewerTankIdentity } from '@/game/core/viewer-storage';
-import type { Subscription } from '@/game/core/subscriptions';
-import { subscriptionDesign, type CopyResult } from '@/game/services/workshop-library';
 import { SharePanel } from './share-panel';
 import { TankCodeDialog } from './tank-code-dialog';
 import { TankPreview } from './tank-preview';
 import { Icon } from './ui';
-
-const COPY_NOTICE: Record<CopyResult['status'], (name: string) => string> = {
-  copied: (name) => `${name} is now one of your own tanks, and you can edit it.`,
-  full: () => 'Your library is full. Delete a tank to make room.',
-  unreadable: () => 'This tank cannot be read, so it cannot be copied.',
-};
-
 export function TankLibrary({
   tanks,
-  subscriptions = [],
   onEdit,
   onImport,
   onTry,
   onDelete,
-  onCopy,
-  onUnsubscribe,
   onBack,
 }: {
   tanks: TankDesign[];
-  /** Workshop tanks the player subscribed to: read-only, each at one fixed version. */
-  subscriptions?: Subscription[];
-  /** Copy a subscribed tank to the library as an editable tank of the player's own. */
-  onCopy?: (subscription: Subscription) => CopyResult['status'];
-  onUnsubscribe?: (subscription: Subscription) => void;
   onEdit: (t: TankDesign) => void;
   onImport: (t: TankDesign) => void;
   /** Drive a tank from a code in the arena, without adding it to the library. */
@@ -43,18 +26,7 @@ export function TankLibrary({
   const [error, setError] = useState(''),
     [deleting, setDeleting] = useState<TankDesign | null>(null),
     [pasting, setPasting] = useState(false),
-    [sharing, setSharing] = useState<TankDesign | null>(null),
-    [leaving, setLeaving] = useState<string | null>(null),
-    [notice, setNotice] = useState('');
-  // A subscribed tank is drawn from its code; one that cannot be read keeps a card to unsubscribe.
-  const subscribed = useMemo(
-    () =>
-      subscriptions.map((subscription) => ({
-        subscription,
-        design: subscriptionDesign(subscription),
-      })),
-    [subscriptions],
-  );
+    [sharing, setSharing] = useState<TankDesign | null>(null);
   return (
     <div className="tank-library stage-background">
       <div className="library-top">
@@ -91,12 +63,7 @@ export function TankLibrary({
           {error}
         </p>
       ) : null}
-      {notice ? (
-        <p className="library-notice" role="status">
-          {notice}
-        </p>
-      ) : null}
-      {tanks.length || subscribed.length ? (
+      {tanks.length ? (
         <div className="saved-tanks">
           {tanks.map((t) => (
             <article key={`${t.id}:${t.avatar}:${viewerTankIdentity(t)}`}>
@@ -123,42 +90,6 @@ export function TankLibrary({
                 ) : (
                   <button onClick={() => setDeleting(t)}>Delete</button>
                 )}
-              </div>
-            </article>
-          ))}
-          {subscribed.length ? <h3 className="saved-heading">SUBSCRIBED</h3> : null}
-          {subscribed.map(({ subscription, design }) => (
-            <article key={subscription.id} className="subscribed-tank" data-tank={subscription.id}>
-              <div className="saved-tank-image">
-                {design ? <TankPreview tank={design} size={110} /> : null}
-                <strong>{subscription.name}</strong>
-                <span>
-                  by {subscription.handle ?? 'deleted user'} · Subscribed · v{subscription.version}
-                </span>
-              </div>
-              <div>
-                {design?.avatar ? <button onClick={() => onTry(design)}>Try</button> : null}
-                {design && onCopy ? (
-                  <button
-                    onClick={() => setNotice(COPY_NOTICE[onCopy(subscription)](subscription.name))}
-                  >
-                    Copy to library
-                  </button>
-                ) : null}
-                {onUnsubscribe ? (
-                  leaving === subscription.id ? (
-                    <button
-                      onClick={() => {
-                        onUnsubscribe(subscription);
-                        setLeaving(null);
-                      }}
-                    >
-                      Confirm unsubscribe
-                    </button>
-                  ) : (
-                    <button onClick={() => setLeaving(subscription.id)}>Unsubscribe</button>
-                  )
-                ) : null}
               </div>
             </article>
           ))}

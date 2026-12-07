@@ -45,7 +45,13 @@ test('step 7 -> 8 gives an older profile an empty favorites list and keeps the r
   });
   expect(upgradeProfile(stored)).toEqual({
     ok: true,
-    value: { ...stored, version: PROFILE_VERSION, favoriteTanks: [], subscriptions: [] },
+    value: {
+      ...stored,
+      version: PROFILE_VERSION,
+      favoriteTanks: [],
+      subscriptions: [],
+      libraryChanged: {},
+    },
   });
   // The whole chain from version 1 ends with the list too, and the input is untouched.
   const old = { version: 1 };
@@ -95,12 +101,12 @@ test('step 8 -> 9 gives a tank that holds an old code the new code of its own pa
   });
 });
 
-test('step 9 -> 10 gives an older profile no subscriptions and keeps the rest', () => {
+test('step 9 -> 10 gives an older profile no subscriptions and no library times, and keeps the rest', () => {
   const stored = { version: 9, name: 'Ada', tanks: [], favoriteTanks: ['L1'] };
   const frozen = structuredClone(stored);
   expect(upgradeProfile(stored, PROFILE_UPGRADES, 10)).toEqual({
     ok: true,
-    value: { ...stored, version: 10, subscriptions: [] },
+    value: { ...stored, version: 10, subscriptions: [], libraryChanged: {} },
   });
   expect(stored).toEqual(frozen);
   const all = upgradeProfile({ version: 1 });

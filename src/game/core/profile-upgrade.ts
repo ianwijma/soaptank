@@ -92,8 +92,9 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
       if (Array.isArray(stored[key])) next[key] = withNewCodes(stored[key]);
     return next;
   },
-  // 9 -> 10: the profile can subscribe to workshop tanks. An older profile has none.
-  (stored) => ({ ...stored, subscriptions: [] }),
+  // 9 -> 10: the profile can subscribe to workshop tanks, and keeps when each library entry was
+  // last changed. An older profile has no subscriptions and no times: its tanks count as oldest.
+  (stored) => ({ ...stored, subscriptions: [], libraryChanged: {} }),
 ];
 
 /** The new code (`ST2.…`) of a stored design's parts and role, or null when they are no build. */

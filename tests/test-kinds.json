@@ -115,6 +115,7 @@
     "input.test.ts": "engine",
     "layer-imports.test.ts": "engine",
     "legal-text.test.ts": "presentation",
+    "library-order.test.ts": "engine",
     "lint-boundaries.test.ts": "engine",
     "live-actor-behaviors.test.ts": "engine",
     "load-memory.test.ts": "presentation",
@@ -401,7 +402,6 @@
     "win-backdrop.spec.ts": "presentation",
     "win-lifecycle.spec.ts": "engine",
     "window-shell.spec.ts": "presentation",
-    "workshop-library.spec.ts": "engine",
     "workshop-offline.spec.ts": "engine"
   }
 }

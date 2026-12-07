@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { defaultProfile, validateDesign } from '../src/game/core/profile-validation';
-import type { Subscription } from '../src/game/core/subscriptions';
+import { libraryOrder } from '../src/game/core/library-order';
+import { hasUnseenVersion, type Subscription } from '../src/game/core/subscriptions';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
 import { readWorkshopTank, type WorkshopTank } from '../src/game/core/workshop-api';
 import { buildOfDesign } from '../src/game/services/tank-code-build';
@@ -9,6 +10,9 @@ import {
   DELETED_USER,
   copySubscription,
   fetchSubscription,
+  markSeenProfile,
+  noteLatestProfile,
+  pickVersionProfile,
   subscribeProfile,
   subscriptionDesign,
   unsubscribeProfile,
@@ -116,13 +120,14 @@ describe('subscribing with a fake server', () => {
 
   test('subscribing adds the tank at that version; asking again changes nothing', () => {
     const profile = defaultProfile();
-    const first = subscribeProfile(profile, sub());
+    const first = subscribeProfile(profile, sub(), 1000);
+    expect(first.profile.libraryChanged).toEqual({ 'workshop:abc_DEF-123': 1000 });
     expect(first.status).toBe('subscribed');
     expect(first.profile.subscriptions).toEqual([sub()]);
     // The original profile object is never changed.
     expect(profile.subscriptions).toEqual([]);
     // A newer version out there does not reach a subscription that is held.
-    const again = subscribeProfile(first.profile, sub({ version: 5, latestVersion: 5 }));
+    const again = subscribeProfile(first.profile, sub({ version: 5, latestVersion: 5 }), 2000);
     expect(again.status).toBe('already');
     expect(again.profile).toBe(first.profile);
     expect(again.profile.subscriptions[0].version).toBe(2);
@@ -144,8 +149,9 @@ describe('subscribing with a fake server', () => {
 describe('copy to library (decision 102)', () => {
   test("makes an editable tank of the player's own and keeps the subscription", () => {
     const profile = { ...defaultProfile(), subscriptions: [sub()], nextTankId: 10000005 };
-    const result = copySubscription(profile, profile.subscriptions[0]);
+    const result = copySubscription(profile, profile.subscriptions[0], 5000);
     if (result.status !== 'copied') throw new Error(result.status);
+    expect(result.profile.libraryChanged).toEqual({ 'own:L10000005': 5000 });
     expect(result.tank.id).toBe('L10000005');
     expect(result.tank.name).toBe('Pops');
     expect(result.tank.sourceCode).toBe(BOTH);
@@ -159,7 +165,7 @@ describe('copy to library (decision 102)', () => {
   test('each press is one more copy, with its own id', () => {
     let profile = { ...defaultProfile(), subscriptions: [sub()] };
     for (let i = 0; i < 2; i++) {
-      const result = copySubscription(profile, profile.subscriptions[0]);
+      const result = copySubscription(profile, profile.subscriptions[0], i);
       if (result.status !== 'copied') throw new Error(result.status);
       profile = result.profile;
     }
@@ -172,7 +178,63 @@ describe('copy to library (decision 102)', () => {
       ...defaultProfile(),
       tanks: Array.from({ length: 200 }, (_, i) => ({ ...own, id: `L${i}` })),
     };
-    expect(copySubscription(full, sub()).status).toBe('full');
-    expect(copySubscription(defaultProfile(), sub({ code: 'ST2.AAAA' })).status).toBe('unreadable');
+    expect(copySubscription(full, sub(), 1).status).toBe('full');
+    expect(copySubscription(defaultProfile(), sub({ code: 'ST2.AAAA' }), 1).status).toBe(
+      'unreadable',
+    );
+  });
+});
+
+describe('versions and "seen" (decisions 102, 103, 128)', () => {
+  const held = {
+    ...defaultProfile(),
+    subscriptions: [sub({ version: 2, latestVersion: 2, seenVersion: 2 }), sub({ id: 'other' })],
+    libraryChanged: { 'workshop:abc_DEF-123': 10, 'workshop:other': 20 },
+  };
+
+  test('a look at the workshop only notes the newest version; the version held and "seen" stay', () => {
+    const next = noteLatestProfile(held, 'abc_DEF-123', 5, 99);
+    expect(next.subscriptions[0]).toEqual(
+      sub({ version: 2, latestVersion: 5, seenVersion: 2, uses: 99 }),
+    );
+    // Never lowers it, and a tank that is not subscribed is ignored.
+    expect(noteLatestProfile(next, 'abc_DEF-123', 3).subscriptions[0].latestVersion).toBe(5);
+    expect(noteLatestProfile(held, 'missing', 9)).toBe(held);
+    expect(hasUnseenVersion(next.subscriptions[0])).toBe(true);
+  });
+
+  test('opening the picker marks the newest version as seen and the label goes back', () => {
+    const noted = noteLatestProfile(held, 'abc_DEF-123', 5);
+    const seen = markSeenProfile(noted, 'abc_DEF-123');
+    expect(seen.subscriptions[0].seenVersion).toBe(5);
+    expect(seen.subscriptions[0].version).toBe(2);
+    expect(hasUnseenVersion(seen.subscriptions[0])).toBe(false);
+    // Nothing unseen: the same profile comes back.
+    expect(markSeenProfile(seen, 'abc_DEF-123')).toBe(seen);
+    // A newer version out later is unseen again.
+    expect(hasUnseenVersion(noteLatestProfile(seen, 'abc_DEF-123', 6).subscriptions[0])).toBe(true);
+  });
+
+  test('picking a version holds exactly that version and moves the tank to the front', () => {
+    const older = pickVersionProfile(held, tankAt(1, 4), 500);
+    const kept = older.subscriptions[0];
+    expect([kept.version, kept.code, kept.latestVersion, kept.seenVersion]).toEqual([
+      1,
+      ENEMY,
+      4,
+      4,
+    ]);
+    expect(older.libraryChanged['workshop:abc_DEF-123']).toBe(500);
+    expect(older.subscriptions[1]).toEqual(held.subscriptions[1]);
+    expect(libraryOrder(older).map((e) => e.key)).toEqual([
+      'workshop:abc_DEF-123',
+      'workshop:other',
+    ]);
+    // On to a newer one.
+    const newer = pickVersionProfile(older, tankAt(4, 4), 600);
+    expect(newer.subscriptions[0].version).toBe(4);
+    expect(newer.subscriptions[0].code).toBe(BOTH);
+    // A tank that is not subscribed is not added by a pick.
+    expect(pickVersionProfile(held, { ...tankAt(1, 4), id: 'nope' }, 1)).toBe(held);
   });
 });

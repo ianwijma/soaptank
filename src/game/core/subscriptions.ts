@@ -67,6 +67,47 @@ export function hasUnseenVersion(subscription: Subscription): boolean {
   return subscription.latestVersion > subscription.seenVersion;
 }
 
+/**
+ * The subscription at another version: the player picked it in the version picker (back to an older
+ * one, or on to a newer one; decision 103). The answer is the tank at that version. Picking
+ * means the picker was open, so the newest version counts as seen (decision 128).
+ */
+export function pickVersion(subscription: Subscription, tank: WorkshopTank): Subscription {
+  const latest = Math.max(tank.latestVersion, tank.version.version, subscription.latestVersion);
+  return {
+    ...subscription,
+    version: tank.version.version,
+    code: tank.version.code,
+    name: tank.name,
+    handle: tank.publisher.handle,
+    latestVersion: latest,
+    seenVersion: latest,
+    uses: tank.uses.total,
+  };
+}
+
+/**
+ * The newest version the game has heard of, from a look at the workshop. It never lowers the
+ * number, never moves the version held and never marks anything as seen: a newer version only
+ * shows as available (decision 102).
+ */
+export function noteLatest(
+  subscription: Subscription,
+  latestVersion: number,
+  uses?: number,
+): Subscription {
+  return {
+    ...subscription,
+    latestVersion: Math.max(subscription.latestVersion, latestVersion),
+    uses: uses ?? subscription.uses,
+  };
+}
+
+/** The player opened the version picker: every version known counts as seen (decision 128). */
+export function markSeen(subscription: Subscription): Subscription {
+  return { ...subscription, seenVersion: subscription.latestVersion };
+}
+
 export function subscriptionOfId(
   subscriptions: readonly Subscription[],
   id: string,

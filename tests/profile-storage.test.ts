@@ -104,6 +104,7 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
         'achievements',
         'favoriteTanks',
         'subscriptions',
+        'libraryChanged',
         'nextTankId',
       ].sort(),
     );
