@@ -307,7 +307,7 @@ The maintainer settled these before step 9 of section 8 (the community track: wo
 | In-run Edit menu (workstream H) | It shows the same full list as the new upgrade screen. | Decided |
 | Hosting cost (section 4, "Operations") | No VPS. The backend is hosted in the homelab, so its hosting cost is ideally nothing. | Decided |
 | Backend hosting (section 4, "Backend") | A second container in the homelab k3s cluster, behind Cloudflare, like the game. The rented VPS is dropped. | Decided |
-| Backend domain (section 4, "Backend") | `soaptank-api.wijma.cloud` now, `api.soaptank.net` at launch, together with the frontend. Replaced on 2026-12-07: the API is at `api-soaptank.wijma.cloud` and there is no launch domain (see "Decided on 2026-12-07, for step 9 (security)"). | Replaced |
+| Backend domain (section 4, "Backend") | `soaptank-api.wijma.cloud` now, `api.soaptank.net` at launch, together with the frontend. Replaced on 2026-12-07: the API is at `api-soaptank.wijma.cloud` and no move to another domain is planned (see "Decided on 2026-12-07, for step 9 (security)"). | Replaced |
 | Error reporting and uptime (section 4, "Operations") | Self-hosted in the homelab. | Decided |
 | Off-server backups (section 4, "Backend") | The backup goes to the homelab itself. A separate system of the maintainer's, outside this project, copies it off the machine. The project does not build or plan an off-site copy. This replaces the earlier choice of "homelab over SSH". Decided in the second question round of 2026-12-06. | Decided |
 | Publishing before the terms (workstream G; section 8, step 11) | Publishing opens with placeholder terms. | Decided |
@@ -448,7 +448,7 @@ Left open by these decisions:
 - What a returning account gets back: the credit on its published tanks and weekly pack copies (changed to "deleted user"), how the old username is kept so that it can be given back, and its private library.
 - What full erasure removes besides the Discord id: the private library and the reports the account filed.
 - The request limits "per device and per address" (workstream G, "Popularity") need an address, and IP addresses are not kept. The design document drops the per-address part from the API and leaves Cloudflare's rule at its edge; this is not decided.
-- Whether a moderator's two-step flag, read at login, needs a re-check in a session that has no upper limit.
+- Whether a moderator's two-step flag, read at login, needs a re-check in a long session. This depends on the UNCONFIRMED reading above that a session has no upper limit.
 
 ### Workshop
 
@@ -1119,8 +1119,8 @@ Today the menu has no Continue button. Its "Use saved avatars from previous game
 
 - **Full code.** Holds a whole tank. It is text to copy and paste. Entering one in the "enter tank code" window shows the tank, and the player can then copy it to the library, edit it or try it.
 - **Workshop reference.** A short id pointing to a published tank, which is also what a link carries. Opening one shows the tank's workshop page, where the player can subscribe.
-- **What goes in a full code.** The player-or-enemy flag, and each part in layer order with its type, position, rotation, scale and twin. Twins are referenced by position in the list. A part may also carry a hit size (decided on 2026-12-07): the size of its hit circle as a percentage of its art, from 100 % up to 500 %, never smaller. Any tank may use it, not only bosses. A part without one has a hit circle that matches its art.
-- **What stays out.** Name, author and ids travel beside the code. Tier, health, speed, reward and difficulty are calculated from the build (workstream K). Each part's radius is looked up from its type and scale, not stored; only a hit size larger than the art is stored, as the part's own value. Today's built-in parts with a hand-set larger circle (157 parts of the boss and 2 of Ajax) therefore convert to the new code unchanged, with no special case.
+- **What goes in a full code.** The player-or-enemy flag, and each part in layer order with its type, position, rotation, scale and twin. Twins are referenced by position in the list. A part may also carry its own hit size, separate from its art size (decided on 2026-12-07): from 100 % (the art) up to 500 %, never smaller. Any tank may use it, not only bosses.
+- **What stays out.** Name, author and ids travel beside the code. Tier, health, speed, reward and difficulty are calculated from the build (workstream K). Each part's radius is looked up from its type and scale, not stored; a part's own hit size is carried in the code (how a part without one is stored is for workstream D to settle, UNCONFIRMED). Today's built-in parts with a hand-set larger circle (157 parts of the boss and 2 of Ajax) therefore convert to the new code unchanged, with no special case.
 - **The flag stays.** Weapons are registered differently for player and enemy tanks (`src/game/simulation/tank.ts`), so a build is made for one role.
 - **Exact rules for numbers.** One fixed precision, allowed ranges, rotations folded into one range, and a single form of zero. The same placement must always give the same characters.
 - **Part order is kept.** It is the layer order, so it is part of the build.
