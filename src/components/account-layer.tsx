@@ -77,6 +77,9 @@ export function AccountDialog({
   const { state, error } = useAccountState(session);
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
+  // "Delete my account" asks once more before it acts (decisions 73, 74).
+  const [confirming, setConfirming] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   // A message left by an earlier try (a failed log out) is not shown again on a later visit.
   useEffect(() => session.clearError(), [session]);
   const run = async (action: () => Promise<unknown>) => {
@@ -127,19 +130,63 @@ export function AccountDialog({
                 {error}
               </p>
             ) : null}
-            <div className="account-actions">
-              <button
-                type="button"
-                className="editor-pill"
-                disabled={busy}
-                onClick={() => void run(() => session.logout())}
-              >
-                Log out
-              </button>
-              <button type="button" className="editor-pill primary" onClick={onClose}>
-                Done
-              </button>
-            </div>
+            {confirming ? (
+              <div className="account-confirm" role="group" aria-label="Delete my account">
+                <strong>Delete your account?</strong>
+                <p>
+                  You are logged out and your public name is free to take again. Your published
+                  tanks stay in the workshop, shown under &ldquo;deleted user&rdquo;. Your private
+                  library is kept. If you log in with Discord again you get your account back: your
+                  name if it is still free, your library and your tanks.
+                </p>
+                <div className="account-actions">
+                  <button
+                    type="button"
+                    className="editor-pill"
+                    disabled={busy}
+                    onClick={() => setConfirming(false)}
+                  >
+                    Keep my account
+                  </button>
+                  <button
+                    type="button"
+                    className="editor-pill primary"
+                    disabled={busy}
+                    data-testid="confirm-delete-account"
+                    onClick={() =>
+                      void run(async () => {
+                        if (await session.deleteAccount()) setDeleted(true);
+                        else setConfirming(false);
+                      })
+                    }
+                  >
+                    {busy ? 'Deleting…' : 'Yes, delete my account'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="account-actions">
+                <button
+                  type="button"
+                  className="editor-pill"
+                  disabled={busy}
+                  onClick={() => setConfirming(true)}
+                >
+                  Delete my account
+                </button>
+                <button
+                  type="button"
+                  className="editor-pill"
+                  disabled={busy}
+                  onClick={() => void run(() => session.logout())}
+                >
+                  Log out
+                </button>
+                <button type="button" className="editor-pill primary" onClick={onClose}>
+                  Done
+                </button>
+              </div>
+            )}
           </>
         ) : state.status === 'unreachable' ? (
           <>
@@ -161,6 +208,12 @@ export function AccountDialog({
           </>
         ) : (
           <>
+            {deleted ? (
+              <p className="account-line" role="status" data-testid="account-deleted">
+                Your account is deleted and you are logged out. Log in with Discord again whenever
+                you want it back.
+              </p>
+            ) : null}
             <p className="account-line" aria-live="polite">
               {state.status === 'checking'
                 ? 'Checking your login…'
