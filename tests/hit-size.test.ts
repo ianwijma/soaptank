@@ -23,6 +23,8 @@ import { creatorEditError } from '../src/game/simulation/editor-validation';
 import { World } from '../src/game/simulation/world';
 import { captureCheckpoint } from '../src/game/simulation/checkpoint';
 import { decodeTankCode, encodeTankCode } from '../src/game/services/tank-code';
+import { sameViewerTank, viewerTankIdentity } from '../src/game/core/viewer-storage';
+import { tankRosterIdentity } from '../src/game/core/tank-identity';
 
 const BOTH = { enemy: true, player: true };
 const part = (over: Partial<TankPart> = {}): TankPart => ({
@@ -192,6 +194,20 @@ const withHit = (design: TankDesign, key: string, hit: number): TankDesign => ({
   parts: design.parts.map((p) =>
     p.key === key ? { ...p, hit, radius: hitRadius(p.type, hit) } : p,
   ),
+});
+
+test('two tanks that differ only in a hit size are two tanks to the library and the roster', () => {
+  const key = STARTER.parts[0].key;
+  // 1.000001 rounds to the same circle (a thousandth), but it is another build.
+  const near = withHit(STARTER, key, 1.000001);
+  expect(near.parts[0].radius).toBe(STARTER.parts[0].radius);
+  expect(sameViewerTank(near, STARTER)).toBe(false);
+  expect(tankRosterIdentity({ ...near, sourceCode: undefined })).not.toBe(
+    tankRosterIdentity({ ...STARTER, sourceCode: undefined }),
+  );
+  // Without a hit size the identity is what it was: no extra entry.
+  expect(viewerTankIdentity(STARTER)).not.toContain('hit');
+  expect(JSON.parse(viewerTankIdentity(STARTER))[2][0]).toHaveLength(8);
 });
 
 test('the simulation reads the hit circle: tank size, body extent and the editor limits', () => {

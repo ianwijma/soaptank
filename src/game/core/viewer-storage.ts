@@ -5,7 +5,18 @@ export const viewerTankIdentity = (tank: TankDesign) =>
   JSON.stringify([
     tank.author,
     tank.name,
-    tank.parts.map((p) => [p.key, p.type, p.twin, p.x, p.y, p.rotation, p.scale, p.radius]),
+    // A hit size joins the list only when there is one: the identity of a tank without any stays.
+    tank.parts.map((p) => [
+      p.key,
+      p.type,
+      p.twin,
+      p.x,
+      p.y,
+      p.rotation,
+      p.scale,
+      p.radius,
+      ...(p.hit === undefined ? [] : [p.hit]),
+    ]),
   ]);
 export const sameViewerTank = (a: TankDesign, b: TankDesign) =>
   viewerTankIdentity(a) === viewerTankIdentity(b);
