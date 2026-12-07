@@ -1,6 +1,6 @@
 # Backend security design
 
-**State: the maintainer answered the 13 open choices, the four follow-up points (N1 to N4) and two points on reading the report (a banned player's rights, a banned player's use counts) on 2026-12-07 (table "Decided on 2026-12-07" at the end); the document itself still waits for approval.** Nothing here is built yet. This works out the security list of the plan ([v2-plan.md](v2-plan.md), section 4, "Security") for the backend as decided on 2026-12-06: a second container in the homelab k3s cluster, behind Cloudflare, at `api-soaptank.wijma.cloud`. The game is at `soaptank.wijma.cloud` and is released there. Some points are deferred to later steps or not stated yet; they are listed under "Open points", and what is still unconfirmed under "Readings to confirm". Numbers marked UNCONFIRMED are starting values picked by the work, as decided on 2026-12-06 (plan, section 2, "Limit numbers"), or readings of an answer that the maintainer has not confirmed.
+**State: approved by the maintainer on 2026-12-07.** The maintainer answered the 13 open choices, the four follow-up points (N1 to N4), two points on reading the report (a banned player's rights, a banned player's use counts) and the last two gaps (reports of a returning account, the numbers of the two per-address limits) on 2026-12-07 (table "Decided on 2026-12-07" at the end), and then approved the document with those answers written in. Nothing here is built yet. This works out the security list of the plan ([v2-plan.md](v2-plan.md), section 4, "Security") for the backend as decided on 2026-12-06: a second container in the homelab k3s cluster, behind Cloudflare, at `api-soaptank.wijma.cloud`. The game is at `soaptank.wijma.cloud` and is released there. Some points are deferred to later steps or not stated yet; they are listed under "Open points", and what is still unconfirmed under "Readings to confirm". Numbers marked UNCONFIRMED are starting values picked by the work, as decided on 2026-12-06 (plan, section 2, "Limit numbers"), or readings of an answer that the maintainer has not confirmed.
 
 ## The setup in one table
 
@@ -153,7 +153,7 @@ Two layers:
 **Addresses are counted in memory and never written** (decided 2026-12-07). IP addresses are not kept (decided 2026-12-07, section 9): not in logs, not in error reports, not in the database, not in backups. The API reads the address of a request only to add it to a counter in memory. That memory holds the counters and nothing else about the person. They are not written to any file, log, database or error report.
 
 - **What is lost on a restart.** Every address counter. After a restart or a new deployment of the API pod, all counts start at zero, so an address that was at its limit gets a fresh allowance. This is accepted. Cloudflare's rule at the edge, the per-account and per-device limits and the body size caps are not affected, because they do not live in the API's memory.
-- **Which limits.** The two the plan names: use counts ("request limits per device **and per address**", plan G, "Popularity") and login starts. The numbers are not picked yet; they are starting values like the table below (UNCONFIRMED).
+- **Which limits.** The two the plan names: use counts ("request limits per device **and per address**", plan G, "Popularity") and login starts. The builder picks the starting numbers and lists them as UNCONFIRMED, like the table below (decided 2026-12-07).
 - **What abuse handling relies on:** the account (every logged-in request is logged with the account id), the per-account, per-device and per-address limits, bans and the owner's undo, the body size caps, and Cloudflare's rule at the edge. A flood or abuse from one address still cannot be traced back to it from the API's own data: the counters are gone after a restart and were never written.
 - **Implementation notes, not decided:** where the address is read from (Cloudflare sets `CF-Connecting-IP`; the API may trust it only for a request that came through the tunnel, see below); how old counters are dropped from memory (for example when their time bucket ends); and that the API runs as one pod, so one counter set is the whole count. With more pods, each would count alone.
 
@@ -242,7 +242,7 @@ The pod is hardened like the game's (see [deployment.md](deployment.md)): non-ro
 | Old username of a soft-deleted account | To give it back on a return (decided 2026-12-07) | While the account is soft-deleted; not shown to anyone. Not stated for erasure: read as removed with the Discord id (UNCONFIRMED, "Readings to confirm") |
 | Session rows (hash, times, two-step flag) | Login | Until logout, expiry or account deletion |
 | Account library (private tanks) | Follows the player across devices | With the account, also while it is soft-deleted (decided 2026-12-07); removed on erasure |
-| Reports filed (reporter account) | Moderation, abuse of reporting | With the account, shown as "deleted user" once it is deleted; stay, without a name, after erasure |
+| Reports filed (reporter account) | Moderation, abuse of reporting | With the account, shown as "deleted user" while it is deleted, the name back on a return (decided 2026-12-07); stay, without a name, after erasure |
 | Moderation log | Undo, accountability | For good; names accounts by internal id |
 | Ban mark | Ban scope | Until unbanned; stays on a soft-deleted account |
 | Request-limit counters (account, device) | Limits | In the database until their time bucket ends (at most a day) |
@@ -257,7 +257,7 @@ The pod is hardened like the game's (see [deployment.md](deployment.md)): non-ro
 - All sessions end.
 - Published tanks stay, shown under "deleted user" while the account is deleted (plan G; the old username is never shown). That includes the publisher credit in the copies kept by weekly packs (plan G, "Packs"); those copies are changed and the cached pages purged (section 7). On a return the credit is put back on those tanks and copies, and the same pages are purged again. If the person had to pick a new username, the credit shows the new one (UNCONFIRMED reading, see "Readings to confirm").
 - The private library stays with the account, and comes back with it.
-- Reports the account filed stay, shown as "deleted user".
+- Reports the account filed stay, shown as "deleted user" while the account is deleted. On a return the name comes back on them, as on the published tanks (decided 2026-12-07).
 - A ban stays on the account. A banned player who deletes and returns is still banned.
 - The moderation log keeps its internal ids.
 - **Real erasure, on request only.** A person who wants everything gone asks through Discord. The owner wipes the Discord id; the account can then not be returned to. **Erasure removes the Discord id and the private library** (decided 2026-12-07). **Published tanks stay**, under "deleted user"; **reports the person filed stay**, without a name. The account row stays as an empty shell with its internal id, because tanks, reports and the moderation log point at it. For an account that was banned, a keyed hash of its Discord id is kept first (see the table), so a new account with that Discord id starts banned. A person who logs in with that Discord id after erasure gets a new account with nothing from the old one.
@@ -323,6 +323,9 @@ The maintainer answered the 13 choices that this document first left open, and t
 | N4 | Two-step login check | Moderators and the owner must log in again at least every 7 days to keep their powers; as a player their session lasts as usual | Section 4 |
 | (on reading the report) | What a banned player may do | Only: browse, subscribe, play, own a library, log out, delete their own account. So not: pick a handle, publish, rename or hide a tank, report | Sections 2, 4 |
 | (on reading the report) | Use counts of a banned player | "Ideally not" counted. **UNCONFIRMED reading:** use counts need no login, so only a logged-in banned player's use reports are left out; a logged-out one cannot be recognised | Section 4 |
+| (last gap) | Reports of a returning account | The name comes back on the reports that person filed, as on their published tanks | Section 9 |
+| (last gap) | Numbers of the two per-address limits | The builder picks starting values and lists them as UNCONFIRMED (as the other limit numbers) | Section 6 |
+| (approval) | This document | **Approved by the maintainer on 2026-12-07**, with the answers above written in. Login and roles may be built | The whole document |
 
 ## Open points
 
@@ -335,10 +338,7 @@ The 13 choices and N1 to N4 are answered, but these are not closed. None of them
 - How the Discord display name gets from the login to the import without being stored or logged (BE5).
 - A tighter outgoing network limit for the pod, needing an egress proxy or IP ranges (BE9).
 
-**Not stated yet:**
-
-- What happens to the reports a person filed when their soft-deleted account returns (now: shown as "deleted user" while it is deleted).
-- The numbers of the two per-address limits (use counts, login starts).
+**Not stated yet:** nothing is left. The last two gaps were answered on 2026-12-07: on a return the name comes back on the reports the person filed, and the builder picks the starting numbers of the two per-address limits (use counts, login starts) and lists them as UNCONFIRMED.
 
 What is not confirmed is listed next.
 
@@ -351,7 +351,7 @@ What is not confirmed is listed next.
 - A returning person who had to pick a new username has that new name on their tanks (N2: "the name back on the tanks").
 - Use counts of a banned player (decision "ideally not"): only a logged-in banned player's use reports can be left out; a logged-out one cannot be recognised, because use counts need no login.
 - Now decided, no longer a reading: the 7 days of N4 (decision 83). That they count from the login, not from the last use, with the ordinary Discord login, is the plain meaning of "log in again".
-- The per-address limits (N1) cover use counts and login starts, the two the plan names; their numbers are not picked.
+- The per-address limits (N1) cover use counts and login starts, the two the plan names; the builder picks starting numbers and lists them as UNCONFIRMED (decided 2026-12-07).
 
 **Readings of the plan, to confirm with the approval.** These follow from the plan's text but are not its words: the owner comes from an environment variable (BE6 in the step 9 plan); a handle is picked at first publish and stays until the account is deleted (after a return it may be a new one); a ban leaves sessions alone; the moderation log is kept for good; reports stay after the reporter's account is deleted, shown as "deleted user".
 
