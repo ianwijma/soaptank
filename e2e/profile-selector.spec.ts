@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { waitForMainMenu } from './helpers/main-menu';
 import { quitToMainMenu, startNewGame } from './helpers/journey/play';
@@ -22,7 +22,7 @@ const SLOT_KEY = (slot: number) =>
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
 
-const tanks = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'));
+const tanks = builtInTanks;
 const STARTER: TankDesign = tanks.avatar_defaults[0];
 const localTank = {
   ...(tanks.enemy_tanks[0] as TankDesign),

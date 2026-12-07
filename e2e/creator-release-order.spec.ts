@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { setStageScale } from './helpers/stage-scale';
-import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { execFileSync } from 'node:child_process';
 import reference from '../tests/fixtures/creator-release.json' with { type: 'json' };
 import type { TankDesign, TankPart } from '../src/game/core/types';
@@ -13,8 +13,7 @@ import {
 import { waitForMainMenu } from './helpers/main-menu';
 import { roundedToBuild } from './helpers/tank-code';
 
-const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
-  .avatar_defaults[0];
+const starter: TankDesign = builtInTanks.avatar_defaults[0];
 const snapshot = (dpr: number, name: string): TankPart[] =>
   reference.runs.find((r) => r.dpr === dpr)!.snapshots.find((s) => s.name === name)!.parts;
 const numericParts = (parts: TankPart[]) =>

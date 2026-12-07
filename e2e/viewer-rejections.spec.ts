@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 const rejectionLayout = JSON.parse(
   readFileSync('src/game/data/tank-viewer.json', 'utf8'),
 ).rejection;
-const avatar = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8')).avatar_defaults.find(
+const avatar = builtInTanks.avatar_defaults.find(
   (t: { name: string }) => t.name === 'Super Nimble',
 );
 test(`viewer rejection uses authored fades, pointer shielding and independent timed lifetimes`, async ({

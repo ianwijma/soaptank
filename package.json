@@ -17,6 +17,7 @@
     "test:e2e": "bun run build && playwright test",
     "test:e2e:smoke": "bun run test:e2e e2e/game.spec.ts --grep 'smoke path:'",
     "fixtures": "bun tools/visual-fixtures.ts",
+    "convert-builtin-tanks": "bun tools/builtin-tanks/convert.ts",
     "server:dev": "bun --watch server/src/index.ts",
     "server:build": "bun build server/src/index.ts --target=bun --outfile=server/dist/index.js",
     "server:start": "bun server/src/index.ts",

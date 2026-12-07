@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { expect, test, type Page } from '@playwright/test';
 import { ARENA_EDITOR_TEST_ID } from '../src/game/core/arena-setup';
 import type { TankDesign } from '../src/game/core/types';
@@ -14,9 +13,7 @@ import { withWorld } from './helpers/wide-window';
 // its undo and redo; a build that cannot be saved says what is missing instead.
 test.describe.configure({ mode: 'parallel' });
 
-const avatars: (TankDesign & { sourceCode?: string })[] = JSON.parse(
-  readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
-).avatar_defaults;
+const avatars: (TankDesign & { sourceCode?: string })[] = builtInTanks.avatar_defaults;
 const starter = avatars[0];
 const other = avatars.find((tank) => tank.id === 'A10000057')!;
 const base = { ...starter, sourceCode: undefined };

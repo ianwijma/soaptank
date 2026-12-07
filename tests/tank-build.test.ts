@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
   BUILD_LIMITS,
+  BUILT_IN_MIN_HIT,
   buildIdentity,
   buildProblem,
   canonicalBuild,
@@ -226,8 +227,9 @@ test("every built-in tank has a canonical build that stays within today's precis
   const tanks = [...AVATARS, ...ENEMIES, ...BOSSES];
   expect(tanks.length).toBeGreaterThan(70);
   for (const tank of tanks) {
-    const built = canonicalBuild(tank.parts, marksOfDesign(tank.avatar)),
-      back = designPartsFromBuild(built);
+    // The built-in tanks are read with their own floor: the Boss has hit circles below its art.
+    const built = canonicalBuild(tank.parts, marksOfDesign(tank.avatar), BUILT_IN_MIN_HIT),
+      back = designPartsFromBuild(built, BUILT_IN_MIN_HIT);
     expect(back).toHaveLength(tank.parts.length);
     tank.parts.forEach((original, i) => {
       const copy = back[i];
@@ -242,7 +244,7 @@ test("every built-in tank has a canonical build that stays within today's precis
         original.twin === '' ? -1 : tank.parts.findIndex((p) => p.key === original.twin),
       );
     });
-    expect(canonicalBuild(back, marksOfDesign(tank.avatar))).toEqual(built);
+    expect(canonicalBuild(back, marksOfDesign(tank.avatar), BUILT_IN_MIN_HIT)).toEqual(built);
   }
 });
 

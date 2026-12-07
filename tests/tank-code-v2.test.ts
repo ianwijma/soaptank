@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
   BUILD_LIMITS,
+  BUILT_IN_MIN_HIT,
   canonicalBuild,
   marksOfDesign,
   type TankBuild,
@@ -12,11 +13,14 @@ import {
   decodeBuildCode,
   encodeBuildCode,
   isBuildCode,
+} from '../src/game/core/tank-code-v2';
+import {
   parseWorkshopReference,
   readPastedTank,
   workshopReferencePath,
-} from '../src/game/core/tank-code-v2';
+} from '../src/game/core/workshop-reference';
 import examples from './fixtures/tank-code-v2.json';
+import { OLD_STARTER_CODE } from './fixtures/legacy-design';
 
 const text = (bytes: number[]) => `ST2.${Buffer.from(bytes).toString('base64url')}`;
 /** One part as bytes: type 1003 (2 bytes), everything else zero, scale 1, no twin. */
@@ -30,8 +34,11 @@ const refusal = (code: string) => {
   return null;
 };
 const builtIns = [...AVATARS, ...ENEMIES, ...BOSSES];
+/** The built-in tanks may hold hit circles below the art (the Boss), so they are read with their floor. */
 const buildOf = (tank: (typeof builtIns)[number]) =>
-  canonicalBuild(tank.parts, marksOfDesign(tank.avatar));
+  canonicalBuild(tank.parts, marksOfDesign(tank.avatar), BUILT_IN_MIN_HIT);
+const codeOf = (tank: (typeof builtIns)[number]) =>
+  encodeBuildCode(buildOf(tank), BUILT_IN_MIN_HIT);
 
 test('stored examples: each build gives exactly its code and each code its build', () => {
   for (const { build, code } of examples) {
@@ -54,13 +61,15 @@ test('every built-in tank round-trips, and its code is far smaller than the old 
   expect(builtIns.length).toBeGreaterThan(70);
   for (const tank of builtIns) {
     const build = buildOf(tank),
-      code = encodeBuildCode(build);
+      code = codeOf(tank);
     expect(isBuildCode(code)).toBe(true);
     expect(code.length).toBeLessThanOrEqual(MAX_CODE_LENGTH);
     expect(code).toMatch(/^ST2\.[A-Za-z0-9_-]+$/);
-    expect(decodeBuildCode(code)).toEqual(build);
+    expect(decodeBuildCode(code, BUILT_IN_MIN_HIT)).toEqual(build);
+    // A built-in tank is its stored code.
+    expect(code === tank.sourceCode).toBe(true);
   }
-  const longest = Math.max(...builtIns.map((t) => encodeBuildCode(buildOf(t)).length));
+  const longest = Math.max(...builtIns.map((t) => codeOf(t).length));
   expect(longest).toBeLessThan(5000);
 });
 
@@ -93,7 +102,7 @@ test('text that is no code, an old code, or a code of another version changes no
   ])
     expect(refusal(nonsense)).not.toBeNull();
   expect(refusal('')).toBe('Paste a complete tank code.');
-  expect(refusal(STARTER.sourceCode ?? '')).toBe('Paste a complete tank code.');
+  expect(refusal(OLD_STARTER_CODE)).toBe('Paste a complete tank code.');
   expect(refusal(`ST3.${examples[0].code.slice(4)}`)).toContain('newer version');
   expect(refusal(`ST1.${examples[0].code.slice(4)}`)).toContain('format this game cannot read');
 });

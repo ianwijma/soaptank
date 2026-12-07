@@ -1,12 +1,10 @@
 import { readCreatorDesign } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 
-const starter: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
-  .avatar_defaults[0];
+const starter: TankDesign = builtInTanks.avatar_defaults[0];
 test(`creator derives body class despite a large mounted weapon`, async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();

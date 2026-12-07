@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -10,9 +9,9 @@ import { waitForMainMenu } from './helpers/main-menu';
 // oversized code says why and changes nothing; the tank is copied to the library from there.
 test.describe.configure({ mode: 'parallel' });
 
-const pasted: TankDesign & { sourceCode: string } = JSON.parse(
-  readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
-).avatar_defaults.find((tank: TankDesign) => tank.id === 'A10000057');
+const pasted: TankDesign & { sourceCode: string } = builtInTanks.avatar_defaults.find(
+  (tank: TankDesign) => tank.id === 'A10000057',
+);
 
 async function openMenu(page: Page) {
   await page.addInitScript(() => {

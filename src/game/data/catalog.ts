@@ -3,14 +3,44 @@ import partData from './parts.json';
 import tankData from './tanks.json';
 import type { PartDefinition, TankDesign, TankPart } from '../core/types';
 import { GUN_BUDGET } from '../core/constants';
+import { BUILT_IN_MIN_HIT, designPartsFromBuild } from '../core/tank-build';
+import { decodeBuildCode } from '../core/tank-code-v2';
 export const PARTS: readonly PartDefinition[] = partData;
 export const PART_BY_ID = new Map(PARTS.map((p) => [p.id, p]));
 export function partById(id: number) {
   return PART_BY_ID.get(id === 2013 ? 5003 : id);
 }
-export const AVATARS: readonly TankDesign[] = tankData.avatar_defaults;
-export const ENEMIES: readonly TankDesign[] = tankData.enemy_tanks;
-export const BOSSES: readonly TankDesign[] = tankData.bosses;
+/**
+ * A built-in tank as `tanks.json` holds it: its header fields (the boss's are its trusted, hand-set
+ * stats) and its full code. The parts, their keys and hit circles come from the code.
+ */
+interface BuiltInTankEntry {
+  id: string;
+  name: string;
+  author: string;
+  avatar: boolean;
+  classId: number;
+  life: number;
+  reward: number;
+  speed: number;
+  difficulty: number;
+  code: string;
+}
+/**
+ * The design of a built-in tank; its code is its roster identity (`sourceCode`). This is the one
+ * place that reads a code with the lower hit size floor (decision 84): the Boss's hit circles are
+ * hand-set and some are smaller than its art. A code a player brings in is never read this way.
+ */
+function builtInDesign({ code, ...header }: BuiltInTankEntry): TankDesign {
+  return {
+    sourceCode: code,
+    ...header,
+    parts: designPartsFromBuild(decodeBuildCode(code, BUILT_IN_MIN_HIT), BUILT_IN_MIN_HIT),
+  };
+}
+export const AVATARS: readonly TankDesign[] = tankData.avatar_defaults.map(builtInDesign);
+export const ENEMIES: readonly TankDesign[] = tankData.enemy_tanks.map(builtInDesign);
+export const BOSSES: readonly TankDesign[] = tankData.bosses.map(builtInDesign);
 /** The piñata's hand-set life: any hit destroys it (plan: "2026-12-05: Piñata tank"). */
 export const PINATA_LIFE = 1;
 /** The piñata's hand-set speed in pixels per frame: slower than a tier-1 player, quicker than most enemies. */

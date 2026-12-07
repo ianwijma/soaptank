@@ -1,12 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { test, expect, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { waitForMainMenu } from './helpers/main-menu';
 import { readCreatorDesign, dropPreview, saveCreator } from './helpers/creator';
 const snapshot = readCreatorDesign;
-const starter: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
-  .avatar_defaults[0];
+const starter: TankDesign = builtInTanks.avatar_defaults[0];
 
 /** The three plain numbers of the enemy panel, as text. */
 async function panel(page: Page) {

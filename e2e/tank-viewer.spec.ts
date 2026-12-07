@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { waitForMainMenu } from './helpers/main-menu';
 import { readCreatorDesign, dropPreview } from './helpers/creator';
 import { encodeFixtureTank } from './helpers/tank-code';
 import type { TankDesign } from '../src/game/core/types';
-const data = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'));
+const data = builtInTanks;
 const enemy: TankDesign =
   data.enemy_tanks.find(
     (t: TankDesign) => t.classId === 1 && t.parts.some((p) => p.type === 1002),

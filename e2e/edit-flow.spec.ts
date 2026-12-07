@@ -8,24 +8,22 @@ import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
 import { expect, test } from './helpers/frame-paced-test';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
-const STARTER: TankDesign = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
-  .avatar_defaults[0];
+const STARTER: TankDesign = builtInTanks.avatar_defaults[0];
 
 test(`in-run save refuses a build over the level's class, with the editor's own message`, async ({
   page,
 }) => {
   // A saved tank whose build is class 4 sits in a level-1 run (the most a level-1 tank may be is
   // class 2). It is never edited in the creator, so only the save can notice.
-  const big: TankDesign = JSON.parse(
-    readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
-  ).avatar_defaults.find((tank: TankDesign) => tank.classId === 4);
+  const big: TankDesign = builtInTanks.avatar_defaults.find(
+    (tank: TankDesign) => tank.classId === 4,
+  );
   expect(big).toBeDefined();
   await page.addInitScript(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
@@ -81,9 +79,9 @@ test(`in-run save judges an enemy-flagged progression tank by the player's gun p
 }) => {
   // A profile file can hold a design flagged as an enemy in the progression. Edited in a run it is
   // the player's tank: Talon (class 1, 9 gun points) must not get the enemy budget (19 at level 1).
-  const talon: TankDesign = JSON.parse(
-    readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
-  ).enemy_tanks.find((tank: TankDesign) => tank.id === 'E10000046');
+  const talon: TankDesign = builtInTanks.enemy_tanks.find(
+    (tank: TankDesign) => tank.id === 'E10000046',
+  );
   expect(talon).toBeDefined();
   expect(talon.avatar).toBe(false);
   await page.addInitScript(

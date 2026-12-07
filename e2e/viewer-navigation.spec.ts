@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-const enemies = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8')).enemy_tanks;
+import { builtInTanks } from './helpers/built-in-tanks';
+const enemies = builtInTanks.enemy_tanks;
 test(`viewer navigation retains route-specific button state and same-tank refreshes`, async ({
   page,
 }) => {

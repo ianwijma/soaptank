@@ -1,10 +1,8 @@
 import { saveCreator } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-const STARTER = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'))
-  .avatar_defaults[0];
+import { builtInTanks } from './helpers/built-in-tanks';
+const STARTER = builtInTanks.avatar_defaults[0];
 test(`creator saves fresh edited copies and persists the third-tank medal`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

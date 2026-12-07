@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
-const data = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'));
+const data = builtInTanks;
 const starter: TankDesign = data.avatar_defaults[0];
 
 const part = (key: string, over: Partial<TankPart>): TankPart => ({

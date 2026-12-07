@@ -1,12 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 
-const tanks: { enemy_tanks: TankDesign[] } = JSON.parse(
-  readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
-);
+const tanks: { enemy_tanks: TankDesign[] } = builtInTanks;
 const BUILT_IN = tanks.enemy_tanks.length;
 const mine = tanks.enemy_tanks.slice(0, 3).map((tank, index) => ({
   ...tank,

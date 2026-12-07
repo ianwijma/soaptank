@@ -1,13 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { waitForMainMenu } from './helpers/main-menu';
 import { openMyTanks } from './helpers/journey/editor';
 
 // The cards of My tanks are drawn by one shared renderer (plan, section 8, step 9, row D2): on one
 // off-screen canvas, when a card scrolls into view, and each picture once.
-const data = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'));
+const data = builtInTanks;
 const library: TankDesign[] = [...data.avatar_defaults, ...data.enemy_tanks]
   .slice(0, 40)
   .map((tank: TankDesign, i: number) => ({ ...tank, id: `L9${i}`, name: `Card ${i}` }));

@@ -22,6 +22,7 @@
     "behavior-destinations.test.ts": "engine",
     "behavior-targets.test.ts": "engine",
     "body-size.test.ts": "engine",
+    "builtin-tanks.test.ts": "engine",
     "carrier-birth.test.ts": "engine",
     "carrier-clock.test.ts": "engine",
     "catalog-descriptions.test.ts": "engine",

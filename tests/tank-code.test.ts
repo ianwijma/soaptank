@@ -4,6 +4,7 @@ import { AVATARS, BOSSES, ENEMIES, STARTER, difficulty } from '../src/game/data/
 import { withCalculatedFields } from '../src/game/simulation/design-stats';
 import { tankStats } from '../src/game/simulation/tank-stats';
 import { createDecipheriv } from 'node:crypto';
+import { legacyDesign } from './fixtures/legacy-design';
 test('old tank code encrypt/decrypt round-trip preserves all part geometry', async () => {
   const code = await encryptedTankCode.encode(STARTER);
   expect(code.length % 32).toBe(6);
@@ -30,7 +31,9 @@ test('invalid and truncated tank codes fail with an actionable error', async () 
 test('all 75 built-in tanks survive the old code and are read from it', async () => {
   const builtin = [AVATARS, ENEMIES, BOSSES].flat();
   expect(builtin).toHaveLength(75);
-  for (const design of builtin) {
+  for (const built of builtin) {
+    // The old code has no hit sizes: its design holds the hit circle as its radius.
+    const design = legacyDesign(built);
     const code = await encryptedTankCode.encode(design);
     const decoded = await encryptedTankCode.decode(code);
     // An import takes the numbers the build decides (the tier for every tank, life, reward, speed

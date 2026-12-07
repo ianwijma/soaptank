@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { continueWithSavedAvatars, pauseGame, startNewGame } from './helpers/journey/play';
@@ -221,9 +221,7 @@ const HIDDEN_DIALOG = '[role="dialog"] { opacity: 0 !important }';
 
 /** The edit menu needs a tank of some level: start from saved avatars, above the first one. */
 async function startWithSavedAvatars(page: Page) {
-  const avatars: TankDesign[] = JSON.parse(
-    readFileSync('src/game/data/tanks.json', 'utf8'),
-  ).avatar_defaults;
+  const avatars: TankDesign[] = builtInTanks.avatar_defaults;
   const starter = avatars[0];
   await page.evaluate(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),

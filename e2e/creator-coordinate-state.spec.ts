@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { execFileSync } from 'node:child_process';
 import type { TankDesign } from '../src/game/core/types';
 import { readCreatorDesign, readDisplayedCreatorDesign, saveCreator } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
 
-const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
-  .avatar_defaults[0];
+const starter: TankDesign = builtInTanks.avatar_defaults[0];
 test(`creator retains fractional saved coordinates through display, nudge, drag release and undo`, async ({
   page,
 }) => {
