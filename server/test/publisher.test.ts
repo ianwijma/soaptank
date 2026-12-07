@@ -132,7 +132,7 @@ describe('GET /publishers/<id> (decisions 108 and 122)', () => {
     });
   });
 
-  test('a changed handle shows at once, a deleted account has none, and the id never changes', async () => {
+  test('a changed handle shows at once, a deleted account has no page, and the id never changes', async () => {
     const { connection, get, login } = world();
     const ann = login({ handle: 'ann' });
     addTank(connection, ann.userId);
@@ -143,7 +143,8 @@ describe('GET /publishers/<id> (decisions 108 and 122)', () => {
     });
     const gone = addUser(connection, { deletedAt: NOW });
     addTank(connection, gone);
-    expect(await json(await get(`/publishers/${gone}`))).toMatchObject({ id: gone, handle: null });
+    // A deleted account has no page: the lists give its tanks no publisher id either.
+    expect((await get(`/publishers/${gone}`)).status).toBe(404);
   });
 
   test('an account with no tank, an unknown id and an odd id are all 404', async () => {
@@ -171,7 +172,7 @@ describe('PATCH /me/tanks/<id>: hide and show (decision 110)', () => {
     expect(hide.headers.get('cache-control')).toBe('private, no-store');
     expect((await json(await get('/tanks'))).total).toBe(0);
     expect((await json(await get(`/tanks?publisher=${ann.userId}`))).total).toBe(0);
-    expect((await json(await get('/tanks?tier=1&author=ann'))).total).toBe(0);
+    expect((await json(await get('/tanks?tier=1&q=ann'))).total).toBe(0);
     expect((await get(`/tanks/${id}`)).status).toBe(200);
     expect((await get(`/tanks/${id}/versions/1`)).status).toBe(200);
 

@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { Connection } from '../db';
 import { tanks, useCounts, users } from '../schema';
@@ -10,7 +10,7 @@ import { LIST_CACHE_SECONDS, openToAnySite, publicRead } from './public';
  *
  * | Address | Answer |
  * | --- | --- |
- * | `GET /publishers/<id>[?name=<text>]` | The publisher: id, handle (null for a deleted account), totals |
+ * | `GET /publishers/<id>[?name=<text>]` | The publisher: id, handle, totals |
  * | `GET /tanks?publisher=<id>` | The publisher's tanks, with the same sorts, filters and "All" tier (`./tanks.ts`) |
  *
  * - **Addressed by the account's id** (decision 122): a handle can be changed freely, so it cannot
@@ -48,6 +48,8 @@ export function publisherRoutes(connection: Connection) {
       .where(
         and(
           eq(users.id, id),
+          // A deleted account has no page (decision 73; the list gives it no id either).
+          isNotNull(users.handle),
           sql`exists (select 1 from ${tanks} where ${tanks.ownerId} = ${users.id})`,
         ),
       )
