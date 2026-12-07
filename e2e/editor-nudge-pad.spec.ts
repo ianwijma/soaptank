@@ -107,12 +107,15 @@ test('the pad nudges the selection; the centre shows the step and cycles it', as
   await arrow(page, 'up').click();
   await expect(field(page, 'Y')).toHaveValue('999');
 
-  // The centre cycles 1, 10, 50, 100 and back.
-  for (const next of ['10', '50', '100', '1']) {
-    await centre(page).click();
+  // A mouse has Ctrl and Shift for the step: a click on the centre is no step chooser.
+  await centre(page).click();
+  await expect(centre(page)).toHaveText('1');
+  // The keyboard on the centre cycles 1, 10, 50, 100 and back (a touch screen taps it).
+  await centre(page).focus();
+  for (const next of ['10', '50', '100', '1', '10']) {
+    await page.keyboard.press('Enter');
     await expect(centre(page)).toHaveText(next);
   }
-  await centre(page).click();
   await arrow(page, 'left').click();
   await expect(field(page, 'X')).toHaveValue('-6009');
   await arrow(page, 'down').click();
@@ -123,6 +126,41 @@ test('the pad nudges the selection; the centre shows the step and cycles it', as
   await expect(field(page, 'Y')).toHaveValue('999');
   await undo(page).click();
   await expect(field(page, 'X')).toHaveValue('-5999');
+  expect(errors).toEqual([]);
+});
+
+test('Ctrl+Z while an arrow key is held undoes that nudge, not an earlier edit', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await click(page, SOLO);
+  await page.keyboard.press('ArrowRight');
+  await expect(field(page, 'X')).toHaveValue('-5999');
+  await page.keyboard.down('ArrowRight');
+  await expect(field(page, 'X')).toHaveValue('-5998');
+  await page.keyboard.press('Control+Z');
+  await expect(field(page, 'X')).toHaveValue('-5999');
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.press('Control+Z');
+  await expect(field(page, 'X')).toHaveValue('-6000');
+  await expect(canvas(page)).toHaveAttribute('data-parts', '3');
+  expect(errors).toEqual([]);
+});
+
+test('Ctrl+Z works from a slider, whose arrows stay its own', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await click(page, SOLO);
+  await page.keyboard.press('ArrowRight');
+  await expect(field(page, 'X')).toHaveValue('-5999');
+  await dock(page)
+    .getByRole('slider', { name: /Rotation/ })
+    .focus();
+  await page.keyboard.press('Control+Z');
+  await expect(field(page, 'X')).toHaveValue('-6000');
+  await page.keyboard.press('ArrowRight');
+  await expect(field(page, 'X')).toHaveValue('-6000');
   expect(errors).toEqual([]);
 });
 

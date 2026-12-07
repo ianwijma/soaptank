@@ -54,12 +54,16 @@ import { EditorStatsBar } from './editor-stats-bar';
 import { EditorTopBar } from './editor-top-bar';
 import './editor.css';
 
-/** A press on a field or a control that uses the key itself (arrows move a caret, a slider, the tabs). */
-const usesKeys = (target: EventTarget | null) =>
+/** A press in a field: it types, so no key of the editor applies. */
+const inField = (target: EventTarget | null) =>
   target instanceof Element &&
   target.closest(
-    'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="tab"], [role="slider"]',
+    'input:not([type="range"]), textarea, select, [contenteditable=""], [contenteditable="true"]',
   ) !== null;
+/** A slider or a tab uses the arrows itself; Delete, Ctrl+Z and the rest stay the editor's. */
+const usesArrows = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest('input[type="range"], [role="tab"], [role="slider"]') !== null;
 
 /** The highest tier a tank may have in the standalone editor. */
 const MAX_TIER = 6;
@@ -262,8 +266,8 @@ export function EditorScreen({
   }
 
   /** Undo and redo put the parts of the accepted snapshot back, as the old editor's undo does. */
-  function move(next: EditorTimeline) {
-    if (next === timeline) return;
+  function move(next: EditorTimeline, from = timeline) {
+    if (next === from) return;
     // An undo or redo while a drag or slider was going on takes the work as the history has it.
     unrecorded.current = false;
     setTimeline(next);
@@ -290,7 +294,11 @@ export function EditorScreen({
     if (entering || sharing) return;
     const action = editorKeyAction(
       { key: event.key, ctrl, shift, meta: event.metaKey, alt: event.altKey },
-      { typing: usesKeys(event.target), base: stepBase },
+      {
+        typing:
+          inField(event.target) || (event.key.startsWith('Arrow') && usesArrows(event.target)),
+        base: stepBase,
+      },
     );
     if (!action) return;
     const parts = partsRef.current;
@@ -300,14 +308,17 @@ export function EditorScreen({
       if (action.kind === 'nudge') nudge(action.dx, action.dy);
       else if (action.kind === 'clear') setPicked(emptySelection());
       else {
+        commit();
         setParts(removeParts(parts, selection.keys));
         setPicked(emptySelection());
       }
       return;
     }
     event.preventDefault();
-    if (action.kind === 'undo') move(undoEditorStep(timeline));
-    else if (action.kind === 'redo') move(redoEditorStep(timeline));
+    // A key still held has moved the parts without a step: it counts as one, so Ctrl+Z undoes it.
+    const settled = unrecorded.current ? recordEditorEdit(timeline, parts) : timeline;
+    if (action.kind === 'undo') move(undoEditorStep(settled), settled);
+    else if (action.kind === 'redo') move(redoEditorStep(settled), settled);
     else
       setPicked(
         wholeGroups(parts, selectionLeaders(parts, { keys: parts.map((p) => p.key), ghosts: [] })),

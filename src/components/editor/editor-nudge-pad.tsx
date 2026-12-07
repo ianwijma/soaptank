@@ -66,7 +66,20 @@ export function EditorNudgePad({
     clearInterval(repeat.current.every);
     repeat.current = {};
   };
-  useEffect(() => stop, []);
+  /** Ends a hold that was cut short (the pad leaves, or the window loses the keyboard): one step. */
+  const cutShort = () => {
+    if (repeat.current.id === undefined) return;
+    stop();
+    latest.current.onEnd();
+  };
+  useEffect(() => {
+    window.addEventListener('blur', cutShort);
+    return () => {
+      window.removeEventListener('blur', cutShort);
+      cutShort();
+    };
+    // `cutShort` only reads refs, so the first one stays right.
+  }, []);
 
   /** The step of a press: the keys held at that moment, else the base step. */
   const stepOf = (event: { ctrlKey: boolean; shiftKey: boolean }): NudgeStep =>
@@ -108,6 +121,8 @@ export function EditorNudgePad({
       type="button"
       className={`editor-nudge-${which}`}
       aria-label={LABEL[which]}
+      // The press keeps the focus where it is (a slider being used is not let go mid-hold).
+      onMouseDown={(event) => event.preventDefault()}
       onPointerDown={(event) => press(event, which)}
       onPointerUp={release}
       onPointerCancel={release}
@@ -139,7 +154,12 @@ export function EditorNudgePad({
           type="button"
           className="editor-nudge-step"
           aria-label={`Nudge step ${shown}, press to change`}
-          onClick={onCycle}
+          // Touch and the keyboard cycle the step; a mouse has Ctrl and Shift (decision 49: no
+          // step chooser on the desktop).
+          onClick={(event) => {
+            if ((event.nativeEvent as unknown as { pointerType?: string }).pointerType !== 'mouse')
+              onCycle();
+          }}
         >
           {shown}
         </button>
