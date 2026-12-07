@@ -5,7 +5,8 @@ import {
   meterShare,
   type EditorMeter,
 } from '../src/game/core/editor-stats-bar';
-import { newEditorRequested } from '../src/game/core/editor-layout';
+import { addressText } from '../src/game/core/app-frame';
+import { legacyCreatorRequested } from '../src/game/core/editor-layout';
 import type { TankPart } from '../src/game/core/types';
 import { costs, STARTER } from '../src/game/data/catalog';
 import { creatorBudget } from '../src/game/simulation/editor-validation';
@@ -97,18 +98,16 @@ describe('the new editor stats bar', () => {
   });
 });
 
-describe('the development switch', () => {
-  test('only ?layout=new on an address of the frame asks for the new editor', () => {
-    expect(newEditorRequested('/editor', '?layout=new')).toBe(true);
-    expect(newEditorRequested('/editor/', '?tank=a&layout=new')).toBe(true);
-    // An edit in a run is opened from the start page, which is not the editor's address.
-    for (const path of ['/', '/library', '/arena'])
-      expect(newEditorRequested(path, '?layout=new')).toBe(true);
-    expect(newEditorRequested('/editor', '')).toBe(false);
-    expect(newEditorRequested('/editor', '?layout=old')).toBe(false);
-    expect(newEditorRequested('/editor', '?layout=')).toBe(false);
-    expect(newEditorRequested('/editor', '?LAYOUT=new')).toBe(false);
-    // A path the frame has no area for never shows it.
-    expect(newEditorRequested('/other', '?layout=new')).toBe(false);
+describe("the old creator's temporary switch", () => {
+  test('only its cookie asks for the old creator; the new editor is the default', () => {
+    expect(legacyCreatorRequested('soaptank-creator=old')).toBe(true);
+    expect(legacyCreatorRequested('a=1; soaptank-creator=old; b=2')).toBe(true);
+    expect(legacyCreatorRequested('')).toBe(false);
+    expect(legacyCreatorRequested('soaptank-creator=new')).toBe(false);
+    expect(legacyCreatorRequested('soaptank-creator=')).toBe(false);
+    expect(legacyCreatorRequested('x-soaptank-creator=old')).toBe(false);
+    // An address never asks for it: the old `?layout=new` and `?layout=old` mean nothing now.
+    expect(addressText('/editor', 'L1')).toBe('/editor?tank=local:L1');
+    expect(addressText('/editor')).toBe('/editor');
   });
 });

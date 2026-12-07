@@ -46,7 +46,7 @@ function bigTank(): TankDesign {
 
 /** The editor's own address with the switch; Play on the start screen; Menu; the imported tank. */
 async function openBigTank(page: Page, tank: TankDesign) {
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();
@@ -170,7 +170,7 @@ test('a part past the edge stays and is outlined, the rest is not', async ({ pag
 test('an empty tank shows its ring and the mirror line, and the zoom limits stop the buttons', async ({
   page,
 }) => {
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-canvas')).toBeVisible();
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-parts', '0');

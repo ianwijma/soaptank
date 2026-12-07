@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { readCreatorDesign } from './helpers/creator';
 import { watchForPageErrors } from './helpers/journey/app';
-import { loadTankFromLibrary, openMyTanks } from './helpers/journey/editor';
+import { loadTankFromLibrary, openMyTanks } from './helpers/journey/legacy-editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
 // The tank in the address (docs/v2-plan.md, section 4, "Which tank"): the editor and the arena take

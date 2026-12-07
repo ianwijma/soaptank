@@ -80,7 +80,7 @@ import { GameHud } from './game-hud';
 import { SettingsPanel } from './settings-panel';
 import { TankCreator } from './tank-creator';
 import { EditorScreen } from './editor/editor-screen';
-import { newEditorRequested } from '@/game/core/editor-layout';
+import { legacyCreatorRequested } from '@/game/core/editor-layout';
 import type { CreatorSaveResult } from './creator-save-dialog';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import type { EditorSnapshots } from '@/game/simulation/editor-history';
@@ -172,13 +172,11 @@ export default function GameShell() {
   const drafts = useRef<EditorDrafts>({});
   /** Drafts whose tank was saved or deleted, still on the device until the profile write lands. */
   const endedDrafts = useRef<string[]>([]);
-  // The new editor is shown only when the page was loaded with `?layout=new` (a development
-  // switch, `core/editor-layout.ts`), read once. The editor's address keeps the switch while the new
-  // editor is shown (`addressText`), so a reload returns to it. A run's edit opens it in run mode.
-  const [newEditorAsked] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      newEditorRequested(window.location.pathname, window.location.search),
+  // The new editor is the editor everywhere (a run's edit opens it in run mode). Until the old
+  // creator's code is deleted (step 9, row E22), the browser specs that still run against it ask for
+  // it with a cookie (`core/editor-layout.ts`), read once.
+  const [legacyCreatorAsked] = useState(
+    () => typeof document !== 'undefined' && legacyCreatorRequested(document.cookie),
   );
   const [pack, setPack] = useState<AssetPack | null>(null),
     [profile, setProfile] = useState<Profile | null>(null),
@@ -193,8 +191,7 @@ export default function GameShell() {
     [viewer, setViewer] = useState<(ViewerLimits & { avatar: boolean }) | null>(null),
     [storageError, setStorageError] = useState(false),
     [audio, setAudio] = useState<AudioManager | null>(null);
-  // The editor shown is the new one, for a run's edit too (run mode); its address keeps the switch.
-  const showsNewEditor = newEditorAsked;
+  const showsNewEditor = !legacyCreatorAsked;
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
   // The test arena's slow motion; every visit starts at the normal pace.
   const [pace, setPace] = useState<Pace>(1);
@@ -1088,11 +1085,9 @@ export default function GameShell() {
   }
   function run(command: FrameCommand) {
     if (command.type === 'push' || command.type === 'replace') {
-      // The new editor's address keeps the switch that asked for it, so a reload returns to it.
       (command.type === 'push' ? pushAddress : replaceAddress)(
         command.address,
         command.tank ?? null,
-        showsNewEditor,
       );
       feed({ type: 'settled' }); // a traversal that waited for the push may go on
     } else if (command.type === 'apply') {

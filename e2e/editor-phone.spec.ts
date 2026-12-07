@@ -43,7 +43,7 @@ const SOLO = { x: -60, y: 10 },
   EMPTY = { x: 0, y: -110 };
 
 async function openTank(page: Page) {
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();
@@ -390,7 +390,7 @@ test.describe('a phone turned sideways', () => {
 
   test('keeps the desktop docks, not the phone layout', async ({ page }) => {
     const errors = watchForPageErrors(page);
-    await page.goto('/editor?layout=new');
+    await page.goto('/editor');
     await page.getByRole('button', { name: 'Play' }).click();
     await expect(page.locator('.editor-screen')).toBeVisible();
     await expect(page.locator('.editor-screen')).not.toHaveAttribute('data-phone', '');

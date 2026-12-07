@@ -7,9 +7,9 @@ import { openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
 // The new editor follows the address (docs/v2-plan.md, section 4, "Which tank"; step 9, row E20):
-// `?tank=local:<id>` opens the library tank in the new editor, the address keeps the switch that
-// asked for the new editor (`?layout=new`, until E21), so a reload returns to the same editor and
-// the same tank, and a link to a tank the library lacks says so.
+// `?tank=local:<id>` opens the library tank in the new editor, the address names that tank, so a
+// reload returns to the same editor and the same tank, and a link to a tank the library lacks says
+// so (the switch `?layout=new` went in row E21).
 test.describe.configure({ mode: 'parallel' });
 
 const data = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'));
@@ -45,7 +45,6 @@ const where = (page: Page) => {
   const url = new URL(page.url());
   return {
     path: url.pathname,
-    layout: url.searchParams.get('layout'),
     tank: url.searchParams.get('tank'),
   };
 };
@@ -66,7 +65,7 @@ test('a link to a library tank opens it in the new editor, and a reload returns 
 }) => {
   const errors = watchForPageErrors(page);
   await withLibrary(page);
-  await page.goto('/editor?layout=new&tank=local:L10000001');
+  await page.goto('/editor?tank=local:L10000001');
   await pressPlay(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(page.locator('.creator')).toHaveCount(0);
@@ -74,7 +73,7 @@ test('a link to a library tank opens it in the new editor, and a reload returns 
   const count = await placed(page).textContent();
   expect(Number(count)).toBeGreaterThan(0);
   // The address stays as it was: the new editor and the tank.
-  expect(where(page)).toEqual({ path: '/editor', layout: 'new', tank: 'local:L10000001' });
+  expect(where(page)).toEqual({ path: '/editor', tank: 'local:L10000001' });
   await expect(notice(page)).toHaveCount(0);
 
   await page.reload();
@@ -82,7 +81,7 @@ test('a link to a library tank opens it in the new editor, and a reload returns 
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(editorName(page)).toHaveText(first.name);
   await expect(placed(page)).toHaveText(count!);
-  expect(where(page)).toEqual({ path: '/editor', layout: 'new', tank: 'local:L10000001' });
+  expect(where(page)).toEqual({ path: '/editor', tank: 'local:L10000001' });
   expect(errors).toEqual([]);
 });
 
@@ -92,11 +91,11 @@ test('a link to a tank the library lacks opens a new tank in the new editor and 
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/');
-  await page.goto('/editor?layout=new&tank=local:L99999999');
+  await page.goto('/editor?tank=local:L99999999');
   await pressPlay(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   // The address names what is shown, and still asks for the new editor.
-  await expect.poll(() => where(page)).toEqual({ path: '/editor', layout: 'new', tank: null });
+  await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: null });
   await expect(notice(page)).toContainText('This tank is not in your library');
   await expect(notice(page)).toContainText('workshop');
   await expect(placed(page)).toHaveText('0');
@@ -116,25 +115,23 @@ test('a tank opened from My tanks is in the new editor and in its address; a rel
 }) => {
   const errors = watchForPageErrors(page);
   await withLibrary(page);
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await pressPlay(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
-  expect(where(page)).toEqual({ path: '/editor', layout: 'new', tank: null });
+  expect(where(page)).toEqual({ path: '/editor', tank: null });
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await waitForMainMenu(page);
   await openMyTanks(page);
   await editInLibrary(page, second.name);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(editorName(page)).toHaveText(second.name);
-  await expect
-    .poll(() => where(page))
-    .toEqual({ path: '/editor', layout: 'new', tank: 'local:L10000002' });
+  await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: 'local:L10000002' });
 
   await page.reload();
   await pressPlay(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(editorName(page)).toHaveText(second.name);
-  expect(where(page)).toEqual({ path: '/editor', layout: 'new', tank: 'local:L10000002' });
+  expect(where(page)).toEqual({ path: '/editor', tank: 'local:L10000002' });
   expect(errors).toEqual([]);
 });
 
@@ -143,7 +140,7 @@ test('Back and Forward between the library and the new editor open the same tank
 }) => {
   const errors = watchForPageErrors(page);
   await withLibrary(page);
-  await page.goto('/editor?layout=new&tank=local:L10000001');
+  await page.goto('/editor?tank=local:L10000001');
   await pressPlay(page);
   await expect(editorName(page)).toHaveText(first.name);
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -162,7 +159,7 @@ test('Back and Forward between the library and the new editor open the same tank
   await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
   await page.goForward();
   await expect(editorName(page)).toHaveText(second.name);
-  expect(where(page)).toEqual({ path: '/editor', layout: 'new', tank: 'local:L10000002' });
+  expect(where(page)).toEqual({ path: '/editor', tank: 'local:L10000002' });
   // Back to the first entry (the link): its tank shows again.
   await page.goBack();
   await page.goBack();
@@ -170,14 +167,14 @@ test('Back and Forward between the library and the new editor open the same tank
   await page.goBack();
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(editorName(page)).toHaveText(first.name);
-  expect(where(page)).toEqual({ path: '/editor', layout: 'new', tank: 'local:L10000001' });
+  expect(where(page)).toEqual({ path: '/editor', tank: 'local:L10000001' });
   expect(errors).toEqual([]);
 });
 
 test('Back with a window open keeps the new editor, its tank and its address', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await withLibrary(page);
-  await page.goto('/editor?layout=new');
+  await page.goto('/editor');
   await pressPlay(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -186,7 +183,7 @@ test('Back with a window open keeps the new editor, its tank and its address', a
   await editInLibrary(page, first.name);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(editorName(page)).toHaveText(first.name);
-  const address = { path: '/editor', layout: 'new', tank: 'local:L10000001' };
+  const address = { path: '/editor', tank: 'local:L10000001' };
   await expect.poll(() => where(page)).toEqual(address);
 
   // The window is open: Back does nothing but put the editor's address back on top.
