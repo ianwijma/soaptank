@@ -180,6 +180,31 @@ test('a held arrow button repeats and is one undo step', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// Replaces the old creator's "a held nudge ends on the release of its own pointer" spec (E22).
+test('a held arrow button ends on the lift of its own pointer, not of another one', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await click(page, SOLO);
+  const button = arrow(page, 'right'),
+    box = (await button.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down(); // the mouse is pointer 1
+  await expect.poll(async () => (await xy(page))[0]).toBeGreaterThan(-6000 + 3);
+  // Another pointer (a second finger) is lifted on the same button: the hold goes on.
+  for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    await button.dispatchEvent(kind, { pointerId: 7, bubbles: true });
+  const moved = (await xy(page))[0];
+  await expect.poll(async () => (await xy(page))[0]).toBeGreaterThan(moved);
+  // The pointer that started it ends it: the selection stops moving.
+  await page.mouse.up();
+  const done = (await xy(page))[0];
+  await page.waitForTimeout(250);
+  expect((await xy(page))[0]).toBe(done);
+  expect(errors).toEqual([]);
+});
+
 test('Ctrl, Shift and both light the pad and set the step of the arrow keys', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openTank(page);

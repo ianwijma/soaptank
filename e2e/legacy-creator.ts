@@ -8,28 +8,20 @@
 
 /** The spec files (names in `e2e/`) that run with the old creator. */
 export const LEGACY_CREATOR_SPECS = [
-  'body-motion.spec.ts',
   'creator-alert.spec.ts',
   'creator-control-components.spec.ts',
-  'creator-controls.spec.ts',
   'creator-details-art.spec.ts',
   'creator-enemy-stats.spec.ts',
   'creator-guide.spec.ts',
   'creator-palette-tabs.spec.ts',
   'creator-palette.spec.ts',
   'creator-part-details.spec.ts',
-  'creator-part-motion.spec.ts',
-  'creator-point.spec.ts',
   'creator-preview.spec.ts',
-  'creator-release-adapters.spec.ts',
-  'creator-release-order.spec.ts',
   'creator-save-dialog.spec.ts',
   'creator-save.spec.ts',
   'creator-selection-info.spec.ts',
   'creator-stats.spec.ts',
   'creator-text.spec.ts',
-  'creator-transform.spec.ts',
-  'parts.spec.ts',
   'tap-hints.spec.ts',
 ];
 
