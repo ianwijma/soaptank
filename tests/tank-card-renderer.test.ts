@@ -3,6 +3,7 @@ import {
   cardKey,
   PictureCache,
   paintShapes,
+  pictureScale,
   TankCardRenderer,
 } from '../src/components/tank-card-renderer';
 import { lookIdentity } from '../src/game/core/tank-build';
@@ -160,6 +161,55 @@ test('every card is drawn on the one canvas, and a picture asked for twice is dr
   // Still the one canvas, and the size of the last draw.
   expect(made).toHaveLength(1);
   expect(made[0].width).toBe(260);
+});
+
+// The picture is at least as large as the screen shows it (replaces the retired "the upgrade
+// menu's tank pictures follow the shown size", which only looked at 1x and 2x).
+test('a picture follows the screen: never below 2 pixels per pixel, 3 on a 3x screen', () => {
+  const realWindow = (globalThis as { window?: unknown }).window;
+  try {
+    installDocument();
+    const renderer = new TankCardRenderer();
+    const widthAt = (devicePixelRatio: number | undefined, size = 110) => {
+      (globalThis as { window?: unknown }).window = { devicePixelRatio };
+      renderer.picture(STARTER, size);
+      return made[0].width;
+    };
+    expect(widthAt(1)).toBe(220);
+    expect(widthAt(2)).toBe(220);
+    expect(widthAt(3)).toBe(330);
+    // A screen denser than 3x is held to 3 (the cap of `canvasPixelRatio`); a broken value to 2.
+    expect(widthAt(4, 72)).toBe(216);
+    expect(widthAt(NaN, 73)).toBe(146);
+    expect(widthAt(undefined, 74)).toBe(148);
+    // A fractional ratio rounds the picture up, never down.
+    expect(widthAt(2.625, 100)).toBe(263);
+    expect(pictureScale()).toBe(2.625);
+  } finally {
+    (globalThis as { window?: unknown }).window = realWindow;
+  }
+});
+
+test('the same card on another screen is drawn again, and the old picture stays', () => {
+  const realWindow = (globalThis as { window?: unknown }).window;
+  try {
+    installDocument();
+    const renderer = new TankCardRenderer();
+    const at = (devicePixelRatio: number) => {
+      (globalThis as { window?: unknown }).window = { devicePixelRatio };
+      return renderer.picture(STARTER, 110);
+    };
+    at(2);
+    expect(renderer.drawn).toBe(1);
+    at(3);
+    expect(renderer.drawn).toBe(2);
+    // Back on the first screen: the picture drawn for it is still there.
+    at(2);
+    at(3);
+    expect(renderer.drawn).toBe(2);
+  } finally {
+    (globalThis as { window?: unknown }).window = realWindow;
+  }
 });
 
 test('a leaf is drawn as ellipses under its own matrix, back to front', () => {

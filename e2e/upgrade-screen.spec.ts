@@ -353,3 +353,217 @@ for (const nothing of [false, true]) {
     expect(errors).toEqual([]);
   });
 }
+
+type Menu = import('@playwright/test').Locator;
+
+/**
+ * Press Tab from the dialog until the focus is back on the first control. Returns the names the
+ * focus passed, and fails when it leaves the dialog (an offstage control in the loop).
+ */
+async function tabLoop(page: import('@playwright/test').Page, menu: Menu) {
+  const named = () =>
+    menu.evaluate((dialog) => {
+      const node = document.activeElement as HTMLElement | null;
+      if (!node || !dialog.contains(node) || node === dialog) return null;
+      return node.getAttribute('aria-label') ?? node.textContent?.trim() ?? '';
+    });
+  const seen: string[] = [];
+  for (let i = 0; i < 80; i++) {
+    await page.keyboard.press('Tab');
+    const name = await named();
+    expect(name, `Tab ${i + 1} left the dialog`).not.toBeNull();
+    if (seen.length && name === seen[0]) return seen;
+    seen.push(name!);
+  }
+  throw new Error(`Tab did not come back to the first control: ${seen.join(' | ')}`);
+}
+
+/** The name of the focused control: its label, else its text. */
+const activeName = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => {
+    const node = document.activeElement as HTMLElement | null;
+    return node?.getAttribute('aria-label') ?? node?.textContent?.trim() ?? '';
+  });
+
+/** The enabled, visible controls of the dialog in page order: what Tab should pass. */
+const controls = (menu: Menu) =>
+  menu.evaluate((dialog) =>
+    Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled)'))
+      .filter((node) => node.getClientRects().length && !node.closest('[inert]'))
+      .map((node) => node.getAttribute('aria-label') ?? node.textContent?.trim() ?? ''),
+  );
+
+// Replaces the retired "missing class-three level-one default retains loading and stable offstage
+// previews" focus checks (plan, "Tests retired or rewritten", row H6) on the new screen: the focus
+// loop of the main screen holds the visible controls in page order and nothing else, Shift+Tab
+// from the start goes to the last one, and a pick turns every control off at once.
+test(`the upgrade screen's Tab order is its visible controls, and a pick disables them at once`, async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const starter = avatars[0];
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await startRun(page, {
+    ...baseProfile,
+    nextTankId: 10000001,
+    tanks: [],
+    progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
+  });
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu).toBeVisible({ timeout: 30000 });
+  const choose = menu.getByRole('button', { name: /^Choose / });
+  await expect(choose.first()).toBeEnabled({ timeout: 30000 });
+  await expect(menu.locator('.upgrade-card')).toHaveCount(4);
+  // A favorite has a chip on the main screen, which joins the loop.
+  await menu
+    .locator('.upgrade-card')
+    .first()
+    .getByRole('button', { name: /^Favorite / })
+    .click();
+  await expect(menu.getByRole('group', { name: 'Your favorites' })).toBeVisible();
+
+  // Tab from the dialog itself, as when it opens: the Edit button first, then each card (Choose,
+  // Favorite, Edit), the favorites, Browse.
+  await menu.focus();
+  const order = await tabLoop(page, menu);
+  expect(order).toEqual(await controls(menu));
+  expect(order[0]).toBe('Edit Your Current Tank');
+  expect(order.at(-1)).toMatch(/^Browse and search all \d+ tanks/);
+  expect(
+    order.filter((name) => name.startsWith('Choose ') && !name.includes('favorite')),
+  ).toHaveLength(4);
+  // Back to the start and one step back: the last control.
+  await page.keyboard.press('Shift+Tab');
+  expect(await activeName(page)).toMatch(/^Browse and search all/);
+
+  // A pick: the avatar changes at once and every control is off while the menu fades out.
+  const name = (await choose.first().getAttribute('aria-label'))!.replace(/^Choose /, '');
+  await choose.first().click();
+  await expect(page.getByLabel('Tank health')).toContainText(`${name}:`);
+  const buttons = menu.getByRole('button');
+  const count = await buttons.count();
+  expect(count).toBeGreaterThan(8);
+  await expect
+    .poll(
+      async () =>
+        await buttons.evaluateAll(
+          (all) => all.filter((b) => !(b as HTMLButtonElement).disabled).length,
+        ),
+    )
+    .toBe(0);
+  // A second pick, however it arrives, changes nothing: the tank is the first pick.
+  await menu.evaluate((dialog) => {
+    for (const node of dialog.querySelectorAll<HTMLElement>('.upgrade-pick,.upgrade-chip'))
+      node.click();
+  });
+  await expect(menu).toHaveCount(0, { timeout: 20000 });
+  await expect(page.getByLabel('Tank health')).toContainText(`${name}:`);
+  expect(errors).toEqual([]);
+});
+
+test(`the Edit menu's Tab order is its list, ends on Back and never leaves the dialog`, async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const starter = avatars[0];
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await startRun(page, {
+    ...baseProfile,
+    nextTankId: 10000001,
+    tanks: [],
+    progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
+  });
+  await visitAdjacentFieldAndReturn(page);
+  await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu.getByRole('region', { name: 'All tanks' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: /^Choose / }).first()).toBeEnabled();
+  // The list takes the focus when the menu opens, so the loop starts at its search box and passes
+  // the same controls as the page holds, round the end: Back, then Edit Your Current Tank.
+  const order = await tabLoop(page, menu);
+  const page_ = await controls(menu);
+  expect(page_[0]).toBe('Edit Your Current Tank');
+  expect(page_.at(-1)).toBe('Back');
+  expect(order[0]).toBe('Search tanks');
+  const start = page_.indexOf(order[0]);
+  expect([...page_.slice(start), ...page_.slice(0, start)]).toEqual(order);
+  // Shift+Tab from the first control goes round to Back, and Tab from Back to the first again.
+  await menu.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).focus();
+  await page.keyboard.press('Shift+Tab');
+  expect(await activeName(page)).toBe('Back');
+  await page.keyboard.press('Tab');
+  expect(await activeName(page)).toBe('Edit Your Current Tank');
+  await page.keyboard.press('Shift+Tab');
+  // Back leaves without a pick.
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0, { timeout: 20000 });
+  expect(errors).toEqual([]);
+});
+
+// Replaces "the upgrade menu's tank pictures follow the shown size" (retired with the old cards,
+// plan, "Tests retired or rewritten", row H6). Every picture of the screen has at least as many
+// pixels as the screen shows it with: a card, a favorite chip and a Browse row, on a 1x screen and
+// on a 3x screen, which a fixed 2x picture left soft.
+for (const deviceScaleFactor of [1, 3])
+  test.describe(`on a ${deviceScaleFactor}x screen`, () => {
+    test.use({ deviceScaleFactor });
+    test(`the upgrade screen's tank pictures are sharp`, async ({ page }) => {
+      test.setTimeout(120000);
+      const starter = avatars[0];
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await startRun(page, {
+        ...baseProfile,
+        nextTankId: 10000001,
+        tanks: [],
+        progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
+      });
+      await withWorld(page, (world) => {
+        world.growth = world.growthLength;
+      });
+      const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+      await expect(menu).toBeVisible({ timeout: 30000 });
+      // A 3x screen draws the menu's frames slowly: it takes input a while after it is shown.
+      await expect(menu.getByRole('button', { name: /^Choose / }).first()).toBeEnabled({
+        timeout: 30000,
+      });
+      // One favorite, so that a chip is drawn too.
+      await menu
+        .locator('.upgrade-card')
+        .first()
+        .getByRole('button', { name: /^Favorite / })
+        .click();
+      await expect(menu.getByRole('group', { name: 'Your favorites' })).toBeVisible();
+      await menu.getByRole('button', { name: /^Browse and search all/ }).click();
+      await expect(menu.getByRole('region', { name: 'All tanks' })).toBeVisible();
+      const sharp = () =>
+        menu.locator('img.tank-preview').evaluateAll((images) =>
+          images.map((node) => {
+            const image = node as HTMLImageElement;
+            return {
+              shown: image.getBoundingClientRect().width * window.devicePixelRatio,
+              pixels: image.naturalWidth,
+              loaded: image.complete,
+            };
+          }),
+        );
+      await expect
+        .poll(async () => {
+          const all = await sharp();
+          return (
+            all.length >= 6 &&
+            all.every((image) => image.loaded && image.pixels >= Math.floor(image.shown))
+          );
+        })
+        .toBe(true);
+      // The sizes seen: the 72 px card, the 24 px chip and the 36 px row, every one of them.
+      const widths = (await sharp()).map((image) => Math.round(image.shown));
+      for (const css of [72, 24, 36]) expect(widths).toContain(css * deviceScaleFactor);
+      expect(errors).toEqual([]);
+    });
+  });
