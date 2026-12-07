@@ -155,15 +155,46 @@ test(`a full growth bar opens four suggested cards; Browse lists every tank; sta
     'true',
   );
   await expect(panel.locator(`.upgrade-row[data-tank="${id}"]`)).toBeVisible();
+  // Escape clears the text first, also when the focus is on a chip and not in the box.
+  await search.fill('zzzz');
+  await show.getByRole('button', { name: 'All', exact: true }).focus();
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(panel).toBeVisible();
   await show.getByRole('button', { name: 'All', exact: true }).click();
   await expect(panel.locator('.upgrade-panel-head small')).toContainText('you can change into');
+  // While a search or filter shows every match the tier headers do nothing.
+  await search.fill(rowName);
+  const header = panel.locator('.upgrade-group-head').first();
+  await expect(header).toHaveAttribute('aria-disabled', 'true');
+  await header.click({ force: true });
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
+  await search.fill('');
+  // Unmarking the last favorite under the Favorites filter drops its row, and the focus stays in
+  // the panel: Escape still closes the list.
+  await panel
+    .locator(`.upgrade-row[data-tank="${id}"]`)
+    .getByRole('button', { name: /^Favorite / })
+    .click();
+  await expect.poll(stored).toEqual([id]);
+  await show.getByRole('button', { name: 'Favorites', exact: true }).click();
+  const lastStar = panel
+    .locator(`.upgrade-row[data-tank="${id}"]`)
+    .getByRole('button', { name: /^Favorite / });
+  await lastStar.focus();
+  await page.keyboard.press('Space');
+  await expect.poll(stored).toEqual([]);
+  await expect(panel.getByRole('status')).toHaveText('No tank matches.');
   await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(menu).toBeVisible();
   await expect(menu.getByRole('group', { name: 'Your favorites' })).toHaveCount(0);
 
   // Choosing a card ends the menu and the tank is the player's.
   const name = (await choose.first().getAttribute('aria-label'))!.replace(/^Choose /, '');
   await choose.first().click();
-  await expect(menu).toHaveCount(0);
+  // The menu fades out over its 39 frames: a slow machine takes longer than the default wait.
+  await expect(menu).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByLabel('Tank health')).toContainText(`${name}:`);
   expect(errors).toEqual([]);
 });

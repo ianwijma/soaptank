@@ -2147,6 +2147,7 @@ p {
   background: #0c2f40fa;
   box-shadow: -10px 0 40px #00131f88;
   outline: 0;
+  overflow-y: auto;
 }
 /* The Edit menu's list sits in the flow of the screen, between its header and its foot. */
 .upgrade-panel[data-whole='true'] {
@@ -2226,10 +2227,15 @@ p {
   font-size: 10px;
   color: #cdebf2;
 }
+/* The list keeps room for a few rows; when the head and the search take the rest of a short view
+   the panel scrolls, so the results never shrink to nothing. */
 .upgrade-list {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 96px;
+  min-height: 96px;
   overflow-y: auto;
+}
+.upgrade-panel > :not(.upgrade-list) {
+  flex-shrink: 0;
 }
 .upgrade-group-head {
   display: flex;

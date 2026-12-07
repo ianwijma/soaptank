@@ -323,12 +323,22 @@ function Browse({
     () =>
       new Set([groupByTier(tanks).some((g) => g.tier === current.classId) ? current.classId : 0]),
   );
+  // While searching the tiers stay open: the headers do nothing, so they cannot change which tiers
+  // are open once the search is cleared.
   const flip = (tier: number) =>
+    searching ||
     setOpen((now) => {
       const next = new Set(now);
       if (!next.delete(tier)) next.add(tier);
       return next;
     });
+  // A list that drops the row that had the focus (a favorite unmarked under the Favorites filter)
+  // would leave the focus on the page, where Escape no longer reaches the dialog: the panel takes
+  // it back.
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body) panelRef.current?.focus({ preventScroll: true });
+  }, [shown, panelRef]);
   return (
     <>
       {onClose ? <div className="upgrade-scrim" aria-hidden="true" onClick={onClose} /> : null}
@@ -340,6 +350,14 @@ function Browse({
         data-whole={!onClose}
         // Over the main screen the list is where focus starts, and Shift+Tab from it wraps round.
         data-tab-start={onClose ? '' : undefined}
+        // Escape clears a search before it closes anything, wherever in the panel the focus is.
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && query) {
+            e.preventDefault();
+            e.stopPropagation();
+            setQuery('');
+          }
+        }}
       >
         <div className="upgrade-panel-head">
           <h3 className="bubble-lettering">All tanks</h3>
@@ -367,14 +385,6 @@ function Browse({
             value={query}
             autoComplete="off"
             onChange={(e) => setQuery(e.target.value)}
-            // Escape clears a search before it closes anything.
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && query) {
-                e.preventDefault();
-                e.stopPropagation();
-                setQuery('');
-              }
-            }}
           />
           <div role="group" aria-label="Show" className="upgrade-filters">
             {BROWSE_FILTERS.map((entry) => (
@@ -402,6 +412,7 @@ function Browse({
               group={group}
               mine={group.tier === current.classId}
               open={searching || open.has(group.tier)}
+              locked={searching}
               favorites={favorites}
               input={input}
               onFlip={flip}
@@ -420,6 +431,7 @@ function Group({
   group,
   mine,
   open,
+  locked,
   favorites,
   input,
   onFlip,
@@ -430,6 +442,8 @@ function Group({
   group: TierGroup;
   mine: boolean;
   open: boolean;
+  /** Open for good while a search or filter shows every match. */
+  locked: boolean;
   favorites: ReadonlySet<string>;
   input: boolean;
   onFlip: (tier: number) => void;
@@ -443,6 +457,7 @@ function Group({
         type="button"
         className="upgrade-group-head"
         aria-expanded={open}
+        aria-disabled={locked || undefined}
         onClick={() => onFlip(group.tier)}
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
