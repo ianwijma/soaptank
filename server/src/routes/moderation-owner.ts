@@ -165,9 +165,6 @@ export function moderationOwnerRoutes(
     return c.json({ ok: true });
   });
 
-  // Erasure on request (decision 74): the owner wipes the Discord id of an account, after the
-  // person asked through Discord. The account is soft-deleted first if it is not yet, and cannot
-  // be returned to. Its tanks stay under "deleted user"; the owner's own account cannot be erased.
   // Finding the account of a person who asks for erasure through Discord (decision 152): the owner
   // names the Discord id, the answer is the internal id the user view and the erase address take,
   // nothing more. A POST with the id in the body, so the Discord id never lands in an address.
@@ -190,6 +187,9 @@ export function moderationOwnerRoutes(
     },
   );
 
+  // Erasure on request (decision 74): the owner wipes the Discord id of an account, after the
+  // person asked through Discord. The account is soft-deleted first if it is not yet, and cannot
+  // be returned to. Its tanks stay under "deleted user"; the owner's own account cannot be erased.
   routes.post(
     '/moderation/accounts/:id/erase',
     smallBodyLimit,
