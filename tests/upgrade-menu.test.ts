@@ -115,7 +115,7 @@ test('the menu takes input again after a child screen, and tells the screen of e
   expect(menu.motion.bottomInputEnabled).toBe(false);
   stage.advance(100);
   stage.advance(100);
-  // Returning twice (the editor shown again, then returned from) changes nothing more.
+  // Returning twice (two `returnToOffers` after the editor was shown) changes nothing more.
   menu.showChild('creator');
   menu.returnToOffers();
   menu.returnToOffers();

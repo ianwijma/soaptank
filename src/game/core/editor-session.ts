@@ -22,7 +22,7 @@ export interface EditorWork {
 }
 
 export interface EditorDraft extends EditorWork {
-  /** The tank last put into the editor, opened. */
+  /** The tank the editor was opened on. */
   base: TankDesign;
   /** The name the save dialog starts with. */
   saveName: string;

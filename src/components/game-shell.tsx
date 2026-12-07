@@ -411,7 +411,7 @@ export default function GameShell() {
     [],
   );
   useEffect(() => {
-    // The profile library stays live while creator/viewer children are open.
+    // The profile library stays live while the editor child is open.
     const kept = savedLibrary.current;
     if (world && profile && !(kept?.world === world && kept.tanks === profile.tanks))
       world.command({
