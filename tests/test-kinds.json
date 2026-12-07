@@ -243,6 +243,7 @@
     "win-screen.test.ts": "presentation",
     "window-view.test.ts": "engine",
     "workshop-address.test.ts": "engine",
+    "workshop-browse.test.ts": "engine",
     "workshop-card.test.ts": "presentation",
     "workshop-client.test.ts": "engine",
     "workshop-list.test.ts": "engine",

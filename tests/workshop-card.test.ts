@@ -9,7 +9,7 @@ import { cardWeaponLines, tankCardFacts, usesText } from '../src/game/core/works
 const card = (change: Partial<WorkshopCard> = {}): WorkshopCard => ({
   id: 'abc',
   name: 'Foam Fortress',
-  publisher: { handle: 'foamwright' },
+  publisher: { id: 'p1', handle: 'foamwright' },
   version: 3,
   code: 'ST2.x',
   tier: 5,
@@ -64,7 +64,7 @@ test('the marks of a tank are the roles it is marked for, and an enemy-only tank
 });
 
 test('the publisher of a deleted account is null, never an empty name', () => {
-  expect(tankCardFacts(card({ publisher: { handle: null } })).publisher).toBeNull();
+  expect(tankCardFacts(card({ publisher: { id: null, handle: null } })).publisher).toBeNull();
 });
 
 test('the weapon lines name primary, secondary and passive in full', () => {
