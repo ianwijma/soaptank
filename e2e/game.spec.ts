@@ -1,6 +1,6 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { test, expect } from '@playwright/test';
-import { dropPreview, saveCreator } from './helpers/creator';
+import { openEditor, placePart, saveTank } from './helpers/journey/editor';
 test('smoke path: menu, local enemy creator, settings, exploration and pause', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -8,12 +8,10 @@ test('smoke path: menu, local enemy creator, settings, exploration and pause', a
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Enemy tank creator' }).click();
-  await page.getByRole('button', { name: 'Place Small Bubble', exact: true }).click();
-  await dropPreview(page, 5, -10);
+  await openEditor(page);
+  await placePart(page, 'Small Bubble');
   await page.screenshot();
-  await saveCreator(page, { name: 'Test Minnow' });
-  await waitForMainMenu(page);
+  await saveTank(page, 'Test Minnow');
   await page.getByRole('button', { name: 'My tanks', exact: true }).click();
   await expect(page.getByText('Test Minnow', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Back to main menu' }).click();

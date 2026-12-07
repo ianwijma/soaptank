@@ -188,11 +188,19 @@ test('Back with a window open keeps the new editor, its tank and its address', a
   // The window is open: Back does nothing but put the editor's address back on top.
   await page.getByRole('button', { name: 'Enter tank code', exact: true }).click();
   await expect(codeWindow(page)).toBeVisible();
+  const before = await page.evaluate(() => (window as any).navigation.entries().length as number);
   await page.goBack();
   await expect.poll(() => where(page)).toEqual(address);
   await expect(codeWindow(page)).toBeVisible();
   await expect(editorName(page)).toHaveText(first.name);
   await expect(page.locator('.editor-screen')).toBeVisible();
+  // A refused Back leaves no stale entry ahead: the address is back on top.
+  expect(
+    await page.evaluate(() => ({
+      count: (window as any).navigation.entries().length as number,
+      ahead: (window as any).navigation.canGoForward as boolean,
+    })),
+  ).toEqual({ count: before, ahead: false });
 
   // With the window closed, Back leaves for My tanks, as it does for the editor's own button.
   await page.keyboard.press('Escape');
