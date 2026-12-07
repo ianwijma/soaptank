@@ -16,8 +16,9 @@ import {
 //                user traversal (Back, Forward, a jump from the history menu, `#a` added to the
 //                address) runs in order and fires one popstate when it lands on another entry; one
 //                that goes nowhere does nothing. The page may be entered with older entries in the
-//                stack, from this site or from another one (`null`). The frame can only push: it has
-//                no way to move the browser, so it can never take it out of the site. The user is
+//                stack, from this site or from another one (`null`). The frame can push, and rewrite the
+//                entry it stands on: it has no way to move the browser, so it can never take it
+//                out of the site. The user is
 //                modelled as staying on the site: a traversal onto another site's entry (which
 //                would unload the page) is not played.
 //   FrameLab     what `GameShell` does with the sequencer: feeds events, runs the commands, shows
@@ -27,13 +28,15 @@ import {
 //
 // `check()` is the invariant every sequence must keep, once the sequencer is idle: the browser's
 // current entry is a frame address whose area is the area the frame shows. Besides that the lab
-// checks at every step that the frame only ever issued the four commands there are, and that
+// checks at every step that the frame only ever issued the five commands there are, and that
 // unsaved editor work is only dropped after an exit that was confirmed (or Home, which drops it
 // by design).
 
 export interface Entry {
   /** The frame address the entry's path belongs to; null: an entry of another site. */
   address: FrameAddress | null;
+  /** The tank the entry's query names (`?tank=local:<id>`); absent or null: none. */
+  tank?: string | null;
 }
 
 type Traversal =
@@ -49,9 +52,10 @@ export class FakeBrowser {
   constructor(
     older: Entry[],
     address: FrameAddress,
-    private popstate: (address: FrameAddress) => void,
+    private popstate: (address: FrameAddress, tank: string | null) => void,
+    tank: string | null = null,
   ) {
-    this.entries = [...older, { address }];
+    this.entries = [...older, { address, tank }];
     this.position = this.entries.length - 1;
   }
 
@@ -60,10 +64,15 @@ export class FakeBrowser {
   }
 
   /** `pushAddress`: cut the entries ahead, add one, stand on it. No popstate. */
-  push(address: FrameAddress) {
+  push(address: FrameAddress, tank: string | null = null) {
     this.entries.splice(this.position + 1);
-    this.entries.push({ address });
+    this.entries.push({ address, tank });
     this.position += 1;
+  }
+
+  /** `replaceAddress`: the entry the browser stands on gets another address. No popstate. */
+  replace(address: FrameAddress, tank: string | null = null) {
+    this.entries[this.position] = { address, tank };
   }
 
   /** The user's Back (-1), Forward (1) or `history.go` of the page's own script. */
@@ -86,7 +95,7 @@ export class FakeBrowser {
     if (!entry || entry.address === null || position === this.position) return;
     this.position = position;
     this.popstates += 1;
-    this.popstate(entry.address);
+    this.popstate(entry.address, entry.tank ?? null);
   }
 
   /** Run the oldest traversal. Returns false when none is waiting. */
@@ -99,16 +108,16 @@ export class FakeBrowser {
       this.land(this.entries.indexOf(next.entry));
     } else if (this.current.address !== null) {
       this.entries.splice(this.position + 1);
-      this.entries.push({ address: this.current.address });
+      this.entries.push({ address: this.current.address, tank: this.current.tank ?? null });
       this.position += 1;
       this.popstates += 1;
-      this.popstate(this.current.address);
+      this.popstate(this.current.address, this.current.tank ?? null);
     }
     return true;
   }
 }
 
-const COMMANDS = ['push', 'apply', 'ask-exit', 'close-picker'];
+const COMMANDS = ['push', 'replace', 'apply', 'ask-exit', 'close-picker'];
 const inEditor = (screen: FrameScreen) => screen === 'creator' || screen === 'viewer';
 
 export class FrameLab {
@@ -116,6 +125,10 @@ export class FrameLab {
   state: FrameHistory;
   /** What the shell has committed: the sequencer's view. */
   screen: FrameScreen = 'menu';
+  /** The library tank the committed editor or arena shows (the address names it). */
+  tank: string | null = null;
+  /** The ids of the tanks in the library: a link to any other finds nothing. */
+  library = new Set<string>();
   returnTo: FrameScreen | null = null;
   dialogOpen = false;
   busy = false;
@@ -129,12 +142,21 @@ export class FrameLab {
   private allowDrop = false;
   private fresh = false;
   /** Screens that are set but not committed yet, oldest first. */
-  private commits: { screen: FrameScreen; returnTo: FrameScreen | null }[] = [];
+  private commits: { screen: FrameScreen; returnTo: FrameScreen | null; tank: string | null }[] =
+    [];
 
-  /** The page loaded on `address`, with `older` entries (this site's or another's) before it. */
-  constructor(address: FrameAddress = '/', older: Entry[] = []) {
-    this.browser = new FakeBrowser(older, address, (a) => this.feed({ type: 'pop', address: a }));
-    this.state = createHistory(address);
+  /**
+   * The page loaded on `address` (naming `tank`), with `older` entries (this site's or another's)
+   * before it.
+   */
+  constructor(address: FrameAddress = '/', older: Entry[] = [], tank: string | null = null) {
+    this.browser = new FakeBrowser(
+      older,
+      address,
+      (a, t) => this.feed({ type: 'pop', address: a, tank: t }),
+      tank,
+    );
+    this.state = createHistory(address, tank);
   }
 
   get view(): FrameView {
@@ -143,7 +165,13 @@ export class FrameLab {
       returnTo: this.returnTo,
       dialogOpen: this.screen === 'menu' && this.dialogOpen,
       busy: this.busy,
+      tank: this.tank,
     };
+  }
+
+  /** The tank an apply opens: the library's, or none (the link finds nothing). */
+  private found(id: string | undefined): string | null {
+    return id !== undefined && this.library.has(id) ? id : null;
   }
 
   get pushes() {
@@ -169,24 +197,30 @@ export class FrameLab {
       expect(this.state.browser, this.explain('idle: browser address is the frame address')).toBe(
         this.state.frame,
       );
+      expect(this.state.browserTank, this.explain('idle: browser tank is the frame tank')).toBe(
+        this.state.frameTank,
+      );
     }
   }
 
   private runCommand(command: FrameCommand) {
-    expect(COMMANDS, this.explain('the frame only issues the four commands')).toContain(
+    expect(COMMANDS, this.explain('the frame only issues the five commands')).toContain(
       command.type,
     );
     this.commands.push(command);
-    if (command.type === 'push') {
-      this.browser.push(command.address);
+    if (command.type === 'replace') {
+      this.browser.replace(command.address, command.tank ?? null);
+      this.feed({ type: 'settled' });
+    } else if (command.type === 'push') {
+      this.browser.push(command.address, command.tank ?? null);
       this.feed({ type: 'settled' });
     } else if (command.type === 'apply') {
       // A traversal never takes the editor away: only the editor's own exit does.
       expect(inEditor(this.screen), this.explain('apply while the editor is open')).toBe(false);
       if (command.action === 'open-menu') this.show('menu', null);
       else if (command.action === 'open-library') this.show('library', null);
-      else if (command.action === 'open-arena') this.show('arena', null);
-      else this.show('creator', this.screen);
+      else if (command.action === 'open-arena') this.show('arena', null, this.found(command.tank));
+      else this.show('creator', this.screen, this.found(command.tank));
     } else if (command.type === 'ask-exit') {
       this.requestExit();
       this.feed({ type: 'answered' });
@@ -207,8 +241,8 @@ export class FrameLab {
    * React state: the screen is set now and committed later (`commit`). Screens set before React
    * commits are one batch: the last one wins and the others are never shown.
    */
-  show(screen: FrameScreen, returnTo: FrameScreen | null) {
-    this.commits = [{ screen, returnTo }];
+  show(screen: FrameScreen, returnTo: FrameScreen | null, tank: string | null = null) {
+    this.commits = [{ screen, returnTo, tank }];
   }
 
   // The player.
@@ -223,11 +257,13 @@ export class FrameLab {
   openLibrary() {
     this.show('library', null);
   }
-  openArena() {
-    this.show('arena', null);
+  /** The arena opens in the app, driving `tank` of the library when there is one. */
+  openArena(tank: string | null = null) {
+    this.show('arena', null, tank);
   }
-  openEditor() {
-    this.show('creator', this.screen);
+  /** The editor opens in the app, on `tank` of the library when there is one. */
+  openEditor(tank: string | null = null) {
+    this.show('creator', this.screen, tank);
   }
   openPicker() {
     this.show('viewer', this.returnTo);
@@ -282,6 +318,8 @@ export class FrameLab {
     }
     if (inEditor(next.screen)) this.allowDrop = false;
     this.screen = next.screen;
+    // Only the editor and the arena show a tank of the address.
+    this.tank = inEditor(next.screen) || next.screen === 'arena' ? next.tank : null;
     this.returnTo = inEditor(next.screen) ? next.returnTo : null;
     if (!inEditor(next.screen)) this.editorDialog = false;
     if (next.screen === 'menu' && changed) this.busy = true;
@@ -328,10 +366,15 @@ export class FrameLab {
     expect(state.frame, why('the frame shows the area of the screen')).toBe(addressOf(this.screen));
     expect(browser.current.address, why('the browser is on a frame address')).not.toBeNull();
     expect(browser.current.address, why('the browser shows the frame address')).toBe(state.frame);
+    expect(browser.current.tank ?? null, why('the browser names the tank the frame shows')).toBe(
+      this.tank,
+    );
+    expect(state.frameTank, why('the frame knows the tank shown')).toBe(this.tank);
+    expect(state.browserTank, why('the sequencer knows the tank in the address')).toBe(this.tank);
     expect(state.browser, why('the sequencer knows the address')).toBe(state.frame);
     expect(
       this.commands.every((c) => COMMANDS.includes(c.type)),
-      why('only the four commands'),
+      why('only the five commands'),
     ).toBe(true);
   }
 }

@@ -27,8 +27,9 @@ class Run {
   constructor(
     address: FrameAddress,
     public current: FrameView = view('menu'),
+    tank: string | null = null,
   ) {
-    this.state = createHistory(address);
+    this.state = createHistory(address, tank);
   }
   send(event: FrameEvent, shows: FrameView = this.current) {
     this.current = shows;
@@ -37,8 +38,8 @@ class Run {
     if (step.command) this.commands.push(step.command);
     return step.command;
   }
-  pop(address: FrameAddress | null) {
-    return this.send({ type: 'pop', address });
+  pop(address: FrameAddress | null, tank: string | null = null) {
+    return this.send({ type: 'pop', address, tank });
   }
   start() {
     return this.send({ type: 'start' });
@@ -505,6 +506,156 @@ test('lab: an older entry with a foreign neighbour and an address added with #a 
   expect(l.editorDialog).toBe(true);
 });
 
+// The tank in the address (`?tank=local:<id>`): the editor and the arena name a tank of the library,
+// the sequencer writes it into the address of what is shown and hands it on when it opens an area.
+test('a page loaded on an editor address with a tank opens that tank and pushes nothing', () => {
+  const run = new Run('/editor', view('menu'), 'L1');
+  expect(run.start()).toEqual({ type: 'apply', action: 'open-editor', tank: 'L1' });
+  run.commit(view('creator', { returnTo: 'menu', tank: 'L1' }));
+  expect(run.pushes()).toEqual([]);
+  expect(run.state).toMatchObject({ phase: 'idle', browserTank: 'L1', frameTank: 'L1' });
+});
+
+test('a page loaded on the arena with a tank opens the arena on that tank', () => {
+  const run = new Run('/arena', view('menu'), 'L2');
+  expect(run.start()).toEqual({ type: 'apply', action: 'open-arena', tank: 'L2' });
+  run.commit(view('arena', { tank: 'L2' }));
+  expect(run.pushes()).toEqual([]);
+});
+
+test('a tank the library does not have: the address of what is shown replaces the link', () => {
+  const run = new Run('/editor', view('menu'), 'gone');
+  expect(run.start()).toEqual({ type: 'apply', action: 'open-editor', tank: 'gone' });
+  // The shell opened a new tank instead, which names no tank. The entry is rewritten, not pushed
+  // on: Back would stop on the link and the frame would answer it again.
+  run.commit(view('creator', { returnTo: 'menu', tank: null }));
+  expect(run.commands.at(-1)).toEqual({ type: 'replace', address: '/editor' });
+  expect(run.pushes()).toEqual([]);
+  expect(run.state).toMatchObject({ browser: '/editor', browserTank: null, frameTank: null });
+});
+
+test('an entry the frame wrote that the shown tank has left is a new place: it is pushed', () => {
+  const run = new Run('/arena', view('menu'), 'L1');
+  run.start();
+  run.commit(view('arena', { tank: 'L1' }));
+  run.commands.length = 0;
+  // Try It in the arena drives another tank: the screen stays, the tank changes.
+  run.commit(view('arena', { tank: 'L2' }));
+  expect(run.commands).toEqual([{ type: 'push', address: '/arena', tank: 'L2' }]);
+  // The entry the push wrote is the frame's: a later change of tank pushes again.
+  run.commit(view('arena', { tank: 'L1' }));
+  expect(run.commands.at(-1)).toEqual({ type: 'push', address: '/arena', tank: 'L1' });
+});
+
+test('the menu never takes a tank from an address, and opens without one', () => {
+  const run = new Run('/', view('menu'), 'L1');
+  expect(run.start()).toEqual({ type: 'apply', action: 'open-menu' });
+  run.commit(view('menu'));
+  // The address named a tank the menu cannot show: the menu's own address replaces it.
+  expect(run.commands.at(-1)).toEqual({ type: 'replace', address: '/' });
+});
+
+test('an editor opened in the app on a tank pushes its address with the tank', () => {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  run.commands.length = 0;
+  run.commit(view('creator', { returnTo: 'menu', tank: 'L1' }));
+  expect(run.commands).toEqual([{ type: 'push', address: '/editor', tank: 'L1' }]);
+  expect(run.state).toMatchObject({ browser: '/editor', browserTank: 'L1', frameTank: 'L1' });
+});
+
+test('Back or Forward onto an editor or arena address hands the tank on, onto others it does not', () => {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  run.commit(view('library'));
+  run.commands.length = 0;
+  expect(run.pop('/arena', 'L2')).toEqual({ type: 'apply', action: 'open-arena', tank: 'L2' });
+  run.commit(view('arena', { tank: 'L2' }));
+  expect(run.pop('/editor', 'L1')).toEqual({ type: 'apply', action: 'open-editor', tank: 'L1' });
+  run.commit(view('creator', { returnTo: 'arena', tank: 'L1' }));
+  expect(run.pushes()).toEqual([]);
+  // The editor opened on a tank is left for the address it came from through its exit request.
+  expect(run.pop('/arena', 'L2')).toEqual({ type: 'ask-exit' });
+});
+
+test('Back from one tank of the arena to another keeps the arena on the tank it shows', () => {
+  const run = new Run('/arena', view('menu'), 'L1');
+  run.start();
+  run.commit(view('arena', { tank: 'L1' }));
+  run.commands.length = 0;
+  // The same area, another tank: nothing opens, the entry gets the shown tank's address. (A push
+  // would leave Back stopping on that entry.)
+  run.pop('/arena', 'L2');
+  expect(run.commands).toEqual([{ type: 'replace', address: '/arena', tank: 'L1' }]);
+});
+
+test('a refused traversal pushes the address of what is shown, its tank included', () => {
+  const run = new Run('/arena', view('menu'), 'L1');
+  run.start();
+  run.commit(view('arena', { tank: 'L1' }));
+  run.commit(view('game'));
+  run.commands.length = 0;
+  run.pop('/editor', 'L1'); // a run in progress refuses it
+  expect(run.commands).toEqual([{ type: 'push', address: '/' }]);
+});
+
+test('lab: reloading on a tank, Back and Forward between tanks keep the invariant', () => {
+  const l = new FrameLab('/editor', [{ address: '/' }], 'L1');
+  l.library = new Set(['L1', 'L2']);
+  l.play();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('creator');
+  expect(l.tank).toBe('L1');
+  // The editor's exit goes to the menu (the entry before the page's own), then the arena opens on
+  // another tank, and Back and Forward return to each.
+  l.pressExit();
+  l.confirmExit();
+  l.quiesce();
+  l.openArena('L2');
+  l.quiesce();
+  l.check();
+  expect(l.browser.current).toEqual({ address: '/arena', tank: 'L2' });
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('menu');
+  l.forward();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('arena');
+  expect(l.tank).toBe('L2');
+});
+
+test('lab: a link to a tank that is gone opens a new tank and the address says so', () => {
+  const l = new FrameLab('/arena', [], 'gone');
+  l.library = new Set(['L1']);
+  l.play();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('arena');
+  expect(l.tank).toBeNull();
+  expect(l.browser.current).toEqual({ address: '/arena', tank: null });
+  // The link was rewritten, so the page has one entry and Back goes out of it, not into a loop.
+  expect(l.browser.entries).toHaveLength(1);
+});
+
+test('lab: Back from a link to a tank that is gone leaves it and does not answer it again', () => {
+  const l = new FrameLab('/arena', [{ address: '/' }], 'gone');
+  l.play();
+  l.quiesce();
+  l.check();
+  expect(l.browser.entries).toEqual([{ address: '/' }, { address: '/arena', tank: null }]);
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('menu');
+  expect(l.browser.position).toBe(0);
+  expect(l.browser.entries).toHaveLength(2);
+});
+
 // The invariant over a random walk of user actions, on the fake browser. The seeds are fixed.
 function mulberry32(seed: number) {
   let a = seed;
@@ -520,6 +671,8 @@ const SETS_SCREEN = [
   'openLibrary',
   'openArena',
   'openEditor',
+  'openArenaOnTank',
+  'openEditorOnTank',
   'startRun',
   'toMenu',
   'openPicker',
@@ -533,10 +686,14 @@ function walk(seed: number, steps: number) {
   const below = (n: number) => Math.floor(random() * n);
   const first = (['/', '/', '/library', '/editor', '/arena'] as const)[below(5)]!;
   // 0 to 3 older entries: another site's, or this site's at any address.
+  // The editor and the arena may name a tank of the library, or one it does not have ('gone').
+  const tankOf = () => [null, null, 'L1', 'L2', 'gone'][below(5)]!;
   const older: Entry[] = Array.from({ length: below(4) }, () => ({
     address: [null, '/', '/', '/library', '/editor', '/arena'][below(6)] as FrameAddress | null,
+    tank: tankOf(),
   }));
-  const l = new FrameLab(first, older);
+  const l = new FrameLab(first, older, first === '/editor' || first === '/arena' ? tankOf() : null);
+  l.library = new Set(['L1', 'L2']);
   // Before Play: the header link, Back, Forward and `#a` only move the address.
   for (let i = below(6); i > 0; i--) {
     [() => l.homeBeforePlay(), () => l.back(), () => l.forward(), () => l.browser.addHash()][
@@ -551,6 +708,8 @@ function walk(seed: number, steps: number) {
     openLibrary: () => l.openLibrary(),
     openArena: () => l.openArena(),
     openEditor: () => l.openEditor(),
+    openArenaOnTank: () => l.openArena(below(2) ? 'L1' : 'L2'),
+    openEditorOnTank: () => l.openEditor(below(2) ? 'L1' : 'L2'),
     startRun: () => l.startRun(),
     toggleDialog: () => l.toggleDialog(),
     toMenu: () => l.show('menu', null),
@@ -580,6 +739,8 @@ function walk(seed: number, steps: number) {
       openLibrary: menuActs,
       openArena: menuActs,
       openEditor: menuActs || l.screen === 'library' || l.screen === 'game',
+      openArenaOnTank: menuActs,
+      openEditorOnTank: menuActs || l.screen === 'library' || l.screen === 'game',
       startRun: menuActs,
       toggleDialog: l.screen === 'menu',
       toMenu: l.screen === 'library' || l.screen === 'game' || l.screen === 'arena',

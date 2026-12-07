@@ -379,6 +379,7 @@
     "special-projectiles.spec.ts": "engine",
     "svg-masks.spec.ts": "presentation",
     "tactical-hud.spec.ts": "presentation",
+    "tank-address.spec.ts": "engine",
     "tank-art.spec.ts": "presentation",
     "tank-cards.spec.ts": "presentation",
     "tap-hints.spec.ts": "presentation",
