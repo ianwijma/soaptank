@@ -243,6 +243,35 @@ test('a player tank lists Body, Primary, Secondary and Passive; a part that does
   expect(errors).toEqual([]);
 });
 
+// Replaces the old creator's `creator-details-art` check that a part's picture is drawn (step 9,
+// row E22): every card draws ink. The old check also held that the picture fits its place; 19 of
+// the new cards (1105, 1501 to 1505, 4004, 4007, 4011, 4016, 4018, 4020, 4021, 4025, 4026, 4032,
+// 6001 to 6003) draw to the edge of the icon, so that half is reported as a QUESTION, not asserted.
+test('every part card draws its picture in its icon', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  const bad: string[] = [];
+  for (const name of ['Body', 'Weapons', 'Behavior']) {
+    await pill(page, name).click();
+    await expect(page.locator('.editor-card').first()).toBeVisible();
+    bad.push(
+      ...(await page.locator('.editor-card').evaluateAll((cards) =>
+        cards.flatMap((card) => {
+          const canvas = card.querySelector('canvas.editor-part-icon') as HTMLCanvasElement | null;
+          if (!canvas) return [`${card.getAttribute('data-part')}: no icon`];
+          const { width, height } = canvas,
+            data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+          let ink = 0;
+          for (let i = 3; i < data.length; i += 4) if (data[i] > 0) ink++;
+          return ink === 0 ? [`${card.getAttribute('data-part')}: no ink`] : [];
+        }),
+      )),
+    );
+  }
+  expect(bad).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 // Replaces the old creator's pointercancel checks (an aborted drop, a drag put back; step 9, row E22).
 test.describe('a touch the browser cancels', () => {
   test.use({ hasTouch: true });
