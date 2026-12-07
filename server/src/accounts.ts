@@ -78,7 +78,7 @@ export function loginAccount(
 
 /** Puts a soft-deleted account back: see `loginAccount`. */
 function restore(tx: Tx, keys: SecretKeys, account: Account): void {
-  const old = account.keptHandle === null ? null : unscramble(keys, account.keptHandle);
+  const old = account.keptHandle === null ? null : unscramble(keys, account.keptHandle, account.id);
   const taken =
     old === null
       ? true
@@ -138,7 +138,7 @@ function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): bool
       discordId: null,
       keptDiscordId: account.discordId,
       handle: null,
-      keptHandle: account.handle === null ? null : scramble(keys, account.handle),
+      keptHandle: account.handle === null ? null : scramble(keys, account.handle, userId),
     })
     .where(eq(users.id, userId))
     .run();
@@ -185,24 +185,34 @@ export function eraseAccount(
   });
 }
 
-/** Marks an account banned (decisions 71 and 86). The log entry is the caller's. */
-export function banAccount(connection: Pick<Connection, 'db'>, userId: string, now: number): void {
-  connection.db
+/**
+ * Marks an account banned (decisions 71 and 86). The log entry is the caller's; the answer is
+ * whether anything changed (false for an account that does not exist or is banned already), so a
+ * caller writes no second entry.
+ */
+export function banAccount(
+  connection: Pick<Connection, 'db'>,
+  userId: string,
+  now: number,
+): boolean {
+  const changed = connection.db
     .update(users)
     .set({ bannedAt: now })
     .where(and(eq(users.id, userId), isNull(users.bannedAt)))
-    .run();
+    .returning({ id: users.id })
+    .all();
+  return changed.length > 0;
 }
 
 /**
  * Lifts a ban. The kept hash goes with it, on this account and on any other that carries the same
  * one (an account made after an erasure started banned from it), so nobody stays banned by a hash
- * nobody can lift.
+ * nobody can lift. The answer is whether there was a ban to lift.
  */
-export function unbanAccount(connection: Pick<Connection, 'db'>, userId: string): void {
-  connection.db.transaction((tx) => {
+export function unbanAccount(connection: Pick<Connection, 'db'>, userId: string): boolean {
+  return connection.db.transaction((tx) => {
     const account = tx.select().from(users).where(eq(users.id, userId)).get();
-    if (!account) return;
+    if (!account || (account.bannedAt === null && account.banHash === null)) return false;
     tx.update(users).set({ bannedAt: null }).where(eq(users.id, userId)).run();
     // Every account that carries the same hash is the same ban (the erased shell and the account
     // that started banned from it): lift it on all of them, whichever one was unbanned.
@@ -211,5 +221,6 @@ export function unbanAccount(connection: Pick<Connection, 'db'>, userId: string)
         .set({ banHash: null, bannedAt: null })
         .where(and(eq(users.banHash, account.banHash), isNotNull(users.banHash)))
         .run();
+    return true;
   });
 }

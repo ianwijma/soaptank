@@ -209,12 +209,23 @@ describe('softDeleteAccount', () => {
     softDeleteAccount(c, keys, id, NOW);
     const kept = account(c, id).keptHandle!;
     expect(kept).not.toContain('Ada');
-    expect(unscramble(keys, kept)).toBe('Ada');
+    expect(unscramble(keys, kept, id)).toBe('Ada');
     expect(
-      unscramble(deriveKeys('another-test-secret-that-is-at-least-32-chars'), kept),
+      unscramble(deriveKeys('another-test-secret-that-is-at-least-32-chars'), kept, id),
     ).toBeNull();
-    expect(unscramble(keys, kept.slice(0, -2) + 'AA')).toBeNull();
-    expect(unscramble(keys, 'Ada')).toBeNull();
+    expect(unscramble(keys, kept.slice(0, -2) + 'AA', id)).toBeNull();
+    expect(unscramble(keys, 'Ada', id)).toBeNull();
+    // Tied to its account: copied to another account's row it does not open.
+    expect(unscramble(keys, kept, 'another-account')).toBeNull();
+  });
+
+  test('a stored name that cannot be opened (a changed key) gives a return with no name', () => {
+    const c = database();
+    const id = addUser(c, { discordId: '100', handle: 'Ada' });
+    softDeleteAccount(c, keys, id, NOW);
+    const elsewhere = deriveKeys('another-test-secret-that-is-at-least-32-chars');
+    expect(loginAccount(c, elsewhere, '100', NOW + 1).returned).toBe(true);
+    expect(account(c, id)).toMatchObject({ handle: null, keptHandle: null, deletedAt: null });
   });
 
   test('works for a banned account too, and twice does nothing the second time', () => {
@@ -347,8 +358,40 @@ describe('banAccount', () => {
   test('marks once: banning again keeps the first time', () => {
     const c = database();
     const id = addUser(c);
-    banAccount(c, id, NOW);
-    banAccount(c, id, NOW + 5);
+    expect(banAccount(c, id, NOW)).toBe(true);
+    expect(banAccount(c, id, NOW + 5)).toBe(false);
+    expect(banAccount(c, 'nobody', NOW)).toBe(false);
     expect(account(c, id).bannedAt).toBe(NOW);
+  });
+
+  test('unbanning says whether there was a ban to lift', () => {
+    const c = database();
+    const id = addUser(c);
+    expect(unbanAccount(c, id)).toBe(false);
+    banAccount(c, id, NOW);
+    expect(unbanAccount(c, id)).toBe(true);
+    expect(unbanAccount(c, id)).toBe(false);
+    expect(unbanAccount(c, 'nobody')).toBe(false);
+  });
+
+  test('a ban carried by an account that started banned goes on to a third account', () => {
+    const c = database();
+    const first = addUser(c, { discordId: '100' });
+    banAccount(c, first, NOW);
+    eraseAccount(c, keys, first, NOW + 1);
+    const second = loginAccount(c, keys, '100', NOW + 2).userId;
+    eraseAccount(c, keys, second, NOW + 3);
+    expect(account(c, second).banHash).toBe(banHash(keys, '100'));
+    expect(account(c, loginAccount(c, keys, '100', NOW + 4).userId).bannedAt).toBe(NOW + 4);
+  });
+
+  test('a ban put on a soft-deleted account is kept through the erasure', () => {
+    const c = database();
+    const id = addUser(c, { discordId: '100', handle: 'Ada' });
+    softDeleteAccount(c, keys, id, NOW);
+    banAccount(c, id, NOW + 1);
+    eraseAccount(c, keys, id, NOW + 2);
+    expect(account(c, id).banHash).toBe(banHash(keys, '100'));
+    expect(account(c, loginAccount(c, keys, '100', NOW + 3).userId).bannedAt).toBe(NOW + 3);
   });
 });

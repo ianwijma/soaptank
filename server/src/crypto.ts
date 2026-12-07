@@ -62,21 +62,27 @@ export function banHash(keys: SecretKeys, discordId: string): string {
 
 const SCRAMBLE_PREFIX = 'v1.';
 
-/** A text scrambled so it can be got back with the key and not without (AES-256-GCM). */
-export function scramble(keys: SecretKeys, text: string): string {
+/**
+ * A text scrambled so it can be got back with the key and not without (AES-256-GCM). `owner` is
+ * authenticated with it (the account id), so a scrambled text copied to another account does not
+ * open there.
+ */
+export function scramble(keys: SecretKeys, text: string, owner: string): string {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const cipher = createCipheriv('aes-256-gcm', keys.nameScramble, iv);
+  cipher.setAAD(Buffer.from(owner, 'utf8'));
   const body = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
   return SCRAMBLE_PREFIX + Buffer.concat([iv, body, cipher.getAuthTag()]).toString('base64url');
 }
 
 /** The text back, or null for anything that was not scrambled with this key, or was changed. */
-export function unscramble(keys: SecretKeys, scrambled: string): string | null {
+export function unscramble(keys: SecretKeys, scrambled: string, owner: string): string | null {
   if (!scrambled.startsWith(SCRAMBLE_PREFIX)) return null;
   try {
     const bytes = Buffer.from(scrambled.slice(SCRAMBLE_PREFIX.length), 'base64url');
     if (bytes.length < 12 + 16) return null;
     const decipher = createDecipheriv('aes-256-gcm', keys.nameScramble, bytes.subarray(0, 12));
+    decipher.setAAD(Buffer.from(owner, 'utf8'));
     decipher.setAuthTag(bytes.subarray(bytes.length - 16));
     return Buffer.concat([
       decipher.update(bytes.subarray(12, bytes.length - 16)),
