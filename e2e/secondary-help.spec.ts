@@ -69,11 +69,7 @@ test(`secondary help pauses on avatar replacement and persists before closing`, 
   page.on('pageerror', (error) => errors.push(error.message));
   const enter = async () => {
     await openCreatorInRun(page);
-    // `aria-disabled` makes Playwright wait for "enabled" for ever: the press is forced.
-    await page
-      .getByLabel('Editor tools')
-      .getByRole('button', { name: /^Save/ })
-      .click({ force: true });
+    await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
     await expect(page.locator('.editor-screen')).toHaveCount(0);
   };
   await enter();

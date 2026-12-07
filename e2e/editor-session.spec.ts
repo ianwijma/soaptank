@@ -56,7 +56,8 @@ test('leaving the editor and coming back keeps the build and its undo history', 
   expect(await parts(page)).toEqual([]);
   await expect(undo(page)).toBeDisabled();
 
-  // An empty undone state is the session too: what the editor shows is what comes back.
+  // After an undo to nothing, a new part is the session: it is what comes back (the old creator's
+  // "Load a Tank..." picker step that stood here is gone, decision 45).
   await placePartAgain(page);
   const again = await parts(page);
   await leaveToMenu(page);

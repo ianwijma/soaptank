@@ -16,10 +16,11 @@ import { waitForMainMenu } from './helpers/main-menu';
 //
 // The editor here is the new one (step 9, row E21). It keeps a draft, so Back leaves it without a
 // question. The tests of the old creator's "Exit tank creator?" dialog, of its "Load a Tank..."
-// picker and of its guide were retired with it (row E22): `e2e/editor-address.spec.ts` "Back with a
+// picker and of its guide were retired with it (row E21e): `e2e/editor-address.spec.ts` "Back with a
 // window open keeps the new editor, its tank and its address" and "Back and Forward between the
-// library and the new editor open the same tank each time" guard Back in the editor, and the
-// tests below "Back from the editor leaves like the Back button" guard the history it writes.
+// library and the new editor open the same tank each time" guard Back in the editor, and the test
+// below "Back from the editor leaves for the menu with no question, and the work stays a draft"
+// guards the history it writes.
 test.describe.configure({ mode: 'parallel' });
 
 const markPage = (page: Page) => page.evaluate(() => ((window as any).frameMarker = 'same frame'));
@@ -123,6 +124,8 @@ test('Back from the editor leaves for the menu with no question, and the work st
   await openGame(page);
   await openEditor(page);
   await placePart(page, 'Small Bubble');
+  const parts = await readEditorParts(page);
+  expect(parts.length).toBeGreaterThan(0);
   expect(path(page)).toBe('/editor');
   expect(await history(page)).toEqual({ paths: ['/', '/editor'], index: 1 });
   await page.goBack();
@@ -130,10 +133,10 @@ test('Back from the editor leaves for the menu with no question, and the work st
   await expect.poll(() => path(page)).toBe('/');
   // A plain move to the entry before: the editor's entry is one Forward away, and nothing is asked.
   expect(await history(page)).toEqual({ paths: ['/', '/editor'], index: 0 });
-  // The work was kept as a draft: Forward opens the editor with it again.
+  // The work was kept as a draft: Forward opens the editor with exactly it again.
   await page.goForward();
   await expect(page.locator('.editor-screen')).toBeVisible();
-  expect((await readEditorParts(page)).length).toBeGreaterThan(0);
+  expect(await readEditorParts(page)).toEqual(parts);
 });
 
 test('/editor reached from My tanks opens a new tank and returns to My tanks', async ({ page }) => {
@@ -224,6 +227,7 @@ test('a history jump to an entry the frame never wrote leaves the editor for the
   expect(new URL(page.url()).hash).toBe('#a');
   await openEditor(page);
   await placePart(page, 'Small Bubble');
+  const parts = await readEditorParts(page);
   expect((await history(page)).paths).toEqual(['/', '/', '/editor']);
   // The browser's history menu jumps back two entries, to the original "/": the editor leaves as
   // its Back button does, and the work stays a draft.
@@ -231,6 +235,11 @@ test('a history jump to an entry the frame never wrote leaves the editor for the
   await waitForMainMenu(page);
   await expect(page.locator('.editor-screen')).toHaveCount(0);
   await expect.poll(() => path(page)).toBe('/');
+  // A plain move: nothing was pushed and the editor's entry is still ahead.
+  expect(await history(page)).toEqual({ paths: ['/', '/', '/editor'], index: 0 });
+  await page.evaluate(() => window.history.go(2));
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  expect(await readEditorParts(page)).toEqual(parts);
 });
 
 test('entering the site with an older entry in the stack never takes the page away', async ({
@@ -247,6 +256,7 @@ test('entering the site with an older entry in the stack never takes the page aw
   await markPage(page);
   await openEditor(page);
   await placePart(page, 'Small Bubble');
+  const parts = await readEditorParts(page);
   // The navigation list holds this site's entries only; the whole stack has about:blank before.
   expect((await history(page)).paths).toEqual(['/', '/', '/editor']);
   expect(await page.evaluate(() => window.history.length)).toBe(4);
@@ -254,6 +264,11 @@ test('entering the site with an older entry in the stack never takes the page aw
   await page.evaluate(() => window.history.go(-2));
   await waitForMainMenu(page);
   await expect.poll(() => path(page)).toBe('/');
+  expect(await marker(page)).toBe('same frame');
+  expect(await history(page)).toEqual({ paths: ['/', '/', '/editor'], index: 0 });
+  await page.evaluate(() => window.history.go(2));
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  expect(await readEditorParts(page)).toEqual(parts);
   expect(await marker(page)).toBe('same frame');
 });
 
