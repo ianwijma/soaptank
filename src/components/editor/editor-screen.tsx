@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { creatorSavePrerequisite } from '@/game/core/creator-save';
+import { EMPTY_CREATOR_SUBMISSION } from '@/game/core/creator-dialogs';
+import { CREATOR_AUTHOR, creatorSavePrerequisite } from '@/game/core/creator-save';
 import type { EditorWork } from '@/game/core/editor-session';
 import { editorStatsBar } from '@/game/core/editor-stats-bar';
 import type { TankDesign, TankPart, Vec } from '@/game/core/types';
@@ -42,8 +43,10 @@ import {
   setHit,
   setScale,
 } from '@/game/simulation/editor-transform';
+import { editorSaveBlock } from '@/game/simulation/editor-save';
 import { editorSaveCheck } from '@/game/simulation/editor-validation';
 import { tankStats } from '@/game/simulation/tank-stats';
+import type { CreatorSaveResult } from '../creator-save-dialog';
 import { Icon } from '../ui';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
@@ -93,6 +96,7 @@ export function EditorScreen({
   level,
   onWork,
   onExit,
+  onSave,
   onTestInArena,
   exitGuard,
 }: {
@@ -115,6 +119,11 @@ export function EditorScreen({
    */
   onWork?: (work: EditorWork) => boolean | void;
   onExit: () => void;
+  /**
+   * Writes the finished tank to the library, by the rules the old creator's Save used (a new
+   * library tank each time); answers the saved tank, or why it was refused.
+   */
+  onSave: (tank: TankDesign) => CreatorSaveResult;
   /**
    * Drives (a player tank) or fights (an enemy tank) the finished build in the test arena. The work
    * is already in the session, and the arena returns here when it is left.
@@ -401,6 +410,41 @@ export function EditorScreen({
     if (!missing) onTestInArena(tank);
   }
 
+  // What the library was last given: the work is "saved" while the parts and the name still are
+  // those (an undo back to them counts), so Save is not pressed twice for one tank.
+  // The parts are compared by value: an undo gives back a copy of them, not the same array.
+  const [savedAt, setSavedAt] = useState<{ parts: string; name: string } | null>(null);
+  const partsNow = useMemo(() => JSON.stringify(design.parts), [design.parts]);
+  const saved = savedAt !== null && savedAt.parts === partsNow && savedAt.name === design.name;
+  const saveReason = editorSaveBlock(design, stats.tierNumber, MAX_TIER);
+  /** The tap on the name took a new one: it is part of the work and of the draft, no undo step. */
+  function rename(name: string) {
+    setDesign((was) => ({ ...was, name }));
+    setTouched(true);
+    setNotice('');
+  }
+  /**
+   * Save writes the tank to the library by the old creator's rules (`onSave`: a new library tank,
+   * as ever), unless the build is refused first, and says why.
+   */
+  function saveTank() {
+    commit();
+    setNotice(saveReason ?? '');
+    if (saveReason) return;
+    const tank = withCalculatedFields(
+      design,
+      tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }),
+    );
+    const result = onSave({
+      ...tank,
+      name: design.name.trim(),
+      author: design.author || CREATOR_AUTHOR,
+    });
+    if (!result) setNotice(EMPTY_CREATOR_SUBMISSION);
+    else if ('refused' in result) setNotice(result.refused);
+    else setSavedAt({ parts: partsNow, name: design.name });
+  }
+
   // The phone held upright has its own layout; every other window keeps the three docks.
   const phone = usePhoneUpright();
   const canUndo = canUndoEditor(timeline),
@@ -446,9 +490,16 @@ export function EditorScreen({
         name={design.name}
         backLabel={backLabel}
         draft={deviceFailed ? 'unsaved' : resumed || touched ? 'saved' : 'none'}
+        saved={saved}
+        save={{
+          state: saved ? 'saved' : saveReason ? 'blocked' : 'ready',
+          reason: saveReason ?? '',
+          onSave: saveTank,
+        }}
         canUndo={canUndo}
         canRedo={canRedo}
         phone={phone}
+        onRename={rename}
         onBack={onExit}
         onUndo={() => move(undoEditorStep(timeline))}
         onRedo={() => move(redoEditorStep(timeline))}

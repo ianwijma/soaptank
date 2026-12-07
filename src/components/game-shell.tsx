@@ -884,7 +884,21 @@ export default function GameShell() {
     // (`install` always records the progression, which writes the profile.)
     if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
-    setEditor({ ...editor, saved: true });
+    // The draft is gone, so a test in the arena and back must find the saved build, not the one the
+    // editor opened on: it becomes the starting point (a later change starts a draft again).
+    // Only for the new editor, which stays open after a save and has the arena to go to.
+    setEditor({
+      ...editor,
+      saved: true,
+      ...(showsNewEditor
+        ? {
+            // (The id stays: it keys the mounted editor.)
+            initial: { ...structuredClone(design), id: editor.initial.id },
+            history: undefined,
+            redo: undefined,
+          }
+        : {}),
+    });
     refresh();
     return tank;
   }
@@ -1552,6 +1566,7 @@ export default function GameShell() {
           level={6}
           onWork={keepWork}
           onExit={exitEditor}
+          onSave={saveTank}
           onTestInArena={testFromEditor}
           exitGuard={exitGuard}
         />

@@ -102,6 +102,45 @@
 .editor-save:hover:not(:disabled) {
   background: #c9faff50;
 }
+/* A Save that is refused stays pressable, so that the press can say why. */
+.editor-save[aria-disabled='true'],
+.editor-overflow-item[aria-disabled='true'] {
+  opacity: 0.55;
+}
+/* The name: a plain-looking button that turns into a field (decision 41). */
+.editor-rename {
+  display: block;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-bottom: 1px dashed #9ccad655;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+.editor-rename:hover {
+  border-bottom-color: #d2fbff;
+}
+.editor-rename-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid #d2fbff;
+  border-radius: 10px;
+  background: #071f2c;
+  color: #fff;
+  font: inherit;
+}
+.editor-rename-input:focus {
+  outline: none;
+}
 .editor-name-sub {
   display: flex;
   align-items: center;
@@ -1182,6 +1221,10 @@
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+}
+/* No room for "to library" next to "Not published" on a phone. */
+.editor-top-phone .editor-draft-more {
+  display: none;
 }
 .editor-orb.primary {
   background: radial-gradient(ellipse at 45% 50%, #b6e6ed88, #8bd6e655 60%, #9cecff33);
