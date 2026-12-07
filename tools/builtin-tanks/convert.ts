@@ -53,11 +53,15 @@ function hitOf(part: TankPart): number | undefined {
 
 /** The decoded parts must be the old ones: same types, twin links, hit circles; numbers rounded. */
 function checkSame(tank: TankDesign, code: string) {
-  const back = designPartsFromBuild(decodeBuildCode(code, BUILT_IN_MIN_HIT), BUILT_IN_MIN_HIT);
+  const build = decodeBuildCode(code, BUILT_IN_MIN_HIT);
+  const back = designPartsFromBuild(build, BUILT_IN_MIN_HIT);
   const fail = (what: string, index: number) => {
     throw new Error(`${tank.id}: part ${index} comes back with another ${what}.`);
   };
   if (back.length !== tank.parts.length) throw new Error(`${tank.id}: the part count changed.`);
+  const marks = marksOfDesign(tank.avatar);
+  if (build.enemy !== marks.enemy || build.player !== marks.player)
+    throw new Error(`${tank.id}: the marks of the code are not the tank's.`);
   const keys = tank.parts.map((part) => part.key);
   tank.parts.forEach((old, index) => {
     const now = back[index];
@@ -67,6 +71,8 @@ function checkSame(tank: TankDesign, code: string) {
     if (now.twin !== twin) fail('twin', index);
     if (Math.abs(now.x - old.x) > 0.005 || Math.abs(now.y - old.y) > 0.005) fail('place', index);
     if (Math.abs(now.scale - old.scale) > 0.00005) fail('scale', index);
+    // Half a rotation unit (0.01°) is the most that rounding moves it.
+    if (Math.abs(now.rotation - old.rotation) > 0.005 + 1e-9) fail('rotation', index);
   });
 }
 

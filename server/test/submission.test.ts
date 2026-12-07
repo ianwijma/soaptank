@@ -84,9 +84,10 @@ describe('the same code as the browser, not a copy', () => {
   test('for every example build (the 75 built-in tanks and the abusive ones) the server gives the browser path’s stats', () => {
     const rows = statReport();
     expect(rows.length).toBeGreaterThan(75);
+    const floors = new Map(statExamples().map((example) => [example.label, example.minHit]));
     let checked = 0;
     for (const row of rows) {
-      expect(row.browser, row.label).toEqual(browserStats(row.code));
+      expect(row.browser, row.label).toEqual(browserStats(row.code, floors.get(row.label)));
       if ('error' in row.server) continue;
       expect(row.server.stats, row.label).toEqual(row.browser);
       checked++;

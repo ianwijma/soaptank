@@ -110,7 +110,9 @@ test('a player cannot bring in the Boss: its own code, pasted, is refused for it
     () => readPastedTank(`\n  ${code}  `),
     () => decodeTankCode(code),
   ])
-    expect(await message(run)).toContain('hit size outside above 100 to 500 %');
+    expect(await message(run)).toContain(
+      "A part's hit size must be more than 100 % and at most 500 %",
+    );
   // Every other built-in code (hit sizes above the art only) is an ordinary code to a player.
   for (const design of designs.filter((d) => d.id !== BOSSES[0].id))
     expect(decodeBuildCode(design.sourceCode!)).toBeDefined();

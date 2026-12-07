@@ -1,6 +1,7 @@
 import {
   BUILD_LIMITS,
   BUILT_IN_MIN_HIT,
+  PLAYER_MIN_HIT,
   canonicalBuild,
   designPartsFromBuild,
   marksOfDesign,
@@ -21,6 +22,8 @@ import { checkTankCode } from '../../server/src/tank-submission';
 export interface StatExample {
   label: string;
   code: string;
+  /** The floor the code is read with: the built-in one for the built-in tanks, else a player's. */
+  minHit: number;
 }
 
 const BUBBLE = 1003;
@@ -45,6 +48,7 @@ const many = (count: number, make: (index: number) => BuildPart) =>
 function builtIn(): StatExample[] {
   return [...AVATARS, ...ENEMIES, ...BOSSES].map((design) => ({
     label: `built-in ${design.name} (${design.avatar ? 'player' : 'enemy'})`,
+    minHit: BUILT_IN_MIN_HIT,
     code: encodeBuildCode(
       canonicalBuild(design.parts, marksOfDesign(design.avatar), BUILT_IN_MIN_HIT),
       BUILT_IN_MIN_HIT,
@@ -88,7 +92,12 @@ function abusive(): StatExample[] {
     ['neither mark', build([part(BUBBLE)], false, false)],
     ['player with no weapon', build([part(BUBBLE)], false, true)],
   ];
-  return examples.map(([label, tank]) => ({ label, code: encodeBuildCode(tank) }));
+  // Encoded and read with a player's floor: an abusive build under 100 % is refused here, not skipped.
+  return examples.map(([label, tank]) => ({
+    label,
+    code: encodeBuildCode(tank),
+    minHit: PLAYER_MIN_HIT,
+  }));
 }
 
 export function statExamples(): StatExample[] {
@@ -97,12 +106,15 @@ export function statExamples(): StatExample[] {
 
 /**
  * What the browser's own path gives for a code: the editor's `tankStats` on the build's parts.
- * Read with the built-in floor, as the catalog reads the built-in tanks; every abusive build is
- * at 100 % or above, so only the Boss's code differs from a player's door.
+ * Read with the floor of its example: the built-in one for the built-in tanks, as the catalog reads
+ * them (only the Boss's code is under a player's), a player's for the abusive builds.
  */
-export function browserStats(code: string): { enemy?: TankStats; player?: TankStats } {
-  const build = decodeBuildCode(code, BUILT_IN_MIN_HIT);
-  const parts = designPartsFromBuild(build, BUILT_IN_MIN_HIT);
+export function browserStats(
+  code: string,
+  minHit = PLAYER_MIN_HIT,
+): { enemy?: TankStats; player?: TankStats } {
+  const build = decodeBuildCode(code, minHit);
+  const parts = designPartsFromBuild(build, minHit);
   const stats: { enemy?: TankStats; player?: TankStats } = {};
   for (const role of ['enemy', 'player'] as TankRole[])
     if (build[role]) stats[role] = tankStats({ parts, role });
@@ -119,12 +131,12 @@ export interface StatReportRow {
   server: { stats: { enemy?: TankStats; player?: TankStats }; tier: number } | { error: string };
 }
 export function statReport(): StatReportRow[] {
-  return statExamples().map(({ label, code }) => {
+  return statExamples().map(({ label, code, minHit }) => {
     const checked = checkTankCode(code);
     return {
       label,
       code,
-      browser: browserStats(code),
+      browser: browserStats(code, minHit),
       server: checked.ok
         ? { stats: checked.tank.stats, tier: checked.tank.tier }
         : { error: checked.error },

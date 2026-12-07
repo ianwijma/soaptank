@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 /**
  * The built-in tanks as designs in their old form (`avatar_defaults`, `enemy_tanks`, `bosses`):
@@ -29,5 +30,10 @@ console.log(
 
 // Loosely typed, as the `JSON.parse` of the old file was: the specs pick tanks by `find`.
 export const builtInTanks: Record<'avatar_defaults' | 'enemy_tanks' | 'bosses', any[]> = JSON.parse(
-  execFileSync('bun', ['-e', script], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }),
+  execFileSync('bun', ['-e', script], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    // The script's imports are relative to the repository root, not to where Playwright runs.
+    cwd: fileURLToPath(new URL('../..', import.meta.url)),
+  }),
 );
