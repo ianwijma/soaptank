@@ -4,7 +4,7 @@ import { RunPartUnlocks } from '../src/game/core/part-unlocks';
 import { STARTER, partById } from '../src/game/data/catalog';
 import { paletteState } from '../src/game/simulation/editor-palette';
 import { validateBuild } from '../src/game/simulation/designer';
-import { viewerSelectionError } from '../src/game/core/tank-viewer';
+import { tankLoadEligibility } from '../src/game/core/tank-eligibility';
 
 test('new-world baseline matches the reset and tier updates append without relocking earlier parts', () => {
   const run = new RunPartUnlocks();
@@ -22,7 +22,7 @@ test('new-world baseline matches the reset and tier updates append without reloc
   expect(new Set(run.parts).size).toBe(run.parts.length);
   expect(new RunPartUnlocks().parts).not.toContain(5001);
 });
-test('creator palette, save validation and viewer loading share the retained list while current-level budgets stay in force', () => {
+test('creator palette, save validation and the load check share the retained list while current-level budgets stay in force', () => {
   const run = new RunPartUnlocks();
   run.unlockThrough(3);
   const radar = partById(5001)!,
@@ -47,24 +47,22 @@ test('creator palette, save validation and viewer loading share the retained lis
   };
   expect(validateBuild(tank, 1, 2, run.parts)).toEqual([]);
   expect(
-    viewerSelectionError(tank, true, {
+    tankLoadEligibility(tank, {
       level: 1,
       maxClass: 2,
-      gunPoints: 2,
       unlockedParts: run.parts,
-    }),
-  ).toBe('');
+    }).missingParts,
+  ).toBe(false);
   const fresh = new RunPartUnlocks();
   expect(paletteState(radar, { ...context, unlockedParts: fresh.parts }).locked).toBe(true);
   expect(validateBuild(tank, 1, 2, fresh.parts)).toContain('Radar unlocks at tank level 3.');
   expect(
-    viewerSelectionError(tank, true, {
+    tankLoadEligibility(tank, {
       level: 1,
       maxClass: 2,
-      gunPoints: 2,
       unlockedParts: fresh.parts,
-    }),
-  ).toBe('Do not have all the parts for this tank');
+    }).missingParts,
+  ).toBe(true);
 });
 
 test('tier order appends IDs once and earlier snapshots remain unchanged', () => {

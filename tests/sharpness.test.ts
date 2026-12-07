@@ -282,11 +282,6 @@ const allowed: Allowed[] = [
     rule: 'artwork-transform',
     reason: 'the editor screen hard-wires 2 until workstream E',
   },
-  {
-    file: 'src/components/tank-viewer-art.tsx',
-    rule: 'artwork-transform',
-    reason: 'the viewer screen hard-wires 2 until workstream E',
-  },
 ];
 
 const root = resolve(import.meta.dir, '..');

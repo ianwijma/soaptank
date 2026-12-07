@@ -95,8 +95,6 @@ import {
   type EditorWork,
 } from '@/game/core/editor-session';
 import { TankLibrary } from './tank-library';
-import { TankViewer } from './tank-viewer';
-import type { ViewerLimits } from '@/game/core/tank-viewer';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
@@ -188,7 +186,6 @@ export default function GameShell() {
     // The enemy sources the open "Enemy sources" screen shows; the profile keeps them at Play.
     [sourcesDraft, setSourcesDraft] = useState<EnemySources | null>(null),
     [editor, setEditor] = useState<EditorContext | null>(null),
-    [viewer, setViewer] = useState<(ViewerLimits & { avatar: boolean }) | null>(null),
     [storageError, setStorageError] = useState(false),
     [audio, setAudio] = useState<AudioManager | null>(null);
   const showsNewEditor = !legacyCreatorAsked;
@@ -743,7 +740,6 @@ export default function GameShell() {
       upgradeRef.current = null;
       setUpgrade(null);
       setEditor(null);
-      setViewer(null);
       setOverlay(null);
       setScreen('game');
       refresh();
@@ -927,38 +923,6 @@ export default function GameShell() {
         world?.command({ type: 'resume' });
     }
   }
-  function loadEditorTank(tank?: TankDesign) {
-    if (!editor || !viewer) return;
-    upgradeRef.current?.menu.showChild('creator');
-    const initial =
-      tank ??
-      (viewer.avatar
-        ? editor.returnTo === 'game' && world
-          ? world.player.design
-          : editor.base
-        : {
-            ...STARTER,
-            id: 'new',
-            name: 'My Enemy Tank',
-            avatar: false,
-            ...EMPTY_ENEMY_FIELDS,
-            parts: [],
-          });
-    // What the picker hands back replaces the work, and so the draft of the tank opened.
-    const loaded = newEditorDraft(initial, editor.returnTo === 'game' ? initial.name : '');
-    keepWork(loaded, loaded);
-    setEditor({
-      ...editor,
-      base: loaded.base,
-      initial: loaded.design,
-      history: loaded.history,
-      redo: loaded.redo,
-      resumed: false,
-      saveName: loaded.saveName,
-    });
-    setViewer(null);
-    showScreen('creator');
-  }
   function closeOverlay() {
     if (screen === 'menu' && !menuMotion.back()) return;
     if (overlay === 'settings' && screen === 'menu' && profile) persist(profile);
@@ -1042,11 +1006,7 @@ export default function GameShell() {
         : drafted && editorDraftKey(tank) in drafts.current;
       return found ? tank.id : null;
     };
-    if (
-      (screen === 'creator' || screen === 'viewer') &&
-      editor?.slotTank &&
-      editor.returnTo !== 'game'
-    )
+    if (screen === 'creator' && editor?.slotTank && editor.returnTo !== 'game')
       return named(editor.slotTank, true);
     if (screen === 'arena' && arenaChoice && !arenaReturn.current) return named(arenaChoice, false);
     return null;
@@ -1105,7 +1065,8 @@ export default function GameShell() {
       exitGuard.current?.();
       feed({ type: 'answered', left: editorLeft.current });
     } else {
-      loadEditorTank(); // the picker's own back
+      // `close-picker`: the "load a tank" picker is gone, so nothing asks for it any more (the
+      // sequencer drops the command in the next pull request).
       feed({ type: 'answered' });
     }
   }
@@ -1274,8 +1235,7 @@ export default function GameShell() {
             ) : null}
             {pack &&
             profile &&
-            (inPlay ||
-              ((screen === 'creator' || screen === 'viewer') && editor?.returnTo === 'game')) &&
+            (inPlay || (screen === 'creator' && editor?.returnTo === 'game')) &&
             world ? (
               <>
                 <GameViewport
@@ -1443,32 +1403,6 @@ export default function GameShell() {
                 onImportCode={copyToLibrary}
                 onExit={() => exitEditor()}
                 exitGuard={exitGuard}
-                onLoad={(limits) => {
-                  upgradeRef.current?.menu.showChild('viewer');
-                  setViewer(limits);
-                  showScreen('viewer');
-                }}
-              />
-            ) : null}
-            {pack && profile && screen === 'viewer' && viewer && editor ? (
-              <TankViewer
-                key={session}
-                pack={pack}
-                stage={stage}
-                tanks={profile.tanks}
-                avatar={viewer.avatar}
-                limits={viewer}
-                helpSeen={profile.tankViewerHelpSeen}
-                onHelpComplete={() => updateProfile((p) => ({ ...p, tankViewerHelpSeen: true }))}
-                onBack={() => loadEditorTank()}
-                onSelect={loadEditorTank}
-                onSaveLocal={(tank) =>
-                  updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }))
-                }
-                onDelete={(tank) => {
-                  endDraft(editorDraftKey(tank));
-                  updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
-                }}
               />
             ) : null}
             {pack && profile && screen === 'library' ? (

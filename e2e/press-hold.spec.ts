@@ -2,7 +2,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { HOLD_MS, HOLD_SLOP } from '../src/game/core/press-hold';
 import { watchForPageErrors } from './helpers/journey/app';
 import { dismissCreatorGuide, waitForMainMenu } from './helpers/main-menu';
-import { openViewer } from './helpers/open-viewer';
 import { beginRun } from './helpers/wide-window';
 
 // Press and hold (decided by the maintainer): on a control that acts on a tap, a held finger
@@ -179,31 +178,6 @@ for (const phone of [
       await expect(map).toHaveAttribute('aria-expanded', 'false');
       await map.tap();
       await expect(map).toHaveAttribute('aria-expanded', 'true');
-      expect(errors).toEqual([]);
-    });
-
-    test('viewer buttons: hold describes them, a tap uses them', async ({ page }) => {
-      const errors = watchForPageErrors(page);
-      await openViewer(page, (target) => target.tap());
-      const viewer = page.locator('.tank-viewer'),
-        next = page.getByRole('button', { name: 'Next page', exact: true });
-      await expect(viewer).toContainText('Page: 1 out of:');
-      await holdAndLift(page, next, () => expect(viewer).toContainText('Next page'));
-      await expect(viewer).not.toContainText('Next page');
-      await expect(viewer).toContainText('Page: 1 out of:');
-      // A tank's card: its words, and no question whether to load it.
-      const card = page.locator('.viewer-select-tank').first();
-      await holdAndLift(page, card, () => expect(viewer).toContainText('Select this tank'));
-      await expect(page.getByRole('dialog', { name: /^Load / })).toHaveCount(0);
-      // A sort option is described by the sort menu's words, and does not sort.
-      await page.getByRole('button', { name: 'Sort tanks', exact: true }).tap();
-      await page.waitForTimeout(1500);
-      await holdAndLift(page, page.getByRole('button', { name: 'Sort by name' }), () =>
-        expect(viewer).toContainText('Sort your list of tanks by...'),
-      );
-      await expect(card).toHaveAccessibleName('Load Loki');
-      await next.tap();
-      await expect(viewer).toContainText('Page: 2 out of:');
       expect(errors).toEqual([]);
     });
 

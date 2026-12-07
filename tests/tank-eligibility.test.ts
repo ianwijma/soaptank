@@ -1,9 +1,19 @@
 import { expect, test } from 'bun:test';
 import { STARTER, AVATARS } from '../src/game/data/catalog';
+import type { TankDesign } from '../src/game/core/types';
 import { tankLoadEligibility } from '../src/game/core/tank-eligibility';
-import { viewerSelectionError } from '../src/game/core/tank-viewer';
-import { viewerCardWarning } from '../src/game/core/viewer-highlights';
-const profile = { level: 2, maxClass: 3, gunPoints: 3 };
+const profile = { level: 2, maxClass: 3 };
+/** Whether a profile may not use the tank at all: over a budget, or short of a part. */
+const refused = (tank: TankDesign, limits: Parameters<typeof tankLoadEligibility>[1]) => {
+  const e = tankLoadEligibility(tank, limits);
+  return e.overGunPoints || e.overClass || e.missingParts;
+};
+const tank = (types: number[], change: Partial<TankDesign> = {}): TankDesign => ({
+  ...STARTER,
+  classId: 1,
+  parts: types.map((type, i) => ({ ...STARTER.parts[0], key: String(i), type })),
+  ...change,
+});
 
 test('loading uses the candidate class budget rather than the preceding editor draft budget', () => {
   const tripod = AVATARS.find((t) => t.name === 'Tripod')!;
@@ -12,12 +22,17 @@ test('loading uses the candidate class budget rather than the preceding editor d
     overGunPoints: false,
     missingParts: false,
   });
-  expect(viewerSelectionError(tripod, true, profile)).toBe('');
-  expect(viewerCardWarning(tripod, profile)).toBe(false);
-  expect(viewerSelectionError(tripod, true, { ...profile, gunPoints: 0 })).toBe('');
-  expect(viewerSelectionError(tripod, true, { ...profile, level: 1, gunPoints: 100 })).toBe(
-    'Do not have the parts and exceeds Gun Points',
-  );
+  expect(refused(tripod, profile)).toBe(false);
+  // The budget comes from the tank's own class and the level, not from the points on the draft.
+  expect(tankLoadEligibility(tripod, { ...profile, level: 1 })).toMatchObject({
+    missingParts: true,
+    overGunPoints: true,
+    capacityLabel: 'Gun Points',
+  });
+  // A class 2 tank at level 2 has 4 gun points to spend.
+  expect(
+    tankLoadEligibility(tank(Array(4).fill(2001), { classId: 2 }), profile).overGunPoints,
+  ).toBe(false);
 });
 test('selection reports capacity labels independently of missing parts and ignores body-point totals', () => {
   const bodies = Array.from({ length: 101 }, (_, i) => ({
@@ -25,14 +40,51 @@ test('selection reports capacity labels independently of missing parts and ignor
     type: 1001,
     key: String(i),
   }));
-  expect(viewerSelectionError({ ...STARTER, parts: bodies }, true, profile)).toBe('');
+  expect(refused({ ...STARTER, parts: bodies }, profile)).toBe(false);
   const classOnly = { ...STARTER, classId: 4, parts: [STARTER.parts[0]] };
-  expect(viewerSelectionError(classOnly, true, profile)).toBe('Exceeds your Class');
+  expect(tankLoadEligibility(classOnly, profile)).toMatchObject({
+    overClass: true,
+    overGunPoints: false,
+    capacityLabel: 'Class',
+  });
   const superNimble = AVATARS.find((t) => t.name === 'Super Nimble')!;
-  expect(viewerSelectionError(superNimble, true, profile)).toBe('Exceeds your Gun Points');
-  expect(viewerSelectionError({ ...superNimble, classId: 4 }, true, profile)).toBe(
-    'Exceeds your Gun Points, Class',
+  expect(tankLoadEligibility(superNimble, profile)).toMatchObject({
+    overGunPoints: true,
+    overClass: false,
+    capacityLabel: 'Gun Points',
+  });
+  expect(tankLoadEligibility({ ...superNimble, classId: 4 }, profile).capacityLabel).toBe(
+    'Gun Points, Class',
   );
+});
+test('the gun and class reasons keep their order, and a tank over neither is not refused', () => {
+  const limits = { level: 0, maxClass: 1 };
+  expect(tankLoadEligibility(tank(Array(3).fill(2001)), limits)).toMatchObject({
+    overGunPoints: true,
+    overClass: false,
+    capacityLabel: 'Gun Points',
+  });
+  expect(tankLoadEligibility(tank([1001], { classId: 2 }), limits)).toMatchObject({
+    overGunPoints: false,
+    overClass: true,
+    capacityLabel: 'Class',
+  });
+  expect(tankLoadEligibility(tank(Array(3).fill(2001), { classId: 2 }), limits).capacityLabel).toBe(
+    'Gun Points, Class',
+  );
+  expect(refused(tank(Array(2).fill(2001)), { level: 1, maxClass: 1 })).toBe(false);
+});
+test('missing parts are separate from budget failures, and an unknown part is missing', () => {
+  const limits = { level: 0, maxClass: 1 };
+  expect(tankLoadEligibility(tank([2002]), limits)).toMatchObject({
+    missingParts: true,
+    overGunPoints: false,
+  });
+  expect(tankLoadEligibility(tank(Array(3).fill(2002)), limits)).toMatchObject({
+    missingParts: true,
+    overGunPoints: true,
+  });
+  expect(tankLoadEligibility(tank([9999]), limits).missingParts).toBe(true);
 });
 test('authoritative profile unlock lists override the level fallback and never lock decorative bodies', () => {
   const radar = {
@@ -42,21 +94,34 @@ test('authoritative profile unlock lists override the level fallback and never l
       { ...STARTER.parts[1], type: 5001 },
     ],
   };
-  expect(viewerSelectionError(radar, true, profile)).toBe(
-    'Do not have all the parts for this tank',
-  );
-  expect(viewerSelectionError(radar, true, { ...profile, unlockedParts: [5001] })).toBe('');
-  expect(viewerSelectionError(STARTER, true, { ...profile, level: 6, unlockedParts: [] })).toBe(
-    'Do not have all the parts for this tank',
+  expect(tankLoadEligibility(radar, profile).missingParts).toBe(true);
+  expect(tankLoadEligibility(radar, { ...profile, unlockedParts: [5001] }).missingParts).toBe(
+    false,
   );
   expect(
-    viewerSelectionError({ ...radar, parts: [radar.parts[0]] }, true, {
-      ...profile,
-      unlockedParts: [],
-    }),
-  ).toBe('');
+    tankLoadEligibility(STARTER, { ...profile, level: 6, unlockedParts: [] }).missingParts,
+  ).toBe(true);
+  expect(
+    tankLoadEligibility({ ...radar, parts: [radar.parts[0]] }, { ...profile, unlockedParts: [] })
+      .missingParts,
+  ).toBe(false);
+  const limits = { level: 0, maxClass: 1, unlockedParts: [2002] };
+  expect(refused(tank([2002, 1600]), limits)).toBe(false);
+  expect(tankLoadEligibility(tank([2001]), limits).missingParts).toBe(true);
 });
-test('enemy selection bypasses avatar restrictions while its caution still uses the floored 1.5 capacity multiplier', () => {
+test('the gates use the current level while the class label keeps the stored profile class', () => {
+  const design = tank([1001], { classId: 2 });
+  expect(refused(design, { level: 1, maxClass: 1 })).toBe(false);
+  expect(tankLoadEligibility(design, { level: 0, maxClass: 1, profileMaxClass: 3 })).toMatchObject({
+    overClass: true,
+    capacityLabel: '',
+  });
+});
+test('enemy designs use the level-six budgets, a 1.5 multiplier floored, and their own parts', () => {
+  const limits = { level: 0, maxClass: 1 };
+  expect(refused(tank([4001], { avatar: false, classId: 6 }), limits)).toBe(false);
+  expect(tankLoadEligibility(tank([3001], { avatar: false }), limits).missingParts).toBe(true);
+  expect(refused(tank(Array(19).fill(4001), { avatar: false }), limits)).toBe(false);
   const enemy = {
     ...STARTER,
     avatar: false,
@@ -68,7 +133,10 @@ test('enemy selection bypasses avatar restrictions while its caution still uses 
     overClass: false,
     missingParts: false,
   });
-  expect(viewerSelectionError(enemy, false, profile)).toBe('');
-  expect(viewerCardWarning(enemy, profile)).toBe(true);
-  expect(viewerCardWarning({ ...enemy, parts: enemy.parts.slice(0, 19) }, profile)).toBe(false);
+  expect(
+    tankLoadEligibility(
+      { ...enemy, parts: enemy.parts.slice(0, 19) },
+      { ...profile, level: 0, maxClass: 1 },
+    ).overGunPoints,
+  ).toBe(false);
 });

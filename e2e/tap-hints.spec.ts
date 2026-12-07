@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { watchForPageErrors } from './helpers/journey/app';
-import { openViewer } from './helpers/open-viewer';
 
 // Tap equivalents of hover-only interface elements (docs/v2-plan.md, section 6, workstream B,
 // "Mobile page behavior"): a tap shows what a mouse shows by hovering, and a tap elsewhere hides
@@ -16,68 +15,8 @@ const PHONE = {
   hasTouch: true,
 };
 
-const firstCard = (page: Page) => page.locator('.viewer-select-tank').first();
 /** A place with nothing on it. */
 const tapElsewhere = (page: Page) => page.touchscreen.tap(20, 370);
-
-// Some browsers, iPhone Safari among them, do not focus a button that is tapped. The viewer must
-// not lean on focus to keep what a tap shows.
-for (const focusOnTap of [true, false]) {
-  test.describe(`phone, a tapped button ${focusOnTap ? 'takes' : 'does not take'} focus`, () => {
-    test.use(PHONE);
-
-    test.beforeEach(async ({ page }) => {
-      if (!focusOnTap)
-        await page.addInitScript(() =>
-          document.addEventListener(
-            'mousedown',
-            (event) => {
-              if ((event.target as Element).closest('button')) event.preventDefault();
-            },
-            true,
-          ),
-        );
-    });
-
-    test('the viewer sort menu opens on a tap and its options can be tapped', async ({ page }) => {
-      const errors = watchForPageErrors(page);
-      await openViewer(page, (target) => target.tap());
-      const sort = page.getByRole('button', { name: 'Sort tanks', exact: true });
-      await expect(firstCard(page)).toHaveAccessibleName('Load Loki');
-      await sort.tap();
-      await expect(sort).toHaveAttribute('aria-expanded', 'true');
-      await page.getByRole('button', { name: 'Sort by name', exact: true }).tap();
-      await expect(firstCard(page)).toHaveAccessibleName('Load Ajax');
-      await sort.tap();
-      await expect(sort).toHaveAttribute('aria-expanded', 'true');
-      await tapElsewhere(page);
-      await expect(sort).toHaveAttribute('aria-expanded', 'false');
-      expect(errors).toEqual([]);
-    });
-
-    test('the viewer equipment details open on a tap and close on a tap elsewhere', async ({
-      page,
-    }) => {
-      const errors = watchForPageErrors(page);
-      await openViewer(page, (target) => target.tap());
-      await page
-        .getByRole('button', { name: /^Details for / })
-        .first()
-        .tap();
-      const equipment = page.getByRole('button', { name: 'Tank equipment details', exact: true }),
-        window = page.locator('.viewer-statistics-window');
-      await expect(equipment).toHaveAttribute('aria-expanded', 'false');
-      await equipment.tap();
-      await expect(window).toHaveAttribute('data-statistics-frame', '10');
-      // A second tap on it, now as large as the window, keeps it open.
-      await equipment.tap();
-      await expect(equipment).toHaveAttribute('aria-expanded', 'true');
-      await tapElsewhere(page);
-      await expect(equipment).toHaveAttribute('aria-expanded', 'false');
-      expect(errors).toEqual([]);
-    });
-  });
-}
 
 /** A fixture of the visual QA server, started: a component alone, without the app around it. */
 async function openFixture(page: Page, name: string) {
@@ -86,43 +25,6 @@ async function openFixture(page: Page, name: string) {
   await page.getByRole('button', { name: 'Start', exact: true }).tap();
   await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
 }
-const widgets = (page: Page) => ({
-  sort: page.getByRole('button', { name: 'Sort tanks', exact: true }),
-  equipment: page.getByRole('button', { name: 'Tank equipment details', exact: true }),
-  hint: page.getByLabel('Widget description'),
-});
-const SORT_HINT = 'Sort your list of tanks by...';
-const EQUIPMENT_HINT = 'All the detailed information for the tank';
-
-for (const focusOnTap of [true, false]) {
-  test.describe(`phone, hint line, a tap ${focusOnTap ? 'focuses' : 'does not focus'}`, () => {
-    test.use(PHONE);
-
-    test('tapping one widget while another is open shows its own hint', async ({ page }) => {
-      const errors = watchForPageErrors(page);
-      if (!focusOnTap)
-        await page.addInitScript(() =>
-          document.addEventListener('mousedown', (event) => event.preventDefault(), true),
-        );
-      await openFixture(page, 'viewer-sort-statistics');
-      const { sort, equipment, hint } = widgets(page);
-      await sort.tap({ position: { x: 3, y: 3 } });
-      await expect(hint).toHaveText(SORT_HINT);
-      await equipment.tap();
-      await expect(equipment).toHaveAttribute('aria-expanded', 'true');
-      await expect(sort).toHaveAttribute('aria-expanded', 'false');
-      await expect(hint).toHaveText(EQUIPMENT_HINT);
-      await sort.tap({ position: { x: 3, y: 3 } });
-      await expect(sort).toHaveAttribute('aria-expanded', 'true');
-      await expect(equipment).toHaveAttribute('aria-expanded', 'false');
-      await expect(hint).toHaveText(SORT_HINT);
-      await tapElsewhere(page);
-      await expect(sort).toHaveAttribute('aria-expanded', 'false');
-      await expect(hint).toHaveText('');
-      expect(errors).toEqual([]);
-    });
-  });
-}
 
 // A touch laptop: what a finger opened, a mouse press elsewhere closes too.
 test.describe('touch laptop', () => {
@@ -130,18 +32,6 @@ test.describe('touch laptop', () => {
 
   test('a mouse press elsewhere closes what a tap opened', async ({ page }) => {
     const errors = watchForPageErrors(page);
-    await openFixture(page, 'viewer-sort-statistics');
-    const { sort, equipment, hint } = widgets(page);
-    await sort.tap({ position: { x: 3, y: 3 } });
-    await expect(sort).toHaveAttribute('aria-expanded', 'true');
-    // Without moving the mouse onto the widget first: it has no pointerleave to close it.
-    await page.mouse.click(5, 900);
-    await expect(sort).toHaveAttribute('aria-expanded', 'false');
-    await expect(hint).toHaveText('');
-    await equipment.tap();
-    await expect(equipment).toHaveAttribute('aria-expanded', 'true');
-    await page.mouse.click(5, 900);
-    await expect(equipment).toHaveAttribute('aria-expanded', 'false');
     await openFixture(page, 'creator-selection-info');
     const popup = page.locator('.creator-weapon-info-popup');
     await page.getByRole('button', { name: 'Info for Seeker Carrier', exact: true }).tap();
@@ -183,26 +73,6 @@ test.describe('phone held upright', () => {
     screen: { width: 390, height: 844 },
   });
 
-  test('the equipment bar takes a finger beyond its drawing', async ({ page }) => {
-    const errors = watchForPageErrors(page);
-    await openViewer(page, (target) => target.tap());
-    await page
-      .getByRole('button', { name: /^Details for / })
-      .first()
-      .tap();
-    const { equipment } = widgets(page);
-    // Its slide into the pane is over when the button stands still.
-    await expect(equipment).toBeEnabled();
-    await page.waitForTimeout(1500);
-    // The bar is drawn about 21 CSS pixels high; the target is well past it.
-    const { drawn, height } = await targetOf(equipment);
-    expect(drawn.height).toBeLessThan(22);
-    expect(height).toBeGreaterThanOrEqual(30);
-    await equipment.tap();
-    await expect(equipment).toHaveAttribute('aria-expanded', 'true');
-    expect(errors).toEqual([]);
-  });
-
   test('the weapon info icon takes a finger beyond its drawing', async ({ page }) => {
     const errors = watchForPageErrors(page);
     await openFixture(page, 'creator-selection-info');
@@ -234,26 +104,4 @@ test.describe('phone, creator', () => {
     await expect(popup).toHaveCount(0);
     expect(errors).toEqual([]);
   });
-});
-
-test('with a mouse the viewer still opens on hover and closes when the pointer leaves', async ({
-  page,
-}) => {
-  const errors = watchForPageErrors(page);
-  await openViewer(page, (target) => target.click());
-  const sort = page.getByRole('button', { name: 'Sort tanks', exact: true });
-  await sort.hover({ position: { x: 3, y: 3 } });
-  await expect(sort).toHaveAttribute('aria-expanded', 'true');
-  await page.mouse.move(2, 2);
-  await expect(sort).toHaveAttribute('aria-expanded', 'false');
-  await page
-    .getByRole('button', { name: /^Details for / })
-    .first()
-    .click();
-  const equipment = page.getByRole('button', { name: 'Tank equipment details', exact: true });
-  await equipment.hover();
-  await expect(equipment).toHaveAttribute('aria-expanded', 'true');
-  await page.mouse.move(2, 2);
-  await expect(equipment).toHaveAttribute('aria-expanded', 'false');
-  expect(errors).toEqual([]);
 });

@@ -10,7 +10,7 @@
 //   (`backgroundScale` in main-background-view.ts: at most one canvas pixel per CSS pixel);
 // - the empty placeholder raster (assets/raster.ts `emptyRaster`);
 //
-// The editor and viewer screens (tank-creator, tank-viewer, tank-viewer-art, creator-*) still
+// The old editor screen (tank-creator, creator-*) still
 // hard-wire 2, 700, 1100 and `scale(2, 2)`. They stay until workstream E.
 
 /** How big the stage is shown: CSS pixels per stage pixel, and device pixels per CSS pixel. */

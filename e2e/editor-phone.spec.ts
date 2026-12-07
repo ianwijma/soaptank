@@ -321,6 +321,34 @@ test.describe('on a phone held upright', () => {
     await expect(page.getByRole('menu', { name: 'More' })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
+
+  // Some browsers, iPhone Safari among them, do not focus a button that is tapped. What a tap
+  // shows must not lean on focus to stay (it guards `useTapAway`, which the tap-hints specs of
+  // the old viewer covered, E22a).
+  test('the menu opens and closes on taps in a browser that does not focus a tapped button', async ({
+    page,
+  }) => {
+    const errors = watchForPageErrors(page);
+    await page.addInitScript(() =>
+      document.addEventListener(
+        'mousedown',
+        (event) => {
+          if ((event.target as Element).closest('button')) event.preventDefault();
+        },
+        true,
+      ),
+    );
+    await openTank(page);
+    const more = page.getByRole('button', { name: 'More' }),
+      menu = page.getByRole('menu', { name: 'More' });
+    await more.tap();
+    await expect(menu).toBeVisible();
+    await page.locator('.editor-phone-meters').tap({ position: { x: 12, y: 12 } });
+    await expect(menu).toHaveCount(0);
+    await more.tap();
+    await expect(menu).toBeVisible();
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe('the menu and the editor keys, on a phone held upright', () => {

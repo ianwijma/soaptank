@@ -349,11 +349,3 @@ test('a player-made avatar gets its calculated health, whatever its stored life'
   expect(world.player.design).toBe(world.progression.history[1]);
   expect([world.player.maxLife, world.player.life]).toEqual([health, health]);
 });
-
-test('the viewer shows the calculated numbers of an enemy design', async () => {
-  // The detail fields of `TankViewer` read `playStats`; this pins that Loki's shown health is
-  // the calculated 99 and not the stored 200, without rendering React.
-  const source = await Bun.file(`${import.meta.dir}/../src/components/tank-viewer.tsx`).text();
-  expect(source).toContain('playStats(design)');
-  expect(source).not.toMatch(/selected\.(life|reward|speed|difficulty)/);
-});
