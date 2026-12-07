@@ -301,6 +301,11 @@ test('hit size on several parts: mixed when they differ, one value sets them all
     [1.2, 27, 2.5],
   ]);
   expect(transformReadout(same, select(same, 'a', 'b'))?.hit).toBe(120);
+  // A loaded 131.79 % reads 132: setting 132 leaves it alone instead of rounding it.
+  const loaded = [part('c', 1, 1, { type: 1101, radius: 9.225, hit: 1.317857 })];
+  expect(transformReadout(loaded, select(loaded, 'c'))?.hit).toBe(132);
+  expect(setHit(loaded, select(loaded, 'c'), 132)).toBe(loaded);
+  expect(setHit(loaded, select(loaded, 'c'), 133)[0].hit).toBe(1.33);
   // A larger hit circle can put a part past its tier's ring: it stays, and is listed invalid.
   const edge = [part('e', 0, 0, { type: 1003, radius: 22.5, scale: 1 })];
   expect(invalidParts(edge, 1, 1)).toEqual([]);

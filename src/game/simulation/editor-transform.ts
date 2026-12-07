@@ -194,8 +194,12 @@ export function setScale(parts: TankPart[], selection: PartSelection, percent: n
  * Give every selected group one hit size, in whole percent of the art within 100 to 500; copies
  * get the same. 100 % is no hit size: the part loses its `hit` and its hit circle is the art's.
  * `radius` follows the hit size (`hitRadius`), which is what collision, the body extent and the
- * editor's limits read, so a larger hit size can push a part past its tier's ring (the canvas
- * outlines it and saving is blocked, as for any part past the edge).
+ * editor's limits read. The ring check counts the radius of bodies only, so a larger hit size can
+ * push a body past its tier's ring (the canvas outlines it and saving is blocked, as for any part
+ * past the edge); a weapon's hit size changes the tank's own radius, not that check.
+ *
+ * A part whose hit size already shows as the asked percent is left as it is: a loaded 131.79 %
+ * reads 132, and letting a slider go there must not round it.
  */
 export function setHit(parts: TankPart[], selection: PartSelection, percent: number) {
   if (!Number.isFinite(percent)) return parts;
@@ -208,7 +212,10 @@ export function setHit(parts: TankPart[], selection: PartSelection, percent: num
         const plain: TankPart = { ...part, radius: hitRadius(part.type) };
         delete plain.hit;
         changed.set(part.key, plain);
-      } else if (part.hit !== hit)
+      } else if (
+        part.hit !== hit &&
+        !(part.hit !== undefined && toPercent(part.hit) === toPercent(hit))
+      )
         changed.set(part.key, { ...part, hit, radius: hitRadius(part.type, hit) });
     }
   return apply(parts, changed);
