@@ -94,7 +94,8 @@ test('a code that gives two parts one key is refused in the window', async ({ pa
   const window = codeWindow(page);
   await window.getByRole('textbox', { name: 'Tank code' }).fill(encodeFixtureTank(twice));
   await window.getByRole('button', { name: 'LOAD IN EDITOR' }).click();
-  await expect(window.getByRole('alert')).toContainText('two parts the same key');
+  // An old code is converted first; the build's own message says what is wrong.
+  await expect(window.getByRole('alert')).toContainText('Two parts have the same key');
   await expect(window).toBeVisible();
   await expect(placed(page)).toHaveText('0');
   await expect(undo(page)).toBeDisabled();
