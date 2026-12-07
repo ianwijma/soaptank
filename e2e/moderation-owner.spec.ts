@@ -76,9 +76,10 @@ test.describe('finding an account by its Discord id', () => {
     await openOwner(page);
     await page.getByLabel('Discord id').fill('999');
     await page.getByTestId('owner-find-go').click();
-    await expect(page.getByTestId('owner-find-problem')).toHaveText(
+    await expect(page.getByTestId('owner-find-problem')).toContainText(
       'No account has this Discord id.',
     );
+    await expect(page.getByTestId('owner-find-problem')).toContainText('erased');
   });
 
   test('a found account opens its page; the Discord id went in the body, never an address', async ({
@@ -140,6 +141,14 @@ test.describe('appointing and erasing', () => {
     const dialog = page.getByRole('dialog', { name: 'Erase foamfan' });
     await expect(dialog).toContainText('cannot come back');
     await dialog.getByLabel('Reason').fill('  Asked on Discord.  ');
+    // The name must be typed: nothing is sent before.
+    await dialog.getByRole('button', { name: 'Erase account' }).click();
+    await expect(dialog.getByTestId('reason-problem')).toHaveText('Type “foamfan” to confirm.');
+    await dialog.getByLabel('Type foamfan to confirm').fill('foamfa');
+    await dialog.getByRole('button', { name: 'Erase account' }).click();
+    await expect(dialog.getByTestId('reason-problem')).toHaveText('Type “foamfan” to confirm.');
+    expect(posts(fake).filter((c) => c.path.endsWith('/erase'))).toHaveLength(0);
+    await dialog.getByLabel('Type foamfan to confirm').fill(' foamfan ');
     await dialog.getByRole('button', { name: 'Erase account' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId('user-note')).toHaveText('Erased the account of foamfan.');
@@ -158,7 +167,7 @@ test.describe('appointing and erasing', () => {
     await page.getByRole('button', { name: 'Back' }).click();
     await page.getByLabel('Discord id').fill(FOAM_DISCORD_ID);
     await page.getByTestId('owner-find-go').click();
-    await expect(page.getByTestId('owner-find-problem')).toHaveText(
+    await expect(page.getByTestId('owner-find-problem')).toContainText(
       'No account has this Discord id.',
     );
   });
@@ -170,6 +179,7 @@ test.describe('appointing and erasing', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     expect(posts(fake).filter((c) => c.path.endsWith('/erase'))).toHaveLength(0);
     await page.getByTestId('action-erase').click();
+    await page.getByLabel('Type foamfan to confirm').fill('foamfan');
     await page.getByRole('dialog').getByRole('button', { name: 'Erase account' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(posts(fake).at(-1)?.body).toEqual({});
@@ -224,6 +234,41 @@ test.describe('undoing a moderator’s period', () => {
     const body = call.body as { from: number; to: number };
     expect(body.to - body.from).toBeGreaterThan(23 * 3_600_000);
     expect(body.to - body.from).toBeLessThan(25 * 3_600_000);
+  });
+
+  test('the times typed are in the owner’s zone, and the end includes its whole minute', async ({
+    browser,
+  }) => {
+    // Amsterdam in January is UTC+1.
+    const context = await browser.newContext({ timezoneId: 'Europe/Amsterdam' });
+    const page = await context.newPage();
+    const { fake, dialog } = await openSquall(page);
+    await dialog.getByLabel('From').fill('2026-01-15T10:00');
+    await dialog.getByLabel('To').fill('2026-01-15T12:30');
+    await dialog.getByRole('button', { name: 'Undo this period' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(posts(fake)[0].body).toEqual({
+      from: Date.UTC(2026, 0, 15, 9, 0),
+      to: Date.UTC(2026, 0, 15, 11, 30) + 59_999,
+    });
+    await context.close();
+  });
+
+  test('a moderator who was removed can still have their period undone', async ({ page }) => {
+    const fake = await openOwner(page);
+    await page.getByTestId('owner-remove-moderator').click();
+    await expect(page.getByTestId('owner-moderators-empty')).toBeVisible();
+    // Their page is found by their Discord id; they are a player now, and the button is still there.
+    await page.getByLabel('Discord id').fill('555000111222333444');
+    await page.getByTestId('owner-find-go').click();
+    await expect(page.getByTestId('user-name')).toHaveText('mod_squall');
+    await expect(page.getByTestId('action-undo-period')).toHaveText('Undo what they did…');
+    await page.getByTestId('action-undo-period').click();
+    const dialog = page.getByRole('dialog', { name: 'Undo what mod_squall did' });
+    await dialog.getByLabel('From').fill(local(Date.now() - 200 * 24 * 3_600_000));
+    await dialog.getByRole('button', { name: 'Undo this period' }).click();
+    await expect(page.getByTestId('user-note')).toHaveText('Undid 1 entry; 1 tank restored.');
+    expect(fake.world.tanks.find((t) => t.id === 'tank-old')!.removed).toBeNull();
   });
 
   test('a long period puts back what the moderator removed', async ({ page }) => {

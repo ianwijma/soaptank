@@ -123,12 +123,20 @@ describe('a period', () => {
     expect(localTime('')).toBeNull();
     expect(localTime('8 December')).toBeNull();
     expect(localTime('2026-13-45T10:30')).toBeNull();
+    // Before 1970 is not a time the server takes.
+    expect(localTime('1969-12-31T10:30')).toBeNull();
   });
 
   test('a period is two times, the start not after the end', () => {
+    // Both ends are included: a time without seconds reaches the end of its minute.
     expect(periodOf('2026-12-07T10:00', '2026-12-08T10:00')).toEqual({
       from: new Date(2026, 11, 7, 10).getTime(),
-      to: new Date(2026, 11, 8, 10).getTime(),
+      to: new Date(2026, 11, 8, 10).getTime() + 59_999,
+    });
+    // With seconds the time is exact.
+    expect(periodOf('2026-12-07T10:00', '2026-12-08T10:00:30')).toEqual({
+      from: new Date(2026, 11, 7, 10).getTime(),
+      to: new Date(2026, 11, 8, 10, 0, 30).getTime(),
     });
     expect(periodOf('2026-12-08T10:00', '2026-12-08T10:00')).toMatchObject({
       from: expect.any(Number),

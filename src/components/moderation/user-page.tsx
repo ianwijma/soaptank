@@ -280,15 +280,6 @@ export function UserPage({
                 >
                   Remove as moderator
                 </button>
-                <button
-                  type="button"
-                  className="editor-pill"
-                  data-testid="action-undo-period"
-                  disabled={working}
-                  onClick={() => setAsking({ kind: 'undo-period' })}
-                >
-                  Undo their period…
-                </button>
               </>
             ) : (
               <button
@@ -304,9 +295,19 @@ export function UserPage({
                 Appoint as moderator
               </button>
             )}
+            {/* Any account: a moderator who was removed is the one whose work needs undoing most. */}
             <button
               type="button"
               className="editor-pill"
+              data-testid="action-undo-period"
+              disabled={working}
+              onClick={() => setAsking({ kind: 'undo-period' })}
+            >
+              {account.role === 'moderator' ? 'Undo their period…' : 'Undo what they did…'}
+            </button>
+            <button
+              type="button"
+              className="editor-pill mod-danger"
               data-testid="action-erase"
               disabled={working}
               onClick={() => setAsking({ kind: 'erase' })}
@@ -491,6 +492,8 @@ export function UserPage({
           title={`Erase ${name}`}
           intro="Erase the account because the person asked for it through Discord. The Discord id is wiped, the account cannot come back, and its tanks stay under “deleted user”."
           confirmLabel="Erase account"
+          danger
+          typeToConfirm={account.handle ?? 'erase'}
           onCancel={() => setAsking(null)}
           onConfirm={async (reason) => {
             const refused = await run(

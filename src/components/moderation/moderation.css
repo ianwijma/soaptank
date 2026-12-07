@@ -471,6 +471,14 @@
 .mod-push {
   margin-left: auto;
 }
+/* An action that cannot be undone: a warm red pill. */
+.editor-pill.mod-danger {
+  background: #ff8a8a40;
+  color: #fff;
+}
+.editor-pill.mod-danger:hover:not(:disabled) {
+  background: #ff8a8a66;
+}
 .mod-find {
   flex: 1 1 220px;
 }

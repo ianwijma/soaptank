@@ -110,10 +110,17 @@ export function settingValue(
 export function localTime(typed: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(typed)) return null;
   const at = new Date(typed).getTime();
-  return Number.isNaN(at) ? null : at;
+  // The server takes times from 0 on (1 January 1970, UTC).
+  return Number.isNaN(at) || at < 0 ? null : at;
 }
 
-/** The period typed in two fields as the server takes it, or what is wrong with it. */
+/** Without seconds a time means the whole minute: its last millisecond is the end of a period. */
+const MINUTE_END = 59_999;
+
+/**
+ * The period typed in two fields as the server takes it, or what is wrong with it. Both ends are
+ * included, so "to 10:30" reaches the last moment of 10:30 (an entry made at 10:30:20 is in it).
+ */
 export function periodOf(
   from: string,
   to: string,
@@ -121,8 +128,9 @@ export function periodOf(
   const start = localTime(from);
   const end = localTime(to);
   if (start === null || end === null) return { problem: 'Choose a start and an end time.' };
-  if (start > end) return { problem: 'The start is after the end.' };
-  return { from: start, to: end };
+  const last = /T\d{2}:\d{2}$/.test(to) ? end + MINUTE_END : end;
+  if (start > last) return { problem: 'The start is after the end.' };
+  return { from: start, to: last };
 }
 
 /** The Discord id as the owner types it: digits only (the server's own rule). */

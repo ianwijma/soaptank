@@ -197,7 +197,9 @@ function FindSection({ onFound }: { onFound: (userId: string) => void }) {
     } catch (error) {
       if (!lost(error)) {
         if (error instanceof ModerationError && error.kind === 'not-found')
-          setProblem('No account has this Discord id.');
+          setProblem(
+            'No account has this Discord id. (An account that was erased cannot be found: its id is wiped.)',
+          );
         else {
           const kind = error instanceof ModerationError ? error.kind : 'unreachable';
           setProblem(actionProblem(kind, error instanceof ModerationError ? error.code : null));
@@ -282,8 +284,15 @@ function SettingRow({ setting, onSaved }: { setting: ServerSetting; onSaved: () 
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const field = useId();
+  // What the server answered to the last save, until the list shows it too (a failed or slow read
+  // again must not leave Save open on the number that was just saved).
+  const [saved, setSaved] = useState<number | null>(null);
   // What the server has changes (a save, a read again): the field follows it.
-  useEffect(() => setTyped(String(setting.value)), [setting.value]);
+  useEffect(() => {
+    setTyped(String(setting.value));
+    setSaved(null);
+  }, [setting.value]);
+  const current = saved ?? setting.value;
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -299,6 +308,7 @@ function SettingRow({ setting, onSaved }: { setting: ServerSetting; onSaved: () 
     setNote(null);
     try {
       await calls.setSetting(setting.name, read.value);
+      setSaved(read.value);
       setNote('Saved.');
       onSaved();
     } catch (error) {
@@ -347,7 +357,7 @@ function SettingRow({ setting, onSaved }: { setting: ServerSetting; onSaved: () 
           <button
             type="submit"
             className="editor-pill primary"
-            disabled={busy || typed.trim() === String(setting.value)}
+            disabled={busy || typed.trim() === String(current)}
             data-testid="setting-save"
           >
             {busy ? 'Saving…' : 'Save'}

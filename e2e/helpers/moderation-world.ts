@@ -873,7 +873,13 @@ export const DEFAULT_SETTINGS = (): WorldSetting[] => [
 export function ownerWorld(now = Date.now()): World {
   const world = historyWorld(now);
   world.extraUsers = [
-    { id: 'u-squall', handle: 'mod_squall', role: 'moderator', protected: true },
+    {
+      id: 'u-squall',
+      handle: 'mod_squall',
+      role: 'moderator',
+      protected: true,
+      discordId: '555000111222333444',
+    },
     { id: 'u-foam', handle: 'foamfan', discordId: '123456789012345678' },
   ];
   world.log.push({
