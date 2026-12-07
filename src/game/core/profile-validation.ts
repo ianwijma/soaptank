@@ -7,6 +7,7 @@ import { DEFAULT_ENEMY_SOURCES, validEnemySources } from './enemy-sources';
 import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
+import { MAX_CODE_LENGTH, isBuildCode } from './tank-code-v2';
 import { validHotkey, canonicalHotkey, validPadCode } from './hotkeys';
 import { HOTKEYS, padSetting, unsetKeysNotice } from './settings-screen';
 import type { Profile, Settings, TankDesign, TankPart } from './types';
@@ -70,14 +71,22 @@ export function setFavorite(profile: Profile, tankId: string, favorite: boolean)
   return { ...profile, favoriteTanks: [...profile.favoriteTanks, tankId] };
 }
 
+/**
+ * The code a design came from: the new code (its shape only; a stored design keeps its own parts),
+ * or, from a design file of an older version, the old hex text. The profile upgrade turns every
+ * old one in a stored profile into the new code.
+ */
+function validSourceCode(code: unknown): boolean {
+  if (typeof code !== 'string') return false;
+  if (isBuildCode(code)) return code.length <= MAX_CODE_LENGTH;
+  return code.length <= 200000 && /^([a-f0-9]{3})(?:[a-f0-9]{32})+([a-f0-9]{3})$/i.test(code);
+}
+
 export function validateDesign(value: unknown): value is TankDesign {
   if (!value || typeof value !== 'object') return false;
   const t = value as TankDesign;
   return (
-    (t.sourceCode === undefined ||
-      (typeof t.sourceCode === 'string' &&
-        t.sourceCode.length <= 200000 &&
-        /^([a-f0-9]{3})(?:[a-f0-9]{32})+([a-f0-9]{3})$/i.test(t.sourceCode))) &&
+    (t.sourceCode === undefined || validSourceCode(t.sourceCode)) &&
     typeof t.name === 'string' &&
     t.name.length <= 100 &&
     typeof t.id === 'string' &&

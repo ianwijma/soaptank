@@ -3,7 +3,7 @@ import type { TankDesign, TankPart } from '../src/game/core/types';
 import { Random } from '../src/game/core/math';
 import { tankRosterIdentity } from '../src/game/core/tank-identity';
 import { AVATARS, BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
-import { decodeTankCode } from '../src/game/services/tank-code';
+import { decodeTankCode, encodeTankCode, encryptedTankCode } from '../src/game/services/tank-code';
 import { createTank } from '../src/game/simulation/tank';
 import { UnitRoster } from '../src/game/simulation/waves';
 
@@ -29,11 +29,15 @@ test('every built-in design carries a tank code that is its roster identity', ()
   expect(new Set(builtin.map(tankRosterIdentity)).size).toBe(builtin.length);
 });
 
-test('decoding a stored tank code preserves the supplied trimmed identity', async () => {
-  const code = STARTER.sourceCode!;
+test('decoding a tank code gives the trimmed new code as the roster identity', async () => {
+  const code = await encodeTankCode(STARTER);
   const decoded = await decodeTankCode(`\n ${code} \n`);
   expect(decoded.sourceCode === code).toBe(true);
-  expect(tankRosterIdentity(decoded) === tankRosterIdentity(STARTER)).toBe(true);
+  expect(tankRosterIdentity(decoded) === code).toBe(true);
+  // An old code is converted: the tank is known by the new code of its build.
+  const old = await decodeTankCode(`\n ${await encryptedTankCode.encode(STARTER)} \n`);
+  expect(old.sourceCode === code).toBe(true);
+  expect(tankRosterIdentity(old) === code).toBe(true);
 });
 
 test('canonical identity includes every design field rather than only ID or weapon points', () => {

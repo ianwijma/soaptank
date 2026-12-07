@@ -1,7 +1,13 @@
 import radii from '../data/part-radius.json';
-import { PART_BY_ID } from '../data/catalog';
+import partData from '../data/parts.json';
 import { sha256Hex } from './sha256';
 import type { TankPart } from './types';
+
+/**
+ * The part types the game knows. Read from the data, not from the catalog: the catalog builds the
+ * built-in tanks from their codes with this module, so it must not be imported from here.
+ */
+const PART_TYPES: ReadonlySet<number> = new Set(partData.map((part) => part.id));
 
 /**
  * The canonical build: what a tank's code and identity are made of. Pure data and pure rules, no
@@ -97,7 +103,7 @@ export function buildProblem(build: TankBuild): string | null {
   if (parts.length > BUILD_LIMITS.maxParts)
     return `A tank can have at most ${BUILD_LIMITS.maxParts} parts.`;
   for (const part of parts) {
-    if (!PART_BY_ID.has(part.type) || !(part.type in radii))
+    if (!PART_TYPES.has(part.type) || !(part.type in radii))
       return `Unknown part type ${part.type}.`;
     for (const value of [part.x, part.y, part.rotation, part.scale, part.twin])
       if (!Number.isSafeInteger(value)) return 'A part has a number that is not a whole count.';

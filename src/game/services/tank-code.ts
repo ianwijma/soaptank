@@ -1,14 +1,19 @@
+import { canonicalBuild, marksOfDesign } from '../core/tank-build';
+import { encodeBuildCode } from '../core/tank-code-v2';
 import type { TankDesign } from '../core/types';
+import { normalizeDesign } from '../simulation/design-stats';
+import { buildTankCode } from './tank-code-build';
 import { encryptedTankCode } from './tank-code-encrypted';
 import type { TankCodeFormat } from './tank-code-format';
 
 export type { TankCodeFormat } from './tank-code-format';
+export { buildTankCode } from './tank-code-build';
 export { encryptedTankCode } from './tank-code-encrypted';
 
 /** Every format the game can read. Formats are told apart by the shape of the text. */
-export const TANK_CODE_FORMATS: readonly TankCodeFormat[] = [encryptedTankCode];
-/** The format new codes are written in. */
-export const DEFAULT_TANK_CODE_FORMAT: TankCodeFormat = encryptedTankCode;
+export const TANK_CODE_FORMATS: readonly TankCodeFormat[] = [buildTankCode, encryptedTankCode];
+/** The format new codes are written in. The old one is import only (decision 2). */
+export const DEFAULT_TANK_CODE_FORMAT: TankCodeFormat = buildTankCode;
 
 /** The first format that recognises the (trimmed) code, if any. */
 export function tankCodeFormatFor(
@@ -19,10 +24,28 @@ export function tankCodeFormatFor(
   return formats.find((format) => format.recognises(code));
 }
 
+/**
+ * A design read from an old code, converted to the new code: its code is the new code of its
+ * build. Everything else stays as the old code had it (name, author, id, role and the parts as
+ * they were, so the tank is the one that was copied and a library that holds it already still
+ * knows it). A tank that is no valid build is refused with the build's own message.
+ */
+function converted(design: TankDesign): TankDesign {
+  try {
+    const build = canonicalBuild(design.parts, marksOfDesign(design.avatar));
+    return normalizeDesign({ ...design, sourceCode: encodeBuildCode(build) });
+  } catch (error) {
+    const why = error instanceof Error ? error.message.replace(/\.$/, '') : 'it is not valid';
+    throw new Error(`This old tank code cannot be converted to the new code (${why}).`);
+  }
+}
+
 export async function decodeTankCode(code: string): Promise<TankDesign> {
   const format = tankCodeFormatFor(code);
   if (!format) throw new Error('Paste a complete tank code.');
-  return format.decode(code);
+  const design = await format.decode(code);
+  // Old codes are import only: the tank comes out as the new code holds it.
+  return format.version < DEFAULT_TANK_CODE_FORMAT.version ? converted(design) : design;
 }
 export async function encodeTankCode(tank: TankDesign): Promise<string> {
   return DEFAULT_TANK_CODE_FORMAT.encode(tank);

@@ -3,8 +3,12 @@
  * profile service and a later whole-profile import can share it.
  */
 
+import { canonicalBuild, marksOfDesign } from './tank-build';
+import { encodeBuildCode, isBuildCode } from './tank-code-v2';
+import type { TankPart } from './types';
+
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 8;
+export const PROFILE_VERSION = 9;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -79,7 +83,37 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
   }),
   // 7 -> 8: the profile can mark favorite tanks for the upgrade screen. An older profile has none.
   (stored) => ({ ...stored, favoriteTanks: [] }),
+  // 8 -> 9: a stored tank that came from a code holds the new code, not the old one. The new code
+  // is made again from the tank's own parts (the profile keeps the parts as they are); a tank the
+  // new code cannot hold keeps no code, and is known by its parts alone.
+  (stored) => {
+    const next = { ...stored };
+    for (const key of ['tanks', 'progression'] as const)
+      if (Array.isArray(stored[key])) next[key] = withNewCodes(stored[key]);
+    return next;
+  },
 ];
+
+/** The new code (`ST2.…`) of a stored design's parts and role, or null when they are no build. */
+function newCodeOf(design: Record<string, unknown>): string | null {
+  try {
+    const parts = design.parts as TankPart[];
+    return encodeBuildCode(canonicalBuild(parts, marksOfDesign(design.avatar === true)));
+  } catch {
+    return null;
+  }
+}
+/** Each stored design that has an old code gets the new one (or none); other values stay as they are. */
+function withNewCodes(designs: unknown[]): unknown[] {
+  return designs.map((design: unknown) => {
+    if (!design || typeof design !== 'object' || Array.isArray(design)) return design;
+    const { sourceCode, ...rest } = design as Record<string, unknown>;
+    if (typeof sourceCode !== 'string') return design;
+    if (isBuildCode(sourceCode)) return design;
+    const code = newCodeOf(rest);
+    return code === null ? rest : { ...rest, sourceCode: code };
+  });
+}
 
 export type ProfileUpgrade =
   | { ok: true; value: Record<string, unknown> }

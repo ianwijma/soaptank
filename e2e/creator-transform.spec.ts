@@ -5,6 +5,7 @@ import reference from '../tests/fixtures/creator-transform.json' with { type: 'j
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { readCreatorDesign, readDisplayedCreatorDesign, saveCreator } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
+import { roundedToBuild, shapeOf } from './helpers/tank-code';
 import { setStageScale } from './helpers/stage-scale';
 
 const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
@@ -86,7 +87,10 @@ for (const dpr of [1, 2])
             { input: code, encoding: 'utf8' },
           ),
         );
-        expect(parts(decoded), `${row.name}: public saved code`).toEqual(row.expected);
+        // The saved code holds the build's numbers (hundredths, a looked-up radius, new keys).
+        expect(shapeOf(decoded), `${row.name}: public saved code`).toEqual(
+          shapeOf(roundedToBuild(row.expected)),
+        );
         await dialog.getByRole('button', { name: 'Return to editing', exact: true }).click();
       }
       expect(errors).toEqual([]);

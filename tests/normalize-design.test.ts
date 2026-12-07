@@ -7,7 +7,7 @@ import { viewerSelectionError } from '../src/game/core/tank-viewer';
 import type { Profile, TankDesign } from '../src/game/core/types';
 import { AVATARS, BOSSES, ENEMIES, STARTER, costs } from '../src/game/data/catalog';
 import rules from '../src/game/data/rules.json';
-import { decodeTankCode, encodeTankCode } from '../src/game/services/tank-code';
+import { decodeTankCode, encodeTankCode, encryptedTankCode } from '../src/game/services/tank-code';
 import { importDesign, saveCreatedTankInRun, saveProfile } from '../src/game/services/profile';
 import { endSession, loadSelectedProfile } from '../src/game/services/profile-slots';
 import {
@@ -131,7 +131,6 @@ const DOORS: [string, (design: TankDesign) => Promise<TankDesign> | TankDesign][
       return read.ok ? read.profile.progression[0] : (undefined as never);
     },
   ],
-  ['tank code decode', async (d) => decodeTankCode(await encodeTankCode(d))],
   ['design file import', (d) => importDesign(JSON.stringify(d))],
   [
     'the creator output',
@@ -206,6 +205,25 @@ for (const [door, run] of DOORS)
       const out = await run(wrong);
       expect(out.id).toBe(wrong.id);
       expect(out.parts).toEqual(wrong.parts);
+      expect(out.classId).toBe(calculated(wrong).tier);
+      expect(out.classId).not.toBe(wrong.classId);
+      if (wrong.avatar) expect(out.speed).toBe(CLASS_SPEED[calculated(wrong).tier - 1]);
+      else expect(out).toMatchObject(calculatedFields(calculated(wrong)));
+    }
+  });
+
+// Tank code decode is a door too. A code gives the tank as its build is (parts re-derived from the
+// build, and for a new code a made-up id), so it is checked by the numbers it hands back.
+const CODE_DOORS: [string, (design: TankDesign) => Promise<string>][] = [
+  ['tank code decode (old code)', (d) => encryptedTankCode.encode(d)],
+  ['tank code decode (new code)', (d) => encodeTankCode(d)],
+];
+for (const [door, encode] of CODE_DOORS)
+  test(`door: ${door} hands back the calculated fields`, async () => {
+    for (const wrong of [WRONG_ENEMY, WRONG_AVATAR]) {
+      const out = await decodeTankCode(await encode(wrong));
+      expect(out.avatar).toBe(wrong.avatar);
+      expect(out.parts).toHaveLength(wrong.parts.length);
       expect(out.classId).toBe(calculated(wrong).tier);
       expect(out.classId).not.toBe(wrong.classId);
       if (wrong.avatar) expect(out.speed).toBe(CLASS_SPEED[calculated(wrong).tier - 1]);
