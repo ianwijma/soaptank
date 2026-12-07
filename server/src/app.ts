@@ -1,9 +1,16 @@
 import { Hono } from 'hono';
+import type { AuthConfig } from './config';
 import { databaseAnswers, type Connection } from './db';
+import { PRIVATE_PREFIXES, privateGuard } from './routes/private';
 import { tankRoutes, type TankRoutesOptions } from './routes/tanks';
 
-/** What a test may hand to the app: today only the clock. The program passes nothing. */
-export type AppOptions = TankRoutesOptions;
+/**
+ * What the app is given besides the database: the clock (a test hands in a fixed one) and the login
+ * configuration (`null` or left out: no login, the addresses behind it answer 503).
+ */
+export interface AppOptions extends TankRoutesOptions {
+  auth?: AuthConfig | null;
+}
 
 /**
  * The HTTP app. It is a plain `fetch` handler built from what it is given (the database), so a
@@ -22,6 +29,12 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
       'Cache-Control': 'no-store',
     });
   });
+
+  // Everything behind a login: CORS for the game's origin alone, checks on every change, never
+  // cached (`routes/private.ts`). First of all the routes: Hono runs middleware only on the routes
+  // added after it, so every route that is later added to these prefixes sits behind it.
+  const guard = privateGuard(options.auth ?? null);
+  for (const prefix of PRIVATE_PREFIXES) app.use(prefix, guard).use(`${prefix}/*`, guard);
 
   // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
   app.route('/', tankRoutes(connection, options));

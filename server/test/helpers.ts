@@ -2,10 +2,22 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../src/app';
+import type { AuthConfig } from '../src/config';
 import { openDatabase, type Connection } from '../src/db';
 import { newId } from '../src/ids';
 import { migrateDatabase } from '../src/migrate';
 import { tanks, tankVersions, users } from '../src/schema';
+
+/** A login configuration for tests: the real shape, fake values (no real secret anywhere). */
+export const TEST_AUTH: AuthConfig = {
+  gameOrigin: 'https://soaptank.wijma.cloud',
+  apiOrigin: 'https://api-soaptank.wijma.cloud',
+  discordClientId: '1234',
+  discordClientSecret: 'a-fake-client-secret',
+  secret: 'a-test-secret-that-is-at-least-32-characters-long',
+  ownerDiscordId: '98765',
+  behindCloudflare: false,
+};
 
 /** A database that lives only as long as the test: in memory, migrated, closed by `close`. */
 export function throwawayDatabase(): Connection {

@@ -1,11 +1,13 @@
+import { MIN_SECRET_LENGTH } from './crypto';
+
 /**
  * The backend's configuration. Everything comes from environment variables (plan, section 4,
  * "Backend": configuration by environment variables), read once at start-up and refused with a
  * message that names the variable when it is wrong. Nothing in the repository holds a secret.
  *
- * The address the backend is reached at (`soaptank-api.wijma.cloud` now, `api.soaptank.net` at
- * launch, decision 10) is not read here: Cloudflare and the cluster decide it, so changing it
- * changes no code. A later row that needs the address or the game's origin adds its variable.
+ * The address the backend is reached at is Cloudflare's and the cluster's business. The login needs
+ * the API's own origin and the game's origin, as configuration (`AuthConfig`): no address is
+ * written into the code.
  */
 export interface Config {
   /** TCP port to listen on. */
@@ -14,7 +16,48 @@ export interface Config {
   host: string;
   /** Path of the one SQLite file, or `:memory:` for a database that lives only for the process. */
   databasePath: string;
+  /**
+   * The login, or null when it is not configured: then every address under `/auth/`, `/me/` and
+   * `/moderation/` answers 503 and the public reads go on as they are. Previews and a development
+   * start have no login (decision 69).
+   */
+  auth: AuthConfig | null;
 }
+
+/**
+ * What the login and the accounts need (docs/backend-security.md, sections 1, 3 and 8). All six
+ * variables are set together or none is. The two secrets are Kubernetes Secrets in the cluster and
+ * never in the repository, the image or a log.
+ */
+export interface AuthConfig {
+  /** The game's origin, exactly (`https://soaptank.wijma.cloud`): the one origin CORS allows. */
+  gameOrigin: string;
+  /** The API's own origin: the redirect address registered at Discord is `<this>/auth/discord/callback`. */
+  apiOrigin: string;
+  discordClientId: string;
+  /** Secret. */
+  discordClientSecret: string;
+  /** Secret: the key of the ban hash and of the scrambled old usernames (`crypto.ts`). */
+  secret: string;
+  /** The Discord user id of the one owner: the owner is this account, never a database row. */
+  ownerDiscordId: string;
+  /**
+   * Whether every request reaches the API through Cloudflare's tunnel, so `CF-Connecting-IP` can be
+   * trusted for the per-address counters. Off: the address of the connection is used.
+   * UNCONFIRMED: the security document leaves where the address is read from to the build.
+   */
+  behindCloudflare: boolean;
+}
+
+/** Names of the six variables of the login, in the order they are explained above. */
+const AUTH_VARIABLES = {
+  gameOrigin: 'SOAPTANK_GAME_ORIGIN',
+  apiOrigin: 'SOAPTANK_API_ORIGIN',
+  discordClientId: 'SOAPTANK_DISCORD_CLIENT_ID',
+  discordClientSecret: 'SOAPTANK_DISCORD_CLIENT_SECRET',
+  secret: 'SOAPTANK_BAN_HASH_KEY',
+  ownerDiscordId: 'SOAPTANK_OWNER_DISCORD_ID',
+} as const;
 
 export const DEFAULT_PORT = 8080;
 export const DEFAULT_HOST = '0.0.0.0';
@@ -26,6 +69,59 @@ type Env = Readonly<Record<string, string | undefined>>;
 function read(env: Env, name: string): string | undefined {
   const value = env[name]?.trim();
   return value === undefined || value === '' ? undefined : value;
+}
+
+/**
+ * An origin exactly as a browser sends it in `Origin`: scheme, host and port, nothing else.
+ * Plain `http` is only for a machine of your own (`localhost`, `127.0.0.1`), for development.
+ */
+function readOrigin(name: string, value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${name} must be an origin such as https://example.com, got "${value}".`);
+  }
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  const schemeOk = url.protocol === 'https:' || (url.protocol === 'http:' && local);
+  // Never a pattern: a host is letters, digits, dots and hyphens.
+  const hostOk = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i.test(url.hostname);
+  if (!schemeOk || !hostOk || url.origin !== value)
+    throw new Error(
+      `${name} must be an https origin with no path, such as https://example.com, got "${value}".`,
+    );
+  return value;
+}
+
+function readAuth(env: Env): AuthConfig | null {
+  const values = Object.fromEntries(
+    Object.entries(AUTH_VARIABLES).map(([key, name]) => [key, read(env, name)]),
+  ) as Record<keyof typeof AUTH_VARIABLES, string | undefined>;
+  const missing = Object.entries(AUTH_VARIABLES)
+    .filter(([key]) => values[key as keyof typeof AUTH_VARIABLES] === undefined)
+    .map(([, name]) => name);
+  if (missing.length === Object.keys(AUTH_VARIABLES).length) return null;
+  if (missing.length > 0)
+    throw new Error(
+      `The login needs all of its variables or none: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing.`,
+    );
+  const secret = values.secret!;
+  if (secret.length < MIN_SECRET_LENGTH)
+    throw new Error(`${AUTH_VARIABLES.secret} must be at least ${MIN_SECRET_LENGTH} characters.`);
+  if (!/^\d{1,32}$/.test(values.ownerDiscordId!))
+    throw new Error(`${AUTH_VARIABLES.ownerDiscordId} must be a Discord user id (digits only).`);
+  const behind = read(env, 'SOAPTANK_BEHIND_CLOUDFLARE');
+  if (behind !== undefined && behind !== 'true' && behind !== 'false')
+    throw new Error(`SOAPTANK_BEHIND_CLOUDFLARE must be true or false, got "${behind}".`);
+  return {
+    gameOrigin: readOrigin(AUTH_VARIABLES.gameOrigin, values.gameOrigin!),
+    apiOrigin: readOrigin(AUTH_VARIABLES.apiOrigin, values.apiOrigin!),
+    discordClientId: values.discordClientId!,
+    discordClientSecret: values.discordClientSecret!,
+    secret,
+    ownerDiscordId: values.ownerDiscordId!,
+    behindCloudflare: behind === 'true',
+  };
 }
 
 export function readConfig(env: Env = process.env): Config {
@@ -40,5 +136,6 @@ export function readConfig(env: Env = process.env): Config {
     port,
     host: read(env, 'HOST') ?? DEFAULT_HOST,
     databasePath: read(env, 'DATABASE_PATH') ?? DEFAULT_DATABASE_PATH,
+    auth: readAuth(env),
   };
 }
