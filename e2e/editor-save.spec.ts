@@ -156,7 +156,8 @@ test('Save writes the tank to the library under its new name and then says it is
   await expect(header(page).getByText('Saved to library')).toBeVisible();
   // The version label stays what it was: nothing is published.
   await expect(header(page).getByText('Not published')).toBeVisible();
-  // An enemy tank is stored with the numbers calculated from its build (not typed-in ones).
+  // An enemy tank is stored with the numbers calculated from its build, not the typed-in ones (the
+  // profile's own normalising guards this too: `tests/creator-calculated-stats.test.ts`).
   const stored = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('soaptank.profile.v1') ?? '{"tanks":[]}').tanks.find(
       (tank: { name: string }) => tank.name === 'Brawler Two',

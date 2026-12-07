@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
-import { openMyTanks } from './helpers/journey/editor';
+import { openMyTanks, readEditorParts } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
 const parts: { id: number; name: string; gp: number; bp: number }[] = JSON.parse(
@@ -243,10 +243,12 @@ test('a player tank lists Body, Primary, Secondary and Passive; a part that does
   expect(errors).toEqual([]);
 });
 
-// Replaces the old creator's "pointercancel aborts a drop" check (step 9, row E22).
+// Replaces the old creator's pointercancel checks (an aborted drop, a drag put back; step 9, row E22).
 test.describe('a touch the browser cancels', () => {
   test.use({ hasTouch: true });
-  test('places nothing, where a touch that lifts places the armed part', async ({ page }) => {
+  test('places nothing, and keeps a drag as it stood, where a lift places and ends', async ({
+    page,
+  }) => {
     const errors = watchForPageErrors(page);
     await openNewEditor(page);
     const before = Number(await placed(page).innerText());
@@ -267,6 +269,23 @@ test.describe('a touch the browser cancels', () => {
     await touch('touchStart');
     await touch('touchEnd');
     await expect(placed(page)).toHaveText(String(before + 2));
+    // A cancelled drag of a part keeps what it moved, as one undo step (the old creator put the
+    // parts back; the new editor commits the drag as it stood).
+    await card(page, 1001).click();
+    await expect(card(page, 1001)).toHaveAttribute('aria-pressed', 'false');
+    const start = await readEditorParts(page);
+    await touch('touchStart');
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: at.x + 40, y: at.y }],
+    });
+    await touch('touchCancel');
+    await page.waitForTimeout(300);
+    const moved = await readEditorParts(page);
+    expect(moved).toHaveLength(start.length);
+    expect(moved.map((p) => p.x)).not.toEqual(start.map((p) => p.x));
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(await readEditorParts(page)).toEqual(start);
     expect(errors).toEqual([]);
   });
 });
