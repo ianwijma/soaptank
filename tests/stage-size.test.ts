@@ -43,7 +43,6 @@ test('the deprecated STAGE is gone from all of src', () => {
 // Numbers that equal a stage size but are not the stage size, or that belong to screens workstream
 // E replaces. Each entry names the values allowed in that file; an entry that matches nothing fails.
 type Allowed = { file: string; values: number[]; reason: string };
-const REPLACED_IN_E = 'replaced in workstream E';
 const allowedNumbers: Allowed[] = [
   {
     file: 'src/game/core/pause-motion.ts',
@@ -179,8 +178,6 @@ const allowedRules: AllowedRule[] = [
     values: [550],
     reason: 'parks a button off stage; not the stage size',
   },
-  { selector: '.creator-guide > svg', values: [550, 450], reason: REPLACED_IN_E },
-  { selector: '.creator-alert > svg', values: [550, 450], reason: REPLACED_IN_E },
 ];
 
 test('globals.css keeps no bare stage number outside :root and the allow-list', () => {

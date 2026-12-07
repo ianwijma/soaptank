@@ -12,7 +12,6 @@ import { endSession, loadSelectedProfile } from '../src/game/services/profile-sl
 import {
   buildKey,
   calculatedFields,
-  createStatsMemo,
   normalizeDesign,
   statsCacheCounters,
   withCalculatedFields,
@@ -25,7 +24,6 @@ import { World } from '../src/game/simulation/world';
 import {
   CREATOR_EDIT_ERRORS,
   creatorBudget,
-  creatorFinalDesign,
   creatorLimitMessage,
   creatorSaveLimitError,
 } from '../src/game/simulation/editor-validation';
@@ -312,45 +310,16 @@ test('C: after an edit that changes tier the player’s aim-lead speed is the ne
   expect(actorSpeed(world.player)).toBe(CLASS_SPEED[2]);
 });
 
-// Performance: a drag recounts nothing.
-test('the stats memo recounts only when committed geometry changes', () => {
+// What the build key reads: committed geometry. (The old creator's stats memo, kept for its held
+// nudge, is gone with it: the editor counts from the build it holds.)
+test('the build key follows the committed geometry and nothing else', () => {
   const boss = [...BOSSES].sort((a, b) => b.parts.length - a.parts.length)[0];
-  const memo = createStatsMemo();
-  const first = memo(boss.parts, 'enemy');
   // A drag hands over a new list of copies every frame; nothing committed moved.
-  for (let frame = 0; frame < 20; frame++)
-    expect(
-      memo(
-        boss.parts.map((p) => ({ ...p, key: `${p.key}-${frame}` })),
-        'enemy',
-      ),
-    ).toBe(first);
-  expect(memo(boss.parts, 'player')).not.toBe(first);
+  expect(buildKey(boss.parts.map((p) => ({ ...p, key: `${p.key}-copy` })))).toBe(
+    buildKey(boss.parts),
+  );
   const moved = boss.parts.map((p, i) => (i === 0 ? { ...p, x: p.x + 1 } : p));
   expect(buildKey(moved)).not.toBe(buildKey(boss.parts));
-  expect(memo(moved, 'player')).toEqual(tankStats({ parts: moved, role: 'player' }));
-});
-
-// Third review, finding 5: a held nudge changes the saved `x` every tick; the numbers wait for the
-// release (the stats do depend on where the selection sits, so the key cannot ignore it).
-test('a held nudge does not recount per tick; the numbers are right once it ends', () => {
-  const boss = [...BOSSES].sort((a, b) => b.parts.length - a.parts.length)[0];
-  const memo = createStatsMemo();
-  const first = memo(boss.parts, 'enemy');
-  const selected = new Set(boss.parts.slice(0, 20).map((p) => p.key));
-  let parts = boss.parts;
-  for (let tick = 1; tick <= 200; tick++) {
-    parts = parts.map((p) => (selected.has(p.key) ? { ...p, x: p.x + 1 } : p));
-    // Held: the answer is the last one, whatever the geometry did.
-    expect(memo(parts, 'enemy', true)).toBe(first);
-  }
-  // Released: the final geometry is counted, and equals a count from scratch.
-  const after = memo(parts, 'enemy', false);
-  expect(after).not.toBe(first);
-  expect(after).toEqual(tankStats({ parts, role: 'enemy' }));
-  // Held with nothing remembered for the role (or nothing yet) still counts.
-  expect(memo(parts, 'player', true)).toEqual(tankStats({ parts, role: 'player' }));
-  expect(createStatsMemo()(parts, 'enemy', true)).toEqual(tankStats({ parts, role: 'enemy' }));
 });
 
 // Third review, finding 1: the level's class limit applies to the offers and to the install.
@@ -421,41 +390,15 @@ test('F2: an enemy-flagged design edited in a run gets the player budget, not th
   }
 });
 
-// Fourth review, finding 1a: SAVE takes the design and the limit check from the final geometry,
-// never from the memo's held-nudge shortcut.
-test('G1a: with the memo in the held state, the saved design and its limit check are fresh', () => {
-  const memo = createStatsMemo(),
-    small = avatarOfClass(1),
-    big = { ...small, parts: avatarOfClass(3).parts };
-  memo(small.parts, 'player');
-  // The hold: the geometry is tier 3 now, the memo still answers tier 1 (this is the bug's input).
-  const held = memo(big.parts, 'player', true);
-  expect(held.tier).toBe(1);
-  expect(withCalculatedFields(big, held).classId).toBe(1);
-  expect(
-    creatorSaveLimitError(big.parts, held.tier, 2, creatorBudget(held.tier, 1, true)),
-  ).not.toBe(1);
-  // What SAVE computes: no hold, the tier of the geometry, and the level's class limit refuses it.
-  const final = creatorFinalDesign(big, memo, { overGame: true, level: 1, maxClass: 2 });
-  expect(final.tank.classId).toBe(3);
-  expect(final.tank.classId).toBe(tankStats({ parts: big.parts, role: 'player' }).tier);
-  expect(final.limit).toBe(1);
-  // Fifth review, finding 2: the exit dialog shows the message of that captured limit. The live
-  // editor's numbers (the held tier 1) give another one, which is what the dialog used to read.
-  const liveLimit = creatorSaveLimitError(
-    big.parts,
-    held.tier,
-    2,
-    creatorBudget(held.tier, 1, true),
-  );
-  expect(creatorLimitMessage(liveLimit)).not.toBe(creatorLimitMessage(final.limit));
-  expect(creatorLimitMessage(final.limit)).toBe(CREATOR_EDIT_ERRORS[1]);
-  // Outside a run there is no limit check, and the design is still the fresh one.
-  const memo2 = createStatsMemo();
-  memo2(small.parts, 'player');
-  memo2(big.parts, 'player', true);
-  const free = creatorFinalDesign(big, memo2, { overGame: false, level: 6, maxClass: 6 });
-  expect([free.tank.classId, free.limit]).toEqual([3, 0]);
+// Fourth review, finding 1a: SAVE takes the design and the limit check from the final geometry.
+// (The held-nudge shortcut this once guarded against went with the old creator.)
+test('G1a: the saved design takes the tier of its geometry, and the level’s class limit refuses it', () => {
+  const big = avatarOfClass(3),
+    stats = tankStats({ parts: big.parts, role: 'player' });
+  expect(withCalculatedFields(big, stats).classId).toBe(3);
+  const limit = creatorSaveLimitError(big.parts, stats.tier, 2, creatorBudget(stats.tier, 1, true));
+  expect(limit).toBe(1);
+  expect(creatorLimitMessage(limit)).toBe(CREATOR_EDIT_ERRORS[1]);
 });
 
 // Fifth and sixth review: the in-run save is accept → adopt (library and counter into the live

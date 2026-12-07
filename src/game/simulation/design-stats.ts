@@ -50,32 +50,6 @@ export function buildKey(parts: readonly StatPart[]): string {
 }
 
 /**
- * `tankStats` remembered for the last build: while its key is unchanged (a drag or a held nudge
- * hands the editor a new parts list every frame, but only a release saves new geometry) the same
- * result comes back without a recount. A recount on the 227-part boss costs about a millisecond.
- *
- * A held nudge does change the saved geometry every tick (it moves the selection's `x`, which
- * changes which cells are covered, so the stats do depend on it). While `held` is true the last
- * result is returned as it is, without even the key, as a drag does for its preview; the editor
- * asks again with `held` false when the nudge ends, and that call recounts if the geometry moved.
- */
-export function createStatsMemo(): (
-  parts: readonly StatPart[],
-  role: TankRole,
-  held?: boolean,
-) => TankStats {
-  let last: { key: string; role: TankRole; stats: TankStats } | null = null;
-  return (parts, role, held = false) => {
-    if (held && last && last.role === role) return last.stats;
-    const key = buildKey(parts);
-    if (last && last.key === key && last.role === role) return last.stats;
-    const stats = tankStats({ parts, role });
-    last = { key, role, stats };
-    return stats;
-  };
-}
-
-/**
  * The design as play and the screens must read it: its derived fields (`classId` for every
  * design; life, reward, speed and difficulty for an enemy; `speed` for a player) are the ones
  * calculated from its parts, whatever was stored, typed in or declared by a tank code. A copy;
