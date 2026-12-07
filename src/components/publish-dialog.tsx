@@ -12,6 +12,7 @@ import {
   publishSteps,
   rolesProblem,
   suggestedName,
+  tidy,
   type PublishRoles,
   type PublishStep,
 } from '@/game/core/publish';
@@ -72,18 +73,29 @@ export function PublishDialog({
 }) {
   const { state } = useAccountState(session);
   const account = state.status === 'in' ? state.account : null;
+  // While a publish is on its way the dialog cannot be closed: the answer would come to a screen
+  // the player thinks they left, and a second press would publish the tank twice.
+  const [busy, setBusy] = useState(false);
   return (
     <div className="vp-window account-window">
-      <Dialog title="Publish" onClose={onClose} className="glass-dialog publish-dialog">
+      <Dialog
+        title="Publish"
+        onClose={busy ? undefined : onClose}
+        busy={busy}
+        className="glass-dialog publish-dialog"
+      >
         {account ? (
           account.banned ? (
             <Banned account={account} onClose={onClose} />
           ) : (
             <Steps
               key={account.id}
+              session={session}
               account={account}
               client={client}
               target={target}
+              busy={busy}
+              setBusy={setBusy}
               onPublished={onPublished}
               onClose={onClose}
             />
@@ -189,8 +201,9 @@ function Banned({ account, onClose }: { account: AccountInfo; onClose: () => voi
   );
 }
 
-function Counter({ text, max }: { text: string; max: number }) {
-  const length = Array.from(text.trim()).length;
+function Counter({ text, max, form }: { text: string; max: number; form?: 'NFC' | 'NFKC' }) {
+  // Counted as the server counts: in one normal form, spaces folded.
+  const length = Array.from(tidy(text, form)).length;
   return (
     <span className="publish-count" data-over={length > max || undefined} aria-hidden="true">
       {length} / {max}
@@ -199,29 +212,42 @@ function Counter({ text, max }: { text: string; max: number }) {
 }
 
 function Steps({
+  session,
   account,
   client,
   target,
+  busy,
+  setBusy,
   onPublished,
   onClose,
 }: {
+  session: AccountSession;
   account: AccountInfo;
   client: Pick<AccountClient, 'request'>;
   target: PublishTarget;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
   onPublished: (result: Published) => void;
   onClose: () => void;
 }) {
-  const { design, tier, version } = target;
+  const { design, tier } = target;
+  // A link that leads nowhere (the workshop does not know the tank any more) is let go of here:
+  // the tank then goes out as a new one.
+  const [detached, setDetached] = useState(false);
+  // The account got its handle while this dialog was open (a first try whose answer was lost).
+  const [handleSet, setHandleSet] = useState(false);
+  const version = detached ? null : target.version;
   const isNew = version === null;
-  const needsHandle = isNew && account.handle === null;
+  const needsHandle = isNew && account.handle === null && !handleSet;
   const steps = publishSteps({ needsHandle });
-  const [step, setStep] = useState<PublishStep>(steps[0]!);
+  const [step, setStep] = useState<PublishStep>(() =>
+    target.version === null && account.handle === null ? 'handle' : 'details',
+  );
   const [handle, setHandle] = useState('');
   const [name, setName] = useState(() => suggestedName(design.name));
   const [note, setNote] = useState('');
   const [roles, setRoles] = useState<PublishRoles>(BOTH_ROLES);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
 
   const code = useMemo(() => {
     try {
@@ -281,9 +307,20 @@ function Steps({
           });
       onPublished(result);
     } catch (failure) {
-      const reason = publishFailure(failure);
-      setError(reason.message);
-      if (reason.step && steps.includes(reason.step)) setStep(reason.step);
+      const reason = publishFailure(failure, { onVersion: version !== null });
+      setError(
+        reason.kind === 'unreachable'
+          ? // The tank may have gone through before the answer was lost: say where to look.
+            `${reason.message} If your tank was published a moment ago, it is in the workshop under your name: look before you try again.`
+          : reason.message,
+      );
+      if (reason.kind === 'gone') setDetached(true);
+      if (reason.kind === 'handle-set') setHandleSet(true);
+      if (reason.step && (reason.step === 'details' || steps.includes(reason.step)))
+        setStep(reason.step);
+      // The login ended or the account was banned while the dialog was open: the panel for that
+      // takes over (the session asks who is logged in).
+      if (reason.kind === 'login' || reason.kind === 'banned') void session.retry();
     } finally {
       setBusy(false);
     }
@@ -323,7 +360,7 @@ function Steps({
                 spellCheck={false}
                 onChange={(event) => setHandle(event.target.value)}
               />
-              <Counter text={handle} max={PUBLISH_HANDLE_MAX} />
+              <Counter text={handle} max={PUBLISH_HANDLE_MAX} form="NFKC" />
             </span>
           </label>
           <p>Shown on every tank you publish and on your page. Your Discord name stays private.</p>
@@ -432,7 +469,7 @@ function Steps({
             {needsHandle ? (
               <>
                 {' '}
-                under the handle <strong>{handle.trim()}</strong>
+                under the handle <strong>{tidy(handle, 'NFKC')}</strong>
               </>
             ) : account.handle ? (
               <>

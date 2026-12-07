@@ -43,6 +43,8 @@ export interface FakeApi {
    * and optional headers, like the server's own refusals (`server/src/routes/publish.ts`).
    */
   publishRefusal: { status: number; body: unknown; headers?: Record<string, string> } | null;
+  /** Milliseconds a publish takes to be answered, for a test that acts while it is on its way. */
+  publishDelay: number;
   /** Tanks published so far, newest last: the id the fake gave, with the request's fields. */
   published: { id: string; version: number; name: string | null; code: string }[];
 }
@@ -66,6 +68,7 @@ export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {})
     bodies: {},
     returned: null,
     publishRefusal: null,
+    publishDelay: 0,
     published: [],
     ...initial,
   };
@@ -153,6 +156,7 @@ export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {})
     ) {
       if (!api.account) return json({ error: 'not_logged_in' }, 401);
       if (api.account.banned) return json({ error: 'banned', message: 'Banned.' }, 403);
+      if (api.publishDelay) await new Promise((done) => setTimeout(done, api.publishDelay));
       if (api.publishRefusal)
         return route.fulfill({
           status: api.publishRefusal.status,

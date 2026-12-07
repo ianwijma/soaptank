@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { fakeAccountApi, defaultAccount, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
@@ -133,8 +133,8 @@ test('a login into an older account offers nothing', async ({ page }) => {
 });
 
 test('a refused tank is listed with the reason and the rest still go', async ({ page }) => {
-  await loginFresh(page, 1000);
-  await page.route(/\/me\/library$/, async (route) => {
+  const api = await loginFresh(page, 1000);
+  const refuse = async (route: Route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     const sent = JSON.parse(route.request().postData() ?? '{}') as { name: string };
     if (sent.name !== 'Ada Lovelace tank 2') return route.fallback();
@@ -147,12 +147,20 @@ test('a refused tank is listed with the reason and the rest still go', async ({ 
       },
       body: JSON.stringify({ error: 'bad_name', message: 'That name is not allowed.' }),
     });
-  });
+  };
+  await page.route(/\/me\/library$/, refuse);
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await importDialog(page).getByRole('button', { name: 'Copy 3 tanks' }).click();
   await expect(page.getByTestId('import-result')).toContainText('2 of 3 tanks');
   await expect(page.locator('.import-failed')).toContainText('Ada Lovelace tank 2');
+  // The answer is read: the focus moved to it from the form that went away.
+  await expect(page.getByTestId('import-result')).toBeFocused();
+  // Trying again sends only the tank that did not go.
+  await page.unroute(/\/me\/library$/, refuse);
+  await page.getByRole('button', { name: 'Try the tank again' }).click();
+  await expect(page.getByTestId('import-result')).toContainText('3 tanks are in your account');
+  expect(api.library).toHaveLength(3);
 });
 
 test('a game that never logged in has no account library and calls nothing', async ({ page }) => {
@@ -186,17 +194,29 @@ test('the account library: copy a tank to this device, remove one, save own tank
   await expect(entry('Gone soon')).toBeVisible();
 
   // Copy to this device: an own tank, with the account keeping its own.
-  await entry('Pops').getByRole('button', { name: 'Copy to this device' }).click();
-  await expect(page.getByRole('status')).toContainText('Pops is now one of your own tanks');
+  await entry('Pops').getByRole('button', { name: 'Copy Pops to this device' }).click();
+  await expect(page.locator('.account-library-note[role="status"]')).toContainText(
+    'Pops is now one of your own tanks',
+  );
   await expect(
     page.locator('.saved-tanks article:not([data-account-tank])').filter({ hasText: 'Pops' }),
   ).toHaveCount(1);
   await expect(entry('Pops')).toBeVisible();
 
   // Remove asks again before it acts.
-  await entry('Gone soon').getByRole('button', { name: 'Remove' }).click();
+  await entry('Gone soon')
+    .getByRole('button', { name: 'Remove Gone soon from your account' })
+    .click();
   expect(api.requests).not.toContain('DELETE /me/library/lib_b');
-  await entry('Gone soon').getByRole('button', { name: 'Confirm remove' }).click();
+  // "Keep" takes it back, with no request.
+  await entry('Gone soon').getByRole('button', { name: 'Keep' }).click();
+  expect(api.requests).not.toContain('DELETE /me/library/lib_b');
+  await entry('Gone soon')
+    .getByRole('button', { name: 'Remove Gone soon from your account' })
+    .click();
+  await entry('Gone soon')
+    .getByRole('button', { name: /^Confirm: remove Gone soon/ })
+    .click();
   await expect(entry('Gone soon')).toHaveCount(0);
   expect(api.requests).toContain('DELETE /me/library/lib_b');
 
@@ -205,6 +225,14 @@ test('the account library: copy a tank to this device, remove one, save own tank
   await expect(importDialog(page)).toHaveCount(0);
   const saving = page.getByRole('dialog', { name: 'Save your tanks to the account?' });
   await expect(saving).toBeVisible();
+  // The dialog covers the window; it is not boxed into the scrolling tank grid.
+  const box = await saving.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+  const scrim = (await page.locator('.account-window .modal-scrim').boundingBox())!;
+  expect(scrim.width).toBeGreaterThanOrEqual(viewport.width - 2);
+  expect(scrim.height).toBeGreaterThanOrEqual(viewport.height - 2);
   await expect(saving.getByRole('textbox').first()).toHaveValue('ann tank 1');
   await saving.getByRole('button', { name: /^Copy \d+ tanks?$/ }).click();
   await expect(page.getByTestId('import-result')).toContainText('in your account library now');
@@ -222,6 +250,12 @@ test('an account library that cannot be reached says so and the own tanks are un
   await toMenu(page);
   api.down = true;
   await page.getByRole('button', { name: 'My tanks', exact: true }).click();
-  await expect(page.locator('.account-library-note')).toContainText('cannot be reached');
+  await expect(page.locator('.account-library-note[role="alert"]')).toContainText(
+    'cannot be reached',
+  );
   await expect(page.locator('.saved-tanks article').filter({ hasText: 'Alpha' })).toHaveCount(1);
+  // The list is asked for again on request, not only when the screen is opened anew.
+  api.down = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByTestId('account-library-empty')).toBeVisible();
 });

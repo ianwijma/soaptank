@@ -248,16 +248,26 @@ export default function GameShell() {
   // The tanks of this device offered to a brand-new account (decision 14), once, right after the
   // login that made it came back. Never for a returning login or a page load that was no return.
   const [importItems, setImportItems] = useState<ImportItem[] | null>(null);
+  // "Save my tanks to the account" in the library: the same dialog, asked for by the library.
+  const [saveItems, setSaveItems] = useState<{ items: ImportItem[]; already: number } | null>(null);
+  // Bumped when that dialog closes, so the account's list in the library is asked for again.
+  const [accountListKey, setAccountListKey] = useState(0);
   useEffect(() => {
     let alive = true;
-    void account.start().then(() => {
+    // Looked at when the login is known: right after the first look, and again after a "Try
+    // again" that comes back later (the API was down on the return).
+    const offerFresh = () => {
+      if (!alive) return;
       const fresh = account.takeFresh();
-      if (!alive || !fresh?.created) return;
+      if (!fresh?.created) return;
       const offer = importOffer(readSlotTanks(), fresh.name);
       if (offer.length > 0) setImportItems(offer);
-    });
+    };
+    const unsubscribe = account.subscribe(offerFresh);
+    void account.start().then(offerFresh);
     return () => {
       alive = false;
+      unsubscribe();
     };
   }, [account]);
   const startedProfile = useRef<Profile | null>(null);
@@ -800,7 +810,7 @@ export default function GameShell() {
    * to the workshop's, and the player lands on the tank's workshop page (decision 126).
    */
   function afterPublish(tank: TankDesign, result: Published) {
-    updateProfile((p) => recordPublished(p, tank.id, result.id, result.version));
+    updateProfile((p) => recordPublished(p, tank.id, result.id, result.version, result.name));
     if (editor?.draftKey) endDraft(editor.draftKey);
     editorLeft.current = true;
     setEditor(null);
@@ -1633,7 +1643,9 @@ export default function GameShell() {
                 accountSection={
                   accountView.state.status === 'in' ? (
                     <AccountLibrarySection
+                      key={accountListKey}
                       client={accountApi()}
+                      onSave={(items, already) => setSaveItems({ items, already })}
                       username={accountView.state.account.handle ?? null}
                       tanks={profile.tanks}
                       onCopy={copyFromAccount}
@@ -1730,6 +1742,19 @@ export default function GameShell() {
           onClose={() => setImportItems(null)}
         />
       ) : null}
+      {/* Beside the library, not in its scrolling grid: the dialog covers the window. */}
+      {pack && profile && saveItems && !accountOpen ? (
+        <ImportDialog
+          title="Save your tanks to the account?"
+          offer={saveItems.items}
+          already={saveItems.already}
+          client={accountApi()}
+          onClose={() => {
+            setSaveItems(null);
+            setAccountListKey((key) => key + 1);
+          }}
+        />
+      ) : null}
       {/* The version picker is a window-sized pop-up of the library: real pixels, like the editor. */}
       {pack && profile && screen === 'library' && pickingId
         ? (() => {
@@ -1794,7 +1819,12 @@ export default function GameShell() {
                       publishedId: editor.publishedId,
                     });
                     return held
-                      ? { id: held.id, version: held.version, name: editor.initial.name }
+                      ? {
+                          id: held.id,
+                          version: held.version,
+                          // The name it was published under, not the library's (they may differ).
+                          name: held.name ?? editor.initial.name,
+                        }
                       : null;
                   })(),
                   onPublished: afterPublish,
