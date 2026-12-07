@@ -28,7 +28,7 @@ test('paths map to addresses, a trailing slash included, and unknown paths to no
   expect(parseAddress('/arena')).toBe('/arena');
   expect(parseAddress('/arena/')).toBe('/arena');
   expect(parseAddress('/library/x')).toBeNull();
-  expect(parseAddress('/workshop')).toBeNull();
+  expect(parseAddress('/workshops')).toBeNull();
   // Nothing an object happens to have is an address.
   expect(parseAddress('constructor')).toBeNull();
 });
@@ -188,6 +188,23 @@ test('a key that was forged in an address is no workshop tank, and no library id
 });
 
 test('an unknown address is refused wherever the frame is', () => {
-  for (const screen of ['menu', 'game', 'creator', 'library', 'arena'] as const)
-    expect(popAction(screen, 'menu', parseAddress('/workshop'))).toBe('refuse');
+  // (`/workshop` was the example until the workshop became an area of the frame.)
+  for (const screen of ['menu', 'game', 'creator', 'library', 'arena', 'workshop'] as const)
+    expect(popAction(screen, 'menu', parseAddress('/elsewhere'))).toBe('refuse');
+});
+
+test('the workshop is an area like My tanks: opened from the menu, left for wherever the address says', () => {
+  expect(addressOf('workshop')).toBe('/workshop');
+  expect(entryScreen('/workshop')).toBe('workshop');
+  expect(entryScreen('/workshop/tank/abc')).toBe('workshop');
+  expect(popAction('menu', null, '/workshop')).toBe('open-workshop');
+  expect(popAction('library', null, '/workshop')).toBe('open-workshop');
+  expect(popAction('arena', null, '/workshop')).toBe('open-workshop');
+  expect(popAction('workshop', null, '/workshop')).toBe('none');
+  expect(popAction('workshop', null, '/')).toBe('open-menu');
+  expect(popAction('workshop', null, '/library')).toBe('open-library');
+  expect(popAction('workshop', null, '/arena')).toBe('open-arena');
+  expect(popAction('workshop', null, '/editor')).toBe('open-editor');
+  // A run in progress is never left by an address.
+  expect(popAction('game', null, '/workshop')).toBe('refuse');
 });
