@@ -19,6 +19,7 @@ import '../editor/editor.css';
 import { WorkshopNotice } from '../workshop/workshop-notice';
 import '../workshop/workshop.css';
 import { ModerationContext, type ModerationContextValue } from './moderation-context';
+import { QueueTab } from './queue-tab';
 import './moderation.css';
 
 /** What the shell knows about who is looking. */
@@ -182,9 +183,13 @@ export function ModerationScreen({ client = moderation() }: { client?: Moderatio
           className="mod-panel"
           data-testid={`moderation-panel-${shown}`}
         >
-          <WorkshopNotice title={shown === 'owner' ? 'Owner tools' : 'The inbox'}>
-            This part of the page arrives in the next step.
-          </WorkshopNotice>
+          {shown === 'reports' ? (
+            <QueueTab />
+          ) : (
+            <WorkshopNotice title="Owner tools">
+              This part of the page arrives in a later step.
+            </WorkshopNotice>
+          )}
         </section>
       </>
     );

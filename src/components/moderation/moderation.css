@@ -50,10 +50,454 @@
   min-height: 0;
 }
 
-/* A phone held upright: the header wraps, the badge drops under the title. */
+/* --- The queue: the inbox on the left, everything about the tank on the right -------------------- */
+.mod-queue {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(230px, 300px) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+.mod-eyebrow {
+  margin: 0;
+  font-size: 10px;
+  font-weight: normal;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #d9f3f8;
+}
+.mod-quiet {
+  margin: 0;
+  font-size: 12px;
+  color: #cdebf2;
+}
+.mod-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mod-problem {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: #ffe9a3;
+  color: #5b4300;
+  font-size: 13px;
+}
+.mod-problem .mod-link {
+  color: #5b4300;
+}
+.mod-flash {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #c9faff40;
+  border: 1px solid #c7f4ff66;
+  color: #fff;
+  font-size: 13px;
+}
+
+/* The inbox: a glass panel of cards, each with a white outline as the workshop's cards have. */
+.mod-inbox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #c7f4ff3b;
+  border-radius: 22px;
+  background: #a2d8e91f;
+  box-shadow: inset 0 0 18px #c9fdff1a;
+}
+.mod-inbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mod-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 2px solid #ffffffb3;
+  border-radius: 12px;
+  background: #ffffff1f;
+  color: #fff;
+  text-align: left;
+}
+.mod-card:hover {
+  background: #ffffff38;
+}
+.mod-card[aria-current='true'] {
+  border-color: #fff;
+  background: #ffffff4d;
+  box-shadow: 0 0 14px #c9faff44;
+}
+.mod-card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mod-card-text b {
+  font-weight: normal;
+  font-size: 15px;
+}
+.mod-card small,
+.mod-card-text small {
+  font-size: 11px;
+  color: #d9f3f8;
+}
+.mod-card-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.mod-count {
+  min-width: 24px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ffe9a3;
+  color: #5b4300;
+  font-size: 12px;
+  font-weight: bold;
+  text-align: center;
+}
+
+/* The area: the tank's report and the log are one panel, two halves of it (decision 96). */
+.mod-area {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  min-height: 0;
+  border: 1px solid #c7f4ff3b;
+  border-radius: 22px;
+  background: #a2d8e91f;
+  box-shadow: inset 0 0 18px #c9fdff1a;
+  overflow: hidden;
+}
+.mod-area-empty {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: 12px;
+}
+.mod-detail,
+.mod-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mod-log {
+  border-left: 1px solid #c7f4ff55;
+  background: #ffffff14;
+}
+.mod-back {
+  display: none;
+  align-self: flex-start;
+}
+.mod-head h2 {
+  margin: 2px 0 0;
+  font:
+    normal 26px 'Trebuchet MS',
+    Verdana,
+    sans-serif;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.mod-head-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+  margin: 4px 0 0;
+}
+.mod-publisher {
+  color: #fff;
+  font-size: 13px;
+}
+
+/* The tank drawn live, with its facts beside it. */
+.mod-tank {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.mod-picture {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 166px;
+  height: 166px;
+  border: 3px solid #fff;
+  border-radius: 12px;
+  background: #ffffff1f;
+}
+.mod-blank {
+  display: grid;
+  place-items: center;
+  width: 150px;
+  height: 150px;
+  font-size: 28px;
+  color: #ffffff66;
+}
+.mod-open {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  min-height: 30px;
+  padding: 0 14px;
+  font-size: 12px;
+  text-decoration: none;
+}
+.mod-facts {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+.mod-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  border-bottom: 1px solid #ffffff3d;
+  font-size: 13px;
+}
+.mod-facts dt {
+  color: #d9f3f8;
+}
+.mod-facts dd {
+  margin: 0;
+  color: #fff;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.mod-versions {
+  gap: 6px;
+}
+.mod-versions .mod-version {
+  flex: none;
+  min-height: 34px;
+  padding: 0 14px;
+}
+
+/* The reports: who, which of the four reasons, how long ago. No free text. */
+.mod-reports {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mod-report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 12px;
+  border: 2px solid #ffffff80;
+  border-radius: 12px;
+  background: #ffffff1a;
+}
+.mod-report-who {
+  color: #fff;
+}
+.mod-reason-pill {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: #c9faff40;
+  color: #fff;
+  font-size: 12px;
+}
+.mod-report time {
+  margin-left: auto;
+}
+.mod-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+/* The log: newest first, a line for each entry. */
+.mod-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mod-log-entry {
+  padding-left: 12px;
+  border-left: 3px solid #ffffff66;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.mod-log-entry[data-tone='removal'] {
+  border-left-color: #ffd07a;
+}
+.mod-log-entry[data-tone='restore'] {
+  border-left-color: #a6f3c8;
+}
+.mod-log-entry p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mod-log-entry b {
+  font-weight: normal;
+  color: #fff;
+}
+.mod-log-note {
+  font-size: 12px;
+  color: #d9f3f8;
+}
+.mod-log-entry time {
+  font-size: 11px;
+  color: #cdebf2;
+}
+.mod-older {
+  align-self: flex-start;
+}
+
+/* --- The reason window: the version picker's skin on the game's own dialog ------------------------ */
+.mod-window {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  font-size: 14px;
+}
+.mod-window .modal-scrim {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: #04304a55;
+}
+.dialog.mod-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 16px 20px;
+  text-align: left;
+  color: #fff;
+  background: linear-gradient(180deg, #46bdd6f2, #1f93b2f5);
+  border: 3px solid #fff;
+  border-radius: 22px;
+  box-shadow: 0 12px 40px #06273d55;
+}
+.dialog.mod-dialog .dialog-heading {
+  margin-bottom: 0;
+}
+.dialog.mod-dialog h2 {
+  width: auto;
+  font-size: 22px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.dialog.mod-dialog p {
+  font-size: 13px;
+  color: #e3f8fc;
+}
+.mod-dialog-intro {
+  margin: 0;
+}
+/* A glass field, not the editor search's dark one: the editor's field with a lighter fill. */
+.editor-search.mod-reason {
+  align-items: stretch;
+  padding: 4px 14px;
+  border-radius: 18px;
+  border-color: #c7f4ff88;
+  background: #ffffff2e;
+  color: #fff;
+}
+.mod-reason textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  resize: vertical;
+  outline: none;
+}
+.mod-reason textarea::placeholder {
+  color: #e3f8fc99;
+}
+.dialog.mod-dialog .mod-dialog-count {
+  margin: -4px 4px 0 0;
+  font-size: 11px;
+  text-align: right;
+  color: #e3f8fc;
+}
+.mod-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* A phone held upright: the header wraps, and the queue is two views, the inbox and the tank. */
 @media (max-width: 899px) and (orientation: portrait) {
   .mod-top .wk-title {
     flex-basis: 100%;
     order: 3;
+  }
+}
+@media (max-width: 899px) {
+  .mod-queue {
+    display: block;
+  }
+  .mod-queue[data-pane='inbox'] .mod-area,
+  .mod-queue[data-pane='detail'] .mod-inbox {
+    display: none;
+  }
+  .mod-inbox,
+  .mod-detail,
+  .mod-log {
+    overflow: visible;
+  }
+  .mod-area {
+    display: block;
+    overflow: visible;
+  }
+  .mod-log {
+    border-top: 1px solid #c7f4ff55;
+    border-left: 0;
+    border-radius: 0 0 22px 22px;
+  }
+  .mod-back {
+    display: inline-flex;
+  }
+  .mod-head h2 {
+    font-size: 22px;
+  }
+  .mod-picture {
+    margin: 0 auto;
   }
 }
