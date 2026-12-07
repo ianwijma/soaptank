@@ -2,7 +2,7 @@
 // screen of the frame has, and what the browser's Back and Forward may do. Pure data, no browser.
 
 /** The screens the frame switches between. The menu and a run share one address. */
-export type FrameScreen = 'menu' | 'game' | 'creator' | 'library' | 'viewer' | 'arena';
+export type FrameScreen = 'menu' | 'game' | 'creator' | 'library' | 'arena';
 export type FrameAddress = '/' | '/editor' | '/library' | '/arena';
 
 /** What Back or Forward does when the address changes under the frame. */
@@ -13,15 +13,12 @@ export type PopAction =
   | 'open-editor' // to a new tank in the editor
   | 'open-arena' // to the test arena
   | 'request-exit' // the editor's own "Exit tank creator" request (its save/discard dialog)
-  | 'close-picker' // the "load a tank" picker's own back
   | 'refuse'; // the screen cannot be entered from here: keep what is shown
 
 const ADDRESS: Record<FrameScreen, FrameAddress> = {
   menu: '/',
   game: '/',
   creator: '/editor',
-  // The "load a tank" picker belongs to the editor and has no address of its own.
-  viewer: '/editor',
   library: '/library',
   arena: '/arena',
 };
@@ -91,11 +88,11 @@ export function popAction(
 ): PopAction {
   if (!target) return 'refuse';
   if (target === addressOf(current)) return 'none';
-  if (current === 'creator' || current === 'viewer') {
+  if (current === 'creator') {
     // Only the address of the place the editor came from can take it back there, and only
     // through the same request as the editor's own buttons.
     if (!returnTo || addressOf(returnTo) !== target) return 'refuse';
-    return current === 'viewer' ? 'close-picker' : 'request-exit';
+    return 'request-exit';
   }
   // `/editor` with nothing else is a new tank (plan, section 4). Nothing in the menu, My tanks or
   // the arena is lost by leaving, so each goes wherever the address says.

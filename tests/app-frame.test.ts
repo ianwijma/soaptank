@@ -13,7 +13,6 @@ test('each screen has the address the plan gives it; the menu and a run share on
   expect(addressOf('menu')).toBe('/');
   expect(addressOf('game')).toBe('/');
   expect(addressOf('creator')).toBe('/editor');
-  expect(addressOf('viewer')).toBe('/editor');
   expect(addressOf('library')).toBe('/library');
   expect(addressOf('arena')).toBe('/arena');
 });
@@ -72,7 +71,7 @@ test('Back from My tanks is the Back button; /editor from it is a new tank', () 
   expect(popAction('library', null, '/editor')).toBe('open-editor');
 });
 
-test('the editor and its tank picker leave only toward where the editor came from', () => {
+test('the editor leaves only toward where it came from', () => {
   const cases: [FrameScreen, FrameScreen, string][] = [
     ['creator', 'menu', '/'],
     ['creator', 'game', '/'],
@@ -81,16 +80,9 @@ test('the editor and its tank picker leave only toward where the editor came fro
   // Back asks the way the exit button does (its dialog); it never leaves by itself.
   for (const [current, returnTo, address] of cases)
     expect(popAction(current, returnTo, parseAddress(address))).toBe('request-exit');
-  // The picker does what its own back does.
-  for (const [returnTo, address] of [
-    ['menu', '/'],
-    ['library', '/library'],
-  ] as const)
-    expect(popAction('viewer', returnTo, parseAddress(address))).toBe('close-picker');
   expect(popAction('creator', 'library', '/')).toBe('refuse');
   expect(popAction('creator', 'game', '/library')).toBe('refuse');
   expect(popAction('creator', 'menu', '/editor')).toBe('none');
-  expect(popAction('viewer', 'menu', '/editor')).toBe('none');
 });
 
 test('`?tank=local:<id>` names a library tank; nothing else in the query does', () => {
@@ -137,6 +129,6 @@ test('the editor address names only the tank, with no layout switch', () => {
 });
 
 test('an unknown address is refused wherever the frame is', () => {
-  for (const screen of ['menu', 'game', 'creator', 'library', 'viewer', 'arena'] as const)
+  for (const screen of ['menu', 'game', 'creator', 'library', 'arena'] as const)
     expect(popAction(screen, 'menu', parseAddress('/workshop'))).toBe('refuse');
 });

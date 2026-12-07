@@ -15,7 +15,7 @@ test('one menu clock survives child visits and reverses before completion', () =
   for (let i = 0; i < 6; i++) stage.advance(100);
   expect(menu.motion.counter).toBe(35);
   expect(menu.motion.cardInputEnabled).toBe(false);
-  menu.motion.showChild('viewer');
+  menu.motion.showChild('creator');
   stage.advance(80);
   expect(menu.motion.counter).toBe(39);
   menu.motion.returnToOffers();
@@ -115,8 +115,8 @@ test('the menu takes input again after a child screen, and tells the screen of e
   expect(menu.motion.bottomInputEnabled).toBe(false);
   stage.advance(100);
   stage.advance(100);
-  // Returning twice (a viewer inside the creator, then the creator) changes nothing more.
-  menu.showChild('viewer');
+  // Returning twice (two `returnToOffers` after the editor was shown) changes nothing more.
+  menu.showChild('creator');
   menu.returnToOffers();
   menu.returnToOffers();
   expect(menu.motion.cardInputEnabled).toBe(true);
