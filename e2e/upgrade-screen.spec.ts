@@ -482,10 +482,11 @@ test(`an upgrade takes no input while it opens, and an unsaved return from the c
     tanks: [],
     progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
   });
-  // Watch every change of the screen from before it opens: no control may be enabled while the
-  // screen says it is not ready.
+  // Watch every change of the screen from before it opens. The menu's own clock writes its counter
+  // on the screen (`data-upgrade-counter`, from `motion.counter`, apart from what React renders):
+  // no control may be enabled before the counter reaches 39 (its controls take input from 38).
   await page.evaluate(() => {
-    const seen: { ready: string | null; enabled: number }[] = [];
+    const seen: { ready: string | null; enabled: number; counter: number }[] = [];
     (window as unknown as { __upgradeSeen: typeof seen }).__upgradeSeen = seen;
     new MutationObserver(() => {
       const layer = document.querySelector('.upgrade-foreground');
@@ -493,6 +494,7 @@ test(`an upgrade takes no input while it opens, and an unsaved return from the c
       seen.push({
         ready: layer.getAttribute('data-upgrade-ready'),
         enabled: layer.querySelectorAll('button:not(:disabled)').length,
+        counter: Number(layer.getAttribute('data-upgrade-counter') ?? -1),
       });
     }).observe(document.body, { subtree: true, childList: true, attributes: true });
   });
@@ -508,11 +510,19 @@ test(`an upgrade takes no input while it opens, and an unsaved return from the c
   });
   const seen = await page.evaluate(
     () =>
-      (window as unknown as { __upgradeSeen: { ready: string; enabled: number }[] }).__upgradeSeen,
+      (
+        window as unknown as {
+          __upgradeSeen: { ready: string; enabled: number; counter: number }[];
+        }
+      ).__upgradeSeen,
   );
-  expect(seen.some((state) => state.ready === 'false')).toBe(true);
-  expect(seen.some((state) => state.ready === 'true')).toBe(true);
+  // The screen was seen while the menu was still opening, and again once it took input.
+  expect(
+    seen.some((state) => state.ready === 'false' && state.counter >= 0 && state.counter < 38),
+  ).toBe(true);
+  expect(seen.some((state) => state.ready === 'true' && state.counter === 39)).toBe(true);
   expect(seen.filter((state) => state.ready === 'false' && state.enabled > 0)).toEqual([]);
+  expect(seen.filter((state) => state.counter < 39 && state.enabled > 0)).toEqual([]);
 
   // Edit opens the creator; leaving it unsaved returns to the same cards, ready for a pick.
   const ids = await cards.evaluateAll((all) => all.map((card) => card.getAttribute('data-tank')));

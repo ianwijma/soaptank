@@ -103,7 +103,12 @@ test('the menu takes input again after a child screen, and tells the screen of e
   let told = 0;
   menu.subscribe(() => told++);
   const revision = menu.snapshot();
+  // The screen's controls take no input until the opening has run (counter 38): that is the gate.
+  expect(menu.motion.bottomHandlersAttached).toBe(false);
+  expect(menu.motion.bottomInputEnabled).toBe(false);
   for (let i = 0; i < 8; i++) stage.advance(100);
+  expect(menu.motion.bottomHandlersAttached).toBe(true);
+  expect(menu.motion.bottomInputEnabled).toBe(true);
   expect(menu.motion.cardInputEnabled).toBe(true);
   menu.showChild('creator');
   expect(menu.motion.cardInputEnabled).toBe(false);
@@ -130,6 +135,7 @@ test('a pick begins the closing once: card input goes off, bottom input stays li
   const stage = new StageRuntime();
   let completed = 0;
   const menu = new UpgradeMenu(stage, () => completed++);
+  expect(menu.motion.bottomInputEnabled).toBe(false);
   for (let i = 0; i < 8; i++) stage.advance(100);
   expect(menu.motion.bottomInputEnabled).toBe(true);
   expect(menu.motion.cardInputEnabled).toBe(true);

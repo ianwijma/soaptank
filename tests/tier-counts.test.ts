@@ -42,7 +42,7 @@ test('a saved design accepts class 6 and rejects class 7', () => {
 // Replace "upgrade loading asks for two cards at the first and last tier, three between" and
 // "upgrade loading requests only classes 1 to 6" (plan, "Tests retired or rewritten", row H6),
 // which asked the old loading state; the world's own offers are the live path now.
-test('the world asks for two offers at the first and last tier, three between', () => {
+test('the world asks for two classes at the first and last tier, three between', () => {
   const asked = (classId: number) => {
     const design = AVATARS.find((tank) => tank.classId === classId)!;
     const world = new World([], [STARTER, design], 5);
@@ -61,12 +61,11 @@ test('the world asks for two offers at the first and last tier, three between', 
 });
 
 test('the world offers only classes 1 to 6', () => {
+  // At level 6 with a class 6 tank: the classes 5 and 6 have default tanks, and nothing above.
   const top = AVATARS.find((tank) => tank.classId === 6)!;
-  const world = new World([], [STARTER, top], 5);
-  for (const tank of world.getOffers()) {
-    expect(tank.classId).toBeGreaterThanOrEqual(1);
-    expect(tank.classId).toBeLessThanOrEqual(6);
-  }
+  const world = new World([], [STARTER, ...Array(6).fill(top)], 5);
+  expect(world.progression.level).toBe(6);
+  expect(world.getOffers().map((tank) => tank.classId)).toEqual([5, 6]);
   expect(upgradeClasses(7)).toEqual([6]);
   expect(upgradeClasses(8)).toEqual([]);
 });
