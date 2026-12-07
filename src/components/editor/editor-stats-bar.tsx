@@ -27,8 +27,18 @@ function Meter({ label, unit, value }: { label: string; unit: string; value: Edi
   );
 }
 
-/** The bottom dock: the tank's overview, updating as the build changes. */
-export function EditorStatsBar({ stats }: { stats: EditorStatsBar }) {
+/** The gun points and complexity bars (two grid cells of the footer, or a strip on the phone). */
+export function EditorMeters({ stats }: { stats: EditorStatsBar }) {
+  return (
+    <>
+      <Meter label="Gun points" unit="GP" value={stats.gp} />
+      <Meter label="Complexity" unit="BP" value={stats.bp} />
+    </>
+  );
+}
+
+/** The other numbers of the overview: tier, health, speed and the rest. */
+export function EditorFacts({ stats }: { stats: EditorStatsBar }) {
   const facts: [string, string][] = [
     ['Tier', stats.tier],
     ['Health', stats.health],
@@ -39,17 +49,23 @@ export function EditorStatsBar({ stats }: { stats: EditorStatsBar }) {
     ['Difficulty', stats.difficulty],
   ];
   return (
+    <dl className="editor-facts">
+      {facts.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The bottom dock: the tank's overview, updating as the build changes. */
+export function EditorStatsBar({ stats }: { stats: EditorStatsBar }) {
+  return (
     <footer className="editor-stats" aria-label="Tank statistics">
-      <Meter label="Gun points" unit="GP" value={stats.gp} />
-      <Meter label="Complexity" unit="BP" value={stats.bp} />
-      <dl className="editor-facts">
-        {facts.map(([name, value]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <EditorMeters stats={stats} />
+      <EditorFacts stats={stats} />
     </footer>
   );
 }

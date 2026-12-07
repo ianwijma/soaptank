@@ -266,6 +266,8 @@ test.describe('on a phone', () => {
     await openTank(page);
     const spot = await at(page, SOLO);
     await page.touchscreen.tap(spot.x, spot.y);
+    // The upright phone keeps the selected part's dock in the Edit sheet.
+    await page.getByRole('tab', { name: /^Edit/ }).tap();
     await expect(centre(page)).toHaveText('1');
     const target = (await centre(page).boundingBox())!;
     expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
