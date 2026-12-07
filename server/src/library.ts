@@ -1,7 +1,7 @@
 import { and, count, desc, eq } from 'drizzle-orm';
 import { OWN_NAME_MAX, OWN_TANKS_MAX } from '../../src/game/core/profile-validation';
 import { MAX_CODE_LENGTH, decodeBuildCode } from '../../src/game/core/tank-code-v2';
-import type { Connection } from './db';
+import { type Connection, writeTransaction } from './db';
 import { newId } from './ids';
 import { INVISIBLE } from './name-filter';
 import { libraryTanks } from './schema';
@@ -81,7 +81,7 @@ export function addToLibrary(
   input: { name: string; code: string },
   now: number,
 ): { ok: true; tank: LibraryTank } | { ok: false; error: 'library_full' } {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const held = tx
       .select({ n: count() })
       .from(libraryTanks)
