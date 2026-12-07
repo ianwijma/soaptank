@@ -1,5 +1,6 @@
 import {
   BUILD_LIMITS,
+  BUILT_IN_MIN_HIT,
   canonicalBuild,
   designPartsFromBuild,
   marksOfDesign,
@@ -37,11 +38,17 @@ const MAX = BUILD_LIMITS.maxPosition;
 const many = (count: number, make: (index: number) => BuildPart) =>
   Array.from({ length: count }, (_, i) => make(i));
 
-/** The 75 built-in tanks, as the game's own code of each. */
+/**
+ * The 75 built-in tanks, as the game's own code of each: the built-in floor is the one door the
+ * Boss's smaller hit sizes pass, so the server (a player's door) refuses the Boss's code.
+ */
 function builtIn(): StatExample[] {
   return [...AVATARS, ...ENEMIES, ...BOSSES].map((design) => ({
     label: `built-in ${design.name} (${design.avatar ? 'player' : 'enemy'})`,
-    code: encodeBuildCode(canonicalBuild(design.parts, marksOfDesign(design.avatar))),
+    code: encodeBuildCode(
+      canonicalBuild(design.parts, marksOfDesign(design.avatar), BUILT_IN_MIN_HIT),
+      BUILT_IN_MIN_HIT,
+    ),
   }));
 }
 
@@ -88,10 +95,14 @@ export function statExamples(): StatExample[] {
   return [...builtIn(), ...abusive()];
 }
 
-/** What the browser's own path gives for a code: the editor's `tankStats` on the build's parts. */
+/**
+ * What the browser's own path gives for a code: the editor's `tankStats` on the build's parts.
+ * Read with the built-in floor, as the catalog reads the built-in tanks; every abusive build is
+ * at 100 % or above, so only the Boss's code differs from a player's door.
+ */
 export function browserStats(code: string): { enemy?: TankStats; player?: TankStats } {
-  const build = decodeBuildCode(code);
-  const parts = designPartsFromBuild(build);
+  const build = decodeBuildCode(code, BUILT_IN_MIN_HIT);
+  const parts = designPartsFromBuild(build, BUILT_IN_MIN_HIT);
   const stats: { enemy?: TankStats; player?: TankStats } = {};
   for (const role of ['enemy', 'player'] as TankRole[])
     if (build[role]) stats[role] = tankStats({ parts, role });
