@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { AccountSession } from '@/game/services/account-session';
 import { Dialog } from './ui';
 import './editor/editor.css';
@@ -82,6 +82,20 @@ export function AccountDialog({
   const [deleted, setDeleted] = useState(false);
   // A message left by an earlier try (a failed log out) is not shown again on a later visit.
   useEffect(() => session.clearError(), [session]);
+  // The swap between the buttons and the second ask removes the button that had the focus: it goes
+  // to the ask itself (which a screen reader then reads), and back to "Delete my account".
+  const group = useRef<HTMLDivElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (confirming) {
+      asked.current = true;
+      group.current?.focus();
+    } else if (asked.current) {
+      asked.current = false;
+      deleteButton.current?.focus();
+    }
+  }, [confirming]);
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -92,7 +106,13 @@ export function AccountDialog({
   };
   return (
     <div className="vp-window account-window">
-      <Dialog title="Account" onClose={onClose} className="glass-dialog account-dialog" busy={busy}>
+      <Dialog
+        title="Account"
+        // While a log out or a delete is on its way the dialog stays: its answer is read here.
+        onClose={busy ? undefined : onClose}
+        className="glass-dialog account-dialog"
+        busy={busy}
+      >
         {state.status === 'in' ? (
           <>
             <p className="account-line" data-testid="account-name">
@@ -131,20 +151,32 @@ export function AccountDialog({
               </p>
             ) : null}
             {confirming ? (
-              <div className="account-confirm" role="group" aria-label="Delete my account">
-                <strong>Delete your account?</strong>
-                <p>
+              <div
+                ref={group}
+                className="account-confirm"
+                role="group"
+                tabIndex={-1}
+                data-tab-start
+                aria-labelledby="delete-account-title"
+                aria-describedby="delete-account-text"
+              >
+                <strong id="delete-account-title">Delete your account?</strong>
+                <p id="delete-account-text">
                   You are logged out and your public name is free to take again. Your published
                   tanks stay in the workshop, shown under &ldquo;deleted user&rdquo;. Your private
                   library is kept. If you log in with Discord again you get your account back: your
                   name if it is still free, your library and your tanks.
+                  {state.account.banned ? ' A ban stays with the account.' : ''}
                 </p>
                 <div className="account-actions">
                   <button
                     type="button"
                     className="editor-pill"
                     disabled={busy}
-                    onClick={() => setConfirming(false)}
+                    onClick={() => {
+                      session.clearError();
+                      setConfirming(false);
+                    }}
                   >
                     Keep my account
                   </button>
@@ -155,8 +187,9 @@ export function AccountDialog({
                     data-testid="confirm-delete-account"
                     onClick={() =>
                       void run(async () => {
-                        if (await session.deleteAccount()) setDeleted(true);
-                        else setConfirming(false);
+                        const done = await session.deleteAccount();
+                        setConfirming(false);
+                        if (done) setDeleted(true);
                       })
                     }
                   >
@@ -167,10 +200,14 @@ export function AccountDialog({
             ) : (
               <div className="account-actions">
                 <button
+                  ref={deleteButton}
                   type="button"
                   className="editor-pill"
                   disabled={busy}
-                  onClick={() => setConfirming(true)}
+                  onClick={() => {
+                    session.clearError();
+                    setConfirming(true);
+                  }}
                 >
                   Delete my account
                 </button>
@@ -208,12 +245,12 @@ export function AccountDialog({
           </>
         ) : (
           <>
-            {deleted ? (
-              <p className="account-line" role="status" data-testid="account-deleted">
-                Your account is deleted and you are logged out. Log in with Discord again whenever
-                you want it back.
-              </p>
-            ) : null}
+            {/* Always in the page, so a screen reader announces the words when they arrive. */}
+            <p className="account-line account-deleted" role="status" data-testid="account-deleted">
+              {deleted
+                ? 'Your account is deleted and you are logged out. Log in with Discord again whenever you want it back.'
+                : ''}
+            </p>
             <p className="account-line" aria-live="polite">
               {state.status === 'checking'
                 ? 'Checking your login…'

@@ -84,6 +84,9 @@
   border-color: #5b430055;
   background: #fff8;
 }
+.dialog.glass-dialog .account-deleted:empty {
+  margin: 0;
+}
 /* "Delete my account" asks once more, in the same dialog, in the same glass. */
 .account-confirm {
   margin: 12px 0 0;

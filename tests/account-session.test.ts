@@ -314,7 +314,21 @@ describe('logging out and deleting', () => {
     });
     expect(await session.deleteAccount()).toBe(false);
     expect(session.state).toMatchObject({ status: 'in' });
-    expect(session.error).toContain('Your account was not deleted.');
+    expect(session.error).toContain('your account was not deleted');
     expect(w.device.get(HINT_KEY)).toBe('1');
+  });
+
+  test('a session that had already ended: out and forgotten, and a delete is not claimed', async () => {
+    const ended = () => {
+      throw new AccountError('not-logged-in', 'gone', 401);
+    };
+    const out = await loggedIn({ logout: async () => ended() });
+    expect(await out.session.logout()).toBe(true);
+    expect(out.session.state).toEqual({ status: 'out' });
+    expect(out.w.device.has(HINT_KEY)).toBe(false);
+    const del = await loggedIn({ deleteAccount: async () => ended() });
+    expect(await del.session.deleteAccount()).toBe(false);
+    expect(del.session.state).toEqual({ status: 'out' });
+    expect(del.w.device.has(HINT_KEY)).toBe(false);
   });
 });

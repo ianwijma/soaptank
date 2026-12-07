@@ -142,15 +142,19 @@ test('delete my account asks first, then deletes: logged out, the device forgets
   await rememberLogin(page);
   await toMenu(page);
   await pill(page).click();
-  await dialog(page).getByRole('button', { name: 'Delete my account' }).click();
-  // Nothing has been sent: the dialog says what happens and asks again.
+  await dialog(page).getByRole('button', { name: 'Delete my account', exact: true }).click();
+  // Nothing has been sent: the dialog says what happens and asks again, with the focus on the ask.
   await expect(dialog(page)).toContainText('deleted user');
+  await expect(dialog(page).getByRole('group', { name: 'Delete your account?' })).toBeFocused();
   expect(api.requests).not.toContain('POST /me/delete-account');
-  // "Keep my account" goes back, with no request.
+  // "Keep my account" goes back, with no request, and the focus returns to the button.
   await dialog(page).getByRole('button', { name: 'Keep my account' }).click();
   await expect(dialog(page).getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect(
+    dialog(page).getByRole('button', { name: 'Delete my account', exact: true }),
+  ).toBeFocused();
   expect(api.requests).not.toContain('POST /me/delete-account');
-  await dialog(page).getByRole('button', { name: 'Delete my account' }).click();
+  await dialog(page).getByRole('button', { name: 'Delete my account', exact: true }).click();
   await dialog(page).getByTestId('confirm-delete-account').click();
   await expect(dialog(page).getByTestId('account-deleted')).toContainText(
     'Your account is deleted',
@@ -170,11 +174,20 @@ test('delete my account that cannot be done says so and stays logged in', async 
   await rememberLogin(page);
   await toMenu(page);
   await pill(page).click();
-  await dialog(page).getByRole('button', { name: 'Delete my account' }).click();
+  await dialog(page).getByRole('button', { name: 'Delete my account', exact: true }).click();
   api.down = true;
   await dialog(page).getByTestId('confirm-delete-account').click();
   await expect(dialog(page).getByRole('alert').filter({ hasText: 'not deleted' })).toBeVisible();
   await expect(dialog(page).getByTestId('account-name')).toContainText('ann');
+  // Still logged in on this device, and a second try works once the workshop is back.
+  expect(await page.evaluate(() => localStorage.getItem('soaptank.account.v1'))).toBe('1');
+  api.down = false;
+  await dialog(page).getByRole('button', { name: 'Delete my account', exact: true }).click();
+  await expect(dialog(page).getByRole('alert')).toHaveCount(0);
+  await dialog(page).getByTestId('confirm-delete-account').click();
+  await expect(dialog(page).getByTestId('account-deleted')).toContainText(
+    'Your account is deleted',
+  );
 });
 
 test('a banned account may still delete its account, and sees the reason and the appeal', async ({
@@ -191,8 +204,11 @@ test('a banned account may still delete its account, and sees the reason and the
   await toMenu(page);
   await pill(page).click();
   await expect(dialog(page).getByTestId('account-banned')).toContainText('switched off');
-  await dialog(page).getByRole('button', { name: 'Delete my account' }).click();
+  await dialog(page).getByRole('button', { name: 'Delete my account', exact: true }).click();
+  await expect(dialog(page)).toContainText('A ban stays with the account');
   await dialog(page).getByTestId('confirm-delete-account').click();
-  await expect(dialog(page).getByTestId('account-deleted')).toBeVisible();
+  await expect(dialog(page).getByTestId('account-deleted')).toContainText(
+    'Your account is deleted',
+  );
   expect(api.requests).toContain('POST /me/delete-account');
 });

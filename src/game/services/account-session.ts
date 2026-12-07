@@ -188,6 +188,12 @@ export class AccountSession {
     try {
       await this.client.logout();
     } catch (error) {
+      // A session that had already ended: the player is out, whatever the page believed.
+      if (error instanceof AccountError && error.kind === 'not-logged-in') {
+        this.storage.remove('device', HINT_KEY);
+        this.set({ status: 'out' });
+        return true;
+      }
       this.set(this.state, reasonOf(error, 'You are still logged in.'));
       return false;
     }
@@ -202,8 +208,18 @@ export class AccountSession {
       await this.client.deleteAccount();
     } catch (error) {
       // "Already deleted" means there is nothing left to delete: the player is out.
+      if (error instanceof AccountError && error.kind === 'not-logged-in') {
+        // The session had ended: nothing was deleted, and the player is out.
+        this.storage.remove('device', HINT_KEY);
+        this.set({ status: 'out' });
+        return false;
+      }
       if (!(error instanceof AccountError && error.status === 409)) {
-        this.set(this.state, reasonOf(error, 'Your account was not deleted.'));
+        // An answer that never came may still have been acted on: "as far as the game can tell".
+        this.set(
+          this.state,
+          reasonOf(error, 'As far as the game can tell, your account was not deleted.'),
+        );
         return false;
       }
     }
