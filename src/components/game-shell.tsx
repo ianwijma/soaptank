@@ -11,7 +11,6 @@ import {
 } from 'react';
 import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import type { Subscription } from '@/game/core/subscriptions';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
@@ -37,7 +36,16 @@ import type { WindowView } from '@/game/core/view-geometry';
 import { usePathname } from 'next/navigation';
 import { workshopReferenceOfKey, type FrameScreen } from '@/game/core/app-frame';
 import { loadWorkshopTank } from '@/game/services/workshop-open';
-import { subscribedDesigns } from '@/game/services/workshop-library';
+import type { Subscription } from '@/game/core/subscriptions';
+import {
+  copySubscription,
+  markSeenProfile,
+  noteLatestProfile,
+  pickVersionProfile,
+  subscribedDesigns,
+  unsubscribeProfile,
+  type CopyResult,
+} from '@/game/services/workshop-library';
 import {
   dropRemovedProfile,
   removedNotice,
@@ -105,6 +113,7 @@ import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
 import { ownKey, stampLibrary } from '@/game/core/library-order';
+import { VersionPicker } from './version-picker';
 import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel, type PauseControls } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
@@ -207,6 +216,8 @@ export default function GameShell() {
   // gets no screen commit while it is set: a commit of the screen the player came from would be
   // taken for the area change the address asked for, and push that screen's address over the link.
   const loading = useRef(0);
+  // The subscribed tank whose version picker is open over the library (null: none).
+  const [pickingId, setPickingId] = useState<string | null>(null);
   const startedProfile = useRef<Profile | null>(null);
   // The enemy tank a test from the editor fights, for that one visit (it is in the arena's
   // opponent list for good); `opponentToPlace` is whether it is still to be put in the field.
@@ -473,6 +484,7 @@ export default function GameShell() {
   function showScreen(next: Screen) {
     openToken.current += 1;
     loading.current = 0;
+    setPickingId(null);
     // Nothing of an arena is kept: leaving it drops its World, and the next visit makes another.
     if (screen === 'arena' && next !== 'arena') {
       // Back and Forward can leave with the pause screen's settings open: they close with it.
@@ -720,6 +732,18 @@ export default function GameShell() {
       // A tank that joined is the library's newest entry (decision 140).
       return tanks === p.tanks ? p : stampLibrary({ ...p, tanks }, ownKey(tank.id), Date.now());
     });
+  }
+  /**
+   * "Copy to library" on a subscribed tank: an editable copy of the version held (decision 102).
+   * The answer says what happened, for the library's message.
+   */
+  function copySubscribed(subscription: Subscription): CopyResult['status'] {
+    if (!profile) return 'unreadable';
+    const now = Date.now();
+    const result = copySubscription(profile, subscription, now);
+    if (result.status === 'copied')
+      updateProfile((p) => copySubscription(p, subscription, now).profile);
+    return result.status;
   }
   /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
   function tryInArena(tank: TankDesign) {
@@ -1520,6 +1544,12 @@ export default function GameShell() {
               <TankLibrary
                 key={session}
                 tanks={profile.tanks}
+                subscriptions={profile.subscriptions}
+                onCopy={copySubscribed}
+                onUnsubscribe={(subscription) =>
+                  updateProfile((p) => unsubscribeProfile(p, subscription.id))
+                }
+                onOpenVersions={setPickingId}
                 onBack={() => showScreen('menu')}
                 onEdit={(t) => edit(t)}
                 onTry={tryInArena}
@@ -1599,6 +1629,30 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
+      {/* The version picker is a window-sized pop-up of the library: real pixels, like the editor. */}
+      {pack && profile && screen === 'library' && pickingId
+        ? (() => {
+            const picking = profile.subscriptions.find((held) => held.id === pickingId);
+            return picking ? (
+              <div className="vp-window">
+                <VersionPicker
+                  key={`${session}:${picking.id}`}
+                  subscription={picking}
+                  onOpened={() => updateProfile((p) => markSeenProfile(p, picking.id))}
+                  // The newest version the workshop has is noted first, and then counts as seen: the
+                  // picker is open, which is what "seen" means (decision 128).
+                  onLatest={(latest, uses) =>
+                    updateProfile((p) =>
+                      markSeenProfile(noteLatestProfile(p, picking.id, latest, uses), picking.id),
+                    )
+                  }
+                  onPick={(tank) => updateProfile((p) => pickVersionProfile(p, tank, Date.now()))}
+                  onClose={() => setPickingId(null)}
+                />
+              </div>
+            ) : null;
+          })()
+        : null}
       {/* The new editor fills the window, so it sits beside the stage, not in its scaled box. */}
       {pack && profile && screen === 'creator' && editor ? (
         <EditorScreen
