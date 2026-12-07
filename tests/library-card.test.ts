@@ -60,6 +60,7 @@ describe('the card of a subscribed tank', () => {
     expect(odd.facts.name).toBe('Rubber Duck');
     expect(odd.facts.version).toBe('v6');
     expect(odd.facts.roles).toEqual([]);
+    expect(odd.facts.tierLabel).toBe(NO_FIGURE);
   });
 });
 

@@ -80,7 +80,12 @@ export function libraryCardOf(
       card,
       subscribed: true,
       // The 30 days are not kept with a subscription.
-      facts: { ...tankCardFacts(card), usesRecent: NO_FIGURE },
+      facts: {
+        ...tankCardFacts(card),
+        // A code that cannot be read has no tier to name.
+        ...(design ? {} : { tierLabel: NO_FIGURE }),
+        usesRecent: NO_FIGURE,
+      },
     };
   }
   const tank = entry.tank;

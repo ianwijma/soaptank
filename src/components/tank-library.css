@@ -38,6 +38,13 @@
   flex: 1;
   height: auto;
   color: #d9f3f8;
+  font-size: 14px;
+}
+.library-screen .empty-library p {
+  font-size: 14px;
+}
+.library-screen .empty-library .game-button {
+  font-size: 13px;
 }
 
 /* A text link of the strip: the own tank's Edit, JSON, Share and Delete, and the subscribed tank's
