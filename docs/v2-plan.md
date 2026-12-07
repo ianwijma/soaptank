@@ -524,6 +524,19 @@ Readings that go beyond the maintainer's words, not confirmed:
 
 Left open by these decisions: whether the key of the ban hash (`SOAPTANK_BAN_HASH_KEY`) may ever change (row "Ban hash key change").
 
+### Decided on 2026-12-08, for step 9 (common elements)
+
+The maintainer decided on 2026-12-08 that the app gets one set of common UI elements. Where a later row differs from an earlier one, the later row wins; the Topic column names the line each one settles.
+
+| Topic | Decision | State |
+| --- | --- | --- |
+| Common elements (section 8, step 13) | The app gets one set of common UI elements so the same thing is not built many times. The 17 of the common-elements inventory are the right elements (Button, Orb, Chip group, Tag, User pill, Screen header, Tier picker, Tank card, Tank row, Choice row, Panel, Dialog, Text field, Slider row, Menu, Notice, Stats). The workshop is built from them. | Decided |
+| No information lost (common elements) | A common element may not show less than today's element. Example: the tank row keeps a rich variant (with the stats, as on the upgrade screen) next to the simple one. | Decided |
+| One look (common elements) | Everything in the lighter bubbly style; no dark elements mixed in. Some variation between elements is fine, but core elements (buttons, input fields) are the same everywhere. | Decided |
+| Button (common elements) | Glass pill only. The slate capitals button goes. | Decided |
+| Built screens (section 8, step 13) | Moving the already built screens (editor, upgrade screen, enemy sources, library, menus) to the common elements is a new, later step of the plan, not step 9. That step also covers the screens drawn after the original artwork (settings, pause, win, tank info, HUD): same elements everywhere. Step 9 builds the common elements and the workshop on them. The last sentence is replaced by the next row. | Decided |
+| Common elements: when (section 8, step 13) | Later the same day: the whole common-elements work (designing the set, building it, moving every screen to it) is one new task, done all the way at the end of the plan, to give it more time. It does not block step 9. Replaces the last sentence of the row "Built screens". In step 9 the workshop is built now from the approved mockups; it reuses elements that exist and does not wait for the common set. The rows "Common elements", "No information lost", "One look" and "Button" are input for that later task. | Decided |
+
 ### Workshop
 
 | Topic                  | Decision                                                                                                                                                                                                                                                                | State   |
@@ -1391,7 +1404,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 - **Limits of removal.** Copies already installed on a device cannot be recalled; the game drops them the next time it is online.
 - **Account deletion (changed on 2026-12-07).** Supported, because the server stores personal data (a Discord id and a handle) and European privacy law lets people have theirs erased. A deletion is always a soft delete, in case the person wants to return: the account is kept, its username is released at once (the stored name is scrambled; the old name is kept privately so it can be given back), and its tanks stay, shown under "deleted user". A returning person gets everything back: the old username if it is still free (otherwise they pick a new one), the private library and their name on the tanks they published. Real erasure happens only on request, through Discord: the owner wipes the Discord id, and the person can then not return to that account. Erasure removes the Discord id and the private library; published tanks stay under "deleted user" and reports the person filed stay without a name. A ban survives erasure: a keyed hash of the Discord id is kept for banned accounts. This is the one case where something is truly erased, and only on request.
 - **Bans and appeals (decided on 2026-12-06).** A ban stops publishing and reporting, not playing or browsing. An appeal goes through the Soap Tank Discord server.
-- **Terms.** A statement of what a publisher agrees to, including that publishing is permanent. Publishing opens with placeholder terms (decided on 2026-12-06); the final terms come with the public launch (section 8, step 11).
+- **Terms.** A statement of what a publisher agrees to, including that a published tank can be hidden, so publishing is not permanent (row "Publish: the \"I understand\" tick", section 2). Publishing opens with placeholder terms (decided on 2026-12-06); the final terms come with the public launch (section 8, step 11).
 - **Name filter (decided on 2026-12-07).** A tank name or handle that hits the filter is refused on the spot. Nothing is queued for moderators.
 
 **Data.**
@@ -1581,6 +1594,7 @@ Players report problems and ideas from inside the game, as issues in the private
 10. **I. Further gameplay:** tiers 7 and 8, then the endgame.
 11. **Public launch**, the release on `soaptank.wijma.cloud`: the artwork overhaul, the publishing terms, and feedback from the game (L1 and L2) covered by the privacy page.
 12. **Later:** link preview images, community-made bosses, difficulty levels.
+13. **Common UI elements:** design one common set, build it, and move every screen to it (also the original-artwork screens). This is the last step of the plan (decided on 2026-12-08, section 2, "Decided on 2026-12-08, for step 9 (common elements)"), done at the end to give it more time. Its scope: one set of common elements (the 17 of the inventory: Button, Orb, Chip group, Tag, User pill, Screen header, Tier picker, Tank card, Tank row, Choice row, Panel, Dialog, Text field, Slider row, Menu, Notice, Stats), and every built screen moved to it: the editor, the upgrade screen, enemy sources, the library and the menus, and also the screens drawn after the original artwork (settings, pause, win, tank info, HUD), so the same elements are used everywhere. The recorded input is the four rows "Common elements", "No information lost", "One look" and "Button". Step 9 does not wait for it: the workshop is built in step 9 from the approved mockups and reuses the elements that exist.
 
 **J. Own artwork and sound** runs alongside from step 6: the stand-in artwork stops being a fallback, own sound effects and music replace the placeholders, and new parts get artwork as they are added.
 
