@@ -7,6 +7,8 @@ import {
   artworkReach,
   drawBackdrop,
   drawInvalidOutlines,
+  drawMarquee,
+  drawSelection,
 } from '../src/game/render/editor-canvas-view';
 import { canvasPixelRatio } from '../src/game/render/sharpness';
 import { tankShapes, type TankShape } from '../src/game/render/tank-shapes';
@@ -220,5 +222,51 @@ describe('invalid outlines', () => {
     expect(arcs[1].args.slice(0, 3)).toEqual([220, 150, 14]);
     drawInvalidOutlines(ctx, view, viewport, 1, [], new Map());
     expect(named('arc')).toHaveLength(2);
+  });
+});
+
+describe('selection and marquee', () => {
+  const part = (key: string, x: number): TankPart => ({
+    key,
+    type: 1001,
+    twin: '',
+    x,
+    y: 0,
+    radius: 5,
+    scale: 1,
+    rotation: 0,
+  });
+  test('rings each selected part: solid for the leader, dashed for a copy', () => {
+    const { ctx, named, calls } = recorder();
+    drawSelection(
+      ctx,
+      view,
+      viewport,
+      1,
+      [part('a', 10), part('b', 20)],
+      new Set(['b']),
+      new Map([['a', 12]]),
+    );
+    const arcs = named('arc');
+    // 'a' reaches 12 tank units: 24 pixels at zoom 2, and 5 more round it; 'b' falls back to 5 * 2.
+    expect(arcs.map((c) => c.args.slice(0, 3))).toEqual([
+      [200, 150, 29],
+      [220, 150, 15],
+    ]);
+    const dashes = calls.filter((c) => c.name === 'setLineDash').map((c) => c.args[0]);
+    expect(dashes).toEqual([[], [4, 4]]);
+  });
+
+  test('draws nothing for an empty selection', () => {
+    const { ctx, named } = recorder();
+    drawSelection(ctx, view, viewport, 1, [], new Set(), new Map());
+    expect(named('arc')).toHaveLength(0);
+  });
+
+  test('the marquee is the rectangle between two points, whichever corner it starts at', () => {
+    const { ctx, named } = recorder();
+    drawMarquee(ctx, 1, { x: 100, y: 80 }, { x: 40, y: 20 });
+    expect(named('strokeRect').map((c) => c.args)).toEqual([[40, 20, 60, 60]]);
+    expect(named('fillRect').map((c) => c.args)).toEqual([[40, 20, 60, 60]]);
   });
 });
