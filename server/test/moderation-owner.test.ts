@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { moderationLog, reports, sessions, tanks, users } from '../src/schema';
 import { startSession } from '../src/sessions';
 import { NOW, addTank, addUser } from './helpers';
@@ -614,6 +614,77 @@ describe('POST /moderation/accounts/:id/undo-period (undo what one moderator did
       removedAt: NOW + 7000,
       removedBy: modB.userId,
     });
+  });
+
+  test("a moderator's ban that someone else replaced is not lifted; nothing is marked or counted", async () => {
+    const w = busyModerator();
+    const { connection, owner, post, modA, victim, log, clock } = w;
+    const boss = owner();
+    clock.now = NOW + 1000;
+    await post(modA, `/moderation/accounts/${victim}/ban`, { reason: 'first' });
+    clock.now = NOW + 2000;
+    await post(boss, `/moderation/accounts/${victim}/unban`, {});
+    clock.now = NOW + 3000;
+    await post(boss, `/moderation/accounts/${victim}/ban`, { reason: "the owner's own" });
+    clock.now = NOW + 4000;
+    const response = await post(boss, `/moderation/accounts/${modA.userId}/undo-period`, {
+      from: NOW,
+      to: NOW + 1500,
+    });
+    expect(await response.json()).toMatchObject({ ok: true, undone: 0 });
+    expect(connection.db.select().from(users).where(eq(users.id, victim)).get()!.bannedAt).toBe(
+      NOW + 3000,
+    );
+    expect(log().some((e) => e.action === 'period_undone')).toBe(false);
+    expect(log().every((e) => e.undoneAt === null)).toBe(true);
+  });
+
+  test('a lifted ban is not put back on an account that became a moderator since', async () => {
+    const w = busyModerator();
+    const { connection, owner, post, modA, victim, clock } = w;
+    const boss = owner();
+    clock.now = NOW + 500;
+    await post(boss, `/moderation/accounts/${victim}/ban`, { reason: 'x' });
+    clock.now = NOW + 1000;
+    await post(modA, `/moderation/accounts/${victim}/unban`, {});
+    clock.now = NOW + 2000;
+    await post(boss, `/moderation/accounts/${victim}/appoint-moderator`, {});
+    clock.now = NOW + 3000;
+    const response = await post(boss, `/moderation/accounts/${modA.userId}/undo-period`, {
+      from: NOW + 900,
+      to: NOW + 1100,
+    });
+    expect(await response.json()).toMatchObject({ undone: 0 });
+    expect(
+      connection.db.select().from(users).where(eq(users.id, victim)).get()!.bannedAt,
+    ).toBeNull();
+  });
+
+  test('reports stay handled while their tank stays removed by someone else', async () => {
+    const w = busyModerator();
+    const { connection, owner, post, modA, modB, removed, clock } = w;
+    await w.act();
+    const boss = owner();
+    clock.now = NOW + 6000;
+    await post(boss, `/moderation/tanks/${removed}/restore`, {});
+    connection.sqlite.run(
+      "insert into reports (id, tank_id, reporter_id, reason, created_at) values ('late', ?, ?, 'spam_or_copy', 1)",
+      [removed, addUser(connection)],
+    );
+    clock.now = NOW + 7000;
+    await post(modB, `/moderation/tanks/${removed}/remove`, { reason: 'b' });
+    clock.now = NOW + 8000;
+    await post(boss, `/moderation/accounts/${modA.userId}/undo-period`, {
+      from: NOW,
+      to: NOW + 5000,
+    });
+    const handled = connection.db
+      .select()
+      .from(reports)
+      .where(and(eq(reports.tankId, removed), eq(reports.handledBy, modA.userId)))
+      .all();
+    expect(handled.length).toBeGreaterThan(0);
+    expect(handled.every((r) => r.outcome === 'confirmed')).toBe(true);
   });
 
   test('a moderator who was removed from the role can still be undone', async () => {

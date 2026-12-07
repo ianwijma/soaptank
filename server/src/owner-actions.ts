@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt } from 'drizzle-orm';
 import { banAccountIn, unbanAccountIn } from './accounts';
 import type { Connection, Db } from './db';
 import { logAction } from './moderation-actions';
@@ -176,20 +176,24 @@ export function undoPeriod(
           UNDOABLE.includes(e.action as (typeof UNDOABLE)[number]),
       );
     const restoredTanks: string[] = [];
+    // Only an entry whose effect is still there gets put back and marked: one that no longer
+    // stands (a later action of someone else replaced it) is left as it is.
+    let undone = 0;
     for (const entry of entries) {
-      undoEntry(tx, entry, input, restoredTanks);
+      if (!undoEntry(tx, entry, input, restoredTanks)) continue;
       markUndone(tx, entry.id, input.actorId, input.now);
+      undone += 1;
     }
-    if (entries.length > 0)
+    if (undone > 0)
       logAction(tx, {
         actorId: input.actorId,
         action: 'period_undone',
         targetType: 'user',
         targetId: input.moderatorId,
-        note: `${new Date(input.from).toISOString()} to ${new Date(input.to).toISOString()}: ${entries.length} undone`,
+        note: `${new Date(input.from).toISOString()} to ${new Date(input.to).toISOString()}: ${undone} undone`,
         createdAt: input.now,
       });
-    return { ok: true, undone: entries.length, restoredTanks };
+    return { ok: true, undone, restoredTanks };
   });
 }
 
@@ -207,7 +211,7 @@ function undoEntry(
   entry: typeof moderationLog.$inferSelect,
   input: { moderatorId: string; now: number },
   restoredTanks: string[],
-): void {
+): boolean {
   switch (entry.action) {
     case 'tank_removed': {
       const changed = tx
@@ -217,28 +221,62 @@ function undoEntry(
         .returning({ id: tanks.id })
         .all();
       if (changed.length > 0) restoredTanks.push(entry.targetId);
-      return;
+      return changed.length > 0;
     }
     case 'report_confirmed':
     case 'report_dismissed': {
-      if (entry.reportId === null) return;
-      tx.update(reports)
-        .set({ handledBy: null, handledAt: null, outcome: null })
+      if (entry.reportId === null) return false;
+      // Not while the tank stays removed by someone else: an open report on a removed tank has no
+      // way to be handled.
+      const report = tx.select().from(reports).where(eq(reports.id, entry.reportId)).get();
+      const tank = report
+        ? tx.select().from(tanks).where(eq(tanks.id, report.tankId)).get()
+        : undefined;
+      if (tank && tank.removedAt !== null && tank.removedBy !== input.moderatorId) return false;
+      return (
+        tx
+          .update(reports)
+          .set({ handledBy: null, handledAt: null, outcome: null })
+          .where(
+            and(
+              eq(reports.id, entry.reportId),
+              eq(reports.handledBy, input.moderatorId),
+              eq(reports.outcome, entry.action === 'report_confirmed' ? 'confirmed' : 'dismissed'),
+            ),
+          )
+          .returning({ id: reports.id })
+          .all().length > 0
+      );
+    }
+    case 'user_banned': {
+      // Only the ban this entry made: the account is still banned from the very time it was
+      // given. A later unban and a new ban by someone else is not this moderator's ban.
+      const account = tx.select().from(users).where(eq(users.id, entry.targetId)).get();
+      if (!account || account.bannedAt !== entry.createdAt) return false;
+      return unbanAccountIn(tx, entry.targetId);
+    }
+    case 'user_unbanned': {
+      // Put back only on an account that is not banned now and holds no role that a ban would
+      // sit beside (UNCONFIRMED). The kept hash of an erased account is not restored here: the
+      // ban history of G16 keeps what a ban held.
+      const account = tx.select().from(users).where(eq(users.id, entry.targetId)).get();
+      if (!account || account.bannedAt !== null || account.role !== 'player') return false;
+      // The ban comes back with the time of the one that was lifted, so that ban's own entry
+      // can still be recognised.
+      const lifted = tx
+        .select({ at: moderationLog.createdAt })
+        .from(moderationLog)
         .where(
           and(
-            eq(reports.id, entry.reportId),
-            eq(reports.handledBy, input.moderatorId),
-            eq(reports.outcome, entry.action === 'report_confirmed' ? 'confirmed' : 'dismissed'),
+            eq(moderationLog.action, 'user_banned'),
+            eq(moderationLog.targetId, entry.targetId),
+            lt(moderationLog.id, entry.id),
           ),
         )
-        .run();
-      return;
+        .orderBy(desc(moderationLog.id))
+        .get();
+      return banAccountIn(tx, entry.targetId, lifted?.at ?? input.now);
     }
-    case 'user_banned':
-      unbanAccountIn(tx, entry.targetId);
-      return;
-    case 'user_unbanned':
-      banAccountIn(tx, entry.targetId, input.now);
-      return;
   }
+  return false;
 }
