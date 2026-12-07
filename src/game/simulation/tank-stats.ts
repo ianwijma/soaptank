@@ -155,6 +155,25 @@ export function usableFromLevel(tier: number, parts: readonly Pick<TankPart, 'ty
   return null;
 }
 
+/**
+ * Whether a tank of this tier with these parts is usable at `level` in a run whose unlocked parts
+ * are `unlockedParts`: the tier is allowed at the level, the weapon points fit its budget and every
+ * part is in the list. A run that was downgraded keeps the parts of its higher level, so its list
+ * can hold more than `usableFromLevel` assumes for the level. The tank's role is for the caller.
+ */
+export function usableAtLevel(
+  tier: number,
+  parts: readonly Pick<TankPart, 'type'>[],
+  level: number,
+  unlockedParts: readonly number[],
+) {
+  return (
+    tier <= classLimitForLevel(level) &&
+    costs(parts).gp <= weaponPointsAllowed(tier, 'player', level) &&
+    parts.every((p) => partUnlocked(partById(p.type)?.id ?? p.type, level, unlockedParts))
+  );
+}
+
 /** Whether a part lies within profile validation's limits; other parts are ignored entirely. */
 function validPart(part: StatPart): boolean {
   return (
