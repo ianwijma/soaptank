@@ -6,6 +6,7 @@ import { authRoutes } from './routes/auth';
 import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
 import { meRoutes } from './routes/me';
 import { moderationRoutes } from './routes/moderation';
+import { moderationOwnerRoutes } from './routes/moderation-owner';
 import { PRIVATE_PREFIXES, privateGuard } from './routes/private';
 import type { CachePurge } from './purge';
 import { publishRoutes } from './routes/publish';
@@ -57,6 +58,7 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   app.route('/', meRoutes(connection, options));
   app.route('/', reportRoutes(connection, options));
   app.route('/', moderationRoutes(connection, options));
+  app.route('/', moderationOwnerRoutes(connection, options));
   app.route('/', settingsRoutes(connection, options));
   app.route('/', publishRoutes(connection, options));
 
