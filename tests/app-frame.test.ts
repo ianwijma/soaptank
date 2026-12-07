@@ -177,6 +177,16 @@ test('a workshop tank is written and read back as the same tank, and never as a 
   }
 });
 
+test('a key that was forged in an address is no workshop tank, and no library id either', () => {
+  // `%00` decodes to the NUL that starts a key: the address cannot carry one.
+  expect(parseLocalTank('?tank=local:%00workshop:abc@x')).toBeNull();
+  expect(parseAddressTank('?tank=local:%00workshop:abc@x')).toBeNull();
+  // A key with an id or a version that is not valid reads as none (it used to read as version NaN).
+  for (const bad of ['abc@x', 'abc@0', 'abc@1@2', 'a b', '@2', '', 'abc@'])
+    expect(workshopReferenceOfKey(`\u0000workshop:${bad}`)).toBeNull();
+  expect(workshopReferenceOfKey('\u0000workshop:abc@7')).toEqual({ id: 'abc', version: 7 });
+});
+
 test('an unknown address is refused wherever the frame is', () => {
   for (const screen of ['menu', 'game', 'creator', 'library', 'arena'] as const)
     expect(popAction(screen, 'menu', parseAddress('/workshop'))).toBe('refuse');

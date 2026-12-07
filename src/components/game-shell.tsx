@@ -205,6 +205,10 @@ export default function GameShell() {
   // so an answer of the workshop that comes in after the player went elsewhere is dropped.
   const [arenaTankKey, setArenaTankKey] = useState<string | null>(null);
   const openToken = useRef(0);
+  // The token of the workshop tank an address is being opened on (0: none). The frame's history
+  // gets no screen commit while it is set: a commit of the screen the player came from would be
+  // taken for the area change the address asked for, and push that screen's address over the link.
+  const loading = useRef(0);
   const startedProfile = useRef<Profile | null>(null);
   // The enemy tank a test from the editor fights, for that one visit (it is in the arena's
   // opponent list for good); `opponentToPlace` is whether it is still to be put in the field.
@@ -455,6 +459,7 @@ export default function GameShell() {
   }
   function showScreen(next: Screen) {
     openToken.current += 1;
+    loading.current = 0;
     // Nothing of an arena is kept: leaving it drops its World, and the next visit makes another.
     if (screen === 'arena' && next !== 'arena') {
       // Back and Forward can leave with the pause screen's settings open: they close with it.
@@ -911,6 +916,8 @@ export default function GameShell() {
     setEditor({
       ...editor,
       saved: true,
+      // The save is the player's own tank now: the address no longer names the workshop's.
+      workshopKey: undefined,
       ...(showsNewEditor && !inRun
         ? {
             // (The id stays: it keys the mounted editor.)
@@ -1007,6 +1014,7 @@ export default function GameShell() {
     endedDrafts.current = [];
     setMenuMotion(new MainMenuMotion());
     startedProfile.current = null;
+    loading.current = 0;
     setProfile(null);
     setSelecting(true);
   }
@@ -1030,7 +1038,8 @@ export default function GameShell() {
     // The address finds a tank by its id, so only the first tank of an id has one: two imported
     // files can bring the same id, and a link to it would open the other.
     const named = (tank: TankDesign, drafted: boolean) => {
-      if (tank.id === 'new') return null;
+      // (An id that starts with NUL would read back as a workshop tank's key: it has no address.)
+      if (tank.id === 'new' || tank.id.startsWith('\u0000')) return null;
       const own = library.current.find((held) => held.id === tank.id);
       const found = own
         ? editorDraftKey(own) === editorDraftKey(tank)
@@ -1087,9 +1096,13 @@ export default function GameShell() {
     if (!reference || !held) return;
     const token = ++openToken.current;
     const answered = liveSession.current;
+    // Until it answers, the frame is still on the screen it came from, and its history waits: the
+    // screen the answer shows is the commit the sequencer is waiting for (see `loading`).
+    loading.current = token;
     void loadWorkshopTank(held, reference).then((loaded) => {
       // The player went elsewhere, or left this profile, while the workshop answered.
       if (token !== openToken.current || answered !== liveSession.current) return;
+      loading.current = 0;
       if (loaded.status !== 'ready') {
         setAddressNotice(loaded.message);
         if (target === 'creator') edit(newEnemyTank(), false, true);
@@ -1154,9 +1167,17 @@ export default function GameShell() {
   feedLatest.current = feed;
   useEffect(() => {
     sequence.current = createHistory(currentAddress(), currentTank());
-    const stop = listenToAddress((address, tank) =>
-      feedLatest.current({ type: 'pop', address, tank }),
-    );
+    const stop = listenToAddress((address, tank) => {
+      // Back or Forward while a workshop tank is being fetched leaves that open: its answer is
+      // dropped, and the history goes on from the screen that is still shown.
+      const fetching = loading.current !== 0;
+      if (fetching) {
+        openToken.current += 1;
+        loading.current = 0;
+      }
+      feedLatest.current({ type: 'pop', address, tank });
+      if (fetching) feedLatest.current({ type: 'screen' });
+    });
     // The moving menu has no React state of its own, so the stage's steps look again.
     const unsubscribe = stage.subscribe({
       beforeStep: () => feedLatest.current({ type: 'settled' }),
@@ -1171,7 +1192,7 @@ export default function GameShell() {
   const shownTankId = shownTank();
   useEffect(() => {
     // Before the start screen is done a loaded address (such as /editor) waits for its area.
-    if (pack) feedLatest.current({ type: 'screen' });
+    if (pack && loading.current === 0) feedLatest.current({ type: 'screen' });
   }, [pack, screen, shownTankId]);
   const settings = profile?.settings;
   // One value for the canvas HUD and the overlays, from the real view, the device kind, the

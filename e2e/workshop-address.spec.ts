@@ -46,11 +46,16 @@ async function withProfile(page: Page, extra: Record<string, unknown> = {}) {
   );
 }
 /** Answers the workshop's tank routes as the API does, and lists every request it saw. */
-async function fakeWorkshop(page: Page, tanks: Record<string, { code: string; latest: number }>) {
+async function fakeWorkshop(
+  page: Page,
+  tanks: Record<string, { code: string; latest: number }>,
+  delayMs = 0,
+) {
   const seen: string[] = [];
   await page.route(API_HOST, async (route) => {
     const url = new URL(route.request().url());
     seen.push(url.pathname);
+    if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
     const [, , id, , version] = url.pathname.split('/');
     const tank = tanks[id];
     const cors = { 'access-control-allow-origin': '*' };
@@ -194,4 +199,56 @@ test('with the workshop unreachable, held tanks still open', async ({ page }) =>
   await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
   expect(where(page).tank).toBe('held');
   await expect(notice(page)).toHaveCount(0);
+});
+
+const historyLength = (page: Page) => page.evaluate(() => history.length);
+
+test('while a tank is fetched the address keeps the link, and the open adds no history entry', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, { remote: { code: PLAYER_CODE, latest: 1 } }, 1200);
+  await withProfile(page);
+  await page.goto('/editor?tank=remote');
+  const before = await historyLength(page);
+  await pressPlay(page);
+  // The answer is still on its way: the address is the link, not the menu's.
+  await page.waitForTimeout(400);
+  expect(where(page)).toEqual({ path: '/editor', tank: 'remote', version: null });
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  expect(where(page)).toEqual({ path: '/editor', tank: 'remote', version: null });
+  expect(await historyLength(page)).toBe(before);
+});
+
+test('Back while a tank is fetched leaves the open, and the answer does not open it', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, { remote: { code: PLAYER_CODE, latest: 1 } }, 1200);
+  await withProfile(page);
+  await page.goto('/');
+  await pressPlay(page);
+  await expect(page.getByRole('button', { name: 'My tanks' })).toBeVisible();
+  // An entry for the link ahead of the menu, which Forward then goes to.
+  await page.evaluate(() => {
+    history.pushState(null, '', '/editor?tank=remote');
+    history.back();
+  });
+  await expect.poll(() => where(page).path).toBe('/');
+  await page.goForward();
+  await page.waitForTimeout(300);
+  await page.goBack();
+  await page.waitForTimeout(2000);
+  expect(where(page).path).toBe('/');
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'My tanks' })).toBeVisible();
+});
+
+test('a link that forges a workshop key is not read as one', async ({ page }) => {
+  const seen = await fakeWorkshop(page, {});
+  await withProfile(page);
+  await page.goto('/editor?tank=local:%00workshop:abc@x');
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  // It names no tank: a new one opens, and the workshop is not asked.
+  await expect(notice(page)).toHaveCount(0);
+  expect(seen).toEqual([]);
 });

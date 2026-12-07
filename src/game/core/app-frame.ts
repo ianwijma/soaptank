@@ -54,9 +54,10 @@ export function parseAddress(pathname: string): FrameAddress | null {
  */
 export function parseLocalTank(search: string): string | null {
   const value = new URLSearchParams(search).get('tank');
-  return value?.startsWith('local:') && value.length > 'local:'.length
-    ? value.slice('local:'.length)
-    : null;
+  if (!value?.startsWith('local:') || value.length <= 'local:'.length) return null;
+  const id = value.slice('local:'.length);
+  // The address can carry a NUL (`%00`), which starts a workshop tank's key: no library id does.
+  return id.startsWith('\u0000') ? null : id;
 }
 
 /**
@@ -74,8 +75,14 @@ export function workshopTankKey(ref: WorkshopReference): string {
 /** The workshop tank a key names, or null for a library tank's key or none. */
 export function workshopReferenceOfKey(key: string | null | undefined): WorkshopReference | null {
   if (!key?.startsWith(WORKSHOP_KEY)) return null;
-  const [id, version] = key.slice(WORKSHOP_KEY.length).split('@');
-  return version === undefined ? { id } : { id, version: Number(version) };
+  // A key is read like an address is: a forged one (an id or version that is not valid) is none.
+  const rest = key.slice(WORKSHOP_KEY.length);
+  const at = rest.indexOf('@');
+  const id = at < 0 ? rest : rest.slice(0, at);
+  const query = `?tank=${encodeURIComponent(id)}${
+    at < 0 ? '' : `&version=${encodeURIComponent(rest.slice(at + 1))}`
+  }`;
+  return parseWorkshopReference(query);
 }
 
 /**
