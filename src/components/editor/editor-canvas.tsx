@@ -39,7 +39,7 @@ import {
   hitRingRadius,
   type MirrorLine,
 } from '@/game/render/editor-canvas-view';
-import { TankPose, tankShapes, type TankShape } from '@/game/render/tank-shapes';
+import { TankPose, type TankShape } from '@/game/render/tank-shapes';
 import { dragPress, pressAt, releasePress, type Press } from '@/game/simulation/editor-gesture';
 import { type PartSelection, emptySelection } from '@/game/simulation/editor-selection';
 import { CARD_FRAME_MS, CARD_MAX_STALL_MS, paintShapes } from '../tank-card-renderer';
@@ -130,18 +130,18 @@ export function EditorCanvas({
   live.current = { parts: parts as TankPart[], selection };
   const selected = useMemo(() => new Set(selection.keys), [selection.keys]),
     ghosts = useMemo(() => new Set(selection.ghosts), [selection.ghosts]);
-  const shapes = useMemo(() => tankShapes({ parts: [...parts] }), [parts]),
+  // The game's own pose of the tank (`TankPose`): its first frame is the still tank that hit tests
+  // and the reach read; with the animation on it is stepped at the card's 30 frames a second and
+  // only the drawing follows. An edit makes a new pose, so the animation starts again.
+  const pose = useMemo(() => new TankPose({ parts: [...parts] }), [parts]),
+    shapes = useMemo(() => pose.shapes(), [pose]),
     reach = useMemo(() => artworkReach(shapes, parts), [shapes, parts]),
     ring = CLASS_RINGS[Math.max(0, Math.min(CLASS_RINGS.length, tier) - 1)];
-  // The animation: the game's own pose of the tank (`TankPose`), stepped at the card's 30 frames a
-  // second. Hit tests and the reach read the still shapes; only the drawing is moved on. An edit
-  // starts the pose again (the drawing keeps the still shapes until the new pose has a frame).
-  const [played, setPlayed] = useState<{ parts: readonly TankPart[]; shapes: TankShape[] } | null>(
-    null,
-  );
+  // The frame last drawn, and the pose it is of: another pose (an edit, the switch off and on) draws
+  // the still shapes until its own first frame.
+  const [played, setPlayed] = useState<{ pose: TankPose; shapes: TankShape[] } | null>(null);
   useEffect(() => {
     if (!animate) return;
-    const pose = new TankPose({ parts: [...parts] });
     let last: number | null = null,
       owed = 0,
       request = 0;
@@ -153,12 +153,12 @@ export function EditorCanvas({
       if (!frames) return;
       owed -= frames * CARD_FRAME_MS;
       for (let i = 0; i < frames; i++) pose.step();
-      setPlayed({ parts, shapes: pose.shapes() });
+      setPlayed({ pose, shapes: pose.shapes() });
     };
     request = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(request);
-  }, [animate, parts]);
-  const drawn = animate && played?.parts === parts ? played.shapes : shapes;
+  }, [animate, pose]);
+  const drawn = animate && played?.pose === pose ? played.shapes : shapes;
   const fit = (size: Viewport): EditorView => {
     const reachOf = new Map(parts.map((p) => [p, reach.get(p.key)] as const));
     return fitTank(parts, size, ring, (part) =>

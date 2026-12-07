@@ -81,10 +81,12 @@ function OverflowMenu({
     if (open) holder.current?.querySelector<HTMLElement>(`${ITEMS}:not(:disabled)`)?.focus();
   }, [open]);
   /**
-   * The keys of the menu are the menu's: they do not reach the editor's own keys on the window
-   * (Escape would clear the selection, the arrows would nudge it).
+   * The keys of the menu are the menu's: while it is open they do not reach the editor's own keys on
+   * the window (Escape would clear the selection, the arrows would nudge it, Delete would delete it;
+   * the animation switch keeps the menu open, so any of them can come while it has the focus).
    */
   function onKeyDown(event: KeyboardEvent) {
+    if (open && event.key !== 'Tab') event.stopPropagation();
     if (event.key === 'Escape' && open) {
       event.preventDefault();
       event.stopPropagation();

@@ -352,6 +352,24 @@ test('typed X past the edge is allowed, marked invalid and said so in the dock',
   expect(errors).toEqual([]);
 });
 
+test('keys pressed in the open top right menu are the menu’s: the selection is not deleted or nudged', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await click(page, SOLO);
+  await selected(page).toHaveAttribute('data-selected', '1');
+  await page.getByRole('button', { name: 'More' }).click();
+  // The switch keeps the menu open and the focus on it; Delete and the arrows stay in the menu.
+  await page.getByRole('menuitemcheckbox', { name: 'Animation' }).click();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Delete');
+  await expect(canvas(page)).toHaveAttribute('data-parts', '3');
+  await selected(page).toHaveAttribute('data-selected', '1');
+  await expect(field(page, 'X')).toHaveValue(String(SOLO.x * 100));
+  expect(errors).toEqual([]);
+});
+
 test('dragging a part moves it and never pans; empty space pans; Ctrl-drag there is a marquee', async ({
   page,
 }) => {
