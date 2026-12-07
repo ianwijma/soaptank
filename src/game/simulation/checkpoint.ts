@@ -143,6 +143,7 @@ function copyDesign(design: TankDesign): TankDesign {
       rotation: part.rotation,
       scale: part.scale,
       radius: part.radius,
+      ...(typeof part.hit === 'number' && { hit: part.hit }),
     })),
   };
 }

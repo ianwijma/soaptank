@@ -32,6 +32,65 @@ curl localhost:8080/healthz
 
 The build uses Node for `next build` and Bun for the install, with pinned base images (`node:22.23.5-alpine3.24`, `oven/bun:1.3.9-alpine`). Under Bun's own runtime `next build` fails.
 
+## The backend container
+
+The community backend (`server/`: Bun, Hono, Drizzle, SQLite) is a second container, in the same homelab cluster behind Cloudflare, like the game (maintainer decisions of 2026-12-06: no rented VPS). Its address is `https://soaptank-api.wijma.cloud` now and `https://api.soaptank.net` at launch; the program does not know its own address, so the switch is Cloudflare and the manifest, not code. Not deployed yet: there is no image workflow and no manifest in the homelab repository (the deploy and cache-rule row comes later).
+
+`server/Dockerfile` builds it from the repository root, because the server imports the game's own rule code (`src/game/core`, `src/game/simulation`, `src/game/data`).
+
+| | Value |
+| --- | --- |
+| Command | `bun index.js` in `/app`: one bundle of the server, its packages and the rule code (`bun run server:build`), so the image has no `node_modules` |
+| Port | `8080` (`PORT`), on every interface (`HOST`) |
+| User | `1000:1000` (numeric, so `runAsNonRoot: true` works) |
+| Probe | `GET /healthz` answers `200 ok` while the database answers a query, else `503` |
+| Data | One SQLite file, `DATABASE_PATH` (`/data/soaptank.sqlite` in the image). Mount the persistent disk on `/data`, writable for uid 1000 (`fsGroup: 1000`). The root filesystem can be read-only; the server also writes `/data/*.sqlite-wal` and `-shm` next to the file |
+| Stop | `SIGTERM`: requests under way finish, then the data file is closed |
+| Platform | Whatever the base image gives; the cluster runs linux/amd64 |
+
+Only one replica may run: SQLite is one file on one disk.
+
+Configuration is by environment variables only, read once at start (`server/src/config.ts`); a wrong value stops the start with a message naming the variable:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | `8080` | Port to listen on, 1 to 65535 |
+| `HOST` | `0.0.0.0` | Interface to listen on |
+| `DATABASE_PATH` | `./data/soaptank.sqlite` | The SQLite file, or `:memory:` |
+
+### What it checks of a tank
+
+A tank code that comes in goes through `checkTankCode` (`server/src/tank-submission.ts`), which imports and runs the game's own code, never a copy: `decodeBuildCode` (the one standard text and its limits), the editor's rules for each role the tank is marked for (`creatorEditError`, `creatorSavePrerequisite`, `editorSaveCheck`: a bubble, a weapon for a tank the player drives, 100 complexity, the top level's gun points, one behavior, nothing past the edge) and `tankStats` for each marked role. Tier and stats come from the build alone; the sender's numbers are never read. A tank marked for neither role is refused. A request that carries a tank is limited to `MAX_TANK_REQUEST_BYTES` (`server/src/limits.ts`; the program also reads no body larger than that), and a test fails if the server source defines a rule of its own or imports anything from the game outside `core`, `simulation` and `data`.
+
+`e2e/server-stats.spec.ts` shows the browser and the server give identical stats: the 75 built-in tanks and a set of abusive builds (stacked, tiny, scattered, at the limits) are run in Chrome (V8) and in Bun (JavaScriptCore), and the codes, the editor path's stats and the server's verdict and stats must be equal.
+
+### The data
+
+The program brings the data file up to date when it starts (`server/src/migrate.ts`: every migration not yet recorded runs once, in order, in one transaction). Migrations are hand-written SQL in `server/src/migrations/`, listed in `meta/_journal.json`, and only ever added: a change to the data is a new file, never an edit of an old one. The tables are in `server/src/schema.ts`; a test compares that file with the migrated database. The image carries the migrations next to the bundle (`/app/migrations`).
+
+| Table | Holds |
+| --- | --- |
+| `users` | Discord id, handle, stored role (`player`, `moderator`, `owner`), ban time. A deleted account keeps its row with the personal details erased |
+| `tanks` | One published tank: name, owner, the latest version, hidden-from-publisher-page flag, removal (who, when) |
+| `tank_versions` | One version, fixed for good: the full code, the two marks (usable as enemy, usable by player, or both), change note, time. Cached from the build: tier, stats, formula version |
+| `reports` | A report on a tank, who made it, and how a moderator handled it |
+| `use_runs` | One counted use of a tank by a run, so a resent report counts once |
+| `use_counts` | Uses rolled up by day, version and kind (`chosen` or `pack`) |
+| `packs`, `pack_entries` | A built pack and its own copy of each tank as it was that week |
+| `moderation_log` | Every moderator action, append only |
+
+The database keeps the rules no route may break: tanks, versions, packs, users and the log cannot be deleted; a published version's code, marks, note and time cannot change; a tank keeps its owner; a log entry only ever gets its one "undone" mark; the tank's latest version must exist.
+
+Try it locally from the repo root:
+
+```sh
+docker build -f server/Dockerfile -t soaptank-server .
+docker run --rm --read-only --tmpfs /tmp -v soaptank-data:/data -p 8080:8080 soaptank-server
+curl localhost:8080/healthz
+```
+
+Without Docker: `bun run server:dev` (watches the code) or `bun run server:start`; the file is `./data/soaptank.sqlite` (git-ignored). `bun run test:server` runs the backend's tests, each on a throwaway database.
+
 ## Images
 
 `.github/workflows/images.yml` builds the image after CI passes on a push to `develop`, and pushes it to GHCR:

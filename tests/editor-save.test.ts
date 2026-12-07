@@ -1,0 +1,73 @@
+import { expect, test } from 'bun:test';
+import type { TankPart } from '../src/game/core/types';
+import {
+  EDITOR_NAME_MAX,
+  NAME_REQUIRED_MESSAGE,
+  acceptsEditorName,
+  editorSaveBlock,
+  renamedTank,
+} from '../src/game/simulation/editor-save';
+import { PAST_EDGE_MESSAGE } from '../src/game/simulation/editor-validation';
+
+const part = (type: number, over: Partial<TankPart> = {}): TankPart => ({
+  key: String(type) + (over.key ?? ''),
+  type,
+  twin: '',
+  x: 0,
+  y: 0,
+  radius: 7,
+  scale: 1,
+  rotation: 0,
+  ...over,
+});
+const bubble = part(1001);
+const gun = part(4001);
+
+test('a name may hold letters, digits, space, underscore, hyphen and apostrophe, up to 25', () => {
+  expect(acceptsEditorName('', "Bubble Brawler_2-b's")).toBe(true);
+  expect(acceptsEditorName('Tank', 'Tank!')).toBe(false);
+  expect(acceptsEditorName('Tank', 'Tänk')).toBe(false);
+  expect(acceptsEditorName('', 'a'.repeat(EDITOR_NAME_MAX))).toBe(true);
+  expect(acceptsEditorName('', 'a'.repeat(EDITOR_NAME_MAX + 1))).toBe(false);
+  // A paste is held to the rule too: only the inserted span is looked at.
+  expect(acceptsEditorName('Tank', 'Tank <b>')).toBe(false);
+});
+
+test('a rename takes the trimmed text; nothing left keeps the old name', () => {
+  expect(renamedTank('  Brawler  ')).toBe('Brawler');
+  expect(renamedTank('   ')).toBeNull();
+  expect(renamedTank('')).toBeNull();
+});
+
+test('Save is blocked, with the words of the old save click, for a tank without a bubble', () => {
+  expect(editorSaveBlock({ name: 'T', avatar: false, parts: [] }, 1, 6)).toBe(
+    'You must have at least 1 bubble to save a tank',
+  );
+  expect(editorSaveBlock({ name: 'T', avatar: true, parts: [bubble] }, 1, 6)).toBe(
+    'You must have at least 1 weapon to save an Avatar tank',
+  );
+});
+
+test('a part past the edge blocks saving, whatever the tier', () => {
+  const far = part(1001, { key: 'far', x: 900 });
+  expect(editorSaveBlock({ name: 'T', avatar: false, parts: [bubble, far] }, 3, 6)).toBe(
+    PAST_EDGE_MESSAGE,
+  );
+  expect(editorSaveBlock({ name: 'T', avatar: false, parts: [bubble, far] }, 6, 6)).toBe(
+    PAST_EDGE_MESSAGE,
+  );
+  // Moved back inside, it saves.
+  expect(editorSaveBlock({ name: 'T', avatar: false, parts: [bubble] }, 1, 6)).toBeNull();
+});
+
+test('an empty name blocks saving, after the build’s own problems', () => {
+  expect(editorSaveBlock({ name: ' ', avatar: false, parts: [bubble, gun] }, 1, 6)).toBe(
+    NAME_REQUIRED_MESSAGE,
+  );
+  expect(editorSaveBlock({ name: ' ', avatar: false, parts: [] }, 1, 6)).toBe(
+    'You must have at least 1 bubble to save a tank',
+  );
+  expect(
+    editorSaveBlock({ name: 'Brawler', avatar: false, parts: [bubble, gun] }, 1, 6),
+  ).toBeNull();
+});

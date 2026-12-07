@@ -136,6 +136,10 @@ export class FrameLab {
   editorDialog = false;
   /** A guide or an alert has the editor inert: the exit request does nothing. */
   inert = false;
+  /** The editor has no dialog to ask first (the new editor): an exit request leaves at once. */
+  exitsAtOnce = false;
+  /** How many exit requests left at once. */
+  lefts = 0;
   commands: FrameCommand[] = [];
   trace: string[] = [];
   /** Exits that were confirmed (or Home pressed) in the editor and not dropped yet. */
@@ -222,19 +226,28 @@ export class FrameLab {
       else if (command.action === 'open-arena') this.show('arena', null, this.found(command.tank));
       else this.show('creator', this.screen, this.found(command.tank));
     } else if (command.type === 'ask-exit') {
-      this.requestExit();
-      this.feed({ type: 'answered' });
+      const left = this.requestExit() === 'left';
+      this.feed({ type: 'answered', left });
     } else {
       this.show('creator', this.returnTo); // the picker's own back
       this.feed({ type: 'answered' });
     }
   }
 
-  /** The editor's `requestExit`: the dialog opens unless something already has the editor inert. */
-  private requestExit(): boolean {
-    if (this.screen !== 'creator' || this.inert || this.editorDialog) return false;
+  /**
+   * The editor's `requestExit`: the dialog opens unless something already has the editor inert. An
+   * editor with no dialog (`exitsAtOnce`, the new editor) leaves at once, to the screen it came from.
+   */
+  private requestExit(): 'asked' | 'left' | 'refused' {
+    if (this.screen !== 'creator' || this.inert || this.editorDialog) return 'refused';
+    if (this.exitsAtOnce) {
+      this.lefts += 1;
+      this.allowDrop = true;
+      this.show(this.returnTo ?? 'menu', null);
+      return 'left';
+    }
     this.editorDialog = true;
-    return true;
+    return 'asked';
   }
 
   /**

@@ -1,19 +1,177 @@
 'use client';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useTapAway } from '../use-tap-away';
 import { Icon } from '../ui';
+import { EditorName, type SaveState } from './editor-save';
 
 /** Why a button that is not wired yet does nothing. */
 const SOON = 'Not available yet';
 
+/** The save button as the top bar is told to show it. */
+export interface SaveButton {
+  state: SaveState;
+  /** Why a `blocked` Save is refused (also the answer to a press). */
+  reason: string;
+  onSave: () => void;
+}
+
+/** The label of Save: "Saved" while the work equals what the library holds. */
+const saveLabel = (save: SaveButton) => (save.state === 'saved' ? 'Saved' : 'Save');
+
+/** The line under the name: the version label and whether the work is saved or kept as a draft. */
+function NameSub({ draft, saved }: { draft: 'none' | 'saved' | 'unsaved'; saved: boolean }) {
+  return (
+    <div className="editor-name-sub">
+      <span className="editor-version">Not published</span>
+      {saved ? (
+        <span className="editor-draft">
+          Saved<span className="editor-draft-more"> to library</span>
+        </span>
+      ) : null}
+      {!saved && draft === 'saved' ? <span className="editor-draft">Draft saved</span> : null}
+      {draft === 'unsaved' ? (
+        <span className="editor-draft failed" role="status">
+          Draft not saved on this device
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 /**
- * The top bar. Back, Undo, Redo, Enter tank code, Share and Test in arena work; every other button
- * is shown but off until the step that wires it (save and rename, publish).
+ * The phone's overflow menu (the three dots): the actions that have no room in the bar. Publish is
+ * shown but off until its step; it sits here as on the desktop bar.
+ */
+function OverflowMenu({
+  save,
+  onEnterCode,
+  onShare,
+}: {
+  save: SaveButton;
+  onEnterCode: () => void;
+  onShare: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const holder = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useTapAway(holder, open, () => setOpen(false));
+  function close(refocus: boolean) {
+    setOpen(false);
+    if (refocus) trigger.current?.focus();
+  }
+  // Opening by pointer or key puts the focus on the first item that works.
+  useEffect(() => {
+    if (open)
+      holder.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+  }, [open]);
+  /**
+   * The keys of the menu are the menu's: they do not reach the editor's own keys on the window
+   * (Escape would clear the selection, the arrows would nudge it).
+   */
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && open) {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+      return;
+    }
+    // Tab leaves the menu, which closes it as a menu does.
+    if (event.key === 'Tab') {
+      setOpen(false);
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.stopPropagation();
+    if (!open) {
+      event.preventDefault();
+      if (event.key === 'ArrowDown') setOpen(true);
+      return;
+    }
+    const items = [
+        ...(holder.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ??
+          []),
+      ],
+      at = items.indexOf(document.activeElement as HTMLElement);
+    if (!items.length) return;
+    event.preventDefault();
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    items[(at + step + items.length) % items.length].focus();
+  }
+  const item = (label: string, icon: 'code' | 'share' | 'publish', run?: () => void) => (
+    <button
+      type="button"
+      role="menuitem"
+      className="editor-overflow-item"
+      disabled={!run}
+      title={run ? undefined : SOON}
+      onClick={() => {
+        close(false);
+        run?.();
+      }}
+    >
+      <Icon name={icon} size={20} />
+      {label}
+    </button>
+  );
+  return (
+    <div className="editor-overflow" ref={holder} onKeyDown={onKeyDown}>
+      <button
+        ref={trigger}
+        type="button"
+        className="editor-orb"
+        aria-label="More"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <circle cx="5" cy="12" r="2" />
+          <circle cx="12" cy="12" r="2" />
+          <circle cx="19" cy="12" r="2" />
+        </svg>
+      </button>
+      {open ? (
+        <div className="editor-overflow-menu" role="menu" aria-label="More">
+          <button
+            type="button"
+            role="menuitem"
+            className="editor-overflow-item"
+            disabled={save.state === 'saved'}
+            aria-disabled={save.state === 'blocked' || undefined}
+            title={save.state === 'blocked' ? save.reason : undefined}
+            onClick={() => {
+              // No dialog opens, so the focus goes back to the button that opened the menu.
+              close(true);
+              save.onSave();
+            }}
+          >
+            {saveLabel(save)}
+          </button>
+          {item('Enter tank code', 'code', onEnterCode)}
+          {item('Share', 'share', onShare)}
+          {item('Publish', 'publish')}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The top bar. Back, the name (tap to rename), Save, Undo, Redo, Enter tank code, Share and Test
+ * in arena work; Publish is shown but off until its step. On the phone (`phone`) the bar is Back,
+ * the name, Test and a menu: undo and redo sit on the canvas, and Save, Enter tank code, Share and
+ * Publish are in the menu.
  */
 export function EditorTopBar({
   name,
   backLabel,
   draft,
+  saved,
+  save,
   canUndo,
   canRedo,
+  phone = false,
+  onRename,
   onBack,
   onUndo,
   onRedo,
@@ -29,8 +187,15 @@ export function EditorTopBar({
    * this session because the device refused it (`unsaved`).
    */
   draft: 'none' | 'saved' | 'unsaved';
+  /** The work is what the library holds (it was saved and nothing changed since). */
+  saved: boolean;
+  save: SaveButton;
   canUndo: boolean;
   canRedo: boolean;
+  /** The phone upright layout. */
+  phone?: boolean;
+  /** The tank got a new name (tap the name to edit it). */
+  onRename: (name: string) => void;
   onBack: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -41,29 +206,51 @@ export function EditorTopBar({
   /** Tests the tank in the arena, or says what is missing. */
   onTest: () => void;
 }) {
+  if (phone)
+    return (
+      <header className="editor-top editor-top-phone" aria-label="Editor tools">
+        <button type="button" className="editor-orb" aria-label={backLabel} onClick={onBack}>
+          <Icon name="back" size={22} />
+        </button>
+        <EditorName name={name} onRename={onRename}>
+          <NameSub draft={draft} saved={saved} />
+        </EditorName>
+        <button
+          type="button"
+          className="editor-orb primary"
+          aria-label="Test in arena"
+          onClick={onTest}
+        >
+          <Icon name="play" size={22} />
+        </button>
+        <OverflowMenu save={save} onEnterCode={onEnterCode} onShare={onShare} />
+      </header>
+    );
   return (
     <header className="editor-top" aria-label="Editor tools">
       <button type="button" className="editor-pill" onClick={onBack}>
         <Icon name="back" size={20} />
         {backLabel}
       </button>
-      <div className="editor-name">
-        <div className="editor-name-line">
-          <strong title={name}>{name}</strong>
-          <button type="button" className="editor-save" disabled title={SOON}>
-            Save
+      <EditorName
+        name={name}
+        onRename={onRename}
+        action={
+          <button
+            type="button"
+            className="editor-save"
+            disabled={save.state === 'saved'}
+            // A refused Save stays pressable: the press says why (a touch screen has no tooltip).
+            aria-disabled={save.state === 'blocked' || undefined}
+            title={save.state === 'blocked' ? save.reason : undefined}
+            onClick={save.onSave}
+          >
+            {saveLabel(save)}
           </button>
-        </div>
-        <div className="editor-name-sub">
-          <span className="editor-version">Not published</span>
-          {draft === 'saved' ? <span className="editor-draft">Draft saved</span> : null}
-          {draft === 'unsaved' ? (
-            <span className="editor-draft failed" role="status">
-              Draft not saved on this device
-            </span>
-          ) : null}
-        </div>
-      </div>
+        }
+      >
+        <NameSub draft={draft} saved={saved} />
+      </EditorName>
       <button
         type="button"
         className="editor-orb"

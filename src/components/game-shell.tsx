@@ -173,8 +173,9 @@ export default function GameShell() {
   /** Drafts whose tank was saved or deleted, still on the device until the profile write lands. */
   const endedDrafts = useRef<string[]>([]);
   // The new editor is shown only when the page was loaded with `?layout=new` (a development
-  // switch, `core/editor-layout.ts`); the in-app address changes that follow drop the query, so it
-  // is read once. Only the editor outside a run: an edit in a run keeps the old one.
+  // switch, `core/editor-layout.ts`), read once. The editor's address keeps the switch while the new
+  // editor is shown (`addressText`), so a reload returns to it. Only the editor outside a run: an
+  // edit in a run keeps the old one.
   const [newEditorAsked] = useState(
     () =>
       typeof window !== 'undefined' &&
@@ -193,6 +194,8 @@ export default function GameShell() {
     [viewer, setViewer] = useState<(ViewerLimits & { avatar: boolean }) | null>(null),
     [storageError, setStorageError] = useState(false),
     [audio, setAudio] = useState<AudioManager | null>(null);
+  // The editor shown is the new one (not for a run's edit); its address keeps the switch.
+  const showsNewEditor = newEditorAsked && editor?.returnTo !== 'game';
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
   // The test arena's slow motion; every visit starts at the normal pace.
   const [pace, setPace] = useState<Pace>(1);
@@ -881,7 +884,21 @@ export default function GameShell() {
     // (`install` always records the progression, which writes the profile.)
     if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
-    setEditor({ ...editor, saved: true });
+    // The draft is gone, so a test in the arena and back must find the saved build, not the one the
+    // editor opened on: it becomes the starting point (a later change starts a draft again).
+    // Only for the new editor, which stays open after a save and has the arena to go to.
+    setEditor({
+      ...editor,
+      saved: true,
+      ...(showsNewEditor
+        ? {
+            // (The id stays: it keys the mounted editor.)
+            initial: { ...structuredClone(design), id: editor.initial.id },
+            history: undefined,
+            redo: undefined,
+          }
+        : {}),
+    });
     refresh();
     return tank;
   }
@@ -901,6 +918,7 @@ export default function GameShell() {
         }
         return;
       }
+      editorLeft.current = true;
       showScreen(editor.returnTo);
       setEditor(null);
       if (editor.returnTo === 'game' && (!editor.upgrade || editor.saved))
@@ -1001,6 +1019,9 @@ export default function GameShell() {
   const sequence = useRef<FrameHistory | null>(null);
   // The editor's own exit request, the very function its "Exit tank creator" button calls.
   const exitGuard = useRef<(() => boolean) | null>(null);
+  // Set by `exitEditor` when the editor goes back to the screen it came from: the answer to an
+  // exit request that no dialog held up.
+  const editorLeft = useRef(false);
   const feedLatest = useRef<(event: FrameEvent) => void>(() => {});
   /**
    * The tank of the library the address names while the editor or the arena shows it
@@ -1062,9 +1083,11 @@ export default function GameShell() {
   }
   function run(command: FrameCommand) {
     if (command.type === 'push' || command.type === 'replace') {
+      // The new editor's address keeps the switch that asked for it, so a reload returns to it.
       (command.type === 'push' ? pushAddress : replaceAddress)(
         command.address,
         command.tank ?? null,
+        showsNewEditor,
       );
       feed({ type: 'settled' }); // a traversal that waited for the push may go on
     } else if (command.type === 'apply') {
@@ -1076,8 +1099,11 @@ export default function GameShell() {
       } else if (command.action === 'open-arena') openArenaOn(command.tank);
       else showScreen(command.action === 'open-library' ? 'library' : 'menu');
     } else if (command.type === 'ask-exit') {
-      exitGuard.current?.(); // the editor opens its dialog, or stays inert: either way it stays
-      feed({ type: 'answered' });
+      // The editor opens its dialog or stays inert (either way it stays), or, the new editor, which
+      // has no dialog to ask first, leaves at once.
+      editorLeft.current = false;
+      exitGuard.current?.();
+      feed({ type: 'answered', left: editorLeft.current });
     } else {
       loadEditorTank(); // the picker's own back
       feed({ type: 'answered' });
@@ -1194,7 +1220,6 @@ export default function GameShell() {
   useLayoutEffect(() => {
     if (!mayReload) appUpdate.cancel();
   }, [appUpdate, mayReload]);
-  const showsNewEditor = newEditorAsked && editor?.returnTo !== 'game';
   return (
     <main
       ref={shell}
@@ -1541,6 +1566,7 @@ export default function GameShell() {
           level={6}
           onWork={keepWork}
           onExit={exitEditor}
+          onSave={saveTank}
           onTestInArena={testFromEditor}
           exitGuard={exitGuard}
         />

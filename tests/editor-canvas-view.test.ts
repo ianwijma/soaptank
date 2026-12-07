@@ -6,9 +6,11 @@ import { STARTER } from '../src/game/data/catalog';
 import {
   artworkReach,
   drawBackdrop,
+  drawHitRings,
   drawInvalidOutlines,
   drawMarquee,
   drawSelection,
+  hitRingRadius,
 } from '../src/game/render/editor-canvas-view';
 import { canvasPixelRatio } from '../src/game/render/sharpness';
 import { tankShapes, type TankShape } from '../src/game/render/tank-shapes';
@@ -222,6 +224,35 @@ describe('invalid outlines', () => {
     expect(arcs[1].args.slice(0, 3)).toEqual([220, 150, 14]);
     drawInvalidOutlines(ctx, view, viewport, 1, [], new Map());
     expect(named('arc')).toHaveLength(2);
+  });
+});
+
+describe('hit rings', () => {
+  const part = (key: string, x: number, over: Partial<TankPart> = {}): TankPart => ({
+    key,
+    type: 1101,
+    twin: '',
+    x,
+    y: 0,
+    radius: 7,
+    scale: 1,
+    rotation: 0,
+    ...over,
+  });
+  test('a part with a hit size larger than its art gets a ring at its hit circle, others none', () => {
+    const { ctx, named } = recorder();
+    drawHitRings(ctx, view, viewport, 1, [
+      part('plain', 0),
+      part('big', 10, { hit: 1.5, radius: 10.5, scale: 2 }),
+      part('exact', 20, { hit: 1 }),
+    ]);
+    const arcs = named('arc');
+    // Radius 10.5 x scale 2 = 21 tank units: 42 pixels at zoom 2, round the part's own spot.
+    expect(arcs).toHaveLength(1);
+    expect(arcs[0].args.slice(0, 3)).toEqual([200, 150, 42]);
+    expect(named('stroke')).toHaveLength(1);
+    expect(hitRingRadius(part('a', 0))).toBe(0);
+    expect(hitRingRadius(part('a', 0, { hit: 2, radius: 14, scale: -0.5 }))).toBe(7);
   });
 });
 

@@ -105,7 +105,8 @@ test('a damaged code is refused: cut short, extra bytes, padding bits, odd marks
   expect(refusal(text([3, 1, ...PART, 0]))).toContain('more after the last part');
   // Same bytes, but the unused low bits of the last character set: another text for one build.
   expect(refusal(`${code.slice(0, -1)}B`)).toContain('standard form');
-  expect(refusal(text([4, 1, ...PART]))).toContain('marks');
+  // Bit 2 is the hit sizes' mark now (hit sizes are not read here: the part is one byte short).
+  expect(refusal(text([8, 1, ...PART]))).toContain('marks');
   expect(refusal(text([3, 0]))).toContain('1 to 400');
   // The type written with a needless extra byte (1003 as 0xEB 0x87 0x00).
   expect(refusal(text([3, 1, 0xeb, 0x87, 0, 0, 0, 0, 1, 0]))).toContain('standard form');
@@ -146,12 +147,13 @@ test('size: 400 parts fit, a count of 401 and a text past the limit are refused 
       rotation: 18000,
       scale: BUILD_LIMITS.maxScale,
       twin: -1,
+      hit: BUILD_LIMITS.maxHit,
     })),
   };
   const code = encodeBuildCode(widest);
   expect(code.length).toBeLessThanOrEqual(MAX_CODE_LENGTH);
   expect(decodeBuildCode(code)).toEqual(widest);
-  expect(MAX_CODE_LENGTH).toBeLessThan(10000);
+  expect(MAX_CODE_LENGTH).toBeLessThan(11000);
   expect(refusal(text([3, 0x91, 0x03]))).toContain('401');
   expect(refusal(`ST2.${'A'.repeat(MAX_CODE_LENGTH)}`)).toContain('too long');
   expect(refusal(`ST2.${'A'.repeat(10 ** 6)}`)).toContain('too long');

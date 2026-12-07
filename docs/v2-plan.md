@@ -13,7 +13,7 @@ Goals, in priority order:
 3. A community forms around it: people build tanks, share them, and fight each other's designs.
 4. Gameplay is improved wherever it is awkward. No rule is fixed.
 
-Soap Tank uses its own artwork and sound and never reads another game's files. It does not have to stay compatible with today's saves and tank codes. It lives in its own repository, `soaptank`, and at its own address, `soaptank.net` (section 3).
+Soap Tank uses its own artwork and sound and never reads another game's files. It does not have to stay compatible with today's saves and tank codes. It lives in its own repository, `soaptank`, and at its own address, `soaptank.wijma.cloud` (section 3; `soaptank.net` is not owned, decided on 2026-12-07).
 
 Out of scope: payments of any kind. The workshop is a free gallery. Artwork the project does not own is never bundled, uploaded or hosted (see `NOTICE.md`).
 
@@ -26,7 +26,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | Topic                                      | Decision                                                                                                                                                                                                                                                                       | State   |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
 | Name                                       | **Soap Tank**, two words, wherever people read it. `soaptank`, one word, wherever a space is not allowed.                                                                                                                                                                      | Decided |
-| Where Soap Tank lives                      | `soaptank.net`.                                                                                                                                                                                                                                                                | Decided |
+| Where Soap Tank lives                      | `soaptank.wijma.cloud`, where it is hosted now and where it is released. The domain `soaptank.net` is not owned, and a later move to another domain is not planned. Changed on 2026-12-07, see "Decided on 2026-12-07, for step 9 (security)". | Decided |
 | Repository                                 | `soaptank` on the maintainer's personal GitHub account, open source.                                                                                                                                                                                                           | Decided |
 | License                                    | `AGPL-3.0-only` for the repository's code, game and backend alike. Chosen so that a hosted copy with changes must publish them. The license cannot cover content kept from the original game, so that content is named in `NOTICE.md` and `README.md` as excluded (section 3). | Decided |
 | Contributor agreement                      | None for now. A contributor license agreement, collected by CLA Assistant, was planned and dropped on 2026-12-01. It can be added back if it is ever needed.                                                                                                                   | Decided |
@@ -46,7 +46,7 @@ Each entry is marked **decided** (the maintainer confirmed it), **proposed** (re
 | Game data                                  | The JSON files in `src/game/data` are hand-maintained source, edited directly and guarded by the tests.                                                                                                                                                                        | Decided |
 | Exact math in the rules                    | The rules use their own sin, cos, atan2 and hypot (`src/game/core/exact-math.ts`) so a run gives the same result in every engine (verified for Bun and V8 only). Chosen on 2026-12-02 after a benchmark of eight options; an npm dependency and WebAssembly were dropped.      | Decided |
 | Frontend hosting                           | Own infrastructure: one container in the homelab k3s cluster behind Cloudflare, at `soaptank.wijma.cloud` (`docs/deployment.md`). Not Vercel. Changed on 2026-12-05.                                                                                                           | Decided |
-| Backend hosting                            | Own infrastructure: a second container in the homelab k3s cluster behind Cloudflare, like the frontend, at `soaptank-api.wijma.cloud` now and `api.soaptank.net` at launch. Built so it can move to another host later. Not Vercel (cost). The rented VPS was dropped on 2026-12-06, see "Decided on 2026-12-06, for step 9". | Decided |
+| Backend hosting                            | Own infrastructure: a second container in the homelab k3s cluster behind Cloudflare, like the frontend, at `api-soaptank.wijma.cloud` (changed on 2026-12-07 from `soaptank-api.wijma.cloud` with `api.soaptank.net` at launch). Built so it can move to another host later. Not Vercel (cost). The rented VPS was dropped on 2026-12-06, see "Decided on 2026-12-06, for step 9". | Decided |
 | Phones                                     | Must run well on a mid-range phone. The maintainer's high-end iPhone is the main test device.                                                                                                                                                                                  | Decided |
 
 ### Artwork, screen and controls
@@ -307,7 +307,7 @@ The maintainer settled these before step 9 of section 8 (the community track: wo
 | In-run Edit menu (workstream H) | It shows the same full list as the new upgrade screen. | Decided |
 | Hosting cost (section 4, "Operations") | No VPS. The backend is hosted in the homelab, so its hosting cost is ideally nothing. | Decided |
 | Backend hosting (section 4, "Backend") | A second container in the homelab k3s cluster, behind Cloudflare, like the game. The rented VPS is dropped. | Decided |
-| Backend domain (section 4, "Backend") | `soaptank-api.wijma.cloud` now, `api.soaptank.net` at launch, together with the frontend. | Decided |
+| Backend domain (section 4, "Backend") | `soaptank-api.wijma.cloud` now, `api.soaptank.net` at launch, together with the frontend. Replaced on 2026-12-07: the API is at `api-soaptank.wijma.cloud` and no move to another domain is planned (see "Decided on 2026-12-07, for step 9 (security)"). | Replaced |
 | Error reporting and uptime (section 4, "Operations") | Self-hosted in the homelab. | Decided |
 | Off-server backups (section 4, "Backend") | The backup goes to the homelab itself. A separate system of the maintainer's, outside this project, copies it off the machine. The project does not build or plan an off-site copy. This replaces the earlier choice of "homelab over SSH". Decided in the second question round of 2026-12-06. | Decided |
 | Publishing before the terms (workstream G; section 8, step 11) | Publishing opens with placeholder terms. | Decided |
@@ -354,7 +354,7 @@ Readings that go beyond the maintainer's words, not confirmed:
 
 Left open by these decisions:
 
-- How many tanks the Suggested section shows, and what it shows for a player without favorites. The record gives only the mix of favorites and one or two random usable tanks.
+- How many tanks the Suggested section shows, and what it shows for a player without favorites. The record gives only the mix of favorites and one or two random usable tanks. Answered later the same day, see "Decided on 2026-12-07, for step 9 (upgrade screen)".
 - Whether the in-run Edit menu gets the Suggested section as well as the full list.
 
 ### Decided on 2026-12-07, for step 9 (editor spec questions)
@@ -388,6 +388,67 @@ Readings that go beyond the maintainer's words, not confirmed:
 - **UNCONFIRMED: counts and storage.** The lead's reading: a count is 0.01 of today's pixel, and the editor stores the same X and Y numbers as count / 100, rounded. A step of 1 is then finer than the twentieths the editor stored before, which the spec found to need no format change. The fixed position precision of the new tank code (workstream D) would be hundredths, and a part and its mirror copies would be linked as the next member of a cycle (up to four parts for the four-way mirror) instead of one partner. The maintainer has not decided either.
 - **UNCONFIRMED: roles against the plan.** The role checkboxes in the Save step add to the earlier role marks. The plan's "one role per build" (workstream D, "The flag stays"; workstream G, "Role rule") stays flagged as open against them (section 9); nothing in workstreams D or G was rewritten for this.
 
+### Decided on 2026-12-07, for step 9 (upgrade screen)
+
+The maintainer answered the open questions of the upgrade screen, and later settled four points of the screen as built. Where a row differs from the text of workstream H, these hold. The Topic column names the line each one settles.
+
+| Topic | Decision | State |
+| --- | --- | --- |
+| Suggested count (workstream H, "As the player's tank") | The Suggested section shows 4 tanks. | Decided |
+| Filling Suggested (workstream H) | Favorites first, filled up with random: up to 3 of the 4 slots are usable favorites and at least 1 is random. Empty favorite slots are filled with random usable tanks. A player with no favorites gets all random. | Decided |
+| Favorites storage (workstream H) | Per profile slot. The profile save gets a new version. | Decided |
+| Randomness of the suggestions (workstream H) | They use their own seeded generator, as the piñata does, not the run's main stream, so existing recorded runs keep their path. | Decided |
+| Size of the upgrade screen (workstream H) | It fills the whole view, not the old 550×450 box. | Decided |
+| More than three usable favorites (workstream H) | A seeded random three show in Suggested. | Decided |
+| The current tank in Suggested (workstream H) | It is left out. | Decided |
+| Edit button on Browse rows (workstream H) | Removed. Rows only pick a tank; editing goes through the Edit menu. | Decided |
+
+### Decided on 2026-12-07, for step 9 (hit size)
+
+Background, facts and not decisions: the new code derives a part's hit circle from its type and scale, so it matches the art. Today 159 built-in parts carry a hand-set, larger circle: 157 in the boss (up to 3.3 times the art; a body extent of 622 against 473 px) and 2 in Ajax, a mini-boss (1.7 times). The other 73 tanks differ by rounding only. It is not a limit on scale.
+
+| Topic | Decision | State |
+| --- | --- | --- |
+| Hit size as a part property (workstream D, "New tank code") | A part may carry its own hit size, separate from the art size, in the tank code. The boss and Ajax then convert to the new code unchanged, with no special case. The maintainer's reason: future bosses and community bosses will be made in the same editor and need the same. | Decided |
+| Limits of the hit size (workstream D) | Only larger than the art, never smaller: 100 % (the art) up to 500 %. | Decided |
+| Who may use a hit size (workstream D) | Any tank, not only bosses, "just to make it easier". | Decided |
+| Hit size in the editor (workstream E, "Right dock") | The editor has a Hit size control, and a part whose hit size is larger than its art must show that on the tank in the editor. | Decided |
+
+Readings that go beyond the maintainer's words, not confirmed:
+
+- **UNCONFIRMED: the form of the Hit size control and the sign on the tank.** The lead's reading is that the control sits below Scale in the same form (a slider plus a typed percent) and that a part with a larger hit size is drawn with a ring at that size. How it is drawn is not decided.
+
+### Decided on 2026-12-07, for step 9 (security)
+
+The maintainer answered the open choices of the backend security design (`docs/backend-security.md`, pull request #215, which the maintainer has not approved yet). Where a row differs from an earlier row or from the text of section 4 or workstream G, these hold. The Topic column names the line each one settles.
+
+| Topic | Decision | State |
+| --- | --- | --- |
+| Session lifetime (section 4, "Security") | 30 days, extended on use, "as a lot of sites do". The maintainer was unsure about a hard upper limit ("maybe with no limit, I don't know"). | Decided |
+| Public reads (section 4, "Security") | Open to any site, without a cookie. | Decided |
+| Preview builds (section 4, "Security") | No login. They read public data only. | Decided |
+| Domains (section 2, "Backend domain"; section 4, "Backend") | The domain `soaptank.net` is not owned. The game is released on `soaptank.wijma.cloud`, where it is hosted now. The API host is `api-soaptank.wijma.cloud` (confirmed). This replaces `soaptank-api.wijma.cloud` with `api.soaptank.net` at launch. A later move to another domain is not planned now. | Decided |
+| Who may ban (workstream G, "Moderation and removal") | Moderators and the owner. | Decided |
+| Secrets in k3s (section 4, "Security") | The homelab's own method. | Decided |
+| Account deletion (workstream G, "Moderation and removal", G17) | Always a soft delete, "just in case they want to return". The username is released at once (the stored name is scrambled; the old name is kept privately so it can be given back). A returning person gets the old username back if it is still free, otherwise picks a new one. This replaces "the personal details are erased" and the proposal to hold a freed handle back. | Decided |
+| Real erasure (workstream G) | A soft-deleted account is kept. A person who asks for full erasure, through Discord, has the Discord id wiped by the owner and can then not return to that account. | Decided |
+| A ban across erasure (workstream G) | A ban survives erasure: a keyed hash of the Discord id is kept for banned accounts. | Decided |
+| IP addresses in logs (section 4, "Security") | They are not kept. | Decided |
+| Privacy page (section 8, step 11) | It goes live together with login, with the real facts. The terms may still be placeholders. | Decided |
+| The `<username>` in imported tank names (workstream G, "Library") | The Discord display name, used once at import and not stored. The public handle is chosen at the first publish. | Decided |
+| Two-step login (workstream G, "Moderation and removal") | Moderators and the owner must have Discord two-step login on before they can use their powers. | Decided |
+| Per-address request limits (workstream G, "Popularity") | The API counts addresses in memory only. They are never written to logs or the database, and are lost on a restart. IP addresses are still not kept (the row above stands). This is a stated exception to "The program keeps nothing in memory between requests" (section 4, "Backend"). | Decided |
+| A returning account (workstream G, "Moderation and removal", G17) | Gets everything back: the username if it is still free (otherwise a new one), the private library, and the name back on the tanks it published. | Decided |
+| Full erasure (workstream G, "Moderation and removal", G17) | Removes the Discord id and the private library. Published tanks stay under "deleted user". Reports the person filed stay, without a name. | Decided |
+| Two-step login check (workstream G, "Moderation and removal") | Moderators and the owner must log in again at least every 7 days to keep their powers. As a player their session lasts as usual. | Decided |
+
+Readings that go beyond the maintainer's words, not confirmed:
+
+- **UNCONFIRMED: no hard upper limit on a session.** The lead's reading of "maybe with no limit, I don't know" is that a session that is used keeps being extended with no maximum age. The maintainer has not confirmed it.
+- **UNCONFIRMED: "username" in the deletion row.** Read as the publisher handle, the only name the server keeps.
+
+Left open by these decisions: nothing. The four questions that the first answers raised (what a returning account gets back, what erasure removes, the per-address limits, the two-step re-check) are answered in the last four rows. The design document (`docs/backend-security.md`) lists the readings that are still unconfirmed, such as how the old username is stored (a build choice).
+
 ### Workshop
 
 | Topic                  | Decision                                                                                                                                                                                                                                                                | State   |
@@ -407,7 +468,7 @@ Readings that go beyond the maintainer's words, not confirmed:
 | Unpublishing           | Not possible. A published tank stays published. Its author can hide it from their own page, and it remains findable elsewhere.                                                                                                                                          | Decided |
 | Removal                | Only by a moderator, after confirming a report. Nothing is ever erased: a removed tank is hidden from everyone and the owner can restore it. A removed tank also leaves every pack.                                                                                     | Decided |
 | Moderators             | One owner account, the maintainer's, appoints and removes moderators and can undo anything a moderator did.                                                                                                                                                             | Decided |
-| Account deletion       | Supported. The account's personal details are erased and its tanks stay, shown under "deleted user".                                                                                                                                                                    | Decided |
+| Account deletion       | Supported, always as a soft delete: the account is kept, its username is released at once, and its tanks stay, shown under "deleted user". Real erasure only on request. Changed on 2026-12-07, see "Decided on 2026-12-07, for step 9 (security)". | Decided |
 | Library                | Two kinds of entry. A subscribed workshop tank follows its latest version and cannot be edited. A copy is the player's own tank, editable, with no link back to the tank it was copied from.                                                                            | Decided |
 | Copies                 | Copying someone's tank, changing it and publishing it as your own is allowed. Exact copies are not refused.                                                                                                                                                             | Decided |
 | Tanks during a run     | A run keeps the versions it started with. Nothing changes mid-run.                                                                                                                                                                                                      | Decided |
@@ -431,7 +492,7 @@ All rows are decided.
 | Identifier            | `soaptank`, where a space is not allowed: the repository, the package name, the itch.io identifier |
 | Environment variables | Prefix `SOAPTANK_`, for example `SOAPTANK_PLAYTHROUGH_LONG_RUN`                                    |
 | Profile storage key   | `soaptank.profile.v1`                                                                              |
-| Website               | `soaptank.net`                                                                                     |
+| Website               | `soaptank.wijma.cloud` (`soaptank.net` is not owned)                                               |
 | Discord server        | Soap Tank                                                                                          |
 | Repository            | `soaptank` on the maintainer's personal GitHub account                                             |
 | itch.io               | Project "Soap Tank", identifier `soaptank` (claimed)                                               |
@@ -562,10 +623,10 @@ A client-side app, served as one container (the Next.js standalone server) on ow
 
 ### Backend
 
-A second container in the homelab k3s cluster, behind Cloudflare, like the frontend (decided on 2026-12-06; the rented VPS is dropped). Its address is `soaptank-api.wijma.cloud` while the game is at `soaptank.wijma.cloud`, and `api.soaptank.net` at launch, when the frontend moves to `soaptank.net`.
+A second container in the homelab k3s cluster, behind Cloudflare, like the frontend (decided on 2026-12-06; the rented VPS is dropped). Its address is `api-soaptank.wijma.cloud`, and the game is at `soaptank.wijma.cloud`, where it is also released (decided on 2026-12-07; `soaptank.net` is not owned and no move to another domain is planned).
 
 - **Stack.** Bun, the Hono web framework, the Drizzle SQL layer and SQLite.
-- **Stateless program, one data file.** The program keeps nothing in memory between requests. All data is in one SQLite file on a persistent disk.
+- **Stateless program, one data file.** The program keeps nothing in memory between requests, with one exception (decided on 2026-12-07): the per-address request counters live in memory only, are never written and are lost on a restart (section 2, "Decided on 2026-12-07, for step 9 (security)"). All persistent data is in one SQLite file on a persistent disk.
 - **Backups.** Nightly copies taken in a way that is safe while the database is in use, with a restore that is actually tried. They go to the homelab itself. A separate system of the maintainer's, outside this project, copies them off the machine; the project builds and plans no off-site copy (decided on 2026-12-06).
 - **Scheduled jobs as plain commands.** Backups, count roll-ups and the weekly pack build. The pack build can be re-run safely and catches up after downtime.
 - **Configuration by environment variables.**
@@ -1057,8 +1118,8 @@ Today the menu has no Continue button. Its "Use saved avatars from previous game
 
 - **Full code.** Holds a whole tank. It is text to copy and paste. Entering one in the "enter tank code" window shows the tank, and the player can then copy it to the library, edit it or try it.
 - **Workshop reference.** A short id pointing to a published tank, which is also what a link carries. Opening one shows the tank's workshop page, where the player can subscribe.
-- **What goes in a full code.** The player-or-enemy flag, and each part in layer order with its type, position, rotation, scale and twin. Twins are referenced by position in the list.
-- **What stays out.** Name, author and ids travel beside the code. Tier, health, speed, reward and difficulty are calculated from the build (workstream K). Each part's radius is looked up from its type and scale, not stored.
+- **What goes in a full code.** The player-or-enemy flag, and each part in layer order with its type, position, rotation, scale and twin. Twins are referenced by position in the list. A part may also carry its own hit size, separate from its art size (decided on 2026-12-07): from 100 % (the art) up to 500 %, never smaller. Any tank may use it, not only bosses.
+- **What stays out.** Name, author and ids travel beside the code. Tier, health, speed, reward and difficulty are calculated from the build (workstream K). Each part's radius is looked up from its type and scale, not stored; a part's own hit size is carried in the code (how a part without one is stored is for workstream D to settle, UNCONFIRMED). Today's built-in parts with a hand-set larger circle (157 parts of the boss and 2 of Ajax) therefore convert to the new code unchanged, with no special case.
 - **The flag stays.** Weapons are registered differently for player and enemy tanks (`src/game/simulation/tank.ts`), so a build is made for one role.
 - **Exact rules for numbers.** One fixed precision, allowed ranges, rotations folded into one range, and a single form of zero. The same placement must always give the same characters.
 - **Part order is kept.** It is the layer order, so it is part of the build.
@@ -1086,6 +1147,7 @@ A new editor at `/editor`, built on the existing editor rule modules (`src/game/
 - **Chosen layout (decided on 2026-12-07; changed from the "Layout" line above).** After three rounds of mockups the maintainer chose variant E1, "Tidy E", with three docks (section 2, "Decided on 2026-12-07, for step 9 (mockups)"). One responsive editor; on a phone it is used upright only and has every feature of the desktop editor.
   - **Left dock.** Pill tabs: the available parts, and an ordered list of the parts placed on the tank. The available parts are grouped by the game's own category names: Body, Primary, Secondary, Passive, Behavior. The order of the placed parts is the height a part is drawn at. Several parts can be selected. A part and its mirror copies share one row with a mirror mark and move together. The list's menu has to top, to bottom, up one, down one and delete, and rows can be dragged. There are no layers.
   - **Right dock.** About 250 px wide, for the selected part only: rotation, scale below it, X and Y, and nudging. Rotation is a slider plus typed whole degrees. Scale has the same form, a slider plus a typed percent, from 25 to 300 % (decided on 2026-12-07, "editor spec questions"; the earlier "no scale control" no longer holds). X and Y are whole numbers in hundredths: 12.35 shows as 1235. With several parts selected it shows the count; nudge and rotate apply to all of them, and X and Y show only when they are equal.
+  - **Hit size (decided on 2026-12-07; the form is UNCONFIRMED).** The editor has a Hit size control, from 100 % (the art) up to 500 %, and a part whose hit size is larger than its art shows that on the tank in the editor. The lead's reading: the control sits below Scale in the same form (slider plus typed percent) and the part is drawn with a ring at its hit size. The maintainer has not decided either.
   - **Nudge.** Counted in the same hundredths as X and Y: the arrow key moves 1, Ctrl 10, Shift 50, Ctrl and Shift together 100. There is no step chooser; the panel shows the step that applies while the keys are held. On a phone, tapping the centre of the nudge pad cycles the step through 1, 10, 50 and 100.
   - **Mirror.** Horizontal, vertical and four-way, as icons only in a small dock. These buttons are the only mirror control; a part has no "Mirror copy" switch of its own. With nothing selected the mode counts for new parts only. With a part selected, clicking a mode changes that part: its copies are added or removed to match. A part snaps to each active mirror line.
   - **Top left.** The tank's name and its current version. Tapping the name edits it. A Save button next to it writes the draft to the library. A tank that was never published shows "Not published". The role checkboxes are in the Save step, built together with workstream G's role rule; the stats show the player's values when "usable by player" is ticked. Align centre and Load tank are dropped.
@@ -1192,7 +1254,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 - **During a run** the versions in play are fixed. An update takes effect from the next run.
 - **Guest.** Without login the library is kept on the device. Clearing the browser's storage clears it.
 - **Account.** With login the library is tied to the account and follows the player to other devices. This arrives with the workshop backend; until then every library is a guest library.
-- **First login (decided on 2026-12-06).** As part of account creation the game finds the local tanks in all six profile slots (tanks are stored per slot) and asks whether to import them into the account. Each gets a placeholder name, `<username> tank 1` and so on, which the player can change. Import makes private, unpublished copies in the account; the local tanks stay in their profiles.
+- **First login (decided on 2026-12-06).** As part of account creation the game finds the local tanks in all six profile slots (tanks are stored per slot) and asks whether to import them into the account. Each gets a placeholder name, `<username> tank 1` and so on, which the player can change. The `<username>` is the Discord display name, used once at import and not stored; the public handle is chosen at the first publish (decided on 2026-12-07). Import makes private, unpublished copies in the account; the local tanks stay in their profiles.
 
 **Publishing and versions.**
 
@@ -1228,7 +1290,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 - **Removal hides, it never erases.** A removed tank disappears from listings, packs and link caches, and nobody but the owner can reach it. Its data stays on the server.
 - **Everything can be undone.** Every moderator action is logged with who did it and when. The owner can restore one tank, or undo everything one moderator did in a period, in case an account is misused or taken over.
 - **Limits of removal.** Copies already installed on a device cannot be recalled; the game drops them the next time it is online.
-- **Account deletion.** Supported, because the server stores personal data (a Discord id and a handle) and European privacy law lets people have theirs erased. The personal details are erased for good. Published tanks stay, shown under "deleted user". This is the one case where something is truly erased.
+- **Account deletion (changed on 2026-12-07).** Supported, because the server stores personal data (a Discord id and a handle) and European privacy law lets people have theirs erased. A deletion is always a soft delete, in case the person wants to return: the account is kept, its username is released at once (the stored name is scrambled; the old name is kept privately so it can be given back), and its tanks stay, shown under "deleted user". A returning person gets everything back: the old username if it is still free (otherwise they pick a new one), the private library and their name on the tanks they published. Real erasure happens only on request, through Discord: the owner wipes the Discord id, and the person can then not return to that account. Erasure removes the Discord id and the private library; published tanks stay under "deleted user" and reports the person filed stay without a name. A ban survives erasure: a keyed hash of the Discord id is kept for banned accounts. This is the one case where something is truly erased, and only on request.
 - **Bans and appeals (decided on 2026-12-06).** A ban stops publishing and reporting, not playing or browsing. An appeal goes through the Soap Tank Discord server.
 - **Terms.** A statement of what a publisher agrees to, including that publishing is permanent. Publishing opens with placeholder terms (decided on 2026-12-06); the final terms come with the public launch (section 8, step 11).
 - **Also needed.** A name filter.
@@ -1254,7 +1316,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 
 - **Today** it offers at most three tanks: one default each for the tier below, the same tier and the tier above (`getOffers` in `src/game/simulation/world.ts`).
 - **Soap Tank** makes every tank the player can use at the new level available: built-in tanks, their own tanks and subscribed workshop tanks. There can be many, so the screen needs grouping by tier, scrolling, and both search and favorites (decided on 2026-12-06). It does not show them all at once; see "Layout" below (decided on 2026-12-07).
-- **Layout (decided on 2026-12-07; changed from showing every tank at once).** Showing every tank at once is too much. A Suggested section comes first, and the full list sits in a separate Browse panel. Where the search and the favorites sit in that layout is not decided. Suggested is a mix with no toggle: mostly the player's favorites, plus one or two random usable tanks. How many it shows, and what it shows for a player without favorites, is not decided.
+- **Layout (decided on 2026-12-07; changed from showing every tank at once).** Showing every tank at once is too much. A Suggested section comes first, and the full list sits in a separate Browse panel. Where the search and the favorites sit in that layout is not decided. Suggested is a mix with no toggle: mostly the player's favorites, plus one or two random usable tanks. It shows 4 tanks: up to 3 are usable favorites and at least 1 is random; empty favorite slots are filled with random usable tanks, and a player without favorites gets all random. With more than three usable favorites, a seeded random three show. The current tank is left out. The suggestions use their own seeded generator, not the run's main stream, so recorded runs keep their path. Favorites are stored per profile slot, and the profile save gets a new version. The screen fills the whole view, not the old 550×450 box, and Browse rows only pick a tank (editing goes through the Edit menu). All decided on 2026-12-07, see "Decided on 2026-12-07, for step 9 (upgrade screen)".
 - **Cards (decided on 2026-12-07).** A card shows the tank's primary, secondary and passive weapon by full name, as today's screen does, which the first mockups had lost. The label is "Tier", never "Class".
 - **The in-run Edit menu** shows the same full list as the new upgrade screen (decided on 2026-12-06). Whether it also gets the Suggested section is not decided.
 - **Usable** means the tank is marked usable by the player (role rule, workstream G), its tier is unlocked, its weapons are unlocked and its weapon points fit the level's budget.
@@ -1396,7 +1458,7 @@ Players report problems and ideas from inside the game, as issues in the private
 - **Accessibility.** Menus, the editor and the workshop are usable by keyboard with a visible focus. Text has enough contrast. A setting reduces flashes and screen shake.
 - **Mockups for new screens.** Every new screen gets mockups that the maintainer judges before it is built: 4 variants for the editor (workstream E), 2 for each other screen, such as the enemy sources screen, the upgrade screen and the workshop pages (decided on 2026-12-06). New screens follow the style the game has today: the first mockups of the enemy sources and upgrade screens were rejected for looking completely apart from the bubbly feeling of the current game (decided on 2026-12-06). Three rounds on 2026-12-07 chose the enemy sources layout, the upgrade screen layout and the editor layout (section 2, "Decided on 2026-12-07, for step 9 (mockups)").
 - **Works without the backend.** The game, the editor and installed packs keep working when the server is down or the device is offline.
-- **Name and rights.** Soap Tank lives at `soaptank.net` (section 3). The name and the documents are Soap Tank's own. The stand-in artwork still uses part names, texts, layouts and colors taken from the original game (`NOTICE.md`), and those stay for now by decision. Before the public launch come the artwork overhaul and the terms under which players publish tanks.
+- **Name and rights.** Soap Tank lives at `soaptank.wijma.cloud` (section 3; `soaptank.net` is not owned). The name and the documents are Soap Tank's own. The stand-in artwork still uses part names, texts, layouts and colors taken from the original game (`NOTICE.md`), and those stay for now by decision. Before the public launch come the artwork overhaul and the terms under which players publish tanks.
 
 ## 8. Order and dependencies
 
@@ -1418,7 +1480,7 @@ Players report problems and ideas from inside the game, as issues in the private
 
    Pull requests of later sub-steps that depend on nothing earlier may run alongside D. Each still merges on its own (decided on 2026-12-06).
 10. **I. Further gameplay:** tiers 7 and 8, then the endgame.
-11. **Public launch** at `soaptank.net`: the artwork overhaul, the publishing terms, and feedback from the game (L1 and L2) covered by the privacy page.
+11. **Public launch**, the release on `soaptank.wijma.cloud`: the artwork overhaul, the publishing terms, and feedback from the game (L1 and L2) covered by the privacy page.
 12. **Later:** link preview images, community-made bosses, difficulty levels.
 
 **J. Own artwork and sound** runs alongside from step 6: the stand-in artwork stops being a fallback, own sound effects and music replace the placeholders, and new parts get artwork as they are added.
@@ -1436,7 +1498,6 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 - Tank roles (workstream G, "Role rule"): how the two role marks enter the code and the build's identity (workstream D still says a build is made for one role), how "the same stats" relates to the player health factor per tier (section 2, step 6), and what a tank marked for both does where one role is picked: the editor's Test, the code window and publishing.
 - Whether old codes from the original game equal today's format (workstream D, "Today's codes"). A fact to check, then report, before that part is built.
 - The GP and BP caps for tiers 7 and 8 are left to step 12 by decision (section 2, "Decided on 2026-12-07, for step 9 (mockups)"). Step 9 keeps today's cap of 100 BP.
-- How many tanks the upgrade screen's Suggested section shows, and what it shows for a player without favorites (workstream H).
 
 **Proposed, not yet confirmed:**
 
@@ -1457,6 +1518,8 @@ Also decided for step 9 and recorded in section 2 ("Decided on 2026-12-06, for s
 Also decided for step 9 on 2026-12-07 and recorded in section 2 ("Decided on 2026-12-07, for step 9 (mockups)"): the style of the mockups, the enemy sources layout, the editor on a phone, the editor tools, the mirror modes, the editor layout, no layers and the placed-parts list with its menu, several parts selected, the point caps of tiers 7 and 8, the upgrade screen layout and cards, the suggested tanks and the word "Tier". The scale control and the nudge steps first decided that day were replaced by the answers below.
 
 Also decided for step 9 on 2026-12-07 and recorded in section 2 ("Decided on 2026-12-07, for step 9 (editor spec questions)"): the Save button, the "Not published" label, the role checkboxes in the Save step, renaming, the editor in a run, the scale control back with its 25 to 300 % range, the category names, dropping Align centre and Load tank, no mini-map on a phone, the mirror buttons as the only mirror control, X and Y in hundredths, the nudge steps 1, 10, 50 and 100, parts past the edge, the shortcuts, snapping to each active mirror line and the rotation input.
+
+Also decided for step 9 on 2026-12-07 and recorded in section 2 ("Decided on 2026-12-07, for step 9 (upgrade screen)"): the 4 Suggested tanks and how they are filled, favorites per profile slot, the suggestions' own seeded generator, the upgrade screen filling the whole view, a seeded three of many favorites, the current tank left out, and no Edit button on Browse rows. In "(hit size)": a hit size per part, from 100 % to 500 % of the art, for any tank, with a control and a sign in the editor. In "(security)": the session lifetime, open public reads, previews without login, the API host `api-soaptank.wijma.cloud` and no domain move, who may ban, secrets by the homelab's method, soft deletion of accounts with erasure on request, a ban surviving erasure, no IP addresses kept, the privacy page with login, the display name used once at import, and two-step login for moderators and the owner.
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 

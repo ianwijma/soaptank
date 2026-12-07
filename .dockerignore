@@ -1,6 +1,8 @@
 .git
 **/node_modules
 .next
+server/dist
+data
 out
 test-results
 playwright-report

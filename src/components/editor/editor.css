@@ -102,6 +102,45 @@
 .editor-save:hover:not(:disabled) {
   background: #c9faff50;
 }
+/* A Save that is refused stays pressable, so that the press can say why. */
+.editor-save[aria-disabled='true'],
+.editor-overflow-item[aria-disabled='true'] {
+  opacity: 0.55;
+}
+/* The name: a plain-looking button that turns into a field (decision 41). */
+.editor-rename {
+  display: block;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-bottom: 1px dashed #9ccad655;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+.editor-rename:hover {
+  border-bottom-color: #d2fbff;
+}
+.editor-rename-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid #d2fbff;
+  border-radius: 10px;
+  background: #071f2c;
+  color: #fff;
+  font: inherit;
+}
+.editor-rename-input:focus {
+  outline: none;
+}
 .editor-name-sub {
   display: flex;
   align-items: center;
@@ -1107,7 +1146,8 @@
   white-space: nowrap;
 }
 
-/* A narrow window: one column, the docks above and below the canvas (the phone layout comes later). */
+/* A narrow window that is not held upright (a landscape phone): one column, the docks above and
+   below the canvas. An upright one has the phone layout below. */
 @media (max-width: 899px) {
   .editor-screen {
     grid-template-columns: minmax(0, 1fr);
@@ -1136,4 +1176,238 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
+}
+
+/* --- Phone, held upright (decisions 20 and 21) -------------------------------------------------
+   Top bar, the two bars (gun points, complexity), the canvas with Fit and no mini-map, a sheet and
+   a tab bar (Parts, Placed, Edit, Stats). Rows are named, so a folded sheet leaves the tab bar
+   where it is. */
+.editor-screen[data-phone] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(176px, 1fr) auto auto;
+  gap: 8px;
+  overflow-y: auto;
+}
+.editor-screen[data-phone] > .editor-top {
+  grid-row: 1;
+}
+.editor-screen[data-phone] > .editor-phone-meters {
+  grid-row: 2;
+}
+.editor-screen[data-phone] > .editor-canvas {
+  grid-row: 3;
+  min-height: 176px;
+}
+.editor-screen[data-phone] > .editor-phone-sheet {
+  grid-row: 4;
+}
+.editor-screen[data-phone] > .editor-phone-bar {
+  grid-row: 5;
+}
+.editor-top-phone {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.editor-top-phone .editor-name {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  padding: 5px 14px;
+}
+.editor-top-phone .editor-name-line strong {
+  font-size: 16px;
+}
+.editor-top-phone .editor-name-sub {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* No room for "to library" next to "Not published" on a phone. */
+.editor-top-phone .editor-draft-more {
+  display: none;
+}
+.editor-orb.primary {
+  background: radial-gradient(ellipse at 45% 50%, #b6e6ed88, #8bd6e655 60%, #9cecff33);
+}
+.editor-overflow {
+  position: relative;
+  flex: none;
+}
+.editor-overflow-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 10px;
+  background: #12232df5;
+  border: 1px solid #b6e8f433;
+  box-shadow: 0 10px 35px #00131f66;
+  color: #e1f5f7;
+}
+.editor-overflow-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+.editor-overflow-item:hover:not(:disabled),
+.editor-overflow-item:focus-visible {
+  background: #a2d8e93a;
+}
+.editor-overflow-item:disabled {
+  opacity: 0.35;
+}
+.editor-phone-meters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 8px 14px 10px;
+  background: #0c3f52d9;
+  border: 1px solid #c7f4ff3b;
+  border-radius: 13px;
+  box-shadow: 0 8px 40px #06273d40;
+}
+.editor-phone-meters .editor-meter-head {
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.editor-phone-meters .editor-meter-head strong {
+  font-size: 17px;
+}
+.editor-phone-meters .editor-meter-bar {
+  height: 10px;
+}
+/* Undo and redo down the left edge of the canvas, the zoom column (with Fit) down the right. */
+.editor-phone-history {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.editor-screen[data-phone] .editor-zoom {
+  left: auto;
+  right: 8px;
+  top: 8px;
+  flex-direction: column;
+  gap: 0;
+}
+.editor-screen[data-phone] .editor-zoom output {
+  min-width: 0;
+  padding: 2px 0;
+  font-size: 12px;
+}
+.editor-phone-sheet {
+  height: clamp(200px, 40dvh, 460px);
+  overflow-y: auto;
+  padding: 12px;
+  background: #0c3f52f2;
+  border: 1px solid #c7f4ff3b;
+  border-radius: 13px;
+  box-shadow: 0 8px 40px #06273d40;
+}
+.editor-phone-panel {
+  height: 100%;
+}
+/* The selected part's dock sits in the sheet, which is its panel. */
+.editor-phone-sheet .editor-dock {
+  padding: 0;
+  overflow: visible;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+/* Parts and Placed fit the sheet when they can; when not, the sheet scrolls and nothing in them is
+   squeezed (a flex item shrinks to nothing by default). */
+.editor-phone-sheet .editor-available > *,
+.editor-phone-sheet .editor-placed > * {
+  flex-shrink: 0;
+}
+.editor-phone-sheet .editor-cards {
+  min-height: 196px;
+}
+.editor-phone-sheet .editor-placed-frame {
+  min-height: 176px;
+}
+/* The categories scroll sideways instead of wrapping into rows that eat the sheet. */
+.editor-phone-sheet .editor-pills {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.editor-phone-sheet .editor-chip {
+  flex: none;
+}
+.editor-phone-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.editor-phone-stats .editor-facts {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+.editor-phone-stats .editor-facts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  border-bottom: 1px solid #8dd6eb22;
+}
+.editor-phone-stats .editor-facts dt {
+  font-size: 14px;
+  color: #b9e5ef;
+}
+.editor-phone-stats .editor-facts dd {
+  margin: 0;
+  font-size: 16px;
+}
+.editor-phone-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px;
+  background: #0c3f52f2;
+  border: 1px solid #c7f4ff3b;
+  border-radius: 13px;
+  box-shadow: 0 8px 40px #06273d40;
+}
+.editor-phone-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  border-radius: 10px;
+  background: transparent;
+  color: #b9e5ef;
+  font-size: 12px;
+}
+.editor-phone-tab[aria-selected='true'] {
+  background: #a2d8e955;
+  color: #fff;
+  box-shadow: inset 0 0 12px #c9fdff22;
+}
+.editor-phone-tab .editor-count {
+  position: absolute;
+  top: 0;
+  left: calc(50% + 8px);
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 11px;
 }

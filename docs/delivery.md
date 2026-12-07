@@ -49,6 +49,7 @@ Each kind of test has its own job, so a failure names its kind.
 | Changed files | Every event | Decides whether any code changed | 5 minutes |
 | Format and rule tests | Every event | `bun run format:check`, `bun run typecheck`, `bun run lint` and `bun run test` | 10 minutes |
 | Recorded runs | Every event | `bun run test:recorded`: replays the stored runs in `recordings/` without a browser or a build | 10 minutes |
+| Backend tests | Every event | `bun run test:server` (the backend's tests in `server/test`, each on a throwaway database) and `bun run server:build` (the container's bundle) | 10 minutes |
 | Browser slice 1 to 15 | Every event | A production build and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 15 minutes each, for now (was 10; slice 3 runs at about 10 minutes, [#142](https://github.com/ianwijma/soaptank/issues/142)) |
 | Bot playthrough | Every event | A production build, then `e2e/playthrough.spec.ts` and `e2e/recorded-run.spec.ts` (one stored recording replayed in the browser) | 15 minutes |
 | Rules, build and browser | Every event | The merge gate. It succeeds only when every job above succeeded or was skipped on purpose | 5 minutes |
@@ -74,7 +75,7 @@ The slices and the playthrough job together run every browser test once. The `Re
 - **One setting.** `SHARD_WEIGHTS` in the `Changed files` job holds one number per slice: about how many tests that slice should get. Playwright keeps a file whole, so a slice can get a few more or fewer. The number of weights is the slice count.
 - **Why weights.** Playwright cuts the tests, in file order, into one run of consecutive tests per slice. Equal test counts gave very unequal times; one slice took 4.5 minutes. The weights are meant to make the slowest slice shortest; the measured slice times are above.
 - **A big file is made cuttable.** A file of many tests that each take seconds (the window-shape matrices, `edit-flow`, `profile-selector`, `art-buckets`, `app-frame`, `creator-point`) sets `test.describe.configure({ mode: 'parallel' })`, so every test is its own unit and a slice boundary can fall inside it. The run still has one worker. A new matrix file does the same, and runs one app start per case.
-- **At most 15 slices.** GitHub's free plan runs 20 jobs at once. The slices, the playthrough, the rule tests and the recorded runs start together (15 + 3 = 18 jobs); more jobs than fit wait in a queue and slow the run.
+- **At most 15 slices.** GitHub's free plan runs 20 jobs at once. The slices, the playthrough, the rule tests, the recorded runs and the backend tests start together (15 + 4 = 19 jobs); more jobs than fit wait in a queue and slow the run.
 - **When tests are added or removed,** Playwright scales the weights. Every test still runs once, but the balance drifts. Re-measure from the `browser-timings-slice-*` artifacts when a slice gets slow.
 - **`PWTEST_SHARD_WEIGHTS` is an internal Playwright setting,** not a documented option. `@playwright/test` is pinned to an exact version. If an upgrade drops the setting, the slices fall back to equal test counts: slower, but still every test once. Check the slice times after an upgrade.
 

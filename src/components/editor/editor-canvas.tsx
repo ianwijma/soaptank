@@ -32,9 +32,11 @@ import { partAtPoint, partHitsPoint } from '@/game/render/editor-canvas-hit';
 import {
   artworkReach,
   drawBackdrop,
+  drawHitRings,
   drawInvalidOutlines,
   drawMarquee,
   drawSelection,
+  hitRingRadius,
   type MirrorLine,
 } from '@/game/render/editor-canvas-view';
 import { tankShapes } from '@/game/render/tank-shapes';
@@ -130,11 +132,11 @@ export function EditorCanvas({
     ring = CLASS_RINGS[Math.max(0, Math.min(CLASS_RINGS.length, tier) - 1)];
   const fit = (size: Viewport): EditorView => {
     const reachOf = new Map(parts.map((p) => [p, reach.get(p.key)] as const));
-    return fitTank(
-      parts,
-      size,
-      ring,
-      (part) => reachOf.get(part as TankPart) ?? Math.abs(part.radius * part.scale),
+    return fitTank(parts, size, ring, (part) =>
+      Math.max(
+        reachOf.get(part as TankPart) ?? Math.abs(part.radius * part.scale),
+        hitRingRadius(part as TankPart),
+      ),
     );
   };
 
@@ -187,6 +189,7 @@ export function EditorCanvas({
       },
       view.zoom * dpr,
     );
+    drawHitRings(ctx, view, viewport, dpr, parts);
     drawInvalidOutlines(
       ctx,
       view,
@@ -400,6 +403,7 @@ export function EditorCanvas({
       aria-label="Tank"
       data-parts={parts.length}
       data-invalid={invalid.size}
+      data-hit-rings={parts.filter((p) => hitRingRadius(p) > 0).length}
       data-placing={onPlace ? '' : undefined}
       data-selected={selection.keys.length}
       data-view={`${view.zoom} ${view.centerX} ${view.centerY}`}

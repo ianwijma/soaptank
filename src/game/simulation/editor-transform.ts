@@ -1,5 +1,6 @@
 import type { TankPart } from '../core/types';
 import { displayRotation } from '../core/display-values';
+import { hitRadius } from '../core/tank-build';
 import { type MirrorOp, groupKeys, mirrored } from './editor-mirror';
 import { validPlacement } from './editor-placement';
 import type { PartSelection } from './editor-selection';
@@ -30,6 +31,11 @@ export const nextNudgeStep = (step: number): NudgeStep =>
 export const SCALE_MIN_PERCENT = 25;
 export const SCALE_MAX_PERCENT = 300;
 export const toPercent = (scale: number) => Math.round(scale * 100);
+/** Hit size in whole percent of the art: 100 (the art itself, no hit size) to 500 (decision 64). */
+export const HIT_MIN_PERCENT = 100;
+export const HIT_MAX_PERCENT = 500;
+export const clampHitPercent = (percent: number) =>
+  Math.max(HIT_MIN_PERCENT, Math.min(HIT_MAX_PERCENT, Math.round(percent)));
 /** Whole degrees as the dock shows them, -179 to 180: 180 and -180 face the same way. */
 export const shownRotation = (rotation: number) => {
   const whole = Math.round(displayRotation(rotation)) || 0;
@@ -185,9 +191,40 @@ export function setScale(parts: TankPart[], selection: PartSelection, percent: n
 }
 
 /**
- * What the right dock shows for the selection. `x`, `y` (counts), `rotation` (whole degrees) and
- * `scale` (whole percent) are the shared value, or undefined when the groups differ ("mixed").
- * One group always has all four. `centre` is where typed X and Y move the selection to.
+ * Give every selected group one hit size, in whole percent of the art within 100 to 500; copies
+ * get the same. 100 % is no hit size: the part loses its `hit` and its hit circle is the art's.
+ * `radius` follows the hit size (`hitRadius`), which is what collision, the body extent and the
+ * editor's limits read. The ring check counts the radius of bodies only, so a larger hit size can
+ * push a body past its tier's ring (the canvas outlines it and saving is blocked, as for any part
+ * past the edge); a weapon's hit size changes the tank's own radius, not that check.
+ *
+ * A part whose hit size already shows as the asked percent is left as it is: a loaded 131.79 %
+ * reads 132, and letting a slider go there must not round it.
+ */
+export function setHit(parts: TankPart[], selection: PartSelection, percent: number) {
+  if (!Number.isFinite(percent)) return parts;
+  const hit = clampHitPercent(percent) / 100,
+    changed = new Map<string, TankPart>();
+  for (const unit of unitsOf(parts, selection))
+    for (const { part } of unit.members) {
+      if (hit === 1) {
+        if (part.hit === undefined) continue;
+        const plain: TankPart = { ...part, radius: hitRadius(part.type) };
+        delete plain.hit;
+        changed.set(part.key, plain);
+      } else if (
+        part.hit !== hit &&
+        !(part.hit !== undefined && toPercent(part.hit) === toPercent(hit))
+      )
+        changed.set(part.key, { ...part, hit, radius: hitRadius(part.type, hit) });
+    }
+  return apply(parts, changed);
+}
+
+/**
+ * What the right dock shows for the selection. `x`, `y` (counts), `rotation` (whole degrees),
+ * `scale` and `hit` (whole percent) are the shared value, or undefined when the groups differ
+ * ("mixed"). One group always has all five. `centre` is where typed X and Y move the selection to.
  */
 export interface TransformReadout {
   /** Selected groups. */
@@ -198,6 +235,8 @@ export interface TransformReadout {
   y: number | undefined;
   rotation: number | undefined;
   scale: number | undefined;
+  /** The hit size as whole percent of the art; a part without one reads 100. */
+  hit: number | undefined;
   centre: { x: number; y: number };
 }
 export function transformReadout(
@@ -219,6 +258,7 @@ export function transformReadout(
     // 180 and -180 face the same way: the readout has one name for it.
     rotation: shared((p) => shownRotation(p.rotation)),
     scale: shared((p) => toPercent(p.scale)),
+    hit: shared((p) => toPercent(p.hit ?? 1)),
     centre,
   };
 }

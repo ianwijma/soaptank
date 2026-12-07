@@ -17,7 +17,9 @@
 // area the frame is not going to show (the editor was asked to exit and has not confirmed yet,
 // the editor is inert, the traversal is refused), the address of the area it shows is pushed:
 // the address bar reads right at once, and the entries that were ahead are dropped, as after any
-// ordinary navigation. Confirming the editor's dialog is an ordinary area change in the app.
+// ordinary navigation. Confirming the editor's dialog is an ordinary area change in the app. An
+// editor with no dialog (the new editor) answers by leaving at once: that is the traversal's own
+// area change, and nothing is pushed.
 //
 // Only the browser's latest position matters. A traversal that arrives while the sequencer is
 // busy replaces the one waiting (the browser already stands on it; the earlier ones are history),
@@ -93,8 +95,12 @@ export type FrameEvent =
   | { type: 'pop'; address: FrameAddress | null; tank?: string | null }
   /** Time passed (a push, a stage step): see whether a waiting traversal can go on. */
   | { type: 'settled' }
-  /** The shell ran `ask-exit` or `close-picker`: the editor has answered, whatever it said. */
-  | { type: 'answered' };
+  /**
+   * The shell ran `ask-exit` or `close-picker`: the editor has answered, whatever it said.
+   * `left`: the editor to exit has already left, with no dialog to ask first (the new editor); the
+   * screen it returned to is not committed yet.
+   */
+  | { type: 'answered'; left?: boolean };
 
 /**
  * `tank` is the library tank an address names: written after the path in a push, and the tank to
@@ -222,9 +228,15 @@ function drain(state: FrameHistory, view: FrameView): FrameStep {
   );
 }
 
-function answered(state: FrameHistory, view: FrameView): FrameStep {
+function answered(state: FrameHistory, view: FrameView, left: boolean): FrameStep {
   if (state.phase !== 'handling' || !state.current) return step(state);
   const done = { ...state, current: null };
+  // The editor had no dialog to ask first and left at once (the new editor): the screen it goes
+  // to is committed next, and the browser already stands on that place, as for any traversal's
+  // area change. Nothing is pushed: the shown view is still the editor's, and its address on top
+  // would be an entry of the editor that Back returns to (and would cut off what Forward goes to).
+  // A traversal that overtook this one waits for the commit.
+  if (left) return step({ ...done, phase: 'settling', applied: true });
   // A later traversal overtook the one that was answered: the browser stands there now, and
   // that one is handled from the area the frame shows.
   if (done.pending) return drain({ ...done, phase: 'idle' }, view);
@@ -286,6 +298,6 @@ export function advance(state: FrameHistory, event: FrameEvent, view: FrameView)
     case 'settled':
       return state.phase === 'settling' && !state.applied ? drain(state, view) : step(state);
     case 'answered':
-      return answered(state, view);
+      return answered(state, view, event.left === true);
   }
 }
