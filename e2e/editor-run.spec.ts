@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import type { TankDesign } from '../src/game/core/types';
 import { STARTER, builtInTank, openCurrentTankEditor, startSeededRun } from './helpers/run-edit';
 
@@ -148,5 +149,71 @@ test("a save in a run judges an enemy-flagged progression tank by the player's g
   await expect(page.locator('.editor-facts')).toContainText('Usable from level—');
   await header(page).getByRole('button', { name: /^Save/ }).click({ force: true });
   await expect(page.locator('.editor-notice')).toContainText('Not enough Gun Points!');
+  expect(errors).toEqual([]);
+});
+
+test("the editor's keys are the editor's in a run, not the game's", async ({ page }) => {
+  const { edit, errors } = await guardedRun(page);
+  await openCurrentTankEditor(page, edit);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  // The game's window listener must not cancel a button's keyboard activation: Space on the name
+  // opens its field, as it does outside a run.
+  const name = header(page).locator('.editor-rename');
+  await name.focus();
+  await page.keyboard.press('Space');
+  await expect(header(page).getByRole('textbox', { name: 'Tank name' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the browser's Back from a run's editor returns to the upgrade screen and adds no history", async ({
+  page,
+}) => {
+  const { edit, errors } = await guardedRun(page);
+  await edit.click();
+  await expect(upgrade(page)).toBeVisible();
+  const entries = () =>
+    page.evaluate(() => {
+      const navigation = (window as any).navigation;
+      return { count: navigation.entries().length as number, index: navigation.currentEntry.index };
+    });
+  const before = await entries();
+  await upgrade(page).getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  await expect(upgrade(page)).toBeVisible();
+  // The editor's entry is one Forward away; nothing was pushed on top of it.
+  expect(await entries()).toEqual({ count: before.count + 1, index: before.index });
+  expect(errors).toEqual([]);
+});
+
+test('a part id dropped on the canvas is held to the unlocks of the level', async ({ page }) => {
+  const parts: { id: number; name: string; tier: number }[] = JSON.parse(
+    readFileSync('src/game/data/parts.json', 'utf8'),
+  );
+  // A primary weapon that a level-1 run has not unlocked.
+  const locked = parts.find((part) => Math.floor(part.id / 1000) === 2 && part.tier >= 4)!;
+  const minnow: TankDesign = { ...STARTER, id: 'run-minnow', name: 'Run Minnow' };
+  const { edit, errors } = await startSeededRun(page, [STARTER, minnow], RUN);
+  await openCurrentTankEditor(page, edit);
+  await viewSettled(page);
+  const placed = page.locator('.editor-count');
+  const before = Number(await placed.innerText());
+  // The canvas takes drops while a card is armed (a drag arms nothing by itself here).
+  await page.locator('.editor-card[data-part="1001"]').click();
+  // A drag from another window carries any part id: the canvas does not trust it.
+  const transfer = await page.evaluateHandle((id) => {
+    const data = new DataTransfer();
+    data.setData('application/x-soaptank-part', String(id));
+    return data;
+  }, locked.id);
+  const box = (await page.locator('.editor-canvas-draw').boundingBox())!;
+  await page.locator('.editor-canvas-draw').dispatchEvent('drop', {
+    dataTransfer: transfer,
+    clientX: box.x + box.width / 2 + 90,
+    clientY: box.y + box.height / 2 + 60,
+  });
+  await expect(page.locator('.editor-available-message')).toContainText('Unlocks at level');
+  await expect(placed).toHaveText(String(before));
   expect(errors).toEqual([]);
 });

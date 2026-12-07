@@ -7,7 +7,8 @@ import { editorStatsBar } from '@/game/core/editor-stats-bar';
 import type { TankDesign, TankPart, Vec } from '@/game/core/types';
 import { withCalculatedFields } from '@/game/simulation/design-stats';
 import { addPart } from '@/game/simulation/editor-add';
-import type { PaletteContext } from '@/game/simulation/editor-palette';
+import { partById } from '@/game/data/catalog';
+import { paletteState, type PaletteContext } from '@/game/simulation/editor-palette';
 import {
   acceptedEditorParts,
   canRedoEditor,
@@ -281,6 +282,14 @@ export function EditorScreen({
   function place(point: Vec, dropped?: number) {
     const type = dropped ?? chosen;
     if (type === null) return;
+    // A card cannot be armed while it is locked, but a drop carries any part id: a part the level
+    // has not unlocked (a run) or that the catalog does not know is not placed.
+    const def = partById(type);
+    if (!def) return;
+    if (paletteState(def, paletteContext).locked) {
+      setMessage(`Unlocks at level ${def.tier}.`);
+      return;
+    }
     const parts = partsRef.current;
     // A new key that no part holds, nor any copy of it (`<key>-twin`, `<key>-twin-2`, ...).
     let key: string;

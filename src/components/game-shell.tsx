@@ -909,6 +909,8 @@ export default function GameShell() {
   function exitEditor(back = false) {
     if (editor) {
       const context = upgradeRef.current;
+      // The browser's Back asked: the new editor has no dialog, so it is answered as left.
+      editorLeft.current = true;
       if (editor.returnTo === 'game' && context) {
         if (!back && context.world.progression.history[context.world.progression.level]) {
           context.menu.complete();
@@ -922,7 +924,6 @@ export default function GameShell() {
         }
         return;
       }
-      editorLeft.current = true;
       showScreen(editor.returnTo);
       setEditor(null);
       if (editor.returnTo === 'game' && (!editor.upgrade || editor.saved))
