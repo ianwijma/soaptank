@@ -2,6 +2,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SelectionSummary } from '@/game/simulation/editor-selection-summary';
 import {
+  HIT_MAX_PERCENT,
+  HIT_MIN_PERCENT,
   MAX_COUNTS,
   SCALE_MAX_PERCENT,
   SCALE_MIN_PERCENT,
@@ -126,7 +128,7 @@ function SliderRow({
 /**
  * The right dock (E1): what the selection is and where it stands. X and Y are whole numbers in
  * hundredths (12.35 is 1235), rotation is a slider and whole degrees, scale a slider and whole
- * percent below it. Several selected parts show their count and cost together, X and Y only
+ * percent below it, and the hit size (100 to 500 % of the art) the same below that. Several selected parts show their count and cost together, X and Y only
  * where they are equal (decision 35), rotation and scale "mixed" when they differ. Every edit
  * acts on whole mirror groups (`editor-transform.ts`); this component only reads and asks.
  */
@@ -136,6 +138,7 @@ export function EditorRightDock({
   onMove,
   onRotation,
   onScale,
+  onHit,
   onCommit,
   step,
   held,
@@ -158,6 +161,8 @@ export function EditorRightDock({
   onRotation: (degrees: number, commit: boolean) => void;
   /** Scale in whole percent: `commit` false while a slider moves. */
   onScale: (percent: number, commit: boolean) => void;
+  /** Hit size in whole percent of the art, 100 to 500: `commit` false while a slider moves. */
+  onHit: (percent: number, commit: boolean) => void;
   /** A slider or an arrow was let go: records what it changed as one step. */
   onCommit: () => void;
 }) {
@@ -242,6 +247,17 @@ export function EditorRightDock({
         onLive={(value) => onScale(value, false)}
         onCommit={onCommit}
         onType={(value) => onScale(value, true)}
+      />
+      <SliderRow
+        label="Hit size"
+        field="Hit size in percent"
+        min={HIT_MIN_PERCENT}
+        max={HIT_MAX_PERCENT}
+        value={readout.hit}
+        unit="%"
+        onLive={(value) => onHit(value, false)}
+        onCommit={onCommit}
+        onType={(value) => onHit(value, true)}
       />
       {summary.invalid ? (
         <p className="editor-invalid-note" role="note">

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { canonicalBuild, partRadius } from '../src/game/core/tank-build';
 import type { TankPart } from '../src/game/core/types';
 import type { MirrorMode } from '../src/game/simulation/editor-mirror';
 import { placementParts } from '../src/game/simulation/editor-placement';
@@ -16,6 +17,7 @@ import {
   nudgeParts,
   nudgeStep,
   selectionCentre,
+  setHit,
   setRotation,
   setScale,
   toCounts,
@@ -185,6 +187,7 @@ test('X and Y are shared only when the groups agree, rotation and scale likewise
     y: 500,
     rotation: 30,
     scale: 150,
+    hit: 100,
     centre: { x: 1000, y: 500 },
   });
   const mixed = transformReadout(parts, select(parts, 'a', 'b', 'c'));
@@ -259,6 +262,54 @@ test('scale is whole percent within the limits, copies get the same', () => {
   ]);
   expect(setScale(pair, select(pair, 'p'), Number.NaN)).toBe(pair);
   expect(setScale(pair, select(pair, 'p'), 100)).toBe(pair);
+});
+
+test('hit size is whole percent of the art, 100 to 500, copies get the same, and the radius follows it', () => {
+  const pair = placementParts(1101, partRadius(1101), { x: 20, y: -20 }, 'top-bottom', 'p');
+  const big = setHit(pair, select(pair, 'p'), 150.4);
+  expect(big.map((p) => p.hit)).toEqual([1.5, 1.5]);
+  // 7 x 1.5: the hit circle at scale 1, the number every reader of a part's radius takes.
+  expect(big.map((p) => p.radius)).toEqual([10.5, 10.5]);
+  expect(setHit(pair, select(pair, 'p'), 1000).map((p) => p.hit)).toEqual([5, 5]);
+  expect(setHit(pair, select(pair, 'p'), 1000).map((p) => p.radius)).toEqual([35, 35]);
+  // Never below the art: 100 is the least, and it means no hit size at all.
+  expect(setHit(big, select(big, 'p'), 3).map((p) => p.hit)).toEqual([undefined, undefined]);
+  expect(setHit(big, select(big, 'p'), -50)).toEqual(pair);
+  const back = setHit(big, select(big, 'p'), 100);
+  expect(back).toEqual(pair);
+  expect(back.every((p) => !('hit' in p))).toBe(true);
+  expect(setHit(pair, select(pair, 'p'), Number.NaN)).toBe(pair);
+  expect(setHit(pair, select(pair, 'p'), 100)).toBe(pair);
+  expect(setHit(big, select(big, 'p'), 150)).toBe(big);
+  // The build the code holds is the one the editor shows.
+  expect(canonicalBuild(big, { enemy: true, player: false }).parts.map((p) => p.hit)).toEqual([
+    1500000, 1500000,
+  ]);
+});
+
+test('hit size on several parts: mixed when they differ, one value sets them all, scale is untouched', () => {
+  const parts = [
+    part('a', 1, 1, { type: 1003, radius: 22.5, hit: 2, scale: 0.5 }),
+    part('b', 2, 2, { type: 1003, radius: 22.5, scale: 2.5 }),
+  ];
+  expect(transformReadout(parts, select(parts, 'a'))?.hit).toBe(200);
+  expect(transformReadout(parts, select(parts, 'b'))?.hit).toBe(100);
+  expect(transformReadout(parts, select(parts, 'a', 'b'))?.hit).toBeUndefined();
+  const same = setHit(parts, select(parts, 'a', 'b'), 120);
+  expect(same.map((p) => [p.hit, p.radius, p.scale])).toEqual([
+    [1.2, 27, 0.5],
+    [1.2, 27, 2.5],
+  ]);
+  expect(transformReadout(same, select(same, 'a', 'b'))?.hit).toBe(120);
+  // A loaded 131.79 % reads 132: setting 132 leaves it alone instead of rounding it.
+  const loaded = [part('c', 1, 1, { type: 1101, radius: 9.225, hit: 1.317857 })];
+  expect(transformReadout(loaded, select(loaded, 'c'))?.hit).toBe(132);
+  expect(setHit(loaded, select(loaded, 'c'), 132)).toBe(loaded);
+  expect(setHit(loaded, select(loaded, 'c'), 133)[0].hit).toBe(1.33);
+  // A larger hit circle can put a part past its tier's ring: it stays, and is listed invalid.
+  const edge = [part('e', 0, 0, { type: 1003, radius: 22.5, scale: 1 })];
+  expect(invalidParts(edge, 1, 1)).toEqual([]);
+  expect(invalidParts(setHit(edge, select(edge, 'e'), 300), 1, 1).map((p) => p.key)).toEqual(['e']);
 });
 
 test('scale on several parts with different sizes sets them all', () => {

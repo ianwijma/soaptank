@@ -202,6 +202,14 @@ test.describe('on a phone held upright', () => {
     // Rotation and scale have their sliders in the same sheet.
     await expect(sheet(page).getByRole('slider', { name: 'Rotation' })).toBeVisible();
     await expect(sheet(page).getByRole('slider', { name: 'Scale' })).toBeVisible();
+    // The hit size is there too, below them, and a typed percent reaches the canvas as a ring.
+    await expect(sheet(page).getByRole('slider', { name: 'Hit size' })).toBeAttached();
+    await field(page, 'Hit size in percent').scrollIntoViewIfNeeded();
+    await expect(field(page, 'Hit size in percent')).toBeVisible();
+    await field(page, 'Hit size in percent').fill('200');
+    await field(page, 'Hit size in percent').blur();
+    await expect(field(page, 'Hit size in percent')).toHaveValue('200');
+    await expect(canvas(page)).toHaveAttribute('data-hit-rings', '1');
     expect(errors).toEqual([]);
   });
 

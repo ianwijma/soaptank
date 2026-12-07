@@ -199,6 +199,49 @@ test('rotation and scale: typed, slid, one undo step per slide, copies follow', 
   expect(errors).toEqual([]);
 });
 
+test('hit size: typed and slid from 100 to 500 %, copies follow, the canvas shows a ring, undo', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  const canvas = page.locator('.editor-canvas');
+  await expect(canvas).toHaveAttribute('data-hit-rings', '0');
+  await click(page, PAIR);
+  await expect(field(page, 'Hit size in percent')).toHaveValue('100');
+  await type(page, 'Hit size in percent', '250');
+  await expect(field(page, 'Hit size in percent')).toHaveValue('250');
+  await expect(dock(page).getByRole('slider', { name: 'Hit size' })).toHaveValue('250');
+  // The pair is one group: both bubbles carry the hit size, each with its ring.
+  await expect(canvas).toHaveAttribute('data-hit-rings', '2');
+  // Never below the art, never above five times it.
+  await type(page, 'Hit size in percent', '50');
+  await expect(field(page, 'Hit size in percent')).toHaveValue('100');
+  await expect(canvas).toHaveAttribute('data-hit-rings', '0');
+  await type(page, 'Hit size in percent', '999');
+  await expect(field(page, 'Hit size in percent')).toHaveValue('500');
+  // A slide is one undo step.
+  const slider = dock(page).getByRole('slider', { name: 'Hit size' });
+  await slider.fill('300');
+  await expect(field(page, 'Hit size in percent')).toHaveValue('300');
+  await slider.blur();
+  await undo(page).click();
+  await expect(field(page, 'Hit size in percent')).toHaveValue('500');
+  // The art is the same size: the scale stays where it was.
+  await expect(field(page, 'Scale in percent')).toHaveValue('100');
+  // The copy has it too, and the other part has none.
+  await click(page, EMPTY);
+  await click(page, COPY);
+  await expect(field(page, 'Hit size in percent')).toHaveValue('500');
+  await click(page, SOLO);
+  await expect(field(page, 'Hit size in percent')).toHaveValue('100');
+  // Both selected: mixed, and one value sets them all.
+  await click(page, PAIR, 'Control');
+  await expect(field(page, 'Hit size in percent')).toHaveAttribute('placeholder', 'mixed');
+  await type(page, 'Hit size in percent', '200');
+  await expect(canvas).toHaveAttribute('data-hit-rings', '3');
+  expect(errors).toEqual([]);
+});
+
 test('several selected: the count and cost together, mixed values, and edits for all', async ({
   page,
 }) => {
