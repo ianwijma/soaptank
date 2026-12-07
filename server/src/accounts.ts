@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { banHash, scramble, unscramble, type SecretKeys } from './crypto';
-import type { Connection, Db } from './db';
+import { writeTransaction, type Connection, type Db } from './db';
 import { newId } from './ids';
 import { bans, packEntries, sessions, tanks, users } from './schema';
 
@@ -46,7 +46,7 @@ export function loginAccount(
   discordId: string,
   now: number,
 ): LoginResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const live = tx.select().from(users).where(eq(users.discordId, discordId)).get();
     if (live) return { userId: live.id, created: false, returned: false };
 
@@ -128,7 +128,7 @@ export function softDeleteAccount(
   userId: string,
   now: number,
 ): boolean {
-  return connection.db.transaction((tx) => softDelete(tx, keys, userId, now));
+  return writeTransaction(connection, (tx) => softDelete(tx, keys, userId, now));
 }
 
 function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): boolean {
@@ -165,7 +165,7 @@ export function eraseAccount(
   userId: string,
   now: number,
 ): boolean {
-  return connection.db.transaction((tx) => eraseAccountIn(tx, keys, userId, now));
+  return writeTransaction(connection, (tx) => eraseAccountIn(tx, keys, userId, now));
 }
 
 /** `eraseAccount` on a transaction, so a caller can log the erasure with it. */
@@ -244,7 +244,7 @@ export function unbanAccount(
   userId: string,
   ended: BanEnded = {},
 ): boolean {
-  return connection.db.transaction((tx) => unbanAccountIn(tx, userId, ended));
+  return writeTransaction(connection, (tx) => unbanAccountIn(tx, userId, ended));
 }
 
 /** When a ban ended and by whom, for the ban history. The time is the clock's when left out. */

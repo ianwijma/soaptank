@@ -1,7 +1,7 @@
 import { and, desc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import { banAccountIn, eraseAccountIn, unbanAccountIn } from './accounts';
 import type { SecretKeys } from './crypto';
-import type { Connection, Db } from './db';
+import { writeTransaction, type Connection, type Db } from './db';
 import { logAction } from './moderation-actions';
 import { bans, moderationLog, reports, tanks, users } from './schema';
 
@@ -27,7 +27,7 @@ export function appointModerator(
   connection: Pick<Connection, 'db'>,
   input: { userId: string; actorId: string; now: number },
 ): AppointResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const account = tx.select().from(users).where(eq(users.id, input.userId)).get();
     if (!account) return { ok: false, error: 'not_found' };
     if (account.deletedAt !== null || account.bannedAt !== null)
@@ -50,7 +50,7 @@ export function removeModerator(
   connection: Pick<Connection, 'db'>,
   input: { userId: string; actorId: string; now: number },
 ): AppointResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const account = tx.select().from(users).where(eq(users.id, input.userId)).get();
     if (!account) return { ok: false, error: 'not_found' };
     if (account.role !== 'moderator') return { ok: false, error: 'not_moderator' };
@@ -122,7 +122,7 @@ export function eraseWithLog(
   keys: SecretKeys,
   input: { userId: string; actorId: string; reason: string | null; now: number },
 ): boolean {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     if (!eraseAccountIn(tx, keys, input.userId, input.now)) return false;
     logAction(tx, {
       actorId: input.actorId,
@@ -154,7 +154,7 @@ export function restoreTank(
   connection: Pick<Connection, 'db'>,
   input: { tankId: string; actorId: string; now: number },
 ): RestoreResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const tank = tx.select().from(tanks).where(eq(tanks.id, input.tankId)).get();
     if (!tank) return { ok: false, error: 'not_found' };
     if (tank.removedAt === null) return { ok: false, error: 'not_removed' };
@@ -208,7 +208,7 @@ export function undoPeriod(
   connection: Pick<Connection, 'db'>,
   input: { moderatorId: string; actorId: string; from: number; to: number; now: number },
 ): UndoPeriodResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const moderator = tx.select().from(users).where(eq(users.id, input.moderatorId)).get();
     if (!moderator) return { ok: false, error: 'not_found' };
     const entries = tx
