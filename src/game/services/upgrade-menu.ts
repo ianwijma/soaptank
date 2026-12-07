@@ -2,7 +2,7 @@ import { UpgradeMenuMotion } from '../core/upgrade-motion';
 import type { StageRuntime } from './stage-runtime';
 
 /**
- * One browser-owned UpgradeMenu instance survives its creator/viewer children. It owns the menu's
+ * One browser-owned UpgradeMenu instance survives its editor child. It owns the menu's
  * clock (`motion`: the opening, the fade out, when the controls take input) and nothing of the
  * tanks shown; those come from the World and are drawn by `UpgradePanel`.
  */
@@ -41,7 +41,7 @@ export class UpgradeMenu {
     for (const observer of this.changes) observer();
   }
 
-  showChild(child: 'creator' | 'viewer') {
+  showChild(child: 'creator') {
     this.motion.showChild(child);
     this.changed();
   }

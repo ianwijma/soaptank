@@ -50,7 +50,7 @@ The game frame is loaded once and stays mounted; moving between areas never relo
 | Address    | Screen of `GameShell`                                                   |
 | ---------- | ----------------------------------------------------------------------- |
 | `/`        | `menu` and `game`: a run in progress has no address of its own          |
-| `/editor`  | `creator`, and `viewer` (the "load a tank" picker has no address)        |
+| `/editor`  | `creator` (the editor)                                                  |
 | `/library` | `library` (My tanks)                                                    |
 | `/arena`   | `arena` (the test arena)                                                |
 

@@ -5,7 +5,7 @@
 //
 // At any moment exactly one of these is in progress (`phase`):
 //   idle      nothing; an in-app area change is turned into a pushed address
-//   handling  a Back/Forward is being answered (the editor's exit request, the picker's back)
+//   handling  a Back/Forward is being answered (the editor's exit request)
 //   settling  waiting for the screen to settle: an area change that a traversal caused has not
 //             been committed yet, or the moving menu keeps the next traversal waiting
 //
@@ -51,7 +51,7 @@ export interface FrameView {
 }
 
 type AppliedAction = 'open-menu' | 'open-library' | 'open-editor' | 'open-arena';
-type AskedAction = 'request-exit' | 'close-picker';
+type AskedAction = 'request-exit';
 
 /** A traversal's landing place: the address, and the tank it names (absent: none). */
 interface Pending {
@@ -96,7 +96,7 @@ export type FrameEvent =
   /** Time passed (a push, a stage step): see whether a waiting traversal can go on. */
   | { type: 'settled' }
   /**
-   * The shell ran `ask-exit` or `close-picker`: the editor has answered, whatever it said.
+   * The shell ran `ask-exit`: the editor has answered, whatever it said.
    * `left`: the editor to exit has already left, with no dialog to ask first (the new editor); the
    * screen it returned to is not committed yet.
    */
@@ -111,8 +111,7 @@ export type FrameCommand =
   /** The same address and tank as a push, written over the entry the browser is on. */
   | { type: 'replace'; address: FrameAddress; tank?: string }
   | { type: 'apply'; action: AppliedAction; tank?: string }
-  | { type: 'ask-exit' }
-  | { type: 'close-picker' };
+  | { type: 'ask-exit' };
 
 export interface FrameStep {
   state: FrameHistory;
@@ -211,10 +210,10 @@ function drain(state: FrameHistory, view: FrameView): FrameStep {
   const s = { ...state, pending: null };
   const action = resolveTraversal(view, next.address);
   if (action === 'none') return settleIdle(s);
-  if (action === 'request-exit' || action === 'close-picker')
+  if (action === 'request-exit')
     return step(
       { ...s, phase: 'handling', current: { address: next.address, action } },
-      { type: action === 'request-exit' ? 'ask-exit' : 'close-picker' },
+      { type: 'ask-exit' },
     );
   // Refused: the area the frame shows gets its address back.
   if (action === 'refuse') return push(s, addressOf(view.screen), view.tank ?? null);
@@ -241,7 +240,7 @@ function answered(state: FrameHistory, view: FrameView, left: boolean): FrameSte
   // that one is handled from the area the frame shows.
   if (done.pending) return drain({ ...done, phase: 'idle' }, view);
   // The frame stays in the area it shows (the editor with its dialog open, or inert behind its
-  // guide or dialog; the picker's back stays in the editor): its address goes back on top.
+  // guide or dialog): its address goes back on top.
   return push(done, addressOf(view.screen), view.tank ?? null);
 }
 

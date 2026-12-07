@@ -22,7 +22,7 @@ export interface EditorWork {
 }
 
 export interface EditorDraft extends EditorWork {
-  /** The tank last put into the editor, opened or loaded: the avatar picker's back returns to it. */
+  /** The tank last put into the editor, opened. */
   base: TankDesign;
   /** The name the save dialog starts with. */
   saveName: string;

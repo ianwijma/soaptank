@@ -1,8 +1,7 @@
 import { displayAlpha } from './display-values';
 
-export type UpgradeChild = 'creator' | 'viewer';
+export type UpgradeChild = 'creator';
 export type UpgradeMenuCommand =
-  | { type: 'update-viewer' }
   | { type: 'attach-bottom-handlers' }
   | { type: 'write-foreground-alpha'; value: number; alpha: number }
   | { type: 'finish' };
@@ -28,7 +27,7 @@ export class UpgradeMenuMotion {
     return !this.finished && !this.closing && this.child === null;
   }
 
-  /** Closing the viewer removes card listeners, but never removes the bottom listeners. */
+  /** Opening the editor removes card listeners, but never removes the bottom listeners. */
   get bottomInputEnabled() {
     return !this.finished && this.bottomHandlersAttached && this.child === null;
   }
@@ -62,7 +61,6 @@ export class UpgradeMenuMotion {
   advance(): UpgradeMenuCommand[] {
     if (this.finished) return [];
     const commands: UpgradeMenuCommand[] = [];
-    if (this.child === 'viewer') commands.push({ type: 'update-viewer' });
     if (this.closing) {
       if (this.counter < 0) {
         this.finished = true;

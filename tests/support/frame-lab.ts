@@ -117,8 +117,8 @@ export class FakeBrowser {
   }
 }
 
-const COMMANDS = ['push', 'replace', 'apply', 'ask-exit', 'close-picker'];
-const inEditor = (screen: FrameScreen) => screen === 'creator' || screen === 'viewer';
+const COMMANDS = ['push', 'replace', 'apply', 'ask-exit'];
+const inEditor = (screen: FrameScreen) => screen === 'creator';
 
 export class FrameLab {
   browser: FakeBrowser;
@@ -225,12 +225,9 @@ export class FrameLab {
       else if (command.action === 'open-library') this.show('library', null);
       else if (command.action === 'open-arena') this.show('arena', null, this.found(command.tank));
       else this.show('creator', this.screen, this.found(command.tank));
-    } else if (command.type === 'ask-exit') {
+    } else {
       const left = this.requestExit() === 'left';
       this.feed({ type: 'answered', left });
-    } else {
-      this.show('creator', this.returnTo); // the picker's own back
-      this.feed({ type: 'answered' });
     }
   }
 
@@ -277,9 +274,6 @@ export class FrameLab {
   /** The editor opens in the app, on `tank` of the library when there is one. */
   openEditor(tank: string | null = null) {
     this.show('creator', this.screen, tank);
-  }
-  openPicker() {
-    this.show('viewer', this.returnTo);
   }
   startRun() {
     this.show('game', null);
