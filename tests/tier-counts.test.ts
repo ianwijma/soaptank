@@ -3,7 +3,7 @@ import { AVATARS, STARTER } from '../src/game/data/catalog';
 import { tankLoadEligibility } from '../src/game/core/tank-eligibility';
 import { ProfileClassAllowance } from '../src/game/core/profile-class';
 import { upgradeClasses } from '../src/game/core/upgrade-offers';
-import { UpgradeLoadingState } from '../src/game/core/upgrade-loading';
+import { Random } from '../src/game/core/math';
 import { creatorEditError } from '../src/game/simulation/editor-validation';
 import { validateBuild } from '../src/game/simulation/designer';
 import { validateDesign } from '../src/game/services/profile';
@@ -39,27 +39,36 @@ test('a saved design accepts class 6 and rejects class 7', () => {
   expect(validateDesign({ ...STARTER, classId: 0 })).toBe(false);
 });
 
-test('upgrade loading asks for two cards at the first and last tier, three between', () => {
-  const x = [-1, 0, 1] as const;
-  const pendingFor = (cached: number) => {
-    const menu = new UpgradeLoadingState(cached, x);
-    menu.requestLiveClassOffers(cached);
-    return menu.pending;
+// Replace "upgrade loading asks for two cards at the first and last tier, three between" and
+// "upgrade loading requests only classes 1 to 6" (plan, "Tests retired or rewritten", row H6),
+// which asked the old loading state; the world's own offers are the live path now.
+test('the world asks for two offers at the first and last tier, three between', () => {
+  const asked = (classId: number) => {
+    const design = AVATARS.find((tank) => tank.classId === classId)!;
+    const world = new World([], [STARTER, design], 5);
+    const before = world.rng.state;
+    world.getOffers();
+    // One preference roll per class asked for (the rolls keep the random stream where it was).
+    const expected = new Random(before);
+    for (let i = 0; i < upgradeClasses(classId).length; i++) expected.int(1, 2);
+    expect(world.rng.state).toBe(expected.state);
+    return upgradeClasses(classId).length;
   };
-  expect(pendingFor(1)).toBe(2);
-  expect(pendingFor(2)).toBe(3);
-  expect(pendingFor(5)).toBe(3);
-  expect(pendingFor(6)).toBe(2);
+  expect(asked(1)).toBe(2);
+  expect(asked(2)).toBe(3);
+  expect(asked(5)).toBe(3);
+  expect(asked(6)).toBe(2);
 });
 
-test('upgrade loading requests only classes 1 to 6', () => {
-  const x = [-1, 0, 1] as const;
-  const classes = (live: number) =>
-    new UpgradeLoadingState(live, x).requestLiveClassOffers(live).map((r) => r.classId);
-  expect(classes(1)).toEqual([1, 2]);
-  expect(classes(6)).toEqual([5, 6]);
-  expect(classes(7)).toEqual([6]);
-  expect(classes(8)).toEqual([]);
+test('the world offers only classes 1 to 6', () => {
+  const top = AVATARS.find((tank) => tank.classId === 6)!;
+  const world = new World([], [STARTER, top], 5);
+  for (const tank of world.getOffers()) {
+    expect(tank.classId).toBeGreaterThanOrEqual(1);
+    expect(tank.classId).toBeLessThanOrEqual(6);
+  }
+  expect(upgradeClasses(7)).toEqual([6]);
+  expect(upgradeClasses(8)).toEqual([]);
 });
 
 test('tank load eligibility: an enemy gets the highest-level budget and every tier', () => {

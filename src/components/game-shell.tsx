@@ -738,21 +738,17 @@ export default function GameShell() {
   }
   function openUpgradeMenu(target: World, automatic: boolean) {
     upgradeRef.current?.menu.dispose();
-    const menu = new UpgradeMenu(
-      stage,
-      () => {
-        if (upgradeRef.current?.menu !== menu) return;
-        target.command({ type: automatic ? 'finish-upgrade' : 'cancel-edit' });
-        upgradeRef.current = null;
-        setUpgrade(null);
-        setEditor(null);
-        setViewer(null);
-        setOverlay(null);
-        setScreen('game');
-        refresh();
-      },
-      target.player.design.classId,
-    );
+    const menu = new UpgradeMenu(stage, () => {
+      if (upgradeRef.current?.menu !== menu) return;
+      target.command({ type: automatic ? 'finish-upgrade' : 'cancel-edit' });
+      upgradeRef.current = null;
+      setUpgrade(null);
+      setEditor(null);
+      setViewer(null);
+      setOverlay(null);
+      setScreen('game');
+      refresh();
+    });
     // An upgrade has its suggestions already; an edit asked the World to open its offers
     // (`open-edit-offers`) and has none. Both list every tank the player can use.
     const context = {
@@ -897,7 +893,7 @@ export default function GameShell() {
           context.menu.complete();
         } else {
           // The same menu returns to its offers after an unsaved return.
-          context.menu.returnToOffers(context.world.player.design.classId);
+          context.menu.returnToOffers();
           showScreen('game');
           setEditor(null);
           setOverlay(context.automatic ? null : 'edit-choice');

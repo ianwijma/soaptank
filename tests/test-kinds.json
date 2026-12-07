@@ -222,8 +222,6 @@
     "under-avatar-size.test.ts": "presentation",
     "upgrade-frame.test.ts": "engine",
     "upgrade-list.test.ts": "presentation",
-    "upgrade-loading-art.test.ts": "presentation",
-    "upgrade-loading.test.ts": "engine",
     "upgrade-menu.test.ts": "presentation",
     "upgrade-motion.test.ts": "presentation",
     "upgrade-offers.test.ts": "engine",

@@ -3,7 +3,7 @@ import { expect, test } from './helpers/frame-paced-test';
 import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale, stageScale } from './helpers/stage-scale';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
-import { saveCreator } from './helpers/creator';
+import { exitCreator, saveCreator } from './helpers/creator';
 import { withWorld } from './helpers/wide-window';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
@@ -459,6 +459,80 @@ test(`the upgrade screen's Tab order is its visible controls, and a pick disable
     for (const node of dialog.querySelectorAll<HTMLElement>('.upgrade-pick,.upgrade-chip'))
       node.click();
   });
+  await expect(menu).toHaveCount(0, { timeout: 20000 });
+  await expect(page.getByLabel('Tank health')).toContainText(`${name}:`);
+  expect(errors).toEqual([]);
+});
+
+// Replace the retired "retained unsaved creator return" cases and the loading checks of
+// "missing class-three level-one default retains loading..." (plan, "Tests retired or rewritten",
+// row H6). The controls take no input while the menu opens (the old Choose buttons took none before
+// their previews were there); Edit opens the creator, leaving it unsaved returns to the same four
+// suggestions, which still take a pick.
+test(`an upgrade takes no input while it opens, and an unsaved return from the creator keeps its four cards`, async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const starter = avatars[0];
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await startRun(page, {
+    ...baseProfile,
+    nextTankId: 10000001,
+    tanks: [],
+    progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
+  });
+  // Watch every change of the screen from before it opens: no control may be enabled while the
+  // screen says it is not ready.
+  await page.evaluate(() => {
+    const seen: { ready: string | null; enabled: number }[] = [];
+    (window as unknown as { __upgradeSeen: typeof seen }).__upgradeSeen = seen;
+    new MutationObserver(() => {
+      const layer = document.querySelector('.upgrade-foreground');
+      if (!layer) return;
+      seen.push({
+        ready: layer.getAttribute('data-upgrade-ready'),
+        enabled: layer.querySelectorAll('button:not(:disabled)').length,
+      });
+    }).observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu).toBeVisible({ timeout: 30000 });
+  const cards = menu.locator('.upgrade-card');
+  await expect(cards).toHaveCount(4);
+  await expect(menu.getByRole('button', { name: /^Choose / }).first()).toBeEnabled({
+    timeout: 30000,
+  });
+  const seen = await page.evaluate(
+    () =>
+      (window as unknown as { __upgradeSeen: { ready: string; enabled: number }[] }).__upgradeSeen,
+  );
+  expect(seen.some((state) => state.ready === 'false')).toBe(true);
+  expect(seen.some((state) => state.ready === 'true')).toBe(true);
+  expect(seen.filter((state) => state.ready === 'false' && state.enabled > 0)).toEqual([]);
+
+  // Edit opens the creator; leaving it unsaved returns to the same cards, ready for a pick.
+  const ids = await cards.evaluateAll((all) => all.map((card) => card.getAttribute('data-tank')));
+  expect(new Set(ids).size).toBe(4);
+  await cards
+    .first()
+    .getByRole('button', { name: /^Edit / })
+    .click();
+  await expect(page.locator('.creator')).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  await exitCreator(page);
+  await expect(menu).toBeVisible();
+  await expect(cards).toHaveCount(4);
+  expect(
+    await cards.evaluateAll((all) => all.map((card) => card.getAttribute('data-tank'))),
+  ).toEqual(ids);
+  const choose = menu.getByRole('button', { name: /^Choose / }).first();
+  await expect(choose).toBeEnabled({ timeout: 30000 });
+  const name = (await choose.getAttribute('aria-label'))!.replace(/^Choose /, '');
+  await choose.click();
   await expect(menu).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByLabel('Tank health')).toContainText(`${name}:`);
   expect(errors).toEqual([]);
