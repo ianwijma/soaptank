@@ -37,10 +37,22 @@ export interface FrameView {
   dialogOpen: boolean;
   /** The menu's own motion is still running. */
   busy: boolean;
+  /**
+   * The library tank the editor or the arena shows, which its address names (`?tank=local:<id>`);
+   * absent or null when the screen shows no such tank (a new tank, the last-used one, any other
+   * screen).
+   */
+  tank?: string | null;
 }
 
 type AppliedAction = 'open-menu' | 'open-library' | 'open-editor' | 'open-arena';
 type AskedAction = 'request-exit' | 'close-picker';
+
+/** A traversal's landing place: the address, and the tank it names (absent: none). */
+interface Pending {
+  address: FrameAddress | null;
+  tank?: string;
+}
 
 export interface FrameHistory {
   phase: 'idle' | 'handling' | 'settling';
@@ -48,12 +60,16 @@ export interface FrameHistory {
   started: boolean;
   /** The address the browser is on, as of the latest popstate or push (null: not a frame path). */
   browser: FrameAddress | null;
+  /** The tank the browser's address names (`?tank=local:<id>`), null when it names none. */
+  browserTank: string | null;
   /** The address of the area the frame shows. */
   frame: FrameAddress;
+  /** The tank the frame shows, as far as its address names it. */
+  frameTank: string | null;
   /** The address of the latest traversal that arrived while another step was in progress. */
-  pending: { address: FrameAddress | null } | null;
+  pending: Pending | null;
   /** The traversal being answered (phase `handling`). */
-  current: { address: FrameAddress | null; action: AskedAction } | null;
+  current: (Pending & { action: AskedAction }) | null;
   /** `settling` only: a screen change was applied and its commit is awaited. */
   applied: boolean;
 }
@@ -66,15 +82,19 @@ export type FrameEvent =
   /** React committed a screen: the frame now shows `view.screen`. */
   | { type: 'screen' }
   /** The browser moved to another entry (`address` null: a path the frame has no area for). */
-  | { type: 'pop'; address: FrameAddress | null }
+  | { type: 'pop'; address: FrameAddress | null; tank?: string | null }
   /** Time passed (a push, a stage step): see whether a waiting traversal can go on. */
   | { type: 'settled' }
   /** The shell ran `ask-exit` or `close-picker`: the editor has answered, whatever it said. */
   | { type: 'answered' };
 
+/**
+ * `tank` is the library tank an address names: written after the path in a push, and the tank to
+ * open in an apply of the editor or the arena. Absent when there is none.
+ */
 export type FrameCommand =
-  | { type: 'push'; address: FrameAddress }
-  | { type: 'apply'; action: AppliedAction }
+  | { type: 'push'; address: FrameAddress; tank?: string }
+  | { type: 'apply'; action: AppliedAction; tank?: string }
   | { type: 'ask-exit' }
   | { type: 'close-picker' };
 
@@ -83,13 +103,18 @@ export interface FrameStep {
   command: FrameCommand | null;
 }
 
-/** The state of a page that has just loaded on `address`. */
-export function createHistory(address: FrameAddress | null): FrameHistory {
+/** The state of a page that has just loaded on `address`, naming `tank` (`?tank=local:<id>`). */
+export function createHistory(
+  address: FrameAddress | null,
+  tank: string | null = null,
+): FrameHistory {
   return {
     phase: 'idle',
     started: false,
     browser: address,
+    browserTank: tank,
     frame: '/',
+    frameTank: null,
     pending: null,
     current: null,
     applied: false,
@@ -111,8 +136,8 @@ function step(state: FrameHistory, command: FrameCommand | null = null): FrameSt
   return { state, command };
 }
 
-/** A new entry for `address`: the only place a push is decided. */
-function push(state: FrameHistory, address: FrameAddress): FrameStep {
+/** A new entry for `address` (naming `tank`, if any): the only place a push is decided. */
+function push(state: FrameHistory, address: FrameAddress, tank: string | null = null): FrameStep {
   return step(
     {
       ...state,
@@ -120,15 +145,22 @@ function push(state: FrameHistory, address: FrameAddress): FrameStep {
       applied: false,
       current: null,
       browser: address,
+      browserTank: tank,
     },
-    { type: 'push', address },
+    { type: 'push', address, tank: tank ?? undefined },
   );
 }
 
-/** Idle with nothing pending: an area the address does not show yet gets its address pushed. */
+/**
+ * Idle with nothing pending: an area, or a tank, the address does not show yet gets its address
+ * pushed. A tank the frame could not open (it is not in the library) is never in the address the
+ * frame writes, so a link to a missing tank is replaced by the address of what is shown.
+ */
 function settleIdle(state: FrameHistory): FrameStep {
   const idle = { ...state, phase: 'idle' as const, applied: false };
-  return idle.frame === idle.browser ? step(idle) : push(idle, idle.frame);
+  return idle.frame === idle.browser && idle.frameTank === idle.browserTank
+    ? step(idle)
+    : push(idle, idle.frame, idle.frameTank);
 }
 
 /** Handle the waiting traversal, judged from the area the frame shows now. */
@@ -145,8 +177,15 @@ function drain(state: FrameHistory, view: FrameView): FrameStep {
       { type: action === 'request-exit' ? 'ask-exit' : 'close-picker' },
     );
   // Refused: the area the frame shows gets its address back.
-  if (action === 'refuse') return push(s, addressOf(view.screen));
-  return step({ ...s, phase: 'settling', applied: true }, { type: 'apply', action });
+  if (action === 'refuse') return push(s, addressOf(view.screen), view.tank ?? null);
+  return step(
+    { ...s, phase: 'settling', applied: true },
+    {
+      type: 'apply',
+      action,
+      tank: action === 'open-editor' || action === 'open-arena' ? next.tank : undefined,
+    },
+  );
 }
 
 function answered(state: FrameHistory, view: FrameView): FrameStep {
@@ -157,15 +196,20 @@ function answered(state: FrameHistory, view: FrameView): FrameStep {
   if (done.pending) return drain({ ...done, phase: 'idle' }, view);
   // The frame stays in the area it shows (the editor with its dialog open, or inert behind its
   // guide or dialog; the picker's back stays in the editor): its address goes back on top.
-  return push(done, addressOf(view.screen));
+  return push(done, addressOf(view.screen), view.tank ?? null);
 }
 
-function pop(state: FrameHistory, address: FrameAddress | null, view: FrameView): FrameStep {
-  const base = { ...state, browser: address };
+function pop(
+  state: FrameHistory,
+  address: FrameAddress | null,
+  tank: string | null,
+  view: FrameView,
+): FrameStep {
+  const base = { ...state, browser: address, browserTank: tank };
   // Before Play there is no queue: the address moves and nothing else.
   if (!state.started) return step(base);
   // The latest position wins: a traversal still waiting is history now.
-  const queued = { ...base, pending: { address } };
+  const queued = { ...base, pending: { address, tank: tank ?? undefined } };
   const waiting = state.phase === 'settling' && !state.applied;
   return state.phase === 'idle' || waiting ? drain(queued, view) : step(queued);
 }
@@ -176,7 +220,7 @@ export function advance(state: FrameHistory, event: FrameEvent, view: FrameView)
     case 'navigate':
       return state.started || state.browser === event.address
         ? step(state)
-        : push(state, event.address);
+        : push(state, event.address, null);
     case 'start': {
       if (state.started) return step(state);
       // The menu's address, or a path with no area, shows the menu.
@@ -187,12 +231,16 @@ export function advance(state: FrameHistory, event: FrameEvent, view: FrameView)
           : 'open-menu';
       return step(
         { ...state, started: true, phase: 'settling', applied: true },
-        { type: 'apply', action },
+        {
+          type: 'apply',
+          action,
+          tank: action === 'open-menu' ? undefined : (state.browserTank ?? undefined),
+        },
       );
     }
     case 'screen': {
       if (!state.started) return step(state);
-      const shown = { ...state, frame: addressOf(view.screen) };
+      const shown = { ...state, frame: addressOf(view.screen), frameTank: view.tank ?? null };
       // The commit of a traversal's area change: the browser already moved, nothing is pushed.
       if (shown.phase === 'settling' && shown.applied)
         return drain({ ...shown, phase: 'idle', applied: false }, view);
@@ -200,7 +248,7 @@ export function advance(state: FrameHistory, event: FrameEvent, view: FrameView)
       return step(shown); // another step is in flight; it settles the address when it ends
     }
     case 'pop':
-      return pop(state, event.address, view);
+      return pop(state, event.address, event.tank ?? null, view);
     case 'settled':
       return state.phase === 'settling' && !state.applied ? drain(state, view) : step(state);
     case 'answered':

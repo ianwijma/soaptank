@@ -1,4 +1,4 @@
-import { parseAddress, type FrameAddress } from '../core/app-frame';
+import { addressText, parseAddress, parseLocalTank, type FrameAddress } from '../core/app-frame';
 
 // The browser side of the app frame's addresses (docs/architecture.md, "App frame and addresses").
 // The native history API changes the address without loading anything; Next.js keeps its router
@@ -17,14 +17,30 @@ export function currentAddress(): FrameAddress | null {
   return parseAddress(window.location.pathname);
 }
 
-/** A new history entry, so the browser's Back button returns to the area left behind. */
-export function pushAddress(address: FrameAddress) {
-  window.history.pushState(null, '', address);
+/**
+ * The library tank the address names (`?tank=local:<id>`), only on the editor's and the arena's
+ * address: no other area takes a tank from it.
+ */
+export function currentTank(): string | null {
+  const address = currentAddress();
+  return address === '/editor' || address === '/arena'
+    ? parseLocalTank(window.location.search)
+    : null;
+}
+
+/**
+ * A new history entry, so the browser's Back button returns to the area left behind. The tank the
+ * editor or arena shows goes into the address (`?tank=local:<id>`), so a reload returns to it.
+ */
+export function pushAddress(address: FrameAddress, tank: string | null = null) {
+  window.history.pushState(null, '', addressText(address, tank));
 }
 
 /** Call `onChange` when Back or Forward lands on another entry; returns the way to stop. */
-export function listenToAddress(onChange: (address: FrameAddress | null) => void) {
-  const listener = () => onChange(currentAddress());
+export function listenToAddress(
+  onChange: (address: FrameAddress | null, tank: string | null) => void,
+) {
+  const listener = () => onChange(currentAddress(), currentTank());
   window.addEventListener('popstate', listener);
   return () => window.removeEventListener('popstate', listener);
 }

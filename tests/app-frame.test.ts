@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import {
   addressOf,
+  addressText,
   entryScreen,
   parseAddress,
+  parseLocalTank,
   popAction,
   type FrameScreen,
 } from '../src/game/core/app-frame';
@@ -89,6 +91,31 @@ test('the editor and its tank picker leave only toward where the editor came fro
   expect(popAction('creator', 'game', '/library')).toBe('refuse');
   expect(popAction('creator', 'menu', '/editor')).toBe('none');
   expect(popAction('viewer', 'menu', '/editor')).toBe('none');
+});
+
+test('`?tank=local:<id>` names a library tank; nothing else in the query does', () => {
+  expect(parseLocalTank('?tank=local:L10000001')).toBe('L10000001');
+  expect(parseLocalTank('?layout=new&tank=local:A10000057')).toBe('A10000057');
+  expect(parseLocalTank('?tank=local:C0123456789ab')).toBe('C0123456789ab');
+  expect(parseLocalTank('')).toBeNull();
+  expect(parseLocalTank('?layout=new')).toBeNull();
+  // The workshop's spellings (a published tank, a version) name no tank of the library.
+  expect(parseLocalTank('?tank=abc123')).toBeNull();
+  expect(parseLocalTank('?tank=abc123&version=2')).toBeNull();
+  // A link with a wrong id still names one: the library will not find it, and the frame says so.
+  expect(parseLocalTank('?tank=local:')).toBeNull();
+  expect(parseLocalTank('?tank=local:no%20such')).toBe('no such');
+});
+
+test('the address written for a screen names its tank on the editor and the arena only', () => {
+  expect(addressText('/editor', 'L1')).toBe('/editor?tank=local:L1');
+  expect(addressText('/arena', 'L1')).toBe('/arena?tank=local:L1');
+  expect(addressText('/editor')).toBe('/editor');
+  expect(addressText('/library', 'L1')).toBe('/library');
+  expect(addressText('/', 'L1')).toBe('/');
+  // The address that is written reads back as the same tank.
+  const written = addressText('/arena', 'L1');
+  expect(parseLocalTank(written.slice(written.indexOf('?')))).toBe('L1');
 });
 
 test('an unknown address is refused wherever the frame is', () => {

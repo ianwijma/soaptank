@@ -47,6 +47,26 @@ export function parseAddress(pathname: string): FrameAddress | null {
   return path === '/' || Object.hasOwn(OPEN, path) ? (path as FrameAddress) : null;
 }
 
+/**
+ * The tank an editor or arena address names (`?tank=local:<id>`, docs/v2-plan.md, section 4): the
+ * id of a tank kept in the player's library, or null when the address names none. Anything after
+ * `local:` is taken as the id, so a link with a wrong id finds nothing and says so. The other
+ * spellings (`?tank=<id>`, with `version`) belong to the workshop and name no local tank.
+ */
+export function parseLocalTank(search: string): string | null {
+  const value = new URLSearchParams(search).get('tank');
+  return value?.startsWith('local:') && value.length > 'local:'.length
+    ? value.slice('local:'.length)
+    : null;
+}
+
+/** The address as written to the browser: the path, and the tank the editor or arena shows. */
+export function addressText(address: FrameAddress, tank: string | null = null): string {
+  return tank !== null && (address === '/editor' || address === '/arena')
+    ? `${address}?tank=local:${tank}`
+    : address;
+}
+
 /** The screen a freshly loaded page shows once the start screen is done. */
 export function entryScreen(pathname: string): 'menu' | 'creator' | 'library' | 'arena' {
   const address = parseAddress(pathname);
