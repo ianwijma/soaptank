@@ -156,6 +156,14 @@ test('Save writes the tank to the library under its new name and then says it is
   await expect(header(page).getByText('Saved to library')).toBeVisible();
   // The version label stays what it was: nothing is published.
   await expect(header(page).getByText('Not published')).toBeVisible();
+  // An enemy tank is stored with the numbers calculated from its build (not typed-in ones).
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('soaptank.profile.v1') ?? '{"tanks":[]}').tanks.find(
+      (tank: { name: string }) => tank.name === 'Brawler Two',
+    ),
+  );
+  // (The calculated numbers of this build: `tankStats` gives tier 1, 1, 1 and 2.8.)
+  expect(stored).toMatchObject({ classId: 1, life: 1, reward: 1, speed: 2.8 });
 
   // The next change makes it saveable again, and the rename too.
   await nameButton(page).click();

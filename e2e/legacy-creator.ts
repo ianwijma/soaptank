@@ -13,8 +13,6 @@ export const LEGACY_CREATOR_SPECS = [
   'creator-control-components.spec.ts',
   'creator-controls.spec.ts',
   'creator-details-art.spec.ts',
-  'creator-drag.spec.ts',
-  'creator-enemy-stat-rules.spec.ts',
   'creator-enemy-stats.spec.ts',
   'creator-guide.spec.ts',
   'creator-palette-tabs.spec.ts',
@@ -31,11 +29,7 @@ export const LEGACY_CREATOR_SPECS = [
   'creator-stats.spec.ts',
   'creator-text.spec.ts',
   'creator-transform.spec.ts',
-  'creator-validation.spec.ts',
-  'creator.spec.ts',
-  'palette.spec.ts',
   'parts.spec.ts',
-  'placement.spec.ts',
   'tap-hints.spec.ts',
 ];
 

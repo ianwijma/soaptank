@@ -242,3 +242,31 @@ test('a player tank lists Body, Primary, Secondary and Passive; a part that does
   await expect(fits).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });
+
+// Replaces the old creator's "pointercancel aborts a drop" check (step 9, row E22).
+test.describe('a touch the browser cancels', () => {
+  test.use({ hasTouch: true });
+  test('places nothing, where a touch that lifts places the armed part', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await openNewEditor(page);
+    const before = Number(await placed(page).innerText());
+    await card(page, 1001).click();
+    await expect(card(page, 1001)).toHaveAttribute('aria-pressed', 'true');
+    const box = (await page.locator('.editor-canvas-draw').boundingBox())!,
+      at = { x: box.x + box.width / 2 + 90, y: box.y + box.height / 2 + 60 },
+      session = await page.context().newCDPSession(page),
+      touch = (type: 'touchStart' | 'touchEnd' | 'touchCancel') =>
+        session.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchStart' ? [at] : [],
+        });
+    await touch('touchStart');
+    await touch('touchCancel');
+    await page.waitForTimeout(300);
+    await expect(placed(page)).toHaveText(String(before));
+    await touch('touchStart');
+    await touch('touchEnd');
+    await expect(placed(page)).toHaveText(String(before + 2));
+    expect(errors).toEqual([]);
+  });
+});
