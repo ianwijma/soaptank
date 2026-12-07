@@ -1,4 +1,4 @@
-import { BUILD_LIMITS, buildProblem, type BuildPart, type TankBuild } from '../core/tank-build';
+import { BUILD_LIMITS, buildProblem, type BuildPart, type TankBuild } from './tank-build';
 
 /**
  * The full tank code, format version 2 (today's encrypted codes are version 1). It holds one

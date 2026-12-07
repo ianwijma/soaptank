@@ -6,12 +6,28 @@ import {
   recordLevelReached,
   recordProgression,
   validHighestLevel,
+  validateDesign,
   validateProfile,
 } from '../src/game/core/profile-validation';
+import { canonicalBuild, marksOfDesign } from '../src/game/core/tank-build';
+import { MAX_CODE_LENGTH, encodeBuildCode } from '../src/game/core/tank-code-v2';
 import { summaryText } from '../src/game/core/profile-selector';
 import { STARTER } from '../src/game/data/catalog';
 
 const history = (levels: number) => Array.from({ length: levels + 1 }, () => STARTER);
+
+test('a stored design may hold the new code or an old one (older design file), nothing else', () => {
+  const code = encodeBuildCode(canonicalBuild(STARTER.parts, marksOfDesign(true)));
+  const design = (sourceCode: unknown) => ({ ...STARTER, sourceCode });
+  expect(validateDesign(design(code))).toBe(true);
+  expect(validateDesign(design(undefined))).toBe(true);
+  expect(validateDesign(design('abc' + 'd'.repeat(32) + 'abc'))).toBe(true);
+  expect(validateDesign(design(`${code}!`))).toBe(false);
+  expect(validateDesign(design('ST3.AAAA'))).toBe(false);
+  expect(validateDesign(design(`ST2.${'A'.repeat(MAX_CODE_LENGTH)}`))).toBe(false);
+  expect(validateDesign(design(12))).toBe(false);
+  expect(validateDesign(design('plain text'))).toBe(false);
+});
 
 test('a stored highest level is kept, raised to what the progression shows, and bounded', () => {
   expect(MAX_LEVEL).toBeGreaterThanOrEqual(6);

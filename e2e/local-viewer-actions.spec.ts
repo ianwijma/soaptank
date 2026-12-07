@@ -73,14 +73,15 @@ test(`local viewer pages, sorts, deletes, round-trips codes and reports isolated
   await input.getByRole('button', { name: 'Submit tank code', exact: true }).click();
   await expect(viewer.locator('.viewer-select-tank')).toHaveCount(1);
   await advance();
-  await page.getByRole('button', { name: 'Save locally AAA Local Tank', exact: true }).click();
+  // A code holds the build and nothing beside it: the tank read from it has a placeholder name.
+  await page.getByRole('button', { name: 'Save locally Imported tank', exact: true }).click();
   await expect(stage).toHaveAttribute('data-viewer-saved', /.+/);
-  const saved = page.getByRole('button', { name: 'Save locally AAA Local Tank', exact: true });
+  const saved = page.getByRole('button', { name: 'Save locally Imported tank', exact: true });
   await expect(saved).toBeVisible();
   await expect(saved).toBeDisabled();
   await expect(saved).toHaveAttribute('data-viewer-button-frame', '3');
-  await page.getByRole('button', { name: 'Load AAA Local Tank', exact: true }).click();
-  const confirm = page.getByRole('dialog', { name: 'Load AAA Local Tank?', exact: true });
+  await page.getByRole('button', { name: 'Load Imported tank', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: 'Load Imported tank?', exact: true });
   await confirm.getByRole('button', { name: 'Yes', exact: true }).click();
   await expect(stage).toHaveAttribute('data-viewer-selection', /.+/);
   await advance();

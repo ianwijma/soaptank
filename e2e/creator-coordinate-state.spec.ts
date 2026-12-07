@@ -63,7 +63,8 @@ test(`creator retains fractional saved coordinates through display, nudge, drag 
       { input: code, encoding: 'utf8' },
     ),
   );
-  expect(decoded[0]).toMatchObject({ x: 7.125, y: -9.875 });
+  // The code holds positions in hundredths (half away from zero): 7.125 and -9.875 are 7.13 and -9.88.
+  expect(decoded[0]).toMatchObject({ x: 7.13, y: -9.88 });
   await dialog.getByRole('button', { name: 'Return to editing', exact: true }).click();
   await setStageScale(page, 1);
   const canvas = page.locator('.creator-workspace canvas');

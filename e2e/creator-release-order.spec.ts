@@ -11,6 +11,7 @@ import {
   dropPreview,
 } from './helpers/creator';
 import { waitForMainMenu } from './helpers/main-menu';
+import { roundedToBuild } from './helpers/tank-code';
 
 const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
   .avatar_defaults[0];
@@ -114,7 +115,10 @@ for (const dpr of [1, 2])
           );
           expect((await readDisplayedCreatorDesign(page)).parts).toEqual(held.parts);
           await expect(page.getByText('Selected parts (2)', { exact: true })).toBeHidden();
-          expect(numericParts(await savedParts(page))).toEqual(numericParts(unchanged));
+          // The saved code holds the build's numbers (hundredths, a looked-up radius).
+          expect(numericParts(await savedParts(page))).toEqual(
+            numericParts(roundedToBuild(unchanged)),
+          );
           // A genuine workspace click consumes the retained flag and selects the pair.
           await page.mouse.click(stage.x + 145.95, stage.y + 221.7);
           await expect(page.getByText('Selected parts (2)', { exact: true })).toBeVisible();
@@ -127,7 +131,9 @@ for (const dpr of [1, 2])
             numericParts(expected),
           );
           await expect(page.getByText('Selected parts (2)', { exact: true })).toBeVisible();
-          expect(numericParts(await savedParts(page))).toEqual(numericParts(expected));
+          expect(numericParts(await savedParts(page))).toEqual(
+            numericParts(roundedToBuild(expected)),
+          );
           expect(errors).toEqual([]);
         });
     test(`target mouse-up, stage release, layering click and palette rebind keep the recorded order`, async ({
@@ -164,7 +170,7 @@ for (const dpr of [1, 2])
       await page.getByRole('button', { name: 'Delete selected part', exact: true }).click();
       await equal('marquee-delete');
       expect(numericParts(await savedParts(page))).toEqual(
-        numericParts(snapshot(dpr, 'marquee-delete')),
+        numericParts(roundedToBuild(snapshot(dpr, 'marquee-delete'))),
       );
       expect(errors).toEqual([]);
     });

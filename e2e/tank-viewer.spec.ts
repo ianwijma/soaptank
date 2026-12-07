@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { waitForMainMenu } from './helpers/main-menu';
 import { readCreatorDesign, dropPreview } from './helpers/creator';
+import { encodeFixtureTank } from './helpers/tank-code';
 import type { TankDesign } from '../src/game/core/types';
 const data = JSON.parse(readFileSync(resolve('src/game/data/tanks.json'), 'utf8'));
 const enemy: TankDesign =
@@ -116,7 +117,10 @@ test(`creator load uses the local viewer, animated cards, code view and fresh ed
   await copy.click();
   await expect(copy).toBeDisabled();
   const localCode = await page.evaluate(() => navigator.clipboard.readText());
-  expect(localCode.length).toBeGreaterThan(40);
+  expect(localCode).toMatch(/^ST2\.[A-Za-z0-9_-]+$/);
+  // The copied code is read at once. The slow, dismissable read below is the old code's: it is
+  // decrypted by the browser and keeps the tank's name.
+  const oldCode = encodeFixtureTank(custom);
   await page.getByRole('button', { name: 'Delete AAA Local Tank', exact: true }).click();
   const remove = page.getByRole('dialog', { name: 'Delete AAA Local Tank?', exact: true });
   await remove.getByRole('button', { name: 'No', exact: true }).click();
@@ -127,7 +131,7 @@ test(`creator load uses the local viewer, animated cards, code view and fresh ed
   ).toHaveLength(0);
   await page.getByRole('button', { name: 'View tank from code', exact: true }).click();
   const code = page.getByRole('dialog', { name: 'Enter tank code', exact: true });
-  await code.getByRole('textbox', { name: 'Tank code', exact: true }).fill(localCode);
+  await code.getByRole('textbox', { name: 'Tank code', exact: true }).fill(oldCode);
   // Browser crypto is asynchronous; a dismissed read must keep the preceding queue.
   await page.evaluate(() => {
     const state = window as unknown as {
@@ -174,7 +178,7 @@ test(`creator load uses the local viewer, animated cards, code view and fresh ed
   await page.evaluate(() => new Promise(requestAnimationFrame));
   await expect(viewer.locator('.viewer-select-tank')).toHaveCount(4);
   await page.getByRole('button', { name: 'View tank from code', exact: true }).click();
-  await code.getByRole('textbox', { name: 'Tank code', exact: true }).fill(localCode);
+  await code.getByRole('textbox', { name: 'Tank code', exact: true }).fill(oldCode);
   await code.getByRole('button', { name: 'Submit tank code', exact: true }).click();
   await expect(viewer.locator('.viewer-select-tank')).toHaveCount(1);
   await expect(viewer).toContainText('Page: 1 out of: 1');

@@ -20,6 +20,7 @@ import {
   saveSelectedProfile,
   type SlotExpectation,
 } from './profile-slots';
+import { withNewSourceCode } from './tank-code';
 
 // The validation lives in the core so a `.soapprofile` import shares it; these stay importable here.
 export { defaultProfile, restoreSettings, validateDesign, validateSettings };
@@ -137,5 +138,6 @@ export function importDesign(text: string): TankDesign {
   const value = JSON.parse(text);
   if (!validateDesign(value))
     throw new Error('This file does not contain a valid local tank design.');
-  return normalizeDesign(value);
+  // A file may hold an old-format code: it leaves as the new code of its parts (or none).
+  return normalizeDesign(withNewSourceCode(value));
 }
