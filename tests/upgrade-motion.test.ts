@@ -122,15 +122,15 @@ describe('UpgradeMenu retained presentation clock', () => {
     expect(menu.counter).toBe(36);
   });
 
-  test('creator and viewer visits keep the same clock and alpha', () => {
+  test('editor visits keep the same clock and alpha', () => {
     const { menu } = openingSteps(10);
     menu.showChild('creator');
     expect(menu.cardInputEnabled).toBe(false);
     advance(menu, 3);
     expect(menu.returnToOffers()).toBe(true);
     expect(menu.counter).toBe(13);
-    menu.showChild('viewer');
-    expect(menu.advance()).toEqual([{ type: 'update-viewer' }]);
+    menu.showChild('creator');
+    expect(menu.advance()).toEqual([]);
     menu.returnToOffers();
     expect(menu.counter).toBe(14);
     expect(menu.foregroundAlpha).toBe(1);
@@ -150,17 +150,16 @@ describe('UpgradeMenu retained presentation clock', () => {
     expect(menu.advance()).toEqual([]);
   });
 
-  test('a retained viewer updates before the closing completion callback', () => {
+  test('a retained editor child does not hold back the closing completion callback', () => {
     const { menu } = openingSteps();
     menu.beginClosing();
-    menu.showChild('viewer');
+    menu.showChild('creator');
     expect(menu.advance()).toEqual([
-      { type: 'update-viewer' },
       { type: 'write-foreground-alpha', value: 0.975, alpha: 249 / 256 },
     ]);
     advance(menu, 39);
     expect(menu.finished).toBe(false);
-    expect(menu.advance()).toEqual([{ type: 'update-viewer' }, { type: 'finish' }]);
+    expect(menu.advance()).toEqual([{ type: 'finish' }]);
     expect(menu.child).toBeNull();
     expect(menu.showChild('creator')).toBe(false);
     expect(menu.returnToOffers()).toBe(false);

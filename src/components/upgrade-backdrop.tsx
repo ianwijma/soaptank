@@ -5,7 +5,7 @@ import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
 
 /**
  * The dim behind the upgrade menu, over the live game view. It outlives the menu's child screens
- * (creator, viewer) and follows the menu's own counter: in over 0 to 39, out as it closes.
+ * (the editor) and follows the menu's own counter: in over 0 to 39, out as it closes.
  */
 export function UpgradeBackdrop({ menu }: { menu: UpgradeMenu }) {
   const dim = useRef<HTMLDivElement>(null);

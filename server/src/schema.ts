@@ -95,6 +95,17 @@ export const loginStates = sqliteTable(
 );
 
 /**
+ * A server setting the owner can change: a whole number under a key the code knows
+ * (`settings.ts`). No row means the key's default.
+ */
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: integer('value').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  updatedBy: text('updated_by').references(() => users.id),
+});
+
+/**
  * A published tank: one entry however many versions. The name belongs to the tank; the owner is the
  * account that first published it and never changes. `latestVersion` is the version cards, the tank
  * page and subscriptions use (the database checks that it exists). `removedAt` hides the tank from

@@ -28,7 +28,7 @@ import {
 //
 // `check()` is the invariant every sequence must keep, once the sequencer is idle: the browser's
 // current entry is a frame address whose area is the area the frame shows. Besides that the lab
-// checks at every step that the frame only ever issued the five commands there are, and that
+// checks at every step that the frame only ever issued the four commands there are, and that
 // unsaved editor work is only dropped after an exit that was confirmed (or Home, which drops it
 // by design).
 
@@ -120,8 +120,8 @@ export class FakeBrowser {
   }
 }
 
-const COMMANDS = ['push', 'replace', 'apply', 'ask-exit', 'close-picker'];
-const inEditor = (screen: FrameScreen) => screen === 'creator' || screen === 'viewer';
+const COMMANDS = ['push', 'replace', 'apply', 'ask-exit'];
+const inEditor = (screen: FrameScreen) => screen === 'creator';
 
 export class FrameLab {
   browser: FakeBrowser;
@@ -211,7 +211,7 @@ export class FrameLab {
   }
 
   private runCommand(command: FrameCommand) {
-    expect(COMMANDS, this.explain('the frame only issues the five commands')).toContain(
+    expect(COMMANDS, this.explain('the frame only issues the four commands')).toContain(
       command.type,
     );
     this.commands.push(command);
@@ -231,12 +231,9 @@ export class FrameLab {
       else if (command.action === 'open-workshop')
         this.show('workshop', null, command.tank ?? null);
       else this.show('creator', this.screen, this.found(command.tank));
-    } else if (command.type === 'ask-exit') {
+    } else {
       const left = this.requestExit() === 'left';
       this.feed({ type: 'answered', left });
-    } else {
-      this.show('creator', this.returnTo); // the picker's own back
-      this.feed({ type: 'answered' });
     }
   }
 
@@ -290,9 +287,6 @@ export class FrameLab {
    */
   openWorkshop(tail: string | null = null) {
     this.show('workshop', null, tail);
-  }
-  openPicker() {
-    this.show('viewer', this.returnTo);
   }
   startRun() {
     this.show('game', null);
@@ -407,7 +401,7 @@ export class FrameLab {
     expect(state.browser, why('the sequencer knows the address')).toBe(state.frame);
     expect(
       this.commands.every((c) => COMMANDS.includes(c.type)),
-      why('only the five commands'),
+      why('only the four commands'),
     ).toBe(true);
   }
 }
