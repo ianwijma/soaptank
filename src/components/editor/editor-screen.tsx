@@ -230,6 +230,12 @@ export function EditorScreen({
     unrecorded.current = false;
     setTimeline((was) => recordEditorEdit(was, partsRef.current));
   }
+  /** A drag was cancelled: the parts it began with are back, and the move is not an undo step. */
+  function cancelDrag(before: TankPart[]) {
+    partsRef.current = before;
+    setDesign((was) => ({ ...was, parts: before }));
+    unrecorded.current = false;
+  }
   const leaders = () => selectionLeaders(partsRef.current, selection);
   /** The mirror dock: with parts selected it changes them (decision 47), else new parts. */
   function chooseMirror(mode: MirrorMode) {
@@ -573,6 +579,7 @@ export function EditorScreen({
         onSelect={setPicked}
         onParts={(next) => setParts(next, false)}
         onCommit={commit}
+        onCancel={cancelDrag}
         onPlace={chosen === null ? undefined : place}
       >
         <EditorMirrorDock mode={shownMode} onChange={chooseMirror} />

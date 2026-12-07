@@ -352,6 +352,81 @@ test('typed X past the edge is allowed, marked invalid and said so in the dock',
   expect(errors).toEqual([]);
 });
 
+/** A drag of the solo part that is still going: the pointer is down and has moved. */
+async function holdSolo(page: Page) {
+  const from = await at(page, SOLO);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + 25, { steps: 6 });
+  await expect(field(page, 'X')).not.toHaveValue(String(SOLO.x * 100));
+}
+/** The drag is gone: the part is back, selected, and undo goes straight to the empty tank. */
+async function expectJumpedBack(page: Page) {
+  await expect(field(page, 'X')).toHaveValue(String(SOLO.x * 100));
+  await expect(field(page, 'Y')).toHaveValue(String(SOLO.y * 100));
+  await selected(page).toHaveAttribute('data-selected', '1');
+  // No undo step was left behind: the one undo takes the imported tank away, not "the move".
+  await undo(page).click();
+  await expect(canvas(page)).toHaveAttribute('data-parts', '0');
+}
+
+test('Escape during a drag puts the part back and leaves no undo step', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await holdSolo(page);
+  await page.keyboard.press('Escape');
+  // The pointer is still down and moves on: the cancelled drag does not take the part again.
+  const spot = await at(page, SOLO);
+  await page.mouse.move(spot.x + 60, spot.y + 40, { steps: 4 });
+  await page.mouse.up();
+  await expectJumpedBack(page);
+  expect(errors).toEqual([]);
+});
+
+test('a pointer cancel during a drag puts the part back and leaves no undo step', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await holdSolo(page);
+  await page.locator('.editor-canvas-draw').evaluate((element) => {
+    element.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, bubbles: true }));
+  });
+  await page.mouse.up();
+  await expectJumpedBack(page);
+  expect(errors).toEqual([]);
+});
+
+test('a drag whose pointer is lost without a release puts the part back', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await holdSolo(page);
+  await page.locator('.editor-canvas-draw').evaluate((element) => {
+    (element as HTMLCanvasElement).releasePointerCapture(1);
+  });
+  await page.mouse.up();
+  await expectJumpedBack(page);
+  expect(errors).toEqual([]);
+});
+
+test('a finished drag is kept and one undo step; Escape after it clears the selection', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await holdSolo(page);
+  await page.mouse.up();
+  await expect(field(page, 'X')).not.toHaveValue(String(SOLO.x * 100));
+  await page.keyboard.press('Escape');
+  await selected(page).toHaveAttribute('data-selected', '0');
+  // The move was one undo step: the tank is still the three parts, the solo one back in place.
+  await undo(page).click();
+  await expect(canvas(page)).toHaveAttribute('data-parts', '3');
+  await click(page, SOLO);
+  await expect(field(page, 'X')).toHaveValue(String(SOLO.x * 100));
+  expect(errors).toEqual([]);
+});
+
 test('dragging a part moves it and never pans; empty space pans; Ctrl-drag there is a marquee', async ({
   page,
 }) => {

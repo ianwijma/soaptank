@@ -68,6 +68,7 @@ export function EditorCanvas({
   onSelect,
   onParts,
   onCommit,
+  onCancel,
   onPlace,
   children,
 }: {
@@ -78,6 +79,8 @@ export function EditorCanvas({
   onParts: (parts: TankPart[]) => void;
   /** A drag ended: what it moved is one undo step. */
   onCommit: () => void;
+  /** A drag was cancelled: the parts are back as they were when it began, and nothing is recorded. */
+  onCancel: (parts: TankPart[]) => void;
   /** What lies over the canvas, outside its drawing (the mirror dock). */
   children?: ReactNode;
   parts: readonly TankPart[];
@@ -113,6 +116,9 @@ export function EditorCanvas({
       press: Press;
       start: Vec;
       moved: boolean;
+      /** The parts and the selection the press began with: where a cancelled drag goes back to. */
+      startParts: TankPart[];
+      startSelection: PartSelection;
       /** The parts the drag last gave the screen: others later mean they were changed meanwhile. */
       lastParts?: TankPart[];
     } | null>(null),
@@ -296,6 +302,8 @@ export function EditorCanvas({
         press: { kind: 'pan' },
         start: point,
         moved: false,
+        startParts: live.current.parts,
+        startSelection: live.current.selection,
       };
       return;
     }
@@ -309,7 +317,14 @@ export function EditorCanvas({
       toTank(point),
     );
     select(result.selection);
-    pressRef.current = { id: event.pointerId, press: result.press, start: point, moved: false };
+    pressRef.current = {
+      id: event.pointerId,
+      press: result.press,
+      start: point,
+      moved: false,
+      startParts: live.current.parts,
+      startSelection: result.selection,
+    };
   }
   function move(event: PointerEvent<HTMLCanvasElement>) {
     const known = pointers.current.get(event.pointerId),
@@ -369,10 +384,47 @@ export function EditorCanvas({
     pointers.current.delete(event.pointerId);
     endPress(event.pointerId, local(event));
   }
+  /**
+   * A press is cancelled (Escape, a pointer cancel, a finger that left): a part drag jumps back to
+   * where it began, the selection with it, and no undo step is left behind. Nothing is put back
+   * when the parts were changed from outside meanwhile (an undo): the drag has ended there.
+   */
+  function cancelPress(id: number) {
+    const pressed = pressRef.current;
+    if (pressed?.id !== id) return;
+    pressRef.current = null;
+    setMarquee(null);
+    if (pressed.press.kind !== 'part' || !pressed.lastParts) return;
+    if (live.current.parts !== pressed.lastParts) return;
+    live.current.parts = pressed.startParts;
+    onCancel(pressed.startParts);
+    select(pressed.startSelection);
+  }
   function cancel(event: PointerEvent<HTMLCanvasElement>) {
     pointers.current.delete(event.pointerId);
-    endPress(event.pointerId, null);
+    cancelPress(event.pointerId);
   }
+  // The capture is gone without an up (the finger left the screen, the page lost the pointer): the
+  // press is still open, so it is cancelled. After a normal up the press is already closed.
+  function lostCapture(event: PointerEvent<HTMLCanvasElement>) {
+    pointers.current.delete(event.pointerId);
+    cancelPress(event.pointerId);
+  }
+  // Escape cancels a drag in progress. It runs before the screen's own keys (Escape clears the
+  // selection) and, with a drag to cancel, keeps them from seeing it.
+  const cancelNow = useRef(cancelPress);
+  cancelNow.current = cancelPress;
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      const pressed = pressRef.current;
+      if (event.key !== 'Escape' || pressed?.press.kind !== 'part' || !pressed.lastParts) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancelNow.current(pressed.id);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
   // A part card dropped on the drawing places that part where it was dropped. Only the drawing
   // takes a drop: the zoom pill and the mini-map over it do not.
   const carriesPart = (event: DragEvent) => event.dataTransfer.types.includes(PART_DRAG_TYPE);
@@ -421,6 +473,7 @@ export function EditorCanvas({
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={cancel}
+        onLostPointerCapture={lostCapture}
       />
       <div className="editor-zoom" role="group" aria-label="Zoom">
         <button
