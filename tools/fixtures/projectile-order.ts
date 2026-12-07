@@ -15,7 +15,17 @@ export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElemen
     renderer = new GameRenderer(pack);
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
-  const body = { ...STARTER.parts[0], type: 1003, x: 0, y: 0, scale: 1, radius: 22.5 };
+  // The key is the seed of the part's art clip, so it decides where the alpha contact falls: the
+  // proof pins the one it was made with instead of the key the built-in tank is stored with.
+  const body = {
+    ...STARTER.parts[0],
+    key: '4_mc',
+    type: 1003,
+    x: 0,
+    y: 0,
+    scale: 1,
+    radius: 22.5,
+  };
   const target = fixtureEnemy(
     world.nextId(),
     { ...STARTER, avatar: false, life: 100, speed: 0, parts: [body] },
