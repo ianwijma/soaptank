@@ -33,10 +33,11 @@ describe('GET /healthz', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
-  test('keeps nothing between requests: the second answer is the first', async () => {
-    const { app: instance } = app();
-    const [a, b] = [await instance.request('/healthz'), await instance.request('/healthz')];
-    expect([a.status, await a.text()]).toEqual([b.status, await b.text()]);
+  test('an app holds nothing but the database it was given: closing one leaves another up', async () => {
+    const [first, second] = [app(), app()];
+    first.connection.close();
+    expect((await first.app.request('/healthz')).status).toBe(503);
+    expect((await second.app.request('/healthz')).status).toBe(200);
   });
 });
 

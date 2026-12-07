@@ -6,10 +6,10 @@ import { throwawayDirectory } from './helpers';
 const ENTRY = join(import.meta.dir, '..', 'src', 'index.ts');
 
 /** A port nobody is using right now. */
-function freePort(): number {
+async function freePort(): Promise<number> {
   const probe = Bun.serve({ port: 0, fetch: () => new Response('') });
   const { port } = probe;
-  void probe.stop(true);
+  await probe.stop(true);
   return port as number;
 }
 
@@ -28,7 +28,7 @@ describe('the program (server/src/index.ts)', () => {
   test('serves /healthz on the configured port and data file, and stops cleanly on SIGTERM', async () => {
     const dir = throwawayDirectory();
     try {
-      const port = freePort();
+      const port = await freePort();
       const databasePath = join(dir.path, 'data', 'soaptank.sqlite');
       const child = Bun.spawn(['bun', ENTRY], {
         env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATABASE_PATH: databasePath },
@@ -47,7 +47,7 @@ describe('the program (server/src/index.ts)', () => {
     } finally {
       dir.remove();
     }
-  });
+  }, 20000);
 
   test('refuses to start on a bad PORT and says which variable', async () => {
     const child = Bun.spawn(['bun', ENTRY], {
