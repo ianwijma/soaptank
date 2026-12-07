@@ -1,0 +1,271 @@
+import { MAX_CODE_LENGTH } from './tank-code-v2';
+import { TIER_COUNT } from './tiers';
+
+/**
+ * What the workshop's public API says and how the game reads it (plan, workstream G; the server
+ * side is `server/src/routes/tanks.ts`, its addresses are in `docs/deployment.md`, "Public
+ * reads"). This file is pure: it builds the addresses, and reads an answer into these types or
+ * refuses it. An answer from outside is never trusted by its shape; a part that is missing or of
+ * the wrong kind makes the whole answer unusable (`WorkshopAnswerError`), never a half tank.
+ */
+
+export const WORKSHOP_SORTS = ['newest', 'updated', 'most-used', 'most-used-recent'] as const;
+export type WorkshopSort = (typeof WORKSHOP_SORTS)[number];
+export const DEFAULT_WORKSHOP_SORT: WorkshopSort = 'newest';
+export type WorkshopType = 'player' | 'enemy';
+
+/** What a list asks for. The tier is required (plan: "the tier filter is required"). */
+export interface WorkshopQuery {
+  tier: number;
+  type?: WorkshopType;
+  author?: string;
+  sort?: WorkshopSort;
+  /** From 1. */
+  page?: number;
+}
+
+export interface WorkshopPublisher {
+  /** `null`: the account was deleted, shown as "deleted user". */
+  handle: string | null;
+}
+
+export interface WorkshopUses {
+  /** Since publication, every version. */
+  total: number;
+  /** The past 30 days. */
+  recent: number;
+}
+
+/** One card of a list: the latest version of a tank. */
+export interface WorkshopCard {
+  id: string;
+  name: string;
+  publisher: WorkshopPublisher;
+  version: number;
+  /** The full tank code, to draw the tank with. */
+  code: string;
+  tier: number;
+  /** The level from which a player can use it; null for a tank only enemies use. */
+  fromLevel: number | null;
+  usableAsEnemy: boolean;
+  usableByPlayer: boolean;
+  uses: WorkshopUses;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface WorkshopPage {
+  page: number;
+  pageSize: number;
+  total: number;
+  hasMore: boolean;
+  items: WorkshopCard[];
+}
+
+/** A version in the list of versions: no code. */
+export interface WorkshopVersionSummary {
+  version: number;
+  changeNote: string | null;
+  publishedAt: number;
+  tier: number;
+  usableAsEnemy: boolean;
+  usableByPlayer: boolean;
+}
+
+/** One version in full. `stats` is what the server stored for the marked roles. */
+export interface WorkshopVersion extends WorkshopVersionSummary {
+  code: string;
+  fromLevel: number | null;
+  stats: unknown;
+  statsVersion: number;
+}
+
+/** A tank page: the tank, the version asked for (the latest by default) and every version. */
+export interface WorkshopTank {
+  id: string;
+  name: string;
+  publisher: WorkshopPublisher;
+  latestVersion: number;
+  uses: WorkshopUses;
+  createdAt: number;
+  updatedAt: number;
+  version: WorkshopVersion;
+  versions: WorkshopVersionSummary[];
+}
+
+/** An answer that does not say what the API says: the game treats the workshop as unusable. */
+export class WorkshopAnswerError extends Error {
+  constructor(what: string) {
+    super(`The workshop's answer is not usable: ${what}.`);
+    this.name = 'WorkshopAnswerError';
+  }
+}
+
+// ---- Addresses -------------------------------------------------------------------------------
+
+/** The longest author handle the list address takes (the server's limit). */
+export const MAX_AUTHOR_LENGTH = 64;
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function isWorkshopId(id: unknown): id is string {
+  return typeof id === 'string' && ID.test(id);
+}
+
+function wholeNumber(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+
+/**
+ * The path and query of a list, in the one spelling the server and its cache know: the parts in a
+ * fixed order, a default (`sort=newest`, `page=1`) left out, a number plain. Throws on a query the
+ * API would refuse, so a bad call never leaves the game.
+ */
+export function workshopListPath(query: WorkshopQuery): string {
+  if (!wholeNumber(query.tier, 1, TIER_COUNT))
+    throw new WorkshopAnswerError(`the tier must be a whole number from 1 to ${TIER_COUNT}`);
+  const parts = [`tier=${query.tier}`];
+  if (query.type !== undefined) {
+    if (query.type !== 'player' && query.type !== 'enemy')
+      throw new WorkshopAnswerError('the type must be "player" or "enemy"');
+    parts.push(`type=${query.type}`);
+  }
+  if (query.author !== undefined) {
+    if (query.author === '' || query.author.length > MAX_AUTHOR_LENGTH)
+      throw new WorkshopAnswerError(`the author must be 1 to ${MAX_AUTHOR_LENGTH} characters`);
+    parts.push(`author=${encodeURIComponent(query.author)}`);
+  }
+  if (query.sort !== undefined && query.sort !== DEFAULT_WORKSHOP_SORT) {
+    if (!WORKSHOP_SORTS.includes(query.sort)) throw new WorkshopAnswerError('unknown sort');
+    parts.push(`sort=${query.sort}`);
+  }
+  if (query.page !== undefined && query.page !== 1) {
+    if (!wholeNumber(query.page, 1, 1000))
+      throw new WorkshopAnswerError('the page must be a whole number from 1 to 1000');
+    parts.push(`page=${query.page}`);
+  }
+  return `/tanks?${parts.join('&')}`;
+}
+
+/** The path of a tank, or of one of its versions. */
+export function workshopTankPath(id: string, version?: number): string {
+  if (!isWorkshopId(id)) throw new WorkshopAnswerError('not a tank id');
+  if (version === undefined) return `/tanks/${id}`;
+  if (!wholeNumber(version, 1, 999_999_999)) throw new WorkshopAnswerError('not a version number');
+  return `/tanks/${id}/versions/${version}`;
+}
+
+// ---- Reading answers -------------------------------------------------------------------------
+
+type Json = Record<string, unknown>;
+const record = (value: unknown, what: string): Json => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    throw new WorkshopAnswerError(`${what} is not an object`);
+  return value as Json;
+};
+const text = (value: unknown, what: string, max = 100_000): string => {
+  if (typeof value !== 'string' || value.length > max)
+    throw new WorkshopAnswerError(`${what} is not text`);
+  return value;
+};
+const count = (value: unknown, what: string, min = 0): number => {
+  if (!wholeNumber(value, min, Number.MAX_SAFE_INTEGER))
+    throw new WorkshopAnswerError(`${what} is not a whole number`);
+  return value;
+};
+const flag = (value: unknown, what: string): boolean => {
+  if (typeof value !== 'boolean') throw new WorkshopAnswerError(`${what} is not true or false`);
+  return value;
+};
+const orNull = <T>(value: unknown, read: (v: unknown) => T): T | null =>
+  value === null ? null : read(value);
+
+function readPublisher(value: unknown): WorkshopPublisher {
+  const o = record(value, 'the publisher');
+  return { handle: orNull(o.handle, (h) => text(h, 'the handle', MAX_AUTHOR_LENGTH)) };
+}
+function readUses(value: unknown): WorkshopUses {
+  const o = record(value, 'the uses');
+  return { total: count(o.total, 'the total uses'), recent: count(o.recent, 'the recent uses') };
+}
+const readId = (value: unknown): string => {
+  if (!isWorkshopId(value)) throw new WorkshopAnswerError('a tank id is not an id');
+  return value;
+};
+const readCode = (value: unknown): string => text(value, 'a tank code', MAX_CODE_LENGTH);
+const readTier = (value: unknown): number => {
+  if (!wholeNumber(value, 1, TIER_COUNT)) throw new WorkshopAnswerError('a tier is out of range');
+  return value;
+};
+
+function readCard(value: unknown): WorkshopCard {
+  const o = record(value, 'a card');
+  return {
+    id: readId(o.id),
+    name: text(o.name, 'a name'),
+    publisher: readPublisher(o.publisher),
+    version: count(o.version, 'a version', 1),
+    code: readCode(o.code),
+    tier: readTier(o.tier),
+    fromLevel: orNull(o.fromLevel, (v) => count(v, 'a level')),
+    usableAsEnemy: flag(o.usableAsEnemy, 'the enemy mark'),
+    usableByPlayer: flag(o.usableByPlayer, 'the player mark'),
+    uses: readUses(o.uses),
+    createdAt: count(o.createdAt, 'a time'),
+    updatedAt: count(o.updatedAt, 'a time'),
+  };
+}
+
+/** A page is at most this many cards, whatever the server says: the game never holds more. */
+const MAX_CARDS = 100;
+
+export function readWorkshopPage(value: unknown): WorkshopPage {
+  const o = record(value, 'the list');
+  if (!Array.isArray(o.items) || o.items.length > MAX_CARDS)
+    throw new WorkshopAnswerError('the cards are not a list of a usable length');
+  return {
+    page: count(o.page, 'the page', 1),
+    pageSize: count(o.pageSize, 'the page size', 1),
+    total: count(o.total, 'the total'),
+    hasMore: flag(o.hasMore, 'hasMore'),
+    items: o.items.map(readCard),
+  };
+}
+
+function readSummary(value: unknown): WorkshopVersionSummary {
+  const o = record(value, 'a version');
+  return {
+    version: count(o.version, 'a version', 1),
+    changeNote: orNull(o.changeNote, (v) => text(v, 'a change note')),
+    publishedAt: count(o.publishedAt, 'a time'),
+    tier: readTier(o.tier),
+    usableAsEnemy: flag(o.usableAsEnemy, 'the enemy mark'),
+    usableByPlayer: flag(o.usableByPlayer, 'the player mark'),
+  };
+}
+
+/** A tank has few versions in practice; this only stops an answer that is absurdly long. */
+const MAX_VERSIONS = 10_000;
+
+export function readWorkshopTank(value: unknown): WorkshopTank {
+  const o = record(value, 'the tank');
+  const version = record(o.version, 'the version');
+  if (!Array.isArray(o.versions) || o.versions.length > MAX_VERSIONS)
+    throw new WorkshopAnswerError('the versions are not a list of a usable length');
+  return {
+    id: readId(o.id),
+    name: text(o.name, 'a name'),
+    publisher: readPublisher(o.publisher),
+    latestVersion: count(o.latestVersion, 'the latest version', 1),
+    uses: readUses(o.uses),
+    createdAt: count(o.createdAt, 'a time'),
+    updatedAt: count(o.updatedAt, 'a time'),
+    version: {
+      ...readSummary(version),
+      code: readCode(version.code),
+      fromLevel: orNull(version.fromLevel, (v) => count(v, 'a level')),
+      stats: version.stats ?? null,
+      statsVersion: count(version.statsVersion, 'the stats version'),
+    },
+    versions: o.versions.map(readSummary),
+  };
+}
