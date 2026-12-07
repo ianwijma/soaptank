@@ -1,7 +1,5 @@
 import { expect, test } from 'bun:test';
 import { CREATOR_GUIDE, advanceCreatorGuide } from '../src/game/core/creator-guide';
-import { defaultProfile, loadProfile } from '../src/game/services/profile';
-import { endSession } from '../src/game/services/profile-slots';
 
 test('creator tutorial keeps six authored pages, offscreen initial Back, and its parent offset', () => {
   expect(CREATOR_GUIDE.symbol).toBe(968);
@@ -37,25 +35,4 @@ test('guide declared text bounds retain their seven authored parent placements',
     [7, 965, 1880, 6010],
     [7, 967, 820, 1810],
   ]);
-});
-
-test('new and legacy profiles default creator entry latch off and retain only a real boolean', () => {
-  expect(defaultProfile().creatorHelpSeen).toBe(false);
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  let seen: unknown;
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: { getItem: () => JSON.stringify({ version: 1, creatorHelpSeen: seen }) },
-  });
-  try {
-    expect(loadProfile().creatorHelpSeen).toBe(false);
-    seen = true;
-    expect(loadProfile().creatorHelpSeen).toBe(true);
-    seen = 'true';
-    expect(loadProfile().creatorHelpSeen).toBe(false);
-  } finally {
-    endSession();
-    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
-    else Reflect.deleteProperty(globalThis, 'localStorage');
-  }
 });

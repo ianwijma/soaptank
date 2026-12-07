@@ -38,12 +38,12 @@ This does not rule out a test that fails now and then on one worker. If a test t
 | `creator-enemy-stats.spec.ts`[^creator] | enemy info defaults and sliders    |          13.6 |
 | `upgrade-defaults.spec.ts`[^upgrade] | exact upgrade defaults                      |          13.6 |
 | `pause-bitmap.spec.ts`[^pause] | pause captures once                         |          12.4 |
-| `creator-alert.spec.ts`        | empty-save alert                            |          12.3 |
+| `creator-alert.spec.ts`[^creator] | empty-save alert                         |          12.3 |
 | `upgrade-loading.spec.ts`[^upgrade] | missing default retains loading             |          11.9 |
 
 [^pause]: `pause-bitmap.spec.ts` was retired in workstream A and replaced by `pause-backdrop.spec.ts`.
 
-[^creator]: `creator-point.spec.ts` replayed recorded drags of the old creator, which rounded to twentieths. It was retired in E22f with the old creator; the new editor rounds to hundredths. `creator-enemy-stats.spec.ts` pinned the old Enemy Info panel and was retired in E22g. The replacements are named in the plan's table "Tests retired or rewritten" (`docs/v2-plan.md`, rows E22f and E22g).
+[^creator]: `creator-point.spec.ts` replayed recorded drags of the old creator, which rounded to twentieths. It was retired in E22f with the old creator; the new editor rounds to hundredths. `creator-enemy-stats.spec.ts` pinned the old Enemy Info panel and `creator-alert.spec.ts` its modal alert; both were retired in E22g. The replacements are named in the plan's table "Tests retired or rewritten" (`docs/v2-plan.md`, rows E22f and E22g).
 
 [^upgrade]: The `upgrade-presentation`, `upgrade-defaults` and `upgrade-loading` specs pinned the three-card, artwork-based upgrade screen. They were retired in H6d (#197) with that screen, together with the upgrade-picture test of `offscreen-sharpness.spec.ts` (the portrait test stays). `upgrade-defaults` and `upgrade-loading` were engine tests. The replacements are named one by one in the plan's table "Tests retired or rewritten" (`docs/v2-plan.md`): `upgrade-screen.spec.ts` for the screen, its Tab order, its input while it opens and the sharpness of its pictures, `tests/upgrade-offers.test.ts` for the newest saved avatar rule, `tests/suggested.test.ts` for an upgrade with nothing to suggest.
 

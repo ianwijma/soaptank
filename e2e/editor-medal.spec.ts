@@ -75,7 +75,8 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
 
 // Replaces the old creator's alert spec check of the default author (step 9, row E22). The old
 // creator saved a new tank as "Soap Tank"; the new editor's blank tank carries the catalog's
-// "Unknown author" (an unclear reading, reported): the test only holds that a name is stored.
+// "Unknown author" (an unclear reading, reported), and a tank whose author is empty is saved
+// under "Soap Tank".
 test('a new tank is saved with an author', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await page.goto('/');
@@ -87,8 +88,35 @@ test('a new tank is saved with an author', async ({ page }) => {
   const saved = await page.evaluate(
     () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks[0],
   );
-  expect(saved).toMatchObject({ name: 'Fresh One', avatar: false });
-  expect(typeof saved.author).toBe('string');
-  expect(saved.author.length).toBeGreaterThan(0);
+  expect(saved).toMatchObject({ name: 'Fresh One', author: 'Unknown author', avatar: false });
+  expect(errors).toEqual([]);
+});
+
+test('a tank with no author is saved under the default author', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await page.getByRole('button', { name: 'My tanks', exact: true }).click({ timeout: 60000 });
+  await page.getByLabel('Import tank design').setInputFiles({
+    name: 'nameless.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({ ...STARTER, id: 'nameless', name: 'Nameless', author: '', avatar: false }),
+    ),
+  });
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await renameTank(page, 'Now Named');
+  await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
+  await expect(
+    page.getByLabel('Editor tools').getByRole('button', { name: 'Saved', exact: true }),
+  ).toBeVisible();
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks.find(
+      (tank: { name: string }) => tank.name === 'Now Named',
+    ),
+  );
+  expect(saved.author).toBe('Soap Tank');
   expect(errors).toEqual([]);
 });
