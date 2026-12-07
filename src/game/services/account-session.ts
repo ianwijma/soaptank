@@ -79,7 +79,7 @@ export class AccountSession {
   private readonly page: AccountPage;
   private readonly storage: AccountStorage;
   private readonly now: () => number;
-  private started = false;
+  private starting: Promise<void> | null = null;
 
   constructor(options: AccountSessionOptions) {
     this.client = options.client;
@@ -112,9 +112,14 @@ export class AccountSession {
    * Looks at the address and, if a login was made on this device, asks who is logged in. Once per
    * page: a second call does nothing. Never throws.
    */
-  async start(): Promise<void> {
-    if (this.started) return;
-    this.started = true;
+  start(): Promise<void> {
+    // The same promise for a second call (React's strict mode runs an effect twice in `next dev`):
+    // whoever asks waits for the one look, and finds its result.
+    this.starting ??= this.look();
+    return this.starting;
+  }
+
+  private async look(): Promise<void> {
     const returning = this.loginWasStarted();
     // The fragment of a return is always taken off the address; its name counts only after a
     // login this tab started.
@@ -149,7 +154,7 @@ export class AccountSession {
 
   /** Asks again after the API could not be reached (the panel's "Try again"). */
   async retry(): Promise<void> {
-    this.started = false;
+    this.starting = null;
     await this.start();
   }
 

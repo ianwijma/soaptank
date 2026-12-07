@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ImportItem } from '@/game/core/account-login';
 import { OWN_NAME_MAX } from '@/game/core/profile-validation';
 import { uploadTanks, type UploadResult } from '@/game/services/account-library';
@@ -20,25 +20,39 @@ export function ImportDialog({
   client,
   onClose,
   title = 'Bring your tanks along?',
+  already = 0,
 }: {
   offer: ImportItem[];
   title?: string;
+  /** How many of the tanks have the name of a tank the account already holds. */
+  already?: number;
   client: Pick<AccountClient, 'library'>;
   onClose: () => void;
 }) {
   const [names, setNames] = useState(() => Object.fromEntries(offer.map((i) => [i.key, i.name])));
   const [sent, setSent] = useState<number | null>(null);
   const [result, setResult] = useState<UploadResult | null>(null);
+  // What is still to go: all of them at first, then only the ones that did not go.
+  const [todo, setTodo] = useState<ImportItem[]>(offer);
+  const [gone, setGone] = useState(0);
   const busy = sent !== null && result === null;
   const slots = new Set(offer.map((item) => item.slot)).size;
+  const resultLine = useRef<HTMLParagraphElement>(null);
+  // The form is gone when the result shows: the focus goes to the answer, not to the page.
+  useEffect(() => {
+    if (result) resultLine.current?.focus();
+  }, [result]);
 
   async function send() {
     setSent(0);
+    setResult(null);
     const outcome = await uploadTanks(
       client,
-      offer.map((item) => ({ name: names[item.key] ?? item.name, tank: item.tank })),
+      todo.map((item) => ({ name: names[item.key] ?? item.name, tank: item.tank })),
       (done) => setSent(done),
     );
+    setGone((before) => before + outcome.done);
+    setTodo(outcome.failed.map((f) => todo[f.index]).filter((item) => item !== undefined));
     setResult(outcome);
   }
 
@@ -52,10 +66,10 @@ export function ImportDialog({
       >
         {result ? (
           <>
-            <p className="account-line" data-testid="import-result">
+            <p className="account-line" data-testid="import-result" tabIndex={-1} ref={resultLine}>
               {result.failed.length === 0
-                ? `${result.done} ${result.done === 1 ? 'tank is' : 'tanks are'} in your account library now.`
-                : `${result.done} of ${offer.length} tanks went into your account library.`}
+                ? `${gone} ${gone === 1 ? 'tank is' : 'tanks are'} in your account library now.`
+                : `${gone} of ${offer.length} tanks went into your account library.`}
             </p>
             {result.failed.length ? (
               <ul className="import-failed" role="alert">
@@ -69,6 +83,13 @@ export function ImportDialog({
             ) : null}
             <p>Your tanks on this device stay where they are.</p>
             <div className="account-actions">
+              {result.failed.length ? (
+                <button type="button" className="editor-pill" onClick={() => void send()}>
+                  {result.failed.length === 1
+                    ? 'Try the tank again'
+                    : `Try ${result.failed.length} tanks again`}
+                </button>
+              ) : null}
               <button type="button" className="editor-pill primary" onClick={onClose}>
                 Done
               </button>
@@ -77,17 +98,25 @@ export function ImportDialog({
         ) : (
           <>
             <p className="account-line">
-              {offer.length === 1
+              {todo.length === 1
                 ? 'There is 1 tank on this device.'
-                : `There are ${offer.length} tanks on this device${slots > 1 ? `, in ${slots} profiles` : ''}.`}{' '}
-              Copy {offer.length === 1 ? 'it' : 'them'} into your account?
+                : `There are ${todo.length} tanks on this device${slots > 1 && todo.length === offer.length ? `, in ${slots} profiles` : ''}.`}{' '}
+              Copy {todo.length === 1 ? 'it' : 'them'} into your account?
             </p>
             <p>
               The copies are private: nobody sees them until you publish one. The tanks on this
               device stay where they are. You can change the names.
             </p>
+            {already > 0 ? (
+              <p className="import-already" data-testid="import-already">
+                {already === 1
+                  ? '1 of them has the name of a tank your account already holds.'
+                  : `${already} of them have the name of a tank your account already holds.`}{' '}
+                Copying again makes a second one.
+              </p>
+            ) : null}
             <ul className="import-list" aria-label="Tanks to copy">
-              {offer.map((item) => (
+              {todo.map((item) => (
                 <li key={item.key}>
                   <label>
                     <span className="import-from">
@@ -123,10 +152,10 @@ export function ImportDialog({
                 onClick={() => void send()}
               >
                 {busy
-                  ? `Copying… ${sent} of ${offer.length}`
-                  : offer.length === 1
+                  ? `Copying… ${sent} of ${todo.length}`
+                  : todo.length === 1
                     ? 'Copy the tank'
-                    : `Copy ${offer.length} tanks`}
+                    : `Copy ${todo.length} tanks`}
               </button>
             </div>
           </>
