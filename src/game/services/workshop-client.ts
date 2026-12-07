@@ -229,8 +229,11 @@ export function createWorkshopClient(options: WorkshopClientOptions): WorkshopCl
   };
 }
 
-/** The text of a body, read in pieces and given up on as soon as it passes `maxBytes` bytes. */
-async function readLimited(response: Response, maxBytes: number): Promise<string> {
+/**
+ * The text of a body, read in pieces and given up on as soon as it passes `maxBytes` bytes (the
+ * moderation client reads its answers the same way).
+ */
+export async function readLimited(response: Response, maxBytes: number): Promise<string> {
   if (!response.body) {
     const text = await response.text();
     if (new TextEncoder().encode(text).length > maxBytes)
