@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { defaultProfile, validateProfile } from '../src/game/core/profile-validation';
 import {
   PUBLISHED_MAX,
+  editedLink,
   ownPublished,
   recordPublished,
   validPublished,
@@ -41,6 +42,26 @@ describe('published tanks', () => {
     const moved = recordPublished(second, 'L2', 'pops', 3);
     expect(moved.published).toEqual([{ id: 'pops', localId: 'L2', version: 3 }]);
     expect(profile.published).toEqual([]);
+  });
+
+  test('the editor finds its link by the library tank it opened on, then by the workshop id it follows', () => {
+    const linked = recordPublished(profile, 'L1', 'pops', 1);
+    expect(editedLink(linked, { initialId: 'L1' })).toEqual({
+      id: 'pops',
+      localId: 'L1',
+      version: 1,
+    });
+    expect(editedLink(linked, { initialId: 'L2' })).toBeUndefined();
+    // A save wrote a new library tank and re-pointed the link: the editor still opened on L1.
+    const saved = recordPublished(
+      { ...linked, tanks: [...linked.tanks, own('L3')] },
+      'L3',
+      'pops',
+      1,
+    );
+    expect(editedLink(saved, { initialId: 'L1', publishedId: 'pops' })?.localId).toBe('L3');
+    expect(editedLink(saved, { initialId: 'L1' })).toBeUndefined();
+    expect(editedLink(saved, { initialId: 'L1', publishedId: 'other' })).toBeUndefined();
   });
 
   test('a link to a tank that is not in the library, a bad id or a bad version is refused', () => {

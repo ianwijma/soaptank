@@ -50,7 +50,11 @@ import {
 } from '@/game/simulation/editor-save';
 import { editorSaveCheck } from '@/game/simulation/editor-validation';
 import { tankStats } from '@/game/simulation/tank-stats';
+import type { AccountClient } from '@/game/services/account-client';
+import type { AccountSession } from '@/game/services/account-session';
+import type { Published } from '@/game/services/account-publish';
 import { Icon } from '../ui';
+import { PublishDialog, type PublishTarget } from '../publish-dialog';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
 import { EditorAvailable } from './editor-available';
@@ -103,7 +107,19 @@ export function EditorScreen({
   onSave,
   onTestInArena,
   exitGuard,
+  publish,
 }: {
+  /**
+   * Publishing from the editor (workstream G, G3): the login state, the client, the tank's link
+   * when it was published before (the next version goes to it), and what to do once it is out.
+   * Absent: Publish stays off.
+   */
+  publish?: {
+    session: AccountSession;
+    client: Pick<AccountClient, 'request'>;
+    link: { id: string; version: number; name: string } | null;
+    onPublished: (tank: TankDesign, result: Published) => void;
+  };
   initial: TankDesign;
   /** The undo history of work taken up again; absent for a tank just opened. */
   initialHistory?: EditorSnapshots;
@@ -174,6 +190,10 @@ export function EditorScreen({
   // The windows over the editor: the tank code window and the share panel (the tank it shares).
   const [entering, setEntering] = useState(false);
   const [sharing, setSharing] = useState<TankDesign | null>(null);
+  // The publish flow, open on the saved tank it publishes (null: closed).
+  const [publishing, setPublishing] = useState<PublishTarget | null>(null);
+  // The tank the last save wrote to the library, for Publish to take.
+  const savedTank = useRef<TankDesign | null>(null);
   // What the last button press could not do, said in words until the next press.
   const [notice, setNotice] = useState('');
   // In a run the tank is the player's, whatever its stored role says (the level's budget and the
@@ -257,7 +277,7 @@ export function EditorScreen({
   useEffect(() => {
     if (!exitGuard) return;
     exitGuard.current = () => {
-      if (entering || sharing) return false;
+      if (entering || sharing || publishing) return false;
       onExit(true);
       return true;
     };
@@ -332,7 +352,7 @@ export function EditorScreen({
       shift = event.shiftKey;
     setHeld((was) => (was.ctrl === ctrl && was.shift === shift ? was : { ctrl, shift }));
     // A window over the editor has the keyboard.
-    if (entering || sharing) return;
+    if (entering || sharing || publishing) return;
     const action = editorKeyAction(
       { key: event.key, ctrl, shift, meta: event.metaKey, alt: event.altKey },
       {
@@ -454,10 +474,10 @@ export function EditorScreen({
    * Save writes the tank to the library by the old creator's rules (`onSave`: a new library tank,
    * as ever), unless the build is refused first, and says why.
    */
-  function saveTank() {
+  function saveTank(): TankDesign | null {
     commit();
     setNotice(saveReason ?? '');
-    if (saveReason) return;
+    if (saveReason) return null;
     const tank = withCalculatedFields(
       design,
       tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }),
@@ -471,9 +491,28 @@ export function EditorScreen({
     else if ('refused' in result) setNotice(result.refused);
     else {
       setSavedAt({ parts: partsNow, name: design.name });
+      savedTank.current = result;
       // A run's save has installed the tank: the run goes on with it, so the editor is done.
       if (run) onExit();
+      return result;
     }
+    return null;
+  }
+
+  /**
+   * Publish takes the tank as the library holds it: the work is saved first when it is not (and
+   * a refused save says why and stops here), then the flow opens on that saved tank.
+   */
+  function openPublish() {
+    if (!publish) return;
+    const tank = saved && savedTank.current ? savedTank.current : saveTank();
+    if (!tank) return;
+    const link = publish.link;
+    setPublishing({
+      design: tank,
+      tier: stats.tierNumber,
+      version: link ? { id: link.id, next: link.version + 1, name: link.name } : null,
+    });
   }
 
   // The phone held upright has its own layout; every other window keeps the three docks.
@@ -548,6 +587,7 @@ export function EditorScreen({
         }}
         onShare={share}
         onTest={test}
+        onPublish={publish && !run ? openPublish : undefined}
       />
       {notice ? (
         <p className="editor-notice" role="alert">
@@ -608,6 +648,18 @@ export function EditorScreen({
       )}
       {entering ? <TankCodeDialog onLoad={loadCode} onClose={() => setEntering(false)} /> : null}
       {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
+      {publishing && publish ? (
+        <PublishDialog
+          session={publish.session}
+          client={publish.client}
+          target={publishing}
+          onClose={() => setPublishing(null)}
+          onPublished={(result) => {
+            setPublishing(null);
+            publish.onPublished(publishing.design, result);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

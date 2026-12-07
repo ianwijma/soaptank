@@ -100,6 +100,8 @@ import { SettingsPanel } from './settings-panel';
 import { EditorScreen } from './editor/editor-screen';
 import { WorkshopScreen } from './workshop/workshop-screen';
 import { workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
+import { editedLink, recordPublished } from '@/game/core/published';
+import type { Published } from '@/game/services/account-publish';
 import type { CreatorSaveResult } from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import type { EditorSnapshots } from '@/game/simulation/editor-history';
@@ -163,6 +165,12 @@ interface EditorContext {
   returnTo: Screen;
   upgrade: boolean;
   saved?: boolean;
+  /**
+   * The workshop id of the tank the player published from this editor (or opened as the working
+   * copy of): a save writes a new library tank each time, and the link follows it (`recordPublished`),
+   * so the newest save is always the next version's working copy.
+   */
+  publishedId?: string;
   /** The device refused the draft when the editor was left for the arena (the new editor says so). */
   unsaved?: boolean;
   /** The key of the workshop tank the editor was opened on by its address (`?tank=<id>`), if any. */
@@ -787,6 +795,18 @@ export default function GameShell() {
     if (result.status === 'copied') updateProfile((p) => copyAccountTank(p, held, now).profile);
     return result.status;
   }
+  /**
+   * A tank was published from the editor (G3): the library tank it was published from is now linked
+   * to the workshop's, and the player lands on the tank's workshop page (decision 126).
+   */
+  function afterPublish(tank: TankDesign, result: Published) {
+    updateProfile((p) => recordPublished(p, tank.id, result.id, result.version));
+    if (editor?.draftKey) endDraft(editor.draftKey);
+    editorLeft.current = true;
+    setEditor(null);
+    setWorkshopPlace(workshopTail({ page: 'tank', id: result.id, version: null }));
+    showScreen('workshop');
+  }
   /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
   function tryInArena(tank: TankDesign) {
     // Already in the arena: drop its World, so the next one drives the new tank.
@@ -990,12 +1010,19 @@ export default function GameShell() {
     // (`install` always records the progression, which writes the profile.)
     if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
+    // A tank the player published is edited under a new library id with every save: the link
+    // follows the newest one, so "open my published tank" always finds the latest working copy.
+    const link = inRun
+      ? undefined
+      : editedLink(profile, { initialId: editor.initial.id, publishedId: editor.publishedId });
+    if (link) updateProfile((p) => recordPublished(p, tank.id, link.id, link.version));
     // The draft is gone, so a test in the arena and back must find the saved build, not the one the
     // editor opened on: it becomes the starting point (a later change starts a draft again).
     // Only outside a run: the editor stays open after a save and has the arena to go to.
     setEditor({
       ...editor,
       saved: true,
+      ...(link ? { publishedId: link.id } : {}),
       // The save is the player's own tank now: the address no longer names the workshop's but the
       // new library tank, like any library tank's (a reload opens it).
       workshopKey: undefined,
@@ -1755,6 +1782,24 @@ export default function GameShell() {
           onWork={keepWork}
           onExit={exitEditor}
           onSave={saveTank}
+          publish={
+            editor.returnTo === 'game'
+              ? undefined
+              : {
+                  session: account,
+                  client: accountApi(),
+                  link: (() => {
+                    const held = editedLink(profile, {
+                      initialId: editor.initial.id,
+                      publishedId: editor.publishedId,
+                    });
+                    return held
+                      ? { id: held.id, version: held.version, name: editor.initial.name }
+                      : null;
+                  })(),
+                  onPublished: afterPublish,
+                }
+          }
           onTestInArena={testFromEditor}
           exitGuard={exitGuard}
         />

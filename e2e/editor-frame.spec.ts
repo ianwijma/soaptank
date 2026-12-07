@@ -63,10 +63,10 @@ for (const size of [
     await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeEnabled();
     await expect(page.locator('.editor-name')).toContainText('My Enemy Tank');
     await expect(page.locator('.editor-version')).toHaveText('Not published');
-    for (const name of ['Enter tank code', 'Share', 'Test in arena'])
+    // Publish is pressable like Share: it saves first and says what is missing (`publish.spec.ts`).
+    for (const name of ['Enter tank code', 'Share', 'Publish', 'Test in arena'])
       await expect(page.getByRole('button', { name, exact: true })).toBeEnabled();
-    for (const name of ['Save', 'Publish'])
-      await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     await expect(undo(page)).toBeDisabled();
     await expect(redo(page)).toBeDisabled();
 

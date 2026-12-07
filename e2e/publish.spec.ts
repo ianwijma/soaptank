@@ -1,0 +1,301 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { TankDesign } from '../src/game/core/types';
+import { marksOfCode } from './helpers/tank-code';
+import { fakeAccountApi, defaultAccount, rememberLogin } from './helpers/account-fake';
+import { builtInTanks } from './helpers/built-in-tanks';
+import { waitForMainMenu } from './helpers/main-menu';
+import { loadTankFromLibrary, openMyTanks } from './helpers/journey/editor';
+
+// Workstream G, G3: Publish in the editor, in three steps. A fake API stands in for the server
+// (`helpers/account-fake.ts`), answering and refusing as `server/src/routes/publish.ts` does.
+test.describe.configure({ mode: 'parallel' });
+
+const starter: TankDesign = builtInTanks.avatar_defaults[0];
+const mine: TankDesign = { ...starter, id: 'L10000001', name: 'Foam Fortress', author: 'Me' };
+delete mine.sourceCode;
+
+interface Seed {
+  published?: { id: string; localId: string; version: number }[];
+}
+async function openMineInEditor(page: Page, seed: Seed = {}) {
+  await page.addInitScript(
+    ([tank, published]) => {
+      localStorage.setItem(
+        'soaptank.profile.v1',
+        JSON.stringify({
+          version: 1,
+          creatorHelpSeen: true,
+          tanks: [JSON.parse(tank!)],
+          published: JSON.parse(published!),
+          achievements: [],
+          progression: [],
+          nextTankId: 10000100,
+          settings: {},
+        }),
+      );
+    },
+    [JSON.stringify(mine), JSON.stringify(seed.published ?? [])],
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  await loadTankFromLibrary(page, 'Foam Fortress');
+}
+const publishButton = (page: Page) => page.getByTestId('editor-publish');
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'Publish', exact: true });
+const next = (page: Page) => dialog(page).getByRole('button', { name: 'Next' });
+const steps = (page: Page) =>
+  dialog(page).getByRole('list', { name: 'Steps' }).getByRole('listitem');
+const storedProfile = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!));
+
+test('a first publish: handle, details with the card, confirm, then the tank page', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const api = await fakeAccountApi(page, { account: defaultAccount() });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  await expect(dialog(page)).toBeVisible();
+  // Three steps, the handle first because this account has none.
+  await expect(steps(page)).toHaveText([/Handle/, /Details/, /Confirm/]);
+  await expect(next(page)).toBeDisabled();
+  await dialog(page).getByRole('textbox', { name: 'Your public handle' }).fill('foam wright');
+  await next(page).click();
+
+  // Details: the name offered is the library name; the card shows it as the workshop will.
+  const name = dialog(page).getByRole('textbox', { name: 'Tank name' });
+  await expect(name).toHaveValue('Foam Fortress');
+  await expect(dialog(page).getByTestId('publish-card')).toContainText('Foam Fortress');
+  await expect(dialog(page).getByTestId('publish-card')).toContainText('foam wright');
+  await dialog(page).getByRole('textbox', { name: 'Change note' }).fill('The first one');
+  await expect(dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' })).toBeChecked();
+  await expect(dialog(page).getByRole('checkbox', { name: 'Usable by the player' })).toBeChecked();
+  await next(page).click();
+
+  // Confirm: the terms statement, no "I understand" tick.
+  await expect(dialog(page).getByTestId('publish-terms')).toContainText(
+    'A published tank stays published',
+  );
+  await expect(dialog(page).getByRole('checkbox')).toHaveCount(0);
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+
+  await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
+  const sent = (api.bodies['POST /me/tanks'] ?? []) as Record<string, string>[];
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    name: 'Foam Fortress',
+    changeNote: 'The first one',
+    handle: 'foam wright',
+  });
+  expect(marksOfCode(sent[0]!.code)).toEqual({ enemy: true, player: true });
+  // The library tank that was published is linked to the workshop's.
+  const profile = await storedProfile(page);
+  expect(profile.published).toHaveLength(1);
+  expect(profile.published[0]).toMatchObject({ id: 'pub-1', version: 1 });
+  expect(profile.tanks.some((t: TankDesign) => t.id === profile.published[0].localId)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('the role boxes: at least one stays ticked, and the code carries the choice', async ({
+  page,
+}) => {
+  const api = await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  // An account with a handle has no handle step.
+  await expect(steps(page)).toHaveText([/Details/, /Confirm/]);
+  await dialog(page).getByRole('checkbox', { name: 'Usable by the player' }).uncheck();
+  await dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' }).uncheck();
+  await expect(next(page)).toBeDisabled();
+  await expect(dialog(page)).toContainText('Choose who can use this tank');
+  await dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' }).check();
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
+  const sent = (api.bodies['POST /me/tanks'] ?? []) as { code: string; handle?: string }[];
+  expect(marksOfCode(sent[0]!.code)).toEqual({ enemy: true, player: false });
+  expect(sent[0]!.handle).toBeUndefined();
+});
+
+test('a name the server refuses is shown in its words, on the spot, and can be changed', async ({
+  page,
+}) => {
+  const api = await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann' }),
+    publishRefusal: {
+      status: 400,
+      body: { error: 'name_refused', message: 'This name is not allowed.', field: 'name' },
+    },
+  });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(dialog(page).getByTestId('publish-error')).toHaveText('This name is not allowed.');
+  // Back on Details, where the name is.
+  await expect(dialog(page).getByRole('textbox', { name: 'Tank name' })).toBeVisible();
+  api.publishRefusal = null;
+  await dialog(page).getByRole('textbox', { name: 'Tank name' }).fill('Soapy');
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
+  expect(api.published[0]).toMatchObject({ name: 'Soapy' });
+});
+
+test('a handle that is taken sends the player back to the handle step', async ({ page }) => {
+  await fakeAccountApi(page, {
+    account: defaultAccount(),
+    publishRefusal: {
+      status: 409,
+      body: { error: 'handle_taken', message: 'Someone else has this handle.', field: 'handle' },
+    },
+  });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  await dialog(page).getByRole('textbox', { name: 'Your public handle' }).fill('ann');
+  await next(page).click();
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(dialog(page).getByTestId('publish-error')).toHaveText(
+    'Someone else has this handle.',
+  );
+  await expect(dialog(page).getByRole('textbox', { name: 'Your public handle' })).toBeVisible();
+});
+
+test('the daily cap gives a clear message and publishes nothing', async ({ page }) => {
+  await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann' }),
+    publishRefusal: {
+      status: 429,
+      headers: { 'retry-after': '3600' },
+      body: {
+        error: 'daily_cap',
+        message: 'You have published as much as is allowed today. Try again tomorrow (UTC).',
+        retryAfterSeconds: 3600,
+      },
+    },
+  });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(dialog(page).getByTestId('publish-error')).toContainText('allowed today');
+  expect((await storedProfile(page)).published).toEqual([]);
+});
+
+test('not logged in: a login to publish, nothing sent', async ({ page }) => {
+  const api = await fakeAccountApi(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  await expect(dialog(page)).toContainText('Log in with Discord to publish this tank');
+  expect(api.requests).toEqual([]);
+  await dialog(page).getByRole('button', { name: 'Not now' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test('a banned account is told why publishing is off, with the appeal link', async ({ page }) => {
+  const api = await fakeAccountApi(page, {
+    account: defaultAccount({
+      handle: 'ann',
+      banned: true,
+      appealUrl: 'https://discord.gg/soaptank',
+    }),
+  });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  await expect(page.getByTestId('publish-banned')).toContainText('Publishing is switched off');
+  await expect(page.getByRole('link', { name: 'Appeal on Discord' })).toHaveAttribute(
+    'href',
+    'https://discord.gg/soaptank',
+  );
+  expect(api.requests.filter((r) => r.startsWith('POST /me/tanks'))).toEqual([]);
+});
+
+test('the workshop cannot be reached: a plain message, and the editor stays', async ({ page }) => {
+  const api = await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  await next(page).click();
+  api.down = true;
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(dialog(page).getByTestId('publish-error')).toContainText('cannot be reached');
+  await dialog(page).getByRole('button', { name: 'Back' }).click();
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+});
+
+test('a new version of an own published tank: no handle, no name, the next number', async ({
+  page,
+}) => {
+  const api = await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann' }),
+    published: [{ id: 'pub-1', version: 1, name: 'Foam Fortress', code: '' }],
+  });
+  await rememberLogin(page);
+  await openMineInEditor(page, {
+    published: [{ id: 'pub-1', localId: 'L10000001', version: 1 }],
+  });
+  await publishButton(page).click();
+  await expect(steps(page)).toHaveText([/Details/, /Confirm/]);
+  await expect(dialog(page)).toContainText('New version of');
+  await expect(dialog(page).getByRole('textbox', { name: 'Tank name' })).toHaveCount(0);
+  await expect(dialog(page)).toContainText('This will be v2');
+  await dialog(page).getByRole('textbox', { name: 'Change note' }).fill('Stronger shell');
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish version' }).click();
+  await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
+  const sent = (api.bodies['POST /me/tanks/pub-1/versions'] ?? []) as Record<string, string>[];
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ changeNote: 'Stronger shell' });
+  expect(sent[0]).not.toHaveProperty('name');
+  expect(sent[0]).not.toHaveProperty('handle');
+  const profile = await storedProfile(page);
+  expect(profile.published).toHaveLength(1);
+  expect(profile.published[0]).toMatchObject({ id: 'pub-1', version: 2 });
+});
+
+test('saving an edit of a published tank moves its link to the new library tank', async ({
+  page,
+}) => {
+  await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await openMineInEditor(page, {
+    published: [{ id: 'pub-1', localId: 'L10000001', version: 3 }],
+  });
+  await page.getByLabel('Editor tools').locator('.editor-rename').click();
+  await page
+    .getByLabel('Editor tools')
+    .getByRole('textbox', { name: 'Tank name' })
+    .fill('Foam Fortress 2');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
+  await expect(
+    page.getByLabel('Editor tools').getByRole('button', { name: 'Saved', exact: true }),
+  ).toBeVisible();
+  const profile = await storedProfile(page);
+  const link = profile.published[0];
+  expect(link).toMatchObject({ id: 'pub-1', version: 3 });
+  const held = profile.tanks.find((t: TankDesign) => t.id === link.localId);
+  expect(held?.name).toBe('Foam Fortress 2');
+  expect(link.localId).not.toBe('L10000001');
+});
+
+test('a game that never logs in has Publish but asks for nothing until it is pressed', async ({
+  page,
+}) => {
+  const api = await fakeAccountApi(page);
+  await openMineInEditor(page);
+  await expect(publishButton(page)).toBeEnabled();
+  await page.waitForTimeout(400);
+  expect(api.requests).toEqual([]);
+});

@@ -47,12 +47,15 @@ function OverflowMenu({
   run,
   onEnterCode,
   onShare,
+  onPublish,
 }: {
   save: SaveButton;
   /** In a run only Save is left in the menu. */
   run: boolean;
   onEnterCode: () => void;
   onShare: () => void;
+  /** Absent: the build has no publishing, and the item is off. */
+  onPublish?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
@@ -152,7 +155,7 @@ function OverflowMenu({
           </button>
           {run ? null : item('Enter tank code', 'code', onEnterCode)}
           {run ? null : item('Share', 'share', onShare)}
-          {run ? null : item('Publish', 'publish')}
+          {run ? null : item('Publish', 'publish', onPublish)}
         </div>
       ) : null}
     </div>
@@ -183,6 +186,7 @@ export function EditorTopBar({
   onEnterCode,
   onShare,
   onTest,
+  onPublish,
 }: {
   name: string;
   /** Where Back goes: the screen the editor was opened from. */
@@ -212,6 +216,8 @@ export function EditorTopBar({
   onShare: () => void;
   /** Tests the tank in the arena, or says what is missing. */
   onTest: () => void;
+  /** Opens Publish (saving first); absent where the game has no way to publish. */
+  onPublish?: () => void;
 }) {
   if (phone)
     return (
@@ -232,7 +238,13 @@ export function EditorTopBar({
             <Icon name="play" size={22} />
           </button>
         )}
-        <OverflowMenu save={save} run={run} onEnterCode={onEnterCode} onShare={onShare} />
+        <OverflowMenu
+          save={save}
+          run={run}
+          onEnterCode={onEnterCode}
+          onShare={onShare}
+          onPublish={onPublish}
+        />
       </header>
     );
   return (
@@ -289,8 +301,14 @@ export function EditorTopBar({
             <Icon name="share" size={20} />
             Share
           </button>
-          {/* Reserved: the workshop's Publish takes this place (workstream G). */}
-          <button type="button" className="editor-pill" disabled title={SOON}>
+          <button
+            type="button"
+            className="editor-pill"
+            data-testid="editor-publish"
+            disabled={!onPublish}
+            title={onPublish ? undefined : SOON}
+            onClick={onPublish}
+          >
             <Icon name="publish" size={20} />
             Publish
           </button>

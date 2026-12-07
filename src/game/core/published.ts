@@ -46,6 +46,23 @@ export function ownPublished(
 }
 
 /**
+ * The link the editor's work belongs to: the one for the workshop id it already follows
+ * (`publishedId`, set after the first save or publish from this editor), else the one of the library
+ * tank the editor was opened on. A save writes a new library tank each time, so the second finds its
+ * link by the workshop id, not by the id the editor opened on.
+ */
+export function editedLink(
+  profile: Pick<Profile, 'published'>,
+  editor: { initialId: string; publishedId?: string },
+): PublishedLink | undefined {
+  return (
+    (editor.publishedId !== undefined
+      ? profile.published.find((held) => held.id === editor.publishedId)
+      : undefined) ?? profile.published.find((held) => held.localId === editor.initialId)
+  );
+}
+
+/**
  * A stored list: well-formed links of tanks the library still has, once per workshop id and once
  * per library tank (the first), at most `PUBLISHED_MAX`.
  */

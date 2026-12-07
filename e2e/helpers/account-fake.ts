@@ -38,6 +38,13 @@ export interface FakeApi {
   bodies: Record<string, unknown[]>;
   /** The `return` of the last login start. */
   returned: string | null;
+  /**
+   * What the next publish answers instead of success (kept until cleared): a status, the JSON body
+   * and optional headers, like the server's own refusals (`server/src/routes/publish.ts`).
+   */
+  publishRefusal: { status: number; body: unknown; headers?: Record<string, string> } | null;
+  /** Tanks published so far, newest last: the id the fake gave, with the request's fields. */
+  published: { id: string; version: number; name: string | null; code: string }[];
 }
 
 export const defaultAccount = (over: Partial<FakeAccount> = {}): FakeAccount => ({
@@ -58,6 +65,8 @@ export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {})
     requests: [],
     bodies: {},
     returned: null,
+    publishRefusal: null,
+    published: [],
     ...initial,
   };
   await page.route(ACCOUNT_API, async (route) => {
@@ -137,6 +146,41 @@ export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {})
       const id = url.pathname.split('/').pop();
       api.library = api.library.filter((tank) => tank.id !== id);
       return json({ ok: true });
+    }
+    if (
+      request.method() === 'POST' &&
+      /^\/me\/tanks(\/[A-Za-z0-9_-]+\/versions)?$/.test(url.pathname)
+    ) {
+      if (!api.account) return json({ error: 'not_logged_in' }, 401);
+      if (api.account.banned) return json({ error: 'banned', message: 'Banned.' }, 403);
+      if (api.publishRefusal)
+        return route.fulfill({
+          status: api.publishRefusal.status,
+          headers: {
+            ...cors,
+            'content-type': 'application/json',
+            ...api.publishRefusal.headers,
+          },
+          body: JSON.stringify(api.publishRefusal.body),
+        });
+      const sent = JSON.parse(body ?? '{}') as { name?: string; code: string; handle?: string };
+      const versionOf = /^\/me\/tanks\/([A-Za-z0-9_-]+)\/versions$/.exec(url.pathname);
+      if (sent.handle) api.account.handle = sent.handle;
+      const id = versionOf ? versionOf[1]! : `pub-${api.published.length + 1}`;
+      const version = api.published.filter((tank) => tank.id === id).length + 1;
+      const name = sent.name ?? api.published.find((tank) => tank.id === id)?.name ?? null;
+      api.published.push({ id, version, name, code: sent.code });
+      return json(
+        {
+          id,
+          name,
+          version,
+          publishedAt: Date.now(),
+          publisher: { handle: api.account.handle },
+          publishesLeftToday: 9,
+        },
+        201,
+      );
     }
     // The public reads of the workshop are not this fake's business: an empty, valid answer.
     if (url.pathname === '/exists') return json({ exist: [] });
