@@ -42,6 +42,7 @@ import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { showTacticalHudProof } from './tactical-hud';
 import { runPlaythrough } from '../playthrough/browser';
 import { replayStoredRun } from './recorded-run';
+import { statReport } from './server-stats';
 import { showPauseFlow } from './pause-flow';
 import { showHudLayoutFixture } from './hud-layout';
 import { showWinScreen } from './screens';
@@ -288,6 +289,12 @@ async function reset() {
     unmountScreen = run.unmount;
     status.dataset.playthrough = JSON.stringify(run.proof);
     status.textContent = 'Ready · complete control-only run through boss and win';
+    return;
+  }
+  if (fixture.value === 'server-stats') {
+    // The backend's check and the editor's own path, both run in this browser's engine.
+    status.dataset.serverStats = JSON.stringify(statReport());
+    status.textContent = 'Ready · stats of the example tanks as this browser calculates them';
     return;
   }
   if (fixture.value === 'recorded-run' || fixture.value === 'recorded-run-tampered') {

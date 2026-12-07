@@ -370,6 +370,7 @@
     "press-hold.spec.ts": "presentation",
     "projectile-order.spec.ts": "engine",
     "recorded-run.spec.ts": "engine",
+    "server-stats.spec.ts": "engine",
     "render-scale.spec.ts": "presentation",
     "continue-run.spec.ts": "engine",
     "run-save.spec.ts": "engine",

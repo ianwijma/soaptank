@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { MAX_TANK_REQUEST_BYTES } from '../src/limits';
 import { throwawayDirectory } from './helpers';
 
 const ENTRY = join(import.meta.dir, '..', 'src', 'index.ts');
@@ -40,6 +41,12 @@ describe('the program (server/src/index.ts)', () => {
         expect(response.status).toBe(200);
         expect(await response.text()).toBe('ok');
         expect(existsSync(databasePath)).toBe(true);
+        // Nothing bigger than a tank request is read at all.
+        const over = await fetch(`http://127.0.0.1:${port}/healthz`, {
+          method: 'POST',
+          body: 'x'.repeat(MAX_TANK_REQUEST_BYTES + 1),
+        });
+        expect(over.status).toBe(413);
       } finally {
         child.kill('SIGTERM');
       }

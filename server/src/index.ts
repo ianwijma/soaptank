@@ -1,6 +1,7 @@
 import { createApp } from './app';
 import { readConfig } from './config';
 import { openDatabase } from './db';
+import { MAX_TANK_REQUEST_BYTES } from './limits';
 
 // The program: read the environment, open the data file, serve. Run with `bun run server:start`
 // or, in the container, as the bundle `bun run server:build` makes.
@@ -9,6 +10,9 @@ const connection = openDatabase(config.databasePath);
 const server = Bun.serve({
   port: config.port,
   hostname: config.host,
+  // No route takes more than a tank and the few fields around it, so nothing bigger is read at
+  // all (the plan's input limits: size limits on every route that accepts a tank).
+  maxRequestBodySize: MAX_TANK_REQUEST_BYTES,
   fetch: createApp(connection).fetch,
 });
 console.log(`Soap Tank backend listening on ${server.hostname}:${server.port}`);
