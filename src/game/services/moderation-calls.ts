@@ -62,7 +62,8 @@ const maybeReason = (reason: string | undefined) => {
 export function userCalls(client: ModerationClient) {
   const account = (accountId: string) => `/moderation/accounts/${id(accountId)}`;
   return {
-    user: (accountId: string) => client.call('GET', `/moderation/users/${id(accountId)}`, readUserView),
+    user: (accountId: string) =>
+      client.call('GET', `/moderation/users/${id(accountId)}`, readUserView),
     /** Dismisses every open report the user filed. */
     dismissReports: (accountId: string) =>
       client.call('POST', `${account(accountId)}/dismiss-reports`, readDone, {}),

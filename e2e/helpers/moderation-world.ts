@@ -16,6 +16,20 @@ export interface WorldUser {
   /** The owner or another moderator: a moderator may not handle their tanks (the server's rule). */
   protected?: boolean;
   banned?: boolean;
+  /** The ban rows of this account, oldest first (`removed` ones are hidden from every view). */
+  bans?: WorldBan[];
+  /** May not report (decision 136). */
+  reportBlocked?: boolean;
+}
+
+export interface WorldBan {
+  id: number;
+  givenAt: number;
+  givenBy: { id: string; handle: string | null } | null;
+  reason: string | null;
+  endedAt: number | null;
+  endedBy: { id: string; handle: string | null } | null;
+  removed?: boolean;
 }
 
 export interface WorldReport {
@@ -100,6 +114,8 @@ export const USERS = {
  * may not handle it). One earlier log entry about Drain Dragon's publisher.
  */
 export function sampleWorld(now = Date.now()): World {
+  // Each world has its own accounts: a test that bans one must not ban it for the next test.
+  const users: typeof USERS = structuredClone(USERS);
   const cards = fakeCards(4);
   const version = (card: (typeof cards)[number], n: number, note: string | null): WorldVersion => ({
     version: n,
@@ -130,12 +146,12 @@ export function sampleWorld(now = Date.now()): World {
       {
         id: 'tank-dragon',
         name: 'Drain Dragon',
-        publisher: USERS.suds,
+        publisher: users.suds,
         versions: [version(cards[0], 1, null), version(cards[1], 2, 'Bigger guns')],
         reports: [
-          report('r1', USERS.tub, 'offensive_name_or_note', 2 * HOUR, 2),
-          report('r2', USERS.bubble, 'broken_or_unfair', 5 * HOUR, 2),
-          report('r3', USERS.lather, 'spam_or_copy', 26 * HOUR, 1),
+          report('r1', users.tub, 'offensive_name_or_note', 2 * HOUR, 2),
+          report('r2', users.bubble, 'broken_or_unfair', 5 * HOUR, 2),
+          report('r3', users.lather, 'spam_or_copy', 26 * HOUR, 1),
         ],
         removed: null,
         uses: { total: 9420, recent: 640 },
@@ -144,9 +160,9 @@ export function sampleWorld(now = Date.now()): World {
       {
         id: 'tank-siege',
         name: 'Sponge Siege',
-        publisher: USERS.gone,
+        publisher: users.gone,
         versions: [version(cards[2], 1, null)],
-        reports: [report('r4', USERS.tub, 'offensive_drawing', 5 * HOUR, 1)],
+        reports: [report('r4', users.tub, 'offensive_drawing', 5 * HOUR, 1)],
         removed: null,
         uses: { total: 120, recent: 9 },
         fromLevel: null,
@@ -154,9 +170,9 @@ export function sampleWorld(now = Date.now()): World {
       {
         id: 'tank-dart',
         name: 'Foam Dart',
-        publisher: USERS.boss,
+        publisher: users.boss,
         versions: [version(cards[3], 1, null)],
-        reports: [report('r5', USERS.lather, 'broken_or_unfair', 30 * HOUR, 1)],
+        reports: [report('r5', users.lather, 'broken_or_unfair', 30 * HOUR, 1)],
         removed: null,
         uses: { total: 15, recent: 1 },
         fromLevel: 2,
@@ -173,7 +189,7 @@ export function sampleWorld(now = Date.now()): World {
           id: 'tank-dragon',
           name: 'Drain Dragon',
           version: 1,
-          publisher: { id: USERS.suds.id, handle: USERS.suds.handle },
+          publisher: { id: users.suds.id, handle: users.suds.handle },
         },
         user: null,
         note: null,
@@ -331,12 +347,20 @@ export function moderationAnswer(
         json: { error: 'reason_needed', message: 'A ban needs a written reason.' },
       };
     const id = decodeURIComponent(ban[1]);
-    const user = world.tanks.map((t) => t.publisher).find((u) => u.id === id);
+    const user = usersOf(world).find((u) => u.id === id);
     if (!user) return { status: 404, json: { error: 'not_found' } };
     if (user.protected && actor.role !== 'owner')
       return { status: 403, json: { error: 'forbidden' } };
     if (user.banned) return { status: 409, json: { error: 'already_banned' } };
     user.banned = true;
+    (user.bans ??= []).push({
+      id: nextBanId(world),
+      givenAt: now,
+      givenBy: { id: actor.id, handle: actor.handle },
+      reason,
+      endedAt: null,
+      endedBy: null,
+    });
     addLog(world, {
       at: now,
       action: 'user_banned',
@@ -348,6 +372,9 @@ export function moderationAnswer(
     });
     return { status: 200, json: { ok: true } };
   }
+
+  const answered = userAnswer(world, actor, method, path, body, now);
+  if (answered) return answered;
 
   if (method === 'GET' && path === '/moderation/log') {
     const tank = url.searchParams.get('tank');
@@ -377,6 +404,266 @@ export function moderationAnswer(
   }
 
   return undefined;
+}
+
+// ---- One user: the view, and what moderators do besides banning -------------------------------
+
+/** Every account the world knows: the publishers and the reporters, once each. */
+export function usersOf(world: World): WorldUser[] {
+  const known = new Map<string, WorldUser>();
+  for (const tank of world.tanks) {
+    known.set(tank.publisher.id, tank.publisher);
+    for (const report of tank.reports)
+      if (!known.has(report.reporter.id)) known.set(report.reporter.id, report.reporter);
+  }
+  return [...known.values()];
+}
+
+const nextBanId = (world: World) =>
+  usersOf(world).reduce((n, u) => (u.bans ?? []).reduce((m, b) => Math.max(m, b.id), n), 0) + 1;
+
+/** An optional written reason: absent is fine, written it is plain text (else the server's 400). */
+function optionalReason(body: unknown): { reason: string | null } | 'bad' {
+  const given = ((body ?? {}) as Record<string, unknown>).reason;
+  if (given === undefined || given === null) return { reason: null };
+  const reason = validReason(given);
+  return reason === null ? 'bad' : { reason };
+}
+const badBody = {
+  status: 400,
+  json: { error: 'bad_body', message: '"reason" is a short plain text.' },
+};
+
+/** `GET /moderation/users/<id>` and the calls of `routes/moderation-users.ts`, as the server answers. */
+function userAnswer(
+  world: World,
+  actor: Actor,
+  method: string,
+  path: string,
+  body: unknown,
+  now: number,
+): Answer | undefined {
+  const find = (id: string) => usersOf(world).find((u) => u.id === decodeURIComponent(id));
+  const by = { id: actor.id, handle: actor.handle };
+  const log = (action: string, user: WorldUser, note: string | null) =>
+    addLog(world, {
+      at: now,
+      action,
+      actor: by,
+      target: { type: 'user', id: user.id },
+      tank: null,
+      user: person(user),
+      note,
+    });
+
+  const view = path.match(/^\/moderation\/users\/([^/]+)$/);
+  if (method === 'GET' && view) {
+    const user = find(view[1]);
+    if (!user) return { status: 404, json: { error: 'not_found' } };
+    // A moderator sees players only.
+    if (user.protected && actor.role !== 'owner')
+      return { status: 403, json: { error: 'forbidden' } };
+    const rows = (user.bans ?? []).filter((b) => !b.removed).sort((a, b) => b.givenAt - a.givenAt);
+    const inForce = rows.find((b) => b.endedAt === null);
+    const earlier = rows.filter((b) => b.endedAt !== null);
+    const removed = world.tanks.filter((t) => t.publisher.id === user.id && t.removed !== null);
+    const reports = world.tanks
+      .filter((t) => mayHandle(actor, t))
+      .flatMap((t) => t.reports.filter((r) => r.reporter.id === user.id).map((r) => ({ t, r })))
+      .sort((a, b) => b.r.createdAt - a.r.createdAt);
+    const count = (outcome: 'confirmed' | 'dismissed' | null) =>
+      reports.filter(({ r }) => r.handled === outcome).length;
+    return {
+      status: 200,
+      json: {
+        account: {
+          id: user.id,
+          handle: user.handle,
+          deleted: user.handle === null,
+          createdAt: now - 90 * 24 * HOUR,
+          role: 'player',
+          reportBlockedAt: user.reportBlocked ? now - 3 * HOUR : null,
+        },
+        ban: inForce
+          ? {
+              id: inForce.id,
+              givenAt: inForce.givenAt,
+              givenBy: inForce.givenBy,
+              reason: inForce.reason,
+            }
+          : null,
+        chips: {
+          removedTanks: removed.length,
+          bannedBefore: earlier[0]
+            ? {
+                count: earlier.length,
+                lastGivenAt: earlier[0].givenAt,
+                lastEndedAt: earlier[0].endedAt,
+              }
+            : null,
+        },
+        bans: rows.map((b) => ({
+          id: b.id,
+          givenAt: b.givenAt,
+          givenBy: b.givenBy,
+          reason: b.reason,
+          endedAt: b.endedAt,
+          endedBy: b.endedBy,
+        })),
+        removedTanks: removed.map((t, i) => {
+          const entry = world.log.find((e) => e.action === 'tank_removed' && e.target.id === t.id);
+          return {
+            entryId: entry?.id ?? 1000 + i,
+            tankId: t.id,
+            name: t.name,
+            removedAt: t.removed!.at,
+            removedBy: entry ? entry.actor : { id: t.removed!.by, handle: null },
+            reason: entry?.note ?? null,
+          };
+        }),
+        reports: {
+          counts: {
+            total: reports.length,
+            open: count(null),
+            confirmed: count('confirmed'),
+            dismissed: count('dismissed'),
+          },
+          items: reports.map(({ t, r }) => ({
+            id: r.id,
+            tank: { id: t.id, name: t.name, publisher: person(t.publisher) },
+            version: r.version,
+            reason: r.reason,
+            filedAt: r.createdAt,
+            outcome: r.handled,
+            handledAt: r.handled ? r.createdAt + HOUR : null,
+          })),
+        },
+      },
+    };
+  }
+
+  const account = path.match(
+    /^\/moderation\/accounts\/([^/]+)\/(dismiss-reports|block-reports|unblock-reports|unban)$/,
+  );
+  if (method === 'POST' && account) {
+    const user = find(account[1]);
+    const kind = account[2];
+    const asked = kind === 'dismiss-reports' ? { reason: null } : optionalReason(body);
+    if (asked === 'bad') return badBody;
+    if (!user) return { status: 404, json: { error: 'not_found' } };
+    if (user.protected && actor.role !== 'owner')
+      return { status: 403, json: { error: 'forbidden' } };
+    if (kind === 'dismiss-reports') {
+      const mine = world.tanks.flatMap((t) =>
+        t.reports
+          .filter((r) => r.reporter.id === user.id && r.handled === null)
+          .map((r) => ({ t, r })),
+      );
+      const mayDo = mine.filter(({ t }) => mayHandle(actor, t));
+      if (mayDo.length === 0) return { status: 409, json: { error: 'no_open_report' } };
+      for (const { t, r } of mayDo) {
+        r.handled = 'dismissed';
+        addLog(world, {
+          at: now,
+          action: 'report_dismissed',
+          actor: by,
+          target: { type: 'report', id: r.id },
+          tank: { id: t.id, name: t.name, version: r.version, publisher: person(t.publisher) },
+          user: null,
+          note: null,
+        });
+      }
+      return {
+        status: 200,
+        json: { ok: true, dismissed: mayDo.length, left: mine.length - mayDo.length },
+      };
+    }
+    if (kind === 'block-reports' || kind === 'unblock-reports') {
+      const block = kind === 'block-reports';
+      if ((user.reportBlocked === true) === block)
+        return { status: 409, json: { error: block ? 'already_blocked' : 'not_blocked' } };
+      user.reportBlocked = block;
+      log(block ? 'user_report_blocked' : 'user_report_unblocked', user, asked.reason);
+      return { status: 200, json: { ok: true } };
+    }
+    // unban
+    const inForce = (user.bans ?? []).find((b) => b.endedAt === null && !b.removed);
+    if (!user.banned && !inForce) return { status: 409, json: { error: 'not_banned' } };
+    user.banned = false;
+    if (inForce) {
+      inForce.endedAt = now;
+      inForce.endedBy = by;
+    }
+    log('user_unbanned', user, asked.reason);
+    return { status: 200, json: { ok: true } };
+  }
+
+  const removeBan = path.match(/^\/moderation\/bans\/(\d+)\/remove$/);
+  if (method === 'POST' && removeBan) {
+    // Only the owner takes a ban away (the matrix's restore-and-undo).
+    if (actor.role !== 'owner') return { status: 403, json: { error: 'forbidden' } };
+    const asked = optionalReason(body);
+    if (asked === 'bad') return badBody;
+    const id = Number(removeBan[1]);
+    const owner = usersOf(world).find((u) => (u.bans ?? []).some((b) => b.id === id));
+    const row = owner?.bans?.find((b) => b.id === id);
+    if (!owner || !row) return { status: 404, json: { error: 'not_found' } };
+    if (row.removed) return { status: 409, json: { error: 'already_removed' } };
+    row.removed = true;
+    const lifted = row.endedAt === null;
+    if (lifted) {
+      row.endedAt = now;
+      row.endedBy = by;
+      owner.banned = false;
+    }
+    log('ban_removed', owner, asked.reason);
+    return { status: 200, json: { ok: true, lifted } };
+  }
+  return undefined;
+}
+
+/**
+ * The sample world with a history for suds_lord, who published Drain Dragon: one earlier tank that
+ * was removed, and a ban that ended about eight months ago. Logged as the server would.
+ */
+export function historyWorld(now = Date.now()): World {
+  const world = sampleWorld(now);
+  const dragon = world.tanks[0];
+  const old: WorldTank = {
+    ...dragon,
+    id: 'tank-old',
+    name: 'Old Soap',
+    reports: [],
+    removed: { at: now - 120 * 24 * HOUR, by: 'u-squall' },
+  };
+  world.tanks.push(old);
+  dragon.publisher.bans = [
+    {
+      id: 1,
+      givenAt: now - 250 * 24 * HOUR,
+      givenBy: { id: 'u-squall', handle: 'mod_squall' },
+      reason: 'Spam.',
+      endedAt: now - 240 * 24 * HOUR,
+      endedBy: { id: 'u-squall', handle: 'mod_squall' },
+    },
+  ];
+  world.log.push({
+    id: 2,
+    at: now - 120 * 24 * HOUR,
+    action: 'tank_removed',
+    actor: { id: 'u-squall', handle: 'mod_squall' },
+    target: { type: 'tank', id: 'tank-old' },
+    tank: {
+      id: 'tank-old',
+      name: 'Old Soap',
+      version: null,
+      publisher: person(dragon.publisher),
+    },
+    user: null,
+    note: 'Copied from another tank.',
+    undone: null,
+  });
+  return world;
 }
 
 /** The public page of a tank (`GET /tanks/<id>[/versions/<n>]`), as the game's workshop client reads it. */

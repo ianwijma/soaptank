@@ -81,7 +81,9 @@ export function LogColumn({
       data-status={state.status}
     >
       <h3 className="mod-eyebrow">
-        {tankId === undefined ? 'Log · this user and their tanks' : 'Log · this tank and its publisher'}
+        {tankId === undefined
+          ? 'Log · this user and their tanks'
+          : 'Log · this tank and its publisher'}
       </h3>
       {state.items.length === 0 && state.status === 'ready' ? (
         <p className="mod-quiet" data-testid="moderation-log-empty">

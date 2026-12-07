@@ -341,6 +341,114 @@
   padding-top: 6px;
 }
 
+/* A user's name is a button, clearly: a round letter, the name, an arrow (decision 117). */
+.mod-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 3px;
+  border: 1px solid #c9faff80;
+  border-radius: 999px;
+  background: #ffffff26;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.mod-user::before {
+  content: attr(data-letter);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffe9a3;
+  color: #5b4300;
+  font-size: 11px;
+  font-weight: bold;
+}
+.mod-user::after {
+  content: '›';
+  margin-left: 2px;
+  font-size: 16px;
+  line-height: 1;
+}
+.mod-user:hover,
+.mod-user:focus-visible {
+  background: #ffffff40;
+}
+
+/* The chips on a user: gold when there are removed tanks, red when they were banned, else quiet. */
+.mod-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mod-chip {
+  flex: none;
+  min-height: 30px;
+  padding: 0 14px;
+}
+.mod-chip[data-tone='warn'] {
+  background: #ffe9a3;
+  color: #5b4300;
+}
+.mod-chip[data-tone='danger'] {
+  background: #ffb7b7;
+  color: #6a1010;
+}
+.mod-state {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #ffffff1a;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.mod-state[data-tone='danger'] {
+  background: #ff8a8a40;
+}
+.mod-state[data-tone='warn'] {
+  background: #ffe9a340;
+}
+.mod-report-block {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.mod-report-note {
+  color: #eafaff;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mod-outcome {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: #ffffff26;
+  font-size: 12px;
+}
+.mod-outcome[data-outcome='confirmed'] {
+  background: #ffe9a3;
+  color: #5b4300;
+}
+.mod-outcome[data-outcome='open'] {
+  background: #c9faff59;
+}
+.mod-small {
+  min-height: 34px;
+  padding: 0 14px;
+}
+.mod-back-user {
+  align-self: flex-start;
+}
+/* On a user's page the actions follow the chips; they are not pushed to the foot of the area. */
+.mod-actions-user {
+  margin-top: 0;
+}
+
 /* The log: newest first, a line for each entry. */
 .mod-log-list {
   display: flex;

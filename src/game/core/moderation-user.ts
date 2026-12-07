@@ -200,7 +200,11 @@ export interface Chip {
 export function userChips(view: UserView, now: number): Chip[] {
   const n = view.chips.removedTanks;
   const chips: Chip[] = [
-    { key: 'removed', text: `${n} ${n === 1 ? 'tank' : 'tanks'} removed`, tone: n > 0 ? 'warn' : 'quiet' },
+    {
+      key: 'removed',
+      text: `${n} ${n === 1 ? 'tank' : 'tanks'} removed`,
+      tone: n > 0 ? 'warn' : 'quiet',
+    },
   ];
   const before = view.chips.bannedBefore;
   if (view.ban) chips.push({ key: 'banned', text: 'Banned now', tone: 'danger' });
@@ -222,5 +226,6 @@ export const OUTCOME_LABEL: Record<'open' | 'confirmed' | 'dismissed', string> =
   dismissed: 'Dismissed',
 };
 
-export const outcomeOf = (report: Pick<PastReport, 'outcome'>): 'open' | 'confirmed' | 'dismissed' =>
-  report.outcome ?? 'open';
+export const outcomeOf = (
+  report: Pick<PastReport, 'outcome'>,
+): 'open' | 'confirmed' | 'dismissed' => report.outcome ?? 'open';
