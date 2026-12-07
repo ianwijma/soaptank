@@ -412,6 +412,9 @@ test.describe('1366x768: the editor opened over a run', () => {
     const scale = await page
       .locator('.stage-space')
       .evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).a);
+    // Over the editor the stage is at the fit (a window of 1366x768 fits 1.7067 of the draw size 2).
+    expect(scale).toBeLessThan(2);
+    expect(await page.locator('.site-shell').getAttribute('data-stage-scale')).toBe('fit');
     const area = await withWorld(page, (world) => world.viewArea);
     expect(Math.abs(area.width - 1366 / scale)).toBeLessThan(0.01);
     const canvas = (await page.locator('.game-canvas canvas').boundingBox())!;
