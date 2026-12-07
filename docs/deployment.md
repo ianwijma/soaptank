@@ -64,6 +64,23 @@ A tank code that comes in goes through `checkTankCode` (`server/src/tank-submiss
 
 `e2e/server-stats.spec.ts` shows the browser and the server give identical stats: the 75 built-in tanks and a set of abusive builds (stacked, tiny, scattered, at the limits) are run in Chrome (V8) and in Bun (JavaScriptCore), and the codes, the editor path's stats and the server's verdict and stats must be equal.
 
+### The data
+
+The program brings the data file up to date when it starts (`server/src/migrate.ts`: every migration not yet recorded runs once, in order, in one transaction). Migrations are hand-written SQL in `server/src/migrations/`, listed in `meta/_journal.json`, and only ever added: a change to the data is a new file, never an edit of an old one. The tables are in `server/src/schema.ts`; a test compares that file with the migrated database. The image carries the migrations next to the bundle (`/app/migrations`).
+
+| Table | Holds |
+| --- | --- |
+| `users` | Discord id, handle, stored role (`player`, `moderator`, `owner`), ban time. A deleted account keeps its row with the personal details erased |
+| `tanks` | One published tank: name, owner, the latest version, hidden-from-publisher-page flag, removal (who, when) |
+| `tank_versions` | One version, fixed for good: the full code, the two marks (usable as enemy, usable by player, or both), change note, time. Cached from the build: tier, stats, formula version |
+| `reports` | A report on a tank, who made it, and how a moderator handled it |
+| `use_runs` | One counted use of a tank by a run, so a resent report counts once |
+| `use_counts` | Uses rolled up by day, version and kind (`chosen` or `pack`) |
+| `packs`, `pack_entries` | A built pack and its own copy of each tank as it was that week |
+| `moderation_log` | Every moderator action, append only |
+
+The database keeps the rules no route may break: tanks, versions, packs, users and the log cannot be deleted; a published version's code, marks, note and time cannot change; a tank keeps its owner; a log entry only ever gets its one "undone" mark; the tank's latest version must exist.
+
 Try it locally from the repo root:
 
 ```sh
