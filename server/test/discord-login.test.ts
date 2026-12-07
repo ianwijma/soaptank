@@ -19,7 +19,8 @@ import { SESSION_COOKIE_FULL_NAME } from '../src/routes/session';
 import { loginStates, sessions, users } from '../src/schema';
 import { SESSION_LIFETIME_MS } from '../src/sessions';
 import { Browser, FakeDiscord, type FakeUser } from './fake-discord';
-import { NOW, TEST_AUTH, throwawayDatabase } from './helpers';
+import type { CachePurge } from '../src/purge';
+import { NOW, TEST_AUTH, addTank, throwawayDatabase } from './helpers';
 
 const GAME = TEST_AUTH.gameOrigin;
 const API = TEST_AUTH.apiOrigin;
@@ -36,12 +37,17 @@ afterEach(() => {
   for (const connection of open.splice(0)) connection.close();
 });
 
-function setup(auth: AuthConfig | null = TEST_AUTH) {
+function setup(auth: AuthConfig | null = TEST_AUTH, extra: { purge?: CachePurge } = {}) {
   const connection = throwawayDatabase();
   open.push(connection);
   const discord = new FakeDiscord();
   const clock = { now: NOW };
-  const app = createApp(connection, { now: () => clock.now, auth, discordFetch: discord.fetch });
+  const app = createApp(connection, {
+    now: () => clock.now,
+    auth,
+    discordFetch: discord.fetch,
+    ...extra,
+  });
   return { connection, discord, clock, app };
 }
 type World = ReturnType<typeof setup>;
@@ -306,6 +312,40 @@ describe('the whole login, against a pretend Discord', () => {
       handle: 'Ada',
       deletedAt: null,
     });
+  });
+
+  test('a return forgets the cached addresses of the tanks (the name is back on them); a first login or a login of a live account does not', async () => {
+    const purged: string[][] = [];
+    const world = setup(TEST_AUTH, {
+      purge: { purge: async (paths) => void purged.push([...paths]) },
+    });
+    await login(world, new Browser(), ADA);
+    const [account] = rows(world.connection);
+    const tank = addTank(world.connection, account!.id);
+    expect(purged).toEqual([]);
+    await login(world, new Browser(), ADA);
+    expect(purged).toEqual([]);
+    softDeleteAccount(world.connection, keys, account!.id, NOW + 1);
+    await login(world, new Browser(), ADA);
+    expect(purged).toEqual([[`/tanks/${tank}`, `/tanks/${tank}/versions/1`]]);
+    // A failed purge does not stop the login.
+    const failing = setup(TEST_AUTH, {
+      purge: {
+        purge: async () => {
+          throw new Error('down');
+        },
+      },
+    });
+    await login(failing, new Browser(), ADA);
+    const [fresh] = rows(failing.connection);
+    softDeleteAccount(failing.connection, keys, fresh!.id, NOW + 1);
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      expect((await login(failing, new Browser(), ADA)).back.status).toBe(302);
+    } finally {
+      console.error = quiet;
+    }
   });
 
   test('a banned person can log in (they may browse, play, keep a library, log out); an erased ban starts a new account banned', async () => {

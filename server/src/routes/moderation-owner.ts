@@ -4,8 +4,11 @@ import type { Connection } from '../db';
 import { readJsonObject } from '../json-body';
 import { smallBodyLimit } from '../limits';
 import { LOG_PAGE_MAX, readLog, type LogQuery } from '../moderation-log';
+import { deriveKeys } from '../crypto';
+import { readWrittenReason } from '../moderation-actions';
 import {
   appointModerator,
+  eraseWithLog,
   listModerators,
   removeModerator,
   restoreTank,
@@ -13,7 +16,7 @@ import {
 } from '../owner-actions';
 import { mayActOn } from '../permissions';
 import { noCachePurge, purgeQuietly } from '../purge';
-import { purgePathsOfTank } from '../removal';
+import { purgePathsOfAccount, purgePathsOfTank } from '../removal';
 import { tanks, users } from '../schema';
 import type { ModerationRoutesOptions } from './moderation';
 import { requireAction, type ActorEnv } from './permission';
@@ -28,6 +31,7 @@ import { requireAction, type ActorEnv } from './permission';
  * | `GET /moderation/moderators` | The moderators and when they were appointed; the owner |
  * | `POST /moderation/accounts/<id>/appoint-moderator` `{}` | The owner appoints a moderator |
  * | `POST /moderation/accounts/<id>/remove-moderator` `{}` | The owner takes the role away |
+ * | `POST /moderation/accounts/<id>/erase` `{reason?}` | The owner erases an account on the person's request |
  * | `POST /moderation/tanks/<id>/restore` `{}` | The owner restores one removed tank |
  * | `POST /moderation/accounts/<id>/undo-period` `{from, to}` | The owner undoes what one moderator did between two times (milliseconds) |
  */
@@ -45,6 +49,7 @@ export function moderationOwnerRoutes(
   const auth = options.auth;
   if (!auth) return routes;
   const { db } = connection;
+  const keys = deriveKeys(auth.secret);
 
   const seeLog = requireAction('view_and_confirm_reports', auth.ownerDiscordId, now);
   const appointing = requireAction('appoint_moderators', auth.ownerDiscordId, now);
@@ -155,6 +160,36 @@ export function moderationOwnerRoutes(
     await purgeQuietly(purge, purgePathsOfTank(connection, id));
     return c.json({ ok: true });
   });
+
+  // Erasure on request (decision 74): the owner wipes the Discord id of an account, after the
+  // person asked through Discord. The account is soft-deleted first if it is not yet, and cannot
+  // be returned to. Its tanks stay under "deleted user"; the owner's own account cannot be erased.
+  routes.post(
+    '/moderation/accounts/:id/erase',
+    smallBodyLimit,
+    requireAction('erase_account', auth.ownerDiscordId, now),
+    async (c) => {
+      const read = await readJsonObject(c, ['reason']);
+      if (!read.ok) return read.response;
+      const given = read.body.reason;
+      const reason = given === undefined || given === null ? null : readWrittenReason(given);
+      if (given !== undefined && given !== null && reason === null)
+        return c.json({ error: 'bad_body', message: '"reason" is a short plain text.' }, 400);
+      const actor = c.get('actor');
+      const account = target(c.req.param('id'), actor);
+      if (account === 'not_found') return c.json({ error: 'not_found' }, 404);
+      if (account === 'forbidden') return c.json({ error: 'forbidden' }, 403);
+      const changed = eraseWithLog(connection, keys, {
+        userId: account.id,
+        actorId: actor.accountId,
+        reason,
+        now: now(),
+      });
+      if (!changed) return c.json({ error: 'already_erased' }, 409);
+      await purgeQuietly(purge, purgePathsOfAccount(connection, account.id));
+      return c.json({ ok: true });
+    },
+  );
 
   routes.post('/moderation/accounts/:id/undo-period', smallBodyLimit, restoring, async (c) => {
     // (The two names are not written as a list of strings: the import check of the tests would read

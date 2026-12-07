@@ -14,6 +14,8 @@ import { returnPathOf, returnUrl } from '../auth/return-path';
 import type { AuthConfig } from '../config';
 import { deriveKeys, sameText } from '../crypto';
 import type { Connection } from '../db';
+import { noCachePurge, purgeQuietly, type CachePurge } from '../purge';
+import { purgePathsOfAccount } from '../removal';
 import { purgeExpiredSessions, startSession } from '../sessions';
 import { setSessionCookie } from './session';
 
@@ -55,6 +57,8 @@ export interface DiscordRoutesOptions {
   now?: () => number;
   /** How the server calls Discord. A test hands in a fake Discord; the program uses `fetch`. */
   discordFetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  /** Forgets cached addresses when a deleted account returns. Left out: nothing is purged. */
+  purge?: CachePurge;
 }
 
 /**
@@ -88,6 +92,7 @@ export function discordRoutes(
   const now = options.now ?? Date.now;
   const fetcher = options.discordFetch ?? fetch;
   const keys = deriveKeys(auth.secret);
+  const purge = options.purge ?? noCachePurge;
 
   /** A fixed page: nothing from the request is in it. */
   const errorPage = (c: Context, status: 400 | 429 | 502) =>
@@ -148,7 +153,10 @@ export function discordRoutes(
       return errorPage(c, 502);
     }
 
-    const { userId } = loginAccount(connection, keys, user.id, now());
+    const { userId, returned } = loginAccount(connection, keys, user.id, now());
+    // A person who comes back gets their name on their tanks again: forget the cached addresses
+    // that showed "deleted user" (a failed purge never stops the login).
+    if (returned) await purgeQuietly(purge, purgePathsOfAccount(connection, userId));
     const session = startSession(connection, userId, user.twoStep, now());
     setSessionCookie(c, session.id);
     const name = cleanName(user.displayName);

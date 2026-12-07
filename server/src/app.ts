@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { AddressCounters } from './auth/address-limit';
 import type { AuthConfig } from './config';
 import { databaseAnswers, type Connection } from './db';
+import { accountRoutes } from './routes/account';
 import { authRoutes } from './routes/auth';
 import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
 import { meRoutes } from './routes/me';
@@ -57,6 +58,7 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   app.route('/', discordRoutes(connection, options.auth ?? null, counters, options));
   app.route('/', authRoutes(connection, options));
   app.route('/', meRoutes(connection, options));
+  app.route('/', accountRoutes(connection, options));
   app.route('/', reportRoutes(connection, options));
   app.route('/', moderationRoutes(connection, options));
   app.route('/', moderationOwnerRoutes(connection, options));
