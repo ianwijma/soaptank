@@ -138,6 +138,10 @@ export function EditorScreen({
    * brings the earlier build back. The tank's own name and role stay with the one being edited.
    */
   function loadCode(tank: TankDesign) {
+    // A key is one part: a code that repeats one would be drawn as fewer parts, and the draft
+    // that holds it would be refused on a reload. The window shows this and stays open.
+    if (new Set(tank.parts.map((part) => part.key)).size !== tank.parts.length)
+      throw new Error('This tank code gives two parts the same key, so the editor cannot load it.');
     setTimeline(recordEditorEdit(timeline, tank.parts));
     setDesign({ ...design, parts: structuredClone(tank.parts) });
     setTouched(true);

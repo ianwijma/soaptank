@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
+import { encodeFixtureTank } from './helpers/tank-code';
 
 // The new editor's Enter tank code and Share buttons (docs/v2-plan.md, section 8 step 9, row E18):
 // the code window loads the pasted tank as the work (one undo step), the share panel gives the
@@ -82,6 +83,21 @@ test('a pasted code is shown, then loaded as one undo step; a bad one changes no
   await redo(page).click();
   await expect(placed(page)).toHaveText(String(pasted.parts.length));
   expect(errors).toEqual([]);
+});
+
+test('a code that gives two parts one key is refused in the window', async ({ page }) => {
+  const twice: TankDesign = structuredClone(pasted);
+  delete twice.sourceCode;
+  twice.parts[1].key = twice.parts[0].key;
+  await openNewEditor(page);
+  await codeButton(page).click();
+  const window = codeWindow(page);
+  await window.getByRole('textbox', { name: 'Tank code' }).fill(encodeFixtureTank(twice));
+  await window.getByRole('button', { name: 'LOAD IN EDITOR' }).click();
+  await expect(window.getByRole('alert')).toContainText('two parts the same key');
+  await expect(window).toBeVisible();
+  await expect(placed(page)).toHaveText('0');
+  await expect(undo(page)).toBeDisabled();
 });
 
 test('Close and Escape leave the editor as it was', async ({ page }) => {
