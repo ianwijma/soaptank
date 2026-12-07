@@ -413,6 +413,8 @@ Background, facts and not decisions: the new code derives a part's hit circle fr
 | Limits of the hit size (workstream D) | Only larger than the art, never smaller: 100 % (the art) up to 500 %. | Decided |
 | Who may use a hit size (workstream D) | Any tank, not only bosses, "just to make it easier". | Decided |
 | Hit size in the editor (workstream E, "Right dock") | The editor has a Hit size control, and a part whose hit size is larger than its art must show that on the tank in the editor. | Decided |
+| Hit size below the art (workstream D) | Fact: 22 boss parts have a hand-set hit circle smaller than the art (lowest 62.2 %). Decision: player-made tanks stay at 100 to 500 % (the limits row above stands); the built-in tanks alone may carry smaller values, as trusted data. The boss plays exactly as today. | Decided |
+| Original Bubble Tanks codes (workstream D, "New tank code") | Left open. The old version-1 format is very probably the original game's and such a code already converts today, but no player-made code from the original game exists in the repo to prove it. It stays unconfirmed until real codes turn up (for example in the workshop beta). | Open (UNCONFIRMED) |
 
 Readings that go beyond the maintainer's words, not confirmed:
 
@@ -420,7 +422,7 @@ Readings that go beyond the maintainer's words, not confirmed:
 
 ### Decided on 2026-12-07, for step 9 (security)
 
-The maintainer answered the open choices of the backend security design (`docs/backend-security.md`, pull request #215, which the maintainer has not approved yet). Where a row differs from an earlier row or from the text of section 4 or workstream G, these hold. The Topic column names the line each one settles.
+The maintainer answered the open choices of the backend security design (`docs/backend-security.md`, pull request #215, approved by the maintainer on 2026-12-07). Where a row differs from an earlier row or from the text of section 4 or workstream G, these hold. The Topic column names the line each one settles.
 
 | Topic | Decision | State |
 | --- | --- | --- |
@@ -441,13 +443,19 @@ The maintainer answered the open choices of the backend security design (`docs/b
 | A returning account (workstream G, "Moderation and removal", G17) | Gets everything back: the username if it is still free (otherwise a new one), the private library, and the name back on the tanks it published. | Decided |
 | Full erasure (workstream G, "Moderation and removal", G17) | Removes the Discord id and the private library. Published tanks stay under "deleted user". Reports the person filed stay, without a name. | Decided |
 | Two-step login check (workstream G, "Moderation and removal") | Moderators and the owner must log in again at least every 7 days to keep their powers. As a player their session lasts as usual. | Decided |
+| What a banned player may do (workstream G, "Bans and appeals") | Only: browse, subscribe, play, own a library, log out, delete their own account. So not: pick a handle, publish, rename or hide a tank, report. This settles the design document's plan reading about a banned player's handle, rename and hide rights: they have none. | Decided |
+| Use counts of a banned player (workstream G, "Popularity") | "Ideally not" counted. The lead's reading: use counts are sent without a login, so only a banned player who is logged in can be recognised and left out; a logged-out one cannot be told apart from anyone else. | Decided; the lead's reading is UNCONFIRMED |
+| Reports of a returning account (workstream G, "Moderation and removal", G17) | The name comes back on the reports that person filed, as on their published tanks. | Decided |
+| Numbers of the two per-address limits (workstream G, "Popularity") | The builder picks starting values and lists them as UNCONFIRMED, as for the other limit numbers. | Decided |
+| Approval of the security design (section 8, step 9) | `docs/backend-security.md` (pull request #215) is approved by the maintainer on 2026-12-07, with the answers above written in. Login and roles may be built. | Decided |
 
 Readings that go beyond the maintainer's words, not confirmed:
 
 - **UNCONFIRMED: no hard upper limit on a session.** The lead's reading of "maybe with no limit, I don't know" is that a session that is used keeps being extended with no maximum age. The maintainer has not confirmed it.
 - **UNCONFIRMED: "username" in the deletion row.** Read as the publisher handle, the only name the server keeps.
+- **UNCONFIRMED: the lead's reading of the banned player's use counts**, as in its row.
 
-Left open by these decisions: nothing. The four questions that the first answers raised (what a returning account gets back, what erasure removes, the per-address limits, the two-step re-check) are answered in the last four rows. The design document (`docs/backend-security.md`) lists the readings that are still unconfirmed, such as how the old username is stored (a build choice).
+Left open by these decisions: nothing. The four questions that the first answers raised (what a returning account gets back, what erasure removes, the per-address limits, the two-step re-check) are answered in the four rows after them, and the last two gaps in the rows on reports of a returning account and the limit numbers. The design document (`docs/backend-security.md`) lists the readings that are still unconfirmed, such as how the old username is stored (a build choice).
 
 ### Workshop
 
