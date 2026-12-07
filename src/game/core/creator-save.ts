@@ -4,7 +4,7 @@ import type { TankDesign } from './types';
  * a build to the same and says so in its own words, and so does the new editor's test in the arena.
  */
 export function creatorSavePrerequisite(
-  design: TankDesign,
+  design: Pick<TankDesign, 'avatar' | 'parts'>,
   use: 'save' | 'share' | 'test' = 'save',
 ) {
   if (design.avatar && !design.parts.some((p) => Math.floor(p.type / 1000) > 1))

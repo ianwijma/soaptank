@@ -58,6 +58,12 @@ Configuration is by environment variables only, read once at start (`server/src/
 | `HOST` | `0.0.0.0` | Interface to listen on |
 | `DATABASE_PATH` | `./data/soaptank.sqlite` | The SQLite file, or `:memory:` |
 
+### What it checks of a tank
+
+A tank code that comes in goes through `checkTankCode` (`server/src/tank-submission.ts`), which imports and runs the game's own code, never a copy: `decodeBuildCode` (the one standard text and its limits), the editor's rules for each role the tank is marked for (`creatorEditError`, `creatorSavePrerequisite`, `editorSaveCheck`: a bubble, a weapon for a tank the player drives, 100 complexity, the top level's gun points, one behavior, nothing past the edge) and `tankStats` for each marked role. Tier and stats come from the build alone; the sender's numbers are never read. A tank marked for neither role is refused. A request that carries a tank is limited to `MAX_TANK_REQUEST_BYTES` (`server/src/limits.ts`; the program also reads no body larger than that), and a test fails if the server source defines a rule of its own or imports anything from the game outside `core`, `simulation` and `data`.
+
+`e2e/server-stats.spec.ts` shows the browser and the server give identical stats: the 75 built-in tanks and a set of abusive builds (stacked, tiny, scattered, at the limits) are run in Chrome (V8) and in Bun (JavaScriptCore), and the codes, the editor path's stats and the server's verdict and stats must be equal.
+
 ### The data
 
 The program brings the data file up to date when it starts (`server/src/migrate.ts`: every migration not yet recorded runs once, in order, in one transaction). Migrations are hand-written SQL in `server/src/migrations/`, listed in `meta/_journal.json`, and only ever added: a change to the data is a new file, never an edit of an old one. The tables are in `server/src/schema.ts`; a test compares that file with the migrated database. The image carries the migrations next to the bundle (`/app/migrations`).

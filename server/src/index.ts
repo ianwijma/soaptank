@@ -1,6 +1,7 @@
 import { createApp } from './app';
 import { readConfig } from './config';
 import { openDatabase } from './db';
+import { MAX_TANK_REQUEST_BYTES } from './limits';
 import { migrateDatabase } from './migrate';
 
 // The program: read the environment, open the data file, bring it up to date, serve. Run with
@@ -11,6 +12,10 @@ migrateDatabase(connection);
 const server = Bun.serve({
   port: config.port,
   hostname: config.host,
+  // No route takes more than a tank and the few fields around it, so a body that declares more
+  // is not read at all. A chunked body declares nothing: a route that takes a tank counts it with
+  // `tankBodyLimit` (the plan's input limits: size limits on every route that accepts a tank).
+  maxRequestBodySize: MAX_TANK_REQUEST_BYTES,
   fetch: createApp(connection).fetch,
 });
 console.log(`Soap Tank backend listening on ${server.hostname}:${server.port}`);
