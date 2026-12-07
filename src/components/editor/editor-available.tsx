@@ -22,7 +22,10 @@ export function EditorAvailable({
   onChoose,
   copies,
   message,
+  placeHint = 'click or drag onto the canvas',
 }: {
+  /** What an armed part waits for (a touch screen has no click or drag). */
+  placeHint?: string;
   context: PaletteContext;
   /** The part armed for placing, if any. */
   chosen: number | null;
@@ -154,7 +157,7 @@ export function EditorAvailable({
             'Pick a part to place'
           )}
         </span>
-        <span>{armed ? 'click or drag onto the canvas' : ''}</span>
+        <span>{armed ? placeHint : ''}</span>
       </p>
     </div>
   );
