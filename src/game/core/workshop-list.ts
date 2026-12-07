@@ -76,9 +76,12 @@ export function startList(query: WorkshopQuery): ListState {
   return { ...IDLE_LIST, key: listKey(query), status: 'loading' };
 }
 
-/** The next page is wanted, and may be asked for: a list that is ready and has more. */
+/**
+ * The next page may be asked for: a list that is ready and has more, or one whose last call failed
+ * (asking again tries the same page, the first one included).
+ */
 export function mayLoadMore(state: ListState): boolean {
-  return (state.status === 'ready' || state.status === 'failed') && state.hasMore;
+  return state.status === 'failed' || (state.status === 'ready' && state.hasMore);
 }
 
 /** The list that is waiting on the next page; the cards so far stay. */

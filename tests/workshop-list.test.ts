@@ -44,7 +44,7 @@ const page = (ids: string[], over: Partial<WorkshopPage> = {}): WorkshopPage => 
 });
 
 describe('what the filters ask the API for', () => {
-  test('the tier is the address\'s, else the one remembered, else All', () => {
+  test("the tier is the address's, else the one remembered, else All", () => {
     expect(effectiveTier(3, 5)).toBe(3);
     expect(effectiveTier('all', 5)).toBe('all');
     expect(effectiveTier(null, 5)).toBe(5);
@@ -54,9 +54,9 @@ describe('what the filters ask the API for', () => {
 
   test('All is no tier, and every other filter is a part of the request', () => {
     expect(listQueryOf(NO_FILTERS, 'all')).toEqual({ sort: 'newest' });
-    expect(
-      listQueryOf({ tier: 2, type: 'both', q: 'foam', sort: 'most-used' }, 4, 'pub1'),
-    ).toEqual({ tier: 4, type: 'both', q: 'foam', publisher: 'pub1', sort: 'most-used' });
+    expect(listQueryOf({ tier: 2, type: 'both', q: 'foam', sort: 'most-used' }, 4, 'pub1')).toEqual(
+      { tier: 4, type: 'both', q: 'foam', publisher: 'pub1', sort: 'most-used' },
+    );
   });
 
   test('the key tells another request from the same one', () => {
@@ -226,12 +226,19 @@ describe('the loader', () => {
     calls[0]!.answer(new WorkshopError('server', 'busy'));
     await tick();
     expect(list.state).toMatchObject({ status: 'failed', nextPage: 1, hasMore: false });
-    // Nothing says there is more after a first page that never came: the page offers "try again".
-    list.show({ sort: 'newest' });
-    expect(calls).toHaveLength(1);
-    list.show(null);
+    // The page offers "try again": that is asking for more, and it asks for page one again.
+    list.more();
+    expect(calls.map((c) => c.query.page)).toEqual([1, 1]);
+    calls[1]!.answer(page(['a']));
+    await tick();
+    expect(list.state).toMatchObject({ status: 'ready', nextPage: 2 });
+    expect(list.state.cards.map((c) => c.id)).toEqual(['a']);
+    // Showing the same request again does not start over, but showing nothing first does.
     list.show({ sort: 'newest' });
     expect(calls).toHaveLength(2);
+    list.show(null);
+    list.show({ sort: 'newest' });
+    expect(calls).toHaveLength(3);
   });
 
   test('listeners hear every change and can stop listening', async () => {

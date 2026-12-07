@@ -105,7 +105,10 @@ test('an id or a version that is not one names no place', () => {
 });
 
 test('a publisher is addressed by id; the name is only shown and ignored (decision 122)', () => {
-  const place = parseWorkshopPlace('/workshop/user/p-1', '?name=Foam%20%20Wright&tier=all&sort=most-used');
+  const place = parseWorkshopPlace(
+    '/workshop/user/p-1',
+    '?name=Foam%20%20Wright&tier=all&sort=most-used',
+  );
   expect(place).toEqual({
     page: 'publisher',
     id: 'p-1',
@@ -126,7 +129,10 @@ test('a publisher is addressed by id; the name is only shown and ignored (decisi
 test('a tail is read back to the place it was written from, and written the same again', () => {
   const places: WorkshopPlace[] = [
     BROWSE_PLACE,
-    { page: 'browse', filters: filters({ tier: 6, type: 'player', q: 'a&b=c#d', sort: 'most-used-recent' }) },
+    {
+      page: 'browse',
+      filters: filters({ tier: 6, type: 'player', q: 'a&b=c#d', sort: 'most-used-recent' }),
+    },
     { page: 'tank', id: 'abc', version: null },
     { page: 'tank', id: 'abc', version: 12 },
     { page: 'publisher', id: 'p1', name: 'Ann & Bob', filters: filters({ tier: 2 }) },

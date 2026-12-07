@@ -138,7 +138,15 @@ test('the editor address names only the tank, with no layout switch', () => {
 
 test('an unknown address is refused wherever the frame is', () => {
   // (`/workshop` was the example until the workshop became an area of the frame.)
-  for (const screen of ['menu', 'game', 'creator', 'library', 'viewer', 'arena', 'workshop'] as const)
+  for (const screen of [
+    'menu',
+    'game',
+    'creator',
+    'library',
+    'viewer',
+    'arena',
+    'workshop',
+  ] as const)
     expect(popAction(screen, 'menu', parseAddress('/elsewhere'))).toBe('refuse');
 });
 

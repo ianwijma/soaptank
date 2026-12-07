@@ -9,7 +9,12 @@ import {
   type ListState,
 } from '../core/workshop-list';
 import type { WorkshopQuery } from '../core/workshop-api';
-import { WorkshopError, workshop, type WorkshopClient, type WorkshopFailure } from './workshop-client';
+import {
+  WorkshopError,
+  workshop,
+  type WorkshopClient,
+  type WorkshopFailure,
+} from './workshop-client';
 
 /**
  * A workshop list that grows by endless scroll (decision 100), for a page to read. It asks the
