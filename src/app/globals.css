@@ -2430,6 +2430,59 @@ p {
   color: #98c9dc;
   padding: 3px;
 }
+/* Workshop tanks the player subscribed to sit under their own tanks: read-only, so cyan edged. */
+.saved-heading {
+  grid-column: 1 / -1;
+  font-size: 9px;
+  font-weight: normal;
+  letter-spacing: 2px;
+  color: #9dcbdb;
+}
+.saved-tanks article.subscribed-tank {
+  background: #ffffff26;
+  border: 2px solid #ffffffcc;
+  color: #fff;
+}
+.saved-tanks article.subscribed-tank .saved-tank-image span {
+  color: #e3f8fc;
+}
+.library-notice {
+  position: relative;
+  z-index: 2;
+  margin: 0 18px;
+  font-size: 9px;
+  color: #bfeaf6;
+}
+/* The glass pill of the editor (`.editor-pill`), small: the library's actions on a subscribed tank. */
+.saved-tanks article > .subscribed-actions {
+  flex-wrap: wrap;
+}
+.saved-tanks article > .subscribed-actions button.library-pill {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid #c7f4ff55;
+  border-radius: 14px;
+  background: #a2d8e933;
+  box-shadow: inset 0 0 12px #c9fdff22;
+  color: #e9fbff;
+  font-size: 9px;
+  font-weight: bold;
+  letter-spacing: 0.8px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.saved-tanks article > .subscribed-actions button.library-pill:hover {
+  background: #c9faff50;
+  box-shadow:
+    0 0 14px #c9faff33,
+    inset 0 0 12px #c9fdff33;
+}
+/* "Upgrade" (a newer version unseen) is the same pill, lighter and gold (decision 103). */
+.saved-tanks article > .subscribed-actions button.library-pill[data-upgrade] {
+  background: #ffe9a3cc;
+  border-color: #fff;
+  color: #5b4300;
+}
 .empty-library {
   position: relative;
   z-index: 1;
