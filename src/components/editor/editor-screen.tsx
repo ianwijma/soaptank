@@ -512,6 +512,7 @@ export function EditorScreen({
   const rightDock = (
     <EditorRightDock
       summary={summary}
+      armed={chosen ?? undefined}
       step={stepBase}
       held={held}
       onNudge={nudge}
@@ -605,7 +606,9 @@ export function EditorScreen({
         <EditorPhoneTabs
           placedCount={design.parts.length}
           panels={{
-            parts: <EditorAvailable {...availableDock} placeHint="tap the canvas to place" />,
+            parts: (
+              <EditorAvailable {...availableDock} placeHint="tap the canvas to place" details />
+            ),
             placed: <EditorPlaced {...placedDock} />,
             edit: rightDock,
             stats: (

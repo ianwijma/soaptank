@@ -192,6 +192,40 @@ test('with a card armed a click places; with none a click selects, and arming le
   expect(errors).toEqual([]);
 });
 
+test('a part picked in the tray shows its details in the right dock before it is placed', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  const dock = page.locator('.editor-right-dock');
+  await expect(dock).toContainText('Select a part to see it here.');
+
+  // Picking a Body card: its name and cost, that it is not placed yet, and what it adds.
+  await card(page, 1001).click();
+  await expect(dock.locator('strong')).toHaveText('Small Bubble');
+  await expect(dock).toContainText('Picked, not placed yet');
+  const details = dock.getByRole('region', { name: 'Small Bubble details' });
+  await expect(details).toContainText('ComplexityAdds 1 BP');
+  await expect(details).toContainText("Small Bubble knows he's small");
+  // No X or Y yet: it is not on the tank.
+  await expect(page.getByLabel('X', { exact: true })).toHaveCount(0);
+
+  // Another card (a weapon) replaces it, with its damage line from the data.
+  await pill(page, 'Weapons').click();
+  await card(page, 4001).click();
+  await expect(dock.locator('strong')).toHaveText('Basic Cannon');
+  const cannon = dock.getByRole('region', { name: 'Basic Cannon details' });
+  await expect(cannon).toContainText('Damage1');
+  await expect(cannon).toContainText('ComplexityAdds 2 BP');
+  await expect(cannon).toContainText('Your standard enemy weapon.');
+
+  // Let go of the card: the dock is empty again.
+  await card(page, 4001).click();
+  await expect(dock).toContainText('Select a part to see it here.');
+  await expect(dock.getByRole('region')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('a part the build cannot take is refused with the old editor message', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openNewEditor(page);
