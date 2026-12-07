@@ -14,29 +14,41 @@ export interface PoolTier {
   tier: number;
   builtin: number;
   mine: number;
+  /** The subscribed workshop tanks (switched on by their own source). */
+  subscribed: number;
 }
 
 export interface PoolSummary {
   total: number;
   tiers: PoolTier[];
   /** Every tank of the pool by name: the player's own first, then the built-in ones. */
-  names: { name: string; mine: boolean }[];
+  names: { name: string; mine: boolean; subscribed?: boolean }[];
 }
 
-/** The pool of `choice`, out of the player's library. Community only has no built-in tanks. */
-export function enemyPool(choice: EnemySources, library: readonly TankDesign[]): PoolSummary {
+/**
+ * The pool of `choice`, out of the player's library and their subscribed tanks (designs, each at
+ * the version held). Community only has no built-in tanks.
+ */
+export function enemyPool(
+  choice: EnemySources,
+  library: readonly TankDesign[],
+  subscribed: readonly TankDesign[] = [],
+): PoolSummary {
   const builtin = choice.mix === 'community' ? [] : ENEMIES;
   const mine = communityTanks(choice, library);
+  const followed = communityTanks(choice, [], subscribed);
   const tiers = Array.from({ length: TIER_COUNT }, (_, i) => ({
     tier: i + 1,
     builtin: builtin.filter((tank) => tank.classId === i + 1).length,
     mine: mine.filter((tank) => tank.classId === i + 1).length,
+    subscribed: followed.filter((tank) => tank.classId === i + 1).length,
   }));
   return {
-    total: builtin.length + mine.length,
+    total: builtin.length + mine.length + followed.length,
     tiers,
     names: [
       ...mine.map((tank) => ({ name: tank.name, mine: true })),
+      ...followed.map((tank) => ({ name: tank.name, mine: false, subscribed: true })),
       ...builtin.map((tank) => ({ name: tank.name, mine: false })),
     ],
   };

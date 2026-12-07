@@ -954,6 +954,7 @@ p {
 .dialog.sources-screen {
   --builtin: #62c7e0;
   --mine: #e8b95e;
+  --subscribed: #9be28f;
   width: min(540px, calc(var(--view-width) - 24px));
   max-height: min(420px, calc(var(--view-height) - 24px));
   padding: 16px 22px 14px;
@@ -1010,6 +1011,9 @@ p {
 }
 .sources-mine {
   background: var(--mine);
+}
+.sources-subscribed {
+  background: var(--subscribed);
 }
 .sources-swatch {
   display: inline-block;
@@ -1194,6 +1198,10 @@ p {
 .sources-chips li[data-mine='true'] {
   background: #e8b95e24;
   color: #f3dcae;
+}
+.sources-chips li[data-subscribed='true'] {
+  background: #9be28f24;
+  color: #d3f3cd;
 }
 .sources-note {
   margin: auto 0 0;

@@ -14,6 +14,7 @@ import {
   noteLatestProfile,
   pickVersionProfile,
   subscribeProfile,
+  subscribedDesigns,
   subscriptionDesign,
   unsubscribeProfile,
 } from '../src/game/services/workshop-library';
@@ -84,6 +85,28 @@ describe('the design of a subscription', () => {
 
   test('a code that cannot be read gives none, and does not throw', () => {
     expect(subscriptionDesign(sub({ code: 'ST2.AAAA' }))).toBeNull();
+  });
+});
+
+describe('the subscribed tanks as designs (what runs and the upgrade menu read)', () => {
+  test('each one is at the version held, in the order of the list, and an unreadable one is left out', () => {
+    const list = [
+      sub({ id: 'a' }),
+      sub({ id: 'bad', code: 'ST2.AAAA' }),
+      sub({ id: 'c', code: ENEMY, version: 5 }),
+    ];
+    const designs = subscribedDesigns(list);
+    expect(designs.map((design) => design.id)).toEqual(['workshop:a', 'workshop:c']);
+    expect(designs.map((design) => design.avatar)).toEqual([true, false]);
+    expect(subscribedDesigns([])).toEqual([]);
+  });
+
+  test('a picked version changes the design, a copy made earlier stays', () => {
+    const before = subscribedDesigns([sub({ code: BOTH })])[0];
+    const after = subscribedDesigns([sub({ code: ENEMY, version: 3 })])[0];
+    expect(before.avatar).toBe(true);
+    expect(after.avatar).toBe(false);
+    expect(before.sourceCode).toBe(BOTH);
   });
 });
 

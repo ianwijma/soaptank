@@ -84,8 +84,9 @@ test('the screen shows the pool of the choice and a tier chart that follows it',
   await expect(dialog(page).getByRole('radio', { name: 'Built-in only' })).toBeChecked();
   await expect(dialog(page).getByRole('checkbox', { name: /Built-in tanks/ })).toBeDisabled();
 
-  // The workshop's sources are shown and cannot be chosen yet.
-  await expect(dialog(page).getByText('Coming with the workshop')).toHaveCount(2);
+  // The installed packs are shown and cannot be chosen yet (the subscribed tanks can: their own
+  // spec is `subscribed-enemies.spec.ts`).
+  await expect(dialog(page).getByText('Coming with the workshop')).toHaveCount(1);
 
   // Reset puts it back to built-in only.
   await library.check();
