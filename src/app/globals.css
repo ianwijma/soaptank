@@ -848,6 +848,12 @@ p {
   width: 40px;
   height: 31px;
 }
+.menu-workshop {
+  left: 112px;
+  top: 284px;
+  width: 40px;
+  height: 31px;
+}
 /* A scrim covers the whole window, and its dialog stays centred in it (the box's centre). */
 .modal-scrim {
   position: absolute;
@@ -2769,6 +2775,24 @@ p {
   font-size: 9px;
   padding: 7px 12px;
   cursor: pointer;
+}
+/* "Browse workshop": a glass pill like the menu's round buttons, not the slate capitals button. */
+.library-top .library-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: 1px solid #d7fbff77;
+  border-radius: 999px;
+  background: #a2d8e933;
+  color: #fff;
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+.library-top .library-pill:hover,
+.library-top .library-pill:focus-visible {
+  background: #c9faff50;
 }
 .saved-tanks {
   position: relative;

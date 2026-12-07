@@ -66,7 +66,8 @@ test('numeric registrations preserve authored placement/scale and stable symbol 
   // The fifth is the Profiles button of step 6 (a stand-in, not in the original artwork: its id is
   // an invented 900); the four authored ones are where and what they always were.
   // The sixth is the Test arena button of step 8, a stand-in too (an invented 902; New game has 901).
-  expect(MAIN_MENU.controls.map((p) => p.symbol)).toEqual([492, 494, 496, 500, 900, 902]);
+  // The seventh is the Workshop button of step 9 (decision 150), a stand-in as well (an invented 903).
+  expect(MAIN_MENU.controls.map((p) => p.symbol)).toEqual([492, 494, 496, 500, 900, 902, 903]);
   expect(MAIN_MENU.controls.map((p) => p.name)).toEqual([
     'play_btn',
     'settings_btn',
@@ -74,6 +75,7 @@ test('numeric registrations preserve authored placement/scale and stable symbol 
     'enemyCreator_btn',
     'profiles_btn',
     'arena_btn',
+    'workshop_btn',
   ]);
   expect(MAIN_MENU.controls[0].matrix.a).toBe(3.399993896484375);
   expect(MAIN_MENU.controls[0].matrix.tx / 20).toBe(207.85);
@@ -105,4 +107,31 @@ test('the Test arena button sits under Play, in the row of Settings, clear of Ne
     play.matrix.ty / 20 + play.bounds.height * play.matrix.d,
   );
   expect(menuTarget(middle(arena), SAVED_MENU_CONTROLS)).toEqual({ name: 'arena_btn' });
+});
+test('the Workshop button sits in the row of Settings, as far left of it as Settings is of the arena', () => {
+  const middle = (p: (typeof MAIN_MENU.controls)[number]) => ({
+    x: p.matrix.tx / 20 + (p.bounds.x + p.bounds.width / 2) * p.matrix.a,
+    y: p.matrix.ty / 20 + (p.bounds.y + p.bounds.height / 2) * p.matrix.d,
+  });
+  const [, settings, library, , , arena, workshop] = MAIN_MENU.controls;
+  expect(workshop.name).toBe('workshop_btn');
+  // The same row and size as Settings; the gap to Settings is the one between Settings and the arena.
+  expect(middle(workshop).y).toBeCloseTo(middle(settings).y, 5);
+  expect(workshop.bounds).toEqual(settings.bounds);
+  expect(middle(settings).x - middle(workshop).x).toBeCloseTo(
+    middle(arena).x - middle(settings).x,
+    1,
+  );
+  // Under My tanks, clear of it and of New game (which stands under Play, from x 210).
+  const bottom = workshop.matrix.ty / 20 + workshop.bounds.height;
+  expect(bottom).toBeLessThan(MAIN_MENU.newGame.matrix.ty / 20);
+  expect(workshop.matrix.ty / 20).toBeGreaterThan(
+    library.matrix.ty / 20 + library.bounds.y + library.bounds.height * library.matrix.d,
+  );
+  expect(workshop.matrix.tx / 20 + workshop.bounds.width).toBeLessThan(
+    MAIN_MENU.newGame.matrix.tx / 20,
+  );
+  // A press in its middle is the Workshop button, with or without a saved run.
+  expect(menuTarget(middle(workshop), SAVED_MENU_CONTROLS)).toEqual({ name: 'workshop_btn' });
+  expect(menuTarget(middle(workshop))).toEqual({ name: 'workshop_btn' });
 });

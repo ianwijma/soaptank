@@ -14,6 +14,7 @@ export function TankLibrary({
   onTry,
   onDelete,
   onBack,
+  onWorkshop,
 }: {
   tanks: TankDesign[];
   onEdit: (t: TankDesign) => void;
@@ -22,6 +23,8 @@ export function TankLibrary({
   onTry: (t: TankDesign) => void;
   onDelete: (tank: TankDesign) => void;
   onBack: () => void;
+  /** Opens the workshop (decision 150), to find tanks by others for this library. */
+  onWorkshop: () => void;
 }) {
   const [error, setError] = useState(''),
     [deleting, setDeleting] = useState<TankDesign | null>(null),
@@ -34,6 +37,10 @@ export function TankLibrary({
           <Icon name="back" />
         </button>
         <h2>MY TANKS</h2>
+        <button type="button" className="library-pill" onClick={onWorkshop}>
+          <Icon name="workshop" size={14} />
+          Browse workshop
+        </button>
         <button className="game-button" onClick={() => setPasting(true)}>
           ENTER TANK CODE
         </button>

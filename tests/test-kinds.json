@@ -382,6 +382,7 @@
     "window-shell.spec.ts": "presentation",
     "workshop-address.spec.ts": "engine",
     "workshop-browse.spec.ts": "presentation",
+    "workshop-entry.spec.ts": "presentation",
     "workshop-offline.spec.ts": "engine",
     "workshop-publisher.spec.ts": "presentation",
     "workshop-tank.spec.ts": "presentation"
