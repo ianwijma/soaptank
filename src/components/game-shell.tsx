@@ -1138,7 +1138,7 @@ export default function GameShell() {
    * an unsaved copy to edit (UNCONFIRMED: the plan does not say what the editor does with a tank
    * that is not the player's own), which saves as a tank of the player's own.
    */
-  function openWorkshopTank(key: string, target: 'creator' | 'arena') {
+  function openWorkshopTank(key: string, target: 'creator' | 'arena', as?: 'try' | 'fight') {
     const reference = workshopReferenceOfKey(key);
     // At the start, the address opens in the same step that loads the profile, before the state
     // holds it: the profile just loaded is the one to look in.
@@ -1160,14 +1160,16 @@ export default function GameShell() {
         return;
       }
       if (target === 'creator') return edit(loaded.design, false, false, key);
-      if (drivableInArena(loaded.design)) {
+      if (as !== 'fight' && drivableInArena(loaded.design)) {
         setArenaChoice(loaded.design);
         setArenaOpponent(null);
         opponentToPlace.current = false;
       } else {
-        // An enemy tank is fought: it stands in the field against the last-used player tank.
+        // An enemy tank is fought: it stands in the field against the last-used player tank. The
+        // workshop page's "Fight it" asks for this on a tank marked for both roles too, which then
+        // stands there as an enemy (`avatar` off).
         setArenaChoice(null);
-        setArenaOpponent({ ...loaded.design, id: ARENA_EDITOR_TEST_ID });
+        setArenaOpponent({ ...loaded.design, avatar: false, id: ARENA_EDITOR_TEST_ID });
         opponentToPlace.current = true;
       }
       setArenaTankKey(key);
@@ -1208,14 +1210,13 @@ export default function GameShell() {
         ? 'Your library is full. Remove a tank to make room.'
         : 'This tank cannot be read by this version of the game.';
     },
-    onUse: (tank) =>
+    onUse: (tank, as) =>
       openWorkshopTank(
-        workshopTankKey({
-          id: tank.id,
-          // The latest version is the plain address.
-          version: tank.version.version === tank.latestVersion ? undefined : tank.version.version,
-        }),
+        // The version the page shows, named: with none named, a tank of the player's own opens
+        // as its working copy and a subscription as the version held, not the one on the page.
+        workshopTankKey({ id: tank.id, version: tank.version.version }),
         'arena',
+        as,
       ),
   };
   /** The arena drives the tank `?tank=local:<id>` names; the last-used one when it names none. */

@@ -184,6 +184,36 @@ test('Try it opens the test arena on the tank, and Back returns to its page', as
   await expect(page.getByRole('heading', { name: playerOnly.name })).toBeVisible();
 });
 
+test('Try it and Fight it name the version the page shows, so the arena opens that one', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, CARDS);
+  // An older version: the address says which.
+  await openTank(page, `/workshop/tank/${playerOnly.id}/version/1`);
+  await action(page, 'try').click();
+  await expect.poll(() => path(page)).toContain(`/arena?tank=${playerOnly.id}&version=1`);
+  // The latest version is named too, so that a held older one is not what opens.
+  await page.goBack();
+  await openTank(page, `/workshop/tank/${playerOnly.id}`);
+  await action(page, 'try').click();
+  await expect
+    .poll(() => path(page))
+    .toContain(`/arena?tank=${playerOnly.id}&version=${playerOnly.version}`);
+});
+
+test('Fight it on a tank marked for both roles stands it in the field as the opponent', async ({
+  page,
+}) => {
+  const both = CARDS.find((c) => c.usableByPlayer && c.usableAsEnemy)!;
+  await fakeWorkshop(page, CARDS);
+  await openTank(page, `/workshop/tank/${both.id}`);
+  await action(page, 'fight').click();
+  await expect.poll(() => path(page)).toContain('/arena?tank=');
+  await expect(
+    page.getByRole('region', { name: 'Test arena' }).getByRole('combobox'),
+  ).toContainText(both.name);
+});
+
 test('on a phone held upright the page scrolls, nothing runs off the side, the actions are there', async ({
   page,
 }) => {
