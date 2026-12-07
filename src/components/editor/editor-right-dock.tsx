@@ -5,7 +5,9 @@ import {
   MAX_COUNTS,
   SCALE_MAX_PERCENT,
   SCALE_MIN_PERCENT,
+  type NudgeStep,
 } from '@/game/simulation/editor-transform';
+import { EditorNudgePad } from './editor-nudge-pad';
 
 /** A whole number, as typed: an optional minus sign and digits. */
 const WHOLE = /^-?\d+$/;
@@ -135,8 +137,19 @@ export function EditorRightDock({
   onRotation,
   onScale,
   onCommit,
+  step,
+  held,
+  onNudge,
+  onCycleStep,
 }: {
   summary: SelectionSummary | undefined;
+  /** The nudge step with no Ctrl or Shift held (the pad's centre button cycles it). */
+  step: NudgeStep;
+  /** Which of Ctrl and Shift are held on the keyboard now. */
+  held: { ctrl: boolean; shift: boolean };
+  /** The pad's arrows: move the selection by counts, not yet an undo step. */
+  onNudge: (dx: number, dy: number) => void;
+  onCycleStep: () => void;
   /** The picture of the part, for one selected group. */
   icon?: ReactNode;
   /** Typed X or Y, in counts. */
@@ -145,7 +158,7 @@ export function EditorRightDock({
   onRotation: (degrees: number, commit: boolean) => void;
   /** Scale in whole percent: `commit` false while a slider moves. */
   onScale: (percent: number, commit: boolean) => void;
-  /** A slider was let go: records what it changed as one step. */
+  /** A slider or an arrow was let go: records what it changed as one step. */
   onCommit: () => void;
 }) {
   if (!summary)
@@ -201,6 +214,13 @@ export function EditorRightDock({
           />
         </label>
       </div>
+      <EditorNudgePad
+        base={step}
+        held={held}
+        onNudge={onNudge}
+        onEnd={onCommit}
+        onCycle={onCycleStep}
+      />
       <SliderRow
         label="Rotation"
         field="Rotation in degrees"
