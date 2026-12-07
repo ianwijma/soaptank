@@ -17,27 +17,41 @@ const PART_TYPES: ReadonlySet<number> = new Set(partData.map((part) => part.id))
  * a value:
  * - position: hundredths of a tank unit (12.35 is 1235), the editor's own counter (decision 48);
  * - rotation: hundredths of a degree, folded into -180 (excluded) to 180 (included);
- * - scale: ten-thousandths (0.8553 is 8553), above 0 and at most 3 (today's library rule).
+ * - scale: ten-thousandths (0.8553 is 8553), above 0 and at most 3 (today's library rule);
+ * - hit size (optional): millionths of the art's radius (1.317857 is 1317857), more than 1 and at
+ *   most 5 (decisions 63 to 65). Absent means the hit circle is the art's own, so a part without
+ *   one is written exactly as before. A hit size of exactly 1 is no hit size: it is absent.
  *
  * What stays out: name, author and id (they travel beside the code), tier, health, speed, reward
  * and difficulty (calculated from the build), the parts' keys (made again from the order) and each
- * part's radius (looked up from its type).
+ * part's radius (looked up from its type, times the hit size if the part has one).
  */
 export const POSITION_UNIT = 100;
 export const ROTATION_UNIT = 100;
 export const SCALE_UNIT = 10000;
+/**
+ * Fine enough that a hit circle of up to three decimals (the built-in bosses' hand-set radii are
+ * quarter hundredths of a tank unit) comes out of the whole count unchanged, see `hitRadius`.
+ */
+export const HIT_UNIT = 1000000;
 /** Same limits as the library's tank check (`profile-validation.ts`). */
 export const BUILD_LIMITS = {
   maxParts: 400,
   maxPosition: 2000 * POSITION_UNIT,
   maxScale: 3 * SCALE_UNIT,
+  /** A hit circle is at most five times the art's (decision 64). */
+  maxHit: 5 * HIT_UNIT,
   /** Members of one mirror group: a part with its copies (two to four). */
   maxGroup: 4,
 } as const;
 const HALF_TURN = 180 * ROTATION_UNIT;
 const FULL_TURN = 360 * ROTATION_UNIT;
 
-/** All whole numbers. `twin` is the index of the next member of the mirror group, or -1. */
+/**
+ * All whole numbers. `twin` is the index of the next member of the mirror group, or -1. `hit` is
+ * the hit size in `HIT_UNIT`s of the art's radius; the key is left out when the part has none
+ * (never `undefined`), so one build has one shape.
+ */
 export interface BuildPart {
   type: number;
   x: number;
@@ -45,6 +59,7 @@ export interface BuildPart {
   rotation: number;
   scale: number;
   twin: number;
+  hit?: number;
 }
 /**
  * Two marks, not one role (decision 3b): a tank can be usable as an enemy, by the player, or both.
@@ -92,6 +107,33 @@ export function partRadius(type: number): number {
 }
 
 /**
+ * The hit size of a part as a whole count of `HIT_UNIT`s, or 0 for a part without one. A ratio
+ * that rounds to exactly 1 is no hit size either. Limits are the raw ratio's, as for the scale:
+ * rounding must not let a value past them.
+ */
+function hitCount(hit: number | undefined): number {
+  if (hit === undefined) return 0;
+  if (!Number.isFinite(hit)) throw new Error('A part has a number that is not finite.');
+  if (!(hit >= 1 && hit <= BUILD_LIMITS.maxHit / HIT_UNIT))
+    throw new Error('A part has a hit size outside 100 to 500 %.');
+  const count = whole(hit * HIT_UNIT);
+  return count === HIT_UNIT ? 0 : count;
+}
+
+/**
+ * The hit circle of a part at scale 1, the number a tank design stores in `TankPart.radius`: the
+ * art's radius times the part's hit size (a ratio, 1 for none), rounded to a thousandth of a tank
+ * unit. The ratio is taken as the build holds it, so the editor and a decoded code agree to the
+ * last digit. Every consumer of a part's radius (collision, body extent, the editor's limits)
+ * reads that number, so none of them needs to know about hit sizes.
+ */
+export function hitRadius(type: number, hit?: number): number {
+  const art = partRadius(type);
+  const count = hitCount(hit);
+  return count === 0 ? art : Math.round(((art * count) / HIT_UNIT) * 1000) / 1000;
+}
+
+/**
  * Why a build cannot be a tank, or null. A canonical build always passes; a decoded one must.
  * Mirror groups are cycles of `twin` links (each part's twin is the next member), two to four long.
  */
@@ -117,6 +159,11 @@ export function buildProblem(build: TankBuild): string | null {
       return 'A part has a scale outside above 0 to 300 %.';
     if (part.twin < -1 || part.twin >= parts.length)
       return 'A part is twinned with a part that is not there.';
+    if (part.hit !== undefined) {
+      if (!Number.isSafeInteger(part.hit)) return 'A part has a number that is not a whole count.';
+      if (part.hit <= HIT_UNIT || part.hit > BUILD_LIMITS.maxHit)
+        return 'A part has a hit size outside above 100 to 500 % (100 % is no hit size).';
+    }
   }
   return twinProblem(parts);
 }
@@ -165,6 +212,7 @@ export function canonicalBuild(parts: readonly TankPart[], marks: BuildMarks): T
         throw new Error('A part has a scale outside above 0 to 300 %.');
       const twin = part.twin === '' ? -1 : index.get(part.twin);
       if (twin === undefined) throw new Error('A part is twinned with a part that is not there.');
+      const hit = hitCount(part.hit);
       return {
         type: part.type,
         x: whole(part.x * POSITION_UNIT),
@@ -172,6 +220,7 @@ export function canonicalBuild(parts: readonly TankPart[], marks: BuildMarks): T
         rotation: foldRotation(part.rotation),
         scale: whole(part.scale * SCALE_UNIT),
         twin,
+        ...(hit > 0 && { hit }),
       };
     }),
   };
@@ -201,7 +250,8 @@ export function designPartsFromBuild(build: TankBuild): TankPart[] {
     y: part.y / POSITION_UNIT,
     rotation: part.rotation / ROTATION_UNIT,
     scale: part.scale / SCALE_UNIT,
-    radius: partRadius(part.type),
+    radius: hitRadius(part.type, part.hit === undefined ? undefined : part.hit / HIT_UNIT),
+    ...(part.hit !== undefined && { hit: part.hit / HIT_UNIT }),
   }));
 }
 
@@ -213,19 +263,23 @@ const hash128 = (text: string) => sha256Hex(text).slice(0, 32);
  * and order), 32 hex characters. The same build always has the same identity and any change to it
  * has another, so it tells whether a library entry is unchanged. It is taken from the data, before
  * any code text or compression. The `build1` tag lets a later rule change it on purpose.
+ *
+ * A part's hit size is written after its twin, only when it has one. A build without hit sizes
+ * therefore keeps the identity it had before they existed (library ids are made from it), and two
+ * builds that differ only in a hit size differ.
  */
 export function buildIdentity(build: TankBuild): string {
   const problem = buildProblem(build);
   if (problem) throw new Error(`A build with a problem has no identity: ${problem}`);
   const marks = `${build.enemy ? 1 : 0}${build.player ? 1 : 0}`;
   return hash128(
-    `build1|${marks}|${build.parts.map((p) => `${p.type} ${p.x} ${p.y} ${p.rotation} ${p.scale} ${p.twin}`).join(';')}`,
+    `build1|${marks}|${build.parts.map((p) => `${p.type} ${p.x} ${p.y} ${p.rotation} ${p.scale} ${p.twin}${p.hit === undefined ? '' : ` h${p.hit}`}`).join(';')}`,
   );
 }
 
 /**
  * The identity of what a tank looks like: each part's type, place, turn and scale in drawing order.
- * Marks, twins, keys and names are not in it, and unlike a build's identity it never refuses (a
+ * Marks, twins, hit sizes (the hit circle is not drawn art), keys and names are not in it, and unlike a build's identity it never refuses (a
  * drawing is made of whatever numbers the tank holds). It is the key of a drawn picture.
  *
  * Numbers a build could hold are rounded as a build rounds them (a part 0.004 away draws the same

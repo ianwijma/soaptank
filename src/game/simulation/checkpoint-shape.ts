@@ -63,6 +63,7 @@ const part = shape<TankPart>({
   rotation: number,
   scale: number,
   radius: number,
+  hit: optional(number),
 });
 const design = shape<TankDesign>({
   sourceCode: optional(string),

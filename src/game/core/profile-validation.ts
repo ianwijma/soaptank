@@ -118,7 +118,10 @@ export function validateDesign(value: unknown): value is TankDesign {
         p.scale > 0 &&
         p.scale <= 3 &&
         p.radius > 0 &&
-        p.radius <= 200,
+        // A hit size is 100 to 500 % of the art, so the hit circle may be five times the old limit.
+        (p.hit === undefined
+          ? p.radius <= 200
+          : Number.isFinite(p.hit) && p.hit >= 1 && p.hit <= 5 && p.radius <= 200 * p.hit),
     )
   );
 }
