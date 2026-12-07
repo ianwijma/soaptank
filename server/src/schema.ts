@@ -47,6 +47,8 @@ export const users = sqliteTable(
     keptHandle: text('kept_handle'),
     erasedAt: integer('erased_at'),
     banHash: text('ban_hash'),
+    /** Set while the account may not file reports (decision 136); the log has who and why. */
+    reportBlockedAt: integer('report_blocked_at'),
   },
   (t) => [
     uniqueIndex('users_discord_id_unique').on(t.discordId),
@@ -266,6 +268,38 @@ export const packEntries = sqliteTable(
     primaryKey({ columns: [t.packId, t.tier, t.rank] }),
     uniqueIndex('pack_entries_tank_unique').on(t.packId, t.tankId),
     index('pack_entries_tank_idx').on(t.tankId),
+  ],
+);
+
+/**
+ * The history of bans (decision 141): one row per ban, so an account may have several over time.
+ * Only a ban with no `endedAt` blocks (`users.bannedAt` is that ban's `givenAt`, kept beside it so
+ * the login and the permission check read one column). Unbanning sets `endedAt` and keeps the row.
+ * A ban removed as unjustified (decision 142) gets `removedAt`: it shows in no profile, view or
+ * "banned before" count, but the row stays. Never erased; the only changes are the two marks.
+ * `givenBy` is empty for a ban that was not given by a moderator (an account made after an erasure
+ * that started banned from the kept hash, or one that was there before this table).
+ */
+export const bans = sqliteTable(
+  'bans',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    givenAt: integer('given_at').notNull(),
+    givenBy: text('given_by').references(() => users.id),
+    reason: text('reason'),
+    endedAt: integer('ended_at'),
+    endedBy: text('ended_by').references(() => users.id),
+    removedAt: integer('removed_at'),
+    removedBy: text('removed_by').references(() => users.id),
+  },
+  (t) => [
+    index('bans_user_idx').on(t.userId, t.givenAt),
+    uniqueIndex('bans_one_active_per_user')
+      .on(t.userId)
+      .where(sql`${t.endedAt} is null`),
   ],
 );
 

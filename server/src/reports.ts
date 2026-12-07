@@ -23,7 +23,7 @@ export const INBOX_LIMIT = 100;
 
 export type FileReportResult =
   | { ok: true; id: string }
-  | { ok: false; error: 'not_found' | 'own_tank' | 'already_reported' }
+  | { ok: false; error: 'not_found' | 'own_tank' | 'already_reported' | 'report_blocked' }
   | { ok: false; error: 'rate_limited'; retryAfterSeconds: number };
 
 /**
@@ -42,6 +42,13 @@ export function fileReport(
   },
 ): FileReportResult {
   return connection.db.transaction((tx) => {
+    // A report block (decision 136) takes the ability away without a ban.
+    const reporter = tx
+      .select({ blockedAt: users.reportBlockedAt })
+      .from(users)
+      .where(eq(users.id, input.reporterId))
+      .get();
+    if (reporter?.blockedAt != null) return { ok: false, error: 'report_blocked' };
     const tank = tx
       .select({ ownerId: tanks.ownerId })
       .from(tanks)

@@ -37,6 +37,9 @@ export function meRoutes(connection: Connection, options: MeRoutesOptions = {}) 
         id: account.id,
         handle: account.handle,
         banned: actor.banned,
+        // A banned player's way back is a link to the Discord server, nothing more (decision 15):
+        // only a banned account is told (`null`: no link is set up).
+        ...(actor.banned ? { appealUrl: options.auth?.appealUrl ?? null } : {}),
         role: actor.role,
         grantedRole: actor.grantedRole,
         powersPausedBecause: actor.pausedBecause,
