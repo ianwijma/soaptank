@@ -20,6 +20,7 @@ import {
 } from '@/game/simulation/editor-history';
 import { modeAxes, modeOps, type MirrorMode } from '@/game/simulation/editor-mirror';
 import { validPlacement } from '@/game/simulation/editor-placement';
+import { editorSaveCheck } from '@/game/simulation/editor-validation';
 import { tankStats } from '@/game/simulation/tank-stats';
 import { Icon } from '../ui';
 import { SharePanel } from '../share-panel';
@@ -48,10 +49,12 @@ export function EditorScreen({
   initialHistory,
   initialRedo,
   resumed,
+  unsaved = false,
   backLabel,
   level,
   onWork,
   onExit,
+  onTestInArena,
   exitGuard,
 }: {
   initial: TankDesign;
@@ -61,6 +64,8 @@ export function EditorScreen({
   initialRedo?: EditorSnapshots;
   /** The session already held a draft of this tank. */
   resumed: boolean;
+  /** The device refused the draft earlier in this session (coming back from the arena). */
+  unsaved?: boolean;
   /** Where Back goes (the screen the editor was opened from). */
   backLabel: string;
   /** The level that sets the gun points allowed. */
@@ -71,6 +76,11 @@ export function EditorScreen({
    */
   onWork?: (work: EditorWork) => boolean | void;
   onExit: () => void;
+  /**
+   * Drives (a player tank) or fights (an enemy tank) the finished build in the test arena. The work
+   * is already in the session, and the arena returns here when it is left.
+   */
+  onTestInArena: (tank: TankDesign) => void;
   /** Holds the exit request for the browser's Back; the editor has no dialog to ask first. */
   exitGuard?: { current: (() => boolean) | null };
 }) {
@@ -84,7 +94,7 @@ export function EditorScreen({
   const [mirror, setMirror] = useState<MirrorMode>(FIRST_MIRROR_MODE);
   const lines = useMemo(() => modeAxes(mirror), [mirror]);
   const [touched, setTouched] = useState(false);
-  const [deviceFailed, setDeviceFailed] = useState(false);
+  const [deviceFailed, setDeviceFailed] = useState(unsaved);
   // The part armed for placing, and why the last placing was refused.
   const [chosen, setChosen] = useState<number | null>(null);
   const [message, setMessage] = useState('');
@@ -198,6 +208,23 @@ export function EditorScreen({
     if (!missing) setSharing(tank);
   }
 
+  /**
+   * Test in the arena asks the save check first (a bubble, a weapon for a player tank, nothing past
+   * the edge), and says what is missing when it fails. The editor's work stays in the session, so
+   * coming back from the arena finds it, with its undo and redo.
+   */
+  function test() {
+    const tank = withCalculatedFields(
+      design,
+      tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }),
+    );
+    const missing =
+      creatorSavePrerequisite(tank, 'test') ??
+      (editorSaveCheck(design.parts, stats.tierNumber, MAX_TIER).message || null);
+    setNotice(missing ?? '');
+    if (!missing) onTestInArena(tank);
+  }
+
   return (
     <div className="editor-screen">
       <EditorTopBar
@@ -214,6 +241,7 @@ export function EditorScreen({
           setEntering(true);
         }}
         onShare={share}
+        onTest={test}
       />
       {notice ? (
         <p className="editor-notice" role="alert">

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { MAX_LEVEL, TIER_COUNT } from '../src/game/core/tiers';
 import type { TankDesign, TankPart } from '../src/game/core/types';
-import { AVATARS, ENEMIES } from '../src/game/data/catalog';
+import { RunPartUnlocks } from '../src/game/core/part-unlocks';
+import { AVATARS, ENEMIES, PARTS } from '../src/game/data/catalog';
 import { weaponPointsAllowed } from '../src/game/simulation/tank-stats';
 import { usability, usableTanks } from '../src/game/simulation/usable-tanks';
 
@@ -19,6 +20,31 @@ function library(id: string, weapons: number[], over: Partial<TankDesign> = {}):
 }
 const ids = (level: number, tanks: readonly TankDesign[]) =>
   usableTanks(tanks, level).map((u) => u.tank.id);
+
+describe('usable tanks: with a run’s unlocked parts', () => {
+  test('the unlocks of a normal run at the level give the level-only answer', () => {
+    for (let level = 0; level <= MAX_LEVEL; level++) {
+      const run = new RunPartUnlocks();
+      run.unlockThrough(level);
+      expect(usableTanks(AVATARS, level, run.parts), `level ${level}`).toEqual(
+        usableTanks(AVATARS, level),
+      );
+    }
+  });
+
+  test('a part the run kept from a higher level lets in tanks that need it, never above the level', () => {
+    const everything = PARTS.map((p) => p.id);
+    for (let level = 0; level < MAX_LEVEL; level++) {
+      const kept = usableTanks(AVATARS, level, everything);
+      expect(kept.map((u) => u.tank.id)).toEqual(
+        expect.arrayContaining(usableTanks(AVATARS, level).map((u) => u.tank.id)),
+      );
+      for (const u of kept) expect(u.tier).toBeLessThanOrEqual(Math.min(6, level + 1));
+    }
+    // No unlock at all lists nothing: every tank has at least one part.
+    expect(usableTanks(AVATARS, MAX_LEVEL, [])).toEqual([]);
+  });
+});
 
 describe('usable tanks: the built-in tanks', () => {
   test('stored counts per level', () => {
