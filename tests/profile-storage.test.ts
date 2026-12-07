@@ -79,6 +79,29 @@ function filledProfile(): Profile {
   };
 }
 
+// Moved from `tests/creator-guide.test.ts`: the field stays in the stored profile (the old
+// creator's guide is gone, E22).
+test('new and legacy profiles default creator entry latch off and retain only a real boolean', () => {
+  expect(defaultProfile().creatorHelpSeen).toBe(false);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  let seen: unknown;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: () => JSON.stringify({ version: 1, creatorHelpSeen: seen }) },
+  });
+  try {
+    expect(loadProfile().creatorHelpSeen).toBe(false);
+    seen = true;
+    expect(loadProfile().creatorHelpSeen).toBe(true);
+    seen = 'true';
+    expect(loadProfile().creatorHelpSeen).toBe(false);
+  } finally {
+    endSession();
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
 test('saving writes one JSON record under soaptank.profile.v1 with these fields', () => {
   withStorage((storage) => {
     // A save needs a load first: the game is bound to the slot it loaded (slot 1 is this key).

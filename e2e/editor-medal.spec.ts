@@ -1,4 +1,5 @@
-import { renameTank } from './helpers/journey/editor';
+import { watchForPageErrors } from './helpers/journey/app';
+import { openEditor, placePart, renameTank, saveTank } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
@@ -69,5 +70,25 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
   await expect(page.getByText('Edited copy', { exact: true })).toBeVisible();
   await expect(page.getByText('Imported 0', { exact: true })).toBeVisible();
   await expect(page.getByText('Imported 1', { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+// Replaces the old creator's alert spec check of the default author (step 9, row E22). The old
+// creator saved a new tank as "Soap Tank"; the new editor's blank tank carries the catalog's
+// "Unknown author" (an unclear reading, reported): the test only holds that a name is stored.
+test('a new tank is saved with an author', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await openEditor(page);
+  await placePart(page, 'Small Bubble');
+  await saveTank(page, 'Fresh One');
+  const saved = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks[0],
+  );
+  expect(saved).toMatchObject({ name: 'Fresh One', avatar: false });
+  expect(typeof saved.author).toBe('string');
+  expect(saved.author.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
