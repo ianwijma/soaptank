@@ -30,6 +30,7 @@ import {
   transformReadout,
 } from '../src/game/simulation/editor-transform';
 import { PAST_EDGE_MESSAGE, editorSaveCheck } from '../src/game/simulation/editor-validation';
+import { tankStats } from '../src/game/simulation/tank-stats';
 
 const part = (key: string, x: number, y: number, extra: Partial<TankPart> = {}): TankPart => ({
   key,
@@ -324,6 +325,24 @@ test('scale on several parts with different sizes sets them all', () => {
   const same = setScale(parts, select(parts, 'a', 'b'), 120);
   expect(same.map((p) => p.scale)).toEqual([1.2, 1.2]);
   expect(transformReadout(same, select(same, 'a', 'b'))?.scale).toBe(120);
+});
+
+// Replaces the old creator's "resize rejection" test: a resize is never refused or reverted (row
+// 50); a body that grows past the tier the level allows keeps its new size, Save says so, and
+// shrinking it back takes the message away.
+test('growing a body past the tier a level allows keeps the resize and Save says so', () => {
+  const tierOf = (list: TankPart[]) => tankStats({ parts: list, role: 'enemy' }).tier;
+  const parts = [part('body', 0, 0, { type: 1004, scale: 1, radius: 28.75 })];
+  expect(tierOf(parts)).toBe(1);
+  expect(editorSaveCheck(parts, 1, 1, 99).blocked).toBe(false);
+  const grown = setScale(parts, select(parts, 'body'), 200);
+  expect(grown[0].scale).toBe(2);
+  expect(tierOf(grown)).toBe(3);
+  const check = editorSaveCheck(grown, tierOf(grown), 1, 99);
+  expect(check.blocked).toBe(true);
+  expect(check.message).toBe('Exceeds maximum tank size');
+  const back = setScale(grown, select(grown, 'body'), 100);
+  expect(editorSaveCheck(back, tierOf(back), 1, 99).blocked).toBe(false);
 });
 
 test('a part past the edge stays and is listed invalid; the others are not', () => {
