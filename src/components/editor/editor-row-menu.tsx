@@ -28,7 +28,8 @@ export function EditorRowMenu({
   /** Which items do something. */
   enabled: Record<RowAction, boolean>;
   onAction: (action: RowAction) => void;
-  onClose: () => void;
+  /** `restore`: closed by a key, so the focus goes back to the list. */
+  onClose: (restore: boolean) => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number }>();
@@ -44,31 +45,31 @@ export function EditorRowMenu({
     });
   }, [at, sheet, count]);
 
+  // The newest handler, so the listeners below are set up once and the focus is not taken again.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const buttons = () => [...(menu.current?.querySelectorAll('button') ?? [])];
     (buttons().find((b) => !b.disabled) ?? buttons()[0])?.focus();
     const outside = (event: PointerEvent) => {
-      if (!menu.current?.contains(event.target as Node)) onClose();
+      if (!menu.current?.contains(event.target as Node)) close.current(false);
     };
-    // The window moving under the menu (resize, scroll of the page) closes it, as a menu does.
+    const resized = () => close.current(false);
+    // The window changing under the menu closes it, as a menu does.
     document.addEventListener('pointerdown', outside, true);
-    window.addEventListener('resize', onClose);
+    window.addEventListener('resize', resized);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
-      window.removeEventListener('resize', onClose);
+      window.removeEventListener('resize', resized);
     };
-  }, [onClose]);
+  }, []);
 
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
+    // A key closes the menu and gives the focus back to the list.
+    if (event.key === 'Escape' || event.key === 'Tab') {
       event.preventDefault();
       event.stopPropagation();
-      onClose();
-      return;
-    }
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      onClose();
+      onClose(true);
       return;
     }
     const buttons = [...(menu.current?.querySelectorAll('button') ?? [])].filter(

@@ -86,6 +86,16 @@ test('ctrl adds and removes rows; shift takes the rows between', () => {
   expect(rowSelection(parts, selection, 'nope', 'one')).toBe(selection);
 });
 
+test('a shift range takes only the rows the list shows', () => {
+  const parts = tank(),
+    // A search hides the pair row between d and a.
+    visible = ['d', 'c', 'a'],
+    start = rowSelection(parts, emptySelection(), 'd', 'one'),
+    range = rowSelection(parts, start, 'a', 'range', 'd', visible);
+  expect(selectedRowKeys(parts, range).sort()).toEqual(['a', 'c', 'd']);
+  expect(range.keys).not.toContain('p');
+});
+
 test('the search keeps the rows whose name holds every word', () => {
   const rows = placedRowViews(tank(), emptySelection(), none);
   expect(matchingRows(rows, '  ').length).toBe(4);

@@ -189,6 +189,14 @@ test('click, Ctrl and Shift select rows and the canvas shows the same parts', as
   await expect(canvas(page)).toHaveAttribute('data-selected', '1');
   await expect(row(page, 'solo')).toHaveAttribute('data-selected', 'true');
   await expect(row(page, 'over')).not.toHaveAttribute('data-selected', 'true');
+  // A Shift range starts from what the canvas selected last, not from the row clicked before.
+  const pair = await at(page, { x: 50, y: 30 });
+  await page.mouse.click(pair.x, pair.y);
+  await expect(row(page, 'pair')).toHaveAttribute('data-selected', 'true');
+  await row(page, 'bg')
+    .locator('.editor-row-main')
+    .click({ modifiers: ['Shift'] });
+  await expect(canvas(page)).toHaveAttribute('data-selected', '4');
   expect(errors).toEqual([]);
 });
 
@@ -265,6 +273,8 @@ test('Escape and a press outside close the menu; the keys move through it', asyn
   await expect(item(page, 'Delete')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu(page)).toHaveCount(0);
+  // The focus is back on the row, not lost.
+  await expect(row(page, 'solo').locator('.editor-row-main')).toBeFocused();
   await row(page, 'solo').click({ button: 'right' });
   await expect(menu(page)).toBeVisible();
   await page.locator('.editor-placed .editor-eyebrow').click();

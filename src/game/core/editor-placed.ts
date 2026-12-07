@@ -74,7 +74,8 @@ export type RowClick = 'one' | 'toggle' | 'range';
 /**
  * The selection after a click on a row (front-first `rows`): a plain click selects that row alone,
  * Ctrl or Meta adds or removes it, and Shift takes every row from `from` (the row clicked last) to
- * it. Every selected row is a whole mirror group; the row's own part leads.
+ * it. Every selected row is a whole mirror group; the row's own part leads. `visible` holds the
+ * row keys the list shows (a search hides the others): a Shift range takes only those.
  */
 export function rowSelection(
   parts: readonly TankPart[],
@@ -82,6 +83,7 @@ export function rowSelection(
   key: string,
   how: RowClick,
   from?: string,
+  visible?: readonly string[],
 ): PartSelection {
   const list = [...parts],
     rows = placedRows(list),
@@ -96,7 +98,10 @@ export function rowSelection(
   const start = rows.findIndex((row) => row.key === from);
   if (how === 'range' && start >= 0) {
     const [low, high] = start < at ? [start, at] : [at, start],
-      span = rows.slice(low, high + 1).map((row) => row.key);
+      span = rows
+        .slice(low, high + 1)
+        .map((row) => row.key)
+        .filter((k) => !visible || visible.includes(k));
     // The row clicked leads, as it does on the canvas.
     return wholeGroups(list, [key, ...span.filter((k) => k !== key)]);
   }

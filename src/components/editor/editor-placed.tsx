@@ -97,6 +97,8 @@ export function EditorPlaced({
       fromList.current = false;
       return;
     }
+    // A Shift range starts from the row the canvas selected last.
+    from.current = chosen[chosen.length - 1];
     const first = rows.find((row) => row.selected);
     if (first)
       list.current
@@ -115,8 +117,33 @@ export function EditorPlaced({
   }
   function click(key: string, how: RowClick) {
     setFocusKey(key);
-    select(rowSelection(parts, selection, key, how, from.current));
+    select(
+      rowSelection(
+        parts,
+        selection,
+        key,
+        how,
+        from.current,
+        rows.map((row) => row.key),
+      ),
+    );
     if (how !== 'range') from.current = key;
+  }
+  /** The focus goes to the row the keyboard was on, or the search when no row is left. */
+  function focusList() {
+    window.setTimeout(
+      () =>
+        (
+          list.current?.querySelector<HTMLElement>('[data-stop]') ??
+          document.querySelector<HTMLElement>('.editor-placed input')
+        )?.focus(),
+      0,
+    );
+  }
+  /** The menu closed: by a key it gives the focus back to the list, by a press outside it does not. */
+  function closeMenu(restore: boolean) {
+    setMenu(null);
+    if (restore) focusList();
   }
 
   /** The rows a menu item or a drag acts on: the selected ones. */
@@ -136,14 +163,7 @@ export function EditorPlaced({
     const next = act(action);
     if (next !== parts) onParts(next);
     // The focus stays in the list, on a row that is still there.
-    window.setTimeout(
-      () =>
-        (
-          list.current?.querySelector<HTMLElement>('[data-stop]') ??
-          document.querySelector<HTMLElement>('.editor-placed input')
-        )?.focus(),
-      0,
-    );
+    focusList();
   }
 
   // --- The menu ------------------------------------------------------------------------------
@@ -205,7 +225,11 @@ export function EditorPlaced({
     }
     click(
       key,
-      event.shiftKey ? 'range' : event.ctrlKey || event.metaKey || selecting ? 'toggle' : 'one',
+      event.shiftKey
+        ? 'range'
+        : event.ctrlKey || event.metaKey || (selecting && lastPointer.current !== 'mouse')
+          ? 'toggle'
+          : 'one',
     );
   }
   function onRowKeyDown(event: KeyboardEvent, index: number) {
@@ -447,7 +471,7 @@ export function EditorPlaced({
           count={chosen.length}
           enabled={enabled}
           onAction={choose}
-          onClose={() => setMenu(null)}
+          onClose={closeMenu}
         />
       ) : null}
     </div>
