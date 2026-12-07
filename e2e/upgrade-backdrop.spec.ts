@@ -6,7 +6,6 @@ import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { dimmedAndUndimmed, meanColor } from './helpers/brightness';
 import { gamePicture } from './helpers/game-picture';
 import { setStageScale } from './helpers/stage-scale';
-import { exitCreator } from './helpers/creator';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import type { TankDesign } from '../src/game/core/types';
 
@@ -162,7 +161,7 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
     .first()
     .click();
   await expect(dim).toHaveAttribute('data-upgrade-child', 'creator');
-  await expect(page.locator('.creator')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toBeVisible();
   await stageFrames();
   expect((await gamePicture(page)).equals(held)).toBe(true);
 
@@ -173,9 +172,14 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
     const running = await gamePicture(page);
     await expect.poll(async () => (await gamePicture(page)).equals(running)).toBe(false);
   };
-  await exitCreator(page);
-  await runsAgain(held);
+  // The new editor's Back returns to the upgrade screen (decision 42); that screen's Back closes it.
+  await page
+    .getByLabel('Editor tools')
+    .getByRole('button', { name: 'Upgrade', exact: true })
+    .click();
   const back = menu.getByRole('button', { name: 'Back', exact: true });
+  await back.click();
+  await runsAgain(held);
   for (const close of [
     // Pressed on a menu button: the screenshots above hid the page, which drops the focus.
     () => back.press('Escape'),

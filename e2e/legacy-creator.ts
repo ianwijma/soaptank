@@ -35,20 +35,12 @@ export const LEGACY_CREATOR_SPECS = [
   'creator-transform.spec.ts',
   'creator-validation.spec.ts',
   'creator.spec.ts',
-  'enter-tank-code.spec.ts',
-  'feedback.spec.ts',
-  'mobile-page.spec.ts',
-  'music-lifecycle.spec.ts',
   'palette.spec.ts',
   'part-snapshots.spec.ts',
   'parts.spec.ts',
   'placement.spec.ts',
-  'press-hold.spec.ts',
-  'share.spec.ts',
   'shield-turret-reachability.spec.ts',
   'tap-hints.spec.ts',
-  'upgrade-backdrop.spec.ts',
-  'wide-panels.spec.ts',
 ];
 
 /** Playwright's storage state with the old creator's cookie (a cookie has no port). */

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { waitForMainMenu, dismissCreatorGuide } from './helpers/main-menu';
-import { exitCreator } from './helpers/creator';
+import { waitForMainMenu } from './helpers/main-menu';
+import { leaveEditor, openEditor } from './helpers/journey/editor';
 import { watchAudio, musicState } from './helpers/audio';
 
 test(`music distinguishes new menus from retained settings and creator visits`, async ({
@@ -12,7 +12,7 @@ test(`music distinguishes new menus from retained settings and creator visits`, 
   await watchAudio(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
-  await waitForMainMenu(page, { creatorGuide: 'keep' });
+  await waitForMainMenu(page);
   await expect.poll(async () => (await musicState(page))[0]?.volume).toBe(0.8);
   const first = (await musicState(page))[0];
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -21,12 +21,11 @@ test(`music distinguishes new menus from retained settings and creator visits`, 
   await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toHaveCount(0);
   expect(await musicState(page)).toHaveLength(1);
 
-  await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
-  await dismissCreatorGuide(page);
+  await openEditor(page);
   expect(await musicState(page)).toHaveLength(1);
   expect((await musicState(page))[0].paused).toBe(false);
 
-  await exitCreator(page);
+  await leaveEditor(page);
   await expect(page.locator('.main-menu')).toBeVisible();
   await expect.poll(async () => (await musicState(page)).length).toBe(2);
   await expect.poll(async () => (await musicState(page))[1]?.volume).toBe(0.8);
