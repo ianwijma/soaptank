@@ -2,6 +2,12 @@ import { expect, test } from 'bun:test';
 import { canonicalBuild, partRadius } from '../src/game/core/tank-build';
 import type { TankPart } from '../src/game/core/types';
 import type { MirrorMode } from '../src/game/simulation/editor-mirror';
+import {
+  acceptedEditorParts,
+  appendEditorSnapshot,
+  initialEditorSnapshots,
+  undoEditorSnapshot,
+} from '../src/game/simulation/editor-history';
 import { placementParts } from '../src/game/simulation/editor-placement';
 import {
   type PartSelection,
@@ -412,6 +418,23 @@ test('180 and -180 degrees are one rotation in the readout', () => {
   const parts = [part('a', 1, 1, { rotation: 180 }), part('b', 2, 2, { rotation: -180 })];
   expect(transformReadout(parts, select(parts, 'a', 'b'))?.rotation).toBe(180);
   expect(transformReadout(parts, select(parts, 'b'))?.rotation).toBe(180);
+});
+
+// Replaces the old creator's `creator-coordinate-state` browser spec: a saved tank may hold a finer
+// number than the hundredths the editor shows, and keeps it until the editor moves that axis.
+test('finer saved coordinates show as hundredths, keep their other axis through a nudge, and come back with undo', () => {
+  // (Not a tie, so the shown number does not depend on how a half count rounds.)
+  const parts = [part('a', 7.126, -9.876)];
+  expect(transformReadout(parts, select(parts, 'a'))).toMatchObject({ x: 713, y: -988 });
+  const nudged = nudgeParts(parts, select(parts, 'a'), 1, 0);
+  // The nudged axis moves one count from the shown number; the other keeps its exact value.
+  expect([nudged[0].x, nudged[0].y]).toEqual([7.14, -9.876]);
+  expect(transformReadout(nudged, select(nudged, 'a'))).toMatchObject({ x: 714, y: -988 });
+  // Each undo step restores the exact stored numbers, not the shown ones.
+  let history = appendEditorSnapshot(initialEditorSnapshots(parts), nudged);
+  expect(acceptedEditorParts(history)[0]).toMatchObject({ x: 7.14, y: -9.876 });
+  history = undoEditorSnapshot(history);
+  expect(acceptedEditorParts(history)[0]).toMatchObject({ x: 7.126, y: -9.876 });
 });
 
 test('a typed number far beyond the area stops at 2000 pixels and stays exact', () => {
