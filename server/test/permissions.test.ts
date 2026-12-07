@@ -35,6 +35,7 @@ const account = (values: Partial<Account> = {}): Account => ({
   keptHandle: null,
   erasedAt: null,
   banHash: null,
+  reportBlockedAt: null,
   ...values,
 });
 

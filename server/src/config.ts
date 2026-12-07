@@ -48,6 +48,28 @@ export interface AuthConfig {
    * UNCONFIRMED: the security document leaves where the address is read from to the build.
    */
   behindCloudflare: boolean;
+  /**
+   * Where a banned player is sent to appeal: the invite to the Soap Tank Discord server (decision
+   * 15: an appeal is a link, nothing more). Optional and not part of the all-or-none rule; left
+   * out, a banned player gets no link. UNCONFIRMED: the variable `SOAPTANK_APPEAL_URL`.
+   */
+  appealUrl?: string;
+}
+
+/** The optional variable that holds the appeal link. */
+export const APPEAL_VARIABLE = 'SOAPTANK_APPEAL_URL';
+
+/** An https link, no more (a banned player is sent there as it is written). */
+function readLink(name: string, value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${name} must be an https link, got "${value}".`);
+  }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '')
+    throw new Error(`${name} must be an https link, got "${value}".`);
+  return url.href;
 }
 
 /** Names of the seven variables of the login, in the order they are explained above. */
@@ -114,6 +136,7 @@ function readAuth(env: Env): AuthConfig | null {
     throw new Error(`${AUTH_VARIABLES.secret} must be at least ${MIN_SECRET_LENGTH} characters.`);
   if (!/^\d{1,32}$/.test(values.ownerDiscordId!))
     throw new Error(`${AUTH_VARIABLES.ownerDiscordId} must be a Discord user id (digits only).`);
+  const appeal = read(env, APPEAL_VARIABLE);
   const behind = values.behindCloudflare!;
   if (behind !== 'true' && behind !== 'false')
     throw new Error(`${AUTH_VARIABLES.behindCloudflare} must be true or false, got "${behind}".`);
@@ -125,6 +148,7 @@ function readAuth(env: Env): AuthConfig | null {
     secret,
     ownerDiscordId: values.ownerDiscordId!,
     behindCloudflare: behind === 'true',
+    ...(appeal === undefined ? {} : { appealUrl: readLink(APPEAL_VARIABLE, appeal) }),
   };
 }
 

@@ -63,7 +63,10 @@ export function reportRoutes(connection: Connection, options: ReportRoutesOption
         return c.json({ error: 'rate_limited' }, 429, {
           'Retry-After': String(result.retryAfterSeconds),
         });
-      return c.json({ error: result.error }, result.error === 'own_tank' ? 403 : 409);
+      return c.json(
+        { error: result.error },
+        result.error === 'own_tank' || result.error === 'report_blocked' ? 403 : 409,
+      );
     },
   );
 

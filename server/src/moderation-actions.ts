@@ -135,7 +135,8 @@ export function banWithLog(
   input: { userId: string; actorId: string; reason: string; now: number },
 ): boolean {
   return connection.db.transaction((tx) => {
-    if (!banAccountIn(tx, input.userId, input.now)) return false;
+    if (!banAccountIn(tx, input.userId, input.now, { by: input.actorId, reason: input.reason }))
+      return false;
     logAction(tx, {
       actorId: input.actorId,
       action: 'user_banned',
@@ -154,7 +155,7 @@ export function unbanWithLog(
   input: { userId: string; actorId: string; reason: string | null; now: number },
 ): boolean {
   return connection.db.transaction((tx) => {
-    if (!unbanAccountIn(tx, input.userId)) return false;
+    if (!unbanAccountIn(tx, input.userId, { now: input.now, by: input.actorId })) return false;
     logAction(tx, {
       actorId: input.actorId,
       action: 'user_unbanned',

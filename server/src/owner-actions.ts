@@ -1,8 +1,8 @@
-import { and, desc, eq, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import { banAccountIn, unbanAccountIn } from './accounts';
 import type { Connection, Db } from './db';
 import { logAction } from './moderation-actions';
-import { moderationLog, reports, tanks, users } from './schema';
+import { bans, moderationLog, reports, tanks, users } from './schema';
 
 /**
  * What only the owner does (docs/backend-security.md, section 4): appoint and remove moderators,
@@ -209,7 +209,7 @@ const UNDOABLE = [
 function undoEntry(
   tx: Tx,
   entry: typeof moderationLog.$inferSelect,
-  input: { moderatorId: string; now: number },
+  input: { moderatorId: string; actorId: string; now: number },
   restoredTanks: string[],
 ): boolean {
   switch (entry.action) {
@@ -253,18 +253,24 @@ function undoEntry(
       // given. A later unban and a new ban by someone else is not this moderator's ban.
       const account = tx.select().from(users).where(eq(users.id, entry.targetId)).get();
       if (!account || account.bannedAt !== entry.createdAt) return false;
-      return unbanAccountIn(tx, entry.targetId);
+      return unbanAccountIn(tx, entry.targetId, { now: input.now, by: input.actorId });
     }
     case 'user_unbanned': {
       // Put back only on an account that is not banned now and holds no role that a ban would
-      // sit beside (UNCONFIRMED). The kept hash of an erased account is not restored here: the
-      // ban history of G16 keeps what a ban held.
+      // sit beside (UNCONFIRMED). Not on an erased account: its kept hash was cleared by the
+      // unban and is not kept anywhere else (decision 143 leaves the hash alone), so the ban would
+      // not hold.
       const account = tx.select().from(users).where(eq(users.id, entry.targetId)).get();
       if (!account || account.bannedAt !== null || account.role !== 'player') return false;
+      if (account.erasedAt !== null) return false;
       // The ban comes back with the time of the one that was lifted, so that ban's own entry
       // can still be recognised.
       const lifted = tx
-        .select({ at: moderationLog.createdAt })
+        .select({
+          at: moderationLog.createdAt,
+          by: moderationLog.actorId,
+          note: moderationLog.note,
+        })
         .from(moderationLog)
         .where(
           and(
@@ -275,7 +281,25 @@ function undoEntry(
         )
         .orderBy(desc(moderationLog.id))
         .get();
-      return banAccountIn(tx, entry.targetId, lifted?.at ?? input.now);
+      // Not a ban the owner removed as unjustified (decision 142): that one stays gone.
+      if (lifted) {
+        const removed = tx
+          .select({ id: bans.id })
+          .from(bans)
+          .where(
+            and(
+              eq(bans.userId, entry.targetId),
+              eq(bans.givenAt, lifted.at),
+              isNotNull(bans.removedAt),
+            ),
+          )
+          .get();
+        if (removed) return false;
+      }
+      return banAccountIn(tx, entry.targetId, lifted?.at ?? input.now, {
+        by: lifted?.by ?? null,
+        reason: lifted?.note ?? null,
+      });
     }
   }
   return false;
