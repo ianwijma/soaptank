@@ -272,16 +272,6 @@ const allowed: Allowed[] = [
     rule: 'resolution',
     reason: 'emptyRaster is a 1x placeholder, not a sharpness choice',
   },
-  {
-    file: 'src/components/stage-pointer.ts',
-    rule: 'devicePixelRatio',
-    reason: 'maps pointer positions to device pixels',
-  },
-  {
-    file: 'src/components/tank-creator.tsx',
-    rule: 'artwork-transform',
-    reason: 'the editor screen hard-wires 2 until workstream E',
-  },
 ];
 
 const root = resolve(import.meta.dir, '..');
