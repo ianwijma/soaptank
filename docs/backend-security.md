@@ -1,6 +1,6 @@
 # Backend security design
 
-**State: the maintainer answered the 13 open choices on 2026-12-07 (table "Decided on 2026-12-07" at the end); the document itself still waits for approval.** Nothing here is built yet. This works out the security list of the plan ([v2-plan.md](v2-plan.md), section 4, "Security") for the backend as decided on 2026-12-06: a second container in the homelab k3s cluster, behind Cloudflare, at `api-soaptank.wijma.cloud`. The game is at `soaptank.wijma.cloud` and is released there. Points the answers leave open are listed under "New open points". Numbers marked UNCONFIRMED are starting values picked by the work, as decided on 2026-12-06 (plan, section 2, "Limit numbers"), or readings of an answer that the maintainer has not confirmed.
+**State: the maintainer answered the 13 open choices and the four follow-up points (N1 to N4) on 2026-12-07 (table "Decided on 2026-12-07" at the end); the document itself still waits for approval.** Nothing here is built yet. This works out the security list of the plan ([v2-plan.md](v2-plan.md), section 4, "Security") for the backend as decided on 2026-12-06: a second container in the homelab k3s cluster, behind Cloudflare, at `api-soaptank.wijma.cloud`. The game is at `soaptank.wijma.cloud` and is released there. No open point is left; what is still unconfirmed is listed under "Readings to confirm". Numbers marked UNCONFIRMED are starting values picked by the work, as decided on 2026-12-06 (plan, section 2, "Limit numbers"), or readings of an answer that the maintainer has not confirmed.
 
 ## The setup in one table
 
@@ -50,8 +50,8 @@ Two cookies, both set by the API host and bound to it alone.
 - **`__Host-` prefix.** The browser then refuses the cookie unless it is `Secure`, has `Path=/` and no `Domain`. So the cookie belongs to the API host only, and no other `*.wijma.cloud` host can set or overwrite it ("cookie tossing").
 - **Why `Lax` for the login cookie.** Discord's return is a top-level navigation from another site. A `Strict` cookie would not come along.
 - **Why `Lax`, not `Strict`, for the session.** The session is set at the end of a redirect chain that began on `discord.com`, and players often arrive at the game from a link in Discord. Some browsers (Safari) then treat the game page's first calls as cross-site and leave a `Strict` cookie off: the player would look logged out right after logging in. `Lax` still keeps the cookie off every call and form post that another site makes in the background. Forged requests are stopped by the checks of section 3, not by `SameSite`.
-- **How long a session lasts.** 30 days, and each use moves the end 30 days on, "as a lot of sites do" (decided 2026-12-07). A session that is not used for 30 days ends; one that is used keeps going. **UNCONFIRMED:** the maintainer was unsure about a hard upper limit ("maybe with no limit, I don't know"); this document reads that as no limit. A lost device is then cut off only by 30 days of not being used, "log out everywhere" or the owner ending the session. The two-step flag (section 4) is read at login and so can age with such a session (new open point N4).
-- **The server keeps sessions.** A table row per session: a hash (SHA-256) of the id, the account, created, last seen, expires, the two-step flag. Only the hash is stored, so a copied database or backup holds no usable sessions.
+- **How long a session lasts.** 30 days, and each use moves the end 30 days on, "as a lot of sites do" (decided 2026-12-07). A session that is not used for 30 days ends; one that is used keeps going. **UNCONFIRMED:** the maintainer was unsure about a hard upper limit ("maybe with no limit, I don't know"); this document reads that as no limit. A lost device is then cut off only by 30 days of not being used, "log out everywhere" or the owner ending the session. For moderators and the owner there is a shorter limit on their powers (not on the session): they must log in again at least every 7 days (decided 2026-12-07, section 4).
+- **The server keeps sessions.** A table row per session: a hash (SHA-256) of the id, the account, created (the time of the login), last seen, expires, the two-step flag. Only the hash is stored, so a copied database or backup holds no usable sessions.
 - **Revocation.** Removing the row ends the session at once, because every request looks it up.
   - Log out (`POST /auth/logout`) removes the current session.
   - "Log out everywhere" removes all of an account's sessions.
@@ -96,6 +96,8 @@ Three roles. The server works out the role on every request from the session, th
 | Moderator | Accounts the owner appoints | A database row, set by the owner |
 | Owner | The maintainer, one account | The Discord user id in the environment variable `SOAPTANK_OWNER_DISCORD_ID`. Not a database row, so a database change cannot make an owner |
 
+Moderator and owner powers also need two-step login on and a login in the last 7 days (below); otherwise the account acts as a player.
+
 A ban is a mark on an account, not a role. It stops publishing and reporting only. It stays on the account when the account is soft-deleted and returns, and survives erasure through a keyed hash (section 9).
 
 | Action | Player | Banned player | Moderator | Owner |
@@ -118,7 +120,8 @@ Rules that hold everywhere:
 
 - "Own" is checked against the account in the session, never against an id or author name in the request. Authorship comes from the account, never from the tank (plan G).
 - A moderator cannot act on the owner, on another moderator or on their own account (proposed; the plan gives only the owner power over moderators).
-- Moderators and the owner must have Discord two-step login on before they can use their powers (decided 2026-12-07). Without it they act as a player. The yes/no is read from Discord at login and kept on the session row (section 1). It can age with a long session: new open point N4.
+- Moderators and the owner must have Discord two-step login on before they can use their powers (decided 2026-12-07). Without it they act as a player. The yes/no is read from Discord at login and kept on the session row (section 1).
+- **Moderators and the owner must also log in again at least every 7 days** to keep their powers (decided 2026-12-07). The server allows a power only when the session's login time (its `created`) is less than 7 days old, together with the two-step flag read at that login. After 7 days the same session still works, but as a player: browse, publish, report and the library go on as usual, and the moderator or owner powers are refused until they log in again. Logging in again is the ordinary Discord login (section 1) and reads the two-step flag again. So the flag a power relies on is never more than 7 days old, even though the session itself lasts as long as it is used. Implementation notes, not decided: the game should tell a moderator or the owner that their powers have paused and offer the login; the 7 days are counted from the login, not from last use.
 - Moderators and the owner may ban and unban (decided 2026-12-07).
 - Every moderator and owner action is written to the moderation log: who, what, which tank or account, when (plan G).
 - The permission matrix above is the test matrix for BE6: each row is tried with each role, and the "no" cells must be refused.
@@ -138,27 +141,32 @@ The server never trusts what a browser sends (plan G, "Stats").
 
 ## 6. Request limits
 
-The program keeps nothing in memory between requests (plan, "Backend"), so counters live in the database, in small time buckets that a job clears.
+The plan says the program keeps nothing in memory between requests (plan, "Backend"). That holds for everything except one thing, **a stated exception** (decided 2026-12-07): the per-address counters. Per-account and per-device counters live in the database, in small time buckets that a job clears. Per-address counters live **in the memory of the API process only**.
 
 Two layers:
 
 1. **Cloudflare.** One rate-limit rule in front of the whole API host, as a coarse flood guard (the free plan has one rule). Cloudflare counts per address at its own edge; that is Cloudflare's part of the connection and not data the API keeps.
-2. **The API.** Limits per account and per device, below.
+2. **The API.** Limits per account and per device (database), and per address (memory only), below.
 
-**The API does not use client addresses.** IP addresses are not kept (decided 2026-12-07, section 9): not in logs, not in error reports, not in counters in the database. The API does not read `CF-Connecting-IP`. What abuse handling relies on instead is only what the plan already has: the account (every logged-in request is logged with the account id), the per-account and per-device limits, bans and the owner's undo, the body size caps, and Cloudflare's rule at the edge. A flood or abuse from one address cannot be traced back to it from the API's own data.
+**Addresses are counted in memory and never written** (decided 2026-12-07). IP addresses are not kept (decided 2026-12-07, section 9): not in logs, not in error reports, not in the database, not in backups. The API reads the address of a request only to add it to a counter in memory. That memory holds the counters and nothing else about the person. They are not written to any file, log, database or error report.
 
-This costs two things the plan named. "Request limits per device **and per address**" (plan G, "Popularity") and a per-address limit on login starts would need an address in the API. Until the maintainer says otherwise, they are not built in the API: use counts have the device limit and Cloudflare's rule, login starts have Cloudflare's rule only. New open point N1 lists the options.
+- **What is lost on a restart.** Every address counter. After a restart or a new deployment of the API pod, all counts start at zero, so an address that was at its limit gets a fresh allowance. This is accepted. Cloudflare's rule at the edge, the per-account and per-device limits and the body size caps are not affected, because they do not live in the API's memory.
+- **Which limits.** The two the plan names: use counts ("request limits per device **and per address**", plan G, "Popularity") and login starts. The numbers are not picked yet; they are starting values like the table below (UNCONFIRMED).
+- **What abuse handling relies on:** the account (every logged-in request is logged with the account id), the per-account, per-device and per-address limits, bans and the owner's undo, the body size caps, and Cloudflare's rule at the edge. A flood or abuse from one address still cannot be traced back to it from the API's own data: the counters are gone after a restart and were never written.
+- **Implementation notes, not decided:** where the address is read from (Cloudflare sets `CF-Connecting-IP`; the API may trust it only for a request that came through the tunnel, see below); how old counters are dropped from memory (for example when their time bucket ends); and that the API runs as one pod, so one counter set is the whole count. With more pods, each would count alone.
 
 The API must still be reachable through the Cloudflare Tunnel alone. No other ingress, port or node address may lead to it; otherwise Cloudflare's rate-limit rule, cache rule and HTTPS-only setting can be walked around.
 
 The device id is a random id the game makes and keeps on the device. It is easy to change, so it only slows down casual abuse (accepted in the plan, G "Popularity").
 
-| What | Limit (all UNCONFIRMED) |
+| What | Limit (all UNCONFIRMED; the two address limits have no number yet) |
 | --- | --- |
 | New versions per tank | 5 a day |
 | New tanks per account | 20 a day |
 | Reports per account | 20 a day |
 | Use reports per device | 60 an hour |
+| Use reports per address (memory only) | Number not picked yet |
+| Login starts per address (memory only) | Number not picked yet |
 | Late offline use report | Accepted up to 7 days after the run |
 | Same run id sent again | Counted once |
 
@@ -183,7 +191,7 @@ How this is made safe:
 - **The game fetches public routes without credentials,** so no cookie goes along at all.
 - **Headers.** Public routes send `Cache-Control: public, s-maxage=<n>` (UNCONFIRMED: 60 seconds for lists and tank data, 1 day for packs). Every other route sends `Cache-Control: private, no-store`.
 - **A Cloudflare cache rule** caches only the listed public paths and bypasses all others, so a coding mistake in a header cannot put a private answer in the cache by itself.
-- **Purge on removal and deletion.** When moderation removes or restores a tank, or an account is deleted (soft delete, so its handle is scrambled and released), the API asks Cloudflare to purge the tank's addresses, the publisher page, the packs that hold it and the list addresses it can name (by address; by tag or prefix if the plan offers it). List addresses come in many filter and page variants that cannot all be named, so lists rely on their short cache time. A failed purge is retried by a job and reported to the error tracker.
+- **Purge on removal and deletion.** When moderation removes or restores a tank, or an account is deleted (soft delete, so its handle is hidden and released) or returns (its name is put back on its tanks), the API asks Cloudflare to purge the tank's addresses, the publisher page, the packs that hold it and the list addresses it can name (by address; by tag or prefix if the plan offers it). List addresses come in many filter and page variants that cannot all be named, so lists rely on their short cache time. A failed purge is retried by a job and reported to the error tracker.
 - **Purge token.** A Cloudflare API token with only "Cache Purge" on the one zone.
 
 ## 8. Secrets in k3s
@@ -213,7 +221,7 @@ The pod is hardened like the game's (see [deployment.md](deployment.md)): non-ro
 
 ## 9. Logs and personal data
 
-**Logged per request:** time, method, path, status, duration, account id if logged in. **No client address** (IP addresses are not kept, decided 2026-12-07). What abuse handling relies on without it is in section 6.
+**Logged per request:** time, method, path, status, duration, account id if logged in. **No client address** (IP addresses are not kept, decided 2026-12-07). The only place the API holds an address is its per-address request counters, in memory, never written and lost on a restart (section 6).
 
 **Never logged:** client addresses, cookies, `Authorization` headers, the login `code` and `state` (the query of `/auth/` routes is cut off), Discord tokens, the Discord display name, request bodies, secrets.
 
@@ -225,32 +233,36 @@ The pod is hardened like the game's (see [deployment.md](deployment.md)): non-ro
 
 | Data | Why | How long |
 | --- | --- | --- |
-| Discord user id | To know the account at login, and to let a soft-deleted person return | Until the owner wipes it on a request for erasure (below) |
+| Discord user id | To know the account at login, and to let a soft-deleted person return | Until the owner wipes it on a request for erasure (below); then the account cannot be returned to |
 | Keyed hash of the Discord id | A ban survives erasure (decided 2026-12-07): a new account with that Discord id starts banned | Kept for banned, erased accounts only, until unbanned |
 | Discord display name | Not kept. Used once at import (section 1) | Not stored |
-| Handle | Public author name | While the account is live; scrambled at once on deletion (below) |
+| Handle | Public author name | While the account is live; hidden and released at once on deletion (below) |
+| Old username of a soft-deleted account | To give it back on a return (decided 2026-12-07) | While the account is soft-deleted; not shown to anyone. Not stated for erasure: read as removed with the Discord id (UNCONFIRMED, "Readings to confirm") |
 | Session rows (hash, times, two-step flag) | Login | Until logout, expiry or account deletion |
-| Account library (private tanks) | Follows the player across devices | With the account, also while it is soft-deleted (UNCONFIRMED, new open point N2); on erasure N3 |
-| Reports filed (reporter account) | Moderation, abuse of reporting | With the account, shown as "deleted user" once it is deleted |
+| Account library (private tanks) | Follows the player across devices | With the account, also while it is soft-deleted (decided 2026-12-07); removed on erasure |
+| Reports filed (reporter account) | Moderation, abuse of reporting | With the account, shown as "deleted user" once it is deleted; stay, without a name, after erasure |
 | Moderation log | Undo, accountability | For good; names accounts by internal id |
 | Ban mark | Ban scope | Until unbanned; stays on a soft-deleted account |
-| Request-limit counters (account, device) | Limits | Until their time bucket ends (at most a day). No address counters |
+| Request-limit counters (account, device) | Limits | In the database until their time bucket ends (at most a day) |
+| Request-limit counters (address) | Limits | In memory only, never written; lost on a restart (decided 2026-12-07) |
 | Run ids of use counts | Counting a run once | Until the late-report window (7 days) has passed; not linked to an account |
 
 **Account deletion (plan G, G17, changed on 2026-12-07).** Any account can delete itself, banned or not. A deletion is **always a soft delete**, "just in case they want to return"; it is not erased. On deletion:
 
-- The account is kept. The username (handle) is **released at once**: the stored name is scrambled, so nobody sees it and anybody else may take it. How the old name is kept so that it can be given back is not decided (new open point N2).
-- **Returning.** A person who logs in again with the same Discord id gets the account back. They get the old username back if it is still free, otherwise they pick a new one. Nothing is held back to keep a name free (this replaces the earlier proposal of holding a freed handle for good).
+- The account is kept. The username (handle) is **released at once**: it is no longer shown anywhere and anybody else may take it.
+- **What is kept so the account can be restored** (decided 2026-12-07, "a returning account gets everything back"): the account itself, with its internal id; the **old username**, kept with the account, never shown and not reserved; the **private library**; the **ban mark**, if any; and the link from every published tank, and from every weekly pack copy, to the account's internal id, so the publisher credit can be put back. Nothing else about the person is needed for a return.
+- **Returning.** A person who logs in again with the same Discord id gets the account back and, with it, **everything**: the username if it is still free (otherwise they pick a new one), the private library, and their name back on the tanks they published. Nothing is held back to keep a name free (this replaces the earlier proposal of holding a freed handle for good).
 - All sessions end.
-- Published tanks stay, shown under "deleted user" (plan G; the scrambled name is never shown). That includes the publisher credit in the copies kept by weekly packs (plan G, "Packs"); those copies are changed and the cached pages purged (section 7). Whether a returning account gets its credit back on those tanks and copies is open: N2.
-- The private library stays with the account. **UNCONFIRMED:** a returnable account implies it, the maintainer did not say so (N2).
+- Published tanks stay, shown under "deleted user" while the account is deleted (plan G; the old username is never shown). That includes the publisher credit in the copies kept by weekly packs (plan G, "Packs"); those copies are changed and the cached pages purged (section 7). On a return the credit is put back on those tanks and copies, and the same pages are purged again. If the person had to pick a new username, the credit shows the new one (UNCONFIRMED reading, see "Readings to confirm").
+- The private library stays with the account, and comes back with it.
 - Reports the account filed stay, shown as "deleted user".
 - A ban stays on the account. A banned player who deletes and returns is still banned.
 - The moderation log keeps its internal ids.
-- **Real erasure, on request only.** A person who wants everything gone asks through Discord. The owner wipes the Discord id; the account can then not be returned to. For an account that was banned, a keyed hash of its Discord id is kept first (see the table), so a new account with that Discord id starts banned. What else goes with the Discord id (private library, filed reports) is open: N3.
-- **Backups.** Deleted data stays in older backup copies until they age out. After a restore from backup, deletions and erasures made since that backup are made again from a list of internal ids (no personal data in that list); soft-deleted accounts get their name scrambled again.
+- **Real erasure, on request only.** A person who wants everything gone asks through Discord. The owner wipes the Discord id; the account can then not be returned to. **Erasure removes the Discord id and the private library** (decided 2026-12-07). **Published tanks stay**, under "deleted user"; **reports the person filed stay**, without a name. The account row stays as an empty shell with its internal id, because tanks, reports and the moderation log point at it. For an account that was banned, a keyed hash of its Discord id is kept first (see the table), so a new account with that Discord id starts banned. A person who logs in with that Discord id after erasure gets a new account with nothing from the old one.
+- **Backups.** Deleted data stays in older backup copies until they age out. After a restore from backup, deletions and erasures made since that backup are made again from a list of internal ids (no personal data in that list); soft-deleted accounts get their username released again.
+- **Implementation notes, not decided.** How the old username is kept so it can be given back is a choice for the build: a reversible scramble (needs a key, which would live in the k3s Secret like the ban-hash key) or the old name held in a field of the account that no route returns. Either way the name must not be readable from public data, and a name that was taken meanwhile is not given back. How the pack copies keep their link to the account (the internal id next to the credit text, or the credit looked up from the account) is also a choice for the build; the need is that the credit can be put back.
 
-A short privacy page goes live together with login, with the real facts: what is stored, why, how to delete (decided 2026-12-07). The terms may still be placeholder text (decided 2026-12-06: publishing opens with placeholder terms). It must also say that a deletion is a soft delete, how to ask for erasure, that a keyed hash is kept for banned, erased accounts, and what Cloudflare sees.
+A short privacy page goes live together with login, with the real facts: what is stored, why, how to delete (decided 2026-12-07). The terms may still be placeholder text (decided 2026-12-06: publishing opens with placeholder terms). It must also say that a deletion is a soft delete and the account can be returned to, how to ask for erasure and what erasure removes (the Discord id and the private library; published tanks stay under "deleted user"), that a keyed hash is kept for banned, erased accounts, that IP addresses are not kept (the API counts them in memory only, never written, lost on a restart), and what Cloudflare sees.
 
 ## 10. Threats and what stops each
 
@@ -263,7 +275,7 @@ A short privacy page goes live together with login, with the real facts: what is
 | Session stolen from a database copy or backup | Only the hash of a session id is stored |
 | Another site publishes or reports as the player (CSRF) | Exact `Origin` check, JSON-only bodies with preflight, `SameSite=Lax` (section 3) |
 | Cookie bombing from a sibling host | Accepted: it only blocks a player (section 3) |
-| Owner's or a moderator's Discord account taken over | Powers need Discord two-step login on (section 4; it is read at login, see N4); the owner can end sessions and undo actions |
+| Owner's or a moderator's Discord account taken over | Powers need Discord two-step login on and a login in the last 7 days (section 4), so the two-step flag a power relies on is at most 7 days old; the owner can end sessions and undo actions |
 | A sibling `*.wijma.cloud` host or a preview calls the API with the cookie | Not in the CORS allow-list; `Origin` check refuses it. Public reads are open to any site but carry no cookie |
 | A sibling host overwrites the session cookie | `__Host-` prefix |
 | Player edits another player's tank or acts as moderator | Ownership and role checked from the session on every change (section 4) |
@@ -273,9 +285,9 @@ A short privacy page goes live together with login, with the real facts: what is
 | SQL injection | Bound values through Drizzle only |
 | Private answer cached and shown to others | Public routes never read the session; cache rule bypasses all private paths; `no-store` headers (section 7) |
 | Removed tank still served from cache | Purge on removal, retried when it fails; short cache times |
-| Inflated use counts | Per-device limit, run id counted once, late-report window, Cloudflare's rule at the edge; no per-address limit in the API (section 6, N1). Further inflation is accepted (plan G) |
+| Inflated use counts | Per-device limit, per-address limit (memory only, reset by a restart), run id counted once, late-report window, Cloudflare's rule at the edge (section 6). Further inflation is accepted (plan G) |
 | Report flood or publish spam | Per-account limits; bans; a report alone removes nothing (plan G) |
-| Flood of requests | Cloudflare in front, its rate-limit rule, body size caps; API only through the tunnel (section 6) |
+| Flood of requests | Cloudflare in front, its rate-limit rule, per-address limits in the API, body size caps; API only through the tunnel (section 6) |
 | Bypassing Cloudflare's rules by calling the API directly | API reachable through the tunnel only (section 6, BE9) |
 | A banned player deletes the account and starts over | A soft delete keeps the ban; after erasure a keyed hash of the Discord id keeps it (section 9) |
 | Leaked secret | Secrets only in the k3s Secret, encrypted at rest; rotation steps (section 8) |
@@ -285,7 +297,7 @@ A short privacy page goes live together with login, with the real facts: what is
 
 ## Decided on 2026-12-07
 
-The maintainer answered the 13 choices that this document first left open. Where an answer differs from what the document first recommended, the body above follows the answer.
+The maintainer answered the 13 choices that this document first left open, and then the four points (N1 to N4) that those answers raised. Where an answer differs from what the document first recommended, the body above follows the answer.
 
 | # | Choice | Decision | Where in this document |
 | --- | --- | --- | --- |
@@ -295,25 +307,32 @@ The maintainer answered the 13 choices that this document first left open. Where
 | 4 | Domains | `soaptank.net` is not owned. Game on `soaptank.wijma.cloud`, API on `api-soaptank.wijma.cloud` (replaces `soaptank-api.wijma.cloud`). No later domain move planned (the move section is gone) | Setup table, section 3 |
 | 5 | Who can ban | Moderators and the owner | Section 4 |
 | 6 | Secrets in k3s | The homelab's own method | Section 8 |
-| 7 | Private library tanks on account deletion | Answered with 12: deletion is always a soft delete, so the library stays with the account. **UNCONFIRMED** reading, see N2 | Section 9 |
+| 7 | Private library tanks on account deletion | Answered with 12: deletion is always a soft delete, so the library stays with the account (confirmed by N2: a returning account gets the library back) | Section 9 |
 | 8 | A ban across account deletion | A ban survives erasure: a keyed hash of the Discord id is kept for banned accounts (the document first recommended this too). A soft delete keeps the ban itself | Sections 8, 9 |
-| 9 | Client address in request logs | Not kept at all (the document first recommended 7 days). The API does not use addresses; see N1 for the limits this touches | Sections 6, 9 |
+| 9 | Client address in request logs | Not kept at all (the document first recommended 7 days). The one use of addresses is the in-memory counters of N1 | Sections 6, 9 |
 | 10 | Privacy page | Live together with login, with real facts. Terms may be placeholder | Section 9 |
 | 11 | The `<username>` in imported tank names | The Discord display name, used once at import, not stored. The public handle is chosen at first publish | Section 1 |
 | 12 | A handle after account deletion | Answered with 7: the username is released at once and can be taken by anyone (the document first recommended holding it back). A returning person gets it back if still free, else picks a new one | Section 9 |
 | 13 | Two-step login for moderators and the owner | Required, on Discord, before they can use their powers | Section 4 |
 | (follow-up) | Real erasure | Only on request, through Discord: the owner wipes the Discord id, and the person cannot return to that account | Section 9 |
+| N1 | Per-address request limits | The API counts addresses **in memory only**; never written to logs or the database; lost on restart. Row 9 stands: no IP addresses are kept. This is a stated exception to the plan's "keeps nothing in memory between requests" | Section 6, section 9 |
+| N2 | A returning account | Gets **everything** back: the username if still free (otherwise a new one), the private library, and the name back on the tanks it published | Section 9 |
+| N3 | Full erasure | Removes the Discord id and the private library. Published tanks stay under "deleted user"; reports the person filed stay, without a name | Section 9 |
+| N4 | Two-step login check | Moderators and the owner must log in again at least every 7 days to keep their powers; as a player their session lasts as usual | Section 4 |
 
-## New open points
+## Open points
 
-These came up while the answers were written into the document. None of them is decided. The body above says what it assumes in the meantime.
+None. The 13 choices and N1 to N4 are answered. What is not confirmed is listed next.
 
-| # | Point | Options | Assumed until answered |
-| --- | --- | --- | --- |
-| N1 | **Per-address limits.** Not keeping IP addresses (row 9) clashes with the plan's "request limits per device and per address" for use counts (plan G, "Popularity") and with a per-address limit on login starts | A. Drop them in the API; Cloudflare's rule at the edge is the only address limit. B. Count addresses in memory only, never written, lost on restart; this breaks the plan's "keeps nothing in memory between requests" | A. Consequence: a script that changes device ids is limited only by Cloudflare's single free rule, and login starts and use counts have no per-address cap in the API |
-| N2 | **What a returning account gets back.** The old username is "given back if still free", so it has to be kept in some form. Also: the credit on published tanks and weekly pack copies (changed to "deleted user"), and the private library | A. Everything returns: handle (or new one), credit on tanks, library. B. Only the account, library and ban return; credit stays "deleted user". How the old name is kept: a reversible scramble, or the old name held in the account | Library kept (UNCONFIRMED). Credit and the way the name is kept: not decided |
-| N3 | **What erasure removes** besides the Discord id: private library, filed reports | A. Library deleted, reports shown as "deleted user". B. Left as they are, unreachable | Not decided |
-| N4 | **Two-step flag ages with a long session.** It is read at login only, and a session with no upper limit can outlive a moderator turning two-step off on Discord | A. Moderator and owner sessions end after a fixed time (for example 30 days). B. Check Discord again at an interval. C. Accept | Not decided (accept for now) |
+## Readings to confirm
+
+**Readings of the maintainer's answers (UNCONFIRMED).**
+
+- Session lifetime: no hard upper limit (row 1; the maintainer was unsure).
+- Erasure (N3) also removes the stored old username of the account. The answer lists the Discord id and the private library only; nothing can return after erasure, so keeping the old name would have no use.
+- A returning person who had to pick a new username has that new name on their tanks (N2: "the name back on the tanks").
+- The 7 days of N4 count from the login, not from the last use, and a login is the ordinary Discord login.
+- The per-address limits (N1) cover use counts and login starts, the two the plan names; their numbers are not picked.
 
 **Readings of the plan, to confirm with the approval.** These follow from the plan's text but are not its words: the owner comes from an environment variable (BE6 in the step 9 plan); a handle is picked at first publish and stays until the account is deleted (after a return it may be a new one); a ban leaves sessions alone; a banned player can no longer rename or hide their own tanks; the moderation log is kept for good; reports stay after the reporter's account is deleted, shown as "deleted user".
 
@@ -326,8 +345,8 @@ These came up while the answers were written into the document. None of them is 
 | Put the Discord client id and client secret in the k3s Secret | BE5 |
 | Give your own Discord user id for `SOAPTANK_OWNER_DISCORD_ID` | BE6 |
 | DNS: `api-soaptank.wijma.cloud` through the Cloudflare Tunnel | BE9 |
-| Turn on Discord two-step login for your own account and for each moderator you appoint | BE6 |
-| Handle requests for full erasure that come in through Discord: wipe the Discord id of the account (section 9) | G17 |
+| Turn on Discord two-step login for your own account and for each moderator you appoint; log in again at least every 7 days to keep the powers (section 4) | BE6 |
+| Handle requests for full erasure that come in through Discord: wipe the Discord id and the private library of the account (section 9) | G17 |
 | Make sure the API has no way in except the tunnel (no other ingress or node port) | BE9 |
 | Cloudflare: the cache rule (public paths only), the rate-limit rule, HTTPS only | BE9 |
 | Cloudflare API token with Cache Purge on the one zone, into the k3s Secret | BE9, G14 |
