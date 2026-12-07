@@ -290,7 +290,7 @@ The pod is hardened like the game's (see [deployment.md](deployment.md)): non-ro
 | Data | Why | How long |
 | --- | --- | --- |
 | Discord user id | To know the account at login, and to let a soft-deleted person return | Until the owner wipes it on a request for erasure (below); then the account cannot be returned to |
-| Keyed hash of the Discord id | A ban survives erasure (decided 2026-12-07): a new account with that Discord id starts banned | Kept for banned, erased accounts only, until unbanned |
+| Keyed hash of the Discord id | A ban survives erasure (decided 2026-12-07): a new account with that Discord id starts banned | Kept for banned, erased accounts only, until the ban is lifted: unbanning clears the hash on every account that carries it (the ban's history row stays, next row) |
 | Discord display name | Not kept. Used once at import (section 1) | Not stored |
 | Handle | Public author name | While the account is live; hidden and released at once on deletion (below) |
 | Old username of a soft-deleted account | To give it back on a return (decided 2026-12-07) | While the account is soft-deleted; not shown to anyone. Not stated for erasure: read as removed with the Discord id (UNCONFIRMED, "Readings to confirm") |
@@ -298,7 +298,7 @@ The pod is hardened like the game's (see [deployment.md](deployment.md)): non-ro
 | Account library (private tanks) | Follows the player across devices | With the account, also while it is soft-deleted (decided 2026-12-07); removed on erasure |
 | Reports filed (reporter account) | Moderation, abuse of reporting | With the account, shown as "deleted user" while it is deleted, the name back on a return (decided 2026-12-07); stay, without a name, after erasure |
 | Moderation log | Undo, accountability | For good; names accounts by internal id |
-| Ban mark | Ban scope | Until unbanned; stays on a soft-deleted account |
+| Ban (the mark on the account, and one row per ban in the `bans` table, decisions 141 and 142) | Ban scope, and the history of bans | The mark lasts until the ban is lifted; it stays on a soft-deleted account. The row is kept for good: unbanning ends the ban and keeps the row, and a ban removed as unjustified is hidden from the profile, the bans list and the "banned before" chip, but its row stays, and the log keeps its lines |
 | Request-limit counters (account, device) | Limits | In the database until their time bucket ends (at most a day) |
 | Request-limit counters (address) | Limits | In memory only, never written; lost on a restart (decided 2026-12-07) |
 | Run ids of use counts | Counting a run once | Until the late-report window (7 days) has passed; not linked to an account |

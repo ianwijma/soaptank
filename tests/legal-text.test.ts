@@ -18,9 +18,10 @@ test('the mark says the text is a placeholder', () => {
   expect(PLACEHOLDER_MARK).toBe('Placeholder, not final');
 });
 
-test('the publisher statement says that publishing is permanent and what a ban stops', () => {
+test('the publisher statement says that publishing is not permanent and what a ban stops', () => {
   const text = wordsOf([PUBLISHER_STATEMENT]);
-  expect(text).toContain('Publishing cannot be undone');
+  expect(text).toContain('A published tank can be hidden, so publishing is not permanent');
+  expect(text).not.toContain('cannot be undone');
   expect(text).toContain('stops publishing and reporting');
   expect(text).toContain('Discord server');
 });
