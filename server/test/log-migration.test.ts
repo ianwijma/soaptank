@@ -169,3 +169,65 @@ describe('migration 0004 (log kinds)', () => {
     expect(indexes).toEqual(['moderation_log_actor_idx', 'moderation_log_target_idx']);
   });
 });
+
+describe('migration 0008 (setting_changed)', () => {
+  test('log rows, ids and undone marks survive; the new kind and target work; the rules hold', () => {
+    const dir = throwawayDirectory();
+    cleanups.push(dir.remove);
+    const connection = openDatabase(join(dir.path, 'soaptank.sqlite'));
+    cleanups.push(() => connection.close());
+    migrateDatabase(connection, foldersUpTo(8, join(dir.path, 'old-migrations')));
+    const { sqlite } = connection;
+    sqlite.run("insert into users (id, created_at) values ('mod', 1), ('owner', 1)");
+    sqlite.run(
+      "insert into moderation_log (actor_id, action, target_type, target_id, note, created_at, undone_at, undone_by) values ('mod', 'user_banned', 'user', 'owner', 'why', 10, 20, 'owner'), ('owner', 'account_erased', 'user', 'mod', null, 11, null, null)",
+    );
+    const before = sqlite.query('select * from moderation_log order by id').all();
+
+    migrateDatabase(connection);
+
+    expect(sqlite.query('select * from moderation_log order by id').all()).toEqual(before);
+    sqlite.run(
+      "insert into moderation_log (actor_id, action, target_type, target_id, note, created_at) values ('owner', 'setting_changed', 'setting', 'publishes-per-day', 'from 10 to 20', 30)",
+    );
+    expect(sqlite.query('select id from moderation_log order by id').all()).toEqual([
+      { id: 1 },
+      { id: 2 },
+      { id: 3 },
+    ]);
+    const refused = (statement: string) => {
+      try {
+        sqlite.run(statement);
+      } catch (error) {
+        return String(error);
+      }
+      return 'allowed';
+    };
+    // The new target is only for the new kind of thing; an unknown target is still refused.
+    expect(
+      refused(
+        "insert into moderation_log (actor_id, action, target_type, target_id, created_at) values ('owner', 'setting_changed', 'planet', 'x', 31)",
+      ),
+    ).toMatch(/CHECK/);
+    expect(
+      refused(
+        "insert into moderation_log (actor_id, action, target_type, target_id, created_at) values ('owner', 'made_up', 'setting', 'x', 32)",
+      ),
+    ).toMatch(/CHECK/);
+    expect(refused('delete from moderation_log')).toMatch(/never erased/);
+    expect(refused("update moderation_log set note = 'changed' where id = 2")).toMatch(
+      /only ever gets/,
+    );
+    expect(
+      refused("update moderation_log set undone_at = 40, undone_by = 'owner' where id = 2"),
+    ).toBe('allowed');
+    const indexes = sqlite
+      .query<{ name: string }, []>(
+        "select name from sqlite_master where type = 'index' and tbl_name = 'moderation_log'",
+      )
+      .all()
+      .map((i) => i.name)
+      .sort();
+    expect(indexes).toEqual(['moderation_log_actor_idx', 'moderation_log_target_idx']);
+  });
+});
