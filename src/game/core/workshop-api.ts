@@ -188,9 +188,42 @@ export function workshopTankPath(id: string, version?: number): string {
   return `/tanks/${id}/versions/${version}`;
 }
 
+/**
+ * The most tanks one "which still exist" request names (UNCONFIRMED: the server's own limit, which
+ * refuses more). A longer list is asked in several requests.
+ */
+export const EXISTS_MAX_IDS = 100;
+
+/** The path that asks which of these tanks still exist (once each, at most `EXISTS_MAX_IDS`). */
+export function workshopExistsPath(ids: readonly string[]): string {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0 || unique.length > EXISTS_MAX_IDS)
+    throw new WorkshopAnswerError(`ask about 1 to ${EXISTS_MAX_IDS} tanks`);
+  if (!unique.every(isWorkshopId)) throw new WorkshopAnswerError('not a tank id');
+  return `/exists?tanks=${unique.join(',')}`;
+}
+
 // ---- Reading answers -------------------------------------------------------------------------
 
 type Json = Record<string, unknown>;
+
+/**
+ * The answer of "which still exist": the asked ids that do. An answer that names an id that was
+ * not asked, or is not a list of ids, is refused whole: the game drops tanks on this answer, so it
+ * must not guess from a half-read one.
+ */
+export function readWorkshopExists(value: unknown, asked: readonly string[]): string[] {
+  const exist = record(value, 'the answer').exist;
+  if (!Array.isArray(exist)) throw new WorkshopAnswerError('the answer has no list');
+  const wanted = new Set(asked);
+  const found = new Set<string>();
+  for (const id of exist) {
+    if (typeof id !== 'string' || !wanted.has(id))
+      throw new WorkshopAnswerError('the answer names a tank that was not asked about');
+    found.add(id);
+  }
+  return [...found];
+}
 const record = (value: unknown, what: string): Json => {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     throw new WorkshopAnswerError(`${what} is not an object`);
