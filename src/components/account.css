@@ -1,0 +1,128 @@
+/*
+ * The account (step 9, workstream G: login, the account library, publishing). The game's look, as
+ * the version picker has it: white outlines on light glass over the scene, round pills, nothing
+ * dark. The buttons are glass pills as in the editor (`.editor-pill`, from `editor/editor.css`).
+ * A dialog here is the shared `Dialog` with this light dress; `.dialog.glass-dialog` is the dress,
+ * so the publish flow and the other account dialogs wear the same.
+ */
+/* Spans the window, not the stage's box the dialog's scrim is sized for. */
+.account-window {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  font-size: 14px;
+}
+.account-window .modal-scrim {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: #04304a55;
+}
+.dialog.glass-dialog {
+  width: min(480px, calc(100% - 24px));
+  max-height: min(680px, calc(100% - 12px));
+  padding: 16px 22px 18px;
+  text-align: left;
+  color: #fff;
+  background: linear-gradient(180deg, #46bdd6f2, #1f93b2f5);
+  border: 3px solid #fff;
+  border-radius: 22px;
+  box-shadow: 0 12px 40px #06273d55;
+}
+.dialog.glass-dialog .dialog-heading {
+  margin-bottom: 10px;
+  min-height: 40px;
+}
+.dialog.glass-dialog h2 {
+  width: auto;
+  font-size: 24px;
+  line-height: 1.1;
+  text-align: left;
+}
+.dialog.glass-dialog .dialog-heading > .icon-button {
+  right: -4px;
+  top: -2px;
+  width: 40px;
+  height: 40px;
+  color: #fff;
+  background: #c9faff33;
+}
+.dialog.glass-dialog p {
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #e3f8fc;
+}
+.dialog.glass-dialog .account-line {
+  font-size: 15px;
+  color: #fff;
+}
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+.dialog.glass-dialog a.editor-pill {
+  text-decoration: none;
+}
+.account-banned {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #ffe9a3;
+  color: #5b4300;
+}
+.dialog.glass-dialog .account-banned p {
+  color: #5b4300;
+}
+.account-banned a.editor-pill {
+  color: #5b4300;
+  border-color: #5b430055;
+  background: #fff8;
+}
+.dialog.glass-dialog .account-error {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #ffe9a3;
+  color: #5b4300;
+  font-size: 12px;
+}
+/* The corner pill on the menu: the user pill, small, in the window's top left. */
+.account-pill {
+  position: absolute;
+  z-index: 25;
+  left: calc(12px + var(--safe-left));
+  top: calc(12px + var(--safe-top));
+  min-height: 34px;
+  padding: 0 14px 0 10px;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  max-width: min(220px, 50vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account-pill-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: transparent;
+}
+.account-pill[data-account='in'] .account-pill-dot {
+  background: #9be28f;
+}
+/* "Account" in the settings (the authored 550x450 box): a small glass pill in its free corner. */
+.settings-account {
+  position: absolute;
+  right: 26px;
+  bottom: 22px;
+  min-height: 30px;
+  padding: 0 16px;
+  border-radius: 15px;
+  font-size: 11px;
+  letter-spacing: 0.8px;
+}
