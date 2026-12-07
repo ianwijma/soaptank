@@ -25,6 +25,18 @@ test('the terms page says that publishing is permanent', async ({ page }) => {
   await expect(page.getByText('Publishing cannot be undone.', { exact: false })).toBeVisible();
 });
 
+test('the privacy page states the deletion, erasure and IP address facts', async ({ page }) => {
+  await page.goto('/privacy');
+  await expect(page.getByText('A deletion is a soft delete', { exact: false })).toBeVisible();
+  await expect(page.getByText('Your username is freed at once.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Full erasure on request' })).toBeVisible();
+  await expect(
+    page.getByText('ask in the Soap Tank Discord server', { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByText('A ban survives erasure.', { exact: false })).toBeVisible();
+  await expect(page.getByText('does not keep IP addresses', { exact: false })).toBeVisible();
+});
+
 test('the start screen links to both pages and the pages lead back to the game', async ({
   page,
 }) => {
