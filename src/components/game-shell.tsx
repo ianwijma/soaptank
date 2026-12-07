@@ -575,8 +575,11 @@ export default function GameShell() {
     );
     // Told after the run has begun, and outside the game's rules: it changes nothing in the run.
     // A player with no subscribed tank can take none in the run: nothing is kept for them.
-    if (counts && profile.subscriptions.length > 0)
-      usesReporter().startRun(profile.id, usesOfDesigns(localTanks, profile.subscriptions));
+    if (counts) {
+      if (profile.subscriptions.length > 0)
+        usesReporter().startRun(profile.id, usesOfDesigns(localTanks, profile.subscriptions));
+      else usesReporter().endRun(profile.id);
+    }
   }
   /**
    * The fallback after a game update (plan, workstream C): the saved run cannot be restored, so a

@@ -495,6 +495,73 @@ describe('the use reporter', () => {
     expect(t.calls[0]!.body.runs[0]!.uses).toHaveLength(2);
   });
 
+  test('a storage that takes a write and then refuses keeps what the page knows', async () => {
+    const inner = memoryStorage();
+    let writes = 0;
+    const flaky = {
+      getItem: inner.getItem,
+      setItem: (key: string, value: string) => {
+        if (++writes > 1) throw new Error('quota');
+        inner.setItem(key, value);
+      },
+    };
+    const t = reporter(undefined, { storage: flaky });
+    t.instance.startRun('profile-1', [use('foe-one')]);
+    t.instance.addUses('profile-1', [use('mine')]);
+    await t.instance.flush();
+    // Both uses were sent, though the second write was refused and the storage holds the first.
+    expect(t.calls).toHaveLength(1);
+    expect(t.calls[0]!.body.runs[0]!.uses.map((u) => u.tank)).toEqual(['foe-one', 'mine']);
+    expect(t.instance.waiting()).toBe(false);
+  });
+
+  test('a report that was taken stays taken when a later one fails', async () => {
+    let calls = 0;
+    const t = reporter(() =>
+      ++calls === 1 ? new Response('{}', { status: 200 }) : new Response('', { status: 503 }),
+    );
+    for (let i = 0; i < 25; i++) t.instance.startRun(`profile-${i}`, [use('foe-one')]);
+    await t.instance.flush();
+    // 25 runs make two reports; the first (20 runs) was taken and the second was not.
+    expect(t.calls).toHaveLength(2);
+    t.advance(10 * 60 * 1000);
+    await t.instance.flush();
+    expect(t.calls).toHaveLength(3);
+    expect(t.calls[2]!.body.runs).toHaveLength(5);
+  });
+
+  test('a call with no answer rests a minute before the next', async () => {
+    let down = true;
+    const t = reporter(() => {
+      if (down) throw new TypeError('Failed to fetch');
+      return new Response('{}', { status: 200 });
+    });
+    t.instance.startRun('profile-1', [use('foe-one')]);
+    await t.instance.flush();
+    down = false;
+    await t.instance.flush();
+    expect(t.calls).toHaveLength(1);
+    t.advance(61 * 1000);
+    await t.instance.flush();
+    expect(t.calls).toHaveLength(2);
+    expect(t.instance.waiting()).toBe(false);
+  });
+
+  test('a run that began with no subscribed tank leaves no run for a later take', async () => {
+    const t = reporter();
+    t.instance.startRun('profile-1', [use('foe-one')]);
+    await t.instance.flush();
+    t.instance.endRun('profile-1');
+    t.instance.addUses('profile-1', [use('foe-one')]);
+    await t.instance.flush();
+    expect(t.calls).toHaveLength(2);
+    expect(t.calls[1]!.body.runs[0]!.run).not.toBe(t.calls[0]!.body.runs[0]!.run);
+    // Ending a run the slot does not have writes nothing.
+    const other = reporter();
+    other.instance.endRun('profile-9');
+    expect(other.storage.read()).toBeNull();
+  });
+
   test('a stored state that is garbage is started over', async () => {
     const t = reporter(undefined, { storage: memoryStorage('{"device":5,"runs":"x"}') });
     t.instance.startRun('profile-1', [use('foe-one')]);

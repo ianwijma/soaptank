@@ -37,6 +37,8 @@ export const SEND_DELAY_MS = 5000;
 /** How long one request may take, and the wait after a refusal that names none (UNCONFIRMED). */
 export const SEND_TIMEOUT_MS = 8000;
 export const RETRY_AFTER_MS = 5 * 60 * 1000;
+/** The rest after a call that got no answer at all (UNCONFIRMED). */
+export const NETWORK_RETRY_MS = 60 * 1000;
 export const USE_REPORT_KEY = 'soaptank.uses.v1';
 
 interface State {
@@ -90,6 +92,8 @@ export class UseReporter {
   private readonly online: () => boolean;
   private readonly setTimer: (run: () => void, ms: number) => unknown;
   private memory: State | null = null;
+  /** The last write was refused: the copy in memory is newer than the storage's. */
+  private unsaved = false;
   private timer: unknown = null;
   private sending: Promise<void> | null = null;
   private again = false;
@@ -122,6 +126,19 @@ export class UseReporter {
       state.live[profileId] = run;
       this.save(state);
       this.later();
+    });
+  }
+
+  /**
+   * A run of this profile slot started that counts nothing (the player holds no subscribed tank, so
+   * can take none): the slot's earlier run is over, so a later take cannot be put on it. Never throws.
+   */
+  endRun(profileId: string): void {
+    this.safely(() => {
+      const state = this.load();
+      if (!state || !(profileId in state.live)) return;
+      delete state.live[profileId];
+      this.save(state);
     });
   }
 
@@ -209,8 +226,6 @@ export class UseReporter {
     const live = new Set(Object.values(state.live));
     state.runs = pruneRuns(state.runs, live, at);
     const reports = reportsFor(state.device, unsentRuns(state.runs), at);
-    // What each run held when the reports were made: that much is taken when they all are.
-    const held = new Map(state.runs.map((run) => [run.run, run.uses.length]));
     if (reports.length === 0) {
       // Nothing to send: runs the server would not take are marked done, so they leave.
       for (const run of state.runs) if (!inSendWindow(run.ranAt, at)) run.sent = run.uses.length;
@@ -220,16 +235,17 @@ export class UseReporter {
     for (const report of reports) {
       const answer = await this.post(report);
       if (answer === 'later') return;
+      // This report was taken (or refused for good): what it held is not sent again, even if a
+      // later one fails. A run's entries are the next uses it had not sent, in order.
+      const fresh = this.load();
+      if (!fresh) return;
+      for (const entry of report.runs) {
+        const run = fresh.runs.find((held) => held.run === entry.run);
+        if (run) run.sent = Math.min(run.sent + entry.uses.length, run.uses.length);
+      }
+      fresh.runs = pruneRuns(fresh.runs, new Set(Object.values(fresh.live)), this.now());
+      this.save(fresh);
     }
-    // Every report was taken (or refused for good): what they held is not sent again.
-    const fresh = this.load();
-    if (!fresh) return;
-    for (const run of fresh.runs) {
-      const count = held.get(run.run);
-      if (count !== undefined) run.sent = Math.max(run.sent, Math.min(count, run.uses.length));
-    }
-    fresh.runs = pruneRuns(fresh.runs, new Set(Object.values(fresh.live)), this.now());
-    this.save(fresh);
   }
 
   /** `done` when the server has taken the report (or will never take it), `later` when to retry. */
@@ -264,6 +280,8 @@ export class UseReporter {
       this.notBefore = this.now() + RETRY_AFTER_MS;
       return 'later';
     } catch {
+      // No answer: a short rest, so that hiding the page again and again does not send it again.
+      this.notBefore = this.now() + NETWORK_RETRY_MS;
       return 'later';
     } finally {
       clearTimeout(timer);
@@ -281,6 +299,8 @@ export class UseReporter {
 
   private load(): State | null {
     if (!this.origin) return null;
+    // What the storage refused to keep is newer than what it holds: the page's own copy wins.
+    if (this.unsaved && this.memory) return this.memory;
     let state: State | null = null;
     try {
       const text = this.storage?.getItem(USE_REPORT_KEY);
@@ -308,13 +328,17 @@ export class UseReporter {
 
   private save(state: State): void {
     this.memory = state;
+    this.unsaved = true;
     try {
-      this.storage?.setItem(
-        USE_REPORT_KEY,
-        JSON.stringify({ device: state.device, runs: state.runs, live: state.live }),
-      );
+      if (this.storage) {
+        this.storage.setItem(
+          USE_REPORT_KEY,
+          JSON.stringify({ device: state.device, runs: state.runs, live: state.live }),
+        );
+        this.unsaved = false;
+      }
     } catch {
-      // Kept in memory only.
+      // Kept in memory only, until a write is taken again.
     }
   }
 }
