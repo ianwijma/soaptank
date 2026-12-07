@@ -31,11 +31,11 @@ The login runs on the API host. The game only links to it.
 Further rules:
 
 - **Forged login responses** (login CSRF, where an attacker logs a victim into the attacker's account) are stopped by step 4: a `state` is bound to the browser that started the login.
-- **PKCE.** If Discord accepts PKCE for this flow, use it as well. To check in BE5.
+- **PKCE.** Used, with method `S256`, on top of the client secret. Checked in BE5: Discord's OAuth2 documentation accepts PKCE with `S256` for the authorization code flow. The verifier is kept with the `state` in the login table for its 10 minutes and sent only in the token call.
 - **Redirect address.** One exact address per API host, registered in the Discord application. No wildcard.
 - **No open redirect.** `return` must start with a single `/` and match a strict pattern of the game's known areas (`/`, `/editor`, `/library`, `/arena`, `/workshop/...`). The target is built as a URL object from the configured game origin and that path, never by joining text, and its origin is checked to equal the game origin. Anything else (a full URL, `//host`, `@host`, `\`) falls back to `/`.
 - **Stored from Discord:** the user id, and a yes/no for two-step login on the session row (needed for the moderator check, section 4). Not the Discord name, avatar or e-mail (plan: "store as little Discord data as possible"). The public name is the handle the player picks at first publish.
-- **The display name is used once and not stored** (decided 2026-12-07). It becomes the `<username>` in the placeholder names of imported tanks (`<username> tank 1`, plan G "Library") at import and is dropped after that. How it gets from the login to the import without being written to the database or a log is worked out in BE5 and written down there.
+- **The display name is used once and not stored** (decided 2026-12-07). It becomes the `<username>` in the placeholder names of imported tanks (`<username> tank 1`, plan G "Library") at import and is dropped after that. How it gets from the login to the import without being written to the database or a log (BE5, **UNCONFIRMED** reading of "worked out in BE5"): the API sends the player back to the game with the name in the **fragment** of the address (`/…#soaptank-login-name=<encoded name>`, `global_name` or else `username`, control characters removed, cut at 64 characters). A fragment is read by the page only and never sent to a server, so it is in no log and no table of the API. The game reads it once, uses it for the import and removes it from the address. If Discord gives no name, there is no fragment.
 - **Error pages** on the API host never echo a query value (such as Discord's `error_description`). They show a fixed text.
 
 ## 2. Cookies and sessions
@@ -167,8 +167,8 @@ The device id is a random id the game makes and keeps on the device. It is easy 
 | New tanks per account | 20 a day |
 | Reports per account | 20 a day |
 | Use reports per device | 60 an hour |
-| Use reports per address (memory only) | Number not picked yet |
-| Login starts per address (memory only) | Number not picked yet |
+| Use reports per address (memory only) | 300 an hour (picked in BE5, one device's 60 an hour times five) |
+| Login starts per address (memory only) | 20 an hour (picked in BE5) |
 | Late offline use report | Accepted up to 7 days after the run |
 | Same run id sent again | Counted once |
 
@@ -206,6 +206,8 @@ How this is made safe:
 | Ban-hash key | The key for the keyed hash of the Discord id of a banned, erased account (section 9) |
 
 Not secret, but configuration by environment: the Discord client id, `SOAPTANK_OWNER_DISCORD_ID`, the game origin of the allow-list, the API's own origin, the database path.
+
+The names as built (BE5): `SOAPTANK_GAME_ORIGIN`, `SOAPTANK_API_ORIGIN`, `SOAPTANK_DISCORD_CLIENT_ID`, `SOAPTANK_DISCORD_CLIENT_SECRET` (secret), `SOAPTANK_BAN_HASH_KEY` (secret, at least 32 characters) and `SOAPTANK_OWNER_DISCORD_ID`, all six set together or none (none: no login, which is how a preview or a development start runs); and `SOAPTANK_BEHIND_CLOUDFLARE=true` when every request comes through the tunnel, so the per-address counters read `CF-Connecting-IP` (otherwise the address of the connection). **UNCONFIRMED:** the one secret `SOAPTANK_BAN_HASH_KEY` also makes the key that scrambles the old username of a soft-deleted account (section 9), by HKDF with a separate purpose label for each use, so no second secret is needed. A changed key means stored ban hashes and scrambled old names no longer match: rotating it needs a plan of its own (not built).
 
 No signing key is needed for login: the session id and the login `state` are random values looked up in the database.
 
@@ -334,8 +336,8 @@ The 13 choices and N1 to N4 are answered, but these are not closed. None of them
 **Deferred to BE5/BE9:**
 
 - What Cloudflare, the tunnel and the cluster's ingress see and keep of visitor addresses, and for how long (BE9; the privacy page must say it truthfully).
-- Whether Discord accepts PKCE for this login (BE5).
-- How the Discord display name gets from the login to the import without being stored or logged (BE5).
+- ~~Whether Discord accepts PKCE for this login~~ (BE5: it does, `S256`, used).
+- ~~How the Discord display name gets from the login to the import without being stored or logged~~ (BE5: in the fragment of the return address, see section 1; **UNCONFIRMED**).
 - A tighter outgoing network limit for the pod, needing an egress proxy or IP ranges (BE9).
 
 **Not stated yet:** nothing is left. The last two gaps were answered on 2026-12-07: on a return the name comes back on the reports the person filed, and the builder picks the starting numbers of the two per-address limits (use counts, login starts) and lists them as UNCONFIRMED.
