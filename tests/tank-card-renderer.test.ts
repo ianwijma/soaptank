@@ -8,6 +8,7 @@ import {
 import { lookIdentity } from '../src/game/core/tank-build';
 import { STARTER, AVATARS } from '../src/game/data/catalog';
 import type { TankDesign } from '../src/game/core/types';
+import { CARD_PICTURE_MAX_SCALE, cardPictureScale } from '../src/game/render/sharpness';
 import { tankShapes } from '../src/game/render/tank-shapes';
 
 // The card renderer keeps its pictures by the key of a design and a size, and draws every card on
@@ -160,6 +161,70 @@ test('every card is drawn on the one canvas, and a picture asked for twice is dr
   // Still the one canvas, and the size of the last draw.
   expect(made).toHaveLength(1);
   expect(made[0].width).toBe(260);
+});
+
+// The picture is at least as large as the screen shows it (replaces the retired "the upgrade
+// menu's tank pictures follow the shown size", which only looked at 1x and 2x).
+test('a picture follows the screen: never below 2 pixels per pixel, 3 on a 3x screen', () => {
+  const realWindow = (globalThis as { window?: unknown }).window;
+  try {
+    installDocument();
+    const renderer = new TankCardRenderer();
+    // A new size each time, so that nothing comes from the cache.
+    let size = 100;
+    const widthAt = (devicePixelRatio: number | undefined, layoutScale?: number) => {
+      (globalThis as { window?: unknown }).window = { devicePixelRatio };
+      size += 12; // a multiple of 4, so that a quarter step makes whole pixels
+      renderer.picture(STARTER, size, cardPictureScale(layoutScale));
+      return made[0].width / size;
+    };
+    expect(widthAt(1)).toBe(2);
+    expect(widthAt(2)).toBe(2);
+    expect(widthAt(3)).toBe(3);
+    // A screen denser than 3x is held to 3 (the cap of `canvasPixelRatio`); a broken value to 2.
+    expect(widthAt(4)).toBe(3);
+    expect(widthAt(NaN)).toBe(2);
+    expect(widthAt(undefined)).toBe(2);
+    // A fractional ratio is stepped up to a quarter, never down.
+    expect(widthAt(2.625)).toBe(2.75);
+    // The stage is shown larger than its pixels (the draw size): the card follows it.
+    expect(widthAt(1, 1.5)).toBe(2);
+    expect(widthAt(1, 2.5)).toBe(2.5);
+    expect(widthAt(2, 2)).toBe(4);
+    expect(widthAt(3, 2)).toBe(6);
+    // Shrunk (a scaled-down panel): still the base. A huge screen is held to the most.
+    expect(widthAt(2, 0.7)).toBe(2);
+    expect(widthAt(3, 5)).toBe(CARD_PICTURE_MAX_SCALE);
+    expect(widthAt(1, 0)).toBe(2);
+    // Without a layout scale the picture is drawn for the screen's own ratio.
+    (globalThis as { window?: unknown }).window = { devicePixelRatio: 3 };
+    renderer.picture(STARTER, 55);
+    expect(made[0].width).toBe(165);
+  } finally {
+    (globalThis as { window?: unknown }).window = realWindow;
+  }
+});
+
+test('the same card on another screen is drawn again, and the old picture stays', () => {
+  const realWindow = (globalThis as { window?: unknown }).window;
+  try {
+    installDocument();
+    const renderer = new TankCardRenderer();
+    const at = (devicePixelRatio: number) => {
+      (globalThis as { window?: unknown }).window = { devicePixelRatio };
+      return renderer.picture(STARTER, 110);
+    };
+    at(2);
+    expect(renderer.drawn).toBe(1);
+    at(3);
+    expect(renderer.drawn).toBe(2);
+    // Back on the first screen: the picture drawn for it is still there.
+    at(2);
+    at(3);
+    expect(renderer.drawn).toBe(2);
+  } finally {
+    (globalThis as { window?: unknown }).window = realWindow;
+  }
 });
 
 test('a leaf is drawn as ellipses under its own matrix, back to front', () => {
