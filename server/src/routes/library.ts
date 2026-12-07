@@ -41,8 +41,8 @@ export function libraryRoutes(connection: Connection, options: LibraryRoutesOpti
   const auth = options.auth;
   if (!auth) return routes;
 
-  for (const path of ['/me/library', '/me/library/*'])
-    routes.use(path, readSession(connection, now, auth.gameOrigin), requireSession);
+  // Hono matches `/me/library/*` on `/me/library` too: one registration, one session lookup.
+  routes.use('/me/library/*', readSession(connection, now, auth.gameOrigin), requireSession);
   const mayUse = requireAction('own_library', auth.ownerDiscordId, now);
 
   routes.get('/me/library', mayUse, (c) =>

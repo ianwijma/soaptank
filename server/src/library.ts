@@ -3,6 +3,7 @@ import { OWN_NAME_MAX, OWN_TANKS_MAX } from '../../src/game/core/profile-validat
 import { MAX_CODE_LENGTH, decodeBuildCode } from '../../src/game/core/tank-code-v2';
 import type { Connection } from './db';
 import { newId } from './ids';
+import { INVISIBLE } from './name-filter';
 import { libraryTanks } from './schema';
 
 /**
@@ -33,10 +34,14 @@ export interface LibraryTank {
 /** The name as it is kept, or null when nothing is left of it. */
 export function cleanLibraryName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
+  // Blanks become plain spaces first (a line break is a space, not nothing), then what shows as
+  // nothing goes, then the spaces are folded, so no run of two is left behind.
   const folded = raw
     .normalize('NFC')
-    .replace(/\s+/gu, ' ')
+    .replace(/\s/gu, ' ')
     .replace(/[\p{C}]/gu, '')
+    .replace(INVISIBLE, '')
+    .replace(/ {2,}/g, ' ')
     .trim();
   const name = [...folded].slice(0, OWN_NAME_MAX).join('').trim();
   return name === '' ? null : name;

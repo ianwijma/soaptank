@@ -92,6 +92,28 @@ describe('the account library', () => {
     }
   });
 
+  test('blanks and invisible characters leave no double space and no blank name', async () => {
+    const w = library();
+    const ann = w.login({ discordId: '8015', handle: 'Ann' });
+    const made = (await (await w.add(ann, { name: 'a ​ b', code: code() })).json()) as any;
+    expect(made.name).toBe('a b');
+    // U+3164 (Hangul filler) shows as nothing: no name is left.
+    expect((await w.add(ann, { name: 'ㅤㅤ', code: code() })).status).toBe(400);
+  });
+
+  test('a body over the size cap is refused with 413, and a change must be JSON from the game', async () => {
+    const w = library();
+    const ann = w.login({ discordId: '8016', handle: 'Ann' });
+    const big = await w.add(ann, { name: 'x', code: 'A'.repeat(40000) });
+    expect(big.status).toBe(413);
+    const noJson = await w.app.request('/me/library/abc', {
+      method: 'DELETE',
+      headers: { Origin: GAME, Cookie: ann.cookie },
+    });
+    expect(noJson.status).toBe(415);
+    expect(await w.list(ann)).toEqual([]);
+  });
+
   test('a code the game cannot read is refused, a field the route does not know too', async () => {
     const w = library();
     const ann = w.login({ discordId: '8006', handle: 'Ann' });
