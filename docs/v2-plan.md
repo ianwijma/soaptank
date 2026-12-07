@@ -430,25 +430,24 @@ The maintainer answered the open choices of the backend security design (`docs/b
 | Domains (section 2, "Backend domain"; section 4, "Backend") | The domain `soaptank.net` is not owned. The game is released on `soaptank.wijma.cloud`, where it is hosted now. The API host is `api-soaptank.wijma.cloud` (confirmed). This replaces `soaptank-api.wijma.cloud` with `api.soaptank.net` at launch. A later move to another domain is not planned now. | Decided |
 | Who may ban (workstream G, "Moderation and removal") | Moderators and the owner. | Decided |
 | Secrets in k3s (section 4, "Security") | The homelab's own method. | Decided |
-| Account deletion (workstream G, "Moderation and removal", G17) | Always a soft delete, "just in case they want to return". The username is released at once (the stored name is scrambled). A returning person gets the old username back if it is still free, otherwise picks a new one. This replaces "the personal details are erased" and the proposal to hold a freed handle back. | Decided |
+| Account deletion (workstream G, "Moderation and removal", G17) | Always a soft delete, "just in case they want to return". The username is released at once (the stored name is scrambled; the old name is kept privately so it can be given back). A returning person gets the old username back if it is still free, otherwise picks a new one. This replaces "the personal details are erased" and the proposal to hold a freed handle back. | Decided |
 | Real erasure (workstream G) | A soft-deleted account is kept. A person who asks for full erasure, through Discord, has the Discord id wiped by the owner and can then not return to that account. | Decided |
 | A ban across erasure (workstream G) | A ban survives erasure: a keyed hash of the Discord id is kept for banned accounts. | Decided |
 | IP addresses in logs (section 4, "Security") | They are not kept. | Decided |
 | Privacy page (section 8, step 11) | It goes live together with login, with the real facts. The terms may still be placeholders. | Decided |
 | The `<username>` in imported tank names (workstream G, "Library") | The Discord display name, used once at import and not stored. The public handle is chosen at the first publish. | Decided |
 | Two-step login (workstream G, "Moderation and removal") | Moderators and the owner must have Discord two-step login on before they can use their powers. | Decided |
+| Per-address request limits (workstream G, "Popularity") | The API counts addresses in memory only. They are never written to logs or the database, and are lost on a restart. IP addresses are still not kept (the row above stands). This is a stated exception to "The program keeps nothing in memory between requests" (section 4, "Backend"). | Decided |
+| A returning account (workstream G, "Moderation and removal", G17) | Gets everything back: the username if it is still free (otherwise a new one), the private library, and the name back on the tanks it published. | Decided |
+| Full erasure (workstream G, "Moderation and removal", G17) | Removes the Discord id and the private library. Published tanks stay under "deleted user". Reports the person filed stay, without a name. | Decided |
+| Two-step login check (workstream G, "Moderation and removal") | Moderators and the owner must log in again at least every 7 days to keep their powers. As a player their session lasts as usual. | Decided |
 
 Readings that go beyond the maintainer's words, not confirmed:
 
 - **UNCONFIRMED: no hard upper limit on a session.** The lead's reading of "maybe with no limit, I don't know" is that a session that is used keeps being extended with no maximum age. The maintainer has not confirmed it.
 - **UNCONFIRMED: "username" in the deletion row.** Read as the publisher handle, the only name the server keeps.
 
-Left open by these decisions:
-
-- What a returning account gets back: the credit on its published tanks and weekly pack copies (changed to "deleted user"), how the old username is kept so that it can be given back, and its private library.
-- What full erasure removes besides the Discord id: the private library and the reports the account filed.
-- The request limits "per device and per address" (workstream G, "Popularity") need an address, and IP addresses are not kept. The design document drops the per-address part from the API and leaves Cloudflare's rule at its edge; this is not decided.
-- Whether a moderator's two-step flag, read at login, needs a re-check in a long session. This depends on the UNCONFIRMED reading above that a session has no upper limit.
+Left open by these decisions: nothing. The four questions that the first answers raised (what a returning account gets back, what erasure removes, the per-address limits, the two-step re-check) are answered in the last four rows. The design document (`docs/backend-security.md`) lists the readings that are still unconfirmed, such as how the old username is stored (a build choice).
 
 ### Workshop
 
@@ -627,7 +626,7 @@ A client-side app, served as one container (the Next.js standalone server) on ow
 A second container in the homelab k3s cluster, behind Cloudflare, like the frontend (decided on 2026-12-06; the rented VPS is dropped). Its address is `api-soaptank.wijma.cloud`, and the game is at `soaptank.wijma.cloud`, where it is also released (decided on 2026-12-07; `soaptank.net` is not owned and no move to another domain is planned).
 
 - **Stack.** Bun, the Hono web framework, the Drizzle SQL layer and SQLite.
-- **Stateless program, one data file.** The program keeps nothing in memory between requests. All data is in one SQLite file on a persistent disk.
+- **Stateless program, one data file.** The program keeps nothing in memory between requests, with one exception (decided on 2026-12-07): the per-address request counters live in memory only, are never written and are lost on a restart (section 2, "Decided on 2026-12-07, for step 9 (security)"). All persistent data is in one SQLite file on a persistent disk.
 - **Backups.** Nightly copies taken in a way that is safe while the database is in use, with a restore that is actually tried. They go to the homelab itself. A separate system of the maintainer's, outside this project, copies them off the machine; the project builds and plans no off-site copy (decided on 2026-12-06).
 - **Scheduled jobs as plain commands.** Backups, count roll-ups and the weekly pack build. The pack build can be re-run safely and catches up after downtime.
 - **Configuration by environment variables.**
@@ -1291,7 +1290,7 @@ The engine already supports the core of this: a world can start with a chosen ta
 - **Removal hides, it never erases.** A removed tank disappears from listings, packs and link caches, and nobody but the owner can reach it. Its data stays on the server.
 - **Everything can be undone.** Every moderator action is logged with who did it and when. The owner can restore one tank, or undo everything one moderator did in a period, in case an account is misused or taken over.
 - **Limits of removal.** Copies already installed on a device cannot be recalled; the game drops them the next time it is online.
-- **Account deletion (changed on 2026-12-07).** Supported, because the server stores personal data (a Discord id and a handle) and European privacy law lets people have theirs erased. A deletion is always a soft delete, in case the person wants to return: the account is kept, its username is released at once (the stored name is scrambled), and its tanks stay, shown under "deleted user". A returning person gets the old username back if it is still free, otherwise picks a new one. Real erasure happens only on request, through Discord: the owner wipes the Discord id, and the person can then not return to that account. A ban survives erasure: a keyed hash of the Discord id is kept for banned accounts. This is the one case where something is truly erased, and only on request.
+- **Account deletion (changed on 2026-12-07).** Supported, because the server stores personal data (a Discord id and a handle) and European privacy law lets people have theirs erased. A deletion is always a soft delete, in case the person wants to return: the account is kept, its username is released at once (the stored name is scrambled; the old name is kept privately so it can be given back), and its tanks stay, shown under "deleted user". A returning person gets everything back: the old username if it is still free (otherwise they pick a new one), the private library and their name on the tanks they published. Real erasure happens only on request, through Discord: the owner wipes the Discord id, and the person can then not return to that account. Erasure removes the Discord id and the private library; published tanks stay under "deleted user" and reports the person filed stay without a name. A ban survives erasure: a keyed hash of the Discord id is kept for banned accounts. This is the one case where something is truly erased, and only on request.
 - **Bans and appeals (decided on 2026-12-06).** A ban stops publishing and reporting, not playing or browsing. An appeal goes through the Soap Tank Discord server.
 - **Terms.** A statement of what a publisher agrees to, including that publishing is permanent. Publishing opens with placeholder terms (decided on 2026-12-06); the final terms come with the public launch (section 8, step 11).
 - **Also needed.** A name filter.
@@ -1499,7 +1498,6 @@ Delivery follows `docs/delivery.md`: small pull requests, each merged into `deve
 - Tank roles (workstream G, "Role rule"): how the two role marks enter the code and the build's identity (workstream D still says a build is made for one role), how "the same stats" relates to the player health factor per tier (section 2, step 6), and what a tank marked for both does where one role is picked: the editor's Test, the code window and publishing.
 - Whether old codes from the original game equal today's format (workstream D, "Today's codes"). A fact to check, then report, before that part is built.
 - The GP and BP caps for tiers 7 and 8 are left to step 12 by decision (section 2, "Decided on 2026-12-07, for step 9 (mockups)"). Step 9 keeps today's cap of 100 BP.
-- What a returning soft-deleted account gets back (the credit on its tanks, how the old username is kept, its private library), what full erasure removes besides the Discord id, whether the two-step login flag of a moderator needs a re-check in a long session, and what replaces per-address request limits now that IP addresses are not kept (section 2, "Decided on 2026-12-07, for step 9 (security)").
 
 **Proposed, not yet confirmed:**
 

@@ -1,7 +1,9 @@
 // The words of the terms and privacy pages and of the publisher statement. Pure data, no markup.
 //
 // PLACEHOLDER (decision 13 of step 9, docs/v2-plan.md "Moderation and removal"): publishing opens
-// with placeholder terms. Everything here only restates what the plan already fixes. Nothing here
+// with placeholder terms. Everything here only restates what the plan already fixes, including the
+// security decisions of 2026-12-07 (docs/v2-plan.md, section 2, "Decided on 2026-12-07, for step 9
+// (security)"): account deletion, erasure, IP addresses and bans. Nothing here
 // is a legal promise, and no contact, company or date appears: those are not decided. The real
 // terms replace this file before the public launch (docs/v2-plan.md, section 8, step 11).
 
@@ -25,8 +27,8 @@ export const PUBLISHER_STATEMENT: LegalSection = {
         'Publishing cannot be undone. Nothing reaches the workshop until you press Publish, and then it stays.',
         'A published version never changes. Older versions stay listed on the tank page.',
         'A tank a moderator has removed is hidden, not erased: it stays on the server, and copies already on devices are dropped the next time the game is online.',
-        'Deleting your account erases your personal details. Your published tanks stay, shown under "deleted user".',
-        'A ban stops publishing and reporting. It does not stop playing or browsing. Appeals go through the Soap Tank Discord server.',
+        'Deleting your account is a soft delete: your username is freed and your published tanks are shown under "deleted user". You can return to the account later. Your published tanks stay, even after full erasure.',
+        'A ban stops publishing and reporting. It does not stop playing or browsing. It survives deleting your account and full erasure. Appeals go through the Soap Tank Discord server.',
       ],
     },
   ],
@@ -91,7 +93,38 @@ export const PRIVACY: readonly LegalSection[] = [
     heading: 'Deleting your account',
     blocks: [
       {
-        text: 'You can delete your account. Your personal details are erased for good. Your published tanks stay, shown under "deleted user". This is the one case where something is truly erased.',
+        text: 'You can delete your account. A deletion is a soft delete, in case you want to return. It is not an erasure.',
+      },
+      {
+        points: [
+          'Your username is freed at once. It is no longer shown, and anybody else may take it.',
+          'Your account is kept, with your private library.',
+          'Your published tanks stay, shown under "deleted user".',
+          'If you log in again with the same Discord account, you get the account back: your old username if it is still free (otherwise you pick a new one), your private library, and your name back on the tanks you published.',
+        ],
+      },
+    ],
+  },
+  {
+    heading: 'Full erasure on request',
+    blocks: [
+      {
+        text: 'To request full erasure, ask in the Soap Tank Discord server. The owner then wipes your Discord id, and you can no longer return to that account.',
+      },
+      {
+        points: [
+          'Erasure removes your Discord id and your private library.',
+          'Your published tanks stay, shown under "deleted user". The reports you filed stay, without a name.',
+          'A ban survives erasure. If your account was banned, a keyed hash (a scrambled, one-way value) of your Discord id is kept, so a new account with that Discord id starts banned.',
+        ],
+      },
+    ],
+  },
+  {
+    heading: 'IP addresses',
+    blocks: [
+      {
+        text: "Soap Tank's own server does not keep IP addresses: not in logs and not in the database. To slow down abuse, it counts requests per address in its memory only. These counts are never written anywhere and are lost when the server restarts. The game is served through Cloudflare, which handles every connection and so sees addresses. What Cloudflare itself keeps is not covered here yet.",
       },
     ],
   },
