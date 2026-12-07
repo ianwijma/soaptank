@@ -31,6 +31,11 @@ const storedChoice = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).enemySources);
 
 async function withSubscriptions(page: Page, subscriptions: unknown[]) {
+  // The workshop is out of reach: the start-up check for removed tanks (G19) must not ask the
+  // real one about these made-up ids and drop them.
+  await page.route(/^https:\/\/api-soaptank\.wijma\.cloud\//, (route) =>
+    route.abort('connectionrefused'),
+  );
   await page.addInitScript(
     (record) => {
       if (!localStorage.getItem('soaptank.profile.v1'))
