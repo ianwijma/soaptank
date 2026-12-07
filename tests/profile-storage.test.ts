@@ -79,6 +79,29 @@ function filledProfile(): Profile {
   };
 }
 
+// Moved from `tests/creator-guide.test.ts`: the field stays in the stored profile (the old
+// creator's guide is gone, E22).
+test('new and legacy profiles default creator entry latch off and retain only a real boolean', () => {
+  expect(defaultProfile().creatorHelpSeen).toBe(false);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  let seen: unknown;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: () => JSON.stringify({ version: 1, creatorHelpSeen: seen }) },
+  });
+  try {
+    expect(loadProfile().creatorHelpSeen).toBe(false);
+    seen = true;
+    expect(loadProfile().creatorHelpSeen).toBe(true);
+    seen = 'true';
+    expect(loadProfile().creatorHelpSeen).toBe(false);
+  } finally {
+    endSession();
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
 test('saving writes one JSON record under soaptank.profile.v1 with these fields', () => {
   withStorage((storage) => {
     // A save needs a load first: the game is bound to the slot it loaded (slot 1 is this key).
@@ -103,10 +126,13 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
         'settings',
         'achievements',
         'favoriteTanks',
+        'subscriptions',
+        'libraryChanged',
+        'published',
         'nextTankId',
       ].sort(),
     );
-    expect(stored.version).toBe(9);
+    expect(stored.version).toBe(10);
     expect(stored.favoriteTanks).toEqual(['L10000001', 'avatar-2']);
     // No speed is stored, efficient is never stored on, and all nine bindings are kept.
     expect(stored.settings).toEqual({
@@ -170,8 +196,8 @@ test('a record saved with the removed speed options keeps everything and saves w
     );
     expect(saveProfile(profile)).toBe(true);
     const stored = JSON.parse(storage.items.get(KEY)!);
-    // The version 1 save upgrades on load and is written as version 9.
-    expect(stored.version).toBe(9);
+    // The version 1 save upgrades on load and is written as version 10.
+    expect(stored.version).toBe(10);
     expect(stored.settings).not.toHaveProperty('fps');
     expect(stored.settings).not.toHaveProperty('mainFps');
   });
@@ -206,8 +232,8 @@ test('missing, unreadable, invalid or other-version records reset to the default
       storage.items.set(KEY, raw);
       expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
-    // Any version other than 1 to 9 gives the default profile in memory (the stored text stays).
-    for (const version of [0, 10, '1', undefined]) {
+    // Any version other than 1 to 10 gives the default profile in memory (the stored text stays).
+    for (const version of [0, 11, '1', undefined]) {
       storage.items.set(KEY, JSON.stringify({ ...filledProfile(), version }));
       expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
@@ -379,7 +405,7 @@ test('a failing step gives the default profile and leaves the stored record unto
 
 test('a record newer than the game knows loads as the default profile and is not written', () => {
   withStorage((storage) => {
-    const raw = JSON.stringify({ ...filledProfile(), version: 10 });
+    const raw = JSON.stringify({ ...filledProfile(), version: 11 });
     storage.items.set(KEY, raw);
     expect(loadProfile()).toEqual(withId(defaultProfile()));
     expect(storage.items.get(KEY)).toBe(raw);

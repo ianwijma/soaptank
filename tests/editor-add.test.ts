@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { addPart, type AddContext } from '../src/game/simulation/editor-add';
 import { costs } from '../src/game/data/catalog';
 import type { TankPart } from '../src/game/core/types';
+import geometry from '../src/game/data/part-geometry.json';
 
 const context: AddContext = { avatar: true, level: 6, maxTier: 6 };
 const body = (key: string, x: number): TankPart => ({
@@ -31,6 +32,23 @@ test('each mode adds one, two or four parts', () => {
   expect([count('off'), count('top-bottom'), count('left-right'), count('four-way')]).toEqual([
     1, 2, 2, 4,
   ]);
+});
+
+// Replaces the old creator's `parts` browser spec (the placed type and the authored extent).
+test('a placed gun or behavior has its own type and the radius of its authored extent', () => {
+  const layouts = geometry as Record<number, { bounds: { width: number } }>;
+  const hull = [{ ...body('hull', 0), type: 1004, radius: 28.75, scale: 2 }];
+  for (const id of [4004, 4006, 6003]) {
+    const result = addPart(hull, id, { x: 0, y: -30 }, 'off', 'n', {
+      avatar: false,
+      level: 6,
+      maxTier: 6,
+    });
+    if ('error' in result) throw new Error(`${id}: ${result.error}`);
+    const placed = result.parts.at(-1)!;
+    expect(placed.type).toBe(id);
+    expect(Math.abs(placed.radius - layouts[id].bounds.width / 2)).toBeLessThan(0.05);
+  }
 });
 
 test('a click is rounded to hundredths', () => {

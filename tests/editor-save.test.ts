@@ -31,6 +31,11 @@ test('a name may hold letters, digits, space, underscore, hyphen and apostrophe,
   expect(acceptsEditorName('', 'a'.repeat(EDITOR_NAME_MAX + 1))).toBe(false);
   // A paste is held to the rule too: only the inserted span is looked at.
   expect(acceptsEditorName('Tank', 'Tank <b>')).toBe(false);
+  expect(acceptsEditorName('Tank', 'T:newank')).toBe(false);
+  // An older name keeps the punctuation it already had while the rest is edited.
+  expect(acceptsEditorName('Legacy: Tank', 'Legacy: Tank 2')).toBe(true);
+  expect(acceptsEditorName('Legacy: Tank', 'Legacy:')).toBe(true);
+  expect(acceptsEditorName('Legacy: Tank', '')).toBe(true);
 });
 
 test('a rename takes the trimmed text; nothing left keeps the old name', () => {

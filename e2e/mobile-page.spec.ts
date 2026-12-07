@@ -624,19 +624,6 @@ test.describe('phone input', () => {
     await expect(page.locator('.game-canvas')).toHaveAttribute('data-avatar', 'shown');
     expect(errors).toEqual([]);
   });
-
-  test('wheel input reaches a list on the stage', async ({ page }) => {
-    await openMenu(page);
-    await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).tap();
-    await page.getByRole('button', { name: 'Weapons', exact: true }).tap();
-    const scroll = page.getByRole('scrollbar', { name: 'Scroll parts' });
-    await expect(scroll).toHaveAttribute('aria-valuenow', '0');
-    await page.getByRole('group', { name: 'Parts palette' }).hover();
-    await page.mouse.wheel(0, 100);
-    await expect
-      .poll(async () => Number(await scroll.getAttribute('aria-valuenow')))
-      .toBeGreaterThan(0);
-  });
 });
 
 // A tablet is a desktop under the plan's definition of a phone (a shorter screen side of 600 CSS

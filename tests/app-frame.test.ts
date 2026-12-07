@@ -4,8 +4,11 @@ import {
   addressText,
   entryScreen,
   parseAddress,
+  parseAddressTank,
   parseLocalTank,
   popAction,
+  workshopReferenceOfKey,
+  workshopTankKey,
   type FrameScreen,
 } from '../src/game/core/app-frame';
 
@@ -126,6 +129,62 @@ test('the editor address names only the tank, with no layout switch', () => {
     const text = addressText('/editor', id);
     expect(parseLocalTank(text.slice(text.indexOf('?')))).toBe(id);
   }
+});
+
+test('a workshop tank in the address: ?tank=<id> and ?tank=<id>&version=<n> (decision 3, plan G8)', () => {
+  const key = (search: string) => workshopReferenceOfKey(parseAddressTank(search));
+  expect(key('?tank=abc_DEF-1')).toEqual({ id: 'abc_DEF-1' });
+  expect(key('?tank=abc_DEF-1&version=3')).toEqual({ id: 'abc_DEF-1', version: 3 });
+  expect(key('?layout=x&version=3&tank=abc')).toEqual({ id: 'abc', version: 3 });
+  // A library tank stays a library tank, and its key is the bare id.
+  expect(parseAddressTank('?tank=local:L1')).toBe('L1');
+  expect(workshopReferenceOfKey('L1')).toBeNull();
+  // Spellings that name no tank: a bad id, a bad or repeated version, a repeated tank, the short `v`.
+  for (const bad of [
+    '',
+    '?version=2',
+    '?tank=',
+    '?tank=a b',
+    '?tank=a/b',
+    '?tank=abc&version=0',
+    '?tank=abc&version=x',
+    '?tank=abc&version=1&version=2',
+    '?tank=abc&tank=def',
+  ])
+    expect(parseAddressTank(bad)).toBeNull();
+  // The spelling is `version`, in full words (decision 3); a short `v` is an unknown part and is
+  // ignored, so the tank opens at the version the player has.
+  expect(key('?tank=abc&v=2')).toEqual({ id: 'abc' });
+});
+
+test('a workshop tank is written and read back as the same tank, and never as a library id', () => {
+  for (const ref of [{ id: 'abc' }, { id: 'abc', version: 12 }]) {
+    const k = workshopTankKey(ref);
+    for (const address of ['/editor', '/arena'] as const) {
+      const text = addressText(address, k);
+      expect(text).toBe(`${address}?tank=${ref.id}${ref.version ? `&version=${ref.version}` : ''}`);
+      expect(parseAddressTank(text.slice(text.indexOf('?')))).toBe(k);
+    }
+    expect(workshopReferenceOfKey(k)).toEqual(ref);
+    // Not on the other areas, as for a library tank.
+    expect(addressText('/library', k)).toBe('/library');
+    expect(addressText('/', k)).toBe('/');
+  }
+  // No library id can be taken for a workshop tank's key, whatever an imported file called it.
+  for (const id of ['workshop:abc', 'abc', 'workshop:abc@2', '@2']) {
+    expect(workshopReferenceOfKey(id)).toBeNull();
+    expect(workshopTankKey({ id: 'abc' })).not.toBe(id);
+  }
+});
+
+test('a key that was forged in an address is no workshop tank, and no library id either', () => {
+  // `%00` decodes to the NUL that starts a key: the address cannot carry one.
+  expect(parseLocalTank('?tank=local:%00workshop:abc@x')).toBeNull();
+  expect(parseAddressTank('?tank=local:%00workshop:abc@x')).toBeNull();
+  // A key with an id or a version that is not valid reads as none (it used to read as version NaN).
+  for (const bad of ['abc@x', 'abc@0', 'abc@1@2', 'a b', '@2', '', 'abc@'])
+    expect(workshopReferenceOfKey(`\u0000workshop:${bad}`)).toBeNull();
+  expect(workshopReferenceOfKey('\u0000workshop:abc@7')).toEqual({ id: 'abc', version: 7 });
 });
 
 test('an unknown address is refused wherever the frame is', () => {

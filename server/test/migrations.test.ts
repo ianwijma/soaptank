@@ -37,10 +37,15 @@ describe('the migrations', () => {
     expect(names('table').sort()).toEqual(tables.map((t) => getTableName(t)).sort());
     expect(names('trigger').sort()).toEqual(
       [
+        'bans_never_deleted',
+        'bans_only_marks',
         'moderation_log_never_deleted',
         'moderation_log_only_undone',
         'pack_entries_never_change',
         'pack_entries_never_deleted',
+        'reports_never_deleted',
+        'reports_only_handling_changes',
+        'reports_reason_known',
         'packs_never_change',
         'packs_never_deleted',
         'tank_versions_never_change',

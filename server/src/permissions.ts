@@ -98,6 +98,7 @@ export const PERMISSIONS = {
   restore_and_undo: [false, false, false, true],
   see_removed_tank: [false, false, false, true],
   end_sessions_of_other_account: [false, false, false, true],
+  erase_account: [false, false, false, true],
   change_server_settings: [false, false, false, true],
 } as const satisfies Record<string, readonly [boolean, boolean, boolean, boolean]>;
 
@@ -134,4 +135,20 @@ export function mayActOn(actor: Actor, target: Account, ownerDiscordId: string):
   if (actor.role === 'owner') return targetRole !== 'owner';
   if (actor.role === 'moderator') return targetRole === 'player';
   return false;
+}
+
+/**
+ * Whether the actor may remove or clear the reports of a tank this publisher made. A moderator the
+ * same way as `mayActOn` (a tank of a player, never of the owner, another moderator or their own
+ * account). The owner may do it for any tank, their own too: otherwise a report on the owner's own
+ * tank could never be handled by anyone. UNCONFIRMED reading: the plan gives only the owner power
+ * over moderators and says nothing about their tanks.
+ */
+export function mayModerateTankOf(
+  actor: Actor,
+  publisher: Account,
+  ownerDiscordId: string,
+): boolean {
+  if (actor.role === 'owner') return true;
+  return mayActOn(actor, publisher, ownerDiscordId);
 }

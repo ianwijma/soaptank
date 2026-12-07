@@ -1,0 +1,138 @@
+import { describe, expect, test } from 'bun:test';
+import { defaultProfile, validateProfile } from '../src/game/core/profile-validation';
+import {
+  PUBLISHED_MAX,
+  ownPublished,
+  recordPublished,
+  validPublished,
+} from '../src/game/core/published';
+import type { Subscription } from '../src/game/core/subscriptions';
+import { encodeBuildCode } from '../src/game/core/tank-code-v2';
+import type { TankDesign } from '../src/game/core/types';
+import { openWorkshopReference } from '../src/game/core/workshop-open';
+import { STARTER } from '../src/game/data/catalog';
+
+const own = (id: string): TankDesign => ({ ...STARTER, id, name: id });
+const CODE = encodeBuildCode({
+  enemy: true,
+  player: false,
+  parts: [{ type: 1003, x: 0, y: 0, rotation: 0, scale: 10000, twin: -1 }],
+});
+const sub = (id: string, version: number): Subscription => ({
+  id,
+  version,
+  code: CODE,
+  name: id,
+  handle: null,
+  latestVersion: version,
+  seenVersion: version,
+  uses: 0,
+});
+
+describe('published tanks', () => {
+  const profile = { ...defaultProfile(), tanks: [own('L1'), own('L2')] };
+
+  test('a publish is noted against the library tank, and the newer version replaces the older', () => {
+    const first = recordPublished(profile, 'L1', 'pops', 1);
+    expect(first.published).toEqual([{ id: 'pops', localId: 'L1', version: 1 }]);
+    const second = recordPublished(first, 'L1', 'pops', 2);
+    expect(second.published).toEqual([{ id: 'pops', localId: 'L1', version: 2 }]);
+    // The workshop tank may now be kept in another library tank (an edit is saved as a new tank).
+    const moved = recordPublished(second, 'L2', 'pops', 3);
+    expect(moved.published).toEqual([{ id: 'pops', localId: 'L2', version: 3 }]);
+    expect(profile.published).toEqual([]);
+  });
+
+  test('a link to a tank that is not in the library, a bad id or a bad version is refused', () => {
+    expect(recordPublished(profile, 'missing', 'pops', 1)).toBe(profile);
+    expect(recordPublished(profile, 'L1', 'bad id!', 1)).toBe(profile);
+    expect(recordPublished(profile, 'L1', 'pops', 0)).toBe(profile);
+    expect(recordPublished(profile, 'L1', 'pops', 1.5)).toBe(profile);
+  });
+
+  test('the link of an own tank is found only while its library tank is there', () => {
+    const linked = recordPublished(profile, 'L1', 'pops', 4);
+    expect(ownPublished(linked, 'pops')?.tank.id).toBe('L1');
+    expect(ownPublished(linked, 'other')).toBeNull();
+    expect(ownPublished({ ...linked, tanks: [own('L2')] }, 'pops')).toBeNull();
+  });
+
+  test('a stored list keeps well-formed links of tanks that are there, once each', () => {
+    const tanks = [own('L1'), own('L2')];
+    expect(
+      validPublished(
+        [
+          { id: 'a', localId: 'L1', version: 2 },
+          { id: 'a', localId: 'L2', version: 9 }, // the same workshop tank again
+          { id: 'b', localId: 'L1', version: 1 }, // the same library tank again
+          { id: 'c', localId: 'gone', version: 1 },
+          { id: 'bad id', localId: 'L2', version: 1 },
+          { id: 'd', localId: 'L2', version: 0 },
+          { id: 'e', localId: 'L2', version: 'x' },
+          null,
+          'text',
+        ],
+        tanks,
+      ),
+    ).toEqual([{ id: 'a', localId: 'L1', version: 2 }]);
+    expect(validPublished('x', tanks)).toEqual([]);
+    expect(PUBLISHED_MAX).toBe(200);
+  });
+
+  test('a profile from before the field has none, and the field is kept for tanks still there', () => {
+    expect(defaultProfile().published).toEqual([]);
+    expect(validateProfile({ version: 10 }, 10).published).toEqual([]);
+    const stored = {
+      tanks: [own('L1')],
+      published: [
+        { id: 'a', localId: 'L1', version: 2 },
+        { id: 'b', localId: 'deleted', version: 1 },
+      ],
+    };
+    expect(validateProfile(stored, 10).published).toEqual([{ id: 'a', localId: 'L1', version: 2 }]);
+  });
+});
+
+describe('what a workshop address opens', () => {
+  const base = {
+    ...defaultProfile(),
+    tanks: [own('L1')],
+    subscriptions: [sub('held', 2)],
+    published: [{ id: 'mine', localId: 'L1', version: 3 }],
+  };
+
+  test('an own published tank opens as the working copy of the next version', () => {
+    const opening = openWorkshopReference(base, { id: 'mine' });
+    if (opening.kind !== 'own') throw new Error(opening.kind);
+    expect(opening.tank.id).toBe('L1');
+    expect(opening.nextVersion).toBe(4);
+  });
+
+  test('a version named on an own tank is a look at that version, so the workshop is asked', () => {
+    expect(openWorkshopReference(base, { id: 'mine', version: 2 })).toEqual({
+      kind: 'fetch',
+      reference: { id: 'mine', version: 2 },
+    });
+  });
+
+  test('a subscribed tank opens from the profile, at the version held, with no network', () => {
+    const plain = openWorkshopReference(base, { id: 'held' });
+    expect(plain.kind === 'subscribed' && plain.subscription.version).toBe(2);
+    expect(openWorkshopReference(base, { id: 'held', version: 2 }).kind).toBe('subscribed');
+  });
+
+  test('another version than the one held, or a tank not held, is fetched', () => {
+    expect(openWorkshopReference(base, { id: 'held', version: 1 })).toEqual({
+      kind: 'fetch',
+      reference: { id: 'held', version: 1 },
+    });
+    expect(openWorkshopReference(base, { id: 'elsewhere' })).toEqual({
+      kind: 'fetch',
+      reference: { id: 'elsewhere' },
+    });
+  });
+
+  test('an own tank whose library tank is gone is no longer own', () => {
+    expect(openWorkshopReference({ ...base, tanks: [] }, { id: 'mine' }).kind).toBe('fetch');
+  });
+});

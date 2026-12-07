@@ -26,6 +26,8 @@ import {
 export class WorkshopList {
   private current: ListState = IDLE_LIST;
   private query: WorkshopQuery | null = null;
+  /** Calls made so far; the answer of any but the last one is dropped when it fails. */
+  private calls = 0;
   private readonly listeners = new Set<() => void>();
   /** Why the last call failed; null when it did not. */
   failure: WorkshopFailure | null = null;
@@ -76,13 +78,15 @@ export class WorkshopList {
   private async fetch() {
     const query = this.query!,
       key = listKey(query),
-      asked = this.current.nextPage;
+      asked = this.current.nextPage,
+      call = ++this.calls;
     try {
       const page = await this.client.list({ ...query, page: asked });
       this.set(pageArrived(this.current, key, page, asked));
     } catch (error) {
-      // Only a call for the list that is still shown counts; an old one fails in silence.
-      if (this.current.key !== key) return;
+      // Only the latest call counts; an old one fails in silence, also when the same request was
+      // asked again since (A, then B, then A: the first call of A must not fail the second).
+      if (call !== this.calls || this.current.key !== key) return;
       this.failure = error instanceof WorkshopError ? error.kind : 'unreachable';
       this.set(pageFailed(this.current, key));
     }

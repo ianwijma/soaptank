@@ -5,7 +5,8 @@ import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 
 // The Share button (docs/v2-plan.md, "Share button"). No tank is published yet, so every share is
-// the tank's code: in the library, the editor and the arena.
+// the tank's code: in the library and the arena. (The editor's own Share, with its empty-tank
+// message and its focus, is `e2e/editor-code-share.spec.ts`.)
 test.describe.configure({ mode: 'parallel' });
 
 const starter: TankDesign = builtInTanks.avatar_defaults[0];
@@ -100,27 +101,32 @@ test.describe('desktop', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the editor shares the build on screen and gives the focus back', async ({ page }) => {
+  // Replaces the old creator's save-dialog checks of the code box (step 9, row E22): the box
+  // selects its whole text when it takes the focus, and a refused clipboard says what to do.
+  test('the code box selects itself, and a refused clipboard says to copy by hand', async ({
+    page,
+  }) => {
     const errors = watchForPageErrors(page);
-    await openMenu(page);
-    await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
-    const share = page.locator('.creator-share');
-    // A build that cannot be saved has no code either: the editor says why.
-    await share.click();
-    const alert = page.getByRole('alertdialog');
-    await expect(alert).toContainText('You must have at least 1 bubble to share a tank');
-    await expect(panel(page)).toHaveCount(0);
-    await alert.getByRole('button', { name: 'Dismiss creator error' }).click();
-    await expect(alert).toHaveCount(0);
-    // One bubble, placed with the keyboard.
-    await page.getByRole('button', { name: 'Drag Small Bubble into design' }).press('Enter');
-    await page.keyboard.press('Enter');
-    await share.click();
-    await copiesCode(page);
-    await expect(page.locator('.creator')).toHaveAttribute('inert', '');
-    await page.keyboard.press('Escape');
-    await expect(panel(page)).toHaveCount(0);
-    await expect(share).toBeFocused();
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new DOMException('no', 'NotAllowedError')) },
+      }),
+    );
+    await openLibrary(page);
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await expect(codeBox(page)).toHaveValue(/^ST2\./);
+    await codeBox(page).focus();
+    expect(
+      await codeBox(page).evaluate((box: HTMLTextAreaElement | HTMLInputElement) => [
+        box.selectionStart,
+        box.selectionEnd === box.value.length,
+      ]),
+    ).toEqual([0, true]);
+    await copy(page).click();
+    await expect(panel(page).getByRole('status')).toHaveText(
+      'Select and copy the code from the box.',
+    );
     expect(errors).toEqual([]);
   });
 

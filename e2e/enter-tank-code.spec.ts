@@ -4,9 +4,10 @@ import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 
-// The "enter tank code" window (docs/v2-plan.md, "Enter tank code", step 9 row D4): the library,
-// the editor and the arena each open it; it shows the tank drawn with its facts; a bad or
-// oversized code says why and changes nothing; the tank is copied to the library from there.
+// The "enter tank code" window (docs/v2-plan.md, "Enter tank code", step 9 row D4): the library
+// and the arena open it; it shows the tank drawn with its facts; a bad or oversized code says why
+// and changes nothing; the tank is copied to the library from there. (The editor opens it too, but
+// loads the tank as its work instead of copying it: `e2e/editor-code-share.spec.ts`.)
 test.describe.configure({ mode: 'parallel' });
 
 const pasted: TankDesign & { sourceCode: string } = builtInTanks.avatar_defaults.find(
@@ -41,11 +42,6 @@ const entries: Record<string, (page: Page) => Promise<void>> = {
     await openMenu(page);
     await page.getByRole('button', { name: 'My tanks', exact: true }).click();
     await page.getByRole('button', { name: 'ENTER TANK CODE' }).click();
-  },
-  editor: async (page) => {
-    await openMenu(page);
-    await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
-    await page.getByRole('button', { name: 'Enter tank code', exact: true }).click();
   },
   arena: async (page) => {
     await openMenu(page);

@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { banHash, scramble, unscramble, type SecretKeys } from './crypto';
 import type { Connection, Db } from './db';
 import { newId } from './ids';
-import { packEntries, sessions, tanks, users } from './schema';
+import { bans, packEntries, sessions, tanks, users } from './schema';
 
 /**
  * The life of an account (docs/backend-security.md section 9, decisions 73 to 75, 81, 82, 86): found
@@ -72,6 +72,8 @@ export function loginAccount(
         banHash: keptBan ? hash : null,
       })
       .run();
+    // Banned from the start by the kept hash: its ban row has no giver and no written reason.
+    if (keptBan) tx.insert(bans).values({ userId: id, givenAt: now }).run();
     return { userId: id, created: true, returned: false };
   });
 }
@@ -163,26 +165,32 @@ export function eraseAccount(
   userId: string,
   now: number,
 ): boolean {
-  return connection.db.transaction((tx) => {
-    const account = tx.select().from(users).where(eq(users.id, userId)).get();
-    if (!account || account.erasedAt !== null) return false;
-    if (account.deletedAt === null) softDelete(tx, keys, userId, now);
-    const deleted = tx.select().from(users).where(eq(users.id, userId)).get()!;
-    const discordId = deleted.keptDiscordId;
-    tx.update(users)
-      .set({
-        keptDiscordId: null,
-        keptHandle: null,
-        erasedAt: now,
-        banHash:
-          deleted.bannedAt !== null && discordId !== null
-            ? banHash(keys, discordId)
-            : deleted.banHash,
-      })
-      .where(eq(users.id, userId))
-      .run();
-    return true;
-  });
+  return connection.db.transaction((tx) => eraseAccountIn(tx, keys, userId, now));
+}
+
+/** `eraseAccount` on a transaction, so a caller can log the erasure with it. */
+export function eraseAccountIn(tx: Tx, keys: SecretKeys, userId: string, now: number): boolean {
+  const account = tx.select().from(users).where(eq(users.id, userId)).get();
+  if (!account || account.erasedAt !== null) return false;
+  if (account.deletedAt === null) softDelete(tx, keys, userId, now);
+  const deleted = tx.select().from(users).where(eq(users.id, userId)).get()!;
+  const discordId = deleted.keptDiscordId;
+  tx.update(users)
+    .set({
+      keptDiscordId: null,
+      keptHandle: null,
+      erasedAt: now,
+      // An empty shell is nobody's moderator: it could never be returned to and the role would
+      // stay in the owner's list for good.
+      role: 'player',
+      banHash:
+        deleted.bannedAt !== null && discordId !== null
+          ? banHash(keys, discordId)
+          : deleted.banHash,
+    })
+    .where(eq(users.id, userId))
+    .run();
+  return true;
 }
 
 /**
@@ -194,14 +202,36 @@ export function banAccount(
   connection: Pick<Connection, 'db'>,
   userId: string,
   now: number,
+  given: BanGiven = {},
 ): boolean {
-  const changed = connection.db
+  return banAccountIn(connection.db, userId, now, given);
+}
+
+/** Who gave a ban and why, as the ban history keeps it (both may be empty). */
+export interface BanGiven {
+  by?: string | null;
+  reason?: string | null;
+}
+
+/** `banAccount` on a handle that may be a transaction, so a caller can log the ban with it. */
+export function banAccountIn(
+  db: Pick<Db, 'update' | 'insert'>,
+  userId: string,
+  now: number,
+  given: BanGiven = {},
+): boolean {
+  const changed = db
     .update(users)
     .set({ bannedAt: now })
     .where(and(eq(users.id, userId), isNull(users.bannedAt)))
     .returning({ id: users.id })
     .all();
-  return changed.length > 0;
+  if (changed.length === 0) return false;
+  // The ban history (decision 141): one row for this ban, active until it is ended.
+  db.insert(bans)
+    .values({ userId, givenAt: now, givenBy: given.by ?? null, reason: given.reason ?? null })
+    .run();
+  return true;
 }
 
 /**
@@ -209,18 +239,46 @@ export function banAccount(
  * one (an account made after an erasure started banned from it), so nobody stays banned by a hash
  * nobody can lift. The answer is whether there was a ban to lift.
  */
-export function unbanAccount(connection: Pick<Connection, 'db'>, userId: string): boolean {
-  return connection.db.transaction((tx) => {
-    const account = tx.select().from(users).where(eq(users.id, userId)).get();
-    if (!account || (account.bannedAt === null && account.banHash === null)) return false;
-    tx.update(users).set({ bannedAt: null }).where(eq(users.id, userId)).run();
-    // Every account that carries the same hash is the same ban (the erased shell and the account
-    // that started banned from it): lift it on all of them, whichever one was unbanned.
-    if (account.banHash !== null)
-      tx.update(users)
-        .set({ banHash: null, bannedAt: null })
-        .where(and(eq(users.banHash, account.banHash), isNotNull(users.banHash)))
-        .run();
-    return true;
-  });
+export function unbanAccount(
+  connection: Pick<Connection, 'db'>,
+  userId: string,
+  ended: BanEnded = {},
+): boolean {
+  return connection.db.transaction((tx) => unbanAccountIn(tx, userId, ended));
+}
+
+/** When a ban ended and by whom, for the ban history. The time is the clock's when left out. */
+export interface BanEnded {
+  now?: number;
+  by?: string | null;
+}
+
+/** `unbanAccount` on a handle that may be a transaction, so a caller can log the unban with it. */
+export function unbanAccountIn(
+  tx: Pick<Db, 'select' | 'update'>,
+  userId: string,
+  ended: BanEnded = {},
+): boolean {
+  const account = tx.select().from(users).where(eq(users.id, userId)).get();
+  if (!account || (account.bannedAt === null && account.banHash === null)) return false;
+  const at = ended.now ?? Date.now();
+  const lifted = [userId];
+  tx.update(users).set({ bannedAt: null }).where(eq(users.id, userId)).run();
+  // Every account that carries the same hash is the same ban (the erased shell and the account
+  // that started banned from it): lift it on all of them, whichever one was unbanned.
+  if (account.banHash !== null) {
+    const same = tx
+      .update(users)
+      .set({ banHash: null, bannedAt: null })
+      .where(and(eq(users.banHash, account.banHash), isNotNull(users.banHash)))
+      .returning({ id: users.id })
+      .all();
+    for (const other of same) if (other.id !== userId) lifted.push(other.id);
+  }
+  // Their ban rows end (and stay as history).
+  tx.update(bans)
+    .set({ endedAt: at, endedBy: ended.by ?? null })
+    .where(and(inArray(bans.userId, lifted), isNull(bans.endedAt)))
+    .run();
+  return true;
 }

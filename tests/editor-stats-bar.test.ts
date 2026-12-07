@@ -63,6 +63,21 @@ describe('the new editor stats bar', () => {
     expect(bar.speed).not.toContain('%');
   });
 
+  // Replaces the old creator's `part-snapshots` browser spec.
+  test('the tier follows the size of the bodies, not a large weapon mounted on them', () => {
+    const bodies: TankPart[] = Array.from({ length: 4 }, (_, i) => ({
+      ...part(1004, `body-${i}`),
+      x: i * 70 - 105,
+      radius: 28.75,
+    }));
+    const gun: TankPart = { ...part(4013, 'gun'), y: -80, scale: 3 };
+    const bar = editorStatsBar([...bodies, gun], false, 6);
+    expect(bar.tierNumber).toBe(3);
+    expect(bar.tier).toBe('Tier 3');
+    // The bodies alone are the same tier.
+    expect(editorStatsBar(bodies, false, 6).tierNumber).toBe(3);
+  });
+
   test('a build over a limit says so', () => {
     const heavy = Array.from({ length: 30 }, (_, i) => part(4013, `w${i}`)),
       bar = editorStatsBar(heavy, true, 6);

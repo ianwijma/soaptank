@@ -1,0 +1,167 @@
+import { ownKey, stampLibrary, subscribedKey } from '../core/library-order';
+import { OWN_NAME_MAX, OWN_TANKS_MAX } from '../core/profile-validation';
+import {
+  hasUnseenVersion,
+  markSeen,
+  noteLatest,
+  pickVersion,
+  subscribe,
+  subscriptionOf,
+  subscriptionOfId,
+  subscriptionTankId,
+  unsubscribe,
+  type Subscription,
+} from '../core/subscriptions';
+import { decodeBuildCode } from '../core/tank-code-v2';
+import type { Profile, TankDesign } from '../core/types';
+import type { WorkshopTank } from '../core/workshop-api';
+import { difficulty } from '../data/catalog';
+import { designFromBuild } from './tank-code-build';
+import { workshop, type WorkshopClient } from './workshop-client';
+
+/**
+ * Workshop tanks in the player's library (decisions 101 to 103): what the game does with a
+ * subscription, with no screen in it. The profile holds the list; the network is used only to
+ * fetch the tank to subscribe to, and only when the player asks.
+ */
+
+/** What shows for a tank whose publisher left. */
+export const DELETED_USER = 'deleted user';
+
+/**
+ * The design a subscription draws and plays as, or null when its code cannot be read. It is the
+ * code's own build (the role marks of the code decide the role, as for any code), under the
+ * name and the publisher the workshop gave, with an id that names the tank and its version.
+ */
+export function subscriptionDesign(subscription: Subscription): TankDesign | null {
+  try {
+    const design = designFromBuild(decodeBuildCode(subscription.code), subscription.code);
+    return {
+      ...design,
+      id: subscriptionTankId(subscription.id),
+      name: subscription.name,
+      author: subscription.handle ?? DELETED_USER,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Fetches a tank (at a version, or the latest) as a subscription. Throws a `WorkshopError`. */
+export async function fetchSubscription(
+  id: string,
+  version?: number,
+  client: () => WorkshopClient = workshop,
+): Promise<Subscription> {
+  return subscriptionOf(await client().tank(id, version));
+}
+
+export type SubscribeProfile = {
+  status: 'subscribed' | 'already' | 'full' | 'unreadable';
+  profile: Profile;
+};
+
+/**
+ * The profile with the tank subscribed to, unless it is subscribed already or the list is full. A
+ * new subscription is the library's newest entry (`now` is the time, decision 140).
+ */
+export function subscribeProfile(
+  profile: Profile,
+  subscription: Subscription,
+  now: number,
+): SubscribeProfile {
+  const result = subscribe(profile.subscriptions, subscription);
+  if (result.status !== 'subscribed') return { status: result.status, profile };
+  return {
+    status: 'subscribed',
+    profile: stampLibrary(
+      { ...profile, subscriptions: result.subscriptions },
+      subscribedKey(subscription.id),
+      now,
+    ),
+  };
+}
+
+/** The profile without the subscription. Its favorite mark stays, as a gone tank's does. */
+export function unsubscribeProfile(profile: Profile, id: string): Profile {
+  if (!subscriptionOfId(profile.subscriptions, id)) return profile;
+  return stampLibrary(
+    { ...profile, subscriptions: unsubscribe(profile.subscriptions, id) },
+    subscribedKey(id),
+    0,
+  );
+}
+
+/**
+ * The subscription at the version the player picked (the version picker; decision 103). It was
+ * changed, so it moves to the front of the library order. Nothing else is ever moved to a version.
+ */
+export function pickVersionProfile(profile: Profile, tank: WorkshopTank, now: number): Profile {
+  const held = subscriptionOfId(profile.subscriptions, tank.id);
+  const picked = held && pickVersion(held, tank);
+  if (!picked) return profile;
+  return stampLibrary(replaceSubscription(profile, picked), subscribedKey(tank.id), now);
+}
+
+/** A look at the workshop found the newest version of a subscribed tank: noted, nothing else moves. */
+export function noteLatestProfile(
+  profile: Profile,
+  id: string,
+  latestVersion: number,
+  uses?: number,
+): Profile {
+  const held = subscriptionOfId(profile.subscriptions, id);
+  return held ? replaceSubscription(profile, noteLatest(held, latestVersion, uses)) : profile;
+}
+
+/** The player opened the version picker of a tank: its newest version counts as seen. */
+export function markSeenProfile(profile: Profile, id: string): Profile {
+  const held = subscriptionOfId(profile.subscriptions, id);
+  return held && hasUnseenVersion(held) ? replaceSubscription(profile, markSeen(held)) : profile;
+}
+
+function replaceSubscription(profile: Profile, next: Subscription): Profile {
+  return {
+    ...profile,
+    subscriptions: profile.subscriptions.map((held) => (held.id === next.id ? next : held)),
+  };
+}
+
+export type CopyResult =
+  /** An own, editable tank now in the library; the subscription stays. */
+  | { status: 'copied'; profile: Profile; tank: TankDesign }
+  /** The library holds as many own tanks as a profile keeps. */
+  | { status: 'full'; profile: Profile }
+  /** The subscription's code cannot be read. */
+  | { status: 'unreadable'; profile: Profile };
+
+/**
+ * "Copy to library" (decision 102): an editable copy of the subscribed tank at the version held,
+ * as the player's own tank with a new library id. The code stays on it, so a copy that is not
+ * changed keeps its role marks. Each press makes one more copy.
+ */
+export function copySubscription(
+  profile: Profile,
+  subscription: Subscription,
+  now: number,
+): CopyResult {
+  const design = subscriptionDesign(subscription);
+  if (!design) return { status: 'unreadable', profile };
+  if (profile.tanks.length >= OWN_TANKS_MAX) return { status: 'full', profile };
+  const tank: TankDesign = {
+    ...design,
+    // An own tank's name is kept to 100 characters (`validateDesign`), or it would vanish on reload.
+    name: design.name.slice(0, OWN_NAME_MAX),
+    id: `L${profile.nextTankId}`,
+    difficulty: difficulty(design),
+  };
+  return {
+    status: 'copied',
+    tank,
+    profile: stampLibrary(
+      { ...profile, tanks: [...profile.tanks, tank], nextTankId: profile.nextTankId + 1 },
+      ownKey(tank.id),
+      now,
+    ),
+  };
+}
