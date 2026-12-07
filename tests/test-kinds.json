@@ -250,6 +250,7 @@
     "win-lifecycle.test.ts": "engine",
     "win-screen.test.ts": "presentation",
     "window-view.test.ts": "engine",
+    "workshop-client.test.ts": "engine",
     "world-commands.test.ts": "engine",
     "world-display.test.ts": "presentation",
     "world-layer.test.ts": "presentation",
@@ -319,6 +320,7 @@
     "editor-save.spec.ts": "presentation",
     "editor-placed.spec.ts": "presentation",
     "editor-right-dock.spec.ts": "presentation",
+    "editor-run.spec.ts": "engine",
     "editor-session.spec.ts": "engine",
     "editor-test-arena.spec.ts": "presentation",
     "effect-ownership.spec.ts": "presentation",
@@ -421,6 +423,7 @@
     "wide-view.spec.ts": "presentation",
     "win-backdrop.spec.ts": "presentation",
     "win-lifecycle.spec.ts": "engine",
-    "window-shell.spec.ts": "presentation"
+    "window-shell.spec.ts": "presentation",
+    "workshop-offline.spec.ts": "engine"
   }
 }

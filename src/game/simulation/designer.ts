@@ -27,9 +27,9 @@ export function validateBuild(
     errors: string[] = [];
   const prerequisite = creatorSavePrerequisite(design);
   if (prerequisite) errors.push(prerequisite);
-  if (design.classId > maxClass) errors.push(`This build exceeds class ${maxClass}.`);
+  if (design.classId > maxClass) errors.push(`This build exceeds Tier ${maxClass}.`);
   if (maxClass < 6 && design.parts.some((p) => partExtent(p) > CLASS_RINGS[maxClass - 1]))
-    errors.push(`Place every part inside the class ${maxClass} ring.`);
+    errors.push(`Place every part inside the Tier ${maxClass} ring.`);
   if (bp > 100) errors.push('Exceeds maximum complexity (100 BP).');
   const budget = design.avatar
     ? gunBudget(design.classId, level)
@@ -46,7 +46,7 @@ export function validateBuild(
       def.classCost &&
       (def.lower ? design.classId > def.classCost : design.classId < def.classCost)
     )
-      errors.push(`${def.name} requires a ${def.lower ? 'smaller' : 'larger'} class.`);
+      errors.push(`${def.name} requires a ${def.lower ? 'smaller' : 'larger'} Tier.`);
     if (design.avatar && !partUnlocked(def.id, level, unlockedParts))
       errors.push(`${def.name} unlocks at tank level ${def.tier}.`);
   }

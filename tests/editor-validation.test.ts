@@ -7,6 +7,31 @@ import {
   acceptedEditorParts,
   undoEditorSnapshot,
 } from '../src/game/simulation/editor-history';
+import { validateBuild } from '../src/game/simulation/designer';
+import { affordabilityHint } from '../src/game/simulation/editor-palette';
+import { placementNote } from '../src/game/core/editor-available';
+import { partById, STARTER as starter } from '../src/game/data/catalog';
+
+test('the editor says "Tier", never "class", in what it tells the player (decision 27)', () => {
+  const words = /\bclass(es)?\b/i;
+  for (const message of Object.values(CREATOR_EDIT_ERRORS)) expect(message).not.toMatch(words);
+  expect(CREATOR_EDIT_ERRORS[3]).toBe('Your parts require a smaller Tier.');
+  expect(CREATOR_EDIT_ERRORS[4]).toBe('Your parts require a larger Tier.');
+  expect(CREATOR_EDIT_ERRORS[5]).toBe('Exceeds your maximum Tier.');
+  // A part with a tier limit, in the palette's hint and in the card's note.
+  const limited = partById(3017)!;
+  expect(limited.classCost).toBeGreaterThan(0);
+  for (const reason of ['minimum-class', 'maximum-class'] as const) {
+    expect(affordabilityHint(limited, reason)).toMatch(/^Requires Tier \d or (higher|lower)\.$/);
+    expect(placementNote(limited, { locked: false, reason }, { budget: 99, gp: 0, bp: 0 })).toMatch(
+      /^needs Tier \d or (more|less)$/,
+    );
+  }
+  // The build check's messages (`validateBuild`) follow.
+  const errors = validateBuild({ ...starter, classId: 4 }, 1, 2);
+  expect(errors).toContain('This build exceeds Tier 2.');
+  for (const error of errors) expect(error).not.toMatch(words);
+});
 
 const part = (type: number, key = String(type)): TankPart => ({
   key,

@@ -27,7 +27,7 @@ interface BuiltInTankEntry {
   code: string;
 }
 /**
- * The design of a built-in tank; its code is its roster identity (`sourceCode`). This is the one
+ * The design of a built-in tank; its id and code are its roster identity. This is the one
  * place that reads a code with the lower hit size floor (decision 84): the Boss's hit circles are
  * hand-set and some are smaller than its art. A code a player brings in is never read this way.
  */

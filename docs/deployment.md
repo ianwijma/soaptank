@@ -64,6 +64,24 @@ A tank code that comes in goes through `checkTankCode` (`server/src/tank-submiss
 
 `e2e/server-stats.spec.ts` shows the browser and the server give identical stats: the 75 built-in tanks and a set of abusive builds (stacked, tiny, scattered, at the limits) are run in Chrome (V8) and in Bun (JavaScriptCore), and the codes, the editor path's stats and the server's verdict and stats must be equal.
 
+### Public reads
+
+The workshop's browse and tank data are public reads (`server/src/routes/tanks.ts`, `routes/public.ts`). They never read a login, so the answer is the same for everyone, and any site may read them without a cookie. Cloudflare may keep a `200` for a short time. Everything else is `no-store`.
+
+| Address (API host) | Answer |
+| --- | --- |
+| `GET /tanks?tier=<1-6>[&type=player\|enemy][&author=<handle>][&sort=newest\|updated\|most-used\|most-used-recent][&page=<n>]` | A page of 20 cards: name, publisher handle (`null` for a deleted account), version, code, tier, level from which a player can use it, role marks, overall and recent use. The tier is required. A removed tank is never in it; a tank its author hid from their own page is |
+| `GET /tanks/<id>` | The tank with its latest version (code, note, stats) and the list of versions |
+| `GET /tanks/<id>/versions/<n>` | The same, with version `n` |
+
+| Header | Value |
+| --- | --- |
+| `Access-Control-Allow-Origin` | `*`; never `Allow-Credentials` |
+| `Cache-Control` | `public, s-maxage=60` on a `200`; `no-store` on every error |
+| `X-Content-Type-Options`, `Content-Security-Policy` | `nosniff`, `default-src 'none'; frame-ancestors 'none'` |
+
+An unknown or repeated part of a list address is refused with `400`, a number has one spelling (`01` is refused), and a tank's address takes no query at all, so no one can make endless distinct cached copies of one answer, and a purge by address reaches every copy. A list can still be spelled with its parts in another order or with a default written out; lists rely on their short cache time, not on a purge. Pages stop at 1000. The Cloudflare cache rule that lists these paths (and bypasses all others) is part of the deploy row. The page size, the `s-maxage`, the sort names and the API's own addresses are UNCONFIRMED starting choices.
+
 ### The data
 
 The program brings the data file up to date when it starts (`server/src/migrate.ts`: every migration not yet recorded runs once, in order, in one transaction). Migrations are hand-written SQL in `server/src/migrations/`, listed in `meta/_journal.json`, and only ever added: a change to the data is a new file, never an edit of an old one. The tables are in `server/src/schema.ts`; a test compares that file with the migrated database. The image carries the migrations next to the bundle (`/app/migrations`).

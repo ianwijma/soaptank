@@ -9,9 +9,9 @@ export type CreatorEditError = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const CREATOR_EDIT_ERRORS = {
   1: 'Exceeds maximum tank size',
   2: 'Not enough Gun Points!',
-  3: 'Your parts require a smaller class.',
-  4: 'Your parts require a larger class.',
-  5: 'Exceeds your maximum class.',
+  3: 'Your parts require a smaller Tier.',
+  4: 'Your parts require a larger Tier.',
+  5: 'Exceeds your maximum Tier.',
   6: 'Exceeds max complexity.',
   7: 'You may only place one type of Behavior Part.',
 } as const;
@@ -68,7 +68,10 @@ export function editorSaveCheck(
     blocked: invalid.length > 0 || limit !== 0,
     limit,
     invalid,
-    message: invalid.length ? PAST_EDGE_MESSAGE : creatorLimitMessage(limit),
+    // A build over the tier its level allows says so (the old creator's words): its parts are past
+    // that tier's ring too, but the size is the reason. Otherwise a part past the edge comes first.
+    message:
+      invalid.length && limit !== 1 && limit !== 5 ? PAST_EDGE_MESSAGE : creatorLimitMessage(limit),
   };
 }
 

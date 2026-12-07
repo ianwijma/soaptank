@@ -410,9 +410,11 @@ Background, facts and not decisions: the new code derives a part's hit circle fr
 | Topic | Decision | State |
 | --- | --- | --- |
 | Hit size as a part property (workstream D, "New tank code") | A part may carry its own hit size, separate from the art size, in the tank code. The boss and Ajax then convert to the new code unchanged, with no special case. The maintainer's reason: future bosses and community bosses will be made in the same editor and need the same. | Decided |
-| Limits of the hit size (workstream D) | Only larger than the art, never smaller: 100 % (the art) up to 500 %. | Decided |
+| Limits of the hit size (workstream D) | For player-made tanks: only larger than the art, never smaller: 100 % (the art) up to 500 %. The built-in tanks may carry smaller values (see "Hit size below the art"). | Decided |
 | Who may use a hit size (workstream D) | Any tank, not only bosses, "just to make it easier". | Decided |
 | Hit size in the editor (workstream E, "Right dock") | The editor has a Hit size control, and a part whose hit size is larger than its art must show that on the tank in the editor. | Decided |
+| Hit size below the art (workstream D) | Fact: 22 boss parts have a hand-set hit circle smaller than the art (lowest 62.2 %). Decision: player-made tanks stay at 100 to 500 % (the limits row above stands); the built-in tanks alone may carry smaller values, as trusted data. The boss plays exactly as today. | Decided |
+| Original Bubble Tanks codes (workstream D, "New tank code") | Left open. The old version-1 format is very probably the original game's and such a code already converts today, but no player-made code from the original game exists in the repo to prove it. It stays unconfirmed until real codes turn up (for example in the workshop beta). | Open (UNCONFIRMED) |
 
 Readings that go beyond the maintainer's words, not confirmed:
 
@@ -420,7 +422,7 @@ Readings that go beyond the maintainer's words, not confirmed:
 
 ### Decided on 2026-12-07, for step 9 (security)
 
-The maintainer answered the open choices of the backend security design (`docs/backend-security.md`, pull request #215, which the maintainer has not approved yet). Where a row differs from an earlier row or from the text of section 4 or workstream G, these hold. The Topic column names the line each one settles.
+The maintainer answered the open choices of the backend security design (`docs/backend-security.md`, pull request #215, approved by the maintainer on 2026-12-07). Where a row differs from an earlier row or from the text of section 4 or workstream G, these hold. The Topic column names the line each one settles.
 
 | Topic | Decision | State |
 | --- | --- | --- |
@@ -441,13 +443,19 @@ The maintainer answered the open choices of the backend security design (`docs/b
 | A returning account (workstream G, "Moderation and removal", G17) | Gets everything back: the username if it is still free (otherwise a new one), the private library, and the name back on the tanks it published. | Decided |
 | Full erasure (workstream G, "Moderation and removal", G17) | Removes the Discord id and the private library. Published tanks stay under "deleted user". Reports the person filed stay, without a name. | Decided |
 | Two-step login check (workstream G, "Moderation and removal") | Moderators and the owner must log in again at least every 7 days to keep their powers. As a player their session lasts as usual. | Decided |
+| What a banned player may do (workstream G, "Bans and appeals") | Only: browse, subscribe, play, own a library, log out, delete their own account. So not: pick a handle, publish, rename or hide a tank, report. This settles the design document's plan reading about a banned player's handle, rename and hide rights: they have none. | Decided |
+| Use counts of a banned player (workstream G, "Popularity") | "Ideally not" counted. The lead's reading: use counts are sent without a login, so only a banned player who is logged in can be recognised and left out; a logged-out one cannot be told apart from anyone else. | Decided; the lead's reading is UNCONFIRMED |
+| Reports of a returning account (workstream G, "Moderation and removal", G17) | The name comes back on the reports that person filed, as on their published tanks. | Decided |
+| Numbers of the two per-address limits (workstream G, "Popularity") | The builder picks starting values and lists them as UNCONFIRMED, as for the other limit numbers. | Decided |
+| Approval of the security design (section 8, step 9) | `docs/backend-security.md` (pull request #215) is approved by the maintainer on 2026-12-07, with the answers above written in. Login and roles may be built. | Decided |
 
 Readings that go beyond the maintainer's words, not confirmed:
 
 - **UNCONFIRMED: no hard upper limit on a session.** The lead's reading of "maybe with no limit, I don't know" is that a session that is used keeps being extended with no maximum age. The maintainer has not confirmed it.
 - **UNCONFIRMED: "username" in the deletion row.** Read as the publisher handle, the only name the server keeps.
+- **UNCONFIRMED: the lead's reading of the banned player's use counts**, as in its row.
 
-Left open by these decisions: nothing. The four questions that the first answers raised (what a returning account gets back, what erasure removes, the per-address limits, the two-step re-check) are answered in the last four rows. The design document (`docs/backend-security.md`) lists the readings that are still unconfirmed, such as how the old username is stored (a build choice).
+Left open by these decisions: nothing. The four questions that the first answers raised (what a returning account gets back, what erasure removes, the per-address limits, the two-step re-check) are answered in the four rows after them, and the last two gaps in the rows on reports of a returning account and the limit numbers. The design document (`docs/backend-security.md`) lists the readings that are still unconfirmed, such as how the old username is stored (a build choice).
 
 ### Workshop
 
@@ -638,7 +646,7 @@ A second container in the homelab k3s cluster, behind Cloudflare, like the front
 
 ### Security
 
-To be designed before the backend is built:
+To be designed before the backend is built. The design is in [backend-security.md](backend-security.md), approved by the maintainer on 2026-12-07.
 
 - **Login.** Discord sign-in with the standard protection against forged login responses.
 - **Sessions.** A cookie the page's scripts cannot read, sent only over HTTPS, and revocable on the server. The site and the API address count as different origins, so the server lists exactly which origin may call it with a login.
@@ -1118,7 +1126,7 @@ Today the menu has no Continue button. Its "Use saved avatars from previous game
 
 - **Full code.** Holds a whole tank. It is text to copy and paste. Entering one in the "enter tank code" window shows the tank, and the player can then copy it to the library, edit it or try it.
 - **Workshop reference.** A short id pointing to a published tank, which is also what a link carries. Opening one shows the tank's workshop page, where the player can subscribe.
-- **What goes in a full code.** The player-or-enemy flag, and each part in layer order with its type, position, rotation, scale and twin. Twins are referenced by position in the list. A part may also carry its own hit size, separate from its art size (decided on 2026-12-07): from 100 % (the art) up to 500 %, never smaller. Any tank may use it, not only bosses.
+- **What goes in a full code.** The player-or-enemy flag, and each part in layer order with its type, position, rotation, scale and twin. Twins are referenced by position in the list. A part may also carry its own hit size, separate from its art size (decided on 2026-12-07): for player-made tanks from 100 % (the art) up to 500 %, never smaller; the built-in tanks alone may carry smaller values, as trusted data. Any tank may use it, not only bosses.
 - **What stays out.** Name, author and ids travel beside the code. Tier, health, speed, reward and difficulty are calculated from the build (workstream K). Each part's radius is looked up from its type and scale, not stored; a part's own hit size is carried in the code (how a part without one is stored is for workstream D to settle, UNCONFIRMED). Today's built-in parts with a hand-set larger circle (157 parts of the boss and 2 of Ajax) therefore convert to the new code unchanged, with no special case.
 - **The flag stays.** Weapons are registered differently for player and enemy tanks (`src/game/simulation/tank.ts`), so a build is made for one role.
 - **Exact rules for numbers.** One fixed precision, allowed ranges, rotations folded into one range, and a single form of zero. The same placement must always give the same characters.
@@ -1519,7 +1527,7 @@ Also decided for step 9 on 2026-12-07 and recorded in section 2 ("Decided on 202
 
 Also decided for step 9 on 2026-12-07 and recorded in section 2 ("Decided on 2026-12-07, for step 9 (editor spec questions)"): the Save button, the "Not published" label, the role checkboxes in the Save step, renaming, the editor in a run, the scale control back with its 25 to 300 % range, the category names, dropping Align centre and Load tank, no mini-map on a phone, the mirror buttons as the only mirror control, X and Y in hundredths, the nudge steps 1, 10, 50 and 100, parts past the edge, the shortcuts, snapping to each active mirror line and the rotation input.
 
-Also decided for step 9 on 2026-12-07 and recorded in section 2 ("Decided on 2026-12-07, for step 9 (upgrade screen)"): the 4 Suggested tanks and how they are filled, favorites per profile slot, the suggestions' own seeded generator, the upgrade screen filling the whole view, a seeded three of many favorites, the current tank left out, and no Edit button on Browse rows. In "(hit size)": a hit size per part, from 100 % to 500 % of the art, for any tank, with a control and a sign in the editor. In "(security)": the session lifetime, open public reads, previews without login, the API host `api-soaptank.wijma.cloud` and no domain move, who may ban, secrets by the homelab's method, soft deletion of accounts with erasure on request, a ban surviving erasure, no IP addresses kept, the privacy page with login, the display name used once at import, and two-step login for moderators and the owner.
+Also decided for step 9 on 2026-12-07 and recorded in section 2 ("Decided on 2026-12-07, for step 9 (upgrade screen)"): the 4 Suggested tanks and how they are filled, favorites per profile slot, the suggestions' own seeded generator, the upgrade screen filling the whole view, a seeded three of many favorites, the current tank left out, and no Edit button on Browse rows. In "(hit size)": a hit size per part, from 100 % to 500 % of the art for player-made tanks (the built-in tanks alone may carry smaller values), for any tank, with a control and a sign in the editor. In "(security)": the session lifetime, open public reads, previews without login, the API host `api-soaptank.wijma.cloud` and no domain move, who may ban, secrets by the homelab's method, soft deletion of accounts with erasure on request, a ban surviving erasure, no IP addresses kept, the privacy page with login, the display name used once at import, and two-step login for moderators and the owner.
 
 Also decided, and recorded in the sections above: Soap Tank never reads another game's files, music included, and gets its own music; the data in `src/game/data` is hand-maintained source; a use counts once per run, with no daily cap per device; the role rule (workstream G); the license is `AGPL-3.0-only`; no contributor agreement for now; full health after an upgrade, with survival of several hits tuned later rather than guaranteed now; tiers 7 and 8 open only after the first boss; the built-in tanks are converted to the new format (workstreams D and K); no trademark search for the name.
 

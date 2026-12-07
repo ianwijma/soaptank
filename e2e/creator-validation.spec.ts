@@ -108,7 +108,7 @@ test(`resize rejection restores pre-click snapshot and accepted no-op/import und
   expect((await readCreatorDesign(page)).parts.find((p) => p.key === 'body')?.x).toBe(1);
   await page.getByLabel('Part scale').press('Home');
   const alert = page.getByRole('alertdialog', { name: 'Tank creator error' });
-  await expect(alert).toContainText('Your parts require a larger class.');
+  await expect(alert).toContainText('Your parts require a larger Tier.');
   expect((await readCreatorDesign(page)).parts).toEqual(original.parts);
   const screenshot = await page.locator('.creator').screenshot({
     path: `test-results/editor-resize-reverted.png`,
