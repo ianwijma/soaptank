@@ -357,6 +357,7 @@
     "shield-ownership.spec.ts": "engine",
     "shield-turret-reachability.spec.ts": "engine",
     "special-projectiles.spec.ts": "engine",
+    "subscribed-enemies.spec.ts": "presentation",
     "svg-masks.spec.ts": "presentation",
     "tactical-hud.spec.ts": "presentation",
     "tank-address.spec.ts": "engine",

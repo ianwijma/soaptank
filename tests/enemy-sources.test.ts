@@ -5,8 +5,10 @@ import {
   enemySourcesOf,
   LIBRARY_SOURCE,
   SOURCE_COUNT_MAX,
+  SUBSCRIBED_SOURCE,
   validEnemySources,
   withLibrary,
+  withSubscribed,
   type EnemySources,
 } from '../src/game/core/enemy-sources';
 import { validateProfile, defaultProfile } from '../src/game/core/profile-validation';
@@ -75,6 +77,65 @@ describe('the community pool', () => {
     expect(communityTanks({ ...on, mix: 'community' }, library)).toEqual([mine]);
     expect(communityTanks({ ...on, mix: 'builtin' }, library)).toEqual([]);
     expect(communityTanks({ mix: 'mixed', sources: [] }, library)).toEqual([]);
+  });
+});
+
+describe('subscribed tanks as enemies (decision 151)', () => {
+  const followed = { ...STARTER, id: 'workshop:abc', name: 'Followed', avatar: false };
+  const followedAvatar = { ...STARTER, id: 'workshop:def', name: 'Mine to drive', avatar: true };
+  const subscribed = [followed, followedAvatar];
+
+  test('they are in the pool only when their own source is on', () => {
+    const off: EnemySources = { mix: 'mixed', sources: [LIBRARY_SOURCE] };
+    expect(communityTanks(off, [mine], subscribed)).toEqual([mine]);
+    expect(communityTanks({ mix: 'mixed', sources: [] }, [mine], subscribed)).toEqual([]);
+    const on: EnemySources = { mix: 'mixed', sources: [SUBSCRIBED_SOURCE] };
+    // The player-role tank is the player's to drive, never an enemy.
+    expect(communityTanks(on, [mine], subscribed)).toEqual([followed]);
+    expect(communityTanks({ ...on, mix: 'community' }, [], subscribed)).toEqual([followed]);
+    expect(communityTanks({ ...on, mix: 'builtin' }, [], subscribed)).toEqual([]);
+  });
+  test('with both sources on the library comes first, and nothing passed means none', () => {
+    const both: EnemySources = { mix: 'mixed', sources: [LIBRARY_SOURCE, SUBSCRIBED_SOURCE] };
+    expect(communityTanks(both, [mine], subscribed)).toEqual([mine, followed]);
+    expect(communityTanks(both, [mine])).toEqual([mine]);
+  });
+  test('switching them on takes a built-in choice to mixed, and off leaves the other sources', () => {
+    expect(withSubscribed(DEFAULT_ENEMY_SOURCES, true)).toEqual({
+      mix: 'mixed',
+      sources: [SUBSCRIBED_SOURCE],
+    });
+    const both = withSubscribed({ mix: 'community', sources: [LIBRARY_SOURCE] }, true);
+    expect(both).toEqual({ mix: 'community', sources: [LIBRARY_SOURCE, SUBSCRIBED_SOURCE] });
+    expect(withSubscribed(both, false)).toEqual({ mix: 'community', sources: [LIBRARY_SOURCE] });
+    expect(withSubscribed({ mix: 'community', sources: [SUBSCRIBED_SOURCE] }, false)).toEqual({
+      mix: 'builtin',
+      sources: [],
+    });
+    // The library switch leaves them alone.
+    expect(withLibrary(both, false).sources).toEqual([SUBSCRIBED_SOURCE]);
+  });
+  test('a stored choice keeps the source', () => {
+    const choice: EnemySources = { mix: 'mixed', sources: [SUBSCRIBED_SOURCE] };
+    expect(validEnemySources(JSON.parse(JSON.stringify(choice)))).toEqual(choice);
+  });
+  test('a run keeps the designs it began with: its save has them at that version, whatever is picked later', () => {
+    const choice: EnemySources = { mix: 'community', sources: [SUBSCRIBED_SOURCE] };
+    const tanks = communityTanks(choice, [], subscribed);
+    const saved = captureCheckpoint(worldOf(tanks, choice));
+    if (!saved.safe) throw new Error(saved.reason);
+    // A later pick changes the subscription, never the run's copy.
+    const picked = { ...followed, name: 'Followed v2', life: followed.life + 1 };
+    expect(communityTanks(choice, [], [picked])[0].name).toBe('Followed v2');
+    const restored = restoreCheckpoint(JSON.parse(JSON.stringify(saved.checkpoint)));
+    if (!restored.ok) throw new Error(restored.reason);
+    expect(restored.world.roster.localTanks.map((t) => t.name)).toEqual(['Followed']);
+    expect(restored.world.localTanks.map((t) => t.id)).toEqual(['workshop:abc']);
+  });
+  test('the arena can pick a subscribed enemy (the world holds it)', () => {
+    const choice: EnemySources = { mix: 'mixed', sources: [SUBSCRIBED_SOURCE] };
+    const world = worldOf(communityTanks(choice, [], subscribed), choice);
+    expect(world.localTanks.map((t) => t.id)).toEqual(['workshop:abc']);
   });
 });
 

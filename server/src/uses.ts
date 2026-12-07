@@ -1,6 +1,6 @@
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { sha256Hex } from './crypto';
-import type { Connection } from './db';
+import { writeTransaction, type Connection } from './db';
 import { MAX_TANK_REQUEST_BYTES } from './limits';
 import { tanks, tankVersions, useCounts, useDeviceBuckets, useRuns } from './schema';
 
@@ -82,7 +82,7 @@ export function countUses(
 ): CountResult {
   const result: CountResult = { counted: 0, duplicates: 0, ignored: 0 };
   const day = dayOf(now);
-  connection.db.transaction((tx) => {
+  writeTransaction(connection, (tx) => {
     for (const run of runs) {
       if (!runInWindow(run.ranAt, now)) {
         result.ignored += run.uses.length;
@@ -155,7 +155,7 @@ export function takeDeviceSlot(
   const bucket = Math.floor(now / HOUR_MS) * HOUR_MS;
   const retryAfterSeconds = Math.max(1, Math.ceil((bucket + HOUR_MS - now) / 1000));
   const key = sha256Hex(device);
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     tx.delete(useDeviceBuckets)
       .where(lt(useDeviceBuckets.bucket, now - DAY_MS))
       .run();

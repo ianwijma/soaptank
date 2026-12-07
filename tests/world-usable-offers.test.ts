@@ -55,6 +55,20 @@ describe('World.usableOffers', () => {
     expect(ids(worldAt(2, library))).toEqual([...ids(worldAt(2)), 'L1', 'L2']);
   });
 
+  test('a subscribed tank for the player is listed like a library tank, at the version held (G13)', () => {
+    const followed = own('workshop:abc', [2001], { name: 'Followed' });
+    const world = worldAt(1, [followed]);
+    expect(ids(world)).toEqual([...ids(worldAt(1)), 'workshop:abc']);
+    // A later pick is a new set of designs for the run's menu: the run lists the new one.
+    world.command({
+      type: 'set-avatar-library',
+      designs: [{ ...followed, name: 'Followed v2' }],
+    });
+    expect(world.usableOffers().find((u) => u.tank.id === 'workshop:abc')?.tank.name).toBe(
+      'Followed v2',
+    );
+  });
+
   test('the run keeps its own library: a tank it does not hold is not listed', () => {
     expect(ids(worldAt(3))).not.toContain('L1');
     expect(ids(worldAt(3, [own('L1', [2001])]))).toContain('L1');

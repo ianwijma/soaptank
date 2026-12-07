@@ -1,6 +1,7 @@
 import { createApp } from './app';
 import { readConfig } from './config';
 import { openDatabase } from './db';
+import { JOBS, isJobName } from './jobs';
 import { MAX_TANK_REQUEST_BYTES } from './limits';
 import { migrateDatabase } from './migrate';
 
@@ -9,6 +10,24 @@ import { migrateDatabase } from './migrate';
 const config = readConfig();
 const connection = openDatabase(config.databasePath);
 migrateDatabase(connection);
+
+// A job name after the command runs that job against the data file instead of serving (see
+// `jobs/index.ts`): `bun index.js rollup`. It prints its result as one line of JSON and exits.
+const jobName = process.argv[2];
+if (jobName !== undefined) {
+  if (!isJobName(jobName)) {
+    console.error(`Unknown job "${jobName}". The jobs are: ${Object.keys(JOBS).join(', ')}.`);
+    connection.close();
+    process.exit(2);
+  }
+  try {
+    console.log(JSON.stringify(JOBS[jobName]!({ connection, now: Date.now() })));
+  } finally {
+    connection.close();
+  }
+  process.exit(0);
+}
+
 const server = Bun.serve({
   port: config.port,
   hostname: config.host,
