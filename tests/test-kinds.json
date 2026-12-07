@@ -301,6 +301,7 @@
     "enemy-sources.spec.ts": "presentation",
     "editor-canvas.spec.ts": "presentation",
     "editor-frame.spec.ts": "presentation",
+    "editor-mirror-dock.spec.ts": "presentation",
     "editor-session.spec.ts": "engine",
     "effect-ownership.spec.ts": "presentation",
     "enter-tank-code.spec.ts": "presentation",

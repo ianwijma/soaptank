@@ -195,7 +195,8 @@
 .editor-canvas {
   position: relative;
   min-width: 0;
-  min-height: 0;
+  /* Tall enough that the mirror dock and the zoom pill never lie over each other. */
+  min-height: 160px;
   overflow: hidden;
   border-radius: 13px;
   container-type: inline-size;
@@ -276,6 +277,82 @@
   border-radius: 3px;
   background: #d2fbff18;
   pointer-events: none;
+}
+
+/* --- Mirror dock: round icon buttons over the canvas, names only as a tip ---------------------- */
+.editor-mirror {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 28px;
+  background: #0c3f52d9;
+  border: 1px solid #c7f4ff3b;
+  box-shadow: 0 8px 40px #06273d40;
+}
+.editor-mirror button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #a2d8e922;
+  color: #d9f3f8;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.editor-mirror button:hover {
+  background: #a2d8e944;
+}
+.editor-mirror button[aria-pressed='true'] {
+  background: #c9faff55;
+  color: #fff;
+  box-shadow: 0 0 12px #c9faff33;
+}
+.editor-tip {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  transform: translateX(-50%);
+  visibility: hidden;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #12232df5;
+  border: 1px solid #b6e8f433;
+  box-shadow: 0 4px 14px #00131f66;
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+/* The name can be reached with the pointer (it stays while hovered) and a bridge covers the gap. */
+.editor-tip:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 10px;
+}
+.editor-mirror button[data-held] .editor-tip,
+.editor-mirror button:focus-visible .editor-tip {
+  visibility: visible;
+}
+/* Escape hides the names. */
+.editor-mirror[data-dismissed] .editor-tip {
+  visibility: hidden !important;
+}
+/* A touch screen has no hover: a tap would leave the name stuck on screen. */
+@media (hover: hover) {
+  .editor-mirror button:hover .editor-tip {
+    visibility: visible;
+  }
 }
 
 /* --- Stats bar -------------------------------------------------------------------------------- */
