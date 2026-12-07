@@ -1,6 +1,8 @@
 // The app frame's addresses (docs/v2-plan.md, section 4, "One app frame"): which address each
 // screen of the frame has, and what the browser's Back and Forward may do. Pure data, no browser.
 
+import { parseWorkshopReference, type WorkshopReference } from './workshop-reference';
+
 /** The screens the frame switches between. The menu and a run share one address. */
 export type FrameScreen = 'menu' | 'game' | 'creator' | 'library' | 'arena';
 export type FrameAddress = '/' | '/editor' | '/library' | '/arena';
@@ -52,20 +54,64 @@ export function parseAddress(pathname: string): FrameAddress | null {
  */
 export function parseLocalTank(search: string): string | null {
   const value = new URLSearchParams(search).get('tank');
-  return value?.startsWith('local:') && value.length > 'local:'.length
-    ? value.slice('local:'.length)
-    : null;
+  if (!value?.startsWith('local:') || value.length <= 'local:'.length) return null;
+  const id = value.slice('local:'.length);
+  // The address can carry a NUL (`%00`), which starts a workshop tank's key: no library id does.
+  return id.startsWith('\u0000') ? null : id;
 }
 
 /**
- * The address as written to the browser: the path, and the tank the editor or arena shows. An id
- * can hold any character (an imported file chooses it), so it is escaped: `A+B` would read back as
- * `A B`.
+ * The tank an address names is carried as one string, its "key", which the history compares and
+ * writes back: a library tank's key is its bare id (`?tank=local:<id>`); a workshop tank's key
+ * (`?tank=<id>` or `?tank=<id>&version=<n>`, decision 3) starts with a character no address can
+ * carry, so no library id can be taken for one.
+ */
+const WORKSHOP_KEY = '\u0000workshop:';
+
+/** The key of a workshop tank, at a version or (none) the one the player has or the latest. */
+export function workshopTankKey(ref: WorkshopReference): string {
+  return `${WORKSHOP_KEY}${ref.id}${ref.version === undefined ? '' : `@${ref.version}`}`;
+}
+/** The workshop tank a key names, or null for a library tank's key or none. */
+export function workshopReferenceOfKey(key: string | null | undefined): WorkshopReference | null {
+  if (!key?.startsWith(WORKSHOP_KEY)) return null;
+  // A key is read like an address is: a forged one (an id or version that is not valid) is none.
+  const rest = key.slice(WORKSHOP_KEY.length);
+  const at = rest.indexOf('@');
+  const id = at < 0 ? rest : rest.slice(0, at);
+  const query = `?tank=${encodeURIComponent(id)}${
+    at < 0 ? '' : `&version=${encodeURIComponent(rest.slice(at + 1))}`
+  }`;
+  return parseWorkshopReference(query);
+}
+
+/**
+ * The key of the tank an editor or arena address names: a library tank (`?tank=local:<id>`, the
+ * bare id) or a workshop tank (`?tank=<id>[&version=<n>]`), or null when it names none or a
+ * spelling that is neither (a bad id, a repeated part).
+ */
+export function parseAddressTank(search: string): string | null {
+  const local = parseLocalTank(search);
+  if (local !== null) return local;
+  const text = search.startsWith('?') ? search : `?${search}`;
+  const ref = parseWorkshopReference(text);
+  return ref ? workshopTankKey(ref) : null;
+}
+
+/**
+ * The address as written to the browser: the path, and the tank the editor or arena shows (by its
+ * key). An id can hold any character (an imported file chooses it), so a library id is escaped:
+ * `A+B` would read back as `A B`.
  */
 export function addressText(address: FrameAddress, tank: string | null = null): string {
   const query: string[] = [];
-  if (tank !== null && (address === '/editor' || address === '/arena'))
-    query.push(`tank=local:${encodeURIComponent(tank)}`);
+  if (tank !== null && (address === '/editor' || address === '/arena')) {
+    const ref = workshopReferenceOfKey(tank);
+    if (ref) {
+      query.push(`tank=${ref.id}`);
+      if (ref.version !== undefined) query.push(`version=${ref.version}`);
+    } else query.push(`tank=local:${encodeURIComponent(tank)}`);
+  }
   return query.length > 0 ? `${address}?${query.join('&')}` : address;
 }
 
