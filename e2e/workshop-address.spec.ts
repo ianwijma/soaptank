@@ -1,0 +1,197 @@
+import { builtInTanks } from './helpers/built-in-tanks';
+import { expect, test, type Page } from '@playwright/test';
+import type { TankDesign } from '../src/game/core/types';
+import { watchForPageErrors } from './helpers/journey/app';
+import { encodeFixtureBuild } from './helpers/tank-code';
+
+// A workshop tank in the address (decision 3, plan G8): the editor and the arena take the tank from
+// `?tank=<id>[&version=<n>]`. What the profile holds (a subscription, an own published tank) opens
+// with no call to the workshop; another tank or version asks it, once; a tank the workshop does not
+// have, or cannot be reached for, says so and opens what a missing tank does.
+test.describe.configure({ mode: 'parallel' });
+
+const API_HOST = /^https:\/\/api-soaptank\.wijma\.cloud\//;
+const data = builtInTanks;
+const own: TankDesign = { ...data.avatar_defaults[0], id: 'L10000001', name: 'Own published' };
+delete own.sourceCode;
+const PLAYER_CODE = encodeFixtureBuild(data.avatar_defaults[1]);
+const ENEMY_CODE = encodeFixtureBuild(data.enemy_tanks[0]);
+
+const subscription = {
+  id: 'held',
+  version: 2,
+  code: PLAYER_CODE,
+  name: 'Held tank',
+  handle: 'ann',
+  latestVersion: 2,
+  seenVersion: 2,
+  uses: 3,
+};
+
+async function withProfile(page: Page, extra: Record<string, unknown> = {}) {
+  await page.addInitScript(
+    (record) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(record)),
+    {
+      version: 10,
+      creatorHelpSeen: true,
+      tanks: [own],
+      achievements: [],
+      progression: [],
+      nextTankId: 10000100,
+      settings: {},
+      subscriptions: [subscription],
+      published: [{ id: 'mine', localId: own.id, version: 3 }],
+      ...extra,
+    },
+  );
+}
+/** Answers the workshop's tank routes as the API does, and lists every request it saw. */
+async function fakeWorkshop(page: Page, tanks: Record<string, { code: string; latest: number }>) {
+  const seen: string[] = [];
+  await page.route(API_HOST, async (route) => {
+    const url = new URL(route.request().url());
+    seen.push(url.pathname);
+    const [, , id, , version] = url.pathname.split('/');
+    const tank = tanks[id];
+    const cors = { 'access-control-allow-origin': '*' };
+    if (!tank) return route.fulfill({ status: 404, headers: cors, body: '{}' });
+    const shown = version ? Number(version) : tank.latest;
+    const summary = (v: number) => ({
+      version: v,
+      changeNote: null,
+      publishedAt: 1,
+      tier: 1,
+      usableAsEnemy: true,
+      usableByPlayer: true,
+    });
+    return route.fulfill({
+      status: 200,
+      headers: { ...cors, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id,
+        name: `Remote ${id}`,
+        publisher: { id: 'bob-id', handle: 'bob' },
+        latestVersion: tank.latest,
+        uses: { total: 5, recent: 1 },
+        createdAt: 1,
+        updatedAt: 2,
+        version: {
+          ...summary(shown),
+          code: tank.code,
+          fromLevel: null,
+          stats: null,
+          statsVersion: 1,
+        },
+        // The versions the tank has: the one shown and the latest are always among them.
+        versions: [...new Set([1, shown, tank.latest])].map(summary),
+      }),
+    });
+  });
+  return seen;
+}
+async function pressPlay(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Play' }).click();
+}
+const where = (page: Page) => {
+  const url = new URL(page.url());
+  return {
+    path: url.pathname,
+    tank: url.searchParams.get('tank'),
+    version: url.searchParams.get('version'),
+  };
+};
+const notice = (page: Page) => page.locator('.address-notice').filter({ hasText: /tank/ });
+const shownName = (page: Page) => page.getByLabel('Editor tools').locator('.editor-rename');
+
+test('a subscribed tank opens in the editor from the profile, and a reload returns to it', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  const seen = await fakeWorkshop(page, {});
+  await withProfile(page);
+  await page.goto('/editor?tank=held');
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(shownName(page)).toHaveText('Held tank');
+  expect(where(page)).toEqual({ path: '/editor', tank: 'held', version: null });
+  await expect(notice(page)).toHaveCount(0);
+  await page.reload();
+  await pressPlay(page);
+  await expect(shownName(page)).toHaveText('Held tank');
+  expect(where(page).tank).toBe('held');
+  expect(seen).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('an own published tank opens as the library tank, with no call to the workshop', async ({
+  page,
+}) => {
+  const seen = await fakeWorkshop(page, {});
+  await withProfile(page);
+  await page.goto('/editor?tank=mine');
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(shownName(page)).toHaveText('Own published');
+  expect(where(page)).toEqual({ path: '/editor', tank: 'mine', version: null });
+  expect(seen).toEqual([]);
+});
+
+test('the arena asks the workshop for a version the player does not hold, once, and keeps it in the address', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  const seen = await fakeWorkshop(page, { remote: { code: PLAYER_CODE, latest: 4 } });
+  await withProfile(page);
+  await page.goto('/arena?tank=remote&version=2');
+  await pressPlay(page);
+  await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
+  expect(where(page)).toEqual({ path: '/arena', tank: 'remote', version: '2' });
+  await expect(notice(page)).toHaveCount(0);
+  expect(seen).toEqual(['/tanks/remote/versions/2']);
+  expect(errors).toEqual([]);
+});
+
+test('an enemy tank from the workshop is fought in the arena', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await fakeWorkshop(page, { foe: { code: ENEMY_CODE, latest: 1 } });
+  await withProfile(page);
+  await page.goto('/arena?tank=foe');
+  await pressPlay(page);
+  await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
+  expect(where(page)).toEqual({ path: '/arena', tank: 'foe', version: null });
+  await expect(notice(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a tank the workshop does not have says so and opens a new tank', async ({ page }) => {
+  await fakeWorkshop(page, {});
+  await withProfile(page);
+  await page.goto('/editor?tank=removed');
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect.poll(() => where(page).tank).toBeNull();
+  await expect(notice(page)).toContainText('This tank is not in the workshop');
+});
+
+test('a workshop that cannot be reached says so, and the game still opens', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await page.route(API_HOST, (route) => route.abort('connectionrefused'));
+  await withProfile(page);
+  await page.goto('/editor?tank=elsewhere');
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect.poll(() => where(page).tank).toBeNull();
+  await expect(notice(page)).toContainText('the workshop cannot be reached');
+  expect(errors).toEqual([]);
+});
+
+test('with the workshop unreachable, held tanks still open', async ({ page }) => {
+  await page.route(API_HOST, (route) => route.abort('connectionrefused'));
+  await withProfile(page);
+  await page.goto('/arena?tank=held');
+  await pressPlay(page);
+  await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
+  expect(where(page).tank).toBe('held');
+  await expect(notice(page)).toHaveCount(0);
+});
