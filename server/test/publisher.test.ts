@@ -132,7 +132,7 @@ describe('GET /publishers/<id> (decisions 108 and 122)', () => {
     });
   });
 
-  test('a changed handle shows at once, a deleted account has no page, and the id never changes', async () => {
+  test('a changed handle is what the page says (the cache aside), a deleted account has no page, and the id never changes', async () => {
     const { connection, get, login } = world();
     const ann = login({ handle: 'ann' });
     addTank(connection, ann.userId);
@@ -217,6 +217,8 @@ describe('PATCH /me/tanks/<id>: hide and show (decision 110)', () => {
       .set({ removedAt: NOW, removedBy: ann.userId })
       .where(eq(tanks.id, id))
       .run();
+    // To anyone but the owner a removed tank is not there at all.
+    expect((await patch(bob, id)).status).toBe(404);
     const removed = await patch(ann, id);
     expect(removed.status).toBe(403);
     expect(await json(removed)).toEqual({ error: 'removed' });

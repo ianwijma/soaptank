@@ -140,7 +140,9 @@ export function publishNewVersion(
       .where(eq(tanks.id, tankId))
       .get();
     if (!row) return { ok: false, error: 'not_found' };
-    if (row.tank.ownerId !== ownerId) return { ok: false, error: 'not_yours' };
+    // Only the owner may know a removed tank is there: to anyone else it is not found.
+    if (row.tank.ownerId !== ownerId)
+      return { ok: false, error: row.tank.removedAt === null ? 'not_yours' : 'not_found' };
     if (row.tank.removedAt !== null) return { ok: false, error: 'removed' };
     // Having published a tank, the account has a handle; a missing one cannot be credited.
     if (row.handle === null) return { ok: false, error: 'handle_required' };
@@ -230,7 +232,8 @@ export function setHidden(
   return connection.db.transaction((tx) => {
     const row = tx.select().from(tanks).where(eq(tanks.id, tankId)).get();
     if (!row) return 'not_found';
-    if (row.ownerId !== ownerId) return 'not_yours';
+    // Only the owner may know a removed tank is there: to anyone else it is not found.
+    if (row.ownerId !== ownerId) return row.removedAt === null ? 'not_yours' : 'not_found';
     if (row.removedAt !== null) return 'removed';
     tx.update(tanks).set({ hiddenFromPublisherPage: hidden }).where(eq(tanks.id, tankId)).run();
     return 'ok';
