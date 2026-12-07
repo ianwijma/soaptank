@@ -145,11 +145,10 @@ export function TankLibrary({
       ) : null}
       {entries.length ? (
         <div className="saved-tanks wk-list">
-          {visible.length === 0 ? (
-            <p className="library-none" role="status">
-              No tank of tier {tier} in your library.
-            </p>
-          ) : null}
+          {/* Always in the page, so a screen reader hears the words when they appear. */}
+          <p className="library-none" role="status">
+            {visible.length === 0 ? `No tank of tier ${tier} in your library.` : ''}
+          </p>
           <ul className="wk-grid">
             {visible.map(({ entry, design, shown }) => (
               <li

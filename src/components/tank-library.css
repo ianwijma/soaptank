@@ -51,6 +51,9 @@
 .library-screen .library-band {
   flex: none;
 }
+.library-screen .library-none:empty {
+  margin: 0;
+}
 .library-screen .library-none {
   margin: 8px 0;
   color: #d9f3f8;

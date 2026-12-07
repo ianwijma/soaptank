@@ -159,22 +159,18 @@ test('a tier row, "All" first and pressed, filters the cards by tier (decision 1
   for (let i = 0; i < same.length; i++)
     await expect(cards(page).nth(i).getByTestId('card-tier')).toHaveText(`Tier ${tier}`);
   // A tier no tank has: a line says so, and "All" brings the cards back.
-  for (const n of [1, 2, 3, 4, 5, 6]) {
-    await row.getByRole('button', { name: `Tier ${n}`, exact: true }).click();
-    if ((await cards(page).count()) === 0) {
-      await expect(
-        page.getByRole('status').filter({ hasText: `No tank of tier ${n}` }),
-      ).toBeVisible();
-      break;
-    }
-  }
+  await row.getByRole('button', { name: 'All tiers' }).click();
+  const held = new Set<number>();
+  for (let i = 0; i < 4; i++) held.add(await tierOf(i));
+  const empty = [1, 2, 3, 4, 5, 6].find((n) => !held.has(n))!;
+  await row.getByRole('button', { name: `Tier ${empty}`, exact: true }).click();
+  await expect(cards(page)).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText(`No tank of tier ${empty} in your library.`);
   await row.getByRole('button', { name: 'All tiers' }).click();
   await expect(cards(page)).toHaveCount(4);
 });
 
-test('the cards of a row are as tall as each other, their parts level, and the last row is reachable', async ({
-  page,
-}) => {
+test('the cards of a row are as tall as each other and their parts are level', async ({ page }) => {
   await openLibrary(page, {});
   const rows = await cards(page).evaluateAll((all) =>
     all.map((card) => {
@@ -192,14 +188,6 @@ test('the cards of a row are as tall as each other, their parts level, and the l
   expect(new Set(rows.map((r) => r.height)).size).toBe(1);
   expect(new Set(rows.map((r) => r.art)).size).toBe(1);
   expect(new Set(rows.map((r) => r.uses)).size).toBe(1);
-  // The list scrolls to its end with the last card whole in view.
-  const last = cards(page).last();
-  await last.scrollIntoViewIfNeeded();
-  const [card, list] = await Promise.all([
-    last.boundingBox(),
-    page.locator('.saved-tanks').boundingBox(),
-  ]);
-  expect(card!.y + card!.height).toBeLessThanOrEqual(list!.y + list!.height + 1);
 });
 
 test.describe('on a phone held sideways', () => {
@@ -210,5 +198,21 @@ test.describe('on a phone held sideways', () => {
       all.map((card) => Math.round(card.getBoundingClientRect().top)),
     );
     expect(new Set(tops).size).toBe(1);
+  });
+});
+
+test.describe('on a narrow window, where the cards take two rows', () => {
+  test.use({ viewport: { width: 520, height: 520 } });
+  test('the list scrolls to the end and the last row is whole', async ({ page }) => {
+    await openLibrary(page, {});
+    const list = page.locator('.saved-tanks');
+    const scrolled = await list.evaluate((el) => {
+      const before = el.scrollHeight > el.clientHeight;
+      el.scrollTop = el.scrollHeight;
+      return before;
+    });
+    expect(scrolled).toBe(true);
+    const [card, box] = await Promise.all([cards(page).last().boundingBox(), list.boundingBox()]);
+    expect(card!.y + card!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
   });
 });

@@ -103,7 +103,8 @@ export function WorkshopTankCard({
             )}
           </small>
           {mark === undefined ? null : mark === '' ? (
-            // The room of a mark, left empty: a row of cards then starts its pictures level.
+            // The room of a mark, left empty: a row of cards then starts its pictures level. The
+            // child is a no-break space (U+00A0), which keeps the pill as tall as one with a word.
             <span className="wk-pill wk-pill-mark wk-pill-gap" aria-hidden="true">
               {' '}
             </span>
