@@ -7,6 +7,7 @@ import {
   readTankView,
   type LogQuery,
 } from '../core/moderation-queue';
+import { readFoundId, readModerators, readSettings, readUndone } from '../core/moderation-owner';
 import { readUserView } from '../core/moderation-user';
 import type { ModerationClient } from './moderation-client';
 
@@ -82,3 +83,43 @@ export function userCalls(client: ModerationClient) {
 }
 
 export type UserCalls = ReturnType<typeof userCalls>;
+
+/**
+ * The calls only the owner makes (`server/src/routes/moderation-owner.ts`, `settings.ts`): the
+ * moderators, restoring a tank, undoing a period, finding and erasing an account, the settings
+ * (decisions 74, 112, 125, 152). The server refuses all of them to anyone else.
+ */
+export function ownerCalls(client: ModerationClient) {
+  const account = (accountId: string) => `/moderation/accounts/${id(accountId)}`;
+  return {
+    moderators: () => client.call('GET', '/moderation/moderators', readModerators),
+    appoint: (accountId: string) =>
+      client.call('POST', `${account(accountId)}/appoint-moderator`, readDone, {}),
+    removeModerator: (accountId: string) =>
+      client.call('POST', `${account(accountId)}/remove-moderator`, readDone, {}),
+    /** Restores one removed tank. */
+    restoreTank: (tankId: string) =>
+      client.call('POST', `/moderation/tanks/${id(tankId)}/restore`, readDone, {}),
+    /** Undoes what one moderator did between two times (milliseconds). */
+    undoPeriod: (accountId: string, from: number, to: number) =>
+      client.call('POST', `${account(accountId)}/undo-period`, readUndone, { from, to }),
+    /** The internal id of the account with this Discord id; the id goes in the body, not an address. */
+    findByDiscordId: (discordId: string) =>
+      client.call('POST', '/moderation/accounts/find-by-discord-id', readFoundId, {
+        discordId: discordId.trim(),
+      }),
+    /** Erases an account on the person's request; the reason may be left out. */
+    erase: (accountId: string, reason?: string) =>
+      client.call('POST', `${account(accountId)}/erase`, readDone, maybeReason(reason)),
+    settings: () => client.call('GET', '/moderation/settings', readSettings),
+    setSetting: (name: string, value: number) =>
+      client.call('PUT', `/moderation/settings/${id(name)}`, readDone200, { value }),
+  };
+}
+
+export type OwnerCalls = ReturnType<typeof ownerCalls>;
+
+/** The answer of a changed setting: `{ name, value }`, nothing to keep. */
+function readDone200(answer: unknown): void {
+  record(answer, 'the answer');
+}
