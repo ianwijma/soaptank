@@ -124,7 +124,7 @@ export const PRIVACY: readonly LegalSection[] = [
     heading: 'IP addresses',
     blocks: [
       {
-        text: "Soap Tank's own server does not keep IP addresses: not in logs and not in the database. To slow down abuse, it counts requests per address in its memory only. These counts are never written anywhere and are lost when the server restarts. The game is served through Cloudflare, which handles every connection and so sees addresses. What Cloudflare itself keeps is not covered here yet.",
+        text: "Soap Tank's own server does not keep IP addresses: not in logs and not in the database. To slow down abuse, it counts requests per address in its memory only. These counts are never written anywhere and are lost when the server restarts.",
       },
     ],
   },
