@@ -256,7 +256,7 @@ describe('reports', () => {
     const moderator = addUser(c, { role: 'moderator' });
     const report = newId();
     c.sqlite.run(
-      "insert into reports (id, tank_id, version, reporter_id, reason, created_at) values (?, ?, 1, ?, 'bad', 1)",
+      "insert into reports (id, tank_id, version, reporter_id, reason, created_at) values (?, ?, 1, ?, 'spam_or_copy', 1)",
       [report, tank, reporter],
     );
     expect(refused(c, "update reports set outcome = 'confirmed' where id = ?", report)).toMatch(
@@ -277,7 +277,7 @@ describe('reports', () => {
     expect(
       refused(
         c,
-        "insert into reports (id, tank_id, reporter_id, reason, created_at) values ('r2', ?, 'nobody', 'x', 1)",
+        "insert into reports (id, tank_id, reporter_id, reason, created_at) values ('r2', ?, 'nobody', 'spam_or_copy', 1)",
         tank,
       ),
     ).toMatch(/FOREIGN KEY/);
@@ -289,7 +289,7 @@ describe('reports', () => {
     expect(
       refused(
         c,
-        "insert into reports (id, tank_id, version, reporter_id, reason, created_at) values ('r', ?, 7, ?, 'x', 1)",
+        "insert into reports (id, tank_id, version, reporter_id, reason, created_at) values ('r', ?, 7, ?, 'spam_or_copy', 1)",
         tank,
         addUser(c),
       ),
