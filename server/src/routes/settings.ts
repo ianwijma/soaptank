@@ -3,7 +3,7 @@ import type { AuthConfig } from '../config';
 import type { Connection } from '../db';
 import { readJsonObject } from '../json-body';
 import { settings } from '../schema';
-import { SETTINGS, getSetting, isSettingName, setSetting, validSettingValue } from '../settings';
+import { SETTINGS, isSettingName, setSetting, validSettingValue } from '../settings';
 import { requireAction, type ActorEnv } from './permission';
 import { readSession, requireSession } from './session';
 
@@ -13,7 +13,7 @@ import { readSession, requireSession } from './session';
  *
  * | Address | Does |
  * | --- | --- |
- * | `GET /moderation/settings` | Every setting: its value, default, bounds and who last changed it |
+ * | `GET /moderation/settings` | Every setting: its value, default, bounds and when it last changed |
  * | `PUT /moderation/settings/<name>` with `{ "value": <whole number> }` | Changes one |
  *
  * UNCONFIRMED: a change is not written to the moderation log: the log's kinds are fixed by the data
@@ -50,7 +50,7 @@ export function settingsRoutes(connection: Connection, options: SettingsRoutesOp
     return c.json({
       settings: Object.entries(SETTINGS).map(([name, definition]) => ({
         name,
-        value: getSetting(connection, name as keyof typeof SETTINGS),
+        value: rows.get(name)?.value ?? definition.default,
         default: definition.default,
         min: definition.min,
         max: definition.max,

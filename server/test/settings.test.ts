@@ -18,9 +18,9 @@ function world() {
   open.push(connection);
   const clock = { now: NOW };
   const app = createApp(connection, { now: () => clock.now, auth: TEST_AUTH });
-  const login = (values: Parameters<typeof addUser>[1] = {}) => {
+  const login = (values: Parameters<typeof addUser>[1] = {}, twoStep = true) => {
     const userId = addUser(connection, values);
-    const { id } = startSession(connection, userId, true, NOW);
+    const { id } = startSession(connection, userId, twoStep, NOW);
     return { userId, cookie: `${SESSION_COOKIE_FULL_NAME}=${id}` };
   };
   const call = (
@@ -107,6 +107,15 @@ describe('/moderation/settings is the owner’s alone', () => {
       const put = await call('PUT', '/moderation/settings/publishes-per-day', who, { value: 99 });
       expect(put.status).toBe(status);
     }
+    expect(getSetting(connection, 'publishes-per-day')).toBe(10);
+  });
+
+  test('an owner whose powers are paused (no two-step login) is refused until they log in again', async () => {
+    const { login, call, connection } = world();
+    const owner = login({ discordId: TEST_AUTH.ownerDiscordId }, false);
+    const put = await call('PUT', '/moderation/settings/publishes-per-day', owner, { value: 3 });
+    expect(put.status).toBe(403);
+    expect(await put.json()).toMatchObject({ error: 'powers_paused' });
     expect(getSetting(connection, 'publishes-per-day')).toBe(10);
   });
 
