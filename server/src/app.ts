@@ -7,6 +7,7 @@ import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
 import { meRoutes } from './routes/me';
 import { moderationRoutes } from './routes/moderation';
 import { PRIVATE_PREFIXES, privateGuard } from './routes/private';
+import { publishRoutes } from './routes/publish';
 import { settingsRoutes } from './routes/settings';
 import { tankRoutes, type TankRoutesOptions } from './routes/tanks';
 
@@ -52,6 +53,7 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   app.route('/', meRoutes(connection, options));
   app.route('/', moderationRoutes(connection, options));
   app.route('/', settingsRoutes(connection, options));
+  app.route('/', publishRoutes(connection, options));
 
   // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
   app.route('/', tankRoutes(connection, options));

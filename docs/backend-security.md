@@ -176,8 +176,7 @@ The device id is a random id the game makes and keeps on the device. It is easy 
 
 | What | Limit (all UNCONFIRMED) |
 | --- | --- |
-| New versions per tank | 5 a day |
-| New tanks per account | 20 a day |
+| Publishes per account (new tanks and new versions together, in a UTC day) | 10 a day: a server setting the owner can change (decision 125, which replaces the 5 and 20 that stood here; built in G2) |
 | Reports per account | 20 a day |
 | Use reports per device | 60 an hour |
 | Use reports per address (memory only) | 300 an hour (picked in BE5, one device's 60 an hour times five) |
