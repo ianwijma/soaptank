@@ -19,7 +19,7 @@ export const MAX_COUNTS = 200000;
  * A position as the count the editor shows and the tank code holds: rounded the code's way (half
  * away from zero, so -9.875 is -988 as the code writes it, not -987).
  */
-export const toCounts = (value: number) => roundedCount(value * POSITION_UNIT);
+export const toCounts = (value: number) => roundedCount(value * POSITION_UNIT) || 0;
 export const fromCounts = (counts: number) => counts / POSITION_UNIT || 0;
 
 /** The nudge steps in counts: the arrows alone, with Ctrl, with Shift, with both. */

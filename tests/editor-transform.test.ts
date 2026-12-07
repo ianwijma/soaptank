@@ -78,6 +78,18 @@ test('a count rounds half away from zero, as the tank code does (-9.875 shows -9
       }
 });
 
+test('a mirror partner is rounded the same way, so a pair stays an exact mirror image', () => {
+  // A driver at 9.875 and its partner at -9.875 hold 988 and -988 in the tank code.
+  for (const mode of ['top-bottom', 'left-right', 'four-way'] as const) {
+    const parts = placementParts(1001, 10, { x: 9.875, y: 0.285 }, mode, 'p');
+    for (const p of parts) {
+      expect(Math.abs(p.x)).toBe(9.88);
+      expect(Math.abs(p.y)).toBeOneOf([0.29, 0]);
+    }
+  }
+  expect(toCounts(Number.NaN)).toBe(0);
+});
+
 test('the centre of several selected groups rounds the same way', () => {
   const left = [part('l', -0.01, 0), part('r', 0, 0)],
     right = [part('l', 0.01, 0), part('r', 0, 0)];
