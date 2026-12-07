@@ -868,4 +868,6 @@ test('random walks with an editor that leaves at once (the new editor) keep the 
   for (let seed = 1; seed <= 300; seed++) walk(seed, 500, true);
   const l = walk(20261207, 4000, true);
   expect(l.commands.filter((c) => c.type === 'ask-exit').length).toBeGreaterThan(20);
+  // The walk really leaves editors at once, not only asks.
+  expect(l.lefts).toBeGreaterThan(20);
 });

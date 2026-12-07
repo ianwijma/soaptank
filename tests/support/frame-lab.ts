@@ -138,6 +138,8 @@ export class FrameLab {
   inert = false;
   /** The editor has no dialog to ask first (the new editor): an exit request leaves at once. */
   exitsAtOnce = false;
+  /** How many exit requests left at once. */
+  lefts = 0;
   commands: FrameCommand[] = [];
   trace: string[] = [];
   /** Exits that were confirmed (or Home pressed) in the editor and not dropped yet. */
@@ -239,6 +241,7 @@ export class FrameLab {
   private requestExit(): 'asked' | 'left' | 'refused' {
     if (this.screen !== 'creator' || this.inert || this.editorDialog) return 'refused';
     if (this.exitsAtOnce) {
+      this.lefts += 1;
       this.allowDrop = true;
       this.show(this.returnTo ?? 'menu', null);
       return 'left';
