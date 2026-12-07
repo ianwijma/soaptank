@@ -1,6 +1,6 @@
 # Backend security design
 
-**State: the maintainer answered the 13 open choices and the four follow-up points (N1 to N4) on 2026-12-07 (table "Decided on 2026-12-07" at the end); the document itself still waits for approval.** Nothing here is built yet. This works out the security list of the plan ([v2-plan.md](v2-plan.md), section 4, "Security") for the backend as decided on 2026-12-06: a second container in the homelab k3s cluster, behind Cloudflare, at `api-soaptank.wijma.cloud`. The game is at `soaptank.wijma.cloud` and is released there. No open point is left; what is still unconfirmed is listed under "Readings to confirm". Numbers marked UNCONFIRMED are starting values picked by the work, as decided on 2026-12-06 (plan, section 2, "Limit numbers"), or readings of an answer that the maintainer has not confirmed.
+**State: the maintainer answered the 13 open choices, the four follow-up points (N1 to N4) and two points on reading the report (a banned player's rights, a banned player's use counts) on 2026-12-07 (table "Decided on 2026-12-07" at the end); the document itself still waits for approval.** Nothing here is built yet. This works out the security list of the plan ([v2-plan.md](v2-plan.md), section 4, "Security") for the backend as decided on 2026-12-06: a second container in the homelab k3s cluster, behind Cloudflare, at `api-soaptank.wijma.cloud`. The game is at `soaptank.wijma.cloud` and is released there. Some points are deferred to later steps or not stated yet; they are listed under "Open points", and what is still unconfirmed under "Readings to confirm". Numbers marked UNCONFIRMED are starting values picked by the work, as decided on 2026-12-06 (plan, section 2, "Limit numbers"), or readings of an answer that the maintainer has not confirmed.
 
 ## The setup in one table
 
@@ -57,7 +57,7 @@ Two cookies, both set by the API host and bound to it alone.
   - "Log out everywhere" removes all of an account's sessions.
   - The owner can remove all sessions of any account (an account taken over).
   - Account deletion (soft delete, section 9) removes them all.
-  - A ban does not end sessions: a banned player may still play, browse and delete the account (the plan's ban scope, G "Bans and appeals" and decision 15: a ban stops publishing and reporting, not playing or browsing).
+  - A ban does not end sessions: a banned player may still browse, subscribe, play, keep a library, log out and delete the account (decided 2026-12-07, section 4; the plan's ban scope is G "Bans and appeals" and decision 15).
 - **Role changes act at once.** Roles are read from the database on every request, never kept in the cookie.
 
 ## 3. Two hosts: what it means
@@ -98,11 +98,12 @@ Three roles. The server works out the role on every request from the session, th
 
 Moderator and owner powers also need two-step login on and a login in the last 7 days (below); otherwise the account acts as a player.
 
-A ban is a mark on an account, not a role. It stops publishing and reporting only. It stays on the account when the account is soft-deleted and returns, and survives erasure through a keyed hash (section 9).
+A ban is a mark on an account, not a role. A banned player may only browse, subscribe, play, own a library, log out and delete their own account (decided 2026-12-07). They cannot pick a handle, publish, rename or hide a tank, or report. The mark stays on the account when the account is soft-deleted and returns, and survives erasure through a keyed hash (section 9).
 
 | Action | Player | Banned player | Moderator | Owner |
 | --- | --- | --- | --- | --- |
-| Browse, subscribe, play, send use counts (no login) | yes | yes | yes | yes |
+| Browse, subscribe, play (no login) | yes | yes | yes | yes |
+| Send use counts (no login) | yes | left out if logged in; a logged-out one is not recognised (UNCONFIRMED) | yes | yes |
 | Pick a handle (once, at first publish) | yes | no | yes | yes |
 | Publish a tank or a new version of **own** tank | yes | no | yes | yes |
 | Rename **own** tank, hide **own** tank from own publisher page | yes | no | yes | yes |
@@ -121,8 +122,9 @@ Rules that hold everywhere:
 - "Own" is checked against the account in the session, never against an id or author name in the request. Authorship comes from the account, never from the tank (plan G).
 - A moderator cannot act on the owner, on another moderator or on their own account (proposed; the plan gives only the owner power over moderators).
 - Moderators and the owner must have Discord two-step login on before they can use their powers (decided 2026-12-07). Without it they act as a player. The yes/no is read from Discord at login and kept on the session row (section 1).
-- **Moderators and the owner must also log in again at least every 7 days** to keep their powers (decided 2026-12-07). The server allows a power only when the session's login time (its `created`) is less than 7 days old, together with the two-step flag read at that login. After 7 days the same session still works, but as a player: browse, publish, report and the library go on as usual, and the moderator or owner powers are refused until they log in again. Logging in again is the ordinary Discord login (section 1) and reads the two-step flag again. So the flag a power relies on is never more than 7 days old, even though the session itself lasts as long as it is used. Implementation notes, not decided: the game should tell a moderator or the owner that their powers have paused and offer the login; the 7 days are counted from the login, not from last use.
+- **Moderators and the owner must also log in again at least every 7 days** to keep their powers (decided 2026-12-07). The server allows a power only when the session's login time (its `created`) is less than 7 days old, together with the two-step flag read at that login. After 7 days the same session still works, but as a player: browse, publish, report and the library go on as usual, and the moderator or owner powers are refused until they log in again. Logging in again is the ordinary Discord login (section 1) and reads the two-step flag again. So the flag a power relies on is never more than 7 days old, even though the session itself lasts as long as it is used. The 7 days are decided (decision 83); they are counted from the login, not from last use. Implementation note, not decided: the game should tell a moderator or the owner that their powers have paused and offer the login.
 - Moderators and the owner may ban and unban (decided 2026-12-07).
+- **Use counts of a banned player** are "ideally not" counted (decided 2026-12-07). **UNCONFIRMED reading:** use counts are sent without a login, so only a banned player who is logged in can be recognised and their use reports left out; a logged-out one cannot be told apart from anyone else.
 - Every moderator and owner action is written to the moderation log: who, what, which tank or account, when (plan G).
 - The permission matrix above is the test matrix for BE6: each row is tried with each role, and the "no" cells must be refused.
 
@@ -319,10 +321,26 @@ The maintainer answered the 13 choices that this document first left open, and t
 | N2 | A returning account | Gets **everything** back: the username if still free (otherwise a new one), the private library, and the name back on the tanks it published | Section 9 |
 | N3 | Full erasure | Removes the Discord id and the private library. Published tanks stay under "deleted user"; reports the person filed stay, without a name | Section 9 |
 | N4 | Two-step login check | Moderators and the owner must log in again at least every 7 days to keep their powers; as a player their session lasts as usual | Section 4 |
+| (on reading the report) | What a banned player may do | Only: browse, subscribe, play, own a library, log out, delete their own account. So not: pick a handle, publish, rename or hide a tank, report | Sections 2, 4 |
+| (on reading the report) | Use counts of a banned player | "Ideally not" counted. **UNCONFIRMED reading:** use counts need no login, so only a logged-in banned player's use reports are left out; a logged-out one cannot be recognised | Section 4 |
 
 ## Open points
 
-None. The 13 choices and N1 to N4 are answered. What is not confirmed is listed next.
+The 13 choices and N1 to N4 are answered, but these are not closed. None of them is decided here.
+
+**Deferred to BE5/BE9:**
+
+- What Cloudflare, the tunnel and the cluster's ingress see and keep of visitor addresses, and for how long (BE9; the privacy page must say it truthfully).
+- Whether Discord accepts PKCE for this login (BE5).
+- How the Discord display name gets from the login to the import without being stored or logged (BE5).
+- A tighter outgoing network limit for the pod, needing an egress proxy or IP ranges (BE9).
+
+**Not stated yet:**
+
+- What happens to the reports a person filed when their soft-deleted account returns (now: shown as "deleted user" while it is deleted).
+- The numbers of the two per-address limits (use counts, login starts).
+
+What is not confirmed is listed next.
 
 ## Readings to confirm
 
@@ -331,10 +349,11 @@ None. The 13 choices and N1 to N4 are answered. What is not confirmed is listed 
 - Session lifetime: no hard upper limit (row 1; the maintainer was unsure).
 - Erasure (N3) also removes the stored old username of the account. The answer lists the Discord id and the private library only; nothing can return after erasure, so keeping the old name would have no use.
 - A returning person who had to pick a new username has that new name on their tanks (N2: "the name back on the tanks").
-- The 7 days of N4 count from the login, not from the last use, and a login is the ordinary Discord login.
+- Use counts of a banned player (decision "ideally not"): only a logged-in banned player's use reports can be left out; a logged-out one cannot be recognised, because use counts need no login.
+- Now decided, no longer a reading: the 7 days of N4 (decision 83). That they count from the login, not from the last use, with the ordinary Discord login, is the plain meaning of "log in again".
 - The per-address limits (N1) cover use counts and login starts, the two the plan names; their numbers are not picked.
 
-**Readings of the plan, to confirm with the approval.** These follow from the plan's text but are not its words: the owner comes from an environment variable (BE6 in the step 9 plan); a handle is picked at first publish and stays until the account is deleted (after a return it may be a new one); a ban leaves sessions alone; a banned player can no longer rename or hide their own tanks; the moderation log is kept for good; reports stay after the reporter's account is deleted, shown as "deleted user".
+**Readings of the plan, to confirm with the approval.** These follow from the plan's text but are not its words: the owner comes from an environment variable (BE6 in the step 9 plan); a handle is picked at first publish and stays until the account is deleted (after a return it may be a new one); a ban leaves sessions alone; the moderation log is kept for good; reports stay after the reporter's account is deleted, shown as "deleted user".
 
 ## What the maintainer must do in person
 
