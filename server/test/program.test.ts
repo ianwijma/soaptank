@@ -56,6 +56,44 @@ describe('the program (server/src/index.ts)', () => {
     }
   }, 20000);
 
+  test('a job name runs that job against the data file, prints one line of JSON and exits', async () => {
+    const dir = throwawayDirectory();
+    try {
+      const databasePath = join(dir.path, 'soaptank.sqlite');
+      const run = async (job: string) => {
+        const child = Bun.spawn(['bun', ENTRY, job], {
+          env: { ...process.env, DATABASE_PATH: databasePath },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        });
+        const [code, out, err] = [
+          await child.exited,
+          await new Response(child.stdout).text(),
+          await new Response(child.stderr).text(),
+        ];
+        return { code, out, err };
+      };
+      const first = await run('rollup');
+      expect(first.code).toBe(0);
+      expect(JSON.parse(first.out)).toMatchObject({ daysFolded: 0, usesFolded: 0, runsDropped: 0 });
+      // Run again: the same, and nothing is left listening.
+      expect((await run('rollup')).code).toBe(0);
+    } finally {
+      dir.remove();
+    }
+  }, 30000);
+
+  test('a job name it does not know is refused and the jobs are listed', async () => {
+    const child = Bun.spawn(['bun', ENTRY, 'nothing'], {
+      env: { ...process.env, DATABASE_PATH: ':memory:' },
+      stdout: 'ignore',
+      stderr: 'pipe',
+    });
+    const [code, stderr] = [await child.exited, await new Response(child.stderr).text()];
+    expect(code).toBe(2);
+    expect(stderr).toContain('rollup');
+  });
+
   test('refuses to start on a bad PORT and says which variable', async () => {
     const child = Bun.spawn(['bun', ENTRY], {
       env: { ...process.env, PORT: 'not-a-port', DATABASE_PATH: ':memory:' },
