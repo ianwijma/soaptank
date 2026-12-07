@@ -6,7 +6,7 @@ This describes the code as it stands: the engine, its stand-in artwork and its s
 
 [PixiJS](https://pixijs.com/8.x/guides/components/application) supplies the WebGL renderer and scene graph. The game needs no rigid-body physics engine, tile map or entity framework: tanks are built from parts, hits are tested point against shape, the player's velocity has one top speed in every direction, and timers count frames. Keeping those rules in plain TypeScript keeps them free of a framework's physics and variable-time integration.
 
-Next.js supplies the application shell, the TypeScript build and static delivery. Tailwind is installed through its PostCSS integration. Stage styling sits in one stylesheet so stage coordinates stay explicit. Pixi is imported on demand by the screens that draw. The game has no server API or database.
+Next.js supplies the application shell, the TypeScript build and static delivery. Tailwind is installed through its PostCSS integration. Stage styling sits in one stylesheet so stage coordinates stay explicit. Pixi is imported on demand by the screens that draw. The game itself has no server API or database and is fully playable without one. The community backend (workshop) is a separate program in `server/` (Bun, Hono, Drizzle, SQLite), in this repository so it can import the same rule code the browser runs; see [deployment.md](deployment.md), "The backend container".
 
 ## Three layers
 

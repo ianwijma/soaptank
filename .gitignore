@@ -1,6 +1,8 @@
 node_modules/
 .next/
 out/
+server/dist/
+/data/
 *.tsbuildinfo
 test-results/
 playwright-report/

@@ -17,10 +17,16 @@
     "test:e2e": "bun run build && playwright test",
     "test:e2e:smoke": "bun run test:e2e e2e/game.spec.ts --grep 'smoke path:'",
     "fixtures": "bun tools/visual-fixtures.ts",
-    "format": "prettier --write --ignore-unknown src tests e2e tools recordings *.ts *.json *.mjs",
-    "format:check": "prettier --check --ignore-unknown src tests e2e tools recordings *.ts *.json *.mjs"
+    "server:dev": "bun --watch server/src/index.ts",
+    "server:build": "bun build server/src/index.ts --target=bun --outfile=server/dist/index.js",
+    "server:start": "bun server/src/index.ts",
+    "test:server": "bun test server/test",
+    "format": "prettier --write --ignore-unknown src tests server e2e tools recordings *.ts *.json *.mjs",
+    "format:check": "prettier --check --ignore-unknown src tests server e2e tools recordings *.ts *.json *.mjs"
   },
   "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.23",
     "next": "16.4.6",
     "pixi.js": "8.22.0",
     "react": "19.3.1",
