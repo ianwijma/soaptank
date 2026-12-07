@@ -142,6 +142,10 @@ describe('findSavedRun', () => {
     const odd = older();
     (odd.checkpoint.enemySources as { sources: unknown }).sources = 'subscribed';
     expect(await findSavedRun(1, 'ann', slot(odd))).toEqual(outdated);
+    const noMix = older();
+    noMix.checkpoint.enemySources.sources = ['subscribed'];
+    (noMix.checkpoint.enemySources as { mix: unknown }).mix = 'everything';
+    expect(await findSavedRun(1, 'ann', slot(noMix))).toEqual(outdated);
     const junk = older();
     (junk.checkpoint.enemySources as { sources: unknown }).sources = [7, ''];
     expect(await findSavedRun(1, 'ann', slot(junk))).toEqual(outdated);

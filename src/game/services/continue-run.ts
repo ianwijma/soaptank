@@ -3,7 +3,7 @@
  * saves with. A save is replaced only by New game after its confirm, and by the restart that
  * Continue makes of a save of an older version. Nothing here throws.
  */
-import { validEnemySources, type EnemySources } from '../core/enemy-sources';
+import { SOURCE_MIXES, validEnemySources, type EnemySources } from '../core/enemy-sources';
 import { CHECKPOINT_VERSION, type Checkpoint } from '../simulation/checkpoint';
 import { restoreCheckpoint } from '../simulation/checkpoint-restore';
 import { slotExpectation } from './profile-slots';
@@ -52,22 +52,23 @@ function judge(record: unknown, profileId: string): Verdict {
 }
 
 /**
- * Whether a save of an older version says its run had the player's enemy tanks. Only this is read
- * from it; a save that does not say so in the way known today counts as without them.
- */
-/**
  * The enemy sources an old save had chosen (decision 161), read as a stored choice is: a save that
- * names no source (or none in a form known today) gives none here, and the restart falls back to
- * what `hadLocalSources` says.
+ * names no source, or whose mix is not one known today, gives none here, and the restart falls back
+ * to what `hadLocalSources` says.
  */
 function savedEnemySources(record: unknown): EnemySources | null {
   const { checkpoint } = record as { checkpoint?: { enemySources?: unknown } };
   const stored = checkpoint?.enemySources as { mix?: unknown; sources?: unknown } | undefined;
   if (!stored || typeof stored !== 'object' || !Array.isArray(stored.sources)) return null;
+  if (!SOURCE_MIXES.some((mix) => mix === stored.mix)) return null;
   const choice = validEnemySources(stored);
   return choice.sources.length > 0 ? choice : null;
 }
 
+/**
+ * Whether a save of an older version says its run had the player's enemy tanks. Only this is read
+ * from it; a save that does not say so in the way known today counts as without them.
+ */
 function hadLocalSources(record: unknown) {
   const { checkpoint } = record as { checkpoint?: { enemySources?: { localTanks?: unknown } } };
   const tanks = checkpoint?.enemySources?.localTanks;
