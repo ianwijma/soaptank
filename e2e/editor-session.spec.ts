@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dropPreview, readCreatorDesign } from './helpers/creator';
 import { backToMainMenu, openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import {
   leaveEditor,
@@ -7,23 +6,26 @@ import {
   openEditor,
   openMyTanks,
   placePart,
+  placePartAt,
+  readEditorParts,
   saveTank,
-} from './helpers/journey/legacy-editor';
+  waitForEditorView,
+} from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
-const parts = async (page: Page) => (await readCreatorDesign(page)).parts;
+// The editor session (docs/v2-plan.md, E2 and E3) in the new editor: what a build keeps when the
+// editor is left or the page is reloaded. The old creator's test that its "Load a Tank..." picker
+// gives back a new tank was retired with the picker (decision 45); the rest moved here.
+const parts = (page: Page) => readEditorParts(page);
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo', exact: true });
-/** `placePart` keeps count of its free spots from the editor's first opening; reopen resets it. */
-const placePartAgain = async (page: Page) => {
-  await page.getByRole('button', { name: 'Place Small Bubble', exact: true }).click();
-  await dropPreview(page, 5, -10);
-  await expect.poll(async () => (await parts(page)).length).toBeGreaterThan(0);
-};
+/** A part on the spot `placePart` starts with, for an editor that was not freshly opened. */
+const placePartAgain = (page: Page) => placePartAt(page, 'Small Bubble', 5, -10);
 /** Reload the editor's own address: Play on the start screen comes back to the editor. */
 const reloadIntoEditor = async (page: Page) => {
   await page.reload();
   await page.getByRole('button', { name: 'Play' }).click();
-  await expect(page.locator('.creator')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await waitForEditorView(page);
 };
 const leaveToMenu = async (page: Page) => {
   await leaveEditor(page);
@@ -54,16 +56,12 @@ test('leaving the editor and coming back keeps the build and its undo history', 
   expect(await parts(page)).toEqual([]);
   await expect(undo(page)).toBeDisabled();
 
-  // The tank picker's back gives a new tank, and the session holds what the editor shows.
+  // An empty undone state is the session too: what the editor shows is what comes back.
   await placePartAgain(page);
-  await page.getByRole('button', { name: 'Load a Tank...', exact: true }).click();
-  await expect(page.locator('.tank-viewer')).toBeVisible();
-  await page.goBack();
-  await expect(page.locator('.creator')).toBeVisible();
-  expect(await parts(page)).toEqual([]);
+  const again = await parts(page);
   await leaveToMenu(page);
   await openEditor(page);
-  expect(await parts(page)).toEqual([]);
+  expect(await parts(page)).toEqual(again);
   expect(errors).toEqual([]);
 });
 

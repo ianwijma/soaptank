@@ -1,9 +1,8 @@
 import { builtInTanks } from './helpers/built-in-tanks';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
-import { readCreatorDesign } from './helpers/creator';
 import { watchForPageErrors } from './helpers/journey/app';
-import { loadTankFromLibrary, openMyTanks } from './helpers/journey/legacy-editor';
+import { loadTankFromLibrary, openMyTanks, readEditorParts } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
 // The tank in the address (docs/v2-plan.md, section 4, "Which tank"): the editor and the arena take
@@ -45,6 +44,7 @@ const where = (page: Page) => {
   return { path: url.pathname, tank: url.searchParams.get('tank') };
 };
 const notice = (page: Page) => page.locator('.address-notice').filter({ hasText: /tank/ });
+const shownName = (page: Page) => page.getByLabel('Editor tools').locator('.editor-rename');
 
 test('a library tank opened for editing is in the address, and a reload returns to it', async ({
   page,
@@ -57,14 +57,14 @@ test('a library tank opened for editing is in the address, and a reload returns 
   await openMyTanks(page);
   await loadTankFromLibrary(page, player.name);
   expect(where(page)).toEqual({ path: '/editor', tank: 'local:L10000001' });
-  expect((await readCreatorDesign(page)).name).toBe(player.name);
+  await expect(shownName(page)).toHaveText(player.name);
 
   await page.reload();
   await pressPlay(page);
-  await expect(page.locator('.creator')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toBeVisible();
   expect(where(page)).toEqual({ path: '/editor', tank: 'local:L10000001' });
-  expect((await readCreatorDesign(page)).name).toBe(player.name);
-  expect((await readCreatorDesign(page)).parts).toEqual(player.parts);
+  await expect(shownName(page)).toHaveText(player.name);
+  expect(await readEditorParts(page)).toEqual(player.parts);
   await expect(notice(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -73,7 +73,7 @@ test('a new tank has no tank in the address', async ({ page }) => {
   await withLibrary(page);
   await page.goto('/editor');
   await pressPlay(page);
-  await expect(page.locator('.creator')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toBeVisible();
   expect(where(page)).toEqual({ path: '/editor', tank: null });
   await expect(notice(page)).toHaveCount(0);
 });
@@ -85,12 +85,12 @@ test('a link to a tank the library does not have opens a new tank and says so', 
   await withLibrary(page);
   await page.goto('/editor?tank=local:L99999999');
   await pressPlay(page);
-  await expect(page.locator('.creator')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toBeVisible();
   // The address names what is shown: a new tank.
   await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: null });
   await expect(notice(page)).toContainText('This tank is not in your library');
   await expect(notice(page)).toContainText('workshop');
-  expect((await readCreatorDesign(page)).parts).toEqual([]);
+  expect(await readEditorParts(page)).toEqual([]);
   await notice(page).getByRole('button', { name: 'DISMISS' }).click();
   await expect(notice(page)).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -103,7 +103,7 @@ test('Back from a link to a tank that is gone leaves it, and does not stop on it
   await page.goto('/');
   await page.goto('/editor?tank=local:L99999999');
   await pressPlay(page);
-  await expect(page.locator('.creator')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toBeVisible();
   await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: null });
   // The link was rewritten, not pushed on: the entry before it is next.
   await page.goBack();
@@ -123,8 +123,8 @@ test('a tank whose id holds odd characters is in the address and a reload return
   await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: 'local:L+1 a&b' });
   await page.reload();
   await pressPlay(page);
-  await expect(page.locator('.creator')).toBeVisible();
-  expect((await readCreatorDesign(page)).name).toBe(odd.name);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(shownName(page)).toHaveText(odd.name);
   await expect(notice(page)).toHaveCount(0);
 });
 

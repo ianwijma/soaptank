@@ -61,20 +61,25 @@ export async function openEditor(page: Page) {
   spotsUsed.set(page, 0);
 }
 
-/** Pick a part from the Available tab and click it onto the next free spot of the tank. */
-export async function placePart(page: Page, part: string) {
+/** Pick a part from the Available tab and click it onto a point of the tank (its own units). */
+export async function placePartAt(page: Page, part: string, x: number, y: number) {
   const before = (await readEditorParts(page)).length;
-  const used = spotsUsed.get(page);
-  const spot = used === undefined ? undefined : SPOTS[used];
-  if (!spot) throw new Error('placePart needs a freshly opened editor and has four free spots.');
   // A card stays armed after a placement, and a press on an armed card lets it go again.
   const card = page.locator('.editor-card', { hasText: part }).first();
   if ((await card.getAttribute('aria-pressed')) !== 'true') await card.click();
   await page
     .locator('.editor-canvas-draw')
-    .click({ position: await canvasPosition(page, { x: spot[0], y: spot[1] }) });
+    .click({ position: await canvasPosition(page, { x, y }) });
   // The mirror makes a copy as well, so the count only has to grow.
   await expect.poll(async () => (await readEditorParts(page)).length).toBeGreaterThan(before);
+}
+
+/** The same, on the next free spot of the tank (four, from a freshly opened editor). */
+export async function placePart(page: Page, part: string) {
+  const used = spotsUsed.get(page);
+  const spot = used === undefined ? undefined : SPOTS[used];
+  if (!spot) throw new Error('placePart needs a freshly opened editor and has four free spots.');
+  await placePartAt(page, part, spot[0], spot[1]);
   spotsUsed.set(page, used! + 1);
 }
 

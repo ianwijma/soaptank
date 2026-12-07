@@ -1,5 +1,4 @@
 import type { Page } from '@playwright/test';
-import { saveCreator } from './helpers/creator';
 import { openRunSetup, waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
 import { expect, test } from './helpers/frame-paced-test';
@@ -56,40 +55,11 @@ async function openCreatorInRun(page: Page) {
   await page.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
 }
 
-test(`a second save, after Return to editing behind the pending secondary help, is equipped`, async ({
-  page,
-}) => {
-  await seedProfile(page);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await openCreatorInRun(page);
-  await saveCreator(page, { name: 'First save', exit: false });
-  // The help of the first save is pending behind the creator; the player keeps editing.
-  await page
-    .getByRole('dialog', { name: 'Tank saved', exact: true })
-    .getByRole('button', { name: 'Return to editing', exact: true })
-    .click();
-  await saveCreator(page, { name: 'Second save', exit: false });
-  await page
-    .getByRole('dialog', { name: 'Tank saved', exact: true })
-    .getByRole('button', { name: 'Exit creator', exact: true })
-    .click();
-  const names = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('soaptank.profile.v1')!).progression.map(
-      (tank: { name: string }) => tank.name,
-    ),
-  );
-  // The run's tank is the second save, and the library holds both: nothing was stored without
-  // being equipped.
-  expect(names.at(-1)).toBe('Second save');
-  const library = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks.map(
-      (tank: { name: string }) => tank.name,
-    ),
-  );
-  expect(library).toEqual(['First save', 'Second save']);
-  expect(errors).toEqual([]);
-});
+// "a second save, after Return to editing behind the pending secondary help, is equipped" was
+// retired in row E21: the new editor's save in a run leaves the editor at once, so there is no
+// "Tank saved" dialog to return from and no second save behind pending help. The tank being
+// equipped by a save is guarded by `e2e/editor-run.spec.ts` "a save in a run puts the edited tank
+// into the run and leaves the editor", and the help after a save by the test below.
 
 test(`secondary help pauses on avatar replacement and persists before closing`, async ({
   page,
@@ -99,7 +69,12 @@ test(`secondary help pauses on avatar replacement and persists before closing`, 
   page.on('pageerror', (error) => errors.push(error.message));
   const enter = async () => {
     await openCreatorInRun(page);
-    await saveCreator(page);
+    // `aria-disabled` makes Playwright wait for "enabled" for ever: the press is forced.
+    await page
+      .getByLabel('Editor tools')
+      .getByRole('button', { name: /^Save/ })
+      .click({ force: true });
+    await expect(page.locator('.editor-screen')).toHaveCount(0);
   };
   await enter();
   const help = page.getByRole('dialog', { name: 'Secondary weapon help' });

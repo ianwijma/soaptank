@@ -3,7 +3,7 @@ import { expect, test } from './helpers/frame-paced-test';
 import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale, stageScale } from './helpers/stage-scale';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
-import { exitCreator, saveCreator } from './helpers/creator';
+import { renameTank } from './helpers/journey/editor';
 import { withWorld } from './helpers/wide-window';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
@@ -284,7 +284,8 @@ test(`the Edit menu is the full list: saved tanks are in it, a pick keeps health
   ).toHaveCount(0);
   await expect(list.getByRole('button', { name: /^Edit / })).toHaveCount(0);
   await menu.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
-  await saveCreator(page, { name: 'Saved during this run' });
+  await renameTank(page, 'Saved during this run');
+  await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
   await expect(page.getByLabel('Tank health')).toContainText('Saved during this run');
   await expectKept(second);
   const third = await readHealth();
@@ -529,9 +530,13 @@ test(`an upgrade takes no input while it opens, and an unsaved return from the c
     .first()
     .getByRole('button', { name: /^Edit / })
     .click();
-  await expect(page.locator('.creator')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(menu).toHaveCount(0);
-  await exitCreator(page);
+  // Back of the new editor in a run returns to the upgrade screen.
+  await page
+    .getByLabel('Editor tools')
+    .getByRole('button', { name: 'Upgrade', exact: true })
+    .click();
   await expect(menu).toBeVisible();
   await expect(cards).toHaveCount(4);
   expect(
