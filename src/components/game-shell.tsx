@@ -98,6 +98,12 @@ import { TankLibrary } from './tank-library';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
+import type { Subscription } from '@/game/core/subscriptions';
+import {
+  copySubscription,
+  unsubscribeProfile,
+  type CopyResult,
+} from '@/game/services/workshop-library';
 import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel, type PauseControls } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
@@ -685,6 +691,16 @@ export default function GameShell() {
   /** A tank entered from a code joins the library, unless the library already has it. */
   function copyToLibrary(tank: TankDesign) {
     updateProfile((p) => ({ ...p, tanks: appendViewerTank(p.tanks, tank) }));
+  }
+  /**
+   * "Copy to library" on a subscribed tank: an editable copy of the version held (decision 102).
+   * The answer says what happened, for the library's message.
+   */
+  function copySubscribed(subscription: Subscription): CopyResult['status'] {
+    if (!profile) return 'unreadable';
+    const result = copySubscription(profile, subscription);
+    if (result.status === 'copied') updateProfile((p) => copySubscription(p, subscription).profile);
+    return result.status;
   }
   /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
   function tryInArena(tank: TankDesign) {
@@ -1409,10 +1425,15 @@ export default function GameShell() {
               <TankLibrary
                 key={session}
                 tanks={profile.tanks}
+                subscriptions={profile.subscriptions}
                 onBack={() => showScreen('menu')}
                 onEdit={(t) => edit(t)}
                 onTry={tryInArena}
                 onImport={copyToLibrary}
+                onCopy={copySubscribed}
+                onUnsubscribe={(subscription) =>
+                  updateProfile((p) => unsubscribeProfile(p, subscription.id))
+                }
                 onDelete={(tank) => {
                   endDraft(editorDraftKey(tank));
                   updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));

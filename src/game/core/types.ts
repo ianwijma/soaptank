@@ -1,6 +1,7 @@
 import type { RetainedEffectPlayback } from '../simulation/effect-playback';
 import type { ArtClip } from './art/art-clip';
 import type { EnemySources } from './enemy-sources';
+import type { Subscription } from './subscriptions';
 
 export interface Vec {
   x: number;
@@ -459,6 +460,11 @@ export interface Profile {
    * whose tank is gone stays here and is simply not suggested.
    */
   favoriteTanks: string[];
+  /**
+   * The workshop tanks this profile subscribed to: read-only library entries, each at one fixed
+   * version that never moves by itself (`core/subscriptions.ts`). Kept per profile slot.
+   */
+  subscriptions: Subscription[];
   nextTankId: number;
 }
 export interface WorldEvent {

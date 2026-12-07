@@ -200,6 +200,7 @@
     "stage-runtime-cohort.test.ts": "engine",
     "stage-size.test.ts": "engine",
     "status.test.ts": "engine",
+    "subscriptions.test.ts": "engine",
     "suggested.test.ts": "engine",
     "tactical-hud.test.ts": "presentation",
     "tank-art.test.ts": "presentation",
@@ -243,6 +244,7 @@
     "win-screen.test.ts": "presentation",
     "window-view.test.ts": "engine",
     "workshop-client.test.ts": "engine",
+    "workshop-library.test.ts": "engine",
     "world-commands.test.ts": "engine",
     "world-display.test.ts": "presentation",
     "world-layer.test.ts": "presentation",
@@ -399,6 +401,7 @@
     "win-backdrop.spec.ts": "presentation",
     "win-lifecycle.spec.ts": "engine",
     "window-shell.spec.ts": "presentation",
+    "workshop-library.spec.ts": "engine",
     "workshop-offline.spec.ts": "engine"
   }
 }

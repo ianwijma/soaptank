@@ -2813,6 +2813,24 @@ p {
   color: #98c9dc;
   padding: 3px;
 }
+/* Workshop tanks the player subscribed to sit under their own tanks: read-only, so cyan edged. */
+.saved-heading {
+  grid-column: 1 / -1;
+  font-size: 9px;
+  font-weight: normal;
+  letter-spacing: 2px;
+  color: #9dcbdb;
+}
+.saved-tanks article.subscribed-tank {
+  border-color: #4fd0f0aa;
+}
+.library-notice {
+  position: relative;
+  z-index: 2;
+  margin: 0 18px;
+  font-size: 9px;
+  color: #bfeaf6;
+}
 .empty-library {
   position: relative;
   z-index: 1;

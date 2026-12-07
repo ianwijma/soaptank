@@ -8,7 +8,7 @@ import { encodeBuildCode, isBuildCode } from './tank-code-v2';
 import type { TankPart } from './types';
 
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 9;
+export const PROFILE_VERSION = 10;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -92,6 +92,8 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
       if (Array.isArray(stored[key])) next[key] = withNewCodes(stored[key]);
     return next;
   },
+  // 9 -> 10: the profile can subscribe to workshop tanks. An older profile has none.
+  (stored) => ({ ...stored, subscriptions: [] }),
 ];
 
 /** The new code (`ST2.…`) of a stored design's parts and role, or null when they are no build. */
