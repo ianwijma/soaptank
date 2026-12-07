@@ -98,6 +98,7 @@ export const PERMISSIONS = {
   restore_and_undo: [false, false, false, true],
   see_removed_tank: [false, false, false, true],
   end_sessions_of_other_account: [false, false, false, true],
+  change_server_settings: [false, false, false, true],
 } as const satisfies Record<string, readonly [boolean, boolean, boolean, boolean]>;
 
 export type Action = keyof typeof PERMISSIONS;
