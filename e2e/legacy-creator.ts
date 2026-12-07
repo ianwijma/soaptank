@@ -44,20 +44,11 @@ export const LEGACY_CREATOR_SPECS = [
   'parts.spec.ts',
   'placement.spec.ts',
   'press-hold.spec.ts',
-  'profile-class.spec.ts',
   'share.spec.ts',
   'shield-turret-reachability.spec.ts',
-  'tank-viewer.spec.ts',
   'tap-hints.spec.ts',
-  'unlock-retention.spec.ts',
   'upgrade-backdrop.spec.ts',
-  'viewer-art-components.spec.ts',
-  'viewer-guide.spec.ts',
-  'viewer-save.spec.ts',
-  'viewer-sort-statistics.spec.ts',
   'wide-panels.spec.ts',
-  // New on develop while this row was open: it reaches the Tank viewer through the old creator.
-  'workshop-offline.spec.ts',
 ];
 
 /** Playwright's storage state with the old creator's cookie (a cookie has no port). */

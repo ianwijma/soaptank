@@ -165,12 +165,6 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
   await expect(page.locator('.creator')).toBeVisible();
   await stageFrames();
   expect((await gamePicture(page)).equals(held)).toBe(true);
-  await page.getByRole('button', { name: 'Load a Tank...', exact: true }).click();
-  await expect(page.locator('.tank-viewer')).toHaveAttribute('data-viewer-ready', 'true');
-  await page.getByRole('button', { name: 'Return to Tank Creator', exact: true }).click();
-  await expect(dim).toHaveAttribute('data-upgrade-child', 'creator');
-  await stageFrames();
-  expect((await gamePicture(page)).equals(held)).toBe(true);
 
   // However the menu closes, the picture follows the world again.
   const runsAgain = async (before: Buffer) => {

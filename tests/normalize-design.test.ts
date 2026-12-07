@@ -3,7 +3,6 @@ import { CLASS_SPEED } from '../src/game/core/constants';
 import { profileFromFile, profileToFile } from '../src/game/core/profile-file';
 import { defaultProfile, recordProgression } from '../src/game/core/profile-validation';
 import { tankLoadEligibility } from '../src/game/core/tank-eligibility';
-import { viewerSelectionError } from '../src/game/core/tank-viewer';
 import type { Profile, TankDesign } from '../src/game/core/types';
 import { AVATARS, BOSSES, ENEMIES, STARTER, costs } from '../src/game/data/catalog';
 import rules from '../src/game/data/rules.json';
@@ -281,9 +280,9 @@ test('B: an avatar code that declares class 1 but builds class 4 is not admitted
   const code = await encodeTankCode({ ...big, classId: 1 });
   const loaded = await decodeTankCode(code);
   expect(loaded.classId).toBe(4);
-  const limits = { level: 1, maxClass: 2, profileMaxClass: 2, gunPoints: 0 };
+  const limits = { level: 1, maxClass: 2, profileMaxClass: 2 };
   expect(tankLoadEligibility(loaded, limits).overClass).toBe(true);
-  expect(viewerSelectionError(loaded, true, limits)).toContain('Class');
+  expect(tankLoadEligibility(loaded, limits).capacityLabel).toContain('Class');
 });
 
 test('B: the creator’s save refuses a build over the level’s class or gun points', () => {

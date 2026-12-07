@@ -7,11 +7,9 @@ import { SymbolView } from './symbol-view';
 import { ArtTextures } from './art-textures';
 import { creatorThumbnailScale } from '../core/creator-details';
 import { rotate } from '../core/math';
-import { GlowFilter } from './glow-filter';
 import { OFFSCREEN_ART_RESOLUTION } from './sharpness';
-import { VIEWER_HOVER_GLOW } from '../core/viewer-highlights';
 
-type Layer = 'design' | 'draft' | 'preview' | 'details' | `viewer:${string}`;
+type Layer = 'design' | 'draft' | 'preview' | 'details';
 interface PartView {
   type: number;
   born: number;
@@ -32,7 +30,6 @@ export class CreatorArtwork {
   private textures = new ArtTextures();
   private groups = new Map<Layer, { root: Container; parts: Map<string, PartView> }>();
   private gray = new ColorMatrixFilter({ resolution: 'inherit' });
-  private hoverGlow: GlowFilter | undefined;
   private destroyed = false;
   constructor(
     private pack: AssetPack,
@@ -130,13 +127,10 @@ export class CreatorArtwork {
     parts: ArtworkPart[],
     frame: number,
     scale = 1,
-    highlighted = false,
   ) {
     const group = this.group(layer),
       active = new Set(parts.map(({ part }) => part.key));
     group.root.scale.set(scale);
-    if (highlighted) this.hoverGlow ??= new GlowFilter(VIEWER_HOVER_GLOW);
-    group.root.filters = highlighted ? [this.hoverGlow!] : null;
     for (const [key, node] of group.parts) {
       if (!active.has(key)) {
         node.view.destroy();
@@ -220,7 +214,6 @@ export class CreatorArtwork {
     }
     this.groups.clear();
     this.gray.destroy();
-    this.hoverGlow?.destroy();
     if (this.app.renderer) this.app.destroy({ removeView: true }, { children: true });
     this.textures.destroy();
   }

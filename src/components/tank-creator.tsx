@@ -2,7 +2,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { TankDesign, TankPart } from '@/game/core/types';
-import type { ViewerLimits } from '@/game/core/tank-viewer';
 import { costs, PARTS, partById } from '@/game/data/catalog';
 import { canPlacePart } from '@/game/simulation/designer';
 import { createStatsMemo, withCalculatedFields } from '@/game/simulation/design-stats';
@@ -87,7 +86,6 @@ export function TankCreator({
   onSave,
   onExit,
   exitGuard,
-  onLoad,
   onImportCode,
 }: {
   pack: AssetPack;
@@ -108,7 +106,6 @@ export function TankCreator({
   onExit: () => void;
   /** Holds the exit button's own request, for the browser's Back: it returns false when refused. */
   exitGuard?: { current: (() => boolean) | null };
-  onLoad: (limits: ViewerLimits & { avatar: boolean }) => void;
   /** A tank entered from a code is copied to the library; the build on screen is not touched. */
   onImportCode: (tank: TankDesign) => void;
 }) {
@@ -807,21 +804,6 @@ export function TankCreator({
         onClick={() => {
           setSymmetric(!symmetric);
           setSelection(emptySelection());
-        }}
-      />
-      <CreatorButton
-        name="LoadTank_mc"
-        label="Load a Tank..."
-        onClick={() => {
-          setDetails(null);
-          onLoad({
-            avatar: design.avatar,
-            level,
-            maxClass,
-            gunPoints: budget,
-            unlockedParts,
-            profileMaxClass,
-          });
         }}
       />
       <CreatorButton

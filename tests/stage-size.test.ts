@@ -49,8 +49,6 @@ const allowedNumbers: Allowed[] = [
   { file: 'src/components/creator-alert.tsx', values: [550, 450], reason: REPLACED_IN_E },
   { file: 'src/components/creator-guide.tsx', values: [550, 450], reason: REPLACED_IN_E },
   { file: 'src/components/stage-pointer.ts', values: [550], reason: REPLACED_IN_E },
-  { file: 'src/components/viewer-highlights.ts', values: [550, 450], reason: REPLACED_IN_E },
-  { file: 'src/components/tank-viewer-art.tsx', values: [550, 275], reason: REPLACED_IN_E },
   {
     file: 'src/game/core/pause-motion.ts',
     values: [275],
@@ -184,11 +182,6 @@ const allowedRules: AllowedRule[] = [
     selector: '.edit-hit',
     values: [550],
     reason: 'parks a button off stage; not the stage size',
-  },
-  {
-    selector: '.viewer-tank-art',
-    values: [550, 275],
-    reason: '550 art square; replaced in workstream E',
   },
   { selector: '.creator-guide > svg', values: [550, 450], reason: REPLACED_IN_E },
   { selector: '.creator-alert > svg', values: [550, 450], reason: REPLACED_IN_E },

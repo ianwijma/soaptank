@@ -3,7 +3,7 @@ import { waitForMainMenu, dismissCreatorGuide } from './helpers/main-menu';
 import { exitCreator } from './helpers/creator';
 import { watchAudio, musicState } from './helpers/audio';
 
-test(`music distinguishes new menus from retained settings and creator/viewer visits`, async ({
+test(`music distinguishes new menus from retained settings and creator visits`, async ({
   page,
 }) => {
   test.setTimeout(60000);
@@ -23,12 +23,6 @@ test(`music distinguishes new menus from retained settings and creator/viewer vi
 
   await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
   await dismissCreatorGuide(page);
-  await page.getByRole('button', { name: 'Load a Tank...', exact: true }).click();
-  await expect(page.locator('.tank-viewer')).toHaveAttribute('data-viewer-ready', 'true');
-  const guide = page.getByRole('dialog', { name: 'Tank viewer guide', exact: true });
-  for (let i = 0; i < 2 && (await guide.isVisible()); i++)
-    await guide.getByRole('button', { name: 'Next guide page', exact: true }).click();
-  await page.getByRole('button', { name: 'Return to Tank Creator', exact: true }).click();
   expect(await musicState(page)).toHaveLength(1);
   expect((await musicState(page))[0].paused).toBe(false);
 

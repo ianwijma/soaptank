@@ -16,11 +16,6 @@ import { showHealerLifecycle } from './healer-lifecycle';
 import { showBeamContracts } from './beam-contracts';
 import { showActorBehaviors } from './actor-behaviors';
 import { showPhasing } from './phasing';
-import { showUnlockRetention } from './unlock-retention';
-import { showViewerFlow } from './viewer-flow';
-import { showViewerSortStatistics } from './viewer-sort-statistics';
-import { showViewerArtComponents } from './viewer-art-components';
-import { showViewerTankArtwork } from './viewer-tank-artwork';
 import { showSvgMasks } from './svg-masks';
 import { showCreatorStatistics } from './creator-stats';
 import { showCreatorPaletteRows } from './creator-palette';
@@ -221,51 +216,6 @@ async function reset() {
   if (fixture.value === 'creator-controls') {
     unmountScreen = showCreatorControls(stage);
     status.textContent = 'Ready · isolated creator control components';
-    return;
-  }
-  if (
-    [
-      'viewer-flow',
-      'viewer-actions',
-      'viewer-guide',
-      'viewer-flow-avatar',
-      'viewer-flow-eligibility',
-    ].includes(fixture.value)
-  ) {
-    unmountScreen = showViewerFlow(
-      pack,
-      stage,
-      fixture.value === 'viewer-guide'
-        ? 'guide'
-        : fixture.value === 'viewer-actions'
-          ? 'actions'
-          : fixture.value === 'viewer-flow-avatar'
-            ? 'avatar'
-            : fixture.value === 'viewer-flow-eligibility'
-              ? 'eligibility'
-              : 'flow',
-    );
-    status.textContent = 'Ready · manually clocked local viewer';
-    return;
-  }
-  if (fixture.value === 'unlock-retention') {
-    unmountScreen = showUnlockRetention(pack, stage);
-    status.textContent = 'Ready · retained run unlocks after two real downgrades';
-    return;
-  }
-  if (fixture.value === 'viewer-sort-statistics') {
-    unmountScreen = showViewerSortStatistics(stage);
-    status.textContent = 'Ready · viewer sort and statistics widgets';
-    return;
-  }
-  if (fixture.value === 'viewer-art-components') {
-    unmountScreen = showViewerArtComponents(pack, stage);
-    status.textContent = 'Ready · viewer artwork components';
-    return;
-  }
-  if (fixture.value === 'viewer-tank-artwork') {
-    unmountScreen = await showViewerTankArtwork(pack, stage);
-    status.textContent = 'Ready · independent viewer tank artwork';
     return;
   }
   if (fixture.value === 'svg-masks') {
