@@ -1,10 +1,10 @@
-import { nameFilterHit } from './name-filter';
+import { INVISIBLE, nameFilterHit } from './name-filter';
 
 /**
  * The text a person types that the server keeps: a handle, a tank name, a change note (plan G,
  * "Publishing and versions"; docs/backend-security.md, section 5). Stored and returned as plain text;
  * the game shows it as text, never as HTML. Every check is on what the server stores, after the
- * text is put in one form (`NFC`, the ends trimmed): the answer is that form, so a caller stores
+ * text is put in one form (`NFC`, or `NFKC` for a handle; the ends trimmed): the answer is that form, so a caller stores
  * the value it is given back and never the raw input.
  */
 
@@ -28,21 +28,42 @@ const length = (text: string) => [...text].length;
  */
 function badCharacters(text: string): boolean {
   return (
-    /[\p{C}]/u.test(text) || /[^\S ]/u.test(text) || / {2}/.test(text) || /\p{M}{4,}/u.test(text)
+    /[\p{C}]/u.test(text) ||
+    /[^\S ]/u.test(text) ||
+    / {2}/.test(text) ||
+    /\p{M}{4,}/u.test(text) ||
+    // Letters and marks that show as nothing (Hangul fillers, variation selectors, ...).
+    new RegExp(INVISIBLE.source, 'u').test(text)
   );
 }
 
-/** A handle takes letters, numbers, marks, spaces and `_ - . '`: it is how a person is shown. */
-const HANDLE_CHARACTERS = /^[\p{L}\p{N}\p{M} _.'-]+$/u;
+/**
+ * A handle takes letters, numbers, marks after them, spaces and `_ - . '`: it is how a person is
+ * shown. It starts with a letter or a number, so a mark alone cannot make a blank-looking handle.
+ */
+const HANDLE_CHARACTERS = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} _.'-]*$/u;
 
-function clean(raw: unknown, field: TextField): { text: string } | { refusal: TextCheck } {
+/**
+ * A handle that mixes the Latin script with Cyrillic or Greek letters is refused: it is how a
+ * second "Bob" is made that looks like the first one and is a different row for the database
+ * (SQLite folds the case of ASCII letters only). UNCONFIRMED reading; a full confusables check
+ * (a skeleton column, UTS #39) is not built.
+ */
+const mixesScripts = (text: string) =>
+  /\p{Script=Latin}/u.test(text) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(text);
+
+function clean(
+  raw: unknown,
+  field: TextField,
+  form: 'NFC' | 'NFKC' = 'NFC',
+): { text: string } | { refusal: TextCheck } {
   const refuse = (error: string, message: string): { refusal: TextCheck } => ({
     refusal: { ok: false, field, error, message },
   });
   if (typeof raw !== 'string') return refuse(`${field}_not_text`, 'This must be text.');
   // Very long input is refused before it is normalized: the work is bounded by the limits.
   if (raw.length > 4 * 140) return refuse(`${field}_too_long`, 'This text is too long.');
-  return { text: raw.normalize('NFC').trim() };
+  return { text: raw.normalize(form).trim() };
 }
 
 /**
@@ -50,7 +71,8 @@ function clean(raw: unknown, field: TextField): { text: string } | { refusal: Te
  * it is unique is the database's to say; the filter and the reserved names are here.
  */
 export function checkHandle(raw: unknown): TextCheck {
-  const cleaned = clean(raw, 'handle');
+  // `NFKC`: a full-width "Ｂｏｂ" is the handle "Bob", not another one that looks the same.
+  const cleaned = clean(raw, 'handle', 'NFKC');
   if ('refusal' in cleaned) return cleaned.refusal;
   const { text } = cleaned;
   const fail = (error: string, message: string): TextCheck => ({
@@ -62,10 +84,10 @@ export function checkHandle(raw: unknown): TextCheck {
   if (text === '') return fail('handle_empty', 'A handle needs at least one character.');
   if (length(text) > HANDLE_MAX)
     return fail('handle_too_long', `A handle is at most ${HANDLE_MAX} characters.`);
-  if (badCharacters(text) || !HANDLE_CHARACTERS.test(text) || !/[\p{L}\p{N}]/u.test(text))
+  if (badCharacters(text) || !HANDLE_CHARACTERS.test(text) || mixesScripts(text))
     return fail(
       'handle_characters',
-      "A handle uses letters, numbers, single spaces and _ - . ' only, with at least one letter or number.",
+      "A handle starts with a letter or a number and uses letters of one script, numbers, single spaces and _ - . ' only.",
     );
   if (nameFilterHit(text, 'handle')) return fail('handle_refused', 'This handle is not allowed.');
   return { ok: true, value: text };

@@ -70,6 +70,44 @@ describe('the name filter', () => {
   });
 });
 
+describe('the name filter: the cases of the second review', () => {
+  const doubled: FilterLists = { anywhere: ['bubble'], words: [], reserved: [] };
+  const hitDoubled = (text: string) => nameFilterHit(text, 'tank', doubled);
+
+  test('a letter the term doubles must be doubled; a repeated letter is still the term', () => {
+    expect(hitDoubled('bubble')).toBe(true);
+    expect(hitDoubled('buuubbbble')).toBe(true);
+    expect(hitDoubled('buble')).toBe(false);
+    // The real list: "Nigeria" and "Niger" are not the term, and spelling it out is.
+    expect(nameFilterHit('Nigeria', 'tank')).toBe(false);
+    expect(nameFilterHit('Niger', 'tank')).toBe(false);
+    expect(nameFilterHit('niiigger', 'tank')).toBe(true);
+  });
+
+  test('a term spelled out one letter at a time is found, with repeats, but two words stay two', () => {
+    expect(hit('z o r r b l e')).toBe(true);
+    expect(hit('z-o-r-b-l-e')).toBe(true);
+    expect(hit('Zor Ble')).toBe(false);
+    expect(nameFilterHit('Who Reads', 'tank')).toBe(false);
+    expect(nameFilterHit('Glass Hole', 'tank')).toBe(false);
+  });
+
+  test('a term inside an honest word is not caught when it is a whole-word term', () => {
+    expect(nameFilterHit('The Therapist', 'tank')).toBe(false);
+    expect(nameFilterHit('Ignazio', 'tank')).toBe(false);
+    expect(nameFilterHit('Nazi', 'tank')).toBe(true);
+    expect(nameFilterHit('Rapist', 'tank')).toBe(true);
+  });
+
+  test('a character that shows as nothing is dropped, and a look-alike letter is the letter', () => {
+    expect(hit('zorㅤble')).toBe(true);
+    expect(hit('zor️ble')).toBe(true);
+    expect(hit('zor͏ble')).toBe(true);
+    expect(hit('оwner', 'handle')).toBe(true); // Cyrillic o
+    expect(hit('zоrble')).toBe(true);
+  });
+});
+
 describe('a tank name (decision 123)', () => {
   test('is trimmed, kept as it is otherwise, and at most 24 characters', () => {
     expect(checkTankName('  Pops  ')).toEqual({ ok: true, value: 'Pops' });
@@ -140,6 +178,27 @@ describe('a handle (decision 121)', () => {
     expect(checkHandle(7)).toMatchObject({ ok: false, error: 'handle_not_text' });
     for (const bad of ['a  b', 'a\nb', '<b>x</b>', 'a/b', '😀', '...', '- -', 'a‮b', 'ann@home'])
       expect(checkHandle(bad), bad).toMatchObject({ ok: false, error: 'handle_characters' });
+  });
+
+  test('refuses a handle that shows as blank, starts with a mark, or hides a character', () => {
+    for (const bad of ['ㅤ', 'ﾠ', '́Bob', 'Bob͏', 'Bob️', 'Bobᅟ'])
+      expect(checkHandle(bad), JSON.stringify(bad)).toMatchObject({
+        ok: false,
+        error: 'handle_characters',
+      });
+  });
+
+  test('puts a handle in compatibility form, so a full-width one is the plain one', () => {
+    expect(checkHandle('Ｂｏｂ')).toEqual({ ok: true, value: 'Bob' });
+  });
+
+  test('refuses a handle that mixes Latin with Cyrillic or Greek, and allows a script of its own', () => {
+    expect(checkHandle('Воb')).toMatchObject({ ok: false, error: 'handle_characters' });
+    expect(checkHandle('Boβ')).toMatchObject({ ok: false, error: 'handle_characters' });
+    expect(checkHandle('Ольга')).toMatchObject({ ok: true });
+    expect(checkHandle('Σωκράτης 7')).toMatchObject({
+      ok: true,
+    });
   });
 
   test('refuses what the filter refuses, and the names of roles', () => {
