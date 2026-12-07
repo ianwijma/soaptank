@@ -1,5 +1,5 @@
 import type { TankDesign } from '../core/types';
-import { tankStats, usableFromLevel } from './tank-stats';
+import { tankStats, usableAtLevel, usableFromLevel } from './tank-stats';
 
 /**
  * Which tanks a player can use at a level (plan, workstream H, "Usable"): the tank is marked
@@ -42,15 +42,27 @@ export function usability(tank: TankDesign): UsableTank | null {
  * The tanks the player can use at this level, in the order given. A tank usable at a level stays
  * usable at every higher one: the tier limit, the unlocked parts and the weapon-point budget only
  * grow with the level (a test holds this). Unlocks are what a run has reached by `level`
- * (`usableFromLevel`); a run that was downgraded keeps unlocks of its higher level, which this
- * level-only answer does not know. A caller that needs them (the in-run Edit menu) passes the
- * run's own level or extends this with the run's unlock list.
+ * (`usableFromLevel`); a run that was downgraded keeps unlocks of its higher level, which the
+ * level-only answer does not know. A caller that has the run's own list of unlocked parts passes
+ * it as `unlockedParts` (the in-run Edit menu): then a tank is usable when its tier and weapon
+ * points fit the level and every part is in that list, so a downgraded run still lists the tanks
+ * its kept unlocks allow. `fromLevel` stays the first level a run would have them by.
  */
-export function usableTanks(tanks: readonly TankDesign[], level: number): UsableTank[] {
+export function usableTanks(
+  tanks: readonly TankDesign[],
+  level: number,
+  unlockedParts?: readonly number[],
+): UsableTank[] {
   const usable: UsableTank[] = [];
   for (const tank of tanks) {
     const found = usability(tank);
-    if (found && found.fromLevel <= level) usable.push(found);
+    if (!found) continue;
+    if (
+      unlockedParts
+        ? usableAtLevel(found.tier, tank.parts, level, unlockedParts)
+        : found.fromLevel <= level
+    )
+      usable.push(found);
   }
   return usable;
 }

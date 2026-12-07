@@ -308,6 +308,7 @@
     "editor-mirror-dock.spec.ts": "presentation",
     "editor-right-dock.spec.ts": "presentation",
     "editor-session.spec.ts": "engine",
+    "editor-test-arena.spec.ts": "presentation",
     "effect-ownership.spec.ts": "presentation",
     "enter-tank-code.spec.ts": "presentation",
     "feedback.spec.ts": "presentation",

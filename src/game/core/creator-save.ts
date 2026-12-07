@@ -1,9 +1,12 @@
 import type { TankDesign } from './types';
 /**
  * The save/exit click checks the broad catalog category, before opening the dialog. Share holds
- * a build to the same and says so in its own words.
+ * a build to the same and says so in its own words, and so does the new editor's test in the arena.
  */
-export function creatorSavePrerequisite(design: TankDesign, use: 'save' | 'share' = 'save') {
+export function creatorSavePrerequisite(
+  design: TankDesign,
+  use: 'save' | 'share' | 'test' = 'save',
+) {
   if (design.avatar && !design.parts.some((p) => Math.floor(p.type / 1000) > 1))
     return `You must have at least 1 weapon to ${use} an Avatar tank`;
   if (!design.parts.some((p) => Math.floor(p.type / 1000) <= 1))
