@@ -35,6 +35,11 @@ test('the privacy page states the deletion, erasure and IP address facts', async
   ).toBeVisible();
   await expect(page.getByText('A ban survives erasure.', { exact: false })).toBeVisible();
   await expect(page.getByText('does not keep IP addresses', { exact: false })).toBeVisible();
+  await expect(page.getByText('lost when the server restarts', { exact: false })).toBeVisible();
+  await expect(
+    page.getByText('Erasure removes your Discord id and your private library.'),
+  ).toBeVisible();
+  await expect(page.getByText('you get the account back', { exact: false })).toBeVisible();
 });
 
 test('the start screen links to both pages and the pages lead back to the game', async ({

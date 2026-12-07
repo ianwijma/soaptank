@@ -109,7 +109,7 @@ export const PRIVACY: readonly LegalSection[] = [
     heading: 'Full erasure on request',
     blocks: [
       {
-        text: 'If you want everything gone, ask in the Soap Tank Discord server. The owner then wipes your Discord id, and you can no longer return to that account.',
+        text: 'To request full erasure, ask in the Soap Tank Discord server. The owner then wipes your Discord id, and you can no longer return to that account.',
       },
       {
         points: [
@@ -124,7 +124,7 @@ export const PRIVACY: readonly LegalSection[] = [
     heading: 'IP addresses',
     blocks: [
       {
-        text: 'Soap Tank does not keep IP addresses: not in logs and not in the database. To slow down abuse, the server counts requests per address in its memory only. These counts are never written anywhere and are lost when the server restarts.',
+        text: "Soap Tank's own server does not keep IP addresses: not in logs and not in the database. To slow down abuse, it counts requests per address in its memory only. These counts are never written anywhere and are lost when the server restarts. The game is served through Cloudflare, which handles every connection and so sees addresses. What Cloudflare itself keeps is not covered here yet.",
       },
     ],
   },
