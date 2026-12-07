@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
+import { PART_DRAG_TYPE } from '@/game/core/editor-available';
 import { CLASS_RINGS } from '@/game/core/constants';
 import { pinchStep, wheelZoomFactor, type Touches } from '@/game/render/editor-canvas-input';
 import { usePixelRatio } from './use-pixel-ratio';
@@ -9,6 +10,7 @@ import {
   ZOOM_MIN,
   fitTank,
   panBy,
+  screenToTank,
   zoomByFactor,
   zoomPercent,
   zoomStep,
@@ -26,6 +28,9 @@ import { tankShapes } from '@/game/render/tank-shapes';
 import { paintShapes } from '../tank-card-renderer';
 import { EditorMinimap } from './editor-minimap';
 
+/** Pixels a press may move and still be a click, not a pan. */
+const TAP_SLOP = 5;
+
 /**
  * The editor's canvas: the tank drawn with the game's own shapes, the tier rings and the mirror
  * lines under it, parts that are not valid outlined in red, and the view (zoom and pan) of
@@ -38,6 +43,7 @@ export function EditorCanvas({
   tier,
   lines,
   invalid,
+  onPlace,
 }: {
   parts: readonly TankPart[];
   /** The tank's tier: its ring stands out and Fit includes it. */
@@ -46,8 +52,14 @@ export function EditorCanvas({
   lines: readonly MirrorLine[];
   /** The keys of the parts that are not valid where they stand. */
   invalid: ReadonlySet<string>;
+  /**
+   * Present while a part is armed for placing: a click that is not a pan, or a part card dropped on
+   * the canvas, asks for a part at that point of the tank.
+   */
+  onPlace?: (point: Vec) => void;
 }) {
   const holder = useRef<HTMLElement>(null),
+    tap = useRef<{ id: number; start: Vec; moved: boolean } | null>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     [viewport, setViewport] = useState<Viewport | null>(null),
     [view, setViewState] = useState<EditorView>({ ...DEFAULT_VIEW }),
@@ -165,16 +177,25 @@ export function EditorCanvas({
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, local(event));
+    // A press that stays put is a click; one that moves, or a second finger, is a pan or a pinch.
+    if (pointers.current.size > 1 && tap.current) tap.current.moved = true;
+    else tap.current = { id: event.pointerId, start: local(event), moved: false };
   }
   function move(event: PointerEvent<HTMLCanvasElement>) {
     const known = pointers.current.get(event.pointerId),
       size = viewportRef.current;
     if (!known || !size) return;
     const at = local(event),
-      fingers = (): Touches => {
-        const [a, b] = pointers.current.values();
-        return [a, b];
-      };
+      pressed = tap.current;
+    if (
+      pressed?.id === event.pointerId &&
+      Math.hypot(at.x - pressed.start.x, at.y - pressed.start.y) > TAP_SLOP
+    )
+      pressed.moved = true;
+    const fingers = (): Touches => {
+      const [a, b] = pointers.current.values();
+      return [a, b];
+    };
     if (pointers.current.size === 1) {
       setView(panBy(viewRef.current, at.x - known.x, at.y - known.y));
       pointers.current.set(event.pointerId, at);
@@ -187,7 +208,35 @@ export function EditorCanvas({
     }
   }
   function up(event: PointerEvent<HTMLCanvasElement>) {
+    const pressed = tap.current,
+      size = viewportRef.current;
+    if (pressed?.id === event.pointerId && !pressed.moved && pointers.current.size === 1 && size)
+      onPlace?.(screenToTank(viewRef.current, size, local(event)));
+    if (pressed?.id === event.pointerId) tap.current = null;
     pointers.current.delete(event.pointerId);
+  }
+  function cancel(event: PointerEvent<HTMLCanvasElement>) {
+    tap.current = null;
+    pointers.current.delete(event.pointerId);
+  }
+  // A part card dropped on the canvas places that part where it was dropped.
+  const carriesPart = (event: DragEvent) => event.dataTransfer.types.includes(PART_DRAG_TYPE);
+  function dragOver(event: DragEvent<HTMLElement>) {
+    if (!onPlace || !carriesPart(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }
+  function drop(event: DragEvent<HTMLElement>) {
+    const size = viewportRef.current;
+    if (!onPlace || !size || !carriesPart(event)) return;
+    event.preventDefault();
+    const rect = canvas.current!.getBoundingClientRect();
+    onPlace(
+      screenToTank(viewRef.current, size, {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+      }),
+    );
   }
 
   const size = viewport && viewport.width >= 1 && viewport.height >= 1 ? viewport : null;
@@ -198,6 +247,9 @@ export function EditorCanvas({
       aria-label="Tank"
       data-parts={parts.length}
       data-invalid={invalid.size}
+      data-placing={onPlace ? '' : undefined}
+      onDragOver={dragOver}
+      onDrop={drop}
     >
       <canvas
         ref={canvas}
@@ -206,7 +258,7 @@ export function EditorCanvas({
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
-        onPointerCancel={up}
+        onPointerCancel={cancel}
       />
       <div className="editor-zoom" role="group" aria-label="Zoom">
         <button

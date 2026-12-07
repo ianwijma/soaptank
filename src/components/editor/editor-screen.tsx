@@ -2,12 +2,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorWork } from '@/game/core/editor-session';
 import { editorStatsBar } from '@/game/core/editor-stats-bar';
-import type { TankDesign } from '@/game/core/types';
+import type { TankDesign, Vec } from '@/game/core/types';
+import { addPart } from '@/game/simulation/editor-add';
+import type { PaletteContext } from '@/game/simulation/editor-palette';
 import {
   acceptedEditorParts,
   canRedoEditor,
   canUndoEditor,
   initialEditorSnapshots,
+  recordEditorEdit,
   redoEditorStep,
   undoEditorStep,
   type EditorSnapshots,
@@ -27,7 +30,10 @@ const MAX_TIER = 6;
  * The mirror lines drawn until the mirror dock chooses them: the top-bottom mode, as new parts
  * are placed today.
  */
-const MIRROR_LINES = modeAxes('top-bottom');
+const MIRROR_MODE = 'top-bottom';
+const MIRROR_LINES = modeAxes(MIRROR_MODE);
+/** The parts one placing adds in that mode: the part and its copy. */
+const MIRROR_COPIES = 2;
 
 /**
  * The new tank editor's frame (plan, workstream E; shown only behind `/editor?layout=new` until it
@@ -74,10 +80,22 @@ export function EditorScreen({
   }));
   const [touched, setTouched] = useState(false);
   const [deviceFailed, setDeviceFailed] = useState(false);
+  // The part armed for placing, and why the last placing was refused.
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [message, setMessage] = useState('');
+  const nextKey = useRef(0);
   const stats = useMemo(
     () => editorStatsBar(design.parts, design.avatar, level),
     [design.parts, design.avatar, level],
   );
+  const paletteContext: PaletteContext = {
+    avatar: design.avatar,
+    level,
+    classId: stats.tierNumber,
+    budget: stats.gp.allowed,
+    gp: stats.gp.used,
+    bp: stats.bp.used,
+  };
   // A part past the edge stays where it is and is outlined; saving is refused for it later.
   const invalid = useMemo(
     () =>
@@ -110,6 +128,27 @@ export function EditorScreen({
     };
   });
 
+  /** Adds the armed part at a point of the tank, as one edit; a refused part says why. */
+  function place(point: Vec) {
+    if (chosen === null) return;
+    const added = addPart(
+      design.parts,
+      chosen,
+      point,
+      MIRROR_MODE,
+      `part-${Date.now().toString(36)}-${nextKey.current++}`,
+      { avatar: design.avatar, level, maxTier: MAX_TIER },
+    );
+    if ('error' in added) {
+      setMessage(added.error);
+      return;
+    }
+    setMessage('');
+    setTimeline(recordEditorEdit(timeline, added.parts));
+    setDesign({ ...design, parts: added.parts });
+    setTouched(true);
+  }
+
   /** Undo and redo put the parts of the accepted snapshot back, as the old editor's undo does. */
   function move(next: EditorTimeline) {
     if (next === timeline) return;
@@ -130,12 +169,25 @@ export function EditorScreen({
         onUndo={() => move(undoEditorStep(timeline))}
         onRedo={() => move(redoEditorStep(timeline))}
       />
-      <EditorLeftDock placed={design.parts.length} />
+      <EditorLeftDock
+        placed={design.parts.length}
+        available={{
+          context: paletteContext,
+          chosen,
+          onChoose: (id) => {
+            setChosen(id);
+            setMessage('');
+          },
+          copies: MIRROR_COPIES,
+          message,
+        }}
+      />
       <EditorCanvas
         parts={design.parts}
         tier={stats.tierNumber}
         lines={MIRROR_LINES}
         invalid={invalid}
+        onPlace={chosen === null ? undefined : place}
       />
       <aside className="editor-dock editor-right-dock" aria-label="Selected part">
         <p className="editor-empty">Select a part to see it here.</p>

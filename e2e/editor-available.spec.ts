@@ -1,0 +1,182 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import type { TankDesign } from '../src/game/core/types';
+import { watchForPageErrors } from './helpers/journey/app';
+import { openMyTanks } from './helpers/journey/editor';
+import { waitForMainMenu } from './helpers/main-menu';
+
+const parts: { id: number; name: string; gp: number; bp: number }[] = JSON.parse(
+  readFileSync('src/game/data/parts.json', 'utf8'),
+);
+const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
+  .avatar_defaults[0];
+
+/** The editor's own address with the switch; Play on the start screen: a new enemy tank. */
+async function openNewEditor(page: Page) {
+  await page.goto('/editor?layout=new');
+  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+}
+
+/** A player tank in the new editor: imported to the library, then edited from there. */
+async function openPlayerTank(page: Page) {
+  await openNewEditor(page);
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  await page.getByLabel('Import tank design').setInputFiles({
+    name: 'player.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...starter, id: 'player-1', sourceCode: undefined })),
+  });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.locator('.editor-canvas')).toBeVisible();
+}
+
+const placed = (page: Page) => page.locator('.editor-count');
+const card = (page: Page, id: number) => page.locator(`.editor-card[data-part="${id}"]`);
+const pill = (page: Page, name: string) =>
+  page.locator('.editor-pills').getByRole('button', { name, exact: true });
+/** A point on the canvas, away from the tank's mirror axis, the given pixels from its middle. */
+async function onCanvas(page: Page, dx: number, dy: number) {
+  const box = (await page.locator('.editor-canvas-draw').boundingBox())!;
+  return { x: box.width / 2 + dx, y: box.height / 2 + dy };
+}
+
+test('the available tab lists the parts of the role with their costs, and search narrows them', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  await expect(page.getByRole('tab', { name: 'Available' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  // An enemy tank: Body, Weapons and Behavior, and the Boss pill locked until step 12.
+  const labels = await page.locator('.editor-pills button').allInnerTexts();
+  expect(labels.map((text) => text.trim())).toEqual(['Body', 'Weapons', 'Behavior', 'Boss']);
+  await expect(page.getByRole('button', { name: 'Boss, locked' })).toBeDisabled();
+  await expect(page.locator('.editor-available-count')).toHaveText(/^\d+ of \d+ unlocked$/);
+
+  // Every Body card prints the costs of the catalog.
+  await expect(pill(page, 'Body')).toHaveAttribute('aria-pressed', 'true');
+  const body = parts.filter((part) => Math.floor(part.id / 1000) === 1);
+  await expect(page.locator('.editor-card')).toHaveCount(body.length);
+  for (const part of body)
+    await expect(card(page, part.id)).toContainText(`${part.gp} GP · ${part.bp} BP`);
+  await expect(card(page, 1001)).toContainText('Small Bubble');
+
+  // The cards of another category replace them; a search narrows the category.
+  await pill(page, 'Weapons').click();
+  await expect(card(page, 4001)).toBeVisible();
+  await expect(card(page, 1001)).toHaveCount(0);
+  await page.getByLabel('Search parts').fill('spread');
+  await expect(card(page, 4004)).toBeVisible();
+  await expect(card(page, 4001)).toHaveCount(0);
+  await page.getByLabel('Search parts').fill('zzzz');
+  await expect(page.locator('.editor-card')).toHaveCount(0);
+  await expect(page.locator('.editor-cards-empty')).toContainText('No part here matches');
+  expect(errors).toEqual([]);
+});
+
+test('a part is placed by picking it and clicking the canvas, and again by dragging its card', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  const before = Number(await placed(page).innerText());
+  const canvas = page.locator('.editor-canvas-draw');
+
+  // Nothing is armed: a click on the canvas places nothing, and the footer asks for a pick.
+  await expect(page.locator('.editor-available-foot')).toContainText('Pick a part to place');
+  await canvas.click({ position: await onCanvas(page, 90, 60) });
+  await expect(placed(page)).toHaveText(String(before));
+
+  // Pick Small Bubble: the footer says what it adds; a click places it and its mirror copy.
+  await card(page, 1001).click();
+  await expect(card(page, 1001)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.editor-available-foot')).toContainText(
+    'Small Bubble adds 0 GP · 1 BP',
+  );
+  await canvas.click({ position: await onCanvas(page, 90, 60) });
+  await expect(placed(page)).toHaveText(String(before + 2));
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-parts', String(before + 2));
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+
+  // A press that moves is a pan, not a placing.
+  const at = await onCanvas(page, -80, 40);
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + at.x, box.y + at.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + at.x + 40, box.y + at.y + 10, { steps: 4 });
+  await page.mouse.up();
+  await expect(placed(page)).toHaveText(String(before + 2));
+
+  // Dragging a card onto the canvas places that part where it is dropped.
+  await pill(page, 'Weapons').click();
+  await card(page, 4001).dragTo(canvas, { targetPosition: await onCanvas(page, -100, -70) });
+  await expect(placed(page)).toHaveText(String(before + 4));
+  await expect(page.locator('.editor-available-foot')).toContainText('Basic Cannon adds');
+
+  // Undo takes the last placing away, copy and all; the card still armed places again.
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(placed(page)).toHaveText(String(before + 2));
+  // Picking the armed card again lets it go.
+  await card(page, 4001).click();
+  await expect(card(page, 4001)).toHaveAttribute('aria-pressed', 'false');
+  await canvas.click({ position: await onCanvas(page, 50, 120) });
+  await expect(placed(page)).toHaveText(String(before + 2));
+  expect(errors).toEqual([]);
+});
+
+test('a part the build cannot take is refused with the old editor message', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  const canvas = page.locator('.editor-canvas-draw');
+  await pill(page, 'Behavior').click();
+  const behaviors = parts.filter((part) => Math.floor(part.id / 1000) === 6).map((p) => p.id);
+  await card(page, behaviors[0]).click();
+  await canvas.click({ position: await onCanvas(page, 90, 60) });
+  const count = Number(await placed(page).innerText());
+  // A second behavior type is refused: nothing is added and the dock says why.
+  await card(page, behaviors[1]).click();
+  await canvas.click({ position: await onCanvas(page, -90, 60) });
+  await expect(page.getByRole('alert').filter({ hasText: 'one type of Behavior' })).toBeVisible();
+  await expect(placed(page)).toHaveText(String(count));
+  // Picking another card clears the message.
+  await card(page, behaviors[0]).click();
+  await expect(page.locator('.editor-available-message')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a player tank lists Body, Primary, Secondary and Passive; a part that does not fit cannot be armed', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openPlayerTank(page);
+  const labels = await page.locator('.editor-pills button').allInnerTexts();
+  expect(labels.map((text) => text.trim())).toEqual([
+    'Body',
+    'Primary',
+    'Secondary',
+    'Passive',
+    'Boss',
+  ]);
+  await pill(page, 'Primary').click();
+  // The starter tank has too few gun points for some primary weapons: they are dimmed with a note.
+  const dimmed = page.locator('.editor-card[aria-disabled="true"]').first();
+  await expect(dimmed).toBeVisible();
+  await expect(dimmed.locator('.editor-card-note')).toHaveText(/needs|over|unlocks/);
+  const before = Number(await placed(page).innerText());
+  // (aria-disabled, not disabled, keeps the card readable by keyboard and screen reader.)
+  await dimmed.click({ force: true });
+  await expect(dimmed).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('.editor-canvas-draw').click({ position: await onCanvas(page, 90, 60) });
+  await expect(placed(page)).toHaveText(String(before));
+  // An affordable one arms and places.
+  const fits = page.locator('.editor-card:not([aria-disabled="true"])').first();
+  await fits.click();
+  await expect(fits).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
