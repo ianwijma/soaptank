@@ -1,5 +1,5 @@
 'use client';
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { DELETED_USER, cardWeaponLines, tankCardFacts } from '@/game/core/workshop-card';
 import type { WorkshopCard } from '@/game/core/workshop-api';
 import { TankPreview } from '../tank-preview';
@@ -24,12 +24,15 @@ export function WorkshopTankCard({
   onOpen,
   onPublisher,
   hidden = false,
+  corner,
 }: {
   card: WorkshopCard;
   onOpen?: (card: WorkshopCard) => void;
   onPublisher?: (card: WorkshopCard) => void;
   /** A tank its publisher hid (shown only on the publisher's own page): drawn faded and dashed. */
   hidden?: boolean;
+  /** A button in the card's top corner (the eye of the publisher's own page). */
+  corner?: ReactNode;
 }) {
   const facts = tankCardFacts(card),
     design = useCardDesign(card.code),
@@ -82,6 +85,7 @@ export function WorkshopTankCard({
           <b data-testid="card-tier">{facts.tierLabel}</b>
           {facts.fromLevel ? <small>{facts.fromLevel}</small> : null}
         </span>
+        {corner ? <span className="wk-card-corner">{corner}</span> : null}
       </header>
       <div className="wk-card-art">
         {design ? (

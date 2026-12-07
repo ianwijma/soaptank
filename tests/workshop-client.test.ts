@@ -222,6 +222,36 @@ describe('a call that works', () => {
     expect(older.id).toBe('abc_DEF-123');
   });
 
+  test('reads a publisher from its own address, and refuses the answer of another publisher', async () => {
+    const answer = { id: 'ann-id', handle: 'ann', totals: { tanks: 7, uses: 51359 } };
+    const server = fakeServer(() => json(answer));
+    const client = clientOn(server.fetcher);
+    expect(await client.publisher('ann-id')).toEqual(answer);
+    expect(server.calls[0].url).toBe(`${API}/publishers/ann-id`);
+    expect(server.calls[0].init.credentials).toBe('omit');
+    // A server that answers with another publisher is not believed.
+    expect(await failure(client.publisher('bob-id'))).toBe('bad-answer');
+  });
+
+  test('a publisher that has no page is not-found, a bad answer is bad-answer', async () => {
+    const missing = clientOn(
+      fakeServer(() => json({ error: 'not_found' }, { status: 404 })).fetcher,
+    );
+    expect(await failure(missing.publisher('ann-id'))).toBe('not-found');
+    for (const body of [
+      {},
+      { id: 'ann-id', handle: 'ann' },
+      { id: 'ann-id', handle: 3, totals: {} },
+    ])
+      expect(
+        await failure(clientOn(fakeServer(() => json(body)).fetcher).publisher('ann-id')),
+      ).toBe('bad-answer');
+    // An id that is no id is never asked.
+    const server = fakeServer(() => json({}));
+    expect(await failure(clientOn(server.fetcher).publisher('../tanks'))).toBe('refused');
+    expect(server.calls).toHaveLength(0);
+  });
+
   test('an address with a path in the setting still asks the API host', async () => {
     const server = fakeServer(() => json(page()));
     await createWorkshopClient({ baseUrl: `${API}/some/path/`, fetch: server.fetcher }).list({

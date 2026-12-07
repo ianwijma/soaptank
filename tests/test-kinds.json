@@ -250,6 +250,7 @@
     "workshop-list.test.ts": "engine",
     "workshop-load.test.ts": "engine",
     "workshop-open.test.ts": "engine",
+    "workshop-publisher.test.ts": "engine",
     "workshop-tank-page.test.ts": "engine",
     "workshop-tank.test.ts": "engine",
     "world-commands.test.ts": "engine",
@@ -382,6 +383,7 @@
     "workshop-address.spec.ts": "engine",
     "workshop-browse.spec.ts": "presentation",
     "workshop-offline.spec.ts": "engine",
+    "workshop-publisher.spec.ts": "presentation",
     "workshop-tank.spec.ts": "presentation"
   }
 }

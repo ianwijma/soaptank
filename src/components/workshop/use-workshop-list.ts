@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { WorkshopQuery } from '@/game/core/workshop-api';
 import type { ListState } from '@/game/core/workshop-list';
 import { WorkshopList } from '@/game/services/workshop-list-loader';
@@ -28,4 +28,32 @@ export function useWorkshopList(query: WorkshopQuery | null): {
     list.show(query);
   }, [list, key]);
   return { state, failure: list.failure, more: () => list.more() };
+}
+
+/** How far before the end of the list the next page is asked for, in pixels. */
+const MORE_MARGIN = 600;
+
+/**
+ * The endless scroll of a list page (decision 100): `scroller` goes on the element that scrolls
+ * and `end` on a marker at the foot of its content; coming within `MORE_MARGIN` of the marker asks
+ * for the next page. A failed call is asked again by the page's button only, never by the end.
+ */
+export function useScrollToMore(state: ListState, more: () => void) {
+  // The list is its own scroller, so it is the watcher's root (a margin only widens a root's edge).
+  const scroller = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = end.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const watch = new IntersectionObserver(
+      (entries) => {
+        if (state.status === 'ready' && entries.some((entry) => entry.isIntersecting)) more();
+      },
+      { root: scroller.current, rootMargin: `0px 0px ${MORE_MARGIN}px 0px` },
+    );
+    watch.observe(node);
+    return () => watch.disconnect();
+    // `more` is a new function each render and only calls the list.
+  }, [state.key, state.status, state.cards.length]);
+  return { scroller, end };
 }

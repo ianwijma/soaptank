@@ -637,6 +637,76 @@ button.wk-card-publisher:hover {
   font: inherit;
 }
 
+/* --- The publisher page: a round emblem, the handle in bubble lettering, the totals ------------- */
+.wk-pub {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.wk-emblem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffffcc, #8fdcf0 55%, #3aa6c4);
+  box-shadow: inset 0 0 14px #ffffff88;
+  color: #1c7f9a;
+  font-size: 32px;
+  font-weight: bold;
+}
+.wk-pub-who {
+  min-width: 0;
+}
+.wk-pub-handle {
+  margin: 0;
+  font-size: 0;
+  overflow-wrap: anywhere;
+}
+.wk-pub-totals {
+  margin: 0;
+  font-size: 14px;
+  color: #d9f3f8;
+}
+.wk-pub-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.wk-pub-note {
+  flex: none;
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid #c7f4ff55;
+  border-radius: 22px;
+  background: #a2d8e92b;
+  color: #eafcff;
+}
+/* The corner of a card: the eye bubble of the publisher's own page. */
+.wk-card-corner {
+  flex: none;
+  margin-left: 4px;
+}
+.wk-eye {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #d7fbff88;
+  border-radius: 50%;
+  background: #ffffff2e;
+  color: #fff;
+}
+.wk-eye[aria-pressed='true'] {
+  background: #ffffff66;
+  color: #1c7f9a;
+}
+
 /* A phone held upright: one column that scrolls, the drawing first. */
 @media (max-width: 899px) and (orientation: portrait) {
   .wk-tank {
