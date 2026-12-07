@@ -2281,7 +2281,7 @@ p {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 3px 74px 3px 5px;
+  padding: 3px 34px 3px 5px;
   border: 0;
   background: transparent;
   text-align: left;
@@ -2377,12 +2377,6 @@ p {
     display: inline;
     margin-right: 3px;
   }
-}
-.upgrade-row .upgrade-row-edit {
-  right: 32px;
-  top: 50%;
-  bottom: auto;
-  margin-top: -9px;
 }
 .upgrade-row .upgrade-star {
   right: 6px;

@@ -64,6 +64,15 @@ describe('pickSuggested', () => {
     expect(seen.size).toBeGreaterThan(3);
   });
 
+  test('the three drawn from more favorites follow the seed (decisions row 60)', () => {
+    const favorites = favoriteIds(9);
+    const threeOf = (seed: number) => ids(pick(favorites, seed)).slice(0, 3);
+    for (const seed of [1, 2, 3]) expect(threeOf(seed)).toEqual(threeOf(seed));
+    const draws = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((seed) => threeOf(seed).join()));
+    expect(draws.size).toBeGreaterThan(1);
+    for (const seed of [1, 2, 3]) expect(new Set(threeOf(seed)).size).toBe(3);
+  });
+
   test('a favorite that is not usable is not suggested, and its slot is random', () => {
     const shown = ids(pick(['no-such-tank', ...favoriteIds(1)]));
     expect(shown).toHaveLength(SUGGESTED_COUNT);
@@ -86,6 +95,21 @@ describe('pickSuggested', () => {
     expect(ids(pick([c], 3, three))[0]).toBe(c);
     expect(new Set(ids(pick([c], 3, three)))).toEqual(new Set([a, b, c]));
     expect(pick([], 3, [])).toEqual([]);
+  });
+
+  test('the current tank is left out, as a favorite or at random, and the others fill its place', () => {
+    const [current, other] = favoriteIds(2);
+    for (let seed = 1; seed <= 20; seed++) {
+      const shown = ids(pickSuggested(level5, [current, other], new Random(seed), current));
+      expect(shown).not.toContain(current);
+      expect(shown[0]).toBe(other);
+      expect(shown).toHaveLength(SUGGESTED_COUNT);
+      expect(ids(pickSuggested(level5, [], new Random(seed), current))).not.toContain(current);
+    }
+    // With the current tank the only one usable, nothing is left to suggest.
+    expect(pickSuggested(level5.slice(0, 1), [current], new Random(1), current)).toEqual([]);
+    // Without a current tank nothing is left out.
+    expect(ids(pickSuggested(level5, [current], new Random(1)))[0]).toBe(current);
   });
 
   test('the same stream gives the same tanks; no draw is made when none is needed', () => {
@@ -117,7 +141,9 @@ describe('World suggestions', () => {
     expect(level1.length).toBeGreaterThan(1);
     const favorite = level1[level1.length - 1].tank.id;
     const world = opened(3, [favorite]);
-    expect(world.suggested.length).toBe(Math.min(SUGGESTED_COUNT, level1.length));
+    // The tank the player drives is not suggested (decisions row 61), so it is not counted.
+    const others = world.usableOffers().filter((u) => u.tank.id !== world.player.design.id);
+    expect(world.suggested.length).toBe(Math.min(SUGGESTED_COUNT, others.length));
     expect(world.suggested[0].id).toBe(favorite);
     const usable = new Set(world.usableOffers().map((u) => u.tank.id));
     for (const tank of world.suggested) expect(usable.has(tank.id)).toBe(true);
@@ -125,10 +151,27 @@ describe('World suggestions', () => {
     expect(world.suggested).toEqual([]);
   });
 
+  test('the tank the player drives is never suggested, not even as a favorite (decisions row 61)', () => {
+    const history = [AVATARS[0], AVATARS[0]];
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const world = new World([], history, seed);
+      const driven = world.player.design.id;
+      // The driven tank is usable at the next level, so the rule is what keeps it out.
+      world.favoriteTanks = [driven, ...world.usableOffers().map((u) => u.tank.id)];
+      world.growth = world.growthLength;
+      world.step(emptyInput());
+      expect(world.mode).toBe('upgrade');
+      expect(world.usableOffers().some((u) => u.tank.id === driven)).toBe(true);
+      expect(world.suggested).toHaveLength(SUGGESTED_COUNT);
+      expect(world.suggested.map((tank) => tank.id)).not.toContain(driven);
+    }
+  });
+
   test('the favorites arrive as a command, and a later command replaces them', () => {
     // The upgrade to level 2 suggests from the tanks usable at level 2.
     const world = new World([], [AVATARS[0], AVATARS[0]], 3);
-    const level2 = usableTanks(AVATARS, 2);
+    // The run drives AVATARS[0], which is never suggested, so the favorites are other tanks.
+    const level2 = usableTanks(AVATARS, 2).filter((u) => u.tank.id !== AVATARS[0].id);
     const [first, last] = [level2[0].tank.id, level2.at(-1)!.tank.id];
     world.command({ type: 'set-favorite-tanks', ids: [last] });
     expect(world.favoriteTanks).toEqual([last]);

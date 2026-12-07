@@ -68,8 +68,10 @@ function Star({
 /**
  * The upgrade screen (plan, workstream H, "As the player's tank"; mockup variant 3B): the tanks
  * the run suggests come first, as four cards, then the player's favorites and one Browse button
- * that opens the list of every tank the player can use. The in-run Edit menu has no suggestions,
- * so its Browse list is open from the start. Only the menu that Edit opened has a way back; an
+ * that opens the list of every tank the player can use. The tank the player drives is not among the
+ * suggestions. The Browse rows only pick a tank; editing goes through the Edit buttons of the
+ * suggested cards and of the current tank. The in-run Edit menu has no suggestions, so its Browse
+ * list is open from the start. Only the menu that Edit opened has a way back; an
  * upgrade must be chosen.
  */
 export function UpgradePanel({
@@ -153,7 +155,6 @@ export function UpgradePanel({
       input={input}
       onFavorite={toggle}
       onSelect={pick}
-      onEdit={(tank) => input && onEdit(tank)}
       onClose={whole ? undefined : () => setBrowsing(false)}
     />
   );
@@ -295,7 +296,6 @@ function Browse({
   input,
   onFavorite,
   onSelect,
-  onEdit,
   onClose,
 }: {
   panelRef: React.RefObject<HTMLElement | null>;
@@ -305,7 +305,6 @@ function Browse({
   input: boolean;
   onFavorite: (tank: TankDesign) => void;
   onSelect: (tank: TankDesign) => void;
-  onEdit: (tank: TankDesign) => void;
   /** Absent when the list is the whole screen (the Edit menu). */
   onClose?: () => void;
 }) {
@@ -418,7 +417,6 @@ function Browse({
               onFlip={flip}
               onFavorite={onFavorite}
               onSelect={onSelect}
-              onEdit={onEdit}
             />
           ))}
         </div>
@@ -437,7 +435,6 @@ function Group({
   onFlip,
   onFavorite,
   onSelect,
-  onEdit,
 }: {
   group: TierGroup;
   mine: boolean;
@@ -449,7 +446,6 @@ function Group({
   onFlip: (tier: number) => void;
   onFavorite: (tank: TankDesign) => void;
   onSelect: (tank: TankDesign) => void;
-  onEdit: (tank: TankDesign) => void;
 }) {
   return (
     <section className="upgrade-group" aria-label={`Tier ${group.tier}`}>
@@ -485,15 +481,6 @@ function Group({
                   </small>
                 </span>
                 <WeaponLines tank={tank} className="upgrade-row-lines" />
-              </button>
-              <button
-                type="button"
-                className="upgrade-edit upgrade-row-edit"
-                aria-label={`Edit ${tank.name}`}
-                disabled={!input}
-                onClick={() => onEdit(tank)}
-              >
-                Edit
               </button>
               <Star
                 tank={tank}
