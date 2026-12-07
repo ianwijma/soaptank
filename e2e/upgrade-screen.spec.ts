@@ -90,6 +90,14 @@ test(`a full growth bar opens four suggested cards; Browse lists every tank; sta
   const groups = panel.locator('.upgrade-group-head');
   expect(await groups.count()).toBeGreaterThanOrEqual(1);
   await expect(panel.locator('.upgrade-tag')).toHaveText('Your tier');
+  // The tank the player drives is not suggested (decisions row 61) but stays in the list, and the
+  // rows only pick a tank: no row has an Edit button (decisions row 62).
+  await expect(menu.locator(`.upgrade-card[data-tank="${starter.id}"]`)).toHaveCount(0);
+  for (const head of await groups.all())
+    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
+  await expect(panel.locator(`.upgrade-row[data-tank="${starter.id}"]`)).toHaveCount(1);
+  await expect(panel.locator('.upgrade-row').first()).toBeVisible();
+  await expect(panel.getByRole('button', { name: /^Edit / })).toHaveCount(0);
   // Shift+Tab from the panel wraps round inside it (it must not reach the screen behind).
   await page.keyboard.press('Shift+Tab');
   expect(await panel.evaluate((node) => node.contains(document.activeElement))).toBe(true);
@@ -199,7 +207,7 @@ test(`a full growth bar opens four suggested cards; Browse lists every tank; sta
   expect(errors).toEqual([]);
 });
 
-test(`the Edit menu is the full list: saved tanks are in it, a pick keeps health, Edit opens one`, async ({
+test(`the Edit menu is the full list: saved tanks are in it, a pick keeps health, Edit opens the current one`, async ({
   page,
 }) => {
   test.setTimeout(120000);
@@ -271,11 +279,13 @@ test(`the Edit menu is the full list: saved tanks are in it, a pick keeps health
   await expectKept(start);
   const second = await readHealth();
   await edit.click();
-  await (
-    await open('Latest saved avatar')
-  )
-    .getByRole('button', { name: 'Edit Latest saved avatar', exact: true })
-    .click();
+  // The rows only pick a tank (decisions row 62): the one being driven is edited by the button
+  // at the top of the screen.
+  await expect(
+    (await open('Latest saved avatar')).getByRole('button', { name: /^Edit / }),
+  ).toHaveCount(0);
+  await expect(list.getByRole('button', { name: /^Edit / })).toHaveCount(0);
+  await menu.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
   await saveCreator(page, { name: 'Saved during this run' });
   await expect(page.getByLabel('Tank health')).toContainText('Saved during this run');
   await expectKept(second);

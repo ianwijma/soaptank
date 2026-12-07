@@ -1512,10 +1512,16 @@ export class World {
   }
   /**
    * What the upgrade screen suggests now (`pickSuggested`): the favorites first, then random
-   * usable tanks. It draws only from `suggestRng`, never from `rng`.
+   * usable tanks, never the tank the player drives now. It draws only from `suggestRng`, never
+   * from `rng`.
    */
   private suggestTanks(): TankDesign[] {
-    return pickSuggested(this.usableOffers(), this.favoriteTanks, this.suggestRng);
+    return pickSuggested(
+      this.usableOffers(),
+      this.favoriteTanks,
+      this.suggestRng,
+      this.player.design.id,
+    );
   }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
   private withinClassLimit(design: TankDesign) {
