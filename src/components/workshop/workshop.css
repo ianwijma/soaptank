@@ -165,6 +165,27 @@ button.wk-card-publisher:hover {
   color: #bfeaf3;
 }
 
+/* The library's use of the card (decision 119): a mark under the name, and a strip of actions. */
+.wk-card-name > .wk-pill-mark {
+  display: block;
+  width: fit-content;
+  margin-top: 3px;
+  background: #ffffff38;
+  color: #e9fbff;
+}
+.wk-card-name {
+  display: block;
+}
+.wk-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-top: 3px solid #fff;
+}
+
 /* A phone shows the same card smaller, four to a row only where there is room. */
 @media (max-width: 899px) {
   .wk-card {
