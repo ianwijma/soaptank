@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
 } from 'react';
 import { PART_DRAG_TYPE } from '@/game/core/editor-available';
 import { CLASS_RINGS } from '@/game/core/constants';
@@ -53,7 +54,10 @@ export function EditorCanvas({
   lines,
   invalid,
   onPlace,
+  children,
 }: {
+  /** What lies over the canvas, outside its drawing (the mirror dock). */
+  children?: ReactNode;
   parts: readonly TankPart[];
   /** The tank's tier: its ring stands out and Fit includes it. */
   tier: number;
@@ -264,6 +268,7 @@ export function EditorCanvas({
       data-parts={parts.length}
       data-invalid={invalid.size}
       data-placing={onPlace ? '' : undefined}
+      data-mirror-lines={lines.join(' ')}
     >
       <canvas
         ref={canvas}
@@ -321,6 +326,7 @@ export function EditorCanvas({
           onJump={(next) => setView(next)}
         />
       ) : null}
+      {children}
     </section>
   );
 }

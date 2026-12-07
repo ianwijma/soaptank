@@ -139,6 +139,29 @@ test('a part is placed by picking it and clicking the canvas, and again by dragg
   expect(errors).toEqual([]);
 });
 
+test('placing follows the mirror dock: one part with it off, four with the four-way mode', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  const before = Number(await placed(page).innerText());
+  const canvas = page.locator('.editor-canvas-draw');
+  const mirror = (name: string) =>
+    page.getByRole('group', { name: 'Mirror' }).getByRole('button', { name, exact: true });
+  await card(page, 1001).click();
+  // Off: the footer prices the part alone and one part is placed.
+  await mirror('No mirror').click();
+  await expect(page.locator('.editor-available-foot')).not.toContainText('each');
+  await canvas.click({ position: await onCanvas(page, 90, 60) });
+  await expect(placed(page)).toHaveText(String(before + 1));
+  // Four-way: a part off both axes comes with three copies; the footer says "each".
+  await mirror('Four-way mirror').click();
+  await expect(page.locator('.editor-available-foot')).toContainText('each');
+  await canvas.click({ position: await onCanvas(page, -90, -60) });
+  await expect(placed(page)).toHaveText(String(before + 5));
+  expect(errors).toEqual([]);
+});
+
 test('a part the build cannot take is refused with the old editor message', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openNewEditor(page);

@@ -52,11 +52,6 @@ const allowedNumbers: Allowed[] = [
   { file: 'src/components/viewer-highlights.ts', values: [550, 450], reason: REPLACED_IN_E },
   { file: 'src/components/tank-viewer-art.tsx', values: [550, 275], reason: REPLACED_IN_E },
   {
-    file: 'src/components/upgrade-artwork.ts',
-    values: [550],
-    reason: '550 art square, not the stage size',
-  },
-  {
     file: 'src/game/core/pause-motion.ts',
     values: [275],
     reason: 'pause layout position of the Play button, not the stage size',
@@ -189,11 +184,6 @@ const allowedRules: AllowedRule[] = [
     selector: '.edit-hit',
     values: [550],
     reason: 'parks a button off stage; not the stage size',
-  },
-  {
-    selector: '.upgrade-tank-art',
-    values: [550, 275],
-    reason: '550 art square centred on its middle, not the stage size',
   },
   {
     selector: '.viewer-tank-art',
