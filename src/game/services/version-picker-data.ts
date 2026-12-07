@@ -1,5 +1,5 @@
 import type { WorkshopTank } from '../core/workshop-api';
-import { workshop, type WorkshopClient } from './workshop-client';
+import { WorkshopError, workshop, type WorkshopClient } from './workshop-client';
 
 /**
  * What the version picker asks of the workshop when it opens (plan, workstream G, "Library"): the
@@ -14,6 +14,8 @@ export const PICKER_PARALLEL = 3;
 /** Why the table could not be filled in full (shown under the table). */
 export const PICKER_OFFLINE =
   'The workshop cannot be reached now, so only the version you have is shown. Try again when you are online.';
+export const PICKER_GONE =
+  'The workshop no longer has this tank (it was removed), so only the version you have is shown.';
 export const PICKER_PARTIAL =
   'Some versions could not be loaded now. Close this and open it again to retry.';
 
@@ -39,8 +41,11 @@ export async function loadPickerVersions(
   let latest: WorkshopTank;
   try {
     latest = await client().tank(id);
-  } catch {
-    return PICKER_OFFLINE;
+  } catch (error) {
+    // A tank the workshop no longer has is told apart from a workshop that cannot be reached.
+    return error instanceof WorkshopError && error.kind === 'not-found'
+      ? PICKER_GONE
+      : PICKER_OFFLINE;
   }
   if (load.cancelled()) return null;
   load.onTank(latest);

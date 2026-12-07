@@ -1623,8 +1623,12 @@ export default function GameShell() {
                   key={`${session}:${picking.id}`}
                   subscription={picking}
                   onOpened={() => updateProfile((p) => markSeenProfile(p, picking.id))}
+                  // The newest version the workshop has is noted first, and then counts as seen: the
+                  // picker is open, which is what "seen" means (decision 128).
                   onLatest={(latest, uses) =>
-                    updateProfile((p) => noteLatestProfile(p, picking.id, latest, uses))
+                    updateProfile((p) =>
+                      markSeenProfile(noteLatestProfile(p, picking.id, latest, uses), picking.id),
+                    )
                   }
                   onPick={(tank) => updateProfile((p) => pickVersionProfile(p, tank, Date.now()))}
                   onClose={() => setPickingId(null)}

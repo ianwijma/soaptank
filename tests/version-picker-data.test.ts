@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readWorkshopTank, type WorkshopTank } from '../src/game/core/workshop-api';
 import {
+  PICKER_GONE,
   PICKER_OFFLINE,
   PICKER_PARALLEL,
   PICKER_PARTIAL,
@@ -37,7 +38,11 @@ function answer(version: number, latest: number): WorkshopTank {
 }
 
 /** A client that records the calls and the most it was asked at once. */
-function fake(latest: number, fail: (version?: number) => boolean = () => false) {
+function fake(
+  latest: number,
+  fail: (version?: number) => boolean = () => false,
+  kind: 'unreachable' | 'not-found' = 'unreachable',
+) {
   const calls: (number | undefined)[] = [];
   let live = 0,
     most = 0;
@@ -49,7 +54,7 @@ function fake(latest: number, fail: (version?: number) => boolean = () => false)
       most = Math.max(most, live);
       await new Promise((resolve) => setTimeout(resolve, 2));
       live -= 1;
-      if (fail(version)) throw new WorkshopError('unreachable', 'down');
+      if (fail(version)) throw new WorkshopError(kind, 'down');
       return answer(version ?? latest, latest);
     },
   });
@@ -89,6 +94,16 @@ describe('loading the versions of a tank', () => {
     );
     expect(message).toBe(PICKER_OFFLINE);
     expect(got).toEqual([]);
+  });
+
+  test('a tank the workshop no longer has is told apart from a workshop out of reach', async () => {
+    const server = fake(3, () => true, 'not-found');
+    const message = await loadPickerVersions(
+      't',
+      { cancelled: () => false, onTank: () => {}, onVersion: () => {} },
+      server.client,
+    );
+    expect(message).toBe(PICKER_GONE);
   });
 
   test('a version that does not come is a gap, and the others still load', async () => {

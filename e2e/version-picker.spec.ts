@@ -132,6 +132,22 @@ test('the picker lists the versions newest on the left, marks yours and the new 
   expect(errors).toEqual([]);
 });
 
+test('a version the game had not heard of is announced by the first open, and counts as seen then', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, 4);
+  // The game last heard of v2, so the button reads "Pick a version"; the workshop has v4.
+  await withSubscription(page, { latestVersion: 2, seenVersion: 2 });
+  await openLibrary(page);
+  await card(page).getByRole('button', { name: 'Pick a version' }).click();
+  await expect(picker(page).getByRole('status').first()).toContainText('v4 is new');
+  await expect(picker(page).locator('th[data-version="4"]')).toContainText('NEW');
+  await picker(page).getByRole('button', { name: 'Close', exact: true }).last().click();
+  // Opening counted v4 as seen, so there is nothing left to upgrade.
+  await expect(card(page).getByRole('button', { name: 'Pick a version' })).toBeVisible();
+  expect((await stored(page)).subscriptions[0]).toMatchObject({ latestVersion: 4, seenVersion: 4 });
+});
+
 test('a click on a version switches the tank to it at once, and back again', async ({ page }) => {
   await fakeWorkshop(page);
   await withSubscription(page);

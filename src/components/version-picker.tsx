@@ -123,6 +123,16 @@ export function VersionPicker({
     });
   };
   useEffect(measure, [columns.length]);
+  // A turn of the phone or another picture size moves the edges with no scroll: look again.
+  useEffect(() => {
+    const node = scroller.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => measure());
+    watch.observe(node);
+    const table = node.firstElementChild;
+    if (table) watch.observe(table);
+    return () => watch.disconnect();
+  }, [art]);
   const scrollBy = (direction: 1 | -1) =>
     scroller.current?.scrollBy({
       left: direction * Math.max(160, scroller.current.clientWidth * 0.6),
