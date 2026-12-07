@@ -86,6 +86,10 @@ export function AssetGate({
           </p>
         ) : null}
       </div>
+      <nav className="gate-legal" aria-label="Terms and privacy">
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
     </div>
   );
 }
