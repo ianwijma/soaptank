@@ -34,7 +34,6 @@ for (const size of [
     await page.setViewportSize(size);
     await openNewEditor(page);
     expect(new URL(page.url()).pathname).toBe('/editor');
-    await expect(page.locator('.creator')).toHaveCount(0);
 
     // The top bar, the three docks and the stats bar, each in its place and inside the window.
     const top = await box(page, '.editor-top'),
@@ -100,19 +99,16 @@ test('the menu opens the new editor with no switch in the address', async ({ pag
   await openGame(page);
   await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();
-  await expect(page.locator('.creator')).toHaveCount(0);
   expect(new URL(page.url()).search).toBe('');
 });
 
-test("the old creator's cookie keeps the old creator until its code is deleted", async ({
-  page,
-  baseURL,
-}) => {
+// A cookie that once asked for the old creator (`soaptank-creator=old`) means nothing now: the old
+// creator's code is deleted (step 9, row E22).
+test('the old creator cookie no longer changes what the menu opens', async ({ page, baseURL }) => {
   await page.context().addCookies([{ name: 'soaptank-creator', value: 'old', url: baseURL! }]);
   await openGame(page);
   await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
-  await expect(page.locator('.editor-screen')).toHaveCount(0);
-  await expect(page.locator('.creator')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toBeVisible();
 });
 
 test('the parts tabs move with the arrow keys', async ({ page }) => {

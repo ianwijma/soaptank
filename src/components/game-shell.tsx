@@ -79,10 +79,8 @@ import { MainMenu } from './main-menu';
 import { MainMenuMotion } from '@/game/core/main-menu';
 import { GameHud } from './game-hud';
 import { SettingsPanel } from './settings-panel';
-import { TankCreator } from './tank-creator';
 import { EditorScreen } from './editor/editor-screen';
-import { legacyCreatorRequested } from '@/game/core/editor-layout';
-import type { CreatorSaveResult } from './creator-save-dialog';
+import type { CreatorSaveResult } from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import type { EditorSnapshots } from '@/game/simulation/editor-history';
 import {
@@ -174,12 +172,6 @@ export default function GameShell() {
   const drafts = useRef<EditorDrafts>({});
   /** Drafts whose tank was saved or deleted, still on the device until the profile write lands. */
   const endedDrafts = useRef<string[]>([]);
-  // The new editor is the editor everywhere (a run's edit opens it in run mode). Until the old
-  // creator's code is deleted (step 9, row E22), the browser specs that still run against it ask for
-  // it with a cookie (`core/editor-layout.ts`), read once.
-  const [legacyCreatorAsked] = useState(
-    () => typeof document !== 'undefined' && legacyCreatorRequested(document.cookie),
-  );
   const [pack, setPack] = useState<AssetPack | null>(null),
     [profile, setProfile] = useState<Profile | null>(null),
     [screen, setScreen] = useState<Screen>('menu'),
@@ -192,7 +184,6 @@ export default function GameShell() {
     [editor, setEditor] = useState<EditorContext | null>(null),
     [storageError, setStorageError] = useState(false),
     [audio, setAudio] = useState<AudioManager | null>(null);
-  const showsNewEditor = !legacyCreatorAsked;
   const [musicRequest, setMusicRequest] = useState<{ mode: 'menu' | 'game' }>({ mode: 'menu' });
   // The test arena's slow motion; every visit starts at the normal pace.
   const [pace, setPace] = useState<Pace>(1);
@@ -912,13 +903,13 @@ export default function GameShell() {
     if (!tank) return;
     // The draft is gone, so a test in the arena and back must find the saved build, not the one the
     // editor opened on: it becomes the starting point (a later change starts a draft again).
-    // Only for the new editor, which stays open after a save and has the arena to go to.
+    // Only outside a run: the editor stays open after a save and has the arena to go to.
     setEditor({
       ...editor,
       saved: true,
       // The save is the player's own tank now: the address no longer names the workshop's.
       workshopKey: undefined,
-      ...(showsNewEditor && !inRun
+      ...(!inRun
         ? {
             // (The id stays: it keys the mounted editor.)
             initial: { ...structuredClone(design), id: editor.initial.id },
@@ -1477,29 +1468,6 @@ export default function GameShell() {
                 ) : null}
               </>
             ) : null}
-            {pack && profile && screen === 'creator' && editor && !showsNewEditor ? (
-              <TankCreator
-                key={`${session}:${editor.initial.id}`}
-                pack={pack}
-                overGame={editor.returnTo === 'game'}
-                initial={editor.initial}
-                initialSaveName={editor.saveName}
-                initialHistory={editor.history}
-                onWork={keepWork}
-                helpSeen={profile.creatorHelpSeen}
-                onHelpStart={() => updateProfile((p) => ({ ...p, creatorHelpSeen: true }))}
-                level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : 6}
-                unlockedParts={editor.returnTo === 'game' ? world?.unlockedParts : undefined}
-                profileMaxClass={profileClass.value}
-                maxClass={
-                  editor.returnTo === 'game' ? classLimitForLevel(world?.progression.level ?? 0) : 6
-                }
-                onSave={saveTank}
-                onImportCode={copyToLibrary}
-                onExit={() => exitEditor()}
-                exitGuard={exitGuard}
-              />
-            ) : null}
             {pack && profile && screen === 'library' ? (
               <TankLibrary
                 key={session}
@@ -1583,7 +1551,7 @@ export default function GameShell() {
         </div>
       </div>
       {/* The new editor fills the window, so it sits beside the stage, not in its scaled box. */}
-      {pack && profile && screen === 'creator' && editor && showsNewEditor ? (
+      {pack && profile && screen === 'creator' && editor ? (
         <EditorScreen
           key={`${session}:${editor.initial.id}`}
           initial={editor.initial}
