@@ -25,7 +25,7 @@ export interface Config {
 }
 
 /**
- * What the login and the accounts need (docs/backend-security.md, sections 1, 3 and 8). All six
+ * What the login and the accounts need (docs/backend-security.md, sections 1, 3 and 8). All seven
  * variables are set together or none is. The two secrets are Kubernetes Secrets in the cluster and
  * never in the repository, the image or a log.
  */
@@ -43,13 +43,14 @@ export interface AuthConfig {
   ownerDiscordId: string;
   /**
    * Whether every request reaches the API through Cloudflare's tunnel, so `CF-Connecting-IP` can be
-   * trusted for the per-address counters. Off: the address of the connection is used.
+   * trusted for the per-address counters. False: the address of the connection is used (a direct
+   * start, development).
    * UNCONFIRMED: the security document leaves where the address is read from to the build.
    */
   behindCloudflare: boolean;
 }
 
-/** Names of the six variables of the login, in the order they are explained above. */
+/** Names of the seven variables of the login, in the order they are explained above. */
 const AUTH_VARIABLES = {
   gameOrigin: 'SOAPTANK_GAME_ORIGIN',
   apiOrigin: 'SOAPTANK_API_ORIGIN',
@@ -57,6 +58,9 @@ const AUTH_VARIABLES = {
   discordClientSecret: 'SOAPTANK_DISCORD_CLIENT_SECRET',
   secret: 'SOAPTANK_BAN_HASH_KEY',
   ownerDiscordId: 'SOAPTANK_OWNER_DISCORD_ID',
+  // Required, not defaulted: a forgotten `true` would put every player behind the tunnel's one
+  // address into one shared counter, and a forgotten `false` would trust a header anyone could send.
+  behindCloudflare: 'SOAPTANK_BEHIND_CLOUDFLARE',
 } as const;
 
 export const DEFAULT_PORT = 8080;
@@ -110,9 +114,9 @@ function readAuth(env: Env): AuthConfig | null {
     throw new Error(`${AUTH_VARIABLES.secret} must be at least ${MIN_SECRET_LENGTH} characters.`);
   if (!/^\d{1,32}$/.test(values.ownerDiscordId!))
     throw new Error(`${AUTH_VARIABLES.ownerDiscordId} must be a Discord user id (digits only).`);
-  const behind = read(env, 'SOAPTANK_BEHIND_CLOUDFLARE');
-  if (behind !== undefined && behind !== 'true' && behind !== 'false')
-    throw new Error(`SOAPTANK_BEHIND_CLOUDFLARE must be true or false, got "${behind}".`);
+  const behind = values.behindCloudflare!;
+  if (behind !== 'true' && behind !== 'false')
+    throw new Error(`${AUTH_VARIABLES.behindCloudflare} must be true or false, got "${behind}".`);
   return {
     gameOrigin: readOrigin(AUTH_VARIABLES.gameOrigin, values.gameOrigin!),
     apiOrigin: readOrigin(AUTH_VARIABLES.apiOrigin, values.apiOrigin!),

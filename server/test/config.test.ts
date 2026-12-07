@@ -42,9 +42,10 @@ describe('readConfig: the login', () => {
     SOAPTANK_DISCORD_CLIENT_SECRET: 'a-fake-client-secret',
     SOAPTANK_BAN_HASH_KEY: 'a-test-secret-that-is-at-least-32-characters-long',
     SOAPTANK_OWNER_DISCORD_ID: '98765',
+    SOAPTANK_BEHIND_CLOUDFLARE: 'false',
   };
 
-  test('all six variables together switch the login on', () => {
+  test('all seven variables together switch the login on', () => {
     expect(readConfig(login).auth).toEqual({
       gameOrigin: 'https://soaptank.wijma.cloud',
       apiOrigin: 'https://api-soaptank.wijma.cloud',
@@ -59,8 +60,14 @@ describe('readConfig: the login', () => {
     ).toBe(true);
   });
 
+  test('the Cloudflare flag has no default: leaving it out is refused, not guessed', () => {
+    const { SOAPTANK_BEHIND_CLOUDFLARE: _flag, ...rest } = login;
+    expect(() => readConfig(rest)).toThrow(/SOAPTANK_BEHIND_CLOUDFLARE is missing/);
+  });
+
   test('some of them without the others is refused and the missing ones are named', () => {
     const { SOAPTANK_OWNER_DISCORD_ID: _owner, SOAPTANK_BAN_HASH_KEY: _key, ...rest } = login;
+    // (Both are named, in the order of the variables.)
     expect(() => readConfig(rest)).toThrow(
       /SOAPTANK_BAN_HASH_KEY, SOAPTANK_OWNER_DISCORD_ID are missing/,
     );
