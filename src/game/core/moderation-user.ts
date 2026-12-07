@@ -220,6 +220,29 @@ export function userChips(view: UserView, now: number): Chip[] {
   return chips;
 }
 
+/** What dismissing all the open reports of one user did. */
+export interface Dismissed {
+  dismissed: number;
+  /** Open reports on tanks the moderator may not handle; they stay open. */
+  left: number;
+}
+
+export function readDismissed(value: unknown): Dismissed {
+  const o = record(value, 'the answer');
+  if (o.ok !== true) throw new ModerationAnswerError('the answer is not ok');
+  return { dismissed: whole(o.dismissed, 'a count'), left: whole(o.left, 'a count') };
+}
+
+/** The line shown once the open reports of a user were dismissed. */
+export function dismissedNote(name: string, done: Dismissed): string {
+  const reports = done.dismissed === 1 ? '1 open report' : `${done.dismissed} open reports`;
+  const rest =
+    done.left > 0
+      ? ` ${done.left} more ${done.left === 1 ? 'is' : 'are'} on tanks you may not handle.`
+      : '';
+  return `Dismissed ${reports} of ${name}.${rest}`;
+}
+
 export const OUTCOME_LABEL: Record<'open' | 'confirmed' | 'dismissed', string> = {
   open: 'Open',
   confirmed: 'Confirmed',

@@ -4,8 +4,10 @@ import { actionProblem, failureNotice } from '@/game/core/moderation-text';
 import { personName, reasonLabel, stamp, timeAgo } from '@/game/core/moderation-queue';
 import {
   OUTCOME_LABEL,
+  dismissedNote,
   outcomeOf,
   userChips,
+  type Dismissed,
   type UserBanRow,
   type UserView,
 } from '@/game/core/moderation-user';
@@ -48,6 +50,8 @@ export function UserPage({
   const [view, setView] = useState<UserView | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [failure, setFailure] = useState<string | null>(null);
+  // Asking again helps only when the server may answer differently.
+  const [retry, setRetry] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState<Asking>(null);
@@ -70,6 +74,7 @@ export function UserPage({
         if (mine !== asked.current || lost(error)) return;
         const kind = error instanceof ModerationError ? error.kind : 'unreachable';
         setFailure(failureNotice(kind).title);
+        setRetry(kind !== 'forbidden' && kind !== 'not-found');
         setStatus('failed');
       },
     );
@@ -77,9 +82,16 @@ export function UserPage({
 
   /** Runs an action; the answer is the problem to show, or null once it worked. */
   const run = useCallback(
-    async (act: () => Promise<unknown>, done: string): Promise<string | null> => {
+    async (
+      act: () => Promise<unknown>,
+      done: string | ((result: unknown) => string),
+    ): Promise<string | null> => {
+      // What the last action said is old now.
+      setNote(null);
+      setProblem(null);
+      let result: unknown;
       try {
-        await act();
+        result = await act();
       } catch (error) {
         // The shell takes the page away when access is gone; if it did not, say it was not done.
         if (lost(error)) return 'Your access changed, so this was not done. Try again.';
@@ -92,7 +104,7 @@ export function UserPage({
           ? 'This ban was removed already.'
           : actionProblem(kind, code);
       }
-      setNote(done);
+      setNote(typeof done === 'string' ? done : done(result));
       setReload((n) => n + 1);
       changed.current();
       return null;
@@ -114,9 +126,11 @@ export function UserPage({
           {status === 'failed' ? (
             <p className="mod-problem" role="alert" data-testid="user-failed">
               {failure}.{' '}
-              <button type="button" className="mod-link" onClick={() => setReload((n) => n + 1)}>
-                Try again
-              </button>
+              {retry ? (
+                <button type="button" className="mod-link" onClick={() => setReload((n) => n + 1)}>
+                  Try again
+                </button>
+              ) : null}
             </p>
           ) : (
             <p className="mod-quiet" role="status">
@@ -138,9 +152,11 @@ export function UserPage({
 
   async function dismissAll() {
     setWorking(true);
-    setNote(null);
     setProblem(
-      await run(() => calls.dismissReports(account.id), `Dismissed the open reports of ${name}.`),
+      await run(
+        () => calls.dismissReports(account.id),
+        (done) => dismissedNote(name, done as Dismissed),
+      ),
     );
     setWorking(false);
   }
@@ -217,7 +233,7 @@ export function UserPage({
             type="button"
             className="editor-pill"
             data-testid={blocked ? 'action-unblock' : 'action-block'}
-            disabled={working || account.deleted}
+            disabled={working || (account.deleted && !blocked)}
             onClick={() => setAsking({ kind: blocked ? 'unblock' : 'block' })}
           >
             {blocked ? 'Let them report again' : 'Block reports'}
@@ -249,6 +265,11 @@ export function UserPage({
         <h3 className="mod-eyebrow" data-testid="user-removed-title">
           Removed tanks · {view.chips.removedTanks}
         </h3>
+        {view.removedTanks.length < view.chips.removedTanks ? (
+          <p className="mod-quiet" data-testid="user-removed-cut">
+            Showing the newest {view.removedTanks.length}.
+          </p>
+        ) : null}
         {view.removedTanks.length === 0 ? (
           <p className="mod-quiet" data-testid="user-removed-empty">
             None of their tanks was removed.
@@ -277,6 +298,11 @@ export function UserPage({
             ? ` (${view.reports.counts.open} open, ${view.reports.counts.confirmed} confirmed, ${view.reports.counts.dismissed} dismissed)`
             : ''}
         </h3>
+        {view.reports.items.length > 0 && view.reports.items.length < view.reports.counts.total ? (
+          <p className="mod-quiet" data-testid="user-reports-cut">
+            Showing the newest {view.reports.items.length}.
+          </p>
+        ) : null}
         {view.reports.items.length === 0 ? (
           <p className="mod-quiet" data-testid="user-reports-empty">
             They filed no reports you may see.

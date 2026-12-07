@@ -3,6 +3,7 @@ import { ModerationAnswerError } from '../src/game/core/moderation-api';
 import { writtenReasonProblem } from '../src/game/core/moderation-queue';
 import { actionProblem } from '../src/game/core/moderation-text';
 import {
+  dismissedNote,
   longAgo,
   outcomeOf,
   readUserView,
@@ -266,9 +267,9 @@ describe('the calls about one user', () => {
     expect(seen[0].method).toBe('GET');
   });
 
-  test('dismissing all sends an empty body', async () => {
-    const { seen, calls } = recorder();
-    await calls.dismissReports('u-suds');
+  test('dismissing all sends an empty body and reads how many were closed', async () => {
+    const { seen, calls } = recorder({ ok: true, dismissed: 3, left: 1 });
+    expect(await calls.dismissReports('u-suds')).toEqual({ dismissed: 3, left: 1 });
     expect(seen[0]).toEqual({
       method: 'POST',
       url: 'https://api.example.test/moderation/accounts/u-suds/dismiss-reports',
@@ -292,6 +293,24 @@ describe('the calls about one user', () => {
       ['/moderation/accounts/u-suds/unban', {}],
       ['/moderation/bans/12/remove', { reason: 'Unjustified.' }],
     ]);
+  });
+
+  test('a dismiss answer without its counts is refused', async () => {
+    const { calls } = recorder({ ok: true });
+    await expect(calls.dismissReports('u-suds')).rejects.toMatchObject({ kind: 'bad-answer' });
+  });
+
+  test('the line after dismissing says how many, and how many were left', () => {
+    expect(dismissedNote('suds', { dismissed: 1, left: 0 })).toBe(
+      'Dismissed 1 open report of suds.',
+    );
+    expect(dismissedNote('suds', { dismissed: 2, left: 0 })).toBe(
+      'Dismissed 2 open reports of suds.',
+    );
+    expect(dismissedNote('suds', { dismissed: 2, left: 1 })).toBe(
+      'Dismissed 2 open reports of suds. 1 more is on tanks you may not handle.',
+    );
+    expect(dismissedNote('suds', { dismissed: 2, left: 3 })).toContain('3 more are on tanks');
   });
 
   test('an answer that is not "ok" is refused', async () => {

@@ -7,7 +7,7 @@ import {
   readTankView,
   type LogQuery,
 } from '../core/moderation-queue';
-import { readUserView } from '../core/moderation-user';
+import { readDismissed, readUserView } from '../core/moderation-user';
 import type { ModerationClient } from './moderation-client';
 
 /** An answer that only says it worked (`{ ok: true, ... }`). */
@@ -66,7 +66,7 @@ export function userCalls(client: ModerationClient) {
       client.call('GET', `/moderation/users/${id(accountId)}`, readUserView),
     /** Dismisses every open report the user filed. */
     dismissReports: (accountId: string) =>
-      client.call('POST', `${account(accountId)}/dismiss-reports`, readDone, {}),
+      client.call('POST', `${account(accountId)}/dismiss-reports`, readDismissed, {}),
     /** Takes away the ability to report, without a ban. */
     blockReports: (accountId: string, reason?: string) =>
       client.call('POST', `${account(accountId)}/block-reports`, readDone, maybeReason(reason)),

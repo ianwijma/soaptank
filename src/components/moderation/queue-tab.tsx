@@ -33,6 +33,8 @@ export function QueueTab({ owner = false }: { owner?: boolean }) {
   const [pane, setPane] = useState<'inbox' | 'detail'>('inbox');
   const [flash, setFlash] = useState<string | null>(null);
   const asked = useRef(0);
+  const userOpen = useRef(false);
+  userOpen.current = userId !== null;
 
   const read = useCallback(() => {
     const mine = ++asked.current;
@@ -47,7 +49,8 @@ export function QueueTab({ owner = false }: { owner?: boolean }) {
             ? now
             : (answer.items[0]?.tankId ?? null),
         );
-        if (answer.items.length === 0) setPane('inbox');
+        // An empty inbox shows its notice, unless a user's page is open: that one stays.
+        if (answer.items.length === 0 && !userOpen.current) setPane('inbox');
       },
       (error: unknown) => {
         if (mine !== asked.current || lost(error)) return;
@@ -138,7 +141,7 @@ export function QueueTab({ owner = false }: { owner?: boolean }) {
             userId={userId}
             owner={owner}
             onBack={() => {
-              // Back to the tank the user was opened from; with none (it was handled) the inbox.
+              // The tank that is chosen shows again (on a phone too); with none chosen, the inbox.
               setUserId(null);
               if (selected === null) setPane('inbox');
             }}
