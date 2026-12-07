@@ -46,7 +46,7 @@ export class AddressCounters {
   /** Counts one request of `address` against the limit `name`, and says whether it may go on. */
   hit(name: AddressLimitName, address: string, now: number): AddressVerdict {
     const { limit, windowMs } = ADDRESS_LIMITS[name];
-    const key = `${name}\u0000${address}`;
+    const key = `${name}\u0000${addressKey(address)}`;
     let counter = this.counters.get(key);
     if (!counter || counter.until <= now) {
       this.sweep(now);
@@ -68,15 +68,43 @@ export class AddressCounters {
     return this.counters.size;
   }
 
-  /** Drops the ended windows when the memory is full, then the oldest ones if it is still full. */
+  /**
+   * Makes room when the memory is full: the oldest counter goes, and with it every ended window
+   * behind it. The map keeps the order in which windows began, so this stops at the first live
+   * one and costs only what it removes (a full map is not walked on every request).
+   */
   private sweep(now: number): void {
     if (this.counters.size < MAX_COUNTERS) return;
-    for (const [key, counter] of this.counters) if (counter.until <= now) this.counters.delete(key);
-    for (const key of this.counters.keys()) {
-      if (this.counters.size < MAX_COUNTERS) break;
+    for (const [key, counter] of this.counters) {
+      if (this.counters.size < MAX_COUNTERS && counter.until > now) break;
       this.counters.delete(key);
     }
   }
+}
+
+/**
+ * The key an address is counted under. An IPv4 address is counted as it is. An IPv6 address is
+ * counted by its /64, the part one network (one home, one phone) is handed: a single machine owns
+ * 2^64 addresses of its own, so counting each one would limit nothing. An IPv4-mapped IPv6 address
+ * is the IPv4 address inside it. Anything that does not parse is counted as written.
+ */
+export function addressKey(address: string): string {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
+  if (mapped) return mapped[1]!;
+  if (!address.includes(':')) return address;
+  const [head, tail = null] = address.split('::');
+  const parts = (text: string | null) => (text ? text.split(':') : []);
+  const first = parts(head!);
+  const last = parts(tail);
+  const groups =
+    tail === null
+      ? first
+      : [...first, ...Array(Math.max(0, 8 - first.length - last.length)).fill('0'), ...last];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/i.test(g))) return address;
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.toLowerCase().padStart(4, '0'))
+    .join(':')}::/64`;
 }
 
 /**

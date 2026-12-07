@@ -2,7 +2,12 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { banAccount, eraseAccount, softDeleteAccount } from '../src/accounts';
-import { ADDRESS_LIMITS, AddressCounters, MAX_COUNTERS } from '../src/auth/address-limit';
+import {
+  ADDRESS_LIMITS,
+  AddressCounters,
+  MAX_COUNTERS,
+  addressKey,
+} from '../src/auth/address-limit';
 import { returnPathOf, returnUrl } from '../src/auth/return-path';
 import { LOGIN_LIFETIME_MS } from '../src/auth/login-state';
 import { createApp } from '../src/app';
@@ -272,6 +277,18 @@ describe('the whole login, against a pretend Discord', () => {
     expect(Array.from(name)).toHaveLength(64);
     expect(name).toBe('x' + 'é'.repeat(63));
     expect(hash).not.toContain('<');
+  });
+
+  test('the display name keeps joined emoji and drops direction overrides and private-use characters', async () => {
+    const world = setup();
+    const family = '\u{1F468}‍\u{1F469}‍\u{1F467}';
+    const { back } = await login(world, new Browser(), {
+      id: '1005',
+      username: 'u',
+      global_name: `a‮b⁦c${family}`,
+    });
+    const hash = new URL(back.headers.get('location')!).hash;
+    expect(decodeURIComponent(hash.slice(`#${DISPLAY_NAME_KEY}=`.length))).toBe(`abc${family}`);
   });
 
   test('a soft-deleted person who logs in again gets the account, the name and the tanks back', async () => {
@@ -623,6 +640,35 @@ describe('where the game is sent back to', () => {
   });
 });
 
+describe('the key an address is counted under', () => {
+  test('IPv4 as it is, IPv4-mapped IPv6 as the IPv4 inside it', () => {
+    expect(addressKey('203.0.113.7')).toBe('203.0.113.7');
+    expect(addressKey('::ffff:203.0.113.7')).toBe('203.0.113.7');
+  });
+
+  test('IPv6 is counted by its /64, however it is written', () => {
+    const net = '2001:0db8:0000:0001::/64';
+    expect(addressKey('2001:db8:0:1::1')).toBe(net);
+    expect(addressKey('2001:db8:0:1:abcd:ef01:2345:6789')).toBe(net);
+    expect(addressKey('2001:DB8:0:1:0:0:0:2')).toBe(net);
+    expect(addressKey('2001:db8:0:2::1')).not.toBe(net);
+  });
+
+  test('something that does not parse is counted as written', () => {
+    expect(addressKey('unknown')).toBe('unknown');
+    expect(addressKey('1:2:3:4:5:6:7:8:9')).toBe('1:2:3:4:5:6:7:8:9');
+  });
+
+  test('two machines of one IPv6 network share one allowance', () => {
+    const counters = new AddressCounters();
+    const { limit } = ADDRESS_LIMITS.loginStart;
+    for (let i = 0; i < limit; i++)
+      expect(counters.hit('loginStart', `2001:db8:0:1::${i.toString(16)}`, NOW).allowed).toBe(true);
+    expect(counters.hit('loginStart', '2001:db8:0:1:ffff::1', NOW).allowed).toBe(false);
+    expect(counters.hit('loginStart', '2001:db8:0:2::1', NOW).allowed).toBe(true);
+  });
+});
+
 describe('login starts per address, in memory only', () => {
   const { limit, windowMs } = ADDRESS_LIMITS.loginStart;
 
@@ -632,12 +678,34 @@ describe('login starts per address, in memory only', () => {
       expect((await start(world, new Browser(), undefined, '198.51.100.1')).status).toBe(302);
     const refused = await start(world, new Browser(), undefined, '198.51.100.1');
     expect(refused.status).toBe(429);
-    expect(await refused.json()).toEqual({ error: 'too_many_requests' });
+    // A fixed page the player can read, with nothing from the request in it.
+    expect(refused.headers.get('content-type')).toContain('text/html');
+    expect(await refused.text()).toContain('The login did not work');
     expect(Number(refused.headers.get('retry-after'))).toBe(windowMs / 1000);
     expect(refused.headers.get('cache-control')).toBe('private, no-store');
     expect((await start(world, new Browser(), undefined, '198.51.100.2')).status).toBe(302);
     // A refused start made no login.
     expect(world.connection.db.select().from(loginStates).all()).toHaveLength(limit + 1);
+  });
+
+  test('a request that is not a page opening (an image, a script, a prefetch) is refused and not counted', async () => {
+    const world = setup();
+    for (const mode of ['no-cors', 'cors', 'same-origin', 'websocket']) {
+      const response = await send(world, new Browser(), '/auth/discord/start', '198.51.100.9', {
+        headers: { 'Sec-Fetch-Mode': mode },
+      });
+      expect(response.status).toBe(400);
+      expect(response.headers.get('set-cookie')).toBeNull();
+    }
+    expect(world.connection.db.select().from(loginStates).all()).toHaveLength(0);
+    // None of them used up the allowance of that address.
+    for (let i = 0; i < limit; i++)
+      expect((await start(world, new Browser(), undefined, '198.51.100.9')).status).toBe(302);
+    // A page opening says `navigate`; an old client that says nothing is counted like anybody.
+    const navigated = await send(world, new Browser(), '/auth/discord/start', '198.51.100.8', {
+      headers: { 'Sec-Fetch-Mode': 'navigate' },
+    });
+    expect(navigated.status).toBe(302);
   });
 
   test('the allowance comes back when the window has passed', async () => {

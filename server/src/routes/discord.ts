@@ -46,6 +46,9 @@ export const LOGIN_COOKIE_FULL_NAME = `__Host-${LOGIN_COOKIE}`;
 export const DISPLAY_NAME_KEY = 'soaptank-login-name';
 const MAX_NAME_LENGTH = 64;
 
+/** Control, surrogate and private-use characters, and the bidirectional embeddings, overrides and isolates (written as escapes, never as the characters themselves). */
+const HIDDEN_CHARACTERS = new RegExp('[\\p{Cc}\\p{Cs}\\p{Co}\\u202a-\\u202e\\u2066-\\u2069]', 'gu');
+
 const CODE_SHAPE = /^[A-Za-z0-9._~-]{1,256}$/;
 
 export interface DiscordRoutesOptions {
@@ -54,10 +57,18 @@ export interface DiscordRoutesOptions {
   discordFetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 }
 
-/** The name as it travels in the fragment: no control characters, cut to 64 characters. */
+/**
+ * The name as it travels in the fragment: no control characters (not the invisible joiners that
+ * make a family or a flag one emoji), none of the characters that flip the direction of the text
+ * around them, cut to 64 characters. Anyone can write the fragment of a link to the game by hand,
+ * so the game must show the name as plain text and take it only right after a login, as the
+ * security design says; this cleaning is for the name Discord gave.
+ */
 function cleanName(name: string | null): string | null {
   if (name === null) return null;
-  const cleaned = Array.from(name.replace(/\p{C}/gu, '').trim()).slice(0, MAX_NAME_LENGTH).join('');
+  const cleaned = Array.from(name.replace(HIDDEN_CHARACTERS, '').trim())
+    .slice(0, MAX_NAME_LENGTH)
+    .join('');
   return cleaned === '' ? null : cleaned;
 }
 
@@ -79,7 +90,7 @@ export function discordRoutes(
   const keys = deriveKeys(auth.secret);
 
   /** A fixed page: nothing from the request is in it. */
-  const errorPage = (c: Context, status: 400 | 502) =>
+  const errorPage = (c: Context, status: 400 | 429 | 502) =>
     c.html(
       `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
         `<title>Soap Tank login</title><p>The login did not work. Nothing was changed.</p>` +
@@ -88,11 +99,18 @@ export function discordRoutes(
     );
 
   routes.get('/auth/discord/start', (c) => {
+    // Only a page the player opens starts a login. A browser says what a request is for: an image,
+    // a script or a prefetch (`Sec-Fetch-Mode` other than `navigate`) is not that, and must not
+    // use up the allowance of an address that many people share, nor make a login row. A client
+    // that sends no such header (an old browser, a command line tool) is counted like anybody.
+    const mode = c.req.header('Sec-Fetch-Mode');
+    if (mode !== undefined && mode !== 'navigate') return c.json({ error: 'navigation_only' }, 400);
     const verdict = counters.hit('loginStart', addressOf(c, auth.behindCloudflare), now());
-    if (!verdict.allowed)
-      return c.json({ error: 'too_many_requests' }, 429, {
-        'Retry-After': String(verdict.retryAfterSeconds),
-      });
+    if (!verdict.allowed) {
+      // A page, not JSON: the player sees this one.
+      c.header('Retry-After', String(verdict.retryAfterSeconds));
+      return errorPage(c, 429);
+    }
     purgeExpiredLogins(connection, now());
     purgeExpiredSessions(connection, now());
     const { state, verifier } = startLogin(connection, returnPathOf(c.req.query('return')), now());
