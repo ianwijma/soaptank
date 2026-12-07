@@ -5,7 +5,7 @@ import { FOLDED_DAY, rollUpUses } from '../src/jobs/rollup';
 import { JOBS, isJobName } from '../src/jobs';
 import { recentFromDay } from '../src/routes/tanks';
 import { tankVersions, useCounts, useRuns } from '../src/schema';
-import { LATE_REPORT_WINDOW_MS } from '../src/uses';
+import { FUTURE_SKEW_MS, LATE_REPORT_WINDOW_MS } from '../src/uses';
 import { NOW, TEST_AUTH, addTank, addUser, throwawayDatabase } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -150,8 +150,11 @@ describe('the use roll-up', () => {
         .insert(useRuns)
         .values({ runId, tankId, version: 1, kind: 'chosen', countedAt })
         .run();
-    run('old-run', tank, NOW - LATE_REPORT_WINDOW_MS - 1);
-    run('edge-run', tank, NOW - LATE_REPORT_WINDOW_MS);
+    const gone = LATE_REPORT_WINDOW_MS + FUTURE_SKEW_MS;
+    run('old-run', tank, NOW - gone - 1);
+    run('edge-run', tank, NOW - gone);
+    // Counted just over 7 days ago, but it may have claimed to start 5 minutes later: kept.
+    run('skew-run', other, NOW - LATE_REPORT_WINDOW_MS - 1);
     run('new-run', other, NOW - DAY);
     const result = rollUpUses(connection, NOW);
     expect(result.runsDropped).toBe(1);
@@ -162,7 +165,7 @@ describe('the use roll-up', () => {
         .all()
         .map((r) => r.runId)
         .sort(),
-    ).toEqual(['edge-run', 'new-run']);
+    ).toEqual(['edge-run', 'new-run', 'skew-run']);
   });
 
   test('does nothing, and says so, on an empty database', () => {

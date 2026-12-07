@@ -2,7 +2,7 @@ import { and, lt, ne, sql } from 'drizzle-orm';
 import type { Connection } from '../db';
 import { recentFromDay } from '../routes/tanks';
 import { useCounts, useRuns } from '../schema';
-import { LATE_REPORT_WINDOW_MS } from '../uses';
+import { FUTURE_SKEW_MS, LATE_REPORT_WINDOW_MS } from '../uses';
 
 /**
  * The use roll-up (plan G, "Popularity": two figures, overall use since publication and recent use,
@@ -19,9 +19,10 @@ import { LATE_REPORT_WINDOW_MS } from '../uses';
  *    inside the window) is untouched. The window only ever moves forward, so a folded day never
  *    needs to be unfolded. The weekly pack looks at the last seven days, well inside the window.
  * 2. **Drops the run ids that can no longer be sent again.** A run is taken until 7 days after it
- *    started (`LATE_REPORT_WINDOW_MS`), and it started before it was counted, so a row counted more
- *    than 7 days ago can be sent again by nobody: its run is outside the window and would be refused
- *    anyway. Run ids are kept no longer than that (docs/backend-security.md, section 9).
+ *    started (`LATE_REPORT_WINDOW_MS`), and a run may claim to have started up to 5 minutes after it
+ *    was counted (`FUTURE_SKEW_MS`), so a row counted more than 7 days and 5 minutes ago can be
+ *    sent again by nobody: its run is outside the window and would be refused anyway. Run ids are
+ *    kept no longer than that (docs/backend-security.md, section 9).
  */
 
 /** The date the days before the recent window are folded into. It is a date to the database. */
@@ -57,7 +58,7 @@ export function rollUpUses(connection: Pick<Connection, 'db'>, now: number): Rol
     tx.run(sql`delete from use_counts where day < ${windowStarts} and day <> ${FOLDED_DAY}`);
     const dropped = tx
       .delete(useRuns)
-      .where(lt(useRuns.countedAt, now - LATE_REPORT_WINDOW_MS))
+      .where(lt(useRuns.countedAt, now - LATE_REPORT_WINDOW_MS - FUTURE_SKEW_MS))
       .returning({ runId: useRuns.runId })
       .all();
     return {
