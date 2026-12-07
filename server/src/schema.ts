@@ -19,9 +19,16 @@ import {
  */
 
 /**
- * A player. The Discord id and the handle are the personal details: both are erased when the
- * account is deleted (`deletedAt` set), and the row stays so the tanks can be shown under "deleted
- * user". `role` is the stored role; who is the owner is the permissions row's business.
+ * A player. The Discord id and the handle are the personal details. A deletion is always a soft
+ * delete (decision 73): `deletedAt` is set, the live `discordId` and `handle` are emptied (the
+ * handle is released at once, anybody may take it) and the row stays, so the tanks can be shown
+ * under "deleted user" and the person can return. What a return needs sits in columns of their
+ * own that no route returns: `keptDiscordId`, and `keptHandle` (the old username, scrambled with a
+ * key from the environment). A full erasure on request (decision 74) empties those two too and
+ * sets `erasedAt`; for a banned account `banHash` (a keyed hash of its Discord id) is kept first,
+ * so a new account with that Discord id starts banned (decision 75). `role` is the stored role of
+ * a moderator; the owner is never a stored role but the account whose Discord id the environment
+ * names (`SOAPTANK_OWNER_DISCORD_ID`).
  */
 export const users = sqliteTable(
   'users',
@@ -35,11 +42,54 @@ export const users = sqliteTable(
     bannedAt: integer('banned_at'),
     createdAt: integer('created_at').notNull(),
     deletedAt: integer('deleted_at'),
+    keptDiscordId: text('kept_discord_id'),
+    keptHandle: text('kept_handle'),
+    erasedAt: integer('erased_at'),
+    banHash: text('ban_hash'),
   },
   (t) => [
     uniqueIndex('users_discord_id_unique').on(t.discordId),
     uniqueIndex('users_handle_unique').on(t.handle),
+    uniqueIndex('users_kept_discord_id_unique').on(t.keptDiscordId),
+    index('users_ban_hash_idx').on(t.banHash),
   ],
+);
+
+/**
+ * A login session. The cookie holds a random id; only its SHA-256 hash is stored, so a copied
+ * database holds no usable session. `createdAt` is the time of the login and never moves (powers of
+ * a moderator or the owner need it under 7 days old); `expiresAt` moves 30 days on with every use.
+ * `twoStep` is Discord's two-step flag, read at that login.
+ */
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    idHash: text('id_hash').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: integer('created_at').notNull(),
+    lastSeenAt: integer('last_seen_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    twoStep: integer('two_step', { mode: 'boolean' }).notNull(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId), index('sessions_expires_idx').on(t.expiresAt)],
+);
+
+/**
+ * A login that has started and not come back: the hash of its random `state`, the area of the game
+ * to return to, and the PKCE verifier. Deleted when used or expired (10 minutes).
+ */
+export const loginStates = sqliteTable(
+  'login_states',
+  {
+    stateHash: text('state_hash').primaryKey(),
+    returnPath: text('return_path').notNull(),
+    codeVerifier: text('code_verifier').notNull(),
+    createdAt: integer('created_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+  },
+  (t) => [index('login_states_expires_idx').on(t.expiresAt)],
 );
 
 /**
@@ -182,7 +232,8 @@ export const packs = sqliteTable(
 /**
  * A pack's own copy of one tank, as it was that week: the version, the name, the publisher's
  * handle and the code. Never changes, except that the handle is set to null when the publisher
- * deletes the account (personal details are erased for good).
+ * deletes the account, and put back (as the publisher's own handle, nothing else) when the account
+ * returns (decision 81).
  */
 export const packEntries = sqliteTable(
   'pack_entries',
