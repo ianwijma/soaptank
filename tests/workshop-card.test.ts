@@ -33,6 +33,8 @@ test('uses read as whole numbers, then thousands and millions, and are cut, neve
   expect(usesText(999_999)).toBe('999.9k');
   expect(usesText(1_000_000)).toBe('1M');
   expect(usesText(1_480_000)).toBe('1.4M');
+  expect(usesText(999_999_999)).toBe('999.9M');
+  expect(usesText(2_000_000_000)).toBe('2B');
   // A figure that is not a count is not shown as more than nothing.
   expect(usesText(-5)).toBe('0');
   expect(usesText(Number.NaN)).toBe('0');

@@ -37,7 +37,7 @@ export interface TankCardFacts {
 
 /**
  * A count as a card prints it: whole numbers with a separator up to 9,999, then thousands with
- * one decimal ("18.2k"), then millions ("1.4M"). A figure never reads as more than it is: it is
+ * one decimal ("18.2k"), then millions ("1.4M") and billions ("2B"). A figure never reads as more than it is: it is
  * cut, not rounded up.
  */
 export function usesText(count: number): string {
@@ -47,6 +47,7 @@ export function usesText(count: number): string {
     const tenths = Math.floor(value * 10) / 10;
     return `${Number.isInteger(tenths) ? tenths : tenths.toFixed(1)}${unit}`;
   };
+  if (whole >= 1_000_000_000) return short(whole / 1_000_000_000, 'B');
   if (whole >= 1_000_000) return short(whole / 1_000_000, 'M');
   if (whole >= 10_000) return short(whole / 1000, 'k');
   return whole.toLocaleString('en-US');

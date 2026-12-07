@@ -33,7 +33,7 @@ export function WorkshopTankCard({
 }) {
   const facts = tankCardFacts(card),
     design = useCardDesign(card.code),
-    linked = facts.publisher !== null && !!onPublisher;
+    linked = !!facts.publisher && !!onPublisher;
   return (
     <article
       className="wk-card"
@@ -85,7 +85,7 @@ export function WorkshopTankCard({
       </header>
       <div className="wk-card-art">
         {design ? (
-          <TankPreview tank={design} size={CARD_ART_SIZE} />
+          <TankPreview tank={design} size={CARD_ART_SIZE} tapPlays={!onOpen} />
         ) : (
           <span
             className="wk-card-blank"
@@ -106,12 +106,10 @@ export function WorkshopTankCard({
       </div>
       <div className="wk-card-uses">
         <span>
-          <b data-testid="card-uses-total">{facts.usesTotal}</b>
-          uses overall
+          <b data-testid="card-uses-total">{facts.usesTotal}</b> uses overall
         </span>
         <span>
-          <b data-testid="card-uses-recent">{facts.usesRecent}</b>
-          last 30 days
+          <b data-testid="card-uses-recent">{facts.usesRecent}</b> last 30 days
         </span>
       </div>
       <div className="wk-card-info">
