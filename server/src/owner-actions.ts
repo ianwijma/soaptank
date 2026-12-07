@@ -90,6 +90,28 @@ export function listModerators(connection: Pick<Connection, 'db'>) {
 }
 
 /**
+ * The internal id of the account that has this Discord id (decision 152), so the owner can open it
+ * and erase it when a person asks through Discord. A live account has the id in `discord_id`; a
+ * soft-deleted one keeps it in `kept_discord_id` until it is erased. An erased account kept nothing
+ * to match (only a keyed hash, for a banned one, and no key is held to search by it here), so it is
+ * not found, which is by design: there is nothing left to erase. Not logged: it changes nothing.
+ */
+export function findAccountIdByDiscordId(
+  connection: Pick<Connection, 'db'>,
+  discordId: string,
+): string | null {
+  const { db } = connection;
+  const found =
+    db.select({ id: users.id }).from(users).where(eq(users.discordId, discordId)).get() ??
+    db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.keptDiscordId, discordId), isNull(users.erasedAt)))
+      .get();
+  return found?.id ?? null;
+}
+
+/**
  * Erases an account on the person's request (decisions 74 and 82), as `eraseAccount` does, and
  * writes `account_erased` in the same transaction. False: it was erased already (no entry). The
  * private library goes with the account: it has no table yet, and the step that adds it adds its

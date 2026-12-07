@@ -9,6 +9,7 @@ import { readWrittenReason } from '../moderation-actions';
 import {
   appointModerator,
   eraseWithLog,
+  findAccountIdByDiscordId,
   listModerators,
   removeModerator,
   restoreTank,
@@ -31,6 +32,7 @@ import { requireAction, type ActorEnv } from './permission';
  * | `GET /moderation/moderators` | The moderators and when they were appointed; the owner |
  * | `POST /moderation/accounts/<id>/appoint-moderator` `{}` | The owner appoints a moderator |
  * | `POST /moderation/accounts/<id>/remove-moderator` `{}` | The owner takes the role away |
+ * | `POST /moderation/accounts/find-by-discord-id` `{discordId}` | The owner finds the internal id of an account by its Discord id (`{id}`) |
  * | `POST /moderation/accounts/<id>/erase` `{reason?}` | The owner erases an account on the person's request |
  * | `POST /moderation/tanks/<id>/restore` `{}` | The owner restores one removed tank |
  * | `POST /moderation/accounts/<id>/undo-period` `{from, to}` | The owner undoes what one moderator did between two times (milliseconds) |
@@ -38,6 +40,8 @@ import { requireAction, type ActorEnv } from './permission';
 
 const ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
 const WHOLE_NUMBER = /^[1-9]\d{0,15}$/;
+/** A Discord user id as the login reads it (`auth/discord.ts`): digits, 32 at most. */
+const DISCORD_ID_SHAPE = /^\d{1,32}$/;
 
 export function moderationOwnerRoutes(
   connection: Connection,
@@ -164,6 +168,28 @@ export function moderationOwnerRoutes(
   // Erasure on request (decision 74): the owner wipes the Discord id of an account, after the
   // person asked through Discord. The account is soft-deleted first if it is not yet, and cannot
   // be returned to. Its tanks stay under "deleted user"; the owner's own account cannot be erased.
+  // Finding the account of a person who asks for erasure through Discord (decision 152): the owner
+  // names the Discord id, the answer is the internal id the user view and the erase address take,
+  // nothing more. A POST with the id in the body, so the Discord id never lands in an address.
+  // Nobody else may ask (the same action as the erasure); it changes nothing, so it is not logged.
+  routes.post(
+    '/moderation/accounts/find-by-discord-id',
+    smallBodyLimit,
+    requireAction('erase_account', auth.ownerDiscordId, now),
+    async (c) => {
+      const read = await readJsonObject(c, ['discordId']);
+      if (!read.ok) return read.response;
+      const given = read.body.discordId;
+      if (typeof given !== 'string' || !DISCORD_ID_SHAPE.test(given))
+        return c.json(
+          { error: 'bad_body', message: '"discordId" is the Discord user id: digits only.' },
+          400,
+        );
+      const id = findAccountIdByDiscordId(connection, given);
+      return id === null ? c.json({ error: 'not_found' }, 404) : c.json({ id });
+    },
+  );
+
   routes.post(
     '/moderation/accounts/:id/erase',
     smallBodyLimit,

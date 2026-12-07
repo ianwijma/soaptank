@@ -115,6 +115,87 @@ describe('POST /me/delete-account', () => {
   });
 });
 
+describe('POST /moderation/accounts/find-by-discord-id', () => {
+  const find = '/moderation/accounts/find-by-discord-id';
+
+  test('the owner finds a live account by its Discord id and gets its internal id, nothing more', async () => {
+    const w = moderationWorld();
+    const boss = w.owner();
+    const ann = w.login({ discordId: '4201', handle: 'Ann' });
+    w.login({ discordId: '4202', handle: 'Bob' });
+    const response = await w.post(boss, find, { discordId: '4201' });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({ id: ann.userId });
+    // The id opens the account in the user view, and is the one the erase address takes.
+    expect((await w.get(boss, `/moderation/users/${ann.userId}`)).status).toBe(200);
+  });
+
+  test('a soft-deleted account is found too, through the Discord id it kept', async () => {
+    const w = moderationWorld();
+    const boss = w.owner();
+    const ann = w.login({ discordId: '4203', handle: 'Ann' });
+    await w.post(ann, '/me/delete-account', {});
+    expect(
+      w.connection.db.select().from(users).where(eq(users.id, ann.userId)).get(),
+    ).toMatchObject({ discordId: null, keptDiscordId: '4203' });
+    expect(await (await w.post(boss, find, { discordId: '4203' })).json()).toEqual({
+      id: ann.userId,
+    });
+    // The erasure then goes through the id that was found.
+    expect((await w.post(boss, `/moderation/accounts/${ann.userId}/erase`, {})).status).toBe(200);
+  });
+
+  test('an erased account kept nothing to match: not found, by design', async () => {
+    const w = moderationWorld();
+    const boss = w.owner();
+    const bad = w.login({ discordId: '4204', handle: 'Bad', bannedAt: NOW - 1 });
+    await w.post(boss, `/moderation/accounts/${bad.userId}/erase`, {});
+    const response = await w.post(boss, find, { discordId: '4204' });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'not_found' });
+  });
+
+  test('an unknown Discord id is 404', async () => {
+    const w = moderationWorld();
+    const boss = w.owner();
+    w.login({ discordId: '4205', handle: 'Ann' });
+    expect(await (await w.post(boss, find, { discordId: '99999' })).json()).toEqual({
+      error: 'not_found',
+    });
+    expect((await w.post(boss, find, { discordId: '99999' })).status).toBe(404);
+  });
+
+  test('a moderator, a player and nobody logged in are refused, and learn nothing', async () => {
+    const w = moderationWorld();
+    w.owner();
+    const mod = w.moderator('mod');
+    const plain = w.login({ discordId: '4206', handle: 'plain' });
+    w.login({ discordId: '4207', handle: 'victim' });
+    const refused = async (who: typeof mod | null, discordId: string) => {
+      const response = await w.post(who, find, { discordId });
+      const body = (await response.json()) as any;
+      return { status: response.status, id: body.id };
+    };
+    // The same answer for an account that exists and one that does not.
+    for (const discordId of ['4207', '99999']) {
+      expect(await refused(mod, discordId)).toEqual({ status: 403, id: undefined });
+      expect(await refused(plain, discordId)).toEqual({ status: 403, id: undefined });
+      expect(await refused(null, discordId)).toEqual({ status: 401, id: undefined });
+    }
+  });
+
+  test('only a Discord id as a digit string is read; another field is refused; nothing is logged', async () => {
+    const w = moderationWorld();
+    const boss = w.owner();
+    for (const body of [{}, { discordId: 4201 }, { discordId: '' }, { discordId: 'abc' }])
+      expect((await w.post(boss, find, body)).status).toBe(400);
+    expect((await w.post(boss, find, { discordId: '4201', extra: 1 })).status).toBe(400);
+    expect((await w.get(boss, find)).status).toBe(404);
+    expect(w.connection.db.select().from(moderationLog).all()).toEqual([]);
+  });
+});
+
 describe('POST /moderation/accounts/:id/erase', () => {
   test('the owner erases a deleted account: no Discord id, no old name, tanks stay, logged, never returns', async () => {
     const w = moderationWorld();
