@@ -36,7 +36,7 @@ function tankAt(version: number, latest: number): WorkshopTank {
   return readWorkshopTank({
     id: 'abc_DEF-123',
     name: 'Pops',
-    publisher: { handle: 'ann' },
+    publisher: { id: 'ann-id', handle: 'ann' },
     latestVersion: latest,
     uses: { total: 10, recent: 3 },
     createdAt: 1,
