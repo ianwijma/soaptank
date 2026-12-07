@@ -351,7 +351,8 @@ p {
 }
 /* Over the save notice, in the same look; in window pixels, so its button stays a thumb's size. */
 .update-notice,
-.keys-notice {
+.keys-notice,
+.address-notice {
   order: 2;
   pointer-events: auto;
   display: flex;
@@ -366,12 +367,14 @@ p {
   white-space: nowrap;
 }
 .update-notice:empty,
-.keys-notice:empty {
+.keys-notice:empty,
+.address-notice:empty {
   padding: 0;
   background: none;
 }
 /* The pointer to actions with no key: the same box, but its sentence wraps, and it is on top. */
-.keys-notice {
+.keys-notice,
+.address-notice {
   order: 1;
   line-height: 1.5;
   white-space: normal;

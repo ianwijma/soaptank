@@ -106,6 +106,7 @@ import { WinPanel } from './win-panel';
 import { Dialog } from './ui';
 import { UpdateNotice } from './update-notice';
 import { KeysNotice } from './keys-notice';
+import { AddressNotice } from './address-notice';
 import { mayReloadForUpdate, showsUpdateDialog, showsUpdateNotice } from '@/game/core/app-update';
 import { readDismissedUpdate, rememberDismissedUpdate } from '@/game/services/update-dialog-memory';
 import { AppUpdate } from '@/game/services/service-worker';
@@ -1534,7 +1535,7 @@ export default function GameShell() {
           shown={showsUpdateNotice({ ...updateState, updateReady }) && !updateDialogShown}
           onReload={() => appUpdate.apply()}
         />
-        <KeysNotice text={addressNotice} onDismiss={() => setAddressNotice('')} />
+        <AddressNotice text={addressNotice} onDismiss={() => setAddressNotice('')} />
         <KeysNotice
           text={
             updateState.onMainMenu && profile && !profile.unsetKeysNoticeDismissed

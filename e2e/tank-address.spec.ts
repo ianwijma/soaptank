@@ -45,7 +45,7 @@ const where = (page: Page) => {
   const url = new URL(page.url());
   return { path: url.pathname, tank: url.searchParams.get('tank') };
 };
-const notice = (page: Page) => page.locator('.keys-notice').filter({ hasText: /tank/ });
+const notice = (page: Page) => page.locator('.address-notice').filter({ hasText: /tank/ });
 
 test('a library tank opened for editing is in the address, and a reload returns to it', async ({
   page,
