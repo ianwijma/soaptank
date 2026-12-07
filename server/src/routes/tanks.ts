@@ -41,12 +41,19 @@ export type Sort = (typeof SORTS)[number];
 export const DEFAULT_SORT: Sort = 'newest';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-const WHOLE_NUMBER = /^\d{1,9}$/;
+/**
+ * A whole number in its one spelling: no sign, no leading zero. `01` and `1` would be two cached
+ * addresses for one answer, and a purge by address would only clear one of them.
+ */
+const WHOLE_NUMBER = /^[1-9]\d{0,8}$/;
 
 /** The day (`YYYY-MM-DD`, UTC) the recent window starts on. */
 export function recentFromDay(now: number): string {
   return new Date(now - (RECENT_DAYS - 1) * 86_400_000).toISOString().slice(0, 10);
 }
+
+/** Today (`YYYY-MM-DD`, UTC): a count dated after it is not use so far. */
+const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 class BadQuery extends Error {
   constructor(
@@ -124,10 +131,12 @@ function parseStats(text: string): unknown {
 }
 
 /** Overall and recent use of a tank, all versions and both kinds together. */
-function useFigures(recentFrom: string) {
+function useFigures(now: number) {
+  const from = recentFromDay(now);
+  const to = dayOf(now);
   return {
     total: sql<number>`coalesce((select sum(${useCounts.count}) from ${useCounts} where ${useCounts.tankId} = ${tanks.id}), 0)`,
-    recent: sql<number>`coalesce((select sum(${useCounts.count}) from ${useCounts} where ${useCounts.tankId} = ${tanks.id} and ${useCounts.day} >= ${recentFrom}), 0)`,
+    recent: sql<number>`coalesce((select sum(${useCounts.count}) from ${useCounts} where ${useCounts.tankId} = ${tanks.id} and ${useCounts.day} >= ${from} and ${useCounts.day} <= ${to}), 0)`,
   };
 }
 
@@ -143,8 +152,9 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
   const now = options.now ?? Date.now;
   const { db } = connection;
   const routes = new Hono();
-  routes.use('/tanks', openToAnySite, publicRead(LIST_CACHE_SECONDS));
-  routes.use('/tanks/*', openToAnySite, publicRead(LIST_CACHE_SECONDS));
+  // The headers first, so an answer the CORS layer gives on its own (a preflight) carries them too.
+  routes.use('/tanks', publicRead(LIST_CACHE_SECONDS), openToAnySite);
+  routes.use('/tanks/*', publicRead(LIST_CACHE_SECONDS), openToAnySite);
 
   const notFound = (c: { json: (body: unknown, status: 404) => Response }) =>
     c.json({ error: 'not_found' }, 404);
@@ -158,7 +168,7 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
       return c.json({ error: 'bad_query', field: error.field, message: error.message }, 400);
     }
 
-    const uses = useFigures(recentFromDay(now()));
+    const uses = useFigures(now());
     const conditions: (SQL | undefined)[] = [
       isNull(tanks.removedAt),
       eq(tankVersions.tier, query.tier),
@@ -219,7 +229,8 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
       page: query.page,
       pageSize: PAGE_SIZE,
       total,
-      hasMore: query.page * PAGE_SIZE < total,
+      // Never says "more" past the last page that is answered.
+      hasMore: query.page < MAX_PAGE && query.page * PAGE_SIZE < total,
       items: rows.map((row) => ({
         id: row.id,
         name: row.name,
@@ -240,7 +251,7 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
   /** One tank with the version asked for (the latest when none is), or null if it is not public. */
   function tankPage(id: string, wanted?: number) {
     if (!ID.test(id)) return null;
-    const uses = useFigures(recentFromDay(now()));
+    const uses = useFigures(now());
     const tank = db
       .select({
         id: tanks.id,
@@ -296,12 +307,20 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
     };
   }
 
+  // A tank's address has one spelling: any query part would be another cached copy of the same
+  // answer that a purge by address misses, so it is refused.
+  const withQuery = (c: { req: { url: string } }) => new URL(c.req.url).search !== '';
+  const noQuery = (c: { json: (body: unknown, status: 400) => Response }) =>
+    c.json({ error: 'bad_query', field: '', message: 'This address takes no query.' }, 400);
+
   routes.get('/tanks/:id', (c) => {
+    if (withQuery(c)) return noQuery(c);
     const page = tankPage(c.req.param('id'));
     return page ? c.json(page) : notFound(c);
   });
 
   routes.get('/tanks/:id/versions/:n', (c) => {
+    if (withQuery(c)) return noQuery(c);
     const raw = c.req.param('n');
     const wanted = WHOLE_NUMBER.test(raw) ? Number(raw) : Number.NaN;
     const page = wanted >= 1 ? tankPage(c.req.param('id'), wanted) : null;

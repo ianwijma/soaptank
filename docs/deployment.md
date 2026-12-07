@@ -80,7 +80,7 @@ The workshop's browse and tank data are public reads (`server/src/routes/tanks.t
 | `Cache-Control` | `public, s-maxage=60` on a `200`; `no-store` on every error |
 | `X-Content-Type-Options`, `Content-Security-Policy` | `nosniff`, `default-src 'none'; frame-ancestors 'none'` |
 
-An unknown or repeated part of a list address is refused with `400`, so no one can make endless distinct addresses. The Cloudflare cache rule that lists these paths (and bypasses all others) is part of the deploy row. The page size, the `s-maxage`, the sort names and the API's own addresses are UNCONFIRMED starting choices.
+An unknown or repeated part of a list address is refused with `400`, a number has one spelling (`01` is refused), and a tank's address takes no query at all, so no one can make endless distinct cached copies of one answer, and a purge by address reaches every copy. A list can still be spelled with its parts in another order or with a default written out; lists rely on their short cache time, not on a purge. Pages stop at 1000. The Cloudflare cache rule that lists these paths (and bypasses all others) is part of the deploy row. The page size, the `s-maxage`, the sort names and the API's own addresses are UNCONFIRMED starting choices.
 
 ### The data
 

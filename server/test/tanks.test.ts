@@ -6,7 +6,7 @@ import { usableFromLevel } from '../../src/game/simulation/tank-stats';
 import { createApp } from '../src/app';
 import type { Connection } from '../src/db';
 import { newId } from '../src/ids';
-import { PAGE_SIZE, recentFromDay } from '../src/routes/tanks';
+import { MAX_PAGE, PAGE_SIZE, recentFromDay } from '../src/routes/tanks';
 import { tanks, tankVersions, useCounts, users } from '../src/schema';
 import { checkTankCode, versionFieldsOf } from '../src/tank-submission';
 import { NOW, addUser, throwawayDatabase } from './helpers';
@@ -133,6 +133,11 @@ describe('the address of a list', () => {
   test('refuses an empty or very long author', async () => {
     await refused('/tanks?tier=1&author=', 'author');
     await refused(`/tanks?tier=1&author=${'a'.repeat(65)}`, 'author');
+  });
+  test('has one spelling for a number: no leading zero, no sign', async () => {
+    await refused('/tanks?tier=01', 'tier');
+    await refused('/tanks?tier=1&page=01', 'page');
+    await refused('/tanks?tier=%2B1', 'tier');
   });
   test('refuses a part it does not know and a part given twice', async () => {
     await refused('/tanks?tier=1&q=1', 'q');
@@ -330,6 +335,14 @@ describe('the sorts', () => {
     });
   });
 
+  test('a count dated after today is not use so far, in the overall figure or the recent one', async () => {
+    const { connection, get, a } = crowd();
+    addUses(connection, a, daysAgo(-1), 5);
+    addUses(connection, a, TODAY, 1);
+    const item = (await get('/tanks?tier=1')).body.items.find((i: { id: string }) => i.id === a);
+    expect(item.uses.recent).toBe(1);
+  });
+
   test('recent is 30 days, today included: day 29 back counts, day 30 back does not', async () => {
     expect(recentFromDay(NOW)).toBe(daysAgo(29));
     const { connection, get, a } = crowd();
@@ -366,6 +379,45 @@ describe('pages', () => {
     expect(third).toMatchObject({ page: 3, hasMore: false });
     expect(third.items).toHaveLength(5);
     expect([...ids(first), ...ids(second), ...ids(third)]).toEqual(made);
+  });
+
+  test('never says there is more past the last page that is answered', async () => {
+    const { connection, get } = setup();
+    const owner = addUser(connection, { handle: 'ann' });
+    const count = MAX_PAGE * PAGE_SIZE + 1;
+    connection.db.transaction((tx) => {
+      for (let i = 0; i < count; i++) {
+        const id = `t${i}`;
+        tx.insert(tanks)
+          .values({
+            id,
+            ownerId: owner,
+            name: 'x',
+            latestVersion: 1,
+            createdAt: NOW - i,
+            updatedAt: NOW,
+          })
+          .run();
+        tx.insert(tankVersions)
+          .values({
+            tankId: id,
+            version: 1,
+            code: 'c',
+            usableAsEnemy: true,
+            usableByPlayer: false,
+            publishedAt: NOW,
+            tier: 1,
+            stats: '{}',
+            statsVersion: 1,
+          })
+          .run();
+      }
+    });
+    const last = (await get(`/tanks?tier=1&page=${MAX_PAGE}`)).body;
+    expect(last.total).toBe(count);
+    expect(last.items).toHaveLength(PAGE_SIZE);
+    expect(last.hasMore).toBe(false);
+    expect((await get(`/tanks?tier=1&page=${MAX_PAGE + 1}`)).response.status).toBe(400);
   });
 
   test('a page past the end is an empty list, not an error', async () => {
@@ -444,6 +496,17 @@ describe('one tank and its versions', () => {
     expect(body.latestVersion).toBe(2);
     expect(body.version).toMatchObject({ version: 1, tier: 2, stats: { enemy: { tier: 2 } } });
     expect(body.versions).toHaveLength(2);
+  });
+
+  test('a tank has one address: a query part or a padded version number is refused or not found', async () => {
+    const { get, id } = published();
+    for (const path of [`/tanks/${id}?view=other`, `/tanks/${id}/versions/1?x=1`]) {
+      const { response, body } = await get(path);
+      expect(response.status, path).toBe(400);
+      expect(body.error).toBe('bad_query');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+    }
+    expect((await get(`/tanks/${id}/versions/01`)).response.status).toBe(404);
   });
 
   test('a version that does not exist, an unknown tank and a bad address are 404', async () => {
@@ -558,6 +621,10 @@ describe('a public read is open and cacheable, and never tied to a login', () =>
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
     expect(response.headers.get('access-control-allow-credentials')).toBeNull();
     expect(response.headers.get('access-control-allow-methods')).not.toContain('POST');
+    // Never cached, and with the same plain-data headers as every other answer.
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
   });
 
   test('a change is not a public read: no route takes one', async () => {
