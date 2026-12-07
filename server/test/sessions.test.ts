@@ -178,7 +178,17 @@ describe('GET /me/account', () => {
     const response = await app.request('/me/account', { headers: cookie(id) });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      account: { id: user, handle: 'Ada', banned: false, loggedInAt: NOW, twoStep: true },
+      account: {
+        id: user,
+        handle: 'Ada',
+        banned: false,
+        role: 'player',
+        grantedRole: 'player',
+        powersPausedBecause: null,
+        powersUntil: null,
+        loggedInAt: NOW,
+        twoStep: true,
+      },
     });
     expect(response.headers.get('cache-control')).toBe('private, no-store');
   });

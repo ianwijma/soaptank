@@ -128,6 +128,17 @@ Rules that hold everywhere:
 - Every moderator and owner action is written to the moderation log: who, what, which tank or account, when (plan G).
 - The permission matrix above is the test matrix for BE6: each row is tried with each role, and the "no" cells must be refused.
 
+**As built (BE6, `server/src/permissions.ts`).** The matrix is one table in the code, and a test reads the table of this section and fails if a row or a cell differs, so neither can change alone. The role is worked out on every request from the account row (read from the database each time, so taking a moderator's role away works at the next request), the environment and the session. A route that changes something puts `requireAction(<action>)` in front of it: 401 with no login, 403 `banned` for a banned account, 403 `powers_paused` (with `because`: `two_step_off` or `login_too_old`) when a moderator or the owner is refused only because of the two-step flag or the 7 days, else 403 `forbidden`. `GET /me/account` gives `role` (what the account acts as now), `grantedRole`, `powersPausedBecause` and `powersUntil`, so the game can offer the login again.
+
+**UNCONFIRMED readings made here** (the document and the decision rows leave them open):
+
+- A stored `owner` role is ignored (the owner is only the Discord id of the environment variable).
+- A banned moderator is a banned player: no powers while the ban lasts.
+- A ban mark on the owner's own account does not take the owner's powers away (nobody may act on the owner).
+- Nobody may ban or end the sessions of their own account; the owner may act on players and moderators; a moderator on players only. A moderator whose powers are paused is still protected from other moderators.
+- Both conditions failing (two-step off and a login over 7 days old) is reported as `two_step_off`.
+- The names of the four `/me/account` fields.
+
 ## 5. Input checks
 
 The server never trusts what a browser sends (plan G, "Stats").
