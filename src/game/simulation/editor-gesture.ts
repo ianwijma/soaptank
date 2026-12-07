@@ -46,6 +46,15 @@ export type Press =
 const inSelection = (selection: PartSelection, parts: TankPart[], key: string) =>
   groupKeys(parts, key).some((k) => selection.keys.includes(k));
 
+/** The selection with the group of `key` led by `key`, the rest of the selection as it was. */
+function leadGroup(parts: TankPart[], selection: PartSelection, key: string): PartSelection {
+  const group = groupKeys(parts, key);
+  return {
+    keys: [...selection.keys.filter((k) => !group.includes(k)), ...group],
+    ghosts: [...selection.ghosts.filter((k) => !group.includes(k)), ...group.slice(1)],
+  };
+}
+
 /** A press at `at`: `hit` is the part under it (the one drawn on top). */
 export function pressAt(
   parts: TankPart[],
@@ -72,17 +81,20 @@ export function pressAt(
       selection: addSelection(parts, selection, hit, 'four-way'),
     };
   }
-  if (selected)
+  if (selected) {
+    // A press on a faded copy makes it the leader of its group (the drag follows the part held,
+    // and the dock reads it). A click on one of several groups narrows to it.
+    const lead = selection.ghosts.includes(hit);
     return {
       press: {
         kind: 'part',
         key: hit,
-        // A click on one of several groups narrows to it; one on a faded copy makes it the leader.
-        collapse: selectionLeaders(parts, selection).length > 1 || selection.ghosts.includes(hit),
+        collapse: selectionLeaders(parts, selection).length > 1 || lead,
         at,
       },
-      selection,
+      selection: lead ? leadGroup(parts, selection, hit) : selection,
     };
+  }
   return {
     press: { kind: 'part', key: hit, collapse: false, at },
     selection: addSelection(parts, emptySelection(), hit, 'four-way'),

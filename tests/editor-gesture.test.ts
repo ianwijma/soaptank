@@ -78,7 +78,9 @@ describe('pressing on a part', () => {
     const copy = pair[1].key;
     const first = pressAt(parts, emptySelection(), 'p', false, at(0, 0));
     const again = pressAt(parts, first.selection, copy, false, at(40, -30));
-    expect(again.selection).toBe(first.selection);
+    // The press already makes it the leader, so a drag follows the part held.
+    expect(again.selection.keys).toEqual([copy, 'p']);
+    expect(again.selection.ghosts).toEqual(['p']);
     expect(again.press).toMatchObject({ kind: 'part', collapse: true });
     const released = releasePress(again.press, parts, again.selection, at(40, -30), false, hitNear);
     expect(released.selection.keys[0]).toBe(copy);
@@ -86,6 +88,18 @@ describe('pressing on a part', () => {
     // Dragging from the copy keeps the selection as it is.
     const dragged = dragPress(again.press, parts, again.selection, at(45, -30))!;
     expect(dragged.selection.keys.length).toBe(2);
+  });
+
+  test('with groups of different modes selected, the copy that is grabbed follows the pointer', () => {
+    const solo = pressAt(parts, emptySelection(), 's', false, at(80, 60));
+    const both = pressAt(parts, solo.selection, 'p', true, at(40, 30));
+    // Grab the pair's copy (below the line) and drag it 10 down.
+    const grabbed = pressAt(parts, both.selection, pair[1].key, false, at(40, -30));
+    const moved = dragPress(grabbed.press, parts, grabbed.selection, at(40, -20))!;
+    const next = (key: string) => moved.parts.find((p) => p.key === key)!;
+    expect(next(pair[1].key).y).toBeCloseTo(-20, 2);
+    expect(next('p').y).toBeCloseTo(20, 2);
+    expect(next('s').y).toBeCloseTo(70, 2);
   });
 
   test('Ctrl, Shift or Meta adds an unselected group and removes a selected one, whole', () => {

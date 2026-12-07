@@ -65,6 +65,20 @@ describe('which part lies under a point', () => {
     expect(partAtPoint(plain, { x: 22, y: 0 }, 3)).toBe('a');
   });
 
+  test('the art under the point wins over a part that is only within the slop', () => {
+    // 'low' covers x -20 to 20; 'high' is drawn later and covers x 19 to 29.
+    const shapes = [
+      shape('low', [1, 0, 0, 1, 0, 0], [ellipse({ rx: 20, ry: 20 })]),
+      shape('high', [1, 0, 0, 1, 24, 0], [ellipse({ rx: 5, ry: 5 })]),
+    ];
+    // At x 18 only 'low' has art; 'high' is 1 away from its edge, within the slop.
+    expect(partAtPoint(shapes, { x: 18, y: 0 })).toBe('low');
+    expect(partAtPoint(shapes, { x: 18, y: 0 }, 2)).toBe('low');
+    // Where no art is, the slop finds the part (the later drawn one when both are near).
+    expect(partAtPoint(shapes, { x: 30.5, y: 0 }, 2)).toBe('high');
+    expect(partAtPoint(shapes, { x: 30.5, y: 0 })).toBeUndefined();
+  });
+
   test('a leaf that cannot be inverted or an ellipse without size is never hit', () => {
     expect(
       partAtPoint([shape('a', [0, 0, 0, 0, 0, 0], [ellipse()])], { x: 0, y: 0 }),

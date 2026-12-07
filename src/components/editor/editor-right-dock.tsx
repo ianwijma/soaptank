@@ -30,17 +30,21 @@ function WholeField({
 }) {
   const shown = value === undefined ? '' : String(value),
     [draft, setDraft] = useState(shown),
-    editing = useRef(false);
+    editing = useRef(false),
+    cancelled = useRef(false);
   useEffect(() => {
     if (!editing.current) setDraft(shown);
   }, [shown]);
   function finish() {
     editing.current = false;
     const text = draft.trim();
-    if (WHOLE.test(text)) {
+    // Escape, and a field left without a change, take nothing (a shown value can be finer than
+    // the field: it must not be rounded by a visit).
+    if (!cancelled.current && text !== shown && WHOLE.test(text)) {
       const number = Number(text);
       if (Number.isSafeInteger(number)) onCommit(number);
     }
+    cancelled.current = false;
     setDraft(shown);
   }
   return (
@@ -58,7 +62,7 @@ function WholeField({
         onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
           if (event.key === 'Enter') event.currentTarget.blur();
           else if (event.key === 'Escape') {
-            setDraft(shown);
+            cancelled.current = true;
             event.currentTarget.blur();
           }
         }}
@@ -108,6 +112,7 @@ function SliderRow({
         aria-valuetext={value === undefined ? 'mixed' : `${value}${unit}`}
         onChange={(event) => onLive(Number(event.target.value))}
         onPointerUp={onCommit}
+        onPointerCancel={onCommit}
         onKeyUp={onCommit}
         onBlur={onCommit}
       />

@@ -88,7 +88,14 @@ export function EditorCanvas({
       selection: emptySelection(),
     }),
     // The press of the first pointer: what it began, where, and whether it went past the slop.
-    pressRef = useRef<{ id: number; press: Press; start: Vec; moved: boolean } | null>(null),
+    pressRef = useRef<{
+      id: number;
+      press: Press;
+      start: Vec;
+      moved: boolean;
+      /** The parts the drag last gave the screen: others later mean they were changed meanwhile. */
+      lastParts?: TankPart[];
+    } | null>(null),
     [marquee, setMarquee] = useState<{ from: Vec; to: Vec } | null>(null);
   viewportRef.current = viewport;
   const setView = (next: EditorView) => {
@@ -287,6 +294,12 @@ export function EditorCanvas({
         if (!pressed.moved && Math.hypot(at.x - pressed.start.x, at.y - pressed.start.y) > TAP_SLOP)
           pressed.moved = true;
         if (pressed.press.kind === 'part' && pressed.moved) {
+          // The parts were changed from outside the drag (an undo from the top bar): it ends here,
+          // or its next move would put back the parts it began with.
+          if (pressed.lastParts && live.current.parts !== pressed.lastParts) {
+            pressRef.current = null;
+            return;
+          }
           const next = dragPress(
             pressed.press,
             live.current.parts,
@@ -295,6 +308,7 @@ export function EditorCanvas({
           );
           if (next) {
             pressed.press = next.press;
+            pressed.lastParts = next.parts;
             live.current.parts = next.parts;
             onParts(next.parts);
             select(next.selection);

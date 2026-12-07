@@ -243,6 +243,40 @@ test('the mirror pill acts on the selection, one undo step; with none it is for 
   expect(errors).toEqual([]);
 });
 
+test('an undo that brings a copy back selects it with its group', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await click(page, PAIR);
+  await mirror(page, 'No mirror').click();
+  await selected(page).toHaveAttribute('data-selected', '1');
+  await undo(page).click();
+  await selected(page).toHaveAttribute('data-selected', '2');
+  await expect(dock(page)).toContainText('with 1 mirror copy');
+  expect(errors).toEqual([]);
+});
+
+test('Escape in a field gives the typed number up; leaving a field unchanged does nothing', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await click(page, PAIR);
+  await field(page, 'X').fill('777');
+  await field(page, 'X').press('Escape');
+  await expect(field(page, 'X')).toHaveValue('5000');
+  // The part did not move: it is still where a click finds it.
+  await click(page, EMPTY);
+  await click(page, PAIR);
+  await selected(page).toHaveAttribute('data-selected', '2');
+  // A visit to a field without typing is not an edit: the one undo step is the next real one.
+  await field(page, 'Y').focus();
+  await field(page, 'Y').blur();
+  await type(page, 'Y', '2000');
+  await undo(page).click();
+  await expect(field(page, 'Y')).toHaveValue('3000');
+  expect(errors).toEqual([]);
+});
+
 test('typed X past the edge is allowed, marked invalid and said so in the dock', async ({
   page,
 }) => {

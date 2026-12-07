@@ -41,13 +41,21 @@ export function wholeGroups(parts: readonly TankPart[], leaders: readonly string
   return { keys, ghosts };
 }
 
-/** The selection without keys that are no longer parts (after an undo, a delete or a load). */
+/**
+ * The selection as the parts stand now: without keys that are no longer parts (after an undo, a
+ * delete or a load) and with every selected group whole, so a copy that an undo has brought back
+ * is selected with its group. The same object when nothing needs to change.
+ */
 export function liveSelection(parts: readonly TankPart[], selection: PartSelection): PartSelection {
-  const known = new Set(parts.map((p) => p.key)),
-    keys = selection.keys.filter((k) => known.has(k));
-  return keys.length === selection.keys.length
-    ? selection
-    : { keys, ghosts: selection.ghosts.filter((k) => keys.includes(k)) };
+  const list = [...parts],
+    known = new Set(list.map((p) => p.key)),
+    keys = selection.keys.filter((k) => known.has(k)),
+    present =
+      keys.length === selection.keys.length
+        ? selection
+        : { keys, ghosts: selection.ghosts.filter((k) => keys.includes(k)) };
+  const whole = keys.every((k) => groupKeys(list, k).every((member) => keys.includes(member)));
+  return whole ? present : wholeGroups(list, selectionLeaders(list, present));
 }
 
 /** The mirror mode of the selection: the mode all its groups have, or `mixed`. */

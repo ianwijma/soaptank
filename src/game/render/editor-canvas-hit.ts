@@ -41,13 +41,18 @@ export function partHitsPoint(
   );
 }
 
-/** The key of the part drawn on top at `point` (the last one in the draw order), if any. */
+/**
+ * The key of the part drawn on top at `point` (the last one in the draw order), if any. The art
+ * itself wins over the slop: a part that only lies within the slop of the point is taken only
+ * when no part's art is under it, so padding never steals a click from the part below.
+ */
 export function partAtPoint(
   shapes: readonly TankShape[],
   point: Vec,
   slop = 0,
 ): string | undefined {
-  for (let i = shapes.length - 1; i >= 0; i--)
-    if (shapes[i].ellipses.some((e) => inside(shapes[i], e, point, slop))) return shapes[i].part;
+  for (const grow of slop > 0 ? [0, slop] : [0])
+    for (let i = shapes.length - 1; i >= 0; i--)
+      if (shapes[i].ellipses.some((e) => inside(shapes[i], e, point, grow))) return shapes[i].part;
   return undefined;
 }

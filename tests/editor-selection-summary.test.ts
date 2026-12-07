@@ -55,12 +55,23 @@ describe('the leaders and whole groups of a selection', () => {
   });
 
   test('liveSelection drops keys of parts that are gone and keeps the same object otherwise', () => {
-    const live = select(['a', 's']);
+    const live = wholeGroups(parts, ['a', 's']);
     expect(liveSelection(parts, live)).toBe(live);
     expect(liveSelection(parts, select(['a', 'gone'], ['gone']))).toEqual({
-      keys: ['a'],
-      ghosts: [],
+      keys: ['a', ...four.slice(1).map((p) => p.key)],
+      ghosts: four.slice(1).map((p) => p.key),
     });
+  });
+
+  test('liveSelection makes every group whole: a copy that an undo brought back is selected', () => {
+    // Only the leader is selected, as after "no mirror" and an undo; its copy exists again.
+    const whole = liveSelection(parts, select(['p']));
+    expect(whole.keys).toEqual(['p', pair[1].key]);
+    expect(whole.ghosts).toEqual([pair[1].key]);
+    expect(liveSelection(parts, whole)).toBe(whole);
+    // The leader stays the leader, whichever member it is.
+    const copy = pair[1].key;
+    expect(liveSelection(parts, select([copy])).keys).toEqual([copy, 'p']);
   });
 });
 

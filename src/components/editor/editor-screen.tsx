@@ -190,6 +190,8 @@ export function EditorScreen({
   /** Undo and redo put the parts of the accepted snapshot back, as the old editor's undo does. */
   function move(next: EditorTimeline) {
     if (next === timeline) return;
+    // An undo or redo while a drag or slider was going on takes the work as the history has it.
+    unrecorded.current = false;
     setTimeline(next);
     setDesign({ ...design, parts: acceptedEditorParts(next.history) });
     setTouched(true);
