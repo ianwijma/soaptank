@@ -55,11 +55,15 @@ export function QueueTab() {
   useEffect(() => read(), [read]);
 
   const changed = useCallback(
-    (message: string | null) => {
+    (message: string | null, shown: boolean) => {
       if (message !== null) setFlash(message);
-      // After a handled tank the next one is looked at, not the same one again.
-      setSelected((now) => (message !== null ? null : now));
-      setPane('inbox');
+      // The moderator already went to another tank while this was running: that one stays, and
+      // only the list is read again.
+      if (shown) {
+        // After a handled tank the next one is looked at, not the same one again.
+        setSelected((now) => (message !== null ? null : now));
+        setPane('inbox');
+      }
       read();
     },
     [read],

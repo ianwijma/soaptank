@@ -69,7 +69,6 @@ export function ReasonDialog({
             ref={field}
             value={text}
             rows={4}
-            maxLength={WRITTEN_REASON_MAX + 200}
             placeholder={
               optional
                 ? 'A reason, if you want to give one. It goes in the log.'

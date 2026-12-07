@@ -307,6 +307,43 @@ test.describe('the actions', () => {
     await expect(cards(page)).toHaveCount(1);
     await expect(page.getByTestId('detail-name')).toHaveText('Sponge Siege');
   });
+
+  test('opening another tank while an action runs keeps that tank on show', async ({ page }) => {
+    await open(page);
+    await expect(page.getByTestId('action-dismiss')).toBeEnabled();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/moderation/tanks/tank-dragon/dismiss', async (route) => {
+      await gate;
+      await route.fallback();
+    });
+    await page.getByTestId('action-dismiss').click();
+    await cards(page).nth(1).click();
+    await expect(page.getByTestId('detail-name')).toHaveText('Sponge Siege');
+    release();
+    // The dismissal arrives: the list is read again, and the tank on show is still the one chosen.
+    await expect(page.getByTestId('moderation-flash')).toHaveText(
+      'Dismissed the reports on Drain Dragon.',
+    );
+    await expect(cards(page)).toHaveCount(1);
+    await expect(page.getByTestId('detail-name')).toHaveText('Sponge Siege');
+  });
+
+  test('a read again that fails says that what is shown may be out of date', async ({ page }) => {
+    const fake = await open(page);
+    await expect(page.getByTestId('action-ban')).toBeEnabled();
+    fake.world.tanks[0].publisher.banned = true;
+    await page.route(/\/moderation\/tanks\/tank-dragon$/, (route) => route.abort());
+    await page.getByTestId('action-ban').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Reason').fill('Again.');
+    await dialog.getByRole('button', { name: 'Ban suds_lord' }).click();
+    await expect(dialog.getByTestId('reason-problem')).toHaveText(
+      'This account is already banned.',
+    );
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('detail-problem')).toContainText('may be out of date');
+  });
 });
 
 test.describe('the server decides, every time', () => {
@@ -371,6 +408,14 @@ test.describe('a phone held upright', () => {
     await page.getByRole('button', { name: 'Back to the inbox' }).click();
     await expect(cards(page).first()).toBeVisible();
     await expect(detail(page)).toBeHidden();
+  });
+
+  test('an empty inbox still says so', async ({ page }) => {
+    const world = sampleWorld();
+    world.tanks = [];
+    await open(page, ACCOUNTS.moderator, world);
+    await expect(page.getByTestId('inbox-empty')).toBeVisible();
+    await expect(page.getByTestId('inbox-empty')).toContainText('Nothing to handle');
   });
 
   test('the reason window fits the screen', async ({ page }) => {
