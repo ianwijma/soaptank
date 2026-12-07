@@ -181,7 +181,13 @@ describe('a call that works', () => {
   });
 
   test('reads a tank, and a version of it, from their own addresses', async () => {
-    const server = fakeServer(() => json(tankAnswer()));
+    const server = fakeServer((url) =>
+      json(
+        url.pathname.endsWith('/versions/1')
+          ? tankAnswer({ version: { ...tankAnswer().version, ...summary(), version: 1 } })
+          : tankAnswer(),
+      ),
+    );
     const client = clientOn(server.fetcher);
     const latest = await client.tank('abc_DEF-123');
     const older = await client.tank('abc_DEF-123', 1);
@@ -320,6 +326,66 @@ describe('a call that cannot work is always a WorkshopError', () => {
     expect(await failure(clientOn(silent.fetcher, { maxBytes: 1000 }).list({ tier: 1 }))).toBe(
       'bad-answer',
     );
+  });
+
+  test('a streamed answer with no length is cut off at the limit, in bytes not characters', async () => {
+    let cancelled = false;
+    const endless = fakeServer(
+      () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              controller.enqueue(new TextEncoder().encode('x'.repeat(400)));
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 200 },
+        ),
+    );
+    expect(await failure(clientOn(endless.fetcher, { maxBytes: 1000 }).list({ tier: 1 }))).toBe(
+      'bad-answer',
+    );
+    expect(cancelled).toBe(true);
+    // 400 characters of three bytes each are 1200 bytes.
+    const wide = fakeServer(
+      () =>
+        new Response(JSON.stringify(page({ items: [card({ name: '€'.repeat(400) })] })), {
+          status: 200,
+        }),
+    );
+    expect(await failure(clientOn(wide.fetcher, { maxBytes: 1500 }).list({ tier: 1 }))).toBe(
+      'bad-answer',
+    );
+  });
+
+  test('a fetch that returns something that is no response is still a WorkshopError', async () => {
+    const odd = { fetcher: (async () => ({ status: 200, ok: true })) as unknown as typeof fetch };
+    expect(await failure(clientOn(odd.fetcher).list({ tier: 1 }))).toBe('unreachable');
+  });
+
+  test('a tank answer for another tank or another version is refused', async () => {
+    const answers = [
+      tankAnswer({ id: 'other' }),
+      tankAnswer({ latestVersion: 3 }),
+      tankAnswer({ versions: [summary()] }),
+    ];
+    for (const body of answers) {
+      const server = fakeServer(() => json(body));
+      expect(
+        await failure(clientOn(server.fetcher).tank('abc_DEF-123')),
+        JSON.stringify(body),
+      ).toBe('bad-answer');
+    }
+    // Version 1 asked for, version 2 shown.
+    const wrong = fakeServer(() => json(tankAnswer()));
+    expect(await failure(clientOn(wrong.fetcher).tank('abc_DEF-123', 1))).toBe('bad-answer');
+  });
+
+  test('one long handle does not make the page unusable', () => {
+    const long = card({ publisher: { handle: 'h'.repeat(200) } });
+    expect(readWorkshopPage(page({ items: [long] })).items[0].publisher.handle).toHaveLength(200);
   });
 
   test('the readers refuse what the client would', () => {

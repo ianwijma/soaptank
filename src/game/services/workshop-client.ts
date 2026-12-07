@@ -147,12 +147,12 @@ export function createWorkshopClient(options: WorkshopClientOptions): WorkshopCl
       if (declared > maxBytes) throw new WorkshopError('bad-answer', 'The answer is too large.');
       let body: string;
       try {
-        body = await response.text();
-      } catch {
+        body = await readLimited(response, maxBytes);
+      } catch (error) {
+        if (error instanceof WorkshopError) throw error;
         // The connection broke, or the timer cut the body short.
         throw new WorkshopError('unreachable', 'The workshop could not be reached.');
       }
-      if (body.length > maxBytes) throw new WorkshopError('bad-answer', 'The answer is too large.');
       try {
         return JSON.parse(body);
       } catch {
@@ -160,7 +160,16 @@ export function createWorkshopClient(options: WorkshopClientOptions): WorkshopCl
       }
     };
     try {
-      return await Promise.race([run(), tooSlow]);
+      // Whatever goes wrong inside, even a `fetch` that returns something that is no response, is
+      // a WorkshopError: the game never has to know anything else can be thrown.
+      return await Promise.race([
+        run().catch((error: unknown) => {
+          throw error instanceof WorkshopError
+            ? error
+            : new WorkshopError('unreachable', 'The workshop could not be reached.');
+        }),
+        tooSlow,
+      ]);
     } finally {
       clearTimeout(timer);
     }
@@ -189,8 +198,51 @@ export function createWorkshopClient(options: WorkshopClientOptions): WorkshopCl
 
   return {
     list: (query) => ask(() => workshopListPath(query), readWorkshopPage),
-    tank: (id, version) => ask(() => workshopTankPath(id, version), readWorkshopTank),
+    tank: async (id, version) => {
+      const tank = await ask(() => workshopTankPath(id, version), readWorkshopTank);
+      // The answer must be the tank and the version that were asked for, and list the version it
+      // shows: a cache mix-up or a lying server would otherwise show the wrong tank without a word.
+      const shown = tank.version.version;
+      if (
+        tank.id !== id ||
+        shown !== (version ?? tank.latestVersion) ||
+        !tank.versions.some((v) => v.version === shown) ||
+        !tank.versions.some((v) => v.version === tank.latestVersion)
+      )
+        throw new WorkshopError('bad-answer', 'The workshop answered with another tank.');
+      return tank;
+    },
   };
+}
+
+/** The text of a body, read in pieces and given up on as soon as it passes `maxBytes` bytes. */
+async function readLimited(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).length > maxBytes)
+      throw new WorkshopError('bad-answer', 'The answer is too large.');
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      void reader.cancel().catch(() => {});
+      throw new WorkshopError('bad-answer', 'The answer is too large.');
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 /** The client of this build, made on first use so reading this module does nothing. */

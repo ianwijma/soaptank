@@ -181,7 +181,8 @@ const orNull = <T>(value: unknown, read: (v: unknown) => T): T | null =>
 
 function readPublisher(value: unknown): WorkshopPublisher {
   const o = record(value, 'the publisher');
-  return { handle: orNull(o.handle, (h) => text(h, 'the handle', MAX_AUTHOR_LENGTH)) };
+  // No handle limit of its own: a long handle must not make every page that shows it unusable.
+  return { handle: orNull(o.handle, (h) => text(h, 'the handle', 1000)) };
 }
 function readUses(value: unknown): WorkshopUses {
   const o = record(value, 'the uses');
