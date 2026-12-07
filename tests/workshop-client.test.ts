@@ -31,7 +31,7 @@ const CODE = encodeBuildCode({
 const card = (over: Record<string, unknown> = {}) => ({
   id: 'abc_DEF-123',
   name: 'Pops',
-  publisher: { handle: 'ann' },
+  publisher: { id: 'ann-id', handle: 'ann' },
   version: 2,
   code: CODE,
   tier: 1,
@@ -63,7 +63,7 @@ const summary = (over: Record<string, unknown> = {}) => ({
 const tankAnswer = (over: Record<string, unknown> = {}) => ({
   id: 'abc_DEF-123',
   name: 'Pops',
-  publisher: { handle: null },
+  publisher: { id: null, handle: null },
   latestVersion: 2,
   uses: { total: 10, recent: 3 },
   createdAt: 1000,
@@ -117,14 +117,31 @@ describe('the addresses the client builds', () => {
     expect(workshopListPath({ tier: 3 })).toBe('/tanks?tier=3');
     expect(workshopListPath({ tier: 3, sort: 'newest', page: 1 })).toBe('/tanks?tier=3');
     expect(
-      workshopListPath({ page: 2, sort: 'most-used', author: 'ann', type: 'enemy', tier: 6 }),
-    ).toBe('/tanks?tier=6&type=enemy&author=ann&sort=most-used&page=2');
+      workshopListPath({
+        page: 2,
+        sort: 'most-used',
+        publisher: 'ann-id',
+        q: 'foam',
+        type: 'both',
+        tier: 6,
+      }),
+    ).toBe('/tanks?tier=6&type=both&q=foam&publisher=ann-id&sort=most-used&page=2');
   });
 
-  test('an author is encoded so it cannot add a part to the address', () => {
-    expect(workshopListPath({ tier: 1, author: 'a&page=9#x' })).toBe(
-      '/tanks?tier=1&author=a%26page%3D9%23x',
-    );
+  test('no tier is the "All" list (decision 107): the bare address, or the other parts alone', () => {
+    expect(workshopListPath({})).toBe('/tanks');
+    expect(workshopListPath({ sort: 'newest', page: 1 })).toBe('/tanks');
+    expect(workshopListPath({ type: 'player' })).toBe('/tanks?type=player');
+  });
+
+  test('a search is sent in its one spelling, as the server requires it', () => {
+    expect(workshopListPath({ q: '  Foam   FORT ' })).toBe('/tanks?q=foam%20fort');
+    // Only the letters A to Z are folded: the server's lower() folds no others.
+    expect(workshopListPath({ q: 'ÉCLAIR' })).toBe('/tanks?q=%C3%89clair');
+  });
+
+  test('a search is encoded so it cannot add a part to the address', () => {
+    expect(workshopListPath({ q: 'a&page=9#x' })).toBe('/tanks?q=a%26page%3D9%23x');
   });
 
   test('a call the API would refuse is refused before it leaves', () => {
@@ -133,9 +150,13 @@ describe('the addresses the client builds', () => {
       { tier: 7 },
       { tier: 1.5 },
       { tier: Number.NaN },
-      { tier: 1, type: 'both' as 'enemy' },
-      { tier: 1, author: '' },
-      { tier: 1, author: 'a'.repeat(65) },
+      { tier: 1, type: 'all' as 'enemy' },
+      { q: '' },
+      { q: '   ' },
+      { q: 'a'.repeat(65) },
+      { publisher: '' },
+      { publisher: 'a b' },
+      { publisher: 'a'.repeat(65) },
       { tier: 1, sort: 'best' as 'newest' },
       { tier: 1, page: 0 },
       { tier: 1, page: 1001 },
@@ -195,7 +216,7 @@ describe('a call that works', () => {
       `${API}/tanks/abc_DEF-123`,
       `${API}/tanks/abc_DEF-123/versions/1`,
     ]);
-    expect(latest.publisher).toEqual({ handle: null });
+    expect(latest.publisher).toEqual({ id: null, handle: null });
     expect(latest.version).toMatchObject({ version: 2, code: CODE, fromLevel: 4 });
     expect(latest.versions.map((v) => v.version)).toEqual([1, 2]);
     expect(older.id).toBe('abc_DEF-123');
@@ -293,6 +314,10 @@ describe('a call that cannot work is always a WorkshopError', () => {
       page({ items: [card({ id: '../x' })] }),
       page({ items: [card({ code: 5 })] }),
       page({ items: [card({ publisher: null })] }),
+      // A publisher has a handle and an id together, or neither (a deleted account).
+      page({ items: [card({ publisher: { id: null, handle: 'ann' } })] }),
+      page({ items: [card({ publisher: { id: 'ann-id', handle: null } })] }),
+      page({ items: [card({ publisher: { id: '../x', handle: 'ann' } })] }),
       page({ items: [card({ uses: { total: 1 } })] }),
       page({ items: [card({ fromLevel: 'ten' })] }),
       page({ items: Array.from({ length: 101 }, () => card()) }),
@@ -306,7 +331,7 @@ describe('a call that cannot work is always a WorkshopError', () => {
       tankAnswer({ version: null }),
       tankAnswer({ versions: [{}] }),
       tankAnswer({ latestVersion: 0 }),
-      tankAnswer({ publisher: { handle: 5 } }),
+      tankAnswer({ publisher: { id: 'ann-id', handle: 5 } }),
     ]) {
       const server = fakeServer(() => json(body));
       expect(await failure(clientOn(server.fetcher).tank('abc')), JSON.stringify(body)).toBe(
@@ -384,7 +409,7 @@ describe('a call that cannot work is always a WorkshopError', () => {
   });
 
   test('one long handle does not make the page unusable', () => {
-    const long = card({ publisher: { handle: 'h'.repeat(200) } });
+    const long = card({ publisher: { id: 'h-id', handle: 'h'.repeat(200) } });
     expect(readWorkshopPage(page({ items: [long] })).items[0].publisher.handle).toHaveLength(200);
   });
 
@@ -453,7 +478,9 @@ describe('community, the game’s hook', () => {
   test('a search asks for the tier and the role, and gives designs named and credited as published', async () => {
     const server = fakeServer(() =>
       json(
-        page({ items: [card(), card({ id: 'two', name: 'Gone', publisher: { handle: null } })] }),
+        page({
+          items: [card(), card({ id: 'two', name: 'Gone', publisher: { id: null, handle: null } })],
+        }),
       ),
     );
     const designs = await hook(server.fetcher).search({ avatar: false, classId: 1 });

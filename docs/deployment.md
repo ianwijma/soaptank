@@ -70,7 +70,7 @@ The workshop's browse and tank data are public reads (`server/src/routes/tanks.t
 
 | Address (API host) | Answer |
 | --- | --- |
-| `GET /tanks?tier=<1-6>[&type=player\|enemy][&author=<handle>][&sort=newest\|updated\|most-used\|most-used-recent][&page=<n>]` | A page of 20 cards: name, publisher handle (`null` for a deleted account), version, code, tier, level from which a player can use it, role marks, overall and recent use. The tier is required. A removed tank is never in it; a tank its author hid from their own page is |
+| `GET /tanks[?tier=<1-6>][&type=player\|enemy\|both][&q=<text>][&publisher=<id>][&sort=newest\|updated\|most-used\|most-used-recent][&page=<n>]` | A page of 20 cards: name, publisher (`id` and handle, both `null` for a deleted account), version, code, tier, level from which a player can use it, role marks, overall and recent use. No tier is every tier ("All"). `player` and `enemy` keep tanks marked for that role (both-marked ones too), `both` only tanks marked for both. `q` is one search over tank names and publisher handles (a part of the text, case ignored, 1 to 64 characters). A removed tank is never in it, and neither is a tank its publisher hid: that one is reached by its own address only |
 | `GET /tanks/<id>` | The tank with its latest version (code, note, stats) and the list of versions |
 | `GET /tanks/<id>/versions/<n>` | The same, with version `n` |
 

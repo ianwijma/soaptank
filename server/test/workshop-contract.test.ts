@@ -86,7 +86,7 @@ describe('the client reads what the server answers', () => {
     expect(result.items[0]).toMatchObject({
       id: made.id,
       name: 'Pops',
-      publisher: { handle: 'ann' },
+      publisher: { id: expect.any(String), handle: 'ann' },
       version: 2,
       code: made.code,
       tier: made.tier,
@@ -101,10 +101,16 @@ describe('the client reads what the server answers', () => {
     const { connection, client } = world();
     const made = publish(connection, 'ann', true, false);
     for (const sort of ['newest', 'updated', 'most-used', 'most-used-recent'] as const)
-      for (const type of [undefined, 'enemy', 'player'] as const) {
-        const result = await client.list({ tier: made.tier, sort, type, author: 'ANN', page: 1 });
-        expect(result.items.length, `${sort} ${type}`).toBe(type === 'player' ? 0 : 1);
+      for (const type of [undefined, 'enemy', 'player', 'both'] as const) {
+        const result = await client.list({ tier: made.tier, sort, type, q: 'ANN', page: 1 });
+        expect(result.items.length, `${sort} ${type}`).toBe(
+          type === 'player' || type === 'both' ? 0 : 1,
+        );
       }
+    // No tier at all is the "All" list; a publisher id finds the publisher's tanks.
+    expect((await client.list({})).items).toHaveLength(1);
+    const [card] = (await client.list({})).items;
+    expect((await client.list({ publisher: card.publisher.id! })).items).toHaveLength(1);
     expect((await client.list({ tier: made.tier, page: 2 })).items).toEqual([]);
   });
 
@@ -113,7 +119,7 @@ describe('the client reads what the server answers', () => {
     const made = publish(connection, null, true, false);
     const [card] = (await client.list({ tier: made.tier })).items;
     expect(card.fromLevel).toBeNull();
-    expect(card.publisher).toEqual({ handle: null });
+    expect(card.publisher).toEqual({ id: null, handle: null });
   });
 
   test('a tank, its versions, and one version of it', async () => {
