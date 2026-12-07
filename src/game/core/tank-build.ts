@@ -19,7 +19,8 @@ const PART_TYPES: ReadonlySet<number> = new Set(partData.map((part) => part.id))
  * - rotation: hundredths of a degree, folded into -180 (excluded) to 180 (included);
  * - scale: ten-thousandths (0.8553 is 8553), above 0 and at most 3 (today's library rule);
  * - hit size (optional): millionths of the art's radius (1.317857 is 1317857), more than 1 and at
- *   most 5 (decisions 63 to 65). Absent means the hit circle is the art's own, so a part without
+ *   most 5 (decisions 63 to 65; the built-in tanks' own data may go down to 0.5, decision 84, see
+ *   `BUILT_IN_MIN_HIT`). Absent means the hit circle is the art's own, so a part without
  *   one is written exactly as before. A hit size of exactly 1 is no hit size: it is absent.
  *
  * What stays out: name, author and id (they travel beside the code), tier, health, speed, reward
@@ -34,6 +35,16 @@ export const SCALE_UNIT = 10000;
  * quarter hundredths of a tank unit) comes out of the whole count unchanged, see `hitRadius`.
  */
 export const HIT_UNIT = 1000000;
+/**
+ * The smallest hit size, in `HIT_UNIT`s, that a build may hold. Everything that comes from outside
+ * the game (a pasted code, a profile, a link, later the server) is read with `PLAYER_MIN_HIT`: a
+ * hit circle is never smaller than the art (decision 64). The built-in tanks' own data is read
+ * with `BUILT_IN_MIN_HIT` (decision 84): the Boss's hand-set hit circles go down to 62.2 % of
+ * their art, and it must play as it always did. Every function below that takes it defaults to
+ * the player's floor; only the built-in tank data (`catalog.ts`, the converter) passes the other.
+ */
+export const PLAYER_MIN_HIT = HIT_UNIT;
+export const BUILT_IN_MIN_HIT = HIT_UNIT / 2;
 /** Same limits as the library's tank check (`profile-validation.ts`). */
 export const BUILD_LIMITS = {
   maxParts: 400,
@@ -111,11 +122,11 @@ export function partRadius(type: number): number {
  * that rounds to exactly 1 is no hit size either. Limits are the raw ratio's, as for the scale:
  * rounding must not let a value past them.
  */
-function hitCount(hit: number | undefined): number {
+function hitCount(hit: number | undefined, minHit = PLAYER_MIN_HIT): number {
   if (hit === undefined) return 0;
   if (!Number.isFinite(hit)) throw new Error('A part has a number that is not finite.');
-  if (!(hit >= 1 && hit <= BUILD_LIMITS.maxHit / HIT_UNIT))
-    throw new Error('A part has a hit size outside 100 to 500 %.');
+  if (!(hit >= minHit / HIT_UNIT && hit <= BUILD_LIMITS.maxHit / HIT_UNIT))
+    throw new Error(`A part has a hit size outside ${(minHit / HIT_UNIT) * 100} to 500 %.`);
   const count = whole(hit * HIT_UNIT);
   return count === HIT_UNIT ? 0 : count;
 }
@@ -127,9 +138,9 @@ function hitCount(hit: number | undefined): number {
  * last digit. Every consumer of a part's radius (collision, body extent, the editor's limits)
  * reads that number, so none of them needs to know about hit sizes.
  */
-export function hitRadius(type: number, hit?: number): number {
+export function hitRadius(type: number, hit?: number, minHit = PLAYER_MIN_HIT): number {
   const art = partRadius(type);
-  const count = hitCount(hit);
+  const count = hitCount(hit, minHit);
   return count === 0 ? art : Math.round(((art * count) / HIT_UNIT) * 1000) / 1000;
 }
 
@@ -137,7 +148,7 @@ export function hitRadius(type: number, hit?: number): number {
  * Why a build cannot be a tank, or null. A canonical build always passes; a decoded one must.
  * Mirror groups are cycles of `twin` links (each part's twin is the next member), two to four long.
  */
-export function buildProblem(build: TankBuild): string | null {
+export function buildProblem(build: TankBuild, minHit = PLAYER_MIN_HIT): string | null {
   if (typeof build.enemy !== 'boolean' || typeof build.player !== 'boolean')
     return 'A tank needs its two marks, usable as enemy and usable by player.';
   const { parts } = build;
@@ -161,8 +172,8 @@ export function buildProblem(build: TankBuild): string | null {
       return 'A part is twinned with a part that is not there.';
     if (part.hit !== undefined) {
       if (!Number.isSafeInteger(part.hit)) return 'A part has a number that is not a whole count.';
-      if (part.hit <= HIT_UNIT || part.hit > BUILD_LIMITS.maxHit)
-        return 'A part has a hit size outside above 100 to 500 % (100 % is no hit size).';
+      if (part.hit === HIT_UNIT || part.hit < minHit || part.hit > BUILD_LIMITS.maxHit)
+        return `A part has a hit size outside ${minHit === PLAYER_MIN_HIT ? 'above 100' : (minHit / HIT_UNIT) * 100} to 500 % (100 % is no hit size).`;
     }
   }
   return twinProblem(parts);
@@ -191,7 +202,11 @@ function twinProblem(parts: readonly BuildPart[]): string | null {
  * folded; abusive values (not a number, far away, no or huge scale, twins that are not a loop of
  * two to four) are refused with a message, never repaired.
  */
-export function canonicalBuild(parts: readonly TankPart[], marks: BuildMarks): TankBuild {
+export function canonicalBuild(
+  parts: readonly TankPart[],
+  marks: BuildMarks,
+  minHit = PLAYER_MIN_HIT,
+): TankBuild {
   const index = new Map<string, number>();
   for (const [at, part] of parts.entries()) {
     if (index.has(part.key)) throw new Error('Two parts have the same key.');
@@ -212,7 +227,7 @@ export function canonicalBuild(parts: readonly TankPart[], marks: BuildMarks): T
         throw new Error('A part has a scale outside above 0 to 300 %.');
       const twin = part.twin === '' ? -1 : index.get(part.twin);
       if (twin === undefined) throw new Error('A part is twinned with a part that is not there.');
-      const hit = hitCount(part.hit);
+      const hit = hitCount(part.hit, minHit);
       return {
         type: part.type,
         x: whole(part.x * POSITION_UNIT),
@@ -224,7 +239,7 @@ export function canonicalBuild(parts: readonly TankPart[], marks: BuildMarks): T
       };
     }),
   };
-  const problem = buildProblem(build);
+  const problem = buildProblem(build, minHit);
   if (problem) throw new Error(problem);
   return build;
 }
@@ -238,8 +253,8 @@ export function marksOfDesign(avatar: boolean): BuildMarks {
 }
 
 /** The tank parts of a build, ready for a design. Keys are made from the order, so they are stable. */
-export function designPartsFromBuild(build: TankBuild): TankPart[] {
-  const problem = buildProblem(build);
+export function designPartsFromBuild(build: TankBuild, minHit = PLAYER_MIN_HIT): TankPart[] {
+  const problem = buildProblem(build, minHit);
   if (problem) throw new Error(problem);
   const keyOf = (index: number) => `part-${index}`;
   return build.parts.map((part, index) => ({
@@ -250,7 +265,7 @@ export function designPartsFromBuild(build: TankBuild): TankPart[] {
     y: part.y / POSITION_UNIT,
     rotation: part.rotation / ROTATION_UNIT,
     scale: part.scale / SCALE_UNIT,
-    radius: hitRadius(part.type, part.hit === undefined ? undefined : part.hit / HIT_UNIT),
+    radius: hitRadius(part.type, part.hit === undefined ? undefined : part.hit / HIT_UNIT, minHit),
     ...(part.hit !== undefined && { hit: part.hit / HIT_UNIT }),
   }));
 }

@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   BUILD_LIMITS,
+  BUILT_IN_MIN_HIT,
   HIT_UNIT,
   buildIdentity,
   buildProblem,
@@ -12,7 +15,7 @@ import {
   partRadius,
   type TankBuild,
 } from '../src/game/core/tank-build';
-import { decodeBuildCode, encodeBuildCode } from '../src/game/core/tank-code-v2';
+import { decodeBuildCode, encodeBuildCode, readPastedTank } from '../src/game/core/tank-code-v2';
 import { sha256Hex } from '../src/game/core/sha256';
 import { validateDesign } from '../src/game/core/profile-validation';
 import type { TankDesign, TankPart } from '../src/game/core/types';
@@ -269,4 +272,82 @@ test('stored tanks and runs carry a hit size: validation and the checkpoint keep
   const saved = result.checkpoint.avatarLibrary[0].parts;
   expect(saved.find((p) => p.key === body.key)?.hit).toBe(4);
   expect(saved.find((p) => p.key !== body.key)).not.toHaveProperty('hit');
+});
+
+// Decision 84: the built-in tanks' own data may hold a hit circle smaller than the art (the Boss's
+// lowest is 62.2 %); everything a player brings in stays at 100 to 500 %.
+const SMALL = 0.622;
+const smallParts = [part({ type: 1105, hit: SMALL }), part({ key: 'b', type: 2001, x: 5 })];
+
+test('the built-in floor lets a build hold a hit size down to 50 %, and nothing else does', () => {
+  const trusted = canonicalBuild(smallParts, BOTH, BUILT_IN_MIN_HIT);
+  expect(trusted.parts[0].hit).toBe(622000);
+  const code = encodeBuildCode(trusted, BUILT_IN_MIN_HIT);
+  expect(decodeBuildCode(code, BUILT_IN_MIN_HIT)).toEqual(trusted);
+  // The hit circle is the art's times the ratio, like any other hit size.
+  const [small] = designPartsFromBuild(trusted, BUILT_IN_MIN_HIT);
+  expect(small.radius).toBe(hitRadius(1105, SMALL, BUILT_IN_MIN_HIT));
+  expect(small.radius).toBeCloseTo(partRadius(1105) * SMALL, 3);
+  expect(small.hit).toBe(SMALL);
+  // The floor is 50 %, 100 % is still no hit size, the top is still 500 %.
+  expect(canonicalBuild([part({ hit: 0.5 })], BOTH, BUILT_IN_MIN_HIT).parts[0].hit).toBe(500000);
+  expect(refusal(() => canonicalBuild([part({ hit: 0.4999 })], BOTH, BUILT_IN_MIN_HIT))).toContain(
+    'hit size outside 50 to 500 %',
+  );
+  expect(refusal(() => canonicalBuild([part({ hit: 5.1 })], BOTH, BUILT_IN_MIN_HIT))).toContain(
+    'hit size',
+  );
+  const held = (hit: number): TankBuild => ({
+    ...BOTH,
+    parts: [{ type: 1003, x: 0, y: 0, rotation: 0, scale: 10000, twin: -1, hit }],
+  });
+  expect(buildProblem(held(HIT_UNIT), BUILT_IN_MIN_HIT)).toContain('hit size');
+  expect(buildProblem(held(BUILT_IN_MIN_HIT - 1), BUILT_IN_MIN_HIT)).toContain('hit size');
+  expect(buildProblem(held(622000), BUILT_IN_MIN_HIT)).toBeNull();
+});
+
+test('a code with a hit size below the art is refused at every door a player has', async () => {
+  const code = encodeBuildCode(
+    canonicalBuild(smallParts, BOTH, BUILT_IN_MIN_HIT),
+    BUILT_IN_MIN_HIT,
+  );
+  // Building it from parts, and reading its code, with the default floor.
+  expect(refusal(() => canonicalBuild(smallParts, BOTH))).toContain(
+    'hit size outside 100 to 500 %',
+  );
+  expect(
+    refusal(() => encodeBuildCode(canonicalBuild(smallParts, BOTH, BUILT_IN_MIN_HIT))),
+  ).toContain('hit size');
+  expect(refusal(() => decodeBuildCode(code))).toContain('hit size');
+  // The code window's readers, and a code pasted with blanks around it.
+  expect(refusal(() => readPastedTank(code))).toContain('hit size');
+  expect(refusal(() => readPastedTank(`  ${code}\n`))).toContain('hit size');
+  let decoded: unknown = null;
+  try {
+    decoded = await decodeTankCode(code);
+  } catch (error) {
+    decoded = (error as Error).message;
+  }
+  expect(decoded).toContain('hit size');
+  // A stored or imported tank (a profile or library file) with the same part is not valid either.
+  const body = STARTER.parts.find((p) => p.type < 2000)!;
+  const stored = {
+    ...STARTER,
+    parts: STARTER.parts.map((p) =>
+      p.key === body.key ? { ...p, hit: SMALL, radius: body.radius * SMALL } : p,
+    ),
+  };
+  expect(validateDesign(stored)).toBe(false);
+});
+
+test('only the built-in tank data passes the built-in floor', () => {
+  // The floor is a default away from the door: reading a code or a design never names it, so a
+  // new call that names it shows up here and needs a reason.
+  const allowed = new Set(['game/core/tank-build.ts']);
+  const root = join(import.meta.dir, '..', 'src');
+  const users = readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.(ts|tsx)$/.test(file))
+    .filter((file) => readFileSync(join(root, file), 'utf8').includes('BUILT_IN_MIN_HIT'))
+    .sort();
+  expect(users.filter((file) => !allowed.has(file))).toEqual([]);
 });

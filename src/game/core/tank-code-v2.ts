@@ -1,4 +1,10 @@
-import { BUILD_LIMITS, buildProblem, type BuildPart, type TankBuild } from './tank-build';
+import {
+  BUILD_LIMITS,
+  PLAYER_MIN_HIT,
+  buildProblem,
+  type BuildPart,
+  type TankBuild,
+} from './tank-build';
 
 /**
  * The full tank code, format version 2 (today's encrypted codes are version 1). It holds one
@@ -72,9 +78,12 @@ function fromBase64Url(text: string): number[] {
   return bytes;
 }
 
-/** The code of a canonical build. */
-export function encodeBuildCode(build: TankBuild): string {
-  const problem = buildProblem(build);
+/**
+ * The code of a canonical build. `minHit` is the smallest hit size the build may hold: the
+ * player's by default, a lower one only for the built-in tank data.
+ */
+export function encodeBuildCode(build: TankBuild, minHit = PLAYER_MIN_HIT): string {
+  const problem = buildProblem(build, minHit);
   if (problem) throw new Error(`Cannot encode this tank: ${problem}`);
   const hits = build.parts.some((part) => part.hit !== undefined);
   const bytes: number[] = [(build.enemy ? 1 : 0) | (build.player ? 2 : 0) | (hits ? HIT_MARK : 0)];
@@ -99,9 +108,11 @@ export function isBuildCode(code: string): boolean {
 
 /**
  * The build a code holds. A code that is not exactly what encoding writes is refused, blanks
- * included: cleaning up pasted text is `readPastedTank`'s job.
+ * included: cleaning up pasted text is `readPastedTank`'s job. `minHit` is as for `encodeBuildCode`:
+ * every code that enters through the game's doors is read with the default, so a code with a hit
+ * size below the art (such as the Boss's own) is refused there.
  */
-export function decodeBuildCode(text: string): TankBuild {
+export function decodeBuildCode(text: string, minHit = PLAYER_MIN_HIT): TankBuild {
   if (text.length > MAX_CODE_LENGTH) throw bad('is too long');
   const match = PREFIX.exec(text);
   if (!match) throw new Error('Paste a complete tank code.');
@@ -145,9 +156,9 @@ export function decodeBuildCode(text: string): TankBuild {
   }
   if (at !== bytes.length) throw bad('has more after the last part');
   const build: TankBuild = { enemy: (marks & 1) !== 0, player: (marks & 2) !== 0, parts };
-  const problem = buildProblem(build);
+  const problem = buildProblem(build, minHit);
   if (problem) throw bad(`is not a valid tank (${problem.replace(/\.$/, '')})`);
-  if (encodeBuildCode(build) !== text) throw bad('is not written in its one standard form');
+  if (encodeBuildCode(build, minHit) !== text) throw bad('is not written in its one standard form');
   return build;
 }
 
