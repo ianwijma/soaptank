@@ -18,6 +18,7 @@ import { useCardDesign } from '../workshop/use-card-design';
 import { LogColumn } from './log-column';
 import { useModeration } from './moderation-context';
 import { ReasonDialog } from './reason-dialog';
+import { UserPill } from './user-pill';
 
 /** The square the tank is drawn in, in pixels. */
 const PICTURE_SIZE = 150;
@@ -198,7 +199,7 @@ export function ReportDetail({
           <h2 data-testid="detail-name">{tank.name}</h2>
           <p className="mod-head-line">
             <span className="mod-publisher" data-testid="detail-publisher">
-              published by {publisher}
+              published by <UserPill person={tank.publisher} />
             </span>
             <span className="mod-quiet">
               v{view.tank.latestVersion} · Tier {shown.tier}
@@ -385,7 +386,9 @@ function newest(versions: QueueVersion[]): QueueVersion | undefined {
 function ReportRow({ report, now }: { report: OpenReport; now: number }) {
   return (
     <li className="mod-report" data-testid="detail-report">
-      <span className="mod-report-who">{personName(report.reporter)}</span>
+      <span className="mod-report-who">
+        <UserPill person={report.reporter} />
+      </span>
       <span className="mod-reason-pill">{reasonLabel(report.reason)}</span>
       {report.version !== null ? <span className="mod-quiet">v{report.version}</span> : null}
       <time className="mod-quiet" dateTime={new Date(report.createdAt).toISOString()}>

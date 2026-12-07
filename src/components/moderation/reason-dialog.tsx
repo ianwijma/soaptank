@@ -17,10 +17,13 @@ export function ReasonDialog({
   title,
   intro,
   confirmLabel,
+  optional = false,
   onConfirm,
   onCancel,
 }: {
   title: string;
+  /** The reason may be left empty (lifting a ban, a report block); written, it is still checked. */
+  optional?: boolean;
   /** One sentence on what will happen. */
   intro: string;
   confirmLabel: string;
@@ -35,7 +38,7 @@ export function ReasonDialog({
 
   async function confirm() {
     if (busy) return;
-    const wrong = writtenReasonProblem(text);
+    const wrong = writtenReasonProblem(text, optional);
     if (wrong) {
       setProblem(wrong);
       field.current?.focus();
@@ -67,7 +70,11 @@ export function ReasonDialog({
             value={text}
             rows={4}
             maxLength={WRITTEN_REASON_MAX + 200}
-            placeholder="The reason, in your own words. It goes in the log."
+            placeholder={
+              optional
+                ? 'A reason, if you want to give one. It goes in the log.'
+                : 'The reason, in your own words. It goes in the log.'
+            }
             aria-label="Reason"
             aria-invalid={problem !== null}
             disabled={busy}
