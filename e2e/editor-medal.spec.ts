@@ -1,5 +1,12 @@
 import { watchForPageErrors } from './helpers/journey/app';
-import { openEditor, placePart, renameTank, saveTank } from './helpers/journey/editor';
+import {
+  openEditor,
+  placePart,
+  placePartAt,
+  renameTank,
+  saveTank,
+  waitForEditorView,
+} from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
@@ -110,6 +117,34 @@ test('a new tank is saved with the name of the profile slot as its author', asyn
   expect(second.tanks.find((tank: { name: string }) => tank.name === 'Fresh One').author).toBe(
     first.name,
   );
+  expect(errors).toEqual([]);
+});
+
+test('an editor address that starts the game gives the new tank the slot name as author too', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await page.evaluate(() => {
+    const profile = JSON.parse(localStorage.getItem('soaptank.profile.v1')!);
+    profile.name = 'Ada';
+    localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
+  });
+  // The address opens the editor in the very step that loads the profile.
+  await page.goto('/editor');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await waitForEditorView(page);
+  await placePartAt(page, 'Small Bubble', 5, -10);
+  await saveTank(page, 'Deep Link');
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks.find(
+      (tank: { name: string }) => tank.name === 'Deep Link',
+    ),
+  );
+  expect(saved.author).toBe('Ada');
   expect(errors).toEqual([]);
 });
 

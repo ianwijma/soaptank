@@ -1113,7 +1113,9 @@ export default function GameShell() {
   }
   /** The editor opens the tank `?tank=local:<id>` names: the library's, or an unsaved draft's. */
   function openEditorOn(id: string | undefined) {
-    if (id === undefined) return edit(newEnemyTank(profile?.name), false, true);
+    // At the start the address opens in the step that loads the profile, before the state holds it.
+    const author = (profile ?? startedProfile.current)?.name;
+    if (id === undefined) return edit(newEnemyTank(author), false, true);
     if (workshopReferenceOfKey(id)) return openWorkshopTank(id, 'creator');
     const kept = library.current.find((own) => own.id === id);
     if (kept) return edit(kept, false, false);
@@ -1123,7 +1125,7 @@ export default function GameShell() {
     );
     if (draft) return edit(draft[1].base, false, false);
     setAddressNotice(TANK_NOT_FOUND);
-    edit(newEnemyTank(profile?.name), false, true);
+    edit(newEnemyTank(author), false, true);
   }
   /**
    * The editor or the arena opens the workshop tank an address names (`?tank=<id>[&version=<n>]`).
@@ -1151,7 +1153,7 @@ export default function GameShell() {
       loading.current = 0;
       if (loaded.status !== 'ready') {
         setAddressNotice(loaded.message);
-        if (target === 'creator') edit(newEnemyTank(profile?.name), false, true);
+        if (target === 'creator') edit(newEnemyTank(held.name), false, true);
         else showScreen('arena');
         return;
       }
