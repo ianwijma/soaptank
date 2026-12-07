@@ -3,7 +3,7 @@ import {
   acceptsCreatorNameInput,
   acceptsCreatorNameEdit,
   EMPTY_CREATOR_SUBMISSION,
-} from '../src/game/core/creator-dialogs';
+} from '../src/game/simulation/editor-save';
 import { defaultProfile, submitCreatedTank } from '../src/game/services/profile';
 import { STARTER, difficulty } from '../src/game/data/catalog';
 

@@ -45,10 +45,6 @@ test('the deprecated STAGE is gone from all of src', () => {
 type Allowed = { file: string; values: number[]; reason: string };
 const REPLACED_IN_E = 'replaced in workstream E';
 const allowedNumbers: Allowed[] = [
-  { file: 'src/components/creator-save-dialog.tsx', values: [550, 450], reason: REPLACED_IN_E },
-  { file: 'src/components/creator-alert.tsx', values: [550, 450], reason: REPLACED_IN_E },
-  { file: 'src/components/creator-guide.tsx', values: [550, 450], reason: REPLACED_IN_E },
-  { file: 'src/components/stage-pointer.ts', values: [550], reason: REPLACED_IN_E },
   {
     file: 'src/game/core/pause-motion.ts',
     values: [275],

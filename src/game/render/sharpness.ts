@@ -8,10 +8,7 @@
 // Not decided here, and kept at 1x on purpose:
 // - the flashes are plain 1x canvases, and the main background has its own rule
 //   (`backgroundScale` in main-background-view.ts: at most one canvas pixel per CSS pixel);
-// - the empty placeholder raster (assets/raster.ts `emptyRaster`);
-//
-// The old editor screen (tank-creator, creator-*) still
-// hard-wire 2, 700, 1100 and `scale(2, 2)`. They stay until workstream E.
+// - the empty placeholder raster (assets/raster.ts `emptyRaster`).
 
 /** How big the stage is shown: CSS pixels per stage pixel, and device pixels per CSS pixel. */
 export interface RenderScale {
