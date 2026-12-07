@@ -44,7 +44,7 @@ function bigTank(): TankDesign {
   };
 }
 
-/** The editor's own address with the switch; Play on the start screen; Menu; the imported tank. */
+/** The editor's own address; Play on the start screen; Menu; the imported tank. */
 async function openBigTank(page: Page, tank: TankDesign) {
   await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();

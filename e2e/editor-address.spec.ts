@@ -94,7 +94,7 @@ test('a link to a tank the library lacks opens a new tank in the new editor and 
   await page.goto('/editor?tank=local:L99999999');
   await pressPlay(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
-  // The address names what is shown, and still asks for the new editor.
+  // The address names what is shown: no tank.
   await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: null });
   await expect(notice(page)).toContainText('This tank is not in your library');
   await expect(notice(page)).toContainText('workshop');

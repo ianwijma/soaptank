@@ -14,7 +14,7 @@ const pasted: TankDesign & { sourceCode: string } = JSON.parse(
   readFileSync(resolve('src/game/data/tanks.json'), 'utf8'),
 ).avatar_defaults.find((tank: TankDesign) => tank.id === 'A10000057');
 
-/** Load the editor's own address with the development switch, and press Play on the start screen. */
+/** Load the editor's own address, and press Play on the start screen. */
 async function openNewEditor(page: Page) {
   await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
