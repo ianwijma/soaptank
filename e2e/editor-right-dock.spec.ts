@@ -53,6 +53,21 @@ async function openTank(page: Page) {
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.locator('.editor-canvas')).toBeVisible();
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-parts', '3');
+  // The first view (the fit of the tank) lands once the canvas has a size: wait until it is there
+  // and stays, so no click is aimed at a view that is about to change.
+  let last = '',
+    same = 0;
+  await expect
+    .poll(
+      async () => {
+        const now = (await page.locator('.editor-canvas').getAttribute('data-view')) ?? '';
+        same = now === last ? same + 1 : 0;
+        last = now;
+        return same;
+      },
+      { intervals: [300], timeout: 15000 },
+    )
+    .toBeGreaterThanOrEqual(3);
 }
 
 const canvas = (page: Page) => page.locator('.editor-canvas');
