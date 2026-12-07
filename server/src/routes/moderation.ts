@@ -5,6 +5,7 @@ import type { Connection } from '../db';
 import {
   banWithLog,
   dismissReportsOf,
+  logAction,
   readWrittenReason,
   removeTank,
   unbanWithLog,
@@ -13,8 +14,7 @@ import { can, mayActOn, mayModerateTankOf } from '../permissions';
 import { noCachePurge, purgeQuietly, type CachePurge } from '../purge';
 import { purgePathsOfTank } from '../removal';
 import { inbox, tankForModeration } from '../reports';
-import { tanks, users } from '../schema';
-import { endAllSessions } from '../sessions';
+import { sessions, tanks, users } from '../schema';
 import { readJsonObject } from '../json-body';
 import { smallBodyLimit } from '../limits';
 import { requireAction, type ActorEnv } from './permission';
@@ -195,9 +195,8 @@ export function moderationRoutes(connection: Connection, options: ModerationRout
 
   // End every session of another account: the owner's answer to an account that is taken over.
   // The owner only, never on themselves (they have "log out everywhere"), and the answer says only
-  // how many sessions ended. It does not touch the account, so it leaves no mark on it.
-  // UNCONFIRMED: the moderation log has no entry kind for this yet (its kinds are fixed by the
-  // data schema, BE3), so it is not written there; see the report of BE6.
+  // how many sessions ended. It does not touch the account, so it leaves no mark on it, but the
+  // moderation log records it (`sessions_ended`, with the number in the note).
   routes.post(
     '/moderation/accounts/:id/end-sessions',
     requireAction('end_sessions_of_other_account', auth.ownerDiscordId, now),
@@ -208,7 +207,23 @@ export function moderationRoutes(connection: Connection, options: ModerationRout
       if (!account) return c.json({ error: 'not_found' }, 404);
       if (!mayActOn(c.get('actor'), account, auth.ownerDiscordId))
         return c.json({ error: 'forbidden' }, 403);
-      return c.json({ ok: true, ended: endAllSessions(connection, account.id) });
+      const ended = connection.db.transaction((tx) => {
+        const count = tx
+          .delete(sessions)
+          .where(eq(sessions.userId, account.id))
+          .returning({ idHash: sessions.idHash })
+          .all().length;
+        logAction(tx, {
+          actorId: c.get('actor').accountId,
+          action: 'sessions_ended',
+          targetType: 'user',
+          targetId: account.id,
+          note: `${count} ${count === 1 ? 'session' : 'sessions'}`,
+          createdAt: now(),
+        });
+        return count;
+      });
+      return c.json({ ok: true, ended });
     },
   );
 
