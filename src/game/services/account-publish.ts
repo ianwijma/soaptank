@@ -72,7 +72,7 @@ export async function publishNewTank(
       name: tidy(tank.name),
       code: tank.code,
       ...(note ? { changeNote: note } : {}),
-      ...(tank.handle !== undefined ? { handle: tidy(tank.handle) } : {}),
+      ...(tank.handle !== undefined ? { handle: tidy(tank.handle, 'NFKC') } : {}),
     }),
   );
 }
@@ -103,13 +103,34 @@ export interface PublishFailure {
     | 'name'
     | 'note'
     | 'tank'
+    | 'gone'
+    | 'handle-set'
     | 'other';
   message: string;
   /** The step that holds the field the server blames. */
   step?: 'handle' | 'details';
 }
 
-export function publishFailure(error: unknown): PublishFailure {
+/**
+ * `onVersion`: the call was a new version of a tank the player linked to. The workshop then
+ * saying the tank is not there (or not the player's) means the link leads nowhere.
+ */
+export function publishFailure(
+  error: unknown,
+  options: { onVersion?: boolean } = {},
+): PublishFailure {
+  if (
+    options.onVersion &&
+    error instanceof AccountError &&
+    error.kind === 'refused' &&
+    (error.status === 404 || (error.status === 403 && !error.field))
+  )
+    return {
+      kind: 'gone',
+      message:
+        'The workshop has no tank of yours under this link any more. Press Publish again to publish it as a new tank.',
+      step: 'details',
+    };
   if (!(error instanceof AccountError))
     return { kind: 'other', message: 'This tank could not be published.' };
   switch (error.kind) {
@@ -129,6 +150,14 @@ export function publishFailure(error: unknown): PublishFailure {
   if (error.code === 'daily_cap') return { kind: 'daily-cap', message: error.message };
   if (error.code === 'banned') return { kind: 'banned', message: error.message };
   const message = error.message || 'The workshop refused this tank.';
+  // The account has a handle already (a first try that went through, or another device).
+  if (error.code === 'handle_already_set')
+    return {
+      kind: 'handle-set',
+      message:
+        'Your account has a handle already. If your last try went through, the tank is in the workshop: look on your page before you publish again.',
+      step: 'details',
+    };
   if (error.field === 'handle' || error.code?.startsWith('handle'))
     return { kind: 'handle', message, step: 'handle' };
   if (error.field === 'name' || error.code?.startsWith('name'))

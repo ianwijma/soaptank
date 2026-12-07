@@ -52,6 +52,14 @@ describe('the rules the flow checks before it asks the server', () => {
     expect(nameProblem('🙂'.repeat(PUBLISH_NAME_MAX + 1))).not.toBeNull();
   });
 
+  test('a letter written in two pieces counts once, as the server counts it', () => {
+    const decomposed = 'é'.repeat(PUBLISH_NAME_MAX);
+    expect(nameProblem(decomposed)).toBeNull();
+    expect(nameProblem('é'.repeat(PUBLISH_NAME_MAX + 1))).not.toBeNull();
+    // A full-width handle is the plain one (NFKC), so it fits the same limit.
+    expect(handleProblem('Ａ'.repeat(32))).toBeNull();
+  });
+
   test('the library name is offered, tidied and cut to a published name', () => {
     expect(suggestedName('  Foam   Fortress ')).toBe('Foam Fortress');
     expect(suggestedName('y'.repeat(100))).toHaveLength(PUBLISH_NAME_MAX);
@@ -196,6 +204,30 @@ describe('what a failed publish says and where the player goes to fix it', () =>
       kind: 'daily-cap',
       message: 'You have published as much as is allowed today. Try again tomorrow (UTC).',
     });
+  });
+
+  test('a handle the account already has says to look before publishing again, on Details', () => {
+    const failure = publishFailure(
+      refused('handle_already_set', 'This account has a handle.', 'handle'),
+    );
+    expect(failure).toMatchObject({ kind: 'handle-set', step: 'details' });
+    expect(failure.message).toContain('look on your page');
+  });
+
+  test('a tank the workshop does not know is a dead link only on a new version', () => {
+    const missing = refused('not_found', 'No such tank.', undefined, 404);
+    expect(publishFailure(missing, { onVersion: true })).toMatchObject({
+      kind: 'gone',
+      step: 'details',
+    });
+    expect(
+      publishFailure(refused('forbidden', 'x', undefined, 403), { onVersion: true }).kind,
+    ).toBe('gone');
+    // A new tank has no link to lose: the same answer is plain, and a blamed field still routes.
+    expect(publishFailure(missing).kind).toBe('other');
+    expect(
+      publishFailure(refused('name_refused', 'x', 'name', 403), { onVersion: true }).kind,
+    ).toBe('name');
   });
 
   test('not logged in, banned and an unreachable workshop each have a kind of their own', () => {

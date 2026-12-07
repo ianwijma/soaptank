@@ -15,7 +15,7 @@ const mine: TankDesign = { ...starter, id: 'L10000001', name: 'Foam Fortress', a
 delete mine.sourceCode;
 
 interface Seed {
-  published?: { id: string; localId: string; version: number }[];
+  published?: { id: string; localId: string; version: number; name?: string }[];
 }
 async function openMineInEditor(page: Page, seed: Seed = {}) {
   await page.addInitScript(
@@ -262,6 +262,87 @@ test('a new version of an own published tank: no handle, no name, the next numbe
   const profile = await storedProfile(page);
   expect(profile.published).toHaveLength(1);
   expect(profile.published[0]).toMatchObject({ id: 'pub-1', version: 2 });
+});
+
+test('a new version shows the name the tank was published under, not the library name', async ({
+  page,
+}) => {
+  await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await openMineInEditor(page, {
+    published: [{ id: 'pub-1', localId: 'L10000001', version: 1, name: 'Soapy' }],
+  });
+  await publishButton(page).click();
+  await expect(dialog(page)).toContainText('New version of Soapy');
+  await expect(dialog(page).getByTestId('publish-card')).toContainText('Soapy');
+  await next(page).click();
+  await expect(dialog(page)).toContainText('Publishing Soapy as v2');
+});
+
+test('escape and the cross do nothing while a publish is on its way, and it is sent once', async ({
+  page,
+}) => {
+  const api = await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann' }),
+    publishDelay: 1500,
+  });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(dialog(page).getByRole('button', { name: 'Publishing…' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeVisible();
+  // The answer still lands the player on the tank's page, and only one tank went out.
+  await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
+  expect(api.published).toHaveLength(1);
+});
+
+test('a handle the account has already is not asked for again, and says to look before retrying', async ({
+  page,
+}) => {
+  await fakeAccountApi(page, {
+    account: defaultAccount(),
+    publishRefusal: {
+      status: 400,
+      body: { error: 'handle_already_set', message: 'This account has a handle.', field: 'handle' },
+    },
+  });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  await dialog(page).getByRole('textbox', { name: 'Your public handle' }).fill('ann');
+  await next(page).click();
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(dialog(page).getByTestId('publish-error')).toContainText('look on your page');
+  await expect(steps(page)).toHaveText([/Details/, /Confirm/]);
+  await expect(dialog(page).getByRole('textbox', { name: 'Tank name' })).toBeVisible();
+});
+
+test('a link that leads nowhere lets the tank go out as a new one', async ({ page }) => {
+  const api = await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann' }),
+    publishRefusal: { status: 404, body: { error: 'not_found', message: 'No such tank.' } },
+  });
+  await rememberLogin(page);
+  await openMineInEditor(page, {
+    published: [{ id: 'gone-1', localId: 'L10000001', version: 2, name: 'Soapy' }],
+  });
+  await publishButton(page).click();
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish version' }).click();
+  await expect(dialog(page).getByTestId('publish-error')).toContainText('as a new tank');
+  // Now a new tank: it has a name to choose, and the version is 1.
+  await expect(dialog(page).getByRole('textbox', { name: 'Tank name' })).toBeVisible();
+  api.publishRefusal = null;
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
+  const profile = await storedProfile(page);
+  expect(profile.published).toHaveLength(1);
+  expect(profile.published[0]).toMatchObject({ id: 'pub-1', version: 1 });
 });
 
 test('saving an edit of a published tank moves its link to the new library tank', async ({

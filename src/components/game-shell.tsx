@@ -810,7 +810,7 @@ export default function GameShell() {
    * to the workshop's, and the player lands on the tank's workshop page (decision 126).
    */
   function afterPublish(tank: TankDesign, result: Published) {
-    updateProfile((p) => recordPublished(p, tank.id, result.id, result.version));
+    updateProfile((p) => recordPublished(p, tank.id, result.id, result.version, result.name));
     if (editor?.draftKey) endDraft(editor.draftKey);
     editorLeft.current = true;
     setEditor(null);
@@ -1819,7 +1819,12 @@ export default function GameShell() {
                       publishedId: editor.publishedId,
                     });
                     return held
-                      ? { id: held.id, version: held.version, name: editor.initial.name }
+                      ? {
+                          id: held.id,
+                          version: held.version,
+                          // The name it was published under, not the library's (they may differ).
+                          name: held.name ?? editor.initial.name,
+                        }
                       : null;
                   })(),
                   onPublished: afterPublish,
