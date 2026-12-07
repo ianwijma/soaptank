@@ -1,5 +1,5 @@
 // What the new editor's canvas draws around and over the tank: the tier rings, the mirror lines,
-// the red outline of parts that are not valid, and the mini-map. Plain 2D canvas calls in CSS
+// the red outline of parts that are not valid, the selection and its marquee, and the mini-map. Plain 2D canvas calls in CSS
 // pixels (`dpr` turns them into device pixels); the tank itself is drawn by `paintShapes` from
 // `tank-shapes.ts`. The view transform is `core/editor-view.ts`; nothing here owns state.
 
@@ -10,7 +10,7 @@ import {
   type EditorView,
   type Viewport,
 } from '../core/editor-view';
-import type { TankPart } from '../core/types';
+import type { TankPart, Vec } from '../core/types';
 import type { TankShape } from './tank-shapes';
 
 /** A line of the mirror: `y` is the horizontal line y = 0, `x` the vertical line x = 0. */
@@ -126,6 +126,57 @@ export function drawInvalidOutlines(
     ctx.fill();
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+/**
+ * The selection: a ring round each selected part, solid for the one that leads its group and
+ * dashed and fainter for its mirror copies (the faded parts of the selection).
+ */
+export function drawSelection(
+  ctx: CanvasRenderingContext2D,
+  view: Readonly<EditorView>,
+  viewport: Viewport,
+  dpr: number,
+  parts: readonly Pick<TankPart, 'key' | 'x' | 'y' | 'radius' | 'scale'>[],
+  ghosts: ReadonlySet<string>,
+  reach: ReadonlyMap<string, number>,
+) {
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineWidth = 2;
+  for (const part of parts) {
+    const at = tankToScreen(view, viewport, part),
+      radius = Math.max(
+        (reach.get(part.key) ?? Math.abs(part.radius * part.scale)) * view.zoom + 5,
+        8,
+      ),
+      copy = ghosts.has(part.key);
+    ctx.setLineDash(copy ? [4, 4] : []);
+    ctx.strokeStyle = copy ? 'rgb(210 251 255 / 0.6)' : '#ffffff';
+    ctx.fillStyle = copy ? 'rgb(210 251 255 / 0.06)' : 'rgb(210 251 255 / 0.14)';
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The rectangle of a marquee being dragged, between two points in canvas pixels. */
+export function drawMarquee(ctx: CanvasRenderingContext2D, dpr: number, from: Vec, to: Vec) {
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.setLineDash([5, 4]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#d2fbff';
+  ctx.fillStyle = 'rgb(210 251 255 / 0.12)';
+  const x = Math.min(from.x, to.x),
+    y = Math.min(from.y, to.y),
+    width = Math.abs(from.x - to.x),
+    height = Math.abs(from.y - to.y);
+  ctx.fillRect(x, y, width, height);
+  ctx.strokeRect(x, y, width, height);
   ctx.restore();
 }
 

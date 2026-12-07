@@ -35,6 +35,8 @@ function draw<T>(pool: T[], rng: Random): T {
  * - The other slots, at least one, are random usable tanks that are not shown yet, so a player
  *   with no favorites sees four random tanks and an empty favorite slot is filled the same way.
  * - With fewer than four usable tanks, all of them are shown.
+ * - The tank the player drives now (`currentId`) is never suggested, not even as a favorite
+ *   (decisions row 61): it stays in the Browse list.
  *
  * The draws come from `rng`, the suggestions' own stream. No draw is made when none is needed.
  */
@@ -42,8 +44,13 @@ export function pickSuggested(
   usable: readonly UsableTank[],
   favorites: readonly string[],
   rng: Random,
+  currentId?: string,
 ): TankDesign[] {
-  const byId = new Map(usable.map((found) => [found.tank.id, found.tank]));
+  const byId = new Map(
+    usable
+      .filter((found) => found.tank.id !== currentId)
+      .map((found) => [found.tank.id, found.tank]),
+  );
   const total = Math.min(SUGGESTED_COUNT, byId.size);
   const pool = [...new Set(favorites)].flatMap((id) => byId.get(id) ?? []);
   const shown: TankDesign[] = [];

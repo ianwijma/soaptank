@@ -162,6 +162,36 @@ test('placing follows the mirror dock: one part with it off, four with the four-
   expect(errors).toEqual([]);
 });
 
+test('with a card armed a click places; with none a click selects, and arming lets the selection go', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openNewEditor(page);
+  const canvas = page.locator('.editor-canvas-draw');
+  const selected = page.locator('.editor-canvas');
+  const spot = await onCanvas(page, 120, 90);
+  // A Small Bubble, put down with the mirror off so one part stands where the click was.
+  await page
+    .getByRole('group', { name: 'Mirror' })
+    .getByRole('button', { name: 'No mirror', exact: true })
+    .click();
+  await card(page, 1001).click();
+  await canvas.click({ position: spot });
+  await expect(placed(page)).toHaveText('1');
+  // The card let go: the same click selects the part it just put down and places nothing.
+  await card(page, 1001).click();
+  await expect(card(page, 1001)).toHaveAttribute('aria-pressed', 'false');
+  await canvas.click({ position: spot });
+  await expect(selected).toHaveAttribute('data-selected', '1');
+  await expect(placed(page)).toHaveText('1');
+  // Picking a card again lets the selection go, and the next click places.
+  await card(page, 1001).click();
+  await expect(selected).toHaveAttribute('data-selected', '0');
+  await canvas.click({ position: await onCanvas(page, -120, 90) });
+  await expect(placed(page)).toHaveText('2');
+  expect(errors).toEqual([]);
+});
+
 test('a part the build cannot take is refused with the old editor message', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openNewEditor(page);

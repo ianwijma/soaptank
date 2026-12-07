@@ -76,9 +76,9 @@ for (const [place, open] of Object.entries(entries))
     await copy.click();
     await expect(alert).toHaveText('Paste a complete tank code.');
     await field.fill('a'.repeat(200_001));
-    await expect(alert).toHaveText('Paste a complete tank code.');
+    await expect(alert).toHaveText('This tank code is too long.');
     await copy.click();
-    await expect(alert).toHaveText('Paste a complete tank code.');
+    await expect(alert).toHaveText('This tank code is too long.');
     await expect(shown).toHaveCount(0);
     expect(await saved(page)).toEqual([]);
 

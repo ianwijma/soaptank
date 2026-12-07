@@ -8,6 +8,10 @@ import {
   validateProfile,
 } from '../src/game/core/profile-validation';
 import { unsetKeysNotice } from '../src/game/core/settings-screen';
+import { canonicalBuild, marksOfDesign } from '../src/game/core/tank-build';
+import { encodeBuildCode, isBuildCode } from '../src/game/core/tank-code-v2';
+import { STARTER } from '../src/game/data/catalog';
+import { encryptedTankCode } from '../src/game/services/tank-code-encrypted';
 import {
   PROFILE_UPGRADES,
   PROFILE_VERSION,
@@ -29,21 +33,66 @@ function chain(log: string[]): ProfileUpgradeStep[] {
 }
 
 test('the real chain has one step per version below the current one', () => {
-  expect(PROFILE_VERSION).toBe(8);
+  expect(PROFILE_VERSION).toBe(9);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
 });
 
 test('step 7 -> 8 gives an older profile an empty favorites list and keeps the rest', () => {
   const stored = { version: 7, name: 'Ada', tanks: [], settings: { aimAssist: false } };
-  expect(upgradeProfile(stored)).toEqual({
+  expect(upgradeProfile(stored, PROFILE_UPGRADES, 8)).toEqual({
     ok: true,
     value: { ...stored, version: 8, favoriteTanks: [] },
+  });
+  expect(upgradeProfile(stored)).toEqual({
+    ok: true,
+    value: { ...stored, version: PROFILE_VERSION, favoriteTanks: [] },
   });
   // The whole chain from version 1 ends with the list too, and the input is untouched.
   const old = { version: 1 };
   const all = upgradeProfile(old);
   expect(all.ok && all.value.favoriteTanks).toEqual([]);
   expect(old).toEqual({ version: 1 });
+});
+
+test('step 8 -> 9 gives a tank that holds an old code the new code of its own parts', async () => {
+  const build = canonicalBuild(STARTER.parts, marksOfDesign(true));
+  const newCode = encodeBuildCode(build);
+  const old = await encryptedTankCode.encode(STARTER);
+  expect(isBuildCode(old)).toBe(false);
+  const { sourceCode: _none, ...plain } = { ...STARTER, id: 'L1' };
+  // Two parts that name each other's twin wrongly: no build, so no code.
+  const broken = {
+    ...STARTER,
+    id: 'L2',
+    sourceCode: old,
+    parts: STARTER.parts.map((part) => ({ ...part, twin: 'missing' })),
+  };
+  const kept = { ...STARTER, id: 'L3', sourceCode: newCode };
+  const stored = {
+    version: 8,
+    tanks: [{ ...STARTER, id: 'L0', sourceCode: old }, plain, broken, kept],
+    progression: [{ ...STARTER, sourceCode: old }, 'not a design'],
+    favoriteTanks: ['L0'],
+  };
+  const frozen = structuredClone(stored);
+  const result = upgradeProfile(stored, PROFILE_UPGRADES, 9);
+  if (!result.ok) throw new Error('upgrade failed');
+  const value = result.value as { tanks: Record<string, unknown>[]; progression: unknown[] };
+  expect(value.tanks[0].sourceCode).toBe(newCode);
+  // The parts and every other field are as stored; only the code changed.
+  const first: unknown = stored.tanks[0];
+  expect({ ...value.tanks[0], sourceCode: old } as unknown).toEqual(first);
+  expect('sourceCode' in value.tanks[1]).toBe(false);
+  expect('sourceCode' in value.tanks[2]).toBe(false);
+  expect(value.tanks[3]).toEqual(kept);
+  expect((value.progression[0] as { sourceCode: string }).sourceCode).toBe(newCode);
+  expect(value.progression[1]).toBe('not a design');
+  expect(stored).toEqual(frozen);
+  // A profile without tank lists is left alone.
+  expect(upgradeProfile({ version: 8 }, PROFILE_UPGRADES, 9)).toEqual({
+    ok: true,
+    value: { version: 9 },
+  });
 });
 
 test('favorites: a stored list is cleaned, a bad one is empty, marking and unmarking work', () => {

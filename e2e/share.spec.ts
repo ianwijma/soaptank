@@ -65,7 +65,7 @@ const shareWindow = (page: Page) => panel(page).getByRole('button', { name: 'SHA
 async function copiesCode(page: Page) {
   await expect(panel(page)).toContainText('not published');
   await expect(panel(page)).toContainText('anyone who enters the code gets a copy of the tank');
-  await expect(codeBox(page)).toHaveValue(/^[0-9a-f]{38,}$/i);
+  await expect(codeBox(page)).toHaveValue(/^ST2\.[A-Za-z0-9_-]+$/);
   const code = await codeBox(page).inputValue();
   await copy(page).click();
   await expect(panel(page).getByRole('status')).toHaveText('Tank code copied.');
@@ -96,7 +96,8 @@ test.describe('desktop', () => {
     const entry = page.getByRole('dialog', { name: 'Enter tank code' });
     await entry.getByRole('textbox', { name: 'Tank code' }).fill(code);
     await entry.getByRole('button', { name: 'COPY TO LIBRARY' }).click();
-    await expect(page.locator('.saved-tanks strong')).toHaveText(['Shared one']);
+    // A code holds the build and nothing beside it: the copy has a placeholder name.
+    await expect(page.locator('.saved-tanks strong')).toHaveText(['Imported tank']);
     expect(await shared(page)).toEqual([]);
     expect(errors).toEqual([]);
   });

@@ -7,7 +7,8 @@ import {
 } from '../src/game/core/profile-file';
 import { defaultProfile, validName } from '../src/game/core/profile-validation';
 import type { Profile } from '../src/game/core/types';
-import { PART_BY_ID, STARTER } from '../src/game/data/catalog';
+import { PART_BY_ID } from '../src/game/data/catalog';
+import { STARTER } from './fixtures/starter-new-code';
 import { normalizeDesign } from '../src/game/simulation/design-stats';
 
 // What the game stores: a design always carries the numbers calculated from its parts.
@@ -36,9 +37,9 @@ function filled(): Profile {
 
 test('the file is the stored record as 2-space indented JSON', () => {
   const text = profileToFile({ ...filled(), settings: { ...filled().settings, efficient: true } });
-  expect(text).toStartWith('{\n  "version": 8,\n  "id": "ada-id",\n  "name": "Ada",');
+  expect(text).toStartWith('{\n  "version": 9,\n  "id": "ada-id",\n  "name": "Ada",');
   const record = JSON.parse(text);
-  expect(record.version).toBe(8);
+  expect(record.version).toBe(9);
   expect(record.favoriteTanks).toEqual(['L10000001']);
   expect(record.settings.efficient).toBe(false);
   expect(Object.keys(record)).toContain('lastPlayed');
@@ -166,7 +167,7 @@ test('each bad input gives its reason', () => {
   expect(reason('')).toContain('not valid JSON');
   for (const text of ['null', '42', '[]', '"x"', '{}', '{"version":"2"}', '{"version":0}'])
     expect(reason(text)).toBe('This file is not a profile.');
-  expect(reason(JSON.stringify({ ...filled(), version: 9 }))).toContain('newer version');
+  expect(reason(JSON.stringify({ ...filled(), version: 10 }))).toContain('newer version');
 });
 
 test('a step that fails gives the failed-upgrade reason', () => {

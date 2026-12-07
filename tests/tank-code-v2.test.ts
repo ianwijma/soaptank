@@ -15,7 +15,7 @@ import {
   parseWorkshopReference,
   readPastedTank,
   workshopReferencePath,
-} from '../src/game/services/tank-code-v2';
+} from '../src/game/core/tank-code-v2';
 import examples from './fixtures/tank-code-v2.json';
 
 const text = (bytes: number[]) => `ST2.${Buffer.from(bytes).toString('base64url')}`;
@@ -164,10 +164,7 @@ test('size: 400 parts fit, a count of 401 and a text past the limit are refused 
 });
 
 test('the code module uses no browser and no crypto', () => {
-  const source = readFileSync(
-    new URL('../src/game/services/tank-code-v2.ts', import.meta.url),
-    'utf8',
-  );
+  const source = readFileSync(new URL('../src/game/core/tank-code-v2.ts', import.meta.url), 'utf8');
   for (const word of ['document', 'window', 'crypto', 'btoa', 'atob', 'Buffer', 'localStorage'])
     expect(source).not.toContain(word);
 });

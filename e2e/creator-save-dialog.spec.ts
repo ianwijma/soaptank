@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createDecipheriv } from 'node:crypto';
 async function openFixture(page: Page) {
   await page.goto('http://127.0.0.1:3102');
   await page.getByLabel('Fixture').selectOption('creator-save-dialog');
@@ -50,18 +49,9 @@ test(`authored save dialog preserves names, exports the tank code and isolates u
     name: 'Legacy: Tank 2',
     author: "Alice O'Brien",
   });
-  const code = await codebox.inputValue(),
-    decipher = createDecipheriv(
-      'aes-128-ecb',
-      Buffer.from(code.slice(0, 3) + code.slice(-3) + 'm7U5kDYy5W'),
-      null,
-    );
-  const plain = Buffer.concat([
-    decipher.update(Buffer.from(code.slice(3, -3), 'hex')),
-    decipher.final(),
-  ]).toString();
-  expect(plain.split(';')[0].split(',').slice(0, 2)).toEqual(["Alice O'Brien", 'Legacy: Tank 2']);
-  expect(plain.split(';')[0].split(',')[8]).toBe('1');
+  // The code is the new full code: the build alone. Name and author stay with the saved tank.
+  const code = await codebox.inputValue();
+  expect(code).toMatch(/^ST2\.[A-Za-z0-9_-]+$/);
   await codebox.click();
   expect(
     await codebox.evaluate(
