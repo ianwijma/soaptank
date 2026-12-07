@@ -1,0 +1,213 @@
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { banHash, scramble, unscramble, type SecretKeys } from './crypto';
+import type { Connection, Db } from './db';
+import { newId } from './ids';
+import { packEntries, sessions, tanks, users } from './schema';
+
+/**
+ * The life of an account (docs/backend-security.md section 9, decisions 73 to 75, 81, 82, 86): found
+ * or made at login, deleted softly, returned to, erased on request, banned and unbanned. These are
+ * plain functions on the database, called by the routes; they decide nothing about who may call
+ * them (that is the permission layer, `permissions.ts`).
+ *
+ * What a soft delete keeps, and where: the Discord id in `kept_discord_id`, the old username
+ * scrambled in `kept_handle` (never returned by any route), the library and the tanks with the
+ * account. The live columns are emptied, so the username is free for anybody at once.
+ */
+
+export type Account = typeof users.$inferSelect;
+
+/** A transaction handle or the database: what the helpers below run on. */
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+export interface LoginResult {
+  /** The internal account id the session is for. */
+  userId: string;
+  /** Made by this login (no account had this Discord id). */
+  created: boolean;
+  /** A soft-deleted account that this login brought back. */
+  returned: boolean;
+}
+
+/**
+ * The account for a Discord id at login, made if there is none:
+ * 1. A live account with that Discord id is the account.
+ * 2. A soft-deleted account that kept that id is brought back (decision 81): the id, the username
+ *    (if nobody took it meanwhile, otherwise the person picks a new one later), and the name on
+ *    every tank and pack copy it published. The library and the ban were never touched.
+ * 3. Otherwise a new account. If the hash of this Discord id is kept from a banned account that was
+ *    erased (decision 75), the new account starts banned and carries that hash, so unbanning clears
+ *    it.
+ * An erased account kept nothing of its Discord id, so a person it belonged to gets a new account.
+ */
+export function loginAccount(
+  connection: Pick<Connection, 'db'>,
+  keys: SecretKeys,
+  discordId: string,
+  now: number,
+): LoginResult {
+  return connection.db.transaction((tx) => {
+    const live = tx.select().from(users).where(eq(users.discordId, discordId)).get();
+    if (live) return { userId: live.id, created: false, returned: false };
+
+    const kept = tx
+      .select()
+      .from(users)
+      .where(and(eq(users.keptDiscordId, discordId), isNull(users.erasedAt)))
+      .get();
+    if (kept) {
+      restore(tx, keys, kept);
+      return { userId: kept.id, created: false, returned: true };
+    }
+
+    const hash = banHash(keys, discordId);
+    const keptBan = tx.select({ id: users.id }).from(users).where(eq(users.banHash, hash)).get();
+    const id = newId();
+    tx.insert(users)
+      .values({
+        id,
+        discordId,
+        createdAt: now,
+        bannedAt: keptBan ? now : null,
+        banHash: keptBan ? hash : null,
+      })
+      .run();
+    return { userId: id, created: true, returned: false };
+  });
+}
+
+/** Puts a soft-deleted account back: see `loginAccount`. */
+function restore(tx: Tx, keys: SecretKeys, account: Account): void {
+  const old = account.keptHandle === null ? null : unscramble(keys, account.keptHandle);
+  const taken =
+    old === null
+      ? true
+      : tx.select({ id: users.id }).from(users).where(eq(users.handle, old)).get() !== undefined;
+  const handle = taken ? null : old;
+  tx.update(users)
+    .set({
+      deletedAt: null,
+      discordId: account.keptDiscordId,
+      keptDiscordId: null,
+      keptHandle: null,
+      handle,
+    })
+    .where(eq(users.id, account.id))
+    .run();
+  if (handle !== null) putCreditBack(tx, account.id, handle);
+}
+
+/**
+ * Sets the publisher name on every pack copy of the account's tanks: `null` when the account is
+ * deleted, its handle when it returns or picks one (the database refuses any other text). The
+ * route that picks a handle after a return calls this too.
+ */
+export function putCreditBack(tx: Pick<Db, 'update'>, userId: string, handle: string | null): void {
+  tx.update(packEntries)
+    .set({ publisherHandle: handle })
+    .where(
+      inArray(
+        packEntries.tankId,
+        sql`(select ${tanks.id} from ${tanks} where ${tanks.ownerId} = ${userId})`,
+      ),
+    )
+    .run();
+}
+
+/**
+ * Deletes an account softly (decision 73), for any account, banned or not. Its username is free at
+ * once and the pack copies lose the credit; every session ends; the Discord id, the scrambled old
+ * username, the library, the tanks, the reports and the ban stay. Returns false for an account that
+ * does not exist or is already deleted.
+ */
+export function softDeleteAccount(
+  connection: Pick<Connection, 'db'>,
+  keys: SecretKeys,
+  userId: string,
+  now: number,
+): boolean {
+  return connection.db.transaction((tx) => softDelete(tx, keys, userId, now));
+}
+
+function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): boolean {
+  const account = tx.select().from(users).where(eq(users.id, userId)).get();
+  if (!account || account.deletedAt !== null) return false;
+  tx.update(users)
+    .set({
+      deletedAt: now,
+      discordId: null,
+      keptDiscordId: account.discordId,
+      handle: null,
+      keptHandle: account.handle === null ? null : scramble(keys, account.handle),
+    })
+    .where(eq(users.id, userId))
+    .run();
+  tx.delete(sessions).where(eq(sessions.userId, userId)).run();
+  putCreditBack(tx, userId, null);
+  return true;
+}
+
+/**
+ * Erases an account on request (decisions 74 and 82), done by the owner: the Discord id and the
+ * old username are wiped, so the person cannot return to it. An account that is not deleted yet is
+ * deleted first. A banned account keeps a keyed hash of its Discord id first (decision 75).
+ * Published tanks and filed reports stay (under "deleted user", without a name); the account row
+ * stays as an empty shell. Returns false for an account that does not exist or is already erased.
+ *
+ * The private library goes too (decision 82). It has no table yet: the step that adds it adds the
+ * delete here.
+ */
+export function eraseAccount(
+  connection: Pick<Connection, 'db'>,
+  keys: SecretKeys,
+  userId: string,
+  now: number,
+): boolean {
+  return connection.db.transaction((tx) => {
+    const account = tx.select().from(users).where(eq(users.id, userId)).get();
+    if (!account || account.erasedAt !== null) return false;
+    if (account.deletedAt === null) softDelete(tx, keys, userId, now);
+    const deleted = tx.select().from(users).where(eq(users.id, userId)).get()!;
+    const discordId = deleted.keptDiscordId;
+    tx.update(users)
+      .set({
+        keptDiscordId: null,
+        keptHandle: null,
+        erasedAt: now,
+        banHash:
+          deleted.bannedAt !== null && discordId !== null
+            ? banHash(keys, discordId)
+            : deleted.banHash,
+      })
+      .where(eq(users.id, userId))
+      .run();
+    return true;
+  });
+}
+
+/** Marks an account banned (decisions 71 and 86). The log entry is the caller's. */
+export function banAccount(connection: Pick<Connection, 'db'>, userId: string, now: number): void {
+  connection.db
+    .update(users)
+    .set({ bannedAt: now })
+    .where(and(eq(users.id, userId), isNull(users.bannedAt)))
+    .run();
+}
+
+/**
+ * Lifts a ban. The kept hash goes with it, on this account and on any other that carries the same
+ * one (an account made after an erasure started banned from it), so nobody stays banned by a hash
+ * nobody can lift.
+ */
+export function unbanAccount(connection: Pick<Connection, 'db'>, userId: string): void {
+  connection.db.transaction((tx) => {
+    const account = tx.select().from(users).where(eq(users.id, userId)).get();
+    if (!account) return;
+    tx.update(users).set({ bannedAt: null }).where(eq(users.id, userId)).run();
+    if (account.banHash !== null)
+      tx.update(users)
+        .set({ banHash: null })
+        .where(and(eq(users.banHash, account.banHash), isNotNull(users.banHash)))
+        .run();
+  });
+}
