@@ -301,3 +301,55 @@ test(`the Edit menu is the full list: saved tanks are in it, a pick keeps health
   await expectKept(third);
   expect(errors).toEqual([]);
 });
+
+// Plan, "How the items were read (step 6)", an upgrade with no offer: the player must never be left
+// in an upgrade with nothing to choose. The real screen is opened in two such states and left.
+for (const nothing of [false, true]) {
+  test(`an upgrade ${
+    nothing
+      ? 'with nothing to suggest shows the level default tank'
+      : 'after a history above the tier limit still has four cards'
+  }, and the player can leave it`, async ({ page }) => {
+    test.setTimeout(120000);
+    // Level 1 with a tier 4 tank: the level's tier limit is 2.
+    const hellbug = avatars.find((tank) => tank.name === 'Hellbug')!;
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await startRun(page, {
+      ...baseProfile,
+      nextTankId: 10000001,
+      tanks: [],
+      progression: [hellbug, hellbug],
+    });
+    await withWorld(
+      page,
+      (world, empty) => {
+        // No usable tank at all: only the level's offers are left to show.
+        if (empty) world.usableOffers = () => [];
+        world.growth = world.growthLength;
+      },
+      nothing,
+    );
+    const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+    await expect(menu).toBeVisible({ timeout: 30000 });
+    const cards = menu.locator('.upgrade-card');
+    if (nothing) {
+      // The default tank of the level's own tier limit stands in; with no tanks listed there is no
+      // Browse button.
+      await expect(cards).toHaveCount(1);
+      await expect(menu.getByRole('button', { name: /^Browse and search/ })).toHaveCount(0);
+    } else {
+      await expect(cards).toHaveCount(4);
+      await expect(
+        menu.getByRole('button', { name: /^Browse and search all \d+ tanks/ }),
+      ).toBeVisible();
+    }
+    const choose = menu.getByRole('button', { name: /^Choose / }).first();
+    await expect(choose).toBeEnabled();
+    const name = (await choose.getAttribute('aria-label'))!.replace(/^Choose /, '');
+    await choose.click();
+    await expect(menu).toHaveCount(0, { timeout: 20000 });
+    await expect(page.getByLabel('Tank health')).toContainText(`${name}:`);
+    expect(errors).toEqual([]);
+  });
+}

@@ -253,7 +253,7 @@ export function UpgradePanel({
               ) : null}
             </div>
           ) : null}
-          {!whole ? (
+          {!whole && tanks.length ? (
             <button
               ref={browseButton}
               type="button"

@@ -1513,15 +1513,19 @@ export class World {
   /**
    * What the upgrade screen suggests now (`pickSuggested`): the favorites first, then random
    * usable tanks, never the tank the player drives now. It draws only from `suggestRng`, never
-   * from `rng`.
+   * from `rng`. An upgrade always has something to choose (plan, "How the items were read (step
+   * 6)", an upgrade with no offer): when nothing can be suggested, the level's offers stand in, the
+   * default tank of `getOffers` and its fallback. They are drawn before this runs, so nothing
+   * random is drawn here.
    */
   private suggestTanks(): TankDesign[] {
-    return pickSuggested(
+    const picked = pickSuggested(
       this.usableOffers(),
       this.favoriteTanks,
       this.suggestRng,
       this.player.design.id,
     );
+    return picked.length ? picked : [...this.offers];
   }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
   private withinClassLimit(design: TankDesign) {
