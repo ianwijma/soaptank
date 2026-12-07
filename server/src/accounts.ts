@@ -165,26 +165,29 @@ export function eraseAccount(
   userId: string,
   now: number,
 ): boolean {
-  return connection.db.transaction((tx) => {
-    const account = tx.select().from(users).where(eq(users.id, userId)).get();
-    if (!account || account.erasedAt !== null) return false;
-    if (account.deletedAt === null) softDelete(tx, keys, userId, now);
-    const deleted = tx.select().from(users).where(eq(users.id, userId)).get()!;
-    const discordId = deleted.keptDiscordId;
-    tx.update(users)
-      .set({
-        keptDiscordId: null,
-        keptHandle: null,
-        erasedAt: now,
-        banHash:
-          deleted.bannedAt !== null && discordId !== null
-            ? banHash(keys, discordId)
-            : deleted.banHash,
-      })
-      .where(eq(users.id, userId))
-      .run();
-    return true;
-  });
+  return connection.db.transaction((tx) => eraseAccountIn(tx, keys, userId, now));
+}
+
+/** `eraseAccount` on a transaction, so a caller can log the erasure with it. */
+export function eraseAccountIn(tx: Tx, keys: SecretKeys, userId: string, now: number): boolean {
+  const account = tx.select().from(users).where(eq(users.id, userId)).get();
+  if (!account || account.erasedAt !== null) return false;
+  if (account.deletedAt === null) softDelete(tx, keys, userId, now);
+  const deleted = tx.select().from(users).where(eq(users.id, userId)).get()!;
+  const discordId = deleted.keptDiscordId;
+  tx.update(users)
+    .set({
+      keptDiscordId: null,
+      keptHandle: null,
+      erasedAt: now,
+      banHash:
+        deleted.bannedAt !== null && discordId !== null
+          ? banHash(keys, discordId)
+          : deleted.banHash,
+    })
+    .where(eq(users.id, userId))
+    .run();
+  return true;
 }
 
 /**

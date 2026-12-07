@@ -329,6 +329,7 @@ export const moderationLog = sqliteTable(
         'user_report_blocked',
         'user_report_unblocked',
         'ban_removed',
+        'account_erased',
       ],
     }).notNull(),
     targetType: text('target_type', { enum: ['tank', 'user', 'report'] }).notNull(),

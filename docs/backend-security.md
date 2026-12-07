@@ -116,6 +116,7 @@ A ban is a mark on an account, not a role. A banned player may only browse, subs
 | Restore a removed tank, undo a moderator's actions in a period | no | no | no | yes |
 | See a removed tank | no | no | no | yes |
 | End all sessions of another account | no | no | no | yes |
+| Erase an account on request (wipe its Discord id) | no | no | no | yes |
 | Read and change the server settings (publishes a day, tanks per tier of a pack) | no | no | no | yes |
 
 Rules that hold everywhere:
@@ -166,6 +167,12 @@ Rules that hold everywhere:
 - The report block (decision 136, confirmed by 138): `POST /moderation/accounts/<id>/block-reports` and `.../unblock-reports` (`{reason?}`), moderators and the owner, never on a moderator or the owner. A blocked account gets 403 `report_blocked` when it reports; it is not banned and may do everything else, and a ban is still possible. `.../dismiss-reports` closes every open report the account filed (log: one `report_dismissed` each); reports on the tanks a moderator may not handle stay open (`left` counts them). Logged as `user_report_blocked`, `user_report_unblocked`.
 - `GET /moderation/users/<id>` is the view of one user (decisions 96 and 117): the account (handle `null` when deleted), the ban in force, the chips (`removedTanks`: tanks of the account with a removal the owner has not undone; `bannedBefore`: earlier bans that ended and were not removed, with the start and end of the newest), every ban not removed, the removed tanks with who and why, and the reports the account filed with the counts per outcome (100 of each shown, UNCONFIRMED). A moderator sees players only and, as in the inbox, not the reports on the tanks of the owner, of moderators or of their own.
 - The name filter is `server/src/name-filter.ts` (S1): a tank name or handle that hits it is refused on the spot by `text-rules.ts`, and nothing is queued for moderators (decision 137).
+
+**As built (G17, deleting an account).**
+
+- `POST /me/delete-account` `{}` (any account, a banned one, a moderator and the owner too): a soft delete of the account in the session (decision 73): handle released at once, old name scrambled and kept, Discord id moved to `kept_discord_id`, every session ended and the cookie cleared, pack credit taken off, the tanks, reports, library and ban stay. The addresses of the account's tanks are purged through `CachePurge` (a failed purge is logged and does not undo the deletion). It is not a moderator action, so it is not in the moderation log.
+- A return (decisions 81 and 88) is the login with the same Discord id (`loginAccount`): the account, the old username if it is still free (else none, the person picks one at the next publish, and the pack credit follows), the tanks, the reports and the ban come back; the addresses of the tanks are purged again. The reports the account filed show the name again because they point at the account.
+- Erasure on request (decisions 74 and 82): `POST /moderation/accounts/<id>/erase` `{reason?}`, the owner only (a new row of the matrix), never the owner's own account. The account is soft-deleted first if it is not yet; then the Discord id and the old username are wiped and `erased_at` is set, so it can never be returned to; a banned account keeps the keyed hash first (decision 75). Tanks stay under "deleted user", the account row stays as an empty shell. Logged as `account_erased` (migration 0006 widens the check on the kinds, as 0004 did). The private library goes too (decision 82), but it has no table yet: the step that adds it adds its delete to `eraseAccountIn`. UNCONFIRMED: the owner names the account by its internal id (the view of a user shows it); there is no search by Discord id.
 
 ## 5. Input checks
 

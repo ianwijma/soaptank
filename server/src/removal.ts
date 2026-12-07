@@ -24,6 +24,21 @@ export function purgePathsOfTank(connection: Pick<Connection, 'db'>, tankId: str
 }
 
 /**
+ * The paths to purge when an account is deleted, returns or is erased: its handle is hidden or put
+ * back on every tank it published, so each tank's addresses change. (The publisher page and the
+ * packs add their own paths when they exist, as for a removal.)
+ */
+export function purgePathsOfAccount(connection: Pick<Connection, 'db'>, userId: string): string[] {
+  const owned = connection.db
+    .select({ id: tanks.id })
+    .from(tanks)
+    .where(eq(tanks.ownerId, userId))
+    .orderBy(asc(tanks.id))
+    .all();
+  return owned.flatMap((tank) => purgePathsOfTank(connection, tank.id));
+}
+
+/**
  * The entries of a built pack that may be shown: those whose tank is not removed. A pack keeps its
  * own copy of each tank for good (its rows never change), so removal cannot work by editing the
  * pack; every route that serves a pack reads its entries through this, so a removed tank "leaves

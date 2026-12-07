@@ -1,5 +1,6 @@
 import { and, desc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
-import { banAccountIn, unbanAccountIn } from './accounts';
+import { banAccountIn, eraseAccountIn, unbanAccountIn } from './accounts';
+import type { SecretKeys } from './crypto';
 import type { Connection, Db } from './db';
 import { logAction } from './moderation-actions';
 import { bans, moderationLog, reports, tanks, users } from './schema';
@@ -86,6 +87,31 @@ export function listModerators(connection: Pick<Connection, 'db'>) {
       return { id: u.id, handle: u.handle, appointedAt: appointed?.at ?? null };
     })
     .sort((a, b) => (a.appointedAt ?? 0) - (b.appointedAt ?? 0) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Erases an account on the person's request (decisions 74 and 82), as `eraseAccount` does, and
+ * writes `account_erased` in the same transaction. False: it was erased already (no entry). The
+ * private library goes with the account: it has no table yet, and the step that adds it adds its
+ * delete to `eraseAccountIn`.
+ */
+export function eraseWithLog(
+  connection: Pick<Connection, 'db'>,
+  keys: SecretKeys,
+  input: { userId: string; actorId: string; reason: string | null; now: number },
+): boolean {
+  return connection.db.transaction((tx) => {
+    if (!eraseAccountIn(tx, keys, input.userId, input.now)) return false;
+    logAction(tx, {
+      actorId: input.actorId,
+      action: 'account_erased',
+      targetType: 'user',
+      targetId: input.userId,
+      note: input.reason,
+      createdAt: input.now,
+    });
+    return true;
+  });
 }
 
 export type RestoreResult = { ok: true } | { ok: false; error: 'not_found' | 'not_removed' };

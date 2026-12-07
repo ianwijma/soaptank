@@ -30,6 +30,59 @@ function foldersUpTo(count: number, into: string): string {
   return into;
 }
 
+describe('migration 0006 (account_erased)', () => {
+  test('log rows, ids and undone marks survive; the new kind works; the rules and indexes hold', () => {
+    const dir = throwawayDirectory();
+    cleanups.push(dir.remove);
+    const connection = openDatabase(join(dir.path, 'soaptank.sqlite'));
+    cleanups.push(() => connection.close());
+    migrateDatabase(connection, foldersUpTo(6, join(dir.path, 'old-migrations')));
+    const { sqlite } = connection;
+    sqlite.run("insert into users (id, created_at) values ('mod', 1), ('owner', 1)");
+    sqlite.run(
+      "insert into moderation_log (actor_id, action, target_type, target_id, note, created_at, undone_at, undone_by) values ('mod', 'user_banned', 'user', 'owner', 'why', 10, 20, 'owner'), ('mod', 'ban_removed', 'user', 'owner', null, 11, null, null)",
+    );
+    const before = sqlite.query('select * from moderation_log order by id').all();
+
+    migrateDatabase(connection);
+
+    expect(sqlite.query('select * from moderation_log order by id').all()).toEqual(before);
+    sqlite.run(
+      "insert into moderation_log (actor_id, action, target_type, target_id, created_at) values ('owner', 'account_erased', 'user', 'mod', 30)",
+    );
+    expect(sqlite.query('select id from moderation_log order by id').all()).toEqual([
+      { id: 1 },
+      { id: 2 },
+      { id: 3 },
+    ]);
+    const refused = (statement: string) => {
+      try {
+        sqlite.run(statement);
+      } catch (error) {
+        return String(error);
+      }
+      return 'allowed';
+    };
+    expect(
+      refused(
+        "insert into moderation_log (actor_id, action, target_type, target_id, created_at) values ('owner', 'made_up', 'user', 'mod', 32)",
+      ),
+    ).toMatch(/CHECK/);
+    expect(refused('delete from moderation_log')).toMatch(/never erased/);
+    expect(refused("update moderation_log set note = 'changed' where id = 2")).toMatch(
+      /only ever gets/,
+    );
+    expect(
+      sqlite
+        .query<{ name: string }, []>(
+          "select name from sqlite_master where type = 'index' and tbl_name = 'moderation_log' order by name",
+        )
+        .all()
+        .map((i) => i.name),
+    ).toEqual(['moderation_log_actor_idx', 'moderation_log_target_idx']);
+  });
+});
+
 describe('migration 0004 (log kinds)', () => {
   test('log rows, their ids and undone marks survive; the new kinds work; the rules hold', () => {
     const dir = throwawayDirectory();
@@ -76,6 +129,7 @@ describe('migration 0004 (log kinds)', () => {
       'user_report_blocked',
       'user_report_unblocked',
       'ban_removed',
+      'account_erased',
     ])
       sqlite.run(
         `insert into moderation_log (actor_id, action, target_type, target_id, created_at) values ('owner', '${kind}', 'user', 'mod', 31)`,
