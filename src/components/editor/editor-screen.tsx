@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { creatorSavePrerequisite } from '@/game/core/creator-save';
 import type { EditorWork } from '@/game/core/editor-session';
 import { editorStatsBar } from '@/game/core/editor-stats-bar';
-import type { TankDesign, TankPart } from '@/game/core/types';
+import type { TankDesign, TankPart, Vec } from '@/game/core/types';
 import { withCalculatedFields } from '@/game/simulation/design-stats';
+import { addPart } from '@/game/simulation/editor-add';
+import type { PaletteContext } from '@/game/simulation/editor-palette';
 import {
   acceptedEditorParts,
   canRedoEditor,
@@ -16,7 +18,7 @@ import {
   type EditorSnapshots,
   type EditorTimeline,
 } from '@/game/simulation/editor-history';
-import { modeAxes, setGroupMode, type MirrorMode } from '@/game/simulation/editor-mirror';
+import { modeAxes, modeOps, setGroupMode, type MirrorMode } from '@/game/simulation/editor-mirror';
 import { validPlacement } from '@/game/simulation/editor-placement';
 import { type PartSelection, emptySelection } from '@/game/simulation/editor-selection';
 import {
@@ -115,6 +117,10 @@ export function EditorScreen({
   );
   const [touched, setTouched] = useState(false);
   const [deviceFailed, setDeviceFailed] = useState(unsaved);
+  // The part armed for placing, and why the last placing was refused.
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [message, setMessage] = useState('');
+  const nextKey = useRef(0);
   // The windows over the editor: the tank code window and the share panel (the tank it shares).
   const [entering, setEntering] = useState(false);
   const [sharing, setSharing] = useState<TankDesign | null>(null);
@@ -124,6 +130,14 @@ export function EditorScreen({
     () => editorStatsBar(design.parts, design.avatar, level),
     [design.parts, design.avatar, level],
   );
+  const paletteContext: PaletteContext = {
+    avatar: design.avatar,
+    level,
+    classId: stats.tierNumber,
+    budget: stats.gp.allowed,
+    gp: stats.gp.used,
+    bp: stats.bp.used,
+  };
   // A part past the edge stays where it is and is outlined; saving is refused for it later.
   const invalid = useMemo(
     () =>
@@ -196,6 +210,37 @@ export function EditorScreen({
       exitGuard.current = null;
     };
   });
+
+  /**
+   * Arms a part card (or lets it go). With a card armed the mirror dock is for the new part, so
+   * whatever was selected is let go.
+   */
+  function arm(id: number | null) {
+    setChosen(id);
+    setMessage('');
+    if (id !== null) setPicked(emptySelection());
+  }
+  /** Adds the armed part at a point of the tank, as one edit; a refused part says why. */
+  function place(point: Vec, dropped?: number) {
+    const type = dropped ?? chosen;
+    if (type === null) return;
+    const parts = partsRef.current;
+    // A new key that no part holds, nor any copy of it (`<key>-twin`, `<key>-twin-2`, ...).
+    let key: string;
+    do key = `part-${Date.now().toString(36)}-${nextKey.current++}`;
+    while (parts.some((p) => p.key === key || p.key.startsWith(`${key}-twin`)));
+    const added = addPart(parts, type, point, mirror, key, {
+      avatar: design.avatar,
+      level,
+      maxTier: MAX_TIER,
+    });
+    if ('error' in added) {
+      setMessage(added.error);
+      return;
+    }
+    setMessage('');
+    setParts(added.parts);
+  }
 
   /** Undo and redo put the parts of the accepted snapshot back, as the old editor's undo does. */
   function move(next: EditorTimeline) {
@@ -277,7 +322,16 @@ export function EditorScreen({
           </button>
         </p>
       ) : null}
-      <EditorLeftDock placed={design.parts.length} />
+      <EditorLeftDock
+        placed={design.parts.length}
+        available={{
+          context: paletteContext,
+          chosen,
+          onChoose: arm,
+          copies: modeOps(mirror).length + 1,
+          message,
+        }}
+      />
       <EditorCanvas
         parts={design.parts}
         tier={stats.tierNumber}
@@ -287,6 +341,7 @@ export function EditorScreen({
         onSelect={setPicked}
         onParts={(next) => setParts(next, false)}
         onCommit={commit}
+        onPlace={chosen === null ? undefined : place}
       >
         <EditorMirrorDock mode={shownMode} onChange={chooseMirror} />
       </EditorCanvas>

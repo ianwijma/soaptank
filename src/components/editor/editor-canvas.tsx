@@ -1,5 +1,16 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
+import { PART_DRAG_TYPE } from '@/game/core/editor-available';
 import { CLASS_RINGS } from '@/game/core/constants';
 import { pinchStep, wheelZoomFactor, type Touches } from '@/game/render/editor-canvas-input';
 import { usePixelRatio } from './use-pixel-ratio';
@@ -55,6 +66,7 @@ export function EditorCanvas({
   onSelect,
   onParts,
   onCommit,
+  onPlace,
   children,
 }: {
   /** The selected parts (whole mirror groups, the copies faded). */
@@ -73,6 +85,12 @@ export function EditorCanvas({
   lines: readonly MirrorLine[];
   /** The keys of the parts that are not valid where they stand. */
   invalid: ReadonlySet<string>;
+  /**
+   * Present while a part is armed for placing: a click that is not a pan, or a part card dropped on
+   * the canvas (which names it), or Enter on the focused canvas, asks for a part at that point of
+   * the tank.
+   */
+  onPlace?: (point: Vec, part?: number) => void;
 }) {
   const holder = useRef<HTMLElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
@@ -212,7 +230,7 @@ export function EditorCanvas({
     return () => element.removeEventListener('wheel', onWheel);
   }, []);
 
-  const local = (event: PointerEvent): Vec => {
+  const local = (event: MouseEvent): Vec => {
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
@@ -236,6 +254,11 @@ export function EditorCanvas({
     setMarquee(null);
     if (!at || !viewportRef.current) {
       if (pressed.press.kind === 'part' && (pressed.press.drag || pressed.press.base)) onCommit();
+      return;
+    }
+    // A part is armed: a click that did not move places it, and nothing else is decided.
+    if (onPlace) {
+      if (!pressed.moved) onPlace(toTank(at));
       return;
     }
     const done = releasePress(
@@ -262,6 +285,17 @@ export function EditorCanvas({
       return;
     }
     if (!viewportRef.current) return;
+    // With a part armed for placing, a press is a pan, and a click that did not move places the
+    // part; nothing is selected or dragged until the card is put down.
+    if (onPlace) {
+      pressRef.current = {
+        id: event.pointerId,
+        press: { kind: 'pan' },
+        start: point,
+        moved: false,
+      };
+      return;
+    }
     // A press on a part selects it and drags it; one on empty space pans (or, with Ctrl, Shift or
     // Meta held, draws a marquee).
     const result = pressAt(
@@ -280,8 +314,9 @@ export function EditorCanvas({
     if (!size) return;
     const at = local(event);
     if (!known) {
-      // Nothing pressed: the pointer shows what a press would take.
-      event.currentTarget.style.cursor = partAt(at) ? 'pointer' : '';
+      // Nothing pressed: the pointer shows what a press would take (a part armed for placing
+      // keeps its crosshair).
+      event.currentTarget.style.cursor = !onPlace && partAt(at) ? 'pointer' : '';
       return;
     }
     const fingers = (): Touches => {
@@ -335,6 +370,27 @@ export function EditorCanvas({
     pointers.current.delete(event.pointerId);
     endPress(event.pointerId, null);
   }
+  // A part card dropped on the drawing places that part where it was dropped. Only the drawing
+  // takes a drop: the zoom pill and the mini-map over it do not.
+  const carriesPart = (event: DragEvent) => event.dataTransfer.types.includes(PART_DRAG_TYPE);
+  function dragOver(event: DragEvent<HTMLCanvasElement>) {
+    if (!onPlace || !carriesPart(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }
+  function drop(event: DragEvent<HTMLCanvasElement>) {
+    const size = viewportRef.current,
+      id = Number(event.dataTransfer.getData(PART_DRAG_TYPE));
+    if (!onPlace || !size || !carriesPart(event) || !Number.isInteger(id)) return;
+    event.preventDefault();
+    onPlace(screenToTank(viewRef.current, size, local(event)), id);
+  }
+  // With a part armed, Enter or Space places it in the middle of the view (a keyboard has no click).
+  function key(event: KeyboardEvent<HTMLCanvasElement>) {
+    if (!onPlace || (event.key !== 'Enter' && event.key !== ' ')) return;
+    event.preventDefault();
+    onPlace({ x: viewRef.current.centerX, y: viewRef.current.centerY });
+  }
 
   const size = viewport && viewport.width >= 1 && viewport.height >= 1 ? viewport : null;
   return (
@@ -344,6 +400,7 @@ export function EditorCanvas({
       aria-label="Tank"
       data-parts={parts.length}
       data-invalid={invalid.size}
+      data-placing={onPlace ? '' : undefined}
       data-selected={selection.keys.length}
       data-view={`${view.zoom} ${view.centerX} ${view.centerY}`}
       data-mirror-lines={lines.join(' ')}
@@ -352,6 +409,10 @@ export function EditorCanvas({
         ref={canvas}
         className="editor-canvas-draw"
         aria-label="Tank drawing"
+        tabIndex={onPlace ? 0 : undefined}
+        onKeyDown={key}
+        onDragOver={dragOver}
+        onDrop={drop}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
