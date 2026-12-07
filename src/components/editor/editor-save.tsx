@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EDITOR_NAME_MAX, acceptsEditorName, renamedTank } from '@/game/simulation/editor-save';
 
 // The Save step of the editor. The two role checkboxes ("usable as an enemy", "usable by the
@@ -29,6 +29,13 @@ export function EditorName({
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(name);
   const cancelled = useRef(false);
+  // Enter and Escape give the focus back to the name, so Tab goes on from there.
+  const refocus = useRef(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!editing && refocus.current) button.current?.focus();
+    refocus.current = false;
+  }, [editing]);
   function finish() {
     setEditing(false);
     const next = renamedTank(text);
@@ -55,24 +62,30 @@ export function EditorName({
               }}
               onBlur={finish}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') event.currentTarget.blur();
-                else if (event.key === 'Escape') {
+                if (event.key === 'Enter') {
+                  // Not passed on: the focus moves to the name button, which Enter would press.
+                  event.preventDefault();
+                  refocus.current = true;
+                  event.currentTarget.blur();
+                } else if (event.key === 'Escape') {
                   cancelled.current = true;
+                  refocus.current = true;
                   event.currentTarget.blur();
                 }
               }}
             />
           ) : (
             <button
+              ref={button}
               type="button"
               className="editor-rename"
-              aria-label={`Rename ${name}`}
+              aria-label={name ? `Rename ${name}` : 'Name the tank'}
               onClick={() => {
                 setText(name);
                 setEditing(true);
               }}
             >
-              {name}
+              {name || 'Name the tank'}
             </button>
           )}
         </strong>

@@ -411,8 +411,10 @@ export function EditorScreen({
 
   // What the library was last given: the work is "saved" while the parts and the name still are
   // those (an undo back to them counts), so Save is not pressed twice for one tank.
-  const [savedAt, setSavedAt] = useState<{ parts: TankPart[]; name: string } | null>(null);
-  const saved = savedAt !== null && savedAt.parts === design.parts && savedAt.name === design.name;
+  // The parts are compared by value: an undo gives back a copy of them, not the same array.
+  const [savedAt, setSavedAt] = useState<{ parts: string; name: string } | null>(null);
+  const partsNow = useMemo(() => JSON.stringify(design.parts), [design.parts]);
+  const saved = savedAt !== null && savedAt.parts === partsNow && savedAt.name === design.name;
   const saveReason = editorSaveBlock(design, stats.tierNumber, MAX_TIER);
   /** The tap on the name took a new one: it is part of the work and of the draft, no undo step. */
   function rename(name: string) {
@@ -439,7 +441,7 @@ export function EditorScreen({
     });
     if (!result) setNotice(EMPTY_CREATOR_SUBMISSION);
     else if ('refused' in result) setNotice(result.refused);
-    else setSavedAt({ parts: design.parts, name: design.name });
+    else setSavedAt({ parts: partsNow, name: design.name });
   }
 
   // The phone held upright has its own layout; every other window keeps the three docks.

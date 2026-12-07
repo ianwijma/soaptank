@@ -140,7 +140,8 @@ function OverflowMenu({
             aria-disabled={save.state === 'blocked' || undefined}
             title={save.state === 'blocked' ? save.reason : undefined}
             onClick={() => {
-              close(false);
+              // No dialog opens, so the focus goes back to the button that opened the menu.
+              close(true);
               save.onSave();
             }}
           >

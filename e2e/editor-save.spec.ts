@@ -112,12 +112,15 @@ test('a tap on the name edits it; Enter takes it, Escape and an empty name keep 
   await page.keyboard.press('Enter');
   await expect(nameField(page)).toHaveCount(0);
   await expect(nameButton(page)).toHaveText('Brawler Two');
+  // The focus stays with the name, so Tab goes on from there.
+  await expect(nameButton(page)).toBeFocused();
 
   // Escape gives the edit up.
   await nameButton(page).click();
   await nameField(page).fill('Never Used');
   await page.keyboard.press('Escape');
   await expect(nameButton(page)).toHaveText('Brawler Two');
+  await expect(nameButton(page)).toBeFocused();
 
   // Letters, digits, space, underscore, hyphen and apostrophe only; a text with others is not taken.
   await nameButton(page).click();
@@ -166,6 +169,43 @@ test('Save writes the tank to the library under its new name and then says it is
   await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
   await expectTankInLibrary(page, 'Brawler Two');
   expect(await inLibrary(page, 'Brawler Three')).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('an undo back to the saved build says saved again, so it is not saved twice', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page, fine);
+  await saveButton(page).click();
+  await expect(saveButton(page)).toHaveText('Saved');
+
+  const spot = await at(page, { x: -60, y: 10 });
+  await page.mouse.click(spot.x, spot.y);
+  await expect(canvas(page)).toHaveAttribute('data-selected', '1');
+  await page.keyboard.press('Delete');
+  await expect(saveButton(page)).toHaveText('Save');
+  await header(page).getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(canvas(page)).toHaveAttribute('data-parts', String(fine.parts.length));
+  await expect(saveButton(page)).toHaveText('Saved');
+  expect(errors).toEqual([]);
+});
+
+test('after a save, a test in the arena and back finds the saved build', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page, fine);
+  await nameButton(page).click();
+  await nameField(page).fill('Brawler Two');
+  await page.keyboard.press('Enter');
+  await saveButton(page).click();
+  await expect(saveButton(page)).toHaveText('Saved');
+
+  await page.getByRole('button', { name: 'Test in arena', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible({ timeout: 30000 });
+  await page.goBack();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(nameButton(page)).toHaveText('Brawler Two');
+  await expect(saveButton(page)).toHaveText('Save');
   expect(errors).toEqual([]);
 });
 
@@ -231,6 +271,18 @@ test.describe('on a phone held upright', () => {
     await expect(header(page).locator('.editor-draft')).toBeVisible();
     await page.getByRole('button', { name: 'More' }).tap();
     await expect(page.getByRole('menuitem', { name: 'Saved', exact: true })).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+
+  test('a refused Save from the menu says why and puts the focus back on More', async ({
+    page,
+  }) => {
+    const errors = watchForPageErrors(page);
+    await openTank(page, past);
+    await page.getByRole('button', { name: 'More' }).tap();
+    await page.getByRole('menuitem', { name: 'Save', exact: true }).click({ force: true });
+    await expect(alert(page)).toHaveText(/Past the edge: move it inside to save/);
+    await expect(page.getByRole('button', { name: 'More' })).toBeFocused();
     expect(errors).toEqual([]);
   });
 });
