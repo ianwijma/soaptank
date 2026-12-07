@@ -34,7 +34,9 @@ import { HudEnvironmentSource, type HudEnvironment } from '@/game/services/hud-e
 import type { HudLayout } from '@/game/core/hud-layout';
 import type { WindowView } from '@/game/core/view-geometry';
 import { usePathname } from 'next/navigation';
-import { workshopReferenceOfKey, type FrameScreen } from '@/game/core/app-frame';
+import { workshopReferenceOfKey, workshopTankKey, type FrameScreen } from '@/game/core/app-frame';
+import { subscriptionOf, subscriptionOfId } from '@/game/core/subscriptions';
+import type { TankPageHandlers } from './workshop/tank-page';
 import { loadWorkshopTank } from '@/game/services/workshop-open';
 import type { Subscription } from '@/game/core/subscriptions';
 import {
@@ -42,6 +44,7 @@ import {
   markSeenProfile,
   noteLatestProfile,
   pickVersionProfile,
+  subscribeProfile,
   subscribedDesigns,
   subscribedEnemyDesigns,
   unsubscribeProfile,
@@ -1142,7 +1145,7 @@ export default function GameShell() {
    * an unsaved copy to edit (UNCONFIRMED: the plan does not say what the editor does with a tank
    * that is not the player's own), which saves as a tank of the player's own.
    */
-  function openWorkshopTank(key: string, target: 'creator' | 'arena') {
+  function openWorkshopTank(key: string, target: 'creator' | 'arena', as?: 'try' | 'fight') {
     const reference = workshopReferenceOfKey(key);
     // At the start, the address opens in the same step that loads the profile, before the state
     // holds it: the profile just loaded is the one to look in.
@@ -1164,20 +1167,65 @@ export default function GameShell() {
         return;
       }
       if (target === 'creator') return edit(loaded.design, false, false, key);
-      if (drivableInArena(loaded.design)) {
+      if (as !== 'fight' && drivableInArena(loaded.design)) {
         setArenaChoice(loaded.design);
         setArenaOpponent(null);
         opponentToPlace.current = false;
       } else {
-        // An enemy tank is fought: it stands in the field against the last-used player tank.
+        // An enemy tank is fought: it stands in the field against the last-used player tank. The
+        // workshop page's "Fight it" asks for this on a tank marked for both roles too, which then
+        // stands there as an enemy (`avatar` off).
         setArenaChoice(null);
-        setArenaOpponent({ ...loaded.design, id: ARENA_EDITOR_TEST_ID });
+        setArenaOpponent({ ...loaded.design, avatar: false, id: ARENA_EDITOR_TEST_ID });
         opponentToPlace.current = true;
       }
       setArenaTankKey(key);
       showScreen('arena');
     });
   }
+  /**
+   * What the workshop's tank page does with a tank (decisions 101 to 103): subscribe to it, copy it
+   * to the library, drive or fight it in the arena. Each answers the sentence the page says.
+   */
+  const tankHandlers: TankPageHandlers = {
+    isSubscribed: (id) => !!profile && !!subscriptionOfId(profile.subscriptions, id),
+    onSubscribe: (tank) => {
+      if (!profile) return '';
+      const result = subscribeProfile(profile, subscriptionOf(tank), Date.now());
+      if (result.status === 'subscribed') {
+        updateProfile(() => result.profile);
+        return 'Subscribed. The tank is in your library.';
+      }
+      return result.status === 'already'
+        ? 'You are already subscribed to this tank.'
+        : result.status === 'full'
+          ? 'Your library is full. Remove a tank to make room.'
+          : 'This tank cannot be read by this version of the game.';
+    },
+    onUnsubscribe: (id) => {
+      updateProfile((p) => unsubscribeProfile(p, id));
+      return 'Removed from your library.';
+    },
+    onCopy: (tank) => {
+      if (!profile) return '';
+      const result = copySubscription(profile, subscriptionOf(tank), Date.now());
+      if (result.status === 'copied') {
+        updateProfile(() => result.profile);
+        return 'A copy is in your library. You can change it in the editor.';
+      }
+      return result.status === 'full'
+        ? 'Your library is full. Remove a tank to make room.'
+        : 'This tank cannot be read by this version of the game.';
+    },
+    onUse: (tank, as) =>
+      openWorkshopTank(
+        // The version the page shows, named: with none named, a tank of the player's own opens
+        // as its working copy and a subscription as the version held, not the one on the page.
+        workshopTankKey({ id: tank.id, version: tank.version.version }),
+        'arena',
+        as,
+      ),
+  };
   /** The arena drives the tank `?tank=local:<id>` names; the last-used one when it names none. */
   function openArenaOn(id: string | undefined) {
     if (id !== undefined && workshopReferenceOfKey(id)) return openWorkshopTank(id, 'arena');
@@ -1707,6 +1755,7 @@ export default function GameShell() {
         <WorkshopScreen
           key={session}
           tail={workshopPlace}
+          tankHandlers={tankHandlers}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
           onBack={() => showScreen('menu')}
         />

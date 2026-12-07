@@ -344,6 +344,336 @@ button.wk-card-publisher:hover {
   color: #d9f3f8;
 }
 
+/* --- The tank page: the editor's docks round a live drawing ------------------------------------- */
+.wk-tank {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(220px, 280px);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.wk-tank-head {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.wk-tank-name {
+  margin: 0;
+  font-size: 26px;
+  font-weight: normal;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.wk-tank-by {
+  margin-left: auto;
+  color: #d9f3f8;
+}
+.wk-banner {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid #ffe9a366;
+  border-radius: 22px;
+  background: #d6a9002e;
+  color: #fff4c9;
+}
+.wk-link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: bold;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.wk-left,
+.wk-right {
+  grid-row: 3;
+  overflow-y: auto;
+}
+.wk-left {
+  grid-column: 1;
+}
+.wk-right {
+  grid-column: 3;
+}
+.wk-middle {
+  grid-column: 2;
+  grid-row: 3;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+.wk-publisher {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wk-publisher small {
+  display: block;
+  color: #9ccad6;
+  font-size: 11px;
+}
+.wk-emblem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d5fbff, #5fc4dc 70%);
+  color: #06526a;
+  font-weight: bold;
+  font-size: 18px;
+}
+.wk-actions,
+.wk-versions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wk-action,
+.wk-version {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 16px;
+  border: 1px solid #c7f4ff33;
+  border-radius: 22px;
+  background: #a2d8e91f;
+  color: #e9fbff;
+  text-align: left;
+}
+.wk-action:hover,
+.wk-version:hover {
+  background: #c9faff40;
+}
+.wk-action small {
+  color: #b9e5ef;
+  font-size: 11px;
+}
+.wk-action[aria-pressed='true'] {
+  background: #a2d8e966;
+  box-shadow: inset 0 0 12px #c9fdff33;
+}
+.wk-said {
+  min-height: 16px;
+  margin: 0;
+  color: #d9f3f8;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.wk-report {
+  margin-top: auto;
+  min-height: 44px;
+  border: 1px solid #ffb49b66;
+  border-radius: 22px;
+  background: #ffb49b1f;
+  color: #ffd9cc;
+}
+.wk-report:hover {
+  background: #ffb49b40;
+}
+.wk-drawing {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 200px;
+  place-items: center;
+  border: 3px solid #fff;
+  border-radius: 7px;
+  /* The build circle the editor draws a tank on: rings round the middle. */
+  background:
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 79px, #ffffff26 79px 80px), #ffffff1f;
+}
+.wk-live {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: #c9faff40;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.wk-drawing-tags {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+}
+.wk-uses {
+  display: flex;
+  flex: none;
+  gap: 24px;
+  justify-content: center;
+  color: #cdebf2;
+}
+.wk-uses b {
+  display: block;
+  color: #fff;
+  font-size: 24px;
+  font-weight: normal;
+}
+.wk-version[aria-current='true'] {
+  border-color: #fff;
+  background: #a2d8e955;
+}
+.wk-version-top {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+}
+.wk-version-top small {
+  margin-left: auto;
+  color: #b9e5ef;
+}
+.wk-note {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #e1f5f7;
+  overflow-wrap: anywhere;
+}
+.wk-note-none {
+  color: #9ccad6;
+}
+/* The editor's docks and stats bar, with glass for their fill: no dark box beside the cards. */
+.wk-tank .editor-dock,
+.wk-tank .editor-stats {
+  border-color: #c7f4ff55;
+  background: #a2d8e92b;
+  box-shadow: inset 0 0 18px #c9fdff1a;
+}
+.wk-facts {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding: 10px 16px;
+}
+.wk-weapons,
+.wk-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 0;
+}
+.wk-weapons div,
+.wk-numbers div {
+  min-width: 0;
+}
+.wk-weapons dt,
+.wk-numbers dt {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #9be2ed;
+}
+.wk-weapons dd,
+.wk-numbers dd {
+  margin: 0;
+  font-size: 14px;
+  color: #fff;
+}
+.wk-numbers {
+  margin-left: auto;
+}
+
+/* Windows: the game's dialog, lightened to the page's glass, with the page's own buttons. */
+.dialog.wk-dialog {
+  border: 1px solid #d7fbff77;
+  background: #2f8aa3f2;
+  color: #fff;
+}
+.wk-dialog p {
+  color: #eafcff;
+}
+.wk-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+.wk-reasons {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.wk-reasons .editor-chip {
+  justify-content: flex-start;
+  padding: 0 18px;
+}
+.wk-reasons .editor-chip[aria-checked='true'] {
+  background: #a2d8e977;
+  color: #fff;
+  font-weight: bold;
+  box-shadow: inset 0 0 12px #c9fdff33;
+}
+.wk-link {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #d7fbff77;
+  border-radius: 22px;
+  background: #ffffff26;
+  color: #fff;
+  font: inherit;
+}
+
+/* A phone held upright: one column that scrolls, the drawing first. */
+@media (max-width: 899px) and (orientation: portrait) {
+  .wk-tank {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding-bottom: 12px;
+    touch-action: pan-y;
+  }
+  .wk-tank > * {
+    flex: none;
+  }
+  .wk-middle {
+    order: 1;
+  }
+  .wk-left {
+    order: 2;
+    overflow: visible;
+  }
+  .wk-right {
+    order: 3;
+    overflow: visible;
+  }
+  .wk-facts {
+    order: 4;
+  }
+  .wk-numbers {
+    margin-left: 0;
+  }
+  .wk-tank-by {
+    margin-left: 0;
+  }
+  .wk-tank-name {
+    font-size: 22px;
+  }
+}
+
 /* A phone on its side has little height: the band's chips and its labels shrink (34px targets). */
 @media (max-height: 520px) {
   .workshop-screen {
@@ -384,6 +714,20 @@ button.wk-card-publisher:hover {
   .wk-grid {
     grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
     gap: 10px;
+  }
+  /* The tank page does not fit its docks in this height: the whole page scrolls instead. */
+  .wk-tank {
+    /* Rows are as tall as what is in them (a dock's min-height of 0 would let `auto` squeeze them). */
+    grid-template-rows: max-content max-content max-content max-content;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  .wk-left,
+  .wk-right {
+    overflow: visible;
+  }
+  .wk-drawing {
+    min-height: 280px;
   }
 }
 
