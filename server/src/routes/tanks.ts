@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { designPartsFromBuild } from '../../../src/game/core/tank-build';
 import { decodeBuildCode } from '../../../src/game/core/tank-code-v2';
@@ -13,7 +13,7 @@ import { LIST_CACHE_SECONDS, openToAnySite, publicRead } from './public';
  *
  * | Address | Answer |
  * | --- | --- |
- * | `GET /tanks?tier=<n>[&type=player\|enemy][&author=<handle>][&sort=<sort>][&page=<n>]` | One page of cards |
+ * | `GET /tanks[?tier=<n>][&type=player\|enemy\|both][&q=<text>][&publisher=<id>][&sort=<sort>][&page=<n>]` | One page of cards |
  * | `GET /tanks/<id>` | One tank: latest version, every version's note |
  * | `GET /tanks/<id>/versions/<n>` | The same tank, with that version |
  *
@@ -30,8 +30,11 @@ import { LIST_CACHE_SECONDS, openToAnySite, publicRead } from './public';
 export const PAGE_SIZE = 20;
 /** The furthest page that is answered, so no one asks for an offset the table cannot use. */
 export const MAX_PAGE = 1000;
-/** The longest author handle that is read; the handle rules themselves belong to publishing. */
-const MAX_HANDLE_LENGTH = 64;
+/**
+ * The longest search text that is read (a tank name is at most 24 characters and a handle 32, so
+ * a longer text could never match one). UNCONFIRMED starting value.
+ */
+export const MAX_SEARCH_LENGTH = 64;
 /** "Recent" use is the past 30 days, today included. */
 export const RECENT_DAYS = 30;
 
@@ -66,9 +69,18 @@ class BadQuery extends Error {
 
 /** What a list address asks for, read strictly: a wrong or unknown part is refused, not ignored. */
 interface ListQuery {
-  tier: number;
-  type: 'player' | 'enemy' | undefined;
-  author: string | undefined;
+  /** Absent: every tier (decision 107, the "All" choice). */
+  tier: number | undefined;
+  /**
+   * `player` and `enemy` keep a tank marked for that role, one marked for both included; `both`
+   * keeps only tanks marked for both (decision 99). UNCONFIRMED reading: the decision does not say
+   * whether "Player" leaves out the tanks that are also for enemies.
+   */
+  type: 'player' | 'enemy' | 'both' | undefined;
+  /** What the search box typed (decision 98): a part of a tank's name or of its publisher's handle. */
+  q: string | undefined;
+  /** The publisher's id (decision 122). */
+  publisher: string | undefined;
   sort: Sort;
   page: number;
 }
@@ -78,7 +90,7 @@ interface ListQuery {
  * or a way to make endless distinct addresses that the cache cannot help with.
  */
 export function readListQuery(queries: Record<string, string[]>): ListQuery {
-  const known = ['tier', 'type', 'author', 'sort', 'page'];
+  const known = ['tier', 'type', 'q', 'publisher', 'sort', 'page'];
   for (const [name, values] of Object.entries(queries)) {
     if (!known.includes(name)) throw new BadQuery(name, `"${name}" is not a part of this address.`);
     if (values.length !== 1) throw new BadQuery(name, `"${name}" is given more than once.`);
@@ -86,18 +98,24 @@ export function readListQuery(queries: Record<string, string[]>): ListQuery {
   const one = (name: string) => queries[name]?.[0];
 
   const rawTier = one('tier');
-  if (rawTier === undefined) throw new BadQuery('tier', 'The tier filter is required.');
-  const tier = WHOLE_NUMBER.test(rawTier) ? Number(rawTier) : Number.NaN;
-  if (!(tier >= 1 && tier <= TIER_COUNT))
-    throw new BadQuery('tier', `The tier is a whole number from 1 to ${TIER_COUNT}.`);
+  let tier: number | undefined;
+  if (rawTier !== undefined) {
+    tier = WHOLE_NUMBER.test(rawTier) ? Number(rawTier) : Number.NaN;
+    if (!(tier >= 1 && tier <= TIER_COUNT))
+      throw new BadQuery('tier', `The tier is a whole number from 1 to ${TIER_COUNT}.`);
+  }
 
   const rawType = one('type');
-  if (rawType !== undefined && rawType !== 'player' && rawType !== 'enemy')
-    throw new BadQuery('type', 'The type is "player" or "enemy".');
+  if (rawType !== undefined && rawType !== 'player' && rawType !== 'enemy' && rawType !== 'both')
+    throw new BadQuery('type', 'The type is "player", "enemy" or "both".');
 
-  const author = one('author');
-  if (author !== undefined && (author === '' || author.length > MAX_HANDLE_LENGTH))
-    throw new BadQuery('author', `The author is a handle of 1 to ${MAX_HANDLE_LENGTH} characters.`);
+  const q = one('q');
+  if (q !== undefined && (q.trim() === '' || q.length > MAX_SEARCH_LENGTH))
+    throw new BadQuery('q', `The search is 1 to ${MAX_SEARCH_LENGTH} characters.`);
+
+  const publisher = one('publisher');
+  if (publisher !== undefined && !ID.test(publisher))
+    throw new BadQuery('publisher', 'The publisher is an id.');
 
   const rawSort = one('sort') ?? DEFAULT_SORT;
   if (!(SORTS as readonly string[]).includes(rawSort))
@@ -108,7 +126,7 @@ export function readListQuery(queries: Record<string, string[]>): ListQuery {
   if (!(page >= 1 && page <= MAX_PAGE))
     throw new BadQuery('page', `The page is a whole number from 1 to ${MAX_PAGE}.`);
 
-  return { tier, type: rawType, author, sort: rawSort as Sort, page };
+  return { tier, type: rawType, q, publisher, sort: rawSort as Sort, page };
 }
 
 /** The level from which a player can use the tank, or null (an enemy-only tank, or no level fits). */
@@ -140,8 +158,13 @@ function useFigures(now: number) {
   };
 }
 
-/** The publisher as the public sees it: the handle, or null for a deleted account. */
-const publisherOf = (handle: string | null) => ({ handle });
+/**
+ * The publisher as the public sees it: the id the publisher's page is addressed by (decision 122)
+ * and the handle. A deleted account has neither: it shows as "deleted user", with no page to go
+ * to (decision 73).
+ */
+const publisherOf = (id: string, handle: string | null) =>
+  handle === null ? { id: null, handle: null } : { id, handle };
 
 export interface TankRoutesOptions {
   /** The clock, in milliseconds. A test hands in a fixed one. */
@@ -169,14 +192,31 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
     }
 
     const uses = useFigures(now());
+    // Case is not told apart, so "FOAM" finds "Foam Fortress" (SQLite folds the letters a to z).
+    const needle = query.q?.trim().toLowerCase();
     const conditions: (SQL | undefined)[] = [
       isNull(tanks.removedAt),
-      eq(tankVersions.tier, query.tier),
-      query.type === 'player' ? eq(tankVersions.usableByPlayer, true) : undefined,
-      query.type === 'enemy' ? eq(tankVersions.usableAsEnemy, true) : undefined,
-      // Filtering by author finds a tank the author hid from their own page (plan, "Publisher
-      // page"): the hide flag is the publisher page's business, not the list's.
-      query.author === undefined ? undefined : eq(users.handle, query.author),
+      // A tank its publisher hid is in no list and no search, whoever asks: it is reached by its
+      // own address only (decision 110).
+      eq(tanks.hiddenFromPublisherPage, false),
+      query.tier === undefined ? undefined : eq(tankVersions.tier, query.tier),
+      query.type === 'player' || query.type === 'both'
+        ? eq(tankVersions.usableByPlayer, true)
+        : undefined,
+      query.type === 'enemy' || query.type === 'both'
+        ? eq(tankVersions.usableAsEnemy, true)
+        : undefined,
+      // A deleted account has no page: its tanks are named by no publisher id (decision 73).
+      query.publisher === undefined
+        ? undefined
+        : and(eq(users.id, query.publisher), isNotNull(users.handle)),
+      // One search box over tank names and publisher handles (decision 98).
+      needle === undefined
+        ? undefined
+        : or(
+            sql`instr(lower(${tanks.name}), ${needle}) > 0`,
+            sql`instr(lower(${users.handle}), ${needle}) > 0`,
+          ),
     ];
     const where = and(...conditions);
     const order = {
@@ -201,6 +241,7 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
       .select({
         id: tanks.id,
         name: tanks.name,
+        publisherId: users.id,
         handle: users.handle,
         version: tankVersions.version,
         code: tankVersions.code,
@@ -234,7 +275,7 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
       items: rows.map((row) => ({
         id: row.id,
         name: row.name,
-        publisher: publisherOf(row.handle),
+        publisher: publisherOf(row.publisherId, row.handle),
         version: row.version,
         code: row.code,
         tier: row.tier,
@@ -256,6 +297,7 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
       .select({
         id: tanks.id,
         name: tanks.name,
+        publisherId: users.id,
         handle: users.handle,
         latestVersion: tanks.latestVersion,
         createdAt: tanks.createdAt,
@@ -279,7 +321,7 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
     return {
       id: tank.id,
       name: tank.name,
-      publisher: publisherOf(tank.handle),
+      publisher: publisherOf(tank.publisherId, tank.handle),
       latestVersion: tank.latestVersion,
       uses: { total: tank.usesTotal, recent: tank.usesRecent },
       createdAt: tank.createdAt,

@@ -6,7 +6,7 @@ import { usableFromLevel } from '../../src/game/simulation/tank-stats';
 import { createApp } from '../src/app';
 import type { Connection } from '../src/db';
 import { newId } from '../src/ids';
-import { MAX_PAGE, PAGE_SIZE, recentFromDay } from '../src/routes/tanks';
+import { MAX_PAGE, MAX_SEARCH_LENGTH, PAGE_SIZE, recentFromDay } from '../src/routes/tanks';
 import { tanks, tankVersions, useCounts, users } from '../src/schema';
 import { checkTankCode, versionFieldsOf } from '../src/tank-submission';
 import { NOW, addUser, throwawayDatabase } from './helpers';
@@ -114,7 +114,6 @@ describe('the address of a list', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
   };
 
-  test('needs a tier: the tier filter is required', () => refused('/tanks', 'tier'));
   test('refuses a tier that is not a whole number from 1 to the top tier', async () => {
     await refused('/tanks?tier=0', 'tier');
     await refused('/tanks?tier=7', 'tier');
@@ -122,17 +121,23 @@ describe('the address of a list', () => {
     await refused('/tanks?tier=abc', 'tier');
     await refused('/tanks?tier=', 'tier');
   });
-  test('refuses a type that is not player or enemy', () =>
-    refused('/tanks?tier=1&type=both', 'type'));
+  test('refuses a type that is not player, enemy or both', () =>
+    refused('/tanks?tier=1&type=all', 'type'));
   test('refuses a sort it does not know', () => refused('/tanks?tier=1&sort=best', 'sort'));
   test('refuses a page that is not a whole number from 1 to the last', async () => {
     await refused('/tanks?tier=1&page=0', 'page');
     await refused('/tanks?tier=1&page=-1', 'page');
     await refused('/tanks?tier=1&page=1001', 'page');
   });
-  test('refuses an empty or very long author', async () => {
-    await refused('/tanks?tier=1&author=', 'author');
-    await refused(`/tanks?tier=1&author=${'a'.repeat(65)}`, 'author');
+  test('refuses an empty, blank or very long search', async () => {
+    await refused('/tanks?q=', 'q');
+    await refused('/tanks?q=%20%20', 'q');
+    await refused(`/tanks?q=${'a'.repeat(MAX_SEARCH_LENGTH + 1)}`, 'q');
+  });
+  test('refuses a publisher that is not an id', async () => {
+    await refused('/tanks?publisher=', 'publisher');
+    await refused('/tanks?publisher=a%20b', 'publisher');
+    await refused(`/tanks?publisher=${'a'.repeat(65)}`, 'publisher');
   });
   test('has one spelling for a number: no leading zero, no sign', async () => {
     await refused('/tanks?tier=01', 'tier');
@@ -140,8 +145,11 @@ describe('the address of a list', () => {
     await refused('/tanks?tier=%2B1', 'tier');
   });
   test('refuses a part it does not know and a part given twice', async () => {
-    await refused('/tanks?tier=1&q=1', 'q');
+    await refused('/tanks?tier=1&x=1', 'x');
+    // The author filter of the first browse API is gone: the publisher's id replaces it.
+    await refused('/tanks?tier=1&author=ann', 'author');
     await refused('/tanks?tier=1&tier=2', 'tier');
+    await refused('/tanks?q=a&q=b', 'q');
   });
 });
 
@@ -157,6 +165,64 @@ describe('what a list holds', () => {
     expect(ids((await get('/tanks?tier=3')).body)).toEqual([three]);
     expect(ids((await get('/tanks?tier=4')).body)).toEqual([moved]);
     expect(ids((await get('/tanks?tier=2')).body)).toEqual([]);
+  });
+
+  test('with no tier every tier is listed (decision 107, "All"), and a tier narrows it', async () => {
+    const { connection, get } = setup();
+    const owner = addUser(connection, { handle: 'ann' });
+    const one = seedTank(connection, owner, { versions: [{ tier: 1 }] });
+    const five = seedTank(connection, owner, { versions: [{ tier: 5 }] });
+    const all = await get('/tanks');
+    expect(all.response.status).toBe(200);
+    expect(all.body.total).toBe(2);
+    expect([...ids(all.body)].sort()).toEqual([one, five].sort());
+    expect(ids((await get('/tanks?tier=5')).body)).toEqual([five]);
+  });
+
+  test('the type "both" keeps only tanks marked for both roles', async () => {
+    const { connection, get } = setup();
+    const owner = addUser(connection, { handle: 'ann' });
+    seedTank(connection, owner, { versions: [{ enemy: true, player: false }] });
+    seedTank(connection, owner, { versions: [{ enemy: false, player: true }] });
+    const both = seedTank(connection, owner, { versions: [{ enemy: true, player: true }] });
+    expect(ids((await get('/tanks?type=both')).body)).toEqual([both]);
+    expect(ids((await get('/tanks?tier=1&type=both')).body)).toEqual([both]);
+    expect(ids((await get('/tanks?tier=2&type=both')).body)).toEqual([]);
+  });
+
+  test('one search finds a part of a tank name or of a publisher handle, whatever the case', async () => {
+    const { connection, get } = setup();
+    const ann = addUser(connection, { handle: 'FoamWright' });
+    const bob = addUser(connection, { handle: 'bob' });
+    const byName = seedTank(connection, bob, { name: 'Foam Fortress' });
+    const byHandle = seedTank(connection, ann, { name: 'Pops' });
+    seedTank(connection, bob, { name: 'Drain Dragon' });
+    const found = async (q: string) => [...ids((await get(`/tanks?q=${q}`)).body)].sort();
+    expect(await found('foam')).toEqual([byName, byHandle].sort());
+    expect(await found('FORT')).toEqual([byName]);
+    expect(await found('wright')).toEqual([byHandle]);
+    expect(await found('nothing')).toEqual([]);
+    // A space in the text is part of it; the text is not a pattern (no % or _ means anything).
+    expect(await found('foam%20f')).toEqual([byName]);
+    expect(await found('%25')).toEqual([]);
+    expect(await found('_')).toEqual([]);
+    // It narrows the other filters instead of replacing them.
+    expect(ids((await get('/tanks?q=foam&tier=2')).body)).toEqual([]);
+  });
+
+  test('the publisher filter lists the tanks of one publisher id, and not those of a deleted account', async () => {
+    const { connection, get } = setup();
+    const ann = addUser(connection, { handle: 'Ann' });
+    const bob = addUser(connection, { handle: 'bob' });
+    const gone = addUser(connection, { deletedAt: NOW });
+    const hers = seedTank(connection, ann);
+    seedTank(connection, bob);
+    seedTank(connection, gone);
+    expect(ids((await get(`/tanks?publisher=${ann}`)).body)).toEqual([hers]);
+    const nobody = await get('/tanks?publisher=unknown');
+    expect(nobody.response.status).toBe(200);
+    expect(nobody.body.items).toEqual([]);
+    expect((await get(`/tanks?publisher=${gone}`)).body.items).toEqual([]);
   });
 
   test('the type filter keeps a tank marked for that role, and a tank marked for both is in both', async () => {
@@ -188,25 +254,21 @@ describe('what a list holds', () => {
     expect(ids((await get('/tanks?tier=1&type=player')).body)).toEqual([id]);
   });
 
-  test('the author filter finds the handle, whatever its case, and an unknown author finds nothing', async () => {
-    const { connection, get } = setup();
-    const ann = addUser(connection, { handle: 'Ann' });
-    const bob = addUser(connection, { handle: 'bob' });
-    const hers = seedTank(connection, ann);
-    seedTank(connection, bob);
-    expect(ids((await get('/tanks?tier=1&author=ann')).body)).toEqual([hers]);
-    expect(ids((await get('/tanks?tier=1&author=ANN')).body)).toEqual([hers]);
-    const nobody = await get('/tanks?tier=1&author=carol');
-    expect(nobody.response.status).toBe(200);
-    expect(nobody.body.items).toEqual([]);
-  });
-
-  test('a tank the author hid from their own page is still in the list and found by its author', async () => {
+  test('a tank its publisher hid is in no list, no search and not on the publisher page, but its own address shows it (decision 110)', async () => {
     const { connection, get } = setup();
     const ann = addUser(connection, { handle: 'ann' });
-    const hidden = seedTank(connection, ann, { hidden: true });
-    expect(ids((await get('/tanks?tier=1')).body)).toEqual([hidden]);
-    expect(ids((await get('/tanks?tier=1&author=ann')).body)).toEqual([hidden]);
+    const shown = seedTank(connection, ann, { name: 'Shown' });
+    const hidden = seedTank(connection, ann, { name: 'Hidden', hidden: true });
+    expect(ids((await get('/tanks?tier=1')).body)).toEqual([shown]);
+    expect(ids((await get('/tanks')).body)).toEqual([shown]);
+    expect(ids((await get('/tanks?q=hidden')).body)).toEqual([]);
+    expect(ids((await get('/tanks?q=ann')).body)).toEqual([shown]);
+    expect(ids((await get(`/tanks?publisher=${ann}`)).body)).toEqual([shown]);
+    expect((await get('/tanks')).body.total).toBe(1);
+    // By its link it is there, with its versions.
+    const direct = await get(`/tanks/${hidden}`);
+    expect(direct.response.status).toBe(200);
+    expect(direct.body.name).toBe('Hidden');
   });
 
   test('a removed tank is in no list, and restoring it brings it back', async () => {
@@ -251,7 +313,7 @@ describe('what a list holds', () => {
       {
         id,
         name: 'Pops',
-        publisher: { handle: 'ann' },
+        publisher: { id: ann, handle: 'ann' },
         version: 1,
         code,
         tier: fields.tier,
@@ -276,14 +338,14 @@ describe('what a list holds', () => {
     expect(body.items.map((i: { fromLevel: unknown }) => i.fromLevel)).toEqual([null, null]);
   });
 
-  test('a deleted publisher has no handle', async () => {
+  test('a deleted publisher has no handle and no id, so there is no page to go to', async () => {
     const { connection, get } = setup();
     const gone = addUser(connection, { deletedAt: NOW });
     seedTank(connection, gone);
     const { body } = await get('/tanks?tier=1');
-    expect(body.items[0].publisher).toEqual({ handle: null });
-    // And no author filter can name them.
-    expect((await get('/tanks?tier=1&author=null')).body.items).toEqual([]);
+    expect(body.items[0].publisher).toEqual({ id: null, handle: null });
+    // And the search for the word "null" does not find them.
+    expect((await get('/tanks?q=null')).body.items).toEqual([]);
   });
 });
 
@@ -459,7 +521,7 @@ describe('one tank and its versions', () => {
     expect(body).toMatchObject({
       id,
       name: 'Pops',
-      publisher: { handle: 'ann' },
+      publisher: { id: expect.any(String), handle: 'ann' },
       latestVersion: 2,
       uses: { total: 3, recent: 3 },
       version: {
@@ -543,7 +605,7 @@ describe('one tank and its versions', () => {
   test('a deleted publisher shows no handle', async () => {
     const { connection, get } = setup();
     const id = seedTank(connection, addUser(connection, { deletedAt: NOW }));
-    expect((await get(`/tanks/${id}`)).body.publisher).toEqual({ handle: null });
+    expect((await get(`/tanks/${id}`)).body.publisher).toEqual({ id: null, handle: null });
   });
 
   test('a stored version never gets a field the sender made up: only the columns are shown', async () => {
@@ -586,7 +648,7 @@ describe('a public read is open and cacheable, and never tied to a login', () =>
 
   test('an error is never cacheable, but still open to read', async () => {
     const { app } = setup();
-    for (const path of ['/tanks', '/tanks/unknown']) {
+    for (const path of ['/tanks?tier=0', '/tanks/unknown']) {
       const response = await app.request(path);
       expect(response.status >= 400, path).toBe(true);
       expect(response.headers.get('cache-control'), path).toBe('no-store');

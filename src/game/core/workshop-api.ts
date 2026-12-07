@@ -12,19 +12,29 @@ import { TIER_COUNT } from './tiers';
 export const WORKSHOP_SORTS = ['newest', 'updated', 'most-used', 'most-used-recent'] as const;
 export type WorkshopSort = (typeof WORKSHOP_SORTS)[number];
 export const DEFAULT_WORKSHOP_SORT: WorkshopSort = 'newest';
-export type WorkshopType = 'player' | 'enemy';
+/** `both`: only tanks marked for both roles (decision 99). */
+export type WorkshopType = 'player' | 'enemy' | 'both';
+export const WORKSHOP_TYPES: readonly WorkshopType[] = ['player', 'enemy', 'both'];
 
-/** What a list asks for. The tier is required (plan: "the tier filter is required"). */
+/**
+ * What a list asks for. No tier is every tier ("All", decision 107, which replaces the plan's
+ * "required tier filter").
+ */
 export interface WorkshopQuery {
-  tier: number;
+  tier?: number;
   type?: WorkshopType;
-  author?: string;
+  /** The search box: a part of a tank's name or of a publisher's handle (decision 98). */
+  q?: string;
+  /** The publisher's id, for the publisher page (decision 122). */
+  publisher?: string;
   sort?: WorkshopSort;
   /** From 1. */
   page?: number;
 }
 
 export interface WorkshopPublisher {
+  /** The id the publisher's page is addressed by; `null` for a deleted account (no page). */
+  id: string | null;
   /** `null`: the account was deleted, shown as "deleted user". */
   handle: string | null;
 }
@@ -103,8 +113,8 @@ export class WorkshopAnswerError extends Error {
 
 // ---- Addresses -------------------------------------------------------------------------------
 
-/** The longest author handle the list address takes (the server's limit). */
-export const MAX_AUTHOR_LENGTH = 64;
+/** The longest search text the list address takes (the server's limit). */
+export const MAX_SEARCH_LENGTH = 64;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function isWorkshopId(id: unknown): id is string {
@@ -121,18 +131,25 @@ function wholeNumber(value: unknown, min: number, max: number): value is number 
  * API would refuse, so a bad call never leaves the game.
  */
 export function workshopListPath(query: WorkshopQuery): string {
-  if (!wholeNumber(query.tier, 1, TIER_COUNT))
-    throw new WorkshopAnswerError(`the tier must be a whole number from 1 to ${TIER_COUNT}`);
-  const parts = [`tier=${query.tier}`];
+  const parts: string[] = [];
+  if (query.tier !== undefined) {
+    if (!wholeNumber(query.tier, 1, TIER_COUNT))
+      throw new WorkshopAnswerError(`the tier must be a whole number from 1 to ${TIER_COUNT}`);
+    parts.push(`tier=${query.tier}`);
+  }
   if (query.type !== undefined) {
-    if (query.type !== 'player' && query.type !== 'enemy')
-      throw new WorkshopAnswerError('the type must be "player" or "enemy"');
+    if (!WORKSHOP_TYPES.includes(query.type))
+      throw new WorkshopAnswerError('the type must be "player", "enemy" or "both"');
     parts.push(`type=${query.type}`);
   }
-  if (query.author !== undefined) {
-    if (query.author === '' || query.author.length > MAX_AUTHOR_LENGTH)
-      throw new WorkshopAnswerError(`the author must be 1 to ${MAX_AUTHOR_LENGTH} characters`);
-    parts.push(`author=${encodeURIComponent(query.author)}`);
+  if (query.q !== undefined) {
+    if (query.q.trim() === '' || query.q.length > MAX_SEARCH_LENGTH)
+      throw new WorkshopAnswerError(`the search must be 1 to ${MAX_SEARCH_LENGTH} characters`);
+    parts.push(`q=${encodeURIComponent(query.q)}`);
+  }
+  if (query.publisher !== undefined) {
+    if (!isWorkshopId(query.publisher)) throw new WorkshopAnswerError('not a publisher id');
+    parts.push(`publisher=${query.publisher}`);
   }
   if (query.sort !== undefined && query.sort !== DEFAULT_WORKSHOP_SORT) {
     if (!WORKSHOP_SORTS.includes(query.sort)) throw new WorkshopAnswerError('unknown sort');
@@ -143,7 +160,7 @@ export function workshopListPath(query: WorkshopQuery): string {
       throw new WorkshopAnswerError('the page must be a whole number from 1 to 1000');
     parts.push(`page=${query.page}`);
   }
-  return `/tanks?${parts.join('&')}`;
+  return parts.length > 0 ? `/tanks?${parts.join('&')}` : '/tanks';
 }
 
 /** The path of a tank, or of one of its versions. */
@@ -182,7 +199,15 @@ const orNull = <T>(value: unknown, read: (v: unknown) => T): T | null =>
 function readPublisher(value: unknown): WorkshopPublisher {
   const o = record(value, 'the publisher');
   // No handle limit of its own: a long handle must not make every page that shows it unusable.
-  return { handle: orNull(o.handle, (h) => text(h, 'the handle', 1000)) };
+  const handle = orNull(o.handle, (h) => text(h, 'the handle', 1000)),
+    id = orNull(o.id, (v) => {
+      if (!isWorkshopId(v)) throw new WorkshopAnswerError('a publisher id is not an id');
+      return v;
+    });
+  // A deleted account has neither: a page needs both, and a half publisher is no publisher.
+  if ((handle === null) !== (id === null))
+    throw new WorkshopAnswerError('the publisher has a handle or an id, not one of them');
+  return { id, handle };
 }
 function readUses(value: unknown): WorkshopUses {
   const o = record(value, 'the uses');
