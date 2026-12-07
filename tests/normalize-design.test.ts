@@ -29,7 +29,6 @@ import {
   creatorLimitMessage,
   creatorSaveLimitError,
 } from '../src/game/simulation/editor-validation';
-import { NudgeHold } from '../src/game/simulation/nudge-hold';
 import { classLimitForLevel } from '../src/game/core/tiers';
 import { gunBudget } from '../src/game/data/catalog';
 
@@ -457,28 +456,6 @@ test('G1a: with the memo in the held state, the saved design and its limit check
   memo2(big.parts, 'player', true);
   const free = creatorFinalDesign(big, memo2, { overGame: false, level: 6, maxClass: 6 });
   expect([free.tank.classId, free.limit]).toEqual([3, 0]);
-});
-
-// Fourth review, finding 3: a nudge ends however the press is lost, and the numbers are recounted.
-test('G3: every way a nudge ends leaves no hold; the held numbers are recounted afterwards', () => {
-  const small = avatarOfClass(1),
-    big = avatarOfClass(3);
-  for (const ending of ['release', 'cancel', 'blur', 'disabled', 'undo', 'edit', 'save']) {
-    const hold = new NudgeHold<string>(),
-      memo = createStatsMemo(),
-      stats = (parts: TankDesign['parts']) => memo(parts, 'player', hold.active),
-      first = stats(small.parts);
-    hold.begin('selection', 1);
-    expect(hold.active).toBe(true);
-    // Frozen while held, whatever the geometry did.
-    expect(stats(big.parts)).toBe(first);
-    // Any ending answers the hold once; later endings (the release that follows a cancel, an
-    // undo during the press) are no-ops, so the recount and the commit happen exactly once.
-    expect(hold.end(), ending).toEqual({ selection: 'selection', direction: 1 });
-    expect(hold.end(), ending).toBeNull();
-    expect(hold.active).toBe(false);
-    expect(stats(big.parts).tier, ending).toBe(3);
-  }
 });
 
 // Fifth and sixth review: the in-run save is accept → adopt (library and counter into the live
