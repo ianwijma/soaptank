@@ -48,9 +48,13 @@ test('a subscribed tank the workshop no longer has is dropped, and the player is
   await page.route(API_HOST, (route) => {
     const url = new URL(route.request().url());
     seen.push(url.pathname + url.search);
+    const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+    // The tank's own page says "no such tank": that confirms the removal.
+    if (url.pathname.startsWith('/tanks/'))
+      return route.fulfill({ status: 404, headers: cors, body: '{}' });
     return route.fulfill({
       status: 200,
-      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+      headers: cors,
       body: JSON.stringify({ exist: ['kept-1'] }),
     });
   });
@@ -62,7 +66,7 @@ test('a subscribed tank the workshop no longer has is dropped, and the player is
   await expect
     .poll(async () => (await stored(page)).subscriptions.map((s: { id: string }) => s.id))
     .toEqual(['kept-1']);
-  expect(seen).toEqual(['/exists?tanks=kept-1,gone-1']);
+  expect(seen).toEqual(['/exists?tanks=kept-1,gone-1', '/tanks/gone-1']);
 });
 
 test('with the workshop out of reach nothing is dropped and nothing is said', async ({ page }) => {

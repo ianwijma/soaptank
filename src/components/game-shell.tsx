@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
+import type { Subscription } from '@/game/core/subscriptions';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
 import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
@@ -1197,13 +1198,21 @@ export default function GameShell() {
   // who holds subscribed tanks asks the workshop which of them are still there and drops the rest.
   // A workshop that does not answer drops nothing, and the game never waits for it.
   const removalChecked = useRef(0);
+  // The subscriptions as they are now, for an answer that comes in after the player changed them.
+  const subscriptionsNow = useRef<readonly Subscription[]>([]);
+  subscriptionsNow.current = profile?.subscriptions ?? [];
   useEffect(() => {
     if (!pack || !profile || removalChecked.current === session) return;
     removalChecked.current = session;
     if (profile.subscriptions.length === 0) return;
-    void removedSubscriptions(profile.subscriptions).then((removed) => {
+    void removedSubscriptions(profile.subscriptions).then((answered) => {
       // The player left this profile meanwhile: the answer is not theirs to act on.
-      if (removed.length === 0 || session !== liveSession.current) return;
+      if (answered.length === 0 || session !== liveSession.current) return;
+      // A tank the player unsubscribed from meanwhile is not told about.
+      const removed = answered.filter((gone) =>
+        subscriptionsNow.current.some((held) => held.id === gone.id),
+      );
+      if (removed.length === 0) return;
       updateProfile((p) => dropRemovedProfile(p, removed));
       setAddressNotice(removedNotice(removed));
     });

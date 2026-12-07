@@ -1,8 +1,8 @@
 import type { Subscription } from '../core/subscriptions';
 import type { Profile } from '../core/types';
-import { EXISTS_MAX_IDS } from '../core/workshop-api';
+import { EXISTS_MAX_IDS, isWorkshopId } from '../core/workshop-api';
 import { unsubscribeProfile } from './workshop-library';
-import { workshop, type WorkshopClient } from './workshop-client';
+import { WorkshopError, workshop, type WorkshopClient } from './workshop-client';
 
 /**
  * Removed tanks leave the device (plan, workstream G, "Limits of removal": "Copies already
@@ -10,8 +10,10 @@ import { workshop, type WorkshopClient } from './workshop-client';
  * client work G19). A removed tank is hidden from everyone, so a subscription to it can never be
  * picked up again: when the game can reach the workshop it asks which of the subscribed tanks are
  * still there, in one request for up to 100, and drops the ones that are not. A tank the player
- * copied to their library is their own and stays. Only the workshop's own answer drops a tank: no
- * answer (offline, an error, a server that does not know the call yet) drops nothing.
+ * copied to their library is their own and stays. Only the workshop's own word drops a tank: no
+ * answer (offline, an error, a server that does not know the call yet) drops nothing, and a tank
+ * the list leaves out is dropped only when its own page says "no such tank" too (a list that was
+ * cached, or came from a server that lost its data, must not take every tank at once).
  */
 
 /**
@@ -23,13 +25,28 @@ export async function removedSubscriptions(
   client: () => WorkshopClient = workshop,
 ): Promise<Subscription[]> {
   const gone: Subscription[] = [];
-  for (let start = 0; start < subscriptions.length; start += EXISTS_MAX_IDS) {
-    const chunk = subscriptions.slice(start, start + EXISTS_MAX_IDS);
+  // A stored id the workshop could not have given (an odd old record) is not asked about, so it
+  // can neither be dropped nor stop the others from being looked at.
+  const askable = subscriptions.filter((held) => isWorkshopId(held.id));
+  for (let start = 0; start < askable.length; start += EXISTS_MAX_IDS) {
+    const chunk = askable.slice(start, start + EXISTS_MAX_IDS);
+    let missing: Subscription[];
     try {
       const exist = new Set(await client().exists(chunk.map((held) => held.id)));
-      gone.push(...chunk.filter((held) => !exist.has(held.id)));
+      missing = chunk.filter((held) => !exist.has(held.id));
     } catch {
       // This part could not be answered; it is looked at again the next time the game starts.
+      continue;
+    }
+    // A tank is dropped for good, so the list's word is checked against the tank's own address:
+    // a list that was cached, or came from a server that lost its data, must not take every tank
+    // at once on its own. Only "no such tank" confirms; anything else keeps the tank.
+    for (const held of missing) {
+      try {
+        await client().tank(held.id);
+      } catch (error) {
+        if (error instanceof WorkshopError && error.kind === 'not-found') gone.push(held);
+      }
     }
   }
   return gone;

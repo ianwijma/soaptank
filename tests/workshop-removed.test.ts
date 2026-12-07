@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { defaultProfile } from '../src/game/core/profile-validation';
 import type { Subscription } from '../src/game/core/subscriptions';
-import { EXISTS_MAX_IDS } from '../src/game/core/workshop-api';
+import { EXISTS_MAX_IDS, readWorkshopTank, type WorkshopTank } from '../src/game/core/workshop-api';
 import { WorkshopError, type WorkshopClient } from '../src/game/services/workshop-client';
 import {
   dropRemovedProfile,
@@ -20,12 +20,47 @@ const held = (id: string, name = id): Subscription => ({
   uses: 0,
 });
 
-/** A client whose `exists` answers `reply` for each request, and records the ids asked. */
-function fake(reply: (ids: readonly string[], call: number) => string[] | WorkshopError) {
+/** The tank page of a tank that is there. */
+function page(id: string): WorkshopTank {
+  const summary = {
+    version: 1,
+    changeNote: null,
+    publishedAt: 1,
+    tier: 1,
+    usableAsEnemy: true,
+    usableByPlayer: true,
+  };
+  return readWorkshopTank({
+    id,
+    name: id,
+    publisher: { id: 'p', handle: 'ann' },
+    latestVersion: 1,
+    uses: { total: 1, recent: 1 },
+    createdAt: 1,
+    updatedAt: 2,
+    version: { ...summary, code: 'code', fromLevel: null, stats: null, statsVersion: 1 },
+    versions: [summary],
+  });
+}
+
+/**
+ * A client whose `exists` answers `reply` for each request, and records the ids asked. The tank
+ * page of a tank says "no such tank" unless `there` names it (or `tankError` is another failure).
+ */
+function fake(
+  reply: (ids: readonly string[], call: number) => string[] | WorkshopError,
+  options: { there?: string[]; tankError?: WorkshopError } = {},
+) {
   const asked: (readonly string[])[] = [];
+  const looked: string[] = [];
   const client: () => WorkshopClient = () => ({
     list: () => Promise.reject(new WorkshopError('refused', 'no list')),
-    tank: () => Promise.reject(new WorkshopError('refused', 'no tank')),
+    tank: async (id) => {
+      looked.push(id);
+      if (options.tankError) throw options.tankError;
+      if (options.there?.includes(id)) return page(id);
+      throw new WorkshopError('not-found', 'No such tank.');
+    },
     exists: async (ids) => {
       asked.push(ids);
       const result = reply(ids, asked.length - 1);
@@ -33,7 +68,7 @@ function fake(reply: (ids: readonly string[], call: number) => string[] | Worksh
       return result;
     },
   });
-  return { client, asked };
+  return { client, asked, looked };
 }
 
 describe('which subscribed tanks the workshop no longer has', () => {
@@ -43,6 +78,29 @@ describe('which subscribed tanks the workshop no longer has', () => {
     const gone = await removedSubscriptions(subs, server.client);
     expect(gone.map((s) => s.id)).toEqual(['b']);
     expect(server.asked).toEqual([['a', 'b', 'c']]);
+  });
+
+  test('a tank the list leaves out but whose own page is there is kept (a stale or lost list)', async () => {
+    const subs = [held('a'), held('b')];
+    const server = fake(() => [], { there: ['a', 'b'] });
+    expect(await removedSubscriptions(subs, server.client)).toEqual([]);
+    expect(server.looked).toEqual(['a', 'b']);
+  });
+
+  test('only "no such tank" confirms a removal: any other failure of the page keeps the tank', async () => {
+    const subs = [held('a')];
+    for (const kind of ['off', 'unreachable', 'refused', 'server', 'bad-answer'] as const) {
+      const server = fake(() => [], { tankError: new WorkshopError(kind, 'x') });
+      expect(await removedSubscriptions(subs, server.client)).toEqual([]);
+    }
+  });
+
+  test('an id the workshop could not have given is not asked about, and the others still are', async () => {
+    const subs = [held('a'), held('not an id!'), held('b')];
+    const server = fake((ids) => ids.filter((id) => id !== 'b'));
+    const gone = await removedSubscriptions(subs, server.client);
+    expect(gone.map((s) => s.id)).toEqual(['b']);
+    expect(server.asked).toEqual([['a', 'b']]);
   });
 
   test('everything is kept when everything exists, and no request is made for none', async () => {

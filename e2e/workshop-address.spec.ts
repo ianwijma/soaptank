@@ -54,7 +54,9 @@ async function fakeWorkshop(
   const seen: string[] = [];
   await page.route(API_HOST, async (route) => {
     const url = new URL(route.request().url());
-    seen.push(url.pathname);
+    // The start-up check for removed tanks (G19, `/exists`) is its own spec's business: these tests
+    // are about the calls an address makes for a tank.
+    if (url.pathname !== '/exists') seen.push(url.pathname);
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
     const [, , id, , version] = url.pathname.split('/');
     const tank = tanks[id];
