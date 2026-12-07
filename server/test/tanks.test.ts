@@ -134,6 +134,14 @@ describe('the address of a list', () => {
     await refused('/tanks?q=%20%20', 'q');
     await refused(`/tanks?q=${'a'.repeat(MAX_SEARCH_LENGTH + 1)}`, 'q');
   });
+  test('a search has one spelling: lower case, trimmed, one space (so the cache sees one address)', async () => {
+    await refused('/tanks?q=Foam', 'q');
+    await refused('/tanks?q=%20foam', 'q');
+    await refused('/tanks?q=foam%20', 'q');
+    await refused('/tanks?q=foam%20%20fort', 'q');
+    const { get } = setup();
+    expect((await get('/tanks?q=foam%20fort')).response.status).toBe(200);
+  });
   test('refuses a publisher that is not an id', async () => {
     await refused('/tanks?publisher=', 'publisher');
     await refused('/tanks?publisher=a%20b', 'publisher');
@@ -199,7 +207,7 @@ describe('what a list holds', () => {
     seedTank(connection, bob, { name: 'Drain Dragon' });
     const found = async (q: string) => [...ids((await get(`/tanks?q=${q}`)).body)].sort();
     expect(await found('foam')).toEqual([byName, byHandle].sort());
-    expect(await found('FORT')).toEqual([byName]);
+    expect(await found('fort')).toEqual([byName]);
     expect(await found('wright')).toEqual([byHandle]);
     expect(await found('nothing')).toEqual([]);
     // A space in the text is part of it; the text is not a pattern (no % or _ means anything).

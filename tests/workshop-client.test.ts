@@ -134,6 +134,12 @@ describe('the addresses the client builds', () => {
     expect(workshopListPath({ type: 'player' })).toBe('/tanks?type=player');
   });
 
+  test('a search is sent in its one spelling, as the server requires it', () => {
+    expect(workshopListPath({ q: '  Foam   FORT ' })).toBe('/tanks?q=foam%20fort');
+    // Only the letters A to Z are folded: the server's lower() folds no others.
+    expect(workshopListPath({ q: 'ÉCLAIR' })).toBe('/tanks?q=%C3%89clair');
+  });
+
   test('a search is encoded so it cannot add a part to the address', () => {
     expect(workshopListPath({ q: 'a&page=9#x' })).toBe('/tanks?q=a%26page%3D9%23x');
   });

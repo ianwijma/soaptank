@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { designPartsFromBuild } from '../../../src/game/core/tank-build';
 import { decodeBuildCode } from '../../../src/game/core/tank-code-v2';
 import { TIER_COUNT } from '../../../src/game/core/tiers';
+import { MAX_SEARCH_LENGTH, normalSearch } from '../../../src/game/core/workshop-api';
 import { usableFromLevel } from '../../../src/game/simulation/tank-stats';
 import type { Connection } from '../db';
 import { tanks, tankVersions, useCounts, users } from '../schema';
@@ -30,11 +31,8 @@ import { LIST_CACHE_SECONDS, openToAnySite, publicRead } from './public';
 export const PAGE_SIZE = 20;
 /** The furthest page that is answered, so no one asks for an offset the table cannot use. */
 export const MAX_PAGE = 1000;
-/**
- * The longest search text that is read (a tank name is at most 24 characters and a handle 32, so
- * a longer text could never match one). UNCONFIRMED starting value.
- */
-export const MAX_SEARCH_LENGTH = 64;
+// The longest search text, and its one spelling, are the game client's too (`core/workshop-api.ts`).
+export { MAX_SEARCH_LENGTH };
 /** "Recent" use is the past 30 days, today included. */
 export const RECENT_DAYS = 30;
 
@@ -110,8 +108,15 @@ export function readListQuery(queries: Record<string, string[]>): ListQuery {
     throw new BadQuery('type', 'The type is "player", "enemy" or "both".');
 
   const q = one('q');
-  if (q !== undefined && (q.trim() === '' || q.length > MAX_SEARCH_LENGTH))
+  if (q !== undefined && (q === '' || q.length > MAX_SEARCH_LENGTH))
     throw new BadQuery('q', `The search is 1 to ${MAX_SEARCH_LENGTH} characters.`);
+  // One spelling for one answer, so the cache and a purge by address see one address: the text
+  // is already what `normalSearch` makes of it.
+  if (q !== undefined && q !== normalSearch(q))
+    throw new BadQuery(
+      'q',
+      'The search is in its one spelling: trimmed, one space, A to Z in lower case.',
+    );
 
   const publisher = one('publisher');
   if (publisher !== undefined && !ID.test(publisher))
@@ -192,8 +197,9 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
     }
 
     const uses = useFigures(now());
-    // Case is not told apart, so "FOAM" finds "Foam Fortress" (SQLite folds the letters a to z).
-    const needle = query.q?.trim().toLowerCase();
+    // Case is not told apart, so "foam" finds "Foam Fortress". SQLite folds only the letters A to
+    // Z, so the needle is folded the same way (`normalSearch`), and no other letter is.
+    const needle = query.q;
     const conditions: (SQL | undefined)[] = [
       isNull(tanks.removedAt),
       // A tank its publisher hid is in no list and no search, whoever asks: it is reached by its

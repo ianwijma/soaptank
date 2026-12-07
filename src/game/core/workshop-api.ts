@@ -113,8 +113,24 @@ export class WorkshopAnswerError extends Error {
 
 // ---- Addresses -------------------------------------------------------------------------------
 
-/** The longest search text the list address takes (the server's limit). */
+/**
+ * The longest search text the list address takes (a tank name is at most 24 characters and a handle
+ * 32, so a longer text could never match one). UNCONFIRMED starting value.
+ */
 export const MAX_SEARCH_LENGTH = 64;
+
+/**
+ * A search in its one spelling: runs of white space are one space, no space at either end, and the
+ * letters A to Z in lower case. The server's list folds case with SQLite's `lower`, which knows
+ * only A to Z, so no other letter is folded here (an "É" matches "É", not "é"). The client sends
+ * this form and the server refuses any other, so one search is one cached address.
+ */
+export function normalSearch(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+}
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function isWorkshopId(id: unknown): id is string {
@@ -143,9 +159,10 @@ export function workshopListPath(query: WorkshopQuery): string {
     parts.push(`type=${query.type}`);
   }
   if (query.q !== undefined) {
-    if (query.q.trim() === '' || query.q.length > MAX_SEARCH_LENGTH)
+    const q = normalSearch(query.q);
+    if (q === '' || q.length > MAX_SEARCH_LENGTH)
       throw new WorkshopAnswerError(`the search must be 1 to ${MAX_SEARCH_LENGTH} characters`);
-    parts.push(`q=${encodeURIComponent(query.q)}`);
+    parts.push(`q=${encodeURIComponent(q)}`);
   }
   if (query.publisher !== undefined) {
     if (!isWorkshopId(query.publisher)) throw new WorkshopAnswerError('not a publisher id');
