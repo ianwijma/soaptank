@@ -1,5 +1,9 @@
 import { Hono } from 'hono';
 import { databaseAnswers, type Connection } from './db';
+import { tankRoutes, type TankRoutesOptions } from './routes/tanks';
+
+/** What a test may hand to the app: today only the clock. The program passes nothing. */
+export type AppOptions = TankRoutesOptions;
 
 /**
  * The HTTP app. It is a plain `fetch` handler built from what it is given (the database), so a
@@ -7,7 +11,7 @@ import { databaseAnswers, type Connection } from './db';
  * the same handler to `Bun.serve`. The app keeps nothing in memory between requests: all state is
  * in the one database file (plan, section 4, "Backend").
  */
-export function createApp(connection: Connection) {
+export function createApp(connection: Connection, options: AppOptions = {}) {
   const app = new Hono();
 
   // The container's liveness and readiness probe, like the game's own (docs/deployment.md). It
@@ -18,6 +22,9 @@ export function createApp(connection: Connection) {
       'Cache-Control': 'no-store',
     });
   });
+
+  // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
+  app.route('/', tankRoutes(connection, options));
 
   // Answers are JSON, and errors never carry a stack or a message from inside the program.
   app.notFound((c) => c.json({ error: 'not_found' }, 404, { 'Cache-Control': 'no-store' }));
