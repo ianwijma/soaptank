@@ -39,10 +39,10 @@ import {
   hitRingRadius,
   type MirrorLine,
 } from '@/game/render/editor-canvas-view';
-import { tankShapes } from '@/game/render/tank-shapes';
+import { TankPose, tankShapes, type TankShape } from '@/game/render/tank-shapes';
 import { dragPress, pressAt, releasePress, type Press } from '@/game/simulation/editor-gesture';
 import { type PartSelection, emptySelection } from '@/game/simulation/editor-selection';
-import { paintShapes } from '../tank-card-renderer';
+import { CARD_FRAME_MS, CARD_MAX_STALL_MS, paintShapes } from '../tank-card-renderer';
 import { EditorMinimap } from './editor-minimap';
 
 /** Pixels a press may move and still be a click. */
@@ -69,8 +69,11 @@ export function EditorCanvas({
   onParts,
   onCommit,
   onPlace,
+  animate = false,
   children,
 }: {
+  /** The tank plays the game's animation (decision 156); off, it stands still. */
+  animate?: boolean;
   /** The selected parts (whole mirror groups, the copies faded). */
   selection: PartSelection;
   onSelect: (selection: PartSelection) => void;
@@ -130,6 +133,32 @@ export function EditorCanvas({
   const shapes = useMemo(() => tankShapes({ parts: [...parts] }), [parts]),
     reach = useMemo(() => artworkReach(shapes, parts), [shapes, parts]),
     ring = CLASS_RINGS[Math.max(0, Math.min(CLASS_RINGS.length, tier) - 1)];
+  // The animation: the game's own pose of the tank (`TankPose`), stepped at the card's 30 frames a
+  // second. Hit tests and the reach read the still shapes; only the drawing is moved on. An edit
+  // starts the pose again (the drawing keeps the still shapes until the new pose has a frame).
+  const [played, setPlayed] = useState<{ parts: readonly TankPart[]; shapes: TankShape[] } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!animate) return;
+    const pose = new TankPose({ parts: [...parts] });
+    let last: number | null = null,
+      owed = 0,
+      request = 0;
+    const tick = (now: number) => {
+      request = requestAnimationFrame(tick);
+      owed += Math.min(CARD_MAX_STALL_MS, last === null ? 0 : now - last);
+      last = now;
+      const frames = Math.floor(owed / CARD_FRAME_MS);
+      if (!frames) return;
+      owed -= frames * CARD_FRAME_MS;
+      for (let i = 0; i < frames; i++) pose.step();
+      setPlayed({ parts, shapes: pose.shapes() });
+    };
+    request = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(request);
+  }, [animate, parts]);
+  const drawn = animate && played?.parts === parts ? played.shapes : shapes;
   const fit = (size: Viewport): EditorView => {
     const reachOf = new Map(parts.map((p) => [p, reach.get(p.key)] as const));
     return fitTank(parts, size, ring, (part) =>
@@ -182,7 +211,7 @@ export function EditorCanvas({
     drawBackdrop(ctx, view, viewport, dpr, { rings: CLASS_RINGS, tier, lines });
     paintShapes(
       ctx,
-      shapes,
+      drawn,
       {
         x: (viewport.width / 2 - view.centerX * view.zoom) * dpr,
         y: (viewport.height / 2 - view.centerY * view.zoom) * dpr,
@@ -208,7 +237,7 @@ export function EditorCanvas({
       reach,
     );
     if (marquee) drawMarquee(ctx, dpr, marquee.from, marquee.to);
-  }, [view, viewport, shapes, reach, parts, tier, lines, invalid, selected, ghosts, marquee, dpr]);
+  }, [view, viewport, drawn, reach, parts, tier, lines, invalid, selected, ghosts, marquee, dpr]);
 
   // The wheel zooms around the pointer. It is a native listener: a React one cannot stop the page
   // from scrolling.
@@ -405,6 +434,7 @@ export function EditorCanvas({
       data-invalid={invalid.size}
       data-hit-rings={parts.filter((p) => hitRingRadius(p) > 0).length}
       data-placing={onPlace ? '' : undefined}
+      data-animation={animate ? 'on' : 'off'}
       data-selected={selection.keys.length}
       data-view={`${view.zoom} ${view.centerX} ${view.centerY}`}
       data-mirror-lines={lines.join(' ')}

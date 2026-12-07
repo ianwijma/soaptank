@@ -1274,6 +1274,14 @@
 .editor-overflow-item:disabled {
   opacity: 0.35;
 }
+/* The tick of a checked item (the animation switch), in the width of an item's icon. */
+.editor-overflow-check {
+  flex: none;
+  width: 20px;
+  text-align: center;
+  font-weight: bold;
+  color: #8ff0a4;
+}
 .editor-phone-meters {
   display: grid;
   grid-template-columns: 1fr 1fr;

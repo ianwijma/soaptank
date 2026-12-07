@@ -289,6 +289,10 @@ test.describe('on a phone held upright', () => {
       'Share',
       'Publish',
     ]);
+    // The animation switch (decision 156) is the menu's one checkable item, off at first.
+    const animation = menu.getByRole('menuitemcheckbox', { name: 'Animation' });
+    await expect(animation).toHaveAttribute('aria-checked', 'false');
+    expect((await box(animation)).height).toBeGreaterThanOrEqual(44);
     // Publish waits for its step (workstream G); the others work.
     await expect(menu.getByRole('menuitem', { name: 'Save' })).toBeEnabled();
     await expect(menu.getByRole('menuitem', { name: 'Publish' })).toBeDisabled();
