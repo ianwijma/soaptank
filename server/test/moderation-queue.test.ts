@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { MAX_REASON_LENGTH } from '../src/moderation-actions';
+import { purgeQuietly } from '../src/purge';
 import { livePackEntries, purgePathsOfTank } from '../src/removal';
 import { moderationLog, packEntries, packs, reports, tanks, users } from '../src/schema';
 import { NOW, addTank, addUser } from './helpers';
@@ -109,6 +110,53 @@ describe('GET /moderation/reports (the inbox)', () => {
     const response = await get(login({ role: 'moderator' }, false), '/moderation/reports');
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: 'powers_paused', because: 'two_step_off' });
+  });
+});
+
+describe('who sees reports on whose tank', () => {
+  test("a moderator's inbox and tank view leave out the tanks of the owner, of moderators and their own; the owner sees all", async () => {
+    const { connection, moderator, owner, get } = moderationWorld();
+    const ownerAccount = owner();
+    const modA = moderator();
+    const modB = moderator();
+    const player = addUser(connection, { handle: 'plain' });
+    const tanksOf = new Map<string, string>();
+    for (const [name, publisher] of [
+      ['owner', ownerAccount.userId],
+      ['modA', modA.userId],
+      ['modB', modB.userId],
+      ['player', player],
+    ] as const) {
+      const tank = addTank(connection, publisher, { name });
+      tanksOf.set(name, tank);
+      connection.sqlite.run(
+        "insert into reports (id, tank_id, reporter_id, reason, created_at) values (?, ?, ?, 'spam_or_copy', ?)",
+        [`r-${name}`, tank, addUser(connection), NOW],
+      );
+    }
+    const names = async (as: typeof modA) =>
+      (
+        (await (await get(as, '/moderation/reports')).json()) as {
+          total: number;
+          items: { name: string }[];
+        }
+      ).items
+        .map((i) => i.name)
+        .sort();
+    expect(await names(modA)).toEqual(['player']);
+    expect(await names(modB)).toEqual(['player']);
+    expect(await names(ownerAccount)).toEqual(['modA', 'modB', 'owner', 'player']);
+    expect(
+      (await (await get(modA, '/moderation/reports')).json()) as { total: number },
+    ).toMatchObject({ total: 1 });
+
+    for (const name of ['owner', 'modA', 'modB']) {
+      const response = await get(modA, `/moderation/tanks/${tanksOf.get(name)}`);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: 'forbidden' });
+    }
+    expect((await get(modA, `/moderation/tanks/${tanksOf.get('player')}`)).status).toBe(200);
+    expect((await get(ownerAccount, `/moderation/tanks/${tanksOf.get('modA')}`)).status).toBe(200);
   });
 });
 
@@ -236,6 +284,9 @@ describe('POST /moderation/tanks/:id/remove', () => {
       { reason: '   ' },
       { reason: 'x'.repeat(MAX_REASON_LENGTH + 1) },
       { reason: 'bad\u0000text' },
+      { reason: `reads ${String.fromCharCode(0x202e)}backwards` },
+      { reason: `zero${String.fromCharCode(0x200b)}width` },
+      { reason: `line${String.fromCharCode(0x2028)}separator` },
       { reason: 5 },
       { reason: null },
     ]) {
@@ -326,6 +377,19 @@ describe('POST /moderation/tanks/:id/remove', () => {
       expect(
         (await post(ownerAccount, `/moderation/tanks/${tank}/remove`, { reason: 'x' })).status,
       ).toBe(200);
+    }
+  });
+
+  test('a purge that never answers is given up on', async () => {
+    const original = console.error;
+    console.error = () => {};
+    try {
+      const never = { purge: () => new Promise<void>(() => {}) };
+      expect(await purgeQuietly(never, ['/tanks/x'], 20)).toBe(false);
+      expect(await purgeQuietly({ purge: async () => {} }, ['/tanks/x'], 20)).toBe(true);
+      expect(await purgeQuietly(never, [], 20)).toBe(true);
+    } finally {
+      console.error = original;
     }
   });
 

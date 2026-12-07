@@ -41,6 +41,8 @@ describe('the migrations', () => {
         'moderation_log_only_undone',
         'pack_entries_never_change',
         'pack_entries_never_deleted',
+        'reports_never_deleted',
+        'reports_only_handling_changes',
         'reports_reason_known',
         'packs_never_change',
         'packs_never_deleted',

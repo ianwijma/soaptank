@@ -19,13 +19,29 @@ export const noCachePurge: CachePurge = { purge: async () => {} };
  * retried by a job later and reported to the error tracker (neither exists yet), so for now it is
  * written to the error log. Returns whether the purge went through.
  */
-export async function purgeQuietly(cache: CachePurge, paths: readonly string[]): Promise<boolean> {
+export async function purgeQuietly(
+  cache: CachePurge,
+  paths: readonly string[],
+  timeoutMs = PURGE_TIMEOUT_MS,
+): Promise<boolean> {
   if (paths.length === 0) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await cache.purge(paths);
+    // A slow cache must not hold the moderator's answer: give up after a few seconds.
+    await Promise.race([
+      cache.purge(paths),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('cache purge timed out')), timeoutMs);
+      }),
+    ]);
     return true;
   } catch (error) {
     console.error('cache purge failed', error);
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+/** How long a purge may take before it is given up on. UNCONFIRMED starting value. */
+export const PURGE_TIMEOUT_MS = 5000;

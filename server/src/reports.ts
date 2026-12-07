@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
 import type { ReportReason } from '../../src/game/core/report-reasons';
 import type { Connection } from './db';
 import { newId } from './ids';
@@ -122,11 +122,15 @@ export interface InboxItem {
 
 /**
  * The inbox: every tank on show that has open reports, the one reported most recently first. A
- * removed tank has no open report left (removing confirms them), so none is in it.
+ * removed tank has no open report left (removing confirms them), so none is in it. `only` narrows
+ * it further (the route leaves out the tanks a moderator may not handle).
  */
-export function inbox(connection: Pick<Connection, 'db'>): { total: number; items: InboxItem[] } {
+export function inbox(
+  connection: Pick<Connection, 'db'>,
+  only?: SQL,
+): { total: number; items: InboxItem[] } {
   const { db } = connection;
-  const where = and(isNull(reports.handledAt), isNull(tanks.removedAt));
+  const where = and(isNull(reports.handledAt), isNull(tanks.removedAt), only);
   const newest = sql<number>`max(${reports.createdAt})`;
   const rows = db
     .select({
@@ -152,6 +156,7 @@ export function inbox(connection: Pick<Connection, 'db'>): { total: number; item
       .select({ n: sql<number>`count(distinct ${reports.tankId})` })
       .from(reports)
       .innerJoin(tanks, eq(tanks.id, reports.tankId))
+      .innerJoin(users, eq(users.id, tanks.ownerId))
       .where(where)
       .get()?.n ?? 0;
   return {

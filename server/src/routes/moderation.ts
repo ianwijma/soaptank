@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, ne, or } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { AuthConfig } from '../config';
 import type { Connection } from '../db';
@@ -62,7 +62,22 @@ export function moderationRoutes(connection: Connection, options: ModerationRout
   const seeReports = requireAction('view_and_confirm_reports', auth.ownerDiscordId, now);
   const banning = requireAction('ban_and_unban', auth.ownerDiscordId, now);
 
-  routes.get('/moderation/reports', seeReports, (c) => c.json(inbox(connection)));
+  // A moderator sees only the tanks they may handle: a report on the tank of the owner, of another
+  // moderator or of their own would show who filed it to someone who may do nothing about it.
+  routes.get('/moderation/reports', seeReports, (c) => {
+    const actor = c.get('actor');
+    if (actor.role === 'owner') return c.json(inbox(connection));
+    return c.json(
+      inbox(
+        connection,
+        and(
+          ne(users.role, 'moderator'),
+          ne(users.id, actor.accountId),
+          or(isNull(users.discordId), ne(users.discordId, auth.ownerDiscordId)),
+        ),
+      ),
+    );
+  });
 
   /**
    * The tank a route works on, with its publisher, or null. A removed tank is seen by the owner
@@ -78,8 +93,12 @@ export function moderationRoutes(connection: Connection, options: ModerationRout
   };
 
   routes.get('/moderation/tanks/:id', seeReports, (c) => {
-    const found = find(c.req.param('id'), c.get('actor'));
-    const page = found ? tankForModeration(connection, found.tank.id) : null;
+    const actor = c.get('actor');
+    const found = find(c.req.param('id'), actor);
+    if (!found) return c.json({ error: 'not_found' }, 404);
+    if (!mayModerateTankOf(actor, found.publisher, auth.ownerDiscordId))
+      return c.json({ error: 'forbidden' }, 403);
+    const page = tankForModeration(connection, found.tank.id);
     return page ? c.json(page) : c.json({ error: 'not_found' }, 404);
   });
 

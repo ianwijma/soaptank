@@ -123,6 +123,38 @@ describe('POST /me/reports', () => {
     ).toThrow(/four reasons/);
   });
 
+  test('a report is kept for good and never changes; only its handling is filled in or put back', () => {
+    const { connection } = moderationWorld();
+    const tank = addTank(connection, addUser(connection));
+    const reporter = addUser(connection);
+    const handler = addUser(connection);
+    connection.sqlite.run(
+      "insert into reports (id, tank_id, reporter_id, reason, created_at) values ('r1', ?, ?, 'spam_or_copy', 1)",
+      [tank, reporter],
+    );
+    const refused = (sql: string) => {
+      try {
+        connection.sqlite.run(sql);
+      } catch (error) {
+        return String(error);
+      }
+      return 'allowed';
+    };
+    expect(refused('delete from reports')).toMatch(/kept for good/);
+    expect(refused("update reports set reason = 'other'")).toMatch(/never changes/);
+    expect(refused("update reports set reason = 'broken_or_unfair'")).toMatch(/never changes/);
+    expect(refused('update reports set created_at = 2')).toMatch(/never changes/);
+    expect(refused("update reports set id = 'r2'")).toMatch(/never changes/);
+    expect(
+      refused(
+        `update reports set handled_by = '${handler}', handled_at = 5, outcome = 'dismissed'`,
+      ),
+    ).toBe('allowed');
+    expect(refused('update reports set handled_by = null, handled_at = null, outcome = null')).toBe(
+      'allowed',
+    );
+  });
+
   test('no login is 401; a banned account is refused; a moderator and the owner may report', async () => {
     const { connection, login, post, moderator, owner } = moderationWorld();
     const tank = addTank(connection, addUser(connection));

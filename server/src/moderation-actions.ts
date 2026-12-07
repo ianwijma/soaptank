@@ -21,15 +21,21 @@ export function logAction(db: Pick<Db, 'insert'>, entry: LogEntry): void {
 export const MAX_REASON_LENGTH = 500;
 
 /**
- * A written reason (decision 133), as the text to keep, or null when it is missing, too long or has
- * control characters in it. Surrounding space is cut; a line break is allowed.
+ * Control characters, except a line break and a tab, and the invisible, direction-changing and
+ * line-separating ones (the Unicode formatting and separator categories) that could make a log
+ * line read other than it is.
+ */
+const NOT_PLAIN_TEXT = /[^\P{Cc}\n\t]|[\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/**
+ * A written reason (decision 133), as the text to keep, or null when it is missing, too long or is
+ * not plain text. Surrounding space is cut; a line break is allowed.
  */
 export function readWrittenReason(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const text = value.trim();
   if (text.length === 0 || text.length > MAX_REASON_LENGTH) return null;
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/.test(text)) return null;
+  if (NOT_PLAIN_TEXT.test(text)) return null;
   return text;
 }
 
