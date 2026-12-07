@@ -305,6 +305,7 @@
     "edit-flow.spec.ts": "presentation",
     "enemy-sources.spec.ts": "presentation",
     "editor-canvas.spec.ts": "presentation",
+    "editor-address.spec.ts": "engine",
     "editor-available.spec.ts": "presentation",
     "editor-code-share.spec.ts": "presentation",
     "editor-frame.spec.ts": "presentation",

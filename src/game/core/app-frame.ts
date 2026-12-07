@@ -61,14 +61,27 @@ export function parseLocalTank(search: string): string | null {
 }
 
 /**
+ * The development switch of the new editor, as it is spelled in an address (`/editor?layout=new`,
+ * `core/editor-layout.ts`). It goes away with the switch (step 9, row E21).
+ */
+export const NEW_EDITOR_SWITCH = 'layout=new';
+
+/**
  * The address as written to the browser: the path, and the tank the editor or arena shows. An id
  * can hold any character (an imported file chooses it), so it is escaped: `A+B` would read back as
- * `A B`.
+ * `A B`. While the new editor is shown (`newEditor`), the editor's address keeps the switch that
+ * asked for it, so a reload returns to the same editor and the same tank.
  */
-export function addressText(address: FrameAddress, tank: string | null = null): string {
-  return tank !== null && (address === '/editor' || address === '/arena')
-    ? `${address}?tank=local:${encodeURIComponent(tank)}`
-    : address;
+export function addressText(
+  address: FrameAddress,
+  tank: string | null = null,
+  newEditor = false,
+): string {
+  const query: string[] = [];
+  if (newEditor && address === '/editor') query.push(NEW_EDITOR_SWITCH);
+  if (tank !== null && (address === '/editor' || address === '/arena'))
+    query.push(`tank=local:${encodeURIComponent(tank)}`);
+  return query.length > 0 ? `${address}?${query.join('&')}` : address;
 }
 
 /** The screen a freshly loaded page shows once the start screen is done. */

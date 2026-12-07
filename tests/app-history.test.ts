@@ -240,6 +240,28 @@ test('a traversal that arrives before the editor has answered is handled from th
   expect(run.state).toMatchObject({ phase: 'idle', pending: null });
 });
 
+// The new editor has no dialog to ask first: its answer to an exit request is to leave at once.
+test('an editor that leaves at once pushes nothing: the browser already stands on its destination', () => {
+  const run = inEditor();
+  expect(run.pop('/')).toEqual({ type: 'ask-exit' });
+  expect(run.send({ type: 'answered', left: true })).toBeNull();
+  expect(run.state).toMatchObject({ phase: 'settling', applied: true, browser: '/' });
+  // The commit of the screen it returned to: the entry is the frame's own place.
+  expect(run.commit(view('menu'))).toBeNull();
+  expect(run.state).toMatchObject({ phase: 'idle', written: true, frame: '/', browser: '/' });
+  expect(run.commands.map((c) => c.type)).toEqual(['ask-exit']);
+});
+
+test('a traversal that overtook an editor that left at once is handled once its screen is committed', () => {
+  const run = inEditor();
+  run.pop('/');
+  expect(run.pop('/library')).toBeNull();
+  expect(run.send({ type: 'answered', left: true })).toBeNull();
+  expect(run.state.pending).toEqual({ address: '/library', tank: undefined });
+  // Judged from the menu it returned to, not from the editor it has left.
+  expect(run.commit(view('menu'))).toEqual({ type: 'apply', action: 'open-library' });
+});
+
 test('the picker back is run once and the editor’s address goes on top', () => {
   const run = inEditor();
   run.commit(view('viewer', { returnTo: 'menu' })); // same address: no push
@@ -629,6 +651,52 @@ test('lab: reloading on a tank, Back and Forward between tanks keep the invarian
   expect(l.tank).toBe('L2');
 });
 
+test('lab: Back from an editor with no dialog leaves no entry of the editor behind', () => {
+  const l = lab();
+  l.exitsAtOnce = true;
+  l.library = new Set(['L1']);
+  l.openLibrary();
+  l.quiesce();
+  l.openEditor('L1');
+  l.quiesce();
+  expect(addresses(l)).toEqual(['/', '/library', '/editor']);
+  const pushed = l.pushes.length;
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('library');
+  // Nothing was pushed: the next Back is the menu (not the editor again), Forward goes on to the
+  // editor's own entry, with its tank.
+  expect(l.pushes).toHaveLength(pushed);
+  expect(l.browser.entries).toEqual([
+    { address: '/', tank: null },
+    { address: '/library', tank: null },
+    { address: '/editor', tank: 'L1' },
+  ]);
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('menu');
+  l.forward();
+  l.forward();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('creator');
+  expect(l.tank).toBe('L1');
+});
+
+test('lab: the exit button of an editor with no dialog is an ordinary area change', () => {
+  const l = lab();
+  l.exitsAtOnce = true;
+  l.openEditor();
+  l.quiesce();
+  l.pressExit();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('menu');
+  expect(addresses(l)).toEqual(['/', '/editor', '/']);
+});
+
 test('lab: a link to a tank that is gone opens a new tank and the address says so', () => {
   const l = new FrameLab('/arena', [], 'gone');
   l.library = new Set(['L1']);
@@ -681,7 +749,7 @@ const SETS_SCREEN = [
   'goHome',
 ];
 
-function walk(seed: number, steps: number) {
+function walk(seed: number, steps: number, exitsAtOnce = false) {
   const random = mulberry32(seed);
   const below = (n: number) => Math.floor(random() * n);
   const first = (['/', '/', '/library', '/editor', '/arena'] as const)[below(5)]!;
@@ -694,6 +762,7 @@ function walk(seed: number, steps: number) {
   }));
   const l = new FrameLab(first, older, first === '/editor' || first === '/arena' ? tankOf() : null);
   l.library = new Set(['L1', 'L2']);
+  l.exitsAtOnce = exitsAtOnce;
   // Before Play: the header link, Back, Forward and `#a` only move the address.
   for (let i = below(6); i > 0; i--) {
     [() => l.homeBeforePlay(), () => l.back(), () => l.forward(), () => l.browser.addHash()][
@@ -793,4 +862,10 @@ test('a random walk of user actions keeps the address and the frame in step (see
 
 test('random walks from 300 other seeds keep the invariant too', () => {
   for (let seed = 1; seed <= 300; seed++) walk(seed, 500);
+});
+
+test('random walks with an editor that leaves at once (the new editor) keep the invariant', () => {
+  for (let seed = 1; seed <= 300; seed++) walk(seed, 500, true);
+  const l = walk(20261207, 4000, true);
+  expect(l.commands.filter((c) => c.type === 'ask-exit').length).toBeGreaterThan(20);
 });
