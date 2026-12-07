@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
 import type { ReportReason } from '../../src/game/core/report-reasons';
-import type { Connection } from './db';
+import { writeTransaction, type Connection } from './db';
 import { newId } from './ids';
 import { reports, tanks, tankVersions, users } from './schema';
 
@@ -41,7 +41,7 @@ export function fileReport(
     now: number;
   },
 ): FileReportResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     // A report block (decision 136) takes the ability away without a ban.
     const reporter = tx
       .select({ blockedAt: users.reportBlockedAt })
