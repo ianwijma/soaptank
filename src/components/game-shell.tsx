@@ -37,6 +37,11 @@ import { usePathname } from 'next/navigation';
 import { workshopReferenceOfKey, type FrameScreen } from '@/game/core/app-frame';
 import { loadWorkshopTank } from '@/game/services/workshop-open';
 import {
+  dropRemovedProfile,
+  removedNotice,
+  removedSubscriptions,
+} from '@/game/services/workshop-removed';
+import {
   advance,
   createHistory,
   type FrameCommand,
@@ -1188,6 +1193,21 @@ export default function GameShell() {
     };
   }, [stage]);
   if (profile) library.current = profile.tanks;
+  // Removed tanks leave the device the next time it is online (G19): once per game start, a player
+  // who holds subscribed tanks asks the workshop which of them are still there and drops the rest.
+  // A workshop that does not answer drops nothing, and the game never waits for it.
+  const removalChecked = useRef(0);
+  useEffect(() => {
+    if (!pack || !profile || removalChecked.current === session) return;
+    removalChecked.current = session;
+    if (profile.subscriptions.length === 0) return;
+    void removedSubscriptions(profile.subscriptions).then((removed) => {
+      // The player left this profile meanwhile: the answer is not theirs to act on.
+      if (removed.length === 0 || session !== liveSession.current) return;
+      updateProfile((p) => dropRemovedProfile(p, removed));
+      setAddressNotice(removedNotice(removed));
+    });
+  }, [pack, profile, session]);
   // The tank the address names can change with no screen change (Try It in the arena).
   const shownTankId = shownTank();
   useEffect(() => {
