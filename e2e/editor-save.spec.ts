@@ -1,0 +1,236 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import type { TankDesign, TankPart } from '../src/game/core/types';
+import { watchForPageErrors } from './helpers/journey/app';
+import { expectTankInLibrary, openMyTanks } from './helpers/journey/editor';
+import { waitForMainMenu } from './helpers/main-menu';
+
+// The new editor's name and Save (docs/v2-plan.md, section 8 step 9, row E16; decisions 38, 39,
+// 41, 50): tap the name to rename, Save writes the tank to the library, the version label says
+// "Not published", and a part past the edge blocks saving.
+test.describe.configure({ mode: 'parallel' });
+
+const data = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'));
+const starter: TankDesign = data.avatar_defaults[0];
+
+const part = (key: string, over: Partial<TankPart>): TankPart => ({
+  key,
+  type: 1001,
+  twin: '',
+  x: 0,
+  y: 0,
+  rotation: 0,
+  scale: 1,
+  radius: 7,
+  ...over,
+});
+const tankOf = (id: string, name: string, parts: TankPart[]): TankDesign => ({
+  ...starter,
+  id,
+  name,
+  avatar: false,
+  sourceCode: undefined,
+  parts,
+});
+const fine = tankOf('save16', 'Save Tank', [
+  part('bg', { x: -100, y: -80 }),
+  part('solo', { x: -60, y: 10 }),
+  part('gun', { type: 4001, x: 20, y: 90 }),
+]);
+/** The same with a bubble far outside the ring of its tier. */
+const FAR = { x: 900, y: 0 };
+const past = tankOf('past16', 'Past Tank', [
+  part('bg', { x: -100, y: -80 }),
+  part('far', { x: FAR.x, y: FAR.y }),
+]);
+
+async function openTank(page: Page, tank: TankDesign) {
+  await page.goto('/editor?layout=new');
+  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  await page.getByLabel('Import tank design').setInputFiles({
+    name: 'save.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(tank)),
+  });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(canvas(page)).toBeVisible();
+  await expect(canvas(page)).toHaveAttribute('data-parts', String(tank.parts.length));
+  // The first view (the fit of the tank) lands once the canvas has a size: wait until it stays.
+  let last = '',
+    same = 0;
+  await expect
+    .poll(
+      async () => {
+        const now = (await canvas(page).getAttribute('data-view')) ?? '';
+        same = now === last ? same + 1 : 0;
+        last = now;
+        return same;
+      },
+      { intervals: [300], timeout: 15000 },
+    )
+    .toBeGreaterThanOrEqual(3);
+}
+
+const canvas = (page: Page) => page.locator('.editor-canvas');
+const header = (page: Page) => page.getByLabel('Editor tools');
+const nameButton = (page: Page) => header(page).locator('.editor-rename');
+const nameField = (page: Page) => header(page).getByRole('textbox', { name: 'Tank name' });
+const saveButton = (page: Page) => header(page).getByRole('button', { name: /^Save/ });
+const alert = (page: Page) => page.locator('.editor-notice');
+async function at(page: Page, point: { x: number; y: number }) {
+  const rect = (await page.locator('.editor-canvas-draw').boundingBox())!,
+    [zoom, cx, cy] = (await canvas(page).getAttribute('data-view'))!.split(' ').map(Number);
+  return {
+    x: rect.x + rect.width / 2 + (point.x - cx) * zoom,
+    y: rect.y + rect.height / 2 + (point.y - cy) * zoom,
+  };
+}
+/** How many library entries have exactly this name. */
+const inLibrary = (page: Page, name: string) =>
+  page
+    .locator('.saved-tanks article')
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .count();
+
+test('a tap on the name edits it; Enter takes it, Escape and an empty name keep the old', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page, fine);
+  await expect(nameButton(page)).toHaveText('Save Tank');
+  await expect(header(page).getByText('Not published')).toBeVisible();
+
+  await nameButton(page).click();
+  await expect(nameField(page)).toBeFocused();
+  await expect(nameField(page)).toHaveValue('Save Tank');
+  await nameField(page).fill('Brawler Two');
+  await page.keyboard.press('Enter');
+  await expect(nameField(page)).toHaveCount(0);
+  await expect(nameButton(page)).toHaveText('Brawler Two');
+
+  // Escape gives the edit up.
+  await nameButton(page).click();
+  await nameField(page).fill('Never Used');
+  await page.keyboard.press('Escape');
+  await expect(nameButton(page)).toHaveText('Brawler Two');
+
+  // Letters, digits, space, underscore, hyphen and apostrophe only; a text with others is not taken.
+  await nameButton(page).click();
+  await nameField(page).fill('Bad<name>');
+  await expect(nameField(page)).toHaveValue('Brawler Two');
+  // Nothing left keeps the old name.
+  await nameField(page).fill('   ');
+  await page.keyboard.press('Enter');
+  await expect(nameButton(page)).toHaveText('Brawler Two');
+  // At most 25 characters.
+  await nameButton(page).click();
+  await nameField(page).fill('a'.repeat(30));
+  await expect(nameField(page)).toHaveValue('a'.repeat(25));
+  await page.keyboard.press('Enter');
+  await expect(nameButton(page)).toHaveText('a'.repeat(25));
+  expect(errors).toEqual([]);
+});
+
+test('Save writes the tank to the library under its new name and then says it is saved', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page, fine);
+  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toBeEnabled();
+  await nameButton(page).click();
+  await nameField(page).fill('Brawler Two');
+  await page.keyboard.press('Enter');
+  await saveButton(page).click();
+  await expect(alert(page)).toHaveCount(0);
+  await expect(saveButton(page)).toHaveText('Saved');
+  await expect(saveButton(page)).toBeDisabled();
+  await expect(header(page).getByText('Saved to library')).toBeVisible();
+  // The version label stays what it was: nothing is published.
+  await expect(header(page).getByText('Not published')).toBeVisible();
+
+  // The next change makes it saveable again, and the rename too.
+  await nameButton(page).click();
+  await nameField(page).fill('Brawler Three');
+  await page.keyboard.press('Enter');
+  await expect(saveButton(page)).toHaveText('Save');
+  await expect(header(page).getByText('Saved to library')).toHaveCount(0);
+
+  // The library holds the saved tank.
+  await header(page).getByRole('button', { name: 'Library' }).click();
+  await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+  await expectTankInLibrary(page, 'Brawler Two');
+  expect(await inLibrary(page, 'Brawler Three')).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('a part past the edge blocks Save with the reason, until it is moved or removed', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page, past);
+  await nameButton(page).click();
+  await nameField(page).fill('Never Saved');
+  await page.keyboard.press('Enter');
+  await expect(canvas(page)).toHaveAttribute('data-invalid', '1');
+  await expect(saveButton(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(saveButton(page)).toHaveAttribute('title', 'Past the edge: move it inside to save');
+  // `aria-disabled` makes Playwright wait for "enabled": the press is forced, as a finger would.
+  await saveButton(page).click({ force: true });
+  await expect(alert(page)).toHaveText(/Past the edge: move it inside to save/);
+  await expect(saveButton(page)).toHaveText('Save');
+
+  // Removing the part makes the tank saveable.
+  const spot = await at(page, FAR);
+  await page.mouse.click(spot.x, spot.y);
+  await expect(canvas(page)).toHaveAttribute('data-selected', '1');
+  await page.keyboard.press('Delete');
+  await expect(canvas(page)).toHaveAttribute('data-invalid', '0');
+  await expect(saveButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+  await saveButton(page).click();
+  await expect(saveButton(page)).toHaveText('Saved');
+  await header(page).getByRole('button', { name: 'Library' }).click();
+  await expectTankInLibrary(page, 'Never Saved');
+  expect(errors).toEqual([]);
+});
+
+test('a tank without a bubble is refused with the old save words', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page, tankOf('gun16', 'Gun Only', [part('gun', { type: 4001, x: 20, y: 90 })]));
+  await saveButton(page).click({ force: true });
+  await expect(alert(page)).toHaveText(/You must have at least 1 bubble to save a tank/);
+  await header(page).getByRole('button', { name: 'Library' }).click();
+  // Only the imported tank is there: nothing was saved.
+  await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+  expect(await inLibrary(page, 'Gun Only')).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test.describe('on a phone held upright', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('rename by a tap on the name; Save is in the menu', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await openTank(page, fine);
+    await nameButton(page).tap();
+    await nameField(page).fill('Phone Brawler');
+    await page.keyboard.press('Enter');
+    await expect(nameButton(page)).toHaveText('Phone Brawler');
+    await page.getByRole('button', { name: 'More' }).tap();
+    const item = page.getByRole('menuitem', { name: 'Save', exact: true });
+    await expect(item).toBeEnabled();
+    await item.tap();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    // The bar is narrow: it says "Saved" (the words "to library" are left out).
+    await expect(header(page).locator('.editor-draft')).toHaveText(/^Saved/);
+    await expect(header(page).locator('.editor-draft')).toBeVisible();
+    await page.getByRole('button', { name: 'More' }).tap();
+    await expect(page.getByRole('menuitem', { name: 'Saved', exact: true })).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+});

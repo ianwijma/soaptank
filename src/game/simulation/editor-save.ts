@@ -1,0 +1,42 @@
+import { acceptsCreatorNameEdit } from '../core/creator-dialogs';
+import { creatorSavePrerequisite } from '../core/creator-save';
+import type { TankDesign } from '../core/types';
+import { editorSaveCheck } from './editor-validation';
+
+/** The longest tank name, as the old save window's name field allowed. */
+export const EDITOR_NAME_MAX = 25;
+
+/** Shown when Save is pressed on a tank without a name. */
+export const NAME_REQUIRED_MESSAGE = 'Give the tank a name to save it.';
+
+/**
+ * Whether a name being typed may stand: letters, digits, space, underscore, hyphen and apostrophe,
+ * at most `EDITOR_NAME_MAX` of them (the characters the old creator's name field took). `previous`
+ * is the text before the edit, so a paste is held to the same rule as a key.
+ */
+export function acceptsEditorName(previous: string, next: string): boolean {
+  return next.length <= EDITOR_NAME_MAX && acceptsCreatorNameEdit(previous, next);
+}
+
+/** The name a rename takes: trimmed, or null when nothing is left (the old name stays). */
+export function renamedTank(text: string): string | null {
+  const name = text.trim();
+  return name ? name : null;
+}
+
+/**
+ * Why Save cannot be used now, in words for the player, or null when it can. The checks and words
+ * of the old creator's save click (`creatorSavePrerequisite`), the new editor's own (decision 50: a
+ * part past the edge blocks saving) and a name to save under. The build's own problems come first.
+ */
+export function editorSaveBlock(
+  design: Pick<TankDesign, 'name' | 'avatar' | 'parts'>,
+  tier: number,
+  maxTier: number,
+): string | null {
+  return (
+    creatorSavePrerequisite(design as TankDesign, 'save') ??
+    (editorSaveCheck(design.parts, tier, maxTier).message || null) ??
+    (design.name.trim() ? null : NAME_REQUIRED_MESSAGE)
+  );
+}

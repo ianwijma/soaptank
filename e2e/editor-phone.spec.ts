@@ -281,8 +281,8 @@ test.describe('on a phone held upright', () => {
       'Share',
       'Publish',
     ]);
-    // Save and Publish wait for their steps; the others work.
-    await expect(menu.getByRole('menuitem', { name: 'Save' })).toBeDisabled();
+    // Publish waits for its step (workstream G); the others work.
+    await expect(menu.getByRole('menuitem', { name: 'Save' })).toBeEnabled();
     await expect(menu.getByRole('menuitem', { name: 'Publish' })).toBeDisabled();
     for (const item of await menu.getByRole('menuitem').all())
       expect((await box(item)).height).toBeGreaterThanOrEqual(44);
@@ -330,9 +330,9 @@ test.describe('the menu and the editor keys, on a phone held upright', () => {
     await more.tap();
     const menu = page.getByRole('menu', { name: 'More' });
     // The first item that works has the focus.
-    await expect(menu.getByRole('menuitem', { name: 'Enter tank code' })).toBeFocused();
+    await expect(menu.getByRole('menuitem', { name: 'Save' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(menu.getByRole('menuitem', { name: 'Share' })).toBeFocused();
+    await expect(menu.getByRole('menuitem', { name: 'Enter tank code' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(more).toBeFocused();

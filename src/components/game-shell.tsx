@@ -1552,6 +1552,7 @@ export default function GameShell() {
           level={6}
           onWork={keepWork}
           onExit={exitEditor}
+          onSave={saveTank}
           onTestInArena={testFromEditor}
           exitGuard={exitGuard}
         />
