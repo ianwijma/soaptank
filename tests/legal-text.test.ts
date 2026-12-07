@@ -34,6 +34,7 @@ test('the privacy page says what is stored and that an account can be deleted', 
   expect(text).toContain('Discord id');
   expect(text).toContain('delete your account');
   expect(text).toContain('"deleted user"');
+  expect(text).toContain('tied to your account');
 });
 
 test('the placeholder text makes no promise the plan does not make', () => {

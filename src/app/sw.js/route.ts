@@ -5,7 +5,7 @@ import { join, relative, sep } from 'node:path';
 // Written once, when the game is built: by then the build's files are in `.next/static`.
 export const dynamic = 'force-static';
 
-/** The pages of the frame and what the manifest and the page head name. */
+/** The pages of the frame, the terms and privacy pages, and what the manifest and the page head name. */
 const PAGES_AND_ICONS = [
   '/',
   '/editor',

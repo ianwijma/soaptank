@@ -24,7 +24,7 @@ export const PUBLISHER_STATEMENT: LegalSection = {
       points: [
         'Publishing cannot be undone. Nothing reaches the workshop until you press Publish, and then it stays.',
         'A published version never changes. Older versions stay listed on the tank page.',
-        'A moderator can hide a tank. Hiding is not erasing: the tank stays on the server, and copies already on devices are dropped the next time the game is online.',
+        'A tank a moderator has removed is hidden, not erased: it stays on the server, and copies already on devices are dropped the next time the game is online.',
         'Deleting your account erases your personal details. Your published tanks stay, shown under "deleted user".',
         'A ban stops publishing and reporting. It does not stop playing or browsing. Appeals go through the Soap Tank Discord server.',
       ],
@@ -39,7 +39,7 @@ export const TERMS: readonly LegalSection[] = [
       { text: 'A tank you build in the editor is a private draft. Publishing is your own choice.' },
       {
         points: [
-          'Publishing adds a version (v1, v2, v3) to one tank entry. Each version carries a short note on what changed.',
+          'Publishing adds a version (v1, v2, v3) to one tank entry. Each version can carry a short note on what changed.',
           'A tank is listed under the tier worked out from its latest version. No publisher can set a tier.',
           'A limit on new versions per tank per day applies.',
         ],
@@ -55,7 +55,7 @@ export const TERMS: readonly LegalSection[] = [
           'Every tank has a report button. A report alone removes nothing: a moderator confirms it first.',
           'A removed tank disappears from listings, packs and link caches. Only the owner of the workshop can reach it.',
           'Every moderator action is logged, and the owner can undo it.',
-          'A name filter applies to handles and names.',
+          'A name filter is applied.',
         ],
       },
     ],
@@ -82,6 +82,9 @@ export const PRIVACY: readonly LegalSection[] = [
     blocks: [
       { text: 'Publishing and reporting need a login. Browsing, subscribing and playing do not.' },
       { text: 'Saves of a run in progress live on your device.' },
+      {
+        text: 'Without a login your library lives on your device. With a login it is tied to your account and follows you to other devices.',
+      },
     ],
   },
   {

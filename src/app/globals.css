@@ -3787,9 +3787,20 @@ p {
   z-index: 1;
   display: flex;
   gap: 18px;
+  /* No height of its own: the links hang below the panel and never grow the start screen, which
+     is as tall as its content where every slot is in use. */
+  height: 0;
   margin-top: 6px;
-  font-size: 10px;
+  /* At least 10 screen pixels where the stage is shrunk (a phone). */
+  font-size: max(6px, calc(10px / var(--stage-fit, 1)));
   letter-spacing: 1px;
+}
+@media (pointer: coarse) {
+  .gate-legal a {
+    display: inline-flex;
+    align-items: center;
+    min-height: calc(44px / var(--stage-fit, 1));
+  }
 }
 .gate-legal a {
   padding: 8px 6px;
