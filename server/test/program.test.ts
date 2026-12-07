@@ -78,6 +78,9 @@ describe('the program (server/src/index.ts)', () => {
       expect(JSON.parse(first.out)).toMatchObject({ daysFolded: 0, usesFolded: 0, runsDropped: 0 });
       // Run again: the same, and nothing is left listening.
       expect((await run('rollup')).code).toBe(0);
+      const weekly = await run('weekly-pack');
+      expect(weekly.code).toBe(0);
+      expect(JSON.parse(weekly.out)).toEqual({ built: [], empty: expect.any(Array) });
     } finally {
       dir.remove();
     }

@@ -1,5 +1,5 @@
 import { and, eq, isNull, lte, max, sql } from 'drizzle-orm';
-import type { Connection } from '../db';
+import { writeTransaction, type Connection } from '../db';
 import { newId } from '../ids';
 import { packEntries, packs, tankVersions, tanks, useCounts, users } from '../schema';
 import { getSetting } from '../settings';
@@ -87,7 +87,7 @@ export function buildWeeklyPacks(connection: Connection, now: number): WeeklyPac
 
   for (const at of due) {
     const week = isoDay(at);
-    const outcome = connection.db.transaction((tx) => {
+    const outcome = writeTransaction(connection, (tx) => {
       const exists = tx
         .select({ id: packs.id })
         .from(packs)
