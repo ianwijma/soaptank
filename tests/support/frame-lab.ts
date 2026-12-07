@@ -16,8 +16,9 @@ import {
 //                user traversal (Back, Forward, a jump from the history menu, `#a` added to the
 //                address) runs in order and fires one popstate when it lands on another entry; one
 //                that goes nowhere does nothing. The page may be entered with older entries in the
-//                stack, from this site or from another one (`null`). The frame can only push: it has
-//                no way to move the browser, so it can never take it out of the site. The user is
+//                stack, from this site or from another one (`null`). The frame can push, and rewrite the
+//                entry it stands on: it has no way to move the browser, so it can never take it
+//                out of the site. The user is
 //                modelled as staying on the site: a traversal onto another site's entry (which
 //                would unload the page) is not played.
 //   FrameLab     what `GameShell` does with the sequencer: feeds events, runs the commands, shows
@@ -27,7 +28,7 @@ import {
 //
 // `check()` is the invariant every sequence must keep, once the sequencer is idle: the browser's
 // current entry is a frame address whose area is the area the frame shows. Besides that the lab
-// checks at every step that the frame only ever issued the four commands there are, and that
+// checks at every step that the frame only ever issued the five commands there are, and that
 // unsaved editor work is only dropped after an exit that was confirmed (or Home, which drops it
 // by design).
 
@@ -67,6 +68,11 @@ export class FakeBrowser {
     this.entries.splice(this.position + 1);
     this.entries.push({ address, tank });
     this.position += 1;
+  }
+
+  /** `replaceAddress`: the entry the browser stands on gets another address. No popstate. */
+  replace(address: FrameAddress, tank: string | null = null) {
+    this.entries[this.position] = { address, tank };
   }
 
   /** The user's Back (-1), Forward (1) or `history.go` of the page's own script. */
@@ -111,7 +117,7 @@ export class FakeBrowser {
   }
 }
 
-const COMMANDS = ['push', 'apply', 'ask-exit', 'close-picker'];
+const COMMANDS = ['push', 'replace', 'apply', 'ask-exit', 'close-picker'];
 const inEditor = (screen: FrameScreen) => screen === 'creator' || screen === 'viewer';
 
 export class FrameLab {
@@ -198,11 +204,14 @@ export class FrameLab {
   }
 
   private runCommand(command: FrameCommand) {
-    expect(COMMANDS, this.explain('the frame only issues the four commands')).toContain(
+    expect(COMMANDS, this.explain('the frame only issues the five commands')).toContain(
       command.type,
     );
     this.commands.push(command);
-    if (command.type === 'push') {
+    if (command.type === 'replace') {
+      this.browser.replace(command.address, command.tank ?? null);
+      this.feed({ type: 'settled' });
+    } else if (command.type === 'push') {
       this.browser.push(command.address, command.tank ?? null);
       this.feed({ type: 'settled' });
     } else if (command.type === 'apply') {
@@ -365,7 +374,7 @@ export class FrameLab {
     expect(state.browser, why('the sequencer knows the address')).toBe(state.frame);
     expect(
       this.commands.every((c) => COMMANDS.includes(c.type)),
-      why('only the four commands'),
+      why('only the five commands'),
     ).toBe(true);
   }
 }

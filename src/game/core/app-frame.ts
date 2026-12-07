@@ -60,10 +60,14 @@ export function parseLocalTank(search: string): string | null {
     : null;
 }
 
-/** The address as written to the browser: the path, and the tank the editor or arena shows. */
+/**
+ * The address as written to the browser: the path, and the tank the editor or arena shows. An id
+ * can hold any character (an imported file chooses it), so it is escaped: `A+B` would read back as
+ * `A B`.
+ */
 export function addressText(address: FrameAddress, tank: string | null = null): string {
   return tank !== null && (address === '/editor' || address === '/arena')
-    ? `${address}?tank=local:${tank}`
+    ? `${address}?tank=local:${encodeURIComponent(tank)}`
     : address;
 }
 

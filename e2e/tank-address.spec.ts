@@ -19,7 +19,7 @@ delete player.sourceCode;
 delete enemy.sourceCode;
 
 /** A profile with the two tanks in its library, put in before the page loads. */
-async function withLibrary(page: Page) {
+async function withLibrary(page: Page, more: TankDesign[] = []) {
   await page.addInitScript(
     (tanks) =>
       localStorage.setItem(
@@ -34,7 +34,7 @@ async function withLibrary(page: Page) {
           settings: {},
         }),
       ),
-    [player, enemy],
+    [player, enemy, ...more],
   );
 }
 async function pressPlay(page: Page) {
@@ -95,6 +95,38 @@ test('a link to a tank the library does not have opens a new tank and says so', 
   await notice(page).getByRole('button', { name: 'DISMISS' }).click();
   await expect(notice(page)).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('Back from a link to a tank that is gone leaves it, and does not stop on it', async ({
+  page,
+}) => {
+  await withLibrary(page);
+  await page.goto('/');
+  await page.goto('/editor?tank=local:L99999999');
+  await pressPlay(page);
+  await expect(page.locator('.creator')).toBeVisible();
+  await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: null });
+  // The link was rewritten, not pushed on: the entry before it is next.
+  await page.goBack();
+  await expect.poll(() => where(page).path).toBe('/');
+});
+
+test('a tank whose id holds odd characters is in the address and a reload returns to it', async ({
+  page,
+}) => {
+  const odd: TankDesign = { ...player, id: 'L+1 a&b', name: 'Odd id' };
+  await withLibrary(page, [odd]);
+  await page.goto('/');
+  await pressPlay(page);
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  await loadTankFromLibrary(page, odd.name);
+  await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: 'local:L+1 a&b' });
+  await page.reload();
+  await pressPlay(page);
+  await expect(page.locator('.creator')).toBeVisible();
+  expect((await readCreatorDesign(page)).name).toBe(odd.name);
+  await expect(notice(page)).toHaveCount(0);
 });
 
 test('the arena takes a player tank from the address and keeps it there', async ({ page }) => {

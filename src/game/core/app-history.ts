@@ -9,7 +9,10 @@
 //   settling  waiting for the screen to settle: an area change that a traversal caused has not
 //             been committed yet, or the moving menu keeps the next traversal waiting
 //
-// The frame never moves the browser through its history, and it never rewrites an entry. It does
+// The frame never moves the browser through its history, and it rewrites an entry only once: an
+// entry it did not write (the page's first, an older one) that names another tank than the one the
+// frame shows, in the area the frame shows, is rewritten to the frame's own address. (A push would
+// leave Back stopping on that entry, and the frame would push again at every stop.) It does
 // not know where in the history the browser stands. When a Back/Forward lands on an address whose
 // area the frame is not going to show (the editor was asked to exit and has not confirmed yet,
 // the editor is inert, the traversal is refused), the address of the area it shows is pushed:
@@ -62,6 +65,11 @@ export interface FrameHistory {
   browser: FrameAddress | null;
   /** The tank the browser's address names (`?tank=local:<id>`), null when it names none. */
   browserTank: string | null;
+  /**
+   * The entry the browser is on is the frame's own place: it wrote it (a push or a rewrite) or
+   * has found it to show what the frame shows. False for a link or a traversal not answered yet.
+   */
+  written: boolean;
   /** The address of the area the frame shows. */
   frame: FrameAddress;
   /** The tank the frame shows, as far as its address names it. */
@@ -94,6 +102,8 @@ export type FrameEvent =
  */
 export type FrameCommand =
   | { type: 'push'; address: FrameAddress; tank?: string }
+  /** The same address and tank as a push, written over the entry the browser is on. */
+  | { type: 'replace'; address: FrameAddress; tank?: string }
   | { type: 'apply'; action: AppliedAction; tank?: string }
   | { type: 'ask-exit' }
   | { type: 'close-picker' };
@@ -113,6 +123,7 @@ export function createHistory(
     started: false,
     browser: address,
     browserTank: tank,
+    written: false,
     frame: '/',
     frameTank: null,
     pending: null,
@@ -146,20 +157,43 @@ function push(state: FrameHistory, address: FrameAddress, tank: string | null = 
       current: null,
       browser: address,
       browserTank: tank,
+      written: true,
     },
     { type: 'push', address, tank: tank ?? undefined },
+  );
+}
+
+/** The entry the browser is on gets the address of what is shown: no new entry. */
+function rewrite(state: FrameHistory, address: FrameAddress, tank: string | null): FrameStep {
+  return step(
+    {
+      ...state,
+      phase: state.pending ? 'settling' : 'idle',
+      applied: false,
+      current: null,
+      browser: address,
+      browserTank: tank,
+      written: true,
+    },
+    { type: 'replace', address, tank: tank ?? undefined },
   );
 }
 
 /**
  * Idle with nothing pending: an area, or a tank, the address does not show yet gets its address
  * pushed. A tank the frame could not open (it is not in the library) is never in the address the
- * frame writes, so a link to a missing tank is replaced by the address of what is shown.
+ * frame writes, so a link to a missing tank is rewritten to the address of what is shown (and not
+ * pushed on top: Back would stop on the link, and the frame would push again). The same holds for
+ * any entry the frame did not write, in the area it shows. An entry the frame wrote that the
+ * shown tank has left (another tank was opened in the area) is a new place: it is pushed.
  */
 function settleIdle(state: FrameHistory): FrameStep {
   const idle = { ...state, phase: 'idle' as const, applied: false };
-  return idle.frame === idle.browser && idle.frameTank === idle.browserTank
-    ? step(idle)
+  // The entry shows what the frame shows: from now on it is the frame's own place.
+  if (idle.frame === idle.browser && idle.frameTank === idle.browserTank)
+    return step({ ...idle, written: true });
+  return !idle.written && idle.frame === idle.browser
+    ? rewrite(idle, idle.frame, idle.frameTank)
     : push(idle, idle.frame, idle.frameTank);
 }
 
@@ -205,7 +239,7 @@ function pop(
   tank: string | null,
   view: FrameView,
 ): FrameStep {
-  const base = { ...state, browser: address, browserTank: tank };
+  const base = { ...state, browser: address, browserTank: tank, written: false };
   // Before Play there is no queue: the address moves and nothing else.
   if (!state.started) return step(base);
   // The latest position wins: a traversal still waiting is history now.

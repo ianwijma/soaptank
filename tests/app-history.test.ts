@@ -526,10 +526,25 @@ test('a page loaded on the arena with a tank opens the arena on that tank', () =
 test('a tank the library does not have: the address of what is shown replaces the link', () => {
   const run = new Run('/editor', view('menu'), 'gone');
   expect(run.start()).toEqual({ type: 'apply', action: 'open-editor', tank: 'gone' });
-  // The shell opened a new tank instead, which names no tank.
+  // The shell opened a new tank instead, which names no tank. The entry is rewritten, not pushed
+  // on: Back would stop on the link and the frame would answer it again.
   run.commit(view('creator', { returnTo: 'menu', tank: null }));
-  expect(run.commands.at(-1)).toEqual({ type: 'push', address: '/editor' });
+  expect(run.commands.at(-1)).toEqual({ type: 'replace', address: '/editor' });
+  expect(run.pushes()).toEqual([]);
   expect(run.state).toMatchObject({ browser: '/editor', browserTank: null, frameTank: null });
+});
+
+test('an entry the frame wrote that the shown tank has left is a new place: it is pushed', () => {
+  const run = new Run('/arena', view('menu'), 'L1');
+  run.start();
+  run.commit(view('arena', { tank: 'L1' }));
+  run.commands.length = 0;
+  // Try It in the arena drives another tank: the screen stays, the tank changes.
+  run.commit(view('arena', { tank: 'L2' }));
+  expect(run.commands).toEqual([{ type: 'push', address: '/arena', tank: 'L2' }]);
+  // The entry the push wrote is the frame's: a later change of tank pushes again.
+  run.commit(view('arena', { tank: 'L1' }));
+  expect(run.commands.at(-1)).toEqual({ type: 'push', address: '/arena', tank: 'L1' });
 });
 
 test('the menu never takes a tank from an address, and opens without one', () => {
@@ -537,7 +552,7 @@ test('the menu never takes a tank from an address, and opens without one', () =>
   expect(run.start()).toEqual({ type: 'apply', action: 'open-menu' });
   run.commit(view('menu'));
   // The address named a tank the menu cannot show: the menu's own address replaces it.
-  expect(run.commands.at(-1)).toEqual({ type: 'push', address: '/' });
+  expect(run.commands.at(-1)).toEqual({ type: 'replace', address: '/' });
 });
 
 test('an editor opened in the app on a tank pushes its address with the tank', () => {
@@ -570,9 +585,10 @@ test('Back from one tank of the arena to another keeps the arena on the tank it 
   run.start();
   run.commit(view('arena', { tank: 'L1' }));
   run.commands.length = 0;
-  // The same area, another tank: nothing opens, the shown tank's address goes back on top.
+  // The same area, another tank: nothing opens, the entry gets the shown tank's address. (A push
+  // would leave Back stopping on that entry.)
   run.pop('/arena', 'L2');
-  expect(run.commands).toEqual([{ type: 'push', address: '/arena', tank: 'L1' }]);
+  expect(run.commands).toEqual([{ type: 'replace', address: '/arena', tank: 'L1' }]);
 });
 
 test('a refused traversal pushes the address of what is shown, its tank included', () => {
@@ -622,6 +638,22 @@ test('lab: a link to a tank that is gone opens a new tank and the address says s
   expect(l.screen).toBe('arena');
   expect(l.tank).toBeNull();
   expect(l.browser.current).toEqual({ address: '/arena', tank: null });
+  // The link was rewritten, so the page has one entry and Back goes out of it, not into a loop.
+  expect(l.browser.entries).toHaveLength(1);
+});
+
+test('lab: Back from a link to a tank that is gone leaves it and does not answer it again', () => {
+  const l = new FrameLab('/arena', [{ address: '/' }], 'gone');
+  l.play();
+  l.quiesce();
+  l.check();
+  expect(l.browser.entries).toEqual([{ address: '/' }, { address: '/arena', tank: null }]);
+  l.back();
+  l.quiesce();
+  l.check();
+  expect(l.screen).toBe('menu');
+  expect(l.browser.position).toBe(0);
+  expect(l.browser.entries).toHaveLength(2);
 });
 
 // The invariant over a random walk of user actions, on the fake browser. The seeds are fixed.

@@ -116,6 +116,11 @@ test('the address written for a screen names its tank on the editor and the aren
   // The address that is written reads back as the same tank.
   const written = addressText('/arena', 'L1');
   expect(parseLocalTank(written.slice(written.indexOf('?')))).toBe('L1');
+  // An imported file chooses its tank's id: whatever it holds reads back as the same id.
+  for (const id of ['A+B', 'a b', 'a&b=c', 'x#y', '100%', 'é/ü?']) {
+    const text = addressText('/editor', id);
+    expect(parseLocalTank(text.slice(text.indexOf('?')))).toBe(id);
+  }
 });
 
 test('an unknown address is refused wherever the frame is', () => {

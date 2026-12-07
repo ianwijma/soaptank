@@ -48,6 +48,7 @@ import {
   currentTank,
   listenToAddress,
   pushAddress,
+  replaceAddress,
 } from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen } from '@/game/services/win-screen';
@@ -127,6 +128,12 @@ interface EditorContext {
   base: TankDesign;
   /** The key of the draft in the frame's editor session; null for an edit in a run. */
   draftKey: string | null;
+  /**
+   * The tank the editor was opened on, whose place its draft keeps: what the address names, since
+   * a reload opens that tank and takes the draft up, whatever the picker loaded since. Null for an
+   * edit in a run.
+   */
+  slotTank: TankDesign | null;
   saveName: string;
   returnTo: Screen;
   upgrade: boolean;
@@ -796,6 +803,7 @@ export default function GameShell() {
       resumed: !inRun && editorDraftKey(initial) in drafts.current,
       base: draft.base,
       draftKey: inRun ? null : editorDraftKey(initial),
+      slotTank: inRun ? null : initial,
       saveName: draft.saveName,
       returnTo: screen,
       upgrade,
@@ -1005,14 +1013,22 @@ export default function GameShell() {
    * an unsaved draft.
    */
   function shownTank(): string | null {
-    const named = (tank: TankDesign, drafted: boolean) =>
-      tank.id !== 'new' &&
-      (library.current.some((own) => own.id === tank.id) ||
-        (drafted && editorDraftKey(tank) in drafts.current))
-        ? tank.id
-        : null;
-    if ((screen === 'creator' || screen === 'viewer') && editor && editor.returnTo !== 'game')
-      return named(editor.base, true);
+    // The address finds a tank by its id, so only the first tank of an id has one: two imported
+    // files can bring the same id, and a link to it would open the other.
+    const named = (tank: TankDesign, drafted: boolean) => {
+      if (tank.id === 'new') return null;
+      const own = library.current.find((held) => held.id === tank.id);
+      const found = own
+        ? editorDraftKey(own) === editorDraftKey(tank)
+        : drafted && editorDraftKey(tank) in drafts.current;
+      return found ? tank.id : null;
+    };
+    if (
+      (screen === 'creator' || screen === 'viewer') &&
+      editor?.slotTank &&
+      editor.returnTo !== 'game'
+    )
+      return named(editor.slotTank, true);
     if (screen === 'arena' && arenaChoice && !arenaReturn.current) return named(arenaChoice, false);
     return null;
   }
@@ -1049,8 +1065,11 @@ export default function GameShell() {
     showScreen('arena');
   }
   function run(command: FrameCommand) {
-    if (command.type === 'push') {
-      pushAddress(command.address, command.tank ?? null);
+    if (command.type === 'push' || command.type === 'replace') {
+      (command.type === 'push' ? pushAddress : replaceAddress)(
+        command.address,
+        command.tank ?? null,
+      );
       feed({ type: 'settled' }); // a traversal that waited for the push may go on
     } else if (command.type === 'apply') {
       if (command.action === 'open-editor') {
@@ -1090,12 +1109,14 @@ export default function GameShell() {
       unsubscribe();
     };
   }, [stage]);
+  if (profile) library.current = profile.tanks;
+  // The tank the address names can change with no screen change (Try It in the arena).
+  const shownTankId = shownTank();
   useEffect(() => {
     // Before the start screen is done a loaded address (such as /editor) waits for its area.
     if (pack) feedLatest.current({ type: 'screen' });
-  }, [pack, screen]);
+  }, [pack, screen, shownTankId]);
   const settings = profile?.settings;
-  if (profile) library.current = profile.tanks;
   // One value for the canvas HUD and the overlays, from the real view, the device kind, the
   // safe-area insets and the weapon panel's height: a change of any of them makes a new one.
   const weaponPanelHeight = world ? firePanelHeight(world.player) : 0;

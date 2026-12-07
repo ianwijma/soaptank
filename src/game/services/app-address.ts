@@ -5,7 +5,9 @@ import { addressText, parseAddress, parseLocalTank, type FrameAddress } from '..
 // in step with it, and the frame in the route group's layout stays mounted. What to write and
 // when is decided by the sequencer in `core/app-history.ts`; this file only touches the browser.
 //
-// The frame only ever pushes entries. It never rewrites one and never moves through the history
+// The frame pushes entries. It rewrites one only when the browser stands on an entry the frame did
+// not write that names a tank the frame does not show (a link to a tank that is gone, an older
+// entry of another tank), so that Back does not stop on it. It never moves through the history
 // itself. Entries carry no state of the frame's own: `null` is what Next.js's patched `pushState`
 // documents. It makes a state object of its own, copies its private state (`__NA`, the router
 // tree) into it and updates the router's URL. A state object that already carries `__NA` (such
@@ -34,6 +36,11 @@ export function currentTank(): string | null {
  */
 export function pushAddress(address: FrameAddress, tank: string | null = null) {
   window.history.pushState(null, '', addressText(address, tank));
+}
+
+/** The entry the browser stands on gets the address of what the frame shows; no new entry. */
+export function replaceAddress(address: FrameAddress, tank: string | null = null) {
+  window.history.replaceState(null, '', addressText(address, tank));
 }
 
 /** Call `onChange` when Back or Forward lands on another entry; returns the way to stop. */
