@@ -344,6 +344,49 @@ button.wk-card-publisher:hover {
   color: #d9f3f8;
 }
 
+/* A phone on its side has little height: the band's chips and its labels shrink (34px targets). */
+@media (max-height: 520px) {
+  .workshop-screen {
+    gap: 6px;
+  }
+  .wk-top .editor-pill {
+    min-height: 36px;
+  }
+  .wk-title :is(.bubble-text) {
+    font-size: 24px !important;
+  }
+  .wk-band {
+    gap: 4px;
+    padding: 6px 12px;
+    border-radius: 18px;
+  }
+  .wk-band .editor-eyebrow {
+    display: none;
+  }
+  .wk-band .editor-chip,
+  .wk-tiers .editor-chip.wk-tier,
+  .wk-search {
+    min-height: 34px;
+  }
+  .wk-tiers .editor-chip.wk-tier {
+    min-width: 34px;
+    font-size: 14px;
+  }
+  .wk-types .editor-chip,
+  .wk-sorts .editor-chip {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .wk-search input {
+    height: 30px;
+  }
+  .wk-grid {
+    grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+    gap: 10px;
+  }
+}
+
 /* A phone held upright: two cards across, the band's labels give way. */
 @media (max-width: 899px) and (orientation: portrait) {
   .wk-grid {
