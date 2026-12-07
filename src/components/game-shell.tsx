@@ -43,6 +43,7 @@ import {
   noteLatestProfile,
   pickVersionProfile,
   subscribedDesigns,
+  subscribedEnemyDesigns,
   unsubscribeProfile,
   type CopyResult,
 } from '@/game/services/workshop-library';
@@ -437,10 +438,15 @@ export default function GameShell() {
     },
     [],
   );
-  // The subscribed tanks as designs, at the versions held: enemies of a run when their source is on,
-  // and choices of the upgrade menu when their role is the player's (G13).
+  // The subscribed tanks as designs, at the versions held: choices of the upgrade menu when their
+  // role is the player's (G13), and enemies of a run when their source is on and their role is the
+  // enemy's. A tank for both roles is both (decision 160).
   const subscribed = useMemo(
     () => subscribedDesigns(profile?.subscriptions ?? []),
+    [profile?.subscriptions],
+  );
+  const subscribedEnemies = useMemo(
+    () => subscribedEnemyDesigns(profile?.subscriptions ?? []),
     [profile?.subscriptions],
   );
   useEffect(() => {
@@ -531,7 +537,7 @@ export default function GameShell() {
   function beginRun(sources: EnemySources, history: TankDesign[], replace: boolean) {
     if (!profile) return;
     // The designs are copied into the run: a version picked later does not change it (G13).
-    const localTanks = communityTanks(sources, profile.tanks, subscribed);
+    const localTanks = communityTanks(sources, profile.tanks, subscribedEnemies);
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
@@ -563,15 +569,16 @@ export default function GameShell() {
   /**
    * The fallback after a game update (plan, workstream C): the saved run cannot be restored, so a
    * run starts again with the profile's tank of each level, at the highest of them, and takes the
-   * old save's place. It has the enemy choice of the saved run, with the player's enemy tanks as
-   * the profile has them now.
+   * old save's place. It has the enemy choice of the saved run, every source of it (decision 161),
+   * with the player's enemy tanks and the subscribed ones as the profile has them now. A save that
+   * names no source has the choice it had before sources existed.
    */
-  function restartRun(localSources: boolean) {
+  function restartRun(localSources: boolean, chosen?: EnemySources) {
     if (!profile) return;
     const history = profile.progression;
     // The editor's class allowance is the session's: the run had reached these levels.
     if (history.length > 1) profileClass.recordUpgrade(history.length - 1);
-    beginRun(enemySourcesOf(localSources), history, true);
+    beginRun(chosen ?? enemySourcesOf(localSources), history, true);
   }
   /**
    * Goes on with the saved run: from where it was, or, for a save of an older version, from the
@@ -589,7 +596,7 @@ export default function GameShell() {
     resuming.current = false;
     if (at !== liveSession.current || shownScreen.current !== 'menu') return;
     lookup.current = Promise.resolve(found);
-    if (found.status === 'outdated') return restartRun(found.localSources);
+    if (found.status === 'outdated') return restartRun(found.localSources, found.enemySources);
     const restored =
       found.status === 'continue' || found.status === 'older-backup'
         ? restoreCheckpoint(found.checkpoint, {
@@ -1616,7 +1623,7 @@ export default function GameShell() {
                 <EnemySourcesScreen
                   choice={sourcesDraft ?? profile.enemySources}
                   library={profile.tanks}
-                  subscribed={subscribed}
+                  subscribed={subscribedEnemies}
                   useAvatars={continueRun}
                   canUseAvatars={profile.progression.length > 0}
                   onChange={setSourcesDraft}
