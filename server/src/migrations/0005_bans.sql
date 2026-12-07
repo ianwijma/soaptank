@@ -12,7 +12,8 @@ CREATE TABLE `bans` (
 	FOREIGN KEY (`given_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`ended_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`removed_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT `bans_removal_is_whole` CHECK ((`removed_at` IS NULL) = (`removed_by` IS NULL))
+	CONSTRAINT `bans_removal_is_whole` CHECK ((`removed_at` IS NULL) = (`removed_by` IS NULL)),
+	CONSTRAINT `bans_end_has_a_time` CHECK (`ended_by` IS NULL OR `ended_at` IS NOT NULL)
 );
 --> statement-breakpoint
 CREATE INDEX `bans_user_idx` ON `bans` (`user_id`, `given_at`);

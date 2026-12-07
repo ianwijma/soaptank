@@ -1,8 +1,8 @@
-import { and, desc, eq, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import { banAccountIn, unbanAccountIn } from './accounts';
 import type { Connection, Db } from './db';
 import { logAction } from './moderation-actions';
-import { moderationLog, reports, tanks, users } from './schema';
+import { bans, moderationLog, reports, tanks, users } from './schema';
 
 /**
  * What only the owner does (docs/backend-security.md, section 4): appoint and remove moderators,
@@ -281,6 +281,21 @@ function undoEntry(
         )
         .orderBy(desc(moderationLog.id))
         .get();
+      // Not a ban the owner removed as unjustified (decision 142): that one stays gone.
+      if (lifted) {
+        const removed = tx
+          .select({ id: bans.id })
+          .from(bans)
+          .where(
+            and(
+              eq(bans.userId, entry.targetId),
+              eq(bans.givenAt, lifted.at),
+              isNotNull(bans.removedAt),
+            ),
+          )
+          .get();
+        if (removed) return false;
+      }
       return banAccountIn(tx, entry.targetId, lifted?.at ?? input.now, {
         by: lifted?.by ?? null,
         reason: lifted?.note ?? null,

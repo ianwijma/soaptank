@@ -79,6 +79,8 @@ describe('the ban history', () => {
       return 'allowed';
     };
     expect(refused('delete from bans')).toMatch(/never erased/);
+    // An end has its time: no giver of an end before there is one.
+    expect(refused(`update bans set ended_by = '${id}'`)).toMatch(/CHECK/);
     expect(refused("update bans set reason = 'other'")).toMatch(/only ever gets/);
     expect(refused('update bans set given_at = 1')).toMatch(/only ever gets/);
     expect(refused(`update bans set ended_at = ${NOW + 1}`)).toBe('allowed');
@@ -219,6 +221,41 @@ describe('POST /moderation/bans/:id/remove', () => {
       endedBy: boss.userId,
       removedAt: NOW + 200,
     });
+  });
+
+  test('undoing a moderator period does not bring back a ban the owner removed', async () => {
+    const { connection, clock, post, mod, boss, victim } = banned();
+    clock.now = NOW + 100;
+    await post(mod, `/moderation/accounts/${victim}/ban`, { reason: 'x' });
+    clock.now = NOW + 200;
+    await post(mod, `/moderation/accounts/${victim}/unban`, {});
+    clock.now = NOW + 300;
+    await post(boss, '/moderation/bans/1/remove', {});
+    clock.now = NOW + 400;
+    const response = await post(boss, `/moderation/accounts/${mod.userId}/undo-period`, {
+      from: NOW + 150,
+      to: NOW + 250,
+    });
+    expect(await response.json()).toMatchObject({ ok: true, undone: 0 });
+    expect(connection.db.select().from(users).where(eq(users.id, victim)).get()).toMatchObject({
+      bannedAt: null,
+    });
+    expect(rows(connection, victim)).toHaveLength(1);
+  });
+
+  test('removing the ban of an account that started banned from a kept hash ends the erased original too', async () => {
+    const { connection, clock, post, boss } = banned();
+    const keys = deriveKeys(TEST_AUTH.secret);
+    const first = loginAccount(connection, keys, '555', NOW).userId;
+    banAccount(connection, first, NOW + 1, { reason: 'x' });
+    eraseAccount(connection, keys, first, NOW + 2);
+    const second = loginAccount(connection, keys, '555', NOW + 3).userId;
+    clock.now = NOW + 10;
+    const secondBan = rows(connection, second)[0]!.id;
+    expect((await post(boss, `/moderation/bans/${secondBan}/remove`, {})).status).toBe(200);
+    // The original ban ended with the hash (it stays in the shell's history, not removed).
+    expect(rows(connection, first)[0]).toMatchObject({ endedAt: NOW + 10, removedAt: null });
+    expect(rows(connection, second)[0]).toMatchObject({ endedAt: NOW + 10, removedAt: NOW + 10 });
   });
 
   test('only the owner; unknown and badly written ids are 404; a bad reason is 400; nothing changes', async () => {
