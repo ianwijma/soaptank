@@ -109,6 +109,19 @@ describe('logging in', () => {
     expect(session.takeFresh()).toBeNull();
   });
 
+  test('two starts at once (strict mode) wait for the same single question', async () => {
+    const w = world('/library');
+    w.device.set(HINT_KEY, '1');
+    const asked = fakeClient(async () => info());
+    const session = w.make(asked.client);
+    const first = session.start();
+    const second = session.start();
+    await Promise.all([first, second]);
+    // Both calls come back with the answer in: no second question, nothing lost.
+    expect(asked.calls).toEqual(['me']);
+    expect(session.state).toMatchObject({ status: 'in' });
+  });
+
   test('a login that never finished costs one question and is forgotten', async () => {
     const w = world('/');
     const { client } = fakeClient(async () => null);

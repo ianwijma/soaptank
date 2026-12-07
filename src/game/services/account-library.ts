@@ -25,7 +25,7 @@ export interface UploadResult {
   /** How many tanks the account holds now from this call. */
   done: number;
   /** The tanks that did not go, each with the reason in words. */
-  failed: { name: string; message: string }[];
+  failed: { name: string; message: string; index: number }[];
   /** True when the call stopped early (the workshop could not be reached, the account is full). */
   stopped: boolean;
 }
@@ -39,6 +39,8 @@ function reasonOf(error: unknown): { message: string; stop: boolean } {
       return { message: 'The workshop cannot be reached right now.', stop: true };
     if (error.kind === 'not-logged-in')
       return { message: 'You are not logged in any more.', stop: true };
+    // A limit on how fast tanks may be sent: the next ones would be turned away the same way.
+    if (error.status === 429) return { message: error.message, stop: true };
     return { message: error.message, stop: false };
   }
   return {
@@ -67,11 +69,15 @@ export async function uploadTanks(
       result.done += 1;
     } catch (error) {
       const { message, stop } = reasonOf(error);
-      result.failed.push({ name, message });
+      result.failed.push({ name, message, index });
       if (stop) {
         result.stopped = true;
-        for (const rest of items.slice(index + 1))
-          result.failed.push({ name: rest.name.trim() || rest.tank.name, message });
+        for (const [at, rest] of items.slice(index + 1).entries())
+          result.failed.push({
+            name: rest.name.trim() || rest.tank.name,
+            message,
+            index: index + 1 + at,
+          });
         onProgress?.(items.length, items.length);
         return result;
       }
@@ -89,6 +95,15 @@ export function accountTankDesign(held: LibraryTank): TankDesign | null {
   } catch {
     return null;
   }
+}
+
+/** The name cut to what a tank of the profile may be called, never in the middle of a character. */
+function cutName(name: string): string {
+  let cut = name.slice(0, OWN_NAME_MAX);
+  // A pair of UTF-16 units that was cut in half leaves a lone first half at the end.
+  const last = cut.charCodeAt(cut.length - 1);
+  if (cut.length < name.length && last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
+  return cut;
 }
 
 export type CopyAccountTank =
@@ -111,7 +126,7 @@ export function copyAccountTank(profile: Profile, held: LibraryTank, now: number
   if (!design) return { status: 'unreadable', profile };
   const tank: TankDesign = {
     ...design,
-    name: held.name.slice(0, OWN_NAME_MAX),
+    name: cutName(held.name),
     author: profile.name,
     id: `L${profile.nextTankId}`,
     difficulty: difficulty(design),

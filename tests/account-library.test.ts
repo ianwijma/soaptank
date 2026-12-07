@@ -83,7 +83,9 @@ describe('sending tanks to the account library', () => {
     ]);
     expect(result.done).toBe(1);
     expect(result.stopped).toBe(false);
-    expect(result.failed).toEqual([{ name: 'bad', message: 'That name is not allowed.' }]);
+    expect(result.failed).toEqual([
+      { name: 'bad', message: 'That name is not allowed.', index: 0 },
+    ]);
     expect(added.map((tank) => tank.name)).toEqual(['good']);
   });
 
@@ -99,6 +101,8 @@ describe('sending tanks to the account library', () => {
     expect(result.done).toBe(1);
     expect(result.stopped).toBe(true);
     expect(result.failed.map((f) => f.name)).toEqual(['b', 'c']);
+    // Where each stands in the list sent, so that a second try can send just those.
+    expect(result.failed.map((f) => f.index)).toEqual([1, 2]);
     expect(result.failed[0].message).toBe('Your account library is full.');
     expect(added).toHaveLength(1);
   });
@@ -114,6 +118,19 @@ describe('sending tanks to the account library', () => {
       'The workshop cannot be reached right now.',
       'The workshop cannot be reached right now.',
     ]);
+  });
+
+  test('a limit on how fast tanks may be sent stops the call, instead of 200 turned-away requests', async () => {
+    const { client, added } = fakeLibrary({
+      0: new AccountError('refused', 'Slow down.', 429, 'rate_limited'),
+    });
+    const result = await uploadTanks(client, [
+      { name: 'a', tank: design('L1', 'One') },
+      { name: 'b', tank: design('L2', 'Two') },
+    ]);
+    expect(result.stopped).toBe(true);
+    expect(result.failed.map((f) => f.index)).toEqual([0, 1]);
+    expect(added).toHaveLength(0);
   });
 
   test('an ended login stops the call and says so', async () => {
@@ -144,6 +161,15 @@ describe('copying an account tank to this device', () => {
     if (second.status !== 'copied') throw new Error('expected a copy');
     expect(second.profile.tanks.map((t) => t.id)).toEqual([first.tank.id, second.tank.id]);
     expect(first.tank.id).not.toBe(second.tank.id);
+  });
+
+  test('a long name is cut to the limit without splitting a character in two', () => {
+    // 99 units, then an emoji of two: the cut at 100 would leave half of it.
+    const name = `${'a'.repeat(99)}😀tail`;
+    const result = copyAccountTank(defaultProfile(), held({ name }), now);
+    if (result.status !== 'copied') throw new Error('expected a copy');
+    expect(result.tank.name).toBe('a'.repeat(99));
+    expect(validateDesign(result.tank)).toBe(true);
   });
 
   test('a library that is full is left as it was', () => {
