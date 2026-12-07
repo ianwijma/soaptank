@@ -80,6 +80,12 @@ describe('/moderation/settings is the owner’s alone', () => {
           default: 10,
           updatedAt: null,
         }),
+        expect.objectContaining({
+          name: 'tanks-per-tier',
+          value: 10,
+          default: 10,
+          updatedAt: null,
+        }),
       ],
     });
     const put = await call('PUT', '/moderation/settings/publishes-per-day', owner, { value: 25 });
@@ -90,6 +96,19 @@ describe('/moderation/settings is the owner’s alone', () => {
       settings: { value: number; updatedAt: number }[];
     };
     expect(after.settings[0]).toMatchObject({ value: 25, updatedAt: NOW });
+  });
+
+  test('the owner changes the tanks a tier of the weekly pack takes, within its range', async () => {
+    const { login, call, connection } = world();
+    const owner = login({ discordId: TEST_AUTH.ownerDiscordId });
+    const put = await call('PUT', '/moderation/settings/tanks-per-tier', owner, { value: 12 });
+    expect(put.status).toBe(200);
+    expect(getSetting(connection, 'tanks-per-tier')).toBe(12);
+    for (const value of [0, 51, 2.5, '10'])
+      expect(
+        (await call('PUT', '/moderation/settings/tanks-per-tier', owner, { value })).status,
+      ).toBe(400);
+    expect(getSetting(connection, 'tanks-per-tier')).toBe(12);
   });
 
   test('nobody else may read or change: a player, a moderator, a banned player, no login', async () => {
