@@ -103,6 +103,41 @@ export function drawBackdrop(
   ctx.restore();
 }
 
+/**
+ * How far a part's hit circle reaches (tank units) when it is larger than the art because the part
+ * carries a hit size, else 0: a part without one has no ring to show.
+ */
+export const hitRingRadius = (part: Pick<TankPart, 'radius' | 'scale' | 'hit'>): number =>
+  part.hit !== undefined && part.hit > 1 ? Math.abs(part.radius * part.scale) : 0;
+
+/**
+ * A thin ring at the hit circle round each part whose hit size is larger than its art (decision
+ * 66): the art is drawn as it is, the ring says how far the part can be hit and how far it counts
+ * towards the tank's size. A solid warm line, thinner than the selection's, in the weapons' gold.
+ */
+export function drawHitRings(
+  ctx: CanvasRenderingContext2D,
+  view: Readonly<EditorView>,
+  viewport: Viewport,
+  dpr: number,
+  parts: readonly Pick<TankPart, 'x' | 'y' | 'radius' | 'scale' | 'hit'>[],
+) {
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgb(255 205 70 / 0.85)';
+  for (const part of parts) {
+    const radius = hitRingRadius(part) * view.zoom;
+    if (radius <= 0) continue;
+    const at = tankToScreen(view, viewport, part);
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** A red dashed outline round each of `parts`, over the tank: they are not valid where they are. */
 export function drawInvalidOutlines(
   ctx: CanvasRenderingContext2D,

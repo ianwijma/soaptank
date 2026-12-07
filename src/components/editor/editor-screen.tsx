@@ -39,6 +39,7 @@ import {
   nextNudgeStep,
   nudgeParts,
   setRotation,
+  setHit,
   setScale,
 } from '@/game/simulation/editor-transform';
 import { editorSaveCheck } from '@/game/simulation/editor-validation';
@@ -465,6 +466,7 @@ export function EditorScreen({
         onScale={(percent, record) =>
           setParts(setScale(partsRef.current, selection, percent), record)
         }
+        onHit={(percent, record) => setParts(setHit(partsRef.current, selection, percent), record)}
         onCommit={commit}
       />
       <EditorStatsBar stats={stats} />
