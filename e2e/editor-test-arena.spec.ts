@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { ARENA_EDITOR_TEST_ID } from '../src/game/core/arena-setup';
 import type { TankDesign } from '../src/game/core/types';
 import { openMyTanks } from './helpers/journey/editor';
 import { backToMainMenu, watchForPageErrors } from './helpers/journey/app';
@@ -122,8 +123,12 @@ test('the arena pause menu returns to the editor, not the main menu', async ({ p
     .click();
   await expectEditorBack(page);
 
+  // The history holds one editor entry, so Back leaves the editor for My tanks, not the arena.
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+
   // A visit to the arena from the menu afterwards is a plain one: it leaves for the menu.
-  await page.getByRole('button', { name: 'Library', exact: true }).click();
   await backToMainMenu(page);
   await page.getByRole('button', { name: 'Test arena', exact: true }).click();
   await expect(arena(page)).toBeVisible({ timeout: 30000 });
@@ -134,6 +139,24 @@ test('the arena pause menu returns to the editor, not the main menu', async ({ p
     .click();
   await waitForMainMenu(page);
   expect(errors).toEqual([]);
+});
+
+test('a device that refused the draft still says so after the arena', async ({ page }) => {
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.includes('editor-drafts')) throw new Error('quota');
+      return set.call(this, key, value);
+    };
+  });
+  await openLibraryEditor(page, player);
+  await loadThenUndo(page);
+  await expect(page.locator('.editor-draft')).toHaveText('Draft not saved on this device');
+  await testInArena(page);
+  await page.goBack();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(placed(page)).toHaveText(String(starter.parts.length));
+  await expect(page.locator('.editor-draft')).toHaveText('Draft not saved on this device');
 });
 
 test('an enemy tank is the opponent of the last-used player tank', async ({ page }) => {
@@ -147,7 +170,7 @@ test('an enemy tank is the opponent of the last-used player tank', async ({ page
         world.field.enemies.map((tank: { design: { id: string } }) => tank.design.id),
       ),
     )
-    .toEqual([enemy.id]);
+    .toEqual([ARENA_EDITOR_TEST_ID]);
   // It is in the opponent list too, as the editor has it.
   await expect(arena(page).getByRole('combobox')).toContainText('Test opponent');
   expect(errors).toEqual([]);
@@ -157,14 +180,30 @@ test('an enemy tank is fought by the basic tank when no player tank was used', a
   await openLibraryEditor(page, enemy);
   await testInArena(page);
   expect(await withWorld(page, (world) => world.player.design.avatar as boolean)).toBe(true);
-  expect(await withWorld(page, (world) => world.player.design.id as string)).not.toBe(enemy.id);
+  expect(await withWorld(page, (world) => world.player.design.id as string)).not.toBe(
+    ARENA_EDITOR_TEST_ID,
+  );
   await expect
     .poll(() =>
       withWorld(page, (world) =>
         world.field.enemies.map((tank: { design: { id: string } }) => tank.design.id),
       ),
     )
-    .toEqual([enemy.id]);
+    .toEqual([ARENA_EDITOR_TEST_ID]);
+});
+
+test('an enemy tank with a built-in tank’s id is still the build that is fought', async ({
+  page,
+}) => {
+  await openLibraryEditor(page, { ...enemy, id: 'E10000047', name: 'Not Loki' });
+  await testInArena(page);
+  await expect
+    .poll(() =>
+      withWorld(page, (world) =>
+        world.field.enemies.map((tank: { design: { name: string } }) => tank.design.name),
+      ),
+    )
+    .toEqual(['Not Loki']);
 });
 
 test('an unfinished or invalid build says what is missing and stays in the editor', async ({

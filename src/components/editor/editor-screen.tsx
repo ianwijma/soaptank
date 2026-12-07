@@ -47,6 +47,7 @@ export function EditorScreen({
   initialHistory,
   initialRedo,
   resumed,
+  unsaved = false,
   backLabel,
   level,
   onWork,
@@ -61,6 +62,8 @@ export function EditorScreen({
   initialRedo?: EditorSnapshots;
   /** The session already held a draft of this tank. */
   resumed: boolean;
+  /** The device refused the draft earlier in this session (coming back from the arena). */
+  unsaved?: boolean;
   /** Where Back goes (the screen the editor was opened from). */
   backLabel: string;
   /** The level that sets the gun points allowed. */
@@ -89,7 +92,7 @@ export function EditorScreen({
   const [mirror, setMirror] = useState<MirrorMode>(FIRST_MIRROR_MODE);
   const lines = useMemo(() => modeAxes(mirror), [mirror]);
   const [touched, setTouched] = useState(false);
-  const [deviceFailed, setDeviceFailed] = useState(false);
+  const [deviceFailed, setDeviceFailed] = useState(unsaved);
   // The windows over the editor: the tank code window and the share panel (the tank it shares).
   const [entering, setEntering] = useState(false);
   const [sharing, setSharing] = useState<TankDesign | null>(null);
