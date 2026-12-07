@@ -1,0 +1,405 @@
+/*
+ * The workshop (step 9, workstream G). Its screens fill the window beside the stage, like the new
+ * editor, so sizes are real pixels. The look is the game's: the upgrade screen's white outlines on
+ * glass, round pills, the teal scene behind (mockups `v5`, `mockups/style-notes.md`).
+ */
+
+/* --- The tank card ------------------------------------------------------------------------------ */
+.wk-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 3px solid #fff;
+  border-radius: 7px;
+  background: #ffffff1f;
+  overflow: hidden;
+  color: #fff;
+}
+.wk-card[data-open='true'] {
+  cursor: pointer;
+}
+.wk-card[data-open='true']:hover,
+.wk-card:focus-within {
+  background: #ffffff38;
+}
+.wk-card[data-hidden] {
+  border-style: dashed;
+  opacity: 0.7;
+}
+.wk-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px 0;
+}
+.wk-card-name {
+  min-width: 0;
+}
+.wk-card-title {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: normal;
+  line-height: 1.15;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.wk-card-name small {
+  font-size: 11px;
+  color: #d9f3f8;
+}
+.wk-card-publisher {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+button.wk-card-publisher {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: #9ccad688;
+  cursor: pointer;
+}
+button.wk-card-publisher:hover {
+  text-decoration-color: #fff;
+}
+.wk-card-rating {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.wk-card-rating b {
+  font-weight: normal;
+}
+.wk-card-rating small {
+  font-size: 10px;
+  color: #cdebf2;
+}
+.wk-card-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 96px;
+}
+.wk-card-blank {
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  color: #ffffff66;
+}
+.wk-card-roles {
+  position: absolute;
+  left: 7px;
+  bottom: 6px;
+  display: flex;
+  gap: 4px;
+}
+.wk-card-art > .wk-pill-ver {
+  position: absolute;
+  right: 7px;
+  bottom: 6px;
+}
+.wk-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #c9faff40;
+  color: #fff;
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+.wk-pill-enemy {
+  background: #d6a9004d;
+  color: #ffe9a3;
+}
+.wk-pill-ver {
+  background: #ffffff38;
+}
+.wk-card-uses {
+  display: flex;
+  border-top: 3px solid #fff;
+  font-size: 11px;
+  color: #cdebf2;
+}
+.wk-card-uses span {
+  flex: 1;
+  padding: 5px 10px;
+  line-height: 1.25;
+}
+.wk-card-uses span + span {
+  border-left: 1px solid #ffffff55;
+}
+.wk-card-uses b {
+  display: block;
+  color: #fff;
+  font-size: 14px;
+  font-weight: normal;
+}
+.wk-card-info {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  align-content: start;
+  padding: 7px 10px 8px;
+  border-top: 3px solid #fff;
+  font-size: 11.5px;
+  line-height: 1.38;
+}
+.wk-card-line {
+  overflow-wrap: anywhere;
+}
+.wk-card-line i {
+  font-style: normal;
+  color: #bfeaf3;
+}
+
+/* A phone shows the same card smaller, four to a row only where there is room. */
+@media (max-width: 899px) {
+  .wk-card {
+    border-width: 2px;
+  }
+  .wk-card-title {
+    font-size: 13px;
+  }
+  .wk-card-name small,
+  .wk-card-rating small {
+    font-size: 9px;
+  }
+  .wk-card-rating {
+    font-size: 11px;
+  }
+  .wk-card-uses {
+    border-top-width: 2px;
+    font-size: 9px;
+  }
+  .wk-card-uses span {
+    padding: 3px 7px;
+  }
+  .wk-card-uses b {
+    font-size: 11px;
+  }
+  .wk-card-info {
+    border-top-width: 2px;
+    padding: 5px 7px 6px;
+    font-size: 9.5px;
+  }
+}
+
+/* --- The screen --------------------------------------------------------------------------------- */
+.workshop-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
+    calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  color: var(--ink);
+  font-size: 14px;
+}
+.wk-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+}
+.wk-title {
+  margin: 0;
+  font-size: 0;
+}
+
+/* --- The filter band: glass, with the editor's own chips and search field ------------------------ */
+.wk-band {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid #c7f4ff3b;
+  border-radius: 22px;
+  background: #a2d8e91f;
+  box-shadow: inset 0 0 18px #c9fdff1a;
+}
+.wk-band-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.wk-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wk-tiers .editor-chip.wk-tier {
+  flex: none;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 22px;
+  font-size: 15px;
+}
+.wk-types .editor-chip,
+.wk-sorts .editor-chip {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+}
+/* The editor's search field, with glass for its fill: no dark box inside the glass band. */
+.wk-search {
+  flex: 1 1 240px;
+  max-width: 420px;
+  border-color: #c7f4ff55;
+  background: #ffffff26;
+  color: #e9fbff;
+}
+.wk-search input::placeholder {
+  color: #cdebf2;
+}
+
+/* --- The list ----------------------------------------------------------------------------------- */
+.wk-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 2px 4px 12px 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The stage turns off touch gestures; a list inside it scrolls with a finger. */
+  touch-action: pan-y;
+}
+.wk-count {
+  margin: 0;
+  font-size: 13px;
+  color: #cdebf2;
+}
+.wk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wk-grid > li {
+  display: flex;
+  min-width: 0;
+}
+.wk-grid > li > .wk-card {
+  width: 100%;
+}
+.wk-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #cdebf2;
+  font-size: 13px;
+}
+.wk-more p {
+  margin: 0;
+}
+.wk-end {
+  flex: none;
+  height: 1px;
+}
+
+/* --- A message in the middle of a page ---------------------------------------------------------- */
+.wk-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+  margin: 40px auto;
+  padding: 22px 26px;
+  border: 1px solid #c7f4ff55;
+  border-radius: 22px;
+  background: #a2d8e92b;
+  box-shadow: inset 0 0 18px #c9fdff1a;
+  text-align: center;
+}
+.wk-notice strong {
+  font-size: 18px;
+  color: #fff;
+}
+.wk-notice p {
+  margin: 0;
+  line-height: 1.5;
+  color: #d9f3f8;
+}
+
+/* A phone on its side has little height: the band's chips and its labels shrink (34px targets). */
+@media (max-height: 520px) {
+  .workshop-screen {
+    gap: 6px;
+  }
+  .wk-top .editor-pill {
+    min-height: 36px;
+  }
+  .wk-title :is(.bubble-text) {
+    font-size: 24px !important;
+  }
+  .wk-band {
+    gap: 4px;
+    padding: 6px 12px;
+    border-radius: 18px;
+  }
+  .wk-band .editor-eyebrow {
+    display: none;
+  }
+  .wk-band .editor-chip,
+  .wk-tiers .editor-chip.wk-tier,
+  .wk-search {
+    min-height: 34px;
+  }
+  .wk-tiers .editor-chip.wk-tier {
+    min-width: 34px;
+    font-size: 14px;
+  }
+  .wk-types .editor-chip,
+  .wk-sorts .editor-chip {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .wk-search input {
+    height: 30px;
+  }
+  .wk-grid {
+    grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+    gap: 10px;
+  }
+}
+
+/* A phone held upright: two cards across, the band's labels give way. */
+@media (max-width: 899px) and (orientation: portrait) {
+  .wk-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .wk-band {
+    padding: 8px 10px;
+  }
+  .wk-band .editor-eyebrow {
+    flex-basis: 100%;
+  }
+  .wk-search {
+    max-width: none;
+  }
+}

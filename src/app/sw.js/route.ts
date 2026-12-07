@@ -11,6 +11,7 @@ const PAGES_AND_ICONS = [
   '/editor',
   '/library',
   '/arena',
+  '/workshop',
   '/terms',
   '/privacy',
   '/manifest.webmanifest',

@@ -238,6 +238,8 @@
     "win-screen.test.ts": "presentation",
     "window-view.test.ts": "engine",
     "workshop-address.test.ts": "engine",
+    "workshop-browse.test.ts": "engine",
+    "workshop-card.test.ts": "presentation",
     "workshop-client.test.ts": "engine",
     "workshop-library.test.ts": "engine",
     "workshop-list.test.ts": "engine",
@@ -375,6 +377,7 @@
     "win-lifecycle.spec.ts": "engine",
     "window-shell.spec.ts": "presentation",
     "workshop-address.spec.ts": "engine",
+    "workshop-browse.spec.ts": "presentation",
     "workshop-offline.spec.ts": "engine",
     "workshop-removed.spec.ts": "engine"
   }

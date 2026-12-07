@@ -1,0 +1,155 @@
+import { execFileSync } from 'node:child_process';
+import type { Page } from '@playwright/test';
+
+/**
+ * A stand-in for the workshop's API in the browser tests: the page's calls to the API host are
+ * answered from a list here, as the server answers them (`server/src/routes/tanks.ts`: the tier,
+ * type, search, publisher and sort filters, and pages). The tanks are the game's built-in ones
+ * under invented names and publishers, with real codes, so the cards draw real tanks. The server
+ * itself is tested against the same contract in `server/test/workshop-contract.test.ts`.
+ */
+export const API_HOST = /^https:\/\/api-soaptank\.wijma\.cloud\//;
+
+export interface FakeCard {
+  id: string;
+  name: string;
+  publisher: { id: string | null; handle: string | null };
+  version: number;
+  code: string;
+  tier: number;
+  fromLevel: number | null;
+  usableAsEnemy: boolean;
+  usableByPlayer: boolean;
+  uses: { total: number; recent: number };
+  createdAt: number;
+  updatedAt: number;
+}
+
+const script = `
+import { AVATARS, ENEMIES } from './src/game/data/catalog';
+import { encodeTankCode } from './src/game/services/tank-code';
+import { tankStats } from './src/game/simulation/tank-stats';
+const out = [];
+for (const design of [...AVATARS, ...ENEMIES]) {
+  const role = design.avatar ? 'player' : 'enemy';
+  out.push({
+    name: design.name,
+    code: await encodeTankCode(design),
+    tier: tankStats({ parts: design.parts, role }).tier,
+    player: design.avatar,
+  });
+}
+console.log(JSON.stringify(out));
+`;
+
+let built: { name: string; code: string; tier: number; player: boolean }[] | null = null;
+function builtIns() {
+  built ??= JSON.parse(
+    execFileSync('bun', ['-e', script], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }),
+  );
+  return built!;
+}
+
+const PUBLISHERS = [
+  { id: 'pub-foam', handle: 'foamwright' },
+  { id: 'pub-tub', handle: 'tubcaptain' },
+  { id: 'pub-bubble', handle: 'bubbleneth' },
+  { id: null, handle: null },
+];
+
+/** `count` cards: the built-in tanks over again, each with its own id, name, publisher and uses. */
+export function fakeCards(count: number): FakeCard[] {
+  const base = builtIns();
+  return Array.from({ length: count }, (_, i) => {
+    const tank = base[i % base.length];
+    return {
+      id: `tank-${String(i + 1).padStart(3, '0')}`,
+      name: `${tank.name} ${i + 1}`,
+      publisher: PUBLISHERS[i % PUBLISHERS.length],
+      version: 1 + (i % 3),
+      code: tank.code,
+      tier: tank.tier,
+      fromLevel: tank.player ? 1 : null,
+      usableAsEnemy: !tank.player || i % 4 === 0,
+      usableByPlayer: tank.player,
+      uses: { total: 1000 * (count - i), recent: 100 * (count - i) },
+      createdAt: 1_700_000_000 + i * 100,
+      updatedAt: 1_700_000_000 + i * 100,
+    };
+  });
+}
+
+/** Normal search spelling: runs of white space collapse, ASCII letters fold, as the server does. */
+const fold = (text: string) =>
+  text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+export interface FakeWorkshop {
+  /** Every list call the page made, as its address. */
+  calls: string[];
+  /** Answer with a refused connection until `reachable(true)`. */
+  reachable(on: boolean): void;
+}
+
+/** Answers the list calls of the page from `cards`, `pageSize` to a page. */
+export async function fakeWorkshop(
+  page: Page,
+  cards: FakeCard[],
+  pageSize = 6,
+): Promise<FakeWorkshop> {
+  const fake: FakeWorkshop = { calls: [], reachable: () => {} };
+  let up = true;
+  fake.reachable = (on) => (up = on);
+  await page.route(API_HOST, (route) => {
+    const url = new URL(route.request().url());
+    fake.calls.push(url.pathname + url.search);
+    if (!up) return route.abort('connectionrefused');
+    if (url.pathname !== '/tanks')
+      return route.fulfill({ status: 404, json: { error: 'not_found' } });
+    const q = url.searchParams;
+    const needle = fold(q.get('q') ?? '');
+    const tier = q.get('tier'),
+      type = q.get('type'),
+      publisher = q.get('publisher'),
+      sort = q.get('sort') ?? 'newest';
+    let list = cards.filter(
+      (card) =>
+        (tier === null || card.tier === Number(tier)) &&
+        (publisher === null || card.publisher.id === publisher) &&
+        (type === null ||
+          (type === 'both'
+            ? card.usableByPlayer && card.usableAsEnemy
+            : type === 'player'
+              ? card.usableByPlayer
+              : card.usableAsEnemy)) &&
+        (needle === '' ||
+          fold(card.name).includes(needle) ||
+          fold(card.publisher.handle ?? '').includes(needle)),
+    );
+    const key =
+      sort === 'most-used'
+        ? (c: FakeCard) => -c.uses.total
+        : sort === 'most-used-recent'
+          ? (c: FakeCard) => -c.uses.recent
+          : sort === 'updated'
+            ? (c: FakeCard) => -c.updatedAt
+            : (c: FakeCard) => -c.createdAt;
+    list = [...list].sort((a, b) => key(a) - key(b));
+    const number = Number(q.get('page') ?? '1');
+    const items = list.slice((number - 1) * pageSize, number * pageSize);
+    return route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: {
+        page: number,
+        pageSize,
+        total: list.length,
+        hasMore: number * pageSize < list.length,
+        items,
+      },
+    });
+  });
+  return fake;
+}

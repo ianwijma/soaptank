@@ -7,9 +7,18 @@ import { cardKey, cardRenderer } from './tank-card-renderer';
  * A card's picture of a tank, drawn by the shared renderer once the card scrolls into view. It
  * is a still picture. It plays while the pointer is over it, and on a touch screen a tap on it
  * plays it (a second tap, or a tap on another card, stops it), so a tap on the picture does not
- * press the card's own button there.
+ * press the card's own button there. A card whose whole face opens something (the workshop's)
+ * sets `tapPlays` to false: a tap goes on to the card, and the picture plays under the pointer only.
  */
-export function TankPreview({ tank, size = 130 }: { tank: TankDesign; size?: number }) {
+export function TankPreview({
+  tank,
+  size = 130,
+  tapPlays = true,
+}: {
+  tank: TankDesign;
+  size?: number;
+  tapPlays?: boolean;
+}) {
   const holder = useRef<HTMLSpanElement>(null),
     stopPlay = useRef<(() => void) | null>(null),
     touched = useRef(false),
@@ -91,7 +100,7 @@ export function TankPreview({ tank, size = 130 }: { tank: TankDesign; size?: num
       data-playing={frame ? 'true' : 'false'}
       style={{ width: size, height: size }}
       onPointerDown={(e) => {
-        touched.current = e.pointerType === 'touch';
+        touched.current = tapPlays && e.pointerType === 'touch';
       }}
       onPointerEnter={(e) => e.pointerType !== 'touch' && play()}
       onPointerLeave={(e) => e.pointerType !== 'touch' && stop()}

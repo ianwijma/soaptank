@@ -95,6 +95,8 @@ import { MainMenuMotion } from '@/game/core/main-menu';
 import { GameHud } from './game-hud';
 import { SettingsPanel } from './settings-panel';
 import { EditorScreen } from './editor/editor-screen';
+import { WorkshopScreen } from './workshop/workshop-screen';
+import { workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
 import type { CreatorSaveResult } from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import type { EditorSnapshots } from '@/game/simulation/editor-history';
@@ -207,6 +209,9 @@ export default function GameShell() {
   const [stickHeld, setStickHeld] = useState(false);
   // The tank a caller asked the arena to drive, for that one visit; null: the last-used one.
   const [arenaChoice, setArenaChoice] = useState<TankDesign | null>(null);
+  // Where in the workshop the player is (the tail of `/workshop`, null: the list). The frame
+  // carries it beside the area, so Back and Forward move between its places.
+  const [workshopPlace, setWorkshopPlace] = useState<string | null>(null);
   // The key of the workshop tank the arena was opened on by its address (`?tank=<id>`), for the
   // address to keep naming it; null for any other visit. `openToken` moves on every screen change,
   // so an answer of the workshop that comes in after the player went elsewhere is dropped.
@@ -1093,6 +1098,8 @@ export default function GameShell() {
     if (screen === 'creator' && editor?.slotTank && editor.returnTo !== 'game')
       return named(editor.slotTank, true);
     if (screen === 'arena' && arenaChoice && !arenaReturn.current) return named(arenaChoice, false);
+    // In the workshop the slot holds the place in the area (null: the list with no filters).
+    if (screen === 'workshop') return workshopPlace;
     return null;
   }
   function currentView(): FrameView {
@@ -1188,7 +1195,10 @@ export default function GameShell() {
         if (back) backToEditor(back);
         else openEditorOn(command.tank);
       } else if (command.action === 'open-arena') openArenaOn(command.tank);
-      else showScreen(command.action === 'open-library' ? 'library' : 'menu');
+      else if (command.action === 'open-workshop') {
+        setWorkshopPlace(command.tank ?? null);
+        showScreen('workshop');
+      } else showScreen(command.action === 'open-library' ? 'library' : 'menu');
     } else {
       // `ask-exit`: the editor opens its dialog or stays inert (either way it stays), or, the new
       // editor, which has no dialog to ask first, leaves at once.
@@ -1683,6 +1693,15 @@ export default function GameShell() {
           onSave={saveTank}
           onTestInArena={testFromEditor}
           exitGuard={exitGuard}
+        />
+      ) : null}
+      {/* The workshop fills the window too, beside the stage. */}
+      {pack && profile && screen === 'workshop' ? (
+        <WorkshopScreen
+          key={session}
+          tail={workshopPlace}
+          onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
+          onBack={() => showScreen('menu')}
         />
       ) : null}
       {/* The notices over the bottom of the window take no room from the stage. They stack, so
