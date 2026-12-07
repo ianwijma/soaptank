@@ -31,7 +31,7 @@ This does not rule out a test that fails now and then on one worker. If a test t
 | `upgrade-presentation.spec.ts`[^upgrade] | upgrade screen three-card geometry          |          17.9 |
 | `game.spec.ts`                 | smoke path                                  |          17.5 |
 | `edit-flow.spec.ts`            | edit slider                                 |          16.3 |
-| `creator-point.spec.ts`        | public drag exports (two tests)             | 16.0 and 13.5 |
+| `creator-point.spec.ts`[^creator] | public drag exports (two tests)          | 16.0 and 13.5 |
 | `settings-session.spec.ts`     | live FPS and saved preference               |          15.0 |
 | `pause-flow.spec.ts`           | pause and Info share transition frames      |          14.4 |
 | `settings-screen.spec.ts`      | paused settings                             |          14.2 |
@@ -42,6 +42,8 @@ This does not rule out a test that fails now and then on one worker. If a test t
 | `upgrade-loading.spec.ts`[^upgrade] | missing default retains loading             |          11.9 |
 
 [^pause]: `pause-bitmap.spec.ts` was retired in workstream A and replaced by `pause-backdrop.spec.ts`.
+
+[^creator]: `creator-point.spec.ts` replayed recorded drags of the old creator, which rounded to twentieths. It was retired in E22f with the old creator; the new editor rounds to hundredths. The replacements are named in the plan's table "Tests retired or rewritten" (`docs/v2-plan.md`, row E22f).
 
 [^upgrade]: The `upgrade-presentation`, `upgrade-defaults` and `upgrade-loading` specs pinned the three-card, artwork-based upgrade screen. They were retired in H6d (#197) with that screen, together with the upgrade-picture test of `offscreen-sharpness.spec.ts` (the portrait test stays). `upgrade-defaults` and `upgrade-loading` were engine tests. The replacements are named one by one in the plan's table "Tests retired or rewritten" (`docs/v2-plan.md`): `upgrade-screen.spec.ts` for the screen, its Tab order, its input while it opens and the sharpness of its pictures, `tests/upgrade-offers.test.ts` for the newest saved avatar rule, `tests/suggested.test.ts` for an upgrade with nothing to suggest.
 

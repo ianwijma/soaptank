@@ -180,6 +180,22 @@ test('a held arrow button repeats and is one undo step', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// Replaces the old creator's "nudge by Enter" check (E22): a key on a focused arrow is one nudge.
+test('Enter on a focused arrow button nudges exactly one step', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await click(page, SOLO);
+  await expect(field(page, 'X')).toHaveValue('-6000');
+  await arrow(page, 'right').focus();
+  await page.keyboard.press('Enter');
+  await expect(field(page, 'X')).toHaveValue('-5999');
+  await page.keyboard.press('Space');
+  await expect(field(page, 'X')).toHaveValue('-5998');
+  await undo(page).click();
+  await expect(field(page, 'X')).toHaveValue('-5999');
+  expect(errors).toEqual([]);
+});
+
 // Replaces the old creator's "a held nudge ends on the release of its own pointer" spec (E22).
 test('a held arrow button ends on the lift of its own pointer, not of another one', async ({
   page,
