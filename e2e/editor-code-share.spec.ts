@@ -115,6 +115,14 @@ test('Close and Escape leave the editor as it was', async ({ page }) => {
 
 test('Share says what is missing, then gives the code of the tank as it is', async ({ page }) => {
   const errors = watchForPageErrors(page);
+  // Nothing is published, so sharing a code asks no other server (the old creator's save spec
+  // watched the same).
+  const outside: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (!['localhost', '127.0.0.1'].includes(url.hostname) && url.protocol.startsWith('http'))
+      outside.push(request.url());
+  });
   await openNewEditor(page);
 
   // A tank with nothing on it cannot be shared; the message goes away with the next press.
@@ -152,5 +160,6 @@ test('Share says what is missing, then gives the code of the tank as it is', asy
   );
   await codeWindow(page).getByRole('button', { name: 'LOAD IN EDITOR' }).click();
   await expect(placed(page)).toHaveText(String(pasted.parts.length));
+  expect(outside).toEqual([]);
   expect(errors).toEqual([]);
 });

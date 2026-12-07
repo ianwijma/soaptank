@@ -101,6 +101,35 @@ test.describe('desktop', () => {
     expect(errors).toEqual([]);
   });
 
+  // Replaces the old creator's save-dialog checks of the code box (step 9, row E22): the box
+  // selects its whole text when it takes the focus, and a refused clipboard says what to do.
+  test('the code box selects itself, and a refused clipboard says to copy by hand', async ({
+    page,
+  }) => {
+    const errors = watchForPageErrors(page);
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new DOMException('no', 'NotAllowedError')) },
+      }),
+    );
+    await openLibrary(page);
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await expect(codeBox(page)).toHaveValue(/^ST2\./);
+    await codeBox(page).focus();
+    expect(
+      await codeBox(page).evaluate((box: HTMLTextAreaElement | HTMLInputElement) => [
+        box.selectionStart,
+        box.selectionEnd === box.value.length,
+      ]),
+    ).toEqual([0, true]);
+    await copy(page).click();
+    await expect(panel(page).getByRole('status')).toHaveText(
+      'Select and copy the code from the box.',
+    );
+    expect(errors).toEqual([]);
+  });
+
   test('the arena shares the driven tank', async ({ page }) => {
     const errors = watchForPageErrors(page);
     await openMenu(page);
