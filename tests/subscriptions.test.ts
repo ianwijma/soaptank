@@ -31,7 +31,7 @@ const answer = (shown: number, latest: number) =>
   readWorkshopTank({
     id: 'abc_DEF-123',
     name: 'Pops',
-    publisher: { handle: null },
+    publisher: { id: null, handle: null },
     latestVersion: latest,
     uses: { total: 10, recent: 3 },
     createdAt: 1000,
