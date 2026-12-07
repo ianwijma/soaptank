@@ -1,8 +1,7 @@
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type { Connection, Db } from './db';
 import { newId } from './ids';
-import { putCreditBack } from './accounts';
-import { tanks, tankVersions, users } from './schema';
+import { packEntries, tanks, tankVersions, users } from './schema';
 import { versionFieldsOf, type CheckedTank } from './tank-submission';
 
 /**
@@ -96,8 +95,7 @@ export function publishNewTank(
         const taken = tx.select({ id: users.id }).from(users).where(eq(users.handle, handle)).get();
         if (taken) return { ok: false, error: 'handle_taken' };
         tx.update(users).set({ handle }).where(eq(users.id, ownerId)).run();
-        // A pack copy of this account's tanks that lost its credit when the account was deleted.
-        putCreditBack(tx, ownerId, handle);
+        creditBlankPackEntries(tx, ownerId, handle);
         publisherHandle = handle;
       } else if (handle !== undefined) {
         return { ok: false, error: 'handle_already_set' };
@@ -167,5 +165,74 @@ export function publishNewVersion(
       publisherHandle: row.handle,
       publishesLeftToday: perDay - used - 1,
     };
+  });
+}
+
+/**
+ * Gives the account's handle to the pack copies of its tanks that have none: the ones that lost
+ * their credit when the account was deleted (decision 81). A copy that has a handle keeps the one
+ * it was built with: a pack says who published a tank as it was that week.
+ */
+export function creditBlankPackEntries(
+  tx: Pick<Db, 'update'>,
+  userId: string,
+  handle: string,
+): void {
+  tx.update(packEntries)
+    .set({ publisherHandle: handle })
+    .where(
+      and(
+        isNull(packEntries.publisherHandle),
+        inArray(
+          packEntries.tankId,
+          sql`(select ${tanks.id} from ${tanks} where ${tanks.ownerId} = ${userId})`,
+        ),
+      ),
+    )
+    .run();
+}
+
+/**
+ * Changes the handle of an account to another (decision 121: freely, still unique whatever the
+ * case). The same text in another case is a change too, and the account's own handle is not
+ * "taken" by the account itself. Returns the handle now held, or `handle_taken`.
+ */
+export function changeHandle(
+  connection: Pick<Connection, 'db'>,
+  userId: string,
+  handle: string,
+): { ok: true; handle: string } | { ok: false; error: 'handle_taken' | 'not_found' } {
+  try {
+    return connection.db.transaction((tx) => {
+      const account = tx.select().from(users).where(eq(users.id, userId)).get();
+      if (!account || account.deletedAt !== null)
+        return { ok: false as const, error: 'not_found' as const };
+      const other = tx.select({ id: users.id }).from(users).where(eq(users.handle, handle)).get();
+      if (other && other.id !== userId)
+        return { ok: false as const, error: 'handle_taken' as const };
+      tx.update(users).set({ handle }).where(eq(users.id, userId)).run();
+      creditBlankPackEntries(tx, userId, handle);
+      return { ok: true as const, handle };
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: 'handle_taken' };
+    throw error;
+  }
+}
+
+/** Hides or shows a tank on its publisher's page (decision 110). Returns false when it is not theirs. */
+export function setHidden(
+  connection: Pick<Connection, 'db'>,
+  ownerId: string,
+  tankId: string,
+  hidden: boolean,
+): 'ok' | 'not_found' | 'not_yours' | 'removed' {
+  return connection.db.transaction((tx) => {
+    const row = tx.select().from(tanks).where(eq(tanks.id, tankId)).get();
+    if (!row) return 'not_found';
+    if (row.ownerId !== ownerId) return 'not_yours';
+    if (row.removedAt !== null) return 'removed';
+    tx.update(tanks).set({ hiddenFromPublisherPage: hidden }).where(eq(tanks.id, tankId)).run();
+    return 'ok';
   });
 }
