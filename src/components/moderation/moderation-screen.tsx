@@ -28,6 +28,9 @@ type Door =
   | { status: 'logged-out' }
   | ({ status: 'known' } & ModerationDoor);
 
+/** How long after the powers end the page asks again, so the server's clock has passed it too. */
+export const POWERS_RECHECK_MS = 500;
+
 /** The tabs of the page (mockup `moderation.png`); the owner's is only there for the owner. */
 export const TABS = [
   { id: 'reports', label: 'Reports', owner: false },
@@ -65,6 +68,26 @@ export function ModerationScreen({ client = moderation() }: { client?: Moderatio
     );
   }, [client]);
   useEffect(() => ask(), [ask]);
+
+  // The login sends the Discord display name back in the address's fragment (docs/backend-
+  // security.md, section 1) for the game's import of old tanks. This page has no use for it, so it
+  // leaves the address (and the history entry) at once.
+  useEffect(() => {
+    if (window.location.hash)
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+  }, []);
+
+  // The powers of this login end at `powersUntil` (7 days after the login, decision 83): then the
+  // page asks again and shows the door that fits, instead of keeping tabs the server now refuses.
+  const powersUntil =
+    door.status === 'known' && door.door === 'allowed' ? door.account.powersUntil : null;
+  useEffect(() => {
+    if (powersUntil === null) return;
+    // A timer holds about 24 days at most; 7 days fit.
+    const wait = Math.min(Math.max(powersUntil - Date.now(), 0) + POWERS_RECHECK_MS, 2 ** 31 - 1);
+    const timer = setTimeout(ask, wait);
+    return () => clearTimeout(timer);
+  }, [powersUntil, ask]);
 
   const context = useMemo<ModerationContextValue>(
     () => ({

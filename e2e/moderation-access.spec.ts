@@ -100,6 +100,44 @@ test('the page sends the session cookie, never a token of its own', async ({ pag
   await expect(page.getByTestId('moderation-role')).toBeVisible();
 });
 
+test('the Discord name the login sends back leaves the address at once', async ({ page }) => {
+  await fakeModeration(page, ACCOUNTS.moderator);
+  await page.goto('/moderation#soaptank-login-name=Alice');
+  await expect(page.getByTestId('moderation-role')).toBeVisible();
+  expect(await page.evaluate(() => window.location.hash)).toBe('');
+  expect(page.url()).toMatch(/\/moderation$/);
+});
+
+test('when the powers of this login run out the page asks again and closes the tabs', async ({
+  page,
+}) => {
+  // The powers end in 1.5 s; by then the server says the login is too old.
+  const fake = await fakeModeration(page, {
+    ...ACCOUNTS.moderator,
+    powersUntil: Date.now() + 1500,
+  });
+  await page.goto('/moderation');
+  await expect(page.getByRole('tab')).toHaveText(['Reports']);
+  fake.account = ACCOUNTS.loginTooOld;
+  await expect(page.getByTestId('moderation-paused')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  expect(fake.calls.filter((c) => c.path === '/me/account')).toHaveLength(2);
+});
+
+test('an account that loses its login while the page is open sees the login, not the tabs', async ({
+  page,
+}) => {
+  const fake = await fakeModeration(page, {
+    ...ACCOUNTS.moderator,
+    powersUntil: Date.now() + 1500,
+  });
+  await page.goto('/moderation');
+  await expect(page.getByRole('tab')).toHaveCount(1);
+  fake.account = null;
+  await expect(page.getByTestId('moderation-logged-out')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('tab')).toHaveCount(0);
+});
+
 test('a server that cannot be reached says so and can be asked again', async ({ page }) => {
   const fake = await fakeModeration(page, ACCOUNTS.moderator);
   fake.reachable(false);
