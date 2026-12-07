@@ -1,0 +1,59 @@
+/*
+ * The moderation page (step 9, workstream G; mockup `mockups/v7/moderation.png`). The game's look:
+ * the teal scene (`.legal-page` gives it, as a document page outside the frame), glass pills for the
+ * controls (`.editor-pill`), white outlines on light glass for the panels (as the workshop's cards
+ * and notices), and nothing dark. It uses the workshop's own pieces (`workshop.css`) and the
+ * editor's pills and chips (`editor.css`); only what they do not have is here.
+ */
+.legal-page.mod-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
+    calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  color: var(--ink);
+  font-size: 14px;
+}
+.mod-top {
+  flex-wrap: wrap;
+}
+.mod-top-space {
+  flex: 1 1 0;
+}
+/* The role badge: a glass pill, the role in bold and what it can do under it. */
+.mod-badge {
+  flex-direction: column;
+  gap: 0;
+  padding: 4px 18px;
+  line-height: 1.2;
+}
+.mod-badge small {
+  font-size: 10px;
+  color: #cdebf2;
+}
+
+/* --- Tabs: pills in a row, the open one lit ----------------------------------------------------- */
+.mod-tabs {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mod-tab {
+  padding: 0 22px;
+}
+.mod-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+/* A phone held upright: the header wraps, the badge drops under the title. */
+@media (max-width: 899px) and (orientation: portrait) {
+  .mod-top .wk-title {
+    flex-basis: 100%;
+    order: 3;
+  }
+}
