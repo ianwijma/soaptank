@@ -201,10 +201,11 @@ describe('POST /moderation/accounts/:id/end-sessions', () => {
 
   test('an address under /moderation/ that does not exist needs a login first, then is 404', async () => {
     const { login, app } = world();
-    expect((await app.request('/moderation/queue')).status).toBe(401);
+    expect((await app.request('/moderation/nothing-here')).status).toBe(401);
     const player = login({ discordId: '22' });
     expect(
-      (await app.request('/moderation/queue', { headers: { Cookie: player.cookie } })).status,
+      (await app.request('/moderation/nothing-here', { headers: { Cookie: player.cookie } }))
+        .status,
     ).toBe(404);
   });
 

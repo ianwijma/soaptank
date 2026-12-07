@@ -195,7 +195,12 @@ export function banAccount(
   userId: string,
   now: number,
 ): boolean {
-  const changed = connection.db
+  return banAccountIn(connection.db, userId, now);
+}
+
+/** `banAccount` on a handle that may be a transaction, so a caller can log the ban with it. */
+export function banAccountIn(db: Pick<Db, 'update'>, userId: string, now: number): boolean {
+  const changed = db
     .update(users)
     .set({ bannedAt: now })
     .where(and(eq(users.id, userId), isNull(users.bannedAt)))
@@ -210,17 +215,20 @@ export function banAccount(
  * nobody can lift. The answer is whether there was a ban to lift.
  */
 export function unbanAccount(connection: Pick<Connection, 'db'>, userId: string): boolean {
-  return connection.db.transaction((tx) => {
-    const account = tx.select().from(users).where(eq(users.id, userId)).get();
-    if (!account || (account.bannedAt === null && account.banHash === null)) return false;
-    tx.update(users).set({ bannedAt: null }).where(eq(users.id, userId)).run();
-    // Every account that carries the same hash is the same ban (the erased shell and the account
-    // that started banned from it): lift it on all of them, whichever one was unbanned.
-    if (account.banHash !== null)
-      tx.update(users)
-        .set({ banHash: null, bannedAt: null })
-        .where(and(eq(users.banHash, account.banHash), isNotNull(users.banHash)))
-        .run();
-    return true;
-  });
+  return connection.db.transaction((tx) => unbanAccountIn(tx, userId));
+}
+
+/** `unbanAccount` on a handle that may be a transaction, so a caller can log the unban with it. */
+export function unbanAccountIn(tx: Pick<Db, 'select' | 'update'>, userId: string): boolean {
+  const account = tx.select().from(users).where(eq(users.id, userId)).get();
+  if (!account || (account.bannedAt === null && account.banHash === null)) return false;
+  tx.update(users).set({ bannedAt: null }).where(eq(users.id, userId)).run();
+  // Every account that carries the same hash is the same ban (the erased shell and the account
+  // that started banned from it): lift it on all of them, whichever one was unbanned.
+  if (account.banHash !== null)
+    tx.update(users)
+      .set({ banHash: null, bannedAt: null })
+      .where(and(eq(users.banHash, account.banHash), isNotNull(users.banHash)))
+      .run();
+  return true;
 }

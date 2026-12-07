@@ -253,7 +253,7 @@ describe('eraseAccount', () => {
     const id = addUser(c, { discordId: '100', handle: 'Ada' });
     const tank = addTank(c, id);
     c.sqlite.run(
-      "insert into reports (id, tank_id, reporter_id, reason, created_at) values ('r1', ?, ?, 'x', 1)",
+      "insert into reports (id, tank_id, reporter_id, reason, created_at) values ('r1', ?, ?, 'spam_or_copy', 1)",
       [tank, id],
     );
     softDeleteAccount(c, keys, id, NOW + 1);

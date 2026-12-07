@@ -140,6 +140,15 @@ Rules that hold everywhere:
 - The names of the four `/me/account` fields.
 - The owner's "end all sessions of another account" is `POST /moderation/accounts/<id>/end-sessions` (answer `{ok, ended}`). It refuses the owner's own account (they have log out everywhere). **It is not written to the moderation log:** the log's kinds are fixed by the data schema (BE3) and none fits; a new kind needs a migration of the log table, which belongs with the log work (G15). Open for the maintainer or the lead.
 
+**As built (G14, reports and removal).** All behind a login, never cached, and a change needs the game's origin and a JSON body of at most 4 KB with only the fields below (any other field is refused).
+
+- `POST /me/reports` `{tankId, version?, reason}`: `reason` is one of four fixed ids (offensive name or note, offensive drawing, broken or unfair tank, spam or copy; decision 132): no other value and no free text, kept true by a database trigger as well. Refused: a banned account, a tank that is removed or missing (404), the account's own tank (UNCONFIRMED reading), a second open report by the same account on the same tank, and more than 20 reports in a rolling 24 hours (`429` with `Retry-After`; UNCONFIRMED number from section 6).
+- `GET /moderation/reports`: the inbox, tanks with open reports, the most recently reported first (at most 100, UNCONFIRMED). `GET /moderation/tanks/<id>`: the tank, its versions, its open reports with who filed them (`handle` is null for a deleted account), how many were handled before. A removed tank is seen by the owner only.
+- `POST /moderation/tanks/<id>/remove` `{reason}`: confirms every open report and removes the tank. The moderator's written reason (1 to 500 characters, UNCONFIRMED; decision 133) is required. A tank is removed only after a report: no open report is `409`. `POST /moderation/tanks/<id>/dismiss` `{}` closes the open reports and keeps the tank. A moderator may not handle the tank of the owner, of another moderator or of their own account; the owner may handle any (UNCONFIRMED reading: otherwise a report on the owner's own tank could never be handled).
+- `POST /moderation/accounts/<id>/ban` `{reason}` (reason required) and `.../unban` `{reason?}`, under the rules of "Rules that hold everywhere" above.
+- Every one of these writes its entry to the moderation log in the same transaction as the change: `tank_removed` with the reason, and one `report_confirmed` or `report_dismissed` per report closed, `user_banned` with the reason, `user_unbanned`.
+- A removal hides the tank from every public answer (page, version, lists) and, through `livePackEntries`, from every pack: a pack keeps its own copy for good, so the pack routes read their entries through that one function. The tank's addresses are then purged through the `CachePurge` interface (`server/src/purge.ts`); the default does nothing, and the real Cloudflare call comes with the token later, in person. A failed purge is written to the error log and does not undo the removal.
+
 ## 5. Input checks
 
 The server never trusts what a browser sends (plan G, "Stats").

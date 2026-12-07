@@ -7,6 +7,8 @@ import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
 import { meRoutes } from './routes/me';
 import { moderationRoutes } from './routes/moderation';
 import { PRIVATE_PREFIXES, privateGuard } from './routes/private';
+import { reportRoutes } from './routes/reports';
+import type { CachePurge } from './purge';
 import { tankRoutes, type TankRoutesOptions } from './routes/tanks';
 
 /**
@@ -17,6 +19,8 @@ export interface AppOptions extends TankRoutesOptions {
   auth?: AuthConfig | null;
   /** How the server calls Discord: a test hands in a fake Discord, the program uses `fetch`. */
   discordFetch?: DiscordRoutesOptions['discordFetch'];
+  /** How cached addresses are forgotten after a removal. Left out: nothing is purged. */
+  purge?: CachePurge;
 }
 
 /**
@@ -49,6 +53,7 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   app.route('/', discordRoutes(connection, options.auth ?? null, counters, options));
   app.route('/', authRoutes(connection, options));
   app.route('/', meRoutes(connection, options));
+  app.route('/', reportRoutes(connection, options));
   app.route('/', moderationRoutes(connection, options));
 
   // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
