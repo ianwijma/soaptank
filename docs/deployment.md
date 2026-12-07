@@ -58,6 +58,23 @@ Configuration is by environment variables only, read once at start (`server/src/
 | `HOST` | `0.0.0.0` | Interface to listen on |
 | `DATABASE_PATH` | `./data/soaptank.sqlite` | The SQLite file, or `:memory:` |
 
+### The data
+
+The program brings the data file up to date when it starts (`server/src/migrate.ts`: every migration not yet recorded runs once, in order, in one transaction). Migrations are hand-written SQL in `server/src/migrations/`, listed in `meta/_journal.json`, and only ever added: a change to the data is a new file, never an edit of an old one. The tables are in `server/src/schema.ts`; a test compares that file with the migrated database. The image carries the migrations next to the bundle (`/app/migrations`).
+
+| Table | Holds |
+| --- | --- |
+| `users` | Discord id, handle, stored role (`player`, `moderator`, `owner`), ban time. A deleted account keeps its row with the personal details erased |
+| `tanks` | One published tank: name, owner, the latest version, hidden-from-publisher-page flag, removal (who, when) |
+| `tank_versions` | One version, fixed for good: the full code, the two marks (usable as enemy, usable by player, or both), change note, time. Cached from the build: tier, stats, formula version |
+| `reports` | A report on a tank, who made it, and how a moderator handled it |
+| `use_runs` | One counted use of a tank by a run, so a resent report counts once |
+| `use_counts` | Uses rolled up by day, version and kind (`chosen` or `pack`) |
+| `packs`, `pack_entries` | A built pack and its own copy of each tank as it was that week |
+| `moderation_log` | Every moderator action, append only |
+
+The database keeps the rules no route may break: tanks, versions, packs, users and the log cannot be deleted; a published version's code, marks, note and time cannot change; a tank keeps its owner; a log entry only ever gets its one "undone" mark; the tank's latest version must exist.
+
 Try it locally from the repo root:
 
 ```sh

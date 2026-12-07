@@ -2,13 +2,14 @@ import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { drizzle, type BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
+import * as schema from './schema';
 
 /**
  * The one database layer (plan, section 4, "Moving later"): every query in the backend goes
  * through the handle opened here, so a change of host or database touches this file and the
  * schema, not the routes.
  */
-export type Db = BunSQLiteDatabase;
+export type Db = BunSQLiteDatabase<typeof schema>;
 
 export interface Connection {
   db: Db;
@@ -29,7 +30,7 @@ export function openDatabase(path: string): Connection {
   sqlite.run('PRAGMA journal_mode = WAL');
   sqlite.run('PRAGMA foreign_keys = ON');
   sqlite.run('PRAGMA busy_timeout = 5000');
-  return { db: drizzle(sqlite), sqlite, close: () => sqlite.close() };
+  return { db: drizzle(sqlite, { schema }), sqlite, close: () => sqlite.close() };
 }
 
 /** Whether the database answers a query. The only thing a health check needs to know of it. */
