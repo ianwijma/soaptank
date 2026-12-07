@@ -1,6 +1,7 @@
 {
   "tests": {
     "account-client.test.ts": "engine",
+    "account-library.test.ts": "engine",
     "account-login.test.ts": "engine",
     "account-session.test.ts": "engine",
     "actor-artwork-lifetime.test.ts": "presentation",
@@ -260,6 +261,7 @@
     "world.test.ts": "engine"
   },
   "e2e": {
+    "account-library.spec.ts": "engine",
     "account-login.spec.ts": "engine",
     "actor-artwork.spec.ts": "presentation",
     "actor-behaviors.spec.ts": "engine",
