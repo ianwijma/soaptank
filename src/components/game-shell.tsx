@@ -1605,26 +1605,6 @@ export default function GameShell() {
                 ) : null}
               </>
             ) : null}
-            {pack && profile && screen === 'library' ? (
-              <TankLibrary
-                key={session}
-                tanks={profile.tanks}
-                subscriptions={profile.subscriptions}
-                onCopy={copySubscribed}
-                onUnsubscribe={(subscription) =>
-                  updateProfile((p) => unsubscribeProfile(p, subscription.id))
-                }
-                onOpenVersions={setPickingId}
-                onBack={() => showScreen('menu')}
-                onEdit={(t) => edit(t)}
-                onTry={tryInArena}
-                onImport={copyToLibrary}
-                onDelete={(tank) => {
-                  endDraft(editorDraftKey(tank));
-                  updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
-                }}
-              />
-            ) : null}
             <fieldset
               ref={menuOverlay}
               className="main-menu-overlay"
@@ -1748,6 +1728,29 @@ export default function GameShell() {
           onSave={saveTank}
           onTestInArena={testFromEditor}
           exitGuard={exitGuard}
+        />
+      ) : null}
+      {/* My tanks fills the window too, beside the stage: its cards are the workshop's, in real pixels. */}
+      {pack && profile && screen === 'library' ? (
+        <TankLibrary
+          key={session}
+          tanks={profile.tanks}
+          subscriptions={profile.subscriptions}
+          changed={profile.libraryChanged}
+          published={profile.published}
+          onCopy={copySubscribed}
+          onUnsubscribe={(subscription) =>
+            updateProfile((p) => unsubscribeProfile(p, subscription.id))
+          }
+          onOpenVersions={setPickingId}
+          onBack={() => showScreen('menu')}
+          onEdit={(t) => edit(t)}
+          onTry={tryInArena}
+          onImport={copyToLibrary}
+          onDelete={(tank) => {
+            endDraft(editorDraftKey(tank));
+            updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
+          }}
         />
       ) : null}
       {/* The workshop fills the window too, beside the stage. */}
