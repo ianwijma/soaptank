@@ -937,8 +937,10 @@ export default function GameShell() {
     setEditor({
       ...editor,
       saved: true,
-      // The save is the player's own tank now: the address no longer names the workshop's.
+      // The save is the player's own tank now: the address no longer names the workshop's but the
+      // new library tank, like any library tank's (a reload opens it).
       workshopKey: undefined,
+      ...(editor.workshopKey && !inRun ? { slotTank: tank } : {}),
       ...(!inRun
         ? {
             // (The id stays: it keys the mounted editor.)
