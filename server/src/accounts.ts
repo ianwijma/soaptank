@@ -180,6 +180,9 @@ export function eraseAccountIn(tx: Tx, keys: SecretKeys, userId: string, now: nu
       keptDiscordId: null,
       keptHandle: null,
       erasedAt: now,
+      // An empty shell is nobody's moderator: it could never be returned to and the role would
+      // stay in the owner's list for good.
+      role: 'player',
       banHash:
         deleted.bannedAt !== null && discordId !== null
           ? banHash(keys, discordId)

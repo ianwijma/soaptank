@@ -169,6 +169,18 @@ describe('POST /moderation/accounts/:id/erase', () => {
     ).toBe(banHash(keys, '4102'));
   });
 
+  test('an erased moderator is no moderator any more and leaves the list', async () => {
+    const w = moderationWorld();
+    const boss = w.owner();
+    const mod = w.moderator('mod');
+    expect((await w.post(boss, `/moderation/accounts/${mod.userId}/erase`, {})).status).toBe(200);
+    expect(w.connection.db.select().from(users).where(eq(users.id, mod.userId)).get()!.role).toBe(
+      'player',
+    );
+    const list = (await (await w.get(boss, '/moderation/moderators')).json()) as any;
+    expect(list.items).toEqual([]);
+  });
+
   test('only the owner; never on the owner; unknown is 404; a bad reason is 400; nothing changes', async () => {
     const w = moderationWorld();
     const boss = w.owner();
