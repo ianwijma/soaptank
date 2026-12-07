@@ -379,6 +379,7 @@
     "win-lifecycle.spec.ts": "engine",
     "window-shell.spec.ts": "presentation",
     "workshop-address.spec.ts": "engine",
+    "workshop-browse.spec.ts": "presentation",
     "workshop-offline.spec.ts": "engine"
   }
 }
