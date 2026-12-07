@@ -16,6 +16,8 @@ FROM oven/bun:1.3.9-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080 HOST=0.0.0.0 DATABASE_PATH=/data/soaptank.sqlite
 COPY --from=build --chown=0:0 /repo/server/dist/index.js ./index.js
+# The migrations are read from the folder next to the bundle when the program starts.
+COPY --from=build --chown=0:0 /repo/server/src/migrations ./migrations
 # The one data file lives in /data. Mount the persistent disk there. Made here and owned by the
 # image's `bun` user (uid 1000), so a fresh volume starts writable.
 RUN mkdir /data && chown 1000:1000 /data

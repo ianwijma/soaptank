@@ -1,11 +1,13 @@
 import { createApp } from './app';
 import { readConfig } from './config';
 import { openDatabase } from './db';
+import { migrateDatabase } from './migrate';
 
-// The program: read the environment, open the data file, serve. Run with `bun run server:start`
-// or, in the container, as the bundle `bun run server:build` makes.
+// The program: read the environment, open the data file, bring it up to date, serve. Run with
+// `bun run server:start` or, in the container, as the bundle `bun run server:build` makes.
 const config = readConfig();
 const connection = openDatabase(config.databasePath);
+migrateDatabase(connection);
 const server = Bun.serve({
   port: config.port,
   hostname: config.host,
