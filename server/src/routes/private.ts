@@ -19,7 +19,7 @@ import type { AuthConfig } from '../config';
  *
  * Without a login configured (`auth` null) these addresses answer 503.
  */
-export const PRIVATE_PREFIXES = ['/auth', '/me', '/moderation'] as const;
+export const PRIVATE_PREFIXES = ['/auth', '/me', '/moderation', '/uses'] as const;
 
 /** Only these never change anything: every other method, known or not, passes the checks. */
 const READING_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);

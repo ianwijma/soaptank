@@ -10,11 +10,11 @@ const bound = (s: Settings) => [s.h1, s.h2, s.h3, s.h4, s.h5, s.h6, s.h7, s.h8, 
 const stageOf = (host: HTMLElement) =>
   host.closest('.site-shell') ?? host.closest('.stage-space') ?? host;
 /**
- * True while a dialog or an editor (the old creator, the new editor in a run) lies over the game:
- * its keys and buttons do nothing then.
+ * True while a dialog or the editor (opened over a run) lies over the game: its keys and buttons
+ * do nothing then.
  */
 export const coveredByDialog = (host: HTMLElement) =>
-  !!stageOf(host).querySelector('[role="dialog"],.creator.over-game,.editor-screen');
+  !!stageOf(host).querySelector('[role="dialog"],.editor-screen');
 
 /**
  * The keyboard and the mouse (pointer on the stage). A held mouse button counts as a held key

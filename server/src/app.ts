@@ -5,15 +5,19 @@ import { databaseAnswers, type Connection } from './db';
 import { accountRoutes } from './routes/account';
 import { authRoutes } from './routes/auth';
 import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
+import { existsRoutes } from './routes/exists';
 import { meRoutes } from './routes/me';
 import { moderationRoutes } from './routes/moderation';
 import { moderationOwnerRoutes } from './routes/moderation-owner';
 import { moderationUserRoutes } from './routes/moderation-users';
 import { PRIVATE_PREFIXES, privateGuard } from './routes/private';
 import type { CachePurge } from './purge';
+import { ownTankRoutes } from './routes/own-tanks';
 import { publishRoutes } from './routes/publish';
+import { publisherRoutes } from './routes/publishers';
 import { reportRoutes } from './routes/reports';
 import { settingsRoutes } from './routes/settings';
+import { useRoutes } from './routes/uses';
 import { tankRoutes, type TankRoutesOptions } from './routes/tanks';
 
 /**
@@ -64,10 +68,14 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   app.route('/', moderationOwnerRoutes(connection, options));
   app.route('/', moderationUserRoutes(connection, options));
   app.route('/', settingsRoutes(connection, options));
+  app.route('/', useRoutes(connection, counters, options));
   app.route('/', publishRoutes(connection, options));
+  app.route('/', ownTankRoutes(connection, options));
 
   // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
   app.route('/', tankRoutes(connection, options));
+  app.route('/', existsRoutes(connection));
+  app.route('/', publisherRoutes(connection));
 
   // Answers are JSON, and errors never carry a stack or a message from inside the program.
   app.notFound((c) => c.json({ error: 'not_found' }, 404, { 'Cache-Control': 'no-store' }));

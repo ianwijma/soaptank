@@ -1,6 +1,5 @@
-import type { TankDesign, TankPart } from '../core/types';
-import { withCalculatedFields } from './design-stats';
-import { weaponPointsAllowed, type StatPart, type TankRole, type TankStats } from './tank-stats';
+import type { TankPart } from '../core/types';
+import { weaponPointsAllowed } from './tank-stats';
 import { CLASS_RINGS } from '../core/constants';
 import { costs, partById } from '../data/catalog';
 import { invalidParts } from './editor-transform';
@@ -72,28 +71,6 @@ export function editorSaveCheck(
     // that tier's ring too, but the size is the reason. Otherwise a part past the edge comes first.
     message:
       invalid.length && limit !== 1 && limit !== 5 ? PAST_EDGE_MESSAGE : creatorLimitMessage(limit),
-  };
-}
-
-/**
- * The design a SAVE (or an exit dialog) hands on, and the limit check made before it, both taken
- * from the final geometry: `statsOf` is asked without the held-nudge shortcut, so a nudge still
- * running (the button held while SAVE is activated by keyboard) cannot leave the previous tier
- * in the saved design or in the check. `limit` is 0 outside a run (`overGame` false).
- */
-export function creatorFinalDesign(
-  design: TankDesign,
-  statsOf: (parts: readonly StatPart[], role: TankRole) => TankStats,
-  context: { overGame: boolean; level: number; maxClass: number },
-): { tank: TankDesign; limit: CreatorEditError } {
-  const stats = statsOf(design.parts, design.avatar ? 'player' : 'enemy'),
-    tank = withCalculatedFields(design, stats),
-    budget = creatorBudget(stats.tier, context.level, context.overGame || design.avatar);
-  return {
-    tank,
-    limit: context.overGame
-      ? creatorSaveLimitError(design.parts, stats.tier, context.maxClass, budget)
-      : 0,
   };
 }
 
