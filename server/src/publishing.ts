@@ -69,9 +69,9 @@ const capRefusal = (now: number, perDay: number, used: number): PublishFailure |
     ? { ok: false, error: 'daily_cap', retryAfterSeconds: secondsToMidnight(now) }
     : null;
 
-/** Whether an error is the database refusing a second row with the same unique value. */
+/** Whether an error is the database refusing a second account with the same handle. */
 const isUniqueViolation = (error: unknown) =>
-  error instanceof Error && /UNIQUE constraint failed/i.test(error.message);
+  error instanceof Error && /UNIQUE constraint failed: users\.handle/i.test(error.message);
 
 /**
  * Publishes a new tank: the tank, its first version and, for an account without one, its handle.
