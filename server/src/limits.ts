@@ -22,3 +22,9 @@ export function tankBodyLimit(maxSize = MAX_TANK_REQUEST_BYTES) {
     onError: (c) => c.json({ error: 'too_large' }, 413, { 'Cache-Control': 'no-store' }),
   });
 }
+
+/** The most a small request (a report, a reason) may weigh: 4 KB (docs/backend-security.md, section 5). UNCONFIRMED. */
+export const MAX_SMALL_BODY_BYTES = 4096;
+
+/** The same check for the requests that carry no tank: checked before the body is read. */
+export const smallBodyLimit = tankBodyLimit(MAX_SMALL_BODY_BYTES);

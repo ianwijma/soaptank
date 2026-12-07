@@ -12,7 +12,7 @@ import { FrameLab, type Entry } from './support/frame-lab';
 
 // The sequencer is pure, so the races that Playwright cannot force are replayed here as event
 // sequences. `Run` plays them and records every command. An `answered` event stands for the
-// shell having run `ask-exit` or `close-picker`: the editor has answered, whatever it said.
+// shell having run `ask-exit`: the editor has answered, whatever it said.
 const view = (screen: FrameScreen, extra: Partial<FrameView> = {}): FrameView => ({
   screen,
   returnTo: null,
@@ -260,17 +260,6 @@ test('a traversal that overtook an editor that left at once is handled once its 
   expect(run.state.pending).toEqual({ address: '/library', tank: undefined });
   // Judged from the menu it returned to, not from the editor it has left.
   expect(run.commit(view('menu'))).toEqual({ type: 'apply', action: 'open-library' });
-});
-
-test('the picker back is run once and the editor’s address goes on top', () => {
-  const run = inEditor();
-  run.commit(view('viewer', { returnTo: 'menu' })); // same address: no push
-  run.commands.length = 0;
-  expect(run.pop('/')).toEqual({ type: 'close-picker' });
-  expect(run.send({ type: 'answered' }, view('creator', { returnTo: 'menu' }))).toEqual({
-    type: 'push',
-    address: '/editor',
-  });
 });
 
 test('from the menu or My tanks Back/Forward to /editor opens a new tank', () => {
@@ -743,8 +732,6 @@ const SETS_SCREEN = [
   'openEditorOnTank',
   'startRun',
   'toMenu',
-  'openPicker',
-  'closePicker',
   'confirmExit',
   'goHome',
 ];
@@ -782,8 +769,6 @@ function walk(seed: number, steps: number, exitsAtOnce = false) {
     startRun: () => l.startRun(),
     toggleDialog: () => l.toggleDialog(),
     toMenu: () => l.show('menu', null),
-    openPicker: () => l.openPicker(),
-    closePicker: () => l.show('creator', l.returnTo),
     pressExit: () => l.pressExit(),
     confirmExit: () => l.confirmExit(),
     cancelExit: () => l.cancelExit(),
@@ -813,8 +798,6 @@ function walk(seed: number, steps: number, exitsAtOnce = false) {
       startRun: menuActs,
       toggleDialog: l.screen === 'menu',
       toMenu: l.screen === 'library' || l.screen === 'game' || l.screen === 'arena',
-      openPicker: l.screen === 'creator',
-      closePicker: l.screen === 'viewer',
       pressExit: l.screen === 'creator',
       confirmExit: l.editorDialog,
       cancelExit: l.editorDialog,

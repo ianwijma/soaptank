@@ -3,7 +3,8 @@ import { isReportReason } from '../../../src/game/core/report-reasons';
 import type { AuthConfig } from '../config';
 import type { Connection } from '../db';
 import { fileReport } from '../reports';
-import { readJsonObject, smallBodyLimit } from './json-body';
+import { readJsonObject } from '../json-body';
+import { smallBodyLimit } from '../limits';
 import { requireAction, type ActorEnv } from './permission';
 import { readSession, requireSession } from './session';
 

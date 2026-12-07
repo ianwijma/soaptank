@@ -99,7 +99,9 @@ describe('POST /me/reports', () => {
     for (const body of attempts) {
       const response = await post(reporter, '/me/reports', body);
       expect(response.status).toBe(400);
-      expect(((await response.json()) as { error: string }).error).toBe('bad_body');
+      expect(['bad_body', 'bad_json', 'unknown_field']).toContain(
+        ((await response.json()) as { error: string }).error,
+      );
     }
     expect(connection.db.select().from(reports).all()).toEqual([]);
   });

@@ -128,7 +128,7 @@ interface EditorContext {
   draftKey: string | null;
   /**
    * The tank the editor was opened on, whose place its draft keeps: what the address names, since
-   * a reload opens that tank and takes the draft up, whatever the picker loaded since. Null for an
+   * a reload opens that tank and takes the draft up. Null for an
    * edit in a run.
    */
   slotTank: TankDesign | null;
@@ -411,7 +411,7 @@ export default function GameShell() {
     [],
   );
   useEffect(() => {
-    // The profile library stays live while creator/viewer children are open.
+    // The profile library stays live while the editor child is open.
     const kept = savedLibrary.current;
     if (world && profile && !(kept?.world === world && kept.tanks === profile.tanks))
       world.command({
@@ -1058,16 +1058,12 @@ export default function GameShell() {
         else openEditorOn(command.tank);
       } else if (command.action === 'open-arena') openArenaOn(command.tank);
       else showScreen(command.action === 'open-library' ? 'library' : 'menu');
-    } else if (command.type === 'ask-exit') {
-      // The editor opens its dialog or stays inert (either way it stays), or, the new editor, which
-      // has no dialog to ask first, leaves at once.
+    } else {
+      // `ask-exit`: the editor opens its dialog or stays inert (either way it stays), or, the new
+      // editor, which has no dialog to ask first, leaves at once.
       editorLeft.current = false;
       exitGuard.current?.();
       feed({ type: 'answered', left: editorLeft.current });
-    } else {
-      // `close-picker`: the "load a tank" picker is gone, so nothing asks for it any more (the
-      // sequencer drops the command in the next pull request).
-      feed({ type: 'answered' });
     }
   }
   function feed(event: FrameEvent) {

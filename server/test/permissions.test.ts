@@ -71,6 +71,8 @@ describe('the matrix in the document and the matrix in the code are one', () => 
     "Restore a removed tank, undo a moderator's actions in a period": 'restore_and_undo',
     'See a removed tank': 'see_removed_tank',
     'End all sessions of another account': 'end_sessions_of_other_account',
+    'Read and change the server settings (publishes a day, tanks per tier of a pack)':
+      'change_server_settings',
   };
 
   const text = readFileSync(new URL('../../docs/backend-security.md', import.meta.url), 'utf8');

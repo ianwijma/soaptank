@@ -15,7 +15,8 @@ import { purgePathsOfTank } from '../removal';
 import { inbox, tankForModeration } from '../reports';
 import { tanks, users } from '../schema';
 import { endAllSessions } from '../sessions';
-import { readJsonObject, smallBodyLimit } from './json-body';
+import { readJsonObject } from '../json-body';
+import { smallBodyLimit } from '../limits';
 import { requireAction, type ActorEnv } from './permission';
 import { readSession, requireSession } from './session';
 
