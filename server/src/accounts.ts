@@ -204,9 +204,11 @@ export function unbanAccount(connection: Pick<Connection, 'db'>, userId: string)
     const account = tx.select().from(users).where(eq(users.id, userId)).get();
     if (!account) return;
     tx.update(users).set({ bannedAt: null }).where(eq(users.id, userId)).run();
+    // Every account that carries the same hash is the same ban (the erased shell and the account
+    // that started banned from it): lift it on all of them, whichever one was unbanned.
     if (account.banHash !== null)
       tx.update(users)
-        .set({ banHash: null })
+        .set({ banHash: null, bannedAt: null })
         .where(and(eq(users.banHash, account.banHash), isNotNull(users.banHash)))
         .run();
   });

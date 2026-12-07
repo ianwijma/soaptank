@@ -321,6 +321,17 @@ describe('eraseAccount', () => {
     expect(account(c, loginAccount(c, keys, '100', NOW + 4).userId).bannedAt).toBeNull();
   });
 
+  test('unbanning the erased account lifts the ban on the account that started banned from it', () => {
+    const c = database();
+    const id = addUser(c, { discordId: '100' });
+    banAccount(c, id, NOW);
+    eraseAccount(c, keys, id, NOW + 1);
+    const next = loginAccount(c, keys, '100', NOW + 2).userId;
+    unbanAccount(c, id);
+    expect(account(c, next)).toMatchObject({ bannedAt: null, banHash: null });
+    expect(account(c, id)).toMatchObject({ bannedAt: null, banHash: null });
+  });
+
   test('an unbanned account that is erased later keeps no hash', () => {
     const c = database();
     const id = addUser(c, { discordId: '100' });
