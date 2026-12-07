@@ -211,7 +211,7 @@ test('the scan recognizes a bypass', () => {
   for (const line of [
     "world.command({ type: 'pause' });",
     'stage.background.stop();',
-    'menu.setupOffers(classId, world.offers);',
+    'panel.show(classId, world.offers);',
     'const offers = world.offers.map((tank) => tank.id);',
     'const first = world.offers[0];',
     'const own = [...world.avatarLibrary];',

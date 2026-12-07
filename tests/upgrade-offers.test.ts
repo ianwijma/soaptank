@@ -161,3 +161,18 @@ test('a tank saved during the run is the newest default for the next upgrade', (
   world.command({ type: 'set-avatar-library', designs: [saved('L-one'), saved('L-two')] });
   expect(world.getOffers()[0].id).toBe('L-two');
 });
+
+// Replaces "the level-two class2 reference set fills Nimble / Heavy Seeker / Punisher in order"
+// (the retired UpgradeLoadingState test, plan, "Tests retired or rewritten", row H6): the offers a
+// level-two upgrade makes for a class 2 tank, one per adjacent class in class order.
+test('a level-two upgrade of a class 2 tank offers Nimble, Heavy Seeker and Punisher in order', () => {
+  const sturdy = AVATARS.find((tank) => tank.name === 'Sturdy')!;
+  expect(sturdy.classId).toBe(2);
+  const world = new World([], [STARTER, sturdy, sturdy], 5);
+  expect(world.progression.level).toBe(2);
+  expect(world.getOffers().map((tank) => tank.name)).toEqual([
+    'Nimble',
+    'Heavy Seeker',
+    'Punisher',
+  ]);
+});

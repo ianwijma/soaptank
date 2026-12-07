@@ -65,4 +65,3 @@ export function SecondaryHelpPanel({
 }
 
 export { UpgradePanel } from './upgrade-panel';
-export { upgradeWeaponSummary as weaponSummary } from '@/game/core/upgrade-screen';

@@ -93,55 +93,57 @@ test('PlaceAvatar secondary help can overwrite the shared return mode during car
   expect(world.mode).toBe('playing');
 });
 
-test('browser menu preserves null slots until preview completion and reuses a partial menu after creator return', () => {
+// Replaces "browser menu preserves null slots until preview completion and reuses a partial menu
+// after creator return" (plan, "Tests retired or rewritten", row H6): the menu holds no tanks any
+// more, so what is left of it is its input. A child screen turns it off, a return from the
+// creator gives it back, and the screen is told of each change.
+test('the menu takes input again after a child screen, and tells the screen of each change', () => {
   const stage = new StageRuntime();
-  const menu = new UpgradeMenu(stage, () => {}, 2);
-  const first = { ...STARTER, id: 'left', classId: 1 };
-  const third = { ...STARTER, id: 'right', classId: 3 };
-  menu.setupOffers(2, [first, third]);
-  expect(menu.loading.pending).toBe(3);
-  expect(menu.loading.rootFrame).toBe(1);
-  menu.previewReady(1);
-  menu.previewReady(3);
-  expect(menu.loading.pending).toBe(1);
-  expect(menu.loading.rootFrame).toBe(1);
-  const left = menu.loading.slot(1).card;
-  const preview = left.previews[0];
-  const originalX = left.x;
+  const menu = new UpgradeMenu(stage, () => {});
+  let told = 0;
+  menu.subscribe(() => told++);
+  const revision = menu.snapshot();
+  // The screen's controls take no input until the opening has run (counter 38): that is the gate.
+  expect(menu.motion.bottomHandlersAttached).toBe(false);
+  expect(menu.motion.bottomInputEnabled).toBe(false);
+  for (let i = 0; i < 8; i++) stage.advance(100);
+  expect(menu.motion.bottomHandlersAttached).toBe(true);
+  expect(menu.motion.bottomInputEnabled).toBe(true);
+  expect(menu.motion.cardInputEnabled).toBe(true);
   menu.showChild('creator');
+  expect(menu.motion.cardInputEnabled).toBe(false);
+  expect(menu.motion.bottomInputEnabled).toBe(false);
   stage.advance(100);
-  const frame = menu.loading.loadingAnimationFrame;
+  stage.advance(100);
+  // Returning twice (a viewer inside the creator, then the creator) changes nothing more.
   menu.showChild('viewer');
-  stage.advance(100);
-  expect(menu.loading.loadingAnimationFrame).toBeGreaterThan(frame);
-  menu.returnToOffers(6); // Cached records, not a fresh class6 lookup.
-  expect(menu.loading.rootFrame).toBe(2);
-  expect(menu.loading.pending).toBe(0);
-  expect(menu.loading.slot(1).tank).toBe(first);
-  expect(menu.loading.slot(3).tank).toBe(third);
-  expect(menu.loading.slot(2).card.attached).toBe(false);
-  expect(menu.loading.slot(1).card).toBe(left);
-  expect(left.previews[0]).toBe(preview);
-  expect(left.x).toBe(originalX + 90.5);
-  menu.returnToOffers(6);
-  expect(left.x).toBe(originalX + 90.5);
-  menu.previewReady(1); // Repainting an existing canvas cannot decrement again.
-  expect(menu.loading.pending).toBe(0);
+  menu.returnToOffers();
+  menu.returnToOffers();
+  expect(menu.motion.cardInputEnabled).toBe(true);
+  expect(menu.motion.bottomInputEnabled).toBe(true);
+  expect(menu.motion.counter).toBe(39);
+  expect(told).toBe(4);
+  expect(menu.snapshot()).toBe(revision + 4);
+  expect(menu.beginClosing()).toBe(true);
   menu.complete();
 });
 
-test('selection removes both card handlers while bottom input remains live during closing', () => {
+// Replaces "selection removes both card handlers while bottom input remains live during closing":
+// a pick closes the menu once, the cards take no more input, a second pick is refused, and the
+// bottom controls stay live while it fades out.
+test('a pick begins the closing once: card input goes off, bottom input stays live', () => {
   const stage = new StageRuntime();
-  const menu = new UpgradeMenu(stage, () => {});
-  menu.setupOffers(1, [STARTER, { ...STARTER, classId: 2 }]);
-  menu.previewReady(2);
-  menu.previewReady(3);
+  let completed = 0;
+  const menu = new UpgradeMenu(stage, () => completed++);
+  expect(menu.motion.bottomInputEnabled).toBe(false);
   for (let i = 0; i < 8; i++) stage.advance(100);
   expect(menu.motion.bottomInputEnabled).toBe(true);
+  expect(menu.motion.cardInputEnabled).toBe(true);
   expect(menu.beginClosing()).toBe(true);
-  expect(
-    menu.loading.slots.every(({ card }) => !card.clickListener && !card.editClickListener),
-  ).toBe(true);
+  expect(menu.motion.cardInputEnabled).toBe(false);
+  expect(menu.beginClosing()).toBe(false);
   expect(menu.motion.bottomInputEnabled).toBe(true);
+  expect(completed).toBe(0);
   menu.complete();
+  expect(completed).toBe(1);
 });
