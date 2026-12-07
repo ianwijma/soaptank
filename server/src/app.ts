@@ -5,6 +5,7 @@ import { databaseAnswers, type Connection } from './db';
 import { authRoutes } from './routes/auth';
 import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
 import { meRoutes } from './routes/me';
+import { moderationRoutes } from './routes/moderation';
 import { PRIVATE_PREFIXES, privateGuard } from './routes/private';
 import { tankRoutes, type TankRoutesOptions } from './routes/tanks';
 
@@ -48,6 +49,7 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   app.route('/', discordRoutes(connection, options.auth ?? null, counters, options));
   app.route('/', authRoutes(connection, options));
   app.route('/', meRoutes(connection, options));
+  app.route('/', moderationRoutes(connection, options));
 
   // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
   app.route('/', tankRoutes(connection, options));
