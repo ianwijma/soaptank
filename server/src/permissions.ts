@@ -62,7 +62,10 @@ export function actorOf(session: SessionContext, ownerDiscordId: string, now: nu
   let pausedBecause: PowersPausedBecause | null = null;
   if (grantedRole !== 'player') {
     if (!twoStep) pausedBecause = 'two_step_off';
-    else if (!(now - loggedInAt < POWER_WINDOW_MS)) pausedBecause = 'login_too_old';
+    // A login that lies in the future (a clock that was ahead) is not trusted either: the powers
+    // may never last longer than 7 days of real time.
+    else if (!(now >= loggedInAt && now - loggedInAt < POWER_WINDOW_MS))
+      pausedBecause = 'login_too_old';
   }
   const hasPowers = grantedRole !== 'player' && pausedBecause === null && !banned;
   return {

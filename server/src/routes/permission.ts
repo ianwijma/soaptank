@@ -9,6 +9,10 @@ export type ActorEnv = { Variables: SessionVariables & { actor: Actor } };
  * The check that goes in front of a route that does something (docs/backend-security.md, section
  * 4). It needs `readSession` before it. It answers:
  *
+ * It is for routes that need an account. It cannot guard what the matrix allows without a login
+ * (`browse`, `send_use_counts`): with no session it always answers 401, so such a route (the use
+ * count) reads the session itself and uses `can(actor | null, ...)`.
+ *
  * - 401 `not_logged_in` with no session;
  * - 403 `banned` for a banned account the matrix says no to;
  * - 403 `powers_paused` when a moderator or the owner is refused only because their two-step login

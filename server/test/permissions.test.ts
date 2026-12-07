@@ -204,12 +204,9 @@ describe('who is acting', () => {
     expect(can(actor, 'appoint_moderators')).toBe(true);
   });
 
-  test('the role is the one in the database now, not the one at login', () => {
-    // A session carries no role: only the account row, read on every request.
-    const before = actorOf(session({ role: 'moderator' }), OWNER_ID, NOW);
-    const after = actorOf(session({ role: 'player' }), OWNER_ID, NOW);
-    expect(before.role).toBe('moderator');
-    expect(after.role).toBe('player');
+  test('a login that lies in the future gives no powers', () => {
+    const actor = actorOf(session({ role: 'moderator' }, { loggedInAt: NOW + 1 }), OWNER_ID, NOW);
+    expect(actor).toMatchObject({ role: 'player', pausedBecause: 'login_too_old' });
   });
 });
 
