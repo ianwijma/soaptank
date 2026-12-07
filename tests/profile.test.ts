@@ -97,7 +97,7 @@ test('creator uses authored rings, weapon centers, and the large-class selection
   expect(canPlacePart({ ...body, x: 176 }, 5, 6)).toBe(false);
   expect(
     validateBuild({ ...STARTER, parts: [{ ...body, x: 36 }, STARTER.parts[1]] }, 1, 2),
-  ).toContain('Place every part inside the class 2 ring.');
+  ).toContain('Place every part inside the Tier 2 ring.');
 });
 
 test('creator saves fresh IDs, preserves previous designs, and awards after three retained custom tanks', () => {

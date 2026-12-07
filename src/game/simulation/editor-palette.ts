@@ -58,9 +58,9 @@ export function affordabilityHint(part: PartDefinition, reason: AffordabilityRea
     case 'gun-points':
       return 'Not enough Gun Points.';
     case 'minimum-class':
-      return `Requires class ${part.classCost} or higher.`;
+      return `Requires Tier ${part.classCost} or higher.`;
     case 'maximum-class':
-      return `Requires class ${part.classCost} or lower.`;
+      return `Requires Tier ${part.classCost} or lower.`;
     default:
       return '';
   }

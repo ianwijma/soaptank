@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { partById, PARTS } from '../src/game/data/catalog';
 import {
+  affordabilityHint,
   firstAffordablePart,
   paletteState,
   orderedPalette,
@@ -31,6 +32,18 @@ test('palette class requirements are inclusive, and lower-class weapons retain t
   expect(paletteState(small, { ...context, classId: 4 })).toMatchObject({
     reason: 'maximum-class',
   });
+});
+test('the per-part hints say "Tier", never "class"', () => {
+  const heavy = partById(2002)!,
+    small = partById(2004)!;
+  expect(affordabilityHint(heavy, 'minimum-class')).toBe(
+    `Requires Tier ${heavy.classCost} or higher.`,
+  );
+  expect(affordabilityHint(small, 'maximum-class')).toBe(
+    `Requires Tier ${small.classCost} or lower.`,
+  );
+  for (const reason of ['complexity', 'gun-points', 'minimum-class', 'maximum-class'] as const)
+    expect(affordabilityHint(heavy, reason)).not.toMatch(/class/i);
 });
 test('palette affordability is independent of locks and checks a single object before a mirrored drop', () => {
   const weapon = partById(2002)!;
