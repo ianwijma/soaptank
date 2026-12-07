@@ -20,7 +20,11 @@ import {
 } from '@/game/simulation/editor-history';
 import { modeAxes, modeOps, setGroupMode, type MirrorMode } from '@/game/simulation/editor-mirror';
 import { validPlacement } from '@/game/simulation/editor-placement';
-import { type PartSelection, emptySelection } from '@/game/simulation/editor-selection';
+import {
+  type PartSelection,
+  emptySelection,
+  removeParts,
+} from '@/game/simulation/editor-selection';
 import {
   liveSelection,
   selectionLeaders,
@@ -28,7 +32,15 @@ import {
   selectionSummary,
   wholeGroups,
 } from '@/game/simulation/editor-selection-summary';
-import { moveSelectionTo, setRotation, setScale } from '@/game/simulation/editor-transform';
+import { editorKeyAction } from '@/game/simulation/editor-keys';
+import {
+  type NudgeStep,
+  moveSelectionTo,
+  nextNudgeStep,
+  nudgeParts,
+  setRotation,
+  setScale,
+} from '@/game/simulation/editor-transform';
 import { editorSaveCheck } from '@/game/simulation/editor-validation';
 import { tankStats } from '@/game/simulation/tank-stats';
 import { Icon } from '../ui';
@@ -41,6 +53,13 @@ import { EditorRightDock } from './editor-right-dock';
 import { EditorStatsBar } from './editor-stats-bar';
 import { EditorTopBar } from './editor-top-bar';
 import './editor.css';
+
+/** A press on a field or a control that uses the key itself (arrows move a caret, a slider, the tabs). */
+const usesKeys = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest(
+    'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="tab"], [role="slider"]',
+  ) !== null;
 
 /** The highest tier a tank may have in the standalone editor. */
 const MAX_TIER = 6;
@@ -253,6 +272,70 @@ export function EditorScreen({
     setNotice('');
   }
 
+  // The nudge: the step with no Ctrl or Shift held (the pad's centre button cycles it), and which
+  // of those two are held now (the pad lights its centre and key line).
+  const [stepBase, setStepBase] = useState<NudgeStep>(1);
+  const [held, setHeld] = useState({ ctrl: false, shift: false });
+  /** Moves the selection by counts. The arrows and the pad call it; the undo step comes when they stop. */
+  function nudge(dx: number, dy: number) {
+    setParts(nudgeParts(partsRef.current, selection, dx, dy), false);
+  }
+  /** The keys of the editor (`simulation/editor-keys.ts`), read by the newest render each time. */
+  const keyboard = useRef<(event: KeyboardEvent) => void>(() => {});
+  keyboard.current = (event) => {
+    const ctrl = event.ctrlKey,
+      shift = event.shiftKey;
+    setHeld((was) => (was.ctrl === ctrl && was.shift === shift ? was : { ctrl, shift }));
+    // A window over the editor has the keyboard.
+    if (entering || sharing) return;
+    const action = editorKeyAction(
+      { key: event.key, ctrl, shift, meta: event.metaKey, alt: event.altKey },
+      { typing: usesKeys(event.target), base: stepBase },
+    );
+    if (!action) return;
+    const parts = partsRef.current;
+    if (action.kind === 'nudge' || action.kind === 'delete' || action.kind === 'clear') {
+      if (!selection.keys.length) return;
+      event.preventDefault();
+      if (action.kind === 'nudge') nudge(action.dx, action.dy);
+      else if (action.kind === 'clear') setPicked(emptySelection());
+      else {
+        setParts(removeParts(parts, selection.keys));
+        setPicked(emptySelection());
+      }
+      return;
+    }
+    event.preventDefault();
+    if (action.kind === 'undo') move(undoEditorStep(timeline));
+    else if (action.kind === 'redo') move(redoEditorStep(timeline));
+    else
+      setPicked(
+        wholeGroups(parts, selectionLeaders(parts, { keys: parts.map((p) => p.key), ghosts: [] })),
+      );
+  };
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => keyboard.current(event);
+    const up = (event: KeyboardEvent) => {
+      const { ctrlKey: ctrl, shiftKey: shift } = event;
+      setHeld((was) => (was.ctrl === ctrl && was.shift === shift ? was : { ctrl, shift }));
+      // One undo step for a held arrow, when it is let go.
+      if (event.key.startsWith('Arrow')) commit();
+    };
+    const blur = () => {
+      setHeld({ ctrl: false, shift: false });
+      commit();
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+    // `commit` only reads refs and setters, so the first one stays right.
+  }, []);
+
   /**
    * A tank read from a code becomes the work: its parts replace the build as one edit, so undo
    * brings the earlier build back. The tank's own name and role stay with the one being edited.
@@ -347,6 +430,10 @@ export function EditorScreen({
       </EditorCanvas>
       <EditorRightDock
         summary={summary}
+        step={stepBase}
+        held={held}
+        onNudge={nudge}
+        onCycleStep={() => setStepBase(nextNudgeStep(stepBase))}
         onMove={(axis, counts) =>
           setParts(moveSelectionTo(partsRef.current, selection, { [axis]: counts }))
         }
