@@ -20,8 +20,11 @@ if (jobName !== undefined) {
     connection.close();
     process.exit(2);
   }
-  console.log(JSON.stringify(JOBS[jobName]!({ connection, now: Date.now() })));
-  connection.close();
+  try {
+    console.log(JSON.stringify(JOBS[jobName]!({ connection, now: Date.now() })));
+  } finally {
+    connection.close();
+  }
   process.exit(0);
 }
 

@@ -1,5 +1,5 @@
 import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
-import type { Connection, Db } from './db';
+import { writeTransaction, type Connection, type Db } from './db';
 import { newId } from './ids';
 import { packEntries, tanks, tankVersions, users } from './schema';
 import { versionFieldsOf, type CheckedTank } from './tank-submission';
@@ -82,7 +82,7 @@ export function publishNewTank(
 ): PublishFailure | Published {
   const { ownerId, tank, changeNote, now, perDay, name, handle } = input;
   try {
-    return connection.db.transaction((tx): PublishFailure | Published => {
+    return writeTransaction(connection, (tx): PublishFailure | Published => {
       const owner = tx.select().from(users).where(eq(users.id, ownerId)).get();
       if (!owner || owner.deletedAt !== null) return { ok: false, error: 'not_found' };
       const used = publishesToday(tx, ownerId, now);
@@ -132,7 +132,7 @@ export function publishNewVersion(
   input: PublishInput & { tankId: string },
 ): PublishFailure | Published {
   const { ownerId, tank, changeNote, now, perDay, tankId } = input;
-  return connection.db.transaction((tx): PublishFailure | Published => {
+  return writeTransaction(connection, (tx): PublishFailure | Published => {
     const row = tx
       .select({ tank: tanks, handle: users.handle })
       .from(tanks)
@@ -205,7 +205,7 @@ export function changeHandle(
   handle: string,
 ): { ok: true; handle: string } | { ok: false; error: 'handle_taken' | 'not_found' } {
   try {
-    return connection.db.transaction((tx) => {
+    return writeTransaction(connection, (tx) => {
       const account = tx.select().from(users).where(eq(users.id, userId)).get();
       if (!account || account.deletedAt !== null)
         return { ok: false as const, error: 'not_found' as const };
@@ -229,7 +229,7 @@ export function setHidden(
   tankId: string,
   hidden: boolean,
 ): 'ok' | 'not_found' | 'not_yours' | 'removed' {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const row = tx.select().from(tanks).where(eq(tanks.id, tankId)).get();
     if (!row) return 'not_found';
     // Only the owner may know a removed tank is there: to anyone else it is not found.

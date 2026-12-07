@@ -1,5 +1,5 @@
 import { and, lt, ne, sql } from 'drizzle-orm';
-import type { Connection } from '../db';
+import { writeTransaction, type Connection } from '../db';
 import { recentFromDay } from '../routes/tanks';
 import { useCounts, useRuns } from '../schema';
 import { FUTURE_SKEW_MS, LATE_REPORT_WINDOW_MS } from '../uses';
@@ -41,7 +41,7 @@ export interface RollupResult {
 
 export function rollUpUses(connection: Pick<Connection, 'db'>, now: number): RollupResult {
   const windowStarts = recentFromDay(now);
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const old = tx
       .select({ days: sql<number>`count(*)`, uses: sql<number | null>`sum(${useCounts.count})` })
       .from(useCounts)
