@@ -1,33 +1,38 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { creatorSavePrerequisite } from '@/game/core/creator-save';
 import type { EditorWork } from '@/game/core/editor-session';
 import { editorStatsBar } from '@/game/core/editor-stats-bar';
 import type { TankDesign } from '@/game/core/types';
+import { withCalculatedFields } from '@/game/simulation/design-stats';
 import {
   acceptedEditorParts,
   canRedoEditor,
   canUndoEditor,
   initialEditorSnapshots,
+  recordEditorEdit,
   redoEditorStep,
   undoEditorStep,
   type EditorSnapshots,
   type EditorTimeline,
 } from '@/game/simulation/editor-history';
-import { modeAxes } from '@/game/simulation/editor-mirror';
+import { modeAxes, type MirrorMode } from '@/game/simulation/editor-mirror';
 import { validPlacement } from '@/game/simulation/editor-placement';
+import { tankStats } from '@/game/simulation/tank-stats';
+import { Icon } from '../ui';
+import { SharePanel } from '../share-panel';
+import { TankCodeDialog } from '../tank-code-dialog';
 import { EditorCanvas } from './editor-canvas';
 import { EditorLeftDock } from './editor-left-dock';
+import { EditorMirrorDock } from './editor-mirror-dock';
 import { EditorStatsBar } from './editor-stats-bar';
 import { EditorTopBar } from './editor-top-bar';
 import './editor.css';
 
 /** The highest tier a tank may have in the standalone editor. */
 const MAX_TIER = 6;
-/**
- * The mirror lines drawn until the mirror dock chooses them: the top-bottom mode, as new parts
- * are placed today.
- */
-const MIRROR_LINES = modeAxes('top-bottom');
+/** The mirror mode new parts are placed with until the player picks one: today's top-bottom. */
+const FIRST_MIRROR_MODE: MirrorMode = 'top-bottom';
 
 /**
  * The new tank editor's frame (plan, workstream E; shown only behind `/editor?layout=new` until it
@@ -72,8 +77,17 @@ export function EditorScreen({
     history: initialHistory ?? initialEditorSnapshots(initial.parts),
     redo: initialRedo ?? [],
   }));
+  // The mode new parts are placed with (the dock acts on the selection too, once parts can be
+  // selected); the mirror lines on the canvas follow it.
+  const [mirror, setMirror] = useState<MirrorMode>(FIRST_MIRROR_MODE);
+  const lines = useMemo(() => modeAxes(mirror), [mirror]);
   const [touched, setTouched] = useState(false);
   const [deviceFailed, setDeviceFailed] = useState(false);
+  // The windows over the editor: the tank code window and the share panel (the tank it shares).
+  const [entering, setEntering] = useState(false);
+  const [sharing, setSharing] = useState<TankDesign | null>(null);
+  // What the last button press could not do, said in words until the next press.
+  const [notice, setNotice] = useState('');
   const stats = useMemo(
     () => editorStatsBar(design.parts, design.avatar, level),
     [design.parts, design.avatar, level],
@@ -98,10 +112,12 @@ export function EditorScreen({
     setDeviceFailed(stored === false);
   }, [design, timeline, onWork]);
 
-  // The browser's Back leaves like the Back button: a draft is kept, so nothing is asked.
+  // The browser's Back leaves like the Back button: a draft is kept, so nothing is asked. While a
+  // window is open it does nothing, as in the old editor (the window closes first).
   useEffect(() => {
     if (!exitGuard) return;
     exitGuard.current = () => {
+      if (entering || sharing) return false;
       onExit();
       return true;
     };
@@ -116,6 +132,33 @@ export function EditorScreen({
     setTimeline(next);
     setDesign({ ...design, parts: acceptedEditorParts(next.history) });
     setTouched(true);
+    setNotice('');
+  }
+
+  /**
+   * A tank read from a code becomes the work: its parts replace the build as one edit, so undo
+   * brings the earlier build back. The tank's own name and role stay with the one being edited.
+   */
+  function loadCode(tank: TankDesign) {
+    // A key is one part: a code that repeats one would be drawn as fewer parts, and the draft
+    // that holds it would be refused on a reload. The window shows this and stays open.
+    if (new Set(tank.parts.map((part) => part.key)).size !== tank.parts.length)
+      throw new Error('This tank code gives two parts the same key, so the editor cannot load it.');
+    setTimeline(recordEditorEdit(timeline, tank.parts));
+    setDesign({ ...design, parts: structuredClone(tank.parts) });
+    setTouched(true);
+    setNotice('');
+  }
+
+  /** Share gives the code of the tank as it is now, held to the same finished-tank check as save. */
+  function share() {
+    const tank = withCalculatedFields(
+      design,
+      tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }),
+    );
+    const missing = creatorSavePrerequisite(tank, 'share');
+    setNotice(missing ?? '');
+    if (!missing) setSharing(tank);
   }
 
   return (
@@ -129,18 +172,30 @@ export function EditorScreen({
         onBack={onExit}
         onUndo={() => move(undoEditorStep(timeline))}
         onRedo={() => move(redoEditorStep(timeline))}
+        onEnterCode={() => {
+          setNotice('');
+          setEntering(true);
+        }}
+        onShare={share}
       />
+      {notice ? (
+        <p className="editor-notice" role="alert">
+          {notice}
+          <button type="button" aria-label="Dismiss" onClick={() => setNotice('')}>
+            <Icon name="close" size={16} />
+          </button>
+        </p>
+      ) : null}
       <EditorLeftDock placed={design.parts.length} />
-      <EditorCanvas
-        parts={design.parts}
-        tier={stats.tierNumber}
-        lines={MIRROR_LINES}
-        invalid={invalid}
-      />
+      <EditorCanvas parts={design.parts} tier={stats.tierNumber} lines={lines} invalid={invalid}>
+        <EditorMirrorDock mode={mirror} onChange={setMirror} />
+      </EditorCanvas>
       <aside className="editor-dock editor-right-dock" aria-label="Selected part">
         <p className="editor-empty">Select a part to see it here.</p>
       </aside>
       <EditorStatsBar stats={stats} />
+      {entering ? <TankCodeDialog onLoad={loadCode} onClose={() => setEntering(false)} /> : null}
+      {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
     </div>
   );
 }

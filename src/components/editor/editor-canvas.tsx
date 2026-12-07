@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { CLASS_RINGS } from '@/game/core/constants';
 import { pinchStep, wheelZoomFactor, type Touches } from '@/game/render/editor-canvas-input';
 import { usePixelRatio } from './use-pixel-ratio';
@@ -38,7 +38,10 @@ export function EditorCanvas({
   tier,
   lines,
   invalid,
+  children,
 }: {
+  /** What lies over the canvas, outside its drawing (the mirror dock). */
+  children?: ReactNode;
   parts: readonly TankPart[];
   /** The tank's tier: its ring stands out and Fit includes it. */
   tier: number;
@@ -198,6 +201,7 @@ export function EditorCanvas({
       aria-label="Tank"
       data-parts={parts.length}
       data-invalid={invalid.size}
+      data-mirror-lines={lines.join(' ')}
     >
       <canvas
         ref={canvas}
@@ -251,6 +255,7 @@ export function EditorCanvas({
           onJump={(next) => setView(next)}
         />
       ) : null}
+      {children}
     </section>
   );
 }
