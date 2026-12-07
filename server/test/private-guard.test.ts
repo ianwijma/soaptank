@@ -2,7 +2,9 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { createApp } from '../src/app';
 import type { AuthConfig } from '../src/config';
 import type { Connection } from '../src/db';
-import { NOW, TEST_AUTH, throwawayDatabase } from './helpers';
+import { SESSION_COOKIE_FULL_NAME } from '../src/routes/session';
+import { startSession } from '../src/sessions';
+import { NOW, TEST_AUTH, addUser, throwawayDatabase } from './helpers';
 
 const GAME = TEST_AUTH.gameOrigin;
 
@@ -15,6 +17,18 @@ function guarded(auth: AuthConfig | null = TEST_AUTH) {
   const connection = throwawayDatabase();
   open.push(connection);
   const app = createApp(connection, { now: () => NOW, auth });
+  // The routes under `/me/` need a login of their own; every request here carries one, so these
+  // tests are about the guard and nothing else (the session is tested in `sessions.test.ts`).
+  const { id } = startSession(connection, addUser(connection), false, NOW);
+  const send = app.request.bind(app) as (
+    input: string,
+    init?: RequestInit,
+  ) => Response | Promise<Response>;
+  app.request = ((input: string, init: RequestInit = {}) =>
+    send(input, {
+      ...init,
+      headers: { Cookie: `${SESSION_COOKIE_FULL_NAME}=${id}`, ...(init.headers as object) },
+    })) as typeof app.request;
   for (const prefix of ['/auth', '/me', '/moderation']) {
     app.get(`${prefix}/thing`, (c) => c.json({ ok: true }));
     app.post(`${prefix}/thing`, (c) => c.json({ changed: true }));

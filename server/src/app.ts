@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import type { AuthConfig } from './config';
 import { databaseAnswers, type Connection } from './db';
+import { authRoutes } from './routes/auth';
+import { meRoutes } from './routes/me';
 import { PRIVATE_PREFIXES, privateGuard } from './routes/private';
 import { tankRoutes, type TankRoutesOptions } from './routes/tanks';
 
@@ -35,6 +37,10 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   // added after it, so every route that is later added to these prefixes sits behind it.
   const guard = privateGuard(options.auth ?? null);
   for (const prefix of PRIVATE_PREFIXES) app.use(prefix, guard).use(`${prefix}/*`, guard);
+
+  // The routes behind it (`routes/auth.ts`, `routes/me.ts`).
+  app.route('/', authRoutes(connection, options));
+  app.route('/', meRoutes(connection, options));
 
   // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
   app.route('/', tankRoutes(connection, options));
