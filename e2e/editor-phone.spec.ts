@@ -315,6 +315,68 @@ test.describe('on a phone held upright', () => {
   });
 });
 
+test.describe('the menu and the editor keys, on a phone held upright', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('Escape and the arrows in the menu are the menu’s: the selection stays and does not move', async ({
+    page,
+  }) => {
+    const errors = watchForPageErrors(page);
+    await openTank(page);
+    const spot = await at(page, SOLO);
+    await page.touchscreen.tap(spot.x, spot.y);
+    await expect(canvas(page)).toHaveAttribute('data-selected', '1');
+    const more = page.getByRole('button', { name: 'More' });
+    await more.tap();
+    const menu = page.getByRole('menu', { name: 'More' });
+    // The first item that works has the focus.
+    await expect(menu.getByRole('menuitem', { name: 'Enter tank code' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem', { name: 'Share' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await expect(canvas(page)).toHaveAttribute('data-selected', '1');
+    // Nothing was nudged (the part's dock is in the hidden Edit sheet).
+    await expect(field(page, 'X')).toHaveValue('-6000');
+    // On the closed button an arrow opens the menu and does not nudge either; Tab closes it.
+    await page.keyboard.press('ArrowDown');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(menu).toHaveCount(0);
+    await expect(field(page, 'X')).toHaveValue('-6000');
+    await expect(field(page, 'Y')).toHaveValue('1000');
+    // With the menu closed, Escape is the editor's again and clears the selection.
+    await more.focus();
+    await page.keyboard.press('Escape');
+    await expect(canvas(page)).toHaveAttribute('data-selected', '0');
+    expect(errors).toEqual([]);
+  });
+
+  test('turning the phone swaps the layout and keeps the build and the selection', async ({
+    page,
+  }) => {
+    const errors = watchForPageErrors(page);
+    await openTank(page);
+    const spot = await at(page, SOLO);
+    await page.touchscreen.tap(spot.x, spot.y);
+    await expect(canvas(page)).toHaveAttribute('data-selected', '1');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.locator('.editor-screen')).not.toHaveAttribute('data-phone', '');
+    await expect(page.locator('.editor-left-dock')).toBeVisible();
+    await expect(canvas(page)).toHaveAttribute('data-parts', String(tank.parts.length));
+    await expect(canvas(page)).toHaveAttribute('data-selected', '1');
+    await expect(field(page, 'X')).toHaveValue('-6000');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.editor-screen')).toHaveAttribute('data-phone', '');
+    await expect(page.locator('.editor-left-dock')).toHaveCount(0);
+    await expect(canvas(page)).toHaveAttribute('data-selected', '1');
+    await tab(page, 'Edit').tap();
+    await expect(field(page, 'X')).toHaveValue('-6000');
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('a phone turned sideways', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 

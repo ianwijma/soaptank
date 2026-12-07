@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTapAway } from '../use-tap-away';
 import { Icon } from '../ui';
 
@@ -34,13 +34,34 @@ function OverflowMenu({ onEnterCode, onShare }: { onEnterCode: () => void; onSha
     setOpen(false);
     if (refocus) trigger.current?.focus();
   }
+  // Opening by pointer or key puts the focus on the first item that works.
+  useEffect(() => {
+    if (open)
+      holder.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+  }, [open]);
+  /**
+   * The keys of the menu are the menu's: they do not reach the editor's own keys on the window
+   * (Escape would clear the selection, the arrows would nudge it).
+   */
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && open) {
       event.preventDefault();
+      event.stopPropagation();
       close(true);
       return;
     }
+    // Tab leaves the menu, which closes it as a menu does.
+    if (event.key === 'Tab') {
+      setOpen(false);
+      return;
+    }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.stopPropagation();
+    if (!open) {
+      event.preventDefault();
+      if (event.key === 'ArrowDown') setOpen(true);
+      return;
+    }
     const items = [
         ...(holder.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ??
           []),

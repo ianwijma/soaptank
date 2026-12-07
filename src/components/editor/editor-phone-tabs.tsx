@@ -30,7 +30,8 @@ const TABS: Tab[] = ['parts', 'placed', 'edit', 'stats'];
  * its sheet; a tap on the open tab folds the sheet away, so the canvas gets the room. The tabs
  * follow the usual pattern: one stop in the Tab order, arrow keys and Home/End move between them.
  * Every section stays mounted while it is hidden, so a search or a category is still there on the
- * way back. The two parts sit in their own grid rows (`sheet`, `bar`) of the screen.
+ * way back from another tab (turning the phone builds the other layout, which starts them over;
+ * the build, the selection and the part armed for placing live in the screen and stay). The two parts sit in their own grid rows (`sheet`, `bar`) of the screen.
  */
 export function EditorPhoneTabs({
   placedCount,
