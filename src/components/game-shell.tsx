@@ -36,11 +36,6 @@ import type { WindowView } from '@/game/core/view-geometry';
 import { usePathname } from 'next/navigation';
 import { workshopReferenceOfKey, workshopTankKey, type FrameScreen } from '@/game/core/app-frame';
 import { subscriptionOf, subscriptionOfId } from '@/game/core/subscriptions';
-import {
-  copySubscription,
-  subscribeProfile,
-  unsubscribeProfile,
-} from '@/game/services/workshop-library';
 import type { TankPageHandlers } from './workshop/tank-page';
 import { loadWorkshopTank } from '@/game/services/workshop-open';
 import type { Subscription } from '@/game/core/subscriptions';
@@ -49,6 +44,7 @@ import {
   markSeenProfile,
   noteLatestProfile,
   pickVersionProfile,
+  subscribeProfile,
   unsubscribeProfile,
   type CopyResult,
 } from '@/game/services/workshop-library';
