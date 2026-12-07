@@ -35,14 +35,8 @@
     "combat-statistics.test.ts": "engine",
     "command-channel.test.ts": "engine",
     "continue-run.test.ts": "engine",
-    "creator-alert.test.ts": "presentation",
     "creator-calculated-stats.test.ts": "engine",
-    "creator-details.test.ts": "presentation",
-    "creator-dialog-layout.test.ts": "presentation",
-    "creator-enemy-layout.test.ts": "presentation",
-    "creator-guide.test.ts": "presentation",
-    "creator-palette-rules.test.ts": "presentation",
-    "creator-palette.test.ts": "presentation",
+    "creator-save.test.ts": "engine",
     "creator-submission.test.ts": "engine",
     "cross-field-weapon-ownership.test.ts": "engine",
     "crossing-order.test.ts": "engine",
@@ -55,7 +49,6 @@
     "draw-limiter.test.ts": "presentation",
     "draw-size.test.ts": "engine",
     "edit-slider.test.ts": "presentation",
-    "editor-display.test.ts": "engine",
     "editor-canvas-hit.test.ts": "presentation",
     "editor-gesture.test.ts": "presentation",
     "editor-selection-summary.test.ts": "presentation",
@@ -248,6 +241,7 @@
     "workshop-library.test.ts": "engine",
     "workshop-load.test.ts": "engine",
     "workshop-open.test.ts": "engine",
+    "workshop-removed.test.ts": "engine",
     "world-commands.test.ts": "engine",
     "world-display.test.ts": "presentation",
     "world-layer.test.ts": "presentation",
@@ -377,6 +371,7 @@
     "win-lifecycle.spec.ts": "engine",
     "window-shell.spec.ts": "presentation",
     "workshop-address.spec.ts": "engine",
-    "workshop-offline.spec.ts": "engine"
+    "workshop-offline.spec.ts": "engine",
+    "workshop-removed.spec.ts": "engine"
   }
 }

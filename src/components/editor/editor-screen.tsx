@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EMPTY_CREATOR_SUBMISSION } from '@/game/core/creator-dialogs';
 import { CREATOR_AUTHOR, creatorSavePrerequisite } from '@/game/core/creator-save';
 import type { EditorWork } from '@/game/core/editor-session';
 import { editorStatsBar } from '@/game/core/editor-stats-bar';
@@ -44,10 +43,13 @@ import {
   setHit,
   setScale,
 } from '@/game/simulation/editor-transform';
-import { editorSaveBlock } from '@/game/simulation/editor-save';
+import {
+  EMPTY_CREATOR_SUBMISSION,
+  editorSaveBlock,
+  type CreatorSaveResult,
+} from '@/game/simulation/editor-save';
 import { editorSaveCheck } from '@/game/simulation/editor-validation';
 import { tankStats } from '@/game/simulation/tank-stats';
-import type { CreatorSaveResult } from '../creator-save-dialog';
 import { Icon } from '../ui';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
