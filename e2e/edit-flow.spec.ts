@@ -239,15 +239,15 @@ test(`edit slider: map variants, direct edit menu, same-level choice and editor 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(edit).toBeEnabled();
   // The guarded tank is full at 50 health. The edit keeps that number and growth as they are; only
-  // the maximum becomes the chosen build's (the first offer, Assassin, has 180).
+  // the maximum becomes the chosen build's (Assassin has 180). The edit menu is the whole list, in
+  // groups by tier: open them all, then pick Assassin.
   await expect(page.getByLabel('Tank health')).toContainText(
     'Guarded Minnow: 50 of 50 health. Growth 0 of 2000. 2000 Bubbles left.',
   );
   await edit.click();
-  await choice
-    .getByRole('button', { name: /^Choose / })
-    .first()
-    .click();
+  const closed = choice.locator('.upgrade-group-head[aria-expanded="false"]');
+  while (await closed.count()) await closed.first().click();
+  await choice.getByRole('button', { name: 'Choose Assassin', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByLabel('Tank health')).toContainText(
     'Assassin: 50 of 180 health. Growth 0 of 2000. 2000 Bubbles left.',

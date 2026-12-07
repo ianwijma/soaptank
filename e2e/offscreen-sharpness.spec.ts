@@ -1,18 +1,11 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
-import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
-import { continueWithSavedAvatars, pauseGame, startNewGame } from './helpers/journey/play';
+import { openGame, watchForPageErrors } from './helpers/journey/app';
+import { pauseGame, startNewGame } from './helpers/journey/play';
 import { setStageScale } from './helpers/stage-scale';
-import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import type { TankDesign } from '../src/game/core/types';
 import { OFFSCREEN_RESOLUTION_STEP } from '../src/game/render/sharpness';
 
-// The tank pictures of the upgrade menu and the portrait are rasterised at the size they are shown
-// at.
-const avatars: TankDesign[] = JSON.parse(
-  readFileSync('src/game/data/tanks.json', 'utf8'),
-).avatar_defaults;
+// The tank portrait is rasterised at the size it is shown at. (The upgrade screen's tank pictures
+// come from the shared card renderer, not from a canvas of their own, since the screen was rebuilt.)
 
 /** The backing width of a canvas and the device pixels its width takes on screen. */
 const sizes = (canvas: Locator) =>
@@ -50,40 +43,6 @@ for (const [from, to] of [
 ])
   test.describe(`from device scale ${from}`, () => {
     test.use({ deviceScaleFactor: from });
-
-    test(`the upgrade menu's tank pictures follow the shown size`, async ({ page }) => {
-      test.slow();
-      const errors = watchForPageErrors(page);
-      await openGame(page);
-      await page.evaluate(
-        (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
-        {
-          version: 1,
-          creatorHelpSeen: true,
-          tankViewerHelpSeen: true,
-          secondaryHelpSeen: true,
-          tanks: [],
-          achievements: [],
-          nextTankId: 10000001,
-          settings: DEFAULT_SETTINGS,
-          progression: [avatars[0], avatars.find((t) => t.name === 'Sturdy')!, avatars[0]],
-        },
-      );
-      await reloadGame(page);
-      await setStageScale(page, 2);
-      await continueWithSavedAvatars(page);
-      await page.locator('.game-canvas').focus();
-      await visitAdjacentFieldAndReturn(page);
-      await page.getByRole('button', { name: 'Edit your tank', exact: true }).click();
-      const art = page.locator('.upgrade-tank-art').first();
-      await expect(art).toHaveAttribute('data-upgrade-ready', 'true');
-      await expectSharp(art);
-      expect((await sizes(art)).backing).toBe(550 * 2 * from);
-      await deviceScale(await page.context().newCDPSession(page), page, to);
-      await expect.poll(async () => (await sizes(art)).backing).toBe(550 * 2 * to);
-      await expectSharp(art);
-      expect(errors).toEqual([]);
-    });
 
     test(`the portrait follows the shown size`, async ({ page }) => {
       test.slow();

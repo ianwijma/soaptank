@@ -28,7 +28,8 @@ test.describe.configure({ mode: 'parallel' });
 // The panels over a run (docs/v2-plan.md, section 6, workstream A): the stage is at exactly the
 // draw size while a game is the screen, and the pause panel, the upgrade menu, the win panel and
 // the secondary-weapon help are 550x450 layouts: they show at min(draw size, fit), centred on the
-// view, under a dim that covers the whole window.
+// view, under a dim that covers the whole window. The upgrade screen is the exception (H6): it
+// fills the window, with its content in a centred column.
 const BOX = { width: 550, height: 450 };
 const starter: TankDesign = JSON.parse(readFileSync('src/game/data/tanks.json', 'utf8'))
   .avatar_defaults[0];
@@ -72,6 +73,32 @@ async function expectPanelFits(
     gameScaleOf({ ...device, name: '', width, height } as Device),
     5,
   );
+}
+
+/**
+ * The upgrade screen is not a 550x450 layout: it fills the window (under the same dim), and its
+ * content is a centred column that stays inside it.
+ */
+async function expectScreenFillsWindow(page: Page, screen: Locator, dim: string, label: string) {
+  const { width, height } = sizeOf(page),
+    box = (await screen.boundingBox())!,
+    content = (await screen.locator('.upgrade-foreground').boundingBox())!,
+    covers = (await page.locator(dim).first().boundingBox())!;
+  expect(box, label).not.toBeNull();
+  expect(Math.abs(box.x), `${label} left`).toBeLessThan(1.5);
+  expect(Math.abs(box.y), `${label} top`).toBeLessThan(1.5);
+  expect(Math.abs(box.width - width), `${label} width`).toBeLessThan(1.5);
+  expect(Math.abs(box.height - height), `${label} height`).toBeLessThan(1.5);
+  expect(content.x, `${label} content left`).toBeGreaterThanOrEqual(-0.5);
+  expect(content.x + content.width, `${label} content right`).toBeLessThanOrEqual(width + 0.5);
+  expect(content.y + content.height, `${label} content bottom`).toBeLessThanOrEqual(height + 0.5);
+  expect(
+    Math.abs(content.x + content.width / 2 - width / 2),
+    `${label} content centred across`,
+  ).toBeLessThan(1.5);
+  expect(covers, `${label} dim`).not.toBeNull();
+  expect(covers.x + covers.width, `${label} dim right`).toBeGreaterThanOrEqual(width - 1);
+  expect(covers.y + covers.height, `${label} dim bottom`).toBeGreaterThanOrEqual(height - 1);
 }
 
 for (const device of DEVICES) {
@@ -119,7 +146,7 @@ for (const device of DEVICES) {
       });
       const upgrade = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
       await expect(upgrade).toBeVisible({ timeout: 30000 });
-      await expectPanelFits(page, upgrade, device, '.dim-layer.upgrade-dim', 'upgrade menu');
+      await expectScreenFillsWindow(page, upgrade, '.dim-layer.upgrade-dim', 'upgrade screen');
       const choice = upgrade.getByRole('button', { name: /^Choose / }).first();
       await choice.click();
       await expect(upgrade).toHaveCount(0);
@@ -368,11 +395,11 @@ test.describe('1366x768: the editor opened over a run', () => {
     });
     const upgrade = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
     await expect(upgrade).toBeVisible({ timeout: 30000 });
-    // At the draw size 2 the panel is cut to the window's 768: it shows at the fit, 1.7067.
+    // The upgrade screen fills the window; the editor over it shows at the fit, 1.7067 (at the draw
+    // size 2 it would be cut to the window's 768).
     const fit = Math.min(1366 / 550, 768 / 450);
     expect(fit).toBeLessThan(2);
-    const panel = (await upgrade.boundingBox())!;
-    expect(Math.abs(panel.height - 450 * fit)).toBeLessThan(1.5);
+    await expectScreenFillsWindow(page, upgrade, '.dim-layer.upgrade-dim', 'upgrade screen');
     await upgrade
       .getByRole('button', { name: /^Edit / })
       .first()
@@ -417,7 +444,7 @@ test.describe('1366x768: the editor opened over a run', () => {
     const confirm = page.getByRole('dialog', { name: 'Exit tank creator?', exact: true });
     await expect(confirm).toBeVisible();
     await confirm.getByRole('button', { name: 'Exit without saving', exact: true }).click();
-    // Back in the run the stage is at the draw size again, and the upgrade menu fits as before.
+    // Back in the run the stage is at the draw size again, and the upgrade screen fills the window.
     await expect
       .poll(() =>
         page
@@ -428,8 +455,7 @@ test.describe('1366x768: the editor opened over a run', () => {
     await expect(
       page.getByRole('dialog', { name: 'Upgrade your tank', exact: true }),
     ).toBeVisible();
-    const again = (await upgrade.boundingBox())!;
-    expect(Math.abs(again.height - 450 * fit)).toBeLessThan(1.5);
+    await expectScreenFillsWindow(page, upgrade, '.dim-layer.upgrade-dim', 'upgrade screen again');
     expect(device.width).toBe(1366);
     expect(errors).toEqual([]);
   });

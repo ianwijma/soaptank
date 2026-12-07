@@ -19,6 +19,8 @@ export type WorldCommand =
   | { type: 'close-secondary-help' }
   | { type: 'continue-after-win' }
   | { type: 'set-avatar-library'; designs: readonly TankDesign[] }
+  /** The profile's favorite tank ids, for the upgrade screen's Suggested draw; no rule reads them. */
+  | { type: 'set-favorite-tanks'; ids: readonly string[] }
   // The test arena's choices; a world that is not an arena refuses them.
   /** Refused when `at` is not inside the field. */
   | { type: 'arena-spawn-enemy'; id: string; at: Vec }
