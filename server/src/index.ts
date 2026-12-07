@@ -4,12 +4,46 @@ import { openDatabase } from './db';
 import { JOBS, isJobName } from './jobs';
 import { MAX_TANK_REQUEST_BYTES } from './limits';
 import { migrateDatabase } from './migrate';
+import {
+  flushErrorReports,
+  installErrorReporter,
+  logEvent,
+  reportError,
+  webhookErrorReporter,
+  type LogFields,
+} from './monitoring';
+
+/** A failure that ends the program: logged as one structured line, reported, then exit code 1. */
+async function stopWith(event: string, error: unknown, fields: LogFields = {}): Promise<never> {
+  reportError(event, error, fields);
+  await flushErrorReports();
+  process.exit(1);
+}
+
+/** Runs one start-up step; if it throws, the program stops with `startup_failed`. */
+async function startupStep<T>(work: () => T): Promise<T> {
+  try {
+    return work();
+  } catch (error) {
+    return stopWith('startup_failed', error);
+  }
+}
 
 // The program: read the environment, open the data file, bring it up to date, serve. Run with
 // `bun run server:start` or, in the container, as the bundle `bun run server:build` makes.
-const config = readConfig();
-const connection = openDatabase(config.databasePath);
-migrateDatabase(connection);
+const config = await startupStep(() => readConfig());
+// Failures are only logged unless the maintainer has pointed `SOAPTANK_ERROR_REPORT_URL` somewhere.
+if (config.errorReport) installErrorReporter(webhookErrorReporter(config.errorReport));
+const connection = await startupStep(() => {
+  const opened = openDatabase(config.databasePath);
+  try {
+    migrateDatabase(opened);
+  } catch (error) {
+    opened.close();
+    throw error;
+  }
+  return opened;
+});
 
 // A job name after the command runs that job against the data file instead of serving (see
 // `jobs/index.ts`): `bun index.js rollup`. It prints its result as one line of JSON and exits.
@@ -22,9 +56,11 @@ if (jobName !== undefined) {
   }
   try {
     console.log(JSON.stringify(JOBS[jobName]!({ connection, now: Date.now() })));
-  } finally {
+  } catch (error) {
     connection.close();
+    await stopWith('job_failed', error, { job: jobName });
   }
+  connection.close();
   process.exit(0);
 }
 
@@ -37,7 +73,7 @@ const server = Bun.serve({
   maxRequestBodySize: MAX_TANK_REQUEST_BYTES,
   fetch: createApp(connection, { auth: config.auth }).fetch,
 });
-console.log(`Soap Tank backend listening on ${server.hostname}:${server.port}`);
+logEvent('info', 'listening', { host: server.hostname, port: server.port });
 
 // Kubernetes stops a pod with SIGTERM: finish the requests under way, then close the data file
 // so the write-ahead log is folded back in.

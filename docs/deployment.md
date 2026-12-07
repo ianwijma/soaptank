@@ -43,7 +43,7 @@ The community backend (`server/`: Bun, Hono, Drizzle, SQLite) is a second contai
 | Command | `bun index.js` in `/app`: one bundle of the server, its packages and the rule code (`bun run server:build`), so the image has no `node_modules` |
 | Port | `8080` (`PORT`), on every interface (`HOST`) |
 | User | `1000:1000` (numeric, so `runAsNonRoot: true` works) |
-| Probe | `GET /healthz` answers `200 ok` while the database answers a query, else `503` |
+| Probe | `GET /healthz` answers `200 ok` while the database answers a query and has run exactly the migrations this image has, else `503 database unavailable` (see "Monitoring") |
 | Data | One SQLite file, `DATABASE_PATH` (`/data/soaptank.sqlite` in the image). Mount the persistent disk on `/data`, writable for uid 1000 (`fsGroup: 1000`). The root filesystem can be read-only; the server also writes `/data/*.sqlite-wal` and `-shm` next to the file |
 | Stop | `SIGTERM`: requests under way finish, then the data file is closed |
 | Platform | Whatever the base image gives; the cluster runs linux/amd64 |
@@ -57,6 +57,8 @@ Configuration is by environment variables only, read once at start (`server/src/
 | `PORT` | `8080` | Port to listen on, 1 to 65535 |
 | `HOST` | `0.0.0.0` | Interface to listen on |
 | `DATABASE_PATH` | `./data/soaptank.sqlite` | The SQLite file, or `:memory:` |
+| `SOAPTANK_ERROR_REPORT_URL` | none | Optional. An `http` or `https` address that failures are posted to as JSON (see "Monitoring"). Not set: nothing is posted |
+| `SOAPTANK_ERROR_REPORT_TOKEN` | none | Optional, secret. Sent as `Authorization: Bearer <token>` to that address. Needs the address |
 
 ### What it checks of a tank
 
@@ -81,6 +83,16 @@ The workshop's browse and tank data are public reads (`server/src/routes/tanks.t
 | `X-Content-Type-Options`, `Content-Security-Policy` | `nosniff`, `default-src 'none'; frame-ancestors 'none'` |
 
 An unknown or repeated part of a list address is refused with `400`, a number has one spelling (`01` is refused), and a tank's address takes no query at all, so no one can make endless distinct cached copies of one answer, and a purge by address reaches every copy. A list can still be spelled with its parts in another order or with a default written out; lists rely on their short cache time, not on a purge. Pages stop at 1000. The Cloudflare cache rule that lists these paths (and bypasses all others) is part of the deploy row. The page size, the `s-maxage`, the sort names and the API's own addresses are UNCONFIRMED starting choices.
+
+### Monitoring
+
+Self-hosted in the homelab (decision 11). The code (`server/src/monitoring.ts`, `health.ts`) chooses no service and needs no account; what it gives is three things for whatever the maintainer sets up.
+
+**Logs.** One JSON object per line: `{"time","level","event",...}`, `info` and `warn` on the standard output and `error` on the error output, so the cluster's own log collector reads them from the container. Events: `listening`, `startup_failed` (the program could not start: configuration, data file or migration; exit code 1), `job_failed` (a scheduled job threw; exit code 1; the job's name is in `job`), `request_failed` (an unhandled error in a request: `method`, `path` and the error's `name`, `message` and `stack`; the caller gets `500 {"error":"internal"}` and nothing else), `cache_purge_failed`, `discord_call_failed`, `error_report_failed` and `error_report_refused` (the hook below could not deliver), `healthz_failed` and `healthz_recovered`. A line never holds a query string, a header, a cookie, a request body or an address (decision 76); the path of a request is the path only. A job's result is still its own one line of JSON on the standard output.
+
+**An error-report hook, off by default.** With `SOAPTANK_ERROR_REPORT_URL` set, every `error` line is also posted as the same JSON (`Content-Type: application/json`, with `Authorization: Bearer <SOAPTANK_ERROR_REPORT_TOKEN>` when that is set) to the address, with a 5 second timeout. At most 30 a minute are posted; the log has every one and the next post says how many were left out (`leftOut`). A failed post is a `warn` line, never an error of its own. `http` is allowed for an address inside the cluster. This is a plain webhook: pointing it at a self-hosted tracker means a small receiver in front of it, or a tracker with a generic JSON input; choosing one is for the maintainer (UNCONFIRMED: the variable names, 30 a minute, 5 seconds, 500 characters of message and 3000 of stack).
+
+**Uptime.** Point the self-hosted uptime check at `https://api-soaptank.wijma.cloud/healthz`: `200 ok`, always `Cache-Control: no-store`. It is `503 database unavailable` when the data file does not answer a query, or has run a different number of migrations than this image has (a file from before an update, or from a newer image after a rollback: the pod must not be sent traffic). What was wrong goes to the log as `healthz_failed`, once when the state changes, and `healthz_recovered` when it ends. The same address is the Kubernetes liveness and readiness probe. It does not check Discord, Cloudflare or the disk's free space.
 
 ### The data
 

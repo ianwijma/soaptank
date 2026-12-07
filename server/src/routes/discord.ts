@@ -14,6 +14,7 @@ import { returnPathOf, returnUrl } from '../auth/return-path';
 import type { AuthConfig } from '../config';
 import { deriveKeys, sameText } from '../crypto';
 import type { Connection } from '../db';
+import { logEvent } from '../monitoring';
 import { noCachePurge, purgeQuietly, type CachePurge } from '../purge';
 import { purgePathsOfAccount } from '../removal';
 import { purgeExpiredSessions, startSession } from '../sessions';
@@ -147,9 +148,10 @@ export function discordRoutes(
       user = await readUser(fetcher, token);
     } catch (error) {
       // Only what we can say about it, never a value from the request or from Discord's answer.
-      console.error(
-        error instanceof DiscordError ? error.message : 'The call to Discord did not complete',
-      );
+      logEvent('warn', 'discord_call_failed', {
+        message:
+          error instanceof DiscordError ? error.message : 'The call to Discord did not complete',
+      });
       return errorPage(c, 502);
     }
 
