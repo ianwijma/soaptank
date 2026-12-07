@@ -1,3 +1,4 @@
+import { ownKey, stampLibrary } from '../core/library-order';
 import {
   PROFILE_UPGRADES,
   PROFILE_VERSION,
@@ -25,8 +26,11 @@ import { withNewSourceCode } from './tank-code';
 // The validation lives in the core so a `.soapprofile` import shares it; these stay importable here.
 export { defaultProfile, restoreSettings, validateDesign, validateSettings };
 
-/** A valid creator export is a fresh local design, including edits of saved tanks. */
-export function saveCreatedTank(profile: Profile, design: TankDesign) {
+/**
+ * A valid creator export is a fresh local design, including edits of saved tanks. With `now`, the
+ * saved tank is the library's newest entry (decision 140: last changed or added first).
+ */
+export function saveCreatedTank(profile: Profile, design: TankDesign, now?: number) {
   const tank: TankDesign = {
     ...design,
     sourceCode: undefined,
@@ -34,24 +38,25 @@ export function saveCreatedTank(profile: Profile, design: TankDesign) {
     id: `L${profile.nextTankId}`,
   };
   const tanks = [...profile.tanks.filter((previous) => previous.id !== tank.id), tank];
+  const saved: Profile = {
+    ...profile,
+    tanks,
+    nextTankId: profile.nextTankId + 1,
+    achievements:
+      tanks.filter((tank) => !BUILTIN_TANK_IDS.has(tank.id)).length >= 3
+        ? [...new Set([...profile.achievements, 'Tank Creator'])]
+        : profile.achievements,
+  };
   return {
     tank,
-    profile: {
-      ...profile,
-      tanks,
-      nextTankId: profile.nextTankId + 1,
-      achievements:
-        tanks.filter((tank) => !BUILTIN_TANK_IDS.has(tank.id)).length >= 3
-          ? [...new Set([...profile.achievements, 'Tank Creator'])]
-          : profile.achievements,
-    },
+    profile: now === undefined ? saved : stampLibrary(saved, ownKey(tank.id), now),
   };
 }
 /** An ID is reserved before checking empty fields, including failed submissions. */
-export function submitCreatedTank(profile: Profile, design: TankDesign) {
+export function submitCreatedTank(profile: Profile, design: TankDesign, now?: number) {
   if (!design.parts.length || design.author === '' || design.name === '')
     return { tank: null, profile: { ...profile, nextTankId: profile.nextTankId + 1 } };
-  return saveCreatedTank(profile, design);
+  return saveCreatedTank(profile, design, now);
 }
 /** What the save needs from its surroundings (the editor opened from a run). */
 export interface InRunSave {
@@ -73,8 +78,13 @@ export interface InRunSave {
  * library entry, the counter and the progression that points at the tank together, or fails as a
  * whole. `profile` is returned unchanged for `refused`.
  */
-export function saveCreatedTankInRun(profile: Profile, design: TankDesign, run: InRunSave) {
-  const saved = submitCreatedTank(profile, design);
+export function saveCreatedTankInRun(
+  profile: Profile,
+  design: TankDesign,
+  run: InRunSave,
+  now?: number,
+) {
+  const saved = submitCreatedTank(profile, design, now);
   if (!saved.tank) return { status: 'empty' as const, profile: saved.profile, tank: null };
   const { tank } = saved;
   if (!run.accepts(tank)) return { status: 'refused' as const, profile, tank: null };

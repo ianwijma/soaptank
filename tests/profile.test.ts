@@ -7,6 +7,7 @@ import {
   loadProfile,
   saveProfile as saveBoundProfile,
   saveCreatedTank,
+  submitCreatedTank,
   validateDesign,
   validateSettings,
 } from '../src/game/services/profile';
@@ -119,6 +120,18 @@ test('creator saves fresh IDs, preserves previous designs, and awards after thre
   expect(again.tank.id).toBe('L10000002');
   expect(again.profile.tanks).toHaveLength(4);
   expect(again.profile.achievements).toEqual(['Tank Creator']);
+});
+
+test('a saved tank is the library newest entry when the save is given the time (decision 140)', () => {
+  const profile = { ...defaultProfile(), tanks: [{ ...STARTER, id: 'imported-one' }] };
+  const saved = saveCreatedTank(profile, STARTER, 7000);
+  expect(saved.profile.libraryChanged).toEqual({ 'own:L10000001': 7000 });
+  // With no time nothing is stamped (the same as before the stamps).
+  expect(saveCreatedTank(profile, STARTER).profile.libraryChanged).toEqual({});
+  // A refused submission stamps nothing and still reserves its id.
+  const refused = submitCreatedTank(profile, { ...STARTER, name: '' }, 9);
+  expect(refused.tank).toBeNull();
+  expect(refused.profile.libraryChanged).toEqual({});
 });
 
 test('creator medal counts retained custom designs and excludes builtin library duplicates', () => {
