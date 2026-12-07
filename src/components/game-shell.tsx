@@ -43,7 +43,13 @@ import {
   type FrameHistory,
   type FrameView,
 } from '@/game/core/app-history';
-import { currentAddress, listenToAddress, pushAddress } from '@/game/services/app-address';
+import {
+  currentAddress,
+  currentTank,
+  listenToAddress,
+  pushAddress,
+  replaceAddress,
+} from '@/game/services/app-address';
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen } from '@/game/services/win-screen';
 import {
@@ -101,6 +107,7 @@ import { WinPanel } from './win-panel';
 import { Dialog } from './ui';
 import { UpdateNotice } from './update-notice';
 import { KeysNotice } from './keys-notice';
+import { AddressNotice } from './address-notice';
 import { mayReloadForUpdate, showsUpdateDialog, showsUpdateNotice } from '@/game/core/app-update';
 import { readDismissedUpdate, rememberDismissedUpdate } from '@/game/services/update-dialog-memory';
 import { AppUpdate } from '@/game/services/service-worker';
@@ -121,6 +128,12 @@ interface EditorContext {
   base: TankDesign;
   /** The key of the draft in the frame's editor session; null for an edit in a run. */
   draftKey: string | null;
+  /**
+   * The tank the editor was opened on, whose place its draft keeps: what the address names, since
+   * a reload opens that tank and takes the draft up, whatever the picker loaded since. Null for an
+   * edit in a run.
+   */
+  slotTank: TankDesign | null;
   saveName: string;
   returnTo: Screen;
   upgrade: boolean;
@@ -136,6 +149,11 @@ interface UpgradeContext {
   tanks: UsableTank[];
   suggested: TankDesign[];
 }
+/** What a link to a tank says when the library does not have it (the workshop comes later). */
+const TANK_NOT_FOUND =
+  'This tank is not in your library, so the link opens a new tank. Tanks of other players will be in the workshop.';
+const TANK_NOT_DRIVABLE =
+  'This tank is an enemy tank and cannot be driven. The arena opens with the tank you used last.';
 /** The empty design the menu's "Enemy tank creator" opens. */
 function newEnemyTank(): TankDesign {
   return {
@@ -224,6 +242,11 @@ export default function GameShell() {
   // in and is ignored once the player has switched: it must not reach the next profile.
   const [session, setSession] = useState(0);
   const liveSession = useRef(0);
+  // The tanks of the loaded profile, for the address's `?tank=local:<id>`: set when Play loads the
+  // profile, before the state that holds it is drawn.
+  const library = useRef<TankDesign[]>([]);
+  // What a link to a tank of the library found: the tank is not there (or not for this screen).
+  const [addressNotice, setAddressNotice] = useState('');
   // Play started without being able to write the profile: changes may not be saved.
   const [startUnsaved, setStartUnsaved] = useState(false);
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
@@ -780,6 +803,7 @@ export default function GameShell() {
       resumed: !inRun && editorDraftKey(initial) in drafts.current,
       base: draft.base,
       draftKey: inRun ? null : editorDraftKey(initial),
+      slotTank: inRun ? null : initial,
       saveName: draft.saveName,
       returnTo: screen,
       upgrade,
@@ -946,6 +970,7 @@ export default function GameShell() {
     stage.background.efficient = loaded.settings.efficient;
     setStorageError(false);
     setStartUnsaved(!choice.saved);
+    library.current = loaded.tanks;
     setProfile(loaded);
     setPack(ready);
     setSelecting(false);
@@ -981,6 +1006,32 @@ export default function GameShell() {
   // The editor's own exit request, the very function its "Exit tank creator" button calls.
   const exitGuard = useRef<(() => boolean) | null>(null);
   const feedLatest = useRef<(event: FrameEvent) => void>(() => {});
+  /**
+   * The tank of the library the address names while the editor or the arena shows it
+   * (`?tank=local:<id>`). A tank no one can find again has none: a new tank, the editor of a run,
+   * an arena test of the editor's unsaved work, and a tank that is not in the library or held as
+   * an unsaved draft.
+   */
+  function shownTank(): string | null {
+    // The address finds a tank by its id, so only the first tank of an id has one: two imported
+    // files can bring the same id, and a link to it would open the other.
+    const named = (tank: TankDesign, drafted: boolean) => {
+      if (tank.id === 'new') return null;
+      const own = library.current.find((held) => held.id === tank.id);
+      const found = own
+        ? editorDraftKey(own) === editorDraftKey(tank)
+        : drafted && editorDraftKey(tank) in drafts.current;
+      return found ? tank.id : null;
+    };
+    if (
+      (screen === 'creator' || screen === 'viewer') &&
+      editor?.slotTank &&
+      editor.returnTo !== 'game'
+    )
+      return named(editor.slotTank, true);
+    if (screen === 'arena' && arenaChoice && !arenaReturn.current) return named(arenaChoice, false);
+    return null;
+  }
   function currentView(): FrameView {
     return {
       screen,
@@ -988,19 +1039,45 @@ export default function GameShell() {
       // The selector has no address of its own: it counts like a dialog on the menu.
       dialogOpen: screen === 'menu' && (overlay !== null || selecting),
       busy: menuMotion.busy,
+      tank: shownTank(),
     };
   }
+  /** The editor opens the tank `?tank=local:<id>` names: the library's, or an unsaved draft's. */
+  function openEditorOn(id: string | undefined) {
+    if (id === undefined) return edit(newEnemyTank(), false, true);
+    const kept = library.current.find((own) => own.id === id);
+    if (kept) return edit(kept, false, false);
+    // A tank entered from a code is held as a draft, which the address names by the tank's id.
+    const draft = Object.entries(drafts.current).find(
+      ([key, held]) => held.base.id === id && editorDraftKey(held.base) === key,
+    );
+    if (draft) return edit(draft[1].base, false, false);
+    setAddressNotice(TANK_NOT_FOUND);
+    edit(newEnemyTank(), false, true);
+  }
+  /** The arena drives the tank `?tank=local:<id>` names; the last-used one when it names none. */
+  function openArenaOn(id: string | undefined) {
+    if (id !== undefined) {
+      const kept = library.current.find((own) => own.id === id);
+      if (kept && drivableInArena(kept)) setArenaChoice(kept);
+      else setAddressNotice(kept ? TANK_NOT_DRIVABLE : TANK_NOT_FOUND);
+    }
+    showScreen('arena');
+  }
   function run(command: FrameCommand) {
-    if (command.type === 'push') {
-      pushAddress(command.address);
+    if (command.type === 'push' || command.type === 'replace') {
+      (command.type === 'push' ? pushAddress : replaceAddress)(
+        command.address,
+        command.tank ?? null,
+      );
       feed({ type: 'settled' }); // a traversal that waited for the push may go on
     } else if (command.type === 'apply') {
       if (command.action === 'open-editor') {
         // Back from an arena test returns to the editor it started from.
         const back = arenaReturn.current;
         if (back) backToEditor(back);
-        else edit(newEnemyTank(), false, true);
-      } else if (command.action === 'open-arena') showScreen('arena');
+        else openEditorOn(command.tank);
+      } else if (command.action === 'open-arena') openArenaOn(command.tank);
       else showScreen(command.action === 'open-library' ? 'library' : 'menu');
     } else if (command.type === 'ask-exit') {
       exitGuard.current?.(); // the editor opens its dialog, or stays inert: either way it stays
@@ -1019,8 +1096,10 @@ export default function GameShell() {
   }
   feedLatest.current = feed;
   useEffect(() => {
-    sequence.current = createHistory(currentAddress());
-    const stop = listenToAddress((address) => feedLatest.current({ type: 'pop', address }));
+    sequence.current = createHistory(currentAddress(), currentTank());
+    const stop = listenToAddress((address, tank) =>
+      feedLatest.current({ type: 'pop', address, tank }),
+    );
     // The moving menu has no React state of its own, so the stage's steps look again.
     const unsubscribe = stage.subscribe({
       beforeStep: () => feedLatest.current({ type: 'settled' }),
@@ -1030,10 +1109,13 @@ export default function GameShell() {
       unsubscribe();
     };
   }, [stage]);
+  if (profile) library.current = profile.tanks;
+  // The tank the address names can change with no screen change (Try It in the arena).
+  const shownTankId = shownTank();
   useEffect(() => {
     // Before the start screen is done a loaded address (such as /editor) waits for its area.
     if (pack) feedLatest.current({ type: 'screen' });
-  }, [pack, screen]);
+  }, [pack, screen, shownTankId]);
   const settings = profile?.settings;
   // One value for the canvas HUD and the overlays, from the real view, the device kind, the
   // safe-area insets and the weapon panel's height: a change of any of them makes a new one.
@@ -1474,6 +1556,7 @@ export default function GameShell() {
           shown={showsUpdateNotice({ ...updateState, updateReady }) && !updateDialogShown}
           onReload={() => appUpdate.apply()}
         />
+        <AddressNotice text={addressNotice} onDismiss={() => setAddressNotice('')} />
         <KeysNotice
           text={
             updateState.onMainMenu && profile && !profile.unsetKeysNoticeDismissed

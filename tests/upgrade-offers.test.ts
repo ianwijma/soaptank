@@ -5,7 +5,8 @@ import {
   upgradeClasses,
 } from '../src/game/core/upgrade-offers';
 import { AVATARS, STARTER } from '../src/game/data/catalog';
-import { World } from '../src/game/simulation/world';
+import { enemySourcesOf } from '../src/game/core/enemy-sources';
+import { World, emptyInput } from '../src/game/simulation/world';
 import { Random } from '../src/game/core/math';
 
 test('fresh fallback names match every class/tier, including the level-two case', () => {
@@ -94,4 +95,69 @@ test('live saved-avatar library is independent of enemy roster and does not repl
   world.avatarLibrary = [];
   expect(world.offers[0]).toBe(saved);
   expect(world.getOffers()[0]).toBe(builtin);
+});
+
+// The upgrade screen lists every usable tank on purpose, but the newest-saved-avatar rule still
+// drives `world.offers`, which the bot picks from. It was guarded by the retired spec "exact
+// upgrade defaults use newest saved avatars independently of enemy sources" (plan, "Tests retired
+// or rewritten", row H6): this is its replacement, on the real upgrade path.
+test('an upgrade offers the newest saved avatar of its class, whatever the enemy sources are', () => {
+  // A built-in tank that is the default of its class at level 2, and copies of it as saved tanks.
+  const builtin = AVATARS.find((tank) =>
+    upgradeClasses(1).some((classId) => defaultUpgradeTank([tank], classId, 2) === tank),
+  )!;
+  expect(builtin).toBeDefined();
+  const copy = (id: string, extra: object = {}) => ({
+    ...builtin,
+    id,
+    name: id,
+    sourceCode: undefined,
+    ...extra,
+  });
+  const earlier = copy('L-earlier'),
+    newest = copy('L-newest'),
+    // Saved after the newest avatar, but an enemy tank of the player's: it is never offered.
+    enemy = copy('L-enemy', { avatar: false });
+  // As a run is made (`communityTanks`): the enemy roster holds only the player's non-avatar tanks,
+  // while the avatar library is every saved tank, and the lookup keeps to the avatars.
+  const roster = [enemy],
+    library = [earlier, newest, enemy];
+  for (const sources of [
+    enemySourcesOf(false),
+    enemySourcesOf(true),
+    { mix: 'community' as const, sources: ['pack-1'] },
+  ]) {
+    const world = new World(
+      roster,
+      [STARTER, STARTER],
+      3,
+      undefined,
+      undefined,
+      library,
+      undefined,
+      false,
+      false,
+      sources,
+    );
+    world.growth = world.growthLength;
+    world.step(emptyInput());
+    expect(world.mode).toBe('upgrade');
+    expect(world.progression.level).toBe(2);
+    const offered = world.offers.map((tank) => tank.id);
+    expect(offered).toContain('L-newest');
+    expect(offered).not.toContain('L-earlier');
+    expect(offered).not.toContain('L-enemy');
+  }
+});
+
+test('a tank saved during the run is the newest default for the next upgrade', () => {
+  const world = new World([], [STARTER, STARTER], 3);
+  world.progression.level = 1;
+  const builtin = AVATARS.find((tank) => tank.name === 'Infiltrator')!;
+  const saved = (id: string) => ({ ...builtin, id, sourceCode: undefined });
+  // The profile's library reaches the world as a command, once per save in the creator.
+  world.command({ type: 'set-avatar-library', designs: [saved('L-one')] });
+  expect(world.getOffers()[0].id).toBe('L-one');
+  world.command({ type: 'set-avatar-library', designs: [saved('L-one'), saved('L-two')] });
+  expect(world.getOffers()[0].id).toBe('L-two');
 });

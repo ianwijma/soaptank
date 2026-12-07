@@ -98,6 +98,25 @@ export function canvasPixelRatio(): number {
   return Number.isFinite(ratio) && ratio > 0 ? Math.min(3, Math.max(1, ratio)) : 1;
 }
 
+/** The most canvas pixels per shown pixel a tank card's picture is ever drawn with. */
+export const CARD_PICTURE_MAX_SCALE = 8;
+
+/**
+ * The canvas pixels a tank card's picture has for each of its own pixels. `layoutScale` is how
+ * many CSS pixels the screen shows one card pixel with (the stage's draw size, 1 when not known);
+ * with the screen's pixel ratio (`canvasPixelRatio`) that is the device pixels the picture covers,
+ * stepped up to a multiple of `RESOLUTION_STEP` so it is never smaller than shown. Never below the
+ * base `ARTWORK_SCALE` (the pictures were always drawn at that), never above
+ * `CARD_PICTURE_MAX_SCALE`. Read when a picture is drawn, so a screen or window that changes follows
+ * on the next draw.
+ */
+export function cardPictureScale(layoutScale = 1): number {
+  const wanted =
+    (Number.isFinite(layoutScale) && layoutScale > 0 ? layoutScale : 1) * canvasPixelRatio();
+  const stepped = Math.ceil(wanted / RESOLUTION_STEP - 1e-9) * RESOLUTION_STEP;
+  return Math.min(CARD_PICTURE_MAX_SCALE, Math.max(ARTWORK_SCALE, stepped));
+}
+
 /**
  * The scale the stand-in artwork is drawn at. This is a compile-time constant on purpose: the
  * editor's pixel hit tests read these pixels. It must not follow settings or the device

@@ -924,6 +924,96 @@
   font-style: italic;
   color: #789ca5;
 }
+/* The nudge pad: four arrows round a centre that shows the step; the key line under it. */
+.editor-nudge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.editor-nudge-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(3, 44px);
+  gap: 4px;
+  padding: 8px;
+  border-radius: 28px;
+  background: #06273d55;
+  border: 1px solid #c7f4ff26;
+}
+.editor-nudge-pad button {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #a2d8e933;
+  color: #e9fbff;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.editor-nudge-pad button:hover {
+  background: #c9faff50;
+}
+.editor-nudge-pad button:active {
+  background: #c9faff66;
+}
+.editor-nudge-up {
+  grid-area: 1 / 2;
+}
+.editor-nudge-left {
+  grid-area: 2 / 1;
+}
+.editor-nudge-right {
+  grid-area: 2 / 3;
+}
+.editor-nudge-down {
+  grid-area: 3 / 2;
+}
+.editor-nudge-pad .editor-nudge-step {
+  grid-area: 2 / 2;
+  font-size: 14px;
+  font-weight: bold;
+  color: #fff;
+}
+/* A held Ctrl or Shift lights the centre in the orange of a selected row. */
+.editor-nudge-pad[data-held] .editor-nudge-step {
+  background: #c76605;
+  box-shadow: 0 0 14px #c7660588;
+}
+.editor-nudge-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 2px;
+  margin: 0;
+  font-size: 10px;
+  color: #9ccad6;
+}
+.editor-nudge-keys span {
+  padding: 2px 4px;
+  white-space: nowrap;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+.editor-nudge-keys span[data-lit] {
+  border-color: #c76605;
+  background: #c7660555;
+  color: #fff;
+}
+.editor-nudge-keys kbd {
+  padding: 0 3px;
+  border-radius: 4px;
+  border: 1px solid #88bed388;
+  background: #071f2c;
+  font: inherit;
+  color: #d2fbff;
+}
+/* A touch screen has no keys: the centre button cycles the step. */
+@media (hover: none) {
+  .editor-nudge-keys {
+    display: none;
+  }
+}
 .editor-slider-row {
   display: grid;
   grid-template-columns: 60px minmax(0, 1fr) 76px;
@@ -1021,14 +1111,19 @@
 @media (max-width: 899px) {
   .editor-screen {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    /* The canvas row keeps its 160px when the docks round it fill the window: the screen scrolls.
+       The two docks' rows are as tall as their content (`auto` shared the free space between the
+       docks and squeezed the selected part's dock onto the stats). */
+    grid-template-rows: auto max-content minmax(160px, 1fr) max-content auto;
     overflow-y: auto;
   }
   .editor-left-dock {
     max-height: 190px;
   }
+  /* The selected part's dock (header, X and Y, the pad, two sliders) grows to what it holds: a
+     height cap let it run over the canvas. */
   .editor-right-dock {
-    max-height: 140px;
+    max-height: none;
   }
   .editor-canvas {
     min-height: 160px;

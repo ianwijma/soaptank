@@ -20,7 +20,11 @@ import {
 } from '@/game/simulation/editor-history';
 import { modeAxes, modeOps, setGroupMode, type MirrorMode } from '@/game/simulation/editor-mirror';
 import { validPlacement } from '@/game/simulation/editor-placement';
-import { type PartSelection, emptySelection } from '@/game/simulation/editor-selection';
+import {
+  type PartSelection,
+  emptySelection,
+  removeParts,
+} from '@/game/simulation/editor-selection';
 import {
   liveSelection,
   selectionLeaders,
@@ -28,7 +32,15 @@ import {
   selectionSummary,
   wholeGroups,
 } from '@/game/simulation/editor-selection-summary';
-import { moveSelectionTo, setRotation, setScale } from '@/game/simulation/editor-transform';
+import { editorKeyAction } from '@/game/simulation/editor-keys';
+import {
+  type NudgeStep,
+  moveSelectionTo,
+  nextNudgeStep,
+  nudgeParts,
+  setRotation,
+  setScale,
+} from '@/game/simulation/editor-transform';
 import { editorSaveCheck } from '@/game/simulation/editor-validation';
 import { tankStats } from '@/game/simulation/tank-stats';
 import { Icon } from '../ui';
@@ -41,6 +53,17 @@ import { EditorRightDock } from './editor-right-dock';
 import { EditorStatsBar } from './editor-stats-bar';
 import { EditorTopBar } from './editor-top-bar';
 import './editor.css';
+
+/** A press in a field: it types, so no key of the editor applies. */
+const inField = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest(
+    'input:not([type="range"]), textarea, select, [contenteditable=""], [contenteditable="true"]',
+  ) !== null;
+/** A slider or a tab uses the arrows itself; Delete, Ctrl+Z and the rest stay the editor's. */
+const usesArrows = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest('input[type="range"], [role="tab"], [role="slider"]') !== null;
 
 /** The highest tier a tank may have in the standalone editor. */
 const MAX_TIER = 6;
@@ -248,8 +271,8 @@ export function EditorScreen({
   }
 
   /** Undo and redo put the parts of the accepted snapshot back, as the old editor's undo does. */
-  function move(next: EditorTimeline) {
-    if (next === timeline) return;
+  function move(next: EditorTimeline, from = timeline) {
+    if (next === from) return;
     // An undo or redo while a drag or slider was going on takes the work as the history has it.
     unrecorded.current = false;
     setTimeline(next);
@@ -257,6 +280,77 @@ export function EditorScreen({
     setTouched(true);
     setNotice('');
   }
+
+  // The nudge: the step with no Ctrl or Shift held (the pad's centre button cycles it), and which
+  // of those two are held now (the pad lights its centre and key line).
+  const [stepBase, setStepBase] = useState<NudgeStep>(1);
+  const [held, setHeld] = useState({ ctrl: false, shift: false });
+  /** Moves the selection by counts. The arrows and the pad call it; the undo step comes when they stop. */
+  function nudge(dx: number, dy: number) {
+    setParts(nudgeParts(partsRef.current, selection, dx, dy), false);
+  }
+  /** The keys of the editor (`simulation/editor-keys.ts`), read by the newest render each time. */
+  const keyboard = useRef<(event: KeyboardEvent) => void>(() => {});
+  keyboard.current = (event) => {
+    const ctrl = event.ctrlKey,
+      shift = event.shiftKey;
+    setHeld((was) => (was.ctrl === ctrl && was.shift === shift ? was : { ctrl, shift }));
+    // A window over the editor has the keyboard.
+    if (entering || sharing) return;
+    const action = editorKeyAction(
+      { key: event.key, ctrl, shift, meta: event.metaKey, alt: event.altKey },
+      {
+        typing:
+          inField(event.target) || (event.key.startsWith('Arrow') && usesArrows(event.target)),
+        base: stepBase,
+      },
+    );
+    if (!action) return;
+    const parts = partsRef.current;
+    if (action.kind === 'nudge' || action.kind === 'delete' || action.kind === 'clear') {
+      if (!selection.keys.length) return;
+      event.preventDefault();
+      if (action.kind === 'nudge') nudge(action.dx, action.dy);
+      else if (action.kind === 'clear') setPicked(emptySelection());
+      else {
+        commit();
+        setParts(removeParts(parts, selection.keys));
+        setPicked(emptySelection());
+      }
+      return;
+    }
+    event.preventDefault();
+    // A key still held has moved the parts without a step: it counts as one, so Ctrl+Z undoes it.
+    const settled = unrecorded.current ? recordEditorEdit(timeline, parts) : timeline;
+    if (action.kind === 'undo') move(undoEditorStep(settled), settled);
+    else if (action.kind === 'redo') move(redoEditorStep(settled), settled);
+    else
+      setPicked(
+        wholeGroups(parts, selectionLeaders(parts, { keys: parts.map((p) => p.key), ghosts: [] })),
+      );
+  };
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => keyboard.current(event);
+    const up = (event: KeyboardEvent) => {
+      const { ctrlKey: ctrl, shiftKey: shift } = event;
+      setHeld((was) => (was.ctrl === ctrl && was.shift === shift ? was : { ctrl, shift }));
+      // One undo step for a held arrow, when it is let go.
+      if (event.key.startsWith('Arrow')) commit();
+    };
+    const blur = () => {
+      setHeld({ ctrl: false, shift: false });
+      commit();
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+    // `commit` only reads refs and setters, so the first one stays right.
+  }, []);
 
   /**
    * A tank read from a code becomes the work: its parts replace the build as one edit, so undo
@@ -358,6 +452,10 @@ export function EditorScreen({
       </EditorCanvas>
       <EditorRightDock
         summary={summary}
+        step={stepBase}
+        held={held}
+        onNudge={nudge}
+        onCycleStep={() => setStepBase(nextNudgeStep(stepBase))}
         onMove={(axis, counts) =>
           setParts(moveSelectionTo(partsRef.current, selection, { [axis]: counts }))
         }

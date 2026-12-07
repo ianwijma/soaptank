@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TankDesign } from '@/game/core/types';
+import { cardPictureScale } from '@/game/render/sharpness';
 import { cardKey, cardRenderer } from './tank-card-renderer';
 /**
  * A card's picture of a tank, drawn by the shared renderer once the card scrolls into view. It
@@ -19,8 +20,20 @@ export function TankPreview({ tank, size = 130 }: { tank: TankDesign; size?: num
     [shown, setShown] = useState({ key: '', src: '' }),
     // The picture of the frame being played; empty when the card shows its still picture.
     [frame, setFrame] = useState(''),
-    key = useMemo(() => cardKey(tank, size), [tank, size]),
+    // The canvas pixels per card pixel the picture is drawn with: what the screen shows the card
+    // with (the stage's draw size and the pixel ratio), measured where the card is. 0 until measured.
+    [scale, setScale] = useState(0),
+    key = useMemo(() => `${cardKey(tank, size)}x${scale}`, [tank, size, scale]),
     ready = shown.key === key && !!shown.src;
+  useEffect(() => {
+    const node = holder.current;
+    if (!near || !node) return;
+    // A window resize says the screen, its pixel ratio or the stage's draw size changed.
+    const measure = () => setScale(cardPictureScale(node.getBoundingClientRect().width / size));
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [near, size]);
   useEffect(() => {
     const node = holder.current;
     if (!node) return;
@@ -41,8 +54,8 @@ export function TankPreview({ tank, size = 130 }: { tank: TankDesign; size?: num
     return () => watch.disconnect();
   }, []);
   useEffect(() => {
-    if (near) setShown({ key, src: cardRenderer.picture(tank, size) });
-  }, [near, key, tank, size]);
+    if (near && scale) setShown({ key, src: cardRenderer.picture(tank, size, scale) });
+  }, [near, key, tank, size, scale]);
   // Another tank or size ends the play; so does leaving the screen.
   useEffect(() => () => stopPlay.current?.(), [key]);
   // `wanted`: the pointer is on the card, or it was tapped, and it should play. If its still
@@ -50,12 +63,19 @@ export function TankPreview({ tank, size = 130 }: { tank: TankDesign; size?: num
   const play = () => {
     wanted.current = true;
     if (!ready || stopPlay.current) return;
-    stopPlay.current = cardRenderer.play(tank, size, setFrame, () => {
-      // Ended, by this card or by another tank starting to play.
-      stopPlay.current = null;
-      wanted.current = false;
-      setFrame('');
-    });
+    stopPlay.current = cardRenderer.play(
+      tank,
+      size,
+      setFrame,
+      () => {
+        // Ended, by this card or by another tank starting to play.
+        stopPlay.current = null;
+        wanted.current = false;
+        setFrame('');
+      },
+      undefined,
+      scale,
+    );
   };
   const stop = () => {
     wanted.current = false;
