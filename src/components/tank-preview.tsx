@@ -14,10 +14,13 @@ export function TankPreview({
   tank,
   size = 130,
   tapPlays = true,
+  autoplay = false,
 }: {
   tank: TankDesign;
   size?: number;
   tapPlays?: boolean;
+  /** Plays as soon as it is drawn, and for as long as it is on screen (the workshop's tank page). */
+  autoplay?: boolean;
 }) {
   const holder = useRef<HTMLSpanElement>(null),
     stopPlay = useRef<(() => void) | null>(null),
@@ -87,12 +90,15 @@ export function TankPreview({
     );
   };
   const stop = () => {
+    // A picture that plays by itself does not stop when the pointer leaves it.
+    if (autoplay) return;
     wanted.current = false;
     stopPlay.current?.();
   };
   useEffect(() => {
+    if (autoplay) wanted.current = true;
     if (ready && wanted.current && !stopPlay.current) play();
-  }, [ready]);
+  }, [ready, autoplay]);
   return (
     <span
       ref={holder}

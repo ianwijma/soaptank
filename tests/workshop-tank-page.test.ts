@@ -1,0 +1,128 @@
+import { expect, test } from 'bun:test';
+import {
+  dateText,
+  olderVersionText,
+  tankActions,
+  tankLink,
+  versionRows,
+} from '../src/game/core/workshop-tank-page';
+import { reportOutcome, reportOutcomeText, reportTank } from '../src/game/services/workshop-report';
+
+// What a workshop tank's page decides in words, and the one call that needs a login.
+
+const ids = (marks: { usableByPlayer: boolean; usableAsEnemy: boolean }, subscribed = false) =>
+  tankActions(marks, subscribed).map((action) => action.id);
+
+test('the actions follow the role marks (decisions 3b and 40)', () => {
+  expect(ids({ usableByPlayer: true, usableAsEnemy: false })).toEqual([
+    'subscribe',
+    'copy',
+    'try',
+    'share',
+  ]);
+  expect(ids({ usableByPlayer: false, usableAsEnemy: true })).toEqual([
+    'subscribe',
+    'copy',
+    'fight',
+    'share',
+  ]);
+  expect(ids({ usableByPlayer: true, usableAsEnemy: true })).toEqual([
+    'subscribe',
+    'copy',
+    'try',
+    'fight',
+    'share',
+  ]);
+});
+
+test('Subscribe turns into Subscribed once the tank is in the library (decision 101)', () => {
+  const marks = { usableByPlayer: true, usableAsEnemy: true };
+  expect(tankActions(marks, false)[0].label).toBe('Subscribe');
+  expect(tankActions(marks, true)[0].label).toBe('Subscribed');
+});
+
+test('a link to a tank has the plain address for the latest version and /version/<n> for another', () => {
+  expect(tankLink('https://soaptank.example', 'abc', null)).toBe(
+    'https://soaptank.example/workshop/tank/abc',
+  );
+  expect(tankLink('https://soaptank.example', 'abc', 2)).toBe(
+    'https://soaptank.example/workshop/tank/abc/version/2',
+  );
+});
+
+test('a date is the UTC day, written out', () => {
+  expect(dateText(Date.UTC(2026, 10, 14, 23, 59))).toBe('14 Nov 2026');
+  expect(dateText(Date.UTC(2027, 0, 1, 0, 0))).toBe('1 Jan 2027');
+});
+
+const summary = (version: number, changeNote: string | null) => ({
+  version,
+  changeNote,
+  publishedAt: Date.UTC(2026, 10, version),
+  tier: 2,
+  usableAsEnemy: false,
+  usableByPlayer: true,
+});
+
+test('versions are listed newest first, with their notes, and say which is shown and which latest', () => {
+  const rows = versionRows([summary(1, null), summary(3, ' Fixed it '), summary(2, '   ')], 3, 2);
+  expect(rows.map((row) => row.label)).toEqual(['v3', 'v2', 'v1']);
+  expect(rows.map((row) => row.latest)).toEqual([true, false, false]);
+  expect(rows.map((row) => row.shown)).toEqual([false, true, false]);
+  expect(rows[0].note).toBe('Fixed it');
+  // A missing or blank note says so, never an empty line.
+  expect(rows[1].note).toBe('No change note');
+  expect(rows[2].hasNote).toBe(false);
+});
+
+test('an older version says which is the latest', () => {
+  expect(olderVersionText(3, 3)).toBeNull();
+  expect(olderVersionText(1, 3)).toBe('You are looking at version 1. The latest is version 3.');
+});
+
+test('every status the report call can get is one outcome with a sentence', () => {
+  expect(reportOutcome(201).status).toBe('sent');
+  expect(reportOutcome(401).status).toBe('login');
+  expect(reportOutcome(403).status).toBe('refused');
+  expect(reportOutcome(404).status).toBe('gone');
+  expect(reportOutcome(409).status).toBe('again');
+  expect(reportOutcome(429).status).toBe('limit');
+  expect(reportOutcome(500).status).toBe('failed');
+  for (const status of [201, 401, 403, 404, 409, 429, 500])
+    expect(reportOutcomeText(reportOutcome(status)).length).toBeGreaterThan(10);
+});
+
+test('a report is one POST with the login cookie, the tank, the reason and no text', async () => {
+  const seen: { url: string; init: RequestInit }[] = [];
+  const fake = (async (url: string, init: RequestInit) => {
+    seen.push({ url, init });
+    return new Response('{}', { status: 201 });
+  }) as unknown as typeof fetch;
+  const sent = await reportTank('abc', 2, 'spam', { baseUrl: 'https://api.test', fetch: fake });
+  expect(sent.status).toBe('sent');
+  expect(seen).toHaveLength(1);
+  expect(seen[0].url).toBe('https://api.test/me/reports');
+  expect(seen[0].init.method).toBe('POST');
+  expect(seen[0].init.credentials).toBe('include');
+  expect(JSON.parse(String(seen[0].init.body))).toEqual({
+    tankId: 'abc',
+    version: 2,
+    reason: 'spam',
+  });
+  // The latest version is left out of the body.
+  await reportTank('abc', null, 'broken', { baseUrl: 'https://api.test', fetch: fake });
+  expect(JSON.parse(String(seen[1].init.body))).toEqual({ tankId: 'abc', reason: 'broken' });
+});
+
+test('a report that cannot be sent is a word, never a throw', async () => {
+  const dead = (async () => {
+    throw new TypeError('network');
+  }) as unknown as typeof fetch;
+  expect(
+    (await reportTank('abc', null, 'spam', { baseUrl: 'https://api.test', fetch: dead })).status,
+  ).toBe('failed');
+  // No workshop configured: no call is made at all.
+  expect((await reportTank('abc', null, 'spam', { baseUrl: null, fetch: dead })).status).toBe(
+    'failed',
+  );
+});

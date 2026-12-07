@@ -34,7 +34,14 @@ import { HudEnvironmentSource, type HudEnvironment } from '@/game/services/hud-e
 import type { HudLayout } from '@/game/core/hud-layout';
 import type { WindowView } from '@/game/core/view-geometry';
 import { usePathname } from 'next/navigation';
-import { workshopReferenceOfKey, type FrameScreen } from '@/game/core/app-frame';
+import { workshopReferenceOfKey, workshopTankKey, type FrameScreen } from '@/game/core/app-frame';
+import { subscriptionOf, subscriptionOfId } from '@/game/core/subscriptions';
+import {
+  copySubscription,
+  subscribeProfile,
+  unsubscribeProfile,
+} from '@/game/services/workshop-library';
+import type { TankPageHandlers } from './workshop/tank-page';
 import { loadWorkshopTank } from '@/game/services/workshop-open';
 import {
   advance,
@@ -1131,6 +1138,50 @@ export default function GameShell() {
       showScreen('arena');
     });
   }
+  /**
+   * What the workshop's tank page does with a tank (decisions 101 to 103): subscribe to it, copy it
+   * to the library, drive or fight it in the arena. Each answers the sentence the page says.
+   */
+  const tankHandlers: TankPageHandlers = {
+    isSubscribed: (id) => !!profile && !!subscriptionOfId(profile.subscriptions, id),
+    onSubscribe: (tank) => {
+      if (!profile) return '';
+      const result = subscribeProfile(profile, subscriptionOf(tank), Date.now());
+      if (result.status === 'subscribed') {
+        updateProfile(() => result.profile);
+        return 'Subscribed. The tank is in your library.';
+      }
+      return result.status === 'already'
+        ? 'You are already subscribed to this tank.'
+        : result.status === 'full'
+          ? 'Your library is full. Remove a tank to make room.'
+          : 'This tank cannot be read by this version of the game.';
+    },
+    onUnsubscribe: (id) => {
+      updateProfile((p) => unsubscribeProfile(p, id));
+      return 'Removed from your library.';
+    },
+    onCopy: (tank) => {
+      if (!profile) return '';
+      const result = copySubscription(profile, subscriptionOf(tank), Date.now());
+      if (result.status === 'copied') {
+        updateProfile(() => result.profile);
+        return 'A copy is in your library. You can change it in the editor.';
+      }
+      return result.status === 'full'
+        ? 'Your library is full. Remove a tank to make room.'
+        : 'This tank cannot be read by this version of the game.';
+    },
+    onUse: (tank) =>
+      openWorkshopTank(
+        workshopTankKey({
+          id: tank.id,
+          // The latest version is the plain address.
+          version: tank.version.version === tank.latestVersion ? undefined : tank.version.version,
+        }),
+        'arena',
+      ),
+  };
   /** The arena drives the tank `?tank=local:<id>` names; the last-used one when it names none. */
   function openArenaOn(id: string | undefined) {
     if (id !== undefined && workshopReferenceOfKey(id)) return openWorkshopTank(id, 'arena');
@@ -1629,6 +1680,7 @@ export default function GameShell() {
         <WorkshopScreen
           key={session}
           tail={workshopPlace}
+          tankHandlers={tankHandlers}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
           onBack={() => showScreen('menu')}
         />
