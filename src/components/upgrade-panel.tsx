@@ -4,7 +4,14 @@ import type { UpgradeMenu } from '@/game/services/upgrade-menu';
 import type { TankDesign } from '@/game/core/types';
 import { BUILTIN_TANK_IDS } from '@/game/core/profile-validation';
 import { upgradeWeaponLine } from '@/game/core/upgrade-screen';
-import { groupByTier, favoriteTanksOf, type TierGroup } from '@/game/core/upgrade-list';
+import {
+  BROWSE_FILTERS,
+  filterTanks,
+  groupByTier,
+  favoriteTanksOf,
+  type BrowseFilter,
+  type TierGroup,
+} from '@/game/core/upgrade-list';
 import type { UsableTank } from '@/game/simulation/usable-tanks';
 import { Dialog, Icon } from './ui';
 import { TankPreview } from './tank-preview';
@@ -254,7 +261,7 @@ export function UpgradePanel({
               onClick={() => setBrowsing(true)}
             >
               <Icon name="library" size={16} />
-              Browse all {tanks.length} tanks
+              Browse and search all {tanks.length} tanks
             </button>
           ) : null}
           <footer className="upgrade-foot">
@@ -302,17 +309,36 @@ function Browse({
   /** Absent when the list is the whole screen (the Edit menu). */
   onClose?: () => void;
 }) {
-  const groups = useMemo(() => groupByTier(tanks), [tanks]);
-  // The player's own tier is open to begin with; the other tiers open one at a time.
-  const [open, setOpen] = useState<ReadonlySet<number>>(
-    () => new Set([groups.some((g) => g.tier === current.classId) ? current.classId : 0]),
+  const [query, setQuery] = useState(''),
+    [filter, setFilter] = useState<BrowseFilter>('all');
+  // Searching or filtering shows every match, all tiers open; without either the list is the
+  // whole set in groups, and the player's own tier is open to begin with.
+  const searching = query.trim() !== '' || filter !== 'all';
+  const shown = useMemo(
+    () => (searching ? filterTanks(tanks, filter, query, favorites) : tanks),
+    [searching, tanks, filter, query, favorites],
   );
+  const groups = useMemo(() => groupByTier(shown), [shown]);
+  const [open, setOpen] = useState<ReadonlySet<number>>(
+    () =>
+      new Set([groupByTier(tanks).some((g) => g.tier === current.classId) ? current.classId : 0]),
+  );
+  // While searching the tiers stay open: the headers do nothing, so they cannot change which tiers
+  // are open once the search is cleared.
   const flip = (tier: number) =>
+    searching ||
     setOpen((now) => {
       const next = new Set(now);
       if (!next.delete(tier)) next.add(tier);
       return next;
     });
+  // A list that drops the row that had the focus (a favorite unmarked under the Favorites filter)
+  // would leave the focus on the page, where Escape no longer reaches the dialog: the panel takes
+  // it back.
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body) panelRef.current?.focus({ preventScroll: true });
+  }, [shown, panelRef]);
   return (
     <>
       {onClose ? <div className="upgrade-scrim" aria-hidden="true" onClick={onClose} /> : null}
@@ -324,10 +350,22 @@ function Browse({
         data-whole={!onClose}
         // Over the main screen the list is where focus starts, and Shift+Tab from it wraps round.
         data-tab-start={onClose ? '' : undefined}
+        // Escape clears a search before it closes anything, wherever in the panel the focus is.
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && query) {
+            e.preventDefault();
+            e.stopPropagation();
+            setQuery('');
+          }
+        }}
       >
         <div className="upgrade-panel-head">
           <h3 className="bubble-lettering">All tanks</h3>
-          <small>{tanks.length} you can change into</small>
+          <small>
+            {searching
+              ? `${shown.length} of ${tanks.length} tanks`
+              : `${tanks.length} you can change into`}
+          </small>
           {onClose ? (
             <button
               type="button"
@@ -339,13 +377,42 @@ function Browse({
             </button>
           ) : null}
         </div>
+        <div className="upgrade-search">
+          <input
+            type="search"
+            aria-label="Search tanks"
+            placeholder="Search tanks"
+            value={query}
+            autoComplete="off"
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <div role="group" aria-label="Show" className="upgrade-filters">
+            {BROWSE_FILTERS.map((entry) => (
+              <button
+                key={entry.filter}
+                type="button"
+                className="upgrade-filter"
+                aria-pressed={filter === entry.filter}
+                onClick={() => setFilter(entry.filter)}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="upgrade-list">
+          {searching && !groups.length ? (
+            <p className="upgrade-empty" role="status">
+              No tank matches.
+            </p>
+          ) : null}
           {groups.map((group) => (
             <Group
               key={group.tier}
               group={group}
               mine={group.tier === current.classId}
-              open={open.has(group.tier)}
+              open={searching || open.has(group.tier)}
+              locked={searching}
               favorites={favorites}
               input={input}
               onFlip={flip}
@@ -364,6 +431,7 @@ function Group({
   group,
   mine,
   open,
+  locked,
   favorites,
   input,
   onFlip,
@@ -374,6 +442,8 @@ function Group({
   group: TierGroup;
   mine: boolean;
   open: boolean;
+  /** Open for good while a search or filter shows every match. */
+  locked: boolean;
   favorites: ReadonlySet<string>;
   input: boolean;
   onFlip: (tier: number) => void;
@@ -387,6 +457,7 @@ function Group({
         type="button"
         className="upgrade-group-head"
         aria-expanded={open}
+        aria-disabled={locked || undefined}
         onClick={() => onFlip(group.tier)}
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>

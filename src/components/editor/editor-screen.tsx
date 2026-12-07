@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { creatorSavePrerequisite } from '@/game/core/creator-save';
 import type { EditorWork } from '@/game/core/editor-session';
 import { editorStatsBar } from '@/game/core/editor-stats-bar';
 import type { TankDesign, TankPart } from '@/game/core/types';
+import { withCalculatedFields } from '@/game/simulation/design-stats';
 import {
   acceptedEditorParts,
   canRedoEditor,
@@ -25,6 +27,10 @@ import {
   wholeGroups,
 } from '@/game/simulation/editor-selection-summary';
 import { moveSelectionTo, setRotation, setScale } from '@/game/simulation/editor-transform';
+import { tankStats } from '@/game/simulation/tank-stats';
+import { Icon } from '../ui';
+import { SharePanel } from '../share-panel';
+import { TankCodeDialog } from '../tank-code-dialog';
 import { EditorCanvas } from './editor-canvas';
 import { EditorLeftDock } from './editor-left-dock';
 import { EditorMirrorDock } from './editor-mirror-dock';
@@ -99,6 +105,11 @@ export function EditorScreen({
   );
   const [touched, setTouched] = useState(false);
   const [deviceFailed, setDeviceFailed] = useState(false);
+  // The windows over the editor: the tank code window and the share panel (the tank it shares).
+  const [entering, setEntering] = useState(false);
+  const [sharing, setSharing] = useState<TankDesign | null>(null);
+  // What the last button press could not do, said in words until the next press.
+  const [notice, setNotice] = useState('');
   const stats = useMemo(
     () => editorStatsBar(design.parts, design.avatar, level),
     [design.parts, design.avatar, level],
@@ -162,10 +173,12 @@ export function EditorScreen({
     setDeviceFailed(stored === false);
   }, [design, timeline, onWork]);
 
-  // The browser's Back leaves like the Back button: a draft is kept, so nothing is asked.
+  // The browser's Back leaves like the Back button: a draft is kept, so nothing is asked. While a
+  // window is open it does nothing, as in the old editor (the window closes first).
   useEffect(() => {
     if (!exitGuard) return;
     exitGuard.current = () => {
+      if (entering || sharing) return false;
       onExit();
       return true;
     };
@@ -180,6 +193,33 @@ export function EditorScreen({
     setTimeline(next);
     setDesign({ ...design, parts: acceptedEditorParts(next.history) });
     setTouched(true);
+    setNotice('');
+  }
+
+  /**
+   * A tank read from a code becomes the work: its parts replace the build as one edit, so undo
+   * brings the earlier build back. The tank's own name and role stay with the one being edited.
+   */
+  function loadCode(tank: TankDesign) {
+    // A key is one part: a code that repeats one would be drawn as fewer parts, and the draft
+    // that holds it would be refused on a reload. The window shows this and stays open.
+    if (new Set(tank.parts.map((part) => part.key)).size !== tank.parts.length)
+      throw new Error('This tank code gives two parts the same key, so the editor cannot load it.');
+    setTimeline(recordEditorEdit(timeline, tank.parts));
+    setDesign({ ...design, parts: structuredClone(tank.parts) });
+    setTouched(true);
+    setNotice('');
+  }
+
+  /** Share gives the code of the tank as it is now, held to the same finished-tank check as save. */
+  function share() {
+    const tank = withCalculatedFields(
+      design,
+      tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }),
+    );
+    const missing = creatorSavePrerequisite(tank, 'share');
+    setNotice(missing ?? '');
+    if (!missing) setSharing(tank);
   }
 
   return (
@@ -193,7 +233,20 @@ export function EditorScreen({
         onBack={onExit}
         onUndo={() => move(undoEditorStep(timeline))}
         onRedo={() => move(redoEditorStep(timeline))}
+        onEnterCode={() => {
+          setNotice('');
+          setEntering(true);
+        }}
+        onShare={share}
       />
+      {notice ? (
+        <p className="editor-notice" role="alert">
+          {notice}
+          <button type="button" aria-label="Dismiss" onClick={() => setNotice('')}>
+            <Icon name="close" size={16} />
+          </button>
+        </p>
+      ) : null}
       <EditorLeftDock placed={design.parts.length} />
       <EditorCanvas
         parts={design.parts}
@@ -221,6 +274,8 @@ export function EditorScreen({
         onCommit={commit}
       />
       <EditorStatsBar stats={stats} />
+      {entering ? <TankCodeDialog onLoad={loadCode} onClose={() => setEntering(false)} /> : null}
+      {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
     </div>
   );
 }

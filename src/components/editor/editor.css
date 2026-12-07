@@ -134,6 +134,50 @@
   background: #ffb49b;
 }
 
+/* What the last press could not do, over the top of the canvas, under the top bar. */
+.editor-notice {
+  position: absolute;
+  z-index: 5;
+  top: calc(72px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100% - 24px));
+  margin: 0;
+  padding: 8px 8px 8px 18px;
+  border-radius: 22px;
+  background: #5a2a24e6;
+  border: 1px solid #ffb49b66;
+  box-shadow: 0 8px 40px #06273d40;
+  color: #ffe3da;
+}
+.editor-notice button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -8px 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+.editor-notice button:hover {
+  background: #ffffff22;
+}
+
+/* The game's windows (tank code, share) span this screen, not the stage they are sized for. */
+.editor-screen .modal-scrim {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
 /* --- Docks ------------------------------------------------------------------------------------ */
 .editor-dock,
 .editor-stats {

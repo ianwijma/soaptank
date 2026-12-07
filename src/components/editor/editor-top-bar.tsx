@@ -5,8 +5,8 @@ import { Icon } from '../ui';
 const SOON = 'Not available yet';
 
 /**
- * The top bar. Back, Undo and Redo work; every other button is shown but off until the step that
- * wires it (save and rename, code and share, publish, test in the arena).
+ * The top bar. Back, Undo, Redo, Enter tank code and Share work; every other button is shown but
+ * off until the step that wires it (save and rename, publish, test in the arena).
  */
 export function EditorTopBar({
   name,
@@ -17,6 +17,8 @@ export function EditorTopBar({
   onBack,
   onUndo,
   onRedo,
+  onEnterCode,
+  onShare,
 }: {
   name: string;
   /** Where Back goes: the screen the editor was opened from. */
@@ -31,6 +33,10 @@ export function EditorTopBar({
   onBack: () => void;
   onUndo: () => void;
   onRedo: () => void;
+  /** Opens the window that reads a pasted tank code. */
+  onEnterCode: () => void;
+  /** Opens the share panel for the tank as it is now. */
+  onShare: () => void;
 }) {
   return (
     <header className="editor-top" aria-label="Editor tools">
@@ -74,11 +80,11 @@ export function EditorTopBar({
         <Icon name="redo" size={22} />
       </button>
       <span className="editor-top-space" />
-      <button type="button" className="editor-pill" disabled title={SOON}>
+      <button type="button" className="editor-pill" onClick={onEnterCode}>
         <Icon name="code" size={20} />
         Enter tank code
       </button>
-      <button type="button" className="editor-pill" disabled title={SOON}>
+      <button type="button" className="editor-pill" onClick={onShare}>
         <Icon name="share" size={20} />
         Share
       </button>
