@@ -37,7 +37,17 @@ export interface TankPart extends Vec {
   twin: string;
   rotation: number;
   scale: number;
+  /**
+   * The part's hit circle at scale 1: what collision, the body's extent and the editor's limits
+   * read. It is the art's radius, or the art's radius times `hit`.
+   */
   radius: number;
+  /**
+   * The hit size as a ratio of the art's radius, more than 1 and at most 5 (100 to 500 %). Absent
+   * means 100 %: the hit circle is the art's. It is what the tank code holds; `radius` follows it
+   * (`hitRadius`), and a radius without a hit size is not stored in the code.
+   */
+  hit?: number;
 }
 export interface TankDesign {
   /** Encoded identity, retained for wave-roster lookups. */

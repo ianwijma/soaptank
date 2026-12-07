@@ -24,6 +24,8 @@ export function tankRosterIdentity(design: TankDesign): string {
       part.rotation,
       part.scale,
       part.radius,
+      // Only when there is one, so a tank without a hit size keeps its identity.
+      ...(part.hit === undefined ? [] : [part.hit]),
     ]),
   ]);
 }

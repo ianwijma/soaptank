@@ -7,11 +7,18 @@ import { BUILD_LIMITS, buildProblem, type BuildPart, type TankBuild } from './ta
  *
  * Text: `ST`, the format version, a dot, then URL-safe base64 (no padding) of these bytes. The
  * version comes first so a later format can be told apart and old codes can be upgraded.
- * - one byte of marks: bit 0 usable as enemy, bit 1 usable by player, the rest zero;
+ * - one byte of marks: bit 0 usable as enemy, bit 1 usable by player, bit 2 the parts carry hit
+ *   sizes (set only when at least one part has one), the rest zero;
  * - the part count;
- * - per part, in placed order: type, x, y, rotation, scale, twin + 1 (0 = none).
+ * - per part, in placed order: type, x, y, rotation, scale, twin + 1 (0 = none), and, with bit 2,
+ *   the hit size (0 = none, else the build's count).
  * Numbers are the whole counts of the canonical build. Non-negative ones are written as base-128
  * varints (low group first); signed ones (x, y, rotation) are zigzagged first.
+ *
+ * Hit sizes joined the format without a new version: a code of a tank without any has bit 2
+ * clear and is byte for byte what it was before, so every code written earlier is still read and
+ * every build without hit sizes still has the text it had. An older game meets a code with hit
+ * sizes as one with "marks this game does not know" and refuses it.
  *
  * One build has exactly one text: decoding refuses any text that is not what encoding would write
  * (padding bits, longer-than-needed numbers). Pure and free of the browser: it needs no Web Crypto.
@@ -19,8 +26,9 @@ import { BUILD_LIMITS, buildProblem, type BuildPart, type TankBuild } from './ta
 export const TANK_CODE_VERSION = 2;
 const PREFIX = /^ST(\d{1,3})\.([A-Za-z0-9_-]*)$/;
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-/** The longest part is 16 bytes: type 2, x and y 3 each, rotation 3, scale 3, twin 2. */
-const MAX_PART_BYTES = 16;
+const HIT_MARK = 4;
+/** The longest part is 20 bytes: type 2, x and y 3 each, rotation 3, scale 3, twin 2, hit 4. */
+const MAX_PART_BYTES = 20;
 const MAX_BYTES = 1 + 2 + BUILD_LIMITS.maxParts * MAX_PART_BYTES;
 /** Longest text a valid code can have; anything longer is refused before it is read. */
 export const MAX_CODE_LENGTH = `ST${TANK_CODE_VERSION}.`.length + Math.ceil((MAX_BYTES * 4) / 3);
@@ -68,7 +76,8 @@ function fromBase64Url(text: string): number[] {
 export function encodeBuildCode(build: TankBuild): string {
   const problem = buildProblem(build);
   if (problem) throw new Error(`Cannot encode this tank: ${problem}`);
-  const bytes: number[] = [(build.enemy ? 1 : 0) | (build.player ? 2 : 0)];
+  const hits = build.parts.some((part) => part.hit !== undefined);
+  const bytes: number[] = [(build.enemy ? 1 : 0) | (build.player ? 2 : 0) | (hits ? HIT_MARK : 0)];
   writeVarint(bytes, build.parts.length);
   for (const part of build.parts) {
     writeVarint(bytes, part.type);
@@ -77,6 +86,7 @@ export function encodeBuildCode(build: TankBuild): string {
     writeVarint(bytes, zigzag(part.rotation));
     writeVarint(bytes, part.scale);
     writeVarint(bytes, part.twin + 1);
+    if (hits) writeVarint(bytes, part.hit ?? 0);
   }
   return `ST${TANK_CODE_VERSION}.${toBase64Url(bytes)}`;
 }
@@ -113,20 +123,26 @@ export function decodeBuildCode(text: string): TankBuild {
   };
   if (bytes.length < 1) throw bad('is cut short');
   const marks = bytes[at++];
-  if (marks > 3) throw bad('has marks this game does not know');
+  if (marks > 3 + HIT_MARK) throw bad('has marks this game does not know');
   const count = varint();
   if (count < 1 || count > BUILD_LIMITS.maxParts)
     throw bad(`has ${count} parts, but a tank has 1 to ${BUILD_LIMITS.maxParts}`);
   const parts: BuildPart[] = [];
-  for (let i = 0; i < count; i++)
-    parts.push({
+  for (let i = 0; i < count; i++) {
+    const part: BuildPart = {
       type: varint(),
       x: unzigzag(varint()),
       y: unzigzag(varint()),
       rotation: unzigzag(varint()),
       scale: varint(),
       twin: varint() - 1,
-    });
+    };
+    if ((marks & HIT_MARK) !== 0) {
+      const hit = varint();
+      if (hit > 0) part.hit = hit;
+    }
+    parts.push(part);
+  }
   if (at !== bytes.length) throw bad('has more after the last part');
   const build: TankBuild = { enemy: (marks & 1) !== 0, player: (marks & 2) !== 0, parts };
   const problem = buildProblem(build);

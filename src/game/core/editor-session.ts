@@ -130,7 +130,8 @@ function editableParts(parts: unknown): parts is TankPart[] {
       typeof p.twin === 'string' &&
       [p.x, p.y, p.rotation, p.scale, p.radius].every(Number.isFinite) &&
       p.scale > 0 &&
-      p.radius > 0
+      p.radius > 0 &&
+      (p.hit === undefined || (Number.isFinite(p.hit) && p.hit >= 1 && p.hit <= 5))
     );
   });
 }
