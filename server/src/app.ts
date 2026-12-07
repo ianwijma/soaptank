@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
+import { AddressCounters } from './auth/address-limit';
 import type { AuthConfig } from './config';
 import { databaseAnswers, type Connection } from './db';
 import { authRoutes } from './routes/auth';
+import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
 import { meRoutes } from './routes/me';
 import { PRIVATE_PREFIXES, privateGuard } from './routes/private';
 import { tankRoutes, type TankRoutesOptions } from './routes/tanks';
@@ -12,6 +14,8 @@ import { tankRoutes, type TankRoutesOptions } from './routes/tanks';
  */
 export interface AppOptions extends TankRoutesOptions {
   auth?: AuthConfig | null;
+  /** How the server calls Discord: a test hands in a fake Discord, the program uses `fetch`. */
+  discordFetch?: DiscordRoutesOptions['discordFetch'];
 }
 
 /**
@@ -38,7 +42,10 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   const guard = privateGuard(options.auth ?? null);
   for (const prefix of PRIVATE_PREFIXES) app.use(prefix, guard).use(`${prefix}/*`, guard);
 
-  // The routes behind it (`routes/auth.ts`, `routes/me.ts`).
+  // The routes behind it (`routes/discord.ts`, `routes/auth.ts`, `routes/me.ts`). The per-address
+  // counters are the one thing this process keeps in memory (docs/backend-security.md, section 6).
+  const counters = new AddressCounters();
+  app.route('/', discordRoutes(connection, options.auth ?? null, counters, options));
   app.route('/', authRoutes(connection, options));
   app.route('/', meRoutes(connection, options));
 

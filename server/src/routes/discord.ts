@@ -1,0 +1,142 @@
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { Hono, type Context } from 'hono';
+import { loginAccount } from '../accounts';
+import { AddressCounters, addressOf } from '../auth/address-limit';
+import { DiscordError, authorizeUrl, exchangeCode, pkceChallenge, readUser } from '../auth/discord';
+import {
+  LOGIN_LIFETIME_MS,
+  consumeLogin,
+  isStateShape,
+  purgeExpiredLogins,
+  startLogin,
+} from '../auth/login-state';
+import { returnPathOf, returnUrl } from '../auth/return-path';
+import type { AuthConfig } from '../config';
+import { deriveKeys, sameText } from '../crypto';
+import type { Connection } from '../db';
+import { purgeExpiredSessions, startSession } from '../sessions';
+import { setSessionCookie } from './session';
+
+/**
+ * The login with Discord (docs/backend-security.md, section 1), two addresses on the API host:
+ *
+ * 1. `GET /auth/discord/start?return=<area>`: makes the random `state` and PKCE verifier, keeps
+ *    them for 10 minutes, puts the `state` in a login cookie of this browser, and sends the player
+ *    to Discord's authorize page with scope `identify` and the one registered redirect address.
+ * 2. `GET /auth/discord/callback?code=...&state=...`: accepts the return only if the `state` in the
+ *    address equals the one in the login cookie, is in the table, has not ended and was not used
+ *    (it is deleted by being read). Then it swaps the `code` for a token, reads the Discord user id,
+ *    name and two-step flag once, drops the token, finds or makes the account, starts a session
+ *    and sends the player back to the game.
+ *
+ * Every other outcome is a fixed error page and no session: no query value is ever shown.
+ */
+
+/** The login cookie: the `state`, for 10 minutes, bound to this host like the session cookie. */
+export const LOGIN_COOKIE = 'soaptank_login';
+export const LOGIN_COOKIE_FULL_NAME = `__Host-${LOGIN_COOKIE}`;
+
+/**
+ * How the Discord display name reaches the game for the import of old tanks (`<username> tank 1`,
+ * decision 78) without being stored or logged: in the fragment of the address the player is sent
+ * back to. A fragment is read by the page only and never sent to a server, so it is in no log and
+ * no table. The game reads it once and removes it. UNCONFIRMED reading of "worked out in BE5": the
+ * name of the key and the cut at 64 characters are starting choices.
+ */
+export const DISPLAY_NAME_KEY = 'soaptank-login-name';
+const MAX_NAME_LENGTH = 64;
+
+const CODE_SHAPE = /^[A-Za-z0-9._~-]{1,256}$/;
+
+export interface DiscordRoutesOptions {
+  now?: () => number;
+  /** How the server calls Discord. A test hands in a fake Discord; the program uses `fetch`. */
+  discordFetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+}
+
+/** The name as it travels in the fragment: no control characters, cut to 64 characters. */
+function cleanName(name: string | null): string | null {
+  if (name === null) return null;
+  const cleaned = Array.from(name.replace(/\p{C}/gu, '').trim()).slice(0, MAX_NAME_LENGTH).join('');
+  return cleaned === '' ? null : cleaned;
+}
+
+function loginCookieOptions() {
+  return { prefix: 'host', httpOnly: true, sameSite: 'Lax' } as const;
+}
+
+export function discordRoutes(
+  connection: Connection,
+  auth: AuthConfig | null,
+  counters: AddressCounters,
+  options: DiscordRoutesOptions = {},
+) {
+  const routes = new Hono();
+  // Without a login configured the guard of `private.ts` answers 503 before these run.
+  if (auth === null) return routes;
+  const now = options.now ?? Date.now;
+  const fetcher = options.discordFetch ?? fetch;
+  const keys = deriveKeys(auth.secret);
+
+  /** A fixed page: nothing from the request is in it. */
+  const errorPage = (c: Context, status: 400 | 502) =>
+    c.html(
+      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
+        `<title>Soap Tank login</title><p>The login did not work. Nothing was changed.</p>` +
+        `<p><a href="${auth.gameOrigin}/">Back to Soap Tank</a></p>`,
+      status,
+    );
+
+  routes.get('/auth/discord/start', (c) => {
+    const verdict = counters.hit('loginStart', addressOf(c, auth.behindCloudflare), now());
+    if (!verdict.allowed)
+      return c.json({ error: 'too_many_requests' }, 429, {
+        'Retry-After': String(verdict.retryAfterSeconds),
+      });
+    purgeExpiredLogins(connection, now());
+    purgeExpiredSessions(connection, now());
+    const { state, verifier } = startLogin(connection, returnPathOf(c.req.query('return')), now());
+    setCookie(c, LOGIN_COOKIE, state, {
+      ...loginCookieOptions(),
+      maxAge: Math.floor(LOGIN_LIFETIME_MS / 1000),
+    });
+    return c.redirect(authorizeUrl(auth, state, pkceChallenge(verifier)), 302);
+  });
+
+  routes.get('/auth/discord/callback', async (c) => {
+    const fromCookie = getCookie(c, LOGIN_COOKIE, 'host');
+    // Whatever happens next, this login is over for this browser.
+    deleteCookie(c, LOGIN_COOKIE, loginCookieOptions());
+    const state = c.req.query('state');
+    const code = c.req.query('code');
+
+    // The `state` must be the one this browser started with, and only once.
+    if (!isStateShape(fromCookie) || !isStateShape(state) || !sameText(fromCookie, state))
+      return errorPage(c, 400);
+    const login = consumeLogin(connection, state, now());
+    if (!login) return errorPage(c, 400);
+    // A refusal at Discord (the player said no) comes back with `error` and no `code`.
+    if (code === undefined || !CODE_SHAPE.test(code)) return errorPage(c, 400);
+
+    let user;
+    try {
+      const token = await exchangeCode(fetcher, auth, code, login.verifier);
+      user = await readUser(fetcher, token);
+    } catch (error) {
+      // Only what we can say about it, never a value from the request or from Discord's answer.
+      console.error(
+        error instanceof DiscordError ? error.message : 'The call to Discord did not complete',
+      );
+      return errorPage(c, 502);
+    }
+
+    const { userId } = loginAccount(connection, keys, user.id, now());
+    const session = startSession(connection, userId, user.twoStep, now());
+    setSessionCookie(c, session.id);
+    const name = cleanName(user.displayName);
+    const hash = name === null ? '' : `${DISPLAY_NAME_KEY}=${encodeURIComponent(name)}`;
+    return c.redirect(returnUrl(auth.gameOrigin, login.returnPath, hash), 302);
+  });
+
+  return routes;
+}
