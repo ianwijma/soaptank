@@ -397,6 +397,36 @@ test('a pointer cancel during a drag puts the part back and leaves no undo step'
   expect(errors).toEqual([]);
 });
 
+test('a drag that was recorded by a lost window focus is taken back when it is cancelled', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await holdSolo(page);
+  // The window loses focus mid-drag (which records a step), then the pointer is cancelled.
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.locator('.editor-canvas-draw').evaluate((element) => {
+    element.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, bubbles: true }));
+  });
+  await page.mouse.up();
+  await expectJumpedBack(page);
+  expect(errors).toEqual([]);
+});
+
+test('Escape while the pointer is down on a part, before it moved, keeps the selection', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  const from = await at(page, SOLO);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await selected(page).toHaveAttribute('data-selected', '1');
+  expect(errors).toEqual([]);
+});
+
 test('a drag whose pointer is lost without a release puts the part back', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openTank(page);

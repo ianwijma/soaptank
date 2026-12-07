@@ -417,7 +417,7 @@ export function EditorCanvas({
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       const pressed = pressRef.current;
-      if (event.key !== 'Escape' || pressed?.press.kind !== 'part' || !pressed.lastParts) return;
+      if (event.key !== 'Escape' || pressed?.press.kind !== 'part') return;
       event.preventDefault();
       event.stopPropagation();
       cancelNow.current(pressed.id);
