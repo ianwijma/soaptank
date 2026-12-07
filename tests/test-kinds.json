@@ -125,6 +125,7 @@
     "normalize-design.test.ts": "engine",
     "npc-deactivation.test.ts": "engine",
     "part-animation.test.ts": "presentation",
+    "part-icon-scale.test.ts": "presentation",
     "part-snapshot.test.ts": "presentation",
     "part-unlocks.test.ts": "engine",
     "pause-motion.test.ts": "presentation",
