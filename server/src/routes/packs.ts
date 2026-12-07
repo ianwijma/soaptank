@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { Connection } from '../db';
-import { packEntries, packs, tanks } from '../schema';
 import { WEEKLY_PACK_KIND } from '../jobs/weekly-pack';
+import { livePackEntries } from '../removal';
+import { packEntries, packs, tanks } from '../schema';
 import { LIST_CACHE_SECONDS, openToAnySite, publicRead } from './public';
 
 /**
@@ -62,7 +63,13 @@ export function packRoutes(connection: Connection) {
   routes.get('/packs/:week', (c) => {
     if (refuseQuery(c)) return c.json(badQuery(), 400);
     const week = c.req.param('week');
-    if (!WEEK.test(week) || Number.isNaN(Date.parse(`${week}T00:00:00Z`)))
+    // A real calendar date: 2026-02-31 reads as 2026-03-03, which is not the date that was asked.
+    const asked = WEEK.test(week) ? new Date(`${week}T00:00:00Z`) : null;
+    if (
+      asked === null ||
+      Number.isNaN(asked.getTime()) ||
+      asked.toISOString().slice(0, 10) !== week
+    )
       return c.json(
         { error: 'bad_week', message: 'A pack is addressed by a date: 2026-12-11.' },
         400,
@@ -74,22 +81,23 @@ export function packRoutes(connection: Connection) {
       .get();
     if (!pack) return c.json({ error: 'not_found', message: 'No pack for that week.' }, 404);
 
-    const rows = db
-      .select({
-        tier: packEntries.tier,
-        rank: packEntries.rank,
-        id: packEntries.tankId,
-        version: packEntries.version,
-        name: packEntries.name,
-        handle: packEntries.publisherHandle,
-        code: packEntries.code,
-        ownerId: tanks.ownerId,
-      })
-      .from(packEntries)
-      .innerJoin(tanks, eq(tanks.id, packEntries.tankId))
-      .where(and(eq(packEntries.packId, pack.id), isNull(tanks.removedAt)))
-      .orderBy(asc(packEntries.tier), asc(packEntries.rank))
-      .all();
+    // The entries that may be shown (a removed tank is left out), as the one place that knows.
+    const rows = livePackEntries(connection, pack.id);
+    const owners = new Map(
+      rows.length === 0
+        ? []
+        : db
+            .select({ id: tanks.id, ownerId: tanks.ownerId })
+            .from(tanks)
+            .where(
+              inArray(
+                tanks.id,
+                rows.map((row) => row.tankId),
+              ),
+            )
+            .all()
+            .map((row) => [row.id, row.ownerId]),
+    );
 
     const tiers: { tier: number; tanks: unknown[] }[] = [];
     for (const row of rows) {
@@ -100,10 +108,14 @@ export function packRoutes(connection: Connection) {
       }
       tier.tanks.push({
         rank: row.rank,
-        id: row.id,
+        id: row.tankId,
         version: row.version,
         name: row.name,
-        publisher: { id: row.ownerId, handle: row.handle },
+        // As the tank reads do it: a deleted account has neither an id nor a handle (decision 73).
+        publisher:
+          row.publisherHandle === null
+            ? { id: null, handle: null }
+            : { id: owners.get(row.tankId) ?? null, handle: row.publisherHandle },
         code: row.code,
       });
     }

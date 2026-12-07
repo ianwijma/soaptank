@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { createApp } from '../src/app';
 import type { Connection } from '../src/db';
 import { JOBS } from '../src/jobs';
+import { rollUpUses } from '../src/jobs/rollup';
 import { WEEKLY_PACK_KIND, buildWeeklyPacks, dueAt, latestDue } from '../src/jobs/weekly-pack';
 import { packEntries, packs, tankVersions, tanks, useCounts } from '../src/schema';
 import { SETTINGS, getSetting, setSetting } from '../src/settings';
@@ -299,6 +300,48 @@ describe('running the build again', () => {
     expect(connection.db.select().from(packs).all()).toEqual([]);
   });
 
+  test('a clock before the last pack builds nothing', () => {
+    const { tank, uses, build } = world();
+    uses(tank(), '2026-12-09', 1);
+    expect(build().built).toEqual([WEEK]);
+    expect(build(FRIDAY - 14 * DAY)).toEqual({ built: [], empty: [] });
+  });
+
+  test('a week with no tank in the middle of a catch-up is reported and the others are built', () => {
+    const { tank, uses, build } = world();
+    uses(tank(), '2026-12-09', 1); // week of 2026-12-11
+    uses(tank(), '2026-12-23', 1); // week of 2026-12-25
+    expect(build().built).toEqual([WEEK]);
+    expect(build(dueAt('2026-12-25') + DAY)).toEqual({
+      built: ['2026-12-25'],
+      empty: ['2026-12-18'],
+    });
+  });
+
+  test('a Friday on New Year’s Day is a week like any other', () => {
+    const { tank, uses, build, connection } = world();
+    // 2027-01-01 is a Friday; its days are 2026-12-25 to 2026-12-31.
+    expect(new Date('2027-01-01T00:00:00Z').getUTCDay()).toBe(5);
+    uses(tank(), '2026-12-31', 3);
+    uses(tank(), '2027-01-01', 9); // the Friday itself: not in its own week
+    expect(build(dueAt('2027-01-01'))).toEqual({ built: ['2027-01-01'], empty: [] });
+    expect(connection.db.select().from(packEntries).all()).toHaveLength(1);
+  });
+
+  test('a week the roll-up has already folded cannot be ranked and is not built wrong', () => {
+    const { connection, tank, uses, build } = world();
+    uses(tank(), '2026-12-09', 5);
+    expect(build().built).toEqual([WEEK]);
+    // Five weeks pass with no run; the roll-up folds the days of the first of them away.
+    uses(tank(), '2027-01-06', 1); // week of 2027-01-08
+    uses(tank(), '2027-01-12', 1); // week of 2027-01-15
+    const late = dueAt('2027-01-15') + DAY;
+    rollUpUses(connection, late);
+    const result = build(late);
+    expect(result.built).toEqual(['2027-01-08', '2027-01-15']);
+    expect(result.empty).toEqual(['2026-12-18', '2026-12-25', '2027-01-01']);
+  });
+
   test('the job is registered under its name and takes the clock it is given', () => {
     const { connection, tank, uses } = world();
     uses(tank(), '2026-12-08', 1);
@@ -385,7 +428,11 @@ describe('reading the packs', () => {
     uses(tank(), '2026-12-08', 1);
     build();
     connection.db.update(packEntries).set({ publisherHandle: null }).run();
-    expect((await read(`/packs/${WEEK}`)).body.tiers[0].tanks[0].publisher.handle).toBeNull();
+    // Neither a handle nor an id: a deleted account has no page (decision 73).
+    expect((await read(`/packs/${WEEK}`)).body.tiers[0].tanks[0].publisher).toEqual({
+      id: null,
+      handle: null,
+    });
   });
 
   test('refuses an address that is not a date, has no pack, or has a query part', async () => {
@@ -395,6 +442,7 @@ describe('reading the packs', () => {
     for (const path of [
       '/packs/latest',
       '/packs/2026-13-40',
+      '/packs/2026-02-31',
       '/packs/20261211',
       '/packs/2026-12-11x',
     ]) {

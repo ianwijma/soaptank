@@ -1,6 +1,7 @@
 import { and, eq, isNull, lte, max, sql } from 'drizzle-orm';
 import { writeTransaction, type Connection } from '../db';
 import { newId } from '../ids';
+import { recentFromDay } from '../routes/tanks';
 import { packEntries, packs, tankVersions, tanks, useCounts, users } from '../schema';
 import { getSetting } from '../settings';
 
@@ -32,9 +33,12 @@ import { getSetting } from '../settings';
  *   again, and a pack with its entries is written in one transaction.
  * - **Empty.** A week in which no tank qualifies makes no pack (UNCONFIRMED: an empty pack in the
  *   list of weeks helps nobody). The job looks at that Friday again next time, which is cheap.
- *
- * It must run before the roll-up (`rollup.ts`) on a day when it is due: the roll-up folds days
- * older than 30, and a pack built more than 3 weeks late would rank on a window already folded.
+ * - **Too late to rank.** The roll-up (`rollup.ts`) folds days older than 30 into one row, so a
+ *   week whose seven days reach back past the roll-up's window (a catch-up of about 3 weeks or
+ *   more, after the roll-up has run) cannot be ranked. It makes no pack and is reported as empty.
+ *   Running this job before the roll-up on a day when it is due avoids it.
+ * - **A removed tank** is left out of a pack at build time; one removed after the Friday is also
+ *   left out of a catch-up of that Friday (the build looks at what is true when it runs).
  */
 
 /** The pack kind of this build. Other "top X" packs would use another kind in the same tables. */
@@ -105,6 +109,9 @@ export function buildWeeklyPacks(connection: Connection, now: number): WeeklyPac
 /** The pack of the Friday `week`, due at `at`. False, and nothing written, when it would be empty. */
 function writePack(tx: Tx, week: string, at: number, builtAt: number, perTier: number): boolean {
   const from = isoDay(at - RANKING_DAYS * DAY);
+  // The roll-up has folded the days before its window into one row: a week whose days reach back
+  // past that cannot be ranked, so it is left out rather than built wrong and kept for good.
+  if (from < recentFromDay(builtAt)) return false;
   // The version a tank had at that moment: the latest published by then.
   const versionThen = sql`(select max(v.version) from tank_versions v where v.tank_id = ${tanks.id} and v.published_at <= ${at})`;
   const candidates = tx
