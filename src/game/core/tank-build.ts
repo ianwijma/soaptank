@@ -95,6 +95,8 @@ function whole(value: number): number {
   const n = Math.sign(value) * Math.round(Number(Math.abs(value).toPrecision(12)));
   return n === 0 ? 0 : n;
 }
+/** The rounding of a tank code, for whoever shows a number the way the code will hold it. */
+export { whole as roundedCount };
 /**
  * Any finite angle in degrees, as whole hundredths in (-180, 180]. The angle is first put into one
  * turn (0 to 360) and only then rounded, so equivalent angles (-0.125 and 359.875) give one result.

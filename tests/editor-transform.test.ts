@@ -59,6 +59,33 @@ test('counts are hundredths, rounded', () => {
   expect(Object.is(fromCounts(-0), 0)).toBe(true);
 });
 
+test('a count rounds half away from zero, as the tank code does (-9.875 shows -988, not -987)', () => {
+  expect(toCounts(-9.875)).toBe(-988);
+  expect(toCounts(9.875)).toBe(988);
+  expect(toCounts(-0.005)).toBe(-1);
+  // A decimal whose product lands a hair under a half: the decimal the author meant decides.
+  expect(toCounts(0.285)).toBe(29);
+  expect(toCounts(-0.285)).toBe(-29);
+  // Every tie and near-tie reads the same as the tank code holds it, on both signs.
+  for (const sign of [1, -1])
+    for (let hundredths = 0; hundredths < 400; hundredths++)
+      for (const half of [0, 0.5, 0.25, 0.75]) {
+        const value = (sign * (hundredths + half)) / 100,
+          shown = part('c', value, -value);
+        const [held] = canonicalBuild([shown], { enemy: true, player: false }).parts;
+        expect(toCounts(value)).toBe(held.x);
+        expect(toCounts(-value)).toBe(held.y);
+      }
+});
+
+test('the centre of several selected groups rounds the same way', () => {
+  const left = [part('l', -0.01, 0), part('r', 0, 0)],
+    right = [part('l', 0.01, 0), part('r', 0, 0)];
+  // The mean of -1 and 0 counts is -0.5: half away from zero is -1 (it was 0 before).
+  expect(selectionCentre(left, select(left, 'l', 'r'))).toEqual({ x: -1, y: 0 });
+  expect(selectionCentre(right, select(right, 'l', 'r'))).toEqual({ x: 1, y: 0 });
+});
+
 test('the step follows the modifier keys, and the phone button cycles it', () => {
   expect(nudgeStep()).toBe(1);
   expect(nudgeStep({ ctrl: true })).toBe(10);
