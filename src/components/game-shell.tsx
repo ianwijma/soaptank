@@ -36,6 +36,7 @@ import type { WindowView } from '@/game/core/view-geometry';
 import { usePathname } from 'next/navigation';
 import { workshopReferenceOfKey, type FrameScreen } from '@/game/core/app-frame';
 import { loadWorkshopTank } from '@/game/services/workshop-open';
+import { subscribedDesigns } from '@/game/services/workshop-library';
 import {
   advance,
   createHistory,
@@ -276,7 +277,11 @@ export default function GameShell() {
   // The run in play writes no run save: the player is told for as long as it goes on.
   const [runUnsaved, setRunUnsaved] = useState(false);
   // A continued run draws its offers from the library in its save, until the player's changes.
-  const savedLibrary = useRef<{ world: World; tanks: TankDesign[] } | null>(null);
+  const savedLibrary = useRef<{
+    world: World;
+    tanks: TankDesign[];
+    subscribed: TankDesign[];
+  } | null>(null);
   const shownScreen = useRef<Screen>(screen);
   useLayoutEffect(() => {
     shownScreen.current = screen;
@@ -415,15 +420,26 @@ export default function GameShell() {
     },
     [],
   );
+  // The subscribed tanks as designs, at the versions held: enemies of a run when their source is on,
+  // and choices of the upgrade menu when their role is the player's (G13).
+  const subscribed = useMemo(
+    () => subscribedDesigns(profile?.subscriptions ?? []),
+    [profile?.subscriptions],
+  );
   useEffect(() => {
     // The profile library stays live while the editor child is open.
     const kept = savedLibrary.current;
-    if (world && profile && !(kept?.world === world && kept.tanks === profile.tanks))
+    if (
+      world &&
+      profile &&
+      !(kept?.world === world && kept.tanks === profile.tanks && kept.subscribed === subscribed)
+    )
       world.command({
         type: 'set-avatar-library',
-        designs: profile.tanks.filter((tank) => tank.avatar),
+        // The player's own tanks and the subscribed ones whose role is the player's (G13).
+        designs: [...profile.tanks, ...subscribed].filter((tank) => tank.avatar),
       });
-  }, [world, profile?.tanks]);
+  }, [world, profile?.tanks, subscribed]);
   /** Saves the profile and shows whether the browser took it. */
   function persist(next: Profile) {
     const saved = saveProfile(next);
@@ -496,7 +512,8 @@ export default function GameShell() {
    */
   function beginRun(sources: EnemySources, history: TankDesign[], replace: boolean) {
     if (!profile) return;
-    const localTanks = communityTanks(sources, profile.tanks);
+    // The designs are copied into the run: a version picked later does not change it (G13).
+    const localTanks = communityTanks(sources, profile.tanks, subscribed);
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
@@ -516,7 +533,7 @@ export default function GameShell() {
         undefined,
         stage.effects,
         profileClass,
-        profile.tanks.filter((tank) => tank.avatar),
+        [...profile.tanks, ...subscribed].filter((tank) => tank.avatar),
         undefined,
         profile.secondaryHelpSeen,
         false,
@@ -568,7 +585,7 @@ export default function GameShell() {
       // The editor's class allowance is the session's: the run had reached these levels.
       const reached = next.progression.history.length - 1;
       if (reached > 0) profileClass.recordUpgrade(reached);
-      savedLibrary.current = { world: next, tanks: profile.tanks };
+      savedLibrary.current = { world: next, tanks: profile.tanks, subscribed };
       // The restore moved the field before anything listened: the background follows now.
       stage.background.move(next.player.x, next.player.y);
       // Saving over the backup of a newer save would push that save out: nothing is written.
@@ -1538,6 +1555,7 @@ export default function GameShell() {
                 <EnemySourcesScreen
                   choice={sourcesDraft ?? profile.enemySources}
                   library={profile.tanks}
+                  subscribed={subscribed}
                   useAvatars={continueRun}
                   canUseAvatars={profile.progression.length > 0}
                   onChange={setSourcesDraft}

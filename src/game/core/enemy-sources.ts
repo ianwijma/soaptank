@@ -9,8 +9,13 @@ import type { TankDesign } from './types';
 export const SOURCE_MIXES = ['builtin', 'mixed', 'community'] as const;
 export type SourceMix = (typeof SOURCE_MIXES)[number];
 
-/** The player's own saved enemy tanks. Packs and subscribed tanks get their own ids later. */
+/** The player's own saved enemy tanks. Packs get their own ids later. */
 export const LIBRARY_SOURCE = 'library';
+/**
+ * The subscribed workshop tanks whose role is enemy (decision 151): in the pool only when this is
+ * switched on, off until the player ticks it, like the other sources.
+ */
+export const SUBSCRIBED_SOURCE = 'subscribed';
 
 export interface EnemySources {
   mix: SourceMix;
@@ -48,23 +53,43 @@ export function validEnemySources(value: unknown): EnemySources {
   return { mix, sources };
 }
 
-/** The choice with the player's library switched on or off; other sources and the mix stay. */
-export function withLibrary(choice: EnemySources, on: boolean): EnemySources {
-  const others = choice.sources.filter((id) => id !== LIBRARY_SOURCE);
+/** The choice with one source switched on or off; other sources and the mix stay. */
+function withSource(choice: EnemySources, source: string, on: boolean): EnemySources {
+  const others = choice.sources.filter((id) => id !== source);
   // With no community source left there is nothing to mix in or to choose alone.
   if (!on) return { mix: others.length ? choice.mix : 'builtin', sources: others };
   return {
     mix: choice.mix === 'builtin' ? 'mixed' : choice.mix,
     // Room is kept for it: a stored list never holds more than `SOURCE_COUNT_MAX`.
-    sources: [...others.slice(0, SOURCE_COUNT_MAX - 1), LIBRARY_SOURCE],
+    sources: [...others.slice(0, SOURCE_COUNT_MAX - 1), source],
   };
 }
 
+/** The choice with the player's library switched on or off; other sources and the mix stay. */
+export function withLibrary(choice: EnemySources, on: boolean): EnemySources {
+  return withSource(choice, LIBRARY_SOURCE, on);
+}
+
+/** The choice with the subscribed tanks switched on or off; other sources and the mix stay. */
+export function withSubscribed(choice: EnemySources, on: boolean): EnemySources {
+  return withSource(choice, SUBSCRIBED_SOURCE, on);
+}
+
 /**
- * The community tanks a choice puts in the pool, out of the player's library. Only tanks the
- * waves can use count: an avatar is the player's, not an enemy. A choice of built-in only has none.
+ * The community tanks a choice puts in the pool: the player's library and, when that source is on,
+ * the subscribed tanks (`subscribed`: their designs, each at the version the player holds). Only
+ * tanks the waves can use count: an avatar is the player's, not an enemy. A choice of built-in
+ * only has none. The library's tanks come first.
  */
-export function communityTanks(choice: EnemySources, library: readonly TankDesign[]): TankDesign[] {
-  if (choice.mix === 'builtin' || !choice.sources.includes(LIBRARY_SOURCE)) return [];
-  return library.filter((tank) => !tank.avatar);
+export function communityTanks(
+  choice: EnemySources,
+  library: readonly TankDesign[],
+  subscribed: readonly TankDesign[] = [],
+): TankDesign[] {
+  if (choice.mix === 'builtin') return [];
+  const canFill = (tank: TankDesign) => !tank.avatar;
+  return [
+    ...(choice.sources.includes(LIBRARY_SOURCE) ? library.filter(canFill) : []),
+    ...(choice.sources.includes(SUBSCRIBED_SOURCE) ? subscribed.filter(canFill) : []),
+  ];
 }

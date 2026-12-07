@@ -47,6 +47,15 @@ export function subscriptionDesign(subscription: Subscription): TankDesign | nul
   }
 }
 
+/**
+ * The subscribed tanks as designs, each at the version the player holds (an unreadable one is
+ * left out). What runs and the upgrade menu use (G13): a run copies these designs, so a version
+ * picked later does not change a run that has begun.
+ */
+export function subscribedDesigns(subscriptions: readonly Subscription[]): TankDesign[] {
+  return subscriptions.flatMap((held) => subscriptionDesign(held) ?? []);
+}
+
 /** Fetches a tank (at a version, or the latest) as a subscription. Throws a `WorkshopError`. */
 export async function fetchSubscription(
   id: string,
