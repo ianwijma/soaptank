@@ -17,6 +17,7 @@ import { publishRoutes } from './routes/publish';
 import { publisherRoutes } from './routes/publishers';
 import { reportRoutes } from './routes/reports';
 import { settingsRoutes } from './routes/settings';
+import { useRoutes } from './routes/uses';
 import { tankRoutes, type TankRoutesOptions } from './routes/tanks';
 
 /**
@@ -67,6 +68,7 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   app.route('/', moderationOwnerRoutes(connection, options));
   app.route('/', moderationUserRoutes(connection, options));
   app.route('/', settingsRoutes(connection, options));
+  app.route('/', useRoutes(connection, counters, options));
   app.route('/', publishRoutes(connection, options));
   app.route('/', ownTankRoutes(connection, options));
 

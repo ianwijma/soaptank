@@ -230,6 +230,23 @@ export const useCounts = sqliteTable(
   ],
 );
 
+/**
+ * How many use reports a device sent in an hour (the per-device limit). The key is a SHA-256 hash
+ * of the random device id, never the id; `bucket` is the start of the hour.
+ */
+export const useDeviceBuckets = sqliteTable(
+  'use_device_buckets',
+  {
+    deviceHash: text('device_hash').notNull(),
+    bucket: integer('bucket').notNull(),
+    count: integer('count').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.deviceHash, t.bucket] }),
+    index('use_device_buckets_bucket_idx').on(t.bucket),
+  ],
+);
+
 /** A built pack. One per kind and week, so building the same week again finds it. */
 export const packs = sqliteTable(
   'packs',
