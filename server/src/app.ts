@@ -5,6 +5,7 @@ import { databaseAnswers, type Connection } from './db';
 import { accountRoutes } from './routes/account';
 import { authRoutes } from './routes/auth';
 import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
+import { existsRoutes } from './routes/exists';
 import { meRoutes } from './routes/me';
 import { moderationRoutes } from './routes/moderation';
 import { moderationOwnerRoutes } from './routes/moderation-owner';
@@ -68,6 +69,7 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
 
   // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
   app.route('/', tankRoutes(connection, options));
+  app.route('/', existsRoutes(connection));
 
   // Answers are JSON, and errors never carry a stack or a message from inside the program.
   app.notFound((c) => c.json({ error: 'not_found' }, 404, { 'Cache-Control': 'no-store' }));
