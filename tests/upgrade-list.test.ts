@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { AVATARS } from '../src/game/data/catalog';
-import { favoriteTanksOf, groupByTier } from '../src/game/core/upgrade-list';
+import { favoriteTanksOf, filterTanks, groupByTier } from '../src/game/core/upgrade-list';
 import { upgradeWeaponLine, upgradeWeaponSummary } from '../src/game/core/upgrade-screen';
 import { usableTanks } from '../src/game/simulation/usable-tanks';
 
@@ -39,6 +39,48 @@ describe('favoriteTanksOf', () => {
     const [a] = usable.map((u) => u.tank);
     expect(favoriteTanksOf(usable, ['no-such-tank', a.id])).toEqual([a]);
     expect(favoriteTanksOf(usable, [])).toEqual([]);
+  });
+});
+
+describe('filterTanks', () => {
+  const none = new Set<string>();
+  const names = (list: typeof usable) => list.map((u) => u.tank.id);
+
+  test('no search and the All filter pass every tank, in order', () => {
+    expect(names(filterTanks(usable, 'all', '', none))).toEqual(names(usable));
+    expect(names(filterTanks(usable, 'all', '   ', none))).toEqual(names(usable));
+  });
+
+  test('a search matches the name in any case, and every word has to match', () => {
+    const [{ tank }] = usable;
+    const loud = filterTanks(usable, 'all', tank.name.toUpperCase(), none);
+    expect(names(loud)).toContain(tank.id);
+    const words = tank.name.split(' ').reverse().join('  ');
+    expect(names(filterTanks(usable, 'all', words, none))).toContain(tank.id);
+    expect(filterTanks(usable, 'all', `${tank.name} zzzz-no-such-word`, none)).toEqual([]);
+  });
+
+  test('a search also reads the author, the tier and the weapon lines', () => {
+    const { tank, tier } = usable[usable.length - 1];
+    expect(names(filterTanks(usable, 'all', `tier ${tier}`, none))).toContain(tank.id);
+    expect(names(filterTanks(usable, 'all', tank.author, none))).toContain(tank.id);
+    const weapon = upgradeWeaponLine(tank, 2);
+    if (weapon !== 'N/A')
+      expect(names(filterTanks(usable, 'all', weapon, none))).toContain(tank.id);
+  });
+
+  test('the filters pick favorites, built-in tanks and the player’s own', () => {
+    const [a, b] = usable;
+    expect(names(filterTanks(usable, 'favorites', '', new Set([b.tank.id])))).toEqual([b.tank.id]);
+    expect(filterTanks(usable, 'favorites', '', none)).toEqual([]);
+    expect(names(filterTanks(usable, 'builtin', '', none))).toContain(a.tank.id);
+    expect(filterTanks(usable, 'mine', '', none)).toEqual([]);
+    const own = { ...a, tank: { ...a.tank, id: 'L10000001', name: 'My own boat' } };
+    const both = [...usable, own];
+    expect(names(filterTanks(both, 'mine', '', none))).toEqual(['L10000001']);
+    expect(names(filterTanks(both, 'builtin', '', none))).not.toContain('L10000001');
+    expect(names(filterTanks(both, 'mine', 'boat', none))).toEqual(['L10000001']);
+    expect(filterTanks(both, 'mine', 'zzzz', none)).toEqual([]);
   });
 });
 
