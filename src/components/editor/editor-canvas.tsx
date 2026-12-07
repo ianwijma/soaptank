@@ -9,6 +9,7 @@ import {
   ZOOM_MIN,
   fitTank,
   panBy,
+  screenToTank,
   zoomByFactor,
   zoomPercent,
   zoomStep,
@@ -16,30 +17,53 @@ import {
   type Viewport,
 } from '@/game/core/editor-view';
 import type { TankPart, Vec } from '@/game/core/types';
+import { partAtPoint, partHitsPoint } from '@/game/render/editor-canvas-hit';
 import {
   artworkReach,
   drawBackdrop,
   drawInvalidOutlines,
+  drawMarquee,
+  drawSelection,
   type MirrorLine,
 } from '@/game/render/editor-canvas-view';
 import { tankShapes } from '@/game/render/tank-shapes';
+import { dragPress, pressAt, releasePress, type Press } from '@/game/simulation/editor-gesture';
+import { type PartSelection, emptySelection } from '@/game/simulation/editor-selection';
 import { paintShapes } from '../tank-card-renderer';
 import { EditorMinimap } from './editor-minimap';
+
+/** Pixels a press may move and still be a click. */
+const TAP_SLOP = 5;
+/** Pixels round a part's art that still count as on it, so a small part can be hit. */
+const HIT_SLOP = 4;
 
 /**
  * The editor's canvas: the tank drawn with the game's own shapes, the tier rings and the mirror
  * lines under it, parts that are not valid outlined in red, and the view (zoom and pan) of
- * `core/editor-view.ts`. The wheel and a pinch zoom, a drag pans, the pill's buttons zoom and fit,
- * and the mini-map shows where the view is and jumps to where it is clicked. Selecting and moving
- * parts come with the steps after this one.
+ * `core/editor-view.ts`. The wheel and a pinch zoom, a drag from empty space pans, the pill's
+ * buttons zoom and fit, and the mini-map shows where the view is and jumps to where it is clicked.
+ * A press on a part selects its mirror group and a drag moves it (never the view); Ctrl, Shift or
+ * Meta adds to the selection, and with one of them a drag from empty space is a marquee. What a
+ * press does is decided in `simulation/editor-gesture.ts`.
  */
 export function EditorCanvas({
   parts,
   tier,
   lines,
   invalid,
+  selection,
+  onSelect,
+  onParts,
+  onCommit,
   children,
 }: {
+  /** The selected parts (whole mirror groups, the copies faded). */
+  selection: PartSelection;
+  onSelect: (selection: PartSelection) => void;
+  /** The parts, as a drag moves them: every move, not yet an undo step. */
+  onParts: (parts: TankPart[]) => void;
+  /** A drag ended: what it moved is one undo step. */
+  onCommit: () => void;
   /** What lies over the canvas, outside its drawing (the mirror dock). */
   children?: ReactNode;
   parts: readonly TankPart[];
@@ -58,13 +82,24 @@ export function EditorCanvas({
     viewRef = useRef(view),
     viewportRef = useRef(viewport),
     fitted = useRef(false),
-    pointers = useRef(new Map<number, Vec>());
+    pointers = useRef(new Map<number, Vec>()),
+    live = useRef<{ parts: TankPart[]; selection: PartSelection }>({
+      parts: [],
+      selection: emptySelection(),
+    }),
+    // The press of the first pointer: what it began, where, and whether it went past the slop.
+    pressRef = useRef<{ id: number; press: Press; start: Vec; moved: boolean } | null>(null),
+    [marquee, setMarquee] = useState<{ from: Vec; to: Vec } | null>(null);
   viewportRef.current = viewport;
   const setView = (next: EditorView) => {
     viewRef.current = next;
     setViewState(next);
   };
 
+  // What the handlers read: the newest parts and selection, also between two renders of a drag.
+  live.current = { parts: parts as TankPart[], selection };
+  const selected = useMemo(() => new Set(selection.keys), [selection.keys]),
+    ghosts = useMemo(() => new Set(selection.ghosts), [selection.ghosts]);
   const shapes = useMemo(() => tankShapes({ parts: [...parts] }), [parts]),
     reach = useMemo(() => artworkReach(shapes, parts), [shapes, parts]),
     ring = CLASS_RINGS[Math.max(0, Math.min(CLASS_RINGS.length, tier) - 1)];
@@ -135,7 +170,17 @@ export function EditorCanvas({
       parts.filter((p) => invalid.has(p.key)),
       reach,
     );
-  }, [view, viewport, shapes, reach, parts, tier, lines, invalid, dpr]);
+    drawSelection(
+      ctx,
+      view,
+      viewport,
+      dpr,
+      parts.filter((p) => selected.has(p.key)),
+      ghosts,
+      reach,
+    );
+    if (marquee) drawMarquee(ctx, dpr, marquee.from, marquee.to);
+  }, [view, viewport, shapes, reach, parts, tier, lines, invalid, selected, ghosts, marquee, dpr]);
 
   // The wheel zooms around the pointer. It is a native listener: a React one cannot stop the page
   // from scrolling.
@@ -164,22 +209,101 @@ export function EditorCanvas({
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
+  const toTank = (point: Vec) => screenToTank(viewRef.current, viewportRef.current!, point);
+  /** The part drawn on top at a point of the canvas, if the art is there. */
+  const partAt = (point: Vec) =>
+    viewportRef.current
+      ? partAtPoint(shapes, toTank(point), HIT_SLOP / viewRef.current.zoom)
+      : undefined;
+  /** Takes a new selection (a press, a drag that merged parts) and tells the screen. */
+  function select(next: PartSelection) {
+    if (next === live.current.selection) return;
+    live.current.selection = next;
+    onSelect(next);
+  }
+  /** A press is over: a drag that moved parts is one undo step. */
+  function endPress(id: number, at: Vec | null) {
+    const pressed = pressRef.current;
+    if (pressed?.id !== id) return;
+    pressRef.current = null;
+    setMarquee(null);
+    if (!at || !viewportRef.current) {
+      if (pressed.press.kind === 'part' && (pressed.press.drag || pressed.press.base)) onCommit();
+      return;
+    }
+    const done = releasePress(
+      pressed.press,
+      live.current.parts,
+      live.current.selection,
+      toTank(at),
+      pressed.moved,
+      (part, x, y) => partHitsPoint(shapes, part.key, { x, y }),
+    );
+    select(done.selection);
+    if (done.commit) onCommit();
+  }
   function down(event: PointerEvent<HTMLCanvasElement>) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    pointers.current.set(event.pointerId, local(event));
+    const point = local(event),
+      alone = pointers.current.size === 0;
+    pointers.current.set(event.pointerId, point);
+    if (!alone) {
+      // A second finger makes it a pinch: whatever the first one began ends as it is.
+      const first = pressRef.current;
+      if (first) endPress(first.id, null);
+      return;
+    }
+    if (!viewportRef.current) return;
+    // A press on a part selects it and drags it; one on empty space pans (or, with Ctrl, Shift or
+    // Meta held, draws a marquee).
+    const result = pressAt(
+      live.current.parts,
+      live.current.selection,
+      partAt(point),
+      event.ctrlKey || event.shiftKey || event.metaKey,
+      toTank(point),
+    );
+    select(result.selection);
+    pressRef.current = { id: event.pointerId, press: result.press, start: point, moved: false };
   }
   function move(event: PointerEvent<HTMLCanvasElement>) {
     const known = pointers.current.get(event.pointerId),
       size = viewportRef.current;
-    if (!known || !size) return;
-    const at = local(event),
-      fingers = (): Touches => {
-        const [a, b] = pointers.current.values();
-        return [a, b];
-      };
+    if (!size) return;
+    const at = local(event);
+    if (!known) {
+      // Nothing pressed: the pointer shows what a press would take.
+      event.currentTarget.style.cursor = partAt(at) ? 'pointer' : '';
+      return;
+    }
+    const fingers = (): Touches => {
+      const [a, b] = pointers.current.values();
+      return [a, b];
+    };
     if (pointers.current.size === 1) {
-      setView(panBy(viewRef.current, at.x - known.x, at.y - known.y));
+      const pressed = pressRef.current;
+      if (pressed?.id === event.pointerId) {
+        if (!pressed.moved && Math.hypot(at.x - pressed.start.x, at.y - pressed.start.y) > TAP_SLOP)
+          pressed.moved = true;
+        if (pressed.press.kind === 'part' && pressed.moved) {
+          const next = dragPress(
+            pressed.press,
+            live.current.parts,
+            live.current.selection,
+            toTank(at),
+          );
+          if (next) {
+            pressed.press = next.press;
+            live.current.parts = next.parts;
+            onParts(next.parts);
+            select(next.selection);
+          }
+        } else if (pressed.press.kind === 'marquee' && pressed.moved)
+          setMarquee({ from: pressed.start, to: at });
+        else if (pressed.press.kind === 'pan')
+          setView(panBy(viewRef.current, at.x - known.x, at.y - known.y));
+      }
       pointers.current.set(event.pointerId, at);
     } else if (pointers.current.size >= 2) {
       // Two fingers: pan by how their middle moved, zoom by how they spread.
@@ -191,6 +315,11 @@ export function EditorCanvas({
   }
   function up(event: PointerEvent<HTMLCanvasElement>) {
     pointers.current.delete(event.pointerId);
+    endPress(event.pointerId, local(event));
+  }
+  function cancel(event: PointerEvent<HTMLCanvasElement>) {
+    pointers.current.delete(event.pointerId);
+    endPress(event.pointerId, null);
   }
 
   const size = viewport && viewport.width >= 1 && viewport.height >= 1 ? viewport : null;
@@ -201,6 +330,8 @@ export function EditorCanvas({
       aria-label="Tank"
       data-parts={parts.length}
       data-invalid={invalid.size}
+      data-selected={selection.keys.length}
+      data-view={`${view.zoom} ${view.centerX} ${view.centerY}`}
       data-mirror-lines={lines.join(' ')}
     >
       <canvas
@@ -210,7 +341,7 @@ export function EditorCanvas({
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
-        onPointerCancel={up}
+        onPointerCancel={cancel}
       />
       <div className="editor-zoom" role="group" aria-label="Zoom">
         <button

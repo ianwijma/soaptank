@@ -46,13 +46,15 @@ const ICON: Record<MirrorMode, ReactNode> = {
  * The mirror dock: four round icon buttons (no mirror, top-bottom, left-right, four-way), no
  * words on them. The name shows on hover, on keyboard focus and while a press is held for
  * `MIRROR_HOLD_MS`; `aria-label` always has it. With nothing selected the mode is the one new
- * parts are placed with; the mirror lines on the canvas follow it.
+ * parts are placed with; with parts selected it is theirs ("mixed" when they differ) and a click
+ * changes them (decision 47). The mirror lines on the canvas follow the mode shown.
  */
 export function EditorMirrorDock({
   mode,
   onChange,
 }: {
-  mode: MirrorMode;
+  /** `mixed`: the selected parts have different modes, so none is pressed. */
+  mode: MirrorMode | 'mixed';
   onChange: (mode: MirrorMode) => void;
 }) {
   const [held, setHeld] = useState<MirrorMode | null>(null);
@@ -103,6 +105,7 @@ export function EditorMirrorDock({
       data-dismissed={dismissed ? '' : undefined}
       onKeyDown={(event) => event.key === 'Escape' && setDismissed(true)}
     >
+      {mode === 'mixed' ? <output className="editor-mirror-mixed">mixed</output> : null}
       {MIRROR_MODES.map((id) => (
         <button
           key={id}

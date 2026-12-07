@@ -2,22 +2,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorWork } from '@/game/core/editor-session';
 import { editorStatsBar } from '@/game/core/editor-stats-bar';
-import type { TankDesign } from '@/game/core/types';
+import type { TankDesign, TankPart } from '@/game/core/types';
 import {
   acceptedEditorParts,
   canRedoEditor,
   canUndoEditor,
   initialEditorSnapshots,
+  recordEditorEdit,
   redoEditorStep,
   undoEditorStep,
   type EditorSnapshots,
   type EditorTimeline,
 } from '@/game/simulation/editor-history';
-import { modeAxes, type MirrorMode } from '@/game/simulation/editor-mirror';
+import { modeAxes, setGroupMode, type MirrorMode } from '@/game/simulation/editor-mirror';
 import { validPlacement } from '@/game/simulation/editor-placement';
+import { type PartSelection, emptySelection } from '@/game/simulation/editor-selection';
+import {
+  liveSelection,
+  selectionLeaders,
+  selectionMirrorMode,
+  selectionSummary,
+  wholeGroups,
+} from '@/game/simulation/editor-selection-summary';
+import { moveSelectionTo, setRotation, setScale } from '@/game/simulation/editor-transform';
 import { EditorCanvas } from './editor-canvas';
 import { EditorLeftDock } from './editor-left-dock';
 import { EditorMirrorDock } from './editor-mirror-dock';
+import { EditorRightDock } from './editor-right-dock';
 import { EditorStatsBar } from './editor-stats-bar';
 import { EditorTopBar } from './editor-top-bar';
 import './editor.css';
@@ -73,7 +84,19 @@ export function EditorScreen({
   // The mode new parts are placed with (the dock acts on the selection too, once parts can be
   // selected); the mirror lines on the canvas follow it.
   const [mirror, setMirror] = useState<MirrorMode>(FIRST_MIRROR_MODE);
-  const lines = useMemo(() => modeAxes(mirror), [mirror]);
+  const [picked, setPicked] = useState<PartSelection>(emptySelection);
+  // Parts that an undo, a load or a drag merge took away are no longer selected.
+  const selection = useMemo(() => liveSelection(design.parts, picked), [design.parts, picked]);
+  const selectedMode = useMemo(
+    () => selectionMirrorMode(design.parts, selection),
+    [design.parts, selection],
+  );
+  // The dock and the lines show the selection's mode, or the one for new parts with none selected.
+  const shownMode = selectedMode ?? mirror;
+  const lines = useMemo(
+    () => modeAxes(shownMode === 'mixed' ? 'four-way' : shownMode),
+    [shownMode],
+  );
   const [touched, setTouched] = useState(false);
   const [deviceFailed, setDeviceFailed] = useState(false);
   const stats = useMemo(
@@ -90,6 +113,45 @@ export function EditorScreen({
       ),
     [design.parts, stats.tierNumber],
   );
+
+  const summary = useMemo(
+    () => selectionSummary(design.parts, selection, invalid),
+    [design.parts, selection, invalid],
+  );
+
+  // The newest parts, and whether a drag or a slider has changed them without an undo step yet.
+  const partsRef = useRef(design.parts);
+  partsRef.current = design.parts;
+  const unrecorded = useRef(false);
+  /** New parts: one undo step (`record`) or, while a drag or slider goes on, not yet. */
+  function setParts(next: TankPart[], record = true) {
+    if (next === partsRef.current) return;
+    partsRef.current = next;
+    setDesign((was) => ({ ...was, parts: next }));
+    setTouched(true);
+    if (record) {
+      unrecorded.current = false;
+      setTimeline((was) => recordEditorEdit(was, next));
+    } else unrecorded.current = true;
+  }
+  /** A drag or a slider ended: what it changed is one undo step. */
+  function commit() {
+    if (!unrecorded.current) return;
+    unrecorded.current = false;
+    setTimeline((was) => recordEditorEdit(was, partsRef.current));
+  }
+  const leaders = () => selectionLeaders(partsRef.current, selection);
+  /** The mirror dock: with parts selected it changes them (decision 47), else new parts. */
+  function chooseMirror(mode: MirrorMode) {
+    if (!selection.keys.length) {
+      setMirror(mode);
+      return;
+    }
+    const keys = leaders(),
+      next = setGroupMode(partsRef.current, keys, mode);
+    setParts(next);
+    setPicked(wholeGroups(next, keys));
+  }
 
   // Hands the work to the session when it changes, but not as the editor opens.
   const handedOn = useRef({ design, timeline });
@@ -133,12 +195,31 @@ export function EditorScreen({
         onRedo={() => move(redoEditorStep(timeline))}
       />
       <EditorLeftDock placed={design.parts.length} />
-      <EditorCanvas parts={design.parts} tier={stats.tierNumber} lines={lines} invalid={invalid}>
-        <EditorMirrorDock mode={mirror} onChange={setMirror} />
+      <EditorCanvas
+        parts={design.parts}
+        tier={stats.tierNumber}
+        lines={lines}
+        invalid={invalid}
+        selection={selection}
+        onSelect={setPicked}
+        onParts={(next) => setParts(next, false)}
+        onCommit={commit}
+      >
+        <EditorMirrorDock mode={shownMode} onChange={chooseMirror} />
       </EditorCanvas>
-      <aside className="editor-dock editor-right-dock" aria-label="Selected part">
-        <p className="editor-empty">Select a part to see it here.</p>
-      </aside>
+      <EditorRightDock
+        summary={summary}
+        onMove={(axis, counts) =>
+          setParts(moveSelectionTo(partsRef.current, selection, { [axis]: counts }))
+        }
+        onRotation={(degrees, record) =>
+          setParts(setRotation(partsRef.current, selection, degrees), record)
+        }
+        onScale={(percent, record) =>
+          setParts(setScale(partsRef.current, selection, percent), record)
+        }
+        onCommit={commit}
+      />
       <EditorStatsBar stats={stats} />
     </div>
   );
