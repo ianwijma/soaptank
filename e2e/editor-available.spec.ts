@@ -281,9 +281,7 @@ test('every part card draws a picture in its icon', async ({ page }) => {
 // Replaces the old creator's pointercancel checks (an aborted drop, a drag put back; step 9, row E22).
 test.describe('a touch the browser cancels', () => {
   test.use({ hasTouch: true });
-  test('places nothing, and keeps a drag as it stood, where a lift places and ends', async ({
-    page,
-  }) => {
+  test('places nothing, and puts a drag back, where a lift places and ends', async ({ page }) => {
     const errors = watchForPageErrors(page);
     await openNewEditor(page);
     const before = Number(await placed(page).innerText());
@@ -304,8 +302,7 @@ test.describe('a touch the browser cancels', () => {
     await touch('touchStart');
     await touch('touchEnd');
     await expect(placed(page)).toHaveText(String(before + 2));
-    // A cancelled drag of a part keeps what it moved, as one undo step (the old creator put the
-    // parts back; the new editor commits the drag as it stood).
+    // A cancelled drag of a part puts the parts back and leaves no undo step (decision 155).
     await card(page, 1001).click();
     await expect(card(page, 1001)).toHaveAttribute('aria-pressed', 'false');
     const start = await readEditorParts(page);
@@ -316,11 +313,10 @@ test.describe('a touch the browser cancels', () => {
     });
     await touch('touchCancel');
     await page.waitForTimeout(300);
-    const moved = await readEditorParts(page);
-    expect(moved).toHaveLength(start.length);
-    expect(moved.map((p) => p.x)).not.toEqual(start.map((p) => p.x));
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect(await readEditorParts(page)).toEqual(start);
+    // The one undo takes the placed pair away: the cancelled drag left no step of its own.
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(placed(page)).toHaveText(String(before));
     expect(errors).toEqual([]);
   });
 });
