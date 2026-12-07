@@ -113,7 +113,8 @@ test('an API that cannot be reached leaves the game as it was, and Try again wor
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await toMenu(page);
-  await expect(pill(page)).toHaveText('Log in');
+  // Never "Log in" to a player who is logged in on this device and may only be offline.
+  await expect(pill(page)).toHaveText('Account');
   await pill(page).click();
   await expect(dialog(page)).toContainText('cannot be reached');
   api.down = false;

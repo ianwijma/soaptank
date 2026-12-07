@@ -25,7 +25,8 @@
   padding: 16px 22px 18px;
   text-align: left;
   color: #fff;
-  background: linear-gradient(180deg, #46bdd6f2, #1f93b2f5);
+  /* Deep enough for white text to read at 4.5:1 or better (WCAG AA), still light and teal. */
+  background: linear-gradient(180deg, #23809ff5, #176d8df7);
   border: 3px solid #fff;
   border-radius: 22px;
   box-shadow: 0 12px 40px #06273d55;
@@ -52,7 +53,7 @@
   margin: 8px 0;
   font-size: 13px;
   line-height: 1.45;
-  color: #e3f8fc;
+  color: #fff;
 }
 .dialog.glass-dialog .account-line {
   font-size: 15px;
@@ -103,6 +104,11 @@
   max-width: min(220px, 50vw);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The dialog is open over it: unseen, but still the element focus returns to. */
+.account-pill[data-covered] {
+  opacity: 0;
+  pointer-events: none;
 }
 .account-pill-dot {
   flex: none;

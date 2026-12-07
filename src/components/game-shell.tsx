@@ -1650,8 +1650,8 @@ export default function GameShell() {
         </div>
       </div>
       {/* The account pill sits in the window's corner on the menu; its dialog spans the window. */}
-      {pack && profile && screen === 'menu' && overlay === null && !accountOpen ? (
-        <AccountPill session={account} onOpen={() => setAccountOpen(true)} />
+      {pack && profile && screen === 'menu' && overlay === null ? (
+        <AccountPill session={account} onOpen={() => setAccountOpen(true)} covered={accountOpen} />
       ) : null}
       {pack && profile && accountOpen ? (
         <AccountDialog session={account} onClose={() => setAccountOpen(false)} />

@@ -165,8 +165,22 @@ export class AccountSession {
     const url = this.client.loginUrl(loginReturnPath(this.page.pathname()));
     if (url === null) return false;
     this.storage.set('tab', STARTED_KEY, String(this.now()));
+    // The return may open in another tab (a phone's Discord app hands the link to its default
+    // browser): the device remembers a login was started, so that page asks who is logged in.
+    // A login that never finished costs one answer of "nobody", which clears the hint again.
+    this.storage.set('device', HINT_KEY, '1');
     this.page.go(url);
     return true;
+  }
+
+  /** Whether this build can start a login at all (the API's address is set). */
+  canLogin(): boolean {
+    return this.client.loginUrl('/') !== null;
+  }
+
+  /** Forgets a message left by an earlier try, for a dialog opened again. */
+  clearError() {
+    if (this.error !== '') this.set(this.state);
   }
 
   /** Ends the session. Resolves true when the player is logged out. */

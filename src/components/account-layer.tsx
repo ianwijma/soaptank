@@ -1,5 +1,5 @@
 'use client';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { AccountSession } from '@/game/services/account-session';
 import { Dialog } from './ui';
 import './editor/editor.css';
@@ -28,18 +28,37 @@ export function useAccountState(session: AccountSession) {
 /** The pill's words: the handle when there is one, else what the account is. */
 export function pillLabel(state: AccountSession['state']): string {
   if (state.status === 'in') return state.account.handle ?? 'Logged in';
-  if (state.status === 'checking') return 'Account';
+  // Not known yet (asking, or the API is down): never "Log in" to a player who may be logged in.
+  if (state.status === 'checking' || state.status === 'unreachable') return 'Account';
   return 'Log in';
 }
 
-export function AccountPill({ session, onOpen }: { session: AccountSession; onOpen: () => void }) {
+/**
+ * `covered`: the dialog is open over it. The pill stays in the page, unseen and out of the reading
+ * order, so the dialog can give focus back to it when it closes.
+ */
+export function AccountPill({
+  session,
+  onOpen,
+  covered = false,
+}: {
+  session: AccountSession;
+  onOpen: () => void;
+  covered?: boolean;
+}) {
   const { state } = useAccountState(session);
+  // A build without the API's address has no login to offer, so no pill to a dead end.
+  if (state.status === 'out' && !session.canLogin()) return null;
+  const label = pillLabel(state);
   return (
     <button
       type="button"
       className="editor-pill account-pill"
       data-account={state.status}
-      aria-label={state.status === 'in' ? `Account: ${pillLabel(state)}` : 'Account: log in'}
+      data-covered={covered || undefined}
+      aria-hidden={covered || undefined}
+      tabIndex={covered ? -1 : undefined}
+      aria-label={label === 'Log in' ? 'Account: log in' : `Account: ${label}`}
       onClick={onOpen}
     >
       <span className="account-pill-dot" aria-hidden="true" />
@@ -58,6 +77,8 @@ export function AccountDialog({
   const { state, error } = useAccountState(session);
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
+  // A message left by an earlier try (a failed log out) is not shown again on a later visit.
+  useEffect(() => session.clearError(), [session]);
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -76,6 +97,8 @@ export function AccountDialog({
                 <>
                   Logged in as <strong>{state.account.handle}</strong>
                 </>
+              ) : state.account.banned ? (
+                <>You are logged in.</>
               ) : (
                 <>You are logged in. You pick your public name the first time you publish a tank.</>
               )}
@@ -138,7 +161,11 @@ export function AccountDialog({
           </>
         ) : (
           <>
-            <p className="account-line">Log in with Discord to publish your tanks.</p>
+            <p className="account-line" aria-live="polite">
+              {state.status === 'checking'
+                ? 'Checking your login…'
+                : 'Log in with Discord to publish your tanks.'}
+            </p>
             <p>
               A login also keeps a library of your tanks that follows you to other devices. Playing,
               browsing and subscribing never need one.

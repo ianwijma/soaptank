@@ -92,6 +92,53 @@ describe('logging in', () => {
     expect(w.tab.get(STARTED_KEY)).toBe(String(NOW));
   });
 
+  test('starting a login makes the device remember it, so a return in another tab is noticed', async () => {
+    const first = world('/library');
+    const { client } = fakeClient(async () => null);
+    first.make(client).login();
+    expect(first.device.get(HINT_KEY)).toBe('1');
+    // The link came back in a new tab: no tab storage, but the device remembers.
+    const other = world('/library');
+    other.device.set(HINT_KEY, '1');
+    const asked = fakeClient(async () => info());
+    const session = other.make(asked.client);
+    await session.start();
+    expect(asked.calls).toEqual(['me']);
+    expect(session.state).toMatchObject({ status: 'in' });
+    // Nothing in the address vouches for a name here, so none is taken.
+    expect(session.takeFresh()).toBeNull();
+  });
+
+  test('a login that never finished costs one question and is forgotten', async () => {
+    const w = world('/');
+    const { client } = fakeClient(async () => null);
+    w.make(client).login();
+    const later = w.make(client);
+    await later.start();
+    expect(later.state).toEqual({ status: 'out' });
+    expect(w.device.has(HINT_KEY)).toBe(false);
+  });
+
+  test('canLogin follows the API address, and an old message can be cleared', async () => {
+    const w = world('/');
+    expect(w.make(fakeClient(async () => null).client).canLogin()).toBe(true);
+    const off = fakeClient(async () => null, { loginUrl: () => null });
+    expect(w.make(off.client).canLogin()).toBe(false);
+    const failing = fakeClient(async () => info(), {
+      logout: async () => {
+        throw new AccountError('unreachable', 'offline');
+      },
+    });
+    w.device.set(HINT_KEY, '1');
+    const session = w.make(failing.client);
+    await session.start();
+    await session.logout();
+    expect(session.error).not.toBe('');
+    session.clearError();
+    expect(session.error).toBe('');
+    expect(session.state).toMatchObject({ status: 'in' });
+  });
+
   test('an unknown area logs in to the menu; no API means no login', () => {
     const w = world('/privacy');
     const { client } = fakeClient(async () => null);

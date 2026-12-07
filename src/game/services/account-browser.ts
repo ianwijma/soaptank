@@ -9,7 +9,7 @@ export const browserPage: AccountPage = {
   replaceHash: (hash) => {
     // The path and the query stay; only the fragment is written. No new history entry.
     const { pathname, search } = window.location;
-    window.history.replaceState(window.history.state, '', `${pathname}${search}${hash}`);
+    window.history.replaceState(null, '', `${pathname}${search}${hash}`);
   },
   go: (url) => window.location.assign(url),
 };

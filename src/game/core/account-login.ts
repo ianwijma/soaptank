@@ -43,7 +43,7 @@ export function loginReturnPath(pathname: string): string {
 
 /** The name as a person sees it: no control or direction characters, at most 64 characters. */
 function plainName(text: string): string | null {
-  const cleaned = Array.from(text.replace(/[\p{Cc}\p{Cs}\p{Co}‪-‮⁦-⁩]/gu, '').trim())
+  const cleaned = Array.from(text.replace(/[\p{Cc}\p{Cs}\p{Co}\p{Cf}]/gu, '').trim())
     .slice(0, LOGIN_NAME_MAX)
     .join('')
     .trim();
@@ -121,6 +121,12 @@ export function importOffer(
 /** `<username> tank <n>`, the username cut so the whole name stays within a library name. */
 export function placeholderName(username: string, n: number): string {
   const tail = ` tank ${n}`;
+  // The game measures a name in UTF-16 units (`name.length`), so an emoji counts for two.
   const room = Math.max(1, OWN_NAME_MAX - tail.length);
-  return `${Array.from(username).slice(0, room).join('')}${tail}`;
+  let head = '';
+  for (const letter of username) {
+    if (head.length + letter.length > room) break;
+    head += letter;
+  }
+  return `${head}${tail}`;
 }

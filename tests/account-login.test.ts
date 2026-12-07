@@ -106,8 +106,16 @@ describe('the guest library offered at account creation (decision 14)', () => {
   test('a limit cuts the offer; a long name is cut so the whole name stays in range', () => {
     expect(importOffer(slots, 'Ada', 2)).toHaveLength(2);
     const long = placeholderName('x'.repeat(500), 12);
-    expect(Array.from(long)).toHaveLength(OWN_NAME_MAX);
+    expect(long).toHaveLength(OWN_NAME_MAX);
     expect(long.endsWith(' tank 12')).toBe(true);
+  });
+
+  test('the game counts a name in UTF-16 units: a name of emoji is cut by those, never split', () => {
+    const emoji = placeholderName('🙂'.repeat(64), 12);
+    expect(emoji.length).toBeLessThanOrEqual(OWN_NAME_MAX);
+    expect(emoji.endsWith(' tank 12')).toBe(true);
+    // No half of a pair is left at the cut.
+    expect(emoji.replace(' tank 12', '')).toBe('🙂'.repeat((emoji.length - 8) / 2));
   });
 
   test('nothing local means nothing to offer', () => {
