@@ -14,6 +14,11 @@ export function defaultMigrationsFolder(): string {
 /**
  * Brings the database up to date: every migration not yet recorded runs, in order, in one
  * transaction, and a database that is up to date is left as it is. Run it before serving.
+ *
+ * Note for a later migration: it runs inside that transaction with foreign keys on, and SQLite
+ * ignores `PRAGMA foreign_keys = OFF` inside a transaction. Rebuilding a table that other tables
+ * point to (drop and recreate) can therefore fail on their keys; add a column or an index instead,
+ * or run that migration outside this runner on purpose.
  */
 export function migrateDatabase(
   connection: Pick<Connection, 'db'>,

@@ -150,18 +150,29 @@ describe('tanks and versions', () => {
   test('a published version never changes in what was published', () => {
     const c = database();
     const id = addTank(c, addUser(c));
-    for (const column of [
-      'code',
-      'usable_as_enemy',
-      'usable_by_player',
-      'change_note',
-      'published_at',
-      'version',
-      'tank_id',
+    const other = addTank(c, addUser(c));
+    for (const change of [
+      "code = 'ST2.other'",
+      'usable_as_enemy = 1 - usable_as_enemy',
+      'usable_by_player = 1 - usable_by_player',
+      "change_note = 'edited'",
+      'published_at = published_at + 1',
+      'version = 7',
+      `tank_id = '${other}'`,
     ])
-      expect(
-        refused(c, `update tank_versions set ${column} = ${column} where tank_id = ?`, id),
-      ).toMatch(/never changes/);
+      expect(refused(c, `update tank_versions set ${change} where tank_id = ?`, id)).toMatch(
+        /never changes/,
+      );
+  });
+
+  test('writing a version back as it is, with only the cached part changed, is allowed', () => {
+    const c = database();
+    const id = addTank(c, addUser(c));
+    c.sqlite.run(
+      'update tank_versions set code = code, change_note = change_note, tier = 2 where tank_id = ?',
+      [id],
+    );
+    expect(c.sqlite.query('select tier from tank_versions').get()).toEqual({ tier: 2 });
   });
 
   test('but its cached tier and stats can be recalculated', () => {
@@ -384,16 +395,37 @@ describe('packs', () => {
         tankId: tank,
         version: 1,
         name: 'A',
-        publisherHandle: null,
+        publisherHandle: 'Ada',
         code: 'c',
       })
       .run();
     expect(refused(c, "update packs set week = 'x' where id = ?", id)).toMatch(/never changes/);
+    expect(refused(c, "update pack_entries set code = 'd' where pack_id = ?", id)).toMatch(
+      /own copy/,
+    );
+    expect(
+      refused(c, "update pack_entries set publisher_handle = 'Eve' where pack_id = ?", id),
+    ).toMatch(/own copy/);
     expect(refused(c, 'delete from packs where id = ?', id)).toMatch(/kept for good/);
     expect(refused(c, "update pack_entries set name = 'B' where pack_id = ?", id)).toMatch(
       /own copy/,
     );
     expect(refused(c, 'delete from pack_entries where pack_id = ?', id)).toMatch(/kept for good/);
+  });
+
+  test('when a publisher deletes the account, the handle is erased from the packs built before', () => {
+    const c = database();
+    const owner = addUser(c, { handle: 'Ada' });
+    const tank = addTank(c, owner);
+    const id = pack(c, '2026-W50');
+    c.sqlite.run("insert into pack_entries values (?, 1, 1, ?, 1, 'A', 'Ada', 'c')", [id, tank]);
+    c.sqlite.run('update users set deleted_at = 9, handle = null where id = ?', [owner]);
+    c.sqlite.run('update pack_entries set publisher_handle = null where pack_id = ?', [id]);
+    expect(c.sqlite.query('select publisher_handle, name, code from pack_entries').get()).toEqual({
+      publisher_handle: null,
+      name: 'A',
+      code: 'c',
+    });
   });
 });
 

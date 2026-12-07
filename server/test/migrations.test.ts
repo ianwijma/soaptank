@@ -35,7 +35,21 @@ describe('the migrations', () => {
       .all();
     const names = (type: string) => rows.filter((r) => r.type === type).map((r) => r.name);
     expect(names('table').sort()).toEqual(tables.map((t) => getTableName(t)).sort());
-    expect(names('trigger').length).toBeGreaterThanOrEqual(10);
+    expect(names('trigger').sort()).toEqual(
+      [
+        'moderation_log_never_deleted',
+        'moderation_log_only_undone',
+        'pack_entries_never_change',
+        'pack_entries_never_deleted',
+        'packs_never_change',
+        'packs_never_deleted',
+        'tank_versions_never_change',
+        'tank_versions_never_deleted',
+        'tanks_never_deleted',
+        'tanks_owner_fixed',
+        'users_never_deleted',
+      ].sort(),
+    );
   });
 
   test('running them again changes nothing', () => {

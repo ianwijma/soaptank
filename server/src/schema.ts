@@ -11,7 +11,8 @@ import {
  * The tables, as the code reads and writes them. The tables themselves are made by the hand-written
  * migrations in `migrations/` (they also hold the checks and the triggers that keep "nothing is
  * ever erased" and "versions never change" true whatever calls the database). A test compares this
- * file with the migrated database, so the two cannot drift apart.
+ * file with the migrated database's columns (names, types, required flags, keys) and index names;
+ * the checks, triggers, collation and composite foreign keys live in the migration only.
  *
  * Times are whole milliseconds since 1970 (UTC); a `day` is 'YYYY-MM-DD' (UTC); flags are booleans
  * stored as 0 or 1.
@@ -98,7 +99,6 @@ export const tankVersions = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.tankId, t.version] }),
     index('tank_versions_tier_idx').on(t.tier),
-    index('tank_versions_published_idx').on(t.tankId, t.publishedAt),
   ],
 );
 
@@ -161,7 +161,7 @@ export const useCounts = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.tankId, t.version, t.day, t.kind] }),
-    index('use_counts_day_idx').on(t.day, t.kind),
+    index('use_counts_kind_day_idx').on(t.kind, t.day),
   ],
 );
 
@@ -181,7 +181,8 @@ export const packs = sqliteTable(
 
 /**
  * A pack's own copy of one tank, as it was that week: the version, the name, the publisher's
- * handle (empty for a deleted user) and the code. Never changes.
+ * handle and the code. Never changes, except that the handle is set to null when the publisher
+ * deletes the account (personal details are erased for good).
  */
 export const packEntries = sqliteTable(
   'pack_entries',

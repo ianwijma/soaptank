@@ -6,7 +6,9 @@
 -- Rules the database itself keeps, so no route can break them (plan: "Nothing is ever erased",
 -- "Versions never change"): rows of tanks, versions, packs, pack entries, users and the moderation
 -- log cannot be deleted; a published version's code, marks, note and time cannot change; the log
--- only ever gets the one "undone" mark; a tank's owner never changes.
+-- only ever gets the one "undone" mark; a tank's owner never changes; a pack entry never changes
+-- except that its publisher handle can be erased (account deletion erases personal details for
+-- good, also in packs built before).
 CREATE TABLE `users` (
 	`id` text PRIMARY KEY NOT NULL,
 	`discord_id` text,
@@ -68,8 +70,6 @@ CREATE TABLE `tank_versions` (
 --> statement-breakpoint
 CREATE INDEX `tank_versions_tier_idx` ON `tank_versions` (`tier`);
 --> statement-breakpoint
-CREATE INDEX `tank_versions_published_idx` ON `tank_versions` (`tank_id`, `published_at`);
---> statement-breakpoint
 CREATE TABLE `reports` (
 	`id` text PRIMARY KEY NOT NULL,
 	`tank_id` text NOT NULL,
@@ -118,7 +118,7 @@ CREATE TABLE `use_counts` (
 	CONSTRAINT `use_counts_count_not_negative` CHECK (`count` >= 0)
 );
 --> statement-breakpoint
-CREATE INDEX `use_counts_day_idx` ON `use_counts` (`day`, `kind`);
+CREATE INDEX `use_counts_kind_day_idx` ON `use_counts` (`kind`, `day`);
 --> statement-breakpoint
 CREATE TABLE `packs` (
 	`id` text PRIMARY KEY NOT NULL,
@@ -196,6 +196,9 @@ BEGIN
 END;
 --> statement-breakpoint
 CREATE TRIGGER `tank_versions_never_change` BEFORE UPDATE OF `tank_id`, `version`, `code`, `usable_as_enemy`, `usable_by_player`, `change_note`, `published_at` ON `tank_versions`
+WHEN NEW.`tank_id` IS NOT OLD.`tank_id` OR NEW.`version` IS NOT OLD.`version` OR NEW.`code` IS NOT OLD.`code`
+	OR NEW.`usable_as_enemy` IS NOT OLD.`usable_as_enemy` OR NEW.`usable_by_player` IS NOT OLD.`usable_by_player`
+	OR NEW.`change_note` IS NOT OLD.`change_note` OR NEW.`published_at` IS NOT OLD.`published_at`
 BEGIN
 	SELECT RAISE(ABORT, 'a published version never changes');
 END;
@@ -216,8 +219,11 @@ BEGIN
 END;
 --> statement-breakpoint
 CREATE TRIGGER `pack_entries_never_change` BEFORE UPDATE ON `pack_entries`
+WHEN NEW.`pack_id` IS NOT OLD.`pack_id` OR NEW.`tier` IS NOT OLD.`tier` OR NEW.`rank` IS NOT OLD.`rank`
+	OR NEW.`tank_id` IS NOT OLD.`tank_id` OR NEW.`version` IS NOT OLD.`version` OR NEW.`name` IS NOT OLD.`name`
+	OR NEW.`code` IS NOT OLD.`code` OR NEW.`publisher_handle` IS NOT NULL
 BEGIN
-	SELECT RAISE(ABORT, 'a pack keeps its own copy of each tank as it was');
+	SELECT RAISE(ABORT, 'a pack keeps its own copy of each tank as it was; only the publisher handle can be erased');
 END;
 --> statement-breakpoint
 CREATE TRIGGER `moderation_log_never_deleted` BEFORE DELETE ON `moderation_log`
