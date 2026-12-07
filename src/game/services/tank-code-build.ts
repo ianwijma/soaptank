@@ -5,7 +5,7 @@ import {
   marksOfDesign,
   type TankBuild,
 } from '../core/tank-build';
-import { decodeBuildCode, encodeBuildCode } from '../core/tank-code-v2';
+import { decodeBuildCode, encodeBuildCode, isBuildCode } from '../core/tank-code-v2';
 import type { TankDesign } from '../core/types';
 import { normalizeDesign } from '../simulation/design-stats';
 import type { TankCodeFormat } from './tank-code-format';
@@ -52,8 +52,23 @@ export function buildOfDesign(design: TankDesign): TankBuild {
 async function decode(code: string): Promise<TankDesign> {
   return designFromBuild(decodeBuildCode(code.trim()), code.trim());
 }
+/**
+ * A tank made from a code that marked it for both roles keeps both marks, as long as its parts and
+ * its role are still those of the code. A design holds one role, so a changed tank falls back to it.
+ */
+function marksKept(tank: TankDesign, build: TankBuild): TankBuild {
+  if (!tank.sourceCode || !isBuildCode(tank.sourceCode)) return build;
+  try {
+    const original = decodeBuildCode(tank.sourceCode);
+    if (original.player !== tank.avatar) return build;
+    if (JSON.stringify(original.parts) !== JSON.stringify(build.parts)) return build;
+    return original;
+  } catch {
+    return build;
+  }
+}
 async function encode(tank: TankDesign): Promise<string> {
-  return encodeBuildCode(buildOfDesign(tank));
+  return encodeBuildCode(marksKept(tank, buildOfDesign(tank)));
 }
 
 /** The new code, version 2. */

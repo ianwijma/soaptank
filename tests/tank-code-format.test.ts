@@ -7,6 +7,7 @@ import {
   encodeTankCode,
   encryptedTankCode,
   tankCodeFormatFor,
+  withNewSourceCode,
   type TankCodeFormat,
 } from '../src/game/services/tank-code';
 import { canonicalBuild, designPartsFromBuild, marksOfDesign } from '../src/game/core/tank-build';
@@ -116,6 +117,35 @@ test('a new code gives a tank with placeholders for name and author, made from t
     player: true,
   });
   expect((await decodeTankCode(both)).avatar).toBe(true);
+});
+
+test('a tank read from a code usable by both roles keeps both marks while it is unchanged', async () => {
+  const build = canonicalBuild(STARTER.parts, marksOfDesign(true));
+  const both = encodeBuildCode({ ...build, enemy: true, player: true });
+  const read = await decodeTankCode(both);
+  expect(await encodeTankCode(read)).toBe(both);
+  // A changed tank is one role again.
+  const changed = { ...read, parts: read.parts.slice(0, -1) };
+  expect(await encodeTankCode(changed)).toBe(
+    encodeBuildCode(canonicalBuild(changed.parts, marksOfDesign(true))),
+  );
+});
+
+test('an imported file keeps the new code, converts an old one and drops one of a broken tank', async () => {
+  const old = await encryptedTankCode.encode(STARTER);
+  const neu = await encodeTankCode(STARTER);
+  expect(withNewSourceCode({ ...STARTER, sourceCode: neu }).sourceCode).toBe(neu);
+  expect(withNewSourceCode({ ...STARTER, sourceCode: old }).sourceCode).toBe(neu);
+  const broken = {
+    ...STARTER,
+    sourceCode: old,
+    parts: STARTER.parts.map((p) => ({ ...p, twin: 'x' })),
+  };
+  expect('sourceCode' in withNewSourceCode(broken)).toBe(false);
+});
+
+test('hex text over the old limit says it is too long', async () => {
+  await expect(decodeTankCode('a'.repeat(200001))).rejects.toThrow('This tank code is too long.');
 });
 
 test('a code from a newer version says so, and malformed codes fail with the same message', async () => {
