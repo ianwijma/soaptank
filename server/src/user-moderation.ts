@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { unbanAccountIn } from './accounts';
-import type { Connection } from './db';
+import { writeTransaction, type Connection } from './db';
 import { logAction } from './moderation-actions';
 import { bans, moderationLog, reports, tanks, users } from './schema';
 
@@ -25,7 +25,7 @@ export function setReportBlock(
   connection: Pick<Connection, 'db'>,
   input: { userId: string; actorId: string; blocked: boolean; reason: string | null; now: number },
 ): boolean {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const changed = tx
       .update(users)
       .set({ reportBlockedAt: input.blocked ? input.now : null })
@@ -67,7 +67,7 @@ export function dismissAllReportsBy(
     allowed: (publisherId: string) => boolean;
   },
 ): DismissAllResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const open = tx
       .select({ id: reports.id, publisherId: tanks.ownerId })
       .from(reports)
@@ -115,7 +115,7 @@ export function removeBan(
   connection: Pick<Connection, 'db'>,
   input: { banId: number; actorId: string; reason: string | null; now: number },
 ): RemoveBanResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const ban = tx.select().from(bans).where(eq(bans.id, input.banId)).get();
     if (!ban) return { ok: false, error: 'not_found' };
     if (ban.removedAt !== null) return { ok: false, error: 'already_removed' };

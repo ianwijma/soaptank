@@ -1,7 +1,7 @@
 import { and, eq, isNull, ne, or } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { AuthConfig } from '../config';
-import type { Connection } from '../db';
+import { writeTransaction, type Connection } from '../db';
 import {
   banWithLog,
   dismissReportsOf,
@@ -207,7 +207,7 @@ export function moderationRoutes(connection: Connection, options: ModerationRout
       if (!account) return c.json({ error: 'not_found' }, 404);
       if (!mayActOn(c.get('actor'), account, auth.ownerDiscordId))
         return c.json({ error: 'forbidden' }, 403);
-      const ended = connection.db.transaction((tx) => {
+      const ended = writeTransaction(connection, (tx) => {
         const count = tx
           .delete(sessions)
           .where(eq(sessions.userId, account.id))

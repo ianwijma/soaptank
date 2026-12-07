@@ -27,7 +27,9 @@ const API = TEST_AUTH.apiOrigin;
 const keys = deriveKeys(TEST_AUTH.secret);
 const ADA: FakeUser = {
   id: '1001',
-  username: 'ada',
+  // A name no random id, hash or token can hold: it has a dot and a space, which neither hex nor
+  // URL-safe base64 contains. A short name such as "ada" turns up in random hex about 1 run in 15.
+  username: 'ada.lovelace',
   global_name: 'Ada Lovelace',
   mfa_enabled: true,
 };
@@ -233,9 +235,16 @@ describe('the whole login, against a pretend Discord', () => {
     // The Discord name, the token and the code are in no table, no dump and no log.
     const token = who!.authorization!.slice('Bearer '.length);
     const dump = Buffer.from(world.connection.sqlite.serialize());
-    for (const secret of ['Ada Lovelace', 'ada', token, code, TEST_AUTH.discordClientSecret])
+    for (const secret of [
+      ADA.global_name!,
+      ADA.username,
+      'Lovelace',
+      token,
+      code,
+      TEST_AUTH.discordClientSecret,
+    ])
       expect(dump.includes(secret), secret).toBe(false);
-    expect(logs.join('\n')).not.toMatch(/Ada|token|1001/);
+    expect(logs.join('\n')).not.toMatch(/Ada|ada\.lovelace|Lovelace|token|1001/);
   });
 
   test('the same Discord user again is the same account, with a new session each time', async () => {
