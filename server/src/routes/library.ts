@@ -1,0 +1,80 @@
+import { Hono } from 'hono';
+import type { AuthConfig } from '../config';
+import type { Connection } from '../db';
+import { readJsonObject } from '../json-body';
+import { tankBodyLimit } from '../limits';
+import {
+  addToLibrary,
+  cleanLibraryName,
+  libraryCodeProblem,
+  listLibrary,
+  removeFromLibrary,
+} from '../library';
+import { requireAction, type ActorEnv } from './permission';
+import { readSession, requireSession } from './session';
+
+/**
+ * The account library (`/me/library`, behind a login, never cached; plan G, "Library"):
+ *
+ * | Address | Body | Does |
+ * | --- | --- | --- |
+ * | `GET /me/library` | | The account's private tanks, newest first |
+ * | `POST /me/library` | `{ name, code }` | Adds one tank; `201` with it, `409 library_full` at the limit |
+ * | `DELETE /me/library/<id>` | | Deletes one of the account's own tanks |
+ *
+ * One tank to a request, so a request weighs what any request that carries a tank weighs
+ * (`tankBodyLimit`); the game sends its tanks one after the other. The account is the one in the
+ * session, never a field of the request. A banned account may use all three (the matrix: it may
+ * own a library).
+ */
+export interface LibraryRoutesOptions {
+  now?: () => number;
+  auth?: AuthConfig | null;
+}
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function libraryRoutes(connection: Connection, options: LibraryRoutesOptions = {}) {
+  const now = options.now ?? Date.now;
+  const routes = new Hono<ActorEnv>();
+  // Without a login configured the guard answers 503 before these run.
+  const auth = options.auth;
+  if (!auth) return routes;
+
+  // Hono matches `/me/library/*` on `/me/library` too: one registration, one session lookup.
+  routes.use('/me/library/*', readSession(connection, now, auth.gameOrigin), requireSession);
+  const mayUse = requireAction('own_library', auth.ownerDiscordId, now);
+
+  routes.get('/me/library', mayUse, (c) =>
+    c.json({ tanks: listLibrary(connection, c.get('actor').accountId) }),
+  );
+
+  routes.post('/me/library', mayUse, tankBodyLimit(), async (c) => {
+    const read = await readJsonObject(c, ['name', 'code']);
+    if (!read.ok) return read.response;
+    const name = cleanLibraryName(read.body.name);
+    if (name === null)
+      return c.json({ error: 'bad_name', field: 'name', message: 'A tank needs a name.' }, 400);
+    const problem = libraryCodeProblem(read.body.code);
+    if (problem !== null)
+      return c.json({ error: 'bad_code', field: 'code', message: problem }, 400);
+    const result = addToLibrary(
+      connection,
+      c.get('actor').accountId,
+      { name, code: read.body.code as string },
+      now(),
+    );
+    if (!result.ok)
+      return c.json({ error: 'library_full', message: 'The account library is full.' }, 409);
+    return c.json(result.tank, 201);
+  });
+
+  routes.delete('/me/library/:id', mayUse, (c) => {
+    const id = c.req.param('id');
+    if (!ID.test(id) || !removeFromLibrary(connection, c.get('actor').accountId, id))
+      return c.json({ error: 'not_found' }, 404);
+    return c.json({ ok: true });
+  });
+
+  return routes;
+}

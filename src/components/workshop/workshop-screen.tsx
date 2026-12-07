@@ -4,6 +4,7 @@ import { BROWSE_PLACE, workshopPlaceOf, type WorkshopPlace } from '@/game/core/w
 import { BubbleText, Icon } from '../ui';
 import '../editor/editor.css';
 import { BrowsePage } from './browse-page';
+import { TankPage, type TankPageHandlers } from './tank-page';
 import { WorkshopNotice } from './workshop-notice';
 import './workshop.css';
 
@@ -19,11 +20,14 @@ export function WorkshopScreen({
   onPlace,
   onBack,
   backLabel = 'Menu',
+  tankHandlers,
 }: {
   tail: string | null;
   onPlace: (place: WorkshopPlace) => void;
   onBack: () => void;
   backLabel?: string;
+  /** What the tank page does with a tank besides showing it: subscribe, copy, try. */
+  tankHandlers: TankPageHandlers;
 }) {
   const place = useMemo(() => workshopPlaceOf(tail), [tail]);
   return (
@@ -39,6 +43,15 @@ export function WorkshopScreen({
       </header>
       {place.page === 'browse' ? (
         <BrowsePage filters={place.filters} onPlace={onPlace} />
+      ) : place.page === 'tank' ? (
+        <TankPage
+          // Another tank or version is another page: nothing of the last one stays.
+          key={`${place.id}/${place.version}`}
+          id={place.id}
+          version={place.version}
+          handlers={tankHandlers}
+          onPlace={onPlace}
+        />
       ) : (
         <WorkshopNotice
           title="This page is coming"
