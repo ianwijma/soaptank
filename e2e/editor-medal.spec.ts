@@ -1,9 +1,15 @@
-import { saveCreator } from './helpers/creator';
+import { renameTank } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 const STARTER = builtInTanks.avatar_defaults[0];
-test(`creator saves fresh edited copies and persists the third-tank medal`, async ({ page }) => {
+
+// The editor saves an edited library tank as a fresh copy (new id, no source code, a difficulty of
+// its own) and leaves the original alone; the first save earns the "Tank Creator" medal, which
+// stays after a reload. (Moved from the old creator's `creator-medal` spec, step 9 row E22.)
+test(`the editor saves fresh edited copies and persists the Tank Creator medal`, async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
@@ -32,7 +38,12 @@ test(`creator saves fresh edited copies and persists the third-tank medal`, asyn
   await expect.poll(async () => (await read()).tanks.length).toBe(2);
   expect((await read()).achievements).not.toContain('Tank Creator');
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
-  await saveCreator(page, { name: 'Edited copy', author: "Alice O'Brien" });
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await renameTank(page, 'Edited copy');
+  await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
+  await expect(
+    page.getByLabel('Editor tools').getByRole('button', { name: 'Saved', exact: true }),
+  ).toBeVisible();
   await expect.poll(async () => (await read()).tanks.length).toBe(3);
   const profile = await read();
   expect(profile.tanks.map((tank: { id: string }) => tank.id)).toEqual([
@@ -41,7 +52,7 @@ test(`creator saves fresh edited copies and persists the third-tank medal`, asyn
     'L10000001',
   ]);
   expect(profile.tanks[2].sourceCode).toBeUndefined();
-  expect(profile.tanks[2].author).toBe("Alice O'Brien");
+  expect(profile.tanks[2].name).toBe('Edited copy');
   expect(profile.tanks[2].difficulty).not.toBe(-12345);
   expect(profile.tanks[0].difficulty).toBe(-12345);
   expect(profile.tanks[0].name).toBe('Imported 0');
