@@ -124,7 +124,7 @@ Everything here is done by the maintainer, in person, in this order. The code an
 | `SOAPTANK_BAN_HASH_KEY` | at least 32 random characters, e.g. `openssl rand -base64 48` | yes |
 | `SOAPTANK_OWNER_DISCORD_ID` | from step 3 | no |
 | `SOAPTANK_BEHIND_CLOUDFLARE` | `true` | no |
-| `SOAPTANK_APPEAL_URL` | optional: the invite link a banned player is sent to; the default is the Soap Tank Discord server, `https://discord.gg/TVqJdFJNE9` (decision 162) | no |
+| `SOAPTANK_APPEAL_URL` | optional: the invite link a banned player is sent to (a `https://discord.gg/` link; any other host stops the server at start); the default is the Soap Tank Discord server, `https://discord.gg/TVqJdFJNE9` (decision 162) | no |
 | `SOAPTANK_CLOUDFLARE_ZONE_ID`, `SOAPTANK_CLOUDFLARE_PURGE_TOKEN` | step 8; optional | token: yes |
 | `SOAPTANK_ERROR_REPORT_URL`, `SOAPTANK_ERROR_REPORT_TOKEN` | optional, see "Monitoring" | token: yes |
 

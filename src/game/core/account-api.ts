@@ -56,7 +56,8 @@ const time = (value: unknown, what: string): number => {
 
 /**
  * Where a banned player appeals when the server gives no link of its own (decision 162): the
- * invite to the Soap Tank Discord server. The server's setting (`SOAPTANK_APPEAL_URL`) wins.
+ * invite to the Soap Tank Discord server. The server's setting (`SOAPTANK_APPEAL_URL`, held to
+ * `APPEAL_HOST` too) wins over it.
  */
 export const APPEAL_URL = 'https://discord.gg/TVqJdFJNE9';
 
