@@ -320,7 +320,7 @@ export const packEntries = sqliteTable(
  * A ban removed as unjustified (decision 142) gets `removedAt`: it shows in no profile, view or
  * "banned before" count, but the row stays. Never erased; the only changes are the two marks.
  * `givenBy` is empty for a ban that was not given by a moderator (an account made after an erasure
- * that started banned from the kept hash, or one that was there before this table).
+ * that started banned from the kept Discord id, or one that was there before this table).
  */
 export const bans = sqliteTable(
   'bans',
