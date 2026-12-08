@@ -64,8 +64,9 @@ export function parseLocalTank(search: string): string | null {
   const value = new URLSearchParams(search).get('tank');
   if (!value?.startsWith('local:') || value.length <= 'local:'.length) return null;
   const id = value.slice('local:'.length);
-  // The address can carry a NUL (`%00`), which starts a workshop tank's key: no library id does.
-  return id.startsWith('\u0000') ? null : id;
+  // The address can carry a NUL (`%00`), which starts a workshop tank's key, and a `%01`, which
+  // marks the opponent in an arena key (`arenaKey`): no library tank's key holds either.
+  return id.startsWith('\u0000') || id.includes('\u0001') ? null : id;
 }
 
 /**
@@ -96,14 +97,51 @@ export function workshopReferenceOfKey(key: string | null | undefined): Workshop
 /**
  * The key of the tank an editor or arena address names: a library tank (`?tank=local:<id>`, the
  * bare id) or a workshop tank (`?tank=<id>[&version=<n>]`), or null when it names none or a
- * spelling that is neither (a bad id, a repeated part).
+ * spelling that is neither (a bad id, a repeated part). `arena`: the address is the arena's, which
+ * may name the opponent too (`enemy=<id>[&enemy-version=<n>]`): the key then holds both
+ * (`arenaKey`; the editor's address ignores `enemy`).
  */
-export function parseAddressTank(search: string): string | null {
+export function parseAddressTank(search: string, arena = false): string | null {
   const local = parseLocalTank(search);
-  if (local !== null) return local;
   const text = search.startsWith('?') ? search : `?${search}`;
-  const ref = parseWorkshopReference(text);
-  return ref ? workshopTankKey(ref) : null;
+  const ref = local === null ? parseWorkshopReference(text) : null;
+  const tank = local ?? (ref ? workshopTankKey(ref) : null);
+  if (!arena) return tank;
+  // The arena's address may name the opponent too (`enemy=<id>[&enemy-version=<n>]`, decision 3).
+  const params = new URLSearchParams(text);
+  const enemies = params.getAll('enemy'),
+    versions = params.getAll('enemy-version');
+  const opponent =
+    enemies.length === 1 && versions.length <= 1
+      ? parseWorkshopReference(
+          `?tank=${encodeURIComponent(enemies[0])}${
+            versions.length === 1 ? `&version=${encodeURIComponent(versions[0])}` : ''
+          }`,
+        )
+      : null;
+  return arenaKey(tank, opponent ? workshopTankKey(opponent) : null);
+}
+
+/**
+ * The arena's address names up to two tanks: the one driven (`tank=`) and the opponent (`enemy=`,
+ * always a workshop tank). Both travel as the one key the history carries: the driven tank's key
+ * (none: empty), then a separator no library id can hold and the opponent's key. Null when the
+ * address names neither.
+ */
+const ENEMY_PART = '\u0001enemy:';
+export function arenaKey(tank: string | null, enemy: string | null): string | null {
+  if (enemy === null) return tank;
+  return `${tank ?? ''}${ENEMY_PART}${enemy}`;
+}
+/** The two keys an arena key holds: the driven tank's and the opponent's (null: none). */
+export function splitArenaKey(key: string | null | undefined): {
+  tank: string | null;
+  enemy: string | null;
+} {
+  if (key === null || key === undefined) return { tank: null, enemy: null };
+  const at = key.indexOf(ENEMY_PART);
+  if (at < 0) return { tank: key, enemy: null };
+  return { tank: at === 0 ? null : key.slice(0, at), enemy: key.slice(at + ENEMY_PART.length) };
 }
 
 /**
@@ -116,12 +154,19 @@ export function addressText(address: FrameAddress, tank: string | null = null): 
   // area the frame stands (`workshop-address.ts`), already in its one spelling.
   if (address === '/workshop') return `${address}${tank ?? ''}`;
   const query: string[] = [];
-  if (tank !== null && (address === '/editor' || address === '/arena')) {
-    const ref = workshopReferenceOfKey(tank);
+  // Only the arena names an opponent; the editor's address takes the tank of a key that holds one.
+  const { tank: driven, enemy } = splitArenaKey(tank);
+  if (driven !== null && (address === '/editor' || address === '/arena')) {
+    const ref = workshopReferenceOfKey(driven);
     if (ref) {
       query.push(`tank=${ref.id}`);
       if (ref.version !== undefined) query.push(`version=${ref.version}`);
-    } else query.push(`tank=local:${encodeURIComponent(tank)}`);
+    } else query.push(`tank=local:${encodeURIComponent(driven)}`);
+  }
+  const opponent = address === '/arena' ? workshopReferenceOfKey(enemy) : null;
+  if (opponent) {
+    query.push(`enemy=${opponent.id}`);
+    if (opponent.version !== undefined) query.push(`enemy-version=${opponent.version}`);
   }
   return query.length > 0 ? `${address}?${query.join('&')}` : address;
 }

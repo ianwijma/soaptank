@@ -2,11 +2,13 @@ import { expect, test } from 'bun:test';
 import {
   addressOf,
   addressText,
+  arenaKey,
   entryScreen,
   parseAddress,
   parseAddressTank,
   parseLocalTank,
   popAction,
+  splitArenaKey,
   workshopReferenceOfKey,
   workshopTankKey,
   type FrameScreen,
@@ -185,6 +187,66 @@ test('a key that was forged in an address is no workshop tank, and no library id
   for (const bad of ['abc@x', 'abc@0', 'abc@1@2', 'a b', '@2', '', 'abc@'])
     expect(workshopReferenceOfKey(`\u0000workshop:${bad}`)).toBeNull();
   expect(workshopReferenceOfKey('\u0000workshop:abc@7')).toEqual({ id: 'abc', version: 7 });
+});
+
+test('the arena names its opponent: ?enemy=<id> and ?enemy=<id>&enemy-version=<n> beside the tank (decision 3)', () => {
+  const read = (search: string) => splitArenaKey(parseAddressTank(search, true));
+  const foe = workshopTankKey({ id: 'foe' });
+  const foe2 = workshopTankKey({ id: 'foe', version: 2 });
+  // The opponent alone, with a version, and beside a library tank or a workshop tank.
+  expect(read('?enemy=foe')).toEqual({ tank: null, enemy: foe });
+  expect(read('?enemy=foe&enemy-version=2')).toEqual({ tank: null, enemy: foe2 });
+  expect(read('?tank=local:L1&enemy=foe')).toEqual({ tank: 'L1', enemy: foe });
+  expect(read('?tank=abc&version=3&enemy=foe&enemy-version=2')).toEqual({
+    tank: workshopTankKey({ id: 'abc', version: 3 }),
+    enemy: foe2,
+  });
+  // No opponent: the key is the tank's, as it was before.
+  expect(parseAddressTank('?tank=local:L1', true)).toBe('L1');
+  expect(parseAddressTank('', true)).toBeNull();
+  // The editor's address has no opponent.
+  expect(parseAddressTank('?tank=local:L1&enemy=foe')).toBe('L1');
+  expect(parseAddressTank('?enemy=foe')).toBeNull();
+  // A forged or repeated opponent is none; the tank still reads.
+  for (const bad of [
+    'enemy=',
+    'enemy=a%20b',
+    'enemy=foe&enemy=bar',
+    'enemy=foe&enemy-version=0',
+    'enemy=foe&enemy-version=x',
+    'enemy=foe&enemy-version=1&enemy-version=2',
+    'enemy-version=2',
+    'enemy=local:L1',
+  ])
+    expect(read(`?tank=local:L1&${bad}`)).toEqual({ tank: 'L1', enemy: null });
+  // A library tank id that holds the opponent mark is no library id.
+  expect(parseLocalTank('?tank=local:a%01enemy:b')).toBeNull();
+});
+
+test('the arena address is written from the key and read back as the same key', () => {
+  const foe = workshopTankKey({ id: 'foe', version: 2 });
+  const cases: [string | null, string | null, string][] = [
+    [null, foe, '/arena?enemy=foe&enemy-version=2'],
+    ['L1', workshopTankKey({ id: 'foe' }), '/arena?tank=local:L1&enemy=foe'],
+    [
+      workshopTankKey({ id: 'abc', version: 3 }),
+      foe,
+      '/arena?tank=abc&version=3&enemy=foe&enemy-version=2',
+    ],
+    ['L1', null, '/arena?tank=local:L1'],
+  ];
+  for (const [tank, enemy, written] of cases) {
+    const key = arenaKey(tank, enemy);
+    expect(addressText('/arena', key)).toBe(written);
+    expect(parseAddressTank(written.slice(written.indexOf('?')), true)).toBe(key);
+    expect(splitArenaKey(key)).toEqual({ tank, enemy });
+  }
+  expect(arenaKey(null, null)).toBeNull();
+  expect(splitArenaKey(null)).toEqual({ tank: null, enemy: null });
+  // Only the arena has an opponent: another address never writes one.
+  const both = arenaKey('L1', foe);
+  expect(addressText('/editor', both)).not.toContain('enemy');
+  expect(addressText('/library', both)).toBe('/library');
 });
 
 test('an unknown address is refused wherever the frame is', () => {

@@ -34,7 +34,13 @@ import { HudEnvironmentSource, type HudEnvironment } from '@/game/services/hud-e
 import type { HudLayout } from '@/game/core/hud-layout';
 import type { WindowView } from '@/game/core/view-geometry';
 import { usePathname } from 'next/navigation';
-import { workshopReferenceOfKey, workshopTankKey, type FrameScreen } from '@/game/core/app-frame';
+import {
+  arenaKey,
+  splitArenaKey,
+  workshopReferenceOfKey,
+  workshopTankKey,
+  type FrameScreen,
+} from '@/game/core/app-frame';
 import { subscriptionOf, subscriptionOfId } from '@/game/core/subscriptions';
 import type { TankPageHandlers } from './workshop/tank-page';
 import type { PackHandlers } from './workshop/pack-install';
@@ -262,6 +268,10 @@ export default function GameShell() {
   // address to keep naming it; null for any other visit. `openToken` moves on every screen change,
   // so an answer of the workshop that comes in after the player went elsewhere is dropped.
   const [arenaTankKey, setArenaTankKey] = useState<string | null>(null);
+  // The key of the workshop tank the arena stands in the field as the opponent, which the address
+  // names (`enemy=<id>`, decision 3): a link to the arena, or "Fight it" on a tank's page. It is
+  // let go of when the field is started over; null for any other visit.
+  const [arenaEnemyKey, setArenaEnemyKey] = useState<string | null>(null);
   const openToken = useRef(0);
   // The token of the workshop tank an address is being opened on (0: none). The frame's history
   // gets no screen commit while it is set: a commit of the screen the player came from would be
@@ -623,6 +633,7 @@ export default function GameShell() {
       setWorld(null);
       setArenaChoice(null);
       setArenaTankKey(null);
+      setArenaEnemyKey(null);
       setArenaOpponent(null);
       opponentToPlace.current = false;
       arenaReturn.current = null;
@@ -881,8 +892,9 @@ export default function GameShell() {
   function restartArena() {
     if (!world?.arena) return;
     arenaSwitches.current = { invulnerable: world.invulnerable, enemyFire: world.enemyFire };
-    // A restart clears the field, the editor's opponent with it.
+    // A restart clears the field, the opponent with it: the address stops naming one.
     opponentToPlace.current = false;
+    setArenaEnemyKey(null);
     setWorld(null);
   }
   // The arena's World is made once the arena shows, however it was reached: the menu, Back or
@@ -928,6 +940,7 @@ export default function GameShell() {
     if (screen === 'arena') setWorld(null);
     setArenaChoice(tank);
     setArenaTankKey(null);
+    setArenaEnemyKey(null);
     showScreen('arena');
   }
   /**
@@ -1243,7 +1256,9 @@ export default function GameShell() {
     // files can bring the same id, and a link to it would open the other.
     const named = (tank: TankDesign, drafted: boolean) => {
       // (An id that starts with NUL would read back as a workshop tank's key: it has no address.)
-      if (tank.id === 'new' || tank.id.startsWith('\u0000')) return null;
+      // (Nor one with the arena key's opponent mark, `arenaKey`.)
+      if (tank.id === 'new' || tank.id.startsWith('\u0000') || tank.id.includes('\u0001'))
+        return null;
       const own = library.current.find((held) => held.id === tank.id);
       const found = own
         ? editorDraftKey(own) === editorDraftKey(tank)
@@ -1253,7 +1268,12 @@ export default function GameShell() {
     // A workshop tank opened by its address keeps naming itself (`?tank=<id>[&version=<n>]`).
     if (screen === 'creator' && editor?.workshopKey && editor.returnTo !== 'game')
       return editor.workshopKey;
-    if (screen === 'arena' && arenaTankKey && !arenaReturn.current) return arenaTankKey;
+    // The arena names the tank driven and the opponent standing in the field (`tank=`, `enemy=`).
+    if (screen === 'arena' && !arenaReturn.current && (arenaTankKey || arenaEnemyKey))
+      return arenaKey(
+        arenaTankKey ?? (arenaChoice ? named(arenaChoice, false) : null),
+        arenaEnemyKey,
+      );
     if (screen === 'creator' && editor?.slotTank && editor.returnTo !== 'game')
       return named(editor.slotTank, true);
     if (screen === 'arena' && arenaChoice && !arenaReturn.current) return named(arenaChoice, false);
@@ -1276,7 +1296,7 @@ export default function GameShell() {
     // At the start the address opens in the step that loads the profile, before the state holds it.
     const author = (profile ?? startedProfile.current)?.name;
     if (id === undefined) return edit(newEnemyTank(author), false, true);
-    if (workshopReferenceOfKey(id)) return openWorkshopTank(id, 'creator');
+    if (workshopReferenceOfKey(id)) return openWorkshopTank(id);
     const kept = library.current.find((own) => own.id === id);
     if (kept) return edit(kept, false, false);
     // A tank entered from a code is held as a draft, which the address names by the tank's id.
@@ -1288,7 +1308,7 @@ export default function GameShell() {
     edit(newEnemyTank(author), false, true);
   }
   /**
-   * The editor or the arena opens the workshop tank an address names (`?tank=<id>[&version=<n>]`).
+   * The editor opens the workshop tank an address names (`?tank=<id>[&version=<n>]`).
    * What the profile holds opens at once; another tank or version asks the workshop, and the screen
    * waits for the answer. If the player goes elsewhere meanwhile (`openToken` moved), the answer is
    * dropped. A tank that cannot be had opens what a missing library tank does, with a message.
@@ -1296,7 +1316,7 @@ export default function GameShell() {
    * an unsaved copy to edit (UNCONFIRMED: the plan does not say what the editor does with a tank
    * that is not the player's own), which saves as a tank of the player's own.
    */
-  function openWorkshopTank(key: string, target: 'creator' | 'arena', as?: 'try' | 'fight') {
+  function openWorkshopTank(key: string) {
     const reference = workshopReferenceOfKey(key);
     // At the start, the address opens in the same step that loads the profile, before the state
     // holds it: the profile just loaded is the one to look in.
@@ -1313,24 +1333,74 @@ export default function GameShell() {
       loading.current = 0;
       if (loaded.status !== 'ready') {
         setAddressNotice(loaded.message);
-        if (target === 'creator') edit(newEnemyTank(held.name), false, true);
-        else showScreen('arena');
+        edit(newEnemyTank(held.name), false, true);
         return;
       }
-      if (target === 'creator') return edit(loaded.design, false, false, key);
-      if (as !== 'fight' && drivableInArena(loaded.design)) {
-        setArenaChoice(loaded.design);
-        setArenaOpponent(null);
-        opponentToPlace.current = false;
-      } else {
-        // An enemy tank is fought: it stands in the field against the last-used player tank. The
-        // workshop page's "Fight it" asks for this on a tank marked for both roles too, which then
-        // stands there as an enemy (`avatar` off).
-        setArenaChoice(null);
-        setArenaOpponent({ ...loaded.design, avatar: false, id: ARENA_EDITOR_TEST_ID });
-        opponentToPlace.current = true;
+      edit(loaded.design, false, false, key);
+    });
+  }
+  /**
+   * The arena opens on what its address names (`?tank=…`, `enemy=…`, decision 3): the tank to
+   * drive, and the workshop tank to stand in the field as the opponent against it. A library tank
+   * is taken at once; a workshop tank is asked of the workshop (or the profile), the screen waits
+   * for the answers, and an answer that comes in after the player went elsewhere is dropped.
+   * A tank that cannot be had opens what a missing library tank does, with a message, and the
+   * other name still opens. A `tank=` that names an enemy-role tank is fought as the opponent, as
+   * it always was. "Try it" and "Fight it" on a workshop tank's page come here with a key each.
+   */
+  function openArenaWith(tankKey: string | null, enemyKey: string | null) {
+    const tankRef = workshopReferenceOfKey(tankKey),
+      enemyRef = workshopReferenceOfKey(enemyKey);
+    let local: TankDesign | undefined;
+    if (tankKey !== null && !tankRef) {
+      const kept = library.current.find((own) => own.id === tankKey);
+      if (kept && drivableInArena(kept)) local = kept;
+      else setAddressNotice(kept ? TANK_NOT_DRIVABLE : TANK_NOT_FOUND);
+    }
+    // At the start, the address opens in the same step that loads the profile, before the state
+    // holds it: the profile just loaded is the one to look in.
+    const held = profile ?? startedProfile.current;
+    if ((!tankRef && !enemyRef) || !held) {
+      if (local) setArenaChoice(local);
+      showScreen('arena');
+      return;
+    }
+    const token = ++openToken.current;
+    const answered = liveSession.current;
+    // Until it answers, the frame is still on the screen it came from, and its history waits: the
+    // screen the answer shows is the commit the sequencer is waiting for (see `loading`).
+    loading.current = token;
+    void Promise.all([
+      tankRef ? loadWorkshopTank(held, tankRef) : null,
+      enemyRef ? loadWorkshopTank(held, enemyRef) : null,
+    ]).then(([tank, enemy]) => {
+      // The player went elsewhere, or left this profile, while the workshop answered.
+      if (token !== openToken.current || answered !== liveSession.current) return;
+      loading.current = 0;
+      const failed = [tank, enemy].find((answer) => answer && answer.status !== 'ready');
+      if (failed && failed.status !== 'ready') setAddressNotice(failed.message);
+      if (local) setArenaChoice(local);
+      if (tank?.status === 'ready') {
+        if (drivableInArena(tank.design)) {
+          setArenaChoice(tank.design);
+          setArenaOpponent(null);
+          opponentToPlace.current = false;
+        } else {
+          // An enemy tank named as the tank is fought: it stands in the field against the
+          // last-used player tank.
+          setArenaChoice(null);
+          setArenaOpponent({ ...tank.design, avatar: false, id: ARENA_EDITOR_TEST_ID });
+          opponentToPlace.current = true;
+        }
+        setArenaTankKey(tankKey);
       }
-      setArenaTankKey(key);
+      if (enemy?.status === 'ready') {
+        // The opponent stands in the field as an enemy whatever roles the tank is marked for (a
+        // tank for both stands there with `avatar` off).
+        setArenaOpponent({ ...enemy.design, avatar: false, id: ARENA_EDITOR_TEST_ID });
+        opponentToPlace.current = true;
+        setArenaEnemyKey(enemyKey);
+      }
       showScreen('arena');
     });
   }
@@ -1388,14 +1458,14 @@ export default function GameShell() {
         ? 'Your library is full. Remove a tank to make room.'
         : 'This tank cannot be read by this version of the game.';
     },
-    onUse: (tank, as) =>
-      openWorkshopTank(
-        // The version the page shows, named: with none named, a tank of the player's own opens
-        // as its working copy and a subscription as the version held, not the one on the page.
-        workshopTankKey({ id: tank.id, version: tank.version.version }),
-        'arena',
-        as,
-      ),
+    onUse: (tank, as) => {
+      // The version the page shows, named: with none named, a tank of the player's own opens
+      // as its working copy and a subscription as the version held, not the one on the page.
+      const key = workshopTankKey({ id: tank.id, version: tank.version.version });
+      // "Fight it" names the tank as the opponent (`enemy=`), "Try it" as the tank to drive.
+      if (as === 'fight') openArenaWith(null, key);
+      else openArenaWith(key, null);
+    },
     // A report met 401: the pill and the account dialog ask again who is logged in.
     onLoginEnded: () => void account.retry(),
   };
@@ -1429,15 +1499,13 @@ export default function GameShell() {
       return leftText(leavePackProfile(profile, new Set(keep)).left);
     },
   };
-  /** The arena drives the tank `?tank=local:<id>` names; the last-used one when it names none. */
-  function openArenaOn(id: string | undefined) {
-    if (id !== undefined && workshopReferenceOfKey(id)) return openWorkshopTank(id, 'arena');
-    if (id !== undefined) {
-      const kept = library.current.find((own) => own.id === id);
-      if (kept && drivableInArena(kept)) setArenaChoice(kept);
-      else setAddressNotice(kept ? TANK_NOT_DRIVABLE : TANK_NOT_FOUND);
-    }
-    showScreen('arena');
+  /**
+   * The arena opens on its address: the tank it names (`?tank=…`) is driven, the last-used one
+   * when it names none, and the tank `enemy=` names stands in the field against it.
+   */
+  function openArenaOn(key: string | undefined) {
+    const { tank, enemy } = splitArenaKey(key);
+    openArenaWith(tank, enemy);
   }
   function run(command: FrameCommand) {
     if (command.type === 'push' || command.type === 'replace') {
