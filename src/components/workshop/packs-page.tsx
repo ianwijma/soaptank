@@ -15,12 +15,14 @@ import {
   weekTitle,
   type PosterColumn,
 } from '@/game/core/workshop-packs';
+import { newerWeek } from '@/game/core/pack-install';
 import { DELETED_USER } from '@/game/core/workshop-card';
 import { shareLink, type ShareResult } from '@/game/services/share-link';
 import { Icon } from '../ui';
 import { TankPreview } from '../tank-preview';
 import { useCardDesign } from './use-card-design';
-import { usePacks, type Load } from './use-packs';
+import { PackInstall, type PackHandlers } from './pack-install';
+import { usePacks, type Load, type PackList } from './use-packs';
 import { WorkshopNotice } from './workshop-notice';
 
 /** The square a tank of the poster is drawn in, in pixels. */
@@ -30,20 +32,25 @@ const ROW_ART_SIZE = 34;
  * The weekly packs page (mockup `mockups/v6/packs.png`; decisions 94, 111, 115, 116, 139): this
  * week's pack directly under the header, a poster of one column per tier, a ribbon of every earlier
  * week that scrolls, a "Back to this week" button while an earlier week is open, and Share. `week`
- * is the pack in the address (`/workshop/packs/2026-12-04`), or none for this week's. `actions` is
- * where the pack's own buttons go, next to Share.
+ * is the pack in the address (`/workshop/packs/2026-12-04`), or none for this week's. Next to Share
+ * are the pack's own buttons (subscribe, switch, leave: decisions 113, 114), and a notice says when
+ * a newer week than the subscribed one is out.
  */
 export function PacksPage({
   week: asked,
   onPlace,
-  actions,
+  packList,
+  handlers,
 }: {
   week: string | null;
   onPlace: (place: WorkshopPlace) => void;
-  actions?: (pack: WorkshopPack, current: boolean) => ReactNode;
+  packList: PackList;
+  handlers: PackHandlers;
 }) {
-  const { list, week, pack, retry } = usePacks(asked);
+  const { list } = packList;
+  const { week, pack, retry } = usePacks(asked, packList);
   const packs = list.status === 'ready' ? list.value : [];
+  const newer = newerWeek(packs, handlers.installedWeek);
   const goTo = (to: string | null) => onPlace({ page: 'packs', week: to });
 
   if (list.status === 'failed' && asked === null)
@@ -74,8 +81,20 @@ export function PacksPage({
             onLatest={() => goTo(null)}
           />
         ) : null}
+        {newer !== null && handlers.installedWeek !== null ? (
+          <NewWeek
+            week={newer}
+            installed={handlers.installedWeek}
+            shown={week === newer}
+            onSee={() => goTo(null)}
+          />
+        ) : null}
         {pack.status === 'ready' ? (
-          <PackHead pack={pack.value} earlier={earlier} actions={actions?.(pack.value, !earlier)} />
+          <PackHead
+            pack={pack.value}
+            earlier={earlier}
+            actions={<PackInstall key={pack.value.week} pack={pack.value} handlers={handlers} />}
+          />
         ) : (
           <p className="wk-pack-wait" role="status">
             {pack.status === 'loading' ? 'Loading the pack…' : ''}
@@ -87,6 +106,36 @@ export function PacksPage({
       ) : pack.status === 'failed' ? (
         <PackFailed load={pack} retry={retry} />
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The new-week notice (decision 114): a pack newer than the one the player is subscribed to is out.
+ * It says so and leads to the new pack; nothing changes until the player switches.
+ */
+function NewWeek({
+  week,
+  installed,
+  shown,
+  onSee,
+}: {
+  week: string;
+  installed: string;
+  shown: boolean;
+  onSee: () => void;
+}) {
+  return (
+    <div className="wk-newweek" role="status" data-testid="new-week">
+      <span className="wk-pill wk-pill-new">New</span>
+      <span>
+        <b>{weekTitle(week)}</b> is out. You are subscribed to {weekTitle(installed)}.
+      </span>
+      {shown ? null : (
+        <button type="button" className="editor-pill" onClick={onSee}>
+          See the new pack
+        </button>
+      )}
     </div>
   );
 }
