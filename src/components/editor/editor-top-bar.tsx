@@ -221,10 +221,11 @@ function OverflowMenu({
 
 /**
  * The top bar. Back, the name (tap to rename), Save, Undo, Redo, Enter tank code, Share and Test
- * in arena work; Publish is shown but off until its step. On the phone (`phone`) the bar is Back,
- * the name, Test and a menu: undo and redo sit on the canvas, and Save, Enter tank code, Share and
- * Publish are in the menu. In a run (`run`, decision 42) there is no Enter tank code, Share,
- * Publish or Test in arena: the tank is for the run, not for a code, the workshop or the arena.
+ * in arena and Play (quick play, row F7) work; Publish is shown but off until its step. On the
+ * phone (`phone`) the bar is Back, the name, Test, Play and a menu: undo and redo sit on the canvas,
+ * and Save, Enter tank code, Share and Publish are in the menu. In a run (`run`, decision 42) there
+ * is no Enter tank code, Share, Publish, Test in arena or Play: the tank is for the run, not for a
+ * code, the workshop, the arena or another run.
  */
 export function EditorTopBar({
   name,
@@ -244,6 +245,7 @@ export function EditorTopBar({
   onEnterCode,
   onShare,
   onTest,
+  onPlay,
   onPublish,
   roles,
 }: {
@@ -279,6 +281,8 @@ export function EditorTopBar({
   onShare: () => void;
   /** Tests the tank in the arena, or says what is missing. */
   onTest: () => void;
+  /** Starts quick play with the tank as it is, or says what is missing. */
+  onPlay: () => void;
   /** Opens Publish (saving first); absent where the game has no way to publish. */
   onPublish?: () => void;
 }) {
@@ -292,14 +296,19 @@ export function EditorTopBar({
           <NameSub draft={draft} saved={saved} />
         </EditorName>
         {run ? null : (
-          <button
-            type="button"
-            className="editor-orb primary"
-            aria-label="Test in arena"
-            onClick={onTest}
-          >
-            <Icon name="play" size={22} />
-          </button>
+          <>
+            <button
+              type="button"
+              className="editor-orb primary"
+              aria-label="Test in arena"
+              onClick={onTest}
+            >
+              <Icon name="target" size={22} />
+            </button>
+            <button type="button" className="editor-orb" aria-label="Play" onClick={onPlay}>
+              <Icon name="play" size={22} />
+            </button>
+          </>
         )}
         <OverflowMenu
           save={save}
@@ -379,8 +388,12 @@ export function EditorTopBar({
             Publish
           </button>
           <button type="button" className="editor-pill primary" onClick={onTest}>
-            <Icon name="play" size={20} />
+            <Icon name="target" size={20} />
             Test in arena
+          </button>
+          <button type="button" className="editor-pill" onClick={onPlay}>
+            <Icon name="play" size={20} />
+            Play
           </button>
         </>
       )}
