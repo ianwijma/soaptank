@@ -102,6 +102,8 @@ import {
   recordLevelReached,
   recordProgression,
   setFavorite,
+  typedProfileName,
+  PROFILE_NAME_MAX,
 } from '@/game/core/profile-validation';
 import type { UsableTank } from '@/game/simulation/usable-tanks';
 import { heardVolumes, unsetKeysNotice } from '@/game/core/settings-screen';
@@ -560,6 +562,17 @@ export default function GameShell() {
       if (save) persist(next);
       return next;
     });
+  }
+  /**
+   * "Your name" in the account window (decision 171): the profile's name, which is the author of
+   * the tanks built from now on (decision 157). It is not the public handle (decision 121).
+   * Answers with the reason when the name is not one.
+   */
+  function renameProfile(name: string): string | null {
+    const typed = typedProfileName(name);
+    if (typed === null) return `A name has 1 to ${PROFILE_NAME_MAX} characters.`;
+    updateProfile((p) => ({ ...p, name: typed }));
+    return null;
   }
   // The library sync (decision 168) reads and changes the profile at once, between its calls to the
   // account, so it keeps its own view of the latest profile (a change made through `updateProfile`
@@ -1897,7 +1910,12 @@ export default function GameShell() {
         <AccountPill session={account} onOpen={() => setAccountOpen(true)} covered={accountOpen} />
       ) : null}
       {pack && profile && accountOpen ? (
-        <AccountDialog session={account} onClose={() => setAccountOpen(false)} />
+        <AccountDialog
+          session={account}
+          onClose={() => setAccountOpen(false)}
+          profileName={profile.name}
+          onRename={renameProfile}
+        />
       ) : null}
       {pack && profile && importItems && !accountOpen ? (
         <ImportDialog

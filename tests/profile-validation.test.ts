@@ -5,6 +5,7 @@ import {
   levelOfProgression,
   recordLevelReached,
   recordProgression,
+  typedProfileName,
   validHighestLevel,
   validateDesign,
   validateProfile,
@@ -26,6 +27,16 @@ test('a stored design may hold the new code or an old one (older design file), n
   expect(validateDesign(design(`ST2.${'A'.repeat(MAX_CODE_LENGTH)}`))).toBe(false);
   expect(validateDesign(design(12))).toBe(false);
   expect(validateDesign(design('plain text'))).toBe(false);
+});
+
+test('a typed profile name is trimmed, 1 to 40 characters, and refused otherwise (decision 171)', () => {
+  expect(typedProfileName('Ada')).toBe('Ada');
+  expect(typedProfileName('  Ada Lovelace  ')).toBe('Ada Lovelace');
+  expect(typedProfileName('x'.repeat(40))).toBe('x'.repeat(40));
+  expect(typedProfileName(' ' + 'x'.repeat(40) + ' ')).toBe('x'.repeat(40));
+  expect(typedProfileName('x'.repeat(41))).toBeNull();
+  expect(typedProfileName('')).toBeNull();
+  expect(typedProfileName(' \t\n ')).toBeNull();
 });
 
 test('a stored highest level is kept, raised to what the progression shows, and bounded', () => {
