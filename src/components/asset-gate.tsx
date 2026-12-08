@@ -23,7 +23,11 @@ export function AssetGate({
     setError('');
     const started = startOneProfile();
     if (!started.ok) {
-      setError(started.reason);
+      setError(
+        started.reason === PROFILE_CHANGED
+          ? 'The profile changed in another tab. Press Play again.'
+          : started.reason,
+      );
       return;
     }
     setProgress(0);

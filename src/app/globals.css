@@ -2844,22 +2844,6 @@ p {
     width: 340px;
     padding: 12px 10px 8px;
   }
-  /* The column does not widen for a long name, which is cut short instead. */
-  .slot-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .slot-row {
-    flex-wrap: wrap;
-  }
-  .slot-text {
-    flex: 1 1 110px;
-  }
-  .slot-actions {
-    margin-left: auto;
-  }
-  .profile-dialog {
-    width: min(400px, 100%);
-  }
 }
 
 /* The start screen's links to the terms and privacy pages, under the panel. */

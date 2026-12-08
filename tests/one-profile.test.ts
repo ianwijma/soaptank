@@ -228,10 +228,35 @@ test('a profile that changes between the first look and its removal is left, and
     const result = migrateToOneProfile();
     expect(result.state).toBe('skipped');
     storage.onGet = undefined;
-    // Slot 2 was removed before slot 3 was looked at again; slot 3 holds the new profile, slot 1 is
-    // intact, and no marker is set, so the next run finishes the job from what is there then.
+    // Every slot is looked at again before the first removal, so nothing at all was deleted: slot 2
+    // is still there, slot 3 holds the new profile, slot 1 is intact, and no marker is set, so the
+    // next run starts again from what is there then.
+    expect(slotsHeld(storage)).toEqual([1, 2, 3]);
     expect(stored(storage, 3)).toContain('Zed');
+    expect(stored(storage, 2)).toContain('Bea');
     expect(stored(storage, 1)).toContain('Ann');
+    expect(storage.items.has(MARKER)).toBe(false);
+  });
+});
+
+test('a profile that changes in the moment between the last check and its removal stops it part way', () => {
+  withStorage((storage) => {
+    put(storage, 1, profile('a', 'Ann'));
+    put(storage, 2, profile('b', 'Bea'));
+    put(storage, 3, profile('c', 'Cy'));
+    storage.items.set(SELECTED, '1');
+    const kept = stored(storage, 1);
+    // The third look at slot 3 (the first was the read of every slot, the second the check before
+    // the first removal) finds another profile there: slot 2 is gone already, slot 3 is left.
+    let reads = 0;
+    storage.onGet = (name) => {
+      if (name === key(3) && ++reads === 3) put(storage, 3, profile('z', 'Zed'));
+    };
+    const result = migrateToOneProfile();
+    storage.onGet = undefined;
+    expect(result).toEqual({ state: 'failed', removed: [2] });
+    expect(stored(storage, 3)).toContain('Zed');
+    expect(stored(storage, 1)).toBe(kept!);
     expect(storage.items.has(MARKER)).toBe(false);
   });
 });
@@ -307,19 +332,74 @@ test('Play on a fresh browser makes the one profile in the first slot', () => {
   });
 });
 
-test('with unexpected data Play still starts the profile the game would have played, deleting nothing', () => {
+test('with unexpected data Play starts the profile the game would have played and writes nothing', () => {
   withStorage((storage) => {
     put(storage, 1, profile('a', 'Ann'));
     put(storage, 2, profile('b', 'Bea'));
     storage.items.set(key(3), '{not json');
     storage.items.set(SELECTED, '2');
+    const before = snapshot(storage);
     const started = startOneProfile(1_800_000_000_000);
     expect(started).toEqual({
       ok: true,
       choice: { slot: 2, saved: true, expect: { state: 'ok', id: 'b' } },
     });
-    expect(slotsHeld(storage)).toEqual([1, 2, 3]);
-    expect(stored(storage, 3)).toBe('{not json');
+    // Not a stamp, not the selection, no marker: the data is as it was.
+    expect(snapshot(storage)).toEqual(before);
+  });
+});
+
+test('a profile that cannot be loaded is never replaced by a new one, which a later fix could then delete it for', () => {
+  withStorage((storage) => {
+    // Slot 1 was played last and now cannot be loaded (a newer game wrote it); the others are empty.
+    storage.items.set(
+      key(1),
+      JSON.stringify({ ...profileRecord(profile('a', 'Ann')), version: 999 }),
+    );
+    storage.items.set(SELECTED, '1');
+    const before = snapshot(storage);
+    expect(startOneProfile(1_800_000_000_000)).toEqual({
+      ok: true,
+      choice: { slot: null, saved: false, expect: null },
+    });
+    // No profile was made in slot 2, the selection stays on the broken one, no marker.
+    expect(snapshot(storage)).toEqual(before);
+    // The game is fixed: the profile loads again and it is the one the game plays, as it was.
+    storage.items.set(key(1), JSON.stringify(profileRecord(profile('a', 'Ann'))));
+    const started = startOneProfile(1_800_000_001_000);
+    expect(started.ok && started.choice.slot).toBe(1);
+    expect(slotsHeld(storage)).toEqual([1]);
+    expect(JSON.parse(stored(storage, 1)!).name).toBe('Ann');
+  });
+});
+
+test('with a broken profile and a healthy one, Play plays the healthy one and leaves the selection alone', () => {
+  withStorage((storage) => {
+    storage.items.set(key(1), '{not json');
+    put(storage, 2, profile('b', 'Bea'));
+    storage.items.set(SELECTED, '1');
+    const before = snapshot(storage);
+    expect(startOneProfile(1_800_000_000_000)).toEqual({
+      ok: true,
+      choice: { slot: 2, saved: true, expect: { state: 'ok', id: 'b' } },
+    });
+    expect(snapshot(storage)).toEqual(before);
+  });
+});
+
+test('with several profiles and no clear selection nothing is deleted, however often Play is pressed', () => {
+  withStorage((storage) => {
+    put(storage, 1, profile('a', 'Ann'));
+    put(storage, 2, profile('b', 'Bea'));
+    const before = snapshot(storage);
+    for (let press = 0; press < 3; press++) {
+      expect(startOneProfile(1_800_000_000_000)).toEqual({
+        ok: true,
+        choice: { slot: 1, saved: true, expect: { state: 'ok', id: 'a' } },
+      });
+      // The selection is not written, so the next press is as unclear as this one.
+      expect(snapshot(storage)).toEqual(before);
+    }
   });
 });
 
