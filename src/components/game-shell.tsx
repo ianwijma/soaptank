@@ -1252,17 +1252,19 @@ export default function GameShell() {
           version: held.version,
         }))
       : [],
+    isHeld: (id) => !!profile && !!subscriptionOfId(profile.subscriptions, id),
+    // The change is made on the newest profile (an update queued since the last render is not lost);
+    // the sentence is of the profile the player saw.
     onInstall: (pack, keep) => {
       if (!profile) return '';
-      const result = installPackProfile(profile, pack, new Set(keep), Date.now());
-      updateProfile(() => result.profile);
-      return installedText(result.done);
+      const now = Date.now();
+      updateProfile((p) => installPackProfile(p, pack, new Set(keep), now).profile);
+      return installedText(installPackProfile(profile, pack, new Set(keep), now).done);
     },
     onLeave: (keep) => {
       if (!profile) return '';
-      const result = leavePackProfile(profile, new Set(keep));
-      updateProfile(() => result.profile);
-      return leftText(result.left);
+      updateProfile((p) => leavePackProfile(p, new Set(keep)).profile);
+      return leftText(leavePackProfile(profile, new Set(keep)).left);
     },
   };
   /** The arena drives the tank `?tank=local:<id>` names; the last-used one when it names none. */

@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { packTanks } from '@/game/core/pack-install';
 import type { WorkshopPack } from '@/game/core/workshop-api';
 import { weekTitle } from '@/game/core/workshop-packs';
 import { Dialog } from '../ui';
@@ -21,6 +22,8 @@ export interface PackHandlers {
   installedWeek: string | null;
   /** The tanks of that pack the player still holds, in library order. */
   held: PackHeld[];
+  /** Whether the library holds this workshop tank, from a pack or chosen. */
+  isHeld: (id: string) => boolean;
   /** Subscribes to the pack's tanks; the old pack's tanks leave, except the ids in `keep`. */
   onInstall: (pack: WorkshopPack, keep: string[]) => string;
   /** Leaves the installed pack; its tanks go, except the ids in `keep`. */
@@ -35,17 +38,35 @@ export interface PackHandlers {
 export function PackInstall({ pack, handlers }: { pack: WorkshopPack; handlers: PackHandlers }) {
   const [dialog, setDialog] = useState<'switch' | 'leave' | null>(null);
   const [said, setSaid] = useState('');
+  const wrap = useRef<HTMLSpanElement>(null);
+  // After a switch or a leave the button that opened the window is gone: focus goes to the new first one.
+  const [refocus, setRefocus] = useState(0);
+  useEffect(() => {
+    if (refocus > 0) wrap.current?.querySelector('button')?.focus();
+  }, [refocus]);
   const here = handlers.installedWeek === pack.week;
   const other = handlers.installedWeek !== null && !here;
+  // Tanks of this pack the library does not hold: a full library or an unreadable code left them out,
+  // or the player removed them. One press adds them.
+  const missing = packTanks(pack).filter((tank) => !handlers.isHeld(tank.id)).length;
   const subscribe = () =>
     other && handlers.held.length > 0 ? setDialog('switch') : setSaid(handlers.onInstall(pack, []));
   return (
-    <span className="wk-install">
+    <span className="wk-install" ref={wrap}>
       {here ? (
         <>
           <span className="wk-pill wk-pill-ok" data-testid="pack-subscribed">
             Subscribed to this pack
           </span>
+          {missing > 0 ? (
+            <button
+              type="button"
+              className="editor-pill primary"
+              onClick={() => setSaid(handlers.onInstall(pack, []))}
+            >
+              Add the {missing} missing
+            </button>
+          ) : null}
           <button type="button" className="editor-pill" onClick={() => setDialog('leave')}>
             Leave pack
           </button>
@@ -68,6 +89,7 @@ export function PackInstall({ pack, handlers }: { pack: WorkshopPack; handlers: 
           onConfirm={(keep) => {
             setSaid(dialog === 'switch' ? handlers.onInstall(pack, keep) : handlers.onLeave(keep));
             setDialog(null);
+            setRefocus((n) => n + 1);
           }}
         />
       ) : null}

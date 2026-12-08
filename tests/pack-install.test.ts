@@ -286,7 +286,8 @@ describe('what the page says', () => {
 
   test('switching and leaving say what left and what stayed', () => {
     const held = installPack([], WEEK_49).subscriptions;
-    expect(installedText(installPack(held, WEEK_50))).toContain('3 tanks of the old pack left.');
+    // a2 is in the new pack too, so it is there again: only a1 and b1 left.
+    expect(installedText(installPack(held, WEEK_50))).toContain('2 tanks of the old pack left.');
     expect(leftText(leavePack(held, new Set(['a1'])))).toBe(
       '2 tanks left your library. 1 tank stayed.',
     );

@@ -154,7 +154,9 @@ export function installedText(done: PackInstalled): string {
   if (done.full > 0) parts.push(`Your library is full: ${tanksOf(done.full)} did not fit.`);
   if (done.unreadable > 0)
     parts.push(`${tanksOf(done.unreadable)} cannot be read by this version of the game.`);
-  if (done.removed.length > 0) parts.push(`${tanksOf(done.removed.length)} of the old pack left.`);
+  // A tank of the old pack that the new one has too is there again: it did not leave.
+  const gone = done.removed.filter((id) => !done.added.includes(id)).length;
+  if (gone > 0) parts.push(`${tanksOf(gone)} of the old pack left.`);
   return parts.join(' ');
 }
 

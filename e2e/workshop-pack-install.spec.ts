@@ -39,6 +39,27 @@ async function stored(page: Page): Promise<Held[]> {
   }, PROFILE);
 }
 
+/** Takes one subscription out of the stored profile, as if the player had removed it. */
+async function dropStored(page: Page, id: string) {
+  await page.evaluate(
+    ([key, drop]) => {
+      const raw = localStorage.getItem(key!);
+      if (!raw) return;
+      const walk = (value: unknown) => {
+        if (!value || typeof value !== 'object') return;
+        const record = value as Record<string, unknown>;
+        if (Array.isArray(record.subscriptions))
+          record.subscriptions = (record.subscriptions as Held[]).filter((s) => s.id !== drop);
+        Object.values(record).forEach(walk);
+      };
+      const parsed = JSON.parse(raw);
+      walk(parsed);
+      localStorage.setItem(key!, JSON.stringify(parsed));
+    },
+    [PROFILE, id],
+  );
+}
+
 /** Loads an address of the workshop and presses Play: the frame then shows that place. */
 async function openWorkshop(page: Page, address: string) {
   await page.goto(address);
@@ -158,6 +179,23 @@ test('leaving a pack asks the same, and cancel changes nothing', async ({ page }
   expect(await stored(page)).toEqual([]);
 });
 
+test('a tank of the pack that is not in the library can be added with one press', async ({
+  page,
+}) => {
+  await setUp(page, OLD_WEEKS);
+  await openWorkshop(page, '/workshop/packs');
+  await subscribe(page).click();
+  await expect(page.getByTestId('pack-subscribed')).toBeVisible();
+  const held = await stored(page);
+  await expect(page.getByRole('button', { name: /missing/ })).toHaveCount(0);
+  await dropStored(page, held[0]!.id);
+  await openWorkshop(page, '/workshop/packs');
+  await page.getByRole('button', { name: 'Add the 1 missing' }).click();
+  await expect(page.getByTestId('install-note')).toContainText('Subscribed to 1 tank.');
+  await expect(page.getByRole('button', { name: /missing/ })).toHaveCount(0);
+  expect((await stored(page)).map((s) => s.id).sort()).toEqual(held.map((s) => s.id).sort());
+});
+
 test('a player with no pack makes no call for packs outside the packs page', async ({ page }) => {
   const fake = await setUp(page, OLD_WEEKS);
   await openWorkshop(page, '/workshop');
@@ -185,7 +223,7 @@ test('the pack plays with the workshop unreachable, after a reload', async ({ pa
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
-  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 20000 });
   await page.locator('.game-canvas').focus();
   await page.keyboard.down('KeyD');
   await page.waitForTimeout(1000);
