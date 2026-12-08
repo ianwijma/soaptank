@@ -1,19 +1,25 @@
 'use client';
 import { useMemo } from 'react';
-import { workshopPlaceOf, type WorkshopPlace } from '@/game/core/workshop-address';
+import { BROWSE_PLACE, workshopPlaceOf, type WorkshopPlace } from '@/game/core/workshop-address';
 import { BubbleText, Icon } from '../ui';
 import '../editor/editor.css';
+import { newerWeek } from '@/game/core/pack-install';
 import { BrowsePage } from './browse-page';
+import type { PackHandlers } from './pack-install';
+import { PacksPage } from './packs-page';
 import { PublisherPage } from './publisher-page';
 import { TankPage, type TankPageHandlers } from './tank-page';
+import { usePackList } from './use-packs';
 import './workshop.css';
+
+const PACKS_PLACE: WorkshopPlace = { page: 'packs', week: null };
 
 /**
  * The workshop's screen (step 9, workstream G): the one area of the frame at `/workshop`, filling
  * the window beside the stage like the new editor. `tail` is where in the area the player is (the
- * list with its filters, a tank, a publisher), in the one spelling `core/workshop-address.ts`
- * gives; the frame carries it in the address, and `onPlace` is the page's way to move to another
- * place (the frame pushes it like any other change of address).
+ * list with its filters, a tank, a publisher, the weekly packs), in the one spelling
+ * `core/workshop-address.ts` gives; the frame carries it in the address, and `onPlace` is the
+ * page's way to move to another place (the frame pushes it like any other change of address).
  */
 export function WorkshopScreen({
   tail,
@@ -21,6 +27,7 @@ export function WorkshopScreen({
   onBack,
   backLabel = 'Menu',
   tankHandlers,
+  packHandlers,
 }: {
   tail: string | null;
   onPlace: (place: WorkshopPlace) => void;
@@ -28,8 +35,16 @@ export function WorkshopScreen({
   backLabel?: string;
   /** What the tank page does with a tank besides showing it: subscribe, copy, try. */
   tankHandlers: TankPageHandlers;
+  /** What the packs page does to the library: subscribe to a pack, switch, leave. */
+  packHandlers: PackHandlers;
 }) {
   const place = useMemo(() => workshopPlaceOf(tail), [tail]);
+  // The list of weeks is asked for on the packs page, and for a player with a pack installed, who is
+  // told when a newer week is out (decision 114). Anyone else makes no call for it.
+  const packList = usePackList(place.page === 'packs' || packHandlers.installedWeek !== null);
+  const newWeek =
+    packList.list.status === 'ready' &&
+    newerWeek(packList.list.value, packHandlers.installedWeek) !== null;
   return (
     <div className="workshop-screen" data-testid="workshop-screen" data-place={place.page}>
       <header className="wk-top">
@@ -40,9 +55,35 @@ export function WorkshopScreen({
         <h1 className="wk-title">
           <BubbleText size={30}>Workshop</BubbleText>
         </h1>
+        <nav className="wk-tabs" aria-label="Workshop">
+          <button
+            type="button"
+            className="editor-chip wk-tab"
+            aria-pressed={place.page === 'browse'}
+            onClick={() => onPlace(BROWSE_PLACE)}
+          >
+            Browse
+          </button>
+          <button
+            type="button"
+            className="editor-chip wk-tab"
+            aria-pressed={place.page === 'packs'}
+            onClick={() => onPlace(PACKS_PLACE)}
+          >
+            Weekly pack
+            {newWeek ? <span className="wk-pill wk-pill-new">New</span> : null}
+          </button>
+        </nav>
       </header>
       {place.page === 'browse' ? (
         <BrowsePage filters={place.filters} onPlace={onPlace} />
+      ) : place.page === 'packs' ? (
+        <PacksPage
+          week={place.week}
+          onPlace={onPlace}
+          packList={packList}
+          handlers={packHandlers}
+        />
       ) : place.page === 'tank' ? (
         <TankPage
           // Another tank or version is another page: nothing of the last one stays.

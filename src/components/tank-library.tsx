@@ -45,6 +45,7 @@ export function TankLibrary({
   onDelete,
   onBack,
   accountSection,
+  onWorkshop,
 }: {
   /** The account's own library, shown only while logged in (`AccountLibrarySection`). */
   accountSection?: ReactNode;
@@ -69,6 +70,8 @@ export function TankLibrary({
   onTry: (t: TankDesign) => void;
   onDelete: (tank: TankDesign) => void;
   onBack: () => void;
+  /** Opens the workshop (decision 150), to find tanks by others for this library. */
+  onWorkshop: () => void;
 }) {
   const [error, setError] = useState(''),
     [deleting, setDeleting] = useState<TankDesign | null>(null),
@@ -101,11 +104,11 @@ export function TankLibrary({
           <Icon name="back" size={20} />
         </button>
         <h2 className="library-title">MY TANKS</h2>
-        <button
-          type="button"
-          className="editor-pill library-top-first"
-          onClick={() => setPasting(true)}
-        >
+        <button type="button" className="editor-pill library-top-first" onClick={onWorkshop}>
+          <Icon name="workshop" size={16} />
+          BROWSE WORKSHOP
+        </button>
+        <button type="button" className="editor-pill" onClick={() => setPasting(true)}>
           ENTER TANK CODE
         </button>
         <label className="editor-pill">

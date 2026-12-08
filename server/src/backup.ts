@@ -3,7 +3,6 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -11,7 +10,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Connection } from './db';
-import { defaultMigrationsFolder } from './migrate';
+import { knownMigrationCount } from './migrate';
 
 /**
  * Backups of the one SQLite file (plan BE7; decision 12: the target is a folder in the homelab, and
@@ -63,14 +62,6 @@ function migrationsRun(sqlite: Database): number | null {
   } catch {
     return null;
   }
-}
-
-/** The number of migrations this program knows (the journal next to it). */
-function migrationsKnown(): number {
-  const journal = JSON.parse(
-    readFileSync(join(defaultMigrationsFolder(), 'meta', '_journal.json'), 'utf8'),
-  ) as { entries: unknown[] };
-  return journal.entries.length;
 }
 
 /**
@@ -180,9 +171,9 @@ export function restoreDatabase(
   const backup = new Database(backupFile, { readonly: true, strict: true });
   const run = migrationsRun(backup);
   backup.close();
-  if (run! > migrationsKnown())
+  if (run! > knownMigrationCount())
     throw new Error(
-      `${backupFile} has more migrations (${run}) than this program knows (${migrationsKnown()}): restore it with the image that made it, or a newer one.`,
+      `${backupFile} has more migrations (${run}) than this program knows (${knownMigrationCount()}): restore it with the image that made it, or a newer one.`,
     );
   for (const side of ['-wal', '-shm'])
     if (existsSync(databasePath + side))

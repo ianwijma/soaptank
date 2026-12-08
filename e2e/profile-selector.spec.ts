@@ -499,8 +499,8 @@ test('the menu offers the profiles as a fifth round button in the stage, in the 
   const button = profilesButton(page);
   await expect(button).toHaveCount(1);
   // It is one of the menu's round buttons, inside the stage, in the same style as the others.
-  // Six since step 8: the test arena's button came after it.
-  await expect(page.locator('[data-menu-control]')).toHaveCount(6);
+  // Six since step 8: the test arena's button came after it. Seven since step 9: the workshop's.
+  await expect(page.locator('[data-menu-control]')).toHaveCount(7);
   await expect(page.locator('.main-stage [data-menu-control="profiles_btn"]')).toHaveCount(1);
   await expect(button).toHaveClass(/menu-orb/);
   const [profiles, settings] = await Promise.all([

@@ -103,6 +103,42 @@ export interface WorkshopTank {
   versions: WorkshopVersionSummary[];
 }
 
+/** A weekly pack in the list of packs: no tanks, only what is needed to find it (`GET /packs`). */
+export interface WorkshopPackSummary {
+  /** The date of the pack's Friday, `2026-12-04` (decision 111). */
+  week: string;
+  /** The tanks per tier the pack was built with (a server setting, decision 112). */
+  perTier: number;
+  /** When the server built it, in milliseconds since 1970. */
+  builtAt: number;
+  /** The tanks in it now (a removed tank is not counted). */
+  tanks: number;
+}
+
+/** One tank of a pack, as the pack froze it: this version, this name, this code. */
+export interface WorkshopPackTank {
+  /** The place in its tier, from 1. A gap is a tank that was removed after the pack was built. */
+  rank: number;
+  id: string;
+  version: number;
+  name: string;
+  publisher: WorkshopPublisher;
+  code: string;
+}
+
+export interface WorkshopPackTier {
+  tier: number;
+  tanks: WorkshopPackTank[];
+}
+
+/** One weekly pack (`GET /packs/<week>`): only the tiers that have a tank are listed. */
+export interface WorkshopPack {
+  week: string;
+  perTier: number;
+  builtAt: number;
+  tiers: WorkshopPackTier[];
+}
+
 /**
  * A publisher's page (decisions 107, 108, 122): who, and how many tanks and uses their page counts.
  * The totals are of the tanks the page lists (a hidden or removed tank is in neither).
@@ -196,6 +232,24 @@ export function workshopTankPath(id: string, version?: number): string {
   if (version === undefined) return `/tanks/${id}`;
   if (!wholeNumber(version, 1, 999_999_999)) throw new WorkshopAnswerError('not a version number');
   return `/tanks/${id}/versions/${version}`;
+}
+
+const PACK_WEEK = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Whether the text is a real calendar date in the form a pack is addressed by (`2026-12-04`). */
+export function isPackWeek(week: unknown): week is string {
+  if (typeof week !== 'string' || !PACK_WEEK.test(week)) return false;
+  const date = new Date(`${week}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === week;
+}
+
+/** The path of the list of weekly packs, the newest first. */
+export const WORKSHOP_PACKS_PATH = '/packs';
+
+/** The path of one weekly pack, by its date. */
+export function workshopPackPath(week: string): string {
+  if (!isPackWeek(week)) throw new WorkshopAnswerError('a pack is addressed by a date');
+  return `/packs/${week}`;
 }
 
 /** The path of a publisher's page data (`GET /publishers/<id>`; the name part is ignored there). */
@@ -374,5 +428,90 @@ export function readWorkshopTank(value: unknown): WorkshopTank {
       statsVersion: count(version.statsVersion, 'the stats version'),
     },
     versions: o.versions.map(readSummary),
+  };
+}
+
+/** The most packs a list is read for, and the most tanks one pack is read with (an absurd answer stops). */
+const MAX_PACKS = 5000;
+const MAX_PACK_TANKS = 1000;
+const readWeek = (value: unknown): string => {
+  if (!isPackWeek(value)) throw new WorkshopAnswerError('a pack week is not a date');
+  return value;
+};
+
+/** The list of packs, the newest first as the server sends it; one week once. */
+export function readWorkshopPackList(value: unknown): WorkshopPackSummary[] {
+  const o = record(value, 'the list of packs');
+  if (!Array.isArray(o.items) || o.items.length > MAX_PACKS)
+    throw new WorkshopAnswerError('the packs are not a list of a usable length');
+  const seen = new Set<string>();
+  const packs: WorkshopPackSummary[] = [];
+  for (const entry of o.items) {
+    const item = record(entry, 'a pack');
+    const week = readWeek(item.week);
+    if (seen.has(week)) continue;
+    seen.add(week);
+    packs.push({
+      week,
+      perTier: count(item.perTier, 'the tanks per tier', 1),
+      builtAt: count(item.builtAt, 'a time'),
+      tanks: count(item.tanks, 'the tank count'),
+    });
+  }
+  return packs;
+}
+
+/** The largest time a Date can hold; a build time past it cannot be written out. */
+const MAX_DATE_MS = 8.64e15;
+const readBuiltAt = (value: unknown): number => {
+  const at = count(value, 'a time');
+  if (at > MAX_DATE_MS) throw new WorkshopAnswerError('a time is out of range');
+  return at;
+};
+
+/** One pack. The tiers come in order and once each, their tanks by rank; any other shape is refused. */
+export function readWorkshopPack(value: unknown): WorkshopPack {
+  const o = record(value, 'the pack');
+  if (!Array.isArray(o.tiers) || o.tiers.length > TIER_COUNT)
+    throw new WorkshopAnswerError('the tiers are not a list of a usable length');
+  let total = 0;
+  let lastTier = 0;
+  const seen = new Set<string>();
+  const tiers = o.tiers.map((entry): WorkshopPackTier => {
+    const tier = record(entry, 'a tier');
+    const number = readTier(tier.tier);
+    if (number <= lastTier) throw new WorkshopAnswerError('the tiers are not in order');
+    lastTier = number;
+    if (!Array.isArray(tier.tanks)) throw new WorkshopAnswerError('a tier has no list of tanks');
+    total += tier.tanks.length;
+    if (total > MAX_PACK_TANKS) throw new WorkshopAnswerError('the pack holds too many tanks');
+    let lastRank = 0;
+    return {
+      tier: number,
+      tanks: tier.tanks.map((raw): WorkshopPackTank => {
+        const tank = record(raw, 'a pack tank');
+        const rank = count(tank.rank, 'a rank', 1);
+        if (rank <= lastRank) throw new WorkshopAnswerError('the ranks are not in order');
+        lastRank = rank;
+        const id = readId(tank.id);
+        // A tank is in a pack once: a second place for it would be a pack the page cannot draw.
+        if (seen.has(id)) throw new WorkshopAnswerError('a tank is in the pack twice');
+        seen.add(id);
+        return {
+          rank,
+          id,
+          version: count(tank.version, 'a version', 1),
+          name: text(tank.name, 'a name'),
+          publisher: readPublisher(tank.publisher),
+          code: readCode(tank.code),
+        };
+      }),
+    };
+  });
+  return {
+    week: readWeek(o.week),
+    perTier: count(o.perTier, 'the tanks per tier', 1),
+    builtAt: readBuiltAt(o.builtAt),
+    tiers,
   };
 }
