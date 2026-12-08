@@ -7,6 +7,7 @@ import {
   handleProblem,
   hideLabel,
   hideOutcomeText,
+  ownPlace,
   publisherEmptyText,
   publisherLink,
   totalsText,
@@ -80,6 +81,17 @@ describe('the words of the page', () => {
     expect(reportOutcomeText({ status: 'login' })).toBe(
       'Log in from the main menu to report a tank.',
     );
+  });
+
+  test('the header pill leads a player with a handle to their own page, one with none to the dialog', () => {
+    expect(ownPlace({ id: 'acc-1', handle: 'ann' })).toMatchObject({
+      page: 'publisher',
+      id: 'acc-1',
+      name: 'ann',
+    });
+    // Nothing published yet: there is no page (the server answers 404), so no place.
+    expect(ownPlace({ id: 'acc-1', handle: null })).toBeNull();
+    expect(ownPlace({ id: 'acc-1', handle: '' })).toBeNull();
   });
 
   test('the empty page says whose it is, and that filters are why', () => {

@@ -41,10 +41,16 @@ export function AccountPill({
   session,
   onOpen,
   covered = false,
+  placement = 'corner',
+  opensPage = false,
 }: {
   session: AccountSession;
   onOpen: () => void;
   covered?: boolean;
+  /** `corner`: the menu's, in the window's top left. `header`: in a page's header bar, at its end. */
+  placement?: 'corner' | 'header';
+  /** The press leads to the player's own page (the workshop's header) instead of the dialog. */
+  opensPage?: boolean;
 }) {
   const { state } = useAccountState(session);
   // A build without the API's address has no login to offer, so no pill to a dead end.
@@ -55,10 +61,17 @@ export function AccountPill({
       type="button"
       className="editor-pill account-pill"
       data-account={state.status}
+      data-placement={placement}
       data-covered={covered || undefined}
       aria-hidden={covered || undefined}
       tabIndex={covered ? -1 : undefined}
-      aria-label={label === 'Log in' ? 'Account: log in' : `Account: ${label}`}
+      aria-label={
+        label === 'Log in'
+          ? 'Account: log in'
+          : opensPage
+            ? `Account: ${label}, your page`
+            : `Account: ${label}`
+      }
       onClick={onOpen}
     >
       <span className="account-pill-dot" aria-hidden="true" />
