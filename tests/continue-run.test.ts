@@ -117,13 +117,15 @@ describe('findSavedRun', () => {
     expect(await findSavedRun(1, 'ann', slot(odd))).toEqual(outdated);
   });
 
-  test('gives every enemy source an old save had chosen, the subscribed one too (decision 161)', async () => {
+  // Decision 176 changed what a save that had the subscribed tanks on restarts with: the weekly pack
+  // too, so the restarted run fights the same tanks. Every other source is kept as it was.
+  test('gives every enemy source an old save had chosen, the subscribed one too (decision 161), with the weekly pack carried over (decision 176)', async () => {
     const chosen = older();
     chosen.checkpoint.enemySources.mix = 'community';
     chosen.checkpoint.enemySources.sources = ['library', 'subscribed'];
     expect(await findSavedRun(1, 'ann', slot(chosen))).toEqual({
       ...outdated,
-      enemySources: { mix: 'community', sources: ['library', 'subscribed'] },
+      enemySources: { mix: 'community', sources: ['library', 'subscribed', 'weekly-pack'] },
     });
     // Only the subscribed source: no local tanks, the sources are still there.
     const followed = older();
@@ -131,8 +133,25 @@ describe('findSavedRun', () => {
     followed.checkpoint.enemySources.sources = ['subscribed'];
     expect(await findSavedRun(1, 'ann', slot(followed))).toEqual({
       ...outdated,
-      enemySources: { mix: 'mixed', sources: ['subscribed'] },
+      enemySources: { mix: 'mixed', sources: ['subscribed', 'weekly-pack'] },
     });
+  });
+
+  test('a save without the subscribed tanks, or with the weekly pack already, restarts as it was (decision 176)', async () => {
+    for (const sources of [
+      ['library'],
+      ['weekly-pack'],
+      ['subscribed', 'weekly-pack'],
+      ['pack:1'],
+    ]) {
+      const stored = older();
+      stored.checkpoint.enemySources.mix = 'mixed';
+      stored.checkpoint.enemySources.sources = sources;
+      expect(await findSavedRun(1, 'ann', slot(stored))).toEqual({
+        ...outdated,
+        enemySources: { mix: 'mixed', sources },
+      });
+    }
   });
 
   test('a save that names no source, or a damaged list, gives none', async () => {

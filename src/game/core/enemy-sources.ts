@@ -87,6 +87,22 @@ export function withWeeklyPack(choice: EnemySources, on: boolean): EnemySources 
 }
 
 /**
+ * The one-time carry-over of decision 176, for a choice saved before the weekly pack was a source
+ * of its own: a choice with the subscribed tanks on also has the weekly pack on, so the fights of
+ * an existing player do not change. A choice without the subscribed tanks, or with the pack on
+ * already, is returned as it is. The profile does this once, in its upgrade (10 -> 11); a run's
+ * save does it when the run is restarted after an update (decision 161).
+ */
+export function carryWeeklyPack(choice: EnemySources): EnemySources {
+  if (!choice.sources.includes(SUBSCRIBED_SOURCE) || choice.sources.includes(WEEKLY_PACK_SOURCE))
+    return choice;
+  return {
+    mix: choice.mix,
+    sources: [...choice.sources.slice(0, SOURCE_COUNT_MAX - 1), WEEKLY_PACK_SOURCE],
+  };
+}
+
+/**
  * The community tanks a choice puts in the pool: the player's library and, when that source is on,
  * the subscribed tanks (`subscribed`: their designs, each at the version the player holds) and the
  * weekly pack's tanks (`weekly`, each its own source). Only tanks the waves can use count: an

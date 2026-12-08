@@ -372,10 +372,11 @@ test('a restart after an update keeps every chosen enemy source, the subscribed 
   await expect(notice(page)).toContainText('THE GAME WAS UPDATED');
   await button(page, 'Continue').click();
   await expectRunStarted(page);
-  // The restarted run has the same sources, and the tank the profile holds now.
+  // The restarted run has the same sources, with the weekly pack carried over from Subscribed
+  // tanks (decision 176), and the tank the profile holds now.
   await expect
     .poll(async () => (await checkpoint(page))?.enemySources.sources)
-    .toEqual(['subscribed']);
+    .toEqual(['subscribed', 'weekly-pack']);
   const saved = await checkpoint(page);
   expect(saved.enemySources.mix).toBe('mixed');
   expect(saved.enemySources.localTanks.map((tank: TankDesign) => tank.name)).toEqual([

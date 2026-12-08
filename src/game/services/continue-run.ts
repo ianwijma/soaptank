@@ -3,7 +3,12 @@
  * saves with. A save is replaced only by New game after its confirm, and by the restart that
  * Continue makes of a save of an older version. Nothing here throws.
  */
-import { SOURCE_MIXES, validEnemySources, type EnemySources } from '../core/enemy-sources';
+import {
+  carryWeeklyPack,
+  SOURCE_MIXES,
+  validEnemySources,
+  type EnemySources,
+} from '../core/enemy-sources';
 import { CHECKPOINT_VERSION, type Checkpoint } from '../simulation/checkpoint';
 import { restoreCheckpoint } from '../simulation/checkpoint-restore';
 import { slotExpectation } from './profile-slots';
@@ -61,7 +66,9 @@ function savedEnemySources(record: unknown): EnemySources | null {
   const stored = checkpoint?.enemySources as { mix?: unknown; sources?: unknown } | undefined;
   if (!stored || typeof stored !== 'object' || !Array.isArray(stored.sources)) return null;
   if (!SOURCE_MIXES.some((mix) => mix === stored.mix)) return null;
-  const choice = validEnemySources(stored);
+  // A save from before the weekly pack was a source of its own (decision 176) restarts with the
+  // pack on too when it had the subscribed tanks on, so the restarted run fights the same tanks.
+  const choice = carryWeeklyPack(validEnemySources(stored));
   return choice.sources.length > 0 ? choice : null;
 }
 
