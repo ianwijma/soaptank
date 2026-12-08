@@ -11,7 +11,6 @@ import {
 } from '../src/game/core/profile-validation';
 import { canonicalBuild, marksOfDesign } from '../src/game/core/tank-build';
 import { MAX_CODE_LENGTH, encodeBuildCode } from '../src/game/core/tank-code-v2';
-import { summaryText } from '../src/game/core/profile-selector';
 import { STARTER } from '../src/game/data/catalog';
 
 const history = (levels: number) => Array.from({ length: levels + 1 }, () => STARTER);
@@ -74,15 +73,14 @@ test('the highest level never goes down: a fresh run replaces the progression an
   expect(recordProgression(profile, history(MAX_LEVEL + 3)).highestLevel).toBe(MAX_LEVEL);
 });
 
-test('the selector summary shows the stored highest level, not the length of the progression', () => {
+test('a fresh run keeps the stored highest level, not the length of the progression', () => {
+  // (This was the selector summary's test: it showed "Level 4". The number is what matters.)
   const afterFreshRun = recordProgression(
     recordProgression(defaultProfile(), history(4)),
     history(0),
   );
   expect(afterFreshRun.progression).toHaveLength(1);
-  expect(
-    summaryText({ lastPlayed: null, highestLevel: afterFreshRun.highestLevel, savedTanks: 0 }),
-  ).toBe('Level 4 · 0 saved tanks · Never played');
+  expect(afterFreshRun.highestLevel).toBe(4);
 });
 
 test('reaching a level raises the highest level at once, never lowers it, and changes nothing else', () => {

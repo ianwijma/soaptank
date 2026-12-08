@@ -91,7 +91,9 @@ test(`menu picks shape contours, dispatches release actions once and retains key
   expect(errors).toEqual([]);
 });
 
-test(`the Profiles button is picked, hovered, pressed and focused like the other round buttons`, async ({
+// The Profiles button this test was written for left with decision 170; the Workshop button now
+// stands in the place it had (the mirror of Settings across Play), so it is the one checked here.
+test(`the Workshop button is picked, hovered, pressed and focused like the other round buttons`, async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -113,25 +115,26 @@ test(`the Profiles button is picked, hovered, pressed and focused like the other
   await advance(95);
   await advance(1);
   await advance(100);
-  const profiles = geometry.controls.find((c) => c.name === 'profiles_btn')!;
+  const workshop = geometry.controls.find((c) => c.name === 'workshop_btn')!;
+  expect(geometry.controls.some((c) => c.name === 'profiles_btn')).toBe(false);
   const centre = {
     x:
-      profiles.matrix.tx / 20 + (profiles.bounds.x + profiles.bounds.width / 2) * profiles.matrix.a,
+      workshop.matrix.tx / 20 + (workshop.bounds.x + workshop.bounds.width / 2) * workshop.matrix.a,
     y:
-      profiles.matrix.ty / 20 +
-      (profiles.bounds.y + profiles.bounds.height / 2) * profiles.matrix.d,
+      workshop.matrix.ty / 20 +
+      (workshop.bounds.y + workshop.bounds.height / 2) * workshop.matrix.d,
   };
-  const button = page.getByRole('button', { name: 'Profiles', exact: true });
-  await expect(button).toHaveAttribute('data-menu-control', 'profiles_btn');
+  const button = page.getByRole('button', { name: 'Workshop', exact: true });
+  await expect(button).toHaveAttribute('data-menu-control', 'workshop_btn');
   // Hover names it in the caption; the press and release on it is one action.
   await move(400, 410);
   await move(centre.x, centre.y);
   await expect(button).toHaveAttribute('data-menu-hovered', 'true');
-  await expect(page.locator('.menu-rollover-caption')).toContainText('Profiles');
+  await expect(page.locator('.menu-rollover-caption')).toContainText('Workshop');
   await page.mouse.down();
   await page.mouse.up();
   await expect(stage).toHaveAttribute('data-menu-action-count', '1');
-  await expect(stage).toHaveAttribute('data-menu-action', 'profiles_btn');
+  await expect(stage).toHaveAttribute('data-menu-action', 'workshop_btn');
   // The other buttons still answer where they did: Settings sits at the same place.
   await move(400, 410);
   await move(203.9, 299.4);

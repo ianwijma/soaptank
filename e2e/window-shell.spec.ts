@@ -102,7 +102,9 @@ test.describe('a chosen draw size at 1920x1080', () => {
     });
   }
 
-  test('without a choice the default applies; the selector goes back to it', async ({ page }) => {
+  test('without a choice the default applies; the start screen goes back to it', async ({
+    page,
+  }) => {
     await openSettingsFromStart(page);
     expect(await inlineSize(page)).toBe('');
     await expect(slider(page)).toHaveValue('2');
@@ -111,7 +113,10 @@ test.describe('a chosen draw size at 1920x1080', () => {
     await expect.poll(() => stageScale(page)).toBeCloseTo(1, 5);
     await page.getByRole('button', { name: 'DONE' }).click();
     await waitForMainMenu(page);
-    await page.getByRole('button', { name: 'Profiles', exact: true }).click();
+    // Back at the start screen (a reload, now that the menu has no way back): the default again,
+    // until Play loads the profile and its chosen size.
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
     await expect.poll(() => stageScale(page)).toBeCloseTo(2, 5);
     expect(await inlineSize(page)).toBe('');
     await page.getByRole('button', { name: 'Play' }).click();

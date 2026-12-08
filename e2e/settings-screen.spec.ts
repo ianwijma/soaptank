@@ -217,29 +217,14 @@ test('the pointer goes once every action has a key, and an import can bring it b
   await startGame(page);
   await expect(pointer(page)).toBeEmpty();
 
-  // A file with Escape and a doubled key, saying it was dismissed already.
-  await page.getByRole('button', { name: 'Profiles', exact: true }).click();
-  const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page
-      .getByRole('group', { name: 'Slot 2', exact: true })
-      .getByRole('button', { name: 'Upload' })
-      .click(),
-  ]);
-  await chooser.setFiles({
-    name: 'old.soapprofile',
-    mimeType: 'text/plain',
-    buffer: Buffer.from(
-      JSON.stringify({
-        version: 3,
-        unsetKeysNoticeDismissed: true,
-        settings: { h5: 'Escape', h7: 'KeyW' },
-      }),
-    ),
-  });
-  await page.locator('[role="radio"][data-slot="2"]').click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await waitForMainMenu(page);
+  // The profile is replaced by an older one (as an import used to bring in; the profile selector
+  // and its upload left with decision 170): Escape and a doubled key. (That a file's "dismissed"
+  // flag is ignored is guarded by `tests/profile-upgrade.test.ts`, where the file is read.)
+  await page.evaluate(
+    (text) => localStorage.setItem('soaptank.profile.v1', text),
+    JSON.stringify({ version: 3, settings: { h5: 'Escape', h7: 'KeyW' } }),
+  );
+  await startGame(page);
   await expect(pointer(page)).toContainText(
     'NO KEY SET FOR PAUSE AND FIRE: SEE SETTINGS, HOTKEY OPTIONS',
   );

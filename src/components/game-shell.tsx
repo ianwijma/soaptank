@@ -86,10 +86,9 @@ import {
 } from '@/game/services/profile';
 import { changeStoredDraft, readEditorDrafts } from '@/game/services/editor-drafts';
 import {
-  endSession,
   getSelectedSlot,
   PROFILE_CHANGED,
-  readSlotTanks,
+  readProfileTanks,
   slotExpectation,
   type PlayChoice,
 } from '@/game/services/profile-slots';
@@ -286,7 +285,7 @@ export default function GameShell() {
       if (!alive) return;
       const fresh = account.takeFresh();
       if (!fresh?.created) return;
-      const offer = importOffer(readSlotTanks(), fresh.name);
+      const offer = importOffer(readProfileTanks(), fresh.name);
       if (offer.length > 0) setImportItems(offer);
     };
     const unsubscribe = account.subscribe(offerFresh);
@@ -330,13 +329,11 @@ export default function GameShell() {
     return source;
   });
   const [hudEnvironment] = useState(() => new HudEnvironmentSource());
-  // Session-only: a new profile starts with a new allowance.
-  const [profileClass, setProfileClass] = useState(() => new ProfileClassAllowance());
-  // The start screen's profile selector is showing again (the profile is dropped until Play).
-  const [selecting, setSelecting] = useState(false);
+  // Session-only: the page starts with a new allowance.
+  const [profileClass] = useState(() => new ProfileClassAllowance());
   // Which Play the profile in state belongs to. Everything that changes the profile later (a tank
   // file read after a slow disk, a world's progression callback) remembers the session it started
-  // in and is ignored once the player has switched: it must not reach the next profile.
+  // in and is ignored once that session is over: it must not reach another one.
   const [session, setSession] = useState(0);
   const liveSession = useRef(0);
   // The tanks of the loaded profile, for the address's `?tank=local:<id>`: set when Play loads the
@@ -387,7 +384,7 @@ export default function GameShell() {
       ? Promise.resolve<SavedRun>({ status: 'none' })
       : findSavedRun(slot.current, profileId);
   // Asked again each time the menu comes back: a run may have been saved since.
-  const menuFor = pack && !selecting && screen === 'menu' ? profile?.id : undefined;
+  const menuFor = pack && screen === 'menu' ? profile?.id : undefined;
   useEffect(() => {
     if (menuFor === undefined) return;
     let current = true;
@@ -1179,14 +1176,15 @@ export default function GameShell() {
     setOverlay(null);
   }
   /**
-   * Play was pressed on the start screen: exactly the slot the player chose then is loaded (not
-   * whatever the shared selection says now: another tab may have changed it while the artwork was
-   * built) and the menu shows. Answers with the reason when that slot can no longer be played.
+   * Play was pressed on the start screen: exactly the profile it started (`startOneProfile`) is
+   * loaded (not whatever the shared selection says now: another tab may have changed it while the
+   * artwork was built) and the menu shows. Answers with the reason when that profile can no longer
+   * be played.
    */
   function startProfile(ready: AssetPack, choice: PlayChoice): string | null {
     const loaded = loadProfileOfSlot(choice.slot, choice.expect);
     if (!loaded) {
-      // Nothing was started: the selector shows again, read afresh, and builds the artwork again.
+      // Nothing was started: the start screen shows Play again, which builds the artwork again.
       if (!pack) ready.dispose();
       return PROFILE_CHANGED;
     }
@@ -1204,33 +1202,12 @@ export default function GameShell() {
     startedProfile.current = loaded;
     setProfile(loaded);
     setPack(ready);
-    setSelecting(false);
     setMenuMotion(new MainMenuMotion());
     setMusicRequest({ mode: 'menu' });
     // The start screen comes first whatever the address; then the area the address names at this
     // moment (Back, Forward and Home before Play only moved it). Later calls change nothing.
     feed({ type: 'start' });
     return null;
-  }
-  /** The menu's way back to the profile selector: nothing of this profile stays in the frame. */
-  function openProfiles() {
-    if (screen !== 'menu' || !profile) return;
-    // Settings stay live until they close; the profile is saved before it goes.
-    if (overlay === 'settings') persist(profile);
-    // Whatever of this profile is still on its way (a file being read) now belongs to a past session.
-    liveSession.current += 1;
-    endSession();
-    setStartUnsaved(false);
-    setOverlay(null);
-    setContinueRun(false);
-    setProfileClass(new ProfileClassAllowance());
-    drafts.current = {};
-    endedDrafts.current = [];
-    setMenuMotion(new MainMenuMotion());
-    startedProfile.current = null;
-    loading.current = 0;
-    setProfile(null);
-    setSelecting(true);
   }
   // The address follows the screen, and Back/Forward move between areas without loading anything.
   // One sequencer (`core/app-history.ts`) owns every history write and every traversal; this
@@ -1276,7 +1253,7 @@ export default function GameShell() {
       screen,
       returnTo: editor?.returnTo ?? null,
       // The selector has no address of its own: it counts like a dialog on the menu.
-      dialogOpen: screen === 'menu' && (overlay !== null || selecting),
+      dialogOpen: screen === 'menu' && overlay !== null,
       busy: menuMotion.busy,
       tank: shownTank(),
     };
@@ -1607,7 +1584,7 @@ export default function GameShell() {
   const updateDialogShown =
     dismissedUpdate !== undefined &&
     showsUpdateDialog({ ...updateState, updateReady }, updateVersion, dismissedUpdate);
-  const atMenu = !!pack && !!profile && !selecting && screen === 'menu';
+  const atMenu = !!pack && !!profile && screen === 'menu';
   // Continue also takes up a save of an older version, as far as the plan's fallback goes, and
   // the backup behind a newer one.
   const continues =
@@ -1661,7 +1638,7 @@ export default function GameShell() {
       <div className="stage-frame">
         <div ref={stageSpace} className="stage-space">
           <MainStage runtime={stage} views={views}>
-            {!pack || selecting ? <AssetGate pack={pack} onReady={startProfile} /> : null}
+            {!pack ? <AssetGate onReady={startProfile} /> : null}
             {pack && profile && screen === 'menu' ? (
               <MainMenu
                 stage={stage}
@@ -1688,7 +1665,6 @@ export default function GameShell() {
                   } else if (name === 'partsPacks_btn') showScreen('library');
                   else if (name === 'workshop_btn') openWorkshopFrom('menu');
                   else if (name === 'arena_btn') showScreen('arena');
-                  else if (name === 'profiles_btn') openProfiles();
                 }}
               />
             ) : null}

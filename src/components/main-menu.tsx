@@ -34,18 +34,8 @@ const controls = [
     icon: 'library',
     size: 26,
   },
-  // Added in step 6: the way back to the profile selector. Not in the original artwork, so it has a
-  // stand-in glyph drawn from shapes like the other icons, and sits where it mirrors Settings.
-  {
-    name: 'profiles_btn',
-    label: 'Profiles',
-    hint: 'Profiles',
-    css: 'profiles',
-    icon: 'profile',
-    size: 22,
-  },
-  // Added in step 8: the test arena, under Play, between Settings and Profiles. A stand-in glyph
-  // too (a practice target).
+  // Added in step 8: the test arena, under Play, between Settings and the Workshop. A stand-in
+  // glyph (a practice target).
   {
     name: 'arena_btn',
     label: 'Test arena',
@@ -54,9 +44,9 @@ const controls = [
     icon: 'target',
     size: 22,
   },
-  // Added in step 9 (decision 150): the workshop, in the row of Settings, to the left of it and
-  // under My tanks (UNCONFIRMED place; the maintainer decided the button, not where it stands). A
-  // stand-in glyph too (a workbench).
+  // Added in step 9 (decision 150): the workshop, in the row of Settings, where it mirrors Settings
+  // across Play: the spot the Profiles button had until decision 170 took it out (UNCONFIRMED
+  // place; the maintainer decided the button, not where it stands). A stand-in glyph (a workbench).
   {
     name: 'workshop_btn',
     label: 'Workshop',
