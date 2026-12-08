@@ -36,11 +36,32 @@ test('Browse has a bar for this week’s pack under the list, and it opens the p
   expect(box!.y).toBeGreaterThanOrEqual(list!.y + list!.height - 1);
   // Only the list of packs is asked for: the bar never loads a whole pack.
   expect(packs.calls).toEqual(['/packs']);
-  await bar.getByRole('button', { name: 'Open Week 49' }).click();
+  // For the keyboard it comes before the cards, though it is drawn under them.
+  const before = await bar.evaluate(
+    (node) =>
+      !!(
+        node.compareDocumentPosition(document.querySelector('[data-testid="workshop-card"]')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+      ),
+  );
+  expect(before).toBe(true);
+  await bar.getByRole('button', { name: 'See the pack' }).click();
   await expect(page.getByTestId('pack-title')).toHaveText('Week 49');
   await expect.poll(() => path(page)).toBe('/workshop/packs');
   expect(errors).toEqual([]);
 });
+
+/**
+ * An absence is only worth asserting once the answer that could have made the bar has come and
+ * been drawn: the packs list was asked `calls` times, and two frames have passed since.
+ */
+async function answered(page: Page, packs: { calls: string[] }, calls: number) {
+  await expect.poll(() => packs.calls.length).toBeGreaterThanOrEqual(calls);
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  await page.waitForTimeout(300);
+}
 
 test('no packs yet, or an unreachable packs list: Browse has no bar and still works', async ({
   page,
@@ -49,20 +70,33 @@ test('no packs yet, or an unreachable packs list: Browse has no bar and still wo
   const packs = await fakePacks(page, []);
   await openWorkshop(page, '/workshop');
   await expect(page.getByTestId('workshop-card').first()).toBeVisible();
-  await expect.poll(() => packs.calls.length).toBeGreaterThan(0);
+  await answered(page, packs, 1);
   await expect(page.getByTestId('pack-bar')).toHaveCount(0);
 
   packs.reachable(false);
   await page.getByRole('button', { name: 'Weekly pack' }).click();
   await page.getByRole('button', { name: 'Browse', exact: true }).click();
   await expect(page.getByTestId('workshop-card').first()).toBeVisible();
+  await answered(page, packs, 3);
+  await expect(page.getByTestId('pack-bar')).toHaveCount(0);
+});
+
+test('a newest pack with no tank in it is not advertised', async ({ page }) => {
+  await fakeWorkshop(page, fakeCards(20));
+  // Packs with no tanks per tier: the list says "0 tanks" for every week.
+  const packs = await fakePacks(page, WEEKS, 0);
+  await openWorkshop(page, '/workshop');
+  await expect(page.getByTestId('workshop-card').first()).toBeVisible();
+  await answered(page, packs, 1);
   await expect(page.getByTestId('pack-bar')).toHaveCount(0);
 });
 
 test('the publisher’s page has no pack bar', async ({ page }) => {
   await fakeWorkshop(page, fakeCards(20));
-  await fakePacks(page, WEEKS);
+  const packs = await fakePacks(page, WEEKS);
   await openWorkshop(page, '/workshop/user/pub-foam');
   await expect(page.getByTestId('workshop-card').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(packs.calls).toEqual([]);
   await expect(page.getByTestId('pack-bar')).toHaveCount(0);
 });

@@ -344,7 +344,11 @@ button.wk-card-publisher:hover {
 }
 
 /* --- The pack bar: a glass bar pinned under Browse's list, like the filter band above it -------- */
+.workshop-screen > .wk-list {
+  order: 1;
+}
 .wk-packbar {
+  order: 2;
   display: flex;
   flex: none;
   align-items: center;
@@ -808,6 +812,19 @@ button.wk-card-publisher:hover {
 @media (max-height: 520px) {
   .workshop-screen {
     gap: 6px;
+  }
+  .wk-packbar {
+    gap: 8px;
+    padding: 3px 6px 3px 14px;
+  }
+  .wk-packbar-text b {
+    font-size: 12px;
+  }
+  .wk-packbar-text small {
+    font-size: 11px;
+  }
+  .wk-packbar .editor-pill {
+    min-height: 34px;
   }
   .wk-top .editor-pill {
     min-height: 36px;

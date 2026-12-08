@@ -56,6 +56,8 @@ export function BrowsePage({
         search
         onFilters={(next) => onPlace({ page: 'browse', filters: next })}
       />
+      {/* Before the list for the keyboard; the stylesheet draws it under the list (`order`). */}
+      <PackBar onOpen={() => onPlace({ page: 'packs', week: null })} />
       <div
         ref={scroller}
         className="wk-list"
@@ -104,7 +106,6 @@ export function BrowsePage({
         ) : null}
         <div ref={end} className="wk-end" aria-hidden="true" />
       </div>
-      <PackBar onOpen={() => onPlace({ page: 'packs', week: null })} />
     </>
   );
 }
