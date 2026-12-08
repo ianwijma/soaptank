@@ -12,7 +12,7 @@ import {
 } from '../auth/login-state';
 import { returnPathOf, returnUrl } from '../auth/return-path';
 import type { AuthConfig } from '../config';
-import { deriveKeys, sameText } from '../crypto';
+import { sameText } from '../crypto';
 import type { Connection } from '../db';
 import { logEvent } from '../monitoring';
 import { noCachePurge, purgeQuietly, type CachePurge } from '../purge';
@@ -92,7 +92,6 @@ export function discordRoutes(
   if (auth === null) return routes;
   const now = options.now ?? Date.now;
   const fetcher = options.discordFetch ?? fetch;
-  const keys = deriveKeys(auth.secret);
   const purge = options.purge ?? noCachePurge;
 
   /** A fixed page: nothing from the request is in it. */
@@ -155,7 +154,7 @@ export function discordRoutes(
       return errorPage(c, 502);
     }
 
-    const { userId, returned } = loginAccount(connection, keys, user.id, now());
+    const { userId, returned } = loginAccount(connection, user.id, now());
     // A person who comes back gets their name on their tanks again: forget the cached addresses
     // that showed "deleted user" (a failed purge never stops the login).
     if (returned) await purgeQuietly(purge, purgePathsOfAccount(connection, userId));

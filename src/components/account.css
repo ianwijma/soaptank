@@ -359,6 +359,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* In a page's header bar (the workshop's): in the flow, at the bar's end, the same pill. */
+.account-pill[data-placement='header'] {
+  position: static;
+  margin-left: auto;
+  min-height: 40px;
+  font-size: 13px;
+  max-width: min(240px, 40vw);
+  white-space: nowrap;
+}
 /* The dialog is open over it: unseen, but still the element focus returns to. */
 .account-pill[data-covered] {
   opacity: 0;

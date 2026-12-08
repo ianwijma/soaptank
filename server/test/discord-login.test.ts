@@ -12,7 +12,7 @@ import { returnPathOf, returnUrl } from '../src/auth/return-path';
 import { LOGIN_LIFETIME_MS } from '../src/auth/login-state';
 import { createApp } from '../src/app';
 import type { AuthConfig } from '../src/config';
-import { deriveKeys, sha256Hex } from '../src/crypto';
+import { sha256Hex } from '../src/crypto';
 import type { Connection } from '../src/db';
 import { DISPLAY_NAME_KEY, LOGIN_COOKIE_FULL_NAME } from '../src/routes/discord';
 import { SESSION_COOKIE_FULL_NAME } from '../src/routes/session';
@@ -24,7 +24,6 @@ import { NOW, TEST_AUTH, addTank, throwawayDatabase } from './helpers';
 
 const GAME = TEST_AUTH.gameOrigin;
 const API = TEST_AUTH.apiOrigin;
-const keys = deriveKeys(TEST_AUTH.secret);
 const ADA: FakeUser = {
   id: '1001',
   // A name no random id, hash or token can hold: it has a dot and a space, which neither hex nor
@@ -311,7 +310,7 @@ describe('the whole login, against a pretend Discord', () => {
     await login(world, new Browser(), ADA);
     const [account] = rows(world.connection);
     world.connection.sqlite.run("update users set handle = 'Ada' where id = ?", [account!.id]);
-    softDeleteAccount(world.connection, keys, account!.id, NOW + 1);
+    softDeleteAccount(world.connection, account!.id, NOW + 1);
     expect(world.connection.db.select().from(sessions).all()).toHaveLength(0);
     const browser = new Browser();
     await login(world, browser, ADA);
@@ -334,7 +333,7 @@ describe('the whole login, against a pretend Discord', () => {
     expect(purged).toEqual([]);
     await login(world, new Browser(), ADA);
     expect(purged).toEqual([]);
-    softDeleteAccount(world.connection, keys, account!.id, NOW + 1);
+    softDeleteAccount(world.connection, account!.id, NOW + 1);
     await login(world, new Browser(), ADA);
     expect(purged).toEqual([
       [`/publishers/${account!.id}`, `/tanks/${tank}`, `/tanks/${tank}/versions/1`],
@@ -349,7 +348,7 @@ describe('the whole login, against a pretend Discord', () => {
     });
     await login(failing, new Browser(), ADA);
     const [fresh] = rows(failing.connection);
-    softDeleteAccount(failing.connection, keys, fresh!.id, NOW + 1);
+    softDeleteAccount(failing.connection, fresh!.id, NOW + 1);
     const quiet = console.error;
     console.error = () => {};
     try {
@@ -366,7 +365,7 @@ describe('the whole login, against a pretend Discord', () => {
     banAccount(world.connection, account!.id, NOW);
     const browser = new Browser();
     expect((await login(world, browser, ADA)).back.status).toBe(302);
-    eraseAccount(world.connection, keys, account!.id, NOW + 1);
+    eraseAccount(world.connection, account!.id, NOW + 1);
     await login(world, new Browser(), ADA);
     const fresh = rows(world.connection).find((u) => u.id !== account!.id)!;
     expect(fresh.bannedAt).toBe(NOW);

@@ -1,6 +1,5 @@
 import { and, desc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import { banAccountIn, eraseAccountIn, unbanAccountIn } from './accounts';
-import type { SecretKeys } from './crypto';
 import { writeTransaction, type Connection, type Db } from './db';
 import { logAction } from './moderation-actions';
 import { bans, moderationLog, reports, tanks, users } from './schema';
@@ -119,11 +118,10 @@ export function findAccountIdByDiscordId(
  */
 export function eraseWithLog(
   connection: Pick<Connection, 'db'>,
-  keys: SecretKeys,
   input: { userId: string; actorId: string; reason: string | null; now: number },
 ): boolean {
   return writeTransaction(connection, (tx) => {
-    if (!eraseAccountIn(tx, keys, input.userId, input.now)) return false;
+    if (!eraseAccountIn(tx, input.userId, input.now)) return false;
     logAction(tx, {
       actorId: input.actorId,
       action: 'account_erased',

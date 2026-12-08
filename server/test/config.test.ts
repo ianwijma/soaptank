@@ -46,18 +46,16 @@ describe('readConfig: the login', () => {
     SOAPTANK_API_ORIGIN: 'https://api-soaptank.wijma.cloud',
     SOAPTANK_DISCORD_CLIENT_ID: '1234',
     SOAPTANK_DISCORD_CLIENT_SECRET: 'a-fake-client-secret',
-    SOAPTANK_BAN_HASH_KEY: 'a-test-secret-that-is-at-least-32-characters-long',
     SOAPTANK_OWNER_DISCORD_ID: '98765',
     SOAPTANK_BEHIND_CLOUDFLARE: 'false',
   };
 
-  test('all seven variables together switch the login on', () => {
+  test('all six variables together switch the login on, with no ban key (decision 167)', () => {
     expect(readConfig(login).auth).toEqual({
       gameOrigin: 'https://soaptank.wijma.cloud',
       apiOrigin: 'https://api-soaptank.wijma.cloud',
       discordClientId: '1234',
       discordClientSecret: 'a-fake-client-secret',
-      secret: 'a-test-secret-that-is-at-least-32-characters-long',
       ownerDiscordId: '98765',
       behindCloudflare: false,
       appealUrl: DEFAULT_APPEAL_URL,
@@ -65,6 +63,13 @@ describe('readConfig: the login', () => {
     expect(
       readConfig({ ...login, SOAPTANK_BEHIND_CLOUDFLARE: 'true' }).auth?.behindCloudflare,
     ).toBe(true);
+  });
+
+  test('a leftover SOAPTANK_BAN_HASH_KEY is ignored, whatever it holds, and is not asked for', () => {
+    expect(readConfig({ ...login, SOAPTANK_BAN_HASH_KEY: 'too-short' }).auth).toEqual(
+      readConfig(login).auth,
+    );
+    expect(() => readConfig({ ...login })).not.toThrow();
   });
 
   test('the appeal link is the maintainer’s Discord server unless the variable says otherwise (decision 162)', () => {
@@ -84,10 +89,10 @@ describe('readConfig: the login', () => {
   });
 
   test('some of them without the others is refused and the missing ones are named', () => {
-    const { SOAPTANK_OWNER_DISCORD_ID: _owner, SOAPTANK_BAN_HASH_KEY: _key, ...rest } = login;
+    const { SOAPTANK_OWNER_DISCORD_ID: _owner, SOAPTANK_DISCORD_CLIENT_ID: _id, ...rest } = login;
     // (Both are named, in the order of the variables.)
     expect(() => readConfig(rest)).toThrow(
-      /SOAPTANK_BAN_HASH_KEY, SOAPTANK_OWNER_DISCORD_ID are missing/,
+      /SOAPTANK_DISCORD_CLIENT_ID, SOAPTANK_OWNER_DISCORD_ID are missing/,
     );
     expect(() => readConfig({ SOAPTANK_GAME_ORIGIN: login.SOAPTANK_GAME_ORIGIN })).toThrow(
       /SOAPTANK_DISCORD_CLIENT_SECRET/,
@@ -100,7 +105,6 @@ describe('readConfig: the login', () => {
     ['SOAPTANK_GAME_ORIGIN', 'https://soaptank.wijma.cloud/play'],
     ['SOAPTANK_GAME_ORIGIN', 'http://soaptank.wijma.cloud'],
     ['SOAPTANK_API_ORIGIN', 'https://*.wijma.cloud'],
-    ['SOAPTANK_BAN_HASH_KEY', 'too-short'],
     ['SOAPTANK_OWNER_DISCORD_ID', 'not-a-number'],
     ['SOAPTANK_BEHIND_CLOUDFLARE', 'yes'],
   ])('refuses %s = %p and names the variable', (name, value) => {

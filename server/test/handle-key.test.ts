@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { encodeBuildCode } from '../../src/game/core/tank-code-v2';
 import { loginAccount, softDeleteAccount } from '../src/accounts';
 import { createApp } from '../src/app';
-import { deriveKeys } from '../src/crypto';
 import { openDatabase, type Connection } from '../src/db';
 import { backfillHandleKeys, foldHandle } from '../src/handle-key';
 import { migrateDatabase } from '../src/migrate';
@@ -26,7 +25,6 @@ import {
  */
 
 const GAME = TEST_AUTH.gameOrigin;
-const keys = deriveKeys(TEST_AUTH.secret);
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -138,11 +136,11 @@ describe('the handle key in use', () => {
       handle: 'Éric',
       handleKey: foldHandle('Éric'),
     });
-    softDeleteAccount(connection, keys, id, NOW);
+    softDeleteAccount(connection, id, NOW);
     expect(row(id)).toMatchObject({ handle: null, handleKey: null });
     // Somebody takes the name in another case while the account is away.
     const other = addUser(connection, { handle: 'ÉRIC', handleKey: foldHandle('ÉRIC') });
-    const back = loginAccount(connection, keys, '100', NOW + 1);
+    const back = loginAccount(connection, '100', NOW + 1);
     expect(back).toMatchObject({ userId: id, returned: true });
     expect(row(id)).toMatchObject({ handle: null, handleKey: null });
     expect(row(other).handle).toBe('ÉRIC');
@@ -153,8 +151,8 @@ describe('the handle key in use', () => {
       handle: 'Zoë',
       handleKey: foldHandle('Zoë'),
     });
-    softDeleteAccount(connection, keys, free, NOW);
-    expect(loginAccount(connection, keys, '200', NOW + 2).returned).toBe(true);
+    softDeleteAccount(connection, free, NOW);
+    expect(loginAccount(connection, '200', NOW + 2).returned).toBe(true);
     expect(row(free)).toMatchObject({ handle: 'Zoë', handleKey: foldHandle('Zoë') });
   });
 });

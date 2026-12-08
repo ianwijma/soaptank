@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { createApp } from '../src/app';
 import { softDeleteAccount, banAccount } from '../src/accounts';
-import { deriveKeys, sha256Hex } from '../src/crypto';
+import { sha256Hex } from '../src/crypto';
 import type { Connection } from '../src/db';
 import { sessions } from '../src/schema';
 import { SESSION_COOKIE_FULL_NAME } from '../src/routes/session';
@@ -164,7 +164,7 @@ describe('a session in the database', () => {
     const c = database();
     const user = addUser(c, { discordId: '100', handle: 'Ada' });
     const { id } = startSession(c, user, false, NOW);
-    softDeleteAccount(c, deriveKeys(TEST_AUTH.secret), user, NOW + 1);
+    softDeleteAccount(c, user, NOW + 1);
     expect(useSession(c, id, NOW + 2)).toBeNull();
   });
 });

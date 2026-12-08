@@ -24,8 +24,8 @@ import {
  * delete (decision 73): `deletedAt` is set, the live `discordId` and `handle` are emptied (the
  * handle is released at once, anybody may take it) and the row stays, so the tanks can be shown
  * under "deleted user" and the person can return. What a return needs sits in columns of their
- * own that no route returns: `keptDiscordId`, and `keptHandle` (the old username, scrambled with a
- * key from the environment). A full erasure on request (decision 74) empties those two too and
+ * own that no route returns: `keptDiscordId`, and `keptHandle` (the old username as it was, since
+ * decision 167 took away the secret key it used to be scrambled with). A full erasure on request (decision 74) empties those two too and
  * sets `erasedAt`; for an account with a ban in force `banDiscordId` (its plain Discord id, decision
  * 167) is kept first, so a new account with that Discord id starts banned. `role` is the stored role of
  * a moderator; the owner is never a stored role but the account whose Discord id the environment

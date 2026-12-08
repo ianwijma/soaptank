@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { softDeleteAccount } from '../accounts';
 import type { AuthConfig } from '../config';
-import { deriveKeys } from '../crypto';
 import type { Connection } from '../db';
 import { readJsonObject } from '../json-body';
 import { smallBodyLimit } from '../limits';
@@ -36,7 +35,6 @@ export function accountRoutes(connection: Connection, options: AccountRoutesOpti
   const routes = new Hono<ActorEnv>();
   const auth = options.auth;
   if (!auth) return routes;
-  const keys = deriveKeys(auth.secret);
 
   routes.use('/me/delete-account', readSession(connection, now, auth.gameOrigin), requireSession);
 
@@ -48,7 +46,7 @@ export function accountRoutes(connection: Connection, options: AccountRoutesOpti
       const read = await readJsonObject(c, []);
       if (!read.ok) return read.response;
       const accountId = c.get('actor').accountId;
-      const deleted = softDeleteAccount(connection, keys, accountId, now());
+      const deleted = softDeleteAccount(connection, accountId, now());
       clearSessionCookie(c);
       if (!deleted) return c.json({ error: 'already_deleted' }, 409);
       await purgeQuietly(purge, purgePathsOfAccount(connection, accountId));

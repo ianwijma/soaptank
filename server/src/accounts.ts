@@ -1,5 +1,4 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import { scramble, unscramble, type SecretKeys } from './crypto';
 import { writeTransaction, type Connection, type Db } from './db';
 import { foldHandle, holderOfHandle } from './handle-key';
 import { newId } from './ids';
@@ -11,9 +10,10 @@ import { bans, libraryTanks, packEntries, sessions, tanks, users } from './schem
  * plain functions on the database, called by the routes; they decide nothing about who may call
  * them (that is the permission layer, `permissions.ts`).
  *
- * What a soft delete keeps, and where: the Discord id in `kept_discord_id`, the old username
- * scrambled in `kept_handle` (never returned by any route), the library and the tanks with the
- * account. The live columns are emptied, so the username is free for anybody at once.
+ * What a soft delete keeps, and where: the Discord id in `kept_discord_id`, the old username in
+ * `kept_handle` (never returned by any route), the library and the tanks with the account. The live
+ * columns are emptied, so the username is free for anybody at once. UNCONFIRMED (decision 167 took
+ * away the secret key the old username was scrambled with): `kept_handle` holds the name as it is.
  */
 
 export type Account = typeof users.$inferSelect;
@@ -44,7 +44,6 @@ export interface LoginResult {
  */
 export function loginAccount(
   connection: Pick<Connection, 'db'>,
-  keys: SecretKeys,
   discordId: string,
   now: number,
 ): LoginResult {
@@ -58,7 +57,7 @@ export function loginAccount(
       .where(and(eq(users.keptDiscordId, discordId), isNull(users.erasedAt)))
       .get();
     if (kept) {
-      restore(tx, keys, kept);
+      restore(tx, kept);
       return { userId: kept.id, created: false, returned: true };
     }
 
@@ -84,8 +83,8 @@ export function loginAccount(
 }
 
 /** Puts a soft-deleted account back: see `loginAccount`. */
-function restore(tx: Tx, keys: SecretKeys, account: Account): void {
-  const old = account.keptHandle === null ? null : unscramble(keys, account.keptHandle, account.id);
+function restore(tx: Tx, account: Account): void {
+  const old = account.keptHandle;
   const oldKey = old === null ? null : foldHandle(old);
   const taken = old === null ? true : holderOfHandle(tx, old) !== undefined;
   const handle = taken ? null : old;
@@ -122,20 +121,19 @@ export function putCreditBack(tx: Pick<Db, 'update'>, userId: string, handle: st
 
 /**
  * Deletes an account softly (decision 73), for any account, banned or not. Its username is free at
- * once and the pack copies lose the credit; every session ends; the Discord id, the scrambled old
- * username, the library, the tanks, the reports and the ban stay. Returns false for an account that
- * does not exist or is already deleted.
+ * once and the pack copies lose the credit; every session ends; the Discord id, the old username,
+ * the library, the tanks, the reports and the ban stay. Returns false for an account that does not
+ * exist or is already deleted.
  */
 export function softDeleteAccount(
   connection: Pick<Connection, 'db'>,
-  keys: SecretKeys,
   userId: string,
   now: number,
 ): boolean {
-  return writeTransaction(connection, (tx) => softDelete(tx, keys, userId, now));
+  return writeTransaction(connection, (tx) => softDelete(tx, userId, now));
 }
 
-function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): boolean {
+function softDelete(tx: Tx, userId: string, now: number): boolean {
   const account = tx.select().from(users).where(eq(users.id, userId)).get();
   if (!account || account.deletedAt !== null) return false;
   tx.update(users)
@@ -145,7 +143,7 @@ function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): bool
       keptDiscordId: account.discordId,
       handle: null,
       handleKey: null,
-      keptHandle: account.handle === null ? null : scramble(keys, account.handle, userId),
+      keptHandle: account.handle,
     })
     .where(eq(users.id, userId))
     .run();
@@ -167,18 +165,17 @@ function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): bool
  */
 export function eraseAccount(
   connection: Pick<Connection, 'db'>,
-  keys: SecretKeys,
   userId: string,
   now: number,
 ): boolean {
-  return writeTransaction(connection, (tx) => eraseAccountIn(tx, keys, userId, now));
+  return writeTransaction(connection, (tx) => eraseAccountIn(tx, userId, now));
 }
 
 /** `eraseAccount` on a transaction, so a caller can log the erasure with it. */
-export function eraseAccountIn(tx: Tx, keys: SecretKeys, userId: string, now: number): boolean {
+export function eraseAccountIn(tx: Tx, userId: string, now: number): boolean {
   const account = tx.select().from(users).where(eq(users.id, userId)).get();
   if (!account || account.erasedAt !== null) return false;
-  if (account.deletedAt === null) softDelete(tx, keys, userId, now);
+  if (account.deletedAt === null) softDelete(tx, userId, now);
   tx.delete(libraryTanks).where(eq(libraryTanks.userId, userId)).run();
   const deleted = tx.select().from(users).where(eq(users.id, userId)).get()!;
   const discordId = deleted.keptDiscordId;
