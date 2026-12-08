@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { waitForMainMenu } from './helpers/main-menu';
+import { encodeFixtureBuild } from './helpers/tank-code';
 import { fakeCards, fakePacks, fakeWorkshop, fridays } from './helpers/workshop-fake';
 
 // A new weekly pack is advertised in the game (workstream G, "Packs", "Advertised", row G12): the
@@ -21,6 +23,19 @@ async function toMenu(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
+}
+
+/**
+ * Waits until the answer to the packs list has been drawn: it was asked for `calls` times, and two
+ * frames have passed since (as `workshop-packbar.spec.ts` does), so a "no tag" is not read before
+ * the list has come back.
+ */
+async function answered(page: Page, packs: { calls: string[] }, calls: number) {
+  await expect.poll(() => packs.calls.length).toBeGreaterThanOrEqual(calls);
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  await page.waitForTimeout(300);
 }
 
 /** Starts the page with `week` as the newest week the player has seen, once (a reload keeps what the game wrote). */
@@ -65,12 +80,53 @@ test('a pack newer than the one the player opened is advertised, and opening the
   await expect(tag(page)).toHaveCount(0);
 
   // It stays cleared after a reload.
+  const askedBeforeReload = packs.calls.length;
   await page.reload();
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
-  await page.waitForTimeout(500);
+  // The menu asks again after the reload (the player has opened the packs page); the answer has
+  // come back before the tag is read.
+  await answered(page, packs, askedBeforeReload + 1);
   await expect(tag(page)).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('a player who holds a pack is asked about the packs, and sees the tag for a newer one', async ({
+  page,
+}) => {
+  const held = {
+    id: 'held-pack-tank',
+    version: 1,
+    code: encodeFixtureBuild(builtInTanks.enemy_tanks[0]),
+    name: 'Held pack tank',
+    handle: 'ann',
+    latestVersion: 1,
+    seenVersion: 1,
+    uses: 1,
+    pack: OLDER,
+  };
+  await page.addInitScript(
+    (record) => {
+      if (!localStorage.getItem('soaptank.profile.v1'))
+        localStorage.setItem('soaptank.profile.v1', JSON.stringify(record));
+    },
+    {
+      version: 10,
+      creatorHelpSeen: true,
+      tanks: [],
+      achievements: [],
+      progression: [],
+      nextTankId: 10000100,
+      settings: {},
+      subscriptions: [held],
+    },
+  );
+  await fakeWorkshop(page, fakeCards(20));
+  const packs = await fakePacks(page, WEEKS);
+  await toMenu(page);
+  // No look at the packs page was ever made, yet the pack the player holds is a reason to ask.
+  await expect(tag(page)).toBeVisible();
+  expect(packs.calls).toContain('/packs');
 });
 
 test('a game that never opened the packs and holds none calls nothing and shows no tag', async ({
@@ -90,7 +146,7 @@ test('a player who opened the newest pack sees no tag', async ({ page }) => {
   await fakeWorkshop(page, fakeCards(20));
   const packs = await fakePacks(page, WEEKS);
   await toMenu(page);
-  await expect.poll(() => packs.calls).toEqual(['/packs']);
+  await answered(page, packs, 1);
   await expect(workshop(page)).toBeVisible();
   await expect(tag(page)).toHaveCount(0);
 });
@@ -100,7 +156,7 @@ test('the newest pack with no tank in it is not advertised', async ({ page }) =>
   await fakeWorkshop(page, fakeCards(20));
   const packs = await fakePacks(page, WEEKS, 0);
   await toMenu(page);
-  await expect.poll(() => packs.calls).toEqual(['/packs']);
+  await answered(page, packs, 1);
   await expect(tag(page)).toHaveCount(0);
 });
 
@@ -114,8 +170,7 @@ test('with the workshop unreachable the menu says nothing and works as it did', 
   const packs = await fakePacks(page, WEEKS);
   packs.reachable(false);
   await toMenu(page);
-  await expect.poll(() => packs.calls).toEqual(['/packs']);
-  await page.waitForTimeout(500);
+  await answered(page, packs, 1);
   await expect(tag(page)).toHaveCount(0);
   // No notice of any kind (the page's alert regions are there, empty).
   await expect(page.locator('[role="alert"]').filter({ hasText: /./ })).toHaveCount(0);

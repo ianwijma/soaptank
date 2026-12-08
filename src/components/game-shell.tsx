@@ -1687,8 +1687,10 @@ export default function GameShell() {
     showsUpdateDialog({ ...updateState, updateReady }, updateVersion, dismissedUpdate);
   const atMenu = !!pack && !!profile && screen === 'menu';
   // A new weekly pack is advertised on the menu's Workshop button (workstream G, "Packs"): the list
-  // of weeks is asked for once the menu has shown (the workshop's own hook, so no second path), and
-  // a failed or empty answer leaves the button as it was. `packsSeen` is the newest week the player
+  // of weeks is asked for once the menu has shown (the workshop's own hook, but its own instance:
+  // the menu and the workshop do not share an answer, so a player who opens the packs page for the
+  // first time makes one more request from the menu), and a failed or empty answer leaves the
+  // button as it was. `packsSeen` is the newest week the player
   // had in front of them when they last opened the packs page, kept on this device.
   const [menuShown, setMenuShown] = useState(false);
   useEffect(() => {

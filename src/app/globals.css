@@ -694,7 +694,8 @@ p {
   background: #ffffffd9;
   box-shadow: 0 0 8px #ffffff66;
   color: #1f7a93;
-  font-size: 9px;
+  /* At least 10 screen pixels, so that it stays readable where the stage is shrunk (a phone). */
+  font-size: max(9px, calc(10px / var(--stage-fit)));
   font-weight: bold;
   letter-spacing: 0.6px;
   line-height: 1.3;

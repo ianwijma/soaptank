@@ -17,7 +17,7 @@ export function asksForPacks(seen: string | null, installed: string | null): boo
  * newest pack when the player has not opened the packs page since it came out, else none.
  * `seen` is the newest week the player had in front of them when they last opened the packs page
  * (none: never). A newest pack with no tank in it is not advertised, as on Browse. `packs` is the
- * list as the workshop gives it (`usePackList`), so the menu and the workshop share one answer.
+ * list as the workshop gives it (`usePackList`; the menu asks for its own copy).
  */
 export function unseenWeek(
   packs: readonly Pick<WorkshopPackSummary, 'week' | 'tanks'>[],
