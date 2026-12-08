@@ -3,10 +3,13 @@ import { useMemo } from 'react';
 import { BROWSE_PLACE, workshopPlaceOf, type WorkshopPlace } from '@/game/core/workshop-address';
 import { BubbleText, Icon } from '../ui';
 import '../editor/editor.css';
+import { newerWeek } from '@/game/core/pack-install';
 import { BrowsePage } from './browse-page';
+import type { PackHandlers } from './pack-install';
 import { PacksPage } from './packs-page';
 import { PublisherPage } from './publisher-page';
 import { TankPage, type TankPageHandlers } from './tank-page';
+import { usePackList } from './use-packs';
 import './workshop.css';
 
 const PACKS_PLACE: WorkshopPlace = { page: 'packs', week: null };
@@ -24,6 +27,7 @@ export function WorkshopScreen({
   onBack,
   backLabel = 'Menu',
   tankHandlers,
+  packHandlers,
 }: {
   tail: string | null;
   onPlace: (place: WorkshopPlace) => void;
@@ -31,8 +35,19 @@ export function WorkshopScreen({
   backLabel?: string;
   /** What the tank page does with a tank besides showing it: subscribe, copy, try. */
   tankHandlers: TankPageHandlers;
+  /** What the packs page does to the library: subscribe to a pack, switch, leave. */
+  packHandlers: PackHandlers;
 }) {
   const place = useMemo(() => workshopPlaceOf(tail), [tail]);
+  // The list of weeks is asked for on the packs page and on Browse (its pack bar), and for a player
+  // with a pack installed, who is told when a newer week is out (decision 114). Anyone else makes no
+  // call for it on a tank or a publisher page. One list serves the bar, the tab and the page.
+  const packList = usePackList(
+    place.page === 'packs' || place.page === 'browse' || packHandlers.installedWeek !== null,
+  );
+  const newWeek =
+    packList.list.status === 'ready' &&
+    newerWeek(packList.list.value, packHandlers.installedWeek) !== null;
   return (
     <div className="workshop-screen" data-testid="workshop-screen" data-place={place.page}>
       <header className="wk-top">
@@ -59,13 +74,19 @@ export function WorkshopScreen({
             onClick={() => onPlace(PACKS_PLACE)}
           >
             Weekly pack
+            {newWeek ? <span className="wk-pill wk-pill-new">New</span> : null}
           </button>
         </nav>
       </header>
       {place.page === 'browse' ? (
-        <BrowsePage filters={place.filters} onPlace={onPlace} />
+        <BrowsePage filters={place.filters} onPlace={onPlace} packs={packList.list} />
       ) : place.page === 'packs' ? (
-        <PacksPage week={place.week} onPlace={onPlace} />
+        <PacksPage
+          week={place.week}
+          onPlace={onPlace}
+          packList={packList}
+          handlers={packHandlers}
+        />
       ) : place.page === 'tank' ? (
         <TankPage
           // Another tank or version is another page: nothing of the last one stays.

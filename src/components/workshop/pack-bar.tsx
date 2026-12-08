@@ -1,18 +1,25 @@
 'use client';
+import type { WorkshopPackSummary } from '@/game/core/workshop-api';
 import { PACK_BAR_TITLE, newestPack, packBarFacts } from '@/game/core/workshop-packs';
 import { Icon } from '../ui';
-import { usePackList } from './use-packs';
+import type { Load } from './use-packs';
 
 /**
  * The bar pinned under Browse's list that advertises this week's pack (mockup `browse.png`,
- * variant A). It reads only the list of packs (the same call and hook as the packs page's ribbon),
- * so it costs one small call, and it is simply not there while that is loading, failed or empty,
- * or when the newest pack holds no tank: a missing advert is no error on Browse. The button opens
- * the packs page on this week's pack, where the pack's own buttons are. It comes before the list in
- * the page (the stylesheet draws it under it), so a keyboard reaches it before the cards.
+ * variant A). It reads only the list of packs, which the workshop screen holds for the tab and the
+ * packs page too (`usePackList`), so it adds no call of its own, and it is simply not there while
+ * that is loading, failed or empty, or when the newest pack holds no tank: a missing advert is no
+ * error on Browse. The button opens the packs page on this week's pack, where the pack's own
+ * buttons are. It comes before the list in the page (the stylesheet draws it under it), so a
+ * keyboard reaches it before the cards.
  */
-export function PackBar({ onOpen }: { onOpen: () => void }) {
-  const list = usePackList();
+export function PackBar({
+  list,
+  onOpen,
+}: {
+  list: Load<WorkshopPackSummary[]>;
+  onOpen: () => void;
+}) {
   const newest = list.status === 'ready' ? newestPack(list.value) : null;
   const pack = newest && newest.tanks > 0 ? newest : null;
   if (!pack) return null;

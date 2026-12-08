@@ -37,10 +37,14 @@ import { usePathname } from 'next/navigation';
 import { workshopReferenceOfKey, workshopTankKey, type FrameScreen } from '@/game/core/app-frame';
 import { subscriptionOf, subscriptionOfId } from '@/game/core/subscriptions';
 import type { TankPageHandlers } from './workshop/tank-page';
+import type { PackHandlers } from './workshop/pack-install';
+import { installedText, installedWeek, leftText, packMembers } from '@/game/core/pack-install';
 import { loadWorkshopTank } from '@/game/services/workshop-open';
 import type { Subscription } from '@/game/core/subscriptions';
 import {
   copySubscription,
+  installPackProfile,
+  leavePackProfile,
   markSeenProfile,
   noteLatestProfile,
   pickVersionProfile,
@@ -1250,6 +1254,36 @@ export default function GameShell() {
         as,
       ),
   };
+  /**
+   * What the workshop's packs page does to the library (decisions 113, 114): a pack is a group of
+   * subscriptions, kept in the profile with their codes, so they play with no server. Each answers
+   * the sentence the page says.
+   */
+  const packHandlers: PackHandlers = {
+    installedWeek: profile ? installedWeek(profile.subscriptions) : null,
+    held: profile
+      ? packMembers(profile.subscriptions).map((held) => ({
+          id: held.id,
+          name: held.name,
+          handle: held.handle,
+          version: held.version,
+        }))
+      : [],
+    isHeld: (id) => !!profile && !!subscriptionOfId(profile.subscriptions, id),
+    // The change is made on the newest profile (an update queued since the last render is not lost);
+    // the sentence is of the profile the player saw.
+    onInstall: (pack, keep) => {
+      if (!profile) return '';
+      const now = Date.now();
+      updateProfile((p) => installPackProfile(p, pack, new Set(keep), now).profile);
+      return installedText(installPackProfile(profile, pack, new Set(keep), now).done);
+    },
+    onLeave: (keep) => {
+      if (!profile) return '';
+      updateProfile((p) => leavePackProfile(p, new Set(keep)).profile);
+      return leftText(leavePackProfile(profile, new Set(keep)).left);
+    },
+  };
   /** The arena drives the tank `?tank=local:<id>` names; the last-used one when it names none. */
   function openArenaOn(id: string | undefined) {
     if (id !== undefined && workshopReferenceOfKey(id)) return openWorkshopTank(id, 'arena');
@@ -1818,6 +1852,7 @@ export default function GameShell() {
           key={session}
           tail={workshopPlace}
           tankHandlers={tankHandlers}
+          packHandlers={packHandlers}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
           backLabel={workshopFrom === 'library' ? 'My tanks' : 'Menu'}
           onBack={() => showScreen(workshopFrom === 'library' ? 'library' : 'menu')}

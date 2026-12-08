@@ -15,21 +15,23 @@ const failed = (error: unknown): Load<never> => ({
   failure: error instanceof WorkshopError ? error.kind : 'unreachable',
 });
 
-/**
- * A pack that was read is kept for the page's life, so a week chosen again from the ribbon shows at
- * once. A tank removed after the build leaves a gap in its pack, so a kept pack is asked for again
- * and replaced when it answers.
- */
-const packs = new Map<string, WorkshopPack>();
+/** The list of weeks, and the way to ask for it again. */
+export interface PackList {
+  list: Load<WorkshopPackSummary[]>;
+  retry: () => void;
+}
 
 /**
- * The list of weeks, asked once (and again when `tries` changes). The packs page uses it for its
- * ribbon, and Browse's pack bar uses it alone: the list says how many tanks each pack holds, so the
- * bar never asks for a whole pack.
+ * The list of weekly packs, newest first. It is asked for only while `enabled`: on the packs page,
+ * and for a player who has a pack installed, so that the workshop can tell them a new week is out
+ * (decision 114). A player with no pack and no packs page open makes no call.
  */
-export function usePackList(tries = 0): Load<WorkshopPackSummary[]> {
+export function usePackList(enabled: boolean): PackList {
   const [list, setList] = useState<Load<WorkshopPackSummary[]>>({ status: 'loading' });
+  const [tries, setTries] = useState(0);
+  const retry = useCallback(() => setTries((n) => n + 1), []);
   useEffect(() => {
+    if (!enabled) return;
     let current = true;
     setList({ status: 'loading' });
     workshop()
@@ -41,29 +43,40 @@ export function usePackList(tries = 0): Load<WorkshopPackSummary[]> {
     return () => {
       current = false;
     };
-  }, [tries]);
-  return list;
+  }, [enabled, tries]);
+  return { list, retry };
 }
 
 /**
- * The data of the packs page: the list of weeks, and the pack of the week shown (the address's, or
- * the newest). Nothing is asked until the page uses this; a call that failed is asked again by
- * `retry`. The ribbon needs only the list, so an unreachable pack does not take the ribbon away.
+ * A pack that was read is kept for the page's life, so a week chosen again from the ribbon shows at
+ * once. A tank removed after the build leaves a gap in its pack, so a kept pack is asked for again
+ * and replaced when it answers.
  */
-export function usePacks(asked: string | null): {
-  list: Load<WorkshopPackSummary[]>;
+const packs = new Map<string, WorkshopPack>();
+
+/**
+ * The pack of the week shown (the address's, or the newest). Nothing is asked until the page uses
+ * this; a call that failed is asked again by `retry`, which asks for the list again too. The ribbon
+ * needs only the list, so an unreachable pack does not take the ribbon away.
+ */
+export function usePacks(
+  asked: string | null,
+  { list, retry: retryList }: PackList,
+): {
   week: string | null;
   pack: Load<WorkshopPack>;
   retry: () => void;
 } {
+  const [tries, setTries] = useState(0);
   // The answer carries the week it is for, so a week just changed to never shows the last one's.
   const [got, setGot] = useState<{ week: string | null; load: Load<WorkshopPack> }>({
     week: null,
     load: { status: 'loading' },
   });
-  const [tries, setTries] = useState(0);
-  const retry = useCallback(() => setTries((n) => n + 1), []);
-  const list = usePackList(tries);
+  const retry = useCallback(() => {
+    retryList();
+    setTries((n) => n + 1);
+  }, [retryList]);
 
   // An address with a week names it even when the list is not there; without one the newest pack is
   // the shown one, which needs the list.
@@ -91,5 +104,5 @@ export function usePacks(asked: string | null): {
 
   const pack: Load<WorkshopPack> =
     week !== null && got.week === week ? got.load : { status: 'loading' };
-  return { list, week, pack, retry };
+  return { week, pack, retry };
 }

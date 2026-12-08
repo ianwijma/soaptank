@@ -1,12 +1,13 @@
 'use client';
 import { useEffect, useMemo } from 'react';
-import type { WorkshopCard } from '@/game/core/workshop-api';
+import type { WorkshopCard, WorkshopPackSummary } from '@/game/core/workshop-api';
 import { NO_FILTERS, type WorkshopFilters, type WorkshopPlace } from '@/game/core/workshop-address';
 import { countText, emptyText, failureText, scopeText } from '@/game/core/workshop-browse';
 import { effectiveTier, listQueryOf } from '@/game/core/workshop-list';
 import { rememberedTier, rememberTier } from '@/game/services/workshop-memory';
 import { FilterBand } from './filter-band';
 import { PackBar } from './pack-bar';
+import type { Load } from './use-packs';
 import { WorkshopTankCard } from './tank-card';
 import { useScrollToMore, useWorkshopList } from './use-workshop-list';
 import { WorkshopNotice } from './workshop-notice';
@@ -20,9 +21,12 @@ import { WorkshopNotice } from './workshop-notice';
 export function BrowsePage({
   filters,
   onPlace,
+  packs,
 }: {
   filters: WorkshopFilters;
   onPlace: (place: WorkshopPlace) => void;
+  /** The list of weekly packs, which the screen holds for the bar, the tab and the packs page. */
+  packs: Load<WorkshopPackSummary[]>;
 }) {
   // The tier looked at last is read once per visit; a tier chosen from now on is in the address.
   const remembered = useMemo(() => rememberedTier(), []);
@@ -57,7 +61,7 @@ export function BrowsePage({
         onFilters={(next) => onPlace({ page: 'browse', filters: next })}
       />
       {/* Before the list for the keyboard; the stylesheet draws it under the list (`order`). */}
-      <PackBar onOpen={() => onPlace({ page: 'packs', week: null })} />
+      <PackBar list={packs} onOpen={() => onPlace({ page: 'packs', week: null })} />
       <div
         ref={scroller}
         className="wk-list"
