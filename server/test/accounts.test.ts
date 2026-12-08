@@ -8,7 +8,7 @@ import {
   softDeleteAccount,
   unbanAccount,
 } from '../src/accounts';
-import { deriveKeys, sha256Hex, unscramble } from '../src/crypto';
+import { sha256Hex } from '../src/crypto';
 import type { Connection } from '../src/db';
 import { newId } from '../src/ids';
 import { packEntries, packs, sessions, users } from '../src/schema';
@@ -24,7 +24,6 @@ function database() {
   return connection;
 }
 
-const keys = deriveKeys('a-test-secret-that-is-at-least-32-characters-long');
 const DAY = 24 * 60 * 60 * 1000;
 function account(c: Connection, id: string) {
   return c.db.select().from(users).where(eq(users.id, id)).get()!;
@@ -70,16 +69,10 @@ function session(c: Connection, userId: string) {
     .run();
 }
 
-describe('the keys and the scramble', () => {
-  test('a short secret is refused', () => {
-    expect(() => deriveKeys('short')).toThrow(/at least 32/);
-  });
-});
-
 describe('loginAccount', () => {
   test('a new Discord id makes an account, the same one again finds it', () => {
     const c = database();
-    const first = loginAccount(c, keys, '100', NOW);
+    const first = loginAccount(c, '100', NOW);
     expect(first).toMatchObject({ created: true, returned: false });
     expect(account(c, first.userId)).toMatchObject({
       discordId: '100',
@@ -88,7 +81,7 @@ describe('loginAccount', () => {
       bannedAt: null,
       createdAt: NOW,
     });
-    const again = loginAccount(c, keys, '100', NOW + 1);
+    const again = loginAccount(c, '100', NOW + 1);
     expect(again).toEqual({ userId: first.userId, created: false, returned: false });
     expect(c.db.select().from(users).all()).toHaveLength(1);
   });
@@ -97,9 +90,9 @@ describe('loginAccount', () => {
     const c = database();
     const id = addUser(c, { discordId: '100', handle: 'Ada' });
     const { packId } = packCopy(c, id, 'Ada');
-    expect(softDeleteAccount(c, keys, id, NOW + 1)).toBe(true);
+    expect(softDeleteAccount(c, id, NOW + 1)).toBe(true);
     expect(credit(c, packId)).toBeNull();
-    const back = loginAccount(c, keys, '100', NOW + 2);
+    const back = loginAccount(c, '100', NOW + 2);
     expect(back).toEqual({ userId: id, created: false, returned: true });
     expect(account(c, id)).toMatchObject({
       discordId: '100',
@@ -116,10 +109,10 @@ describe('loginAccount', () => {
     const c = database();
     const id = addUser(c, { discordId: '100', handle: 'Ada' });
     const { packId } = packCopy(c, id, 'Ada');
-    softDeleteAccount(c, keys, id, NOW + 1);
+    softDeleteAccount(c, id, NOW + 1);
     // Anybody may take it once it is released, whatever the letter case.
     addUser(c, { discordId: '200', handle: 'ADA' });
-    const back = loginAccount(c, keys, '100', NOW + 2);
+    const back = loginAccount(c, '100', NOW + 2);
     expect(back.returned).toBe(true);
     expect(account(c, id)).toMatchObject({ handle: null, keptHandle: null, deletedAt: null });
     expect(credit(c, packId)).toBeNull();
@@ -135,9 +128,9 @@ describe('loginAccount', () => {
     const c = database();
     const id = addUser(c, { discordId: '100', handle: 'Ada' });
     banAccount(c, id, NOW);
-    softDeleteAccount(c, keys, id, NOW + 1);
+    softDeleteAccount(c, id, NOW + 1);
     expect(account(c, id).bannedAt).toBe(NOW);
-    loginAccount(c, keys, '100', NOW + 2);
+    loginAccount(c, '100', NOW + 2);
     expect(account(c, id).bannedAt).toBe(NOW);
   });
 
@@ -145,8 +138,8 @@ describe('loginAccount', () => {
     const c = database();
     const id = addUser(c, { discordId: '100', handle: 'Ada', role: 'moderator' });
     const tank = addTank(c, id);
-    softDeleteAccount(c, keys, id, NOW + 1);
-    loginAccount(c, keys, '100', NOW + 2);
+    softDeleteAccount(c, id, NOW + 1);
+    loginAccount(c, '100', NOW + 2);
     expect(account(c, id).role).toBe('moderator');
     expect(c.sqlite.query('select owner_id from tanks where id = ?').get(tank)).toEqual({
       owner_id: id,
@@ -156,9 +149,9 @@ describe('loginAccount', () => {
   test('an account with no handle yet is deleted and returned without one', () => {
     const c = database();
     const id = addUser(c, { discordId: '100' });
-    softDeleteAccount(c, keys, id, NOW + 1);
+    softDeleteAccount(c, id, NOW + 1);
     expect(account(c, id).keptHandle).toBeNull();
-    loginAccount(c, keys, '100', NOW + 2);
+    loginAccount(c, '100', NOW + 2);
     expect(account(c, id)).toMatchObject({ handle: null, discordId: '100' });
   });
 });
@@ -172,7 +165,7 @@ describe('softDeleteAccount', () => {
     session(c, id);
     session(c, other);
     const tank = addTank(c, id);
-    expect(softDeleteAccount(c, keys, id, NOW + 5)).toBe(true);
+    expect(softDeleteAccount(c, id, NOW + 5)).toBe(true);
     const row = account(c, id);
     expect(row).toMatchObject({
       deletedAt: NOW + 5,
@@ -195,28 +188,22 @@ describe('softDeleteAccount', () => {
     addUser(c, { handle: 'ada' });
   });
 
-  test('the old username is kept scrambled: not readable from the row, readable with the key', () => {
+  test('the old username moves to the kept column as it was (UNCONFIRMED, decision 167: no key), the live handle is empty', () => {
     const c = database();
     const id = addUser(c, { discordId: '100', handle: 'Ada' });
-    softDeleteAccount(c, keys, id, NOW);
-    const kept = account(c, id).keptHandle!;
-    expect(kept).not.toContain('Ada');
-    expect(unscramble(keys, kept, id)).toBe('Ada');
-    expect(
-      unscramble(deriveKeys('another-test-secret-that-is-at-least-32-chars'), kept, id),
-    ).toBeNull();
-    expect(unscramble(keys, kept.slice(0, -2) + 'AA', id)).toBeNull();
-    expect(unscramble(keys, 'Ada', id)).toBeNull();
-    // Tied to its account: copied to another account's row it does not open.
-    expect(unscramble(keys, kept, 'another-account')).toBeNull();
+    softDeleteAccount(c, id, NOW);
+    expect(account(c, id)).toMatchObject({ handle: null, handleKey: null, keptHandle: 'Ada' });
+    // A return puts it back and empties the kept column.
+    expect(loginAccount(c, '100', NOW + 1).returned).toBe(true);
+    expect(account(c, id)).toMatchObject({ handle: 'Ada', keptHandle: null });
   });
 
-  test('a stored name that cannot be opened (a changed key) gives a return with no name', () => {
+  test('a deleted account with no kept name returns with no name', () => {
     const c = database();
     const id = addUser(c, { discordId: '100', handle: 'Ada' });
-    softDeleteAccount(c, keys, id, NOW);
-    const elsewhere = deriveKeys('another-test-secret-that-is-at-least-32-chars');
-    expect(loginAccount(c, elsewhere, '100', NOW + 1).returned).toBe(true);
+    softDeleteAccount(c, id, NOW);
+    c.sqlite.run('update users set kept_handle = null where id = ?', [id]);
+    expect(loginAccount(c, '100', NOW + 1).returned).toBe(true);
     expect(account(c, id)).toMatchObject({ handle: null, keptHandle: null, deletedAt: null });
   });
 
@@ -224,9 +211,9 @@ describe('softDeleteAccount', () => {
     const c = database();
     const id = addUser(c, { discordId: '100', handle: 'Ada' });
     banAccount(c, id, NOW);
-    expect(softDeleteAccount(c, keys, id, NOW + 1)).toBe(true);
-    expect(softDeleteAccount(c, keys, id, NOW + 2)).toBe(false);
-    expect(softDeleteAccount(c, keys, 'nobody', NOW)).toBe(false);
+    expect(softDeleteAccount(c, id, NOW + 1)).toBe(true);
+    expect(softDeleteAccount(c, id, NOW + 2)).toBe(false);
+    expect(softDeleteAccount(c, 'nobody', NOW)).toBe(false);
     expect(account(c, id).deletedAt).toBe(NOW + 1);
   });
 
@@ -248,8 +235,8 @@ describe('eraseAccount', () => {
       "insert into reports (id, tank_id, reporter_id, reason, created_at) values ('r1', ?, ?, 'spam_or_copy', 1)",
       [tank, id],
     );
-    softDeleteAccount(c, keys, id, NOW + 1);
-    expect(eraseAccount(c, keys, id, NOW + 2)).toBe(true);
+    softDeleteAccount(c, id, NOW + 1);
+    expect(eraseAccount(c, id, NOW + 2)).toBe(true);
     expect(account(c, id)).toMatchObject({
       discordId: null,
       keptDiscordId: null,
@@ -266,7 +253,7 @@ describe('eraseAccount', () => {
     });
     expect(c.sqlite.query('select count(*) as n from reports').get()).toEqual({ n: 1 });
     // A person who logs in with that Discord id now gets a new account with nothing from the old.
-    const next = loginAccount(c, keys, '100', NOW + 3);
+    const next = loginAccount(c, '100', NOW + 3);
     expect(next.created).toBe(true);
     expect(next.userId).not.toBe(id);
     expect(account(c, next.userId)).toMatchObject({ handle: null, bannedAt: null });
@@ -276,18 +263,18 @@ describe('eraseAccount', () => {
     const c = database();
     const id = addUser(c, { discordId: '100', handle: 'Ada' });
     session(c, id);
-    expect(eraseAccount(c, keys, id, NOW)).toBe(true);
+    expect(eraseAccount(c, id, NOW)).toBe(true);
     expect(account(c, id)).toMatchObject({ deletedAt: NOW, erasedAt: NOW, handle: null });
     expect(c.db.select().from(sessions).all()).toHaveLength(0);
-    expect(eraseAccount(c, keys, id, NOW + 1)).toBe(false);
-    expect(eraseAccount(c, keys, 'nobody', NOW)).toBe(false);
+    expect(eraseAccount(c, id, NOW + 1)).toBe(false);
+    expect(eraseAccount(c, 'nobody', NOW)).toBe(false);
   });
 
   test('banned, then erased, then logs in again: still banned, by the plain Discord id kept for the ban', () => {
     const c = database();
     const id = addUser(c, { discordId: '100', handle: 'Ada' });
     banAccount(c, id, NOW);
-    eraseAccount(c, keys, id, NOW + 1);
+    eraseAccount(c, id, NOW + 1);
     // The id is kept in the ban column only: not live, not as a way back to the old account.
     expect(account(c, id)).toMatchObject({
       discordId: null,
@@ -296,45 +283,45 @@ describe('eraseAccount', () => {
       banDiscordId: '100',
       erasedAt: NOW + 1,
     });
-    const next = loginAccount(c, keys, '100', NOW + 2);
+    const next = loginAccount(c, '100', NOW + 2);
     expect(next.created).toBe(true);
     expect(next.userId).not.toBe(id);
     expect(account(c, next.userId)).toMatchObject({ bannedAt: NOW + 2, banDiscordId: '100' });
     // Another Discord id is not banned.
-    expect(account(c, loginAccount(c, keys, '101', NOW + 2).userId).bannedAt).toBeNull();
+    expect(account(c, loginAccount(c, '101', NOW + 2).userId).bannedAt).toBeNull();
   });
 
   test('a ban of an erased account holds for its Discord id and no other one', () => {
     const c = database();
     const id = addUser(c, { discordId: '100' });
     banAccount(c, id, NOW);
-    eraseAccount(c, keys, id, NOW);
+    eraseAccount(c, id, NOW);
     for (const other of ['1000', '10', '100 ', '101'])
-      expect(account(c, loginAccount(c, keys, other, NOW + 1).userId).bannedAt).toBeNull();
-    expect(account(c, loginAccount(c, keys, '100', NOW + 1).userId).bannedAt).toBe(NOW + 1);
+      expect(account(c, loginAccount(c, other, NOW + 1).userId).bannedAt).toBeNull();
+    expect(account(c, loginAccount(c, '100', NOW + 1).userId).bannedAt).toBe(NOW + 1);
   });
 
   test('unbanning an erased account lifts the ban for the Discord id, and for the account it started', () => {
     const c = database();
     const id = addUser(c, { discordId: '100' });
     banAccount(c, id, NOW);
-    eraseAccount(c, keys, id, NOW + 1);
-    const next = loginAccount(c, keys, '100', NOW + 2).userId;
+    eraseAccount(c, id, NOW + 1);
+    const next = loginAccount(c, '100', NOW + 2).userId;
     expect(account(c, next).bannedAt).toBe(NOW + 2);
     unbanAccount(c, next);
     expect(account(c, next)).toMatchObject({ bannedAt: null, banDiscordId: null });
     expect(account(c, id).banDiscordId).toBeNull();
     // A third account with that Discord id (after the second is erased too) starts free.
-    eraseAccount(c, keys, next, NOW + 3);
-    expect(account(c, loginAccount(c, keys, '100', NOW + 4).userId).bannedAt).toBeNull();
+    eraseAccount(c, next, NOW + 3);
+    expect(account(c, loginAccount(c, '100', NOW + 4).userId).bannedAt).toBeNull();
   });
 
   test('unbanning the erased account lifts the ban on the account that started banned from it', () => {
     const c = database();
     const id = addUser(c, { discordId: '100' });
     banAccount(c, id, NOW);
-    eraseAccount(c, keys, id, NOW + 1);
-    const next = loginAccount(c, keys, '100', NOW + 2).userId;
+    eraseAccount(c, id, NOW + 1);
+    const next = loginAccount(c, '100', NOW + 2).userId;
     unbanAccount(c, id);
     expect(account(c, next)).toMatchObject({ bannedAt: null, banDiscordId: null });
     expect(account(c, id)).toMatchObject({ bannedAt: null, banDiscordId: null });
@@ -345,14 +332,14 @@ describe('eraseAccount', () => {
     const id = addUser(c, { discordId: '100' });
     banAccount(c, id, NOW);
     unbanAccount(c, id);
-    eraseAccount(c, keys, id, NOW + 1);
+    eraseAccount(c, id, NOW + 1);
     expect(account(c, id)).toMatchObject({
       discordId: null,
       keptDiscordId: null,
       banDiscordId: null,
     });
     expect(JSON.stringify(account(c, id))).not.toContain('"100"');
-    expect(account(c, loginAccount(c, keys, '100', NOW + 2).userId).bannedAt).toBeNull();
+    expect(account(c, loginAccount(c, '100', NOW + 2).userId).bannedAt).toBeNull();
   });
 });
 
@@ -380,20 +367,20 @@ describe('banAccount', () => {
     const c = database();
     const first = addUser(c, { discordId: '100' });
     banAccount(c, first, NOW);
-    eraseAccount(c, keys, first, NOW + 1);
-    const second = loginAccount(c, keys, '100', NOW + 2).userId;
-    eraseAccount(c, keys, second, NOW + 3);
+    eraseAccount(c, first, NOW + 1);
+    const second = loginAccount(c, '100', NOW + 2).userId;
+    eraseAccount(c, second, NOW + 3);
     expect(account(c, second).banDiscordId).toBe('100');
-    expect(account(c, loginAccount(c, keys, '100', NOW + 4).userId).bannedAt).toBe(NOW + 4);
+    expect(account(c, loginAccount(c, '100', NOW + 4).userId).bannedAt).toBe(NOW + 4);
   });
 
   test('a ban put on a soft-deleted account is kept through the erasure', () => {
     const c = database();
     const id = addUser(c, { discordId: '100', handle: 'Ada' });
-    softDeleteAccount(c, keys, id, NOW);
+    softDeleteAccount(c, id, NOW);
     banAccount(c, id, NOW + 1);
-    eraseAccount(c, keys, id, NOW + 2);
+    eraseAccount(c, id, NOW + 2);
     expect(account(c, id).banDiscordId).toBe('100');
-    expect(account(c, loginAccount(c, keys, '100', NOW + 3).userId).bannedAt).toBe(NOW + 3);
+    expect(account(c, loginAccount(c, '100', NOW + 3).userId).bannedAt).toBe(NOW + 3);
   });
 });

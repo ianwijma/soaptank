@@ -1,5 +1,3 @@
-import { MIN_SECRET_LENGTH } from './crypto';
-
 /**
  * The backend's configuration. Everything comes from environment variables (plan, section 4,
  * "Backend": configuration by environment variables), read once at start-up and refused with a
@@ -54,8 +52,8 @@ export const ERROR_REPORT_URL_VARIABLE = 'SOAPTANK_ERROR_REPORT_URL';
 export const ERROR_REPORT_TOKEN_VARIABLE = 'SOAPTANK_ERROR_REPORT_TOKEN';
 
 /**
- * What the login and the accounts need (docs/backend-security.md, sections 1, 3 and 8). All seven
- * variables are set together or none is. The two secrets are Kubernetes Secrets in the cluster and
+ * What the login and the accounts need (docs/backend-security.md, sections 1, 3 and 8). All six
+ * variables are set together or none is. The secret (the Discord client secret) is a Kubernetes Secret in the cluster and
  * never in the repository, the image or a log.
  */
 export interface AuthConfig {
@@ -66,8 +64,6 @@ export interface AuthConfig {
   discordClientId: string;
   /** Secret. */
   discordClientSecret: string;
-  /** Secret: the key of the ban hash and of the scrambled old usernames (`crypto.ts`). */
-  secret: string;
   /** The Discord user id of the one owner: the owner is this account, never a database row. */
   ownerDiscordId: string;
   /**
@@ -104,13 +100,12 @@ function readLink(name: string, value: string): string {
   return url.href;
 }
 
-/** Names of the seven variables of the login, in the order they are explained above. */
+/** Names of the six variables of the login, in the order they are explained above. */
 const AUTH_VARIABLES = {
   gameOrigin: 'SOAPTANK_GAME_ORIGIN',
   apiOrigin: 'SOAPTANK_API_ORIGIN',
   discordClientId: 'SOAPTANK_DISCORD_CLIENT_ID',
   discordClientSecret: 'SOAPTANK_DISCORD_CLIENT_SECRET',
-  secret: 'SOAPTANK_BAN_HASH_KEY',
   ownerDiscordId: 'SOAPTANK_OWNER_DISCORD_ID',
   // Required, not defaulted: a forgotten `true` would put every player behind the tunnel's one
   // address into one shared counter, and a forgotten `false` would trust a header anyone could send.
@@ -163,9 +158,6 @@ function readAuth(env: Env): AuthConfig | null {
     throw new Error(
       `The login needs all of its variables or none: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing.`,
     );
-  const secret = values.secret!;
-  if (secret.length < MIN_SECRET_LENGTH)
-    throw new Error(`${AUTH_VARIABLES.secret} must be at least ${MIN_SECRET_LENGTH} characters.`);
   if (!/^\d{1,32}$/.test(values.ownerDiscordId!))
     throw new Error(`${AUTH_VARIABLES.ownerDiscordId} must be a Discord user id (digits only).`);
   const appeal = read(env, APPEAL_VARIABLE);
@@ -177,7 +169,6 @@ function readAuth(env: Env): AuthConfig | null {
     apiOrigin: readOrigin(AUTH_VARIABLES.apiOrigin, values.apiOrigin!),
     discordClientId: values.discordClientId!,
     discordClientSecret: values.discordClientSecret!,
-    secret,
     ownerDiscordId: values.ownerDiscordId!,
     behindCloudflare: behind === 'true',
     appealUrl: readLink(APPEAL_VARIABLE, appeal ?? DEFAULT_APPEAL_URL),

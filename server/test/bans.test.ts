@@ -5,9 +5,8 @@ import { asc, eq } from 'drizzle-orm';
 import { banAccount, eraseAccount, loginAccount, unbanAccount } from '../src/accounts';
 import { openDatabase } from '../src/db';
 import { defaultMigrationsFolder, migrateDatabase } from '../src/migrate';
-import { deriveKeys } from '../src/crypto';
 import { bans, moderationLog, users } from '../src/schema';
-import { NOW, TEST_AUTH, addUser, throwawayDatabase, throwawayDirectory } from './helpers';
+import { NOW, addUser, throwawayDatabase, throwawayDirectory } from './helpers';
 import { closeWorldsAfterEach, moderationWorld } from './moderation-world';
 
 /**
@@ -102,11 +101,10 @@ describe('the ban history', () => {
   test('a ban kept by the Discord id after an erasure: the new account has a row without a giver, and one unban ends both', () => {
     const connection = throwawayDatabase();
     cleanups.push(() => connection.close());
-    const keys = deriveKeys(TEST_AUTH.secret);
-    const first = loginAccount(connection, keys, '555', NOW).userId;
+    const first = loginAccount(connection, '555', NOW).userId;
     banAccount(connection, first, NOW + 1, { by: null, reason: 'x' });
-    eraseAccount(connection, keys, first, NOW + 2);
-    const second = loginAccount(connection, keys, '555', NOW + 3).userId;
+    eraseAccount(connection, first, NOW + 2);
+    const second = loginAccount(connection, '555', NOW + 3).userId;
     expect(second).not.toBe(first);
     expect(rows(connection, second)).toMatchObject([
       { givenAt: NOW + 3, givenBy: null, reason: null, endedAt: null },
@@ -247,11 +245,10 @@ describe('POST /moderation/bans/:id/remove', () => {
 
   test('removing the ban of an account that started banned from a kept Discord id ends the erased original too', async () => {
     const { connection, clock, post, boss } = banned();
-    const keys = deriveKeys(TEST_AUTH.secret);
-    const first = loginAccount(connection, keys, '555', NOW).userId;
+    const first = loginAccount(connection, '555', NOW).userId;
     banAccount(connection, first, NOW + 1, { reason: 'x' });
-    eraseAccount(connection, keys, first, NOW + 2);
-    const second = loginAccount(connection, keys, '555', NOW + 3).userId;
+    eraseAccount(connection, first, NOW + 2);
+    const second = loginAccount(connection, '555', NOW + 3).userId;
     clock.now = NOW + 10;
     const secondBan = rows(connection, second)[0]!.id;
     expect((await post(boss, `/moderation/bans/${secondBan}/remove`, {})).status).toBe(200);

@@ -85,6 +85,13 @@
       "when": 1797552000000,
       "tag": "0011_ban_keeps_discord_id",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797638400000,
+      "tag": "0012_kept_handle_plain",
+      "breakpoints": true
     }
   ]
 }

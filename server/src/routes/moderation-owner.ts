@@ -4,7 +4,6 @@ import type { Connection } from '../db';
 import { readJsonObject } from '../json-body';
 import { smallBodyLimit } from '../limits';
 import { LOG_PAGE_MAX, readLog, type LogQuery } from '../moderation-log';
-import { deriveKeys } from '../crypto';
 import { readWrittenReason } from '../moderation-actions';
 import {
   appointModerator,
@@ -53,7 +52,6 @@ export function moderationOwnerRoutes(
   const auth = options.auth;
   if (!auth) return routes;
   const { db } = connection;
-  const keys = deriveKeys(auth.secret);
 
   const seeLog = requireAction('view_and_confirm_reports', auth.ownerDiscordId, now);
   const appointing = requireAction('appoint_moderators', auth.ownerDiscordId, now);
@@ -205,7 +203,7 @@ export function moderationOwnerRoutes(
       const account = target(c.req.param('id'), actor);
       if (account === 'not_found') return c.json({ error: 'not_found' }, 404);
       if (account === 'forbidden') return c.json({ error: 'forbidden' }, 403);
-      const changed = eraseWithLog(connection, keys, {
+      const changed = eraseWithLog(connection, {
         userId: account.id,
         actorId: actor.accountId,
         reason,

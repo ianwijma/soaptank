@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { softDeleteAccount } from '../src/accounts';
 import { createApp } from '../src/app';
-import { deriveKeys } from '../src/crypto';
 import { readConfig } from '../src/config';
 import { moderationLog, reports, tanks, users } from '../src/schema';
 import { NOW, TEST_AUTH, addTank, addUser } from './helpers';
@@ -161,7 +160,7 @@ describe('GET /moderation/users/:id', () => {
     const { connection, moderator, player, view } = world();
     const mod = moderator('mod');
     const gone = player('gone');
-    softDeleteAccount(connection, deriveKeys(TEST_AUTH.secret), gone, NOW);
+    softDeleteAccount(connection, gone, NOW);
     const shown = await view(mod, gone);
     expect(shown.body.account).toMatchObject({ handle: null, deleted: true });
   });
@@ -395,7 +394,6 @@ describe('what a ban takes away (decisions 15 and 86), and the appeal link', () 
       SOAPTANK_API_ORIGIN: TEST_AUTH.apiOrigin,
       SOAPTANK_DISCORD_CLIENT_ID: '1',
       SOAPTANK_DISCORD_CLIENT_SECRET: 's',
-      SOAPTANK_BAN_HASH_KEY: TEST_AUTH.secret,
       SOAPTANK_OWNER_DISCORD_ID: '123',
       SOAPTANK_BEHIND_CLOUDFLARE: 'false',
     };
