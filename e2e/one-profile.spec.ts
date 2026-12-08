@@ -183,22 +183,19 @@ test('anything unexpected in the stored data: nothing is deleted, and the profil
 test('Play opens the profile that was started when it was pressed, whatever the shared selection says later', async ({
   page,
 }) => {
-  // Two profiles and no selection: the migration cannot tell which is the one, so it does nothing.
+  // Two profiles and a slot that cannot be loaded: the migration does nothing, so both stay and
+  // Play is on the selected one (slot 1) without writing the selection.
   await seed(page, {
     [SLOT_KEY(1)]: profile({ id: 'ann', name: 'Ann', tanks: [localTank] }),
     [SLOT_KEY(2)]: profile({ id: 'bob', name: 'Bob' }),
+    [SLOT_KEY(3)]: '{not json',
+    [SELECTED]: '1',
   });
-  // Another tab selects slot 2 right after this tab's Play selected slot 1, while the artwork loads.
-  await page.addInitScript((key) => {
-    const write = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (name: string, value: string) {
-      write.call(this, name, value);
-      if (name === key && value === '1' && (window as any).otherTab) write.call(this, key, '2');
-    };
-  }, SELECTED);
   const errors = await openGame(page);
-  await page.evaluate(() => ((window as any).otherTab = true));
-  await play(page);
+  // Another tab selects slot 2 right after this tab's Play was pressed, while the artwork loads.
+  await playButton(page).click();
+  await page.evaluate(([key]) => localStorage.setItem(key, '2'), [SELECTED]);
+  await waitForMainMenu(page);
   expect(await item(page, SELECTED)).toBe('2'); // the other tab's selection stands
   // The menu is Ann's: her tank is there, and what is saved goes into her slot only.
   const bob = await stored(page, 2);

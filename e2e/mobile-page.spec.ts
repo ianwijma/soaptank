@@ -417,7 +417,8 @@ const INFO_PIECES =
   '.tank-info-title, .tank-info-attributes b, .tank-info-category, .tank-info-back, ' +
   '[data-field="txtPrimaryWeapons_txt"], [data-field="txtSecondaryWeapons_txt"], ' +
   '[data-field="txtPassiveWeapons_txt"], .tank-info-attributes i';
-const START_PIECES = '.gate-wordmark, .asset-panel h1, .slot-select, .slot-action, .play-button';
+// (The start screen's profile rows and their actions left with the profile selector, decision 170.)
+const START_PIECES = '.gate-wordmark, .asset-panel h1, .play-button, .gate-legal a';
 
 /** Opens the bindings, has one choice refused (the longest message), and checks the page. */
 async function expectBindingsLaidOut(page: Page, phone: Phone) {
@@ -465,21 +466,12 @@ for (const phone of [
       const errors = watchForPageErrors(page);
       await emulateInsets(page, phone.insets);
       await page.goto('/');
-      await expect(page.locator('.slot-select').first()).toBeVisible();
-      expect(await expectLaidOut(page, phone, START_PIECES)).toBeGreaterThan(12);
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      // The wordmark, the heading, Play and the two links.
+      expect(await expectLaidOut(page, phone, START_PIECES)).toBe(5);
       // At the draw size 1: the narrower panel is its 340 pixels, not shrunk with the box.
       expect((await boxOf(page, '.asset-panel')).width).toBeCloseTo(340, 0);
-      // The first session makes a profile; its slot then has four actions.
-      await page.getByRole('button', { name: 'Play' }).tap();
-      await waitForMainMenu(page);
-      await page.reload();
-      await expect(page.getByRole('button', { name: 'Duplicate' })).toBeVisible();
-      expect(await expectLaidOut(page, phone, START_PIECES)).toBeGreaterThan(15);
-      await page.getByRole('button', { name: 'Delete' }).tap();
-      const ask = page.getByRole('dialog', { name: /^Delete/ });
-      await expect(ask).toBeVisible();
-      expect(await expectLaidOut(page, phone, '.profile-dialog button')).toBeGreaterThan(1);
-      await page.keyboard.press('Escape');
+      expectSafeBox(await boxOf(page, '.asset-panel'), phone, 'panel');
       await page.getByRole('button', { name: 'Play' }).tap();
       await waitForMainMenu(page);
 
@@ -489,25 +481,6 @@ for (const phone of [
       expect((await boxOf(page, '.authored-option input')).width).toBeCloseTo(74, 0);
       await expectBindingsLaidOut(page, phone);
       expect(errors).toEqual([]);
-    });
-
-    // The tallest start screen: every row has its actions on a second line, and the notice shows.
-    test('the start screen with every slot in use is whole and tappable', async ({ page }) => {
-      await emulateInsets(page, phone.insets);
-      await page.addInitScript(() => {
-        for (let slot = 1; slot <= 6; slot++)
-          localStorage.setItem(
-            slot === 1 ? 'soaptank.profile.v1' : `soaptank.profile.v1.${slot}`,
-            JSON.stringify({ version: 2, name: 'W'.repeat(40), settings: {} }),
-          );
-      });
-      await page.goto('/');
-      await expect(page.getByText('Every slot is in use.')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(6);
-      expect(
-        await expectLaidOut(page, phone, `${START_PIECES}, .slot-notice`),
-      ).toBeGreaterThanOrEqual(33);
-      expectSafeBox(await boxOf(page, '.asset-panel'), phone, 'panel');
     });
 
     test('pause settings and tank information are whole and tappable', async ({ page }) => {
@@ -584,10 +557,10 @@ for (const phone of [
       await openMenu(page);
       const notice = page.locator('.keys-notice');
       await expect(notice).toContainText('NO KEY SET');
-      // The notice's text and button, and the menu's seven buttons.
+      // The notice's text and button, and the menu's six buttons (seven before decision 170).
       expect(
         await expectLaidOut(page, phone, '.keys-notice span, .keys-notice button, .menu-orb'),
-      ).toBe(9);
+      ).toBe(8);
       await notice.getByRole('button', { name: 'DISMISS' }).tap();
       await expect(notice).toBeEmpty();
     });
