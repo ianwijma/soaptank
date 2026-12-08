@@ -199,6 +199,116 @@ test('an enemy tank from the workshop is fought in the arena', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+/** The arena's address as it stands: the tank driven and the opponent, each with its version. */
+const arenaAt = (page: Page) => {
+  const url = new URL(page.url());
+  return {
+    path: url.pathname,
+    tank: url.searchParams.get('tank'),
+    version: url.searchParams.get('version'),
+    enemy: url.searchParams.get('enemy'),
+    enemyVersion: url.searchParams.get('enemy-version'),
+  };
+};
+const arenaRegion = (page: Page) => page.getByRole('region', { name: 'Test arena' });
+
+test('`enemy=<id>` in the arena address stands that tank in the field, and a reload keeps it', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  const seen = await fakeWorkshop(page, { foe: { code: ENEMY_CODE, latest: 3 } });
+  await withProfile(page);
+  await page.goto('/arena?enemy=foe&enemy-version=2');
+  await pressPlay(page);
+  await expect(arenaRegion(page)).toBeVisible();
+  await expect(arenaRegion(page).getByRole('combobox')).toContainText('Remote foe');
+  expect(arenaAt(page)).toEqual({
+    path: '/arena',
+    tank: null,
+    version: null,
+    enemy: 'foe',
+    enemyVersion: '2',
+  });
+  await expect(notice(page)).toHaveCount(0);
+  expect(seen).toEqual(['/tanks/foe/versions/2']);
+  await page.reload();
+  await pressPlay(page);
+  await expect(arenaRegion(page).getByRole('combobox')).toContainText('Remote foe');
+  expect(arenaAt(page).enemy).toBe('foe');
+  expect(errors).toEqual([]);
+});
+
+test('`tank=` and `enemy=` together: one is driven and the other is fought, and both stay in the address', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  const seen = await fakeWorkshop(page, {
+    remote: { code: PLAYER_CODE, latest: 4 },
+    foe: { code: ENEMY_CODE, latest: 1 },
+  });
+  await withProfile(page);
+  await page.goto('/arena?tank=remote&version=4&enemy=foe');
+  await pressPlay(page);
+  await expect(arenaRegion(page)).toBeVisible();
+  await expect(arenaRegion(page)).toContainText('Remote foe');
+  expect(arenaAt(page)).toEqual({
+    path: '/arena',
+    tank: 'remote',
+    version: '4',
+    enemy: 'foe',
+    enemyVersion: null,
+  });
+  await expect(notice(page)).toHaveCount(0);
+  // Each tank is asked for once.
+  expect([...seen].sort()).toEqual(['/tanks/foe', '/tanks/remote/versions/4']);
+  expect(errors).toEqual([]);
+});
+
+test('an enemy the workshop does not have says so, and the arena opens on the tank named', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await fakeWorkshop(page, { remote: { code: PLAYER_CODE, latest: 1 } });
+  await withProfile(page);
+  await page.goto('/arena?tank=remote&enemy=gone');
+  await pressPlay(page);
+  await expect(arenaRegion(page)).toBeVisible();
+  await expect(notice(page)).toContainText('This tank is not in the workshop');
+  // What could not be had is no longer named; the rest is.
+  await expect.poll(() => arenaAt(page).enemy).toBeNull();
+  expect(arenaAt(page).tank).toBe('remote');
+  expect(errors).toEqual([]);
+});
+
+test('Restart in the arena starts the field over and the address stops naming the opponent', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await fakeWorkshop(page, { foe: { code: ENEMY_CODE, latest: 1 } });
+  await withProfile(page);
+  await page.goto('/arena?enemy=foe');
+  await pressPlay(page);
+  await expect(arenaRegion(page)).toBeVisible();
+  expect(arenaAt(page).enemy).toBe('foe');
+  await arenaRegion(page).getByRole('button', { name: 'Restart' }).click();
+  await expect.poll(() => arenaAt(page).enemy).toBeNull();
+  await expect(arenaRegion(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('an `enemy=` that is not a workshop id is read as none', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  const seen = await fakeWorkshop(page, {});
+  await withProfile(page);
+  await page.goto('/arena?enemy=not%20an%20id&enemy=again');
+  await pressPlay(page);
+  await expect(arenaRegion(page)).toBeVisible();
+  // It names no tank: the workshop is not asked and nothing says a tank is missing.
+  await expect(notice(page)).toHaveCount(0);
+  expect(seen).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('a tank the workshop does not have says so and opens a new tank', async ({ page }) => {
   await fakeWorkshop(page, {});
   await withProfile(page);

@@ -208,7 +208,8 @@ test('Fight it on a tank marked for both roles stands it in the field as the opp
   await fakeWorkshop(page, CARDS);
   await openTank(page, `/workshop/tank/${both.id}`);
   await action(page, 'fight').click();
-  await expect.poll(() => path(page)).toContain('/arena?tank=');
+  // "Fight it" names the tank as the opponent (`enemy=`, decision 3), not as the tank to drive.
+  await expect.poll(() => path(page)).toBe(`/arena?enemy=${both.id}&enemy-version=${both.version}`);
   await expect(
     page.getByRole('region', { name: 'Test arena' }).getByRole('combobox'),
   ).toContainText(both.name);
