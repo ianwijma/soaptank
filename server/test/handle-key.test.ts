@@ -232,4 +232,38 @@ describe('the check on the accounts that already exist (migration 0010)', () => 
     connection.sqlite.run("insert into users (id, handle, created_at) values ('b', 'éric', 2)");
     expect(() => backfillHandleKeys(connection)).toThrow(/account a/);
   });
+
+  test('the message gives a command that really clears the block', () => {
+    const connection = oldDatabase();
+    migrateDatabase(connection);
+    connection.sqlite.run(
+      "insert into users (id, handle, handle_key, created_at) values ('a', 'Éric', 'éric', 1)",
+    );
+    connection.sqlite.run("insert into users (id, handle, created_at) values ('b', 'éric', 2)");
+    let message = '';
+    try {
+      backfillHandleKeys(connection);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain("handle_key = null where id = '<account>'");
+    // The rename the message asks for, run on the account that is blocked, lets the next start go on.
+    connection.sqlite.run(
+      "update users set handle = 'Éric the Second', handle_key = null where id = 'b'",
+    );
+    expect(backfillHandleKeys(connection)).toBe(1);
+  });
+
+  test('the unique index itself refuses a second account with the same key (the backstop under a race)', () => {
+    const connection = oldDatabase();
+    migrateDatabase(connection);
+    connection.sqlite.run(
+      "insert into users (id, handle, handle_key, created_at) values ('a', 'Éric', 'éric', 1)",
+    );
+    expect(() =>
+      connection.sqlite.run(
+        "insert into users (id, handle, handle_key, created_at) values ('b', 'éRIC', 'éric', 2)",
+      ),
+    ).toThrow(/UNIQUE constraint failed: users\.handle_key/);
+  });
 });

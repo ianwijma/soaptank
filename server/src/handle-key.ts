@@ -37,7 +37,8 @@ export function holderOfHandle(db: Pick<Db, 'select'>, handle: string): { id: st
  * its key). It first checks that no two handles are one once folded: if two are, it changes
  * nothing and stops the start with a message that names both accounts, because deciding whose
  * name is kept is not the program's to do. Rename one of them by hand
- * (`update users set handle = '<other name>' where id = '<id>'`) and start again.
+ * (`update users set handle = '<other name>', handle_key = null where id = '<id>'`: the key is
+ * cleared so it is made again from the new name) and start again.
  */
 export function backfillHandleKeys(connection: Pick<Connection, 'db'>): number {
   return writeTransaction(connection, (tx) => {
@@ -63,7 +64,7 @@ export function backfillHandleKeys(connection: Pick<Connection, 'db'>): number {
       const other = holders.get(key);
       if (other)
         throw new Error(
-          `Two accounts hold handles that are the same once the case is folded: "${other.handle}" (account ${other.id}) and "${row.handle}" (account ${row.id}). Give one of them another handle by hand ("update users set handle = '<other name>' where id = '<account>'") and start again.`,
+          `Two accounts hold handles that are the same once the case is folded: "${other.handle}" (account ${other.id}) and "${row.handle}" (account ${row.id}). Give one of them another handle by hand ("update users set handle = '<other name>', handle_key = null where id = '<account>'"; the key is cleared so it is made again from the new name) and start again.`,
         );
       holders.set(key, { id: row.id, handle: row.handle! });
       keys.push({ id: row.id, key });
