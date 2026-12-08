@@ -87,6 +87,48 @@
 .dialog.glass-dialog .account-deleted:empty {
   margin: 0;
 }
+/* "Your name" (decision 171): the profile's name, at the top of the account window. */
+.account-name {
+  margin: 0 0 6px;
+}
+.account-name label {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+.account-name-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.account-name-row input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 14px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #ffffff2e;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+}
+.account-name-row input:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.account-name-row .editor-pill[disabled] {
+  opacity: 0.55;
+}
+.dialog.glass-dialog .account-name-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.dialog.glass-dialog .account-name-saved {
+  min-height: 1.2em;
+  margin: 2px 0 0;
+  font-size: 12px;
+}
 /* "Delete my account" asks once more, in the same dialog, in the same glass. */
 .account-confirm {
   margin: 12px 0 0;
