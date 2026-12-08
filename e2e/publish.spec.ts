@@ -4,7 +4,7 @@ import { marksOfCode } from './helpers/tank-code';
 import { fakeAccountApi, defaultAccount, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { waitForMainMenu } from './helpers/main-menu';
-import { loadTankFromLibrary, openMyTanks } from './helpers/journey/editor';
+import { loadTankFromLibrary, openEditor, openMyTanks, placePart } from './helpers/journey/editor';
 
 // Workstream G, G3: Publish in the editor, in three steps. A fake API stands in for the server
 // (`helpers/account-fake.ts`), answering and refusing as `server/src/routes/publish.ts` does.
@@ -182,6 +182,35 @@ test('a tank never ticked publishes with the role the boxes showed, not both', a
   await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
   const sent = (api.bodies['POST /me/tanks'] ?? []) as { code: string }[];
   expect(marksOfCode(sent[0]!.code)).toEqual({ enemy: false, player: true });
+});
+
+test('a brand-new tank starts with both roles, and Publish shows the roles saved (decision 169)', async ({
+  page,
+}) => {
+  const api = await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await openEditor(page);
+  await placePart(page, 'Small Bubble');
+  // Both boxes ticked: the tank needs a weapon, as a tank the player uses always did.
+  await page
+    .getByRole('group', { name: 'Part categories' })
+    .getByRole('button', { name: 'Primary', exact: true })
+    .click();
+  await placePart(page, 'Basic Cannon');
+  await expect(editorRoles(page).getByRole('checkbox', { name: 'as an enemy' })).toBeChecked();
+  await expect(editorRoles(page).getByRole('checkbox', { name: 'by the player' })).toBeChecked();
+  await publishButton(page).click();
+  // Publish starts from the roles the Save step holds: both.
+  await expect(dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' })).toBeChecked();
+  await expect(dialog(page).getByRole('checkbox', { name: 'Usable by the player' })).toBeChecked();
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
+  const sent = (api.bodies['POST /me/tanks'] ?? []) as { code: string }[];
+  expect(marksOfCode(sent[0]!.code)).toEqual({ enemy: true, player: true });
 });
 
 test('a name the server refuses is shown in its words, on the spot, and can be changed', async ({

@@ -129,6 +129,12 @@ test('Share says what is missing, then gives the code of the tank as it is', asy
   await shareButton(page).click();
   await expect(shareWindow(page)).toHaveCount(0);
   const notice = page.locator('.editor-notice');
+  // A new tank has both role boxes ticked (decision 169): it is the player's, so it asks for a
+  // weapon first. With "by the player" unticked it is an enemy and asks for a bubble.
+  await expect(notice).toHaveText('You must have at least 1 weapon to share an Avatar tank');
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await page.getByTestId('editor-roles').getByRole('checkbox', { name: 'by the player' }).uncheck();
+  await shareButton(page).click();
   await expect(notice).toHaveText('You must have at least 1 bubble to share a tank');
   await expect(notice).toHaveAttribute('role', 'alert');
   await page.getByRole('button', { name: 'Dismiss', exact: true }).click();

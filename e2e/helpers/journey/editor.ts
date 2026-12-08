@@ -93,6 +93,12 @@ export async function renameTank(page: Page, name: string) {
 /** Save under `name` (the Save button), leave the editor, and return what was saved. */
 export async function saveTank(page: Page, name: string): Promise<SavedTank> {
   await renameTank(page, name);
+  // A new tank has both role boxes ticked (decision 169), and a tank the player can use needs a
+  // weapon. The tanks these journeys save are bubbles alone: enemy tanks, as they always were.
+  const byPlayer = page
+    .getByTestId('editor-roles')
+    .getByRole('checkbox', { name: 'by the player' });
+  if (await byPlayer.isChecked()) await byPlayer.uncheck();
   const parts = await readEditorParts(page);
   await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
   await expect(
