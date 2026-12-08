@@ -168,6 +168,15 @@ test.describe('on a phone held upright', () => {
     await expect(sheet(page).locator('.editor-available-foot')).toContainText(
       'tap the canvas to place',
     );
+    // The picked part's details are in the Parts sheet (decision 158), and in the Edit sheet.
+    const pickedDetails = sheet(page).getByRole('region', { name: /details$/ });
+    await expect(pickedDetails).toBeVisible();
+    await expect(pickedDetails).toContainText('Complexity');
+    await expect(pickedDetails).toContainText('Description');
+    await tab(page, 'Edit').tap();
+    await expect(sheet(page).getByRole('region', { name: /details$/ })).toContainText('Complexity');
+    await expect(sheet(page)).toContainText('Picked, not placed yet');
+    await tab(page, 'Parts').tap();
     const spot = await at(page, EMPTY);
     await page.touchscreen.tap(spot.x, spot.y);
     await expect(canvas(page)).toHaveAttribute('data-parts', '6');
@@ -189,6 +198,10 @@ test.describe('on a phone held upright', () => {
     await tab(page, 'Edit').tap();
     await expect(tab(page, 'Edit')).toHaveAttribute('aria-selected', 'true');
     await expect(field(page, 'X')).toHaveValue('-6000');
+    // The selected part's details lead the sheet, above the controls (decision 158).
+    await expect(sheet(page).getByRole('region', { name: 'Small Bubble details' })).toContainText(
+      'ComplexityAdds 1 BP',
+    );
     const pad = sheet(page).getByRole('group', { name: 'Nudge' }),
       centre = pad.getByRole('button', { name: /^Nudge step/ });
     await expect(centre).toHaveText('1');
