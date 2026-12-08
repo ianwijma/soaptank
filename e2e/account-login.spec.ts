@@ -102,6 +102,20 @@ test('a banned account is told why actions are blocked and gets the Discord appe
   );
 });
 
+test('a banned account whose server sends no appeal link gets the default one', async ({
+  page,
+}) => {
+  await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann', banned: true, appealUrl: null }),
+  });
+  await rememberLogin(page);
+  await toMenu(page);
+  await pill(page).click();
+  await expect(
+    dialog(page).getByTestId('account-banned').getByRole('link', { name: 'Appeal on Discord' }),
+  ).toHaveAttribute('href', 'https://discord.gg/TVqJdFJNE9');
+});
+
 test('an API that cannot be reached leaves the game as it was, and Try again works later', async ({
   page,
 }) => {
@@ -132,4 +146,83 @@ test('a hand-written login fragment on a fresh page is ignored and removed from 
   await waitForMainMenu(page);
   await expect.poll(() => new URL(page.url()).hash).toBe('');
   expect(api.requests).toEqual([]);
+});
+
+// G17, the client half: "Delete my account" (a soft delete, decisions 73, 74, 81) and "Log out".
+test('delete my account asks first, then deletes: logged out, the device forgets the login', async ({
+  page,
+}) => {
+  const api = await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await toMenu(page);
+  await pill(page).click();
+  await dialog(page).getByRole('button', { name: 'Delete my account', exact: true }).click();
+  // Nothing has been sent: the dialog says what happens and asks again, with the focus on the ask.
+  await expect(dialog(page)).toContainText('deleted user');
+  await expect(dialog(page).getByRole('group', { name: 'Delete your account?' })).toBeFocused();
+  expect(api.requests).not.toContain('POST /me/delete-account');
+  // "Keep my account" goes back, with no request, and the focus returns to the button.
+  await dialog(page).getByRole('button', { name: 'Keep my account' }).click();
+  await expect(dialog(page).getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect(
+    dialog(page).getByRole('button', { name: 'Delete my account', exact: true }),
+  ).toBeFocused();
+  expect(api.requests).not.toContain('POST /me/delete-account');
+  await dialog(page).getByRole('button', { name: 'Delete my account', exact: true }).click();
+  await dialog(page).getByTestId('confirm-delete-account').click();
+  await expect(dialog(page).getByTestId('account-deleted')).toContainText(
+    'Your account is deleted',
+  );
+  expect(api.requests).toContain('POST /me/delete-account');
+  expect(api.account).toBe(null);
+  await expect(dialog(page).getByRole('button', { name: 'Log in with Discord' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('soaptank.account.v1'))).toBeNull();
+  await dialog(page).getByRole('button', { name: 'Not now' }).click();
+  await expect(pill(page)).toHaveText('Log in');
+  // The tanks on this device are untouched: the game plays on.
+  await expect(page.getByRole('button', { name: 'My tanks', exact: true })).toBeVisible();
+});
+
+test('delete my account that cannot be done says so and stays logged in', async ({ page }) => {
+  const api = await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await toMenu(page);
+  await pill(page).click();
+  await dialog(page).getByRole('button', { name: 'Delete my account', exact: true }).click();
+  api.down = true;
+  await dialog(page).getByTestId('confirm-delete-account').click();
+  await expect(dialog(page).getByRole('alert').filter({ hasText: 'not deleted' })).toBeVisible();
+  await expect(dialog(page).getByTestId('account-name')).toContainText('ann');
+  // Still logged in on this device, and a second try works once the workshop is back.
+  expect(await page.evaluate(() => localStorage.getItem('soaptank.account.v1'))).toBe('1');
+  api.down = false;
+  await dialog(page).getByRole('button', { name: 'Delete my account', exact: true }).click();
+  await expect(dialog(page).getByRole('alert')).toHaveCount(0);
+  await dialog(page).getByTestId('confirm-delete-account').click();
+  await expect(dialog(page).getByTestId('account-deleted')).toContainText(
+    'Your account is deleted',
+  );
+});
+
+test('a banned account may still delete its account, and sees the reason and the appeal', async ({
+  page,
+}) => {
+  const api = await fakeAccountApi(page, {
+    account: defaultAccount({
+      handle: 'ann',
+      banned: true,
+      appealUrl: 'https://discord.gg/soaptank',
+    }),
+  });
+  await rememberLogin(page);
+  await toMenu(page);
+  await pill(page).click();
+  await expect(dialog(page).getByTestId('account-banned')).toContainText('switched off');
+  await dialog(page).getByRole('button', { name: 'Delete my account', exact: true }).click();
+  await expect(dialog(page)).toContainText('A ban stays with the account');
+  await dialog(page).getByTestId('confirm-delete-account').click();
+  await expect(dialog(page).getByTestId('account-deleted')).toContainText(
+    'Your account is deleted',
+  );
+  expect(api.requests).toContain('POST /me/delete-account');
 });

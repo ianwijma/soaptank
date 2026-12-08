@@ -84,6 +84,17 @@
   border-color: #5b430055;
   background: #fff8;
 }
+.dialog.glass-dialog .account-deleted:empty {
+  margin: 0;
+}
+/* "Delete my account" asks once more, in the same dialog, in the same glass. */
+.account-confirm {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid #ffffff99;
+  background: #ffffff26;
+}
 .dialog.glass-dialog .account-error {
   padding: 6px 12px;
   border-radius: 999px;

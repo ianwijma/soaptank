@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
-import { AccountAnswerError, readAccount, readLibrary } from '../src/game/core/account-api';
+import {
+  APPEAL_URL,
+  AccountAnswerError,
+  readAccount,
+  readLibrary,
+} from '../src/game/core/account-api';
 import {
   AccountError,
   createAccountClient,
@@ -69,13 +74,20 @@ describe('reading what the account routes say', () => {
         account: account({ banned: true, appealUrl: 'https://discord.gg/x', handle: 'ann' }),
       }),
     ).toMatchObject({ banned: true, appealUrl: 'https://discord.gg/x', handle: 'ann' });
-    // Not banned: an appeal link means nothing. Banned with an unsafe link: no link.
+    // Not banned: an appeal link means nothing. Banned with no link or an unsafe one: the default.
     expect(readAccount({ account: account({ appealUrl: 'https://discord.gg/x' }) }).appealUrl).toBe(
       null,
     );
-    for (const bad of ['javascript:alert(1)', 'http://discord.gg/x', 'https://u:p@discord.gg/x'])
+    expect(APPEAL_URL).toBe('https://discord.gg/TVqJdFJNE9');
+    expect(readAccount({ account: account({ banned: true }) }).appealUrl).toBe(APPEAL_URL);
+    for (const bad of [
+      'javascript:alert(1)',
+      'http://discord.gg/x',
+      'https://u:p@discord.gg/x',
+      42,
+    ])
       expect(readAccount({ account: account({ banned: true, appealUrl: bad }) }).appealUrl).toBe(
-        null,
+        APPEAL_URL,
       );
   });
 

@@ -54,6 +54,12 @@ const time = (value: unknown, what: string): number => {
   return value;
 };
 
+/**
+ * Where a banned player appeals when the server gives no link of its own (decision 162): the
+ * invite to the Soap Tank Discord server. The server's setting (`SOAPTANK_APPEAL_URL`) wins.
+ */
+export const APPEAL_URL = 'https://discord.gg/TVqJdFJNE9';
+
 /** An appeal link is shown as a link only when it is a plain https address. */
 export function safeAppealUrl(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 300) return null;
@@ -80,7 +86,8 @@ export function readAccount(answer: unknown): AccountInfo {
     handle: handle as string | null,
     createdAt: time(account.createdAt, 'createdAt'),
     banned,
-    appealUrl: banned ? safeAppealUrl(appealUrl) : null,
+    // A banned player always has somewhere to appeal: the server's link, else the default.
+    appealUrl: banned ? (safeAppealUrl(appealUrl) ?? APPEAL_URL) : null,
     role: role as AccountRole,
   };
 }
