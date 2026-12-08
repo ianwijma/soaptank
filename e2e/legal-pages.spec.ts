@@ -38,6 +38,11 @@ test('the privacy page states the deletion, erasure and IP address facts', async
     page.getByText('ask in the Soap Tank Discord server', { exact: false }),
   ).toBeVisible();
   await expect(page.getByText('A ban survives erasure.', { exact: false })).toBeVisible();
+  await expect(
+    page.getByText('your Discord id is kept as it is, so that the ban still holds', {
+      exact: false,
+    }),
+  ).toBeVisible();
   await expect(page.getByText('does not keep IP addresses', { exact: false })).toBeVisible();
   await expect(page.getByText('lost when the server restarts', { exact: false })).toBeVisible();
   await expect(

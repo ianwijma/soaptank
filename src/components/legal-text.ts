@@ -114,9 +114,9 @@ export const PRIVACY: readonly LegalSection[] = [
       },
       {
         points: [
-          'Erasure removes your Discord id and your private library.',
+          'Erasure removes your Discord id and your private library. The one exception is a banned account, below.',
           'Your published tanks stay, shown under "deleted user". The reports you filed stay, without a name.',
-          'A ban survives erasure. If your account was banned, a keyed hash (a scrambled, one-way value) of your Discord id is kept, so a new account with that Discord id starts banned.',
+          'A ban survives erasure. If your account has a ban on it when it is erased, your Discord id is kept as it is, so that the ban still holds when you log in again and a new account with that Discord id starts banned. No other erased account keeps its Discord id.',
         ],
       },
     ],
