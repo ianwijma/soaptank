@@ -312,6 +312,7 @@ export function SettingsPanel({
   embedded = false,
   controller,
   onHotkeysChange,
+  onAccount,
 }: {
   settings: Settings;
   onChange: (s: Settings, control?: 'shake' | 'efficiency') => void;
@@ -323,6 +324,8 @@ export function SettingsPanel({
   embedded?: boolean;
   controller?: Ref<{ back: () => void }>;
   onHotkeysChange?: (hotkeys: boolean) => void;
+  /** Opens the account dialog (log in, log out). Left out where the settings have no account. */
+  onAccount?: () => void;
 }) {
   const [binding, setBinding] = useState<Box | null>(null),
     [hotkeys, setHotkeys] = useState(false),
@@ -661,6 +664,11 @@ export function SettingsPanel({
             </div>
           );
         })}
+      {active && !hotkeys && onAccount ? (
+        <button type="button" className="editor-pill settings-account" onClick={onAccount}>
+          Account
+        </button>
+      ) : null}
       {active && !hotkeys ? (
         <DrawSizeSlider
           chosen={settings.drawSize}

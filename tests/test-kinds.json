@@ -1,5 +1,8 @@
 {
   "tests": {
+    "account-client.test.ts": "engine",
+    "account-login.test.ts": "engine",
+    "account-session.test.ts": "engine",
     "actor-artwork-lifetime.test.ts": "presentation",
     "actor-artwork-phase.test.ts": "presentation",
     "actor-movement.test.ts": "engine",
@@ -266,6 +269,7 @@
     "world.test.ts": "engine"
   },
   "e2e": {
+    "account-login.spec.ts": "engine",
     "actor-artwork.spec.ts": "presentation",
     "actor-behaviors.spec.ts": "engine",
     "actor-render-ownership.spec.ts": "presentation",
