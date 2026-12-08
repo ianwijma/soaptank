@@ -142,6 +142,25 @@ export function packFacts(pack: Pick<WorkshopPack, 'perTier' | 'builtAt'>): stri
   return `${builtText(pack.builtAt)}. The most used tanks of the past 7 days, up to ${pack.perTier} per tier. Only tanks marked usable as an enemy.`;
 }
 
+/** The newest pack of the list (this week's), or none. */
+export function newestPack(packs: readonly WorkshopPackSummary[]): WorkshopPackSummary | null {
+  const week = shownWeek(packs, null);
+  return packs.find((pack) => pack.week === week) ?? null;
+}
+
+/**
+ * What the pinned bar at the foot of Browse says about this week's pack (mockup `browse.png`,
+ * variant A: "New weekly pack, week, tanks, built"): "Week 49 · 53 tanks · built Fri 4 Dec 2026,
+ * 06:00 UTC". UNCONFIRMED: the mockup's "New" is not drawn on the bar or the tab, since no decision
+ * says when a pack stops being new.
+ */
+export const PACK_BAR_TITLE = "This week's pack";
+export function packBarFacts(
+  pack: Pick<WorkshopPackSummary, 'week' | 'tanks' | 'builtAt'>,
+): string {
+  return `${weekTitle(pack.week)} · ${tanksText(pack.tanks)} · ${builtText(pack.builtAt)}`;
+}
+
 /** The address of a pack, for Share: the same on every device (decision 111). */
 export function packPath(week: string): string {
   return `/workshop/packs/${week}`;

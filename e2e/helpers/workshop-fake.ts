@@ -267,6 +267,10 @@ export async function fakeWorkshop(
           'access-control-allow-headers': 'Content-Type',
         },
       });
+    // The packs are `fakePacks`'s (registered after this, so it answers first): where it is not
+    // used, there are none, and the pack bar of Browse is not shown. Not a call of the list.
+    if (url.pathname.startsWith('/packs'))
+      return route.fulfill({ status: 404, headers: credentialed, json: { error: 'not_found' } });
     fake.calls.push(url.pathname + url.search);
     if (!up) return route.abort('connectionrefused');
     if (url.pathname === '/me/reports' && request.method() === 'POST') {
