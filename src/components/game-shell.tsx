@@ -2172,6 +2172,8 @@ export default function GameShell() {
           accountOpen={accountOpen}
           onOpenAccount={() => setAccountOpen(true)}
           onPacksSeen={markPacksSeen}
+          onImportTank={copyToLibrary}
+          onTryTank={tryInArena}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
           backLabel={workshopFrom === 'library' ? 'My tanks' : 'Menu'}
           onBack={() => showScreen(workshopFrom === 'library' ? 'library' : 'menu')}

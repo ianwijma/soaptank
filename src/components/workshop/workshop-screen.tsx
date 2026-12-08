@@ -1,6 +1,8 @@
 'use client';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { weekToMarkSeen } from '@/game/core/pack-seen';
+import type { TankDesign } from '@/game/core/types';
+import { TankCodeDialog } from '../tank-code-dialog';
 import { BROWSE_PLACE, workshopPlaceOf, type WorkshopPlace } from '@/game/core/workshop-address';
 import type { AccountSession } from '@/game/services/account-session';
 import { ownPlace } from '@/game/core/workshop-publisher';
@@ -37,12 +39,20 @@ export function WorkshopScreen({
   accountOpen = false,
   onOpenAccount,
   onPacksSeen,
+  onImportTank,
+  onTryTank,
 }: {
   /**
    * The packs page was opened with this newest week in the list: the game puts it away as seen
    * (the main menu's "NEW" tag on the Workshop button clears).
    */
   onPacksSeen?: (week: string) => void;
+  /**
+   * The Enter tank code window of the header (decision 172) offers what My tanks' window does:
+   * copy the pasted tank to the library, or try it in the arena.
+   */
+  onImportTank: (tank: TankDesign) => void;
+  onTryTank: (tank: TankDesign) => void;
   tail: string | null;
   onPlace: (place: WorkshopPlace) => void;
   onBack: () => void;
@@ -62,6 +72,8 @@ export function WorkshopScreen({
   onOpenAccount: () => void;
 }) {
   const place = useMemo(() => workshopPlaceOf(tail), [tail]);
+  // The Enter tank code window, over any page of the workshop.
+  const [entering, setEntering] = useState(false);
   const { state: accountState } = useAccountState(account);
   const own = accountState.status === 'in' ? ownPlace(accountState.account) : null;
   const openAccount = () => {
@@ -116,6 +128,15 @@ export function WorkshopScreen({
             {newWeek ? <span className="wk-pill wk-pill-new">New</span> : null}
           </button>
         </nav>
+        <button
+          type="button"
+          className="editor-pill wk-code"
+          aria-label="Enter tank code"
+          onClick={() => setEntering(true)}
+        >
+          <Icon name="code" size={20} />
+          <span className="wk-code-label">Enter tank code</span>
+        </button>
         <AccountPill
           session={account}
           onOpen={openAccount}
@@ -153,6 +174,17 @@ export function WorkshopScreen({
           onAccountChanged={onAccountChanged}
         />
       )}
+      {entering ? (
+        <TankCodeDialog
+          onImport={onImportTank}
+          onTry={onTryTank}
+          // A pasted workshop link opens that tank's page here, in the workshop the player is in.
+          onReference={(reference) =>
+            onPlace({ page: 'tank', id: reference.id, version: reference.version ?? null })
+          }
+          onClose={() => setEntering(false)}
+        />
+      ) : null}
     </div>
   );
 }
