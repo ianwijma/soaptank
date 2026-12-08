@@ -53,6 +53,7 @@ export function ArenaPanel({
   onImportTank,
   onTryTank,
   shareOf,
+  onEditTank,
   onReference,
   onRestart,
 }: {
@@ -74,6 +75,8 @@ export function ArenaPanel({
   onTryTank: (tank: TankDesign) => void;
   /** What Share gives now: the arena's link for a published tank, else why it is the code. */
   shareOf: () => ArenaShare;
+  /** A tank entered from a code opens in the editor as an unsaved copy; the arena is left. */
+  onEditTank: (tank: TankDesign) => void;
   /** A workshop link pasted into the code window: the workshop opens on that tank's page. */
   onReference: (reference: WorkshopReference) => void;
   /** Starts the field over: a new World with the same tank and the same switches. */
@@ -268,6 +271,7 @@ export function ArenaPanel({
         <TankCodeDialog
           onImport={onImportTank}
           onTry={onTryTank}
+          onEdit={onEditTank}
           onReference={onReference}
           onClose={() => setEntering(false)}
         />

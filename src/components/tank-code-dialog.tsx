@@ -32,6 +32,7 @@ export function TankCodeDialog({
   onImport,
   onLoad,
   onTry,
+  onEdit,
   onReference,
   onClose,
 }: {
@@ -43,6 +44,11 @@ export function TankCodeDialog({
   onLoad?: (t: TankDesign) => void;
   /** Offers "try it": the pasted tank is driven in the arena and stays out of the library. */
   onTry?: (t: TankDesign) => void;
+  /**
+   * Offers "open in editor" where the editor is not already the window's screen: the pasted tank
+   * opens there as an unsaved copy, and stays out of the library until it is saved.
+   */
+  onEdit?: (t: TankDesign) => void;
   onClose: () => void;
 }) {
   const [code, setCode] = useState(''),
@@ -140,7 +146,7 @@ export function TankCodeDialog({
           </div>
         </div>
       ) : null}
-      <div className="dialog-actions">
+      <div className="dialog-actions code-actions">
         <button className="text-button" onClick={onClose}>
           Back
         </button>
@@ -183,6 +189,20 @@ export function TankCodeDialog({
             }
           >
             {busy ? 'READING…' : 'COPY TO LIBRARY'}
+          </button>
+        ) : null}
+        {onEdit && !reference ? (
+          <button
+            className="game-button"
+            disabled={busy || !code}
+            onClick={() =>
+              void read((design) => {
+                onEdit(design);
+                onClose();
+              })
+            }
+          >
+            {busy ? 'READING…' : 'OPEN IN EDITOR'}
           </button>
         ) : null}
         {onLoad && !reference ? (
