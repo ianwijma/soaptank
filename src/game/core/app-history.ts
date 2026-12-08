@@ -38,6 +38,8 @@ export interface FrameView {
   screen: FrameScreen;
   /** The screen the editor was opened from (null when no editor is open). */
   returnTo: FrameScreen | null;
+  /** The run shown was started from the editor (quick play): Back to the editor's address leaves it. */
+  editorRun?: boolean;
   /** A settings or run-sources dialog is open on the menu. */
   dialogOpen: boolean;
   /** The menu's own motion is still running. */
@@ -149,7 +151,7 @@ export function resolveTraversal(
   address: FrameAddress | null,
   tank: string | null = null,
 ): PopAction {
-  const action = popAction(view.screen, view.returnTo, address);
+  const action = popAction(view.screen, view.returnTo, address, view.editorRun);
   // Inside the workshop a traversal moves between places of the one area (the list, a tank, a
   // publisher): the tail of the address says which, so the same area with another tail is a
   // change of place, not "nothing to do". (For the editor and the arena the same area with another
