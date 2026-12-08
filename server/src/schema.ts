@@ -37,6 +37,11 @@ export const users = sqliteTable(
     id: text('id').primaryKey(),
     discordId: text('discord_id'),
     handle: text('handle'),
+    /**
+     * The handle folded for "the same whatever the case", also outside ASCII (`handle-key.ts`):
+     * unique, set wherever a handle is set, empty where it is empty.
+     */
+    handleKey: text('handle_key'),
     role: text('role', { enum: ['player', 'moderator', 'owner'] })
       .notNull()
       .default('player'),
@@ -53,6 +58,7 @@ export const users = sqliteTable(
   (t) => [
     uniqueIndex('users_discord_id_unique').on(t.discordId),
     uniqueIndex('users_handle_unique').on(t.handle),
+    uniqueIndex('users_handle_key_unique').on(t.handleKey),
     uniqueIndex('users_kept_discord_id_unique').on(t.keptDiscordId),
     uniqueIndex('users_identity_unique').on(sql`coalesce(${t.discordId}, ${t.keptDiscordId})`),
     index('users_ban_hash_idx').on(t.banHash),

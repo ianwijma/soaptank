@@ -1083,6 +1083,56 @@
   background: #071f2c;
   border: 1px solid #88bed344;
 }
+/* The part's details under the controls (decision 158): damage, complexity, description. */
+.editor-part-details {
+  padding: 10px;
+  border-radius: 10px;
+  background: #071f2c;
+  border: 1px solid #88bed333;
+}
+.editor-part-details dl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.editor-part-details dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.editor-part-details dt {
+  flex: none;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #9ccad6;
+}
+.editor-part-details dd {
+  margin: 0;
+  font-size: 13px;
+  text-align: right;
+  color: #e1f5f7;
+  overflow-wrap: anywhere;
+}
+.editor-part-details .editor-part-description {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.editor-part-details .editor-part-description dd {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  line-height: 1.4;
+}
+.editor-part-details .editor-part-description small {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #9ccad6;
+}
 .editor-invalid-note {
   margin: 0;
   padding: 8px 10px;
@@ -1334,6 +1384,14 @@
   background: none;
   border: 0;
   box-shadow: none;
+}
+/* A part's details lead the sheet (below the part's own header in Edit): the sheet is a few rows
+   high and scrolls, and what the part is should not wait below the controls or the cards. */
+.editor-phone-sheet .editor-selected {
+  order: -2;
+}
+.editor-phone-sheet .editor-part-details {
+  order: -1;
 }
 /* Parts and Placed fit the sheet when they can; when not, the sheet scrolls and nothing in them is
    squeezed (a flex item shrinks to nothing by default). */

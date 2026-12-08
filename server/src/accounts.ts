@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { banHash, scramble, unscramble, type SecretKeys } from './crypto';
 import { writeTransaction, type Connection, type Db } from './db';
+import { foldHandle, holderOfHandle } from './handle-key';
 import { newId } from './ids';
 import { bans, libraryTanks, packEntries, sessions, tanks, users } from './schema';
 
@@ -81,10 +82,8 @@ export function loginAccount(
 /** Puts a soft-deleted account back: see `loginAccount`. */
 function restore(tx: Tx, keys: SecretKeys, account: Account): void {
   const old = account.keptHandle === null ? null : unscramble(keys, account.keptHandle, account.id);
-  const taken =
-    old === null
-      ? true
-      : tx.select({ id: users.id }).from(users).where(eq(users.handle, old)).get() !== undefined;
+  const oldKey = old === null ? null : foldHandle(old);
+  const taken = old === null ? true : holderOfHandle(tx, old) !== undefined;
   const handle = taken ? null : old;
   tx.update(users)
     .set({
@@ -93,6 +92,7 @@ function restore(tx: Tx, keys: SecretKeys, account: Account): void {
       keptDiscordId: null,
       keptHandle: null,
       handle,
+      handleKey: taken ? null : oldKey,
     })
     .where(eq(users.id, account.id))
     .run();
@@ -140,6 +140,7 @@ function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): bool
       discordId: null,
       keptDiscordId: account.discordId,
       handle: null,
+      handleKey: null,
       keptHandle: account.handle === null ? null : scramble(keys, account.handle, userId),
     })
     .where(eq(users.id, userId))
