@@ -38,6 +38,16 @@ test('the privacy page says what is stored and that an account can be deleted', 
   expect(text).toContain('tied to your account');
 });
 
+test('the privacy page says the Discord id of a banned, erased account is kept for the ban (decision 167)', () => {
+  const text = wordsOf(LEGAL_PAGES.privacy.sections);
+  expect(text).toContain(
+    'If your account has a ban on it when it is erased, your Discord id is kept',
+  );
+  expect(text).toContain('the ban still holds when you log in again');
+  expect(text).toContain('No other erased account keeps its Discord id.');
+  expect(text).not.toMatch(/keyed hash|one-way/);
+});
+
 test('the placeholder text makes no promise the plan does not make', () => {
   // No contact details, company names, dates or legal wording: none is decided yet.
   const text = wordsOf([...LEGAL_PAGES.terms.sections, ...LEGAL_PAGES.privacy.sections]);
