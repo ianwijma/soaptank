@@ -60,12 +60,24 @@ const time = (value: unknown, what: string): number => {
  */
 export const APPEAL_URL = 'https://discord.gg/TVqJdFJNE9';
 
-/** An appeal link is shown as a link only when it is a plain https address. */
+/** The only host an appeal link may point to: a Discord invite. */
+export const APPEAL_HOST = 'discord.gg';
+
+/**
+ * An appeal link is shown as a link only when it is a plain https address on `APPEAL_HOST`: the
+ * server sends it, and a wrong or hostile setting must not send a banned player anywhere else.
+ */
 export function safeAppealUrl(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 300) return null;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+    return url.protocol === 'https:' &&
+      url.hostname === APPEAL_HOST &&
+      !url.port &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : null;
   } catch {
     return null;
   }
