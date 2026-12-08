@@ -37,10 +37,14 @@ import { usePathname } from 'next/navigation';
 import { workshopReferenceOfKey, workshopTankKey, type FrameScreen } from '@/game/core/app-frame';
 import { subscriptionOf, subscriptionOfId } from '@/game/core/subscriptions';
 import type { TankPageHandlers } from './workshop/tank-page';
+import type { PackHandlers } from './workshop/pack-install';
+import { installedText, installedWeek, leftText, packMembers } from '@/game/core/pack-install';
 import { loadWorkshopTank } from '@/game/services/workshop-open';
 import type { Subscription } from '@/game/core/subscriptions';
 import {
   copySubscription,
+  installPackProfile,
+  leavePackProfile,
   markSeenProfile,
   noteLatestProfile,
   pickVersionProfile,
@@ -1233,6 +1237,34 @@ export default function GameShell() {
         as,
       ),
   };
+  /**
+   * What the workshop's packs page does to the library (decisions 113, 114): a pack is a group of
+   * subscriptions, kept in the profile with their codes, so they play with no server. Each answers
+   * the sentence the page says.
+   */
+  const packHandlers: PackHandlers = {
+    installedWeek: profile ? installedWeek(profile.subscriptions) : null,
+    held: profile
+      ? packMembers(profile.subscriptions).map((held) => ({
+          id: held.id,
+          name: held.name,
+          handle: held.handle,
+          version: held.version,
+        }))
+      : [],
+    onInstall: (pack, keep) => {
+      if (!profile) return '';
+      const result = installPackProfile(profile, pack, new Set(keep), Date.now());
+      updateProfile(() => result.profile);
+      return installedText(result.done);
+    },
+    onLeave: (keep) => {
+      if (!profile) return '';
+      const result = leavePackProfile(profile, new Set(keep));
+      updateProfile(() => result.profile);
+      return leftText(result.left);
+    },
+  };
   /** The arena drives the tank `?tank=local:<id>` names; the last-used one when it names none. */
   function openArenaOn(id: string | undefined) {
     if (id !== undefined && workshopReferenceOfKey(id)) return openWorkshopTank(id, 'arena');
@@ -1788,6 +1820,7 @@ export default function GameShell() {
           key={session}
           tail={workshopPlace}
           tankHandlers={tankHandlers}
+          packHandlers={packHandlers}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
           onBack={() => showScreen('menu')}
         />
