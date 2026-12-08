@@ -996,7 +996,8 @@ export default function GameShell() {
     if (screen === 'arena') setWorld(null);
     setArenaChoice(tank);
     setArenaTankKey(null);
-    setArenaEnemyKey(null);
+    // (An opponent named by the address stays: the next World stands it in the field again, and the
+    // address goes on naming it.)
     showScreen('arena');
   }
   /**
@@ -1501,7 +1502,9 @@ export default function GameShell() {
           setArenaOpponent({ ...tank.design, avatar: false, id: ARENA_EDITOR_TEST_ID });
           opponentToPlace.current = true;
         }
-        setArenaTankKey(tankKey);
+        // An enemy-role tank named as the tank is dropped for the opponent `enemy=` names: the
+        // address does not name what is not in the field.
+        setArenaTankKey(drivableInArena(tank.design) || enemy?.status !== 'ready' ? tankKey : null);
       }
       if (enemy?.status === 'ready') {
         // The opponent stands in the field as an enemy whatever roles the tank is marked for (a

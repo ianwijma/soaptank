@@ -296,6 +296,26 @@ test('Restart in the arena starts the field over and the address stops naming th
   expect(errors).toEqual([]);
 });
 
+test('trying a pasted tank in the arena keeps the opponent in the field and in the address', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await fakeWorkshop(page, { foe: { code: ENEMY_CODE, latest: 1 } });
+  await withProfile(page);
+  await page.goto('/arena?enemy=foe');
+  await pressPlay(page);
+  await expect(arenaRegion(page)).toBeVisible();
+  await arenaRegion(page).getByRole('button', { name: 'Enter tank code' }).click();
+  const window = page.getByRole('dialog', { name: 'Enter tank code', exact: true });
+  await window.getByRole('textbox', { name: 'Tank code' }).fill(PLAYER_CODE);
+  await window.getByRole('button', { name: 'TRY IT' }).click();
+  // The field started over with the pasted tank, and the opponent is still named (and still there).
+  await expect(arenaRegion(page)).toBeVisible();
+  await expect(arenaRegion(page).getByRole('combobox')).toContainText('Remote foe');
+  expect(arenaAt(page).enemy).toBe('foe');
+  expect(errors).toEqual([]);
+});
+
 test('an `enemy=` that is not a workshop id is read as none', async ({ page }) => {
   const errors = watchForPageErrors(page);
   const seen = await fakeWorkshop(page, {});
