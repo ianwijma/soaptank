@@ -53,6 +53,24 @@ for (const [name, address] of Object.entries(pages))
     expect(errors).toEqual([]);
   });
 
+test('a pasted workshop link opens that tank’s page in the workshop and adds nothing', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  const other = CARDS[3];
+  await openWorkshop(page, '/workshop');
+  await pill(page).click();
+  await window(page)
+    .getByRole('textbox', { name: 'Tank code' })
+    .fill(`https://soaptank.net/workshop/tank/${other.id}`);
+  await window(page).getByRole('button', { name: 'OPEN IN WORKSHOP' }).click();
+  await expect(window(page)).toHaveCount(0);
+  await expect(page.getByTestId('workshop-screen')).toHaveAttribute('data-place', 'tank');
+  await expect(page.getByRole('heading', { name: other.name })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(`/workshop/tank/${other.id}`);
+  expect(errors).toEqual([]);
+});
+
 test('a pasted tank is copied to the library from the workshop, and the pill is not in the menu', async ({
   page,
 }) => {

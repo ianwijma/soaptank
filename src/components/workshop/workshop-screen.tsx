@@ -163,6 +163,10 @@ export function WorkshopScreen({
         <TankCodeDialog
           onImport={onImportTank}
           onTry={onTryTank}
+          // A pasted workshop link opens that tank's page here, in the workshop the player is in.
+          onReference={(reference) =>
+            onPlace({ page: 'tank', id: reference.id, version: reference.version ?? null })
+          }
           onClose={() => setEntering(false)}
         />
       ) : null}
