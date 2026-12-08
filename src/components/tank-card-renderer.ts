@@ -94,7 +94,7 @@ export function paintShapes(
 /** The art runs at 30 frames a second. */
 export const CARD_FRAME_MS = 1000 / 30;
 /** The longest stretch of time one tick counts, and so the most frames it steps on after a stall. */
-const CARD_MAX_STALL_MS = 100;
+export const CARD_MAX_STALL_MS = 100;
 
 /** Where the next tick of an animation comes from: the browser's frames, or a test's own. */
 export interface CardClock {

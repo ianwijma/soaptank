@@ -7,6 +7,9 @@ import { EditorName, type SaveState } from './editor-save';
 /** Why a button that is not wired yet does nothing. */
 const SOON = 'Not available yet';
 
+/** The items of the menu: its actions and its switch. */
+const ITEMS = '[role="menuitem"], [role="menuitemcheckbox"]';
+
 /** The save button as the top bar is told to show it. */
 export interface SaveButton {
   state: SaveState;
@@ -38,21 +41,32 @@ function NameSub({ draft, saved }: { draft: 'none' | 'saved' | 'unsaved'; saved:
   );
 }
 
+/** The animation switch of the top right menu (decision 156). */
+export interface AnimationSwitch {
+  on: boolean;
+  onToggle: () => void;
+}
+
 /**
- * The phone's overflow menu (the three dots): the actions that have no room in the bar. Publish is
- * shown but off until its step; it sits here as on the desktop bar.
+ * The overflow menu (the three dots), top right. On the phone it holds the actions that have no
+ * room in the bar (Publish is shown but off until its step; it sits here as on the desktop bar);
+ * on the desktop (`save` absent) the bar has those, and the menu holds the animation switch alone.
+ * The switch is a menu item that is checked or not and keeps the menu open: it is a setting.
  */
 function OverflowMenu({
   save,
   run,
+  animation,
   onEnterCode,
   onShare,
 }: {
-  save: SaveButton;
+  /** Absent on the desktop: Save, Enter tank code, Share and Publish are in the bar there. */
+  save?: SaveButton;
   /** In a run only Save is left in the menu. */
   run: boolean;
-  onEnterCode: () => void;
-  onShare: () => void;
+  animation: AnimationSwitch;
+  onEnterCode?: () => void;
+  onShare?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
@@ -64,14 +78,15 @@ function OverflowMenu({
   }
   // Opening by pointer or key puts the focus on the first item that works.
   useEffect(() => {
-    if (open)
-      holder.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    if (open) holder.current?.querySelector<HTMLElement>(`${ITEMS}:not(:disabled)`)?.focus();
   }, [open]);
   /**
-   * The keys of the menu are the menu's: they do not reach the editor's own keys on the window
-   * (Escape would clear the selection, the arrows would nudge it).
+   * The keys of the menu are the menu's: while it is open they do not reach the editor's own keys on
+   * the window (Escape would clear the selection, the arrows would nudge it, Delete would delete it;
+   * the animation switch keeps the menu open, so any of them can come while it has the focus).
    */
   function onKeyDown(event: KeyboardEvent) {
+    if (open && event.key !== 'Tab') event.stopPropagation();
     if (event.key === 'Escape' && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -91,8 +106,7 @@ function OverflowMenu({
       return;
     }
     const items = [
-        ...(holder.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ??
-          []),
+        ...(holder.current?.querySelectorAll<HTMLElement>(`${ITEMS}:not(:disabled)`) ?? []),
       ],
       at = items.indexOf(document.activeElement as HTMLElement);
     if (!items.length) return;
@@ -135,24 +149,38 @@ function OverflowMenu({
       </button>
       {open ? (
         <div className="editor-overflow-menu" role="menu" aria-label="More">
+          {save ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="editor-overflow-item"
+              disabled={save.state === 'saved'}
+              aria-disabled={save.state === 'blocked' || undefined}
+              title={save.state === 'blocked' ? save.reason : undefined}
+              onClick={() => {
+                // No dialog opens, so the focus goes back to the button that opened the menu.
+                close(true);
+                save.onSave();
+              }}
+            >
+              {saveLabel(save)}
+            </button>
+          ) : null}
+          {run || !save ? null : item('Enter tank code', 'code', onEnterCode)}
+          {run || !save ? null : item('Share', 'share', onShare)}
+          {run || !save ? null : item('Publish', 'publish')}
           <button
             type="button"
-            role="menuitem"
+            role="menuitemcheckbox"
+            aria-checked={animation.on}
             className="editor-overflow-item"
-            disabled={save.state === 'saved'}
-            aria-disabled={save.state === 'blocked' || undefined}
-            title={save.state === 'blocked' ? save.reason : undefined}
-            onClick={() => {
-              // No dialog opens, so the focus goes back to the button that opened the menu.
-              close(true);
-              save.onSave();
-            }}
+            onClick={animation.onToggle}
           >
-            {saveLabel(save)}
+            <span className="editor-overflow-check" aria-hidden="true">
+              {animation.on ? '✓' : ''}
+            </span>
+            Animation
           </button>
-          {run ? null : item('Enter tank code', 'code', onEnterCode)}
-          {run ? null : item('Share', 'share', onShare)}
-          {run ? null : item('Publish', 'publish')}
         </div>
       ) : null}
     </div>
@@ -176,6 +204,7 @@ export function EditorTopBar({
   canRedo,
   phone = false,
   run = false,
+  animation,
   onRename,
   onBack,
   onUndo,
@@ -201,6 +230,8 @@ export function EditorTopBar({
   phone?: boolean;
   /** An edit during a run: no code, Share, Publish or arena test. */
   run?: boolean;
+  /** The canvas animation, switched in the top right menu. */
+  animation: AnimationSwitch;
   /** The tank got a new name (tap the name to edit it). */
   onRename: (name: string) => void;
   onBack: () => void;
@@ -232,7 +263,13 @@ export function EditorTopBar({
             <Icon name="play" size={22} />
           </button>
         )}
-        <OverflowMenu save={save} run={run} onEnterCode={onEnterCode} onShare={onShare} />
+        <OverflowMenu
+          save={save}
+          run={run}
+          animation={animation}
+          onEnterCode={onEnterCode}
+          onShare={onShare}
+        />
       </header>
     );
   return (
@@ -300,6 +337,7 @@ export function EditorTopBar({
           </button>
         </>
       )}
+      <OverflowMenu run={run} animation={animation} />
     </header>
   );
 }

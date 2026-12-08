@@ -50,6 +50,8 @@ function fake(
     list: () => Promise.reject(new WorkshopError('refused', 'no list')),
     publisher: () => Promise.reject(new WorkshopError('refused', 'no publisher')),
     exists: () => Promise.reject(new WorkshopError('refused', 'no exists')),
+    packs: () => Promise.reject(new WorkshopError('refused', 'no packs')),
+    pack: () => Promise.reject(new WorkshopError('refused', 'no packs')),
     tank: async (_id, version) => {
       calls.push(version);
       live += 1;

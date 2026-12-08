@@ -167,6 +167,54 @@ test('a part past the edge stays and is outlined, the rest is not', async ({ pag
   await expect.poll(red).toBeGreaterThan(40);
 });
 
+/** The drawing as a picture, to tell whether it moves on. */
+const picture = (page: Page) =>
+  page.locator('.editor-canvas-draw').evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+const animationItem = (page: Page) => page.getByRole('menuitemcheckbox', { name: 'Animation' });
+async function openMore(page: Page) {
+  await page.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('menu', { name: 'More' })).toBeVisible();
+}
+
+test('the animation is off by default, switched in the top right menu, and remembered on the device', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openBigTank(page, bigTank());
+  const canvas = page.locator('.editor-canvas');
+  await expect(canvas).toHaveAttribute('data-parts', '94');
+  await expect.poll(() => bluePixels(page)).toBeGreaterThan(3000);
+
+  // Off: the tank stands still, and the menu says so.
+  await expect(canvas).toHaveAttribute('data-animation', 'off');
+  await openMore(page);
+  await expect(animationItem(page)).toHaveAttribute('aria-checked', 'false');
+  const still = await picture(page);
+  await page.waitForTimeout(800);
+  expect(await picture(page)).toBe(still);
+
+  // On: the drawing moves on, with no change to the parts; the menu stays open and shows the tick.
+  await animationItem(page).click();
+  await expect(canvas).toHaveAttribute('data-animation', 'on');
+  await expect(animationItem(page)).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => picture(page), { intervals: [200], timeout: 8000 }).not.toBe(still);
+  await expect(canvas).toHaveAttribute('data-parts', '94');
+  expect(await page.evaluate(() => localStorage.getItem('soaptank.editor-animation'))).toBe('on');
+
+  // Remembered: a fresh editor on the device starts with it on, and the menu agrees.
+  await page.goto('/editor');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-animation', 'on');
+  await openMore(page);
+  await expect(animationItem(page)).toHaveAttribute('aria-checked', 'true');
+
+  // Off again: it stands still, and that is remembered too.
+  await animationItem(page).click();
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-animation', 'off');
+  expect(await page.evaluate(() => localStorage.getItem('soaptank.editor-animation'))).toBe('off');
+  expect(errors).toEqual([]);
+});
+
 test('an empty tank shows its ring and the mirror line, and the zoom limits stop the buttons', async ({
   page,
 }) => {

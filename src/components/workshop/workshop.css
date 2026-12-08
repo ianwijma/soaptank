@@ -841,3 +841,349 @@ button.wk-card-publisher:hover {
     max-width: none;
   }
 }
+
+/* --- The header's tabs ------------------------------------------------------------------------- */
+.wk-tabs {
+  display: flex;
+  gap: 6px;
+}
+.wk-tab {
+  flex: none;
+  padding: 0 18px;
+}
+
+/* --- The weekly packs page (mockups `v6/packs.png`): light glass and white outlines, no dark box --- */
+.wk-packs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 2px 4px 12px 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.wk-pack-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 16px 14px;
+  border: 1px solid #c7f4ff3b;
+  border-radius: 22px;
+  background: #a2d8e91f;
+  box-shadow: inset 0 0 18px #c9fdff1a;
+}
+.wk-pack-wait {
+  margin: 0;
+  color: #cdebf2;
+}
+.wk-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.wk-ribbon-track {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 2px;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+  /* The stage turns off touch gestures; the ribbon scrolls sideways with a finger. */
+  touch-action: pan-x;
+}
+.wk-ribbon-track::-webkit-scrollbar {
+  display: none;
+}
+.wk-ribbon-track > li {
+  flex: none;
+}
+.wk-week {
+  flex-direction: column;
+  gap: 0;
+  min-width: 92px;
+  padding: 0 14px;
+  line-height: 1.15;
+}
+.wk-week small {
+  font-size: 10px;
+  color: #cdebf2;
+}
+.wk-week[aria-pressed='true'] small {
+  color: #fff;
+}
+.wk-ribbon-arrow {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+}
+.wk-ribbon-arrow:disabled {
+  opacity: 0.35;
+}
+.wk-ribbon-newer svg {
+  transform: rotate(180deg);
+}
+.wk-latest {
+  flex: none;
+  margin-left: auto;
+}
+.wk-pack-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.wk-pack-title {
+  min-width: 0;
+}
+.wk-pack-title .editor-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.wk-pack-title h2 {
+  margin: 0;
+  font-family: 'Comic Sans MS', 'Trebuchet MS', sans-serif;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #fff;
+  text-shadow: 0 0 9px #fff7;
+}
+.wk-pack-facts {
+  max-width: 640px;
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #d9f3f8;
+}
+.wk-pill-note {
+  background: #d6a9004d;
+  color: #ffe9a3;
+}
+.wk-pack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.wk-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.wk-share-note {
+  font-size: 12px;
+  color: #d9f3f8;
+}
+.wk-share-note code {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffffff26;
+  user-select: all;
+}
+
+/* The poster: one column for every tier, white outlines like the cards. */
+.wk-tier-pick {
+  display: none;
+}
+.wk-poster {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.wk-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 3px solid #fff;
+  border-radius: 16px;
+  background: #ffffff1f;
+  overflow: hidden;
+  color: #fff;
+}
+.wk-col > header {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px 6px;
+  border-bottom: 3px solid #fff;
+  background: #ffffff1f;
+  font-size: 15px;
+}
+.wk-col > header b {
+  font-weight: normal;
+}
+.wk-col > header small {
+  font-size: 10.5px;
+  color: #cdebf2;
+}
+.wk-col[data-thin] > header small {
+  color: #ffe9a3;
+}
+.wk-col-empty {
+  margin: 0;
+  padding: 12px 10px;
+  font-size: 11.5px;
+  color: #cdebf2;
+}
+.wk-rows {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+.wk-row {
+  display: grid;
+  grid-template-columns: 22px 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px 3px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wk-row:hover,
+.wk-row:focus-visible {
+  background: #ffffff38;
+}
+.wk-rank {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff38;
+  font-size: 11px;
+}
+.wk-rank[data-first] {
+  background: #d6a900;
+  color: #fff;
+  font-weight: bold;
+}
+.wk-row-art {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+}
+.wk-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.wk-row-text b {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-row-text small {
+  overflow: hidden;
+  font-size: 10px;
+  color: #cdebf2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-col-more {
+  margin: 0 8px 8px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: #d9f3f8;
+  font: inherit;
+  font-size: 11.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.wk-col-more:hover {
+  color: #fff;
+}
+
+/* A phone shows one tier at a time, picked with the tier bubbles, in a two-column list. */
+@media (max-width: 899px) {
+  .wk-tier-pick {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+  }
+  .wk-tier-pick .editor-chip.wk-tier {
+    flex: none;
+    min-width: 44px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 15px;
+  }
+  .wk-poster {
+    display: block;
+  }
+  .wk-col {
+    display: none;
+  }
+  .wk-col[data-picked] {
+    display: flex;
+  }
+  .wk-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 8px;
+  }
+  .wk-pack-title h2 {
+    font-size: 26px;
+  }
+}
+@media (max-width: 899px) and (orientation: portrait) {
+  .wk-rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wk-top {
+    flex-wrap: wrap;
+  }
+}
+@media (max-height: 520px) {
+  .wk-pack-panel {
+    gap: 6px;
+    padding: 6px 12px 8px;
+    border-radius: 18px;
+  }
+  .wk-ribbon .editor-eyebrow,
+  .wk-tier-pick .editor-eyebrow {
+    display: none;
+  }
+  .wk-pack-panel .editor-chip,
+  .wk-pack-panel .editor-pill,
+  .wk-tab {
+    min-height: 34px;
+  }
+  .wk-week {
+    min-width: 80px;
+  }
+  .wk-pack-title h2 {
+    font-size: 22px;
+  }
+  .wk-pack-facts {
+    font-size: 10.5px;
+  }
+  .wk-tier-pick .editor-chip.wk-tier {
+    min-width: 34px;
+    min-height: 34px;
+  }
+}

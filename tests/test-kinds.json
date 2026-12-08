@@ -1,5 +1,8 @@
 {
   "tests": {
+    "account-client.test.ts": "engine",
+    "account-login.test.ts": "engine",
+    "account-session.test.ts": "engine",
     "actor-artwork-lifetime.test.ts": "presentation",
     "actor-artwork-phase.test.ts": "presentation",
     "actor-movement.test.ts": "engine",
@@ -254,6 +257,7 @@
     "workshop-list.test.ts": "engine",
     "workshop-load.test.ts": "engine",
     "workshop-open.test.ts": "engine",
+    "workshop-packs.test.ts": "engine",
     "workshop-publisher.test.ts": "engine",
     "workshop-removed.test.ts": "engine",
     "workshop-tank-page.test.ts": "engine",
@@ -268,6 +272,7 @@
     "world.test.ts": "engine"
   },
   "e2e": {
+    "account-login.spec.ts": "engine",
     "actor-artwork.spec.ts": "presentation",
     "actor-behaviors.spec.ts": "engine",
     "actor-render-ownership.spec.ts": "presentation",
@@ -396,6 +401,7 @@
     "workshop-address.spec.ts": "engine",
     "workshop-browse.spec.ts": "presentation",
     "workshop-offline.spec.ts": "engine",
+    "workshop-packs.spec.ts": "presentation",
     "workshop-publisher.spec.ts": "presentation",
     "workshop-removed.spec.ts": "engine",
     "workshop-tank.spec.ts": "presentation"

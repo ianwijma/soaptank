@@ -1,3 +1,5 @@
+import { reportError } from './monitoring';
+
 /**
  * Asking the cache in front of the API to forget addresses (docs/backend-security.md, section 7,
  * "Purge on removal and deletion"). The program only knows this interface; the real one, which
@@ -16,8 +18,9 @@ export const noCachePurge: CachePurge = { purge: async () => {} };
 
 /**
  * Purges and never throws: the change that asked for it is already made, and a failed purge is
- * retried by a job later and reported to the error tracker (neither exists yet), so for now it is
- * written to the error log. Returns whether the purge went through.
+ * written to the error log and handed to the error-report hook (`monitoring.ts`). A job that
+ * retries it does not exist; the short cache time is the fallback. Returns whether the purge went
+ * through.
  */
 export async function purgeQuietly(
   cache: CachePurge,
@@ -36,7 +39,7 @@ export async function purgeQuietly(
     ]);
     return true;
   } catch (error) {
-    console.error('cache purge failed', error);
+    reportError('cache_purge_failed', error, { paths: paths.length });
     return false;
   } finally {
     clearTimeout(timer);

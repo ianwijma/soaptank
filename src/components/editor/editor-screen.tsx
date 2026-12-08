@@ -50,6 +50,7 @@ import {
 } from '@/game/simulation/editor-save';
 import { editorSaveCheck } from '@/game/simulation/editor-validation';
 import { tankStats } from '@/game/simulation/tank-stats';
+import { readEditorAnimation, rememberEditorAnimation } from '@/game/services/editor-animation';
 import { Icon } from '../ui';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
@@ -165,6 +166,13 @@ export function EditorScreen({
     () => modeAxes(shownMode === 'mixed' ? 'four-way' : shownMode),
     [shownMode],
   );
+  // The canvas animation (decision 156): off until switched on in the top right menu, then
+  // remembered on this device.
+  const [animate, setAnimate] = useState(readEditorAnimation);
+  function toggleAnimation() {
+    rememberEditorAnimation(!animate);
+    setAnimate(!animate);
+  }
   const [touched, setTouched] = useState(false);
   const [deviceFailed, setDeviceFailed] = useState(unsaved);
   // The part armed for placing, and why the last placing was refused.
@@ -557,6 +565,7 @@ export function EditorScreen({
         canRedo={canRedo}
         phone={phone}
         run={run !== undefined}
+        animation={{ on: animate, onToggle: toggleAnimation }}
         onRename={rename}
         onBack={() => onExit(true)}
         onUndo={() => move(undoEditorStep(timeline))}
@@ -592,6 +601,7 @@ export function EditorScreen({
         onSelect={setPicked}
         onParts={(next) => setParts(next, false)}
         onCommit={commit}
+        animate={animate}
         onCancel={cancelDrag}
         onPlace={chosen === null ? undefined : place}
       >

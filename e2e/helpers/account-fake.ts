@@ -1,0 +1,158 @@
+import type { Page } from '@playwright/test';
+
+/**
+ * A stand-in for the account side of the workshop's API in the browser tests: `/me/account`,
+ * `/auth/logout`, `/auth/discord/start` (the fake login: it sends the browser straight back to the
+ * game, as the real server does after Discord), `/me/library`, `/me/delete-account`. Like the real
+ * server it answers the game's origin alone, with credentials, and answers a preflight.
+ */
+export const ACCOUNT_API = /^https:\/\/api-soaptank\.wijma\.cloud\//;
+
+export interface FakeAccount {
+  id: string;
+  handle: string | null;
+  createdAt: number;
+  banned: boolean;
+  appealUrl?: string | null;
+  role: 'player' | 'moderator' | 'owner';
+}
+
+export interface FakeLibraryTank {
+  id: string;
+  name: string;
+  code: string;
+  createdAt: number;
+}
+
+export interface FakeApi {
+  /** Who the API says is logged in; null for nobody. Set it, or let the fake login set it. */
+  account: FakeAccount | null;
+  library: FakeLibraryTank[];
+  /** The Discord name the fake login sends back; null: no fragment. */
+  discordName: string | null;
+  /** Make the API unreachable. */
+  down: boolean;
+  /** Every request: `METHOD /path`, in order (a preflight is not listed). */
+  requests: string[];
+  /** The JSON bodies of the requests, by `METHOD /path`. */
+  bodies: Record<string, unknown[]>;
+  /** The `return` of the last login start. */
+  returned: string | null;
+}
+
+export const defaultAccount = (over: Partial<FakeAccount> = {}): FakeAccount => ({
+  id: 'acc_fake_1',
+  handle: null,
+  createdAt: Date.now() - 1000,
+  banned: false,
+  role: 'player',
+  ...over,
+});
+
+export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {}): Promise<FakeApi> {
+  const api: FakeApi = {
+    account: null,
+    library: [],
+    discordName: 'Ada Lovelace',
+    down: false,
+    requests: [],
+    bodies: {},
+    returned: null,
+    ...initial,
+  };
+  await page.route(ACCOUNT_API, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const origin = request.headers()['origin'] ?? '';
+    const cors = {
+      'access-control-allow-origin': origin,
+      'access-control-allow-credentials': 'true',
+      vary: 'Origin',
+    };
+    if (api.down) return route.abort('connectionrefused');
+    if (request.method() === 'OPTIONS')
+      return route.fulfill({
+        status: 204,
+        headers: {
+          ...cors,
+          'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE',
+          'access-control-allow-headers': 'Content-Type',
+        },
+      });
+    const key = `${request.method()} ${url.pathname}`;
+    api.requests.push(key);
+    const body = request.postData();
+    if (body) (api.bodies[key] ??= []).push(JSON.parse(body));
+    const json = (value: unknown, status = 200) =>
+      route.fulfill({
+        status,
+        headers: { ...cors, 'content-type': 'application/json' },
+        body: JSON.stringify(value),
+      });
+
+    if (url.pathname === '/auth/discord/start') {
+      api.returned = url.searchParams.get('return');
+      // The fake Discord says yes at once: the account exists and the browser goes back.
+      api.account ??= defaultAccount();
+      const hash = api.discordName
+        ? `#soaptank-login-name=${encodeURIComponent(api.discordName)}`
+        : '';
+      return route.fulfill({
+        status: 302,
+        // A navigation carries no Origin: the page that started the login is the game's origin.
+        headers: { location: `${new URL(page.url()).origin}${api.returned ?? '/'}${hash}` },
+      });
+    }
+    if (key === 'GET /me/account')
+      return api.account
+        ? json({
+            account: {
+              ...api.account,
+              grantedRole: api.account.role,
+              powersPausedBecause: null,
+              powersUntil: null,
+              loggedInAt: Date.now(),
+              twoStep: true,
+            },
+          })
+        : json({ error: 'not_logged_in' }, 401);
+    if (key === 'POST /auth/logout') {
+      api.account = null;
+      return json({ ok: true });
+    }
+    if (key === 'POST /me/delete-account') {
+      api.account = null;
+      return json({ ok: true });
+    }
+    if (key === 'GET /me/library')
+      return api.account ? json({ tanks: api.library }) : json({ error: 'not_logged_in' }, 401);
+    if (key === 'POST /me/library') {
+      if (!api.account) return json({ error: 'not_logged_in' }, 401);
+      const sent = JSON.parse(body ?? '{}') as { name: string; code: string };
+      const tank = { id: `lib_${api.library.length + 1}`, ...sent, createdAt: Date.now() };
+      api.library.unshift(tank);
+      return json(tank, 201);
+    }
+    if (request.method() === 'DELETE' && url.pathname.startsWith('/me/library/')) {
+      const id = url.pathname.split('/').pop();
+      api.library = api.library.filter((tank) => tank.id !== id);
+      return json({ ok: true });
+    }
+    // The public reads of the workshop are not this fake's business: an empty, valid answer.
+    if (url.pathname === '/exists') return json({ exist: [] });
+    return json({ error: 'not_found' }, 404);
+  });
+  return api;
+}
+
+/** The device remembers a login was made here, so the game asks who is logged in. */
+export async function rememberLogin(page: Page) {
+  await page.addInitScript(() => {
+    try {
+      if (!localStorage.getItem('soaptank.account.v1'))
+        localStorage.setItem('soaptank.account.v1', '1');
+    } catch {
+      /* blocked storage */
+    }
+  });
+}

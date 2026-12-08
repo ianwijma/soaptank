@@ -87,6 +87,86 @@ const fold = (text: string) =>
     .trim()
     .replace(/[A-Z]/g, (c) => c.toLowerCase());
 
+export interface FakePacks {
+  /** Every call to the packs' addresses, as its path. */
+  calls: string[];
+  reachable(on: boolean): void;
+}
+
+/** The Friday `count - 1 - index` weeks before `latest`: the newest first. */
+export function fridays(latest: string, count: number): string[] {
+  return Array.from({ length: count }, (_, i) =>
+    new Date(Date.parse(`${latest}T00:00:00Z`) - i * 7 * 864e5).toISOString().slice(0, 10),
+  );
+}
+
+/**
+ * Answers `/packs` and `/packs/<week>` as the server does: the weeks newest first, and a pack per
+ * week with up to `perTier` ranked tanks in each tier (the built-in tanks under invented names,
+ * a little different from week to week). A week that is not in `weeks` is a 404. Anything else is
+ * left to the other handlers (`fakeWorkshop`).
+ */
+export async function fakePacks(
+  page: Page,
+  weeks: string[],
+  perTier = 10,
+  thin: Record<string, number> = {},
+): Promise<FakePacks> {
+  const fake: FakePacks = { calls: [], reachable: () => {} };
+  let up = true;
+  fake.reachable = (on) => (up = on);
+  const source = fakeCards(80);
+  const packOf = (week: string, index: number) => {
+    const tiers = [1, 2, 3, 4, 5, 6].flatMap((tier) => {
+      const pool = source.filter((card) => card.tier === tier);
+      const count = Math.min(thin[`${week}:${tier}`] ?? perTier, pool.length === 0 ? 0 : perTier);
+      if (pool.length === 0) return [];
+      return [
+        {
+          tier,
+          tanks: Array.from({ length: count }, (_, rank) => {
+            const card = pool[(rank + index) % pool.length];
+            return {
+              rank: rank + 1,
+              id: `${card.id}-w${index}-${rank}`,
+              version: card.version,
+              name: card.name,
+              publisher: card.publisher,
+              code: card.code,
+            };
+          }),
+        },
+      ];
+    });
+    return { week, perTier, builtAt: Date.parse(`${week}T06:00:00Z`), tiers };
+  };
+  await page.route(API_HOST, (route) => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.startsWith('/packs')) return route.fallback();
+    fake.calls.push(url.pathname);
+    if (!up) return route.abort('connectionrefused');
+    const headers = { 'access-control-allow-origin': '*' };
+    if (url.pathname === '/packs')
+      return route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          items: weeks.map((week, index) => ({
+            week,
+            perTier,
+            builtAt: Date.parse(`${week}T06:00:00Z`),
+            tanks: packOf(week, index).tiers.reduce((n, t) => n + t.tanks.length, 0),
+          })),
+        },
+      });
+    const week = url.pathname.slice('/packs/'.length);
+    const index = weeks.indexOf(week);
+    if (index < 0) return route.fulfill({ status: 404, headers, json: { error: 'not_found' } });
+    return route.fulfill({ status: 200, headers, json: packOf(week, index) });
+  });
+  return fake;
+}
+
 export interface FakeWorkshop {
   /** Every call the page made, as its address. */
   calls: string[];
