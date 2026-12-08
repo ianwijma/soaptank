@@ -177,6 +177,30 @@ test('the role boxes ticked are kept with the draft, on leaving and on a reload'
   expect(errors).toEqual([]);
 });
 
+test('a new tank with nothing on it keeps its roles over a rename and leaving', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await openEditor(page);
+  const boxes = page.getByTestId('editor-roles');
+  const asEnemy = boxes.getByRole('checkbox', { name: 'as an enemy' });
+  const byPlayer = boxes.getByRole('checkbox', { name: 'by the player' });
+  // Nothing on the tank carries the marks, so the draft keeps the one role it has: both ticked
+  // (the player's) stays both, and the enemy's alone stays the enemy's.
+  await renameTank(page, 'Empty Both');
+  await leaveToMenu(page);
+  await openEditor(page);
+  await expect(asEnemy).toBeChecked();
+  await expect(byPlayer).toBeChecked();
+  await byPlayer.uncheck();
+  await leaveToMenu(page);
+  await openEditor(page);
+  await expect(asEnemy).toBeChecked();
+  await expect(byPlayer).not.toBeChecked();
+  expect(errors).toEqual([]);
+});
+
 test('a brand-new tank saves with both marks in its code and the player as its role (decision 169)', async ({
   page,
 }) => {
