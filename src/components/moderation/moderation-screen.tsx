@@ -19,6 +19,7 @@ import '../editor/editor.css';
 import { WorkshopNotice } from '../workshop/workshop-notice';
 import '../workshop/workshop.css';
 import { ModerationContext, type ModerationContextValue } from './moderation-context';
+import { OwnerTab } from './owner-tab';
 import { QueueTab } from './queue-tab';
 import './moderation.css';
 
@@ -183,13 +184,7 @@ export function ModerationScreen({ client = moderation() }: { client?: Moderatio
           className="mod-panel"
           data-testid={`moderation-panel-${shown}`}
         >
-          {shown === 'reports' ? (
-            <QueueTab owner={door.role === 'owner'} />
-          ) : (
-            <WorkshopNotice title="Owner tools">
-              This part of the page arrives in a later step.
-            </WorkshopNotice>
-          )}
+          {shown === 'reports' ? <QueueTab owner={door.role === 'owner'} /> : <OwnerTab />}
         </section>
       </>
     );

@@ -18,10 +18,16 @@ export function ReasonDialog({
   intro,
   confirmLabel,
   optional = false,
+  danger = false,
+  typeToConfirm,
   onConfirm,
   onCancel,
 }: {
   title: string;
+  /** An action that cannot be undone: the confirm button looks the part. */
+  danger?: boolean;
+  /** The word that must be typed before the action is done (an account's name, for an erasure). */
+  typeToConfirm?: string;
   /** The reason may be left empty (lifting a ban, a report block); written, it is still checked. */
   optional?: boolean;
   /** One sentence on what will happen. */
@@ -33,12 +39,17 @@ export function ReasonDialog({
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [typed, setTyped] = useState('');
   const field = useRef<HTMLTextAreaElement>(null);
   const label = useId();
+  const word = useId();
 
   async function confirm() {
     if (busy) return;
-    const wrong = writtenReasonProblem(text, optional);
+    const wrong =
+      typeToConfirm !== undefined && typed.trim() !== typeToConfirm
+        ? `Type “${typeToConfirm}” to confirm.`
+        : writtenReasonProblem(text, optional);
     if (wrong) {
       setProblem(wrong);
       field.current?.focus();
@@ -87,6 +98,23 @@ export function ReasonDialog({
         <p className="mod-dialog-count" aria-hidden="true">
           {cleanReason(text).length} / {WRITTEN_REASON_MAX}
         </p>
+        {typeToConfirm !== undefined ? (
+          <label className="editor-search mod-reason mod-time" htmlFor={word}>
+            <span className="mod-field-label">Type “{typeToConfirm}”</span>
+            <input
+              id={word}
+              autoComplete="off"
+              spellCheck={false}
+              value={typed}
+              aria-label={`Type ${typeToConfirm} to confirm`}
+              disabled={busy}
+              onChange={(event) => {
+                setTyped(event.target.value);
+                setProblem(null);
+              }}
+            />
+          </label>
+        ) : null}
         {problem ? (
           <p className="mod-problem" role="alert" data-testid="reason-problem">
             {problem}
@@ -98,7 +126,7 @@ export function ReasonDialog({
           </button>
           <button
             type="button"
-            className="editor-pill primary"
+            className={danger ? 'editor-pill primary mod-danger' : 'editor-pill primary'}
             aria-disabled={busy || undefined}
             onClick={confirm}
           >

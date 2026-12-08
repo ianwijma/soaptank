@@ -225,7 +225,7 @@ describe('GET /moderation/tanks/:id', () => {
 
 describe('POST /moderation/tanks/:id/remove', () => {
   test('removes the tank, confirms its reports, logs it and purges its addresses', async () => {
-    const { connection, moderator, post, get, tank, purged, clock } = reported(2);
+    const { connection, moderator, post, get, tank, publisher, purged, clock } = reported(2);
     const mod = moderator('mod_ripple');
     clock.now = NOW + 5000;
     const response = await post(mod, `/moderation/tanks/${tank}/remove`, {
@@ -258,7 +258,9 @@ describe('POST /moderation/tanks/:id/remove', () => {
     expect(
       logOf(connection).every((e) => e.actorId === mod.userId && e.createdAt === NOW + 5000),
     ).toBe(true);
-    expect(purged).toEqual([[`/tanks/${tank}`, `/tanks/${tank}/versions/1`]]);
+    expect(purged).toEqual([
+      [`/tanks/${tank}`, `/tanks/${tank}/versions/1`, `/publishers/${publisher}`],
+    ]);
 
     // The inbox no longer holds it, and the public does not know it.
     expect(await (await get(mod, '/moderation/reports')).json()).toEqual({ total: 0, items: [] });
@@ -481,15 +483,17 @@ describe('a removed tank leaves every pack', () => {
   });
 
   test('the purge paths of a tank are the tank and every version', () => {
-    const { connection, tank } = reported(0);
+    const { connection, tank, publisher } = reported(0);
     connection.sqlite.run(
       "insert into tank_versions (tank_id, version, code, usable_as_enemy, usable_by_player, published_at, tier, stats, stats_version) values (?, 2, 'ST2.b', 1, 0, ?, 1, '{}', 1)",
       [tank, NOW],
     );
+    // The maker's page lists the tank, so it goes too.
     expect(purgePathsOfTank(connection, tank)).toEqual([
       `/tanks/${tank}`,
       `/tanks/${tank}/versions/1`,
       `/tanks/${tank}/versions/2`,
+      `/publishers/${publisher}`,
     ]);
   });
 });

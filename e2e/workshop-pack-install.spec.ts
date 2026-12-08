@@ -196,9 +196,21 @@ test('a tank of the pack that is not in the library can be added with one press'
   expect((await stored(page)).map((s) => s.id).sort()).toEqual(held.map((s) => s.id).sort());
 });
 
-test('a player with no pack makes no call for packs outside the packs page', async ({ page }) => {
+test('a player with no pack asks only for the list of packs on Browse (its pack bar), no pack', async ({
+  page,
+}) => {
   const fake = await setUp(page, OLD_WEEKS);
   await openWorkshop(page, '/workshop');
+  await expect(page.getByTestId('pack-bar')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Weekly pack/ })).not.toContainText('New');
+  expect(fake.calls).toEqual(['/packs']);
+});
+
+test('a player with no pack makes no call for packs on a publisher’s page', async ({ page }) => {
+  const fake = await setUp(page, OLD_WEEKS);
+  await openWorkshop(page, '/workshop/user/pub-foam');
+  await expect(page.getByTestId('workshop-card').first()).toBeVisible();
+  await page.waitForTimeout(500);
   await expect(page.getByRole('button', { name: /Weekly pack/ })).not.toContainText('New');
   expect(fake.calls).toEqual([]);
 });

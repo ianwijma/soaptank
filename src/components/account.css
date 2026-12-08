@@ -91,6 +91,95 @@
   color: #5b4300;
   font-size: 12px;
 }
+/* The account's library under the tanks of this device (decision 81). */
+.library-screen .saved-heading {
+  margin: 22px 0 6px;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: #d9f3f8;
+}
+.library-screen .account-library-note {
+  margin: 4px 0;
+}
+.library-screen .account-grid {
+  margin-top: 6px;
+}
+.account-tank-plain {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 2px dashed #ffffff88;
+  border-radius: 18px;
+  background: #ffffff22;
+  color: #fff;
+  font-size: 13px;
+}
+.account-tank-plain > div {
+  display: flex;
+  gap: 8px;
+}
+.account-library-save {
+  display: flex;
+  margin: 14px 0 6px;
+}
+/* The guest import (decision 14): the tanks of this device with a name field each. */
+.dialog.import-dialog {
+  width: min(560px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+}
+.import-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(300px, 40vh);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.import-list label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 10px;
+}
+.import-from {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.import-from small {
+  color: #d9f3f8;
+}
+/* A field in the light glass look; the input itself is the editor's `.editor-field input`. */
+.glass-field {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  border: 1px solid #ffffffaa;
+  background: #ffffff26;
+  color: #fff;
+}
+.glass-field input {
+  text-align: left;
+}
+.glass-field:focus-within {
+  border-color: #fff;
+  background: #ffffff40;
+}
+.import-failed {
+  margin: 8px 0;
+  padding: 8px 12px 8px 26px;
+  border-radius: 14px;
+  background: #ffe9a3;
+  color: #5b4300;
+  font-size: 12px;
+}
 /* The corner pill on the menu: the user pill, small, in the window's top left. */
 .account-pill {
   position: absolute;

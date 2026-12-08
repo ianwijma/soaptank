@@ -28,7 +28,26 @@ export interface Config {
    * names `SOAPTANK_ERROR_REPORT_URL` and `SOAPTANK_ERROR_REPORT_TOKEN`.
    */
   errorReport?: { url: string; token?: string };
+  /**
+   * The Cloudflare zone and the API token that may purge its cache (`cloudflare-purge.ts`), or left
+   * out: then nothing is purged and the short cache time is the only fallback. Both variables are
+   * set together or none is, and they need the login's `SOAPTANK_API_ORIGIN` (the purge names full
+   * addresses). The token is a secret. UNCONFIRMED: the variable names `SOAPTANK_CLOUDFLARE_ZONE_ID`
+   * and `SOAPTANK_CLOUDFLARE_PURGE_TOKEN`.
+   */
+  cachePurge?: { zoneId: string; token: string };
 }
+
+/** The optional variables of the Cloudflare purge. */
+export const CLOUDFLARE_ZONE_VARIABLE = 'SOAPTANK_CLOUDFLARE_ZONE_ID';
+export const CLOUDFLARE_TOKEN_VARIABLE = 'SOAPTANK_CLOUDFLARE_PURGE_TOKEN';
+
+/**
+ * The one way to start without a login in a production container (`NODE_ENV=production`, which the
+ * image sets): a forgotten secret must stop the start, not quietly leave the accounts off.
+ * UNCONFIRMED: the variable name `SOAPTANK_NO_LOGIN`.
+ */
+export const NO_LOGIN_VARIABLE = 'SOAPTANK_NO_LOGIN';
 
 /** The optional variables of the error-report hook. */
 export const ERROR_REPORT_URL_VARIABLE = 'SOAPTANK_ERROR_REPORT_URL';
@@ -60,14 +79,17 @@ export interface AuthConfig {
   behindCloudflare: boolean;
   /**
    * Where a banned player is sent to appeal: the invite to the Soap Tank Discord server (decision
-   * 15: an appeal is a link, nothing more). Optional and not part of the all-or-none rule; left
-   * out, a banned player gets no link. UNCONFIRMED: the variable `SOAPTANK_APPEAL_URL`.
+   * 15: an appeal is a link, nothing more). Not part of the all-or-none rule: `SOAPTANK_APPEAL_URL`
+   * replaces the default `DEFAULT_APPEAL_URL` (decision 162). UNCONFIRMED: the variable name.
    */
   appealUrl?: string;
 }
 
 /** The optional variable that holds the appeal link. */
 export const APPEAL_VARIABLE = 'SOAPTANK_APPEAL_URL';
+
+/** The Soap Tank Discord server, given by the maintainer (decision 162). Public, so it may sit here. */
+export const DEFAULT_APPEAL_URL = 'https://discord.gg/TVqJdFJNE9';
 
 /** An https link, no more (a banned player is sent there as it is written). */
 function readLink(name: string, value: string): string {
@@ -158,11 +180,18 @@ function readAuth(env: Env): AuthConfig | null {
     secret,
     ownerDiscordId: values.ownerDiscordId!,
     behindCloudflare: behind === 'true',
-    ...(appeal === undefined ? {} : { appealUrl: readLink(APPEAL_VARIABLE, appeal) }),
+    appealUrl: readLink(APPEAL_VARIABLE, appeal ?? DEFAULT_APPEAL_URL),
   };
 }
 
-export function readConfig(env: Env = process.env): Config {
+/**
+ * `serving: false` is for a run that does not serve: a job (`weekly-pack`, `rollup`) or `backup` /
+ * `restore`. It only touches the data file, so it must work in a production container without the
+ * login's secrets (a restore after a disaster, a job that has no use for them). Every value that
+ * is set is still checked.
+ */
+export function readConfig(env: Env = process.env, options: { serving?: boolean } = {}): Config {
+  const serving = options.serving ?? true;
   const rawPort = read(env, 'PORT');
   let port = DEFAULT_PORT;
   if (rawPort !== undefined) {
@@ -182,11 +211,39 @@ export function readConfig(env: Env = process.env): Config {
     throw new Error(
       `${ERROR_REPORT_TOKEN_VARIABLE} must be visible ASCII characters with no spaces.`,
     );
+  const auth = readAuth(env);
+  const noLogin = read(env, NO_LOGIN_VARIABLE);
+  if (noLogin !== undefined && noLogin !== 'true' && noLogin !== 'false')
+    throw new Error(`${NO_LOGIN_VARIABLE} must be true or false, got "${noLogin}".`);
+  if (serving && auth === null && read(env, 'NODE_ENV') === 'production' && noLogin !== 'true')
+    throw new Error(
+      `A production start needs the login's variables (${Object.values(AUTH_VARIABLES).join(', ')}). ` +
+        `Set ${NO_LOGIN_VARIABLE}=true to start without a login on purpose.`,
+    );
+  if (auth !== null && noLogin === 'true')
+    throw new Error(`${NO_LOGIN_VARIABLE}=true contradicts the login's variables being set.`);
+  const zoneId = read(env, CLOUDFLARE_ZONE_VARIABLE);
+  const purgeToken = read(env, CLOUDFLARE_TOKEN_VARIABLE);
+  if ((zoneId === undefined) !== (purgeToken === undefined))
+    throw new Error(
+      `${CLOUDFLARE_ZONE_VARIABLE} and ${CLOUDFLARE_TOKEN_VARIABLE} are set together or not at all.`,
+    );
+  if (purgeToken !== undefined && !/^[\x21-\x7e]+$/.test(purgeToken))
+    throw new Error(
+      `${CLOUDFLARE_TOKEN_VARIABLE} must be visible ASCII characters with no spaces.`,
+    );
+  if (zoneId !== undefined && auth === null)
+    throw new Error(
+      `The Cloudflare purge needs ${AUTH_VARIABLES.apiOrigin}, which comes with the login's variables.`,
+    );
+  if (zoneId !== undefined && !/^[0-9a-f]{32}$/i.test(zoneId))
+    throw new Error(`${CLOUDFLARE_ZONE_VARIABLE} must be a Cloudflare zone id (32 hex digits).`);
   return {
     port,
     host: read(env, 'HOST') ?? DEFAULT_HOST,
     databasePath: read(env, 'DATABASE_PATH') ?? DEFAULT_DATABASE_PATH,
-    auth: readAuth(env),
+    auth,
+    ...(zoneId === undefined ? {} : { cachePurge: { zoneId, token: purgeToken! } }),
     ...(reportUrl === undefined
       ? {}
       : {

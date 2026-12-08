@@ -20,6 +20,7 @@ import {
   loadSlot as loadExpecting,
   playSlot as playExpecting,
   profileFileName,
+  readSlotTanks,
   readSlots,
   renameSlot as renameExpecting,
   saveSelectedProfile as saveBound,
@@ -1251,5 +1252,19 @@ test('the summary shows the stored highest level, which a fresh run does not low
     const { highestLevel: _h, ...legacy } = profile({ progression: [STARTER, STARTER, STARTER] });
     storage.items.set(slot(2), JSON.stringify(legacy));
     expect(listSlots()[1]).toMatchObject({ summary: { highestLevel: 2 } });
+  });
+});
+
+test('readSlotTanks gives the own tanks of every readable slot, and nothing for the others', () => {
+  withStorage((storage) => {
+    expect(readSlotTanks()).toEqual([]);
+    storage.items.set(slot(1), JSON.stringify(profile({ id: 'one', name: 'One', tanks: [enemy] })));
+    storage.items.set(slot(3), '{not json');
+    storage.items.set(slot(4), JSON.stringify(profile({ id: 'four', name: 'Four' })));
+    const found = readSlotTanks();
+    expect(found.map((s) => [s.slot, s.name, s.tanks.map((t) => t.id)])).toEqual([
+      [1, 'One', [enemy.id]],
+      [4, 'Four', []],
+    ]);
   });
 });

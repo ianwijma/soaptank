@@ -336,7 +336,9 @@ describe('the whole login, against a pretend Discord', () => {
     expect(purged).toEqual([]);
     softDeleteAccount(world.connection, keys, account!.id, NOW + 1);
     await login(world, new Browser(), ADA);
-    expect(purged).toEqual([[`/tanks/${tank}`, `/tanks/${tank}/versions/1`]]);
+    expect(purged).toEqual([
+      [`/publishers/${account!.id}`, `/tanks/${tank}`, `/tanks/${tank}/versions/1`],
+    ]);
     // A failed purge does not stop the login.
     const failing = setup(TEST_AUTH, {
       purge: {

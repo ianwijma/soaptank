@@ -1,6 +1,7 @@
 {
   "tests": {
     "account-client.test.ts": "engine",
+    "account-library.test.ts": "engine",
     "account-login.test.ts": "engine",
     "account-session.test.ts": "engine",
     "actor-artwork-lifetime.test.ts": "presentation",
@@ -122,6 +123,7 @@
     "minimap.test.ts": "presentation",
     "editor-view.test.ts": "presentation",
     "moderation-client.test.ts": "engine",
+    "moderation-owner.test.ts": "engine",
     "moderation-queue.test.ts": "engine",
     "moderation-user.test.ts": "engine",
     "motion-anchored.test.ts": "presentation",
@@ -257,6 +259,7 @@
     "workshop-list.test.ts": "engine",
     "workshop-load.test.ts": "engine",
     "workshop-open.test.ts": "engine",
+    "workshop-pack-bar.test.ts": "engine",
     "workshop-packs.test.ts": "engine",
     "workshop-publisher.test.ts": "engine",
     "workshop-removed.test.ts": "engine",
@@ -272,6 +275,7 @@
     "world.test.ts": "engine"
   },
   "e2e": {
+    "account-library.spec.ts": "engine",
     "account-login.spec.ts": "engine",
     "actor-artwork.spec.ts": "presentation",
     "actor-behaviors.spec.ts": "engine",
@@ -337,6 +341,7 @@
     "menu-pointer.spec.ts": "presentation",
     "mobile-page.spec.ts": "presentation",
     "moderation-access.spec.ts": "engine",
+    "moderation-owner.spec.ts": "engine",
     "moderation-queue.spec.ts": "engine",
     "moderation-users.spec.ts": "engine",
     "mounted-art.spec.ts": "presentation",
@@ -402,6 +407,7 @@
     "workshop-entry.spec.ts": "presentation",
     "workshop-offline.spec.ts": "engine",
     "workshop-pack-install.spec.ts": "engine",
+    "workshop-packbar.spec.ts": "presentation",
     "workshop-packs.spec.ts": "presentation",
     "workshop-play-now.spec.ts": "engine",
     "workshop-publisher.spec.ts": "presentation",

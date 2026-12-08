@@ -43,7 +43,9 @@ describe('POST /me/delete-account', () => {
     // The tank stays, under "deleted user".
     const shown = (await (await w.get(null, `/tanks/${tank}`)).json()) as any;
     expect(shown.publisher).toEqual({ id: null, handle: null });
-    expect(w.purged).toEqual([[`/tanks/${tank}`, `/tanks/${tank}/versions/1`]]);
+    expect(w.purged).toEqual([
+      [`/publishers/${ann.userId}`, `/tanks/${tank}`, `/tanks/${tank}/versions/1`],
+    ]);
     // Nothing a moderator did: no log entry.
     expect(w.connection.db.select().from(moderationLog).all()).toEqual([]);
   });
@@ -255,7 +257,9 @@ describe('POST /moderation/accounts/:id/erase', () => {
         createdAt: NOW + 10,
       },
     ]);
-    expect(w.purged).toEqual([[`/tanks/${tank}`, `/tanks/${tank}/versions/1`]]);
+    expect(w.purged).toEqual([
+      [`/publishers/${ann.userId}`, `/tanks/${tank}`, `/tanks/${tank}/versions/1`],
+    ]);
     // Twice is 409, and writes nothing.
     expect((await w.post(boss, `/moderation/accounts/${ann.userId}/erase`, {})).status).toBe(409);
     expect(w.connection.db.select().from(moderationLog).all()).toHaveLength(1);

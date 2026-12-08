@@ -88,9 +88,12 @@ import { changeStoredDraft, readEditorDrafts } from '@/game/services/editor-draf
 import {
   endSession,
   PROFILE_CHANGED,
+  readSlotTanks,
   slotExpectation,
   type PlayChoice,
 } from '@/game/services/profile-slots';
+import { importOffer, type ImportItem } from '@/game/core/account-login';
+import { account as accountApi } from '@/game/services/account-client';
 import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
 import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
@@ -126,7 +129,11 @@ import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
 import { ownKey, stampLibrary } from '@/game/core/library-order';
 import { VersionPicker } from './version-picker';
-import { AccountDialog, AccountPill } from './account-layer';
+import { AccountDialog, AccountPill, useAccountState } from './account-layer';
+import { ImportDialog } from './account-import';
+import { AccountLibrarySection } from './account-library-section';
+import { copyAccountTank, type CopyAccountTank } from '@/game/services/account-library';
+import type { LibraryTank } from '@/game/core/account-api';
 import { accountSession } from '@/game/services/account-browser';
 import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel, type PauseControls } from './pause-panel';
@@ -251,8 +258,31 @@ export default function GameShell() {
   // player who logged in on this device, so a game that never logs in makes no call.
   const [accountOpen, setAccountOpen] = useState(false);
   const account = useMemo(() => accountSession(), []);
+  const accountView = useAccountState(account);
+  // The tanks of this device offered to a brand-new account (decision 14), once, right after the
+  // login that made it came back. Never for a returning login or a page load that was no return.
+  const [importItems, setImportItems] = useState<ImportItem[] | null>(null);
+  // "Save my tanks to the account" in the library: the same dialog, asked for by the library.
+  const [saveItems, setSaveItems] = useState<{ items: ImportItem[]; already: number } | null>(null);
+  // Bumped when that dialog closes, so the account's list in the library is asked for again.
+  const [accountListKey, setAccountListKey] = useState(0);
   useEffect(() => {
-    void account.start();
+    let alive = true;
+    // Looked at when the login is known: right after the first look, and again after a "Try
+    // again" that comes back later (the API was down on the return).
+    const offerFresh = () => {
+      if (!alive) return;
+      const fresh = account.takeFresh();
+      if (!fresh?.created) return;
+      const offer = importOffer(readSlotTanks(), fresh.name);
+      if (offer.length > 0) setImportItems(offer);
+    };
+    const unsubscribe = account.subscribe(offerFresh);
+    void account.start().then(offerFresh);
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
   }, [account]);
   const startedProfile = useRef<Profile | null>(null);
   // The enemy tank a test from the editor fights, for that one visit (it is in the arena's
@@ -819,6 +849,14 @@ export default function GameShell() {
     const result = copySubscription(profile, subscription, now);
     if (result.status === 'copied')
       updateProfile((p) => copySubscription(p, subscription, now).profile);
+    return result.status;
+  }
+  /** "Copy to this device" on an account tank: an own tank of this profile, the account keeps its own. */
+  function copyFromAccount(held: LibraryTank): CopyAccountTank['status'] {
+    if (!profile) return 'unreadable';
+    const now = Date.now();
+    const result = copyAccountTank(profile, held, now);
+    if (result.status === 'copied') updateProfile((p) => copyAccountTank(p, held, now).profile);
     return result.status;
   }
   /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
@@ -1566,7 +1604,9 @@ export default function GameShell() {
               <MainMenu
                 stage={stage}
                 motion={menuMotion}
-                covered={overlay !== null || updateDialogShown || accountOpen}
+                covered={
+                  overlay !== null || updateDialogShown || accountOpen || importItems !== null
+                }
                 main={savedRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
                 replaceable={savedRun === 'unusable' || savedRun === 'newer'}
                 overlayRoot={menuOverlay}
@@ -1821,6 +1861,26 @@ export default function GameShell() {
       {pack && profile && accountOpen ? (
         <AccountDialog session={account} onClose={() => setAccountOpen(false)} />
       ) : null}
+      {pack && profile && importItems && !accountOpen ? (
+        <ImportDialog
+          offer={importItems}
+          client={accountApi()}
+          onClose={() => setImportItems(null)}
+        />
+      ) : null}
+      {/* Beside the library, not in its scrolling grid: the dialog covers the window. */}
+      {pack && profile && saveItems && !accountOpen ? (
+        <ImportDialog
+          title="Save your tanks to the account?"
+          offer={saveItems.items}
+          already={saveItems.already}
+          client={accountApi()}
+          onClose={() => {
+            setSaveItems(null);
+            setAccountListKey((key) => key + 1);
+          }}
+        />
+      ) : null}
       {/* The version picker is a window-sized pop-up of the library: real pixels, like the editor. */}
       {pack && profile && screen === 'library' && pickingId
         ? (() => {
@@ -1895,6 +1955,18 @@ export default function GameShell() {
           onEdit={(t) => edit(t)}
           onTry={tryInArena}
           onImport={copyToLibrary}
+          accountSection={
+            accountView.state.status === 'in' ? (
+              <AccountLibrarySection
+                key={accountListKey}
+                client={accountApi()}
+                onSave={(items, already) => setSaveItems({ items, already })}
+                username={accountView.state.account.handle ?? null}
+                tanks={profile.tanks}
+                onCopy={copyFromAccount}
+              />
+            ) : null
+          }
           onDelete={(tank) => {
             endDraft(editorDraftKey(tank));
             updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));

@@ -39,9 +39,12 @@ export function WorkshopScreen({
   packHandlers: PackHandlers;
 }) {
   const place = useMemo(() => workshopPlaceOf(tail), [tail]);
-  // The list of weeks is asked for on the packs page, and for a player with a pack installed, who is
-  // told when a newer week is out (decision 114). Anyone else makes no call for it.
-  const packList = usePackList(place.page === 'packs' || packHandlers.installedWeek !== null);
+  // The list of weeks is asked for on the packs page and on Browse (its pack bar), and for a player
+  // with a pack installed, who is told when a newer week is out (decision 114). Anyone else makes no
+  // call for it on a tank or a publisher page. One list serves the bar, the tab and the page.
+  const packList = usePackList(
+    place.page === 'packs' || place.page === 'browse' || packHandlers.installedWeek !== null,
+  );
   const newWeek =
     packList.list.status === 'ready' &&
     newerWeek(packList.list.value, packHandlers.installedWeek) !== null;
@@ -76,7 +79,7 @@ export function WorkshopScreen({
         </nav>
       </header>
       {place.page === 'browse' ? (
-        <BrowsePage filters={place.filters} onPlace={onPlace} />
+        <BrowsePage filters={place.filters} onPlace={onPlace} packs={packList.list} />
       ) : place.page === 'packs' ? (
         <PacksPage
           week={place.week}
