@@ -56,16 +56,29 @@ const time = (value: unknown, what: string): number => {
 
 /**
  * Where a banned player appeals when the server gives no link of its own (decision 162): the
- * invite to the Soap Tank Discord server. The server's setting (`SOAPTANK_APPEAL_URL`) wins.
+ * invite to the Soap Tank Discord server. The server's setting (`SOAPTANK_APPEAL_URL`, held to
+ * `APPEAL_HOST` too) wins over it.
  */
 export const APPEAL_URL = 'https://discord.gg/TVqJdFJNE9';
 
-/** An appeal link is shown as a link only when it is a plain https address. */
+/** The only host an appeal link may point to: a Discord invite. */
+export const APPEAL_HOST = 'discord.gg';
+
+/**
+ * An appeal link is shown as a link only when it is a plain https address on `APPEAL_HOST`: the
+ * server sends it, and a wrong or hostile setting must not send a banned player anywhere else.
+ */
 export function safeAppealUrl(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 300) return null;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+    return url.protocol === 'https:' &&
+      url.hostname === APPEAL_HOST &&
+      !url.port &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : null;
   } catch {
     return null;
   }

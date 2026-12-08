@@ -116,6 +116,52 @@ test('a banned account whose server sends no appeal link gets the default one', 
   ).toHaveAttribute('href', 'https://discord.gg/TVqJdFJNE9');
 });
 
+test('a banned account whose server sends another host gets the default link, not that one', async ({
+  page,
+}) => {
+  await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann', banned: true, appealUrl: 'https://evil.example/x' }),
+  });
+  await rememberLogin(page);
+  await toMenu(page);
+  await pill(page).click();
+  await expect(
+    dialog(page).getByTestId('account-banned').getByRole('link', { name: 'Appeal on Discord' }),
+  ).toHaveAttribute('href', 'https://discord.gg/TVqJdFJNE9');
+});
+
+test('Tab stays in the dialog, also past a link: the last link wraps to the first control', async ({
+  page,
+}) => {
+  await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann', banned: true, appealUrl: 'https://discord.gg/x' }),
+  });
+  await rememberLogin(page);
+  await toMenu(page);
+  await pill(page).click();
+  const box = dialog(page);
+  await expect(box.getByRole('link', { name: 'Appeal on Discord' })).toBeVisible();
+  // Tab goes through the link on its way, and Done wraps to the cross.
+  await box.getByRole('button', { name: 'Close' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(box.getByRole('link', { name: 'Appeal on Discord' })).toBeFocused();
+  await box.getByRole('button', { name: 'Done' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(box.getByRole('button', { name: 'Close' })).toBeFocused();
+  // A link that is the last control of the dialog is part of the cycle (it was not counted).
+  await box.evaluate((node) => {
+    const tail = document.createElement('a');
+    tail.href = '#tail';
+    tail.textContent = 'Tail link';
+    node.append(tail);
+  });
+  await box.getByRole('link', { name: 'Tail link' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(box.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(box.getByRole('link', { name: 'Tail link' })).toBeFocused();
+});
+
 test('an API that cannot be reached leaves the game as it was, and Try again works later', async ({
   page,
 }) => {

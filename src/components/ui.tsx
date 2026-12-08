@@ -230,7 +230,7 @@ export function Dialog({
           if (e.key === 'Tab') {
             const nodes = Array.from(
               ref.current?.querySelectorAll<HTMLElement>(
-                'button:not(:disabled),input:not(:disabled),select,textarea,[tabindex="0"]',
+                'button:not(:disabled),input:not(:disabled),select,textarea,a[href],[tabindex="0"]',
               ) ?? [],
             ).filter(
               (node) =>
