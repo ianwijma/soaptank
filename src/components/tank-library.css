@@ -1,0 +1,129 @@
+/*
+ * My tanks (step 9, workstream G; mockup `library.png`): the workshop's one tank card in a gallery,
+ * with an action strip under each card. The screen fills the window beside the stage, so sizes are
+ * real pixels; the cards and their grid are `workshop.css`'s.
+ */
+.library-screen .library-title {
+  margin: 0 0 0 4px;
+  font-size: 22px;
+  font-weight: normal;
+  letter-spacing: 3px;
+  color: #fff;
+}
+.library-screen .library-top-first {
+  margin-left: auto;
+}
+.library-screen .wk-top .editor-pill {
+  cursor: pointer;
+  font-size: 13px;
+  letter-spacing: 0.8px;
+}
+/* The dialogs of the library (share, enter a code) are window-sized like the screen. */
+.library-screen .modal-scrim {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+.library-screen .form-error,
+.library-screen .library-notice {
+  flex: none;
+  margin: 0;
+  font-size: 13px;
+}
+.library-screen .library-notice {
+  color: #d9f3f8;
+}
+.library-screen .empty-library {
+  flex: 1;
+  height: auto;
+  color: #d9f3f8;
+  font-size: 14px;
+}
+.library-screen .empty-library p {
+  font-size: 14px;
+}
+.library-screen .empty-library .game-button {
+  font-size: 13px;
+}
+
+/* The tier row (decision 130) is the Browse band's, alone in its glass band. */
+.library-screen .library-band {
+  flex: none;
+}
+.library-screen .library-none:empty {
+  margin: 0;
+}
+.library-screen .library-none {
+  margin: 8px 0;
+  color: #d9f3f8;
+  font-size: 14px;
+}
+
+/* A text link of the strip: the own tank's Edit, JSON, Share and Delete, and the subscribed tank's
+   Try, Copy to library and Unsubscribe. */
+.wk-link {
+  min-height: 30px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #cdebf2;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-decoration-color: #9ccad688;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.wk-link:hover {
+  color: #fff;
+  text-decoration-color: #fff;
+}
+.wk-link-end {
+  margin-left: auto;
+}
+
+/* The glass pill of the editor (`.editor-pill`), small: the version button of a subscribed tank. */
+.library-pill {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid #c7f4ff55;
+  border-radius: 16px;
+  background: #a2d8e933;
+  box-shadow: inset 0 0 12px #c9fdff22;
+  color: #e9fbff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.library-pill:hover {
+  background: #c9faff50;
+  box-shadow:
+    0 0 14px #c9faff33,
+    inset 0 0 12px #c9fdff33;
+}
+/* "Upgrade" (a newer version unseen) is the same pill, lighter and gold (decision 103). */
+.library-pill[data-upgrade] {
+  background: #ffe9a3cc;
+  border-color: #fff;
+  color: #5b4300;
+}
+
+/* A phone on its side: the strip is 40px high and its buttons 34px (mockup, phone landscape). */
+@media (max-height: 520px) {
+  .library-screen .library-title {
+    font-size: 16px;
+  }
+  .library-pill {
+    min-height: 34px;
+    font-size: 9px;
+  }
+  .wk-link {
+    min-height: 34px;
+    font-size: 10px;
+  }
+}

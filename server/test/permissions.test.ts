@@ -27,6 +27,7 @@ const account = (values: Partial<Account> = {}): Account => ({
   id: 'account-1',
   discordId: '1001',
   handle: null,
+  handleKey: null,
   role: 'player',
   bannedAt: null,
   createdAt: NOW,
