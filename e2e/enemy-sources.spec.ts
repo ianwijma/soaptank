@@ -84,9 +84,11 @@ test('the screen shows the pool of the choice and a tier chart that follows it',
   await expect(dialog(page).getByRole('radio', { name: 'Built-in only' })).toBeChecked();
   await expect(dialog(page).getByRole('checkbox', { name: /Built-in tanks/ })).toBeDisabled();
 
-  // The installed packs are shown and cannot be chosen yet (the subscribed tanks can: their own
-  // spec is `subscribed-enemies.spec.ts`).
-  await expect(dialog(page).getByText('Coming with the workshop')).toHaveCount(1);
+  // The weekly pack's tile (decision 173) replaced the "Coming with the workshop" placeholder; with
+  // no pack subscribed it cannot be chosen. Its own spec is `weekly-pack-source.spec.ts`, and the
+  // subscribed tanks have `subscribed-enemies.spec.ts`.
+  await expect(dialog(page).getByText('Coming with the workshop')).toHaveCount(0);
+  await expect(dialog(page).getByRole('checkbox', { name: /Weekly pack/ })).toBeDisabled();
 
   // Reset puts it back to built-in only.
   await library.check();

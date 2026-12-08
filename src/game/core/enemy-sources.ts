@@ -9,13 +9,19 @@ import type { TankDesign } from './types';
 export const SOURCE_MIXES = ['builtin', 'mixed', 'community'] as const;
 export type SourceMix = (typeof SOURCE_MIXES)[number];
 
-/** The player's own saved enemy tanks. Packs get their own ids later. */
+/** The player's own saved enemy tanks. */
 export const LIBRARY_SOURCE = 'library';
 /**
  * The subscribed workshop tanks whose role is enemy (decision 151): in the pool only when this is
  * switched on, off until the player ticks it, like the other sources.
  */
 export const SUBSCRIBED_SOURCE = 'subscribed';
+/**
+ * The weekly pack's tanks whose role is enemy (decision 173): the subscriptions that still carry
+ * the pack mark, switched on apart from the subscribed tanks and off until ticked. A tank that
+ * became a normal subscription (kept, or a version picked) counts under `SUBSCRIBED_SOURCE`.
+ */
+export const WEEKLY_PACK_SOURCE = 'weekly-pack';
 
 export interface EnemySources {
   mix: SourceMix;
@@ -75,21 +81,29 @@ export function withSubscribed(choice: EnemySources, on: boolean): EnemySources 
   return withSource(choice, SUBSCRIBED_SOURCE, on);
 }
 
+/** The choice with the weekly pack switched on or off; other sources and the mix stay. */
+export function withWeeklyPack(choice: EnemySources, on: boolean): EnemySources {
+  return withSource(choice, WEEKLY_PACK_SOURCE, on);
+}
+
 /**
  * The community tanks a choice puts in the pool: the player's library and, when that source is on,
- * the subscribed tanks (`subscribed`: their designs, each at the version the player holds). Only
- * tanks the waves can use count: an avatar is the player's, not an enemy. A choice of built-in
- * only has none. The library's tanks come first.
+ * the subscribed tanks (`subscribed`: their designs, each at the version the player holds) and the
+ * weekly pack's tanks (`weekly`, each its own source). Only tanks the waves can use count: an
+ * avatar is the player's, not an enemy. A choice of built-in only has none. The library's tanks
+ * come first, then the subscribed ones, then the pack's.
  */
 export function communityTanks(
   choice: EnemySources,
   library: readonly TankDesign[],
   subscribed: readonly TankDesign[] = [],
+  weekly: readonly TankDesign[] = [],
 ): TankDesign[] {
   if (choice.mix === 'builtin') return [];
   const canFill = (tank: TankDesign) => !tank.avatar;
   return [
     ...(choice.sources.includes(LIBRARY_SOURCE) ? library.filter(canFill) : []),
     ...(choice.sources.includes(SUBSCRIBED_SOURCE) ? subscribed.filter(canFill) : []),
+    ...(choice.sources.includes(WEEKLY_PACK_SOURCE) ? weekly.filter(canFill) : []),
   ];
 }

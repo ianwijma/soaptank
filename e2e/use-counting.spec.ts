@@ -91,10 +91,15 @@ const sources = (page: Page) => page.getByRole('dialog', { name: 'Enemy sources'
 async function playWithSubscribed(page: Page, on: boolean) {
   await openGame(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  if (on)
+  if (on) {
     await sources(page)
       .getByRole('checkbox', { name: /Subscribed tanks/ })
       .check();
+    // The pack's tanks are their own source (decision 173): chosen and pack tanks are both on.
+    await sources(page)
+      .getByRole('checkbox', { name: /Weekly pack/ })
+      .check();
+  }
   await sources(page).getByRole('button', { name: 'PLAY', exact: true }).click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
 }

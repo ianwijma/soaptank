@@ -528,8 +528,14 @@ export default function GameShell() {
     () => subscribedDesigns(profile?.subscriptions ?? []),
     [profile?.subscriptions],
   );
+  // The enemy tanks split in two sources (decision 173): the ones the player chose, and the ones
+  // that still carry the weekly pack's mark. A kept or version-picked tank counts as chosen.
   const subscribedEnemies = useMemo(
-    () => subscribedEnemyDesigns(profile?.subscriptions ?? []),
+    () => subscribedEnemyDesigns(profile?.subscriptions ?? [], 'chosen'),
+    [profile?.subscriptions],
+  );
+  const weeklyEnemies = useMemo(
+    () => subscribedEnemyDesigns(profile?.subscriptions ?? [], 'pack'),
     [profile?.subscriptions],
   );
   useEffect(() => {
@@ -703,7 +709,12 @@ export default function GameShell() {
     runExtra.current = edited;
     const tanks = withEditedTank(profile.tanks, edited);
     // The designs are copied into the run: a version picked later does not change it (G13).
-    const localTanks = communityTanks(sources, tanks, withoutEditedTank(subscribedEnemies, edited));
+    const localTanks = communityTanks(
+      sources,
+      tanks,
+      withoutEditedTank(subscribedEnemies, edited),
+      withoutEditedTank(weeklyEnemies, edited),
+    );
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
@@ -1989,6 +2000,8 @@ export default function GameShell() {
                   choice={sourcesDraft ?? profile.enemySources}
                   library={profile.tanks}
                   subscribed={subscribedEnemies}
+                  weekly={weeklyEnemies}
+                  weeklyWeek={installedWeek(profile.subscriptions)}
                   useAvatars={continueRun}
                   canUseAvatars={profile.progression.length > 0}
                   onChange={setSourcesDraft}
