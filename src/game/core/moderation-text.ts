@@ -40,6 +40,28 @@ export const ROLE_LABEL: Record<
   moderator: { name: 'moderator', can: 'handles reports' },
 };
 
+/**
+ * What to tell a moderator whose action (remove, dismiss, ban) the server refused. `code` is the
+ * server's own error word, when it sent one. A conflict means the list is out of date: the page
+ * says so and refreshes it.
+ */
+export function actionProblem(kind: ModerationFailure, code: string | null): string {
+  if (kind === 'conflict') {
+    if (code === 'no_open_report')
+      return 'No open report is left on this tank: someone handled it.';
+    if (code === 'already_removed') return 'This tank is already removed.';
+    if (code === 'already_banned') return 'This account is already banned.';
+    return 'That is not so any more. The list was refreshed.';
+  }
+  if (kind === 'forbidden') return 'You may not act on this tank or account.';
+  if (kind === 'bad-request')
+    return code === 'reason_needed' || code === 'bad_body'
+      ? 'The server did not accept the reason. Write 1 to 500 characters of plain text.'
+      : 'The server refused that.';
+  const notice = failureNotice(kind);
+  return `${notice.title}. ${notice.body}`;
+}
+
 /** A failure of a call, as a notice (the page is waiting on the server, or it said no). */
 export function failureNotice(kind: ModerationFailure): Notice {
   switch (kind) {
