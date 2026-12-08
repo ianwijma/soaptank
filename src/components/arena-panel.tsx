@@ -12,6 +12,7 @@ import {
   arenaSpawnPoint,
 } from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
+import type { ArenaShare } from '@/game/core/arena-share';
 import type { TankDesign } from '@/game/core/types';
 import { SharePanel } from './share-panel';
 import { TankCodeDialog } from './tank-code-dialog';
@@ -50,6 +51,7 @@ export function ArenaPanel({
   onCommand,
   onImportTank,
   onTryTank,
+  shareOf,
   onRestart,
 }: {
   world: World;
@@ -68,6 +70,8 @@ export function ArenaPanel({
   onImportTank: (tank: TankDesign) => void;
   /** A tank entered from a code is driven in the arena instead; it stays out of the library. */
   onTryTank: (tank: TankDesign) => void;
+  /** What Share gives now: the arena's link for a published tank, else why it is the code. */
+  shareOf: () => ArenaShare;
   /** Starts the field over: a new World with the same tank and the same switches. */
   onRestart: () => void;
 }) {
@@ -247,7 +251,19 @@ export function ArenaPanel({
   return (
     <>
       {panel}
-      {sharing ? <SharePanel tank={world.player.design} onClose={() => setSharing(false)} /> : null}
+      {sharing
+        ? (() => {
+            const give = shareOf();
+            return (
+              <SharePanel
+                tank={world.player.design}
+                link={'path' in give ? `${location.origin}${give.path}` : undefined}
+                reason={'reason' in give ? give.reason : undefined}
+                onClose={() => setSharing(false)}
+              />
+            );
+          })()
+        : null}
       {entering ? (
         <TankCodeDialog
           onImport={onImportTank}

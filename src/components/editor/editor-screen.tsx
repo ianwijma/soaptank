@@ -57,6 +57,8 @@ import { readEditorAnimation, rememberEditorAnimation } from '@/game/services/ed
 import { savedRoles, withRoles, type TankRoles } from '@/game/services/tank-code-build';
 import { Icon } from '../ui';
 import { PublishDialog, type PublishTarget } from '../publish-dialog';
+import { ownShare } from '@/game/core/published';
+import { tankLink } from '@/game/core/workshop-tank-page';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
 import { EditorAvailable } from './editor-available';
@@ -130,7 +132,7 @@ export function EditorScreen({
   publish?: {
     session: AccountSession;
     client: Pick<AccountClient, 'request'>;
-    link: { id: string; version: number; name: string } | null;
+    link: { id: string; version: number; name: string; identity?: string } | null;
     onPublished: (tank: TankDesign, result: Published) => void;
   };
   initial: TankDesign;
@@ -764,7 +766,20 @@ export function EditorScreen({
         </>
       )}
       {entering ? <TankCodeDialog onLoad={loadCode} onClose={() => setEntering(false)} /> : null}
-      {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
+      {sharing
+        ? (() => {
+            // The tank as it is now: still the published version gives the workshop link, else the code.
+            const give = ownShare(publish?.link, sharing);
+            return (
+              <SharePanel
+                tank={sharing}
+                link={give.kind === 'link' ? tankLink(location.origin, give.id, null) : undefined}
+                reason={give.kind === 'code' ? give.reason : undefined}
+                onClose={() => setSharing(null)}
+              />
+            );
+          })()
+        : null}
       {publishing && publish ? (
         <PublishDialog
           session={publish.session}
