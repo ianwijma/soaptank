@@ -16,8 +16,9 @@ import { readSession, requireSession } from './session';
  * | `GET /moderation/settings` | Every setting: its value, default, bounds and when it last changed |
  * | `PUT /moderation/settings/<name>` with `{ "value": <whole number> }` | Changes one |
  *
- * UNCONFIRMED: a change is not written to the moderation log: the log's kinds are fixed by the data
- * schema (BE3) and a setting is neither a tank, an account nor a report.
+ * A change is written to the moderation log (`setting_changed`, target the setting, note "from 10 to
+ * 20"), in the same transaction as the change (`setSetting`). UNCONFIRMED: moderators see the entry
+ * too, as they see every entry (decision 135).
  */
 export interface SettingsRoutesOptions {
   now?: () => number;

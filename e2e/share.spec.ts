@@ -90,13 +90,13 @@ test.describe('desktop', () => {
     // The code is the tank: with the original deleted, entering it brings the tank back.
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByRole('button', { name: 'Confirm delete' }).click();
-    await expect(page.locator('.saved-tanks strong')).toHaveCount(0);
+    await expect(page.locator('.saved-tanks .wk-card-title')).toHaveCount(0);
     await page.getByRole('button', { name: 'ENTER TANK CODE' }).click();
     const entry = page.getByRole('dialog', { name: 'Enter tank code' });
     await entry.getByRole('textbox', { name: 'Tank code' }).fill(code);
     await entry.getByRole('button', { name: 'COPY TO LIBRARY' }).click();
     // A code holds the build and nothing beside it: the copy has a placeholder name.
-    await expect(page.locator('.saved-tanks strong')).toHaveText(['Imported tank']);
+    await expect(page.locator('.saved-tanks .wk-card-title')).toHaveText(['Imported tank']);
     expect(await shared(page)).toEqual([]);
     expect(errors).toEqual([]);
   });
