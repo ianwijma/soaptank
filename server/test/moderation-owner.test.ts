@@ -327,7 +327,8 @@ describe('appointing and removing moderators', () => {
 describe('POST /moderation/tanks/:id/restore', () => {
   test('the owner restores one tank: public again, purged, logged, removal marked undone, reports stay handled', async () => {
     const { connection, owner, moderator, post, get, reportedTank, purged, log, clock } = world();
-    const tank = reportedTank(addUser(connection, { handle: 'maker' }), 'Pops', 2);
+    const maker = addUser(connection, { handle: 'maker' });
+    const tank = reportedTank(maker, 'Pops', 2);
     const mod = moderator();
     await post(mod, `/moderation/tanks/${tank}/remove`, { reason: 'Copied.' });
     expect((await get(null, `/tanks/${tank}`)).status).toBe(404);
@@ -338,7 +339,9 @@ describe('POST /moderation/tanks/:id/restore', () => {
     const response = await post(boss, `/moderation/tanks/${tank}/restore`, {});
     expect(response.status).toBe(200);
     expect((await get(null, `/tanks/${tank}`)).status).toBe(200);
-    expect(purged).toEqual([[`/tanks/${tank}`, `/tanks/${tank}/versions/1`]]);
+    expect(purged).toEqual([
+      [`/tanks/${tank}`, `/tanks/${tank}/versions/1`, `/publishers/${maker}`],
+    ]);
     expect(connection.db.select().from(tanks).where(eq(tanks.id, tank)).get()).toMatchObject({
       removedAt: null,
       removedBy: null,
@@ -415,6 +418,7 @@ describe('POST /moderation/accounts/:id/undo-period (undo what one moderator did
     const otherVictim = addUser(connection, { handle: 'other_victim', discordId: 'ov' });
     return {
       ...w,
+      maker,
       modA,
       modB,
       removed,
@@ -486,7 +490,9 @@ describe('POST /moderation/accounts/:id/undo-period (undo what one moderator did
     // in the queue again.
     expect((await get(null, `/tanks/${removed}`)).status).toBe(200);
     expect((await get(null, `/tanks/${others}`)).status).toBe(404);
-    expect(purged).toEqual([[`/tanks/${removed}`, `/tanks/${removed}/versions/1`]]);
+    expect(purged).toEqual([
+      [`/tanks/${removed}`, `/tanks/${removed}/versions/1`, `/publishers/${w.maker}`],
+    ]);
     const inbox = (await (await get(boss, '/moderation/reports')).json()) as {
       items: { tankId: string }[];
     };

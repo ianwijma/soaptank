@@ -399,7 +399,8 @@ describe('what a ban takes away (decisions 15 and 86), and the appeal link', () 
       SOAPTANK_OWNER_DISCORD_ID: '123',
       SOAPTANK_BEHIND_CLOUDFLARE: 'false',
     };
-    expect('appealUrl' in readConfig(env).auth!).toBe(false);
+    // Left out, it is the maintainer's Discord server (decision 162).
+    expect(readConfig(env).auth!.appealUrl).toBe('https://discord.gg/TVqJdFJNE9');
     expect(
       readConfig({ ...env, SOAPTANK_APPEAL_URL: 'https://discord.gg/abc' }).auth!.appealUrl,
     ).toBe('https://discord.gg/abc');

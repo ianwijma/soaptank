@@ -1,4 +1,5 @@
 import { createApp } from './app';
+import { cloudflarePurge } from './cloudflare-purge';
 import { readConfig } from './config';
 import { openDatabase } from './db';
 import { JOBS, isJobName } from './jobs';
@@ -71,7 +72,18 @@ const server = Bun.serve({
   // is not read at all. A chunked body declares nothing: a route that takes a tank counts it with
   // `tankBodyLimit` (the plan's input limits: size limits on every route that accepts a tank).
   maxRequestBodySize: MAX_TANK_REQUEST_BYTES,
-  fetch: createApp(connection, { auth: config.auth }).fetch,
+  fetch: createApp(connection, {
+    auth: config.auth,
+    // Without the two Cloudflare variables nothing is purged (the default).
+    ...(config.cachePurge && config.auth
+      ? {
+          purge: cloudflarePurge({
+            ...config.cachePurge,
+            origin: config.auth.apiOrigin,
+          }),
+        }
+      : {}),
+  }).fetch,
 });
 logEvent('info', 'listening', { host: server.hostname, port: server.port });
 
