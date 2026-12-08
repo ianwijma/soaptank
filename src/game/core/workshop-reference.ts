@@ -67,3 +67,13 @@ export function readPastedTank(text: string): PastedTank {
   if (reference) return { kind: 'reference', reference };
   return { kind: 'code', build: decodeBuildCode(clean) };
 }
+/**
+ * The workshop reference in pasted text, or null for anything else: a full code, an old code (which
+ * `readPastedTank` cannot read, and the code window converts), or text that is neither. It reads
+ * the text exactly as `readPastedTank` does for a reference, without decoding a code, and never
+ * throws, so the window can ask it of every keystroke and go on to read the text as a code.
+ */
+export function pastedReference(text: string): WorkshopReference | null {
+  if (text.length > MAX_CODE_LENGTH + 1024) return null;
+  return parseWorkshopReference(text.trim());
+}
