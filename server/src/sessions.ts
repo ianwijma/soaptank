@@ -1,6 +1,6 @@
 import { eq, lte } from 'drizzle-orm';
 import { randomToken, sha256Hex } from './crypto';
-import type { Connection } from './db';
+import { writeTransaction, type Connection } from './db';
 import { sessions, users } from './schema';
 
 /**
@@ -70,7 +70,7 @@ export function useSession(
 ): (SessionContext & { expiresAt: number }) | null {
   if (!/^[A-Za-z0-9_-]{43}$/.test(id)) return null;
   const idHash = sha256Hex(id);
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const row = tx
       .select({ session: sessions, account: users })
       .from(sessions)

@@ -36,6 +36,16 @@ export const shapeOf = (parts: TankPart[]) =>
     ...rest,
     twin: parts.findIndex((other) => other.key === twin),
   }));
+/** A tank in the new code with both role marks: usable as an enemy and by the player. */
+export const encodeFixtureBothRoles = (tank: TankDesign) =>
+  execFileSync(
+    'bun',
+    [
+      '-e',
+      "import { canonicalBuild } from './src/game/core/tank-build'; import { encodeBuildCode } from './src/game/core/tank-code-v2'; const tank = await Bun.stdin.json(); console.log(encodeBuildCode(canonicalBuild(tank.parts, { enemy: true, player: true })));",
+    ],
+    { input: JSON.stringify(tank), encoding: 'utf8' },
+  ).trim();
 /** A tank in the new code, as the game writes it. */
 export const encodeFixtureBuild = (tank: TankDesign) =>
   execFileSync(

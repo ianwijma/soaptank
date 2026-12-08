@@ -37,6 +37,11 @@ export const users = sqliteTable(
     id: text('id').primaryKey(),
     discordId: text('discord_id'),
     handle: text('handle'),
+    /**
+     * The handle folded for "the same whatever the case", also outside ASCII (`handle-key.ts`):
+     * unique, set wherever a handle is set, empty where it is empty.
+     */
+    handleKey: text('handle_key'),
     role: text('role', { enum: ['player', 'moderator', 'owner'] })
       .notNull()
       .default('player'),
@@ -53,6 +58,7 @@ export const users = sqliteTable(
   (t) => [
     uniqueIndex('users_discord_id_unique').on(t.discordId),
     uniqueIndex('users_handle_unique').on(t.handle),
+    uniqueIndex('users_handle_key_unique').on(t.handleKey),
     uniqueIndex('users_kept_discord_id_unique').on(t.keptDiscordId),
     uniqueIndex('users_identity_unique').on(sql`coalesce(${t.discordId}, ${t.keptDiscordId})`),
     index('users_ban_hash_idx').on(t.banHash),
@@ -94,6 +100,25 @@ export const loginStates = sqliteTable(
     expiresAt: integer('expires_at').notNull(),
   },
   (t) => [index('login_states_expires_idx').on(t.expiresAt)],
+);
+
+/**
+ * A private tank of an account (the account library, G18): a name and a tank code, nothing else. It
+ * is shown to the account alone, belongs to no workshop tank and is not rated or counted. It stays
+ * with a soft-deleted account and is deleted by a full erasure.
+ */
+export const libraryTanks = sqliteTable(
+  'library_tanks',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    name: text('name').notNull(),
+    code: text('code').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('library_tanks_user_idx').on(t.userId, t.createdAt)],
 );
 
 /**
@@ -347,9 +372,10 @@ export const moderationLog = sqliteTable(
         'user_report_unblocked',
         'ban_removed',
         'account_erased',
+        'setting_changed',
       ],
     }).notNull(),
-    targetType: text('target_type', { enum: ['tank', 'user', 'report'] }).notNull(),
+    targetType: text('target_type', { enum: ['tank', 'user', 'report', 'setting'] }).notNull(),
     targetId: text('target_id').notNull(),
     reportId: text('report_id').references(() => reports.id),
     note: text('note'),

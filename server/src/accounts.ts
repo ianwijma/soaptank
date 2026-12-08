@@ -1,8 +1,9 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { banHash, scramble, unscramble, type SecretKeys } from './crypto';
-import type { Connection, Db } from './db';
+import { writeTransaction, type Connection, type Db } from './db';
+import { foldHandle, holderOfHandle } from './handle-key';
 import { newId } from './ids';
-import { bans, packEntries, sessions, tanks, users } from './schema';
+import { bans, libraryTanks, packEntries, sessions, tanks, users } from './schema';
 
 /**
  * The life of an account (docs/backend-security.md section 9, decisions 73 to 75, 81, 82, 86): found
@@ -46,7 +47,7 @@ export function loginAccount(
   discordId: string,
   now: number,
 ): LoginResult {
-  return connection.db.transaction((tx) => {
+  return writeTransaction(connection, (tx) => {
     const live = tx.select().from(users).where(eq(users.discordId, discordId)).get();
     if (live) return { userId: live.id, created: false, returned: false };
 
@@ -81,10 +82,8 @@ export function loginAccount(
 /** Puts a soft-deleted account back: see `loginAccount`. */
 function restore(tx: Tx, keys: SecretKeys, account: Account): void {
   const old = account.keptHandle === null ? null : unscramble(keys, account.keptHandle, account.id);
-  const taken =
-    old === null
-      ? true
-      : tx.select({ id: users.id }).from(users).where(eq(users.handle, old)).get() !== undefined;
+  const oldKey = old === null ? null : foldHandle(old);
+  const taken = old === null ? true : holderOfHandle(tx, old) !== undefined;
   const handle = taken ? null : old;
   tx.update(users)
     .set({
@@ -93,6 +92,7 @@ function restore(tx: Tx, keys: SecretKeys, account: Account): void {
       keptDiscordId: null,
       keptHandle: null,
       handle,
+      handleKey: taken ? null : oldKey,
     })
     .where(eq(users.id, account.id))
     .run();
@@ -128,7 +128,7 @@ export function softDeleteAccount(
   userId: string,
   now: number,
 ): boolean {
-  return connection.db.transaction((tx) => softDelete(tx, keys, userId, now));
+  return writeTransaction(connection, (tx) => softDelete(tx, keys, userId, now));
 }
 
 function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): boolean {
@@ -140,6 +140,7 @@ function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): bool
       discordId: null,
       keptDiscordId: account.discordId,
       handle: null,
+      handleKey: null,
       keptHandle: account.handle === null ? null : scramble(keys, account.handle, userId),
     })
     .where(eq(users.id, userId))
@@ -156,8 +157,7 @@ function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): bool
  * Published tanks and filed reports stay (under "deleted user", without a name); the account row
  * stays as an empty shell. Returns false for an account that does not exist or is already erased.
  *
- * The private library goes too (decision 82). It has no table yet: the step that adds it adds the
- * delete here.
+ * The private library goes too (decision 82): its tanks are deleted in the same transaction.
  */
 export function eraseAccount(
   connection: Pick<Connection, 'db'>,
@@ -165,7 +165,7 @@ export function eraseAccount(
   userId: string,
   now: number,
 ): boolean {
-  return connection.db.transaction((tx) => eraseAccountIn(tx, keys, userId, now));
+  return writeTransaction(connection, (tx) => eraseAccountIn(tx, keys, userId, now));
 }
 
 /** `eraseAccount` on a transaction, so a caller can log the erasure with it. */
@@ -173,6 +173,7 @@ export function eraseAccountIn(tx: Tx, keys: SecretKeys, userId: string, now: nu
   const account = tx.select().from(users).where(eq(users.id, userId)).get();
   if (!account || account.erasedAt !== null) return false;
   if (account.deletedAt === null) softDelete(tx, keys, userId, now);
+  tx.delete(libraryTanks).where(eq(libraryTanks.userId, userId)).run();
   const deleted = tx.select().from(users).where(eq(users.id, userId)).get()!;
   const discordId = deleted.keptDiscordId;
   tx.update(users)
@@ -244,7 +245,7 @@ export function unbanAccount(
   userId: string,
   ended: BanEnded = {},
 ): boolean {
-  return connection.db.transaction((tx) => unbanAccountIn(tx, userId, ended));
+  return writeTransaction(connection, (tx) => unbanAccountIn(tx, userId, ended));
 }
 
 /** When a ban ended and by whom, for the ban history. The time is the clock's when left out. */

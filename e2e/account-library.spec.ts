@@ -49,6 +49,8 @@ async function toMenu(page: Page) {
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
 }
+/** The cards of this device's own tanks and subscriptions (the account's are `[data-account-tank]`). */
+const ownCards = (page: Page) => page.locator('.wk-grid:not(.account-grid) > li');
 const importDialog = (page: Page) => page.getByRole('dialog', { name: /Bring your tanks along/ });
 
 /** The fake login: back from Discord with the account just made. */
@@ -105,7 +107,7 @@ test('a new account is offered the tanks of all profiles, named after the Discor
 
   // The tanks of this device stay where they are, and the account library shows the copies.
   await page.getByRole('button', { name: 'My tanks', exact: true }).click();
-  await expect(page.locator('.saved-tanks article').filter({ hasText: 'Alpha' })).toHaveCount(1);
+  await expect(ownCards(page).filter({ hasText: 'Alpha' })).toHaveCount(1);
   await expect(page.locator('[data-account-tank]')).toHaveCount(3);
   expect(errors).toEqual([]);
 });
@@ -198,9 +200,7 @@ test('the account library: copy a tank to this device, remove one, save own tank
   await expect(page.locator('.account-library-note[role="status"]')).toContainText(
     'Pops is now one of your own tanks',
   );
-  await expect(
-    page.locator('.saved-tanks article:not([data-account-tank])').filter({ hasText: 'Pops' }),
-  ).toHaveCount(1);
+  await expect(ownCards(page).filter({ hasText: 'Pops' })).toHaveCount(1);
   await expect(entry('Pops')).toBeVisible();
 
   // Remove asks again before it acts.
@@ -253,7 +253,7 @@ test('an account library that cannot be reached says so and the own tanks are un
   await expect(page.locator('.account-library-note[role="alert"]')).toContainText(
     'cannot be reached',
   );
-  await expect(page.locator('.saved-tanks article').filter({ hasText: 'Alpha' })).toHaveCount(1);
+  await expect(ownCards(page).filter({ hasText: 'Alpha' })).toHaveCount(1);
   // The list is asked for again on request, not only when the screen is opened anew.
   api.down = false;
   await page.getByRole('button', { name: 'Try again' }).click();

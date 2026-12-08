@@ -3,6 +3,7 @@ import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
+import { encodeFixtureBuild } from './helpers/tank-code';
 
 /** A checkpoint of slot 1, or null while there is none. */
 const checkpoint = (page: Page, which = 'current') =>
@@ -70,10 +71,11 @@ const mainNames = (page: Page) =>
 const notice = (page: Page) => page.locator('.save-notice');
 
 /** A new profile's first run, paused once and left, so that slot 1 holds its save. */
-async function leaveSavedRun(page: Page, { myEnemies = false } = {}) {
+async function leaveSavedRun(page: Page, { myEnemies = false, subscribed = false } = {}) {
   await openGame(page);
   await button(page, 'Play').click();
   if (myEnemies) await page.getByRole('checkbox', { name: /My enemy tanks/ }).check();
+  if (subscribed) await page.getByRole('checkbox', { name: /Subscribed tanks/ }).check();
   await startRun(page);
   await page.waitForTimeout(1000);
   await pause(page);
@@ -321,6 +323,64 @@ test('a save of an older version restarts from the profile’s tanks, and is rep
   await quit(page);
   await expect(button(page, 'Continue')).toBeVisible();
   await expect(notice(page)).toBeEmpty();
+  expect(errors).toEqual([]);
+});
+
+test('a restart after an update keeps every chosen enemy source, the subscribed one too', async ({
+  page,
+}) => {
+  test.slow();
+  const errors = watchForPageErrors(page);
+  // The workshop is out of reach: the start-up check for removed tanks must not drop the tank.
+  await page.route(/^https:\/\/api-soaptank\.wijma\.cloud\//, (route) =>
+    route.abort('connectionrefused'),
+  );
+  await page.addInitScript(
+    (profile) => {
+      if (!localStorage.getItem('soaptank.profile.v1'))
+        localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
+    },
+    {
+      version: 10,
+      creatorHelpSeen: true,
+      progression,
+      tanks: [],
+      achievements: [],
+      nextTankId: 10000100,
+      settings: {},
+      subscriptions: [
+        {
+          id: 'followed-1',
+          version: 1,
+          code: encodeFixtureBuild(tanks.enemy_tanks[1]),
+          name: 'Followed foe',
+          handle: 'ann',
+          latestVersion: 1,
+          seenVersion: 1,
+          uses: 1,
+        },
+      ],
+    },
+  );
+  await leaveSavedRun(page, { subscribed: true });
+  expect((await checkpoint(page)).enemySources).toMatchObject({
+    mix: 'mixed',
+    sources: ['subscribed'],
+  });
+  await spoil(page, 'older');
+  await reloadGame(page);
+  await expect(notice(page)).toContainText('THE GAME WAS UPDATED');
+  await button(page, 'Continue').click();
+  await expectRunStarted(page);
+  // The restarted run has the same sources, and the tank the profile holds now.
+  await expect
+    .poll(async () => (await checkpoint(page))?.enemySources.sources)
+    .toEqual(['subscribed']);
+  const saved = await checkpoint(page);
+  expect(saved.enemySources.mix).toBe('mixed');
+  expect(saved.enemySources.localTanks.map((tank: TankDesign) => tank.name)).toEqual([
+    'Followed foe',
+  ]);
   expect(errors).toEqual([]);
 });
 
