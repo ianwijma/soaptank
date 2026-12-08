@@ -30,6 +30,7 @@ export function WorkshopTankCard({
   onOpen,
   onPublisher,
   hidden = false,
+  corner,
   tank,
   facts: given,
   mark,
@@ -41,6 +42,8 @@ export function WorkshopTankCard({
   onPublisher?: (card: WorkshopCard) => void;
   /** A tank its publisher hid (shown only on the publisher's own page): drawn faded and dashed. */
   hidden?: boolean;
+  /** A button in the card's top corner (the eye of the publisher's own page). */
+  corner?: ReactNode;
   /**
    * The library's use of the card (decision 119): the tank to draw when the caller already holds
    * it (`null`: it cannot be drawn), instead of reading the card's code.
@@ -108,6 +111,7 @@ export function WorkshopTankCard({
           <b data-testid="card-tier">{facts.tierLabel}</b>
           {facts.fromLevel ? <small>{facts.fromLevel}</small> : null}
         </span>
+        {corner ? <span className="wk-card-corner">{corner}</span> : null}
       </header>
       <div className="wk-card-art">
         {design ? (

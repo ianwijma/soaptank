@@ -55,6 +55,8 @@ import {
   removedNotice,
   removedSubscriptions,
 } from '@/game/services/workshop-removed';
+import { usesOfDesigns } from '@/game/core/use-reports';
+import { usesReporter } from '@/game/services/use-reports';
 import {
   advance,
   createHistory,
@@ -544,14 +546,21 @@ export default function GameShell() {
     // The choice of the dialog becomes the profile's last-used one only when the run starts.
     const sources = sourcesDraft ?? profile.enemySources;
     updateProfile((p) => ({ ...p, enemySources: sources }));
-    beginRun(sources, continueRun ? profile.progression : [], replace);
+    beginRun(sources, continueRun ? profile.progression : [], replace, true);
   }
   /**
    * Starts a run at the start field: `history` is the player's tank of each level reached so far.
    * `replace` takes the old run save's place; without it that save is left as it is. The enemy
-   * sources are the run's for good: the world copies them and its save keeps them.
+   * sources are the run's for good: the world copies them and its save keeps them. A run that
+   * `counts` is a new one: the workshop tanks of its enemy sources are counted as used (G9). The
+   * restart after a game update goes on with the run it replaces and counts nothing.
    */
-  function beginRun(sources: EnemySources, history: TankDesign[], replace: boolean) {
+  function beginRun(
+    sources: EnemySources,
+    history: TankDesign[],
+    replace: boolean,
+    counts = false,
+  ) {
     if (!profile) return;
     // The designs are copied into the run: a version picked later does not change it (G13).
     const localTanks = communityTanks(sources, profile.tanks, subscribedEnemies);
@@ -582,6 +591,13 @@ export default function GameShell() {
       ),
       saves,
     );
+    // Told after the run has begun, and outside the game's rules: it changes nothing in the run.
+    // A player with no subscribed tank can take none in the run: nothing is kept for them.
+    if (counts) {
+      if (profile.subscriptions.length > 0)
+        usesReporter().startRun(profile.id, usesOfDesigns(localTanks, profile.subscriptions));
+      else usesReporter().endRun(profile.id);
+    }
   }
   /**
    * The fallback after a game update (plan, workstream C): the saved run cannot be restored, so a
@@ -1325,6 +1341,23 @@ export default function GameShell() {
       setAddressNotice(removedNotice(removed));
     });
   }, [pack, profile, session]);
+  // Counting uses (G9): what an earlier visit could not tell the workshop is sent when the game
+  // starts, when the network is back and when the page is hidden. It is silent and the game never
+  // waits for it; with nothing waiting, no request is made.
+  useEffect(() => {
+    const reporter = usesReporter();
+    const send = () => void reporter.flush();
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') send();
+    };
+    send();
+    window.addEventListener('online', send);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('online', send);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, []);
   // The tank the address names can change with no screen change (Try It in the arena).
   const shownTankId = shownTank();
   useEffect(() => {
@@ -1590,6 +1623,11 @@ export default function GameShell() {
                     onSelect={(tank) => {
                       const type = upgrade.automatic ? 'place-upgrade' : 'edit-player';
                       if (!world.command({ type, design: tank })) return;
+                      // A subscribed workshop tank the player takes is one use of it (G9).
+                      usesReporter().addUses(
+                        profile.id,
+                        usesOfDesigns([tank], profile.subscriptions),
+                      );
                       upgrade.menu.beginClosing();
                       refresh();
                     }}

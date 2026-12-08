@@ -81,8 +81,6 @@ export function addToLibrary(
   input: { name: string; code: string },
   now: number,
 ): { ok: true; tank: LibraryTank } | { ok: false; error: 'library_full' } {
-  // The count and the insert are one step under the write lock (`writeTransaction`, `db.ts`), so
-  // two adds at once cannot both pass the limit.
   return writeTransaction(connection, (tx) => {
     const held = tx
       .select({ n: count() })

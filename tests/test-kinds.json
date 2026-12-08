@@ -229,6 +229,7 @@
     "upgrade-offers.test.ts": "engine",
     "upgrade-screen.test.ts": "presentation",
     "usable-tanks.test.ts": "engine",
+    "use-reports.test.ts": "engine",
     "version-label.test.ts": "engine",
     "version-picker-data.test.ts": "engine",
     "version-picker.test.ts": "presentation",
@@ -250,6 +251,7 @@
     "workshop-list.test.ts": "engine",
     "workshop-load.test.ts": "engine",
     "workshop-open.test.ts": "engine",
+    "workshop-publisher.test.ts": "engine",
     "workshop-removed.test.ts": "engine",
     "workshop-tank-page.test.ts": "engine",
     "workshop-tank.test.ts": "engine",
@@ -377,6 +379,7 @@
     "update-notice.spec.ts": "engine",
     "upgrade-backdrop.spec.ts": "presentation",
     "upgrade-screen.spec.ts": "presentation",
+    "use-counting.spec.ts": "engine",
     "version-picker.spec.ts": "presentation",
     "weapon-targets.spec.ts": "engine",
     "wide-hud.spec.ts": "presentation",
@@ -388,6 +391,7 @@
     "workshop-address.spec.ts": "engine",
     "workshop-browse.spec.ts": "presentation",
     "workshop-offline.spec.ts": "engine",
+    "workshop-publisher.spec.ts": "presentation",
     "workshop-removed.spec.ts": "engine",
     "workshop-tank.spec.ts": "presentation"
   }
