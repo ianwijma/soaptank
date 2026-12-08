@@ -54,7 +54,6 @@ import type { AccountClient } from '@/game/services/account-client';
 import type { AccountSession } from '@/game/services/account-session';
 import type { Published } from '@/game/services/account-publish';
 import { readEditorAnimation, rememberEditorAnimation } from '@/game/services/editor-animation';
-import { BOTH_ROLES } from '@/game/core/publish';
 import { savedRoles, withRoles, type TankRoles } from '@/game/services/tank-code-build';
 import { Icon } from '../ui';
 import { PublishDialog, type PublishTarget } from '../publish-dialog';
@@ -297,9 +296,19 @@ export function EditorScreen({
   useEffect(() => {
     if (handedOn.current.design === design && handedOn.current.timeline === timeline) return;
     handedOn.current = { design, timeline };
-    const stored = onWork?.({ design, history: timeline.history, redo: timeline.redo });
+    // The roles ticked go with the draft in the design's code, so a resumed draft shows them too.
+    // While the parts make no tank for the role, the draft holds the design as it is.
+    let kept = design;
+    if (roles) {
+      try {
+        kept = withRoles(design, roles);
+      } catch {
+        kept = design;
+      }
+    }
+    const stored = onWork?.({ design: kept, history: timeline.history, redo: timeline.redo });
     setDeviceFailed(stored === false);
-  }, [design, timeline, onWork]);
+  }, [design, timeline, onWork, roles]);
 
   // The browser's Back leaves like the Back button: a draft is kept, so nothing is asked. While a
   // window is open it does nothing, as in the old editor (the window closes first).
@@ -450,7 +459,12 @@ export function EditorScreen({
     if (new Set(tank.parts.map((part) => part.key)).size !== tank.parts.length)
       throw new Error('This tank code gives two parts the same key, so the editor cannot load it.');
     setTimeline(recordEditorEdit(timeline, tank.parts));
-    setDesign({ ...design, parts: structuredClone(tank.parts) });
+    // A code that marks both roles brings both (and the player's role the tank follows then); any
+    // other leaves the tank's roles as they are.
+    const marked = savedRoles(tank);
+    const both = marked !== null && marked.enemy && marked.player;
+    setDesign({ ...design, parts: structuredClone(tank.parts), ...(both && { avatar: true }) });
+    if (both) setRoles(marked);
     setTouched(true);
     setNotice('');
   }
@@ -499,7 +513,10 @@ export function EditorScreen({
   );
   const partsNow = useMemo(() => JSON.stringify(design.parts), [design.parts]);
   // The roles count too: ticking a box after a save makes the work unsaved again.
-  const rolesNow = JSON.stringify(roles);
+  /** The roles the boxes show: the ticked ones, or the one role the tank has. */
+  const shownRoles: TankRoles = roles ?? { enemy: !design.avatar, player: design.avatar };
+  // Compared as shown: ticking a box and ticking it back is no change.
+  const rolesNow = JSON.stringify(shownRoles);
   const saved =
     savedAt !== null &&
     savedAt.parts === partsNow &&
@@ -512,8 +529,6 @@ export function EditorScreen({
     maxTier,
     run ? stats.gp.allowed : undefined,
   );
-  /** The roles the boxes show: the ticked ones, or the one role the tank has. */
-  const shownRoles: TankRoles = roles ?? { enemy: !design.avatar, player: design.avatar };
   /**
    * A box was ticked or unticked (in the Save step or in Publish, which writes the same value).
    * At least one stays ticked (decision 120). The tank's one role follows "usable by the player",
@@ -524,7 +539,7 @@ export function EditorScreen({
       setNotice('A tank must be usable as an enemy, by the player, or both.');
       return;
     }
-    if (next.enemy === shownRoles.enemy && next.player === shownRoles.player && roles) return;
+    if (next.enemy === shownRoles.enemy && next.player === shownRoles.player) return;
     setRoles(next);
     setDesign((was) => ({ ...was, avatar: next.player }));
     setTouched(true);
@@ -589,8 +604,8 @@ export function EditorScreen({
       design: tank,
       tier: stats.tierNumber,
       version: link ? { id: link.id, next: link.version + 1, name: link.name } : null,
-      // The saved roles; a tank that never had its boxes ticked starts with both (decision 120).
-      roles: roles ?? BOTH_ROLES,
+      // What the boxes show, so Publish never starts from other roles than the Save step does.
+      roles: shownRoles,
     });
   }
 

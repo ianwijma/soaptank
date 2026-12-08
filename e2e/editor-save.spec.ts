@@ -347,7 +347,8 @@ test.describe('on a phone held upright', () => {
     // Unticking both in turn: the second one cannot go, the tank keeps a role.
     await asEnemy.tap();
     await expect(asEnemy).toHaveAttribute('aria-checked', 'false');
-    await byPlayer.tap();
+    await expect(byPlayer).toHaveAttribute('aria-disabled', 'true');
+    await byPlayer.tap({ force: true });
     await expect(byPlayer).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByRole('menuitem', { name: 'Save', exact: true })).toBeEnabled();
     expect(errors).toEqual([]);

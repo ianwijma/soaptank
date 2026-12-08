@@ -72,8 +72,12 @@ test('a first publish: handle, details with the card, confirm, then the tank pag
   await expect(dialog(page).getByTestId('publish-card')).toContainText('Foam Fortress');
   await expect(dialog(page).getByTestId('publish-card')).toContainText('foam wright');
   await dialog(page).getByRole('textbox', { name: 'Change note' }).fill('The first one');
-  await expect(dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' })).toBeChecked();
+  // The roles start as the editor's boxes show them: a player's tank is usable by the player.
+  await expect(
+    dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' }),
+  ).not.toBeChecked();
   await expect(dialog(page).getByRole('checkbox', { name: 'Usable by the player' })).toBeChecked();
+  await dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' }).check();
   await next(page).click();
 
   // Confirm: the terms statement, no "I understand" tick.
@@ -109,6 +113,7 @@ test('the role boxes: at least one stays ticked, and the code carries the choice
   await publishButton(page).click();
   // An account with a handle has no handle step.
   await expect(steps(page)).toHaveText([/Details/, /Confirm/]);
+  await dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' }).check();
   await dialog(page).getByRole('checkbox', { name: 'Usable by the player' }).uncheck();
   await dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' }).uncheck();
   await expect(next(page)).toBeDisabled();
@@ -156,14 +161,27 @@ test('closing Publish after a change leaves the editor with the same roles', asy
   await rememberLogin(page);
   await openMineInEditor(page);
   await publishButton(page).click();
-  // Never touched, the boxes of Publish are both ticked (decision 120); the editor's follow a change.
-  await dialog(page).getByRole('checkbox', { name: 'Usable by the player' }).uncheck();
+  // Publish starts from what the boxes show (a player's tank), and the editor's follow a change.
+  await expect(
+    dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' }),
+  ).not.toBeChecked();
+  await dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' }).check();
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toHaveCount(0);
   await expect(editorRoles(page).getByRole('checkbox', { name: 'as an enemy' })).toBeChecked();
-  await expect(
-    editorRoles(page).getByRole('checkbox', { name: 'by the player' }),
-  ).not.toBeChecked();
+  await expect(editorRoles(page).getByRole('checkbox', { name: 'by the player' })).toBeChecked();
+});
+
+test('a tank never ticked publishes with the role the boxes showed, not both', async ({ page }) => {
+  const api = await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
+  const sent = (api.bodies['POST /me/tanks'] ?? []) as { code: string }[];
+  expect(marksOfCode(sent[0]!.code)).toEqual({ enemy: false, player: true });
 });
 
 test('a name the server refuses is shown in its words, on the spot, and can be changed', async ({

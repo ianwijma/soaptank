@@ -175,7 +175,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 22px;
+  min-height: 24px;
   cursor: pointer;
 }
 .editor-roles input {

@@ -139,6 +139,35 @@ test('a reload keeps the unsaved build and its undo history', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test('the role boxes ticked are kept with the draft, on leaving and on a reload', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await openEditor(page);
+  await placePart(page, 'Small Bubble');
+  const boxes = page.getByTestId('editor-roles');
+  const asEnemy = boxes.getByRole('checkbox', { name: 'as an enemy' });
+  const byPlayer = boxes.getByRole('checkbox', { name: 'by the player' });
+  // A new tank is an enemy: tick the player's box too, and both are kept on leaving.
+  await expect(asEnemy).toBeChecked();
+  await expect(byPlayer).not.toBeChecked();
+  await byPlayer.check();
+  await expect(byPlayer).toBeChecked();
+  await leaveToMenu(page);
+  await openEditor(page);
+  await expect(asEnemy).toBeChecked();
+  await expect(byPlayer).toBeChecked();
+  // The other way: the player only, kept over a reload.
+  await asEnemy.uncheck();
+  await expect(asEnemy).not.toBeChecked();
+  await expect(byPlayer).toBeChecked();
+  await reloadIntoEditor(page);
+  await expect(asEnemy).not.toBeChecked();
+  await expect(byPlayer).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
 test('a reload keeps the draft of a library tank', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openGame(page);

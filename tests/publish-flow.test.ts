@@ -137,14 +137,30 @@ describe('the roles of the Save step (decision 40)', () => {
     expect(stale.tank.sourceCode).toBeUndefined();
   });
 
-  test('the code a tank is shared and published with keeps both marks', async () => {
-    const tank = withRoles(plain(false), { enemy: true, player: true });
-    const code = await encodeTankCode(tank);
-    expect(decodeBuildCode(code)).toMatchObject({ enemy: true, player: true });
-    expect(decodeBuildCode(codeForPublish(tank, { enemy: true, player: true }))).toMatchObject({
+  test('the code written for a tank saved with roles keeps its marks, and no role the tank lacks', async () => {
+    const both = withRoles(plain(false), { enemy: true, player: true });
+    expect(decodeBuildCode(await encodeTankCode(both))).toMatchObject({
       enemy: true,
       player: true,
     });
+    // A tank saved as an enemy only is never written with the player's mark.
+    const enemy = withRoles(plain(true), { enemy: true, player: false });
+    expect(decodeBuildCode(await encodeTankCode(enemy))).toMatchObject({
+      enemy: true,
+      player: false,
+    });
+  });
+
+  test('the draft of the editor holds the roles in the design it is handed', () => {
+    // The editor hands its draft `withRoles(design, roles)`: a resumed draft reads the roles back,
+    // also when a role was unticked on a tank whose code marked both (finding of the review).
+    const both = withRoles(plain(false), { enemy: true, player: true });
+    const enemyOnly = withRoles(both, { enemy: true, player: false });
+    expect(savedRoles(enemyOnly)).toEqual({ enemy: true, player: false });
+    expect(enemyOnly.avatar).toBe(false);
+    const playerOnly = withRoles(enemyOnly, { enemy: false, player: true });
+    expect(savedRoles(playerOnly)).toEqual({ enemy: false, player: true });
+    expect(playerOnly.avatar).toBe(true);
   });
 });
 

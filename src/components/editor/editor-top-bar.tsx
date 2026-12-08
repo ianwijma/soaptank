@@ -121,11 +121,12 @@ function OverflowMenu({
     items[(at + step + items.length) % items.length].focus();
   }
   /** A role switch: a checked item that keeps the menu open, like the animation switch. */
-  const roleItem = (label: string, on: boolean, toggle: () => void) => (
+  const roleItem = (label: string, on: boolean, last: boolean, toggle: () => void) => (
     <button
       type="button"
       role="menuitemcheckbox"
       aria-checked={on}
+      aria-disabled={on && last ? true : undefined}
       className="editor-overflow-item"
       onClick={toggle}
     >
@@ -192,10 +193,10 @@ function OverflowMenu({
           {run || !save ? null : item('Publish', 'publish', onPublish)}
           {run || !save || !roles ? null : (
             <>
-              {roleItem('Usable as an enemy', roles.enemy, () =>
+              {roleItem('Usable as an enemy', roles.enemy, !roles.player, () =>
                 roles.onChange({ enemy: !roles.enemy, player: roles.player }),
               )}
-              {roleItem('Usable by the player', roles.player, () =>
+              {roleItem('Usable by the player', roles.player, !roles.enemy, () =>
                 roles.onChange({ enemy: roles.enemy, player: !roles.player }),
               )}
             </>
