@@ -971,6 +971,15 @@ export default function GameShell() {
     showScreen('arena');
   }
   /**
+   * "Open in editor" in the arena's code window: the pasted tank opens as an unsaved copy (it is
+   * the player's own once saved). The arena's field is dropped as any way out drops it, so the
+   * editor's Back leads to the menu, not to a fresh arena.
+   */
+  function editFromArena(tank: TankDesign) {
+    edit(tank, false, false);
+    setEditor((held) => (held ? { ...held, returnTo: 'menu' } : held));
+  }
+  /**
    * The new editor's "Test in arena": a player tank is driven, an enemy tank is the opponent of the
    * last-used player tank (the basic one if there is none). The editor stays as it is in the
    * session; leaving the arena brings it back (`backToEditor`).
@@ -1847,6 +1856,7 @@ export default function GameShell() {
                     }}
                     onImportTank={copyToLibrary}
                     onTryTank={tryInArena}
+                    onEditTank={editFromArena}
                     onReference={openReferencePage}
                     onRestart={restartArena}
                   />

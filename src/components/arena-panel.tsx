@@ -51,6 +51,7 @@ export function ArenaPanel({
   onCommand,
   onImportTank,
   onTryTank,
+  onEditTank,
   onReference,
   onRestart,
 }: {
@@ -70,6 +71,8 @@ export function ArenaPanel({
   onImportTank: (tank: TankDesign) => void;
   /** A tank entered from a code is driven in the arena instead; it stays out of the library. */
   onTryTank: (tank: TankDesign) => void;
+  /** A tank entered from a code opens in the editor as an unsaved copy; the arena is left. */
+  onEditTank: (tank: TankDesign) => void;
   /** A workshop link pasted into the code window: the workshop opens on that tank's page. */
   onReference: (reference: WorkshopReference) => void;
   /** Starts the field over: a new World with the same tank and the same switches. */
@@ -256,6 +259,7 @@ export function ArenaPanel({
         <TankCodeDialog
           onImport={onImportTank}
           onTry={onTryTank}
+          onEdit={onEditTank}
           onReference={onReference}
           onClose={() => setEntering(false)}
         />

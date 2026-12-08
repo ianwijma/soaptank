@@ -293,6 +293,7 @@ export function TankLibrary({
         <TankCodeDialog
           onImport={onImport}
           onTry={onTry}
+          onEdit={onEdit}
           onReference={onReference}
           onClose={() => setPasting(false)}
         />
