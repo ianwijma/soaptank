@@ -13,7 +13,7 @@ import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
-import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
+import { newEnemyTank } from '@/game/simulation/new-tank';
 import { World } from '@/game/simulation/world';
 import { arenaEnemy, arenaLibraryEnemies, arenaSpawnPoint } from '@/game/simulation/arena';
 import {
@@ -178,17 +178,6 @@ const TANK_NOT_FOUND =
   'This tank is not in your library, so the link opens a new tank. Tanks of other players will be in the workshop.';
 const TANK_NOT_DRIVABLE =
   'This tank is an enemy tank and cannot be driven. The arena opens with the tank you used last.';
-/** The empty design the menu's "Enemy tank creator" opens. */
-function newEnemyTank(): TankDesign {
-  return {
-    ...STARTER,
-    id: 'new',
-    name: 'My Enemy Tank',
-    avatar: false,
-    ...EMPTY_ENEMY_FIELDS,
-    parts: [],
-  };
-}
 export default function GameShell() {
   // The frame's editor session (`core/editor-session.ts`): unsaved drafts of the loaded profile,
   // kept on the device too (`services/editor-drafts.ts`). A ref: nothing is drawn from it before
@@ -1140,7 +1129,9 @@ export default function GameShell() {
   }
   /** The editor opens the tank `?tank=local:<id>` names: the library's, or an unsaved draft's. */
   function openEditorOn(id: string | undefined) {
-    if (id === undefined) return edit(newEnemyTank(), false, true);
+    // At the start the address opens in the step that loads the profile, before the state holds it.
+    const author = (profile ?? startedProfile.current)?.name;
+    if (id === undefined) return edit(newEnemyTank(author), false, true);
     if (workshopReferenceOfKey(id)) return openWorkshopTank(id, 'creator');
     const kept = library.current.find((own) => own.id === id);
     if (kept) return edit(kept, false, false);
@@ -1150,7 +1141,7 @@ export default function GameShell() {
     );
     if (draft) return edit(draft[1].base, false, false);
     setAddressNotice(TANK_NOT_FOUND);
-    edit(newEnemyTank(), false, true);
+    edit(newEnemyTank(author), false, true);
   }
   /**
    * The editor or the arena opens the workshop tank an address names (`?tank=<id>[&version=<n>]`).
@@ -1178,7 +1169,7 @@ export default function GameShell() {
       loading.current = 0;
       if (loaded.status !== 'ready') {
         setAddressNotice(loaded.message);
-        if (target === 'creator') edit(newEnemyTank(), false, true);
+        if (target === 'creator') edit(newEnemyTank(held.name), false, true);
         else showScreen('arena');
         return;
       }
@@ -1482,7 +1473,7 @@ export default function GameShell() {
                     if (!menuMotion.open()) return;
                     setOverlay('settings');
                   } else if (name === 'enemyCreator_btn') {
-                    edit(newEnemyTank());
+                    edit(newEnemyTank(profile?.name));
                   } else if (name === 'partsPacks_btn') showScreen('library');
                   else if (name === 'arena_btn') showScreen('arena');
                   else if (name === 'profiles_btn') openProfiles();
