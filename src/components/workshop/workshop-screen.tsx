@@ -1,5 +1,6 @@
 'use client';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { weekToMarkSeen } from '@/game/core/pack-seen';
 import { BROWSE_PLACE, workshopPlaceOf, type WorkshopPlace } from '@/game/core/workshop-address';
 import type { AccountSession } from '@/game/services/account-session';
 import { ownPlace } from '@/game/core/workshop-publisher';
@@ -35,7 +36,13 @@ export function WorkshopScreen({
   account,
   accountOpen = false,
   onOpenAccount,
+  onPacksSeen,
 }: {
+  /**
+   * The packs page was opened with this newest week in the list: the game puts it away as seen
+   * (the main menu's "NEW" tag on the Workshop button clears).
+   */
+  onPacksSeen?: (week: string) => void;
   tail: string | null;
   onPlace: (place: WorkshopPlace) => void;
   onBack: () => void;
@@ -72,6 +79,14 @@ export function WorkshopScreen({
   const newWeek =
     packList.list.status === 'ready' &&
     newerWeek(packList.list.value, packHandlers.installedWeek) !== null;
+  // Opening the packs page puts the newest week away as seen, so the menu's tag clears. It is the
+  // same list the page shows, so no second call is made for it.
+  const seenList = packList.list.status === 'ready' ? packList.list.value : null;
+  useEffect(() => {
+    if (place.page !== 'packs' || seenList === null) return;
+    const week = weekToMarkSeen(seenList);
+    if (week !== null) onPacksSeen?.(week);
+  }, [place.page, seenList, onPacksSeen]);
   return (
     <div className="workshop-screen" data-testid="workshop-screen" data-place={place.page}>
       <header className="wk-top">
