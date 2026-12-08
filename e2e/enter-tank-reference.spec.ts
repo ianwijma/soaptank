@@ -87,6 +87,9 @@ for (const [place, open] of Object.entries(entries))
     await expect(page.getByRole('heading', { name: tank.name })).toBeVisible();
     expect(path(page)).toBe(`/workshop/tank/${tank.id}/version/1`);
     expect(await saved(page)).toMatchObject({ tanks: [], subscriptions: [] });
+    // Back leads to where the window was opened: My tanks, else the menu.
+    const back = page.getByTestId('workshop-screen').locator('.wk-top > button').first();
+    await expect(back).toHaveText(place === 'library' ? 'My tanks' : 'Menu');
     expect(errors).toEqual([]);
   });
 

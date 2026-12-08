@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { drivableInArena } from '@/game/core/arena-setup';
 import type { TankDesign } from '@/game/core/types';
 import { pastedReference, type WorkshopReference } from '@/game/core/workshop-reference';
@@ -49,9 +49,10 @@ export function TankCodeDialog({
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     // The tank the pasted code holds, once it has been read.
-    [shown, setShown] = useState<TankDesign | null>(null),
-    // Set when the pasted text is a workshop link or reference instead of a code.
-    [reference, setReference] = useState<WorkshopReference | null>(null);
+    [shown, setShown] = useState<TankDesign | null>(null);
+  // Set when the pasted text is a workshop link or reference instead of a code. Read with the text,
+  // not after it, so the buttons never belong to the text before.
+  const reference = useMemo(() => pastedReference(code), [code]);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -62,10 +63,7 @@ export function TankCodeDialog({
   // The code is read as it is pasted, so the tank is on screen before any button is pressed.
   useEffect(() => {
     setShown(null);
-    const pasted = pastedReference(code);
-    setReference(pasted);
-    if (pasted) return setError('');
-    if (!code.trim()) return setError('');
+    if (reference || !code.trim()) return setError('');
     let current = true;
     decodeTankCode(code).then(
       (design) => {
@@ -80,7 +78,7 @@ export function TankCodeDialog({
     return () => {
       current = false;
     };
-  }, [code]);
+  }, [code, reference]);
   /** Reads the pasted code and hands the tank on; a bad one says why and changes nothing. */
   async function read(use: (design: TankDesign) => void) {
     setBusy(true);
@@ -149,6 +147,7 @@ export function TankCodeDialog({
         {reference ? (
           <button
             className="game-button"
+            disabled={busy}
             onClick={() => {
               onReference(reference);
               onClose();
