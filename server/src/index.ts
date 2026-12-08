@@ -33,7 +33,11 @@ async function startupStep<T>(work: () => T): Promise<T> {
 
 // The program: read the environment, open the data file, bring it up to date, serve. Run with
 // `bun run server:start` or, in the container, as the bundle `bun run server:build` makes.
-const config = await startupStep(() => readConfig());
+// A name after the command (a job, `backup`, `restore`) means the program does not serve, so it
+// does not need the login's variables (`readConfig`, `serving`).
+const config = await startupStep(() =>
+  readConfig(process.env, { serving: process.argv[2] === undefined }),
+);
 // Failures are only logged unless the maintainer has pointed `SOAPTANK_ERROR_REPORT_URL` somewhere.
 if (config.errorReport) installErrorReporter(webhookErrorReporter(config.errorReport));
 

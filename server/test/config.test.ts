@@ -158,6 +158,18 @@ describe('readConfig: the login', () => {
       expect(() => readConfig({ SOAPTANK_NO_LOGIN: 'yes' })).toThrow(/SOAPTANK_NO_LOGIN/);
     });
 
+    test('a job, a backup or a restore does not serve, so it needs no login (a restore after a disaster)', () => {
+      expect(readConfig(production, { serving: false }).auth).toBeNull();
+      // What is set is still checked.
+      expect(() =>
+        readConfig(
+          { ...production, SOAPTANK_GAME_ORIGIN: 'https://x.example' },
+          { serving: false },
+        ),
+      ).toThrow(/all of its variables or none/);
+      expect(() => readConfig({ ...production, PORT: 'abc' }, { serving: false })).toThrow(/PORT/);
+    });
+
     test('a development start (no NODE_ENV) still needs nothing', () => {
       expect(readConfig({}).auth).toBeNull();
       expect(readConfig({ NODE_ENV: 'development' }).auth).toBeNull();
@@ -185,6 +197,19 @@ describe('readConfig: the login', () => {
 
     test('without the login there is no API origin to name, so it is refused', () => {
       expect(() => readConfig(purge)).toThrow(/SOAPTANK_API_ORIGIN/);
+    });
+
+    test('a token that is not a header value is refused at start, and never quoted', () => {
+      for (const bad of ['has space', 'line\nbreak', 'ünï']) {
+        let message = '';
+        try {
+          readConfig({ ...login, ...purge, SOAPTANK_CLOUDFLARE_PURGE_TOKEN: bad });
+        } catch (error) {
+          message = (error as Error).message;
+        }
+        expect(message, JSON.stringify(bad)).toMatch(/SOAPTANK_CLOUDFLARE_PURGE_TOKEN/);
+        expect(message, JSON.stringify(bad)).not.toContain(bad);
+      }
     });
 
     test('a zone id is 32 hex digits, and the token is never in the message', () => {

@@ -85,16 +85,30 @@ describe('the Cloudflare purge', () => {
     }
   });
 
-  test('a failed batch stops the rest and is reported, never thrown, through purgeQuietly', async () => {
+  test('a failed batch does not stop the rest: every other batch is still sent, the failure is thrown at the end', async () => {
     let n = 0;
     const { calls, send } = fake(() =>
       ++n === 1
-        ? Response.json({ success: false }, { status: 500 })
+        ? Response.json({ success: false }, { status: 429 })
         : Response.json({ success: true }),
     );
-    const paths = Array.from({ length: PURGE_BATCH_SIZE + 1 }, (_, i) => `/tanks/t${i}`);
-    expect(await purgeQuietly(build(send), paths)).toBe(false);
-    expect(calls).toHaveLength(1);
+    const paths = Array.from({ length: PURGE_BATCH_SIZE * 2 + 1 }, (_, i) => `/tanks/t${i}`);
+    await expect(build(send).purge(paths)).rejects.toThrow('Cloudflare refused the purge (429)');
+    expect(calls).toHaveLength(3);
+  });
+
+  test('several failed batches are one error with the count', async () => {
+    const { calls, send } = fake(() => Response.json({ success: false }, { status: 500 }));
+    const paths = Array.from({ length: PURGE_BATCH_SIZE * 3 }, (_, i) => `/tanks/t${i}`);
+    await expect(build(send).purge(paths)).rejects.toThrow(
+      'Cloudflare refused the purge (500) (3 of 3 calls failed)',
+    );
+    expect(calls).toHaveLength(3);
+  });
+
+  test('a failed purge is reported, never thrown, through purgeQuietly', async () => {
+    const { send } = fake(() => Response.json({ success: false }, { status: 500 }));
+    expect(await purgeQuietly(build(send), ['/packs'])).toBe(false);
   });
 
   test('a network failure is reported, never thrown, through purgeQuietly', async () => {

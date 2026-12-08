@@ -184,7 +184,14 @@ function readAuth(env: Env): AuthConfig | null {
   };
 }
 
-export function readConfig(env: Env = process.env): Config {
+/**
+ * `serving: false` is for a run that does not serve: a job (`weekly-pack`, `rollup`) or `backup` /
+ * `restore`. It only touches the data file, so it must work in a production container without the
+ * login's secrets (a restore after a disaster, a job that has no use for them). Every value that
+ * is set is still checked.
+ */
+export function readConfig(env: Env = process.env, options: { serving?: boolean } = {}): Config {
+  const serving = options.serving ?? true;
   const rawPort = read(env, 'PORT');
   let port = DEFAULT_PORT;
   if (rawPort !== undefined) {
@@ -208,7 +215,7 @@ export function readConfig(env: Env = process.env): Config {
   const noLogin = read(env, NO_LOGIN_VARIABLE);
   if (noLogin !== undefined && noLogin !== 'true' && noLogin !== 'false')
     throw new Error(`${NO_LOGIN_VARIABLE} must be true or false, got "${noLogin}".`);
-  if (auth === null && read(env, 'NODE_ENV') === 'production' && noLogin !== 'true')
+  if (serving && auth === null && read(env, 'NODE_ENV') === 'production' && noLogin !== 'true')
     throw new Error(
       `A production start needs the login's variables (${Object.values(AUTH_VARIABLES).join(', ')}). ` +
         `Set ${NO_LOGIN_VARIABLE}=true to start without a login on purpose.`,
@@ -220,6 +227,10 @@ export function readConfig(env: Env = process.env): Config {
   if ((zoneId === undefined) !== (purgeToken === undefined))
     throw new Error(
       `${CLOUDFLARE_ZONE_VARIABLE} and ${CLOUDFLARE_TOKEN_VARIABLE} are set together or not at all.`,
+    );
+  if (purgeToken !== undefined && !/^[\x21-\x7e]+$/.test(purgeToken))
+    throw new Error(
+      `${CLOUDFLARE_TOKEN_VARIABLE} must be visible ASCII characters with no spaces.`,
     );
   if (zoneId !== undefined && auth === null)
     throw new Error(
