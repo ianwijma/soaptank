@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { AddressCounters } from './auth/address-limit';
 import type { AuthConfig } from './config';
-import { databaseAnswers, type Connection } from './db';
+import type { Connection } from './db';
+import { healthWatcher } from './health';
+import { reportError } from './monitoring';
 import { accountRoutes } from './routes/account';
 import { authRoutes } from './routes/auth';
 import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
@@ -45,8 +47,9 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
 
   // The container's liveness and readiness probe, like the game's own (docs/deployment.md). It
   // also asks the database a question, so a pod whose data file is unusable is not kept in.
+  const healthy = healthWatcher(connection);
   app.get('/healthz', (c) => {
-    const ok = databaseAnswers(connection);
+    const ok = healthy();
     return c.text(ok ? 'ok' : 'database unavailable', ok ? 200 : 503, {
       'Cache-Control': 'no-store',
     });
@@ -84,7 +87,8 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   // Answers are JSON, and errors never carry a stack or a message from inside the program.
   app.notFound((c) => c.json({ error: 'not_found' }, 404, { 'Cache-Control': 'no-store' }));
   app.onError((error, c) => {
-    console.error(error);
+    // Method and path only: never the query, a header, the body, a cookie or an address.
+    reportError('request_failed', error, { method: c.req.method, path: c.req.path });
     return c.json({ error: 'internal' }, 500, { 'Cache-Control': 'no-store' });
   });
 

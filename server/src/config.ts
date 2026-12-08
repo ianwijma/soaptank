@@ -22,7 +22,17 @@ export interface Config {
    * start have no login (decision 69).
    */
   auth: AuthConfig | null;
+  /**
+   * Where failures are posted to, when the maintainer has set up a receiver (`monitoring.ts`). Left
+   * out (the default): nothing is posted; failures are only in the log. UNCONFIRMED: the variable
+   * names `SOAPTANK_ERROR_REPORT_URL` and `SOAPTANK_ERROR_REPORT_TOKEN`.
+   */
+  errorReport?: { url: string; token?: string };
 }
+
+/** The optional variables of the error-report hook. */
+export const ERROR_REPORT_URL_VARIABLE = 'SOAPTANK_ERROR_REPORT_URL';
+export const ERROR_REPORT_TOKEN_VARIABLE = 'SOAPTANK_ERROR_REPORT_TOKEN';
 
 /**
  * What the login and the accounts need (docs/backend-security.md, sections 1, 3 and 8). All seven
@@ -160,10 +170,46 @@ export function readConfig(env: Env = process.env): Config {
     if (!(port >= 1 && port <= 65535))
       throw new Error(`PORT must be a whole number from 1 to 65535, got "${rawPort}".`);
   }
+  const reportUrl = read(env, ERROR_REPORT_URL_VARIABLE);
+  const reportToken = read(env, ERROR_REPORT_TOKEN_VARIABLE);
+  if (reportUrl === undefined && reportToken !== undefined)
+    throw new Error(
+      `${ERROR_REPORT_TOKEN_VARIABLE} is set but ${ERROR_REPORT_URL_VARIABLE} is not.`,
+    );
+  // A header value: visible ASCII only. Anything else makes `fetch` refuse the request and name the
+  // value in its message; the value itself is never put in this one.
+  if (reportToken !== undefined && !/^[\x21-\x7e]+$/.test(reportToken))
+    throw new Error(
+      `${ERROR_REPORT_TOKEN_VARIABLE} must be visible ASCII characters with no spaces.`,
+    );
   return {
     port,
     host: read(env, 'HOST') ?? DEFAULT_HOST,
     databasePath: read(env, 'DATABASE_PATH') ?? DEFAULT_DATABASE_PATH,
     auth: readAuth(env),
+    ...(reportUrl === undefined
+      ? {}
+      : {
+          errorReport: {
+            url: readReportUrl(reportUrl),
+            ...(reportToken === undefined ? {} : { token: reportToken }),
+          },
+        }),
   };
+}
+
+/**
+ * An `http` or `https` address with no name or password in it (the token has its own variable).
+ * `http` is allowed because a receiver inside the cluster is reached by its service name.
+ */
+function readReportUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${ERROR_REPORT_URL_VARIABLE} must be an http or https address.`);
+  }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password)
+    throw new Error(`${ERROR_REPORT_URL_VARIABLE} must be an http or https address.`);
+  return url.href;
 }
