@@ -76,7 +76,7 @@ for (const [place, open] of Object.entries(entries))
     await expect(window.getByRole('alert')).toHaveCount(0);
     await expect(window.locator('.code-tank')).toHaveCount(0);
     await expect(window.getByText('This is a link to a tank in the workshop.')).toBeVisible();
-    for (const name of ['COPY TO LIBRARY', 'LOAD IN EDITOR', 'TRY IT'])
+    for (const name of ['COPY TO LIBRARY', 'LOAD IN EDITOR', 'OPEN IN EDITOR', 'TRY IT'])
       await expect(window.getByRole('button', { name })).toHaveCount(0);
     expect(await saved(page)).toMatchObject({ tanks: [], subscriptions: [] });
 
