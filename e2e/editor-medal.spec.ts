@@ -1,5 +1,12 @@
 import { watchForPageErrors } from './helpers/journey/app';
-import { openEditor, placePart, renameTank, saveTank } from './helpers/journey/editor';
+import {
+  openEditor,
+  placePart,
+  placePartAt,
+  renameTank,
+  saveTank,
+  waitForEditorView,
+} from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
@@ -73,22 +80,71 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
   expect(errors).toEqual([]);
 });
 
-// Replaces the old creator's alert spec check of the default author (step 9, row E22). The old
-// creator saved a new tank as "Soap Tank"; the new editor's blank tank carries the catalog's
-// "Unknown author" (an unclear reading, reported), and a tank whose author is empty is saved
-// under "Soap Tank".
-test('a new tank is saved with an author', async ({ page }) => {
+// Replaces the old creator's alert spec check of the default author (step 9, row E22). A new tank's
+// author is the name of the profile slot the player is on (decision 157; the old creator said
+// "Soap Tank"), and a tank whose author is empty is saved under "Soap Tank".
+test('a new tank is saved with the name of the profile slot as its author', async ({ page }) => {
   const errors = watchForPageErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  // The slot's own name: the one a new profile has, and then one the player gave it.
+  await openEditor(page);
+  await placePart(page, 'Small Bubble');
+  await saveTank(page, 'Fresh One');
+  const stored = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!));
+  const first = await stored();
+  expect(first.tanks[0]).toMatchObject({ name: 'Fresh One', avatar: false });
+  expect(first.name).toBeTruthy();
+  expect(first.tanks[0].author).toBe(first.name);
+
+  await page.evaluate(() => {
+    const profile = JSON.parse(localStorage.getItem('soaptank.profile.v1')!);
+    profile.name = 'Ada';
+    localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
+  });
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await openEditor(page);
   await placePart(page, 'Small Bubble');
-  await saveTank(page, 'Fresh One');
-  const saved = await page.evaluate(
-    () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks[0],
+  await saveTank(page, 'Second One');
+  const second = await stored();
+  const added = second.tanks.find((tank: { name: string }) => tank.name === 'Second One');
+  expect(added.author).toBe('Ada');
+  // The tank saved before keeps the author it was saved with.
+  expect(second.tanks.find((tank: { name: string }) => tank.name === 'Fresh One').author).toBe(
+    first.name,
   );
-  expect(saved).toMatchObject({ name: 'Fresh One', author: 'Unknown author', avatar: false });
+  expect(errors).toEqual([]);
+});
+
+test('an editor address that starts the game gives the new tank the slot name as author too', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await page.evaluate(() => {
+    const profile = JSON.parse(localStorage.getItem('soaptank.profile.v1')!);
+    profile.name = 'Ada';
+    localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
+  });
+  // The address opens the editor in the very step that loads the profile.
+  await page.goto('/editor');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await waitForEditorView(page);
+  await placePartAt(page, 'Small Bubble', 5, -10);
+  await saveTank(page, 'Deep Link');
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks.find(
+      (tank: { name: string }) => tank.name === 'Deep Link',
+    ),
+  );
+  expect(saved.author).toBe('Ada');
   expect(errors).toEqual([]);
 });
 

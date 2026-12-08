@@ -46,7 +46,8 @@ const HANDLE_CHARACTERS = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} _.'-]*$/u;
 /**
  * A handle that mixes the Latin script with Cyrillic or Greek letters is refused: it is how a
  * second "Bob" is made that looks like the first one and is a different row for the database
- * (SQLite folds the case of ASCII letters only). UNCONFIRMED reading; a full confusables check
+ * (the handle key folds case, `handle-key.ts`, but a Cyrillic "о" is not a Latin "o"). UNCONFIRMED
+ * reading; a full confusables check
  * (a skeleton column, UTS #39) is not built.
  */
 const mixesScripts = (text: string) =>

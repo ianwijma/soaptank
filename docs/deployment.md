@@ -109,6 +109,29 @@ curl localhost:8080/healthz
 
 Without Docker: `bun run server:dev` (watches the code) or `bun run server:start`; the file is `./data/soaptank.sqlite` (git-ignored). `bun run test:server` runs the backend's tests, each on a throwaway database.
 
+### Backups
+
+The data file is the only thing to lose. Backups go to a folder in the homelab (plan, section 4; decision 12): the project builds no off-site copy, the maintainer's own system copies that folder off the machine. The code is `server/src/backup.ts`; both commands are commands of the same program as the jobs.
+
+| Command | Does |
+| --- | --- |
+| `bun index.js backup [folder]` | Writes `soaptank-<UTC time>.sqlite` into the folder (the argument, else `SOAPTANK_BACKUP_DIR`) and prints one line of JSON (`file`, `bytes`, `pruned`). **Safe while the server runs.** It uses SQLite's `VACUUM INTO`, which reads one consistent snapshot while writers go on (a plain copy of a running database can miss or half-catch the write-ahead log). The copy is written under a hidden `.partial` name, checked (`integrity_check`, `foreign_key_check`, and that it is a Soap Tank database), set to mode `0600` and only then renamed, so the folder never holds a half-made backup. Then it deletes the oldest `soaptank-*.sqlite` files beyond the newest `SOAPTANK_BACKUP_KEEP` (default 14, UNCONFIRMED); no other file in the folder is touched. It does not migrate the data file and never creates one: with no file at `DATABASE_PATH` it fails |
+| `bun index.js restore <backup file>` | Puts a backup in place as the data file at `DATABASE_PATH`. **The server must be stopped.** It checks the backup first (the same checks, and that it has no migration this image does not know: a backup of a newer version is refused), refuses while `<file>-wal` or `<file>-shm` is beside the data file (a running or crashed server; a clean stop removes them), moves a data file that is there aside to `<file>.before-restore-<time>` (never deletes it) and renames the new file in place. The next start brings it up to date, like any data file |
+
+Both print the problem on stderr and exit with 1 when they refuse. The tests (`server/test/backup.test.ts`) take a copy while a second process writes in a loop and check that no copy holds half a transaction, restore into a throwaway database, run the two commands as the program runs them, and check every refusal.
+
+**Running it.** One run a day is the plan ("nightly"). A backup needs the data volume, so it runs where the API's volume is: as a CronJob that mounts the same volume (one node, `ReadWriteOnce`) with the same image tag as the API, or as `kubectl exec` into the API pod. The backup folder is a second volume (or host path) in the homelab, mounted at `SOAPTANK_BACKUP_DIR`, outside the data volume, so losing the data volume does not lose the backups. The exact in-person steps (CronJob, volumes, folder) come with the deploy row (BE9).
+
+**What a backup holds.** Everything in the database, so the Discord ids of every account: keep the folder readable by the maintainer's account only (the files are `0600`). It does **not** hold `SOAPTANK_BAN_HASH_KEY` (backend-security, section 8: a copied database alone must not be usable to test Discord ids against the ban hashes). That key must be in the maintainer's own backup of the secrets, and it must never change (decision 143): a restored database with another key has ban hashes and scrambled old usernames that no longer match anything.
+
+**Restoring, step by step** (the rehearsal is the test above; do it once for real on a copy before it is needed):
+
+1. Stop the API (scale the deployment to 0) so the file is closed cleanly. Stop any job that uses the file.
+2. Run `bun index.js restore /backups/soaptank-<time>.sqlite` in a pod or container that mounts the data volume (same image tag as the API, `DATABASE_PATH` set as for the API).
+3. Start the API. It migrates the file and `GET /healthz` answers `200`.
+4. Redo what was done after the backup was taken: deletions of accounts and erasures made since then are made again from the list of internal ids the maintainer keeps (backend-security, section 9, "Backups"). There is no tool for this yet; accounts erased on request must be erased again before the API is opened to players.
+5. Keep the `.before-restore-<time>` file until the restored server has run for a day, then delete it by hand.
+
 ## Images
 
 `.github/workflows/images.yml` builds the image after CI passes on a push to `develop`, and pushes it to GHCR:

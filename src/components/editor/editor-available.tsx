@@ -9,6 +9,7 @@ import {
 } from '@/game/core/editor-available';
 import { partById } from '@/game/data/catalog';
 import type { PaletteContext } from '@/game/simulation/editor-palette';
+import { EditorPartDetails } from './editor-part-details';
 import { PartIcon } from './part-icon';
 
 /**
@@ -23,9 +24,15 @@ export function EditorAvailable({
   copies,
   message,
   placeHint = 'click or drag onto the canvas',
+  details = false,
 }: {
   /** What an armed part waits for (a touch screen has no click or drag). */
   placeHint?: string;
+  /**
+   * Show the armed part's details here (the phone: its Parts sheet covers the right dock, which
+   * shows them on the desktop).
+   */
+  details?: boolean;
   context: PaletteContext;
   /** The part armed for placing, if any. */
   chosen: number | null;
@@ -146,6 +153,7 @@ export function EditorAvailable({
           {message}
         </p>
       ) : null}
+      {details && armed ? <EditorPartDetails type={armed.id} /> : null}
       <p className="editor-available-foot">
         <span>
           {armed ? (

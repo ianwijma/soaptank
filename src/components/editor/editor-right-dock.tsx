@@ -9,7 +9,9 @@ import {
   SCALE_MIN_PERCENT,
   type NudgeStep,
 } from '@/game/simulation/editor-transform';
+import { partById } from '@/game/data/catalog';
 import { EditorNudgePad } from './editor-nudge-pad';
+import { EditorPartDetails } from './editor-part-details';
 
 /** A whole number, as typed: an optional minus sign and digits. */
 const WHOLE = /^-?\d+$/;
@@ -134,6 +136,7 @@ function SliderRow({
  */
 export function EditorRightDock({
   summary,
+  armed,
   icon,
   onMove,
   onRotation,
@@ -146,6 +149,8 @@ export function EditorRightDock({
   onCycleStep,
 }: {
   summary: SelectionSummary | undefined;
+  /** The part picked in the tray and not yet placed: with nothing selected, its details show. */
+  armed?: number;
   /** The nudge step with no Ctrl or Shift held (the pad's centre button cycles it). */
   step: NudgeStep;
   /** Which of Ctrl and Shift are held on the keyboard now. */
@@ -166,12 +171,31 @@ export function EditorRightDock({
   /** A slider or an arrow was let go: records what it changed as one step. */
   onCommit: () => void;
 }) {
-  if (!summary)
+  if (!summary) {
+    // A part picked in the tray, not placed yet: what it is, before it is on the tank.
+    const picked = armed === undefined ? undefined : partById(armed);
+    if (picked)
+      return (
+        <aside className="editor-dock editor-right-dock" aria-label="Selected part">
+          <header className="editor-selected">
+            <div>
+              <strong>{picked.name}</strong>
+              <span>
+                {picked.classCost > 0 ? `Tier ${picked.classCost} · ` : ''}
+                <b>{picked.gp} GP</b> · <b>{picked.bp} BP</b>
+              </span>
+              <small>Picked, not placed yet</small>
+            </div>
+          </header>
+          <EditorPartDetails type={picked.id} />
+        </aside>
+      );
     return (
       <aside className="editor-dock editor-right-dock" aria-label="Selected part">
         <p className="editor-empty">Select a part to see it here.</p>
       </aside>
     );
+  }
   const { readout, one } = summary;
   return (
     <aside className="editor-dock editor-right-dock" aria-label="Selected part">
@@ -264,6 +288,7 @@ export function EditorRightDock({
           Past the edge: move it inside to save
         </p>
       ) : null}
+      {one ? <EditorPartDetails type={one.type} /> : null}
     </aside>
   );
 }

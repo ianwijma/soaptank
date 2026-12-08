@@ -1,10 +1,11 @@
 'use client';
 import { useMemo } from 'react';
-import { BROWSE_PLACE, workshopPlaceOf, type WorkshopPlace } from '@/game/core/workshop-address';
+import { workshopPlaceOf, type WorkshopPlace } from '@/game/core/workshop-address';
 import { BubbleText, Icon } from '../ui';
 import '../editor/editor.css';
 import { BrowsePage } from './browse-page';
-import { WorkshopNotice } from './workshop-notice';
+import { PublisherPage } from './publisher-page';
+import { TankPage, type TankPageHandlers } from './tank-page';
 import './workshop.css';
 
 /**
@@ -19,11 +20,14 @@ export function WorkshopScreen({
   onPlace,
   onBack,
   backLabel = 'Menu',
+  tankHandlers,
 }: {
   tail: string | null;
   onPlace: (place: WorkshopPlace) => void;
   onBack: () => void;
   backLabel?: string;
+  /** What the tank page does with a tank besides showing it: subscribe, copy, try. */
+  tankHandlers: TankPageHandlers;
 }) {
   const place = useMemo(() => workshopPlaceOf(tail), [tail]);
   return (
@@ -39,14 +43,24 @@ export function WorkshopScreen({
       </header>
       {place.page === 'browse' ? (
         <BrowsePage filters={place.filters} onPlace={onPlace} />
+      ) : place.page === 'tank' ? (
+        <TankPage
+          // Another tank or version is another page: nothing of the last one stays.
+          key={`${place.id}/${place.version}`}
+          id={place.id}
+          version={place.version}
+          handlers={tankHandlers}
+          onPlace={onPlace}
+        />
       ) : (
-        <WorkshopNotice
-          title="This page is coming"
-          action="Back to the workshop"
-          onAction={() => onPlace(BROWSE_PLACE)}
-        >
-          Tank and publisher pages arrive with the next parts of the workshop.
-        </WorkshopNotice>
+        <PublisherPage
+          // Another publisher is another page: nothing of the last one stays.
+          key={place.id}
+          id={place.id}
+          name={place.name}
+          filters={place.filters}
+          onPlace={onPlace}
+        />
       )}
     </div>
   );

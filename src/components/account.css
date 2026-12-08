@@ -246,27 +246,37 @@
   font-size: 12px;
 }
 /* The account's library under the tanks of this device (decision 81). */
-.saved-tanks .account-library-note {
-  grid-column: 1 / -1;
-  margin: 0;
+.library-screen .saved-heading {
+  margin: 22px 0 6px;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: #d9f3f8;
+}
+.library-screen .account-library-note {
+  margin: 4px 0;
+}
+.library-screen .account-grid {
+  margin-top: 6px;
+}
+.account-tank-plain {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 2px dashed #ffffff88;
+  border-radius: 18px;
+  background: #ffffff22;
+  color: #fff;
+  font-size: 13px;
+}
+.account-tank-plain > div {
+  display: flex;
+  gap: 8px;
 }
 .account-library-save {
-  grid-column: 1 / -1;
   display: flex;
-}
-.account-library-save .library-pill {
-  min-height: 30px;
-  padding: 0 14px;
-  border: 1px solid #c7f4ff55;
-  border-radius: 15px;
-  background: #a2d8e933;
-  color: #e9fbff;
-  font-size: 9px;
-  font-weight: bold;
-  letter-spacing: 0.8px;
-}
-.account-library-save .library-pill:hover {
-  background: #c9faff50;
+  margin: 14px 0 6px;
 }
 /* The guest import (decision 14): the tanks of this device with a name field each. */
 .dialog.import-dialog {
