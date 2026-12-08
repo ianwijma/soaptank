@@ -149,6 +149,31 @@ test('the arena gives a link that reopens the same published tank', async ({ pag
   expect(errors).toEqual([]);
 });
 
+test('the arena link reopens the opponent too (`enemy=`), with or without a tank chosen to drive', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  // The opponent is a subscribed tank, so no call to the workshop is needed.
+  await openApp(page, '/arena?tank=local:L10000001&enemy=duck&enemy-version=6');
+  await arena(page).getByRole('button', { name: 'Share tank' }).click({ timeout: 60000 });
+  await expect(linkBox(page)).toHaveValue(
+    `${origin(page)}/arena?tank=pumice&enemy=duck&enemy-version=6`,
+  );
+  await panel(page).getByRole('button', { name: 'Back', exact: true }).click();
+  // Nothing chosen to drive: the opponent alone is the link.
+  await page.goto('/arena?enemy=duck&enemy-version=6');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await arena(page).getByRole('button', { name: 'Share tank' }).click({ timeout: 60000 });
+  await expect(linkBox(page)).toHaveValue(`${origin(page)}/arena?enemy=duck&enemy-version=6`);
+  await panel(page).getByRole('button', { name: 'Back', exact: true }).click();
+  // A driven tank with no link is shared as its code, as without an opponent.
+  await page.goto('/arena?tank=local:L10000002&enemy=duck&enemy-version=6');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await arena(page).getByRole('button', { name: 'Share tank' }).click({ timeout: 60000 });
+  await expect(codeBox(page)).toHaveValue(/^ST2\./);
+  expect(errors).toEqual([]);
+});
+
 test('an own tank opened by its workshop id is the library copy: changed since gives the code', async ({
   page,
 }) => {

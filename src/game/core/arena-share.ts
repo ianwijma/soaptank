@@ -1,4 +1,4 @@
-import { addressText, workshopReferenceOfKey, workshopTankKey } from './app-frame';
+import { addressText, arenaKey, workshopReferenceOfKey, workshopTankKey } from './app-frame';
 import {
   codeIdentity,
   editedLink,
@@ -25,6 +25,10 @@ import type { TankDesign } from './types';
  *   tank, whichever version is the newest.
  *
  * Any other tank has no link, so its code is shared; `reason` says why. Pure.
+ *
+ * The link reopens the opponent too: `enemy` (the key of the workshop tank standing in the field,
+ * `enemy=<id>` in the address, decision 3) is part of every link. When no tank was chosen to drive
+ * (`chosen` off: the last-used tank is), the opponent alone is the link.
  */
 export type ArenaShare = { path: string } | { reason: 'unpublished' | 'changed' };
 
@@ -36,15 +40,18 @@ export function arenaShare(
   },
   driven: Pick<TankDesign, 'id' | 'parts'>,
   key: string | null,
+  enemy: string | null = null,
+  chosen = true,
 ): ArenaShare {
+  if (enemy !== null && !chosen) return { path: addressText('/arena', arenaKey(null, enemy)) };
   const path = (id: string, version?: number) => ({
-    path: addressText('/arena', workshopTankKey({ id, version })),
+    path: addressText('/arena', arenaKey(workshopTankKey({ id, version }), enemy)),
   });
   const reference = workshopReferenceOfKey(key);
   if (reference) {
     // An own tank opened by its id alone is the library copy, which may have changed since.
     const own = reference.version === undefined ? ownPublished(held, reference.id) : null;
-    if (own) return fromOwn(own.link, driven);
+    if (own) return fromOwn(own.link, driven, enemy);
     // Any other is the workshop's tank as it is; a subscription is named at the version held, so
     // one tank has one link whichever way it was opened.
     const subscription = held.subscriptions.find((sub) => sub.id === reference.id);
@@ -55,12 +62,16 @@ export function arenaShare(
   // (the last-used tank), is not that tank.
   if (subscription && codeIdentity(subscription.code) === partsIdentity(driven))
     return path(subscription.id, subscription.version);
-  return fromOwn(editedLink(held, { initialId: driven.id }), driven);
+  return fromOwn(editedLink(held, { initialId: driven.id }), driven, enemy);
 }
 
-function fromOwn(link: PublishedLink | undefined, driven: Pick<TankDesign, 'parts'>): ArenaShare {
+function fromOwn(
+  link: PublishedLink | undefined,
+  driven: Pick<TankDesign, 'parts'>,
+  enemy: string | null,
+): ArenaShare {
   const give = ownShare(link, driven);
   return give.kind === 'link'
-    ? { path: addressText('/arena', workshopTankKey({ id: give.id })) }
+    ? { path: addressText('/arena', arenaKey(workshopTankKey({ id: give.id }), enemy)) }
     : { reason: give.reason };
 }

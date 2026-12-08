@@ -31,7 +31,7 @@ export function currentTank(): string | null {
   if (address === '/workshop')
     return canonicalWorkshopTail(window.location.pathname, window.location.search) || null;
   return address === '/editor' || address === '/arena'
-    ? parseAddressTank(window.location.search)
+    ? parseAddressTank(window.location.search, address === '/arena')
     : null;
 }
 
