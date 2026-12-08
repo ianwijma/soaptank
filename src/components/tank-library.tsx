@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import { exportDesign, importDesign } from '@/game/services/profile';
 import { viewerTankIdentity } from '@/game/core/viewer-storage';
@@ -44,8 +44,11 @@ export function TankLibrary({
   onTry,
   onDelete,
   onBack,
+  accountSection,
   onWorkshop,
 }: {
+  /** The account's own library, shown only while logged in (`AccountLibrarySection`). */
+  accountSection?: ReactNode;
   tanks: TankDesign[];
   /** Workshop tanks the player subscribed to: read-only, each at one fixed version. */
   subscriptions?: Subscription[];
@@ -146,11 +149,13 @@ export function TankLibrary({
           </div>
         </section>
       ) : null}
-      {entries.length ? (
+      {entries.length || accountSection ? (
         <div className="saved-tanks wk-list">
           {/* Always in the page, so a screen reader hears the words when they appear. */}
           <p className="library-none" role="status">
-            {visible.length === 0 ? `No tank of tier ${tier} in your library.` : ''}
+            {entries.length > 0 && visible.length === 0
+              ? `No tank of tier ${tier} in your library.`
+              : ''}
           </p>
           <ul className="wk-grid">
             {visible.map(({ entry, design, shown }) => (
@@ -264,6 +269,7 @@ export function TankLibrary({
               </li>
             ))}
           </ul>
+          {accountSection}
         </div>
       ) : (
         <div className="empty-library">
