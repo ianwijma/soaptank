@@ -98,7 +98,7 @@ export function accountTankDesign(held: LibraryTank): TankDesign | null {
 }
 
 /** The name cut to what a tank of the profile may be called, never in the middle of a character. */
-function cutName(name: string): string {
+export function cutName(name: string): string {
   let cut = name.slice(0, OWN_NAME_MAX);
   // A pair of UTF-16 units that was cut in half leaves a lone first half at the end.
   const last = cut.charCodeAt(cut.length - 1);

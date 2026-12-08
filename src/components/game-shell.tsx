@@ -87,6 +87,7 @@ import {
 import { changeStoredDraft, readEditorDrafts } from '@/game/services/editor-drafts';
 import {
   endSession,
+  getSelectedSlot,
   PROFILE_CHANGED,
   readSlotTanks,
   slotExpectation,
@@ -97,7 +98,12 @@ import { account as accountApi } from '@/game/services/account-client';
 import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
 import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
-import { recordLevelReached, recordProgression, setFavorite } from '@/game/core/profile-validation';
+import {
+  defaultProfile,
+  recordLevelReached,
+  recordProgression,
+  setFavorite,
+} from '@/game/core/profile-validation';
 import type { UsableTank } from '@/game/simulation/usable-tanks';
 import { heardVolumes, unsetKeysNotice } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
@@ -133,9 +139,9 @@ import { ownKey, stampLibrary } from '@/game/core/library-order';
 import { VersionPicker } from './version-picker';
 import { AccountDialog, AccountPill, useAccountState } from './account-layer';
 import { ImportDialog } from './account-import';
-import { AccountLibrarySection } from './account-library-section';
-import { copyAccountTank, type CopyAccountTank } from '@/game/services/account-library';
-import type { LibraryTank } from '@/game/core/account-api';
+import { LibrarySyncSection } from './account-library-section';
+import { useLibrarySync } from './use-library-sync';
+import { browserSyncStore, holdBack, type SyncHost } from '@/game/services/library-sync';
 import { accountSession } from '@/game/services/account-browser';
 import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel, type PauseControls } from './pause-panel';
@@ -270,10 +276,8 @@ export default function GameShell() {
   // The tanks of this device offered to a brand-new account (decision 14), once, right after the
   // login that made it came back. Never for a returning login or a page load that was no return.
   const [importItems, setImportItems] = useState<ImportItem[] | null>(null);
-  // "Save my tanks to the account" in the library: the same dialog, asked for by the library.
-  const [saveItems, setSaveItems] = useState<{ items: ImportItem[]; already: number } | null>(null);
-  // Bumped when that dialog closes, so the account's list in the library is asked for again.
-  const [accountListKey, setAccountListKey] = useState(0);
+  // Bumped by the library's "Sync now", for a pass of the library sync at once.
+  const [syncNow, setSyncNow] = useState(0);
   useEffect(() => {
     let alive = true;
     // Looked at when the login is known: right after the first look, and again after a "Try
@@ -560,6 +564,40 @@ export default function GameShell() {
       return next;
     });
   }
+  // The library sync (decision 168) reads and changes the profile at once, between its calls to the
+  // account, so it keeps its own view of the latest profile (a change made through `updateProfile`
+  // shows in it before the next draw). A pass of an earlier session changes nothing (`updateProfile`).
+  const latestProfile = useRef<Profile | null>(null);
+  useEffect(() => {
+    latestProfile.current = profile;
+  }, [profile]);
+  const updater = useRef(updateProfile);
+  const draftEnder = useRef(endDraft);
+  useEffect(() => {
+    updater.current = updateProfile;
+    draftEnder.current = endDraft;
+  });
+  const syncHost = useMemo<SyncHost>(
+    () => ({
+      profile: () => latestProfile.current ?? defaultProfile(),
+      apply: (change) => {
+        const next = change(latestProfile.current ?? defaultProfile());
+        latestProfile.current = next;
+        updater.current(() => next);
+      },
+      deleted: (tank) => draftEnder.current(editorDraftKey(tank)),
+    }),
+    [],
+  );
+  const librarySync = useLibrarySync({
+    client: accountApi(),
+    accountId: accountView.state.status === 'in' ? accountView.state.account.id : null,
+    // The import offer for a new account decides first what goes up.
+    paused: importItems !== null,
+    profile,
+    host: syncHost,
+    syncNow,
+  });
   function showScreen(next: Screen) {
     openToken.current += 1;
     loading.current = 0;
@@ -857,14 +895,6 @@ export default function GameShell() {
     const result = copySubscription(profile, subscription, now);
     if (result.status === 'copied')
       updateProfile((p) => copySubscription(p, subscription, now).profile);
-    return result.status;
-  }
-  /** "Copy to this device" on an account tank: an own tank of this profile, the account keeps its own. */
-  function copyFromAccount(held: LibraryTank): CopyAccountTank['status'] {
-    if (!profile) return 'unreadable';
-    const now = Date.now();
-    const result = copyAccountTank(profile, held, now);
-    if (result.status === 'copied') updateProfile((p) => copyAccountTank(p, held, now).profile);
     return result.status;
   }
   /**
@@ -1894,19 +1924,19 @@ export default function GameShell() {
         <ImportDialog
           offer={importItems}
           client={accountApi()}
-          onClose={() => setImportItems(null)}
-        />
-      ) : null}
-      {/* Beside the library, not in its scrolling grid: the dialog covers the window. */}
-      {pack && profile && saveItems && !accountOpen ? (
-        <ImportDialog
-          title="Save your tanks to the account?"
-          offer={saveItems.items}
-          already={saveItems.already}
-          client={accountApi()}
           onClose={() => {
-            setSaveItems(null);
-            setAccountListKey((key) => key + 1);
+            // The tanks of this profile the offer did not send stay on the device (the sync holds
+            // back what the player did not bring; one that was sent is linked to its copy).
+            if (accountView.state.status === 'in') {
+              const slot = getSelectedSlot();
+              holdBack(
+                browserSyncStore(),
+                profile.id,
+                accountView.state.account.id,
+                importItems.filter((item) => item.slot === slot).map((item) => item.tank.id),
+              );
+            }
+            setImportItems(null);
           }}
         />
       ) : null}
@@ -2009,14 +2039,7 @@ export default function GameShell() {
           onImport={copyToLibrary}
           accountSection={
             accountView.state.status === 'in' ? (
-              <AccountLibrarySection
-                key={accountListKey}
-                client={accountApi()}
-                onSave={(items, already) => setSaveItems({ items, already })}
-                username={accountView.state.account.handle ?? null}
-                tanks={profile.tanks}
-                onCopy={copyFromAccount}
-              />
+              <LibrarySyncSection view={librarySync} onSyncNow={() => setSyncNow((n) => n + 1)} />
             ) : null
           }
           onDelete={(tank) => {

@@ -59,6 +59,7 @@ export const defaultAccount = (over: Partial<FakeAccount> = {}): FakeAccount => 
 });
 
 export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {}): Promise<FakeApi> {
+  let librarySeq = 0;
   const api: FakeApi = {
     account: null,
     library: [],
@@ -141,9 +142,19 @@ export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {})
     if (key === 'POST /me/library') {
       if (!api.account) return json({ error: 'not_logged_in' }, 401);
       const sent = JSON.parse(body ?? '{}') as { name: string; code: string };
-      const tank = { id: `lib_${api.library.length + 1}`, ...sent, createdAt: Date.now() };
+      // A counter, not the length: a tank deleted and another added must not share an id.
+      const tank = { id: `lib_${++librarySeq}`, ...sent, createdAt: Date.now() };
       api.library.unshift(tank);
       return json(tank, 201);
+    }
+    if (request.method() === 'PUT' && url.pathname.startsWith('/me/library/')) {
+      if (!api.account) return json({ error: 'not_logged_in' }, 401);
+      const id = url.pathname.split('/').pop();
+      const sent = JSON.parse(body ?? '{}') as { name: string; code: string };
+      const at = api.library.findIndex((tank) => tank.id === id);
+      if (at < 0) return json({ error: 'not_found' }, 404);
+      api.library[at] = { id: id!, ...sent, createdAt: Date.now() };
+      return json(api.library[at]);
     }
     if (request.method() === 'DELETE' && url.pathname.startsWith('/me/library/')) {
       const id = url.pathname.split('/').pop();

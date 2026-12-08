@@ -35,6 +35,9 @@ function fakeLibrary(refuse: Record<number, AccountError> = {}) {
     library: {
       list: async () => [],
       remove: async () => {},
+      replace: async () => {
+        throw new Error('not used here');
+      },
       add: async (tank) => {
         const refusal = refuse[calls++];
         if (refusal) throw refusal;
