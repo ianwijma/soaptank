@@ -137,6 +137,8 @@ function fakeClient() {
     publisher: () => Promise.reject(new Error('not used')),
     tank: () => Promise.reject(new Error('not used')),
     exists: () => Promise.reject(new Error('not used')),
+    packs: () => Promise.reject(new Error('not used')),
+    pack: () => Promise.reject(new Error('not used')),
   };
   return { client, calls };
 }

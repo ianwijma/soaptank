@@ -37,7 +37,7 @@ const PAIR = { x: 50, y: 30 },
   SOLO = { x: -60, y: 10 },
   EMPTY = { x: 0, y: 90 };
 
-async function openTank(page: Page) {
+async function openTank(page: Page, design: TankDesign = tank) {
   await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
@@ -48,11 +48,14 @@ async function openTank(page: Page) {
   await page.getByLabel('Import tank design').setInputFiles({
     name: 'select.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(tank)),
+    buffer: Buffer.from(JSON.stringify(design)),
   });
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.locator('.editor-canvas')).toBeVisible();
-  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-parts', '3');
+  await expect(page.locator('.editor-canvas')).toHaveAttribute(
+    'data-parts',
+    String(design.parts.length),
+  );
   // The first view (the fit of the tank) lands once the canvas has a size: wait until it is there
   // and stays, so no click is aimed at a view that is about to change.
   let last = '',
@@ -125,6 +128,23 @@ test('a click selects the whole mirror group and the dock shows it; empty space 
   await click(page, EMPTY);
   await selected(page).toHaveAttribute('data-selected', '0');
   await expect(dock(page)).toContainText('Select a part to see it here.');
+  expect(errors).toEqual([]);
+});
+
+// Decision (E22 report): the X and Y fields round as the tank code does, half away from zero, so
+// the number shown is the one the code will hold: -9.875 shows -988 (-9.88), never -987.
+test('X and Y show a tie the way the tank code rounds it', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  const odd: TankDesign = {
+    ...tank,
+    id: 'round23',
+    parts: [part('only', { type: 4001, x: -9.875, y: 7.125 }), part('far', { x: 80, y: 60 })],
+  };
+  await openTank(page, odd);
+  await click(page, { x: -9.875, y: 7.125 });
+  await expect(canvas(page)).toHaveAttribute('data-selected', '1');
+  await expect(field(page, 'X')).toHaveValue('-988');
+  await expect(field(page, 'Y')).toHaveValue('713');
   expect(errors).toEqual([]);
 });
 
@@ -490,6 +510,24 @@ test('a finished drag is kept and one undo step; Escape after it clears the sele
   await undo(page).click();
   await expect(canvas(page)).toHaveAttribute('data-parts', '3');
   await click(page, SOLO);
+  await expect(field(page, 'X')).toHaveValue(String(SOLO.x * 100));
+  expect(errors).toEqual([]);
+});
+
+test('keys pressed in the open top right menu are the menu’s: the selection is not deleted or nudged', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  await click(page, SOLO);
+  await selected(page).toHaveAttribute('data-selected', '1');
+  await page.getByRole('button', { name: 'More' }).click();
+  // The switch keeps the menu open and the focus on it; Delete and the arrows stay in the menu.
+  await page.getByRole('menuitemcheckbox', { name: 'Animation' }).click();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Delete');
+  await expect(canvas(page)).toHaveAttribute('data-parts', '3');
+  await selected(page).toHaveAttribute('data-selected', '1');
   await expect(field(page, 'X')).toHaveValue(String(SOLO.x * 100));
   expect(errors).toEqual([]);
 });

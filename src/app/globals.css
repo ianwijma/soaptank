@@ -848,6 +848,12 @@ p {
   width: 40px;
   height: 31px;
 }
+.menu-workshop {
+  left: 384px;
+  top: 284px;
+  width: 40px;
+  height: 31px;
+}
 /* A scrim covers the whole window, and its dialog stays centred in it (the box's centre). */
 .modal-scrim {
   position: absolute;

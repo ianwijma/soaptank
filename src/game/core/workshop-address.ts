@@ -1,4 +1,10 @@
-import { isWorkshopId, MAX_SEARCH_LENGTH, WORKSHOP_SORTS, WORKSHOP_TYPES } from './workshop-api';
+import {
+  isPackWeek,
+  isWorkshopId,
+  MAX_SEARCH_LENGTH,
+  WORKSHOP_SORTS,
+  WORKSHOP_TYPES,
+} from './workshop-api';
 import type { WorkshopSort, WorkshopType } from './workshop-api';
 import { DEFAULT_WORKSHOP_SORT } from './workshop-api';
 import { TIER_COUNT } from './tiers';
@@ -14,6 +20,8 @@ import { TIER_COUNT } from './tiers';
  *   /workshop/tank/<id>                              one tank, latest version
  *   /workshop/tank/<id>/version/<n>                  one version of a tank
  *   /workshop/user/<id>[?name=<handle>&tier=2&...]   one publisher, by id; the name is ignored
+ *   /workshop/packs                                  the weekly packs, this week's first
+ *   /workshop/packs/2026-12-04                       the pack of that Friday (decision 111)
  *
  * Every place has one spelling (`workshopTail`): a parts in a fixed order, a default left out, a
  * part that means nothing dropped. A tail that is read and written again is the same tail, so the
@@ -47,6 +55,8 @@ export const NO_FILTERS: WorkshopFilters = {
 export type WorkshopPlace =
   | { page: 'browse'; filters: WorkshopFilters }
   | { page: 'tank'; id: string; version: number | null }
+  /** The weekly packs; `week` is the pack's date (decision 111), `null` for this week's (the newest). */
+  | { page: 'packs'; week: string | null }
   /** `name` is shown in the address and ignored by the server (decision 122). */
   | { page: 'publisher'; id: string; name: string | null; filters: WorkshopFilters };
 
@@ -123,6 +133,10 @@ export function parseWorkshopPlace(pathname: string, search = ''): WorkshopPlace
       return { page: 'tank', id, version: Number(parts[3]) };
     return null;
   }
+  if (parts[0] === 'packs' && parts.length <= 2) {
+    if (parts.length === 1) return { page: 'packs', week: null };
+    return isPackWeek(id) ? { page: 'packs', week: id } : null;
+  }
   if (parts[0] === 'user' && parts.length === 2 && isWorkshopId(id)) {
     const name = clip((query.get('name') ?? '').replace(/\s+/g, ' ').trim(), MAX_ADDRESS_NAME);
     return { page: 'publisher', id, name: name || null, filters: readFilters(query, false) };
@@ -139,6 +153,7 @@ export function workshopTail(place: WorkshopPlace): string {
   if (place.page === 'browse') return query(writeFilters(place.filters, true));
   if (place.page === 'tank')
     return `/tank/${place.id}${place.version === null ? '' : `/version/${place.version}`}`;
+  if (place.page === 'packs') return `/packs${place.week === null ? '' : `/${place.week}`}`;
   const name = place.name === null ? '' : clip(place.name.trim(), MAX_ADDRESS_NAME);
   return `/user/${place.id}${query([
     ...(name ? [`name=${encodeURIComponent(name)}`] : []),
@@ -163,5 +178,5 @@ export function canonicalWorkshopTail(pathname: string, search: string): string 
 
 /** The filters of the place that has some (the list and the publisher's page). */
 export function placeFilters(place: WorkshopPlace): WorkshopFilters | null {
-  return place.page === 'tank' ? null : place.filters;
+  return place.page === 'tank' || place.page === 'packs' ? null : place.filters;
 }

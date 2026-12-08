@@ -19,14 +19,14 @@ export interface Person {
 export const personName = (person: Pick<Person, 'handle'>): string => person.handle ?? DELETED_USER;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-const readId = (value: unknown, what: string): string => {
+export const readId = (value: unknown, what: string): string => {
   if (typeof value !== 'string' || !ID.test(value))
     throw new ModerationAnswerError(`${what} is not an id`);
   return value;
 };
-const readTime = (value: unknown, what: string): number => whole(value, what);
+export const readTime = (value: unknown, what: string): number => whole(value, what);
 
-function readPerson(value: unknown, what: string): Person {
+export function readPerson(value: unknown, what: string): Person {
   const o = record(value, what);
   return {
     id: readId(o.id, `${what}'s id`),
@@ -348,9 +348,10 @@ export const cleanReason = (reason: string): string => reason.trim();
  * What is wrong with a written reason, or null when it can be sent. The server checks it again; this
  * is only so the page can say it before the call.
  */
-export function writtenReasonProblem(reason: string): string | null {
+export function writtenReasonProblem(reason: string, optional = false): string | null {
   const clean = cleanReason(reason);
-  if (clean.length === 0) return 'Write a reason.';
+  // A reason that may be left out (lifting a ban, a report block): empty is fine, the rest is not.
+  if (clean.length === 0) return optional ? null : 'Write a reason.';
   // Counted in UTF-16 units, as the server counts.
   if (clean.length > WRITTEN_REASON_MAX)
     return `A reason is at most ${WRITTEN_REASON_MAX} characters.`;

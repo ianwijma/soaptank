@@ -184,7 +184,7 @@ export function ModerationScreen({ client = moderation() }: { client?: Moderatio
           data-testid={`moderation-panel-${shown}`}
         >
           {shown === 'reports' ? (
-            <QueueTab />
+            <QueueTab owner={door.role === 'owner'} />
           ) : (
             <WorkshopNotice title="Owner tools">
               This part of the page arrives in a later step.

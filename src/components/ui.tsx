@@ -39,7 +39,8 @@ export function Icon({
     | 'share'
     | 'publish'
     | 'profile'
-    | 'target';
+    | 'target'
+    | 'workshop';
   size?: number;
 }) {
   const paths = {
@@ -106,6 +107,15 @@ export function Icon({
         <circle cx="12" cy="12" r="9" />
         <circle cx="12" cy="12" r="4.5" />
         <circle cx="12" cy="12" r="0.8" fill="currentColor" />
+      </>
+    ),
+    // A shop front with an awning: the stand-in glyph of the menu's Workshop button.
+    workshop: (
+      <>
+        <path d="M3 9 5 4h14l2 5" />
+        <path d="M3 9c0 2 3 2 3 0 0 2 3 2 3 0 0 2 3 2 3 0 0 2 3 2 3 0 0 2 3 2 3 0" />
+        <path d="M5 12v8h14v-8" />
+        <path d="M10 20v-5h4v5" />
       </>
     ),
   };

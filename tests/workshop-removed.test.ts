@@ -62,6 +62,8 @@ function fake(
       if (options.there?.includes(id)) return page(id);
       throw new WorkshopError('not-found', 'No such tank.');
     },
+    packs: () => Promise.reject(new Error('not used')),
+    pack: () => Promise.reject(new Error('not used')),
     exists: async (ids) => {
       asked.push(ids);
       const result = reply(ids, asked.length - 1);

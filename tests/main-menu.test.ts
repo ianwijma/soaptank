@@ -3,6 +3,10 @@ import { MAIN_MENU, MainMenuMotion } from '../src/game/core/main-menu';
 import { displayAlpha } from '../src/game/core/display-values';
 import { menuTarget, SAVED_MENU_CONTROLS } from '../src/game/core/menu-hit';
 
+/** The stage's width, and the middle of it a phone held upright shows (`--upright-zoom`). */
+const STAGE_WIDTH = 550;
+const UPRIGHT_WIDTH = 300;
+
 function advance(menu: MainMenuMotion, frames: number) {
   for (let i = 0; i < frames; i++) menu.advance();
 }
@@ -66,7 +70,8 @@ test('numeric registrations preserve authored placement/scale and stable symbol 
   // The fifth is the Profiles button of step 6 (a stand-in, not in the original artwork: its id is
   // an invented 900); the four authored ones are where and what they always were.
   // The sixth is the Test arena button of step 8, a stand-in too (an invented 902; New game has 901).
-  expect(MAIN_MENU.controls.map((p) => p.symbol)).toEqual([492, 494, 496, 500, 900, 902]);
+  // The seventh is the Workshop button of step 9 (decision 150), a stand-in as well (an invented 903).
+  expect(MAIN_MENU.controls.map((p) => p.symbol)).toEqual([492, 494, 496, 500, 900, 902, 903]);
   expect(MAIN_MENU.controls.map((p) => p.name)).toEqual([
     'play_btn',
     'settings_btn',
@@ -74,6 +79,7 @@ test('numeric registrations preserve authored placement/scale and stable symbol 
     'enemyCreator_btn',
     'profiles_btn',
     'arena_btn',
+    'workshop_btn',
   ]);
   expect(MAIN_MENU.controls[0].matrix.a).toBe(3.399993896484375);
   expect(MAIN_MENU.controls[0].matrix.tx / 20).toBe(207.85);
@@ -105,4 +111,37 @@ test('the Test arena button sits under Play, in the row of Settings, clear of Ne
     play.matrix.ty / 20 + play.bounds.height * play.matrix.d,
   );
   expect(menuTarget(middle(arena), SAVED_MENU_CONTROLS)).toEqual({ name: 'arena_btn' });
+});
+test('the Workshop button sits in the row of Settings, to the right of Profiles', () => {
+  const middle = (p: (typeof MAIN_MENU.controls)[number]) => ({
+    x: p.matrix.tx / 20 + (p.bounds.x + p.bounds.width / 2) * p.matrix.a,
+    y: p.matrix.ty / 20 + (p.bounds.y + p.bounds.height / 2) * p.matrix.d,
+  });
+  const [, settings, , create, profiles, , workshop] = MAIN_MENU.controls;
+  expect(workshop.name).toBe('workshop_btn');
+  // The same row and size as Settings, to the right of Profiles, and clear of it.
+  expect(middle(workshop).y).toBeCloseTo(middle(settings).y, 5);
+  expect(workshop.bounds).toEqual(settings.bounds);
+  expect(workshop.matrix.tx / 20).toBeGreaterThan(profiles.matrix.tx / 20 + profiles.bounds.width);
+  // The "no key" notice of a phone held sideways reaches the left of the row, so the button is not
+  // left of Settings. A phone held upright shows only the middle 300 of the stage's 550 pixels
+  // (`--upright-zoom`): every button must lie inside it, or it is cut off there. UNCONFIRMED place.
+  const uprightLeft = (STAGE_WIDTH - UPRIGHT_WIDTH) / 2;
+  expect(workshop.matrix.tx / 20).toBeGreaterThan(settings.matrix.tx / 20);
+  for (const control of MAIN_MENU.controls) {
+    expect(control.matrix.tx / 20).toBeGreaterThanOrEqual(uprightLeft);
+    expect(control.matrix.tx / 20 + control.bounds.width).toBeLessThanOrEqual(
+      STAGE_WIDTH - uprightLeft,
+    );
+  }
+  // Under Enemy creator (the button above it), clear of it and of New game (which ends at x 340).
+  expect(workshop.matrix.ty / 20).toBeGreaterThan(
+    create.matrix.ty / 20 + create.bounds.y + create.bounds.height * create.matrix.d,
+  );
+  expect(workshop.matrix.tx / 20).toBeGreaterThan(
+    MAIN_MENU.newGame.matrix.tx / 20 + MAIN_MENU.newGame.bounds.width,
+  );
+  // A press in its middle is the Workshop button, with or without a saved run.
+  expect(menuTarget(middle(workshop), SAVED_MENU_CONTROLS)).toEqual({ name: 'workshop_btn' });
+  expect(menuTarget(middle(workshop))).toEqual({ name: 'workshop_btn' });
 });
