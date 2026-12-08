@@ -5,12 +5,15 @@ import {
   LIBRARY_SOURCE,
   SOURCE_MIXES,
   SUBSCRIBED_SOURCE,
+  WEEKLY_PACK_SOURCE,
   withLibrary,
   withSubscribed,
+  withWeeklyPack,
   type EnemySources,
   type SourceMix,
 } from '@/game/core/enemy-sources';
 import type { TankDesign } from '@/game/core/types';
+import { shortDate, weekTitle } from '@/game/core/workshop-packs';
 import { ENEMIES } from '@/game/data/catalog';
 import { Dialog } from './ui';
 
@@ -32,6 +35,8 @@ export function EnemySourcesScreen({
   choice,
   library,
   subscribed,
+  weekly,
+  weeklyWeek,
   useAvatars,
   canUseAvatars,
   onChange,
@@ -42,8 +47,12 @@ export function EnemySourcesScreen({
   choice: EnemySources;
   /** The player's saved tanks, avatars included: the screen counts the ones that can be enemies. */
   library: readonly TankDesign[];
-  /** The subscribed tanks as designs, each at the version the player holds. */
+  /** The subscribed tanks the player chose, as designs, each at the version the player holds. */
   subscribed: readonly TankDesign[];
+  /** The tanks that still carry the weekly pack's mark (decision 173), the same way. */
+  weekly: readonly TankDesign[];
+  /** The date of the pack the player is subscribed to, or none. */
+  weeklyWeek: string | null;
   useAvatars: boolean;
   canUseAvatars: boolean;
   onChange: (choice: EnemySources) => void;
@@ -53,29 +62,40 @@ export function EnemySourcesScreen({
 }) {
   const saved = library.filter((tank) => !tank.avatar).length;
   const followed = subscribed.filter((tank) => !tank.avatar).length;
+  const packed = weekly.filter((tank) => !tank.avatar).length;
   // Saved tanks are in the pool only while a mix that takes community tanks is chosen.
   const libraryOn =
     choice.sources.includes(LIBRARY_SOURCE) && saved > 0 && choice.mix !== 'builtin';
   // The same for the subscribed tanks (decision 151): off until the player ticks them.
   const subscribedOn =
     choice.sources.includes(SUBSCRIBED_SOURCE) && followed > 0 && choice.mix !== 'builtin';
+  // The weekly pack (decision 173) is its own source: off until ticked, and only with a pack held.
+  const weeklyOn =
+    choice.sources.includes(WEEKLY_PACK_SOURCE) && packed > 0 && choice.mix !== 'builtin';
   /**
    * A mix with community tanks needs a source that has some: it switches the library on, or, with
-   * no saved tank, the subscribed tanks.
+   * no saved tank, the subscribed tanks, or, with none of those, the weekly pack.
    */
   const pickMix = (mix: SourceMix) => {
     const hasSource =
       (choice.sources.includes(LIBRARY_SOURCE) && saved > 0) ||
-      (choice.sources.includes(SUBSCRIBED_SOURCE) && followed > 0);
+      (choice.sources.includes(SUBSCRIBED_SOURCE) && followed > 0) ||
+      (choice.sources.includes(WEEKLY_PACK_SOURCE) && packed > 0);
     if (mix === 'builtin' || hasSource) return onChange({ ...choice, mix });
     const next = { ...choice, mix };
-    onChange(saved > 0 ? withLibrary(next, true) : withSubscribed(next, true));
+    onChange(
+      saved > 0
+        ? withLibrary(next, true)
+        : followed > 0
+          ? withSubscribed(next, true)
+          : withWeeklyPack(next, true),
+    );
   };
-  const pool = enemyPool(choice, library, subscribed);
+  const pool = enemyPool(choice, library, subscribed, weekly);
   // The share of community tanks a mixed pool would have, for the bar of the mix cards.
-  const mixed = enemyPool({ mix: 'mixed', sources: choice.sources }, library, subscribed);
+  const mixed = enemyPool({ mix: 'mixed', sources: choice.sources }, library, subscribed, weekly);
   const share = mixed.total
-    ? (mixed.names.filter((n) => n.mine || n.subscribed).length / mixed.total) * 100
+    ? (mixed.names.filter((n) => n.mine || n.subscribed || n.weekly).length / mixed.total) * 100
     : 0;
   const builtinOn = choice.mix !== 'community';
   return (
@@ -94,7 +114,7 @@ export function EnemySourcesScreen({
                   className="sources-input"
                   checked={choice.mix === mix}
                   // With no saved tank there is nothing to mix in or to choose alone.
-                  disabled={mix !== 'builtin' && saved + followed === 0}
+                  disabled={mix !== 'builtin' && saved + followed + packed === 0}
                   onChange={() => pickMix(mix)}
                 />
                 <span className="sources-bar" aria-hidden="true">
@@ -122,7 +142,7 @@ export function EnemySourcesScreen({
                 type="checkbox"
                 checked={builtinOn}
                 // The built-in tanks stay on until a saved source can take their place.
-                disabled={builtinOn && !libraryOn && !subscribedOn}
+                disabled={builtinOn && !libraryOn && !subscribedOn && !weeklyOn}
                 onChange={(e) =>
                   onChange({ ...choice, mix: e.target.checked ? 'mixed' : 'community' })
                 }
@@ -146,11 +166,26 @@ export function EnemySourcesScreen({
               </strong>
               <small>{saved} from your library</small>
             </label>
-            <div className="sources-tile" data-soon="true">
-              <strong>Installed packs</strong>
-              <small>Downloaded tank packs</small>
-              <span className="sources-soon">Coming with the workshop</span>
-            </div>
+            <label className="sources-tile" data-on={weeklyOn} data-testid="weekly-pack-tile">
+              <input
+                type="checkbox"
+                checked={weeklyOn}
+                disabled={!packed}
+                onChange={(e) => onChange(withWeeklyPack(choice, e.target.checked))}
+              />
+              <strong>
+                <i className="sources-swatch sources-weekly" />
+                Weekly pack
+              </strong>
+              {weeklyWeek !== null && packed > 0 ? (
+                <small>
+                  {weekTitle(weeklyWeek)} · {shortDate(weeklyWeek)} · {packed} enemy tank
+                  {packed === 1 ? '' : 's'}
+                </small>
+              ) : (
+                <small>No weekly pack subscribed. Install one in the workshop.</small>
+              )}
+            </label>
             <label className="sources-tile" data-on={subscribedOn}>
               <input
                 type="checkbox"
@@ -183,26 +218,34 @@ export function EnemySourcesScreen({
               <span>tanks, each equally likely where its tier fits</span>
             </p>
             <div className="sources-chart" role="group" aria-label="Tanks in the pool by tier">
-              {pool.tiers.map(({ tier, builtin, mine, subscribed: followedHere }) => (
-                <div className="sources-row" key={tier}>
-                  <span>Tier {tier}</span>
-                  <span className="sources-track" aria-hidden="true">
-                    <i
-                      className="sources-builtin"
-                      style={{ width: `${pool.total ? (builtin / pool.total) * 100 : 0}%` }}
-                    />
-                    <i
-                      className="sources-mine"
-                      style={{ width: `${pool.total ? (mine / pool.total) * 100 : 0}%` }}
-                    />
-                    <i
-                      className="sources-subscribed"
-                      style={{ width: `${pool.total ? (followedHere / pool.total) * 100 : 0}%` }}
-                    />
-                  </span>
-                  <span className="sources-count">{builtin + mine + followedHere}</span>
-                </div>
-              ))}
+              {pool.tiers.map(
+                ({ tier, builtin, mine, subscribed: followedHere, weekly: packHere }) => (
+                  <div className="sources-row" key={tier}>
+                    <span>Tier {tier}</span>
+                    <span className="sources-track" aria-hidden="true">
+                      <i
+                        className="sources-builtin"
+                        style={{ width: `${pool.total ? (builtin / pool.total) * 100 : 0}%` }}
+                      />
+                      <i
+                        className="sources-mine"
+                        style={{ width: `${pool.total ? (mine / pool.total) * 100 : 0}%` }}
+                      />
+                      <i
+                        className="sources-subscribed"
+                        style={{ width: `${pool.total ? (followedHere / pool.total) * 100 : 0}%` }}
+                      />
+                      <i
+                        className="sources-weekly"
+                        style={{ width: `${pool.total ? (packHere / pool.total) * 100 : 0}%` }}
+                      />
+                    </span>
+                    <span className="sources-count">
+                      {builtin + mine + followedHere + packHere}
+                    </span>
+                  </div>
+                ),
+              )}
             </div>
             <p className="sources-legend">
               <span>
@@ -217,10 +260,19 @@ export function EnemySourcesScreen({
                 <i className="sources-swatch sources-subscribed" />
                 Subscribed
               </span>
+              <span>
+                <i className="sources-swatch sources-weekly" />
+                Weekly pack
+              </span>
             </p>
             <ul className="sources-chips" aria-label="Tanks in the pool">
               {pool.names.slice(0, CHIPS).map((tank, index) => (
-                <li key={index} data-mine={tank.mine} data-subscribed={tank.subscribed ?? false}>
+                <li
+                  key={index}
+                  data-mine={tank.mine}
+                  data-subscribed={tank.subscribed ?? false}
+                  data-weekly={tank.weekly ?? false}
+                >
                   {tank.name}
                 </li>
               ))}

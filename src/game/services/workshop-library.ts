@@ -64,9 +64,18 @@ export function subscribedDesigns(subscriptions: readonly Subscription[]): TankD
  * `subscribedDesigns`, so one subscription can be an upgrade choice and an enemy. Only the
  * subscribed tanks do this: the player's own library tank marked for both stays a player tank
  * (`designFromBuild`: "a build usable by the player is a player tank"). Each is at the version held.
+ *
+ * `scope` (decision 173) splits the two enemy sources: `chosen` is the subscriptions without the
+ * pack mark (the "Subscribed tanks" source), `pack` the ones that still carry it (the "Weekly
+ * pack" source), `all` both (the default).
  */
-export function subscribedEnemyDesigns(subscriptions: readonly Subscription[]): TankDesign[] {
+export function subscribedEnemyDesigns(
+  subscriptions: readonly Subscription[],
+  scope: 'all' | 'chosen' | 'pack' = 'all',
+): TankDesign[] {
   return subscriptions.flatMap((held) => {
+    if (scope === 'chosen' && held.pack !== undefined) return [];
+    if (scope === 'pack' && held.pack === undefined) return [];
     try {
       if (!decodeBuildCode(held.code).enemy) return [];
     } catch {
