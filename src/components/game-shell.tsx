@@ -2033,6 +2033,9 @@ export default function GameShell() {
           tankHandlers={tankHandlers}
           packHandlers={packHandlers}
           onAccountChanged={() => void account.retry()}
+          account={account}
+          accountOpen={accountOpen}
+          onOpenAccount={() => setAccountOpen(true)}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
           backLabel={workshopFrom === 'library' ? 'My tanks' : 'Menu'}
           onBack={() => showScreen(workshopFrom === 'library' ? 'library' : 'menu')}

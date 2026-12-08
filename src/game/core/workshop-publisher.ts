@@ -1,4 +1,4 @@
-import { NO_FILTERS, workshopTail } from './workshop-address';
+import { NO_FILTERS, workshopTail, type WorkshopPlace } from './workshop-address';
 
 /**
  * What a publisher's page says in words (plan, workstream G, "Publisher page"; mockup
@@ -19,6 +19,16 @@ export function totalsText(totals: { tanks: number; uses: number }): string {
 /** The link Share gives for a publisher, with the page's own origin in front. */
 export function publisherLink(origin: string, id: string, name: string | null): string {
   return `${origin}/workshop${workshopTail({ page: 'publisher', id, name, filters: NO_FILTERS })}`;
+}
+
+/**
+ * Where the workshop header's pill leads a logged-in player: their own publisher page. An account
+ * with no handle yet has published nothing and has no page (the server answers 404 for it), so the
+ * pill opens the account dialog instead (null here), which says how the handle comes.
+ */
+export function ownPlace(account: { id: string; handle: string | null }): WorkshopPlace | null {
+  if (account.handle === null || account.handle === '') return null;
+  return { page: 'publisher', id: account.id, name: account.handle, filters: NO_FILTERS };
 }
 
 /**

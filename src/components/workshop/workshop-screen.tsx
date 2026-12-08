@@ -1,6 +1,9 @@
 'use client';
 import { useMemo } from 'react';
 import { BROWSE_PLACE, workshopPlaceOf, type WorkshopPlace } from '@/game/core/workshop-address';
+import type { AccountSession } from '@/game/services/account-session';
+import { ownPlace } from '@/game/core/workshop-publisher';
+import { AccountPill, useAccountState } from '../account-layer';
 import { BubbleText, Icon } from '../ui';
 import '../editor/editor.css';
 import { newerWeek } from '@/game/core/pack-install';
@@ -29,6 +32,9 @@ export function WorkshopScreen({
   tankHandlers,
   packHandlers,
   onAccountChanged,
+  account,
+  accountOpen = false,
+  onOpenAccount,
 }: {
   tail: string | null;
   onPlace: (place: WorkshopPlace) => void;
@@ -40,8 +46,23 @@ export function WorkshopScreen({
   packHandlers: PackHandlers;
   /** The handle changed on the player's own page, or a call met 401: the login state asks again. */
   onAccountChanged?: () => void;
+  /**
+   * The game's login (the pill of the menu, in the header's end): logged out it opens the account
+   * dialog (the login comes back to this page), logged in it leads to the player's own page.
+   */
+  account: AccountSession;
+  accountOpen?: boolean;
+  onOpenAccount: () => void;
 }) {
   const place = useMemo(() => workshopPlaceOf(tail), [tail]);
+  const { state: accountState } = useAccountState(account);
+  const own = accountState.status === 'in' ? ownPlace(accountState.account) : null;
+  const openAccount = () => {
+    if (!own) return onOpenAccount();
+    // Already on that page: nothing to open.
+    if (place.page === 'publisher' && own.page === 'publisher' && place.id === own.id) return;
+    onPlace(own);
+  };
   // The list of weeks is asked for on the packs page and on Browse (its pack bar), and for a player
   // with a pack installed, who is told when a newer week is out (decision 114). Anyone else makes no
   // call for it on a tank or a publisher page. One list serves the bar, the tab and the page.
@@ -80,6 +101,13 @@ export function WorkshopScreen({
             {newWeek ? <span className="wk-pill wk-pill-new">New</span> : null}
           </button>
         </nav>
+        <AccountPill
+          session={account}
+          onOpen={openAccount}
+          covered={accountOpen}
+          placement="header"
+          opensPage={own !== null}
+        />
       </header>
       {place.page === 'browse' ? (
         <BrowsePage filters={place.filters} onPlace={onPlace} packs={packList.list} />

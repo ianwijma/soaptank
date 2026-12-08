@@ -1217,6 +1217,21 @@ button.wk-card-publisher:hover {
   .wk-top {
     flex-wrap: wrap;
   }
+  /* The pill stays in the first row with Back and the title; the tabs take the row below. */
+  .wk-top {
+    gap: 8px;
+  }
+  .wk-top .account-pill {
+    order: 2;
+    min-height: 34px;
+    padding: 0 10px 0 8px;
+    font-size: 12px;
+    max-width: 42vw;
+  }
+  .wk-top .wk-tabs {
+    order: 3;
+    flex-basis: 100%;
+  }
 }
 @media (max-height: 520px) {
   .wk-pack-panel {
