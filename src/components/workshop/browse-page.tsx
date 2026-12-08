@@ -6,6 +6,7 @@ import { countText, emptyText, failureText, scopeText } from '@/game/core/worksh
 import { effectiveTier, listQueryOf } from '@/game/core/workshop-list';
 import { rememberedTier, rememberTier } from '@/game/services/workshop-memory';
 import { FilterBand } from './filter-band';
+import { PackBar } from './pack-bar';
 import { WorkshopTankCard } from './tank-card';
 import { useScrollToMore, useWorkshopList } from './use-workshop-list';
 import { WorkshopNotice } from './workshop-notice';
@@ -103,6 +104,7 @@ export function BrowsePage({
         ) : null}
         <div ref={end} className="wk-end" aria-hidden="true" />
       </div>
+      <PackBar onOpen={() => onPlace({ page: 'packs', week: null })} />
     </>
   );
 }

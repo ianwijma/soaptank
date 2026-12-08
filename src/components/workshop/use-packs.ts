@@ -23,25 +23,12 @@ const failed = (error: unknown): Load<never> => ({
 const packs = new Map<string, WorkshopPack>();
 
 /**
- * The data of the packs page: the list of weeks, and the pack of the week shown (the address's, or
- * the newest). Nothing is asked until the page uses this; a call that failed is asked again by
- * `retry`. The ribbon needs only the list, so an unreachable pack does not take the ribbon away.
+ * The list of weeks, asked once (and again when `tries` changes). The packs page uses it for its
+ * ribbon, and Browse's pack bar uses it alone: the list says how many tanks each pack holds, so the
+ * bar never asks for a whole pack.
  */
-export function usePacks(asked: string | null): {
-  list: Load<WorkshopPackSummary[]>;
-  week: string | null;
-  pack: Load<WorkshopPack>;
-  retry: () => void;
-} {
+export function usePackList(tries = 0): Load<WorkshopPackSummary[]> {
   const [list, setList] = useState<Load<WorkshopPackSummary[]>>({ status: 'loading' });
-  // The answer carries the week it is for, so a week just changed to never shows the last one's.
-  const [got, setGot] = useState<{ week: string | null; load: Load<WorkshopPack> }>({
-    week: null,
-    load: { status: 'loading' },
-  });
-  const [tries, setTries] = useState(0);
-  const retry = useCallback(() => setTries((n) => n + 1), []);
-
   useEffect(() => {
     let current = true;
     setList({ status: 'loading' });
@@ -55,6 +42,28 @@ export function usePacks(asked: string | null): {
       current = false;
     };
   }, [tries]);
+  return list;
+}
+
+/**
+ * The data of the packs page: the list of weeks, and the pack of the week shown (the address's, or
+ * the newest). Nothing is asked until the page uses this; a call that failed is asked again by
+ * `retry`. The ribbon needs only the list, so an unreachable pack does not take the ribbon away.
+ */
+export function usePacks(asked: string | null): {
+  list: Load<WorkshopPackSummary[]>;
+  week: string | null;
+  pack: Load<WorkshopPack>;
+  retry: () => void;
+} {
+  // The answer carries the week it is for, so a week just changed to never shows the last one's.
+  const [got, setGot] = useState<{ week: string | null; load: Load<WorkshopPack> }>({
+    week: null,
+    load: { status: 'loading' },
+  });
+  const [tries, setTries] = useState(0);
+  const retry = useCallback(() => setTries((n) => n + 1), []);
+  const list = usePackList(tries);
 
   // An address with a week names it even when the list is not there; without one the newest pack is
   // the shown one, which needs the list.
