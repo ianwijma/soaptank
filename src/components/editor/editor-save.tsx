@@ -2,12 +2,57 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EDITOR_NAME_MAX, acceptsEditorName, renamedTank } from '@/game/simulation/editor-save';
 
-// The Save step of the editor. The two role checkboxes ("usable as an enemy", "usable by the
-// player", decision 40) belong here too, but are built with workstream G's role rule (its own row),
-// which adds them beside Save; nothing is built for them yet.
+// The Save step of the editor: the name, Save, and the two role checkboxes ("usable as an enemy",
+// "usable by the player", decision 40). Both can be ticked and at least one stays ticked (decision
+// 120); the stats are the player's while "usable by the player" is ticked.
 
 /** What the Save button is for now: usable, usable but refused with a reason, or nothing to save. */
 export type SaveState = 'ready' | 'blocked' | 'saved';
+
+/** The role checkboxes as the top bar is told to show them. */
+export interface RoleBoxes {
+  enemy: boolean;
+  player: boolean;
+  onChange: (next: { enemy: boolean; player: boolean }) => void;
+}
+
+/**
+ * "Usable as an enemy" and "Usable by the player", under the tank's name. Unticking the last one
+ * ticked is not possible: the box stays and the tank keeps a role.
+ */
+export function RoleChecks({ roles }: { roles: RoleBoxes }) {
+  const { enemy, player, onChange } = roles;
+  return (
+    <div
+      className="editor-roles"
+      role="group"
+      aria-label="Who can use this tank"
+      data-testid="editor-roles"
+    >
+      <span className="editor-roles-legend" aria-hidden="true">
+        Usable
+      </span>
+      <label>
+        <input
+          type="checkbox"
+          checked={enemy}
+          aria-disabled={enemy && !player ? true : undefined}
+          onChange={(event) => onChange({ enemy: event.target.checked, player })}
+        />
+        as an enemy
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={player}
+          aria-disabled={player && !enemy ? true : undefined}
+          onChange={(event) => onChange({ enemy, player: event.target.checked })}
+        />
+        by the player
+      </label>
+    </div>
+  );
+}
 
 /**
  * The tank's name at the top left (decision 41): tap it to edit it in place. Enter or leaving the

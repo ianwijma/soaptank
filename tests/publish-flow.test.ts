@@ -19,7 +19,9 @@ import {
   publishNewTank,
   publishNewVersion,
 } from '../src/game/services/account-publish';
-import { designFromBuild } from '../src/game/services/tank-code-build';
+import { designFromBuild, savedRoles, withRoles } from '../src/game/services/tank-code-build';
+import { encodeTankCode } from '../src/game/services/tank-code';
+import { defaultProfile, saveCreatedTank } from '../src/game/services/profile';
 
 const part = (type: number, x = 0) => ({ type, x, y: 0, rotation: 0, scale: 10000, twin: -1 });
 const CODE = encodeBuildCode({ enemy: true, player: true, parts: [part(1003), part(2001, 500)] });
@@ -80,6 +82,85 @@ describe('the code that is published', () => {
     expect(decoded(true, false)).toMatchObject({ enemy: true, player: false });
     expect(decoded(false, true)).toMatchObject({ enemy: false, player: true });
     expect(decoded(true, true).parts).toHaveLength(2);
+  });
+});
+
+describe('the roles of the Save step (decision 40)', () => {
+  // A design with no code of its own: one role, the library's tank before any box was ticked.
+  const plain = (avatar: boolean) => {
+    const { sourceCode: _code, ...rest } = design();
+    return { ...rest, avatar };
+  };
+
+  test('a tank that never had its boxes ticked holds no roles', () => {
+    expect(savedRoles(plain(false))).toBeNull();
+    expect(savedRoles(plain(true))).toBeNull();
+  });
+
+  test('saving with both roles puts both marks in its code, and the stats role follows "player"', () => {
+    const tank = withRoles(plain(false), { enemy: true, player: true });
+    expect(tank.avatar).toBe(true);
+    expect(decodeBuildCode(tank.sourceCode!)).toMatchObject({ enemy: true, player: true });
+    expect(savedRoles(tank)).toEqual({ enemy: true, player: true });
+  });
+
+  test('one role only: its mark alone, and the role of the tank follows it', () => {
+    const asEnemy = withRoles(plain(true), { enemy: true, player: false });
+    expect(asEnemy.avatar).toBe(false);
+    expect(savedRoles(asEnemy)).toEqual({ enemy: true, player: false });
+    const asPlayer = withRoles(plain(false), { enemy: false, player: true });
+    expect(asPlayer.avatar).toBe(true);
+    expect(savedRoles(asPlayer)).toEqual({ enemy: false, player: true });
+  });
+
+  test('the roles follow the code only while its parts and role are the tank’s', () => {
+    const tank = withRoles(plain(false), { enemy: true, player: true });
+    // Another part: the code no longer describes the tank, so no roles are read from it.
+    expect(savedRoles({ ...tank, parts: tank.parts.slice(1) })).toBeNull();
+    // Another role: the same.
+    expect(savedRoles({ ...tank, avatar: false })).toBeNull();
+  });
+
+  test('the library keeps the code of a tank with both roles, and none of a tank with one', () => {
+    const profile = defaultProfile();
+    const both = saveCreatedTank(profile, withRoles(plain(false), { enemy: true, player: true }));
+    expect(savedRoles(both.tank)).toEqual({ enemy: true, player: true });
+    expect(both.tank.avatar).toBe(true);
+    const one = saveCreatedTank(profile, withRoles(plain(false), { enemy: true, player: false }));
+    expect(one.tank.sourceCode).toBeUndefined();
+    expect(one.tank.avatar).toBe(false);
+    // A code of other parts than the tank's is not kept.
+    const stale = saveCreatedTank(profile, {
+      ...withRoles(plain(false), { enemy: true, player: true }),
+      parts: plain(false).parts.slice(1),
+    });
+    expect(stale.tank.sourceCode).toBeUndefined();
+  });
+
+  test('the code written for a tank saved with roles keeps its marks, and no role the tank lacks', async () => {
+    const both = withRoles(plain(false), { enemy: true, player: true });
+    expect(decodeBuildCode(await encodeTankCode(both))).toMatchObject({
+      enemy: true,
+      player: true,
+    });
+    // A tank saved as an enemy only is never written with the player's mark.
+    const enemy = withRoles(plain(true), { enemy: true, player: false });
+    expect(decodeBuildCode(await encodeTankCode(enemy))).toMatchObject({
+      enemy: true,
+      player: false,
+    });
+  });
+
+  test('the draft of the editor holds the roles in the design it is handed', () => {
+    // The editor hands its draft `withRoles(design, roles)`: a resumed draft reads the roles back,
+    // also when a role was unticked on a tank whose code marked both (finding of the review).
+    const both = withRoles(plain(false), { enemy: true, player: true });
+    const enemyOnly = withRoles(both, { enemy: true, player: false });
+    expect(savedRoles(enemyOnly)).toEqual({ enemy: true, player: false });
+    expect(enemyOnly.avatar).toBe(false);
+    const playerOnly = withRoles(enemyOnly, { enemy: false, player: true });
+    expect(savedRoles(playerOnly)).toEqual({ enemy: false, player: true });
+    expect(playerOnly.avatar).toBe(true);
   });
 });
 
