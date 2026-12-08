@@ -11,12 +11,20 @@ const parts: { id: number; name: string; gp: number; bp: number }[] = JSON.parse
 );
 const starter: TankDesign = builtInTanks.avatar_defaults[0];
 
-/** The editor's own address; Play on the start screen: a new enemy tank. */
+/**
+ * The editor's own address; Play on the start screen: a new tank. A brand-new tank starts with both
+ * role boxes ticked (decision 169), which makes it a player tank; these tests are about an enemy
+ * tank's parts, so the player box is unticked first.
+ */
 async function openNewEditor(page: Page) {
   await page.goto('/editor');
   await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();
+  const byPlayer = page
+    .getByTestId('editor-roles')
+    .getByRole('checkbox', { name: 'by the player' });
+  if (await byPlayer.isChecked()) await byPlayer.uncheck();
 }
 
 /** A player tank in the new editor: imported to the library, then edited from there. */
