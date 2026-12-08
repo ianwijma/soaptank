@@ -34,7 +34,7 @@ The build uses Node for `next build` and Bun for the install, with pinned base i
 
 ## The backend container
 
-The community backend (`server/`: Bun, Hono, Drizzle, SQLite) is a second container, in the same homelab cluster behind Cloudflare, like the game (maintainer decisions of 2026-12-06: no rented VPS). Its address is `https://soaptank-api.wijma.cloud` now and `https://api.soaptank.net` at launch; the program does not know its own address, so the switch is Cloudflare and the manifest, not code. Not deployed yet: there is no image workflow and no manifest in the homelab repository (the deploy and cache-rule row comes later).
+The community backend (`server/`: Bun, Hono, Drizzle, SQLite) is a second container, in the same homelab cluster behind Cloudflare, like the game (maintainer decisions of 2026-12-06: no rented VPS). Its address is `https://api-soaptank.wijma.cloud` (decision 70); the program only knows its own address from `SOAPTANK_API_ORIGIN`, so a later switch is Cloudflare and the manifest, not code. Not deployed yet: the image is built by `images.yml`, and the steps to put it on the cluster are in "Putting the backend on the homelab" below. They are done in person; nothing in this repository deploys anything.
 
 `server/Dockerfile` builds it from the repository root, because the server imports the game's own rule code (`src/game/core`, `src/game/simulation`, `src/game/data`).
 
@@ -57,6 +57,9 @@ Configuration is by environment variables only, read once at start (`server/src/
 | `PORT` | `8080` | Port to listen on, 1 to 65535 |
 | `HOST` | `0.0.0.0` | Interface to listen on |
 | `DATABASE_PATH` | `./data/soaptank.sqlite` | The SQLite file, or `:memory:` |
+| `SOAPTANK_GAME_ORIGIN`, `SOAPTANK_API_ORIGIN`, `SOAPTANK_DISCORD_CLIENT_ID`, `SOAPTANK_DISCORD_CLIENT_SECRET`, `SOAPTANK_BAN_HASH_KEY`, `SOAPTANK_OWNER_DISCORD_ID`, `SOAPTANK_BEHIND_CLOUDFLARE` | none | The login (docs/backend-security.md, section 8). All seven or none. The image runs with `NODE_ENV=production`, and a production start **without** them stops with `startup_failed` unless `SOAPTANK_NO_LOGIN=true` |
+| `SOAPTANK_NO_LOGIN` | none | `true` starts a production container without a login on purpose (a preview, a trial). A complete login together with `true` is refused. UNCONFIRMED name |
+| `SOAPTANK_CLOUDFLARE_ZONE_ID`, `SOAPTANK_CLOUDFLARE_PURGE_TOKEN` | none | Optional, together or not at all; the token is secret and needs the login's `SOAPTANK_API_ORIGIN`. Set: a removal or a deleted account also purges Cloudflare's copy of the changed addresses. Not set: nothing is purged and the 60 seconds (a pack: a day) are the fallback. UNCONFIRMED names |
 | `SOAPTANK_ERROR_REPORT_URL` | none | Optional. An `http` or `https` address that failures are posted to as JSON (see "Monitoring"). Not set: nothing is posted |
 | `SOAPTANK_ERROR_REPORT_TOKEN` | none | Optional, secret. Sent as `Authorization: Bearer <token>` to that address. Needs the address |
 
@@ -79,10 +82,10 @@ The workshop's browse and tank data are public reads (`server/src/routes/tanks.t
 | Header | Value |
 | --- | --- |
 | `Access-Control-Allow-Origin` | `*`; never `Allow-Credentials` |
-| `Cache-Control` | `public, s-maxage=60` on a `200`; `no-store` on every error |
+| `Cache-Control` | `public, s-maxage=60` on a `200` (a week's pack, `GET /packs/<week>`: `s-maxage=86400`); `no-store` on every error, on `/healthz` and on every address under `/auth`, `/me`, `/moderation` and `/uses` (`private, no-store`). `server/test/cache-policy.test.ts` fails if a GET address is added that is in none of these groups |
 | `X-Content-Type-Options`, `Content-Security-Policy` | `nosniff`, `default-src 'none'; frame-ancestors 'none'` |
 
-An unknown or repeated part of a list address is refused with `400`, a number has one spelling (`01` is refused), and a tank's address takes no query at all, so no one can make endless distinct cached copies of one answer, and a purge by address reaches every copy. A list can still be spelled with its parts in another order or with a default written out; lists rely on their short cache time, not on a purge. Pages stop at 1000. The Cloudflare cache rule that lists these paths (and bypasses all others) is part of the deploy row. The page size, the `s-maxage`, the sort names and the API's own addresses are UNCONFIRMED starting choices.
+An unknown or repeated part of a list address is refused with `400`, a number has one spelling (`01` is refused), and a tank's address takes no query at all, so no one can make endless distinct cached copies of one answer, and a purge by address reaches every copy. A list can still be spelled with its parts in another order or with a default written out; lists rely on their short cache time, not on a purge. Pages stop at 1000. The Cloudflare cache rule that lists these paths (and bypasses all others) is step 7 of "Putting the backend on the homelab". The page size, the `s-maxage`, the sort names and the API's own addresses are UNCONFIRMED starting choices.
 
 ### Monitoring
 
@@ -93,6 +96,60 @@ Self-hosted in the homelab (decision 11). The code (`server/src/monitoring.ts`, 
 **An error-report hook, off by default.** With `SOAPTANK_ERROR_REPORT_URL` set, every `error` line is also posted as the same JSON (`Content-Type: application/json`, with `Authorization: Bearer <SOAPTANK_ERROR_REPORT_TOKEN>` when that is set) to the address, with a 5 second timeout. At most 30 a minute are posted; the log has every one and the next post says how many were left out (`leftOut`). A failed post is a `warn` line with the kind of error only (`name`, never its message, which could echo the token), never an error of its own. The token must be visible ASCII with no spaces. A pod that is stopped waits up to 5 seconds for reports still on their way. `http` is allowed for an address inside the cluster. This is a plain webhook: pointing it at a self-hosted tracker means a small receiver in front of it, or a tracker with a generic JSON input; choosing one is for the maintainer (UNCONFIRMED: the variable names, 30 a minute, 5 seconds, 500 characters of message and 3000 of stack).
 
 **Uptime.** Point the self-hosted uptime check at `https://api-soaptank.wijma.cloud/healthz`: `200 ok`, always `Cache-Control: no-store`. It is `503 database unavailable` when the data file does not answer a query, or has run a different number of migrations than this image has (a file from before an update, or from a newer image after a rollback: the pod must not be sent traffic). What was wrong goes to the log as `healthz_failed`, once when the state changes, and `healthz_recovered` when it ends. The same address is the Kubernetes liveness and readiness probe. It does not check Discord, Cloudflare or the disk's free space.
+
+### Putting the backend on the homelab
+
+Everything here is done by the maintainer, in person, in this order. The code and this repository touch no real service: no Discord application, no DNS, no tunnel, no Cloudflare zone, no cluster. The manifests (Deployment, Service, volume, CronJobs, Secrets) live in the homelab repository (`ianwijma/homelab`), not here. Values marked UNCONFIRMED are starting choices that need your decision.
+
+**1. The image.** `images.yml` builds `ghcr.io/ianwijma/soaptank-server` (UNCONFIRMED name) after CI passes on `develop`, tagged `sha-<short sha>` (pin this one) and `develop` (moves; never deploy it). The API Deployment and both CronJobs use the **same** `sha-` tag, always changed together, so a job never runs a different schema than the API. The first start with a new image runs its migrations; rolling back to an older image against a migrated file makes `/healthz` answer 503 (see "Monitoring"), so restore the backup from before the update instead of rolling the image back (see "Backups").
+
+**2. The Discord application** (https://discord.com/developers/applications → New Application).
+- Name it as players should see it on the "Authorize" screen.
+- OAuth2 → Redirects: add exactly `https://api-soaptank.wijma.cloud/auth/discord/callback`. The scope the program asks for is `identify`, nothing else.
+- Copy the **Client ID** (`SOAPTANK_DISCORD_CLIENT_ID`) and, with "Reset Secret", the **Client Secret** (`SOAPTANK_DISCORD_CLIENT_SECRET`; shown once; secret).
+- No bot, no intents, no permissions are needed.
+
+**3. The owner's Discord id.** Discord → Settings → Advanced → Developer Mode on, then right-click your own name → Copy User ID: digits only. That is `SOAPTANK_OWNER_DISCORD_ID` (set in the Secret or the manifest at deploy time; the id is never written in this repository). The owner is whoever logs in with that id, never a database row.
+
+**4. DNS and the tunnel for `api-soaptank.wijma.cloud`.** In the homelab's Cloudflare Tunnel configuration add the public hostname `api-soaptank.wijma.cloud` with the service `http://<the API's Service name>.<namespace>.svc:8080`, and let Cloudflare create the proxied CNAME to the tunnel. After it is up, `https://api-soaptank.wijma.cloud/healthz` answers `200 ok`. Because every request then arrives through the tunnel, set `SOAPTANK_BEHIND_CLOUDFLARE=true`. Never `true` if the pod can also be reached directly, and never `false` behind the tunnel (all players would share one counter).
+
+**5. Secrets and settings.** Make a Kubernetes Secret (sealed or in your secret store, never in a repository) and the Deployment's environment:
+
+| Variable | Value | Secret |
+| --- | --- | --- |
+| `SOAPTANK_GAME_ORIGIN` | `https://soaptank.wijma.cloud` | no |
+| `SOAPTANK_API_ORIGIN` | `https://api-soaptank.wijma.cloud` | no |
+| `SOAPTANK_DISCORD_CLIENT_ID` | from step 2 | no |
+| `SOAPTANK_DISCORD_CLIENT_SECRET` | from step 2 | yes |
+| `SOAPTANK_BAN_HASH_KEY` | at least 32 random characters, e.g. `openssl rand -base64 48` | yes |
+| `SOAPTANK_OWNER_DISCORD_ID` | from step 3 | no |
+| `SOAPTANK_BEHIND_CLOUDFLARE` | `true` | no |
+| `SOAPTANK_APPEAL_URL` | optional: the invite link a banned player is sent to; the default is the Soap Tank Discord server, `https://discord.gg/TVqJdFJNE9` (decision 162) | no |
+| `SOAPTANK_CLOUDFLARE_ZONE_ID`, `SOAPTANK_CLOUDFLARE_PURGE_TOKEN` | step 8; optional | token: yes |
+| `SOAPTANK_ERROR_REPORT_URL`, `SOAPTANK_ERROR_REPORT_TOKEN` | optional, see "Monitoring" | token: yes |
+
+**`SOAPTANK_BAN_HASH_KEY` must never change** (decision 143). It makes the kept hash of a banned player's Discord id and scrambles the old username of a deleted account: with another key every stored ban stops matching and a banned player can log in again, and the old names cannot be told apart. There is no rotation procedure. Losing it is as bad as changing it, so it **belongs in your backup of the secrets** (decision 143): put a copy where your other secrets are backed up, today, before the first player logs in. It is not in the database file and not in the database backups on purpose (backend-security, section 8: a copy of the database next to the key would let anyone test Discord ids against the ban hashes), so keep the two backups apart.
+
+The CronJobs (step 9) need only `DATABASE_PATH` (and `SOAPTANK_BACKUP_DIR` for the backup): a job, `backup` and `restore` do not serve, so the program does not ask them for the login's variables, which also means a restore after a disaster works without the secrets. Whatever of the login's variables is set must still be valid, and all or none.
+
+**6. The volume and the backup folder.** One persistent volume for the data file, mounted on `/data`, writable for uid 1000 (`securityContext.fsGroup: 1000`), with `replicas: 1` and `strategy: Recreate` (two pods would both write one SQLite file). A second folder on the homelab for the backups, mounted into the backup CronJob only; the maintainer's own system copies it off-site (decision 12; no off-site copying is built here). The root filesystem may be read-only; mount an `emptyDir` on `/tmp`.
+
+**7. The Cloudflare cache rule** (zone `wijma.cloud` → Caching → Cache Rules). The program says what may be cached in each answer (`Cache-Control`), but Cloudflare only keeps a JSON answer if a rule says so. One rule, hostname `api-soaptank.wijma.cloud`, path starts with `/tanks`, `/packs`, `/exists` or `/publishers/`: **Eligible for cache**, Edge TTL **"Use cache-control header if present, bypass cache if not"**, Browser TTL **"Respect origin"**, cache key unchanged (the query string stays part of it). No rule for any other path: they are not cached by default, and the program sends `no-store` on them anyway. Check with `curl -sI https://api-soaptank.wijma.cloud/tanks | grep -i cf-cache-status`: `MISS`, then `HIT` on the second request. `/healthz`, `/auth`, `/me`, `/moderation` and `/uses` must never show `HIT`. (UNCONFIRMED: the exact names of the settings in Cloudflare's dashboard.)
+
+**8. The purge token** (optional but wanted: without it a removed tank stays in Cloudflare for up to 60 seconds, a removed tank inside a weekly pack for up to a day). Cloudflare → My Profile → API Tokens → Create Token → custom: **Zone → Cache Purge → Purge**, zone resources **Include → Specific zone → `wijma.cloud`**, nothing else, optionally restricted to the cluster's outgoing address. Copy the **Zone ID** (the zone's Overview page, right column) as `SOAPTANK_CLOUDFLARE_ZONE_ID` and the token as `SOAPTANK_CLOUDFLARE_PURGE_TOKEN`. A purge sends the full addresses (`https://api-soaptank.wijma.cloud/tanks/<id>`) in calls of at most 30. A call that fails does not stop the others; a failed purge is a `cache_purge_failed` line in the log and never undoes the removal. A maker page asked with `?name=` is another address in the cache and is left to its 60 seconds, like the lists. Try it once after the first start: remove a test tank as a moderator, then fetch its address (`404`, `cf-cache-status` not `HIT`).
+
+**9. The two jobs.** Two CronJobs on the **same image tag** as the API, command `bun index.js <job>`, `concurrencyPolicy: Forbid`, the same `/data` volume, `DATABASE_PATH` as for the API (no other variable is needed). The pod that runs a job mounts the same persistent volume, so give the CronJob the same node as the API if the volume is `ReadWriteOnce` (`podAffinity` on the API's label); the data file is WAL, so a job and the API write one file safely.
+
+| Job | Command | Run | Why |
+| --- | --- | --- | --- |
+| `weekly-pack` | `bun index.js weekly-pack` | every hour, or once a day (it builds only when a Friday 06:00 UTC pack is due, so a late run gives the same pack) | builds the pack of each Friday that has none |
+| `rollup` | `bun index.js rollup` | once a day, **after** `weekly-pack` (schedule it at least 15 minutes later than the pack job's time in the day) | folds old day rows into one row; the weekly pack counts the last 7 days and must read them first |
+
+Each prints one line of JSON and exits 0, or logs `job_failed` and exits 1. The exact times are yours to choose (UNCONFIRMED).
+
+A third CronJob makes the backup, on the same image tag, the same `/data` volume (and node) and the folder of step 6 mounted at `/backups` (`SOAPTANK_BACKUP_DIR=/backups`, optionally `SOAPTANK_BACKUP_KEEP`), command `bun index.js backup`, once a night, `concurrencyPolicy: Forbid`. It is safe while the API runs. The pod must run as uid 1000 and the folder must be writable for it. See "Backups" for what it does and for the restore steps.
+
+**10. After the first start.** `curl https://api-soaptank.wijma.cloud/healthz` → `200 ok`; log in from the game as yourself (you are the owner); then `kubectl logs` shows `listening` and no `startup_failed`. Put the uptime check on `/healthz` (see "Monitoring"). Run one backup by hand and restore it into a throwaway folder before you rely on it.
 
 ### The data
 
@@ -115,7 +172,7 @@ Try it locally from the repo root:
 
 ```sh
 docker build -f server/Dockerfile -t soaptank-server .
-docker run --rm --read-only --tmpfs /tmp -v soaptank-data:/data -p 8080:8080 soaptank-server
+docker run --rm --read-only --tmpfs /tmp -v soaptank-data:/data -e SOAPTANK_NO_LOGIN=true -p 8080:8080 soaptank-server
 curl localhost:8080/healthz
 ```
 
@@ -132,7 +189,7 @@ The data file is the only thing to lose. Backups go to a folder in the homelab (
 
 Both print the problem on stderr and exit with 1 when they refuse. The tests (`server/test/backup.test.ts`) take a copy while a second process writes in a loop and check that no copy holds half a transaction, restore into a throwaway database, run the two commands as the program runs them, and check every refusal.
 
-**Running it.** One run a day is the plan ("nightly"). A backup needs the data volume, so it runs where the API's volume is: as a CronJob that mounts the same volume (one node, `ReadWriteOnce`) with the same image tag as the API, or as `kubectl exec` into the API pod. The backup folder is a second volume (or host path) in the homelab, mounted at `SOAPTANK_BACKUP_DIR`, outside the data volume, so losing the data volume does not lose the backups. The exact in-person steps (CronJob, volumes, folder) come with the deploy row (BE9).
+**Running it.** One run a day is the plan ("nightly"). A backup needs the data volume, so it runs where the API's volume is: as a CronJob that mounts the same volume (one node, `ReadWriteOnce`) with the same image tag as the API, or as `kubectl exec` into the API pod. The backup folder is a second volume (or host path) in the homelab, mounted at `SOAPTANK_BACKUP_DIR`, outside the data volume, so losing the data volume does not lose the backups. The exact in-person steps (CronJob, volumes, folder) are steps 6 and 9 of "Putting the backend on the homelab".
 
 **What a backup holds.** Everything in the database, so the Discord ids of every account: keep the folder readable by the maintainer's account only (the files are `0600`). It does **not** hold `SOAPTANK_BAN_HASH_KEY` (backend-security, section 8: a copied database alone must not be usable to test Discord ids against the ban hashes). That key must be in the maintainer's own backup of the secrets, and it must never change (decision 143): a restored database with another key has ban hashes and scrambled old usernames that no longer match anything.
 

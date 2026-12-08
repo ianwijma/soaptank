@@ -1,5 +1,6 @@
 import { createApp } from './app';
 import { runBackupCommand } from './backup';
+import { cloudflarePurge } from './cloudflare-purge';
 import { readConfig } from './config';
 import { openDatabase } from './db';
 import { JOBS, isJobName } from './jobs';
@@ -32,7 +33,11 @@ async function startupStep<T>(work: () => T): Promise<T> {
 
 // The program: read the environment, open the data file, bring it up to date, serve. Run with
 // `bun run server:start` or, in the container, as the bundle `bun run server:build` makes.
-const config = await startupStep(() => readConfig());
+// A name after the command (a job, `backup`, `restore`) means the program does not serve, so it
+// does not need the login's variables (`readConfig`, `serving`).
+const config = await startupStep(() =>
+  readConfig(process.env, { serving: process.argv[2] === undefined }),
+);
 // Failures are only logged unless the maintainer has pointed `SOAPTANK_ERROR_REPORT_URL` somewhere.
 if (config.errorReport) installErrorReporter(webhookErrorReporter(config.errorReport));
 
@@ -95,7 +100,18 @@ const server = Bun.serve({
   // is not read at all. A chunked body declares nothing: a route that takes a tank counts it with
   // `tankBodyLimit` (the plan's input limits: size limits on every route that accepts a tank).
   maxRequestBodySize: MAX_TANK_REQUEST_BYTES,
-  fetch: createApp(connection, { auth: config.auth }).fetch,
+  fetch: createApp(connection, {
+    auth: config.auth,
+    // Without the two Cloudflare variables nothing is purged (the default).
+    ...(config.cachePurge && config.auth
+      ? {
+          purge: cloudflarePurge({
+            ...config.cachePurge,
+            origin: config.auth.apiOrigin,
+          }),
+        }
+      : {}),
+  }).fetch,
 });
 logEvent('info', 'listening', { host: server.hostname, port: server.port });
 

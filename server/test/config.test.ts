@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_DATABASE_PATH, DEFAULT_HOST, DEFAULT_PORT, readConfig } from '../src/config';
+import {
+  DEFAULT_APPEAL_URL,
+  DEFAULT_DATABASE_PATH,
+  DEFAULT_HOST,
+  DEFAULT_PORT,
+  readConfig,
+} from '../src/config';
 
 describe('readConfig', () => {
   test('an empty environment gives the defaults', () => {
@@ -54,10 +60,22 @@ describe('readConfig: the login', () => {
       secret: 'a-test-secret-that-is-at-least-32-characters-long',
       ownerDiscordId: '98765',
       behindCloudflare: false,
+      appealUrl: DEFAULT_APPEAL_URL,
     });
     expect(
       readConfig({ ...login, SOAPTANK_BEHIND_CLOUDFLARE: 'true' }).auth?.behindCloudflare,
     ).toBe(true);
+  });
+
+  test('the appeal link is the maintainer’s Discord server unless the variable says otherwise (decision 162)', () => {
+    expect(DEFAULT_APPEAL_URL).toBe('https://discord.gg/TVqJdFJNE9');
+    expect(readConfig(login).auth?.appealUrl).toBe(DEFAULT_APPEAL_URL);
+    expect(
+      readConfig({ ...login, SOAPTANK_APPEAL_URL: 'https://discord.gg/other' }).auth?.appealUrl,
+    ).toBe('https://discord.gg/other');
+    expect(() => readConfig({ ...login, SOAPTANK_APPEAL_URL: 'http://discord.gg/x' })).toThrow(
+      /SOAPTANK_APPEAL_URL/,
+    );
   });
 
   test('the Cloudflare flag has no default: leaving it out is refused, not guessed', () => {
@@ -96,5 +114,112 @@ describe('readConfig: the login', () => {
     expect(
       readConfig({ ...login, SOAPTANK_API_ORIGIN: 'http://127.0.0.1:8080' }).auth?.apiOrigin,
     ).toBe('http://127.0.0.1:8080');
+  });
+
+  describe('a production start (the image sets NODE_ENV=production)', () => {
+    const production = { NODE_ENV: 'production' };
+
+    test('without the login it is refused, and every variable is named', () => {
+      expect(() => readConfig(production)).toThrow(/production start needs the login/);
+      for (const name of Object.keys(login))
+        expect(() => readConfig(production)).toThrow(new RegExp(name));
+    });
+
+    test('with the login it starts', () => {
+      expect(readConfig({ ...production, ...login }).auth).not.toBeNull();
+    });
+
+    test('SOAPTANK_NO_LOGIN=true starts it without a login on purpose', () => {
+      const config = readConfig({ ...production, SOAPTANK_NO_LOGIN: 'true' });
+      expect(config.auth).toBeNull();
+    });
+
+    test('SOAPTANK_NO_LOGIN=false is the same as leaving it out', () => {
+      expect(() => readConfig({ ...production, SOAPTANK_NO_LOGIN: 'false' })).toThrow(
+        /production start/,
+      );
+    });
+
+    test('a half-set login is still refused, whatever the opt-out says', () => {
+      expect(() =>
+        readConfig({
+          ...production,
+          SOAPTANK_NO_LOGIN: 'true',
+          SOAPTANK_GAME_ORIGIN: login.SOAPTANK_GAME_ORIGIN,
+        }),
+      ).toThrow(/all of its variables or none/);
+    });
+
+    test('the opt-out together with a complete login is a contradiction and is refused', () => {
+      expect(() => readConfig({ ...login, SOAPTANK_NO_LOGIN: 'true' })).toThrow(/contradicts/);
+    });
+
+    test('the opt-out must be true or false', () => {
+      expect(() => readConfig({ SOAPTANK_NO_LOGIN: 'yes' })).toThrow(/SOAPTANK_NO_LOGIN/);
+    });
+
+    test('a job, a backup or a restore does not serve, so it needs no login (a restore after a disaster)', () => {
+      expect(readConfig(production, { serving: false }).auth).toBeNull();
+      // What is set is still checked.
+      expect(() =>
+        readConfig(
+          { ...production, SOAPTANK_GAME_ORIGIN: 'https://x.example' },
+          { serving: false },
+        ),
+      ).toThrow(/all of its variables or none/);
+      expect(() => readConfig({ ...production, PORT: 'abc' }, { serving: false })).toThrow(/PORT/);
+    });
+
+    test('a development start (no NODE_ENV) still needs nothing', () => {
+      expect(readConfig({}).auth).toBeNull();
+      expect(readConfig({ NODE_ENV: 'development' }).auth).toBeNull();
+    });
+  });
+
+  describe('the Cloudflare purge', () => {
+    const zone = 'a'.repeat(32);
+    const purge = { SOAPTANK_CLOUDFLARE_ZONE_ID: zone, SOAPTANK_CLOUDFLARE_PURGE_TOKEN: 'tok' };
+
+    test('left out: nothing is purged', () => {
+      expect(readConfig(login).cachePurge).toBeUndefined();
+    });
+
+    test('both variables with the login switch it on', () => {
+      expect(readConfig({ ...login, ...purge }).cachePurge).toEqual({ zoneId: zone, token: 'tok' });
+    });
+
+    test.each([
+      ['the zone alone', { SOAPTANK_CLOUDFLARE_ZONE_ID: zone }],
+      ['the token alone', { SOAPTANK_CLOUDFLARE_PURGE_TOKEN: 'tok' }],
+    ])('%s is refused', (_, env) => {
+      expect(() => readConfig({ ...login, ...env })).toThrow(/together or not at all/);
+    });
+
+    test('without the login there is no API origin to name, so it is refused', () => {
+      expect(() => readConfig(purge)).toThrow(/SOAPTANK_API_ORIGIN/);
+    });
+
+    test('a token that is not a header value is refused at start, and never quoted', () => {
+      for (const bad of ['has space', 'line\nbreak', 'ünï']) {
+        let message = '';
+        try {
+          readConfig({ ...login, ...purge, SOAPTANK_CLOUDFLARE_PURGE_TOKEN: bad });
+        } catch (error) {
+          message = (error as Error).message;
+        }
+        expect(message, JSON.stringify(bad)).toMatch(/SOAPTANK_CLOUDFLARE_PURGE_TOKEN/);
+        expect(message, JSON.stringify(bad)).not.toContain(bad);
+      }
+    });
+
+    test('a zone id is 32 hex digits, and the token is never in the message', () => {
+      const bad = { ...login, ...purge, SOAPTANK_CLOUDFLARE_ZONE_ID: 'not-a-zone' };
+      expect(() => readConfig(bad)).toThrow(/zone id/);
+      try {
+        readConfig(bad);
+      } catch (error) {
+        expect(String(error)).not.toContain('tok');
+      }
+    });
   });
 });
