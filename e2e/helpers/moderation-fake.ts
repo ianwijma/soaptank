@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { moderationAnswer, publicTankAnswer, sampleWorld, type World } from './moderation-world';
 
 /**
  * A stand-in for the moderation API in the browser tests: the page's calls to the API host are
@@ -113,12 +114,15 @@ export interface FakeModeration {
    * answers it, or returns undefined to leave it to the defaults.
    */
   extra: ((call: FakeCall) => FakeAnswer | undefined) | null;
+  /** The server's data (the reported tanks and the log): the page's changes show up here. */
+  world: World;
 }
 
 /** Answers the page's calls to the API from `account`, as a logged-in browser would see them. */
 export async function fakeModeration(
   page: Page,
   account: FakeAccount | null,
+  world?: World,
 ): Promise<FakeModeration> {
   let up = true;
   const fake: FakeModeration = {
@@ -126,6 +130,7 @@ export async function fakeModeration(
     account,
     reachable: (on) => (up = on),
     extra: null,
+    world: world ?? sampleWorld(),
   };
   const answer = (route: Route, status: number, body: unknown) => {
     const origin = route.request().headers().origin;
@@ -176,6 +181,32 @@ export async function fakeModeration(
       return fake.account === null
         ? answer(route, 401, { error: 'not_logged_in' })
         : answer(route, 200, { account: fake.account });
+    // The public reads: open to any site, no cookie (`server/src/routes/public.ts`).
+    const publicTank = publicTankAnswer(fake.world, url.pathname);
+    if (publicTank)
+      return route.fulfill({
+        status: publicTank.status,
+        headers: { 'access-control-allow-origin': '*' },
+        json: publicTank.json,
+      });
+    if (url.pathname.startsWith('/moderation/')) {
+      // The same order as `requireAction`: no login, a ban, paused powers, no powers at all.
+      const who = fake.account;
+      if (who === null) return answer(route, 401, { error: 'not_logged_in' });
+      if (who.banned) return answer(route, 403, { error: 'banned' });
+      if (who.role === 'player')
+        return who.grantedRole !== 'player' && who.powersPausedBecause !== null
+          ? answer(route, 403, { error: 'powers_paused', because: who.powersPausedBecause })
+          : answer(route, 403, { error: 'forbidden' });
+      const result = moderationAnswer(
+        fake.world,
+        { id: who.id, handle: who.handle, role: who.role },
+        request.method(),
+        url,
+        call.body,
+      );
+      if (result) return answer(route, result.status, result.json);
+    }
     return answer(route, 404, { error: 'not_found' });
   });
   return fake;

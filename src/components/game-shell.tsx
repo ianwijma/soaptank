@@ -126,6 +126,8 @@ import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
 import { ownKey, stampLibrary } from '@/game/core/library-order';
 import { VersionPicker } from './version-picker';
+import { AccountDialog, AccountPill } from './account-layer';
+import { accountSession } from '@/game/services/account-browser';
 import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel, type PauseControls } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
@@ -222,6 +224,13 @@ export default function GameShell() {
   const loading = useRef(0);
   // The subscribed tank whose version picker is open over the library (null: none).
   const [pickingId, setPickingId] = useState<string | null>(null);
+  // The account dialog (login, log out). The session asks the API who is logged in only for a
+  // player who logged in on this device, so a game that never logs in makes no call.
+  const [accountOpen, setAccountOpen] = useState(false);
+  const account = useMemo(() => accountSession(), []);
+  useEffect(() => {
+    void account.start();
+  }, [account]);
   const startedProfile = useRef<Profile | null>(null);
   // The enemy tank a test from the editor fights, for that one visit (it is in the arena's
   // opponent list for good); `opponentToPlace` is whether it is still to be put in the field.
@@ -1491,7 +1500,7 @@ export default function GameShell() {
               <MainMenu
                 stage={stage}
                 motion={menuMotion}
-                covered={overlay !== null || updateDialogShown}
+                covered={overlay !== null || updateDialogShown || accountOpen}
                 main={savedRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
                 replaceable={savedRun === 'unusable' || savedRun === 'newer'}
                 overlayRoot={menuOverlay}
@@ -1685,6 +1694,7 @@ export default function GameShell() {
                   settings={settings}
                   onChange={settingsChange}
                   onClose={closeOverlay}
+                  onAccount={() => setAccountOpen(true)}
                 />
               ) : null}
               {pack && profile && overlay === 'new-game' ? (
@@ -1737,6 +1747,13 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
+      {/* The account pill sits in the window's corner on the menu; its dialog spans the window. */}
+      {pack && profile && screen === 'menu' && overlay === null ? (
+        <AccountPill session={account} onOpen={() => setAccountOpen(true)} covered={accountOpen} />
+      ) : null}
+      {pack && profile && accountOpen ? (
+        <AccountDialog session={account} onClose={() => setAccountOpen(false)} />
+      ) : null}
       {/* The version picker is a window-sized pop-up of the library: real pixels, like the editor. */}
       {pack && profile && screen === 'library' && pickingId
         ? (() => {

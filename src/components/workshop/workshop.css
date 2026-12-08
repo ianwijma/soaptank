@@ -176,6 +176,9 @@ button.wk-card-publisher:hover {
 .wk-card-name {
   display: block;
 }
+.wk-pill-gap {
+  visibility: hidden;
+}
 .wk-card-actions {
   display: flex;
   flex-wrap: wrap;

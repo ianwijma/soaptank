@@ -9,6 +9,38 @@ import {
 import { cleanSearch, type WorkshopFilters } from '@/game/core/workshop-address';
 
 /**
+ * The tier row: "All" first (decision 107), then the tiers. The Browse band and My tanks (decision
+ * 130) both use it; it names the tier shown and says which one a press chose.
+ */
+export function TierRow({
+  tier,
+  onTier,
+}: {
+  tier: number | 'all';
+  onTier: (choice: number | 'all') => void;
+}) {
+  return (
+    <>
+      <span className="editor-eyebrow">Tier</span>
+      <div className="wk-tiers" role="group" aria-label="Tier">
+        {TIER_CHOICES.map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            className="editor-chip wk-tier"
+            aria-pressed={tier === choice}
+            aria-label={choice === 'all' ? 'All tiers' : `Tier ${choice}`}
+            onClick={() => onTier(choice)}
+          >
+            {choice === 'all' ? 'All' : choice}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/**
  * The filters of a workshop list, as a glass band: tier buttons with "All" first (decision 107),
  * the type pills (decision 99), the sorts, and, where `search` is set, one search box over tank
  * names and publisher handles (decision 98). Browse and the publisher page use the same band. It
@@ -51,21 +83,7 @@ export function FilterBand({
   return (
     <section className="wk-band" aria-label="Filters">
       <div className="wk-band-row">
-        <span className="editor-eyebrow">Tier</span>
-        <div className="wk-tiers" role="group" aria-label="Tier">
-          {TIER_CHOICES.map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              className="editor-chip wk-tier"
-              aria-pressed={tier === choice}
-              aria-label={choice === 'all' ? 'All tiers' : `Tier ${choice}`}
-              onClick={() => onFilters({ ...filters, tier: choice })}
-            >
-              {choice === 'all' ? 'All' : choice}
-            </button>
-          ))}
-        </div>
+        <TierRow tier={tier} onTier={(choice) => onFilters({ ...filters, tier: choice })} />
         <span className="editor-eyebrow">Type</span>
         <div className="editor-pills wk-types" role="group" aria-label="Type">
           {TYPE_CHOICES.map((choice) => (

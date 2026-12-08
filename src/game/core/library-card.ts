@@ -32,6 +32,11 @@ export interface LibraryCard {
   subscribed: boolean;
 }
 
+/** Whether a card is shown under the tier row's choice ("All" shows every card). */
+export function inTier(shown: Pick<LibraryCard, 'facts'>, tier: number | 'all'): boolean {
+  return tier === 'all' || shown.facts.tier === tier;
+}
+
 /** The roles a tank carries: a subscribed tank by the marks of its code, an own tank by its role. */
 function rolesOf(design: TankDesign, code: string | null): { player: boolean; enemy: boolean } {
   if (code) {

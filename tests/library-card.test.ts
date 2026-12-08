@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { libraryCardOf, NO_FIGURE } from '../src/game/core/library-card';
+import { inTier, libraryCardOf, NO_FIGURE } from '../src/game/core/library-card';
 import { ownKey, subscribedKey, type LibraryEntry } from '../src/game/core/library-order';
 import type { Subscription } from '../src/game/core/subscriptions';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
@@ -90,5 +90,21 @@ describe('the card of an own tank', () => {
     const enemy = libraryCardOf(own(ENEMIES[0]), ENEMIES[0], []);
     expect(enemy.facts.roles).toEqual(['Enemy']);
     expect(enemy.facts.fromLevel).toBeNull();
+  });
+});
+
+describe('the tier row of My tanks', () => {
+  test('"All" shows every card, a number only the cards of that tier', () => {
+    const shown = libraryCardOf(own(AVATARS[1]), AVATARS[1], []);
+    const tier = shown.facts.tier;
+    expect(inTier(shown, 'all')).toBe(true);
+    expect(inTier(shown, tier)).toBe(true);
+    expect(inTier(shown, tier === 6 ? 5 : tier + 1)).toBe(false);
+  });
+
+  test('a subscribed tank is sorted by the tier of its own code', () => {
+    const shown = libraryCardOf(subscribed(held()), subscriptionDesign(held()), []);
+    expect(inTier(shown, shown.facts.tier)).toBe(true);
+    expect(inTier(shown, shown.facts.tier === 6 ? 5 : shown.facts.tier + 1)).toBe(false);
   });
 });

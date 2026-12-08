@@ -75,7 +75,10 @@ test('a moderator goes in, to the inbox, and has no owner tab', async ({ page })
   await expect(page.getByRole('tab', { name: 'Reports' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('moderation-panel-reports')).toBeVisible();
   await expect(page.getByTestId('moderation-panel-owner')).toHaveCount(0);
-  expect(fake.calls.map((c) => c.path)).toEqual(['/me/account']);
+  // It asked who it was first, then read the inbox; it changed nothing.
+  expect(fake.calls[0].path).toBe('/me/account');
+  expect(fake.calls.some((c) => c.path === '/moderation/reports')).toBe(true);
+  expect(fake.calls.every((c) => c.method === 'GET')).toBe(true);
 });
 
 test('the owner goes in and has the owner tab too', async ({ page }) => {
