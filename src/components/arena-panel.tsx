@@ -14,6 +14,7 @@ import {
 import type { World } from '@/game/simulation/world';
 import type { ArenaShare } from '@/game/core/arena-share';
 import type { TankDesign } from '@/game/core/types';
+import type { WorkshopReference } from '@/game/core/workshop-reference';
 import { SharePanel } from './share-panel';
 import { TankCodeDialog } from './tank-code-dialog';
 
@@ -52,6 +53,7 @@ export function ArenaPanel({
   onImportTank,
   onTryTank,
   shareOf,
+  onReference,
   onRestart,
 }: {
   world: World;
@@ -72,6 +74,8 @@ export function ArenaPanel({
   onTryTank: (tank: TankDesign) => void;
   /** What Share gives now: the arena's link for a published tank, else why it is the code. */
   shareOf: () => ArenaShare;
+  /** A workshop link pasted into the code window: the workshop opens on that tank's page. */
+  onReference: (reference: WorkshopReference) => void;
   /** Starts the field over: a new World with the same tank and the same switches. */
   onRestart: () => void;
 }) {
@@ -264,6 +268,7 @@ export function ArenaPanel({
         <TankCodeDialog
           onImport={onImportTank}
           onTry={onTryTank}
+          onReference={onReference}
           onClose={() => setEntering(false)}
         />
       ) : null}
