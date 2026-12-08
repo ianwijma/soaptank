@@ -1,10 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  carryWeeklyPack,
   communityTanks,
   LIBRARY_SOURCE,
   SUBSCRIBED_SOURCE,
-  validEnemySources,
   WEEKLY_PACK_SOURCE,
   withWeeklyPack,
   type EnemySources,
@@ -130,38 +128,27 @@ describe('a saved run in progress keeps its pack enemies (d)', () => {
     expect(restored.world.enemySources).toEqual(old);
   });
 
-  test('a restart of such a run draws the same tanks: both sources on give chosen and pack tanks', () => {
-    const old: EnemySources = { mix: 'mixed', sources: [LIBRARY_SOURCE, SUBSCRIBED_SOURCE] };
-    const carried = carryWeeklyPack(old);
-    expect(carried).toEqual({
-      mix: 'mixed',
-      sources: [LIBRARY_SOURCE, SUBSCRIBED_SOURCE, WEEKLY_PACK_SOURCE],
-    });
-    // The subscribed tanks split in two lists (decision 173); with both sources on the pool is what
-    // the one list gave before.
-    expect(communityTanks(carried, [], [chosen], [pack]).map((t) => t.id)).toEqual([
+  test('the next run of the carried profile draws the same tanks as before the update', () => {
+    // Before: one source held chosen and pack tanks. After the carry-over: two sources that
+    // together give the same pool (decision 173 split the list in two).
+    const before: EnemySources = { mix: 'mixed', sources: [LIBRARY_SOURCE, SUBSCRIBED_SOURCE] };
+    const after = validateProfile(upgraded(stored(before)), PROFILE_VERSION).enemySources;
+    expect(after.sources).toEqual([LIBRARY_SOURCE, SUBSCRIBED_SOURCE, WEEKLY_PACK_SOURCE]);
+    expect(communityTanks(after, [], [chosen], [pack]).map((t) => t.id)).toEqual([
       chosen.id,
       pack.id,
     ]);
-    expect(communityTanks(old, [], [chosen], [pack]).map((t) => t.id)).toEqual([chosen.id]);
+    expect(communityTanks(before, [], [chosen], [pack]).map((t) => t.id)).toEqual([chosen.id]);
   });
 
-  test('carrying over is for the subscribed source alone, and once per list', () => {
-    expect(carryWeeklyPack({ mix: 'mixed', sources: ['library'] })).toEqual({
-      mix: 'mixed',
-      sources: ['library'],
-    });
-    const both: EnemySources = { mix: 'mixed', sources: ['subscribed', 'weekly-pack'] };
-    expect(carryWeeklyPack(both)).toBe(both);
-    expect(carryWeeklyPack(carryWeeklyPack({ mix: 'mixed', sources: ['subscribed'] }))).toEqual(
-      both,
+  test('the list keeps its limit, with room kept for the pack', () => {
+    const many = ['subscribed', ...Array.from({ length: 250 }, (_, i) => `s${i}`)];
+    const value = upgraded(stored({ mix: 'mixed', sources: many.slice(0, 200) }));
+    const sources = (value.enemySources as EnemySources).sources;
+    expect(sources).toHaveLength(200);
+    expect(sources.at(-1)).toBe(WEEKLY_PACK_SOURCE);
+    expect(validateProfile(value, PROFILE_VERSION).enemySources.sources.at(-1)).toBe(
+      WEEKLY_PACK_SOURCE,
     );
-    // The stored list keeps its limit, with room kept for the pack.
-    const full = validEnemySources({
-      mix: 'mixed',
-      sources: ['subscribed', ...Array.from({ length: 300 }, (_, i) => `s${i}`)],
-    });
-    expect(carryWeeklyPack(full).sources).toHaveLength(full.sources.length);
-    expect(carryWeeklyPack(full).sources.at(-1)).toBe(WEEKLY_PACK_SOURCE);
   });
 });

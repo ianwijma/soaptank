@@ -109,7 +109,11 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
       sources.includes('weekly-pack')
     )
       return stored;
-    return { ...stored, enemySources: { ...choice, sources: [...sources, 'weekly-pack'] } };
+    // Room is kept for it: a stored list never held more than 200 ids when this step was written.
+    return {
+      ...stored,
+      enemySources: { ...choice, sources: [...sources.slice(0, 199), 'weekly-pack'] },
+    };
   },
 ];
 
