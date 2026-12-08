@@ -31,8 +31,9 @@ test('library cards draw when they scroll into view, all on one canvas', async (
     const pictured = new Set<HTMLCanvasElement>(),
       toDataURL = HTMLCanvasElement.prototype.toDataURL;
     HTMLCanvasElement.prototype.toDataURL = function (...args) {
-      // A card is 110 CSS pixels at two canvas pixels each.
-      if (this.width === 220 && this.height === 220) pictured.add(this);
+      // A card's picture is the workshop card's 96 CSS pixels (decision 119: one card) at two
+      // canvas pixels each.
+      if (this.width === 192 && this.height === 192) pictured.add(this);
       return toDataURL.apply(this, args as never);
     };
     (window as unknown as { __cards: () => number }).__cards = () => pictured.size;
@@ -48,7 +49,7 @@ test('library cards draw when they scroll into view, all on one canvas', async (
   await expect(pictures.first()).toBeVisible();
   await expect
     .poll(() => pictures.first().evaluate((img: HTMLImageElement) => img.naturalWidth))
-    .toBe(220);
+    .toBe(192);
   // Every drawn picture shows a tank (it has opaque pixels), and different tanks differ.
   const shown = await pictures.evaluateAll(async (images: HTMLImageElement[]) => {
     const inked: number[] = [];
