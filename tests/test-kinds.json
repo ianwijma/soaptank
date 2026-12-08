@@ -318,6 +318,7 @@
     "editor-test-arena.spec.ts": "presentation",
     "effect-ownership.spec.ts": "presentation",
     "enter-tank-code.spec.ts": "presentation",
+    "enter-tank-reference.spec.ts": "presentation",
     "feedback.spec.ts": "presentation",
     "field-disc.spec.ts": "presentation",
     "forcefield-lifecycle.spec.ts": "engine",
