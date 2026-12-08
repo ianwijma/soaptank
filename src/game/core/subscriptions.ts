@@ -31,7 +31,15 @@ export interface Subscription {
   seenVersion: number;
   /** Uses since publication, as of the last look. */
   uses: number;
+  /**
+   * The date of the weekly pack this subscription came in with (decision 113: installing a pack
+   * subscribes the player to its tanks as a group), or none for a tank the player chose. The use
+   * counter tells the two apart (`use-reports.ts`).
+   */
+  pack?: string;
 }
+
+const PACK_WEEK = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * The most subscriptions a profile keeps (UNCONFIRMED: no decision names a limit; a profile keeps
@@ -180,6 +188,7 @@ function validSubscription(value: unknown): Subscription | null {
     latestVersion: latest,
     seenVersion: seen,
     uses: whole(s.uses, 0, Number.MAX_SAFE_INTEGER) ? s.uses : 0,
+    ...(typeof s.pack === 'string' && PACK_WEEK.test(s.pack) ? { pack: s.pack } : {}),
   };
 }
 

@@ -1,4 +1,5 @@
 import { createApp } from './app';
+import { runBackupCommand } from './backup';
 import { readConfig } from './config';
 import { openDatabase } from './db';
 import { JOBS, isJobName } from './jobs';
@@ -8,6 +9,22 @@ import { migrateDatabase } from './migrate';
 // The program: read the environment, open the data file, bring it up to date, serve. Run with
 // `bun run server:start` or, in the container, as the bundle `bun run server:build` makes.
 const config = readConfig();
+
+// `backup` and `restore` are commands of the data file itself (`backup.ts`): they run before the
+// file is opened for serving and bring nothing up to date. A restore must find the file closed.
+const command = process.argv[2];
+if (command === 'backup' || command === 'restore')
+  process.exit(
+    runBackupCommand(
+      command,
+      process.argv.slice(3),
+      process.env,
+      config.databasePath,
+      Date.now(),
+      () => openDatabase(config.databasePath),
+    ),
+  );
+
 const connection = openDatabase(config.databasePath);
 migrateDatabase(connection);
 

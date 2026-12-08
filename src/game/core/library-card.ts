@@ -1,0 +1,126 @@
+import { tankStats, usableFromLevel } from '../simulation/tank-stats';
+import type { PublishedLink } from './published';
+import type { LibraryEntry } from './library-order';
+import { tankCardFacts, type TankCardFacts } from './workshop-card';
+import type { WorkshopCard } from './workshop-api';
+import { decodeBuildCode } from './tank-code-v2';
+import type { TankDesign } from './types';
+
+/**
+ * What a card of My tanks says (plan, workstream G, "Library"; mockup `library.png`; decisions 119,
+ * 130, 140): the Browse card's facts for a tank of the library, so there is one card. Pure data;
+ * the screen draws it with the workshop's card.
+ *
+ * The workshop's uses are not held on the device, so a tank of the library shows a dash for the
+ * figures it has not got (UNCONFIRMED: the mockup draws numbers for published and subscribed
+ * tanks; the game keeps only the subscription's uses overall, and the player's own published tank
+ * none). A tank that was never published has no version mark.
+ */
+
+/** What a card shows where it has no figure. */
+export const NO_FIGURE = '–';
+
+/** The word on the mark of a subscribed tank. */
+export const SUBSCRIBED_MARK = 'Subscribed';
+
+export interface LibraryCard {
+  /** The card's facts, as the Browse card has them. */
+  facts: TankCardFacts;
+  /** The workshop card the facts come from (also what the card's tests read). */
+  card: WorkshopCard;
+  /** Whether the tank is a subscribed workshop tank (read-only), not one of the player's own. */
+  subscribed: boolean;
+}
+
+/** Whether a card is shown under the tier row's choice ("All" shows every card). */
+export function inTier(shown: Pick<LibraryCard, 'facts'>, tier: number | 'all'): boolean {
+  return tier === 'all' || shown.facts.tier === tier;
+}
+
+/** The roles a tank carries: a subscribed tank by the marks of its code, an own tank by its role. */
+function rolesOf(design: TankDesign, code: string | null): { player: boolean; enemy: boolean } {
+  if (code) {
+    try {
+      const build = decodeBuildCode(code);
+      return { player: build.player, enemy: build.enemy };
+    } catch {
+      // Falls through to the design's own role.
+    }
+  }
+  return { player: design.avatar, enemy: !design.avatar };
+}
+
+/**
+ * The card of a library entry. `design` is the tank drawn: an own tank's, or a subscription's read
+ * from its code (null when it cannot be read: the card still says what it can). `published` is the
+ * player's own links to the workshop, for the version mark of an own published tank.
+ */
+export function libraryCardOf(
+  entry: LibraryEntry,
+  design: TankDesign | null,
+  published: readonly PublishedLink[],
+): LibraryCard {
+  if (entry.kind === 'subscribed') {
+    const held = entry.subscription;
+    const roles = design ? rolesOf(design, held.code) : { player: false, enemy: false };
+    const stats = design
+      ? tankStats({ parts: design.parts, role: roles.player ? 'player' : 'enemy' })
+      : null;
+    const tier = stats?.tier ?? 1;
+    const card: WorkshopCard = {
+      id: held.id,
+      name: held.name,
+      publisher: { id: null, handle: held.handle },
+      version: held.version,
+      code: held.code,
+      tier,
+      fromLevel: design && roles.player ? usableFromLevel(tier, design.parts) : null,
+      usableAsEnemy: roles.enemy,
+      usableByPlayer: roles.player,
+      uses: { total: held.uses, recent: 0 },
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    return {
+      card,
+      subscribed: true,
+      // The 30 days are not kept with a subscription.
+      facts: {
+        ...tankCardFacts(card),
+        // A code that cannot be read has no tier to name.
+        ...(design ? {} : { tierLabel: NO_FIGURE }),
+        usesRecent: NO_FIGURE,
+      },
+    };
+  }
+  const tank = entry.tank;
+  const roles = rolesOf(tank, null);
+  const tier = tankStats({ parts: tank.parts, role: roles.player ? 'player' : 'enemy' }).tier;
+  const link = published.find((held) => held.localId === tank.id);
+  const card: WorkshopCard = {
+    id: tank.id,
+    name: tank.name,
+    publisher: { id: null, handle: null },
+    version: link?.version ?? 0,
+    code: '',
+    tier,
+    fromLevel: roles.player ? usableFromLevel(tier, tank.parts) : null,
+    usableAsEnemy: roles.enemy,
+    usableByPlayer: roles.player,
+    uses: { total: 0, recent: 0 },
+    createdAt: 0,
+    updatedAt: 0,
+  };
+  return {
+    card,
+    subscribed: false,
+    facts: {
+      ...tankCardFacts(card),
+      publisher: 'you',
+      // Not published: no version mark. Published: the figures are the workshop's, not held here.
+      version: link ? `v${link.version}` : '',
+      usesTotal: NO_FIGURE,
+      usesRecent: NO_FIGURE,
+    },
+  };
+}
