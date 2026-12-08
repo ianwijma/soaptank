@@ -4,9 +4,10 @@ import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 
-// The Share button (docs/v2-plan.md, "Share button"). No tank is published yet, so every share is
-// the tank's code: in the library and the arena. (The editor's own Share, with its empty-tank
-// message and its focus, is `e2e/editor-code-share.spec.ts`.)
+// The Share button (docs/v2-plan.md, "Share button"). The tanks here are not published, so every
+// share is the tank's code: in the library and the arena. (A published tank gives its workshop
+// link: `e2e/share-link.spec.ts`. The editor's own Share, with its empty-tank message and its
+// focus, is `e2e/editor-code-share.spec.ts`.)
 test.describe.configure({ mode: 'parallel' });
 
 const starter: TankDesign = builtInTanks.avatar_defaults[0];

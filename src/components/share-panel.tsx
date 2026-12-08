@@ -11,39 +11,73 @@ import { Dialog } from './ui';
 const hasShareWindow = () =>
   typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches;
 
+/** Why a tank is shared as a code instead of a link. */
+export type CodeReason = 'unpublished' | 'changed';
+
 /**
- * What the Share button opens. No tank is published yet, so there is no link to give: the panel
- * offers the tank's code and says what whoever enters it gets.
+ * What the Share button opens (plan, section 4, "Share button"). A published tank, still as it was
+ * published, is shared as the link `link` (an address of the game, with its origin); any other tank
+ * has no link to give, so the panel offers its code and says what whoever enters it gets.
+ * `reason` says why there is no link: never published, or changed since it was.
  */
-export function SharePanel({ tank, onClose }: { tank: TankDesign; onClose: () => void }) {
-  const [code, setCode] = useState(''),
-    [status, setStatus] = useState(''),
+export function SharePanel({
+  tank,
+  link,
+  reason = 'unpublished',
+  onClose,
+}: {
+  tank: TankDesign;
+  link?: string;
+  reason?: CodeReason;
+  onClose: () => void;
+}) {
+  return link ? (
+    <ShareText
+      title={tank.name || 'Soap Tank tank'}
+      label="Tank link"
+      text={link}
+      explanation="Anyone with this link sees the tank in the workshop."
+      copyName="COPY LINK"
+      copied="Tank link copied."
+      by="link"
+      onClose={onClose}
+    />
+  ) : (
+    <ShareCode tank={tank} reason={reason} onClose={onClose} />
+  );
+}
+
+/** The panel for a link: the link in a box, a copy button, and the share window where there is one. */
+function ShareText({
+  title,
+  label,
+  text,
+  explanation,
+  copyName,
+  copied,
+  by,
+  onClose,
+}: {
+  title: string;
+  label: string;
+  text: string;
+  explanation: string;
+  copyName: string;
+  copied: string;
+  by: 'link' | 'code';
+  onClose: () => void;
+}) {
+  const [status, setStatus] = useState(''),
     [shareWindow] = useState(hasShareWindow);
-  useEffect(() => {
-    let cancelled = false;
-    void encodeTankCode(tank)
-      .then((value) => {
-        if (!cancelled) setCode(value);
-      })
-      .catch((error) => {
-        if (!cancelled) setStatus(error instanceof Error ? error.message : 'Cannot share tank.');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [tank]);
   return (
     <Dialog title="Share tank" onClose={onClose}>
-      <p className="share-explanation">
-        This tank is not published, so it has no link. Share its code instead: anyone who enters the
-        code gets a copy of the tank.
-      </p>
+      <p className="share-explanation">{explanation}</p>
       <textarea
         className="tank-code"
-        aria-label="Tank code"
+        aria-label={label}
         spellCheck={false}
         readOnly
-        value={code}
+        value={text}
         onFocus={(event) => event.currentTarget.select()}
       />
       <p role="status">{status}</p>
@@ -54,15 +88,14 @@ export function SharePanel({ tank, onClose }: { tank: TankDesign; onClose: () =>
         {shareWindow ? (
           <button
             className="game-button"
-            disabled={!code}
+            disabled={!text}
             onClick={async () => {
               try {
-                // A tank the editor has not saved yet has no name.
-                await navigator.share({ title: tank.name || 'Soap Tank tank', text: code });
+                await navigator.share(by === 'link' ? { title, url: text } : { title, text });
               } catch (error) {
                 // Closing the share window without choosing is no failure.
                 if (error instanceof Error && error.name === 'AbortError') return;
-                setStatus('The share window did not open. Copy the code instead.');
+                setStatus(`The share window did not open. Copy the ${by} instead.`);
               }
             }}
           >
@@ -71,19 +104,74 @@ export function SharePanel({ tank, onClose }: { tank: TankDesign; onClose: () =>
         ) : null}
         <button
           className="game-button"
-          disabled={!code}
+          disabled={!text}
           onClick={async () => {
             try {
-              await navigator.clipboard.writeText(code);
-              setStatus('Tank code copied.');
+              await navigator.clipboard.writeText(text);
+              setStatus(copied);
             } catch {
-              setStatus('Select and copy the code from the box.');
+              setStatus(`Select and copy the ${by} from the box.`);
             }
           }}
         >
-          COPY CODE
+          {copyName}
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/** The panel for a tank with no link: its code, and what whoever enters it gets. */
+function ShareCode({
+  tank,
+  reason,
+  onClose,
+}: {
+  tank: TankDesign;
+  reason: CodeReason;
+  onClose: () => void;
+}) {
+  const [code, setCode] = useState(''),
+    [error, setError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    void encodeTankCode(tank)
+      .then((value) => {
+        if (!cancelled) setCode(value);
+      })
+      .catch((problem) => {
+        if (!cancelled) setError(problem instanceof Error ? problem.message : 'Cannot share tank.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tank]);
+  // The code is shared as text; until it is made the panel is the same box, empty.
+  return error ? (
+    <ShareText
+      title={tank.name || 'Soap Tank tank'}
+      label="Tank code"
+      text=""
+      explanation={error}
+      copyName="COPY CODE"
+      copied="Tank code copied."
+      by="code"
+      onClose={onClose}
+    />
+  ) : (
+    <ShareText
+      title={tank.name || 'Soap Tank tank'}
+      label="Tank code"
+      text={code}
+      explanation={
+        reason === 'changed'
+          ? 'This tank was changed after it was published, so its link would show the older version. Share its code instead: anyone who enters the code gets a copy of this version. To share a link, publish the new version.'
+          : 'This tank is not published, so it has no link. Share its code instead: anyone who enters the code gets a copy of the tank.'
+      }
+      copyName="COPY CODE"
+      copied="Tank code copied."
+      by="code"
+      onClose={onClose}
+    />
   );
 }

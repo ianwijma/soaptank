@@ -1,3 +1,5 @@
+import { buildIdentity, canonicalBuild, marksOfDesign } from './tank-build';
+import { decodeBuildCode } from './tank-code-v2';
 import { isWorkshopId } from './workshop-api';
 import type { Profile, TankDesign } from './types';
 
@@ -16,10 +18,45 @@ export interface PublishedLink {
   version: number;
   /** The name it was published under: it is permanent, and the library name may differ. */
   name?: string;
+  /**
+   * What the parts of the tank were when this version was published (`partsIdentity`), so Share
+   * can tell a tank that is still that version from one changed since. Absent on a link made
+   * before it was kept: that tank is taken as unchanged (UNCONFIRMED).
+   */
+  identity?: string;
+}
+
+/** A tank, of which only the parts count here. */
+type PartsOf = Pick<TankDesign, 'parts'> & Partial<TankDesign>;
+
+/**
+ * The identity of a tank's parts alone: the same build gives the same text whatever its name,
+ * author, id or roles are. Undefined for a tank whose parts cannot be made into a build.
+ */
+export function partsIdentity(tank: PartsOf): string | undefined {
+  try {
+    return buildIdentity(canonicalBuild(tank.parts, marksOfDesign(false)));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The same identity for a tank held as a code (a subscription): equal to `partsIdentity` of the
+ * tank the code makes. Undefined for a code that cannot be read.
+ */
+export function codeIdentity(code: string): string | undefined {
+  try {
+    return buildIdentity({ ...decodeBuildCode(code), ...marksOfDesign(false) });
+  } catch {
+    return undefined;
+  }
 }
 
 /** A published name is at most this long (the server's limit, in UTF-16 units to be safe). */
 const NAME_UNITS = 100;
+/** An identity is a 128-bit hash in hex. */
+const IDENTITY = /^[0-9a-f]{32}$/;
 
 const MAX_VERSION = 999_999_999;
 /** A profile keeps at most this many links: one per own tank. */
@@ -27,8 +64,11 @@ export const PUBLISHED_MAX = 200;
 
 /**
  * The profile with a published version noted: a new link, or the newer version on the old one.
- * The name stays what it was when none is given. A profile with all its links takes the new one
- * and lets go of the oldest: a publish that went through is never left unnoted.
+ * The name stays what it was when none is given, and so does the identity of the parts: a publish
+ * gives the identity of what it sent (`partsIdentity`), a link only moved to a saved copy of the
+ * tank gives none and keeps the one of the version published (`null`: a publish whose parts have no
+ * identity, which drops the old one). A profile with all its links takes
+ * the new one and lets go of the oldest: a publish that went through is never left unnoted.
  */
 export function recordPublished(
   profile: Profile,
@@ -36,6 +76,7 @@ export function recordPublished(
   id: string,
   version: number,
   name?: string,
+  identity?: string | null,
 ): Profile {
   if (!isWorkshopId(id) || !Number.isInteger(version) || version < 1 || version > MAX_VERSION)
     return profile;
@@ -45,6 +86,13 @@ export function recordPublished(
   const kept = others.slice(Math.max(0, others.length - PUBLISHED_MAX + 1));
   const shown =
     name !== undefined && name !== '' && name.length <= NAME_UNITS ? name : before?.name;
+  // `null`: a publish whose parts have no identity: the old one stands for an older version.
+  const heldIdentity =
+    identity === null
+      ? undefined
+      : identity !== undefined && IDENTITY.test(identity)
+        ? identity
+        : before?.identity;
   return {
     ...profile,
     published: [
@@ -55,6 +103,7 @@ export function recordPublished(
         // Never an older version than the one noted already.
         version: Math.max(version, before?.version ?? 0),
         ...(shown !== undefined ? { name: shown } : {}),
+        ...(heldIdentity !== undefined ? { identity: heldIdentity } : {}),
       },
     ],
   };
@@ -62,7 +111,7 @@ export function recordPublished(
 
 /** The link of an own tank of this workshop id, if its library tank is still there. */
 export function ownPublished(
-  profile: Pick<Profile, 'published' | 'tanks'>,
+  profile: { readonly published: readonly PublishedLink[]; readonly tanks: readonly TankDesign[] },
   id: string,
 ): { link: PublishedLink; tank: TankDesign } | null {
   const link = profile.published.find((held) => held.id === id);
@@ -77,7 +126,7 @@ export function ownPublished(
  * link by the workshop id, not by the id the editor opened on.
  */
 export function editedLink(
-  profile: Pick<Profile, 'published'>,
+  profile: { readonly published: readonly PublishedLink[] },
   editor: { initialId: string; publishedId?: string },
 ): PublishedLink | undefined {
   return (
@@ -85,6 +134,24 @@ export function editedLink(
       ? profile.published.find((held) => held.id === editor.publishedId)
       : undefined) ?? profile.published.find((held) => held.localId === editor.initialId)
   );
+}
+
+/**
+ * What Share gives for a tank of the player's own (plan, section 4, "Share button"): the workshop
+ * link of the published tank while the tank is still the version published, else its code, with the
+ * reason. A link that holds no identity (made before it was kept) counts as unchanged.
+ */
+export type OwnShare =
+  | { kind: 'link'; id: string; version: number }
+  | { kind: 'code'; reason: 'unpublished' | 'changed' };
+export function ownShare(
+  link: Pick<PublishedLink, 'id' | 'version' | 'identity'> | null | undefined,
+  tank: PartsOf,
+): OwnShare {
+  if (!link) return { kind: 'code', reason: 'unpublished' };
+  if (link.identity !== undefined && partsIdentity(tank) !== link.identity)
+    return { kind: 'code', reason: 'changed' };
+  return { kind: 'link', id: link.id, version: link.version };
 }
 
 /**
@@ -99,7 +166,7 @@ export function validPublished(value: unknown, tanks: readonly TankDesign[]): Pu
   const kept: PublishedLink[] = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const { id, localId, version, name } = entry as Record<string, unknown>;
+    const { id, localId, version, name, identity } = entry as Record<string, unknown>;
     if (!isWorkshopId(id) || typeof localId !== 'string' || !own.has(localId)) continue;
     if (!Number.isInteger(version) || (version as number) < 1 || (version as number) > MAX_VERSION)
       continue;
@@ -111,6 +178,7 @@ export function validPublished(value: unknown, tanks: readonly TankDesign[]): Pu
       localId,
       version: version as number,
       ...(typeof name === 'string' && name !== '' && name.length <= NAME_UNITS ? { name } : {}),
+      ...(typeof identity === 'string' && IDENTITY.test(identity) ? { identity } : {}),
     });
     if (kept.length >= PUBLISHED_MAX) break;
   }

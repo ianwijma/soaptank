@@ -30,6 +30,16 @@ export const roundedToBuild = (parts: TankPart[], avatar = true): TankPart[] =>
       { input: JSON.stringify({ parts, avatar }), encoding: 'utf8' },
     ),
   );
+/** The identity of a tank's parts, as a publish notes it in the profile's `published` link. */
+export const partsIdentityOf = (parts: TankPart[]): string =>
+  execFileSync(
+    'bun',
+    [
+      '-e',
+      "import { partsIdentity } from './src/game/core/published'; console.log(partsIdentity({ parts: await Bun.stdin.json() }));",
+    ],
+    { input: JSON.stringify(parts), encoding: 'utf8' },
+  ).trim();
 /** What a part is apart from its key: its twin is the index of the part it names. */
 export const shapeOf = (parts: TankPart[]) =>
   parts.map(({ key: _key, twin, ...rest }) => ({
