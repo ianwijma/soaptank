@@ -67,3 +67,16 @@ export function readPastedTank(text: string): PastedTank {
   if (reference) return { kind: 'reference', reference };
   return { kind: 'code', build: decodeBuildCode(clean) };
 }
+/**
+ * The workshop reference in pasted text, or null for anything else: a full code, an old code (which
+ * `readPastedTank` cannot read, and the code window converts), or text that is neither. Never throws,
+ * so the window can ask it of every paste and go on to read the text as a code.
+ */
+export function pastedReference(text: string): WorkshopReference | null {
+  try {
+    const pasted = readPastedTank(text);
+    return pasted.kind === 'reference' ? pasted.reference : null;
+  } catch {
+    return null;
+  }
+}

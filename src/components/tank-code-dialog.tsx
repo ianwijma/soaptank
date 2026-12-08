@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { drivableInArena } from '@/game/core/arena-setup';
 import type { TankDesign } from '@/game/core/types';
+import { pastedReference, type WorkshopReference } from '@/game/core/workshop-reference';
 import { decodeTankCode } from '@/game/services/tank-code';
 import { tankStats } from '@/game/simulation/tank-stats';
 import { TankPreview } from './tank-preview';
@@ -23,14 +24,19 @@ function tankFacts(design: TankDesign): [string, string][] {
 /**
  * The "enter tank code" window (plan, section 4). The player pastes a code and sees the tank it
  * holds, drawn, with its facts. From there the tank is copied to the library, and where the caller
- * offers it, tried in the arena. A code that cannot be read says why and changes nothing.
+ * offers it, tried in the arena. A workshop link or reference pasted instead opens that tank's
+ * workshop page ("Both kinds of code"); it adds nothing to the library. A code that cannot be read
+ * says why and changes nothing.
  */
 export function TankCodeDialog({
   onImport,
   onLoad,
   onTry,
+  onReference,
   onClose,
 }: {
+  /** A pasted workshop reference opens that tank's page; the caller leaves for the workshop. */
+  onReference: (reference: WorkshopReference) => void;
   /** Copies the tank to the library; absent where the window does not offer it. */
   onImport?: (t: TankDesign) => void;
   /** Offers "load in editor": the pasted tank becomes the editor's work, one undo step. */
@@ -43,7 +49,9 @@ export function TankCodeDialog({
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     // The tank the pasted code holds, once it has been read.
-    [shown, setShown] = useState<TankDesign | null>(null);
+    [shown, setShown] = useState<TankDesign | null>(null),
+    // Set when the pasted text is a workshop link or reference instead of a code.
+    [reference, setReference] = useState<WorkshopReference | null>(null);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -54,6 +62,9 @@ export function TankCodeDialog({
   // The code is read as it is pasted, so the tank is on screen before any button is pressed.
   useEffect(() => {
     setShown(null);
+    const pasted = pastedReference(code);
+    setReference(pasted);
+    if (pasted) return setError('');
     if (!code.trim()) return setError('');
     let current = true;
     decodeTankCode(code).then(
@@ -91,7 +102,8 @@ export function TankCodeDialog({
           ? 'Paste a tank code to see the tank, then load it into the editor. You can undo it.'
           : onTry
             ? 'Paste a tank code to see the tank, then copy it to your library or try it in the arena.'
-            : 'Paste a tank code to see the tank, then copy it to your library.'}
+            : 'Paste a tank code to see the tank, then copy it to your library.'}{' '}
+        A link to a tank in the workshop opens its page.
       </p>
       <textarea
         // Shorter once the tank is shown, so the tank and the buttons stay in the window.
@@ -105,6 +117,12 @@ export function TankCodeDialog({
       {error ? (
         <p className="form-error" role="alert">
           {error}
+        </p>
+      ) : null}
+      {reference ? (
+        <p role="status">
+          This is a link to a tank in the workshop. Opening it shows the tank's page; nothing is
+          added to your library.
         </p>
       ) : null}
       {shown ? (
@@ -128,7 +146,18 @@ export function TankCodeDialog({
         <button className="text-button" onClick={onClose}>
           Back
         </button>
-        {onTry ? (
+        {reference ? (
+          <button
+            className="game-button"
+            onClick={() => {
+              onReference(reference);
+              onClose();
+            }}
+          >
+            OPEN IN WORKSHOP
+          </button>
+        ) : null}
+        {onTry && !reference ? (
           <button
             className="game-button"
             disabled={busy || !code}
@@ -143,7 +172,7 @@ export function TankCodeDialog({
             TRY IT
           </button>
         ) : null}
-        {onImport ? (
+        {onImport && !reference ? (
           <button
             className="game-button"
             disabled={busy || !code}
@@ -157,7 +186,7 @@ export function TankCodeDialog({
             {busy ? 'READING…' : 'COPY TO LIBRARY'}
           </button>
         ) : null}
-        {onLoad ? (
+        {onLoad && !reference ? (
           <button
             className="game-button"
             disabled={busy || !code}

@@ -118,6 +118,7 @@ import { EditorScreen } from './editor/editor-screen';
 import { WorkshopScreen } from './workshop/workshop-screen';
 import { workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
 import { editedLink, recordPublished } from '@/game/core/published';
+import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
 import type { CreatorSaveResult } from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
@@ -920,6 +921,23 @@ export default function GameShell() {
     editorLeft.current = true;
     setEditor(null);
     setWorkshopPlace(workshopTail({ page: 'tank', id: result.id, version: null }));
+    showScreen('workshop');
+  }
+  /**
+   * A workshop link or reference pasted into an "enter tank code" window (plan, "Both kinds of
+   * code"): the workshop opens on that tank's page. Nothing is subscribed to or added. Back leads
+   * to My tanks from there, and to the menu from the arena or the editor; an editor's work stays as
+   * the draft it already is, and the arena's field is dropped, as any other way out does.
+   */
+  function openReferencePage(reference: WorkshopReference) {
+    if (editor) {
+      editorLeft.current = true;
+      setEditor(null);
+    }
+    setWorkshopFrom(screen === 'library' ? 'library' : 'menu');
+    setWorkshopPlace(
+      workshopTail({ page: 'tank', id: reference.id, version: reference.version ?? null }),
+    );
     showScreen('workshop');
   }
   /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
@@ -1762,6 +1780,7 @@ export default function GameShell() {
                     }}
                     onImportTank={copyToLibrary}
                     onTryTank={tryInArena}
+                    onReference={openReferencePage}
                     onRestart={restartArena}
                   />
                 ) : null}
@@ -2015,6 +2034,7 @@ export default function GameShell() {
                 }
           }
           onTestInArena={testFromEditor}
+          onReference={openReferencePage}
           exitGuard={exitGuard}
         />
       ) : null}
@@ -2035,6 +2055,7 @@ export default function GameShell() {
           onWorkshop={() => openWorkshopFrom('library')}
           onEdit={(t) => edit(t)}
           onTry={tryInArena}
+          onReference={openReferencePage}
           onImport={copyToLibrary}
           accountSection={
             accountView.state.status === 'in' ? (
