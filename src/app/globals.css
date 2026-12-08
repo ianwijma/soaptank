@@ -686,16 +686,16 @@ p {
    page's own "New" pill (white glass, teal letters), at the orb's upper right. */
 .menu-new-tag {
   position: absolute;
-  top: -8px;
-  right: -13px;
+  top: -14px;
+  right: -16px;
   padding: 1px 6px;
   border: 1px solid #ffffffb3;
   border-radius: 999px;
   background: #ffffffd9;
   box-shadow: 0 0 8px #ffffff66;
   color: #1f7a93;
-  /* At least 10 screen pixels, so that it stays readable where the stage is shrunk (a phone). */
-  font-size: max(9px, calc(10px / var(--stage-fit)));
+  /* At least 8 screen pixels, so that it stays readable where the stage is shrunk (a phone). */
+  font-size: max(9px, calc(8px / var(--stage-fit)));
   font-weight: bold;
   letter-spacing: 0.6px;
   line-height: 1.3;
