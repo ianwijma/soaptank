@@ -23,6 +23,7 @@ import {
   drivableInArena,
 } from '@/game/core/arena-setup';
 import { communityTanks, enemySourcesOf, type EnemySources } from '@/game/core/enemy-sources';
+import { withEditedTank, withoutEditedTank } from '@/game/core/editor-play';
 import { EnemySourcesScreen } from './enemy-sources-screen';
 import type { Pace } from '@/game/services/slow-motion';
 import { ArenaPanel } from './arena-panel';
@@ -305,6 +306,11 @@ export default function GameShell() {
   const opponentToPlace = useRef(false);
   // The editor a test in the arena started from: leaving the arena returns to it, with its work.
   const arenaReturn = useRef<EditorContext | null>(null);
+  // The editor a quick-play run started from (F7): leaving the run returns to it, with its work.
+  // `runExtra` is the tank being edited, which that one run holds beside the library's tanks
+  // without it being saved (null for any other run).
+  const runReturn = useRef<EditorContext | null>(null);
+  const runExtra = useRef<TankDesign | null>(null);
   // Whether the device refused the latest draft the editor handed on.
   const draftRefused = useRef(false);
   // The arena's two switches across a restart, read by the next World; null otherwise.
@@ -537,7 +543,10 @@ export default function GameShell() {
       world.command({
         type: 'set-avatar-library',
         // The player's own tanks and the subscribed ones whose role is the player's (G13).
-        designs: [...profile.tanks, ...subscribed].filter((tank) => tank.avatar),
+        designs: [
+          ...withEditedTank(profile.tanks, runExtra.current),
+          ...withoutEditedTank(subscribed, runExtra.current),
+        ].filter((tank) => tank.avatar),
       });
   }, [world, profile?.tanks, subscribed]);
   /** Saves the profile and shows whether the browser took it. */
@@ -679,17 +688,22 @@ export default function GameShell() {
    * `replace` takes the old run save's place; without it that save is left as it is. The enemy
    * sources are the run's for good: the world copies them and its save keeps them. A run that
    * `counts` is a new one: the workshop tanks of its enemy sources are counted as used (G9). The
-   * restart after a game update goes on with the run it replaces and counts nothing.
+   * restart after a game update goes on with the run it replaces and counts nothing. `edited`: the
+   * tank of the editor a quick play was started from, which this run holds as if it were in the
+   * library (it is not saved).
    */
   function beginRun(
     sources: EnemySources,
     history: TankDesign[],
     replace: boolean,
     counts = false,
+    edited: TankDesign | null = null,
   ) {
     if (!profile) return;
+    runExtra.current = edited;
+    const tanks = withEditedTank(profile.tanks, edited);
     // The designs are copied into the run: a version picked later does not change it (G13).
-    const localTanks = communityTanks(sources, profile.tanks, subscribedEnemies);
+    const localTanks = communityTanks(sources, tanks, withoutEditedTank(subscribedEnemies, edited));
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
@@ -709,7 +723,7 @@ export default function GameShell() {
         undefined,
         stage.effects,
         profileClass,
-        [...profile.tanks, ...subscribed].filter((tank) => tank.avatar),
+        [...tanks, ...withoutEditedTank(subscribed, edited)].filter((tank) => tank.avatar),
         undefined,
         profile.secondaryHelpSeen,
         false,
@@ -770,6 +784,7 @@ export default function GameShell() {
       const reached = next.progression.history.length - 1;
       if (reached > 0) profileClass.recordUpgrade(reached);
       savedLibrary.current = { world: next, tanks: profile.tanks, subscribed };
+      runExtra.current = null;
       // The restore moved the field before anything listened: the background follows now.
       stage.background.move(next.player.x, next.player.y);
       // Saving over the backup of a newer save would push that save out: nothing is written.
@@ -795,7 +810,12 @@ export default function GameShell() {
       slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
     // The highest level only goes up: a fresh run replaces the history and never lowers it.
-    next.onProgression = (history) => updateProfile((p) => recordProgression(p, history));
+    // A run started from the editor is a try-out of a tank that is not saved: the levels it reaches
+    // do not enter the profile, which would then name a tank the library does not have.
+    const triedOut = runReturn.current !== null;
+    next.onProgression = (history) => {
+      if (!triedOut) updateProfile((p) => recordProgression(p, history));
+    };
     next.onAchievement = (name) =>
       updateProfile((p) => ({ ...p, achievements: [...new Set([...p.achievements, name])] }));
     next.onUpgradeMenuOpen = () => {
@@ -811,6 +831,8 @@ export default function GameShell() {
         winRef.current = null;
         setWin(null);
         if (action === 'continue') next.command({ type: 'continue-after-win' });
+        // A run started from the editor goes back to it (the browser's Back, which `run` answers).
+        else if (runReturn.current) window.history.back();
         else {
           // The run's save stays. A boss field's bubbles are still held by the win screen.
           keeper.current?.leave();
@@ -987,6 +1009,47 @@ export default function GameShell() {
     });
     showScreen('creator');
   }
+  /**
+   * The editor's "Play" (row F7): quick play, as the menu's Play starts it (a normal run from the
+   * basic tank, with the enemy sources used last), holding the tank as it is in the editor, saved or
+   * not. A saved run is left alone: this run is then not saved (`beginRun`, `replace` false), and
+   * the run's own notice says so. Leaving the run returns to the editor (`leaveRunToEditor`).
+   */
+  function playFromEditor(tank: TankDesign) {
+    if (!editor || !profile) return;
+    runReturn.current = editor;
+    setEditor(null);
+    beginRun(profile.enemySources, [], false, true, tank);
+  }
+  /** The editor a run was started from, with the work, undo and redo the session holds. */
+  function leaveRunToEditor() {
+    const back = runReturn.current;
+    if (!back) return;
+    runReturn.current = null;
+    runExtra.current = null;
+    // The run is left as the pause menu's Main menu leaves it: its save stays, its World goes.
+    upgradeRef.current?.menu.dispose();
+    upgradeRef.current = null;
+    setUpgrade(null);
+    // The win screen listens to the stage until it is disposed (a Back while it is up).
+    winRef.current?.dispose();
+    winRef.current = null;
+    setWin(null);
+    world?.command({ type: 'pause' });
+    keeper.current?.leave();
+    keeper.current = null;
+    if (world) {
+      world.onWinScreenOpen = () => {};
+      world.onUpgradeMenuOpen = () => {};
+    }
+    setWorld(null);
+    // Back can come with the pause screen's settings open: they are saved first, as the arena's
+    // exit does (`showScreen`).
+    if (overlay === 'settings' && profile) persist(profile);
+    setOverlay(null);
+    setMusicRequest({ mode: 'menu' });
+    backToEditor(back);
+  }
   function openUpgradeMenu(target: World, automatic: boolean) {
     upgradeRef.current?.menu.dispose();
     const menu = new UpgradeMenu(stage, () => {
@@ -1015,7 +1078,8 @@ export default function GameShell() {
     // An arena test started in the editor ends where the browser's Back does: the editor's entry
     // before the arena's. The traversal is handled like any Back (`backToEditor`), so the history
     // holds no second editor entry that Back would bounce off.
-    if (arenaReturn.current) {
+    // A run started from the editor leaves the same way (`leaveRunToEditor`).
+    if (arenaReturn.current || runReturn.current) {
       window.history.back();
       return;
     }
@@ -1283,6 +1347,8 @@ export default function GameShell() {
     return {
       screen,
       returnTo: editor?.returnTo ?? null,
+      // A run started from the editor may be left by the browser's Back, back to that editor.
+      editorRun: screen === 'game' && runReturn.current !== null,
       // The selector has no address of its own: it counts like a dialog on the menu.
       dialogOpen: screen === 'menu' && overlay !== null,
       busy: menuMotion.busy,
@@ -1469,6 +1535,7 @@ export default function GameShell() {
         // Back from an arena test returns to the editor it started from.
         const back = arenaReturn.current;
         if (back) backToEditor(back);
+        else if (runReturn.current) leaveRunToEditor();
         else openEditorOn(command.tank);
       } else if (command.action === 'open-arena') openArenaOn(command.tank);
       else if (command.action === 'open-workshop') {
@@ -2035,6 +2102,7 @@ export default function GameShell() {
           }
           onTestInArena={testFromEditor}
           onReference={openReferencePage}
+          onPlay={playFromEditor}
           exitGuard={exitGuard}
         />
       ) : null}

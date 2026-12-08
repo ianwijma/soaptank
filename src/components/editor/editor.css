@@ -57,6 +57,17 @@
   width: 44px;
   border-radius: 50%;
 }
+/* Six pills share the bar (Play, row F7, is the sixth): a little closer, so a 1200 px window keeps
+   them on one row. */
+.editor-top {
+  column-gap: 8px;
+}
+.editor-top > .editor-pill {
+  padding: 0 14px;
+}
+.editor-top > .editor-pill.primary {
+  padding: 0 18px;
+}
 .editor-pill:hover:not(:disabled),
 .editor-orb:hover:not(:disabled) {
   background: #c9faff50;
