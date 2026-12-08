@@ -85,6 +85,14 @@ const usesArrows = (target: EventTarget | null) =>
 
 /** The highest tier a tank may have in the standalone editor. */
 const MAX_TIER = 6;
+/**
+ * A brand-new tank, the one the menu's creator opens (decision 169): it starts with both role
+ * boxes ticked, so its one role is the player's (decision 40: the stats and the parts on offer
+ * follow "usable by the player"). A tank that is already stored, a code's tank and a draft that
+ * holds roles keep the roles they have.
+ */
+const startsWithBothRoles = (tank: TankDesign) => tank.id === 'new' && savedRoles(tank) === null;
+const BOTH_ROLES: TankRoles = { enemy: true, player: true };
 /** The mirror mode new parts are placed with until the player picks one: today's top-bottom. */
 const FIRST_MIRROR_MODE: MirrorMode = 'top-bottom';
 
@@ -162,7 +170,10 @@ export function EditorScreen({
   /** Holds the exit request for the browser's Back; the editor has no dialog to ask first. */
   exitGuard?: { current: (() => boolean) | null };
 }) {
-  const [design, setDesign] = useState<TankDesign>(() => structuredClone(initial));
+  const [design, setDesign] = useState<TankDesign>(() => ({
+    ...structuredClone(initial),
+    ...(startsWithBothRoles(initial) ? { avatar: true } : {}),
+  }));
   const [timeline, setTimeline] = useState<EditorTimeline>(() => ({
     history: initialHistory ?? initialEditorSnapshots(initial.parts),
     redo: initialRedo ?? [],
@@ -205,8 +216,10 @@ export function EditorScreen({
   const savedTank = useRef<TankDesign | null>(null);
   // The roles the player ticked in the Save step (decision 40): null until they have (or the
   // tank's code holds some), then the tank is saved with both marks in its code. Until then the
-  // boxes show the one role the tank has.
-  const [roles, setRoles] = useState<TankRoles | null>(() => savedRoles(initial));
+  // boxes show the one role the tank has. A brand-new tank has both ticked from the start (169).
+  const [roles, setRoles] = useState<TankRoles | null>(() =>
+    startsWithBothRoles(initial) ? BOTH_ROLES : savedRoles(initial),
+  );
   // What the last button press could not do, said in words until the next press.
   const [notice, setNotice] = useState('');
   // In a run the tank is the player's, whatever its stored role says (the level's budget and the

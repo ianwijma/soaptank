@@ -215,6 +215,11 @@ test('an unfinished or invalid build says what is missing and stays in the edito
 
   // Nothing on the tank.
   await page.getByRole('button', { name: 'Test in arena', exact: true }).click();
+  // A new tank has both role boxes ticked (decision 169): it is the player's, so it asks for a
+  // weapon first. With "by the player" unticked it is an enemy and asks for a bubble.
+  await expect(notice).toHaveText('You must have at least 1 weapon to test an Avatar tank');
+  await page.getByTestId('editor-roles').getByRole('checkbox', { name: 'by the player' }).uncheck();
+  await page.getByRole('button', { name: 'Test in arena', exact: true }).click();
   await expect(notice).toHaveText('You must have at least 1 bubble to test a tank');
   await expect(arena(page)).toHaveCount(0);
 
