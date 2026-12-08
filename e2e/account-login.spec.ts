@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { fakeAccountApi, rememberLogin, defaultAccount } from './helpers/account-fake';
 import { waitForMainMenu } from './helpers/main-menu';
 import { openSettings } from './helpers/journey/settings';
+import { openEditor, placePart, saveTank } from './helpers/journey/editor';
 
 // Workstream G, G18: login from the client. A fake API stands in for the real one and a fake login
 // for Discord (`helpers/account-fake.ts`): the start address sends the browser straight back with
@@ -141,8 +142,13 @@ test('Tab stays in the dialog, also past a link: the last link wraps to the firs
   await pill(page).click();
   const box = dialog(page);
   await expect(box.getByRole('link', { name: 'Appeal on Discord' })).toBeVisible();
-  // Tab goes through the link on its way, and Done wraps to the cross.
+  // Tab goes through the name field (its Save button is off while nothing changed) and the link
+  // on its way, and Done wraps to the cross.
   await box.getByRole('button', { name: 'Close' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(box.getByRole('textbox', { name: 'Your name' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(box.getByRole('button', { name: 'Save name' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(box.getByRole('link', { name: 'Appeal on Discord' })).toBeFocused();
   await box.getByRole('button', { name: 'Done' }).focus();
@@ -271,4 +277,109 @@ test('a banned account may still delete its account, and sees the reason and the
     'Your account is deleted',
   );
   expect(api.requests).toContain('POST /me/delete-account');
+});
+
+// Decision 171: the profile's name is set in the account window, logged in or not; it is the
+// author of new tanks (decision 157). The public handle (decision 121) is a separate name.
+const storedName = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).name as string);
+
+test('"Your name": set logged out, kept over a reload, and the author of the tanks built next', async ({
+  page,
+}) => {
+  await fakeAccountApi(page);
+  await toMenu(page);
+  await pill(page).click();
+  const field = dialog(page).getByRole('textbox', { name: 'Your name' });
+  const save = dialog(page).getByRole('button', { name: 'Save name' });
+  await expect(field).toHaveValue('Player');
+  // Nothing changed: nothing to save.
+  await expect(save).toBeDisabled();
+  await field.fill('  Ada  ');
+  await save.click();
+  await expect(dialog(page).locator('.account-name-saved')).toHaveText('Name saved.');
+  await expect(field).toHaveValue('Ada');
+  await expect(save).toBeDisabled();
+  expect(await storedName(page)).toBe('Ada');
+  await dialog(page).getByRole('button', { name: 'Not now' }).click();
+  // The tank built next is by that name.
+  await openEditor(page);
+  await placePart(page, 'Small Bubble');
+  await saveTank(page, 'Named Minnow');
+  const authors = await page.evaluate(() =>
+    (
+      JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks as {
+        name: string;
+        author: string;
+      }[]
+    )
+      .filter((tank) => tank.name === 'Named Minnow')
+      .map((tank) => tank.author),
+  );
+  expect(authors).toEqual(['Ada']);
+  // A reload: the name is still there.
+  await page.reload();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await pill(page).click();
+  await expect(dialog(page).getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada');
+});
+
+test('"Your name" refuses an empty name and says so; the name stays as it was', async ({
+  page,
+}) => {
+  await fakeAccountApi(page);
+  await toMenu(page);
+  await pill(page).click();
+  const field = dialog(page).getByRole('textbox', { name: 'Your name' });
+  await field.fill('   ');
+  await dialog(page).getByRole('button', { name: 'Save name' }).click();
+  await expect(dialog(page).getByRole('alert')).toHaveText('A name has 1 to 40 characters.');
+  expect(await storedName(page)).toBe('Player');
+  // The field takes no more than 40 characters.
+  await field.fill('x'.repeat(60));
+  await expect(field).toHaveValue('x'.repeat(40));
+  // The refusal goes away with the next typing.
+  await expect(dialog(page).getByRole('alert')).toHaveCount(0);
+});
+
+test('"Your name" saved from the keyboard keeps the focus in the dialog, so Escape still closes it', async ({
+  page,
+}) => {
+  await fakeAccountApi(page);
+  await toMenu(page);
+  await pill(page).click();
+  const field = dialog(page).getByRole('textbox', { name: 'Your name' });
+  const save = dialog(page).getByRole('button', { name: 'Save name' });
+  await field.fill('Cy');
+  await page.keyboard.press('Tab');
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog(page).locator('.account-name-saved')).toHaveText('Name saved.');
+  expect(await storedName(page)).toBe('Cy');
+  // Nothing left to save, and the focus did not leave the button.
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test('"Your name" is not the handle: logged in, each keeps its own, and Enter saves', async ({
+  page,
+}) => {
+  await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await toMenu(page);
+  await pill(page).click();
+  await expect(dialog(page).getByTestId('account-name')).toContainText('ann');
+  const field = dialog(page).getByRole('textbox', { name: 'Your name' });
+  await expect(field).toHaveValue('Player');
+  await field.fill('Bea');
+  await field.press('Enter');
+  await expect(dialog(page).locator('.account-name-saved')).toHaveText('Name saved.');
+  expect(await storedName(page)).toBe('Bea');
+  // The handle and the pill are untouched.
+  await expect(dialog(page).getByTestId('account-name')).toContainText('ann');
+  await dialog(page).getByRole('button', { name: 'Done' }).click();
+  await expect(pill(page)).toHaveText('ann');
 });

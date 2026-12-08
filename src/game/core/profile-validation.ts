@@ -182,6 +182,15 @@ export function validName(value: unknown): string {
   return name.length >= 1 && name.length <= PROFILE_NAME_MAX ? name : DEFAULT_PROFILE_NAME;
 }
 
+/**
+ * A name the player typed (the account window's "Your name"): trimmed, 1 to 40 characters. Null
+ * when it is not one, so the caller can say so instead of storing the default name (`validName`).
+ */
+export function typedProfileName(value: string): string | null {
+  const name = value.trim();
+  return name.length >= 1 && name.length <= PROFILE_NAME_MAX ? name : null;
+}
+
 /** The level a progression history has reached: its length minus 1, between 0 and `MAX_LEVEL`. */
 export function levelOfProgression(progression: readonly unknown[]): number {
   return Math.min(MAX_LEVEL, Math.max(0, progression.length - 1));

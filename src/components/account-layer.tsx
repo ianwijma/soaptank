@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { PROFILE_NAME_MAX } from '@/game/core/profile-validation';
 import type { AccountSession } from '@/game/services/account-session';
 import { Dialog } from './ui';
 import './editor/editor.css';
@@ -53,9 +54,10 @@ export function AccountPill({
   opensPage?: boolean;
 }) {
   const { state } = useAccountState(session);
-  // A build without the API's address has no login to offer, so no pill to a dead end.
-  if (state.status === 'out' && !session.canLogin()) return null;
-  const label = pillLabel(state);
+  // A build without the API's address has no login to offer, so no pill to a dead end. The menu's
+  // pill stays: the dialog behind it holds "Your name" (decision 171), which needs no login.
+  if (state.status === 'out' && !session.canLogin() && placement !== 'corner') return null;
+  const label = state.status === 'out' && !session.canLogin() ? 'Account' : pillLabel(state);
   return (
     <button
       type="button"
@@ -75,17 +77,86 @@ export function AccountPill({
       onClick={onOpen}
     >
       <span className="account-pill-dot" aria-hidden="true" />
-      {pillLabel(state)}
+      {label}
     </button>
+  );
+}
+
+/**
+ * "Your name" (decision 171): the profile's name, which is the author of the tanks built from now
+ * on. It is set here, logged in or not. It is not the public handle (decision 121), which is
+ * picked when publishing. `onRename` answers with the reason when the name is not accepted.
+ */
+function NameField({
+  name,
+  onRename,
+}: {
+  name: string;
+  onRename: (name: string) => string | null;
+}) {
+  const id = useId();
+  const [text, setText] = useState(name),
+    [error, setError] = useState(''),
+    [saved, setSaved] = useState(false);
+  const changed = text.trim() !== name;
+  return (
+    <form
+      className="account-name"
+      onSubmit={(event) => {
+        event.preventDefault();
+        // Nothing changed: nothing to save (the button says so with aria-disabled and stays in
+        // the Tab order, so a keyboard press on it never drops the focus out of the dialog).
+        if (!changed) return;
+        const problem = onRename(text);
+        setError(problem ?? '');
+        setSaved(problem === null);
+        if (problem === null) setText(text.trim());
+      }}
+    >
+      <label htmlFor={id}>Your name</label>
+      <div className="account-name-row">
+        <input
+          id={id}
+          value={text}
+          maxLength={PROFILE_NAME_MAX}
+          autoComplete="off"
+          onChange={(event) => {
+            setText(event.target.value);
+            setSaved(false);
+            setError('');
+          }}
+        />
+        <button type="submit" className="editor-pill" aria-disabled={!changed || undefined}>
+          Save name
+        </button>
+      </div>
+      <p className="account-name-note">
+        The author of the tanks you build. Your public handle is a separate name.
+      </p>
+      {/* Always in the page, so a screen reader announces the words when they arrive. */}
+      <p className="account-name-saved" role="status">
+        {saved && !changed ? 'Name saved.' : ''}
+      </p>
+      {error ? (
+        <p className="account-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </form>
   );
 }
 
 export function AccountDialog({
   session,
   onClose,
+  profileName,
+  onRename,
 }: {
   session: AccountSession;
   onClose: () => void;
+  /** The profile's name, and how to change it (decision 171). */
+  profileName: string;
+  onRename: (name: string) => string | null;
 }) {
   const { state, error } = useAccountState(session);
   const [busy, setBusy] = useState(false);
@@ -126,6 +197,7 @@ export function AccountDialog({
         className="glass-dialog account-dialog"
         busy={busy}
       >
+        <NameField name={profileName} onRename={onRename} />
         {state.status === 'in' ? (
           <>
             <p className="account-line" data-testid="account-name">
@@ -264,35 +336,49 @@ export function AccountDialog({
                 ? 'Your account is deleted and you are logged out. Log in with Discord again whenever you want it back.'
                 : ''}
             </p>
-            <p className="account-line" aria-live="polite">
-              {state.status === 'checking'
-                ? 'Checking your login…'
-                : 'Log in with Discord to publish your tanks.'}
-            </p>
-            <p>
-              A login also keeps a library of your tanks that follows you to other devices. Playing,
-              browsing and subscribing never need one.
-            </p>
-            {offline ? (
-              <p className="account-error" role="alert">
-                Login is not available in this build.
-              </p>
-            ) : null}
-            <div className="account-actions">
-              <button type="button" className="editor-pill" onClick={onClose}>
-                Not now
-              </button>
-              <button
-                type="button"
-                className="editor-pill primary"
-                disabled={state.status === 'checking'}
-                onClick={() => {
-                  if (!session.login()) setOffline(true);
-                }}
-              >
-                Log in with Discord
-              </button>
-            </div>
+            {state.status !== 'checking' && !session.canLogin() ? (
+              // A build without the API's address: only the name is here (decision 171).
+              <>
+                <p className="account-line">Login is not available in this build.</p>
+                <div className="account-actions">
+                  <button type="button" className="editor-pill primary" onClick={onClose}>
+                    Close
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="account-line" aria-live="polite">
+                  {state.status === 'checking'
+                    ? 'Checking your login…'
+                    : 'Log in with Discord to publish your tanks.'}
+                </p>
+                <p>
+                  A login also keeps a library of your tanks that follows you to other devices.
+                  Playing, browsing and subscribing never need one.
+                </p>
+                {offline ? (
+                  <p className="account-error" role="alert">
+                    Login is not available in this build.
+                  </p>
+                ) : null}
+                <div className="account-actions">
+                  <button type="button" className="editor-pill" onClick={onClose}>
+                    Not now
+                  </button>
+                  <button
+                    type="button"
+                    className="editor-pill primary"
+                    disabled={state.status === 'checking'}
+                    onClick={() => {
+                      if (!session.login()) setOffline(true);
+                    }}
+                  >
+                    Log in with Discord
+                  </button>
+                </div>
+              </>
+            )}
           </>
         )}
       </Dialog>
