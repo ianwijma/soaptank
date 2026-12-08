@@ -5,7 +5,11 @@ import { importOffer, type ImportItem } from '@/game/core/account-login';
 import type { TankDesign } from '@/game/core/types';
 import { AccountError, type AccountClient } from '@/game/services/account-client';
 import { accountTankDesign, type CopyAccountTank } from '@/game/services/account-library';
-import { TankPreview } from './tank-preview';
+import { libraryCardOf } from '@/game/core/library-card';
+import { WorkshopTankCard } from './workshop/tank-card';
+
+/** The mark under a card's publisher line: the tank is private, kept in the account. */
+const ACCOUNT_MARK = 'In your account';
 
 /**
  * The account's own library, in the library screen under the tanks of this device: private tanks
@@ -111,59 +115,79 @@ export function AccountLibrarySection({
           Nothing in your account library yet.
         </p>
       ) : null}
-      {(held ?? []).map((tank) => {
-        const design = accountTankDesign(tank);
-        return (
-          <article
-            key={tank.id}
-            className="subscribed-tank account-tank"
-            data-account-tank={tank.id}
-          >
-            <div className="saved-tank-image">
-              {design ? <TankPreview tank={design} size={110} /> : null}
-              <strong>{tank.name}</strong>
-              <span>Private · in your account</span>
-            </div>
-            <div className="subscribed-actions">
-              <button
-                type="button"
-                className="library-pill"
-                aria-label={`Copy ${tank.name} to this device`}
-                onClick={() => {
-                  setError('');
-                  setNotice(COPY_NOTICE[onCopy(tank)](tank.name));
-                }}
-              >
-                Copy to this device
-              </button>
-              {removing === tank.id ? (
-                <>
-                  <button
-                    type="button"
-                    className="library-pill"
-                    aria-label={`Confirm: remove ${tank.name} from your account`}
-                    onClick={() => void remove(tank)}
-                  >
-                    Confirm remove
-                  </button>
-                  <button type="button" className="library-pill" onClick={() => setRemoving(null)}>
-                    Keep
-                  </button>
-                </>
-              ) : (
+      {held && held.length > 0 ? (
+        <ul className="wk-grid account-grid">
+          {held.map((tank) => {
+            const design = accountTankDesign(tank);
+            // The strip under the card: the library's text links, as an own tank's have.
+            const strip = (
+              <>
                 <button
                   type="button"
-                  className="library-pill"
-                  aria-label={`Remove ${tank.name} from your account`}
-                  onClick={() => setRemoving(tank.id)}
+                  className="wk-link"
+                  aria-label={`Copy ${tank.name} to this device`}
+                  onClick={() => {
+                    setError('');
+                    setNotice(COPY_NOTICE[onCopy(tank)](tank.name));
+                  }}
                 >
-                  Remove
+                  Copy to this device
                 </button>
-              )}
-            </div>
-          </article>
-        );
-      })}
+                {removing === tank.id ? (
+                  <>
+                    <button
+                      type="button"
+                      className="wk-link"
+                      aria-label={`Confirm: remove ${tank.name} from your account`}
+                      onClick={() => void remove(tank)}
+                    >
+                      Confirm remove
+                    </button>
+                    <button type="button" className="wk-link" onClick={() => setRemoving(null)}>
+                      Keep
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="wk-link"
+                    aria-label={`Remove ${tank.name} from your account`}
+                    onClick={() => setRemoving(tank.id)}
+                  >
+                    Remove
+                  </button>
+                )}
+              </>
+            );
+            // The shared card (there is no second one); a tank this version of the game cannot
+            // read has no picture to draw, so it keeps a plain row to be removed.
+            const shown = design
+              ? libraryCardOf({ kind: 'own', key: tank.id, tank: design }, design, [])
+              : null;
+            return (
+              <li key={tank.id} data-account-tank={tank.id}>
+                {shown ? (
+                  <WorkshopTankCard
+                    card={shown.card}
+                    facts={shown.facts}
+                    tank={design}
+                    mark={ACCOUNT_MARK}
+                    className="account-tank"
+                  >
+                    {strip}
+                  </WorkshopTankCard>
+                ) : (
+                  <div className="account-tank-plain">
+                    <strong>{tank.name}</strong>
+                    <span>This version of the game cannot read this tank.</span>
+                    <div>{strip}</div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
       {own.length ? (
         <div className="account-library-save">
           <button type="button" className="library-pill" onClick={() => onSave(own, already)}>

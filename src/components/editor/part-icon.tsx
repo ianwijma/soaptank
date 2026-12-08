@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef } from 'react';
-import { partRadius } from '@/game/core/tank-build';
+import { iconScale } from '@/game/render/part-icon-scale';
 import { tankShapes } from '@/game/render/tank-shapes';
 import { paintShapes } from '../tank-card-renderer';
 import { usePixelRatio } from './use-pixel-ratio';
@@ -28,8 +28,7 @@ export function PartIcon({ type }: { type: number }) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, pixels, pixels);
     // Big parts shrink to fit; small ones are drawn a little larger so they can be told apart.
-    const scale = Math.min(2.2, (SIZE / 2 - 3) / Math.max(8, partRadius(type)));
-    paintShapes(ctx, shapes, (pixels / 2) | 0, scale * dpr);
+    paintShapes(ctx, shapes, (pixels / 2) | 0, iconScale(type, shapes, SIZE) * dpr);
   }, [shapes, type, dpr]);
   return (
     <canvas

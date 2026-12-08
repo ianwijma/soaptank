@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { defaultProfile, validateDesign } from '../src/game/core/profile-validation';
 import { libraryOrder } from '../src/game/core/library-order';
 import { hasUnseenVersion, type Subscription } from '../src/game/core/subscriptions';
-import { encodeBuildCode } from '../src/game/core/tank-code-v2';
+import { decodeBuildCode, encodeBuildCode } from '../src/game/core/tank-code-v2';
 import { readWorkshopTank, type WorkshopTank } from '../src/game/core/workshop-api';
-import { buildOfDesign } from '../src/game/services/tank-code-build';
+import { buildOfDesign, designFromBuild } from '../src/game/services/tank-code-build';
 import { WorkshopError, type WorkshopClient } from '../src/game/services/workshop-client';
 import {
   DELETED_USER,
@@ -15,6 +15,7 @@ import {
   pickVersionProfile,
   subscribeProfile,
   subscribedDesigns,
+  subscribedEnemyDesigns,
   subscriptionDesign,
   unsubscribeProfile,
 } from '../src/game/services/workshop-library';
@@ -110,11 +111,49 @@ describe('the subscribed tanks as designs (what runs and the upgrade menu read)'
   });
 });
 
+describe('the subscribed tanks as enemies (decision 160)', () => {
+  const PLAYER = encodeBuildCode({
+    enemy: false,
+    player: true,
+    parts: [part(1003), part(2001, 500)],
+  });
+
+  test('a tank for the enemy role is one, a tank for the player alone is not', () => {
+    const list = [sub({ id: 'e', code: ENEMY }), sub({ id: 'p', code: PLAYER })];
+    expect(subscribedEnemyDesigns(list).map((design) => design.id)).toEqual(['workshop:e']);
+    expect(subscribedEnemyDesigns(list).every((design) => !design.avatar)).toBe(true);
+  });
+
+  test('a tank for both roles is an upgrade choice and an enemy, from one subscription', () => {
+    const list = [sub({ id: 'b', code: BOTH, name: 'Both ways' })];
+    const asPlayer = subscribedDesigns(list);
+    const asEnemy = subscribedEnemyDesigns(list);
+    expect(asPlayer.map((design) => [design.id, design.avatar])).toEqual([['workshop:b', true]]);
+    expect(asEnemy.map((design) => [design.id, design.avatar])).toEqual([['workshop:b', false]]);
+    expect(asEnemy[0].name).toBe('Both ways');
+    // The same build, drawn and counted for the enemy role.
+    expect(asEnemy[0].parts).toEqual(asPlayer[0].parts);
+    expect(asEnemy[0].sourceCode).toBe(BOTH);
+  });
+
+  test('an unreadable code is left out, and the version held is the one used', () => {
+    const list = [sub({ id: 'x', code: 'ST2.AAAA' }), sub({ id: 'y', code: ENEMY, version: 4 })];
+    expect(subscribedEnemyDesigns(list).map((design) => design.id)).toEqual(['workshop:y']);
+    expect(subscribedEnemyDesigns([])).toEqual([]);
+  });
+
+  test('the player’s own library tank marked for both stays a player tank (unchanged)', () => {
+    // `designFromBuild`: a build usable by the player is a player tank, also when usable as enemy.
+    expect(designFromBuild(decodeBuildCode(BOTH)).avatar).toBe(true);
+  });
+});
+
 describe('subscribing with a fake server', () => {
   const client =
     (answer: (id: string, version?: number) => WorkshopTank): (() => WorkshopClient) =>
     () => ({
       list: () => Promise.reject(new WorkshopError('refused', 'no list')),
+      publisher: () => Promise.reject(new WorkshopError('refused', 'no publisher')),
       exists: () => Promise.reject(new WorkshopError('refused', 'no exists')),
       tank: async (id, version) => answer(id, version),
     });
@@ -137,6 +176,7 @@ describe('subscribing with a fake server', () => {
   test('a server that fails is a WorkshopError and the profile is not touched', async () => {
     const down: () => WorkshopClient = () => ({
       list: () => Promise.reject(new WorkshopError('unreachable', 'down')),
+      publisher: () => Promise.reject(new WorkshopError('unreachable', 'down')),
       exists: () => Promise.reject(new WorkshopError('unreachable', 'down')),
       tank: () => Promise.reject(new WorkshopError('unreachable', 'down')),
     });

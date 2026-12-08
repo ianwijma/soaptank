@@ -134,6 +134,7 @@ function fakeClient() {
       new Promise<WorkshopPage>((resolve, reject) =>
         calls.push({ query, answer: (v) => (v instanceof Error ? reject(v) : resolve(v)) }),
       ),
+    publisher: () => Promise.reject(new Error('not used')),
     tank: () => Promise.reject(new Error('not used')),
     exists: () => Promise.reject(new Error('not used')),
   };

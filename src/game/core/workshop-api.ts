@@ -103,6 +103,16 @@ export interface WorkshopTank {
   versions: WorkshopVersionSummary[];
 }
 
+/**
+ * A publisher's page (decisions 107, 108, 122): who, and how many tanks and uses their page counts.
+ * The totals are of the tanks the page lists (a hidden or removed tank is in neither).
+ */
+export interface WorkshopPublisherPage {
+  id: string;
+  handle: string;
+  totals: { tanks: number; uses: number };
+}
+
 /** An answer that does not say what the API says: the game treats the workshop as unusable. */
 export class WorkshopAnswerError extends Error {
   constructor(what: string) {
@@ -186,6 +196,12 @@ export function workshopTankPath(id: string, version?: number): string {
   if (version === undefined) return `/tanks/${id}`;
   if (!wholeNumber(version, 1, 999_999_999)) throw new WorkshopAnswerError('not a version number');
   return `/tanks/${id}/versions/${version}`;
+}
+
+/** The path of a publisher's page data (`GET /publishers/<id>`; the name part is ignored there). */
+export function workshopPublisherPath(id: string): string {
+  if (!isWorkshopId(id)) throw new WorkshopAnswerError('not a publisher id');
+  return `/publishers/${id}`;
 }
 
 /**
@@ -304,6 +320,21 @@ export function readWorkshopPage(value: unknown): WorkshopPage {
     total: count(o.total, 'the total'),
     hasMore: flag(o.hasMore, 'hasMore'),
     items: o.items.map(readCard),
+  };
+}
+
+export function readWorkshopPublisher(value: unknown): WorkshopPublisherPage {
+  const o = record(value, 'the publisher');
+  const totals = record(o.totals, 'the totals');
+  const id = o.id;
+  if (!isWorkshopId(id)) throw new WorkshopAnswerError('a publisher id is not an id');
+  return {
+    id,
+    handle: text(o.handle, 'the handle', 1000),
+    totals: {
+      tanks: count(totals.tanks, 'the tank total'),
+      uses: count(totals.uses, 'the use total'),
+    },
   };
 }
 

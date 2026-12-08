@@ -181,6 +181,7 @@ describe('GET /me/account', () => {
       account: {
         id: user,
         handle: 'Ada',
+        createdAt: NOW,
         banned: false,
         role: 'player',
         grantedRole: 'player',
