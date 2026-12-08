@@ -75,6 +75,8 @@ export interface SlotTanks {
   slot: number;
   /** The profile's name. */
   name: string;
+  /** The profile's id, when the reader has it (the sync holds the tanks of a declined offer back by it). */
+  profileId?: string;
   tanks: readonly TankDesign[];
 }
 
@@ -84,19 +86,22 @@ export interface ImportItem {
   key: string;
   slot: number;
   slotName: string;
+  /** The id of the profile the tank is in, when known. */
+  profileId?: string;
   tank: TankDesign;
   name: string;
 }
 
 /** The tanks of all slots the player made themselves (never a built-in one), in slot order. */
 export function importCandidates(slots: readonly SlotTanks[]): ImportItem[] {
-  return slots.flatMap(({ slot, name, tanks }) =>
+  return slots.flatMap(({ slot, name, profileId, tanks }) =>
     tanks
       .filter((tank) => !BUILTIN_TANK_IDS.has(tank.id))
       .map((tank) => ({
         key: `${slot}:${tank.id}`,
         slot,
         slotName: name,
+        profileId,
         tank,
         name: '',
       })),

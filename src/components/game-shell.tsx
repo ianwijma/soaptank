@@ -581,9 +581,12 @@ export default function GameShell() {
     () => ({
       profile: () => latestProfile.current ?? defaultProfile(),
       apply: (change) => {
-        const next = change(latestProfile.current ?? defaultProfile());
+        const base = latestProfile.current ?? defaultProfile();
+        const next = change(base);
         latestProfile.current = next;
-        updater.current(() => next);
+        // Against the profile as it is when the update runs: a change the player made in the same
+        // frame is not put back (the sync's changes are each one tank's, so they apply to any).
+        updater.current((live) => (live === base ? next : change(live)));
       },
       deleted: (tank) => draftEnder.current(editorDraftKey(tank)),
     }),
@@ -1925,16 +1928,18 @@ export default function GameShell() {
           offer={importItems}
           client={accountApi()}
           onClose={() => {
-            // The tanks of this profile the offer did not send stay on the device (the sync holds
-            // back what the player did not bring; one that was sent is linked to its copy).
+            // The tanks the offer did not send stay on the device, in every profile it covered (the
+            // sync holds back what the player did not bring; one that was sent is linked to its
+            // copy). The profile in play is known by its id here, the others by the reader's.
             if (accountView.state.status === 'in') {
               const slot = getSelectedSlot();
-              holdBack(
-                browserSyncStore(),
-                profile.id,
-                accountView.state.account.id,
-                importItems.filter((item) => item.slot === slot).map((item) => item.tank.id),
-              );
+              const byProfile = new Map<string, string[]>();
+              for (const item of importItems) {
+                const owner = item.slot === slot ? profile.id : item.profileId;
+                if (owner) byProfile.set(owner, [...(byProfile.get(owner) ?? []), item.tank.id]);
+              }
+              for (const [owner, ids] of byProfile)
+                holdBack(browserSyncStore(), owner, accountView.state.account.id, ids);
             }
             setImportItems(null);
           }}

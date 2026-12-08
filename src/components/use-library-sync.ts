@@ -84,13 +84,19 @@ export function useLibrarySync({
     setView((was) => ({ ...was, status: 'syncing' }));
     let outcome: SyncOutcome | null = null;
     try {
-      outcome = await syncLibrary({
-        client: clientRef.current,
-        store: browserSyncStore(),
-        accountId: who,
-        host: hostRef.current,
-        now: Date.now,
-      });
+      const pass = () =>
+        syncLibrary({
+          client: clientRef.current,
+          store: browserSyncStore(),
+          accountId: who,
+          host: hostRef.current,
+          now: Date.now,
+        });
+      // One pass at a time across the tabs of this device: they share the links, and two passes
+      // would send the same new tank twice. A tab that waits reads the links fresh when its turn
+      // comes.
+      const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+      outcome = locks ? await locks.request('soaptank-library-sync', pass) : await pass();
     } catch {
       // A pass that fails in a way nobody planned changes nothing more; the next one tries again.
       outcome = null;

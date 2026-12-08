@@ -193,31 +193,62 @@ async function pass(options: SyncOptions): Promise<SyncOutcome> {
     save();
   }
 
-  async function pull(remote: RemoteTank, replaces?: string) {
+  /**
+   * Whether the profile tank is still what it was when the pass planned: the player may have saved
+   * or changed it while the pass was talking to the account. A tank that moved on is left alone
+   * (the next pass sees both sides changed and rules on it).
+   */
+  async function stillAsAgreed(localId: string): Promise<boolean> {
+    const planned = locals.find((tank) => tank.id === localId);
+    const live = current(localId);
+    if (!planned || !live) return false;
+    try {
+      return live.name === planned.name && (await encodeTankCode(live)) === planned.code;
+    } catch {
+      return false;
+    }
+  }
+
+  /** True when the tank came down (or replaced the profile's); false when nothing was changed. */
+  async function pull(remote: RemoteTank, replaces?: string): Promise<boolean> {
     const asHeld: LibraryTank = { ...remote, createdAt: remote.changedAt };
     const design = accountTankDesign(asHeld);
     if (!design) {
       result.notes.push(
         `“${remote.name}” in your account was made by a newer game and stays there.`,
       );
-      return;
+      return false;
     }
     if (replaces === undefined) {
-      if (deviceFull) return;
+      if (deviceFull) return false;
       const copied = copyAccountTank(host.profile(), asHeld, now());
       if (copied.status === 'full') {
         deviceFull = true;
         result.notes.push(
           'This device holds as many tanks as it can, so some stay in your account.',
         );
-        return;
+        return false;
       }
-      if (copied.status === 'unreadable') return;
-      host.apply(() => copied.profile);
+      if (copied.status === 'unreadable') return false;
+      // Applied to whatever the profile is by then: the tank is added to it, never the whole
+      // profile put back.
+      host.apply((profile) =>
+        profile.tanks.some((held) => held.id === copied.tank.id)
+          ? profile
+          : stampLibrary(
+              {
+                ...profile,
+                tanks: [...profile.tanks, copied.tank],
+                nextTankId: Math.max(profile.nextTankId, copied.profile.nextTankId),
+              },
+              ownKey(copied.tank.id),
+              now(),
+            ),
+      );
       record.links[copied.tank.id] = linkOf(copied.tank, await encodeTankCode(copied.tank), remote);
     } else {
       const old = current(replaces);
-      if (!old) return;
+      if (!old) return false;
       const tank: TankDesign = {
         ...design,
         id: old.id,
@@ -236,6 +267,7 @@ async function pass(options: SyncOptions): Promise<SyncOutcome> {
     }
     result.pulled += 1;
     save();
+    return true;
   }
 
   async function run(op: SyncOp) {
@@ -288,10 +320,12 @@ async function pass(options: SyncOptions): Promise<SyncOutcome> {
       }
       case 'pull-replace': {
         const remote = remoteById.get(op.remoteId);
-        if (remote) await pull(remote, op.localId);
+        if (remote && (await stillAsAgreed(op.localId))) await pull(remote, op.localId);
         return;
       }
       case 'pull-delete': {
+        // Changed by the player since the plan: kept (the next pass sees a change against a delete).
+        if (!(await stillAsAgreed(op.localId))) return;
         const tank = current(op.localId);
         if (tank) {
           host.apply((profile) =>
@@ -311,9 +345,11 @@ async function pass(options: SyncOptions): Promise<SyncOutcome> {
       case 'keep-both': {
         // The account's version comes down as a new tank of its own; the profile's goes up as a new
         // one. Nobody's work is replaced, and both sides end up with both.
+        // The pull comes first: when it cannot be done (the device is full, a newer game's tank)
+        // nothing changes and the next pass rules again, instead of a third copy turning up later.
         const remote = remoteById.get(op.remoteId);
+        if (!remote || !(await pull(remote))) return;
         delete record.links[op.localId];
-        if (remote) await pull(remote);
         await pushAdd(op.localId);
         result.both += 1;
         return;

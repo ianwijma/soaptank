@@ -253,11 +253,18 @@ export function readSlots(chain: Chain = REAL): SlotReading[] {
  */
 export function readSlotTanks(
   chain: Chain = REAL,
-): { slot: number; name: string; tanks: readonly TankDesign[] }[] {
+): { slot: number; name: string; profileId: string; tanks: readonly TankDesign[] }[] {
   return SLOTS.flatMap((slot) => {
     const found = inspect(slot, chain);
     return found.state === 'ok'
-      ? [{ slot, name: found.profile.name, tanks: found.profile.tanks }]
+      ? [
+          {
+            slot,
+            name: found.profile.name,
+            profileId: found.profile.id,
+            tanks: found.profile.tanks,
+          },
+        ]
       : [];
   });
 }

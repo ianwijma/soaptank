@@ -269,16 +269,31 @@ describe('deletes are synced like changes', () => {
     expect(a.names()).toEqual(['Pops 2']);
   });
 
-  test('a change against a delete in the account: the profile tank is deleted only when unchanged', async () => {
+  test('an account that answers with nothing while the device had several tanks deletes nothing', async () => {
     const account = new Account();
     const a = new Device(account, 'pa');
     a.save(1, 'Pops', T0);
+    a.save(2, 'Bubbles', T0 + 1);
     await a.sync();
     account.tanks = [];
-    // An account that answers with nothing while the device had tanks: nothing is deleted.
     await a.sync();
-    expect(a.names()).toEqual(['Pops']);
-    expect(accountNames(account)).toEqual(['Pops']);
+    expect(a.names()).toEqual(['Bubbles', 'Pops']);
+    expect(accountNames(account)).toEqual(['Bubbles', 'Pops']);
+  });
+
+  test('the last tank can be deleted: a single tank deleted elsewhere is followed', async () => {
+    const account = new Account();
+    const a = new Device(account, 'pa');
+    const b = new Device(account, 'pb');
+    a.save(1, 'Only', T0);
+    await a.sync();
+    await b.sync();
+    b.remove(b.idOf('Only'));
+    await b.sync();
+    expect(account.tanks).toEqual([]);
+    await a.sync();
+    expect(a.names()).toEqual([]);
+    expect(account.tanks).toEqual([]);
   });
 
   test('an account that lost one tank of several: the delete is followed', async () => {
@@ -374,6 +389,82 @@ describe('two devices changing the same tank', () => {
     expect(resolveConflict(T0 + 10 * SKEW_MS, T0)).toBe('local');
     expect(resolveConflict(T0, T0 + 10 * SKEW_MS)).toBe('remote');
     expect(resolveConflict(T0, T0 + SKEW_MS)).toBe('both');
+  });
+});
+
+describe('while a pass runs', () => {
+  /** Two linked tanks, Y first (so its step runs before X's), and a hook that edits X during Y's. */
+  async function setup() {
+    const account = new Account();
+    const a = new Device(account, 'pa');
+    a.save(1, 'Y', T0);
+    a.save(2, 'X', T0 + 1);
+    await a.sync();
+    const xId = a.idOf('X');
+    // Y changes here, so the pass has a step (a replace) to run before X's.
+    a.rename(a.idOf('Y'), 'Y2', T0 + HOUR);
+    const edit = () => a.rename(xId, 'X typed meanwhile', T0 + 2 * HOUR);
+    const replace = account.library.replace;
+    account.library.replace = async (id, tank) => {
+      edit();
+      return replace(id, tank);
+    };
+    return { account, a, xId };
+  }
+
+  test('a tank the player changes meanwhile is not overwritten by the account version', async () => {
+    const { account, a } = await setup();
+    const x = account.tanks.find((tank) => tank.name === 'X')!;
+    account.clock = T0 + 3 * HOUR;
+    Object.assign(x, { name: 'X from elsewhere', createdAt: T0 + 3 * HOUR });
+    await a.sync();
+    expect(a.names()).toContain('X typed meanwhile');
+    expect(a.names()).not.toContain('X from elsewhere');
+  });
+
+  test('a tank the player changes meanwhile is not deleted by a delete in the account', async () => {
+    const { account, a } = await setup();
+    account.tanks = account.tanks.filter((tank) => tank.name !== 'X');
+    await a.sync();
+    expect(a.names()).toContain('X typed meanwhile');
+    // The next pass sees a change against a delete and puts the tank back in the account.
+    await a.sync();
+    expect(accountNames(account)).toContain('X typed meanwhile');
+  });
+
+  test('a profile switched meanwhile ends the pass without touching the other profile', async () => {
+    const { a, account } = await setup();
+    // X changed in the account too, so the pass has a step left after Y's.
+    Object.assign(
+      account.tanks.find((tank) => tank.name === 'X')!,
+      { name: 'X elsewhere' },
+    );
+    const replace = a.account.library.replace;
+    a.account.library.replace = async (id, tank) => {
+      const done = await replace(id, tank);
+      a.profile = { ...a.profile, id: 'other' };
+      return done;
+    };
+    const result = await a.sync();
+    expect(result.status).toBe('skipped');
+    // The step after the switch never ran: the account's version of X was not applied.
+    expect(a.names()).not.toContain('X elsewhere');
+    expect(a.profile.id).toBe('other');
+  });
+
+  test('a conflict whose account side cannot be copied down changes nothing and is tried again', async () => {
+    const account = new Account();
+    const a = new Device(account, 'pa');
+    a.save(1, 'Pops', T0);
+    await a.sync();
+    // Changed in the account to a tank this game cannot read, and here at about the same time.
+    Object.assign(account.tanks[0]!, { name: 'Future', code: 'ST9.future', createdAt: T0 + HOUR });
+    a.rename(a.idOf('Pops'), 'Pops here', T0 + HOUR + 1000);
+    const result = await a.sync();
+    expect(result).toMatchObject({ both: 0, pushed: 0 });
+    expect(a.names()).toEqual(['Pops here']);
+    expect(account.tanks).toHaveLength(1);
+    expect(account.tanks[0]!.name).toBe('Future');
   });
 });
 

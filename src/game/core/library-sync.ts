@@ -161,7 +161,8 @@ export function planSync({ record, locals, unreadable, remotes }: PlanInput): Sy
   // An account that answers with no tank at all, while this device had tanks linked to it, is more
   // likely an account that lost its library (or one that was made again) than a player who deleted
   // every tank on another device. In doubt nothing here is deleted: the tanks go up again.
-  if (remotes.length === 0 && Object.keys(record.links).length > 0)
+  // (A single linked tank is the player deleting their last one: that delete is followed.)
+  if (remotes.length === 0 && Object.keys(record.links).length > 1)
     for (const [at, op] of ops.entries())
       if (op.kind === 'pull-delete') ops[at] = { kind: 'push-add', localId: op.localId };
 
