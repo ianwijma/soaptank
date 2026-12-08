@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { AuthConfig } from '../config';
 import type { Connection } from '../db';
 import { readJsonObject } from '../json-body';
@@ -9,6 +9,7 @@ import {
   libraryCodeProblem,
   listLibrary,
   removeFromLibrary,
+  replaceInLibrary,
 } from '../library';
 import { requireAction, type ActorEnv } from './permission';
 import { readSession, requireSession } from './session';
@@ -20,12 +21,13 @@ import { readSession, requireSession } from './session';
  * | --- | --- | --- |
  * | `GET /me/library` | | The account's private tanks, newest first |
  * | `POST /me/library` | `{ name, code }` | Adds one tank; `201` with it, `409 library_full` at the limit |
+ * | `PUT /me/library/<id>` | `{ name, code }` | Replaces one of the account's own tanks, keeping its id; `createdAt` becomes the time of the change; `404` for a tank that is not theirs |
  * | `DELETE /me/library/<id>` | | Deletes one of the account's own tanks |
  *
  * One tank to a request, so a request weighs what any request that carries a tank weighs
  * (`tankBodyLimit`); the game sends its tanks one after the other. The account is the one in the
- * session, never a field of the request. A banned account may use all three (the matrix: it may
- * own a library).
+ * session, never a field of the request. A banned account may use all of them (the matrix: it may
+ * own a library). The game keeps its library and this one in step (decision 168).
  */
 export interface LibraryRoutesOptions {
   now?: () => number;
@@ -49,24 +51,43 @@ export function libraryRoutes(connection: Connection, options: LibraryRoutesOpti
     c.json({ tanks: listLibrary(connection, c.get('actor').accountId) }),
   );
 
-  routes.post('/me/library', mayUse, tankBodyLimit(), async (c) => {
+  /** The name and the code of a request, checked; or the answer that refuses it. */
+  async function readTank(c: Context<ActorEnv>) {
     const read = await readJsonObject(c, ['name', 'code']);
-    if (!read.ok) return read.response;
+    if (!read.ok) return { response: read.response };
     const name = cleanLibraryName(read.body.name);
     if (name === null)
-      return c.json({ error: 'bad_name', field: 'name', message: 'A tank needs a name.' }, 400);
+      return {
+        response: c.json(
+          { error: 'bad_name', field: 'name', message: 'A tank needs a name.' },
+          400,
+        ),
+      };
     const problem = libraryCodeProblem(read.body.code);
     if (problem !== null)
-      return c.json({ error: 'bad_code', field: 'code', message: problem }, 400);
-    const result = addToLibrary(
-      connection,
-      c.get('actor').accountId,
-      { name, code: read.body.code as string },
-      now(),
-    );
+      return {
+        response: c.json({ error: 'bad_code', field: 'code', message: problem }, 400),
+      };
+    return { tank: { name, code: read.body.code as string } };
+  }
+
+  routes.post('/me/library', mayUse, tankBodyLimit(), async (c) => {
+    const read = await readTank(c);
+    if (!read.tank) return read.response;
+    const result = addToLibrary(connection, c.get('actor').accountId, read.tank, now());
     if (!result.ok)
       return c.json({ error: 'library_full', message: 'The account library is full.' }, 409);
     return c.json(result.tank, 201);
+  });
+
+  routes.put('/me/library/:id', mayUse, tankBodyLimit(), async (c) => {
+    const id = c.req.param('id');
+    if (!ID.test(id)) return c.json({ error: 'not_found' }, 404);
+    const read = await readTank(c);
+    if (!read.tank) return read.response;
+    const tank = replaceInLibrary(connection, c.get('actor').accountId, id, read.tank, now());
+    if (!tank) return c.json({ error: 'not_found' }, 404);
+    return c.json(tank);
   });
 
   routes.delete('/me/library/:id', mayUse, (c) => {

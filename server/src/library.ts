@@ -10,8 +10,8 @@ import { libraryTanks } from './schema';
  * The account library (plan G, "Library"; decisions 14, 81, 82; the matrix row "Account library:
  * read and change own"): the private tanks of an account, each a name and a tank code. They are
  * the account's alone, are never published by being here, and follow the player to other devices.
- * A tank is added, listed and deleted; it is not edited in place (the game saves a changed tank as
- * another entry and deletes the old one).
+ * A tank is added, listed, replaced (name and code, keeping its id) and deleted. `createdAt` is
+ * the time it was added or last replaced.
  *
  * - **A tank code** is accepted when the game can read it (`decodeBuildCode`), the same reader the
  *   editor and the workshop use. A private tank is not held to the publishing rules (no role mark
@@ -94,6 +94,34 @@ export function addToLibrary(
       .run();
     return { ok: true, tank } as const;
   });
+}
+
+/**
+ * Replaces the name and the code of one of the account's own tanks (decision 168, the library sync:
+ * a tank changed on a device is changed here, keeping its id so the other devices still know it).
+ * `createdAt` becomes the time of the change, so it is "added or last changed" and the list stays
+ * newest-first by it; the game's sync reads it as the time of the tank's last change. Null: it is
+ * not one of theirs (or not there).
+ */
+export function replaceInLibrary(
+  connection: Pick<Connection, 'db'>,
+  userId: string,
+  id: string,
+  input: { name: string; code: string },
+  now: number,
+): LibraryTank | null {
+  const [row] = connection.db
+    .update(libraryTanks)
+    .set({ name: input.name, code: input.code, createdAt: now })
+    .where(and(eq(libraryTanks.id, id), eq(libraryTanks.userId, userId)))
+    .returning({
+      id: libraryTanks.id,
+      name: libraryTanks.name,
+      code: libraryTanks.code,
+      createdAt: libraryTanks.createdAt,
+    })
+    .all();
+  return row ?? null;
 }
 
 /** Deletes one of the account's own tanks. False: it is not one of theirs (or not there). */

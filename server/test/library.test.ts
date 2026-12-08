@@ -30,7 +30,17 @@ function library() {
       },
     });
   const list = async (as: Who) => ((await (await w.get(as, '/me/library')).json()) as any).tanks;
-  return { ...w, add, remove, list };
+  const replace = (as: Who, id: string, body: unknown) =>
+    w.app.request(`/me/library/${id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: GAME,
+        ...(as ? { Cookie: as.cookie } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  return { ...w, add, remove, list, replace };
 }
 
 describe('the account library', () => {
@@ -51,6 +61,47 @@ describe('the account library', () => {
     expect((await w.remove(ann, made.id)).status).toBe(200);
     expect((await w.list(ann)).map((t: any) => t.name)).toEqual(['Second']);
     expect((await w.remove(ann, made.id)).status).toBe(404);
+  });
+
+  test('a tank is replaced in place (decision 168): same id, new name and code, createdAt is the change', async () => {
+    const w = library();
+    const ann = w.login({ discordId: '8031', handle: 'Ann' });
+    const first = (await (await w.add(ann, { name: 'First', code: code() })).json()) as any;
+    w.clock.now = NOW + 5000;
+    const second = (await (
+      await w.add(ann, { name: 'Second', code: code(true, false) })
+    ).json()) as any;
+    w.clock.now = NOW + 9000;
+    const put = await w.replace(ann, first.id, { name: '  Renamed  ', code: code(false, true) });
+    expect(put.status).toBe(200);
+    expect(put.headers.get('cache-control')).toBe('private, no-store');
+    expect(await put.json()).toEqual({
+      id: first.id,
+      name: 'Renamed',
+      code: code(false, true),
+      createdAt: NOW + 9000,
+    });
+    // It is the newest now, and nothing else changed.
+    const listed = await w.list(ann);
+    expect(listed.map((t: any) => t.name)).toEqual(['Renamed', 'Second']);
+    expect(listed[1]).toEqual(second);
+  });
+
+  test('a replace is checked like an add, and is only of an own tank', async () => {
+    const w = library();
+    const ann = w.login({ discordId: '8032', handle: 'Ann' });
+    const bob = w.login({ discordId: '8033', handle: 'Bob' });
+    const made = (await (await w.add(ann, { name: 'Mine', code: code() })).json()) as any;
+    expect((await w.replace(ann, made.id, { name: '', code: code() })).status).toBe(400);
+    expect((await w.replace(ann, made.id, { name: 'x', code: 'nope' })).status).toBe(400);
+    expect((await w.replace(ann, made.id, { name: 'x', code: code(), extra: 1 })).status).toBe(400);
+    // Another account's tank, one that is not there, a bad id, and nobody logged in.
+    expect((await w.replace(bob, made.id, { name: 'x', code: code() })).status).toBe(404);
+    expect((await w.replace(ann, 'missing', { name: 'x', code: code() })).status).toBe(404);
+    expect((await w.replace(ann, 'bad id!', { name: 'x', code: code() })).status).toBe(404);
+    expect((await w.replace(null, made.id, { name: 'x', code: code() })).status).toBe(401);
+    expect(await w.list(ann)).toEqual([expect.objectContaining({ name: 'Mine', code: code() })]);
+    expect(await w.list(bob)).toEqual([]);
   });
 
   test('it is the account in the session: nobody sees or deletes another account tank', async () => {

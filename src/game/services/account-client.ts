@@ -83,6 +83,8 @@ export interface AccountClient {
   library: {
     list(): Promise<LibraryTank[]>;
     add(tank: { name: string; code: string }): Promise<LibraryTank>;
+    /** Replaces the name and the code of a tank, keeping its id (the sync, decision 168). */
+    replace(id: string, tank: { name: string; code: string }): Promise<LibraryTank>;
     remove(id: string): Promise<void>;
   };
   /** One call, for the pieces that read their own answer (publishing). */
@@ -240,6 +242,15 @@ export function createAccountClient(options: AccountClientOptions): AccountClien
       list: async () => read(await request('GET', ACCOUNT_PATHS.library), readLibrary),
       add: async (tank) =>
         read(await request('POST', ACCOUNT_PATHS.library, tank), readLibraryTank),
+      replace: async (id, tank) => {
+        let path: string;
+        try {
+          path = libraryTankPath(id);
+        } catch {
+          throw new AccountError('refused', 'This is not a tank of the account library.');
+        }
+        return read(await request('PUT', path, tank), readLibraryTank);
+      },
       remove: async (id) => {
         let path: string;
         try {
