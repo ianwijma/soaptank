@@ -1291,6 +1291,8 @@ export default function GameShell() {
         'arena',
         as,
       ),
+    // A report met 401: the pill and the account dialog ask again who is logged in.
+    onLoginEnded: () => void account.retry(),
   };
   /**
    * What the workshop's packs page does to the library (decisions 113, 114): a pack is a group of
@@ -1925,7 +1927,7 @@ export default function GameShell() {
           tail={workshopPlace}
           tankHandlers={tankHandlers}
           packHandlers={packHandlers}
-          onHandleChanged={() => void account.retry()}
+          onAccountChanged={() => void account.retry()}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
           backLabel={workshopFrom === 'library' ? 'My tanks' : 'Menu'}
           onBack={() => showScreen(workshopFrom === 'library' ? 'library' : 'menu')}

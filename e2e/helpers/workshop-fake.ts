@@ -311,7 +311,8 @@ export async function fakeWorkshop(
     if (url.pathname === '/me/account') {
       if (!fake.me)
         return route.fulfill({ status: 401, headers: credentialed, json: { error: 'login' } });
-      // The real answer's shape (`server/src/routes/me.ts`): the game's own login reads it too.
+      // Without a session (with one the account fake answers): the real answer's shape
+      // (`server/src/routes/me.ts`), so the game's own login can read it too.
       return route.fulfill({
         status: 200,
         headers: credentialed,

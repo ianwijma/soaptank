@@ -75,23 +75,23 @@ function EyeButton({
  * On the visitor's own page each card has an eye that hides the tank from the page (it stays in
  * search and in packs; decision 110), hidden tanks show dashed, and the handle can be changed. A
  * banned account has neither (decision 86). Anyone who is not logged in (the menu's pill) sees the
- * public page. A handle changed here changes the game's own login state too (`onHandleChanged`),
- * so the menu's pill and the account dialog say the new one.
+ * public page. A handle changed here, or a 401 (the session ended), changes the game's own login
+ * state too (`onAccountChanged`), so the menu's pill and the account dialog say what is true.
  */
 export function PublisherPage({
   id,
   name,
   filters,
   onPlace,
-  onHandleChanged,
+  onAccountChanged,
 }: {
   id: string;
   /** The name in the address: shown while the page loads, never trusted (decision 122). */
   name: string | null;
   filters: WorkshopFilters;
   onPlace: (place: WorkshopPlace) => void;
-  /** The account's handle was changed on the server: whoever shows it asks again. */
-  onHandleChanged?: () => void;
+  /** The account's handle was changed, or its session ended: whoever shows the login asks again. */
+  onAccountChanged?: () => void;
 }) {
   const { load, retry, reload } = useWorkshopPublisher(id);
   const ownPage = useOwnPage(id);
@@ -164,6 +164,7 @@ export function PublisherPage({
     const outcome = await ownPage.toggle(card);
     setSaid(hideOutcomeText(outcome));
     if (outcome.status === 'done') reload();
+    if (outcome.status === 'login') onAccountChanged?.();
   }
   const card = (item: WorkshopCard) => (
     <li key={item.id}>
@@ -281,7 +282,7 @@ export function PublisherPage({
           onChanged={(next) => {
             ownPage.handleChanged(next);
             reload();
-            onHandleChanged?.();
+            onAccountChanged?.();
           }}
           onClose={() => setRenaming(false)}
         />

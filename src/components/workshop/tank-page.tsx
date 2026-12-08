@@ -35,6 +35,8 @@ export interface TankPageHandlers {
   onCopy: (tank: WorkshopTank) => string;
   /** Opens the test arena on the tank (driven, or fought when it is an enemy's). */
   onUse: (tank: WorkshopTank, as: 'try' | 'fight') => void;
+  /** A call met 401 (the session ended): the game's login state asks again, so its pill is true. */
+  onLoginEnded?: () => void;
 }
 
 /**
@@ -288,6 +290,7 @@ function TankDocks({
           tankId={tank.id}
           version={shown}
           tankName={tank.name}
+          onLoginEnded={handlers.onLoginEnded}
           onClose={() => setDialog(null)}
         />
       ) : null}

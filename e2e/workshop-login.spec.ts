@@ -125,6 +125,25 @@ test('your own page after a login: hide and show a tank, a new handle shows at t
   expect(errors).toEqual([]);
 });
 
+test('a session that ended while a tank is open: Report says so and the menu offers "Log in"', async ({
+  page,
+}) => {
+  const api = await fakeAccountApi(page, { account: defaultAccount({ id: ME, handle: 'ada' }) });
+  await rememberLogin(page);
+  const fake = await fakeWorkshop(page, CARDS, 6, api);
+  await toWorkshop(page, `/workshop/tank/${THEIRS[0].id}`);
+  // The login ends on the server (a log out in another tab, an expired session).
+  api.account = null;
+  const outcome = await report(page);
+  await expect(outcome).toHaveAttribute('data-outcome', 'login');
+  expect(fake.reports).toEqual([]);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await waitForMainMenu(page);
+  // The game asked again who is logged in: nobody, so the pill is the way to log in.
+  await expect(pill(page)).toHaveText('Log in');
+});
+
 test('a banned account sees its page without the eye or the handle, and cannot report', async ({
   page,
 }) => {
