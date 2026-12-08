@@ -256,4 +256,31 @@ describe('a database from before this migration', () => {
         .get('shell'),
     ).toEqual({ banned_at: 2, ban_discord_id: null });
   });
+
+  test('migration 0012 empties the scrambled old usernames, which cannot be opened without the dropped key', () => {
+    const connection = openDatabase(':memory:');
+    open.push(connection);
+    const dir = throwawayDirectory();
+    try {
+      const real = defaultMigrationsFolder();
+      mkdirSync(join(dir.path, 'meta'));
+      const journal = JSON.parse(readFileSync(join(real, 'meta', '_journal.json'), 'utf8'));
+      journal.entries = journal.entries.filter((e: { idx: number }) => e.idx <= 11);
+      for (const entry of journal.entries as { tag: string }[])
+        copyFileSync(join(real, `${entry.tag}.sql`), join(dir.path, `${entry.tag}.sql`));
+      writeFileSync(join(dir.path, 'meta', '_journal.json'), JSON.stringify(journal));
+      migrateDatabase(connection, dir.path);
+    } finally {
+      dir.remove();
+    }
+    connection.sqlite.run(
+      "insert into users (id, created_at, deleted_at, kept_discord_id, kept_handle) values ('gone', 1, 2, 'd9', 'v1.scrambledtext')",
+    );
+    migrateDatabase(connection);
+    expect(
+      connection.sqlite
+        .query('select kept_discord_id, kept_handle from users where id = ?')
+        .get('gone'),
+    ).toEqual({ kept_discord_id: 'd9', kept_handle: null });
+  });
 });

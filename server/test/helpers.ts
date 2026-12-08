@@ -14,7 +14,6 @@ export const TEST_AUTH: AuthConfig = {
   apiOrigin: 'https://api-soaptank.wijma.cloud',
   discordClientId: '1234',
   discordClientSecret: 'a-fake-client-secret',
-  secret: 'a-test-secret-that-is-at-least-32-characters-long',
   ownerDiscordId: '98765',
   behindCloudflare: false,
 };

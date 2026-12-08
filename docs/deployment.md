@@ -57,7 +57,7 @@ Configuration is by environment variables only, read once at start (`server/src/
 | `PORT` | `8080` | Port to listen on, 1 to 65535 |
 | `HOST` | `0.0.0.0` | Interface to listen on |
 | `DATABASE_PATH` | `./data/soaptank.sqlite` | The SQLite file, or `:memory:` |
-| `SOAPTANK_GAME_ORIGIN`, `SOAPTANK_API_ORIGIN`, `SOAPTANK_DISCORD_CLIENT_ID`, `SOAPTANK_DISCORD_CLIENT_SECRET`, `SOAPTANK_BAN_HASH_KEY`, `SOAPTANK_OWNER_DISCORD_ID`, `SOAPTANK_BEHIND_CLOUDFLARE` | none | The login (docs/backend-security.md, section 8). All seven or none. The image runs with `NODE_ENV=production`, and a production start **without** them stops with `startup_failed` unless `SOAPTANK_NO_LOGIN=true` |
+| `SOAPTANK_GAME_ORIGIN`, `SOAPTANK_API_ORIGIN`, `SOAPTANK_DISCORD_CLIENT_ID`, `SOAPTANK_DISCORD_CLIENT_SECRET`, `SOAPTANK_OWNER_DISCORD_ID`, `SOAPTANK_BEHIND_CLOUDFLARE` | none | The login (docs/backend-security.md, section 8). All six or none. There is no secret ban key any more (decision 167): a variable `SOAPTANK_BAN_HASH_KEY` left in an old Secret is ignored. The image runs with `NODE_ENV=production`, and a production start **without** them stops with `startup_failed` unless `SOAPTANK_NO_LOGIN=true` |
 | `SOAPTANK_NO_LOGIN` | none | `true` starts a production container without a login on purpose (a preview, a trial). A complete login together with `true` is refused. UNCONFIRMED name |
 | `SOAPTANK_CLOUDFLARE_ZONE_ID`, `SOAPTANK_CLOUDFLARE_PURGE_TOKEN` | none | Optional, together or not at all; the token is secret and needs the login's `SOAPTANK_API_ORIGIN`. Set: a removal or a deleted account also purges Cloudflare's copy of the changed addresses. Not set: nothing is purged and the 60 seconds (a pack: a day) are the fallback. UNCONFIRMED names |
 | `SOAPTANK_ERROR_REPORT_URL` | none | Optional. An `http` or `https` address that failures are posted to as JSON (see "Monitoring"). Not set: nothing is posted |
@@ -121,14 +121,13 @@ Everything here is done by the maintainer, in person, in this order. The code an
 | `SOAPTANK_API_ORIGIN` | `https://api-soaptank.wijma.cloud` | no |
 | `SOAPTANK_DISCORD_CLIENT_ID` | from step 2 | no |
 | `SOAPTANK_DISCORD_CLIENT_SECRET` | from step 2 | yes |
-| `SOAPTANK_BAN_HASH_KEY` | at least 32 random characters, e.g. `openssl rand -base64 48` | yes |
 | `SOAPTANK_OWNER_DISCORD_ID` | from step 3 | no |
 | `SOAPTANK_BEHIND_CLOUDFLARE` | `true` | no |
 | `SOAPTANK_APPEAL_URL` | optional: the invite link a banned player is sent to (a `https://discord.gg/` link; any other host stops the server at start); the default is the Soap Tank Discord server, `https://discord.gg/TVqJdFJNE9` (decision 162) | no |
 | `SOAPTANK_CLOUDFLARE_ZONE_ID`, `SOAPTANK_CLOUDFLARE_PURGE_TOKEN` | step 8; optional | token: yes |
 | `SOAPTANK_ERROR_REPORT_URL`, `SOAPTANK_ERROR_REPORT_TOKEN` | optional, see "Monitoring" | token: yes |
 
-**`SOAPTANK_BAN_HASH_KEY` must never change** (decision 143). Since decision 167 it no longer keeps any ban (a banned, erased account keeps its plain Discord id instead, so a ban holds without a key); it only scrambles the old username of a deleted account: with another key the old names of deleted accounts cannot be given back. There is no rotation procedure. Losing it is as bad as changing it, so it **belongs in your backup of the secrets**: put a copy where your other secrets are backed up, today, before the first player logs in. It is not in the database file and not in the database backups on purpose, so keep the two backups apart.
+**No secret ban key (decision 167).** The server needs no key of its own: the old `SOAPTANK_BAN_HASH_KEY` is gone, and a copy of it left in a Secret is ignored. A ban holds across an erasure because the account erased while banned keeps its plain Discord id (privacy page and backend-security, section 9); every other erased account loses it. The only secret left to back up is the Discord client secret, with the other secrets of the homelab.
 
 The CronJobs (step 9) need only `DATABASE_PATH` (and `SOAPTANK_BACKUP_DIR` for the backup): a job, `backup` and `restore` do not serve, so the program does not ask them for the login's variables, which also means a restore after a disaster works without the secrets. Whatever of the login's variables is set must still be valid, and all or none.
 
@@ -191,7 +190,7 @@ Both print the problem on stderr and exit with 1 when they refuse. The tests (`s
 
 **Running it.** One run a day is the plan ("nightly"). A backup needs the data volume, so it runs where the API's volume is: as a CronJob that mounts the same volume (one node, `ReadWriteOnce`) with the same image tag as the API, or as `kubectl exec` into the API pod. The backup folder is a second volume (or host path) in the homelab, mounted at `SOAPTANK_BACKUP_DIR`, outside the data volume, so losing the data volume does not lose the backups. The exact in-person steps (CronJob, volumes, folder) are steps 6 and 9 of "Putting the backend on the homelab".
 
-**What a backup holds.** Everything in the database, so the Discord ids of every account: keep the folder readable by the maintainer's account only (the files are `0600`). It does **not** hold `SOAPTANK_BAN_HASH_KEY`. That key must be in the maintainer's own backup of the secrets, and it must never change (decision 143): a restored database with another key has scrambled old usernames that no longer open. The Discord id of a banned, erased account is in the backup as plain text (decision 167), like every other Discord id.
+**What a backup holds.** Everything in the database, so the Discord ids of every account: keep the folder readable by the maintainer's account only (the files are `0600`). There is no secret ban key to keep apart from it any more (decision 167). The Discord id of an account erased while it had a ban, and the old username of a deleted account, are in the backup as plain text, like every other Discord id.
 
 **Restoring, step by step** (the rehearsal is the test above; do it once for real on a copy before it is needed):
 
