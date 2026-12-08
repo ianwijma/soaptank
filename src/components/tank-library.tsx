@@ -7,6 +7,7 @@ import { libraryOrder } from '@/game/core/library-order';
 import { inTier, libraryCardOf, SUBSCRIBED_MARK } from '@/game/core/library-card';
 import type { PublishedLink } from '@/game/core/published';
 import type { Subscription } from '@/game/core/subscriptions';
+import type { WorkshopReference } from '@/game/core/workshop-reference';
 import { versionButtonLabel } from '@/game/core/version-picker';
 import { subscriptionDesign, type CopyResult } from '@/game/services/workshop-library';
 import { SharePanel } from './share-panel';
@@ -42,6 +43,7 @@ export function TankLibrary({
   onEdit,
   onImport,
   onTry,
+  onReference,
   onDelete,
   onBack,
   accountSection,
@@ -68,6 +70,8 @@ export function TankLibrary({
   onImport: (t: TankDesign) => void;
   /** Drive a tank from a code in the arena, without adding it to the library. */
   onTry: (t: TankDesign) => void;
+  /** A workshop link pasted into the code window: the workshop opens on that tank's page. */
+  onReference: (reference: WorkshopReference) => void;
   onDelete: (tank: TankDesign) => void;
   onBack: () => void;
   /** Opens the workshop (decision 150), to find tanks by others for this library. */
@@ -286,7 +290,13 @@ export function TankLibrary({
         </div>
       )}
       {pasting ? (
-        <TankCodeDialog onImport={onImport} onTry={onTry} onClose={() => setPasting(false)} />
+        <TankCodeDialog
+          onImport={onImport}
+          onTry={onTry}
+          onEdit={onEdit}
+          onReference={onReference}
+          onClose={() => setPasting(false)}
+        />
       ) : null}
       {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
     </div>

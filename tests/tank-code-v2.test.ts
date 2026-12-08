@@ -16,6 +16,7 @@ import {
 } from '../src/game/core/tank-code-v2';
 import {
   parseWorkshopReference,
+  pastedReference,
   readPastedTank,
   workshopReferencePath,
 } from '../src/game/core/workshop-reference';
@@ -247,6 +248,23 @@ test('what is no workshop reference is not read as one', () => {
   expect(parseWorkshopReference(`/workshop/tank/${'a'.repeat(64)}`)).toEqual({
     id: 'a'.repeat(64),
   });
+});
+
+test('the code window asks pasted text for a reference: only a reference answers, nothing throws', () => {
+  expect(pastedReference('/workshop/tank/abc/version/2')).toEqual({ id: 'abc', version: 2 });
+  expect(pastedReference(' https://soaptank.net/workshop/tank/abc \n')).toEqual({ id: 'abc' });
+  expect(pastedReference('/arena?tank=abc&version=3')).toEqual({ id: 'abc', version: 3 });
+  // A full code, an old code, a bad paste, a local tank and text too long to be a code: none.
+  for (const other of [
+    examples[0].code,
+    OLD_STARTER_CODE,
+    '',
+    '   ',
+    'not a code',
+    '/editor?tank=local:L1',
+    'a'.repeat(200_001),
+  ])
+    expect(pastedReference(other)).toBeNull();
 });
 
 test('pasted text is a full code or a reference, and bad text says so', () => {

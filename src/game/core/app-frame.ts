@@ -184,12 +184,14 @@ export function entryScreen(
 /**
  * Decide what the frame does when Back or Forward lands on `target`.
  * `returnTo` is the screen the editor was opened from (null when no editor is open).
- * A path the frame does not know (`null`) is refused.
+ * A path the frame does not know (`null`) is refused. `editorRun`: the run shown was started from
+ * the editor (quick play, row F7), which the editor's address leaves it for.
  */
 export function popAction(
   current: FrameScreen,
   returnTo: FrameScreen | null,
   target: FrameAddress | null,
+  editorRun = false,
 ): PopAction {
   if (!target) return 'refuse';
   if (target === addressOf(current)) return 'none';
@@ -201,6 +203,9 @@ export function popAction(
   }
   // `/editor` with nothing else is a new tank (plan, section 4). Nothing in the menu, My tanks or
   // the arena is lost by leaving, so each goes wherever the address says.
-  if (current === 'game') return 'refuse'; // a run in progress
+  if (current === 'game') {
+    // A run in progress is kept, except that a run started from the editor goes back to it.
+    return editorRun && target === '/editor' ? 'open-editor' : 'refuse';
+  }
   return target === '/' ? 'open-menu' : OPEN[target];
 }

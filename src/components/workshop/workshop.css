@@ -251,6 +251,13 @@ button.wk-card-publisher:hover {
   margin: 0;
   font-size: 0;
 }
+/* The Enter tank code pill (decision 172) sits with the login pill at the header's end. */
+.wk-top .wk-code {
+  margin-left: auto;
+}
+.wk-top .wk-code + .account-pill {
+  margin-left: 0;
+}
 
 /* --- The filter band: glass, with the editor's own chips and search field ------------------------ */
 .wk-band {
@@ -1221,6 +1228,18 @@ button.wk-card-publisher:hover {
   .wk-top {
     gap: 8px;
   }
+  /*
+   * A phone held upright: the first row (Back, title, login) stays as it was at any width. The code
+   * pill shows its glyph alone and ends the tabs' row, so no width can push the login pill down.
+   */
+  .wk-top .wk-code {
+    order: 4;
+    min-height: 34px;
+    padding: 0 10px;
+  }
+  .wk-top .wk-code-label {
+    display: none;
+  }
   .wk-top .account-pill {
     order: 2;
     min-height: 34px;
@@ -1230,10 +1249,19 @@ button.wk-card-publisher:hover {
   }
   .wk-top .wk-tabs {
     order: 3;
-    flex-basis: 100%;
+    /* The row's room less the code pill and one gap. */
+    flex: 1 1 calc(100% - 56px);
+    min-width: 0;
   }
 }
 @media (max-height: 520px) {
+  /* The code pill shows its glyph alone here too, so the header's tabs and login pill keep their room. */
+  .wk-top .wk-code-label {
+    display: none;
+  }
+  .wk-top .wk-code {
+    padding: 0 10px;
+  }
   .wk-pack-panel {
     gap: 6px;
     padding: 6px 12px 8px;

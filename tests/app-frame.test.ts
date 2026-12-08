@@ -69,6 +69,22 @@ test('Back and Forward from the menu open the area, from a run they change nothi
   expect(popAction('game', null, '/library')).toBe('refuse');
 });
 
+test('a run started from the editor goes back to it by the editor address, and by no other', () => {
+  expect(popAction('game', null, '/editor', true)).toBe('open-editor');
+  // Every other address, and the run's own, is as for any run.
+  expect(popAction('game', null, '/', true)).toBe('none');
+  expect(popAction('game', null, '/library', true)).toBe('refuse');
+  expect(popAction('game', null, '/arena', true)).toBe('refuse');
+  expect(popAction('game', null, '/workshop', true)).toBe('refuse');
+  expect(popAction('game', null, null, true)).toBe('refuse');
+  // A run that was not started from the editor keeps refusing it.
+  expect(popAction('game', null, '/editor', false)).toBe('refuse');
+  expect(popAction('game', null, '/editor')).toBe('refuse');
+  // The flag means nothing off a run.
+  expect(popAction('menu', null, '/editor', true)).toBe('open-editor');
+  expect(popAction('library', null, '/', true)).toBe('open-menu');
+});
+
 test('Back from My tanks is the Back button; /editor from it is a new tank', () => {
   expect(popAction('library', null, '/')).toBe('open-menu');
   expect(popAction('library', null, '/library')).toBe('none');

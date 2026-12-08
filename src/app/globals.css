@@ -784,6 +784,15 @@ p {
   margin-top: 20px;
   gap: 15px;
 }
+/* The tank code window can offer four buttons: they wrap to a second row instead of overflowing. */
+.code-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 10px;
+}
+.code-actions > .text-button {
+  margin-right: auto;
+}
 /* The enemy sources screen: two panes, the choices left and the tier chart of the pool right. */
 .dialog.sources-screen {
   --builtin: #62c7e0;
