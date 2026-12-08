@@ -16,7 +16,8 @@ export function LogColumn({
   publisherId,
   reloadKey,
 }: {
-  tankId: string;
+  /** Absent on a user's page: the entries about the account and its tanks. */
+  tankId?: string;
   publisherId: string;
   /** A change of this reads the log again (an action was done). */
   reloadKey: number;
@@ -79,7 +80,11 @@ export function LogColumn({
       data-testid="moderation-log"
       data-status={state.status}
     >
-      <h3 className="mod-eyebrow">Log · this tank and its publisher</h3>
+      <h3 className="mod-eyebrow">
+        {tankId === undefined
+          ? 'Log · this user and their tanks'
+          : 'Log · this tank and its publisher'}
+      </h3>
       {state.items.length === 0 && state.status === 'ready' ? (
         <p className="mod-quiet" data-testid="moderation-log-empty">
           Nothing in the log yet.

@@ -51,6 +51,9 @@ export function actionProblem(kind: ModerationFailure, code: string | null): str
       return 'No open report is left on this tank: someone handled it.';
     if (code === 'already_removed') return 'This tank is already removed.';
     if (code === 'already_banned') return 'This account is already banned.';
+    if (code === 'not_banned') return 'This account is not banned (any more).';
+    if (code === 'already_blocked') return 'This account may not report already.';
+    if (code === 'not_blocked') return 'This account may report already.';
     return 'That is not so any more. The list was refreshed.';
   }
   if (kind === 'forbidden') return 'You may not act on this tank or account.';
@@ -89,6 +92,11 @@ export function failureNotice(kind: ModerationFailure): Notice {
       };
     case 'not-found':
       return { title: 'It is gone', body: 'The server does not have it any more.' };
+    case 'forbidden':
+      return {
+        title: 'You may not open this',
+        body: 'Moderators look after players. The owner and the other moderators are the owner’s business.',
+      };
     default:
       return {
         title: 'That did not work',

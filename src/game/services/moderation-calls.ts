@@ -7,6 +7,7 @@ import {
   readTankView,
   type LogQuery,
 } from '../core/moderation-queue';
+import { readDismissed, readUserView } from '../core/moderation-user';
 import type { ModerationClient } from './moderation-client';
 
 /** An answer that only says it worked (`{ ok: true, ... }`). */
@@ -47,3 +48,37 @@ export function queueCalls(client: ModerationClient) {
 }
 
 export type QueueCalls = ReturnType<typeof queueCalls>;
+
+/** A reason that may be left out: sent only when written (the server takes it or not at all). */
+const maybeReason = (reason: string | undefined) => {
+  const clean = reason === undefined ? '' : cleanReason(reason);
+  return clean === '' ? {} : { reason: clean };
+};
+
+/**
+ * The calls about one user (`server/src/routes/moderation-users.ts`): their view, and what moderators
+ * do besides banning (decisions 136, 138, 141, 142).
+ */
+export function userCalls(client: ModerationClient) {
+  const account = (accountId: string) => `/moderation/accounts/${id(accountId)}`;
+  return {
+    user: (accountId: string) =>
+      client.call('GET', `/moderation/users/${id(accountId)}`, readUserView),
+    /** Dismisses every open report the user filed. */
+    dismissReports: (accountId: string) =>
+      client.call('POST', `${account(accountId)}/dismiss-reports`, readDismissed, {}),
+    /** Takes away the ability to report, without a ban. */
+    blockReports: (accountId: string, reason?: string) =>
+      client.call('POST', `${account(accountId)}/block-reports`, readDone, maybeReason(reason)),
+    unblockReports: (accountId: string, reason?: string) =>
+      client.call('POST', `${account(accountId)}/unblock-reports`, readDone, maybeReason(reason)),
+    /** Lifts the ban in force (banning is `queueCalls(...).ban`). */
+    unban: (accountId: string, reason?: string) =>
+      client.call('POST', `${account(accountId)}/unban`, readDone, maybeReason(reason)),
+    /** The owner removes an unjustified ban from every view. */
+    removeBan: (banId: number, reason?: string) =>
+      client.call('POST', `/moderation/bans/${banId}/remove`, readDone, maybeReason(reason)),
+  };
+}
+
+export type UserCalls = ReturnType<typeof userCalls>;
