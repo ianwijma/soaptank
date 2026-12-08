@@ -41,6 +41,8 @@ export interface TankPageHandlers {
    * unless `replace` is true, so the page can ask before the saved run is lost.
    */
   onPlayNow: (tank: WorkshopTank, replace: boolean) => Promise<PlayNowAnswer>;
+  /** A call met 401 (the session ended): the game's login state asks again, so its pill is true. */
+  onLoginEnded?: () => void;
 }
 
 /**
@@ -313,6 +315,7 @@ function TankDocks({
           tankId={tank.id}
           version={shown}
           tankName={tank.name}
+          onLoginEnded={handlers.onLoginEnded}
           onClose={() => setDialog(null)}
         />
       ) : null}

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { STARTER, costs } from '../src/game/data/catalog';
 import { tankStats } from '../src/game/simulation/tank-stats';
+import { REPORT_REASONS as SERVER_REASONS } from '../src/game/core/report-reasons';
 import { isReportReason, REPORT_REASONS, tankPageFacts } from '../src/game/core/workshop-tank';
 
 // What a tank's page says: the numbers come from the tank's own parts with the game's formulas.
@@ -40,7 +41,10 @@ test('there are four report reasons, with no "other" and no free text (decision 
     'Broken or unfair tank',
     'Spam or copy',
   ]);
-  expect(isReportReason('spam')).toBe(true);
+  expect(isReportReason('spam_or_copy')).toBe(true);
+  // The page's ids are the server's, and only those (it once had ids of its own, all refused).
+  expect(REPORT_REASONS.map((reason) => reason.id)).toEqual([...SERVER_REASONS]);
+  expect(isReportReason('spam')).toBe(false);
   expect(isReportReason('other')).toBe(false);
   expect(isReportReason(undefined)).toBe(false);
   expect(new Set(REPORT_REASONS.map((reason) => reason.id)).size).toBe(4);

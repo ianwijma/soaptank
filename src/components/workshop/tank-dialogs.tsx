@@ -10,11 +10,14 @@ export function ReportDialog({
   tankId,
   version,
   tankName,
+  onLoginEnded,
   onClose,
 }: {
   tankId: string;
   version: number | null;
   tankName: string;
+  /** The report met 401: the session is not (or no longer) there. */
+  onLoginEnded?: () => void;
   onClose: () => void;
 }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -24,8 +27,10 @@ export function ReportDialog({
   async function send() {
     if (!reason || busy) return;
     setBusy(true);
-    setOutcome(await reportTank(tankId, version, reason));
+    const result = await reportTank(tankId, version, reason);
+    setOutcome(result);
     setBusy(false);
+    if (result.status === 'login') onLoginEnded?.();
   }
   return (
     <Dialog title="Report this tank" className="wk-dialog" onClose={onClose} busy={busy}>

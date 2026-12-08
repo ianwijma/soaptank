@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { reportOutcomeText } from '../src/game/services/workshop-report';
 import {
+  LOGIN_ENDED,
   MAX_HANDLE,
   handleOutcomeText,
   handleProblem,
@@ -69,6 +71,15 @@ describe('the words of the page', () => {
       expect(hideOutcomeText({ status })).not.toBe('');
     expect(hideLabel(false, 'Pops')).toContain('Hide');
     expect(hideLabel(true, 'Pops')).toContain('Show');
+  });
+
+  test('a login that ended says where to log in again: the menu, since the workshop has no login', () => {
+    expect(hideOutcomeText({ status: 'login' })).toBe(LOGIN_ENDED);
+    expect(handleOutcomeText({ status: 'login' })).toBe(LOGIN_ENDED);
+    expect(LOGIN_ENDED).toContain('main menu');
+    expect(reportOutcomeText({ status: 'login' })).toBe(
+      'Log in from the main menu to report a tank.',
+    );
   });
 
   test('the empty page says whose it is, and that filters are why', () => {
