@@ -81,7 +81,6 @@ export function addToLibrary(
   input: { name: string; code: string },
   now: number,
 ): { ok: true; tank: LibraryTank } | { ok: false; error: 'library_full' } {
-  // The count and the insert are one write that takes the write lock first (`writeTransaction`).
   return writeTransaction(connection, (tx) => {
     const held = tx
       .select({ n: count() })
