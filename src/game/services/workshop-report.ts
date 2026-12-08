@@ -3,14 +3,14 @@ import { workshopBaseUrl } from './workshop-client';
 
 /**
  * Reporting a tank (decision 132: four reasons, no text). The one call of the game's workshop that
- * needs a login: `POST /me/reports` with the session cookie (`server/src/routes/reports.ts`). The
- * game has no login of its own yet, so for now every report meets "log in first". Nothing here is
- * ever thrown: the page is told what happened in a word it can put into a sentence.
+ * needs a login: `POST /me/reports` with the session cookie (`server/src/routes/reports.ts`). A
+ * player who has not logged in (the menu's pill) meets 401, "log in first". Nothing here is ever
+ * thrown: the page is told what happened in a word it can put into a sentence.
  */
 export type ReportOutcome =
   /** The report is filed. */
   | { status: 'sent' }
-  /** There is no login (401): reporting needs one. */
+  /** There is no login (401, or one that ended): reporting needs one. */
   | { status: 'login' }
   /** The account may not report (a ban, a report block, or the tank is the player's own). */
   | { status: 'refused' }
@@ -40,7 +40,8 @@ export function reportOutcomeText(outcome: ReportOutcome): string {
     case 'sent':
       return 'Thank you. A moderator will look at this tank.';
     case 'login':
-      return 'Reporting needs a login, and logging in is not in the game yet.';
+      // UNCONFIRMED words. The workshop has no login button of its own: the pill is in the menu.
+      return 'Log in from the main menu to report a tank.';
     case 'refused':
       return 'This account cannot report this tank.';
     case 'gone':

@@ -74,20 +74,24 @@ function EyeButton({
  *
  * On the visitor's own page each card has an eye that hides the tank from the page (it stays in
  * search and in packs; decision 110), hidden tanks show dashed, and the handle can be changed. A
- * banned account has neither (decision 86). The game has no login yet, so for now every visitor
- * sees the public page.
+ * banned account has neither (decision 86). Anyone who is not logged in (the menu's pill) sees the
+ * public page. A handle changed here changes the game's own login state too (`onHandleChanged`),
+ * so the menu's pill and the account dialog say the new one.
  */
 export function PublisherPage({
   id,
   name,
   filters,
   onPlace,
+  onHandleChanged,
 }: {
   id: string;
   /** The name in the address: shown while the page loads, never trusted (decision 122). */
   name: string | null;
   filters: WorkshopFilters;
   onPlace: (place: WorkshopPlace) => void;
+  /** The account's handle was changed on the server: whoever shows it asks again. */
+  onHandleChanged?: () => void;
 }) {
   const { load, retry, reload } = useWorkshopPublisher(id);
   const ownPage = useOwnPage(id);
@@ -277,6 +281,7 @@ export function PublisherPage({
           onChanged={(next) => {
             ownPage.handleChanged(next);
             reload();
+            onHandleChanged?.();
           }}
           onClose={() => setRenaming(false)}
         />

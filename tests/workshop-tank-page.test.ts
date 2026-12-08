@@ -98,7 +98,10 @@ test('a report is one POST with the login cookie, the tank, the reason and no te
     seen.push({ url, init });
     return new Response('{}', { status: 201 });
   }) as unknown as typeof fetch;
-  const sent = await reportTank('abc', 2, 'spam', { baseUrl: 'https://api.test', fetch: fake });
+  const sent = await reportTank('abc', 2, 'spam_or_copy', {
+    baseUrl: 'https://api.test',
+    fetch: fake,
+  });
   expect(sent.status).toBe('sent');
   expect(seen).toHaveLength(1);
   expect(seen[0].url).toBe('https://api.test/me/reports');
@@ -107,11 +110,14 @@ test('a report is one POST with the login cookie, the tank, the reason and no te
   expect(JSON.parse(String(seen[0].init.body))).toEqual({
     tankId: 'abc',
     version: 2,
-    reason: 'spam',
+    reason: 'spam_or_copy',
   });
   // The latest version is left out of the body.
-  await reportTank('abc', null, 'broken', { baseUrl: 'https://api.test', fetch: fake });
-  expect(JSON.parse(String(seen[1].init.body))).toEqual({ tankId: 'abc', reason: 'broken' });
+  await reportTank('abc', null, 'broken_or_unfair', { baseUrl: 'https://api.test', fetch: fake });
+  expect(JSON.parse(String(seen[1].init.body))).toEqual({
+    tankId: 'abc',
+    reason: 'broken_or_unfair',
+  });
 });
 
 test('a report that cannot be sent is a word, never a throw', async () => {
@@ -119,10 +125,15 @@ test('a report that cannot be sent is a word, never a throw', async () => {
     throw new TypeError('network');
   }) as unknown as typeof fetch;
   expect(
-    (await reportTank('abc', null, 'spam', { baseUrl: 'https://api.test', fetch: dead })).status,
+    (
+      await reportTank('abc', null, 'spam_or_copy', {
+        baseUrl: 'https://api.test',
+        fetch: dead,
+      })
+    ).status,
   ).toBe('failed');
   // No workshop configured: no call is made at all.
-  expect((await reportTank('abc', null, 'spam', { baseUrl: null, fetch: dead })).status).toBe(
-    'failed',
-  );
+  expect(
+    (await reportTank('abc', null, 'spam_or_copy', { baseUrl: null, fetch: dead })).status,
+  ).toBe('failed');
 });

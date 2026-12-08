@@ -124,7 +124,7 @@ test('Report has four reasons and no text, and tells the player when a login is 
   await dialog.getByRole('radio', { name: 'Offensive drawing' }).click();
   await dialog.getByRole('button', { name: 'Send report' }).click();
   await expect(dialog.getByTestId('report-outcome')).toHaveAttribute('data-outcome', 'login');
-  expect(fake.reports).toEqual([{ tankId: playerOnly.id, reason: 'offensive-drawing' }]);
+  expect(fake.reports).toEqual([{ tankId: playerOnly.id, reason: 'offensive_drawing' }]);
   // With a login the same press files it.
   fake.reportStatus = 201;
   await dialog.getByRole('button', { name: 'Send report' }).click();

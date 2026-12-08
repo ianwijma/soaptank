@@ -32,6 +32,13 @@ export function handleProblem(text: string): string | null {
   return null;
 }
 
+/**
+ * What hide and handle say when the server answers 401. The own page is shown only to a player who
+ * was logged in, so a 401 here means the session ended meanwhile (the menu's pill logs in).
+ * UNCONFIRMED words.
+ */
+export const LOGIN_ENDED = 'Your login has ended. Log in from the main menu and try again.';
+
 /** What came of changing the handle. */
 export type HandleOutcome =
   | { status: 'changed'; handle: string }
@@ -51,7 +58,7 @@ export function handleOutcomeText(outcome: HandleOutcome): string {
     case 'taken':
       return 'Someone else has this handle. Try another.';
     case 'login':
-      return 'You need to be logged in to change your handle.';
+      return LOGIN_ENDED;
     case 'refused':
       return 'This account cannot change its handle.';
     case 'failed':
@@ -72,7 +79,7 @@ export function hideOutcomeText(outcome: HideOutcome): string {
     case 'done':
       return outcome.hidden ? 'The tank is hidden.' : 'The tank is shown again.';
     case 'login':
-      return 'You need to be logged in to hide a tank.';
+      return LOGIN_ENDED;
     case 'refused':
       return 'This account cannot hide this tank.';
     case 'gone':

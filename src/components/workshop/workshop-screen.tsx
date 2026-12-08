@@ -28,6 +28,7 @@ export function WorkshopScreen({
   backLabel = 'Menu',
   tankHandlers,
   packHandlers,
+  onHandleChanged,
 }: {
   tail: string | null;
   onPlace: (place: WorkshopPlace) => void;
@@ -37,6 +38,8 @@ export function WorkshopScreen({
   tankHandlers: TankPageHandlers;
   /** What the packs page does to the library: subscribe to a pack, switch, leave. */
   packHandlers: PackHandlers;
+  /** The player changed their handle on their own page: the game's login state asks again. */
+  onHandleChanged?: () => void;
 }) {
   const place = useMemo(() => workshopPlaceOf(tail), [tail]);
   // The list of weeks is asked for on the packs page and on Browse (its pack bar), and for a player
@@ -104,6 +107,7 @@ export function WorkshopScreen({
           name={place.name}
           filters={place.filters}
           onPlace={onPlace}
+          onHandleChanged={onHandleChanged}
         />
       )}
     </div>

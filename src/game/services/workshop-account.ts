@@ -5,8 +5,8 @@ import { workshopBaseUrl } from './workshop-client';
  * What a publisher does with their own page: who they are (`GET /me/account`), their tanks with
  * which are hidden (`GET /me/tanks`), hiding or showing one (`PATCH /me/tanks/<id>`) and changing
  * the handle (`PUT /me/handle`). All of it needs a login, so the calls carry the session cookie to
- * the API's origin (`credentials: 'include'`), as the report call does. The game has no login of
- * its own yet: every call here then meets 401, and the page is the public page. Nothing here
+ * the API's origin (`credentials: 'include'`), as the report call does. A player who has not logged
+ * in (the menu's pill, `AccountSession`) meets 401 here, and the page is the public page. Nothing here
  * throws; a call that fails in any way answers `null` or an outcome saying so.
  */
 
