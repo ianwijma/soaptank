@@ -112,35 +112,34 @@ test('the Test arena button sits under Play, in the row of Settings, clear of Ne
   );
   expect(menuTarget(middle(arena), SAVED_MENU_CONTROLS)).toEqual({ name: 'arena_btn' });
 });
-test('the Workshop button sits in the row of Settings, as far left of it as Settings is of the arena', () => {
+test('the Workshop button sits in the row of Settings, to the right of Profiles', () => {
   const middle = (p: (typeof MAIN_MENU.controls)[number]) => ({
     x: p.matrix.tx / 20 + (p.bounds.x + p.bounds.width / 2) * p.matrix.a,
     y: p.matrix.ty / 20 + (p.bounds.y + p.bounds.height / 2) * p.matrix.d,
   });
-  const [, settings, library, , , , workshop] = MAIN_MENU.controls;
+  const [, settings, , create, profiles, , workshop] = MAIN_MENU.controls;
   expect(workshop.name).toBe('workshop_btn');
-  // The same row and size as Settings, to its left.
+  // The same row and size as Settings, to the right of Profiles, and clear of it.
   expect(middle(workshop).y).toBeCloseTo(middle(settings).y, 5);
   expect(workshop.bounds).toEqual(settings.bounds);
-  const right = workshop.matrix.tx / 20 + workshop.bounds.width;
-  expect(right).toBeLessThan(settings.matrix.tx / 20);
-  // A phone held upright shows only the middle 300 of the stage's 550 pixels (`--upright-zoom`):
-  // the button must lie inside it, or it is cut off there. (So its gap to Settings is narrower than
-  // the one between Settings and the arena button. UNCONFIRMED place.)
+  expect(workshop.matrix.tx / 20).toBeGreaterThan(profiles.matrix.tx / 20 + profiles.bounds.width);
+  // The "no key" notice of a phone held sideways reaches the left of the row, so the button is not
+  // left of Settings. A phone held upright shows only the middle 300 of the stage's 550 pixels
+  // (`--upright-zoom`): every button must lie inside it, or it is cut off there. UNCONFIRMED place.
   const uprightLeft = (STAGE_WIDTH - UPRIGHT_WIDTH) / 2;
-  expect(workshop.matrix.tx / 20).toBeGreaterThanOrEqual(uprightLeft);
-  for (const control of MAIN_MENU.controls)
+  expect(workshop.matrix.tx / 20).toBeGreaterThan(settings.matrix.tx / 20);
+  for (const control of MAIN_MENU.controls) {
+    expect(control.matrix.tx / 20).toBeGreaterThanOrEqual(uprightLeft);
     expect(control.matrix.tx / 20 + control.bounds.width).toBeLessThanOrEqual(
       STAGE_WIDTH - uprightLeft,
     );
-  // Under My tanks, clear of it and of New game (which stands under Play, from x 210).
-  const bottom = workshop.matrix.ty / 20 + workshop.bounds.height;
-  expect(bottom).toBeLessThan(MAIN_MENU.newGame.matrix.ty / 20);
+  }
+  // Under Enemy creator (the button above it), clear of it and of New game (which ends at x 340).
   expect(workshop.matrix.ty / 20).toBeGreaterThan(
-    library.matrix.ty / 20 + library.bounds.y + library.bounds.height * library.matrix.d,
+    create.matrix.ty / 20 + create.bounds.y + create.bounds.height * create.matrix.d,
   );
-  expect(workshop.matrix.tx / 20 + workshop.bounds.width).toBeLessThan(
-    MAIN_MENU.newGame.matrix.tx / 20,
+  expect(workshop.matrix.tx / 20).toBeGreaterThan(
+    MAIN_MENU.newGame.matrix.tx / 20 + MAIN_MENU.newGame.bounds.width,
   );
   // A press in its middle is the Workshop button, with or without a saved run.
   expect(menuTarget(middle(workshop), SAVED_MENU_CONTROLS)).toEqual({ name: 'workshop_btn' });
