@@ -13,6 +13,7 @@ import {
 } from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
 import type { TankDesign } from '@/game/core/types';
+import type { WorkshopReference } from '@/game/core/workshop-reference';
 import { SharePanel } from './share-panel';
 import { TankCodeDialog } from './tank-code-dialog';
 
@@ -50,6 +51,7 @@ export function ArenaPanel({
   onCommand,
   onImportTank,
   onTryTank,
+  onReference,
   onRestart,
 }: {
   world: World;
@@ -68,6 +70,8 @@ export function ArenaPanel({
   onImportTank: (tank: TankDesign) => void;
   /** A tank entered from a code is driven in the arena instead; it stays out of the library. */
   onTryTank: (tank: TankDesign) => void;
+  /** A workshop link pasted into the code window: the workshop opens on that tank's page. */
+  onReference: (reference: WorkshopReference) => void;
   /** Starts the field over: a new World with the same tank and the same switches. */
   onRestart: () => void;
 }) {
@@ -252,6 +256,7 @@ export function ArenaPanel({
         <TankCodeDialog
           onImport={onImportTank}
           onTry={onTryTank}
+          onReference={onReference}
           onClose={() => setEntering(false)}
         />
       ) : null}

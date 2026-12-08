@@ -4,6 +4,7 @@ import { CREATOR_AUTHOR, creatorSavePrerequisite } from '@/game/core/creator-sav
 import type { EditorWork } from '@/game/core/editor-session';
 import { editorStatsBar } from '@/game/core/editor-stats-bar';
 import type { TankDesign, TankPart, Vec } from '@/game/core/types';
+import type { WorkshopReference } from '@/game/core/workshop-reference';
 import { withCalculatedFields } from '@/game/simulation/design-stats';
 import { addPart } from '@/game/simulation/editor-add';
 import { partById } from '@/game/data/catalog';
@@ -119,6 +120,8 @@ export function EditorScreen({
   onExit,
   onSave,
   onTestInArena,
+  onReference,
+  onPlay,
   exitGuard,
   publish,
 }: {
@@ -170,6 +173,16 @@ export function EditorScreen({
    * is already in the session, and the arena returns here when it is left.
    */
   onTestInArena: (tank: TankDesign) => void;
+  /**
+   * A workshop link pasted into the code window: the editor is left for that tank's workshop page.
+   * The work stays as the draft it already is.
+   */
+  onReference: (reference: WorkshopReference) => void;
+  /**
+   * Starts a quick-play run that holds the finished build as it is (saved or not). The work is
+   * already in the session, and leaving the run returns here.
+   */
+  onPlay: (tank: TankDesign) => void;
   /** Holds the exit request for the browser's Back; the editor has no dialog to ask first. */
   exitGuard?: { current: (() => boolean) | null };
 }) {
@@ -510,15 +523,28 @@ export function EditorScreen({
    * coming back from the arena finds it, with its undo and redo.
    */
   function test() {
+    const { tank, missing } = finishedBuild('test');
+    if (!missing) onTestInArena(tank);
+  }
+  /**
+   * Play (quick play, row F7) asks the same check as the arena test, and says what is missing in
+   * the same place. The run holds the tank as it is now: no save is needed.
+   */
+  function play() {
+    const { tank, missing } = finishedBuild('play');
+    if (!missing) onPlay(tank);
+  }
+  /** The build as it is now, with what a use of it that needs a finished one lacks (said in the notice). */
+  function finishedBuild(use: 'test' | 'play') {
     const tank = withCalculatedFields(
       design,
       tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }),
     );
     const missing =
-      creatorSavePrerequisite(tank, 'test') ??
+      creatorSavePrerequisite(tank, use) ??
       (editorSaveCheck(design.parts, stats.tierNumber, maxTier).message || null);
     setNotice(missing ?? '');
-    if (!missing) onTestInArena(tank);
+    return { tank, missing };
   }
 
   // What the library was last given: the work is "saved" while the parts and the name still are
@@ -700,6 +726,7 @@ export function EditorScreen({
         }}
         onShare={share}
         onTest={test}
+        onPlay={play}
         onPublish={publish && !run ? openPublish : undefined}
       />
       {notice ? (
@@ -763,7 +790,13 @@ export function EditorScreen({
           <EditorStatsBar stats={stats} />
         </>
       )}
-      {entering ? <TankCodeDialog onLoad={loadCode} onClose={() => setEntering(false)} /> : null}
+      {entering ? (
+        <TankCodeDialog
+          onLoad={loadCode}
+          onReference={onReference}
+          onClose={() => setEntering(false)}
+        />
+      ) : null}
       {sharing ? <SharePanel tank={sharing} onClose={() => setSharing(null)} /> : null}
       {publishing && publish ? (
         <PublishDialog

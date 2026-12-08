@@ -21,3 +21,18 @@ test('Save validation checks avatar weapon before body using all non-body catalo
   }
   expect(CREATOR_AUTHOR).toBe('Soap Tank');
 });
+
+// The editor's Play (quick play, row F7) holds a build to the same rule as its arena test.
+test('Play names what is missing in its own words, and takes a finished build', () => {
+  const body = STARTER.parts.find((p) => Math.floor(p.type / 1000) === 1)!,
+    gun = STARTER.parts.find((p) => Math.floor(p.type / 1000) > 1)!,
+    design = { ...STARTER, parts: [] };
+  expect(creatorSavePrerequisite(design, 'play')).toBe(
+    'You must have at least 1 weapon to play an Avatar tank',
+  );
+  expect(creatorSavePrerequisite({ ...design, avatar: false }, 'play')).toBe(
+    'You must have at least 1 bubble to play a tank',
+  );
+  expect(creatorSavePrerequisite({ ...design, parts: [body] }, 'play')).toContain('weapon');
+  expect(creatorSavePrerequisite({ ...design, parts: [body, gun] }, 'play')).toBeNull();
+});
