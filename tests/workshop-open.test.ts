@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { defaultProfile, validateProfile } from '../src/game/core/profile-validation';
 import {
   PUBLISHED_MAX,
+  editedLink,
   ownPublished,
   recordPublished,
   validPublished,
@@ -41,6 +42,58 @@ describe('published tanks', () => {
     const moved = recordPublished(second, 'L2', 'pops', 3);
     expect(moved.published).toEqual([{ id: 'pops', localId: 'L2', version: 3 }]);
     expect(profile.published).toEqual([]);
+  });
+
+  test('the name it was published under is kept with the link, and stays when none is given', () => {
+    const first = recordPublished(profile, 'L1', 'pops', 1, 'Soapy');
+    expect(first.published).toEqual([{ id: 'pops', localId: 'L1', version: 1, name: 'Soapy' }]);
+    // A save re-points the link without a name: the one it has stays.
+    const moved = recordPublished(first, 'L2', 'pops', 1);
+    expect(moved.published).toEqual([{ id: 'pops', localId: 'L2', version: 1, name: 'Soapy' }]);
+    // Never an older version than the one noted, and an empty or huge name is not kept.
+    expect(recordPublished(moved, 'L2', 'pops', 1, '').published[0]!.name).toBe('Soapy');
+    expect(recordPublished(first, 'L1', 'pops', 3).published[0]!.version).toBe(3);
+    expect(
+      recordPublished(recordPublished(first, 'L1', 'pops', 3), 'L1', 'pops', 2).published,
+    ).toEqual([{ id: 'pops', localId: 'L1', version: 3, name: 'Soapy' }]);
+    expect(validPublished(first.published, profile.tanks)).toEqual(first.published);
+    expect(
+      validPublished(
+        [{ id: 'a', localId: 'L1', version: 1, name: 'x'.repeat(101) }],
+        profile.tanks,
+      ),
+    ).toEqual([{ id: 'a', localId: 'L1', version: 1 }]);
+  });
+
+  test('a profile with all its links still notes a new publish, and lets go of the oldest', () => {
+    const tanks = Array.from({ length: PUBLISHED_MAX + 1 }, (_, i) => own(`L${i}`));
+    let full = { ...defaultProfile(), tanks };
+    for (let i = 0; i < PUBLISHED_MAX; i++) full = recordPublished(full, `L${i}`, `t${i}`, 1);
+    expect(full.published).toHaveLength(PUBLISHED_MAX);
+    const next = recordPublished(full, `L${PUBLISHED_MAX}`, 'new', 1);
+    expect(next.published).toHaveLength(PUBLISHED_MAX);
+    expect(next.published.at(-1)!.id).toBe('new');
+    expect(next.published.some((link) => link.id === 't0')).toBe(false);
+  });
+
+  test('the editor finds its link by the library tank it opened on, then by the workshop id it follows', () => {
+    const linked = recordPublished(profile, 'L1', 'pops', 1);
+    expect(editedLink(linked, { initialId: 'L1' })).toEqual({
+      id: 'pops',
+      localId: 'L1',
+      version: 1,
+    });
+    expect(editedLink(linked, { initialId: 'L2' })).toBeUndefined();
+    // A save wrote a new library tank and re-pointed the link: the editor still opened on L1.
+    const saved = recordPublished(
+      { ...linked, tanks: [...linked.tanks, own('L3')] },
+      'L3',
+      'pops',
+      1,
+    );
+    expect(editedLink(saved, { initialId: 'L1', publishedId: 'pops' })?.localId).toBe('L3');
+    expect(editedLink(saved, { initialId: 'L1' })).toBeUndefined();
+    expect(editedLink(saved, { initialId: 'L1', publishedId: 'other' })).toBeUndefined();
   });
 
   test('a link to a tank that is not in the library, a bad id or a bad version is refused', () => {

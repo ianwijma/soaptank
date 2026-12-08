@@ -306,9 +306,9 @@ test.describe('on a phone held upright', () => {
     const animation = menu.getByRole('menuitemcheckbox', { name: 'Animation' });
     await expect(animation).toHaveAttribute('aria-checked', 'false');
     expect((await box(animation)).height).toBeGreaterThanOrEqual(44);
-    // Publish waits for its step (workstream G); the others work.
+    // All of them work: Publish is the workshop's (workstream G, G3; `e2e/publish.spec.ts`).
     await expect(menu.getByRole('menuitem', { name: 'Save' })).toBeEnabled();
-    await expect(menu.getByRole('menuitem', { name: 'Publish' })).toBeDisabled();
+    await expect(menu.getByRole('menuitem', { name: 'Publish' })).toBeEnabled();
     for (const item of await menu.getByRole('menuitem').all())
       expect((await box(item)).height).toBeGreaterThanOrEqual(44);
     // Escape closes it and gives the focus back.

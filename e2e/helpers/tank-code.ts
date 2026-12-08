@@ -56,3 +56,15 @@ export const encodeFixtureBuild = (tank: TankDesign) =>
     ],
     { input: JSON.stringify(tank), encoding: 'utf8' },
   ).trim();
+/** The two role marks of a code in the new format, read with the production codec in Bun. */
+export const marksOfCode = (code: string): { enemy: boolean; player: boolean } =>
+  JSON.parse(
+    execFileSync(
+      'bun',
+      [
+        '-e',
+        "import { decodeBuildCode } from './src/game/core/tank-code-v2'; const b = decodeBuildCode(await Bun.stdin.text()); console.log(JSON.stringify({ enemy: b.enemy, player: b.player }));",
+      ],
+      { input: code, encoding: 'utf8' },
+    ),
+  );

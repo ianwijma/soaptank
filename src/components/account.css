@@ -91,6 +91,160 @@
   color: #5b4300;
   font-size: 12px;
 }
+/* Publish (G3): three steps in the glass dialog. */
+.dialog.publish-dialog {
+  width: min(520px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+/* The buttons stay in view while the card and the fields scroll in a short window. */
+.publish-footer {
+  position: sticky;
+  bottom: -18px;
+  margin: 12px -22px -18px;
+  padding: 10px 22px 18px;
+  background: linear-gradient(180deg, #176d8d00, #176d8dee 25%);
+}
+.publish-footer .account-actions {
+  margin-top: 8px;
+}
+.publish-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.publish-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffffffcc;
+}
+.publish-steps li[data-state='now'] {
+  color: #fff;
+  font-weight: bold;
+}
+.publish-step-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid #ffffffaa;
+  font-size: 11px;
+}
+.publish-steps li[data-state='now'] .publish-step-dot {
+  background: #fff;
+  color: #17566f;
+}
+.publish-steps li[data-state='done'] .publish-step-dot {
+  background: #9be28f;
+  border-color: #9be28f;
+  color: #17566f;
+}
+.publish-field {
+  display: block;
+  margin: 8px 0;
+}
+.publish-field small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: #fff;
+}
+.publish-label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #fff;
+}
+.publish-field .glass-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.publish-field .glass-field input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  color: #fff;
+  font: inherit;
+  outline: none;
+}
+.publish-field .glass-field input::placeholder {
+  color: #ffffffb0;
+}
+.publish-count {
+  flex: none;
+  font-size: 11px;
+  color: #fff;
+}
+.publish-count[data-over] {
+  color: #ffe9a3;
+  font-weight: bold;
+}
+.publish-roles {
+  margin: 10px 0 4px;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.publish-roles label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #fff;
+}
+.publish-roles legend {
+  padding: 0;
+}
+.publish-version {
+  color: #fff;
+}
+.publish-card {
+  margin: 4px 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.publish-terms {
+  margin: 8px 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid #ffffff88;
+  background: #ffffff22;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.publish-terms ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.publish-placeholder {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #ffe9a3;
+  color: #5b4300;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.publish-hint {
+  color: #fff;
+  font-size: 12px;
+}
 /* The account's library under the tanks of this device (decision 81). */
 .library-screen .saved-heading {
   margin: 22px 0 6px;
