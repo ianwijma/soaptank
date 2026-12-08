@@ -71,13 +71,20 @@ if (jobName !== undefined) {
     connection.close();
     process.exit(2);
   }
+  // The file is closed whatever happens, and a close that fails is a failure of the job too (but
+  // never hides the first one).
+  let failure: { error: unknown } | null = null;
   try {
     console.log(JSON.stringify(JOBS[jobName]!({ connection, now: Date.now() })));
   } catch (error) {
-    connection.close();
-    await stopWith('job_failed', error, { job: jobName });
+    failure = { error };
   }
-  connection.close();
+  try {
+    connection.close();
+  } catch (error) {
+    failure ??= { error };
+  }
+  if (failure) await stopWith('job_failed', failure.error, { job: jobName });
   process.exit(0);
 }
 
@@ -93,13 +100,15 @@ const server = Bun.serve({
 logEvent('info', 'listening', { host: server.hostname, port: server.port });
 
 // Kubernetes stops a pod with SIGTERM: finish the requests under way, then close the data file
-// so the write-ahead log is folded back in.
+// so the write-ahead log is folded back in. A report that is still on its way gets a few seconds
+// (`flushErrorReports`) before the program ends.
 let stopping = false;
 function stop() {
   if (stopping) return;
   stopping = true;
-  void server.stop().then(() => {
+  void server.stop().then(async () => {
     connection.close();
+    await flushErrorReports();
     process.exit(0);
   });
 }

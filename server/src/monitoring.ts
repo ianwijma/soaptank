@@ -151,7 +151,8 @@ export function webhookErrorReporter(options: WebhookOptions): ErrorReporter {
     },
     report(report) {
       const at = now();
-      if (at - windowStart >= 60_000) {
+      // A clock that was set back starts a new minute too, so it cannot stall the reports.
+      if (at < windowStart || at - windowStart >= 60_000) {
         windowStart = at;
         sent = 0;
       }
@@ -175,8 +176,12 @@ export function webhookErrorReporter(options: WebhookOptions): ErrorReporter {
           if (!response.ok) logEvent('warn', 'error_report_refused', { status: response.status });
         })
         .catch((error) => {
-          logEvent('warn', 'error_report_failed', { message: describeError(error).message });
+          // Only the kind of failure: a message of `fetch` can echo a header, and the header is the
+          // token.
+          logEvent('warn', 'error_report_failed', { name: describeError(error).name });
         })
+        // A sink that throws must not become an unhandled rejection.
+        .catch(() => {})
         .finally(() => pending.delete(sending));
       pending.add(sending);
     },

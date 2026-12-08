@@ -176,6 +176,12 @@ export function readConfig(env: Env = process.env): Config {
     throw new Error(
       `${ERROR_REPORT_TOKEN_VARIABLE} is set but ${ERROR_REPORT_URL_VARIABLE} is not.`,
     );
+  // A header value: visible ASCII only. Anything else makes `fetch` refuse the request and name the
+  // value in its message; the value itself is never put in this one.
+  if (reportToken !== undefined && !/^[\x21-\x7e]+$/.test(reportToken))
+    throw new Error(
+      `${ERROR_REPORT_TOKEN_VARIABLE} must be visible ASCII characters with no spaces.`,
+    );
   return {
     port,
     host: read(env, 'HOST') ?? DEFAULT_HOST,
