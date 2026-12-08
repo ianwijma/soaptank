@@ -1,0 +1,146 @@
+import { expect, test, type Page } from '@playwright/test';
+import { builtInTanks } from './helpers/built-in-tanks';
+import { encodeFixtureBuild } from './helpers/tank-code';
+import { watchForPageErrors } from './helpers/journey/app';
+import { waitForMainMenu } from './helpers/main-menu';
+import { openMyTanks } from './helpers/journey/editor';
+
+// My tanks shows the workshop's one tank card (decisions 119, 130, 140): own and subscribed tanks
+// mixed, the one last changed or added first, with an action strip under each card.
+const API_HOST = /^https:\/\/api-soaptank\.wijma\.cloud\//;
+const own = (id: string, name: string, base: number) => ({
+  ...builtInTanks.avatar_defaults[base],
+  id,
+  name,
+  author: 'Me',
+});
+const sub = (id: string, name: string, base: number, over: Record<string, unknown> = {}) => ({
+  id,
+  version: 6,
+  code: encodeFixtureBuild(builtInTanks.avatar_defaults[base]),
+  name,
+  handle: 'bubblesmith',
+  latestVersion: 6,
+  seenVersion: 6,
+  uses: 12100,
+  ...over,
+});
+const tanks = [own('L10000001', 'Pumice', 1), own('L10000002', 'Soap Dish', 2)];
+const subscriptions = [
+  sub('duck', 'Rubber Duck', 3),
+  sub('hot', 'Hot Tub', 4, { version: 1, latestVersion: 3, seenVersion: 1 }),
+];
+
+async function openLibrary(page: Page, changed: Record<string, number>) {
+  // The workshop is out of reach: nothing here asks it.
+  await page.route(API_HOST, (route) => route.abort('connectionrefused'));
+  await page.addInitScript(
+    (record) => {
+      if (!localStorage.getItem('soaptank.profile.v1'))
+        localStorage.setItem('soaptank.profile.v1', JSON.stringify(record));
+    },
+    {
+      version: 10,
+      creatorHelpSeen: true,
+      tanks,
+      achievements: [],
+      progression: [],
+      nextTankId: 10000100,
+      settings: {},
+      subscriptions,
+      published: [{ id: 'pumice', localId: 'L10000001', version: 3 }],
+      libraryChanged: changed,
+    },
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  await expect(page.getByTestId('workshop-card')).toHaveCount(4);
+}
+const cards = (page: Page) => page.getByTestId('workshop-card');
+const titles = (page: Page) => page.locator('.saved-tanks .wk-card-title');
+
+test('own and subscribed tanks are one gallery, the last changed or added first', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openLibrary(page, {
+    'own:L10000001': 1,
+    'workshop:hot': 4,
+    'own:L10000002': 2,
+    'workshop:duck': 3,
+  });
+  await expect(titles(page)).toHaveText(['Hot Tub', 'Rubber Duck', 'Soap Dish', 'Pumice']);
+  // Every card is the Browse card: the tier, the three weapon lines and the roles.
+  for (let i = 0; i < 4; i++) {
+    const card = cards(page).nth(i);
+    await expect(card.getByTestId('card-tier')).toHaveText(/^Tier \d$/);
+    await expect(card.locator('.wk-card-line')).toHaveCount(3);
+    await expect(card.locator('.wk-pill').first()).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('an own tank has its links and "by you"; a published one has its version, an unpublished none', async ({
+  page,
+}) => {
+  await openLibrary(page, {});
+  const pumice = cards(page).filter({ hasText: 'Pumice' }),
+    dish = cards(page).filter({ hasText: 'Soap Dish' });
+  await expect(pumice).toContainText('by you');
+  await expect(pumice.locator('.wk-pill-ver')).toHaveText('v3');
+  await expect(dish.locator('.wk-pill-ver')).toHaveCount(0);
+  // The workshop's figures are not held here: a dash, not a made-up number.
+  await expect(dish.getByTestId('card-uses-total')).toHaveText('–');
+  for (const name of ['Edit', 'JSON', 'Share', 'Delete'])
+    await expect(dish.getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(dish.getByRole('button', { name: /version|upgrade/i })).toHaveCount(0);
+});
+
+test('a subscribed tank is read-only: the mark, the version, and the version button', async ({
+  page,
+}) => {
+  await openLibrary(page, {});
+  const duck = page.locator('.subscribed-tank').filter({ hasText: 'Rubber Duck' }),
+    hot = page.locator('.subscribed-tank').filter({ hasText: 'Hot Tub' });
+  await expect(duck).toContainText('Subscribed');
+  await expect(duck).toContainText('by bubblesmith');
+  await expect(duck.locator('.wk-pill-ver')).toHaveText('v6');
+  await expect(duck.getByTestId('card-uses-total')).toHaveText('12.1k');
+  await expect(duck.getByRole('button', { name: 'Pick a version' })).toBeVisible();
+  // A newer version unseen: the same button reads Upgrade, lighter.
+  await expect(hot.getByRole('button', { name: 'Upgrade' })).toHaveAttribute(
+    'data-upgrade',
+    'true',
+  );
+  await expect(duck.getByRole('button', { name: 'Unsubscribe' })).toBeVisible();
+  // No Edit, JSON, Share or Delete on a tank that is not the player's.
+  for (const name of ['Edit', 'JSON', 'Share', 'Delete'])
+    await expect(duck.getByRole('button', { name, exact: true })).toHaveCount(0);
+});
+
+test('Delete asks to confirm, and Unsubscribe too', async ({ page }) => {
+  await openLibrary(page, {});
+  const dish = cards(page).filter({ hasText: 'Soap Dish' });
+  await dish.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(cards(page)).toHaveCount(4);
+  await dish.getByRole('button', { name: 'Confirm delete' }).click();
+  await expect(cards(page)).toHaveCount(3);
+  const duck = page.locator('.subscribed-tank').filter({ hasText: 'Rubber Duck' });
+  await duck.getByRole('button', { name: 'Unsubscribe' }).click();
+  await expect(cards(page)).toHaveCount(3);
+  await duck.getByRole('button', { name: 'Confirm unsubscribe' }).click();
+  await expect(cards(page)).toHaveCount(2);
+});
+
+test.describe('on a phone held sideways', () => {
+  test.use({ viewport: { width: 844, height: 390 } });
+  test('the cards are four across, as in Browse', async ({ page }) => {
+    await openLibrary(page, {});
+    const tops = await cards(page).evaluateAll((all) =>
+      all.map((card) => Math.round(card.getBoundingClientRect().top)),
+    );
+    expect(new Set(tops).size).toBe(1);
+  });
+});

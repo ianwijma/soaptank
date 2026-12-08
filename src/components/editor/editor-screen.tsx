@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EMPTY_CREATOR_SUBMISSION } from '@/game/core/creator-dialogs';
 import { CREATOR_AUTHOR, creatorSavePrerequisite } from '@/game/core/creator-save';
 import type { EditorWork } from '@/game/core/editor-session';
 import { editorStatsBar } from '@/game/core/editor-stats-bar';
@@ -44,10 +43,13 @@ import {
   setHit,
   setScale,
 } from '@/game/simulation/editor-transform';
-import { editorSaveBlock } from '@/game/simulation/editor-save';
+import {
+  EMPTY_CREATOR_SUBMISSION,
+  editorSaveBlock,
+  type CreatorSaveResult,
+} from '@/game/simulation/editor-save';
 import { editorSaveCheck } from '@/game/simulation/editor-validation';
 import { tankStats } from '@/game/simulation/tank-stats';
-import type { CreatorSaveResult } from '../creator-save-dialog';
 import { Icon } from '../ui';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
@@ -227,6 +229,21 @@ export function EditorScreen({
     if (!unrecorded.current) return;
     unrecorded.current = false;
     setTimeline((was) => recordEditorEdit(was, partsRef.current));
+  }
+  /** A drag was cancelled: the parts it began with are back, and the move is not an undo step. */
+  function cancelDrag(before: TankPart[]) {
+    const moved = JSON.stringify(partsRef.current);
+    partsRef.current = before;
+    setDesign((was) => ({ ...was, parts: before }));
+    // A step was recorded while the drag went on (the window lost focus): the moved parts are the
+    // newest step, and it is taken back.
+    if (!unrecorded.current)
+      setTimeline((was) =>
+        was.history.length > 1 && JSON.stringify(was.history.at(-1)) === moved
+          ? { history: was.history.slice(0, -1), redo: was.redo }
+          : was,
+      );
+    unrecorded.current = false;
   }
   const leaders = () => selectionLeaders(partsRef.current, selection);
   /** The mirror dock: with parts selected it changes them (decision 47), else new parts. */
@@ -571,6 +588,7 @@ export function EditorScreen({
         onSelect={setPicked}
         onParts={(next) => setParts(next, false)}
         onCommit={commit}
+        onCancel={cancelDrag}
         onPlace={chosen === null ? undefined : place}
       >
         <EditorMirrorDock mode={shownMode} onChange={chooseMirror} />

@@ -1,14 +1,43 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import { exportDesign, importDesign } from '@/game/services/profile';
 import { viewerTankIdentity } from '@/game/core/viewer-storage';
+import { libraryOrder } from '@/game/core/library-order';
+import { libraryCardOf, SUBSCRIBED_MARK } from '@/game/core/library-card';
+import type { PublishedLink } from '@/game/core/published';
+import type { Subscription } from '@/game/core/subscriptions';
+import { versionButtonLabel } from '@/game/core/version-picker';
+import { subscriptionDesign, type CopyResult } from '@/game/services/workshop-library';
 import { SharePanel } from './share-panel';
 import { TankCodeDialog } from './tank-code-dialog';
-import { TankPreview } from './tank-preview';
+import { WorkshopTankCard } from './workshop/tank-card';
 import { Icon } from './ui';
+import './editor/editor.css';
+import './workshop/workshop.css';
+import './tank-library.css';
+
+const COPY_NOTICE: Record<CopyResult['status'], (name: string) => string> = {
+  copied: (name) => `${name} is now one of your own tanks, and you can edit it.`,
+  full: () => 'Your library is full. Delete a tank to make room.',
+  unreadable: () => 'This tank cannot be read, so it cannot be copied.',
+};
+
+/**
+ * My tanks (decisions 119, 130, 140; mockup `library.png`): a gallery of the workshop's one card,
+ * the tank last changed or added first, the player's own and the subscribed tanks mixed. An own tank
+ * has the links it always had (Edit, JSON, Share, Delete); a subscribed tank is read-only, with the
+ * version button ("Pick a version", or "Upgrade" while a newer version is unseen) and Unsubscribe.
+ * The screen fills the window beside the stage, like the workshop, so its sizes are real pixels.
+ */
 export function TankLibrary({
   tanks,
+  subscriptions = [],
+  changed = {},
+  published = [],
+  onCopy,
+  onUnsubscribe,
+  onOpenVersions,
   onEdit,
   onImport,
   onTry,
@@ -17,6 +46,20 @@ export function TankLibrary({
   onWorkshop,
 }: {
   tanks: TankDesign[];
+  /** Workshop tanks the player subscribed to: read-only, each at one fixed version. */
+  subscriptions?: Subscription[];
+  /** When each entry was last changed or added (`Profile.libraryChanged`), for the order. */
+  changed?: Record<string, number>;
+  /** The player's own tanks that are published (`Profile.published`), for the version mark. */
+  published?: readonly PublishedLink[];
+  /** Copy a subscribed tank to the library as an editable tank of the player's own. */
+  onCopy?: (subscription: Subscription) => CopyResult['status'];
+  onUnsubscribe?: (subscription: Subscription) => void;
+  /**
+   * The player pressed "Pick a version" or "Upgrade" on a subscribed tank. The picker is a
+   * window-sized pop-up (real pixels), so the shell shows it beside the stage, like the editor.
+   */
+  onOpenVersions?: (id: string) => void;
   onEdit: (t: TankDesign) => void;
   onImport: (t: TankDesign) => void;
   /** Drive a tank from a code in the arena, without adding it to the library. */
@@ -29,22 +72,39 @@ export function TankLibrary({
   const [error, setError] = useState(''),
     [deleting, setDeleting] = useState<TankDesign | null>(null),
     [pasting, setPasting] = useState(false),
-    [sharing, setSharing] = useState<TankDesign | null>(null);
+    [sharing, setSharing] = useState<TankDesign | null>(null),
+    [leaving, setLeaving] = useState<string | null>(null),
+    [notice, setNotice] = useState('');
+  // The list in its order; a subscribed tank is drawn from its code, and one that cannot be read
+  // keeps a card to unsubscribe.
+  const entries = useMemo(
+    () =>
+      libraryOrder({ tanks, subscriptions, libraryChanged: changed }).map((entry) => {
+        const design = entry.kind === 'own' ? entry.tank : subscriptionDesign(entry.subscription);
+        return { entry, design, shown: libraryCardOf(entry, design, published) };
+      }),
+    [tanks, subscriptions, changed, published],
+  );
   return (
-    <div className="tank-library stage-background">
-      <div className="library-top">
-        <button className="icon-button" aria-label="Back to main menu" onClick={onBack}>
-          <Icon name="back" />
+    <div className="workshop-screen library-screen" data-testid="library-screen">
+      <header className="wk-top library-top">
+        <button
+          type="button"
+          className="editor-pill"
+          aria-label="Back to main menu"
+          onClick={onBack}
+        >
+          <Icon name="back" size={20} />
         </button>
-        <h2>MY TANKS</h2>
-        <button type="button" className="library-pill" onClick={onWorkshop}>
-          <Icon name="workshop" size={14} />
-          Browse workshop
+        <h2 className="library-title">MY TANKS</h2>
+        <button type="button" className="editor-pill library-top-first" onClick={onWorkshop}>
+          <Icon name="workshop" size={16} />
+          BROWSE WORKSHOP
         </button>
-        <button className="game-button" onClick={() => setPasting(true)}>
+        <button type="button" className="editor-pill" onClick={() => setPasting(true)}>
           ENTER TANK CODE
         </button>
-        <label className="game-button">
+        <label className="editor-pill">
           IMPORT FILE
           <input
             type="file"
@@ -64,42 +124,131 @@ export function TankLibrary({
             }}
           />
         </label>
-      </div>
+      </header>
       {error ? (
         <p className="form-error" role="alert">
           {error}
         </p>
       ) : null}
-      {tanks.length ? (
-        <div className="saved-tanks">
-          {tanks.map((t) => (
-            <article key={`${t.id}:${t.avatar}:${viewerTankIdentity(t)}`}>
-              <button className="saved-tank-image" onClick={() => onEdit(t)}>
-                <TankPreview tank={t} size={110} />
-                <strong>{t.name}</strong>
-                <span>
-                  {t.avatar ? 'Avatar' : 'Enemy'} · Class {t.classId}
-                </span>
-              </button>
-              <div>
-                <button onClick={() => onEdit(t)}>Edit</button>
-                <button onClick={() => exportDesign(t)}>JSON</button>
-                <button onClick={() => setSharing(t)}>Share</button>
-                {deleting === t ? (
-                  <button
-                    onClick={() => {
-                      onDelete(t);
-                      setDeleting(null);
-                    }}
-                  >
-                    Confirm delete
-                  </button>
+      {notice ? (
+        <p className="library-notice" role="status">
+          {notice}
+        </p>
+      ) : null}
+      {entries.length ? (
+        <div className="saved-tanks wk-list">
+          <ul className="wk-grid">
+            {entries.map(({ entry, design, shown }) => (
+              <li
+                key={
+                  entry.kind === 'own'
+                    ? `${entry.tank.id}:${entry.tank.avatar}:${viewerTankIdentity(entry.tank)}`
+                    : entry.subscription.id
+                }
+              >
+                {entry.kind === 'own' ? (
+                  <WorkshopTankCard card={shown.card} facts={shown.facts} tank={design}>
+                    <button type="button" className="wk-link" onClick={() => onEdit(entry.tank)}>
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="wk-link"
+                      onClick={() => exportDesign(entry.tank)}
+                    >
+                      JSON
+                    </button>
+                    <button
+                      type="button"
+                      className="wk-link"
+                      onClick={() => setSharing(entry.tank)}
+                    >
+                      Share
+                    </button>
+                    {deleting === entry.tank ? (
+                      <button
+                        type="button"
+                        className="wk-link"
+                        onClick={() => {
+                          onDelete(entry.tank);
+                          setDeleting(null);
+                        }}
+                      >
+                        Confirm delete
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="wk-link"
+                        onClick={() => setDeleting(entry.tank)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </WorkshopTankCard>
                 ) : (
-                  <button onClick={() => setDeleting(t)}>Delete</button>
+                  <WorkshopTankCard
+                    card={shown.card}
+                    facts={shown.facts}
+                    tank={design}
+                    mark={SUBSCRIBED_MARK}
+                    className="subscribed-tank"
+                  >
+                    <button
+                      type="button"
+                      className="library-pill"
+                      data-upgrade={
+                        versionButtonLabel(entry.subscription) === 'Upgrade' || undefined
+                      }
+                      onClick={() => onOpenVersions?.(entry.subscription.id)}
+                    >
+                      {versionButtonLabel(entry.subscription)}
+                    </button>
+                    {design?.avatar ? (
+                      <button type="button" className="wk-link" onClick={() => onTry(design)}>
+                        Try
+                      </button>
+                    ) : null}
+                    {design && onCopy ? (
+                      <button
+                        type="button"
+                        className="wk-link"
+                        onClick={() =>
+                          setNotice(
+                            COPY_NOTICE[onCopy(entry.subscription)](entry.subscription.name),
+                          )
+                        }
+                      >
+                        Copy to library
+                      </button>
+                    ) : null}
+                    {onUnsubscribe ? (
+                      leaving === entry.subscription.id ? (
+                        <button
+                          type="button"
+                          className="wk-link wk-link-end"
+                          onClick={() => {
+                            onUnsubscribe(entry.subscription);
+                            setLeaving(null);
+                          }}
+                        >
+                          Confirm unsubscribe
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="wk-link wk-link-end"
+                          onClick={() => setLeaving(entry.subscription.id)}
+                        >
+                          Unsubscribe
+                        </button>
+                      )
+                    ) : null}
+                  </WorkshopTankCard>
                 )}
-              </div>
-            </article>
-          ))}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : (
         <div className="empty-library">

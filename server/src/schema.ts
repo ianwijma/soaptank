@@ -97,6 +97,25 @@ export const loginStates = sqliteTable(
 );
 
 /**
+ * A private tank of an account (the account library, G18): a name and a tank code, nothing else. It
+ * is shown to the account alone, belongs to no workshop tank and is not rated or counted. It stays
+ * with a soft-deleted account and is deleted by a full erasure.
+ */
+export const libraryTanks = sqliteTable(
+  'library_tanks',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    name: text('name').notNull(),
+    code: text('code').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('library_tanks_user_idx').on(t.userId, t.createdAt)],
+);
+
+/**
  * A server setting the owner can change: a whole number under a key the code knows
  * (`settings.ts`). No row means the key's default.
  */
@@ -230,6 +249,23 @@ export const useCounts = sqliteTable(
   ],
 );
 
+/**
+ * How many use reports a device sent in an hour (the per-device limit). The key is a SHA-256 hash
+ * of the random device id, never the id; `bucket` is the start of the hour.
+ */
+export const useDeviceBuckets = sqliteTable(
+  'use_device_buckets',
+  {
+    deviceHash: text('device_hash').notNull(),
+    bucket: integer('bucket').notNull(),
+    count: integer('count').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.deviceHash, t.bucket] }),
+    index('use_device_buckets_bucket_idx').on(t.bucket),
+  ],
+);
+
 /** A built pack. One per kind and week, so building the same week again finds it. */
 export const packs = sqliteTable(
   'packs',
@@ -330,9 +366,10 @@ export const moderationLog = sqliteTable(
         'user_report_unblocked',
         'ban_removed',
         'account_erased',
+        'setting_changed',
       ],
     }).notNull(),
-    targetType: text('target_type', { enum: ['tank', 'user', 'report'] }).notNull(),
+    targetType: text('target_type', { enum: ['tank', 'user', 'report', 'setting'] }).notNull(),
     targetId: text('target_id').notNull(),
     reportId: text('report_id').references(() => reports.id),
     note: text('note'),

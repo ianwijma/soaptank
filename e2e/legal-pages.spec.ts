@@ -20,9 +20,13 @@ for (const [path, title, other] of [
   });
 }
 
-test('the terms page says that publishing is permanent', async ({ page }) => {
+test('the terms page says that publishing is not permanent', async ({ page }) => {
   await page.goto('/terms');
-  await expect(page.getByText('Publishing cannot be undone.', { exact: false })).toBeVisible();
+  await expect(
+    page.getByText('A published tank can be hidden, so publishing is not permanent.', {
+      exact: false,
+    }),
+  ).toBeVisible();
 });
 
 test('the privacy page states the deletion, erasure and IP address facts', async ({ page }) => {

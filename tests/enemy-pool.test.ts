@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { enemyPool } from '../src/game/core/enemy-pool';
-import { LIBRARY_SOURCE, type EnemySources } from '../src/game/core/enemy-sources';
+import {
+  LIBRARY_SOURCE,
+  SUBSCRIBED_SOURCE,
+  type EnemySources,
+} from '../src/game/core/enemy-sources';
 import { TIER_COUNT } from '../src/game/core/tiers';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
 
@@ -45,6 +49,26 @@ test('community only has no built-in tanks, and with no source it is empty', () 
   expect(pool.total).toBe(3);
   expect(sum(pool.tiers, 'builtin')).toBe(0);
   expect(enemyPool({ mix: 'community', sources: [] }, library).total).toBe(0);
+});
+
+test('subscribed enemy tanks count in their own bucket, only while their source is on', () => {
+  const followed = [tank('sub-1', 2), tank('sub-2', 2), tank('sub-avatar', 4, true)];
+  const choice: EnemySources = { mix: 'mixed', sources: [SUBSCRIBED_SOURCE] };
+  const pool = enemyPool(choice, library, followed);
+  expect(pool.total).toBe(ENEMIES.length + 2);
+  expect(pool.tiers.map((t) => t.subscribed)).toEqual([0, 2, 0, 0, 0, 0]);
+  expect(sum(pool.tiers, 'mine')).toBe(0);
+  expect(pool.names.slice(0, 2)).toEqual([
+    { name: 'sub-1', mine: false, subscribed: true },
+    { name: 'sub-2', mine: false, subscribed: true },
+  ]);
+  // Off until ticked: with the source left out they are not in the pool.
+  expect(enemyPool({ mix: 'mixed', sources: [LIBRARY_SOURCE] }, library, followed).total).toBe(
+    ENEMIES.length + 3,
+  );
+  expect(enemyPool({ mix: 'builtin', sources: [SUBSCRIBED_SOURCE] }, library, followed).total).toBe(
+    ENEMIES.length,
+  );
 });
 
 test('the library counts only while its source is on', () => {

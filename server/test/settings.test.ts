@@ -80,6 +80,12 @@ describe('/moderation/settings is the owner’s alone', () => {
           default: 10,
           updatedAt: null,
         }),
+        expect.objectContaining({
+          name: 'tanks-per-tier',
+          value: 10,
+          default: 10,
+          updatedAt: null,
+        }),
       ],
     });
     const put = await call('PUT', '/moderation/settings/publishes-per-day', owner, { value: 25 });
@@ -90,6 +96,62 @@ describe('/moderation/settings is the owner’s alone', () => {
       settings: { value: number; updatedAt: number }[];
     };
     expect(after.settings[0]).toMatchObject({ value: 25, updatedAt: NOW });
+  });
+
+  test('every change is in the moderation log: who, which setting, from what to what', async () => {
+    const { login, call, connection } = world();
+    const owner = login({ discordId: TEST_AUTH.ownerDiscordId });
+    const moderator = login({ discordId: '1002', role: 'moderator' });
+    expect(
+      (await call('PUT', '/moderation/settings/publishes-per-day', owner, { value: 25 })).status,
+    ).toBe(200);
+    expect(
+      (await call('PUT', '/moderation/settings/publishes-per-day', owner, { value: 5 })).status,
+    ).toBe(200);
+    // A refused value and a refused person leave no entry.
+    await call('PUT', '/moderation/settings/publishes-per-day', owner, { value: 0 });
+    await call('PUT', '/moderation/settings/publishes-per-day', moderator, { value: 7 });
+    await call('PUT', '/moderation/settings/no-such-setting', owner, { value: 7 });
+    const log = (await (await call('GET', '/moderation/log', owner)).json()) as {
+      items: {
+        action: string;
+        actor: { id: string };
+        target: { type: string; id: string };
+        note: string | null;
+        at: number;
+      }[];
+    };
+    expect(log.items.map((e) => [e.action, e.target, e.note])).toEqual([
+      ['setting_changed', { type: 'setting', id: 'publishes-per-day' }, 'from 25 to 5'],
+      ['setting_changed', { type: 'setting', id: 'publishes-per-day' }, 'from 10 to 25'],
+    ]);
+    expect(log.items[0]).toMatchObject({ actor: { id: owner.userId }, at: NOW });
+    // The change and its entry are one: the entry exists exactly when the value changed.
+    expect(getSetting(connection, 'publishes-per-day')).toBe(5);
+  });
+
+  test('a moderator reads the entry too: the log shows everything (decision 135)', async () => {
+    const { login, call } = world();
+    const owner = login({ discordId: TEST_AUTH.ownerDiscordId });
+    const moderator = login({ discordId: '1002', role: 'moderator' });
+    await call('PUT', '/moderation/settings/tanks-per-tier', owner, { value: 12 });
+    const log = (await (await call('GET', '/moderation/log', moderator)).json()) as {
+      items: { action: string; note: string }[];
+    };
+    expect(log.items).toMatchObject([{ action: 'setting_changed', note: 'from 10 to 12' }]);
+  });
+
+  test('the owner changes the tanks a tier of the weekly pack takes, within its range', async () => {
+    const { login, call, connection } = world();
+    const owner = login({ discordId: TEST_AUTH.ownerDiscordId });
+    const put = await call('PUT', '/moderation/settings/tanks-per-tier', owner, { value: 12 });
+    expect(put.status).toBe(200);
+    expect(getSetting(connection, 'tanks-per-tier')).toBe(12);
+    for (const value of [0, 51, 2.5, '10'])
+      expect(
+        (await call('PUT', '/moderation/settings/tanks-per-tier', owner, { value })).status,
+      ).toBe(400);
+    expect(getSetting(connection, 'tanks-per-tier')).toBe(12);
   });
 
   test('nobody else may read or change: a player, a moderator, a banned player, no login', async () => {

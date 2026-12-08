@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
 import { AVATARS, BOSSES, ENEMIES, costs, gunBudget, partById } from '../src/game/data/catalog';
-import { CREATOR_PALETTE } from '../src/game/core/creator-palette';
 import { creatorSavePrerequisite } from '../src/game/core/creator-save';
 import { creatorEditError } from '../src/game/simulation/editor-validation';
 import { paletteState } from '../src/game/simulation/editor-palette';
@@ -20,7 +19,6 @@ test('4032 is an unlocked enemy creator row, absent from all builtin tank catalo
   const design = shieldTurretCaller(),
     total = costs(design.parts),
     budget = Math.floor(gunBudget(design.classId, 6) * 1.5);
-  expect(CREATOR_PALETTE.row.codes[4032]).toBe(3); // Indicator frame, not an access gate.
   expect(
     paletteState(partById(4032)!, {
       avatar: false,

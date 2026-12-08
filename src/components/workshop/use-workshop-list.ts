@@ -36,9 +36,10 @@ const MORE_MARGIN = 600;
 /**
  * The endless scroll of a list page (decision 100): `scroller` goes on the element that scrolls
  * and `end` on a marker at the foot of its content; coming within `MORE_MARGIN` of the marker asks
- * for the next page. A failed call is asked again by the page's button only, never by the end.
+ * for the next page. `mounted` is false while the page shows something else in the list's place
+ * (a page that waits on more than the list), so the watcher is made again once they are there. A failed call is asked again by the page's button only, never by the end.
  */
-export function useScrollToMore(state: ListState, more: () => void) {
+export function useScrollToMore(state: ListState, more: () => void, mounted = true) {
   // The list is its own scroller, so it is the watcher's root (a margin only widens a root's edge).
   const scroller = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -54,6 +55,6 @@ export function useScrollToMore(state: ListState, more: () => void) {
     watch.observe(node);
     return () => watch.disconnect();
     // `more` is a new function each render and only calls the list.
-  }, [state.key, state.status, state.cards.length]);
+  }, [state.key, state.status, state.cards.length, mounted]);
   return { scroller, end };
 }

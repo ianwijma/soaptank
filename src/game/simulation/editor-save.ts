@@ -1,7 +1,34 @@
-import { acceptsCreatorNameEdit } from '../core/creator-dialogs';
 import { creatorSavePrerequisite } from '../core/creator-save';
 import type { TankDesign } from '../core/types';
 import { editorSaveCheck } from './editor-validation';
+
+/**
+ * What a save request answers: the saved tank, nothing (an empty submission), or a refusal with
+ * the message to show (the World would not install the build). A refusal stores nothing.
+ */
+export type CreatorSaveResult = TankDesign | { refused: string } | undefined;
+
+/** Shown when a save is asked of a build with nothing in it. */
+export const EMPTY_CREATOR_SUBMISSION = 'You cannot submit tanks with nothing in them...Thanks!';
+
+/** The entire incoming text event is rejected when any character is invalid. */
+export function acceptsCreatorNameInput(text: string) {
+  return !/[^a-zA-Z0-9 _\-']/.test(text);
+}
+
+/** beforeinput is not emitted for every browser/automation edit; validate just its inserted span. */
+export function acceptsCreatorNameEdit(previous: string, next: string) {
+  let start = 0,
+    end = 0;
+  while (start < previous.length && start < next.length && previous[start] === next[start]) start++;
+  while (
+    end < previous.length - start &&
+    end < next.length - start &&
+    previous[previous.length - end - 1] === next[next.length - end - 1]
+  )
+    end++;
+  return acceptsCreatorNameInput(next.slice(start, next.length - end));
+}
 
 /** The longest tank name, as the old save window's name field allowed. */
 export const EDITOR_NAME_MAX = 25;

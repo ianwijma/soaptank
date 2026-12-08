@@ -17,14 +17,15 @@ export type LegalSection = { heading: string; blocks: readonly LegalBlock[] };
 
 /**
  * What a publisher agrees to, shown at publish and again on the terms page. The first point is the
- * one the plan names ("publishing is permanent", docs/v2-plan.md, "Publishing and versions").
+ * one the plan names (a published tank can be hidden, so publishing is not permanent: decision 124,
+ * docs/v2-plan.md, "Publishing and versions").
  */
 export const PUBLISHER_STATEMENT: LegalSection = {
   heading: 'What publishing means',
   blocks: [
     {
       points: [
-        'Publishing cannot be undone. Nothing reaches the workshop until you press Publish, and then it stays.',
+        'Nothing reaches the workshop until you press Publish. A published tank can be hidden, so publishing is not permanent.',
         'A published version never changes. Older versions stay listed on the tank page.',
         'A tank a moderator has removed is hidden, not erased: it stays on the server, and copies already on devices are dropped the next time the game is online.',
         'Deleting your account is a soft delete: your username is freed and your published tanks are shown under "deleted user". You can return to the account later. Your published tanks stay, even after full erasure.',
