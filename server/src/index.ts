@@ -1,14 +1,45 @@
 import { createApp } from './app';
 import { runBackupCommand } from './backup';
+import { cloudflarePurge } from './cloudflare-purge';
 import { readConfig } from './config';
 import { openDatabase } from './db';
 import { JOBS, isJobName } from './jobs';
 import { MAX_TANK_REQUEST_BYTES } from './limits';
 import { migrateDatabase } from './migrate';
+import {
+  flushErrorReports,
+  installErrorReporter,
+  logEvent,
+  reportError,
+  webhookErrorReporter,
+  type LogFields,
+} from './monitoring';
+
+/** A failure that ends the program: logged as one structured line, reported, then exit code 1. */
+async function stopWith(event: string, error: unknown, fields: LogFields = {}): Promise<never> {
+  reportError(event, error, fields);
+  await flushErrorReports();
+  process.exit(1);
+}
+
+/** Runs one start-up step; if it throws, the program stops with `startup_failed`. */
+async function startupStep<T>(work: () => T): Promise<T> {
+  try {
+    return work();
+  } catch (error) {
+    return stopWith('startup_failed', error);
+  }
+}
 
 // The program: read the environment, open the data file, bring it up to date, serve. Run with
 // `bun run server:start` or, in the container, as the bundle `bun run server:build` makes.
-const config = readConfig();
+// A name after the command (a job, `backup`, `restore`) means the program does not serve, so it
+// does not need the login's variables (`readConfig`, `serving`).
+const config = await startupStep(() =>
+  readConfig(process.env, { serving: process.argv[2] === undefined }),
+);
+// Failures are only logged unless the maintainer has pointed `SOAPTANK_ERROR_REPORT_URL` somewhere.
+if (config.errorReport) installErrorReporter(webhookErrorReporter(config.errorReport));
 
 // `backup` and `restore` are commands of the data file itself (`backup.ts`): they run before the
 // file is opened for serving and bring nothing up to date. A restore must find the file closed.
@@ -25,8 +56,16 @@ if (command === 'backup' || command === 'restore')
     ),
   );
 
-const connection = openDatabase(config.databasePath);
-migrateDatabase(connection);
+const connection = await startupStep(() => {
+  const opened = openDatabase(config.databasePath);
+  try {
+    migrateDatabase(opened);
+  } catch (error) {
+    opened.close();
+    throw error;
+  }
+  return opened;
+});
 
 // A job name after the command runs that job against the data file instead of serving (see
 // `jobs/index.ts`): `bun index.js rollup`. It prints its result as one line of JSON and exits.
@@ -37,11 +76,20 @@ if (jobName !== undefined) {
     connection.close();
     process.exit(2);
   }
+  // The file is closed whatever happens, and a close that fails is a failure of the job too (but
+  // never hides the first one).
+  let failure: { error: unknown } | null = null;
   try {
     console.log(JSON.stringify(JOBS[jobName]!({ connection, now: Date.now() })));
-  } finally {
-    connection.close();
+  } catch (error) {
+    failure = { error };
   }
+  try {
+    connection.close();
+  } catch (error) {
+    failure ??= { error };
+  }
+  if (failure) await stopWith('job_failed', failure.error, { job: jobName });
   process.exit(0);
 }
 
@@ -52,18 +100,31 @@ const server = Bun.serve({
   // is not read at all. A chunked body declares nothing: a route that takes a tank counts it with
   // `tankBodyLimit` (the plan's input limits: size limits on every route that accepts a tank).
   maxRequestBodySize: MAX_TANK_REQUEST_BYTES,
-  fetch: createApp(connection, { auth: config.auth }).fetch,
+  fetch: createApp(connection, {
+    auth: config.auth,
+    // Without the two Cloudflare variables nothing is purged (the default).
+    ...(config.cachePurge && config.auth
+      ? {
+          purge: cloudflarePurge({
+            ...config.cachePurge,
+            origin: config.auth.apiOrigin,
+          }),
+        }
+      : {}),
+  }).fetch,
 });
-console.log(`Soap Tank backend listening on ${server.hostname}:${server.port}`);
+logEvent('info', 'listening', { host: server.hostname, port: server.port });
 
 // Kubernetes stops a pod with SIGTERM: finish the requests under way, then close the data file
-// so the write-ahead log is folded back in.
+// so the write-ahead log is folded back in. A report that is still on its way gets a few seconds
+// (`flushErrorReports`) before the program ends.
 let stopping = false;
 function stop() {
   if (stopping) return;
   stopping = true;
-  void server.stop().then(() => {
+  void server.stop().then(async () => {
     connection.close();
+    await flushErrorReports();
     process.exit(0);
   });
 }

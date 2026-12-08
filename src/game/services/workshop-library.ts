@@ -12,9 +12,10 @@ import {
   unsubscribe,
   type Subscription,
 } from '../core/subscriptions';
+import { installPack, leavePack, type PackInstalled, type PackLeft } from '../core/pack-install';
 import { decodeBuildCode } from '../core/tank-code-v2';
 import type { Profile, TankDesign } from '../core/types';
-import type { WorkshopTank } from '../core/workshop-api';
+import type { WorkshopPack, WorkshopTank } from '../core/workshop-api';
 import { difficulty } from '../data/catalog';
 import { normalizeDesign } from '../simulation/design-stats';
 import { designFromBuild } from './tank-code-build';
@@ -120,6 +121,37 @@ export function unsubscribeProfile(profile: Profile, id: string): Profile {
     subscribedKey(id),
     0,
   );
+}
+
+/** The profile with the tanks of a pack subscribed to (and the old pack's gone), and what happened. */
+export function installPackProfile(
+  profile: Profile,
+  pack: WorkshopPack,
+  keep: ReadonlySet<string>,
+  now: number,
+): { profile: Profile; done: PackInstalled } {
+  const done = installPack(profile.subscriptions, pack, keep);
+  return { profile: restamp(profile, done, now), done };
+}
+
+/** The profile without the installed pack's tanks, except the ones to keep (decision 114). */
+export function leavePackProfile(
+  profile: Profile,
+  keep: ReadonlySet<string>,
+): { profile: Profile; left: PackLeft } {
+  const left = leavePack(profile.subscriptions, keep);
+  return { profile: restamp(profile, left, 0), left };
+}
+
+/**
+ * The library's order after a pack came or went: each new tank is the newest entry (`now`, decision
+ * 140), each that left loses its stamp. `profile.subscriptions` is replaced by the change's list.
+ */
+function restamp(profile: Profile, change: PackLeft & { added?: string[] }, now: number): Profile {
+  let next: Profile = { ...profile, subscriptions: change.subscriptions };
+  for (const id of change.removed) next = stampLibrary(next, subscribedKey(id), 0);
+  for (const id of change.added ?? []) next = stampLibrary(next, subscribedKey(id), now);
+  return next;
 }
 
 /**

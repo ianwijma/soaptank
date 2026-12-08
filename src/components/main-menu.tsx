@@ -54,6 +54,17 @@ const controls = [
     icon: 'target',
     size: 22,
   },
+  // Added in step 9 (decision 150): the workshop, in the row of Settings, to the left of it and
+  // under My tanks (UNCONFIRMED place; the maintainer decided the button, not where it stands). A
+  // stand-in glyph too (a workbench).
+  {
+    name: 'workshop_btn',
+    label: 'Workshop',
+    hint: 'Workshop',
+    css: 'workshop',
+    icon: 'workshop',
+    size: 22,
+  },
   // Only with Continue, under it. Words instead of a glyph: it replaces the saved run.
   { name: 'newGame_btn', label: 'New game', hint: 'New game', css: 'new-game' },
 ] as const;

@@ -42,3 +42,34 @@ jobs:
             sha-${{ env.SHA_SHORT }}
             develop
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  # The backend's image (server/Dockerfile), same commit and same tags, under its own name. The
+  # API and the two jobs (`weekly-pack`, `rollup`) run this one image at one tag. Nothing deploys it:
+  # the homelab pins a `sha-<short sha>` tag by hand (docs/deployment.md, "Putting the backend on the
+  # homelab"). UNCONFIRMED: the name `ghcr.io/ianwijma/soaptank-server`.
+  push-server:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - run: echo "SHA_SHORT=${SHA::7}" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/build-image
+        with:
+          sha: ${{ env.SHA }}
+          image: ghcr.io/ianwijma/soaptank-server
+          file: server/Dockerfile
+          cache-scope: soaptank-server
+          title: soaptank-server
+          description: Soap Tank, the community backend (Bun, Hono, SQLite)
+          tags: |
+            sha-${{ env.SHA_SHORT }}
+            develop
+          token: ${{ secrets.GITHUB_TOKEN }}

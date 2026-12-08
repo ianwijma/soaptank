@@ -1,10 +1,13 @@
+import { reportError } from './monitoring';
+
 /**
  * Asking the cache in front of the API to forget addresses (docs/backend-security.md, section 7,
  * "Purge on removal and deletion"). The program only knows this interface; the real one, which
- * calls Cloudflare's purge API with a token that has "Cache Purge" on the one zone, is built later
- * together with the maintainer (the token is a secret that is set up in person). Until then the
- * default does nothing, so a removal works the same with or without it: the answers of removed
- * tanks are also gone from the API itself, and the short cache time (60 seconds) is the fallback.
+ * calls Cloudflare's purge API with a token that has "Cache Purge" on the one zone, is
+ * `cloudflare-purge.ts` (the token is a secret that is set up in person, docs/deployment.md). Without
+ * it the default does nothing, so a removal works the same with or without it: the answers of
+ * removed tanks are also gone from the API itself, and the short cache time (60 seconds) is the
+ * fallback.
  */
 export interface CachePurge {
   /** Paths of the API (`/tanks/<id>`), not full addresses: the real purge adds the API's origin. */
@@ -16,8 +19,9 @@ export const noCachePurge: CachePurge = { purge: async () => {} };
 
 /**
  * Purges and never throws: the change that asked for it is already made, and a failed purge is
- * retried by a job later and reported to the error tracker (neither exists yet), so for now it is
- * written to the error log. Returns whether the purge went through.
+ * written to the error log and handed to the error-report hook (`monitoring.ts`). A job that
+ * retries it does not exist; the short cache time is the fallback. Returns whether the purge went
+ * through.
  */
 export async function purgeQuietly(
   cache: CachePurge,
@@ -36,7 +40,7 @@ export async function purgeQuietly(
     ]);
     return true;
   } catch (error) {
-    console.error('cache purge failed', error);
+    reportError('cache_purge_failed', error, { paths: paths.length });
     return false;
   } finally {
     clearTimeout(timer);

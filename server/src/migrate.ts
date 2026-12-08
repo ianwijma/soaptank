@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 import type { Connection } from './db';
@@ -10,6 +10,18 @@ import { backfillHandleKeys } from './handle-key';
  */
 export function defaultMigrationsFolder(): string {
   return join(import.meta.dir, 'migrations');
+}
+
+let known: number | undefined;
+
+/** How many migrations this program has (the journal next to it): what an up-to-date file has run. */
+export function knownMigrationCount(): number {
+  known ??= (
+    JSON.parse(readFileSync(join(defaultMigrationsFolder(), 'meta', '_journal.json'), 'utf8')) as {
+      entries: unknown[];
+    }
+  ).entries.length;
+  return known;
 }
 
 /**

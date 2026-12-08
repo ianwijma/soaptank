@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { Connection } from './db';
-import { packEntries, tanks, tankVersions } from './schema';
+import { packEntries, packs, tanks, tankVersions } from './schema';
 
 /**
  * What a removed tank leaves behind (plan, workstream G, "Removal hides, it never erases"): the rows
@@ -9,9 +9,11 @@ import { packEntries, tanks, tankVersions } from './schema';
 
 /**
  * The paths of the API that hold a tank, to purge when it is removed or restored: the tank and each
- * of its versions. The publisher page, the packs that hold it and the list addresses are not here:
- * the lists rely on their short cache time (they come in too many variants to name), and the
- * publisher and pack routes add their own paths when they exist (G7, G11, G12).
+ * of its versions, the page of its publisher (`/publishers/<id>`: its totals and, through the list
+ * query, nothing else a path can name), and the weekly packs that hold a copy of it (`/packs` and
+ * `/packs/<week>`; a pack is cached for a day, so without this a removed tank would stay in a
+ * cached pack for up to a day). The list addresses (`/tanks?...`) and `/exists?...` are not here:
+ * they come in too many variants to name, and rely on their short cache time (60 seconds).
  */
 export function purgePathsOfTank(connection: Pick<Connection, 'db'>, tankId: string): string[] {
   const versions = connection.db
@@ -20,13 +22,30 @@ export function purgePathsOfTank(connection: Pick<Connection, 'db'>, tankId: str
     .where(eq(tankVersions.tankId, tankId))
     .orderBy(asc(tankVersions.version))
     .all();
-  return [`/tanks/${tankId}`, ...versions.map((v) => `/tanks/${tankId}/versions/${v.version}`)];
+  const owner = connection.db
+    .select({ id: tanks.ownerId })
+    .from(tanks)
+    .where(eq(tanks.id, tankId))
+    .get();
+  const weeks = connection.db
+    .selectDistinct({ week: packs.week })
+    .from(packEntries)
+    .innerJoin(packs, eq(packs.id, packEntries.packId))
+    .where(eq(packEntries.tankId, tankId))
+    .orderBy(asc(packs.week))
+    .all();
+  return [
+    `/tanks/${tankId}`,
+    ...versions.map((v) => `/tanks/${tankId}/versions/${v.version}`),
+    ...(owner ? [`/publishers/${owner.id}`] : []),
+    ...(weeks.length > 0 ? ['/packs', ...weeks.map((w) => `/packs/${w.week}`)] : []),
+  ];
 }
 
 /**
  * The paths to purge when an account is deleted, returns or is erased: its handle is hidden or put
- * back on every tank it published, so each tank's addresses change. (The publisher page and the
- * packs add their own paths when they exist, as for a removal.)
+ * back on every tank it published, so each tank's addresses change, and so does its own page. Each
+ * path once.
  */
 export function purgePathsOfAccount(connection: Pick<Connection, 'db'>, userId: string): string[] {
   const owned = connection.db
@@ -35,7 +54,12 @@ export function purgePathsOfAccount(connection: Pick<Connection, 'db'>, userId: 
     .where(eq(tanks.ownerId, userId))
     .orderBy(asc(tanks.id))
     .all();
-  return owned.flatMap((tank) => purgePathsOfTank(connection, tank.id));
+  return [
+    ...new Set([
+      `/publishers/${userId}`,
+      ...owned.flatMap((tank) => purgePathsOfTank(connection, tank.id)),
+    ]),
+  ];
 }
 
 /**
