@@ -9,7 +9,7 @@ import type { TankDesign } from './types';
 export const SOURCE_MIXES = ['builtin', 'mixed', 'community'] as const;
 export type SourceMix = (typeof SOURCE_MIXES)[number];
 
-/** The player's own saved enemy tanks. Packs get their own ids later. */
+/** The player's own saved enemy tanks. */
 export const LIBRARY_SOURCE = 'library';
 /**
  * The subscribed workshop tanks whose role is enemy (decision 151): in the pool only when this is

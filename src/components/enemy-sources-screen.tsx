@@ -177,13 +177,15 @@ export function EnemySourcesScreen({
                 <i className="sources-swatch sources-weekly" />
                 Weekly pack
               </strong>
-              {weeklyWeek !== null && packed > 0 ? (
-                <small>
-                  {weekTitle(weeklyWeek)} · {shortDate(weeklyWeek)} · {packed} enemy tank
-                  {packed === 1 ? '' : 's'}
-                </small>
-              ) : (
+              {weeklyWeek === null ? (
                 <small>No weekly pack subscribed. Install one in the workshop.</small>
+              ) : (
+                <small>
+                  {weekTitle(weeklyWeek)} · {shortDate(weeklyWeek)} ·{' '}
+                  {packed === 0
+                    ? 'no enemy tanks'
+                    : `${packed} enemy tank${packed === 1 ? '' : 's'}`}
+                </small>
               )}
             </label>
             <label className="sources-tile" data-on={subscribedOn}>

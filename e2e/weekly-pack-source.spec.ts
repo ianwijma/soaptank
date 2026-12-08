@@ -136,6 +136,23 @@ test('with no pack subscribed the tile is disabled and says so', async ({ page }
   await expect(total(page)).toHaveText(String(BUILT_IN));
 });
 
+test('a pack with no tank for the enemy role is shown, disabled, and not called "no pack"', async ({
+  page,
+}) => {
+  const playerOnly = subscription(
+    'pack-driver',
+    'Pack driver',
+    encodeFixtureBuild(builtInTanks.avatar_defaults[0]),
+    WEEK,
+  );
+  await withSubscriptions(page, [playerOnly]);
+  await openGame(page);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(weeklyTile(page)).toBeDisabled();
+  await expect(dialog(page).getByText('Week 49 · 4 Dec · no enemy tanks')).toBeVisible();
+  await expect(dialog(page).getByText('No weekly pack subscribed')).toHaveCount(0);
+});
+
 test('the choice is kept when the run starts, and the run begins with the pack tanks', async ({
   page,
 }) => {
