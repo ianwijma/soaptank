@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { REPORT_REASONS, type ReportReason } from '@/game/core/workshop-tank';
+import { PLAY_REPLACE } from '@/game/core/workshop-tank-page';
 import { reportOutcomeText, reportTank, type ReportOutcome } from '@/game/services/workshop-report';
 import { Dialog } from '../ui';
 
@@ -91,6 +92,34 @@ export function UnsubscribeDialog({
         </button>
         <button type="button" className="editor-pill primary" onClick={onConfirm}>
           Unsubscribe
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** "Play now" with a saved run: the new run replaces it, so the page asks first (as New game does). */
+export function PlayNowDialog({
+  tankName,
+  onConfirm,
+  onClose,
+}: {
+  tankName: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog title={PLAY_REPLACE.title} className="wk-dialog" onClose={onClose}>
+      <p>{PLAY_REPLACE.body}</p>
+      <p>
+        You subscribe to <b>{tankName}</b> and start a new run.
+      </p>
+      <div className="wk-dialog-actions">
+        <button type="button" className="editor-pill" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="editor-pill primary" onClick={onConfirm}>
+          Play now
         </button>
       </div>
     </Dialog>
