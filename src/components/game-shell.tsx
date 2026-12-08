@@ -118,7 +118,8 @@ import { SettingsPanel } from './settings-panel';
 import { EditorScreen } from './editor/editor-screen';
 import { WorkshopScreen } from './workshop/workshop-screen';
 import { workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
-import { editedLink, recordPublished } from '@/game/core/published';
+import { arenaShare } from '@/game/core/arena-share';
+import { editedLink, partsIdentity, recordPublished } from '@/game/core/published';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
 import type { CreatorSaveResult } from '@/game/simulation/editor-save';
@@ -949,7 +950,11 @@ export default function GameShell() {
    * to the workshop's, and the player lands on the tank's workshop page (decision 126).
    */
   function afterPublish(tank: TankDesign, result: Published) {
-    updateProfile((p) => recordPublished(p, tank.id, result.id, result.version, result.name));
+    // The parts that went out are noted too, so Share knows a change made since.
+    const identity = partsIdentity(tank) ?? null;
+    updateProfile((p) =>
+      recordPublished(p, tank.id, result.id, result.version, result.name, identity),
+    );
     if (editor?.draftKey) endDraft(editor.draftKey);
     editorLeft.current = true;
     setEditor(null);
@@ -1867,6 +1872,15 @@ export default function GameShell() {
                     }}
                     onImportTank={copyToLibrary}
                     onTryTank={tryInArena}
+                    shareOf={() =>
+                      arenaShare(
+                        // (The tanks and subscriptions as they are when Share is pressed.)
+                        profile,
+                        world.player.design,
+                        // The address key names the driven tank only when one is driven by it.
+                        arenaChoice ? arenaTankKey : null,
+                      )
+                    }
                     onEditTank={editFromArena}
                     onReference={openReferencePage}
                     onRestart={restartArena}
@@ -2119,6 +2133,7 @@ export default function GameShell() {
                           version: held.version,
                           // The name it was published under, not the library's (they may differ).
                           name: held.name ?? editor.initial.name,
+                          identity: held.identity,
                         }
                       : null;
                   })(),

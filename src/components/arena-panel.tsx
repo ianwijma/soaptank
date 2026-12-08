@@ -12,6 +12,7 @@ import {
   arenaSpawnPoint,
 } from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
+import type { ArenaShare } from '@/game/core/arena-share';
 import type { TankDesign } from '@/game/core/types';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import { SharePanel } from './share-panel';
@@ -51,6 +52,7 @@ export function ArenaPanel({
   onCommand,
   onImportTank,
   onTryTank,
+  shareOf,
   onEditTank,
   onReference,
   onRestart,
@@ -71,6 +73,8 @@ export function ArenaPanel({
   onImportTank: (tank: TankDesign) => void;
   /** A tank entered from a code is driven in the arena instead; it stays out of the library. */
   onTryTank: (tank: TankDesign) => void;
+  /** What Share gives now: the arena's link for a published tank, else why it is the code. */
+  shareOf: () => ArenaShare;
   /** A tank entered from a code opens in the editor as an unsaved copy; the arena is left. */
   onEditTank: (tank: TankDesign) => void;
   /** A workshop link pasted into the code window: the workshop opens on that tank's page. */
@@ -84,7 +88,8 @@ export function ArenaPanel({
   const [enemy, setEnemy] = useState(ENEMIES[0].id);
   /** The library's enemy tanks, listed after the built-in roster. */
   const library = arenaLibraryEnemies(world.localTanks);
-  const [sharing, setSharing] = useState(false),
+  // What Share gives, worked out once when it is pressed (it hashes the tank's parts).
+  const [sharing, setSharing] = useState<ArenaShare | null>(null),
     [entering, setEntering] = useState(false);
   const { speed, handling, turnRate, invulnerable, enemyFire, target } = arenaReadout(world);
   /** Runs a control and gives the keyboard back to the game. */
@@ -139,7 +144,7 @@ export function ArenaPanel({
               <p>Per step; damage per 50 steps.</p>
               {/* With the driven tank's readout, where it adds no height to a phone's panel. */}
               <div className="arena-actions">
-                <button onClick={(event) => act(event.currentTarget, () => setSharing(true))}>
+                <button onClick={(event) => act(event.currentTarget, () => setSharing(shareOf()))}>
                   Share tank
                 </button>
                 <button
@@ -254,7 +259,14 @@ export function ArenaPanel({
   return (
     <>
       {panel}
-      {sharing ? <SharePanel tank={world.player.design} onClose={() => setSharing(false)} /> : null}
+      {sharing ? (
+        <SharePanel
+          tank={world.player.design}
+          link={'path' in sharing ? `${location.origin}${sharing.path}` : undefined}
+          reason={'reason' in sharing ? sharing.reason : undefined}
+          onClose={() => setSharing(null)}
+        />
+      ) : null}
       {entering ? (
         <TankCodeDialog
           onImport={onImportTank}

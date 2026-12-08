@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
-import { marksOfCode } from './helpers/tank-code';
+import { marksOfCode, partsIdentityOf } from './helpers/tank-code';
 import { fakeAccountApi, defaultAccount, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -101,6 +101,12 @@ test('a first publish: handle, details with the card, confirm, then the tank pag
   expect(profile.published).toHaveLength(1);
   expect(profile.published[0]).toMatchObject({ id: 'pub-1', version: 1 });
   expect(profile.tanks.some((t: TankDesign) => t.id === profile.published[0].localId)).toBe(true);
+  // The link keeps the identity of the parts that went out, so Share can tell a change made since.
+  expect(profile.published[0].identity).toBe(
+    partsIdentityOf(
+      profile.tanks.find((t: TankDesign) => t.id === profile.published[0].localId).parts,
+    ),
+  );
   expect(errors).toEqual([]);
 });
 
