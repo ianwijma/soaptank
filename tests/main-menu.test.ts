@@ -3,6 +3,10 @@ import { MAIN_MENU, MainMenuMotion } from '../src/game/core/main-menu';
 import { displayAlpha } from '../src/game/core/display-values';
 import { menuTarget, SAVED_MENU_CONTROLS } from '../src/game/core/menu-hit';
 
+/** The stage's width, and the middle of it a phone held upright shows (`--upright-zoom`). */
+const STAGE_WIDTH = 550;
+const UPRIGHT_WIDTH = 300;
+
 function advance(menu: MainMenuMotion, frames: number) {
   for (let i = 0; i < frames; i++) menu.advance();
 }
@@ -113,15 +117,22 @@ test('the Workshop button sits in the row of Settings, as far left of it as Sett
     x: p.matrix.tx / 20 + (p.bounds.x + p.bounds.width / 2) * p.matrix.a,
     y: p.matrix.ty / 20 + (p.bounds.y + p.bounds.height / 2) * p.matrix.d,
   });
-  const [, settings, library, , , arena, workshop] = MAIN_MENU.controls;
+  const [, settings, library, , , , workshop] = MAIN_MENU.controls;
   expect(workshop.name).toBe('workshop_btn');
-  // The same row and size as Settings; the gap to Settings is the one between Settings and the arena.
+  // The same row and size as Settings, to its left.
   expect(middle(workshop).y).toBeCloseTo(middle(settings).y, 5);
   expect(workshop.bounds).toEqual(settings.bounds);
-  expect(middle(settings).x - middle(workshop).x).toBeCloseTo(
-    middle(arena).x - middle(settings).x,
-    1,
-  );
+  const right = workshop.matrix.tx / 20 + workshop.bounds.width;
+  expect(right).toBeLessThan(settings.matrix.tx / 20);
+  // A phone held upright shows only the middle 300 of the stage's 550 pixels (`--upright-zoom`):
+  // the button must lie inside it, or it is cut off there. (So its gap to Settings is narrower than
+  // the one between Settings and the arena button. UNCONFIRMED place.)
+  const uprightLeft = (STAGE_WIDTH - UPRIGHT_WIDTH) / 2;
+  expect(workshop.matrix.tx / 20).toBeGreaterThanOrEqual(uprightLeft);
+  for (const control of MAIN_MENU.controls)
+    expect(control.matrix.tx / 20 + control.bounds.width).toBeLessThanOrEqual(
+      STAGE_WIDTH - uprightLeft,
+    );
   // Under My tanks, clear of it and of New game (which stands under Play, from x 210).
   const bottom = workshop.matrix.ty / 20 + workshop.bounds.height;
   expect(bottom).toBeLessThan(MAIN_MENU.newGame.matrix.ty / 20);

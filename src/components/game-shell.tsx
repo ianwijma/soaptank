@@ -1275,6 +1275,9 @@ export default function GameShell() {
         else openEditorOn(command.tank);
       } else if (command.action === 'open-arena') openArenaOn(command.tank);
       else if (command.action === 'open-workshop') {
+        // A step of the browser's history into the workshop comes from the screen that is shown:
+        // its Back button leads there. (From the workshop's own pages it stays as it was.)
+        if (screen === 'library' || screen === 'menu') setWorkshopFrom(screen);
         setWorkshopPlace(command.tank ?? null);
         showScreen('workshop');
       } else showScreen(command.action === 'open-library' ? 'library' : 'menu');

@@ -61,6 +61,39 @@ test('the browser’s Back from the workshop returns to where it was opened', as
   expect(path(page)).toBe('/');
 });
 
+test('after the browser’s Back and Forward the workshop’s Back button leads to where that step came from', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, CARDS);
+  await toMenu(page);
+  // First visit from the menu, second from My tanks.
+  await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+  await expect(page.getByTestId('workshop-card').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await waitForMainMenu(page);
+  await page.getByRole('button', { name: 'My tanks' }).click();
+  await page.getByRole('button', { name: 'Browse workshop' }).click();
+  await expect(page.getByRole('button', { name: 'My tanks', exact: true })).toBeVisible();
+  // Back to the first visit: its Back button says Menu, not My tanks.
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+  await page.goBack();
+  await waitForMainMenu(page);
+  await page.goBack();
+  await expect(page.getByTestId('workshop-screen')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'My tanks', exact: true })).toHaveCount(0);
+  // Forward to the second visit: its Back button says My tanks again.
+  await page.goForward();
+  await waitForMainMenu(page);
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByTestId('workshop-screen')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'My tanks', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toHaveCount(0);
+});
+
 test('the workshop being unreachable leaves the menu and My tanks as they are', async ({
   page,
 }) => {
