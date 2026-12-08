@@ -2,37 +2,32 @@
 import { useState } from 'react';
 import { AssetPack } from '@/game/assets/asset-pack';
 import { BubbleText } from './ui';
-import type { PlayChoice } from '@/game/services/profile-slots';
-import { ProfileSelector } from './profile-selector';
+import { PROFILE_CHANGED, startOneProfile, type PlayChoice } from '@/game/services/profile-slots';
 /**
- * The start screen: the profile slots and Play. Play builds the artwork the first time; when the
- * artwork is already there (the player came back from the menu to pick another profile) it goes on
- * at once. The selector has already selected the slot when Play starts anything, and hands over
- * the slot it chose: `onReady` gets exactly that choice, whatever the shared selection says by then.
- * `onReady` answers with the reason when that slot can no longer be played; the selector shows again
- * (read afresh) with the reason.
+ * The start screen: Play. For now a browser has one profile (decision 170), so there is nothing to
+ * choose: Play starts the one profile (`startOneProfile`, which runs the one-time migration first)
+ * and builds the artwork. `onReady` gets the choice made when Play was pressed, whatever another
+ * tab does while the artwork is built, and answers with the reason when that profile can no longer
+ * be played; Play then shows again.
  */
 export function AssetGate({
-  pack,
   onReady,
 }: {
-  pack: AssetPack | null;
   onReady: (pack: AssetPack, choice: PlayChoice) => string | null;
 }) {
   const [progress, setProgress] = useState<number | null>(null),
     [label, setLabel] = useState(''),
-    [error, setError] = useState(''),
-    // A new key makes the selector read the slots again (after a slot turned out unplayable).
-    [reads, setReads] = useState(0);
-  async function load(choice: PlayChoice) {
+    [error, setError] = useState('');
+  async function load() {
     if (progress !== null) return;
     setError('');
-    if (pack) {
-      const problem = onReady(pack, choice);
-      if (problem) {
-        setError(problem);
-        setReads((n) => n + 1);
-      }
+    const started = startOneProfile();
+    if (!started.ok) {
+      setError(
+        started.reason === PROFILE_CHANGED
+          ? 'The profile changed in another tab. Press Play again.'
+          : started.reason,
+      );
       return;
     }
     setProgress(0);
@@ -42,10 +37,14 @@ export function AssetGate({
           setProgress(n);
           setLabel(text);
         }),
-        choice,
+        started.choice,
       );
-      if (problem) setError(problem);
-      setReads((n) => n + 1);
+      if (problem)
+        setError(
+          problem === PROFILE_CHANGED
+            ? 'The profile changed in another tab. Press Play again.'
+            : problem,
+        );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to prepare the artwork.');
     }
@@ -65,11 +64,9 @@ export function AssetGate({
         <div className="eyebrow">ARENA SHOOTER</div>
         <h1>Build a tank out of bubbles.</h1>
         {progress === null ? (
-          <ProfileSelector
-            key={reads}
-            autoFocus={pack !== null}
-            onPlay={(choice) => void load(choice)}
-          />
+          <button className="play-button" onClick={() => void load()}>
+            Play <span aria-hidden="true">→</span>
+          </button>
         ) : (
           <div className="asset-progress" role="status">
             <div className="loading-bubble">

@@ -1,5 +1,6 @@
 /**
- * Profile slots in `localStorage`. A browser holds `SLOT_COUNT` profiles: slot 1 is stored under
+ * Profile slots in `localStorage`. A browser holds up to `SLOT_COUNT` profiles (for now it plays
+ * one: see `migrateToOneProfile` and `startOneProfile`): slot 1 is stored under
  * the key `soaptank.profile.v1` (the key the single profile always used, so an existing player's
  * profile simply is slot 1), slots 2 to 6 under `soaptank.profile.v1.2` .. `.6`, and the slot
  * picked for play under `soaptank.profile.v1.selected`. Nothing is ever copied or moved.
@@ -580,6 +581,168 @@ export function deleteSlot(
     }
     return { ok: false, changed: false, reason: 'The browser would not delete the profile.' };
   }
+}
+
+// --- One profile per browser (decision 170) ----------------------------------------------------
+// For now a browser has one profile: the slot that is active stays as the one profile and the
+// other slots are deleted from the device, once. The storage keeps its shape (six slots, the
+// selection, the bound session), so a later step can bring profiles back without a migration; the
+// way to pick one is what left (the selector), not the way they are stored.
+
+/** Written once the migration below has run: it never runs again. */
+const ONE_KEY = `${BASE_KEY}.one`;
+
+/**
+ * What `migrateToOneProfile` did. `skipped` means nothing at all was deleted and nothing was
+ * written, because something about the stored data was not as expected (`why` says what); it tries
+ * again the next time. `failed` means the browser refused a removal, or another tab changed a slot
+ * in the moments between the check and the removal, part way: the slots removed so far stay
+ * removed, the active slot was never touched, and it finishes the next time.
+ */
+export type OneProfileMigration =
+  | { state: 'already' }
+  | { state: 'done'; kept: number | null; removed: number[] }
+  | { state: 'skipped'; why: string }
+  | { state: 'failed'; removed: number[] };
+
+/**
+ * The slot the selection key names when it holds a slot number and nothing else (`'5'`, not `'05'`
+ * or `'5.0'`); null when it names nothing, and 'unreadable' when the browser would not say.
+ */
+function selectedSlotExactly(): number | null | 'unreadable' {
+  try {
+    const text = localStorage.getItem(SELECTED_KEY);
+    const n = Number(text);
+    return text !== null && validSlot(n) && String(n) === text ? n : null;
+  } catch {
+    return 'unreadable';
+  }
+}
+
+/**
+ * Keeps the one profile and deletes the others from this device, once (decision 170). The profile
+ * that stays is the one the game would have played: the selected slot. Everything of it (its
+ * record, its run save, its drafts, the selection) is left exactly as it is: nothing is written to
+ * it, not even a stamp.
+ *
+ * Every slot is read first, and anything unexpected makes it do nothing at all and leave the data
+ * as it is (`skipped`): a slot that is broken or cannot be read (a profile written by a newer
+ * game, say, is not ours to delete), a selection that does not name a profile that loads while
+ * more than one does (which one is "the" profile is not known), or storage that cannot be read.
+ * Before the first removal every slot is read again, and nothing is removed unless all of them,
+ * and the one that stays, still hold what was read; each is read once more just before its own
+ * removal. With zero or one profile nothing is removed and the migration is done.
+ *
+ * A removed slot's run save and editor drafts go with it, as in `deleteSlot`. The sync links of
+ * its profile (they are keyed by profile id) stay in the browser; they link nothing any more.
+ */
+export function migrateToOneProfile(chain: Chain = REAL): OneProfileMigration {
+  try {
+    if (localStorage.getItem(ONE_KEY) !== null) return { state: 'already' };
+  } catch {
+    return { state: 'skipped', why: 'The browser would not let the migration marker be read.' };
+  }
+  const seen = SLOTS.map((slot) => ({ slot, found: inspect(slot, chain) }));
+  const unreadable = seen.find(({ found }) => found.state === 'unavailable');
+  if (unreadable) return { state: 'skipped', why: `Slot ${unreadable.slot} cannot be read.` };
+  const broken = seen.find(({ found }) => found.state === 'broken');
+  if (broken)
+    return { state: 'skipped', why: `Slot ${broken.slot} holds a profile that cannot be loaded.` };
+  const profiles = seen.filter(
+    (entry): entry is typeof entry & { found: Extract<Inspection, { state: 'ok' }> } =>
+      entry.found.state === 'ok',
+  );
+  let kept: number | null = profiles[0]?.slot ?? null;
+  if (profiles.length > 1) {
+    const selected = selectedSlotExactly();
+    if (selected === 'unreadable')
+      return { state: 'skipped', why: 'The selection cannot be read.' };
+    if (!selected || !profiles.some((entry) => entry.slot === selected))
+      return { state: 'skipped', why: 'No profile that loads is selected, so none can be kept.' };
+    kept = selected;
+  }
+  const keep = profiles.find((entry) => entry.slot === kept);
+  // Every slot, and the one that stays, is looked at again before the first removal: if any of them
+  // is not what was read, nothing at all is deleted.
+  const changed = (slot: number, was: Inspection): boolean => {
+    const now = inspect(slot, chain);
+    return was.state === 'ok' ? !matches(now, expectationOf(was)!) : now.state !== 'empty';
+  };
+  for (const { slot, found } of seen)
+    if (slot !== kept && changed(slot, found))
+      return { state: 'skipped', why: `Slot ${slot} changed meanwhile.` };
+  if (keep && changed(keep.slot, keep.found))
+    return { state: 'skipped', why: `Slot ${keep.slot} changed meanwhile.` };
+  const removed: number[] = [];
+  try {
+    for (const { slot, found } of seen) {
+      if (slot === kept || found.state !== 'ok') continue;
+      // And once more right before each removal (another tab can act at any moment): only what was
+      // read is removed, and the profile that stays is still the one that was kept. A change found
+      // here stops it part way, as a refused removal does.
+      if (changed(slot, found) || (keep && changed(keep.slot, keep.found)))
+        return { state: 'failed', removed };
+      localStorage.removeItem(slotKey(slot));
+      removed.push(slot);
+      // Its run save and drafts go with it, as when a profile is deleted.
+      runSaves.remove(slot);
+      removeEditorDrafts(slot);
+    }
+    localStorage.setItem(ONE_KEY, '1');
+  } catch {
+    return { state: 'failed', removed };
+  }
+  return { state: 'done', kept, removed };
+}
+
+/**
+ * Press Play on the one profile (decision 170): the migration runs first (once), then the profile
+ * is the one the game plays (`activeSlot`: the selected slot, else the first that loads, else the
+ * first empty one for a new profile). It is selected and stamped like `playSlot` does, so a
+ * stamp the browser will not write does not stop the player. When no slot can be used at all
+ * (every one broken or unreadable) the game plays on an in-memory profile that never saves.
+ *
+ * While anything is unexpected (the migration was skipped, or a slot is broken or unreadable) Play
+ * chooses nothing and creates nothing: it plays the profile that loads (the selected one, else the
+ * first) as it is, without writing the selection or a stamp, and with none that loads it plays in
+ * memory. Writing the selection, or a new profile, would decide for a later migration which
+ * profile stays: a broken profile that loads again after a fix could then be the one deleted.
+ */
+export function startOneProfile(
+  now: number = Date.now(),
+  chain: Chain = REAL,
+): { ok: true; choice: PlayChoice } | { ok: false; reason: string } {
+  const migration = migrateToOneProfile(chain);
+  const blocked = SLOTS.some((slot) => {
+    const state = inspect(slot, chain).state;
+    return state === 'broken' || state === 'unavailable';
+  });
+  if (migration.state === 'skipped' || blocked) {
+    const active = activeSlot(chain);
+    if (active?.found.state === 'ok')
+      return {
+        ok: true,
+        choice: { slot: active.slot, saved: true, expect: expectationOf(active.found)! },
+      };
+    return { ok: true, choice: { slot: null, saved: false, expect: null } };
+  }
+  const active = activeSlot(chain);
+  if (!active) return { ok: true, choice: { slot: null, saved: false, expect: null } };
+  const started = playSlot(active.slot, expectationOf(active.found)!, now, chain);
+  return started.ok ? started : { ok: false, reason: started.reason };
+}
+
+/**
+ * The tanks of the one profile, read fresh and never written: what the guest import at account
+ * creation offers (plan, "Library", decision 14). Nothing when no profile loads. Never throws.
+ */
+export function readProfileTanks(
+  chain: Chain = REAL,
+): { slot: number; name: string; profileId: string; tanks: readonly TankDesign[] }[] {
+  const active = activeSlot(chain);
+  if (!active || active.found.state !== 'ok') return [];
+  const { profile } = active.found;
+  return [{ slot: active.slot, name: profile.name, profileId: profile.id, tanks: profile.tanks }];
 }
 
 /** A profile name as a file name: lower case, runs of other characters become one `-`. */

@@ -27,23 +27,37 @@ const profile = (tanks: TankDesign[], name: string) => ({
   settings: {},
 });
 
-/** Two profile slots with tanks of their own, as a guest who played a while has them. */
-async function seedSlots(page: Page) {
+/**
+ * The one profile of a guest who played a while, with tanks of its own (Alpha and Beta, and Gamma
+ * with `gamma`). `extra` is a second profile in slot 2 (a device from before decision 170): the
+ * first Play deletes it.
+ */
+async function seedSlots(
+  page: Page,
+  { gamma = false, extra }: { gamma?: boolean; extra?: { name: string; tanks: TankDesign[] } } = {},
+) {
   await page.addInitScript(
     ([one, two]) => {
       // Once per tab: a reload keeps what the game wrote since (its profile id, its sync links).
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
       localStorage.setItem('soaptank.profile.v1', one!);
-      localStorage.setItem('soaptank.profile.v1.2', two!);
+      if (two) localStorage.setItem('soaptank.profile.v1.2', two);
       localStorage.setItem('soaptank.profile.v1.selected', '1');
     },
     [
       JSON.stringify({
-        ...profile([own('L10000001', 'Alpha'), own('L10000002', 'Beta')], 'One'),
+        ...profile(
+          [
+            own('L10000001', 'Alpha'),
+            own('L10000002', 'Beta'),
+            ...(gamma ? [own('L10000003', 'Gamma')] : []),
+          ],
+          'One',
+        ),
         id: 'p1',
       }),
-      JSON.stringify({ ...profile([own('L10000003', 'Gamma')], 'Two'), id: 'p2' }),
+      extra ? JSON.stringify({ ...profile(extra.tanks, extra.name), id: 'p2' }) : '',
     ],
   );
 }
@@ -62,8 +76,12 @@ const wake = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event(
 const importDialog = (page: Page) => page.getByRole('dialog', { name: /Bring your tanks along/ });
 
 /** The fake login: back from Discord with the account just made. */
-async function loginFresh(page: Page, accountAge: number) {
-  await seedSlots(page);
+async function loginFresh(
+  page: Page,
+  accountAge: number,
+  extra?: { name: string; tanks: TankDesign[] },
+) {
+  await seedSlots(page, { gamma: true, extra });
   const api = await fakeAccountApi(page, {
     account: null,
     discordName: 'Ada Lovelace',
@@ -81,7 +99,24 @@ async function loginFresh(page: Page, accountAge: number) {
   return api;
 }
 
-test('a new account is offered the tanks of all profiles, named after the Discord name', async ({
+test('a device that held two profiles offers the tanks of the one that is left (decision 170)', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // Slot 2 (not the selected one) is deleted by the first Play, and its tank is not offered.
+  await loginFresh(page, 1000, { name: 'Two', tanks: [own('L10000004', 'Delta')] });
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await expect(importDialog(page)).toBeVisible();
+  await expect(importDialog(page)).toContainText('3 tanks on this device');
+  await expect(importDialog(page)).not.toContainText('profiles');
+  await expect(importDialog(page).getByRole('textbox')).toHaveCount(3);
+  expect(await page.evaluate(() => localStorage.getItem('soaptank.profile.v1.2'))).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('a new account is offered the tanks of the profile, named after the Discord name', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -90,7 +125,7 @@ test('a new account is offered the tanks of all profiles, named after the Discor
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await expect(importDialog(page)).toBeVisible();
-  await expect(importDialog(page)).toContainText('3 tanks on this device, in 2 profiles');
+  await expect(importDialog(page)).toContainText('3 tanks on this device');
   const names = importDialog(page).getByRole('textbox');
   await expect(names).toHaveCount(3);
   await expect(names.nth(0)).toHaveValue('Ada Lovelace tank 1');
@@ -139,8 +174,8 @@ test('"Not now" sends nothing, and the offer does not come back on a reload', as
   await expect(syncLine(page)).toHaveAttribute('data-sync', 'done');
   expect(api.requests).toContain('GET /me/library');
   expect(api.requests).not.toContain('POST /me/library');
-  // The device's own tanks stay as they were (the slot-1 profile: Alpha and Beta).
-  await expect(ownCards(page)).toHaveCount(2);
+  // The device's own tanks stay as they were (Alpha, Beta and Gamma).
+  await expect(ownCards(page)).toHaveCount(3);
 });
 
 test('a login into an older account offers nothing', async ({ page }) => {

@@ -9,8 +9,8 @@ import './editor/editor.css';
 import './account.css';
 
 /**
- * Asked once, as part of account creation (decision 14): the tanks of all six profile slots of
- * this device can be copied into the new account. Each gets a placeholder name, `<username> tank
+ * Asked once, as part of account creation (decision 14): the tanks of the profile of this device
+ * (the one profile, decision 170) can be copied into the new account. Each gets a placeholder name, `<username> tank
  * 1` and so on, which the player can change here. Nothing is sent until the player says so, the
  * copies are private and unpublished, and the tanks stay in their profiles.
  */
