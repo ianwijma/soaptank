@@ -31,9 +31,11 @@ function designOf(code: string): Promise<TankDesign | null> {
  * The design of a code: `undefined` while it is being read, `null` when it cannot be read.
  * A card given another code shows nothing, not the old tank, until the new one is read.
  */
-export function useCardDesign(code: string): TankDesign | null | undefined {
+export function useCardDesign(code: string | null): TankDesign | null | undefined {
   const [read, setRead] = useState<{ code: string; design: TankDesign | null } | null>(null);
   useEffect(() => {
+    // No code: the caller already holds the design (a tank of the library), nothing is read.
+    if (code === null) return;
     let current = true;
     designOf(code).then((design) => {
       if (current) setRead({ code, design });

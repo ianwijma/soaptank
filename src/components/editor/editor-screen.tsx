@@ -375,10 +375,13 @@ export function EditorScreen({
     const settled = unrecorded.current ? recordEditorEdit(timeline, parts) : timeline;
     if (action.kind === 'undo') move(undoEditorStep(settled), settled);
     else if (action.kind === 'redo') move(redoEditorStep(settled), settled);
-    else
+    else {
+      // Select all: a card armed for placing is let go, as with any other selection.
+      arm(null);
       setPicked(
         wholeGroups(parts, selectionLeaders(parts, { keys: parts.map((p) => p.key), ghosts: [] })),
       );
+    }
   };
   useEffect(() => {
     const down = (event: KeyboardEvent) => keyboard.current(event);
@@ -512,6 +515,7 @@ export function EditorScreen({
   const rightDock = (
     <EditorRightDock
       summary={summary}
+      armed={chosen ?? undefined}
       step={stepBase}
       held={held}
       onNudge={nudge}
@@ -605,7 +609,9 @@ export function EditorScreen({
         <EditorPhoneTabs
           placedCount={design.parts.length}
           panels={{
-            parts: <EditorAvailable {...availableDock} placeHint="tap the canvas to place" />,
+            parts: (
+              <EditorAvailable {...availableDock} placeHint="tap the canvas to place" details />
+            ),
             placed: <EditorPlaced {...placedDock} />,
             edit: rightDock,
             stats: (

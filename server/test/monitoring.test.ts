@@ -228,9 +228,87 @@ describe('the error-report hook', () => {
     const events = out.map((l) => JSON.parse(l));
     expect(events).toMatchObject([
       { level: 'warn', event: 'error_report_refused', status: 500 },
-      { level: 'warn', event: 'error_report_failed', message: 'connection refused' },
+      { level: 'warn', event: 'error_report_failed', name: 'Error' },
     ]);
     expect(err).toEqual([]);
+  });
+
+  test('a failed post never writes its message to the log: a header error of fetch names the token', async () => {
+    const { out } = watch();
+    const reporter = webhookErrorReporter({
+      url: 'https://t.example/in',
+      token: 'super-secret-token',
+      fetcher: (async () => {
+        throw new TypeError(
+          "Header 'Authorization' has invalid value: 'Bearer super-secret-token'",
+        );
+      }) as unknown as typeof fetch,
+    });
+    reporter.report({ time: 't', level: 'error', event: 'e' });
+    await reporter.flush!();
+    expect(out).toHaveLength(1);
+    expect(out.join('\n')).not.toContain('super-secret-token');
+    expect(JSON.parse(out[0]!)).toMatchObject({ event: 'error_report_failed', name: 'TypeError' });
+  });
+
+  test('a log sink that throws while a post fails is not an unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', listener);
+    const restore = setMonitoringForTests({
+      sink: {
+        out: () => {
+          throw new Error('disk full');
+        },
+        err: () => {},
+      },
+    });
+    try {
+      const reporter = webhookErrorReporter({
+        url: 'https://t.example/in',
+        fetcher: (async () => {
+          throw new Error('down');
+        }) as unknown as typeof fetch,
+      });
+      reporter.report({ time: 't', level: 'error', event: 'e' });
+      await reporter.flush!();
+      await Bun.sleep(10);
+    } finally {
+      restore();
+      process.off('unhandledRejection', listener);
+    }
+    expect(unhandled).toEqual([]);
+  });
+
+  test('the minute is a minute: 59.999 seconds later is the same one, and a clock set back starts a new one', async () => {
+    watch();
+    const bodies: unknown[] = [];
+    let clock = 1_000_000;
+    const reporter = webhookErrorReporter({
+      url: 'https://t.example/in',
+      now: () => clock,
+      fetcher: (async (_u: string, init: RequestInit) => {
+        bodies.push(JSON.parse(init.body as string));
+        return new Response('');
+      }) as unknown as typeof fetch,
+    });
+    const burst = async () => {
+      for (let i = 0; i < REPORTS_PER_MINUTE; i++)
+        reporter.report({ time: 't', level: 'error', event: 'e' });
+      await reporter.flush!();
+    };
+    await burst();
+    expect(bodies).toHaveLength(REPORTS_PER_MINUTE);
+    clock += 59_999;
+    reporter.report({ time: 't', level: 'error', event: 'early' });
+    await reporter.flush!();
+    expect(bodies).toHaveLength(REPORTS_PER_MINUTE);
+    // An hour back: not stuck until the clock catches up.
+    clock -= 3_600_000;
+    reporter.report({ time: 't', level: 'error', event: 'after-the-step' });
+    await reporter.flush!();
+    expect(bodies).toHaveLength(REPORTS_PER_MINUTE + 1);
+    expect(bodies[bodies.length - 1]).toMatchObject({ event: 'after-the-step', leftOut: 1 });
   });
 });
 
@@ -269,6 +347,28 @@ describe('the configuration of the hook', () => {
     expect(() => readConfig({ SOAPTANK_ERROR_REPORT_TOKEN: 'tok' })).toThrow(
       /SOAPTANK_ERROR_REPORT_URL/,
     );
+  });
+
+  test('a token that is not a header value is refused, and never quoted', () => {
+    for (const bad of ['has space', 'tab\there', 'line\nbreak', 'ünïcode']) {
+      let message = '';
+      try {
+        readConfig({
+          SOAPTANK_ERROR_REPORT_URL: 'https://t.example/in',
+          SOAPTANK_ERROR_REPORT_TOKEN: bad,
+        });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message, JSON.stringify(bad)).toMatch(/SOAPTANK_ERROR_REPORT_TOKEN/);
+      expect(message, JSON.stringify(bad)).not.toContain(bad);
+    }
+    expect(
+      readConfig({
+        SOAPTANK_ERROR_REPORT_URL: 'https://t.example/in',
+        SOAPTANK_ERROR_REPORT_TOKEN: 'abc.DEF-123_xyz~+/=',
+      }).errorReport?.token,
+    ).toBe('abc.DEF-123_xyz~+/=');
   });
 });
 
@@ -368,11 +468,24 @@ describe('the program', () => {
   test('with no receiver set up nothing is posted anywhere and the line is the only trace', async () => {
     const dir = throwawayDirectory();
     cleanups.push(dir.remove);
+    // A receiver is listening, but nothing points at it: it must stay silent.
+    const posted: unknown[] = [];
+    const receiver = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: async (request) => {
+        posted.push(await request.text());
+        return new Response('ok');
+      },
+    });
+    cleanups.push(() => void receiver.stop(true));
     const broken = join(dir.path, 'soaptank.sqlite');
     writeFileSync(broken, 'this is not a database file'.repeat(200));
     const { code, err } = await run({ DATABASE_PATH: broken });
     expect(code).toBe(1);
     expect(err.trim().split('\n').length).toBeGreaterThan(0);
     expect(JSON.parse(err.trim().split('\n').pop()!)).toMatchObject({ event: 'startup_failed' });
+    await Bun.sleep(100);
+    expect(posted).toEqual([]);
   }, 30000);
 });

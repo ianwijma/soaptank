@@ -55,12 +55,15 @@ function fake(
   const looked: string[] = [];
   const client: () => WorkshopClient = () => ({
     list: () => Promise.reject(new WorkshopError('refused', 'no list')),
+    publisher: () => Promise.reject(new WorkshopError('refused', 'no publisher')),
     tank: async (id) => {
       looked.push(id);
       if (options.tankError) throw options.tankError;
       if (options.there?.includes(id)) return page(id);
       throw new WorkshopError('not-found', 'No such tank.');
     },
+    packs: () => Promise.reject(new Error('not used')),
+    pack: () => Promise.reject(new Error('not used')),
     exists: async (ids) => {
       asked.push(ids);
       const result = reply(ids, asked.length - 1);

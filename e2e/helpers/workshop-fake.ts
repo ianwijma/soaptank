@@ -87,6 +87,86 @@ const fold = (text: string) =>
     .trim()
     .replace(/[A-Z]/g, (c) => c.toLowerCase());
 
+export interface FakePacks {
+  /** Every call to the packs' addresses, as its path. */
+  calls: string[];
+  reachable(on: boolean): void;
+}
+
+/** The Friday `count - 1 - index` weeks before `latest`: the newest first. */
+export function fridays(latest: string, count: number): string[] {
+  return Array.from({ length: count }, (_, i) =>
+    new Date(Date.parse(`${latest}T00:00:00Z`) - i * 7 * 864e5).toISOString().slice(0, 10),
+  );
+}
+
+/**
+ * Answers `/packs` and `/packs/<week>` as the server does: the weeks newest first, and a pack per
+ * week with up to `perTier` ranked tanks in each tier (the built-in tanks under invented names,
+ * a little different from week to week). A week that is not in `weeks` is a 404. Anything else is
+ * left to the other handlers (`fakeWorkshop`).
+ */
+export async function fakePacks(
+  page: Page,
+  weeks: string[],
+  perTier = 10,
+  thin: Record<string, number> = {},
+): Promise<FakePacks> {
+  const fake: FakePacks = { calls: [], reachable: () => {} };
+  let up = true;
+  fake.reachable = (on) => (up = on);
+  const source = fakeCards(80);
+  const packOf = (week: string, index: number) => {
+    const tiers = [1, 2, 3, 4, 5, 6].flatMap((tier) => {
+      const pool = source.filter((card) => card.tier === tier);
+      const count = Math.min(thin[`${week}:${tier}`] ?? perTier, pool.length === 0 ? 0 : perTier);
+      if (pool.length === 0) return [];
+      return [
+        {
+          tier,
+          tanks: Array.from({ length: count }, (_, rank) => {
+            const card = pool[(rank + index) % pool.length];
+            return {
+              rank: rank + 1,
+              id: `${card.id}-w${index}-${rank}`,
+              version: card.version,
+              name: card.name,
+              publisher: card.publisher,
+              code: card.code,
+            };
+          }),
+        },
+      ];
+    });
+    return { week, perTier, builtAt: Date.parse(`${week}T06:00:00Z`), tiers };
+  };
+  await page.route(API_HOST, (route) => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.startsWith('/packs')) return route.fallback();
+    fake.calls.push(url.pathname);
+    if (!up) return route.abort('connectionrefused');
+    const headers = { 'access-control-allow-origin': '*' };
+    if (url.pathname === '/packs')
+      return route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          items: weeks.map((week, index) => ({
+            week,
+            perTier,
+            builtAt: Date.parse(`${week}T06:00:00Z`),
+            tanks: packOf(week, index).tiers.reduce((n, t) => n + t.tanks.length, 0),
+          })),
+        },
+      });
+    const week = url.pathname.slice('/packs/'.length);
+    const index = weeks.indexOf(week);
+    if (index < 0) return route.fulfill({ status: 404, headers, json: { error: 'not_found' } });
+    return route.fulfill({ status: 200, headers, json: packOf(week, index) });
+  });
+  return fake;
+}
+
 export interface FakeWorkshop {
   /** Every call the page made, as its address. */
   calls: string[];
@@ -98,6 +178,19 @@ export interface FakeWorkshop {
   reportStatus: number;
   /** Ids the server no longer has (a removed tank): 404. */
   gone: Set<string>;
+  /**
+   * Who is logged in, for `GET /me/account` (null: nobody, 401). The login is the game's future
+   * one: the page's calls carry the cookie, and this stand-in does not check it.
+   */
+  me: { id: string; handle: string; banned: boolean } | null;
+  /** Tanks their publisher hid: in no list, still asked for by id (`GET /tanks/<id>`). */
+  hidden: Set<string>;
+  /** The `PATCH /me/tanks/<id>` bodies the page sent. */
+  patches: { id: string; hidden: unknown }[];
+  /** The handles the page sent to `PUT /me/handle`. */
+  handleCalls: string[];
+  /** Handles someone else has (409 `handle_taken`). */
+  takenHandles: Set<string>;
 }
 
 /** What `GET /tanks/<id>[/versions/<n>]` answers: the card's tank at version `n` (the latest by default). */
@@ -146,7 +239,15 @@ export async function fakeWorkshop(
     reports: [],
     reportStatus: 201,
     gone: new Set(),
+    me: null,
+    hidden: new Set(),
+    patches: [],
+    handleCalls: [],
+    takenHandles: new Set(),
   };
+  // A handle the account changed to; the publisher's page then answers with it.
+  const handles = new Map<string, string>();
+  const visible = () => cards.filter((card) => !fake.hidden.has(card.id));
   let up = true;
   fake.reachable = (on) => (up = on);
   await page.route(API_HOST, (route) => {
@@ -162,7 +263,7 @@ export async function fakeWorkshop(
         status: 204,
         headers: {
           ...credentialed,
-          'access-control-allow-methods': 'GET, POST',
+          'access-control-allow-methods': 'GET, POST, PATCH, PUT',
           'access-control-allow-headers': 'Content-Type',
         },
       });
@@ -171,6 +272,86 @@ export async function fakeWorkshop(
     if (url.pathname === '/me/reports' && request.method() === 'POST') {
       fake.reports.push(JSON.parse(request.postData() ?? '{}'));
       return route.fulfill({ status: fake.reportStatus, headers: credentialed, json: {} });
+    }
+    if (url.pathname === '/me/account') {
+      if (!fake.me)
+        return route.fulfill({ status: 401, headers: credentialed, json: { error: 'login' } });
+      return route.fulfill({ status: 200, headers: credentialed, json: { account: fake.me } });
+    }
+    if (url.pathname === '/me/tanks' && request.method() === 'GET') {
+      if (!fake.me)
+        return route.fulfill({ status: 401, headers: credentialed, json: { error: 'login' } });
+      const mine = cards.filter((card) => card.publisher.id === fake.me!.id);
+      return route.fulfill({
+        status: 200,
+        headers: credentialed,
+        json: {
+          tanks: mine.map((card) => ({
+            id: card.id,
+            name: card.name,
+            latestVersion: card.version,
+            tier: card.tier,
+            hidden: fake.hidden.has(card.id),
+            removed: fake.gone.has(card.id),
+          })),
+        },
+      });
+    }
+    const hide = /^\/me\/tanks\/([^/]+)$/.exec(url.pathname);
+    if (hide && request.method() === 'PATCH') {
+      if (!fake.me || fake.me.banned)
+        return route.fulfill({
+          status: fake.me ? 403 : 401,
+          headers: credentialed,
+          json: { error: fake.me ? 'banned' : 'login' },
+        });
+      const body = JSON.parse(request.postData() ?? '{}');
+      fake.patches.push({ id: hide[1], hidden: body.hidden });
+      if (body.hidden) fake.hidden.add(hide[1]);
+      else fake.hidden.delete(hide[1]);
+      return route.fulfill({
+        status: 200,
+        headers: credentialed,
+        json: { id: hide[1], hidden: body.hidden },
+      });
+    }
+    if (url.pathname === '/me/handle' && request.method() === 'PUT') {
+      if (!fake.me || fake.me.banned)
+        return route.fulfill({
+          status: fake.me ? 403 : 401,
+          headers: credentialed,
+          json: { error: fake.me ? 'banned' : 'login' },
+        });
+      const { handle } = JSON.parse(request.postData() ?? '{}');
+      fake.handleCalls.push(handle);
+      if (fake.takenHandles.has(handle))
+        return route.fulfill({
+          status: 409,
+          headers: credentialed,
+          json: {
+            error: 'handle_taken',
+            field: 'handle',
+            message: 'Someone else has this handle.',
+          },
+        });
+      handles.set(fake.me.id, handle);
+      return route.fulfill({ status: 200, headers: credentialed, json: { handle } });
+    }
+    const who = /^\/publishers\/([^/]+)$/.exec(url.pathname);
+    if (who) {
+      const theirs = cards.filter((card) => card.publisher.id === who[1]);
+      if (theirs.length === 0)
+        return route.fulfill({ status: 404, headers: credentialed, json: { error: 'not_found' } });
+      const shown = visible().filter((card) => card.publisher.id === who[1]);
+      return route.fulfill({
+        status: 200,
+        headers: credentialed,
+        json: {
+          id: who[1],
+          handle: handles.get(who[1]) ?? theirs[0].publisher.handle,
+          totals: { tanks: shown.length, uses: shown.reduce((sum, c) => sum + c.uses.total, 0) },
+        },
+      });
     }
     const one = /^\/tanks\/([^/]+)(?:\/versions\/(\d+))?$/.exec(url.pathname);
     if (one) {
@@ -188,7 +369,7 @@ export async function fakeWorkshop(
       type = q.get('type'),
       publisher = q.get('publisher'),
       sort = q.get('sort') ?? 'newest';
-    let list = cards.filter(
+    let list = visible().filter(
       (card) =>
         (tier === null || card.tier === Number(tier)) &&
         (publisher === null || card.publisher.id === publisher) &&

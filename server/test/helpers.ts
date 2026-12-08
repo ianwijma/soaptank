@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../src/app';
 import type { AuthConfig } from '../src/config';
 import { openDatabase, type Connection } from '../src/db';
 import { newId } from '../src/ids';
-import { migrateDatabase } from '../src/migrate';
+import { defaultMigrationsFolder, migrateDatabase } from '../src/migrate';
 import { tanks, tankVersions, users } from '../src/schema';
 
 /** A login configuration for tests: the real shape, fake values (no real secret anywhere). */
@@ -75,6 +75,23 @@ export function addTank(
 export function throwawayApp() {
   const connection = throwawayDatabase();
   return { app: createApp(connection), connection };
+}
+
+/**
+ * A copy of the migrations folder, in `into`, that stops after the first `count` migrations: the
+ * database as it was before a later migration, for a test of that migration.
+ */
+export function migrationsUpTo(count: number, into: string): string {
+  const source = defaultMigrationsFolder();
+  const journal = JSON.parse(readFileSync(join(source, 'meta', '_journal.json'), 'utf8')) as {
+    entries: { tag: string }[];
+  };
+  const kept = journal.entries.slice(0, count);
+  mkdirSync(join(into, 'meta'), { recursive: true });
+  for (const entry of kept)
+    copyFileSync(join(source, `${entry.tag}.sql`), join(into, `${entry.tag}.sql`));
+  writeFileSync(join(into, 'meta', '_journal.json'), JSON.stringify({ ...journal, entries: kept }));
+  return into;
 }
 
 /** A fresh directory for a test that needs a real file; `remove` deletes it. */

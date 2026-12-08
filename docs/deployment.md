@@ -93,7 +93,7 @@ Self-hosted in the homelab (decision 11). The code (`server/src/monitoring.ts`, 
 
 **Logs.** One JSON object per line: `{"time","level","event",...}`, `info` and `warn` on the standard output and `error` on the error output, so the cluster's own log collector reads them from the container. Events: `listening`, `startup_failed` (the program could not start: configuration, data file or migration; exit code 1), `job_failed` (a scheduled job threw; exit code 1; the job's name is in `job`), `request_failed` (an unhandled error in a request: `method`, `path` and the error's `name`, `message` and `stack`; the caller gets `500 {"error":"internal"}` and nothing else), `cache_purge_failed`, `discord_call_failed`, `error_report_failed` and `error_report_refused` (the hook below could not deliver), `healthz_failed` and `healthz_recovered`. A line never holds a query string, a header, a cookie, a request body or an address (decision 76); the path of a request is the path only. A job's result is still its own one line of JSON on the standard output.
 
-**An error-report hook, off by default.** With `SOAPTANK_ERROR_REPORT_URL` set, every `error` line is also posted as the same JSON (`Content-Type: application/json`, with `Authorization: Bearer <SOAPTANK_ERROR_REPORT_TOKEN>` when that is set) to the address, with a 5 second timeout. At most 30 a minute are posted; the log has every one and the next post says how many were left out (`leftOut`). A failed post is a `warn` line, never an error of its own. `http` is allowed for an address inside the cluster. This is a plain webhook: pointing it at a self-hosted tracker means a small receiver in front of it, or a tracker with a generic JSON input; choosing one is for the maintainer (UNCONFIRMED: the variable names, 30 a minute, 5 seconds, 500 characters of message and 3000 of stack).
+**An error-report hook, off by default.** With `SOAPTANK_ERROR_REPORT_URL` set, every `error` line is also posted as the same JSON (`Content-Type: application/json`, with `Authorization: Bearer <SOAPTANK_ERROR_REPORT_TOKEN>` when that is set) to the address, with a 5 second timeout. At most 30 a minute are posted; the log has every one and the next post says how many were left out (`leftOut`). A failed post is a `warn` line with the kind of error only (`name`, never its message, which could echo the token), never an error of its own. The token must be visible ASCII with no spaces. A pod that is stopped waits up to 5 seconds for reports still on their way. `http` is allowed for an address inside the cluster. This is a plain webhook: pointing it at a self-hosted tracker means a small receiver in front of it, or a tracker with a generic JSON input; choosing one is for the maintainer (UNCONFIRMED: the variable names, 30 a minute, 5 seconds, 500 characters of message and 3000 of stack).
 
 **Uptime.** Point the self-hosted uptime check at `https://api-soaptank.wijma.cloud/healthz`: `200 ok`, always `Cache-Control: no-store`. It is `503 database unavailable` when the data file does not answer a query, or has run a different number of migrations than this image has (a file from before an update, or from a newer image after a rollback: the pod must not be sent traffic). What was wrong goes to the log as `healthz_failed`, once when the state changes, and `healthz_recovered` when it ends. The same address is the Kubernetes liveness and readiness probe. It does not check Discord, Cloudflare or the disk's free space.
 
@@ -128,7 +128,7 @@ Everything here is done by the maintainer, in person, in this order. The code an
 | `SOAPTANK_CLOUDFLARE_ZONE_ID`, `SOAPTANK_CLOUDFLARE_PURGE_TOKEN` | step 8; optional | token: yes |
 | `SOAPTANK_ERROR_REPORT_URL`, `SOAPTANK_ERROR_REPORT_TOKEN` | optional, see "Monitoring" | token: yes |
 
-**`SOAPTANK_BAN_HASH_KEY` must never change** (decision 143). It makes the kept hash of a banned player's Discord id and scrambles the old username of a deleted account: with another key every stored ban stops matching and a banned player can log in again, and the old names cannot be told apart. There is no rotation procedure. Keep a copy of it in the same safe place as your other secrets **and put it in the backup** (the folder the backup command writes to holds the database; the key is not in the database, so store it next to the off-site copy by hand). Losing it is as bad as changing it.
+**`SOAPTANK_BAN_HASH_KEY` must never change** (decision 143). It makes the kept hash of a banned player's Discord id and scrambles the old username of a deleted account: with another key every stored ban stops matching and a banned player can log in again, and the old names cannot be told apart. There is no rotation procedure. Losing it is as bad as changing it, so it **belongs in your backup of the secrets** (decision 143): put a copy where your other secrets are backed up, today, before the first player logs in. It is not in the database file and not in the database backups on purpose (backend-security, section 8: a copy of the database next to the key would let anyone test Discord ids against the ban hashes), so keep the two backups apart.
 
 The CronJobs (step 9) use the same Secret. The two jobs only touch the data file, but the program reads and checks its whole configuration before it runs a job, so a job without the login's variables stops with `startup_failed`.
 
@@ -145,7 +145,9 @@ The CronJobs (step 9) use the same Secret. The two jobs only touch the data file
 | `weekly-pack` | `bun index.js weekly-pack` | every hour, or once a day (it builds only when a Friday 06:00 UTC pack is due, so a late run gives the same pack) | builds the pack of each Friday that has none |
 | `rollup` | `bun index.js rollup` | once a day, **after** `weekly-pack` (schedule it at least 15 minutes later than the pack job's time in the day) | folds old day rows into one row; the weekly pack counts the last 7 days and must read them first |
 
-Each prints one line of JSON and exits 0, or logs `job_failed` and exits 1. The exact times are yours to choose (UNCONFIRMED). The backup job is step 6's folder plus the command in "Backups".
+Each prints one line of JSON and exits 0, or logs `job_failed` and exits 1. The exact times are yours to choose (UNCONFIRMED).
+
+A third CronJob makes the backup, on the same image tag, the same `/data` volume (and node) and the folder of step 6 mounted at `/backups` (`SOAPTANK_BACKUP_DIR=/backups`, optionally `SOAPTANK_BACKUP_KEEP`), command `bun index.js backup`, once a night, `concurrencyPolicy: Forbid`. It is safe while the API runs. The pod must run as uid 1000 and the folder must be writable for it. See "Backups" for what it does and for the restore steps.
 
 **10. After the first start.** `curl https://api-soaptank.wijma.cloud/healthz` → `200 ok`; log in from the game as yourself (you are the owner); then `kubectl logs` shows `listening` and no `startup_failed`. Put the uptime check on `/healthz` (see "Monitoring"). Run one backup by hand and restore it into a throwaway folder before you rely on it.
 
@@ -175,6 +177,29 @@ curl localhost:8080/healthz
 ```
 
 Without Docker: `bun run server:dev` (watches the code) or `bun run server:start`; the file is `./data/soaptank.sqlite` (git-ignored). `bun run test:server` runs the backend's tests, each on a throwaway database.
+
+### Backups
+
+The data file is the only thing to lose. Backups go to a folder in the homelab (plan, section 4; decision 12): the project builds no off-site copy, the maintainer's own system copies that folder off the machine. The code is `server/src/backup.ts`; both commands are commands of the same program as the jobs.
+
+| Command | Does |
+| --- | --- |
+| `bun index.js backup [folder]` | Writes `soaptank-<UTC time>.sqlite` into the folder (the argument, else `SOAPTANK_BACKUP_DIR`) and prints one line of JSON (`file`, `bytes`, `pruned`). **Safe while the server runs.** It uses SQLite's `VACUUM INTO`, which reads one consistent snapshot while writers go on (a plain copy of a running database can miss or half-catch the write-ahead log). The copy is written under a hidden `.partial` name, checked (`integrity_check`, `foreign_key_check`, and that it is a Soap Tank database), set to mode `0600` and only then renamed, so the folder never holds a half-made backup. Then it deletes the oldest `soaptank-*.sqlite` files beyond the newest `SOAPTANK_BACKUP_KEEP` (default 14, UNCONFIRMED); no other file in the folder is touched. It does not migrate the data file and never creates one: with no file at `DATABASE_PATH` it fails |
+| `bun index.js restore <backup file>` | Puts a backup in place as the data file at `DATABASE_PATH`. **The server must be stopped.** It checks the backup first (the same checks, and that it has no migration this image does not know: a backup of a newer version is refused), refuses while `<file>-wal` or `<file>-shm` is beside the data file (a running or crashed server; a clean stop removes them), moves a data file that is there aside to `<file>.before-restore-<time>` (never deletes it) and renames the new file in place. The next start brings it up to date, like any data file |
+
+Both print the problem on stderr and exit with 1 when they refuse. The tests (`server/test/backup.test.ts`) take a copy while a second process writes in a loop and check that no copy holds half a transaction, restore into a throwaway database, run the two commands as the program runs them, and check every refusal.
+
+**Running it.** One run a day is the plan ("nightly"). A backup needs the data volume, so it runs where the API's volume is: as a CronJob that mounts the same volume (one node, `ReadWriteOnce`) with the same image tag as the API, or as `kubectl exec` into the API pod. The backup folder is a second volume (or host path) in the homelab, mounted at `SOAPTANK_BACKUP_DIR`, outside the data volume, so losing the data volume does not lose the backups. The exact in-person steps (CronJob, volumes, folder) are steps 6 and 9 of "Putting the backend on the homelab".
+
+**What a backup holds.** Everything in the database, so the Discord ids of every account: keep the folder readable by the maintainer's account only (the files are `0600`). It does **not** hold `SOAPTANK_BAN_HASH_KEY` (backend-security, section 8: a copied database alone must not be usable to test Discord ids against the ban hashes). That key must be in the maintainer's own backup of the secrets, and it must never change (decision 143): a restored database with another key has ban hashes and scrambled old usernames that no longer match anything.
+
+**Restoring, step by step** (the rehearsal is the test above; do it once for real on a copy before it is needed):
+
+1. Stop the API (scale the deployment to 0) so the file is closed cleanly. Stop any job that uses the file.
+2. Run `bun index.js restore /backups/soaptank-<time>.sqlite` in a pod or container that mounts the data volume (same image tag as the API, `DATABASE_PATH` set as for the API).
+3. Start the API. It migrates the file and `GET /healthz` answers `200`.
+4. Redo what was done after the backup was taken: deletions of accounts and erasures made since then are made again from the list of internal ids the maintainer keeps (backend-security, section 9, "Backups"). There is no tool for this yet; accounts erased on request must be erased again before the API is opened to players.
+5. Keep the `.before-restore-<time>` file until the restored server has run for a day, then delete it by hand.
 
 ## Images
 

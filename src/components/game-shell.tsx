@@ -13,7 +13,7 @@ import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
-import { EMPTY_ENEMY_FIELDS } from '@/game/simulation/design-stats';
+import { newEnemyTank } from '@/game/simulation/new-tank';
 import { World } from '@/game/simulation/world';
 import { arenaEnemy, arenaLibraryEnemies, arenaSpawnPoint } from '@/game/simulation/arena';
 import {
@@ -55,6 +55,8 @@ import {
   removedNotice,
   removedSubscriptions,
 } from '@/game/services/workshop-removed';
+import { usesOfDesigns } from '@/game/core/use-reports';
+import { usesReporter } from '@/game/services/use-reports';
 import {
   advance,
   createHistory,
@@ -120,6 +122,8 @@ import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
 import { ownKey, stampLibrary } from '@/game/core/library-order';
 import { VersionPicker } from './version-picker';
+import { AccountDialog, AccountPill } from './account-layer';
+import { accountSession } from '@/game/services/account-browser';
 import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel, type PauseControls } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
@@ -176,17 +180,6 @@ const TANK_NOT_FOUND =
   'This tank is not in your library, so the link opens a new tank. Tanks of other players will be in the workshop.';
 const TANK_NOT_DRIVABLE =
   'This tank is an enemy tank and cannot be driven. The arena opens with the tank you used last.';
-/** The empty design the menu's "Enemy tank creator" opens. */
-function newEnemyTank(): TankDesign {
-  return {
-    ...STARTER,
-    id: 'new',
-    name: 'My Enemy Tank',
-    avatar: false,
-    ...EMPTY_ENEMY_FIELDS,
-    parts: [],
-  };
-}
 export default function GameShell() {
   // The frame's editor session (`core/editor-session.ts`): unsaved drafts of the loaded profile,
   // kept on the device too (`services/editor-drafts.ts`). A ref: nothing is drawn from it before
@@ -227,6 +220,13 @@ export default function GameShell() {
   const loading = useRef(0);
   // The subscribed tank whose version picker is open over the library (null: none).
   const [pickingId, setPickingId] = useState<string | null>(null);
+  // The account dialog (login, log out). The session asks the API who is logged in only for a
+  // player who logged in on this device, so a game that never logs in makes no call.
+  const [accountOpen, setAccountOpen] = useState(false);
+  const account = useMemo(() => accountSession(), []);
+  useEffect(() => {
+    void account.start();
+  }, [account]);
   const startedProfile = useRef<Profile | null>(null);
   // The enemy tank a test from the editor fights, for that one visit (it is in the arena's
   // opponent list for good); `opponentToPlace` is whether it is still to be put in the field.
@@ -535,14 +535,21 @@ export default function GameShell() {
     // The choice of the dialog becomes the profile's last-used one only when the run starts.
     const sources = sourcesDraft ?? profile.enemySources;
     updateProfile((p) => ({ ...p, enemySources: sources }));
-    beginRun(sources, continueRun ? profile.progression : [], replace);
+    beginRun(sources, continueRun ? profile.progression : [], replace, true);
   }
   /**
    * Starts a run at the start field: `history` is the player's tank of each level reached so far.
    * `replace` takes the old run save's place; without it that save is left as it is. The enemy
-   * sources are the run's for good: the world copies them and its save keeps them.
+   * sources are the run's for good: the world copies them and its save keeps them. A run that
+   * `counts` is a new one: the workshop tanks of its enemy sources are counted as used (G9). The
+   * restart after a game update goes on with the run it replaces and counts nothing.
    */
-  function beginRun(sources: EnemySources, history: TankDesign[], replace: boolean) {
+  function beginRun(
+    sources: EnemySources,
+    history: TankDesign[],
+    replace: boolean,
+    counts = false,
+  ) {
     if (!profile) return;
     // The designs are copied into the run: a version picked later does not change it (G13).
     const localTanks = communityTanks(sources, profile.tanks, subscribedEnemies);
@@ -573,6 +580,13 @@ export default function GameShell() {
       ),
       saves,
     );
+    // Told after the run has begun, and outside the game's rules: it changes nothing in the run.
+    // A player with no subscribed tank can take none in the run: nothing is kept for them.
+    if (counts) {
+      if (profile.subscriptions.length > 0)
+        usesReporter().startRun(profile.id, usesOfDesigns(localTanks, profile.subscriptions));
+      else usesReporter().endRun(profile.id);
+    }
   }
   /**
    * The fallback after a game update (plan, workstream C): the saved run cannot be restored, so a
@@ -1124,7 +1138,9 @@ export default function GameShell() {
   }
   /** The editor opens the tank `?tank=local:<id>` names: the library's, or an unsaved draft's. */
   function openEditorOn(id: string | undefined) {
-    if (id === undefined) return edit(newEnemyTank(), false, true);
+    // At the start the address opens in the step that loads the profile, before the state holds it.
+    const author = (profile ?? startedProfile.current)?.name;
+    if (id === undefined) return edit(newEnemyTank(author), false, true);
     if (workshopReferenceOfKey(id)) return openWorkshopTank(id, 'creator');
     const kept = library.current.find((own) => own.id === id);
     if (kept) return edit(kept, false, false);
@@ -1134,7 +1150,7 @@ export default function GameShell() {
     );
     if (draft) return edit(draft[1].base, false, false);
     setAddressNotice(TANK_NOT_FOUND);
-    edit(newEnemyTank(), false, true);
+    edit(newEnemyTank(author), false, true);
   }
   /**
    * The editor or the arena opens the workshop tank an address names (`?tank=<id>[&version=<n>]`).
@@ -1162,7 +1178,7 @@ export default function GameShell() {
       loading.current = 0;
       if (loaded.status !== 'ready') {
         setAddressNotice(loaded.message);
-        if (target === 'creator') edit(newEnemyTank(), false, true);
+        if (target === 'creator') edit(newEnemyTank(held.name), false, true);
         else showScreen('arena');
         return;
       }
@@ -1316,6 +1332,23 @@ export default function GameShell() {
       setAddressNotice(removedNotice(removed));
     });
   }, [pack, profile, session]);
+  // Counting uses (G9): what an earlier visit could not tell the workshop is sent when the game
+  // starts, when the network is back and when the page is hidden. It is silent and the game never
+  // waits for it; with nothing waiting, no request is made.
+  useEffect(() => {
+    const reporter = usesReporter();
+    const send = () => void reporter.flush();
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') send();
+    };
+    send();
+    window.addEventListener('online', send);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('online', send);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, []);
   // The tank the address names can change with no screen change (Try It in the arena).
   const shownTankId = shownTank();
   useEffect(() => {
@@ -1433,7 +1466,7 @@ export default function GameShell() {
               <MainMenu
                 stage={stage}
                 motion={menuMotion}
-                covered={overlay !== null || updateDialogShown}
+                covered={overlay !== null || updateDialogShown || accountOpen}
                 main={savedRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
                 replaceable={savedRun === 'unusable' || savedRun === 'newer'}
                 overlayRoot={menuOverlay}
@@ -1449,7 +1482,7 @@ export default function GameShell() {
                     if (!menuMotion.open()) return;
                     setOverlay('settings');
                   } else if (name === 'enemyCreator_btn') {
-                    edit(newEnemyTank());
+                    edit(newEnemyTank(profile?.name));
                   } else if (name === 'partsPacks_btn') showScreen('library');
                   else if (name === 'arena_btn') showScreen('arena');
                   else if (name === 'profiles_btn') openProfiles();
@@ -1581,6 +1614,11 @@ export default function GameShell() {
                     onSelect={(tank) => {
                       const type = upgrade.automatic ? 'place-upgrade' : 'edit-player';
                       if (!world.command({ type, design: tank })) return;
+                      // A subscribed workshop tank the player takes is one use of it (G9).
+                      usesReporter().addUses(
+                        profile.id,
+                        usesOfDesigns([tank], profile.subscriptions),
+                      );
                       upgrade.menu.beginClosing();
                       refresh();
                     }}
@@ -1605,26 +1643,6 @@ export default function GameShell() {
                 ) : null}
               </>
             ) : null}
-            {pack && profile && screen === 'library' ? (
-              <TankLibrary
-                key={session}
-                tanks={profile.tanks}
-                subscriptions={profile.subscriptions}
-                onCopy={copySubscribed}
-                onUnsubscribe={(subscription) =>
-                  updateProfile((p) => unsubscribeProfile(p, subscription.id))
-                }
-                onOpenVersions={setPickingId}
-                onBack={() => showScreen('menu')}
-                onEdit={(t) => edit(t)}
-                onTry={tryInArena}
-                onImport={copyToLibrary}
-                onDelete={(tank) => {
-                  endDraft(editorDraftKey(tank));
-                  updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
-                }}
-              />
-            ) : null}
             <fieldset
               ref={menuOverlay}
               className="main-menu-overlay"
@@ -1642,6 +1660,7 @@ export default function GameShell() {
                   settings={settings}
                   onChange={settingsChange}
                   onClose={closeOverlay}
+                  onAccount={() => setAccountOpen(true)}
                 />
               ) : null}
               {pack && profile && overlay === 'new-game' ? (
@@ -1694,6 +1713,13 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
+      {/* The account pill sits in the window's corner on the menu; its dialog spans the window. */}
+      {pack && profile && screen === 'menu' && overlay === null ? (
+        <AccountPill session={account} onOpen={() => setAccountOpen(true)} covered={accountOpen} />
+      ) : null}
+      {pack && profile && accountOpen ? (
+        <AccountDialog session={account} onClose={() => setAccountOpen(false)} />
+      ) : null}
       {/* The version picker is a window-sized pop-up of the library: real pixels, like the editor. */}
       {pack && profile && screen === 'library' && pickingId
         ? (() => {
@@ -1748,6 +1774,29 @@ export default function GameShell() {
           onSave={saveTank}
           onTestInArena={testFromEditor}
           exitGuard={exitGuard}
+        />
+      ) : null}
+      {/* My tanks fills the window too, beside the stage: its cards are the workshop's, in real pixels. */}
+      {pack && profile && screen === 'library' ? (
+        <TankLibrary
+          key={session}
+          tanks={profile.tanks}
+          subscriptions={profile.subscriptions}
+          changed={profile.libraryChanged}
+          published={profile.published}
+          onCopy={copySubscribed}
+          onUnsubscribe={(subscription) =>
+            updateProfile((p) => unsubscribeProfile(p, subscription.id))
+          }
+          onOpenVersions={setPickingId}
+          onBack={() => showScreen('menu')}
+          onEdit={(t) => edit(t)}
+          onTry={tryInArena}
+          onImport={copyToLibrary}
+          onDelete={(tank) => {
+            endDraft(editorDraftKey(tank));
+            updateProfile((p) => ({ ...p, tanks: removeViewerTank(p.tanks, tank) }));
+          }}
         />
       ) : null}
       {/* The workshop fills the window too, beside the stage. */}
