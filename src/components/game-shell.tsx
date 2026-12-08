@@ -23,7 +23,7 @@ import {
   drivableInArena,
 } from '@/game/core/arena-setup';
 import { communityTanks, enemySourcesOf, type EnemySources } from '@/game/core/enemy-sources';
-import { withEditedTank } from '@/game/core/editor-play';
+import { withEditedTank, withoutEditedTank } from '@/game/core/editor-play';
 import { EnemySourcesScreen } from './enemy-sources-screen';
 import type { Pace } from '@/game/services/slow-motion';
 import { ArenaPanel } from './arena-panel';
@@ -542,9 +542,10 @@ export default function GameShell() {
       world.command({
         type: 'set-avatar-library',
         // The player's own tanks and the subscribed ones whose role is the player's (G13).
-        designs: [...withEditedTank(profile.tanks, runExtra.current), ...subscribed].filter(
-          (tank) => tank.avatar,
-        ),
+        designs: [
+          ...withEditedTank(profile.tanks, runExtra.current),
+          ...withoutEditedTank(subscribed, runExtra.current),
+        ].filter((tank) => tank.avatar),
       });
   }, [world, profile?.tanks, subscribed]);
   /** Saves the profile and shows whether the browser took it. */
@@ -701,7 +702,7 @@ export default function GameShell() {
     runExtra.current = edited;
     const tanks = withEditedTank(profile.tanks, edited);
     // The designs are copied into the run: a version picked later does not change it (G13).
-    const localTanks = communityTanks(sources, tanks, subscribedEnemies);
+    const localTanks = communityTanks(sources, tanks, withoutEditedTank(subscribedEnemies, edited));
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
@@ -721,7 +722,7 @@ export default function GameShell() {
         undefined,
         stage.effects,
         profileClass,
-        [...tanks, ...subscribed].filter((tank) => tank.avatar),
+        [...tanks, ...withoutEditedTank(subscribed, edited)].filter((tank) => tank.avatar),
         undefined,
         profile.secondaryHelpSeen,
         false,
@@ -808,7 +809,12 @@ export default function GameShell() {
       slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
     // The highest level only goes up: a fresh run replaces the history and never lowers it.
-    next.onProgression = (history) => updateProfile((p) => recordProgression(p, history));
+    // A run started from the editor is a try-out of a tank that is not saved: the levels it reaches
+    // do not enter the profile, which would then name a tank the library does not have.
+    const triedOut = runReturn.current !== null;
+    next.onProgression = (history) => {
+      if (!triedOut) updateProfile((p) => recordProgression(p, history));
+    };
     next.onAchievement = (name) =>
       updateProfile((p) => ({ ...p, achievements: [...new Set([...p.achievements, name])] }));
     next.onUpgradeMenuOpen = () => {
@@ -1007,6 +1013,8 @@ export default function GameShell() {
     upgradeRef.current?.menu.dispose();
     upgradeRef.current = null;
     setUpgrade(null);
+    // The win screen listens to the stage until it is disposed (a Back while it is up).
+    winRef.current?.dispose();
     winRef.current = null;
     setWin(null);
     world?.command({ type: 'pause' });
@@ -1017,6 +1025,9 @@ export default function GameShell() {
       world.onUpgradeMenuOpen = () => {};
     }
     setWorld(null);
+    // Back can come with the pause screen's settings open: they are saved first, as the arena's
+    // exit does (`showScreen`).
+    if (overlay === 'settings' && profile) persist(profile);
     setOverlay(null);
     setMusicRequest({ mode: 'menu' });
     backToEditor(back);
