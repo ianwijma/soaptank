@@ -1,5 +1,6 @@
 import type { TankPart } from '../core/types';
 import { displayRotation } from '../core/display-values';
+import { POSITION_UNIT, roundedCount } from '../core/tank-build';
 
 /**
  * Mirror groups. A group is a cycle of `twin` keys (A to B to C to D to A); a pair A and B,
@@ -37,7 +38,8 @@ export const modeAxes = (mode: MirrorMode): ('x' | 'y')[] =>
         : [];
 
 /** Positions are whole hundredths (a count); the editor no longer rounds to twentieths. */
-export const roundPosition = (value: number) => Math.round(value * 100) / 100 || 0;
+export const roundPosition = (value: number) =>
+  roundedCount(value * POSITION_UNIT) / POSITION_UNIT || 0;
 const SAME = 0.005;
 const near = (a: number, b: number) => Math.abs(a - b) < SAME;
 /** Two parts lie on top of each other. */

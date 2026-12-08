@@ -1,6 +1,6 @@
 import type { TankPart } from '../core/types';
 import { displayRotation } from '../core/display-values';
-import { hitRadius } from '../core/tank-build';
+import { POSITION_UNIT, hitRadius, roundedCount } from '../core/tank-build';
 import { type MirrorOp, groupKeys, mirrored } from './editor-mirror';
 import { validPlacement } from './editor-placement';
 import type { PartSelection } from './editor-selection';
@@ -15,8 +15,12 @@ import type { PartSelection } from './editor-selection';
 
 /** The farthest an edit puts a part: 2000 pixels, what a saved tank allows. Keeps counts exact. */
 export const MAX_COUNTS = 200000;
-export const toCounts = (value: number) => Math.round(value * 100) || 0;
-export const fromCounts = (counts: number) => counts / 100 || 0;
+/**
+ * A position as the count the editor shows and the tank code holds: rounded the code's way (half
+ * away from zero, so -9.875 is -988 as the code writes it, not -987).
+ */
+export const toCounts = (value: number) => roundedCount(value * POSITION_UNIT) || 0;
+export const fromCounts = (counts: number) => counts / POSITION_UNIT || 0;
 
 /** The nudge steps in counts: the arrows alone, with Ctrl, with Shift, with both. */
 export const NUDGE_STEPS = [1, 10, 50, 100] as const;
@@ -144,7 +148,7 @@ export function selectionCentre(
   const units = unitsOf(parts, selection);
   if (!units.length) return undefined;
   const mean = (axis: 'x' | 'y') =>
-    Math.round(units.reduce((sum, u) => sum + toCounts(u.driver[axis]), 0) / units.length) || 0;
+    roundedCount(units.reduce((sum, u) => sum + toCounts(u.driver[axis]), 0) / units.length);
   return { x: mean('x'), y: mean('y') };
 }
 
