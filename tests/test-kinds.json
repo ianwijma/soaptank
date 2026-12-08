@@ -412,6 +412,7 @@
     "window-shell.spec.ts": "presentation",
     "workshop-address.spec.ts": "engine",
     "workshop-browse.spec.ts": "presentation",
+    "workshop-code-pill.spec.ts": "presentation",
     "workshop-entry.spec.ts": "presentation",
     "workshop-header-pill.spec.ts": "presentation",
     "workshop-login.spec.ts": "engine",
