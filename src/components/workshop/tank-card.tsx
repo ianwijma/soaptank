@@ -51,7 +51,7 @@ export function WorkshopTankCard({
   tank?: TankDesign | null;
   /** The facts to print when the caller has its own (the library's figures it does not hold). */
   facts?: TankCardFacts;
-  /** A mark under the publisher's name, such as "Subscribed". */
+  /** A mark under the publisher's name, such as "Subscribed"; `''` keeps the room of a mark. */
   mark?: string;
   /** An extra class, for the library's own handles on a card. */
   className?: string;
@@ -105,7 +105,15 @@ export function WorkshopTankCard({
               <span className="wk-card-publisher">{facts.publisher ?? DELETED_USER}</span>
             )}
           </small>
-          {mark ? <span className="wk-pill wk-pill-mark">{mark}</span> : null}
+          {mark === undefined ? null : mark === '' ? (
+            // The room of a mark, left empty: a row of cards then starts its pictures level. The
+            // child is a no-break space (U+00A0), which keeps the pill as tall as one with a word.
+            <span className="wk-pill wk-pill-mark wk-pill-gap" aria-hidden="true">
+              {' '}
+            </span>
+          ) : (
+            <span className="wk-pill wk-pill-mark">{mark}</span>
+          )}
         </span>
         <span className="wk-card-rating">
           <b data-testid="card-tier">{facts.tierLabel}</b>

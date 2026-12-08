@@ -4,13 +4,14 @@ import type { TankDesign } from '@/game/core/types';
 import { exportDesign, importDesign } from '@/game/services/profile';
 import { viewerTankIdentity } from '@/game/core/viewer-storage';
 import { libraryOrder } from '@/game/core/library-order';
-import { libraryCardOf, SUBSCRIBED_MARK } from '@/game/core/library-card';
+import { inTier, libraryCardOf, SUBSCRIBED_MARK } from '@/game/core/library-card';
 import type { PublishedLink } from '@/game/core/published';
 import type { Subscription } from '@/game/core/subscriptions';
 import { versionButtonLabel } from '@/game/core/version-picker';
 import { subscriptionDesign, type CopyResult } from '@/game/services/workshop-library';
 import { SharePanel } from './share-panel';
 import { TankCodeDialog } from './tank-code-dialog';
+import { TierRow } from './workshop/filter-band';
 import { WorkshopTankCard } from './workshop/tank-card';
 import { Icon } from './ui';
 import './editor/editor.css';
@@ -71,7 +72,9 @@ export function TankLibrary({
     [pasting, setPasting] = useState(false),
     [sharing, setSharing] = useState<TankDesign | null>(null),
     [leaving, setLeaving] = useState<string | null>(null),
-    [notice, setNotice] = useState('');
+    [notice, setNotice] = useState(''),
+    // The tier row (decision 130): "All" until the player picks a tier.
+    [tier, setTier] = useState<number | 'all'>('all');
   // The list in its order; a subscribed tank is drawn from its code, and one that cannot be read
   // keeps a card to unsubscribe.
   const entries = useMemo(
@@ -82,6 +85,7 @@ export function TankLibrary({
       }),
     [tanks, subscriptions, changed, published],
   );
+  const visible = entries.filter(({ shown }) => inTier(shown, tier));
   return (
     <div className="workshop-screen library-screen" data-testid="library-screen">
       <header className="wk-top library-top">
@@ -133,9 +137,20 @@ export function TankLibrary({
         </p>
       ) : null}
       {entries.length ? (
+        <section className="wk-band library-band" aria-label="Filters">
+          <div className="wk-band-row">
+            <TierRow tier={tier} onTier={setTier} />
+          </div>
+        </section>
+      ) : null}
+      {entries.length ? (
         <div className="saved-tanks wk-list">
+          {/* Always in the page, so a screen reader hears the words when they appear. */}
+          <p className="library-none" role="status">
+            {visible.length === 0 ? `No tank of tier ${tier} in your library.` : ''}
+          </p>
           <ul className="wk-grid">
-            {entries.map(({ entry, design, shown }) => (
+            {visible.map(({ entry, design, shown }) => (
               <li
                 key={
                   entry.kind === 'own'
@@ -144,7 +159,7 @@ export function TankLibrary({
                 }
               >
                 {entry.kind === 'own' ? (
-                  <WorkshopTankCard card={shown.card} facts={shown.facts} tank={design}>
+                  <WorkshopTankCard card={shown.card} facts={shown.facts} tank={design} mark="">
                     <button type="button" className="wk-link" onClick={() => onEdit(entry.tank)}>
                       Edit
                     </button>
