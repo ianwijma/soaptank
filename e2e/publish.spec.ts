@@ -107,6 +107,9 @@ test('a first publish: handle, details with the card, confirm, then the tank pag
       profile.tanks.find((t: TankDesign) => t.id === profile.published[0].localId).parts,
     ),
   );
+  // And the roles it was published for (the boxes ticked in the dialog), so Share can tell a change
+  // of only the role boxes (decision 177).
+  expect(profile.published[0].roles).toBe('both');
   expect(errors).toEqual([]);
 });
 
