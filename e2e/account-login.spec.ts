@@ -102,6 +102,20 @@ test('a banned account is told why actions are blocked and gets the Discord appe
   );
 });
 
+test('a banned account whose server sends no appeal link gets the default one', async ({
+  page,
+}) => {
+  await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann', banned: true, appealUrl: null }),
+  });
+  await rememberLogin(page);
+  await toMenu(page);
+  await pill(page).click();
+  await expect(
+    dialog(page).getByTestId('account-banned').getByRole('link', { name: 'Appeal on Discord' }),
+  ).toHaveAttribute('href', 'https://discord.gg/TVqJdFJNE9');
+});
+
 test('an API that cannot be reached leaves the game as it was, and Try again works later', async ({
   page,
 }) => {
