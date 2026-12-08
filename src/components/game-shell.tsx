@@ -209,6 +209,8 @@ export default function GameShell() {
   // Where in the workshop the player is (the tail of `/workshop`, null: the list). The frame
   // carries it beside the area, so Back and Forward move between its places.
   const [workshopPlace, setWorkshopPlace] = useState<string | null>(null);
+  // Where the workshop's own Back button leads: to the menu, or to My tanks when it was opened there.
+  const [workshopFrom, setWorkshopFrom] = useState<'menu' | 'library'>('menu');
   // The key of the workshop tank the arena was opened on by its address (`?tank=<id>`), for the
   // address to keep naming it; null for any other visit. `openToken` moves on every screen change,
   // so an answer of the workshop that comes in after the player went elsewhere is dropped.
@@ -518,6 +520,12 @@ export default function GameShell() {
       setMusicRequest({ mode: 'menu' });
     }
     setScreen(next);
+  }
+  /** The workshop's list, opened from the menu or from My tanks (decision 150). */
+  function openWorkshopFrom(from: 'menu' | 'library') {
+    setWorkshopFrom(from);
+    setWorkshopPlace(null);
+    showScreen('workshop');
   }
   function settingsChange(settings: Settings, control?: 'shake' | 'efficiency') {
     if (control === 'efficiency') stage.background.efficient = settings.efficient;
@@ -1267,6 +1275,9 @@ export default function GameShell() {
         else openEditorOn(command.tank);
       } else if (command.action === 'open-arena') openArenaOn(command.tank);
       else if (command.action === 'open-workshop') {
+        // A step of the browser's history into the workshop comes from the screen that is shown:
+        // its Back button leads there. (From the workshop's own pages it stays as it was.)
+        if (screen === 'library' || screen === 'menu') setWorkshopFrom(screen);
         setWorkshopPlace(command.tank ?? null);
         showScreen('workshop');
       } else showScreen(command.action === 'open-library' ? 'library' : 'menu');
@@ -1484,6 +1495,7 @@ export default function GameShell() {
                   } else if (name === 'enemyCreator_btn') {
                     edit(newEnemyTank(profile?.name));
                   } else if (name === 'partsPacks_btn') showScreen('library');
+                  else if (name === 'workshop_btn') openWorkshopFrom('menu');
                   else if (name === 'arena_btn') showScreen('arena');
                   else if (name === 'profiles_btn') openProfiles();
                 }}
@@ -1790,6 +1802,7 @@ export default function GameShell() {
           }
           onOpenVersions={setPickingId}
           onBack={() => showScreen('menu')}
+          onWorkshop={() => openWorkshopFrom('library')}
           onEdit={(t) => edit(t)}
           onTry={tryInArena}
           onImport={copyToLibrary}
@@ -1806,7 +1819,8 @@ export default function GameShell() {
           tail={workshopPlace}
           tankHandlers={tankHandlers}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
-          onBack={() => showScreen('menu')}
+          backLabel={workshopFrom === 'library' ? 'My tanks' : 'Menu'}
+          onBack={() => showScreen(workshopFrom === 'library' ? 'library' : 'menu')}
         />
       ) : null}
       {/* The notices over the bottom of the window take no room from the stage. They stack, so
