@@ -99,7 +99,7 @@ describe('the ban history', () => {
     );
   });
 
-  test('a ban kept by the hash after an erasure: the new account has a row without a giver, and one unban ends both', () => {
+  test('a ban kept by the Discord id after an erasure: the new account has a row without a giver, and one unban ends both', () => {
     const connection = throwawayDatabase();
     cleanups.push(() => connection.close());
     const keys = deriveKeys(TEST_AUTH.secret);
@@ -113,7 +113,9 @@ describe('the ban history', () => {
     ]);
     expect(unbanAccount(connection, second, { now: NOW + 4 })).toBe(true);
     expect(rows(connection).map((b) => b.endedAt)).toEqual([NOW + 4, NOW + 4]);
-    expect(connection.db.select().from(users).where(eq(users.id, first)).get()!.banHash).toBeNull();
+    expect(
+      connection.db.select().from(users).where(eq(users.id, first)).get()!.banDiscordId,
+    ).toBeNull();
   });
 
   test('migration 0005 gives an account that is banned already a row; the rest is as before', () => {
@@ -243,7 +245,7 @@ describe('POST /moderation/bans/:id/remove', () => {
     expect(rows(connection, victim)).toHaveLength(1);
   });
 
-  test('removing the ban of an account that started banned from a kept hash ends the erased original too', async () => {
+  test('removing the ban of an account that started banned from a kept Discord id ends the erased original too', async () => {
     const { connection, clock, post, boss } = banned();
     const keys = deriveKeys(TEST_AUTH.secret);
     const first = loginAccount(connection, keys, '555', NOW).userId;
@@ -253,7 +255,7 @@ describe('POST /moderation/bans/:id/remove', () => {
     clock.now = NOW + 10;
     const secondBan = rows(connection, second)[0]!.id;
     expect((await post(boss, `/moderation/bans/${secondBan}/remove`, {})).status).toBe(200);
-    // The original ban ended with the hash (it stays in the shell's history, not removed).
+    // The original ban ended with the id (it stays in the shell's history, not removed).
     expect(rows(connection, first)[0]).toMatchObject({ endedAt: NOW + 10, removedAt: null });
     expect(rows(connection, second)[0]).toMatchObject({ endedAt: NOW + 10, removedAt: NOW + 10 });
   });

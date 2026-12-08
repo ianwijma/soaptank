@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import { banHash, scramble, unscramble, type SecretKeys } from './crypto';
+import { scramble, unscramble, type SecretKeys } from './crypto';
 import { writeTransaction, type Connection, type Db } from './db';
 import { foldHandle, holderOfHandle } from './handle-key';
 import { newId } from './ids';
@@ -36,10 +36,11 @@ export interface LoginResult {
  * 2. A soft-deleted account that kept that id is brought back (decision 81): the id, the username
  *    (if nobody took it meanwhile, otherwise the person picks a new one later), and the name on
  *    every tank and pack copy it published. The library and the ban were never touched.
- * 3. Otherwise a new account. If the hash of this Discord id is kept from a banned account that was
- *    erased (decision 75), the new account starts banned and carries that hash, so unbanning clears
- *    it.
- * An erased account kept nothing of its Discord id, so a person it belonged to gets a new account.
+ * 3. Otherwise a new account. If this Discord id is kept from an account that was erased while it
+ *    had a ban (decision 167), the new account starts banned and carries that id, so unbanning
+ *    clears it.
+ * An erased account that had no ban kept nothing of its Discord id, so a person it belonged to gets
+ * a new account.
  */
 export function loginAccount(
   connection: Pick<Connection, 'db'>,
@@ -61,8 +62,11 @@ export function loginAccount(
       return { userId: kept.id, created: false, returned: true };
     }
 
-    const hash = banHash(keys, discordId);
-    const keptBan = tx.select({ id: users.id }).from(users).where(eq(users.banHash, hash)).get();
+    const keptBan = tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.banDiscordId, discordId))
+      .get();
     const id = newId();
     tx.insert(users)
       .values({
@@ -70,10 +74,10 @@ export function loginAccount(
         discordId,
         createdAt: now,
         bannedAt: keptBan ? now : null,
-        banHash: keptBan ? hash : null,
+        banDiscordId: keptBan ? discordId : null,
       })
       .run();
-    // Banned from the start by the kept hash: its ban row has no giver and no written reason.
+    // Banned from the start by the kept id: its ban row has no giver and no written reason.
     if (keptBan) tx.insert(bans).values({ userId: id, givenAt: now }).run();
     return { userId: id, created: true, returned: false };
   });
@@ -153,7 +157,9 @@ function softDelete(tx: Tx, keys: SecretKeys, userId: string, now: number): bool
 /**
  * Erases an account on request (decisions 74 and 82), done by the owner: the Discord id and the
  * old username are wiped, so the person cannot return to it. An account that is not deleted yet is
- * deleted first. A banned account keeps a keyed hash of its Discord id first (decision 75).
+ * deleted first. An account with a ban in force keeps its plain Discord id, in `ban_discord_id`
+ * and nowhere else, so the ban still holds when the person logs in again (decision 167, which
+ * replaced the keyed hash of decision 75). Any other account loses its Discord id.
  * Published tanks and filed reports stay (under "deleted user", without a name); the account row
  * stays as an empty shell. Returns false for an account that does not exist or is already erased.
  *
@@ -184,10 +190,8 @@ export function eraseAccountIn(tx: Tx, keys: SecretKeys, userId: string, now: nu
       // An empty shell is nobody's moderator: it could never be returned to and the role would
       // stay in the owner's list for good.
       role: 'player',
-      banHash:
-        deleted.bannedAt !== null && discordId !== null
-          ? banHash(keys, discordId)
-          : deleted.banHash,
+      banDiscordId:
+        deleted.bannedAt !== null && discordId !== null ? discordId : deleted.banDiscordId,
     })
     .where(eq(users.id, userId))
     .run();
@@ -236,9 +240,10 @@ export function banAccountIn(
 }
 
 /**
- * Lifts a ban. The kept hash goes with it, on this account and on any other that carries the same
- * one (an account made after an erasure started banned from it), so nobody stays banned by a hash
- * nobody can lift. The answer is whether there was a ban to lift.
+ * Lifts a ban. The kept Discord id goes with it, on this account and on any other that carries the
+ * same one (an account made after an erasure started banned from it), so nobody stays banned by an
+ * id nobody can lift, and an ended ban never keeps the id (decision 167, UNCONFIRMED reading). The
+ * answer is whether there was a ban to lift.
  */
 export function unbanAccount(
   connection: Pick<Connection, 'db'>,
@@ -261,17 +266,17 @@ export function unbanAccountIn(
   ended: BanEnded = {},
 ): boolean {
   const account = tx.select().from(users).where(eq(users.id, userId)).get();
-  if (!account || (account.bannedAt === null && account.banHash === null)) return false;
+  if (!account || (account.bannedAt === null && account.banDiscordId === null)) return false;
   const at = ended.now ?? Date.now();
   const lifted = [userId];
   tx.update(users).set({ bannedAt: null }).where(eq(users.id, userId)).run();
-  // Every account that carries the same hash is the same ban (the erased shell and the account
+  // Every account that carries the same id is the same ban (the erased shell and the account
   // that started banned from it): lift it on all of them, whichever one was unbanned.
-  if (account.banHash !== null) {
+  if (account.banDiscordId !== null) {
     const same = tx
       .update(users)
-      .set({ banHash: null, bannedAt: null })
-      .where(and(eq(users.banHash, account.banHash), isNotNull(users.banHash)))
+      .set({ banDiscordId: null, bannedAt: null })
+      .where(and(eq(users.banDiscordId, account.banDiscordId), isNotNull(users.banDiscordId)))
       .returning({ id: users.id })
       .all();
     for (const other of same) if (other.id !== userId) lifted.push(other.id);

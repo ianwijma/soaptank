@@ -35,7 +35,7 @@ const account = (values: Partial<Account> = {}): Account => ({
   keptDiscordId: null,
   keptHandle: null,
   erasedAt: null,
-  banHash: null,
+  banDiscordId: null,
   reportBlockedAt: null,
   ...values,
 });

@@ -26,8 +26,8 @@ import {
  * under "deleted user" and the person can return. What a return needs sits in columns of their
  * own that no route returns: `keptDiscordId`, and `keptHandle` (the old username, scrambled with a
  * key from the environment). A full erasure on request (decision 74) empties those two too and
- * sets `erasedAt`; for a banned account `banHash` (a keyed hash of its Discord id) is kept first,
- * so a new account with that Discord id starts banned (decision 75). `role` is the stored role of
+ * sets `erasedAt`; for an account with a ban in force `banDiscordId` (its plain Discord id, decision
+ * 167) is kept first, so a new account with that Discord id starts banned. `role` is the stored role of
  * a moderator; the owner is never a stored role but the account whose Discord id the environment
  * names (`SOAPTANK_OWNER_DISCORD_ID`).
  */
@@ -51,7 +51,7 @@ export const users = sqliteTable(
     keptDiscordId: text('kept_discord_id'),
     keptHandle: text('kept_handle'),
     erasedAt: integer('erased_at'),
-    banHash: text('ban_hash'),
+    banDiscordId: text('ban_discord_id'),
     /** Set while the account may not file reports (decision 136); the log has who and why. */
     reportBlockedAt: integer('report_blocked_at'),
   },
@@ -61,7 +61,7 @@ export const users = sqliteTable(
     uniqueIndex('users_handle_key_unique').on(t.handleKey),
     uniqueIndex('users_kept_discord_id_unique').on(t.keptDiscordId),
     uniqueIndex('users_identity_unique').on(sql`coalesce(${t.discordId}, ${t.keptDiscordId})`),
-    index('users_ban_hash_idx').on(t.banHash),
+    index('users_ban_discord_id_idx').on(t.banDiscordId),
   ],
 );
 

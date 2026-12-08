@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
-import { banHash, deriveKeys } from '../src/crypto';
 import { moderationLog, sessions, tanks, users } from '../src/schema';
-import { NOW, TEST_AUTH, addTank, addUser } from './helpers';
+import { NOW, addTank, addUser } from './helpers';
 import { OWNER_DISCORD_ID, closeWorldsAfterEach, moderationWorld } from './moderation-world';
 
 /**
@@ -11,8 +10,6 @@ import { OWNER_DISCORD_ID, closeWorldsAfterEach, moderationWorld } from './moder
  */
 
 closeWorldsAfterEach();
-
-const keys = deriveKeys(TEST_AUTH.secret);
 
 describe('POST /me/delete-account', () => {
   test('a soft delete: the handle is free, the session is over, the tanks stay under "deleted user", the addresses are purged', async () => {
@@ -244,7 +241,7 @@ describe('POST /moderation/accounts/:id/erase', () => {
       keptHandle: null,
       handle: null,
       erasedAt: NOW + 10,
-      banHash: null,
+      banDiscordId: null,
     });
     expect(w.connection.db.select().from(tanks).where(eq(tanks.id, tank)).get()).toBeTruthy();
     expect(w.connection.db.select().from(moderationLog).all()).toMatchObject([
@@ -265,7 +262,7 @@ describe('POST /moderation/accounts/:id/erase', () => {
     expect(w.connection.db.select().from(moderationLog).all()).toHaveLength(1);
   });
 
-  test('a live account is erased too: its sessions end; a banned one keeps the hash of its Discord id', async () => {
+  test('a live account is erased too: its sessions end; a banned one keeps its Discord id for the ban', async () => {
     const w = moderationWorld();
     const boss = w.owner();
     const bad = w.login({ discordId: '4102', handle: 'Bad', bannedAt: NOW - 1 });
@@ -274,8 +271,8 @@ describe('POST /moderation/accounts/:id/erase', () => {
       w.connection.db.select().from(sessions).where(eq(sessions.userId, bad.userId)).all(),
     ).toEqual([]);
     expect(
-      w.connection.db.select().from(users).where(eq(users.id, bad.userId)).get()!.banHash,
-    ).toBe(banHash(keys, '4102'));
+      w.connection.db.select().from(users).where(eq(users.id, bad.userId)).get()!.banDiscordId,
+    ).toBe('4102');
   });
 
   test('an erased moderator is no moderator any more and leaves the list', async () => {
