@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTapAway } from '../use-tap-away';
 import { Icon } from '../ui';
-import { EditorName, type SaveState } from './editor-save';
+import { EditorName, RoleChecks, type RoleBoxes, type SaveState } from './editor-save';
 
 /** Why a button that is not wired yet does nothing. */
 const SOON = 'Not available yet';
@@ -60,7 +60,10 @@ function OverflowMenu({
   onEnterCode,
   onShare,
   onPublish,
+  roles,
 }: {
+  /** The two role switches of the Save step, in the menu on a phone (absent in a run). */
+  roles?: RoleBoxes;
   /** Absent on the desktop: Save, Enter tank code, Share and Publish are in the bar there. */
   save?: SaveButton;
   /** In a run only Save is left in the menu. */
@@ -117,6 +120,21 @@ function OverflowMenu({
     const step = event.key === 'ArrowDown' ? 1 : -1;
     items[(at + step + items.length) % items.length].focus();
   }
+  /** A role switch: a checked item that keeps the menu open, like the animation switch. */
+  const roleItem = (label: string, on: boolean, toggle: () => void) => (
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={on}
+      className="editor-overflow-item"
+      onClick={toggle}
+    >
+      <span className="editor-overflow-check" aria-hidden="true">
+        {on ? '✓' : ''}
+      </span>
+      {label}
+    </button>
+  );
   const item = (label: string, icon: 'code' | 'share' | 'publish', run?: () => void) => (
     <button
       type="button"
@@ -172,6 +190,16 @@ function OverflowMenu({
           {run || !save ? null : item('Enter tank code', 'code', onEnterCode)}
           {run || !save ? null : item('Share', 'share', onShare)}
           {run || !save ? null : item('Publish', 'publish', onPublish)}
+          {run || !save || !roles ? null : (
+            <>
+              {roleItem('Usable as an enemy', roles.enemy, () =>
+                roles.onChange({ enemy: !roles.enemy, player: roles.player }),
+              )}
+              {roleItem('Usable by the player', roles.player, () =>
+                roles.onChange({ enemy: roles.enemy, player: !roles.player }),
+              )}
+            </>
+          )}
           <button
             type="button"
             role="menuitemcheckbox"
@@ -216,7 +244,10 @@ export function EditorTopBar({
   onShare,
   onTest,
   onPublish,
+  roles,
 }: {
+  /** The role boxes of the Save step; absent in a run (the tank is the player's there). */
+  roles?: RoleBoxes;
   name: string;
   /** Where Back goes: the screen the editor was opened from. */
   backLabel: string;
@@ -276,6 +307,7 @@ export function EditorTopBar({
           onEnterCode={onEnterCode}
           onShare={onShare}
           onPublish={onPublish}
+          roles={roles}
         />
       </header>
     );
@@ -303,6 +335,7 @@ export function EditorTopBar({
         }
       >
         <NameSub draft={draft} saved={saved} />
+        {roles && !run ? <RoleChecks roles={roles} /> : null}
       </EditorName>
       <button
         type="button"

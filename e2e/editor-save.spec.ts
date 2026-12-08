@@ -4,6 +4,7 @@ import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { expectTankInLibrary, openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
+import { marksOfCode } from './helpers/tank-code';
 
 // The new editor's name and Save (docs/v2-plan.md, section 8 step 9, row E16; decisions 38, 39,
 // 41, 50): tap the name to rename, Save writes the tank to the library, the version label says
@@ -260,6 +261,53 @@ test('a tank without a bubble is refused with the old save words', async ({ page
   expect(errors).toEqual([]);
 });
 
+const roleBoxes = (page: Page) => page.getByTestId('editor-roles');
+/** The library tanks of this name (the imported one and the saved one) as stored. */
+const libraryTanks = (page: Page, name: string) =>
+  page.evaluate(
+    (tankName) =>
+      (
+        JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks as {
+          name: string;
+          avatar: boolean;
+          sourceCode?: string;
+        }[]
+      ).filter((t) => t.name === tankName),
+    name,
+  );
+
+test('the role boxes sit under the name; the last one ticked stays, and Save keeps both marks', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page, fine);
+  const asEnemy = roleBoxes(page).getByRole('checkbox', { name: 'as an enemy' });
+  const byPlayer = roleBoxes(page).getByRole('checkbox', { name: 'by the player' });
+  // A tank with one role starts with that role ticked.
+  await expect(asEnemy).toBeChecked();
+  await expect(byPlayer).not.toBeChecked();
+  // The last box ticked cannot be cleared: it stays and says why.
+  await expect(asEnemy).toHaveAttribute('aria-disabled', 'true');
+  await asEnemy.click({ force: true });
+  await expect(asEnemy).toBeChecked();
+  await expect(alert(page)).toContainText('must be usable as an enemy, by the player, or both');
+  // Both ticked is a change to save.
+  await byPlayer.check();
+  await expect(saveButton(page)).toHaveText(/^Save/);
+  await expect(saveButton(page)).toBeEnabled();
+  await saveButton(page).click();
+  await expect(header(page).locator('.editor-draft')).toHaveText(/^Saved/);
+  // The saved tank holds both marks in its code, and its stats role is the player's.
+  const saved = (await libraryTanks(page, 'Save Tank')).filter((t) => t.avatar && t.sourceCode);
+  expect(saved).toHaveLength(1);
+  expect(marksOfCode(saved[0].sourceCode!)).toEqual({ enemy: true, player: true });
+  // Unticking one after a Save is a new change.
+  await byPlayer.uncheck();
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(header(page).locator('.editor-draft')).not.toHaveText(/^Saved/);
+  expect(errors).toEqual([]);
+});
+
 test.describe('on a phone held upright', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -280,6 +328,28 @@ test.describe('on a phone held upright', () => {
     await expect(header(page).locator('.editor-draft')).toBeVisible();
     await page.getByRole('button', { name: 'More' }).tap();
     await expect(page.getByRole('menuitem', { name: 'Saved', exact: true })).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+
+  test('the role boxes are two switches in the menu, and one stays on', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await openTank(page, fine);
+    await page.getByRole('button', { name: 'More' }).tap();
+    const menu = page.getByRole('menu', { name: 'More' });
+    const asEnemy = menu.getByRole('menuitemcheckbox', { name: 'Usable as an enemy' });
+    const byPlayer = menu.getByRole('menuitemcheckbox', { name: 'Usable by the player' });
+    await expect(asEnemy).toHaveAttribute('aria-checked', 'true');
+    await expect(byPlayer).toHaveAttribute('aria-checked', 'false');
+    // A switch keeps the menu open, like Animation.
+    await byPlayer.tap();
+    await expect(byPlayer).toHaveAttribute('aria-checked', 'true');
+    await expect(asEnemy).toHaveAttribute('aria-checked', 'true');
+    // Unticking both in turn: the second one cannot go, the tank keeps a role.
+    await asEnemy.tap();
+    await expect(asEnemy).toHaveAttribute('aria-checked', 'false');
+    await byPlayer.tap();
+    await expect(byPlayer).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('menuitem', { name: 'Save', exact: true })).toBeEnabled();
     expect(errors).toEqual([]);
   });
 

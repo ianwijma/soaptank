@@ -22,9 +22,15 @@ import {
   type SlotExpectation,
 } from './profile-slots';
 import { withNewSourceCode } from './tank-code';
+import { savedRoles } from './tank-code-build';
 
 // The validation lives in the core so a `.soapprofile` import shares it; these stay importable here.
 export { defaultProfile, restoreSettings, validateDesign, validateSettings };
+
+const bothRoles = (design: TankDesign) => {
+  const roles = savedRoles(design);
+  return roles !== null && roles.enemy && roles.player;
+};
 
 /**
  * A valid creator export is a fresh local design, including edits of saved tanks. With `now`, the
@@ -33,7 +39,10 @@ export { defaultProfile, restoreSettings, validateDesign, validateSettings };
 export function saveCreatedTank(profile: Profile, design: TankDesign, now?: number) {
   const tank: TankDesign = {
     ...design,
-    sourceCode: undefined,
+    // The one thing a code holds that the design does not is the second role mark (decision 40,
+    // the editor's boxes): a code that still describes the tank and marks both roles is kept.
+    // Any other code is dropped, as it says nothing the design's own role does not.
+    sourceCode: bothRoles(design) ? design.sourceCode : undefined,
     difficulty: difficulty(design),
     id: `L${profile.nextTankId}`,
   };

@@ -156,6 +156,34 @@
   font-size: 11px;
   color: #9ccad6;
 }
+/* The two role boxes of the Save step, under the name (decision 40). */
+.editor-roles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 11px;
+  color: #d2fbff;
+}
+.editor-roles-legend {
+  color: #9ccad6;
+}
+.editor-roles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  cursor: pointer;
+}
+.editor-roles input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #8ff0a4;
+}
 .editor-version {
   padding: 1px 9px;
   border-radius: 9px;

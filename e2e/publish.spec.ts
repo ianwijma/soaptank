@@ -122,6 +122,50 @@ test('the role boxes: at least one stays ticked, and the code carries the choice
   expect(sent[0]!.handle).toBeUndefined();
 });
 
+const editorRoles = (page: Page) => page.getByTestId('editor-roles');
+
+test('the roles set in the editor show in Publish, and a change there is written back', async ({
+  page,
+}) => {
+  const api = await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  // The editor's boxes: a tank with no marks yet starts from its one role (a player's tank).
+  await expect(editorRoles(page).getByRole('checkbox', { name: 'by the player' })).toBeChecked();
+  await expect(editorRoles(page).getByRole('checkbox', { name: 'as an enemy' })).not.toBeChecked();
+  await editorRoles(page).getByRole('checkbox', { name: 'as an enemy' }).check();
+  await editorRoles(page).getByRole('checkbox', { name: 'by the player' }).uncheck();
+  await publishButton(page).click();
+  // Publish starts from what the editor holds.
+  const enemy = dialog(page).getByRole('checkbox', { name: 'Usable as an enemy' });
+  const player = dialog(page).getByRole('checkbox', { name: 'Usable by the player' });
+  await expect(enemy).toBeChecked();
+  await expect(player).not.toBeChecked();
+  // A change in the dialog is the same value: the editor's box follows when the dialog closes.
+  await player.check();
+  await enemy.uncheck();
+  await next(page).click();
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
+  const sent = (api.bodies['POST /me/tanks'] ?? []) as { code: string }[];
+  expect(marksOfCode(sent[0]!.code)).toEqual({ enemy: false, player: true });
+});
+
+test('closing Publish after a change leaves the editor with the same roles', async ({ page }) => {
+  await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
+  await rememberLogin(page);
+  await openMineInEditor(page);
+  await publishButton(page).click();
+  // Never touched, the boxes of Publish are both ticked (decision 120); the editor's follow a change.
+  await dialog(page).getByRole('checkbox', { name: 'Usable by the player' }).uncheck();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(editorRoles(page).getByRole('checkbox', { name: 'as an enemy' })).toBeChecked();
+  await expect(
+    editorRoles(page).getByRole('checkbox', { name: 'by the player' }),
+  ).not.toBeChecked();
+});
+
 test('a name the server refuses is shown in its words, on the spot, and can be changed', async ({
   page,
 }) => {
