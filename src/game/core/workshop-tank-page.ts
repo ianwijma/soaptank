@@ -9,7 +9,7 @@ import { workshopTail } from './workshop-address';
  */
 
 /** The actions of the left dock, in order. Report is apart: it sits at the foot of the dock. */
-export type TankActionId = 'subscribe' | 'copy' | 'try' | 'fight' | 'share';
+export type TankActionId = 'subscribe' | 'copy' | 'try' | 'play' | 'fight' | 'share';
 
 export interface TankAction {
   id: TankActionId;
@@ -21,7 +21,8 @@ export interface TankAction {
 /**
  * The actions a tank offers. A tank not marked usable by the player has no Try it, and one not
  * marked usable as an enemy has no Fight it (decisions 3b and 40: the marks decide what the tank
- * may be used as). `subscribed` turns Subscribe into "Subscribed" (decision 101).
+ * may be used as). "Play now" (plan row G13) is for a tank the player can use: it needs the same
+ * mark as Try it. `subscribed` turns Subscribe into "Subscribed" (decision 101).
  */
 export function tankActions(
   marks: Pick<WorkshopVersionSummary, 'usableByPlayer' | 'usableAsEnemy'>,
@@ -33,13 +34,32 @@ export function tankActions(
       : { id: 'subscribe', label: 'Subscribe', hint: 'Adds the tank to your library.' },
     { id: 'copy', label: 'Copy to library', hint: 'Your own copy that you can change.' },
   ];
-  if (marks.usableByPlayer)
+  if (marks.usableByPlayer) {
     actions.push({ id: 'try', label: 'Try it', hint: 'Drive it in the test arena.' });
+    actions.push({
+      id: 'play',
+      label: 'Play now',
+      hint: 'Subscribes and starts a run.',
+    });
+  }
   if (marks.usableAsEnemy)
     actions.push({ id: 'fight', label: 'Fight it', hint: 'Face it in the test arena.' });
   actions.push({ id: 'share', label: 'Share', hint: 'A link to this tank.' });
   return actions;
 }
+
+/**
+ * What "Play now" came to (plan row G13): the run started, a run is saved and must be replaced
+ * (the page asks first, in the words of New game), or a sentence for the page to say.
+ */
+export type PlayNowAnswer =
+  { status: 'started' } | { status: 'replace' } | { status: 'said'; text: string };
+
+/** The question before a run that would replace the saved one: the words of the menu's New game. */
+export const PLAY_REPLACE = {
+  title: 'Start a new game?',
+  body: 'Your saved run will be replaced when the new game starts.',
+};
 
 /** The address a link to a tank has, with the page's own origin in front. */
 export function tankLink(origin: string, id: string, version: number | null): string {

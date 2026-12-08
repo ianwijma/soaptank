@@ -234,6 +234,13 @@ button.wk-card-publisher:hover {
   color: var(--ink);
   font-size: 14px;
 }
+/* The dialogs of the workshop (report, share, play now) dim the whole window, like the library's. */
+.workshop-screen .modal-scrim {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
 .wk-top {
   display: flex;
   flex: none;

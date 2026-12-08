@@ -411,6 +411,7 @@
     "workshop-pack-install.spec.ts": "engine",
     "workshop-packbar.spec.ts": "presentation",
     "workshop-packs.spec.ts": "presentation",
+    "workshop-play-now.spec.ts": "engine",
     "workshop-publisher.spec.ts": "presentation",
     "workshop-removed.spec.ts": "engine",
     "workshop-tank.spec.ts": "presentation"

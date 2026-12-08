@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import {
   dateText,
   olderVersionText,
+  PLAY_REPLACE,
   tankActions,
   tankLink,
   versionRows,
@@ -18,6 +19,7 @@ test('the actions follow the role marks (decisions 3b and 40)', () => {
     'subscribe',
     'copy',
     'try',
+    'play',
     'share',
   ]);
   expect(ids({ usableByPlayer: false, usableAsEnemy: true })).toEqual([
@@ -30,9 +32,20 @@ test('the actions follow the role marks (decisions 3b and 40)', () => {
     'subscribe',
     'copy',
     'try',
+    'play',
     'fight',
     'share',
   ]);
+});
+
+test('Play now needs the player mark, as Try it does, and says what it does (plan row G13)', () => {
+  const marks = { usableByPlayer: true, usableAsEnemy: false };
+  const play = tankActions(marks, false).find((action) => action.id === 'play')!;
+  expect(play.label).toBe('Play now');
+  expect(play.hint).toContain('starts a run');
+  // A saved run is replaced only after the question, in the words of the menu's New game.
+  expect(PLAY_REPLACE.title).toBe('Start a new game?');
+  expect(PLAY_REPLACE.body).toContain('saved run will be replaced');
 });
 
 test('Subscribe turns into Subscribed once the tank is in the library (decision 101)', () => {
