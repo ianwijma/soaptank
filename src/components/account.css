@@ -117,7 +117,7 @@
   outline: 3px solid #fff;
   outline-offset: 2px;
 }
-.account-name-row .editor-pill[disabled] {
+.account-name-row .editor-pill[aria-disabled='true'] {
   opacity: 0.55;
 }
 .dialog.glass-dialog .account-name-note {

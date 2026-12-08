@@ -104,6 +104,9 @@ function NameField({
       className="account-name"
       onSubmit={(event) => {
         event.preventDefault();
+        // Nothing changed: nothing to save (the button says so with aria-disabled and stays in
+        // the Tab order, so a keyboard press on it never drops the focus out of the dialog).
+        if (!changed) return;
         const problem = onRename(text);
         setError(problem ?? '');
         setSaved(problem === null);
@@ -120,9 +123,10 @@ function NameField({
           onChange={(event) => {
             setText(event.target.value);
             setSaved(false);
+            setError('');
           }}
         />
-        <button type="submit" className="editor-pill" disabled={!changed}>
+        <button type="submit" className="editor-pill" aria-disabled={!changed || undefined}>
           Save name
         </button>
       </div>
@@ -332,35 +336,49 @@ export function AccountDialog({
                 ? 'Your account is deleted and you are logged out. Log in with Discord again whenever you want it back.'
                 : ''}
             </p>
-            <p className="account-line" aria-live="polite">
-              {state.status === 'checking'
-                ? 'Checking your login…'
-                : 'Log in with Discord to publish your tanks.'}
-            </p>
-            <p>
-              A login also keeps a library of your tanks that follows you to other devices. Playing,
-              browsing and subscribing never need one.
-            </p>
-            {offline ? (
-              <p className="account-error" role="alert">
-                Login is not available in this build.
-              </p>
-            ) : null}
-            <div className="account-actions">
-              <button type="button" className="editor-pill" onClick={onClose}>
-                Not now
-              </button>
-              <button
-                type="button"
-                className="editor-pill primary"
-                disabled={state.status === 'checking'}
-                onClick={() => {
-                  if (!session.login()) setOffline(true);
-                }}
-              >
-                Log in with Discord
-              </button>
-            </div>
+            {state.status !== 'checking' && !session.canLogin() ? (
+              // A build without the API's address: only the name is here (decision 171).
+              <>
+                <p className="account-line">Login is not available in this build.</p>
+                <div className="account-actions">
+                  <button type="button" className="editor-pill primary" onClick={onClose}>
+                    Close
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="account-line" aria-live="polite">
+                  {state.status === 'checking'
+                    ? 'Checking your login…'
+                    : 'Log in with Discord to publish your tanks.'}
+                </p>
+                <p>
+                  A login also keeps a library of your tanks that follows you to other devices.
+                  Playing, browsing and subscribing never need one.
+                </p>
+                {offline ? (
+                  <p className="account-error" role="alert">
+                    Login is not available in this build.
+                  </p>
+                ) : null}
+                <div className="account-actions">
+                  <button type="button" className="editor-pill" onClick={onClose}>
+                    Not now
+                  </button>
+                  <button
+                    type="button"
+                    className="editor-pill primary"
+                    disabled={state.status === 'checking'}
+                    onClick={() => {
+                      if (!session.login()) setOffline(true);
+                    }}
+                  >
+                    Log in with Discord
+                  </button>
+                </div>
+              </>
+            )}
           </>
         )}
       </Dialog>

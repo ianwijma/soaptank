@@ -148,6 +148,8 @@ test('Tab stays in the dialog, also past a link: the last link wraps to the firs
   await page.keyboard.press('Tab');
   await expect(box.getByRole('textbox', { name: 'Your name' })).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(box.getByRole('button', { name: 'Save name' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(box.getByRole('link', { name: 'Appeal on Discord' })).toBeFocused();
   await box.getByRole('button', { name: 'Done' }).focus();
   await page.keyboard.press('Tab');
@@ -337,6 +339,29 @@ test('"Your name" refuses an empty name and says so; the name stays as it was', 
   // The field takes no more than 40 characters.
   await field.fill('x'.repeat(60));
   await expect(field).toHaveValue('x'.repeat(40));
+  // The refusal goes away with the next typing.
+  await expect(dialog(page).getByRole('alert')).toHaveCount(0);
+});
+
+test('"Your name" saved from the keyboard keeps the focus in the dialog, so Escape still closes it', async ({
+  page,
+}) => {
+  await fakeAccountApi(page);
+  await toMenu(page);
+  await pill(page).click();
+  const field = dialog(page).getByRole('textbox', { name: 'Your name' });
+  const save = dialog(page).getByRole('button', { name: 'Save name' });
+  await field.fill('Cy');
+  await page.keyboard.press('Tab');
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog(page).locator('.account-name-saved')).toHaveText('Name saved.');
+  expect(await storedName(page)).toBe('Cy');
+  // Nothing left to save, and the focus did not leave the button.
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
 });
 
 test('"Your name" is not the handle: logged in, each keeps its own, and Enter saves', async ({
