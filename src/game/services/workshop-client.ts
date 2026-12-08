@@ -5,14 +5,17 @@ import {
   readWorkshopPack,
   readWorkshopPackList,
   readWorkshopPage,
+  readWorkshopPublisher,
   readWorkshopTank,
   workshopExistsPath,
   workshopListPath,
   workshopPackPath,
+  workshopPublisherPath,
   workshopTankPath,
   type WorkshopPack,
   type WorkshopPackSummary,
   type WorkshopPage,
+  type WorkshopPublisherPage,
   type WorkshopQuery,
   type WorkshopTank,
 } from '../core/workshop-api';
@@ -74,6 +77,8 @@ export interface WorkshopClient {
   list(query: WorkshopQuery): Promise<WorkshopPage>;
   /** A tank with its latest version, or the version asked for. */
   tank(id: string, version?: number): Promise<WorkshopTank>;
+  /** A publisher: their handle and the totals of their page. `not-found` when they have no page. */
+  publisher(id: string): Promise<WorkshopPublisherPage>;
   /**
    * Which of these tanks (1 to 100 ids) the workshop still has: published and not removed. The
    * game drops a removed tank from what a player holds on this answer (G19).
@@ -229,6 +234,13 @@ export function createWorkshopClient(options: WorkshopClientOptions): WorkshopCl
       if (pack.week !== week)
         throw new WorkshopError('bad-answer', 'The workshop answered with another pack.');
       return pack;
+    },
+    publisher: async (id) => {
+      const publisher = await ask(() => workshopPublisherPath(id), readWorkshopPublisher);
+      // The answer must be the publisher that was asked for, as for a tank.
+      if (publisher.id !== id)
+        throw new WorkshopError('bad-answer', 'The workshop answered with another publisher.');
+      return publisher;
     },
     tank: async (id, version) => {
       const tank = await ask(() => workshopTankPath(id, version), readWorkshopTank);

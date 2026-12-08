@@ -178,6 +178,19 @@ export interface FakeWorkshop {
   reportStatus: number;
   /** Ids the server no longer has (a removed tank): 404. */
   gone: Set<string>;
+  /**
+   * Who is logged in, for `GET /me/account` (null: nobody, 401). The login is the game's future
+   * one: the page's calls carry the cookie, and this stand-in does not check it.
+   */
+  me: { id: string; handle: string; banned: boolean } | null;
+  /** Tanks their publisher hid: in no list, still asked for by id (`GET /tanks/<id>`). */
+  hidden: Set<string>;
+  /** The `PATCH /me/tanks/<id>` bodies the page sent. */
+  patches: { id: string; hidden: unknown }[];
+  /** The handles the page sent to `PUT /me/handle`. */
+  handleCalls: string[];
+  /** Handles someone else has (409 `handle_taken`). */
+  takenHandles: Set<string>;
 }
 
 /** What `GET /tanks/<id>[/versions/<n>]` answers: the card's tank at version `n` (the latest by default). */
@@ -226,7 +239,15 @@ export async function fakeWorkshop(
     reports: [],
     reportStatus: 201,
     gone: new Set(),
+    me: null,
+    hidden: new Set(),
+    patches: [],
+    handleCalls: [],
+    takenHandles: new Set(),
   };
+  // A handle the account changed to; the publisher's page then answers with it.
+  const handles = new Map<string, string>();
+  const visible = () => cards.filter((card) => !fake.hidden.has(card.id));
   let up = true;
   fake.reachable = (on) => (up = on);
   await page.route(API_HOST, (route) => {
@@ -242,7 +263,7 @@ export async function fakeWorkshop(
         status: 204,
         headers: {
           ...credentialed,
-          'access-control-allow-methods': 'GET, POST',
+          'access-control-allow-methods': 'GET, POST, PATCH, PUT',
           'access-control-allow-headers': 'Content-Type',
         },
       });
@@ -251,6 +272,86 @@ export async function fakeWorkshop(
     if (url.pathname === '/me/reports' && request.method() === 'POST') {
       fake.reports.push(JSON.parse(request.postData() ?? '{}'));
       return route.fulfill({ status: fake.reportStatus, headers: credentialed, json: {} });
+    }
+    if (url.pathname === '/me/account') {
+      if (!fake.me)
+        return route.fulfill({ status: 401, headers: credentialed, json: { error: 'login' } });
+      return route.fulfill({ status: 200, headers: credentialed, json: { account: fake.me } });
+    }
+    if (url.pathname === '/me/tanks' && request.method() === 'GET') {
+      if (!fake.me)
+        return route.fulfill({ status: 401, headers: credentialed, json: { error: 'login' } });
+      const mine = cards.filter((card) => card.publisher.id === fake.me!.id);
+      return route.fulfill({
+        status: 200,
+        headers: credentialed,
+        json: {
+          tanks: mine.map((card) => ({
+            id: card.id,
+            name: card.name,
+            latestVersion: card.version,
+            tier: card.tier,
+            hidden: fake.hidden.has(card.id),
+            removed: fake.gone.has(card.id),
+          })),
+        },
+      });
+    }
+    const hide = /^\/me\/tanks\/([^/]+)$/.exec(url.pathname);
+    if (hide && request.method() === 'PATCH') {
+      if (!fake.me || fake.me.banned)
+        return route.fulfill({
+          status: fake.me ? 403 : 401,
+          headers: credentialed,
+          json: { error: fake.me ? 'banned' : 'login' },
+        });
+      const body = JSON.parse(request.postData() ?? '{}');
+      fake.patches.push({ id: hide[1], hidden: body.hidden });
+      if (body.hidden) fake.hidden.add(hide[1]);
+      else fake.hidden.delete(hide[1]);
+      return route.fulfill({
+        status: 200,
+        headers: credentialed,
+        json: { id: hide[1], hidden: body.hidden },
+      });
+    }
+    if (url.pathname === '/me/handle' && request.method() === 'PUT') {
+      if (!fake.me || fake.me.banned)
+        return route.fulfill({
+          status: fake.me ? 403 : 401,
+          headers: credentialed,
+          json: { error: fake.me ? 'banned' : 'login' },
+        });
+      const { handle } = JSON.parse(request.postData() ?? '{}');
+      fake.handleCalls.push(handle);
+      if (fake.takenHandles.has(handle))
+        return route.fulfill({
+          status: 409,
+          headers: credentialed,
+          json: {
+            error: 'handle_taken',
+            field: 'handle',
+            message: 'Someone else has this handle.',
+          },
+        });
+      handles.set(fake.me.id, handle);
+      return route.fulfill({ status: 200, headers: credentialed, json: { handle } });
+    }
+    const who = /^\/publishers\/([^/]+)$/.exec(url.pathname);
+    if (who) {
+      const theirs = cards.filter((card) => card.publisher.id === who[1]);
+      if (theirs.length === 0)
+        return route.fulfill({ status: 404, headers: credentialed, json: { error: 'not_found' } });
+      const shown = visible().filter((card) => card.publisher.id === who[1]);
+      return route.fulfill({
+        status: 200,
+        headers: credentialed,
+        json: {
+          id: who[1],
+          handle: handles.get(who[1]) ?? theirs[0].publisher.handle,
+          totals: { tanks: shown.length, uses: shown.reduce((sum, c) => sum + c.uses.total, 0) },
+        },
+      });
     }
     const one = /^\/tanks\/([^/]+)(?:\/versions\/(\d+))?$/.exec(url.pathname);
     if (one) {
@@ -268,7 +369,7 @@ export async function fakeWorkshop(
       type = q.get('type'),
       publisher = q.get('publisher'),
       sort = q.get('sort') ?? 'newest';
-    let list = cards.filter(
+    let list = visible().filter(
       (card) =>
         (tier === null || card.tier === Number(tier)) &&
         (publisher === null || card.publisher.id === publisher) &&

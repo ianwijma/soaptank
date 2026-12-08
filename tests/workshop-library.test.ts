@@ -153,6 +153,7 @@ describe('subscribing with a fake server', () => {
     (answer: (id: string, version?: number) => WorkshopTank): (() => WorkshopClient) =>
     () => ({
       list: () => Promise.reject(new WorkshopError('refused', 'no list')),
+      publisher: () => Promise.reject(new WorkshopError('refused', 'no publisher')),
       exists: () => Promise.reject(new WorkshopError('refused', 'no exists')),
       packs: () => Promise.reject(new WorkshopError('refused', 'no packs')),
       pack: () => Promise.reject(new WorkshopError('refused', 'no packs')),
@@ -177,6 +178,7 @@ describe('subscribing with a fake server', () => {
   test('a server that fails is a WorkshopError and the profile is not touched', async () => {
     const down: () => WorkshopClient = () => ({
       list: () => Promise.reject(new WorkshopError('unreachable', 'down')),
+      publisher: () => Promise.reject(new WorkshopError('unreachable', 'down')),
       exists: () => Promise.reject(new WorkshopError('unreachable', 'down')),
       packs: () => Promise.reject(new WorkshopError('unreachable', 'down')),
       pack: () => Promise.reject(new WorkshopError('unreachable', 'down')),

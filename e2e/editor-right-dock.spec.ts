@@ -128,6 +128,43 @@ test('a click selects the whole mirror group and the dock shows it; empty space 
   expect(errors).toEqual([]);
 });
 
+test('the dock tells the selected part’s damage, description and complexity from the game data', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page);
+  const details = (name: string) => dock(page).getByRole('region', { name: `${name} details` });
+
+  // The cannon: a damage line, a summary and its story; it adds 2 BP.
+  await click(page, SOLO);
+  await expect(details('Basic Cannon')).toBeVisible();
+  await expect(details('Basic Cannon').locator('dt')).toHaveText([
+    'Damage',
+    'Complexity',
+    'Description',
+  ]);
+  await expect(details('Basic Cannon')).toContainText('Damage1');
+  await expect(details('Basic Cannon')).toContainText('ComplexityAdds 2 BP');
+  await expect(details('Basic Cannon')).toContainText('Your standard enemy weapon.');
+  await expect(details('Basic Cannon')).toContainText('This is the standard gun on most bad guys.');
+
+  // A bubble has no damage line and no summary: only what it has is shown.
+  await click(page, PAIR);
+  await expect(details('Small Bubble').locator('dt')).toHaveText(['Complexity', 'Description']);
+  await expect(details('Small Bubble')).toContainText('ComplexityAdds 1 BP');
+  await expect(details('Small Bubble')).toContainText("Small Bubble knows he's small");
+
+  // Several parts selected: no one part to tell about.
+  await click(page, SOLO, 'Shift');
+  await selected(page).toHaveAttribute('data-selected', '3');
+  await expect(dock(page).getByRole('region')).toHaveCount(0);
+
+  // Nothing selected: nothing to tell.
+  await click(page, EMPTY);
+  await expect(dock(page).getByRole('region')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('typed X and Y move the part and its copy; one undo step each', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openTank(page);

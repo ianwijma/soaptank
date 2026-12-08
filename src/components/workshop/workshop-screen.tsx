@@ -5,8 +5,8 @@ import { BubbleText, Icon } from '../ui';
 import '../editor/editor.css';
 import { BrowsePage } from './browse-page';
 import { PacksPage } from './packs-page';
+import { PublisherPage } from './publisher-page';
 import { TankPage, type TankPageHandlers } from './tank-page';
-import { WorkshopNotice } from './workshop-notice';
 import './workshop.css';
 
 const PACKS_PLACE: WorkshopPlace = { page: 'packs', week: null };
@@ -76,13 +76,14 @@ export function WorkshopScreen({
           onPlace={onPlace}
         />
       ) : (
-        <WorkshopNotice
-          title="This page is coming"
-          action="Back to the workshop"
-          onAction={() => onPlace(BROWSE_PLACE)}
-        >
-          Tank and publisher pages arrive with the next parts of the workshop.
-        </WorkshopNotice>
+        <PublisherPage
+          // Another publisher is another page: nothing of the last one stays.
+          key={place.id}
+          id={place.id}
+          name={place.name}
+          filters={place.filters}
+          onPlace={onPlace}
+        />
       )}
     </div>
   );

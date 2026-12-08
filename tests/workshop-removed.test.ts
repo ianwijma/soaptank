@@ -55,6 +55,7 @@ function fake(
   const looked: string[] = [];
   const client: () => WorkshopClient = () => ({
     list: () => Promise.reject(new WorkshopError('refused', 'no list')),
+    publisher: () => Promise.reject(new WorkshopError('refused', 'no publisher')),
     tank: async (id) => {
       looked.push(id);
       if (options.tankError) throw options.tankError;

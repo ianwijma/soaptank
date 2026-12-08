@@ -102,18 +102,28 @@ export function ShareLinkDialog({
   link,
   tankName,
   onClose,
+  kind = 'tank',
 }: {
   link: string;
+  /** What the link shows: a tank's name, or a publisher's handle. */
   tankName: string;
   onClose: () => void;
+  kind?: 'tank' | 'publisher';
 }) {
   const [status, setStatus] = useState('');
   return (
-    <Dialog title="Share this tank" className="wk-dialog" onClose={onClose}>
-      <p>Anyone with this link sees {tankName} in the workshop.</p>
+    <Dialog
+      title={kind === 'tank' ? 'Share this tank' : 'Share this page'}
+      className="wk-dialog"
+      onClose={onClose}
+    >
+      <p>
+        Anyone with this link sees {tankName}
+        {kind === 'tank' ? ' in the workshop' : "'s tanks"}.
+      </p>
       <input
         className="wk-link"
-        aria-label="Tank link"
+        aria-label={kind === 'tank' ? 'Tank link' : 'Page link'}
         readOnly
         value={link}
         onFocus={(event) => event.currentTarget.select()}
