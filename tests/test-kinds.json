@@ -173,6 +173,7 @@
     "projectile-target-ownership.test.ts": "engine",
     "projectile-timelines.test.ts": "engine",
     "protection-size.test.ts": "engine",
+    "publish-flow.test.ts": "engine",
     "random-int.test.ts": "engine",
     "recorded-runs.test.ts": "engine",
     "release-version.test.ts": "engine",
@@ -365,6 +366,7 @@
     "projectile-clocks.spec.ts": "engine",
     "press-hold.spec.ts": "presentation",
     "projectile-order.spec.ts": "engine",
+    "publish.spec.ts": "engine",
     "recorded-run.spec.ts": "engine",
     "server-stats.spec.ts": "engine",
     "render-scale.spec.ts": "presentation",
@@ -410,6 +412,7 @@
     "workshop-pack-install.spec.ts": "engine",
     "workshop-packbar.spec.ts": "presentation",
     "workshop-packs.spec.ts": "presentation",
+    "workshop-play-now.spec.ts": "engine",
     "workshop-publisher.spec.ts": "presentation",
     "workshop-removed.spec.ts": "engine",
     "workshop-tank.spec.ts": "presentation"

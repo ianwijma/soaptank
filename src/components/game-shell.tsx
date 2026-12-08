@@ -110,6 +110,8 @@ import { SettingsPanel } from './settings-panel';
 import { EditorScreen } from './editor/editor-screen';
 import { WorkshopScreen } from './workshop/workshop-screen';
 import { workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
+import { editedLink, recordPublished } from '@/game/core/published';
+import type { Published } from '@/game/services/account-publish';
 import type { CreatorSaveResult } from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import type { EditorSnapshots } from '@/game/simulation/editor-history';
@@ -149,6 +151,17 @@ import { AppUpdate } from '@/game/services/service-worker';
 
 /** How long the menu waits for the run save before it stops holding up Play and Continue. */
 const SLOW_SAVE_MS = 1000;
+
+/** What the workshop's tank page says when a subscription did not happen (decision 101). */
+function subscribeRefusal(
+  status: Exclude<ReturnType<typeof subscribeProfile>['status'], 'subscribed'>,
+) {
+  return status === 'already'
+    ? 'You are already subscribed to this tank.'
+    : status === 'full'
+      ? 'Your library is full. Remove a tank to make room.'
+      : 'This tank cannot be read by this version of the game.';
+}
 type Screen = FrameScreen;
 type Overlay = 'settings' | 'sources' | 'edit-choice' | 'new-game' | null;
 interface EditorContext {
@@ -173,6 +186,12 @@ interface EditorContext {
   returnTo: Screen;
   upgrade: boolean;
   saved?: boolean;
+  /**
+   * The workshop id of the tank the player published from this editor (or opened as the working
+   * copy of): a save writes a new library tank each time, and the link follows it (`recordPublished`),
+   * so the newest save is always the next version's working copy.
+   */
+  publishedId?: string;
   /** The device refused the draft when the editor was left for the arena (the new editor says so). */
   unsaved?: boolean;
   /** The key of the workshop tank the editor was opened on by its address (`?tank=<id>`), if any. */
@@ -222,6 +241,16 @@ export default function GameShell() {
   const [workshopPlace, setWorkshopPlace] = useState<string | null>(null);
   // Where the workshop's own Back button leads: to the menu, or to My tanks when it was opened there.
   const [workshopFrom, setWorkshopFrom] = useState<'menu' | 'library'>('menu');
+  // "Play now" on a workshop tank (plan row G13): the tank is subscribed to, then a run starts with
+  // the enemy sources used last, once the profile holds the subscription (the run copies the
+  // profile's tanks as they are, so the new tank must be in them before it begins). `replace`: the
+  // run takes a saved run's place, which the player has said yes to.
+  // `session`: the profile session it was asked in; another session never starts it.
+  const [playNow, setPlayNow] = useState<{
+    id: string;
+    replace: boolean;
+    session: number;
+  } | null>(null);
   // The key of the workshop tank the arena was opened on by its address (`?tank=<id>`), for the
   // address to keep naming it; null for any other visit. `openToken` moves on every screen change,
   // so an answer of the workshop that comes in after the player went elsewhere is dropped.
@@ -570,6 +599,20 @@ export default function GameShell() {
       control === 'efficiency' || settings.drawSize !== profile?.settings.drawSize,
     );
   }
+  useEffect(() => {
+    if (!playNow || !profile) return;
+    // A press that was overtaken (another profile session) starts nothing.
+    if (playNow.session !== liveSession.current) return setPlayNow(null);
+    if (!subscriptionOfId(profile.subscriptions, playNow.id)) return;
+    setPlayNow(null);
+    // A run begins as the basic tank, with the enemy sources the profile used last (quick play).
+    beginRun(profile.enemySources, [], playNow.replace, true);
+  }, [playNow, profile]);
+  // A press that is still waiting when the player leaves the workshop starts nothing (a library
+  // that filled up meanwhile leaves it waiting for a subscription that never comes).
+  useEffect(() => {
+    if (screen !== 'workshop') setPlayNow(null);
+  }, [screen]);
   function startRun() {
     if (!profile) return;
     const replace = replaceSave.current;
@@ -824,6 +867,18 @@ export default function GameShell() {
     if (result.status === 'copied') updateProfile((p) => copyAccountTank(p, held, now).profile);
     return result.status;
   }
+  /**
+   * A tank was published from the editor (G3): the library tank it was published from is now linked
+   * to the workshop's, and the player lands on the tank's workshop page (decision 126).
+   */
+  function afterPublish(tank: TankDesign, result: Published) {
+    updateProfile((p) => recordPublished(p, tank.id, result.id, result.version, result.name));
+    if (editor?.draftKey) endDraft(editor.draftKey);
+    editorLeft.current = true;
+    setEditor(null);
+    setWorkshopPlace(workshopTail({ page: 'tank', id: result.id, version: null }));
+    showScreen('workshop');
+  }
   /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
   function tryInArena(tank: TankDesign) {
     // Already in the arena: drop its World, so the next one drives the new tank.
@@ -1027,12 +1082,19 @@ export default function GameShell() {
     // (`install` always records the progression, which writes the profile.)
     if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
     if (!tank) return;
+    // A tank the player published is edited under a new library id with every save: the link
+    // follows the newest one, so "open my published tank" always finds the latest working copy.
+    const link = inRun
+      ? undefined
+      : editedLink(profile, { initialId: editor.initial.id, publishedId: editor.publishedId });
+    if (link) updateProfile((p) => recordPublished(p, tank.id, link.id, link.version));
     // The draft is gone, so a test in the arena and back must find the saved build, not the one the
     // editor opened on: it becomes the starting point (a later change starts a draft again).
     // Only outside a run: the editor stays open after a save and has the arena to go to.
     setEditor({
       ...editor,
       saved: true,
+      ...(link ? { publishedId: link.id } : {}),
       // The save is the player's own tank now: the address no longer names the workshop's but the
       // new library tank, like any library tank's (a reload opens it).
       workshopKey: undefined,
@@ -1262,11 +1324,31 @@ export default function GameShell() {
         updateProfile(() => result.profile);
         return 'Subscribed. The tank is in your library.';
       }
-      return result.status === 'already'
-        ? 'You are already subscribed to this tank.'
-        : result.status === 'full'
-          ? 'Your library is full. Remove a tank to make room.'
-          : 'This tank cannot be read by this version of the game.';
+      return subscribeRefusal(result.status);
+    },
+    onPlayNow: async (tank, replace) => {
+      if (!profile) return { status: 'said', text: '' };
+      const at = liveSession.current;
+      // The save is read before anything changes, so a player who is asked loses nothing by saying no.
+      const found = await findRun(profile.id);
+      // The player went elsewhere, or left this profile, while the save was read: nothing happens.
+      if (at !== liveSession.current || shownScreen.current !== 'workshop')
+        return { status: 'said', text: '' };
+      // 'keep': the store did not say; the run then starts as Play does, and saves what it may.
+      const saved = found.status !== 'none' && found.status !== 'keep';
+      if (saved && !replace) return { status: 'replace' };
+      const now = Date.now();
+      const result = subscribeProfile(profile, subscriptionOf(tank), now);
+      if (result.status === 'subscribed')
+        updateProfile((p) => {
+          const again = subscribeProfile(p, subscriptionOf(tank), now);
+          return again.status === 'subscribed' ? again.profile : p;
+        });
+      else if (result.status !== 'already')
+        return { status: 'said', text: subscribeRefusal(result.status) };
+      // The run starts once the profile holds the subscription (see `playNow`).
+      setPlayNow({ id: tank.id, replace: saved, session: at });
+      return { status: 'started' };
     },
     onUnsubscribe: (id) => {
       updateProfile((p) => unsubscribeProfile(p, id));
@@ -1880,6 +1962,29 @@ export default function GameShell() {
           onWork={keepWork}
           onExit={exitEditor}
           onSave={saveTank}
+          publish={
+            editor.returnTo === 'game'
+              ? undefined
+              : {
+                  session: account,
+                  client: accountApi(),
+                  link: (() => {
+                    const held = editedLink(profile, {
+                      initialId: editor.initial.id,
+                      publishedId: editor.publishedId,
+                    });
+                    return held
+                      ? {
+                          id: held.id,
+                          version: held.version,
+                          // The name it was published under, not the library's (they may differ).
+                          name: held.name ?? editor.initial.name,
+                        }
+                      : null;
+                  })(),
+                  onPublished: afterPublish,
+                }
+          }
           onTestInArena={testFromEditor}
           exitGuard={exitGuard}
         />

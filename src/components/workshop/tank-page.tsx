@@ -12,11 +12,12 @@ import {
   tankActions,
   tankLink,
   versionRows,
+  type PlayNowAnswer,
   type TankActionId,
 } from '@/game/core/workshop-tank-page';
 import { TankPreview } from '../tank-preview';
 import { usePhoneUpright } from '../editor/use-phone-upright';
-import { ReportDialog, ShareLinkDialog, UnsubscribeDialog } from './tank-dialogs';
+import { PlayNowDialog, ReportDialog, ShareLinkDialog, UnsubscribeDialog } from './tank-dialogs';
 import { useCardDesign } from './use-card-design';
 import { useWorkshopTank } from './use-workshop-tank';
 import { WorkshopNotice } from './workshop-notice';
@@ -35,6 +36,11 @@ export interface TankPageHandlers {
   onCopy: (tank: WorkshopTank) => string;
   /** Opens the test arena on the tank (driven, or fought when it is an enemy's). */
   onUse: (tank: WorkshopTank, as: 'try' | 'fight') => void;
+  /**
+   * "Play now": subscribes to the tank and starts a run. With a saved run it answers `replace`
+   * unless `replace` is true, so the page can ask before the saved run is lost.
+   */
+  onPlayNow: (tank: WorkshopTank, replace: boolean) => Promise<PlayNowAnswer>;
   /** A call met 401 (the session ended): the game's login state asks again, so its pill is true. */
   onLoginEnded?: () => void;
 }
@@ -104,8 +110,10 @@ function TankDocks({
 }) {
   const design = useCardDesign(tank.version.code);
   const phone = usePhoneUpright();
-  const [dialog, setDialog] = useState<'report' | 'share' | 'unsubscribe' | null>(null);
+  const [dialog, setDialog] = useState<'report' | 'share' | 'unsubscribe' | 'play' | null>(null);
   const [said, setSaid] = useState('');
+  // A press of Play now waits for the answer of the save: one at a time.
+  const [starting, setStarting] = useState(false);
   const shownVersion = tank.version.version;
   const facts = design ? tankPageFacts(design, tank.version) : null;
   const subscribed = handlers.isSubscribed(tank.id);
@@ -125,7 +133,24 @@ function TankDocks({
       return subscribed ? setDialog('unsubscribe') : setSaid(handlers.onSubscribe(tank));
     if (action === 'copy') return setSaid(handlers.onCopy(tank));
     if (action === 'try' || action === 'fight') return handlers.onUse(tank, action);
+    if (action === 'play') return play(false);
     setDialog('share');
+  };
+  const play = (replace: boolean) => {
+    if (starting) return;
+    setStarting(true);
+    handlers.onPlayNow(tank, replace).then(
+      (answer) => {
+        setStarting(false);
+        if (answer.status === 'replace') setDialog('play');
+        else if (answer.status === 'said') setSaid(answer.text);
+      },
+      () => {
+        // A save that cannot be read leaves the button usable, and says so.
+        setStarting(false);
+        setSaid('Could not start a run. Try again.');
+      },
+    );
   };
   return (
     <div className="wk-tank" data-testid="workshop-tank" data-phone={phone ? '' : undefined}>
@@ -299,6 +324,16 @@ function TankDocks({
           link={tankLink(location.origin, tank.id, shown)}
           tankName={tank.name}
           onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === 'play' ? (
+        <PlayNowDialog
+          tankName={tank.name}
+          onClose={() => setDialog(null)}
+          onConfirm={() => {
+            setDialog(null);
+            play(true);
+          }}
         />
       ) : null}
       {dialog === 'unsubscribe' ? (
