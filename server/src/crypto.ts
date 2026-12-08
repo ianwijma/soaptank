@@ -2,7 +2,6 @@ import {
   createCipheriv,
   createDecipheriv,
   createHash,
-  createHmac,
   hkdfSync,
   timingSafeEqual,
 } from 'node:crypto';
@@ -34,16 +33,13 @@ export function sameText(a: string, b: string): boolean {
 export const MIN_SECRET_LENGTH = 32;
 
 /**
- * The two keys the account rules need, both made from the one secret in the environment
- * (`SOAPTANK_BAN_HASH_KEY`, the k3s Secret of docs/backend-security.md section 8) with HKDF and a
- * different purpose label each, so one value never does two jobs:
- * - `banHash` keys the hash of a banned account's Discord id (decision 75);
- * - `nameScramble` scrambles the old username of a soft-deleted account (decision 73). UNCONFIRMED:
- *   the security document names one secret, so the scramble key is derived from it, not a second one.
- * Neither key is ever stored in the database or its backups.
+ * The key the account rules need, made from the secret in the environment
+ * (`SOAPTANK_BAN_HASH_KEY`, the k3s Secret of docs/backend-security.md section 8) with HKDF:
+ * - `nameScramble` scrambles the old username of a soft-deleted account (decision 73).
+ * The ban no longer uses a key: decision 167 keeps the plain Discord id of a banned, erased account
+ * instead of a keyed hash. The key is never stored in the database or its backups.
  */
 export interface SecretKeys {
-  banHash: Buffer;
   nameScramble: Buffer;
 }
 
@@ -52,12 +48,7 @@ export function deriveKeys(secret: string): SecretKeys {
     throw new Error(`The secret must be at least ${MIN_SECRET_LENGTH} characters.`);
   const derive = (purpose: string) =>
     Buffer.from(hkdfSync('sha256', secret, 'soaptank-v1', purpose, 32));
-  return { banHash: derive('ban-hash'), nameScramble: derive('name-scramble') };
-}
-
-/** The keyed hash (HMAC-SHA-256, hex) of a Discord id: the same id always gives the same hash. */
-export function banHash(keys: SecretKeys, discordId: string): string {
-  return createHmac('sha256', keys.banHash).update(discordId).digest('hex');
+  return { nameScramble: derive('name-scramble') };
 }
 
 const SCRAMBLE_PREFIX = 'v1.';

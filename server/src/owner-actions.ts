@@ -92,9 +92,10 @@ export function listModerators(connection: Pick<Connection, 'db'>) {
 /**
  * The internal id of the account that has this Discord id (decision 152), so the owner can open it
  * and erase it when a person asks through Discord. A live account has the id in `discord_id`; a
- * soft-deleted one keeps it in `kept_discord_id` until it is erased. An erased account kept nothing
- * to match (only a keyed hash, for a banned one, and no key is held to search by it here), so it is
- * not found, which is by design: there is nothing left to erase. Not logged: it changes nothing.
+ * soft-deleted one keeps it in `kept_discord_id` until it is erased. An erased account is not found,
+ * which is by design: there is nothing left to erase (the plain id that an erased account with a ban
+ * keeps in `ban_discord_id`, decision 167, is for the ban at login only, not for this search). Not
+ * logged: it changes nothing.
  */
 export function findAccountIdByDiscordId(
   connection: Pick<Connection, 'db'>,
@@ -304,9 +305,8 @@ function undoEntry(
     }
     case 'user_unbanned': {
       // Put back only on an account that is not banned now and holds no role that a ban would
-      // sit beside (UNCONFIRMED). Not on an erased account: its kept hash was cleared by the
-      // unban and is not kept anywhere else (decision 143 leaves the hash alone), so the ban would
-      // not hold.
+      // sit beside (UNCONFIRMED). Not on an erased account: its kept Discord id was cleared by the
+      // unban and is not kept anywhere else (decision 167), so the ban would not hold.
       const account = tx.select().from(users).where(eq(users.id, entry.targetId)).get();
       if (!account || account.bannedAt !== null || account.role !== 'player') return false;
       if (account.erasedAt !== null) return false;

@@ -210,15 +210,50 @@ describe('a database from before this migration', () => {
     expect(
       connection.sqlite
         .query(
-          'select kept_discord_id, kept_handle, erased_at, ban_hash, role from users where id = ?',
+          'select kept_discord_id, kept_handle, erased_at, ban_discord_id, role from users where id = ?',
         )
         .get('u1'),
     ).toEqual({
       kept_discord_id: null,
       kept_handle: null,
       erased_at: null,
-      ban_hash: null,
+      ban_discord_id: null,
       role: 'moderator',
     });
+  });
+
+  test('migration 0011 drops the keyed ban hash, keeps every ban and starts the new column empty', () => {
+    const connection = openDatabase(':memory:');
+    open.push(connection);
+    // The database as it was before 0011: the real folder with the journal cut to 0000 to 0010.
+    const dir = throwawayDirectory();
+    try {
+      const real = defaultMigrationsFolder();
+      mkdirSync(join(dir.path, 'meta'));
+      const journal = JSON.parse(readFileSync(join(real, 'meta', '_journal.json'), 'utf8'));
+      journal.entries = journal.entries.filter((e: { idx: number }) => e.idx <= 10);
+      for (const entry of journal.entries as { tag: string }[])
+        copyFileSync(join(real, `${entry.tag}.sql`), join(dir.path, `${entry.tag}.sql`));
+      writeFileSync(join(dir.path, 'meta', '_journal.json'), JSON.stringify(journal));
+      migrateDatabase(connection, dir.path);
+    } finally {
+      dir.remove();
+    }
+    connection.sqlite.run(
+      "insert into users (id, created_at, deleted_at, erased_at, banned_at, ban_hash) values ('shell', 1, 2, 3, 2, 'abcdef')",
+    );
+    migrateDatabase(connection);
+    const columns = connection.sqlite
+      .query("select name from pragma_table_info('users')")
+      .all() as {
+      name: string;
+    }[];
+    expect(columns.map((c) => c.name)).toContain('ban_discord_id');
+    expect(columns.map((c) => c.name)).not.toContain('ban_hash');
+    expect(
+      connection.sqlite
+        .query('select banned_at, ban_discord_id from users where id = ?')
+        .get('shell'),
+    ).toEqual({ banned_at: 2, ban_discord_id: null });
   });
 });

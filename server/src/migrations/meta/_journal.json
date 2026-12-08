@@ -78,6 +78,13 @@
       "when": 1797465600000,
       "tag": "0010_handle_key",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797552000000,
+      "tag": "0011_ban_keeps_discord_id",
+      "breakpoints": true
     }
   ]
 }
