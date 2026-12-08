@@ -19,10 +19,15 @@ import {
 } from '../src/game/core/subscriptions';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
 import { usesOfDesigns } from '../src/game/core/use-reports';
-import { readWorkshopPack, type WorkshopPack } from '../src/game/core/workshop-api';
+import {
+  readWorkshopPack,
+  readWorkshopTank,
+  type WorkshopPack,
+} from '../src/game/core/workshop-api';
 import {
   installPackProfile,
   leavePackProfile,
+  pickVersionProfile,
   subscribedEnemyDesigns,
   subscribedDesigns,
 } from '../src/game/services/workshop-library';
@@ -267,6 +272,97 @@ describe('the pack in the profile, and offline', () => {
     );
     expect(kept.find((u) => u.tank === 'a1')?.kind).toBe('chosen');
     expect(kept.find((u) => u.tank === 'c1')?.kind).toBe('pack');
+  });
+});
+
+/** A tank of the workshop as its page answers, at a version, for the version picker's pick. */
+function tankAt(id: string, version: number, latest: number) {
+  return readWorkshopTank({
+    id,
+    name: `Tank ${id}`,
+    publisher: { id: 'ann-id', handle: 'ann' },
+    latestVersion: latest,
+    uses: { total: 10, recent: 3 },
+    createdAt: 1,
+    updatedAt: 2,
+    version: {
+      version,
+      changeNote: null,
+      publishedAt: 1,
+      tier: 1,
+      usableAsEnemy: true,
+      usableByPlayer: false,
+      code: ENEMY,
+      fromLevel: null,
+      stats: null,
+      statsVersion: 1,
+    },
+    versions: Array.from({ length: latest }, (_, i) => ({
+      version: i + 1,
+      changeNote: null,
+      publishedAt: 1,
+      tier: 1,
+      usableAsEnemy: true,
+      usableByPlayer: false,
+    })),
+  });
+}
+
+describe('a pack tank the player changed (decision 166)', () => {
+  const installed = () =>
+    installPackProfile({ ...defaultProfile(), id: 'p1' }, WEEK_49, new Set(), 1000).profile;
+
+  test('picking a version takes the pack mark off: the tank is a normal subscription', () => {
+    const picked = pickVersionProfile(installed(), tankAt('a1', 1, 4), 2000);
+    const a1 = picked.subscriptions.find((s) => s.id === 'a1')!;
+    expect(a1.version).toBe(1);
+    expect(a1.pack).toBeUndefined();
+    // The others of the pack keep theirs.
+    expect(packMembers(picked.subscriptions).map((s) => s.id)).toEqual(['a2', 'b1']);
+    // Picking the version the tank already has is a pick too.
+    const same = pickVersionProfile(installed(), tankAt('a1', 3, 3), 2000);
+    expect(same.subscriptions.find((s) => s.id === 'a1')!.pack).toBeUndefined();
+  });
+
+  test('leaving the pack no longer removes it, with no tick', () => {
+    const picked = pickVersionProfile(installed(), tankAt('a1', 1, 4), 2000);
+    const left = leavePackProfile(picked, new Set());
+    expect(left.left.removed.sort()).toEqual(['a2', 'b1']);
+    expect(left.profile.subscriptions.map((s) => s.id)).toEqual(['a1']);
+    expect(left.profile.subscriptions[0]!.version).toBe(1);
+  });
+
+  test('switching the pack no longer removes it either, and it stays at the version picked', () => {
+    const picked = pickVersionProfile(installed(), tankAt('a2', 4, 4), 2000);
+    const switched = installPackProfile(picked, WEEK_50, new Set(), 3000);
+    expect(switched.done.removed.sort()).toEqual(['a1', 'b1']);
+    // a2 is in the new pack as well: the player's own pick stays, as it is, at version 4.
+    const a2 = switched.profile.subscriptions.find((s) => s.id === 'a2')!;
+    expect(a2.version).toBe(4);
+    expect(a2.pack).toBeUndefined();
+    expect(switched.done.already).toBe(1);
+  });
+
+  test('its uses count as the player’s own choice from then on', () => {
+    const picked = pickVersionProfile(installed(), tankAt('a1', 1, 4), 2000);
+    const uses = usesOfDesigns(subscribedEnemyDesigns(picked.subscriptions), picked.subscriptions);
+    expect(uses.find((u) => u.tank === 'a1')).toEqual({ tank: 'a1', version: 1, kind: 'chosen' });
+    expect(uses.find((u) => u.tank === 'a2')?.kind).toBe('pack');
+  });
+
+  test('a version the profile cannot keep changes nothing, the mark included', () => {
+    const before = installed();
+    const huge = tankAt('a1', 3, 3);
+    const odd = { ...huge, version: { ...huge.version, version: 1_000_000_000 } };
+    expect(pickVersionProfile(before, odd, 5)).toBe(before);
+    expect(before.subscriptions.find((s) => s.id === 'a1')!.pack).toBe('2026-12-04');
+  });
+
+  test('a tank the player chose themselves is as it was', () => {
+    const mine = { ...defaultProfile(), id: 'p1', subscriptions: [own('a1', { version: 1 })] };
+    const picked = pickVersionProfile(mine, tankAt('a1', 2, 2), 5);
+    expect(picked.subscriptions[0]!.pack).toBeUndefined();
+    expect(picked.subscriptions[0]!.version).toBe(2);
   });
 });
 
