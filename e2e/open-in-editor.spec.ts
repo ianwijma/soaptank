@@ -57,8 +57,9 @@ const entries: Record<
       const arena = page.getByRole('region', { name: 'Test arena' });
       await arena.getByRole('button', { name: 'Enter tank code' }).click({ timeout: 30000 });
     },
-    back: 'Menu',
-    arrives: (page) => waitForMainMenu(page),
+    back: 'Arena',
+    arrives: (page) =>
+      expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible({ timeout: 60000 }),
   },
 };
 
@@ -100,3 +101,43 @@ for (const [place, { open, back, arrives }] of Object.entries(entries))
     expect(await saved(page)).toEqual([]);
     expect(errors).toEqual([]);
   });
+
+for (const [place, { open, arrives }] of Object.entries(entries))
+  test(`the browser's Back leaves an editor opened from the ${place} for the ${place}`, async ({
+    page,
+  }) => {
+    const errors = watchForPageErrors(page);
+    await open(page);
+    const window = page.getByRole('dialog', { name: 'Enter tank code', exact: true });
+    await window.getByRole('textbox', { name: 'Tank code' }).fill(pasted.sourceCode);
+    await window.getByRole('button', { name: 'OPEN IN EDITOR' }).click();
+    await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
+
+    // The history entry under the editor is the place it was opened from: one Back goes there, and
+    // does not push the editor again.
+    await page.goBack();
+    await arrives(page);
+    await expect(page.locator('.editor-screen')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+test('on a phone the four buttons of the window stay inside it', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await page.setViewportSize({ width: 390, height: 760 });
+  await entries.library.open(page);
+  const window = page.getByRole('dialog', { name: 'Enter tank code', exact: true });
+  await window.getByRole('textbox', { name: 'Tank code' }).fill(pasted.sourceCode);
+  await expect(window.locator('.code-tank')).toBeVisible();
+  const view = page.viewportSize()!;
+  for (const name of ['Back', 'TRY IT', 'COPY TO LIBRARY', 'OPEN IN EDITOR']) {
+    const button = window.getByRole('button', { name, exact: true });
+    // Scrolled to if the window scrolls, then inside the screen and inside the window.
+    await button.scrollIntoViewIfNeeded();
+    const box = (await button.boundingBox())!;
+    const frame = (await window.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(view.width);
+    expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+  }
+  expect(errors).toEqual([]);
+});
