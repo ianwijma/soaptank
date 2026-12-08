@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { weekToMarkSeen } from '@/game/core/pack-seen';
 import type { TankDesign } from '@/game/core/types';
 import { TankCodeDialog } from '../tank-code-dialog';
 import { BROWSE_PLACE, workshopPlaceOf, type WorkshopPlace } from '@/game/core/workshop-address';
@@ -37,9 +38,15 @@ export function WorkshopScreen({
   account,
   accountOpen = false,
   onOpenAccount,
+  onPacksSeen,
   onImportTank,
   onTryTank,
 }: {
+  /**
+   * The packs page was opened with this newest week in the list: the game puts it away as seen
+   * (the main menu's "NEW" tag on the Workshop button clears).
+   */
+  onPacksSeen?: (week: string) => void;
   /**
    * The Enter tank code window of the header (decision 172) offers what My tanks' window does:
    * copy the pasted tank to the library, or try it in the arena.
@@ -84,6 +91,14 @@ export function WorkshopScreen({
   const newWeek =
     packList.list.status === 'ready' &&
     newerWeek(packList.list.value, packHandlers.installedWeek) !== null;
+  // Opening the packs page puts the newest week away as seen, so the menu's tag clears. It is the
+  // same list the page shows, so no second call is made for it.
+  const seenList = packList.list.status === 'ready' ? packList.list.value : null;
+  useEffect(() => {
+    if (place.page !== 'packs' || seenList === null) return;
+    const week = weekToMarkSeen(seenList);
+    if (week !== null) onPacksSeen?.(week);
+  }, [place.page, seenList, onPacksSeen]);
   return (
     <div className="workshop-screen" data-testid="workshop-screen" data-place={place.page}>
       <header className="wk-top">

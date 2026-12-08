@@ -65,9 +65,12 @@ export function MainMenu({
   covered,
   main = 'play',
   replaceable = false,
+  workshopNew = false,
   overlayRoot,
   onAction,
 }: {
+  /** A weekly pack the player has not opened is out: the Workshop button wears a "NEW" tag. */
+  workshopNew?: boolean;
   stage: StageRuntime;
   motion: MainMenuMotion;
   covered: boolean;
@@ -215,6 +218,7 @@ export function MainMenu({
             const resumes = control.name === 'play_btn' && hasSave;
             const waits = control.name === 'play_btn' && main === 'loading';
             const state = resumes ? ' menu-continue' : waits ? ' menu-waiting' : '';
+            const tagged = control.name === 'workshop_btn' && workshopNew;
             return (
               <button
                 key={control.name}
@@ -223,6 +227,7 @@ export function MainMenu({
                   resumes ? 'Continue' : waits ? 'Looking for a saved run' : control.label
                 }
                 aria-disabled={waits || undefined}
+                aria-describedby={tagged ? 'menu-workshop-new' : undefined}
                 data-menu-control={control.name}
                 // A held finger shows the caption the way the keyboard's focus does.
                 ref={holdHint(
@@ -254,6 +259,16 @@ export function MainMenu({
                   <span className="menu-word" aria-hidden="true">
                     CONTINUE
                   </span>
+                ) : null}
+                {tagged ? (
+                  <>
+                    <span className="menu-new-tag" aria-hidden="true" data-testid="menu-new-tag">
+                      NEW
+                    </span>
+                    <span id="menu-workshop-new" className="sr-only">
+                      A new weekly pack is out
+                    </span>
+                  </>
                 ) : null}
               </button>
             );

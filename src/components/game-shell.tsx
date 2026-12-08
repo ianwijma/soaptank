@@ -117,6 +117,9 @@ import { GameHud } from './game-hud';
 import { SettingsPanel } from './settings-panel';
 import { EditorScreen } from './editor/editor-screen';
 import { WorkshopScreen } from './workshop/workshop-screen';
+import { usePackList } from './workshop/use-packs';
+import { asksForPacks, unseenWeek } from '@/game/core/pack-seen';
+import { readPacksSeen, rememberPacksSeen } from '@/game/services/pack-seen';
 import { workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
 import { arenaShare } from '@/game/core/arena-share';
 import { editedLink, partsIdentity, recordPublished } from '@/game/core/published';
@@ -1708,6 +1711,26 @@ export default function GameShell() {
     dismissedUpdate !== undefined &&
     showsUpdateDialog({ ...updateState, updateReady }, updateVersion, dismissedUpdate);
   const atMenu = !!pack && !!profile && screen === 'menu';
+  // A new weekly pack is advertised on the menu's Workshop button (workstream G, "Packs"): the list
+  // of weeks is asked for once the menu has shown (the workshop's own hook, but its own instance:
+  // the menu and the workshop do not share an answer, so a player who opens the packs page for the
+  // first time makes one more request from the menu), and a failed or empty answer leaves the
+  // button as it was. `packsSeen` is the newest week the player
+  // had in front of them when they last opened the packs page, kept on this device.
+  const [menuShown, setMenuShown] = useState(false);
+  useEffect(() => {
+    if (atMenu) setMenuShown(true);
+  }, [atMenu]);
+  const [packsSeen, setPacksSeen] = useState<string | null>(() => readPacksSeen());
+  const menuPacks = usePackList(
+    menuShown && asksForPacks(packsSeen, profile ? installedWeek(profile.subscriptions) : null),
+  );
+  const markPacksSeen = useCallback((week: string) => {
+    rememberPacksSeen(week);
+    setPacksSeen(week);
+  }, []);
+  const newPack =
+    menuPacks.list.status === 'ready' && unseenWeek(menuPacks.list.value, packsSeen) !== null;
   // Continue also takes up a save of an older version, as far as the plan's fallback goes, and
   // the backup behind a newer one.
   const continues =
@@ -1771,6 +1794,7 @@ export default function GameShell() {
                 }
                 main={savedRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
                 replaceable={savedRun === 'unusable' || savedRun === 'newer'}
+                workshopNew={newPack}
                 overlayRoot={menuOverlay}
                 onAction={(name) => {
                   if (menuMotion.busy || resuming.current) return;
@@ -2187,6 +2211,7 @@ export default function GameShell() {
           account={account}
           accountOpen={accountOpen}
           onOpenAccount={() => setAccountOpen(true)}
+          onPacksSeen={markPacksSeen}
           onImportTank={copyToLibrary}
           onTryTank={tryInArena}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
