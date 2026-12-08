@@ -7,20 +7,22 @@ import {
   dismissedNote,
   outcomeOf,
   userChips,
-  type Dismissed,
   type UserBanRow,
   type UserView,
 } from '@/game/core/moderation-user';
 import { ModerationError } from '@/game/services/moderation-client';
-import { queueCalls, userCalls } from '@/game/services/moderation-calls';
+import { ownerCalls, queueCalls, userCalls } from '@/game/services/moderation-calls';
 import { LogColumn } from './log-column';
 import { useModeration } from './moderation-context';
+import { PeriodDialog } from './period-dialog';
 import { ReasonDialog } from './reason-dialog';
 import { UserPill } from './user-pill';
 
 /** Which action's window is open: the ban id is for removing that ban. */
 type Asking =
-  { kind: 'ban' | 'unban' | 'block' | 'unblock' } | { kind: 'remove-ban'; ban: UserBanRow } | null;
+  | { kind: 'ban' | 'unban' | 'block' | 'unblock' | 'erase' | 'undo-period' }
+  | { kind: 'remove-ban'; ban: UserBanRow }
+  | null;
 
 /**
  * One user (decisions 96, 117, 136, 138, 141, 142), in the place of the tank's report: their name,
@@ -47,6 +49,7 @@ export function UserPage({
   const { client, lost } = useModeration();
   const calls = useMemo(() => userCalls(client), [client]);
   const banCall = useMemo(() => queueCalls(client).ban, [client]);
+  const ownerOnly = useMemo(() => ownerCalls(client), [client]);
   const [view, setView] = useState<UserView | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [failure, setFailure] = useState<string | null>(null);
@@ -82,16 +85,16 @@ export function UserPage({
 
   /** Runs an action; the answer is the problem to show, or null once it worked. */
   const run = useCallback(
-    async (
-      act: () => Promise<unknown>,
-      done: string | ((result: unknown) => string),
-    ): Promise<string | null> => {
+    async function run<T>(
+      act: () => Promise<T>,
+      done: string | ((answer: T) => string),
+    ): Promise<string | null> {
       // What the last action said is old now.
       setNote(null);
       setProblem(null);
-      let result: unknown;
+      let answer: T;
       try {
-        result = await act();
+        answer = await act();
       } catch (error) {
         // The shell takes the page away when access is gone; if it did not, say it was not done.
         if (lost(error)) return 'Your access changed, so this was not done. Try again.';
@@ -104,7 +107,7 @@ export function UserPage({
           ? 'This ban was removed already.'
           : actionProblem(kind, code);
       }
-      setNote(typeof done === 'string' ? done : done(result));
+      setNote(typeof done === 'function' ? done(answer) : done);
       setReload((n) => n + 1);
       changed.current();
       return null;
@@ -150,12 +153,20 @@ export function UserPage({
   const banned = view.ban !== null;
   const blocked = account.reportBlockedAt !== null;
 
+  /** An action of the owner without a window: the problem, if any, is shown on the page. */
+  async function ownerAction(act: () => Promise<unknown>, done: string) {
+    setWorking(true);
+    setNote(null);
+    setProblem(await run(act, done));
+    setWorking(false);
+  }
+
   async function dismissAll() {
     setWorking(true);
     setProblem(
       await run(
         () => calls.dismissReports(account.id),
-        (done) => dismissedNote(name, done as Dismissed),
+        (done) => dismissedNote(name, done),
       ),
     );
     setWorking(false);
@@ -262,6 +273,61 @@ export function UserPage({
           )}
         </div>
 
+        {owner ? (
+          <div className="mod-actions mod-actions-user" data-testid="owner-actions">
+            {account.role === 'moderator' ? (
+              <>
+                <button
+                  type="button"
+                  className="editor-pill"
+                  data-testid="action-remove-moderator"
+                  disabled={working}
+                  onClick={() =>
+                    ownerAction(
+                      () => ownerOnly.removeModerator(account.id),
+                      `${name} is not a moderator any more.`,
+                    )
+                  }
+                >
+                  Remove as moderator
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="editor-pill"
+                data-testid="action-appoint"
+                disabled={working || account.deleted}
+                title={account.deleted ? 'This account was deleted.' : undefined}
+                onClick={() =>
+                  ownerAction(() => ownerOnly.appoint(account.id), `${name} is a moderator now.`)
+                }
+              >
+                Appoint as moderator
+              </button>
+            )}
+            {/* Any account: a moderator who was removed is the one whose work needs undoing most. */}
+            <button
+              type="button"
+              className="editor-pill"
+              data-testid="action-undo-period"
+              disabled={working}
+              onClick={() => setAsking({ kind: 'undo-period' })}
+            >
+              {account.role === 'moderator' ? 'Undo their period…' : 'Undo what they did…'}
+            </button>
+            <button
+              type="button"
+              className="editor-pill mod-danger"
+              data-testid="action-erase"
+              disabled={working}
+              onClick={() => setAsking({ kind: 'erase' })}
+            >
+              Erase this account…
+            </button>
+          </div>
+        ) : null}
+
         <h3 className="mod-eyebrow" data-testid="user-removed-title">
           Removed tanks · {view.chips.removedTanks}
         </h3>
@@ -287,6 +353,22 @@ export function UserPage({
                   removed by {personName(tank.removedBy)}, {timeAgo(now, tank.removedAt)}
                 </span>
                 {tank.reason ? <span className="mod-report-note">“{tank.reason}”</span> : null}
+                {owner ? (
+                  <button
+                    type="button"
+                    className="editor-pill mod-small"
+                    data-testid="action-restore"
+                    disabled={working}
+                    onClick={() =>
+                      ownerAction(
+                        () => ownerOnly.restoreTank(tank.tankId),
+                        `Restored ${tank.name ?? 'the tank'}.`,
+                      )
+                    }
+                  >
+                    Restore this tank
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -419,6 +501,42 @@ export function UserPage({
             const refused = await run(
               () => calls.unblockReports(account.id, reason),
               `${name} may report again.`,
+            );
+            if (refused === null) setAsking(null);
+            return refused;
+          }}
+        />
+      ) : null}
+      {asking?.kind === 'erase' ? (
+        <ReasonDialog
+          optional
+          title={`Erase ${name}`}
+          intro="Erase the account because the person asked for it through Discord. The Discord id is wiped, the account cannot come back, and its tanks stay under “deleted user”."
+          confirmLabel="Erase account"
+          danger
+          typeToConfirm={account.handle ?? 'erase'}
+          onCancel={() => setAsking(null)}
+          onConfirm={async (reason) => {
+            const refused = await run(
+              () => ownerOnly.erase(account.id, reason),
+              `Erased the account of ${name}.`,
+            );
+            if (refused === null) setAsking(null);
+            return refused;
+          }}
+        />
+      ) : null}
+      {asking?.kind === 'undo-period' ? (
+        <PeriodDialog
+          title={`Undo what ${name} did`}
+          onCancel={() => setAsking(null)}
+          onConfirm={async (from, to) => {
+            const refused = await run(
+              () => ownerOnly.undoPeriod(account.id, from, to),
+              (done) =>
+                `Undid ${done.undone} ${done.undone === 1 ? 'entry' : 'entries'}; ${done.restoredTanks} ${
+                  done.restoredTanks === 1 ? 'tank' : 'tanks'
+                } restored.`,
             );
             if (refused === null) setAsking(null);
             return refused;

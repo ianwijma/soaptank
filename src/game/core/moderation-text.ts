@@ -54,6 +54,11 @@ export function actionProblem(kind: ModerationFailure, code: string | null): str
     if (code === 'not_banned') return 'This account is not banned (any more).';
     if (code === 'already_blocked') return 'This account may not report already.';
     if (code === 'not_blocked') return 'This account may report already.';
+    if (code === 'already_moderator') return 'This account is a moderator already.';
+    if (code === 'not_moderator') return 'This account is not a moderator.';
+    if (code === 'unavailable') return 'A deleted or banned account cannot become a moderator.';
+    if (code === 'not_removed') return 'This tank is not removed.';
+    if (code === 'already_erased') return 'This account was erased already.';
     return 'That is not so any more. The list was refreshed.';
   }
   if (kind === 'forbidden') return 'You may not act on this tank or account.';
