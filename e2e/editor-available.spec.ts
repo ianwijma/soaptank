@@ -298,34 +298,55 @@ test('a player tank lists Body, Primary, Secondary and Passive; a part that does
 });
 
 // Replaces the old creator's `creator-details-art` check that a part's picture is drawn (step 9,
-// row E22): every card draws a picture (more than a few stray pixels of ink). The old check also
-// held that the picture fits its place; 19 of
-// the new cards (1105, 1501 to 1505, 4004, 4007, 4011, 4016, 4018, 4020, 4021, 4025, 4026, 4032,
-// 6001 to 6003) draw to the edge of the icon, so that half is reported as a QUESTION, not asserted.
-test('every part card draws a picture in its icon', async ({ page }) => {
-  const errors = watchForPageErrors(page);
-  await openNewEditor(page);
-  const bad: string[] = [];
-  for (const name of ['Body', 'Weapons', 'Behavior']) {
-    await pill(page, name).click();
-    await expect(page.locator('.editor-card').first()).toBeVisible();
-    bad.push(
-      ...(await page.locator('.editor-card').evaluateAll((cards) =>
-        cards.flatMap((card) => {
-          const canvas = card.querySelector('canvas.editor-part-icon') as HTMLCanvasElement | null;
-          if (!canvas) return [`${card.getAttribute('data-part')}: no icon`];
-          const { width, height } = canvas,
-            data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
-          let ink = 0;
-          for (let i = 3; i < data.length; i += 4) if (data[i] > 0) ink++;
-          return ink < 100 ? [`${card.getAttribute('data-part')}: ${ink} ink`] : [];
-        }),
-      )),
-    );
-  }
-  expect(bad).toEqual([]);
-  expect(errors).toEqual([]);
-});
+// row E22): every card draws a picture (more than a few stray pixels of ink) and the picture fits
+// its place: the outermost ring of pixels of an icon stays clear (row E23f; 19 cards drew to the
+// edge before: 1105, 1501 to 1505, 4004, 4007, 4011, 4016, 4018, 4020, 4021, 4025, 4026, 4032,
+// 6001 to 6003).
+// On a screen of one device pixel to a CSS pixel and of two (a whole ratio keeps the ring exact).
+for (const ratio of [1, 2])
+  test.describe(`at ${ratio} device pixel${ratio > 1 ? 's' : ''} to a CSS pixel`, () => {
+    test.use({ deviceScaleFactor: ratio });
+    test('every part card draws a picture in its icon, inside its edge', async ({ page }) => {
+      const errors = watchForPageErrors(page);
+      await openNewEditor(page);
+      const bad: string[] = [];
+      for (const name of ['Body', 'Weapons', 'Behavior']) {
+        await pill(page, name).click();
+        await expect(page.locator('.editor-card').first()).toBeVisible();
+        bad.push(
+          ...(await page.locator('.editor-card').evaluateAll((cards) =>
+            cards.flatMap((card) => {
+              const canvas = card.querySelector(
+                'canvas.editor-part-icon',
+              ) as HTMLCanvasElement | null;
+              if (!canvas) return [`${card.getAttribute('data-part')}: no icon`];
+              const { width, height } = canvas,
+                data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+              let ink = 0,
+                edge = 0;
+              for (let i = 3; i < data.length; i += 4) {
+                if (data[i] === 0) continue;
+                ink++;
+                const px = (i - 3) / 4,
+                  x = px % width,
+                  y = Math.floor(px / width);
+                // The outermost ring of the icon, as many device pixels as one CSS pixel.
+                const ring = Math.ceil(width / 44);
+                if (x < ring || y < ring || x >= width - ring || y >= height - ring) edge++;
+              }
+              const id = card.getAttribute('data-part');
+              return [
+                ...(ink < 100 ? [`${id}: ${ink} ink`] : []),
+                ...(edge > 0 ? [`${id}: ${edge} pixels on the edge`] : []),
+              ];
+            }),
+          )),
+        );
+      }
+      expect(bad).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  });
 
 // Replaces the old creator's pointercancel checks (an aborted drop, a drag put back; step 9, row E22).
 test.describe('a touch the browser cancels', () => {
