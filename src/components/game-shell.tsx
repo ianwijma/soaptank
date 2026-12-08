@@ -1947,6 +1947,9 @@ export default function GameShell() {
                         world.player.design,
                         // The address key names the driven tank only when one is driven by it.
                         arenaChoice ? arenaTankKey : null,
+                        // The opponent in the field, named in the link too (`enemy=`).
+                        arenaEnemyKey,
+                        !!arenaChoice,
                       )
                     }
                     onEditTank={editFromArena}

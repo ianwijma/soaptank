@@ -135,6 +135,25 @@ describe("what the arena's Share gives", () => {
       path: '/arena?tank=held&version=6',
     });
   });
+  test('the link names the opponent standing in the field too (decision 3)', () => {
+    const foe = '\u0000workshop:foe@2';
+    expect(arenaShare(profile, tank, '\u0000workshop:abc@3', foe)).toEqual({
+      path: '/arena?tank=abc&version=3&enemy=foe&enemy-version=2',
+    });
+    expect(arenaShare(profile, tank, null, '\u0000workshop:foe')).toEqual({
+      path: '/arena?tank=pops&enemy=foe',
+    });
+    expect(arenaShare(profile, subscribed, null, foe)).toEqual({
+      path: '/arena?tank=held&version=4&enemy=foe&enemy-version=2',
+    });
+    // Nothing chosen to drive: the opponent alone is the link.
+    expect(arenaShare(profile, tank, null, foe, false)).toEqual({
+      path: '/arena?enemy=foe&enemy-version=2',
+    });
+    // A driven tank with no link is shared as its code, whatever stands against it.
+    expect(arenaShare(profile, moved(tank), null, foe)).toEqual({ reason: 'changed' });
+    expect(arenaShare(profile, own('L9'), null, foe)).toEqual({ reason: 'unpublished' });
+  });
   test('an edited copy of a subscribed tank, or a version before the one held, is not that tank', () => {
     expect(arenaShare(profile, moved(subscribed), null)).toEqual({ reason: 'unpublished' });
     const older = { ...subscribed, parts: moved(tank).parts };
