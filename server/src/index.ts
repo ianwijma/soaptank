@@ -1,4 +1,5 @@
 import { createApp } from './app';
+import { runBackupCommand } from './backup';
 import { readConfig } from './config';
 import { openDatabase } from './db';
 import { JOBS, isJobName } from './jobs';
@@ -34,6 +35,22 @@ async function startupStep<T>(work: () => T): Promise<T> {
 const config = await startupStep(() => readConfig());
 // Failures are only logged unless the maintainer has pointed `SOAPTANK_ERROR_REPORT_URL` somewhere.
 if (config.errorReport) installErrorReporter(webhookErrorReporter(config.errorReport));
+
+// `backup` and `restore` are commands of the data file itself (`backup.ts`): they run before the
+// file is opened for serving and bring nothing up to date. A restore must find the file closed.
+const command = process.argv[2];
+if (command === 'backup' || command === 'restore')
+  process.exit(
+    runBackupCommand(
+      command,
+      process.argv.slice(3),
+      process.env,
+      config.databasePath,
+      Date.now(),
+      () => openDatabase(config.databasePath),
+    ),
+  );
+
 const connection = await startupStep(() => {
   const opened = openDatabase(config.databasePath);
   try {

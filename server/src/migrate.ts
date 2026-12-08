@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 import type { Connection } from './db';
+import { backfillHandleKeys } from './handle-key';
 
 /**
  * Where the migrations are: next to this file when run from source (`server/src/migrations`), and
@@ -39,4 +40,7 @@ export function migrateDatabase(
   if (!existsSync(migrationsFolder))
     throw new Error(`The migrations folder ${migrationsFolder} is missing.`);
   migrate(connection.db, { migrationsFolder });
+  // What SQL cannot do: the handles of accounts older than the handle key get theirs, or the start
+  // stops because two of them are one (`handle-key.ts`).
+  backfillHandleKeys(connection);
 }

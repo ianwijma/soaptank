@@ -120,10 +120,14 @@ test('the list grows as it is scrolled, a page at a time', async ({ page }) => {
   expect(before).toBeLessThan(60);
   // Scrolling to the end brings page after page, until all sixty are there.
   await expect
-    .poll(async () => {
-      await list.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-      return cards(page).count();
-    })
+    .poll(
+      async () => {
+        await list.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+        return cards(page).count();
+      },
+      // Ten pages, one call each, on a slow machine: more than the default five seconds.
+      { timeout: 20000 },
+    )
     .toBe(60);
   // Pages came one at a time, in order, and the end of the list asks for nothing more.
   const pages = fake.calls.map((call) =>

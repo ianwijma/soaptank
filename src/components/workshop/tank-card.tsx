@@ -1,7 +1,13 @@
 'use client';
-import type { MouseEvent } from 'react';
-import { DELETED_USER, cardWeaponLines, tankCardFacts } from '@/game/core/workshop-card';
+import type { MouseEvent, ReactNode } from 'react';
+import {
+  DELETED_USER,
+  cardWeaponLines,
+  tankCardFacts,
+  type TankCardFacts,
+} from '@/game/core/workshop-card';
 import type { WorkshopCard } from '@/game/core/workshop-api';
+import type { TankDesign } from '@/game/core/types';
 import { TankPreview } from '../tank-preview';
 import { useCardDesign } from './use-card-design';
 import './workshop.css';
@@ -24,19 +30,41 @@ export function WorkshopTankCard({
   onOpen,
   onPublisher,
   hidden = false,
+  corner,
+  tank,
+  facts: given,
+  mark,
+  className,
+  children,
 }: {
   card: WorkshopCard;
   onOpen?: (card: WorkshopCard) => void;
   onPublisher?: (card: WorkshopCard) => void;
   /** A tank its publisher hid (shown only on the publisher's own page): drawn faded and dashed. */
   hidden?: boolean;
+  /** A button in the card's top corner (the eye of the publisher's own page). */
+  corner?: ReactNode;
+  /**
+   * The library's use of the card (decision 119): the tank to draw when the caller already holds
+   * it (`null`: it cannot be drawn), instead of reading the card's code.
+   */
+  tank?: TankDesign | null;
+  /** The facts to print when the caller has its own (the library's figures it does not hold). */
+  facts?: TankCardFacts;
+  /** A mark under the publisher's name, such as "Subscribed". */
+  mark?: string;
+  /** An extra class, for the library's own handles on a card. */
+  className?: string;
+  /** The action strip under the card (the library's own links, or the version button). */
+  children?: ReactNode;
 }) {
-  const facts = tankCardFacts(card),
-    design = useCardDesign(card.code),
-    linked = !!facts.publisher && !!onPublisher;
+  const facts = given ?? tankCardFacts(card),
+    read = useCardDesign(tank === undefined ? card.code : null),
+    design = tank === undefined ? read : tank,
+    linked = !!facts.publisher && !!onPublisher && !given;
   return (
     <article
-      className="wk-card"
+      className={className ? `wk-card ${className}` : 'wk-card'}
       data-testid="workshop-card"
       data-tank-id={card.id}
       data-hidden={hidden || undefined}
@@ -77,11 +105,13 @@ export function WorkshopTankCard({
               <span className="wk-card-publisher">{facts.publisher ?? DELETED_USER}</span>
             )}
           </small>
+          {mark ? <span className="wk-pill wk-pill-mark">{mark}</span> : null}
         </span>
         <span className="wk-card-rating">
           <b data-testid="card-tier">{facts.tierLabel}</b>
           {facts.fromLevel ? <small>{facts.fromLevel}</small> : null}
         </span>
+        {corner ? <span className="wk-card-corner">{corner}</span> : null}
       </header>
       <div className="wk-card-art">
         {design ? (
@@ -102,7 +132,7 @@ export function WorkshopTankCard({
             </span>
           ))}
         </span>
-        <span className="wk-pill wk-pill-ver">{facts.version}</span>
+        {facts.version ? <span className="wk-pill wk-pill-ver">{facts.version}</span> : null}
       </div>
       <div className="wk-card-uses">
         <span>
@@ -123,6 +153,12 @@ export function WorkshopTankCard({
           <span className="wk-card-line">{design === null ? 'Weapons unknown' : ' '}</span>
         )}
       </div>
+      {children ? (
+        // The strip is the card's own buttons: a press on it is not a press on the card.
+        <div className="wk-card-actions" onClick={(e: MouseEvent) => e.stopPropagation()}>
+          {children}
+        </div>
+      ) : null}
     </article>
   );
 }

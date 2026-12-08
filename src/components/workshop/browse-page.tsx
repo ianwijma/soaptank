@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { WorkshopCard } from '@/game/core/workshop-api';
 import { NO_FILTERS, type WorkshopFilters, type WorkshopPlace } from '@/game/core/workshop-address';
 import { countText, emptyText, failureText, scopeText } from '@/game/core/workshop-browse';
@@ -7,11 +7,8 @@ import { effectiveTier, listQueryOf } from '@/game/core/workshop-list';
 import { rememberedTier, rememberTier } from '@/game/services/workshop-memory';
 import { FilterBand } from './filter-band';
 import { WorkshopTankCard } from './tank-card';
-import { useWorkshopList } from './use-workshop-list';
+import { useScrollToMore, useWorkshopList } from './use-workshop-list';
 import { WorkshopNotice } from './workshop-notice';
-
-/** How far before the end of the list the next page is asked for, in pixels. */
-const MORE_MARGIN = 600;
 
 /**
  * The Browse page (mockup `browse.png` variant A; decisions 91, 97 to 100, 107): the filter band
@@ -47,23 +44,7 @@ export function BrowsePage({
     });
   };
 
-  // The list is its own scroller, so it is the watcher's root (a margin only widens a root's edge).
-  const scroller = useRef<HTMLDivElement>(null);
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = end.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return;
-    const watch = new IntersectionObserver(
-      (entries) => {
-        // A failed call is asked again by the button only, never by the end of the list.
-        if (state.status === 'ready' && entries.some((entry) => entry.isIntersecting)) more();
-      },
-      { root: scroller.current, rootMargin: `0px 0px ${MORE_MARGIN}px 0px` },
-    );
-    watch.observe(node);
-    return () => watch.disconnect();
-    // `more` is a new function each render and only calls the list.
-  }, [state.key, state.status, state.cards.length]);
+  const { scroller, end } = useScrollToMore(state, more);
 
   const first = state.cards.length === 0;
   return (
