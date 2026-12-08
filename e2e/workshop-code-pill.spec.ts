@@ -43,7 +43,7 @@ for (const [name, address] of Object.entries(pages))
     await expect(pill(page)).toBeVisible();
     await pill(page).click();
     await expect(window(page)).toBeVisible();
-    // The window is the existing one: the tank is shown, and the library has no copy yet.
+    // The window is the existing one: a pasted code shows the tank.
     await window(page).getByRole('textbox', { name: 'Tank code' }).fill(pasted.sourceCode);
     await expect(window(page).locator('.code-tank')).toContainText(pasted.name);
     // Back closes it and the page is as it was.
@@ -89,21 +89,67 @@ test('a pasted tank is copied to the library from the workshop, and the pill is 
   await expect(page.getByRole('button', { name: /Enter tank code/i })).toHaveCount(0);
 });
 
-test.describe('on a phone held upright', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+// The header on phones: the pill adds no row to the header and takes nothing from the others. Back,
+// the title and the login pill keep the row they had, every part stays inside the screen, and no
+// part is cut off or over another. `rows` is what the header had without the pill (at 320 wide the
+// login pill already had a row of its own).
+const PHONES = [
+  { name: 'upright 390 wide', width: 390, height: 844, rows: 2 },
+  { name: 'upright 360 wide', width: 360, height: 740, rows: 2 },
+  { name: 'upright 320 wide', width: 320, height: 568, rows: 3 },
+  { name: 'on its side, 667 by 375', width: 667, height: 375, rows: 1 },
+];
+for (const phone of PHONES) {
+  test.describe(`on a phone ${phone.name}`, () => {
+    test.use({
+      viewport: { width: phone.width, height: phone.height },
+      hasTouch: true,
+      isMobile: true,
+    });
 
-  test('the pill fits the header beside the login pill and opens the window', async ({ page }) => {
-    await openWorkshop(page, '/workshop');
-    await expect(pill(page)).toBeVisible();
-    const header = (await page.locator('.wk-top').boundingBox())!;
-    const rect = (await pill(page).boundingBox())!;
-    expect(rect.x).toBeGreaterThanOrEqual(header.x);
-    expect(rect.x + rect.width).toBeLessThanOrEqual(header.x + header.width + 1);
-    expect(rect.width).toBeGreaterThanOrEqual(34);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= globalThis.innerWidth),
-    ).toBe(true);
-    await pill(page).tap();
-    await expect(window(page)).toBeVisible();
+    test('the pill fits the header without crowding it, and opens the window', async ({ page }) => {
+      await openWorkshop(page, '/workshop');
+      await expect(pill(page)).toBeVisible();
+      const parts = await page.evaluate(() =>
+        [...document.querySelectorAll('.wk-top > *')]
+          .filter((el) => (el as HTMLElement).offsetParent !== null)
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return {
+              cls: el.className.toString(),
+              left: r.left,
+              right: r.right,
+              top: r.top,
+              bottom: r.bottom,
+              cut: el.scrollWidth > el.clientWidth + 1,
+            };
+          }),
+      );
+      for (const part of parts) {
+        expect(part.left).toBeGreaterThanOrEqual(0);
+        expect(part.right).toBeLessThanOrEqual(phone.width + 1);
+        expect(part.cut).toBe(false);
+      }
+      // No part is over another.
+      for (const [i, a] of parts.entries())
+        for (const b of parts.slice(i + 1))
+          expect(
+            a.right <= b.left + 1 ||
+              b.right <= a.left + 1 ||
+              a.bottom <= b.top + 1 ||
+              b.bottom <= a.top + 1,
+          ).toBe(true);
+      // The header has the rows it had before the pill: the pill is not one more.
+      const centers = parts.map((part) => (part.top + part.bottom) / 2).sort((a, b) => a - b);
+      const rows = centers.filter((y, i) => i === 0 || y - centers[i - 1] > 24).length;
+      expect(rows).toBeLessThanOrEqual(phone.rows);
+      const rect = (await pill(page).boundingBox())!;
+      expect(rect.width).toBeGreaterThanOrEqual(34);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= globalThis.innerWidth),
+      ).toBe(true);
+      await pill(page).tap();
+      await expect(window(page)).toBeVisible();
+    });
   });
-});
+}

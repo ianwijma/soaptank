@@ -1228,21 +1228,17 @@ button.wk-card-publisher:hover {
   .wk-top {
     gap: 8px;
   }
-  /* A phone held upright: the code pill shows its glyph alone, next to the login pill. */
+  /*
+   * A phone held upright: the first row (Back, title, login) stays as it was at any width. The code
+   * pill shows its glyph alone and ends the tabs' row, so no width can push the login pill down.
+   */
   .wk-top .wk-code {
-    order: 2;
+    order: 4;
     min-height: 34px;
     padding: 0 10px;
   }
   .wk-top .wk-code-label {
     display: none;
-  }
-  /* A slightly smaller title and tighter gaps keep Back, title, code and login on one row at 390px. */
-  .wk-top {
-    gap: 6px;
-  }
-  .wk-top .wk-title :is(.bubble-text) {
-    font-size: 26px !important;
   }
   .wk-top .account-pill {
     order: 2;
@@ -1253,10 +1249,19 @@ button.wk-card-publisher:hover {
   }
   .wk-top .wk-tabs {
     order: 3;
-    flex-basis: 100%;
+    /* The row's room less the code pill and one gap. */
+    flex: 1 1 calc(100% - 56px);
+    min-width: 0;
   }
 }
 @media (max-height: 520px) {
+  /* The code pill shows its glyph alone here too, so the header's tabs and login pill keep their room. */
+  .wk-top .wk-code-label {
+    display: none;
+  }
+  .wk-top .wk-code {
+    padding: 0 10px;
+  }
   .wk-pack-panel {
     gap: 6px;
     padding: 6px 12px 8px;
