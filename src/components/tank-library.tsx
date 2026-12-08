@@ -93,6 +93,13 @@ export function TankLibrary({
     [tanks, subscriptions, changed, published],
   );
   const visible = entries.filter(({ shown }) => inTier(shown, tier));
+  // A published tank still as it was published gives its link; any other, its code. Worked out
+  // when Share is pressed, not at every draw (it hashes the tank's parts).
+  const give = useMemo(
+    () =>
+      sharing ? ownShare(editedLink({ published }, { initialId: sharing.id }), sharing) : null,
+    [sharing, published],
+  );
   return (
     <div className="workshop-screen library-screen" data-testid="library-screen">
       <header className="wk-top library-top">
@@ -289,20 +296,14 @@ export function TankLibrary({
       {pasting ? (
         <TankCodeDialog onImport={onImport} onTry={onTry} onClose={() => setPasting(false)} />
       ) : null}
-      {sharing
-        ? (() => {
-            // A published tank still as it was published gives its link; any other, its code.
-            const give = ownShare(editedLink({ published }, { initialId: sharing.id }), sharing);
-            return (
-              <SharePanel
-                tank={sharing}
-                link={give.kind === 'link' ? tankLink(location.origin, give.id, null) : undefined}
-                reason={give.kind === 'code' ? give.reason : undefined}
-                onClose={() => setSharing(null)}
-              />
-            );
-          })()
-        : null}
+      {sharing && give ? (
+        <SharePanel
+          tank={sharing}
+          link={give.kind === 'link' ? tankLink(location.origin, give.id, null) : undefined}
+          reason={give.kind === 'code' ? give.reason : undefined}
+          onClose={() => setSharing(null)}
+        />
+      ) : null}
     </div>
   );
 }

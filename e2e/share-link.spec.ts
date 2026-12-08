@@ -149,6 +149,22 @@ test('the arena gives a link that reopens the same published tank', async ({ pag
   expect(errors).toEqual([]);
 });
 
+test('an own tank opened by its workshop id is the library copy: changed since gives the code', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openApp(page, '/arena?tank=pumice');
+  await arena(page).getByRole('button', { name: 'Share tank' }).click({ timeout: 60000 });
+  await expect(linkBox(page)).toHaveValue(`${origin(page)}/arena?tank=pumice`);
+  await panel(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await page.goto('/arena?tank=dish');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await arena(page).getByRole('button', { name: 'Share tank' }).click({ timeout: 60000 });
+  await expect(codeBox(page)).toHaveValue(/^ST2\./);
+  await expect(panel(page)).toContainText('changed after it was published');
+  expect(errors).toEqual([]);
+});
+
 test('the arena gives the version held of a subscribed tank, and the code of a changed own tank', async ({
   page,
 }) => {

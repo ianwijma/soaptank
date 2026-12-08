@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { arenaShare } from '../src/game/core/arena-share';
 import { defaultProfile } from '../src/game/core/profile-validation';
+import { canonicalBuild, marksOfDesign } from '../src/game/core/tank-build';
 import {
+  codeIdentity,
   editedLink,
   ownShare,
   partsIdentity,
@@ -103,14 +105,20 @@ describe("what Share gives for a tank of the player's own", () => {
 
 describe("what the arena's Share gives", () => {
   const tank = own('L1');
+  // A subscription holding the starter's build, so the tank it makes is the starter's parts.
+  const held: Subscription = {
+    ...sub('held', 4),
+    code: encodeBuildCode(canonicalBuild(STARTER.parts, marksOfDesign(true))),
+  };
   const profile = recordPublished(
-    { ...defaultProfile(), tanks: [tank], subscriptions: [sub('held', 4)] },
+    { ...defaultProfile(), tanks: [tank], subscriptions: [held] },
     'L1',
     'pops',
     2,
     'Pops',
     partsIdentity(tank),
   );
+  const subscribed = { ...tank, id: 'workshop:held' };
 
   test('a workshop tank opened by its address gives that address, version and all', () => {
     expect(arenaShare(profile, tank, '\u0000workshop:abc@3')).toEqual({
@@ -118,14 +126,61 @@ describe("what the arena's Share gives", () => {
     });
     expect(arenaShare(profile, tank, '\u0000workshop:abc')).toEqual({ path: '/arena?tank=abc' });
   });
-  test('a subscribed tank gives the version held', () => {
-    expect(arenaShare(profile, { ...tank, id: 'workshop:held' }, null)).toEqual({
+  test('a subscribed tank gives the version held, however it was opened', () => {
+    expect(arenaShare(profile, subscribed, null)).toEqual({ path: '/arena?tank=held&version=4' });
+    expect(arenaShare(profile, subscribed, '\u0000workshop:held')).toEqual({
       path: '/arena?tank=held&version=4',
+    });
+    expect(arenaShare(profile, subscribed, '\u0000workshop:held@6')).toEqual({
+      path: '/arena?tank=held&version=6',
+    });
+  });
+  test('an edited copy of a subscribed tank, or a version before the one held, is not that tank', () => {
+    expect(arenaShare(profile, moved(subscribed), null)).toEqual({ reason: 'unpublished' });
+    const older = { ...subscribed, parts: moved(tank).parts };
+    expect(arenaShare(profile, older, null)).toEqual({ reason: 'unpublished' });
+    // No longer subscribed: nothing names it.
+    expect(arenaShare({ ...profile, subscriptions: [] }, subscribed, null)).toEqual({
+      reason: 'unpublished',
     });
   });
   test('an own published tank gives the published tank, and a changed one its code', () => {
     expect(arenaShare(profile, tank, null)).toEqual({ path: '/arena?tank=pops' });
     expect(arenaShare(profile, moved(tank), null)).toEqual({ reason: 'changed' });
     expect(arenaShare(profile, own('L7'), null)).toEqual({ reason: 'unpublished' });
+  });
+  test('an own tank opened by its workshop id is the library copy: changed since gives the code', () => {
+    const key = '\u0000workshop:pops';
+    expect(arenaShare(profile, tank, key)).toEqual({ path: '/arena?tank=pops' });
+    expect(arenaShare(profile, moved(tank), key)).toEqual({ reason: 'changed' });
+    // A version named is that version of the workshop's tank, whatever the library holds.
+    expect(arenaShare(profile, moved(tank), '\u0000workshop:pops@1')).toEqual({
+      path: '/arena?tank=pops&version=1',
+    });
+  });
+});
+
+describe('a publish that could not be given an identity', () => {
+  test('drops the one of the older version, and a missing one keeps it', () => {
+    const tank = own('L1');
+    const base = { ...defaultProfile(), tanks: [tank] };
+    const first = recordPublished(base, 'L1', 'pops', 1, undefined, partsIdentity(tank));
+    expect(first.published[0]!.identity).toBe(partsIdentity(tank));
+    expect(recordPublished(first, 'L1', 'pops', 2).published[0]!.identity).toBe(
+      partsIdentity(tank),
+    );
+    expect(
+      recordPublished(first, 'L1', 'pops', 2, undefined, null).published[0],
+    ).not.toHaveProperty('identity');
+  });
+});
+
+describe('the identity of a subscription code', () => {
+  test('is the identity of the tank the code makes, whatever the roles the code marks', () => {
+    for (const player of [true, false]) {
+      const build = canonicalBuild(STARTER.parts, { enemy: !player, player });
+      expect(codeIdentity(encodeBuildCode(build))).toBe(partsIdentity(STARTER));
+    }
+    expect(codeIdentity('not a code')).toBeUndefined();
   });
 });

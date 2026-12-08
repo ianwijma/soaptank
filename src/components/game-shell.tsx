@@ -917,7 +917,7 @@ export default function GameShell() {
    */
   function afterPublish(tank: TankDesign, result: Published) {
     // The parts that went out are noted too, so Share knows a change made since.
-    const identity = partsIdentity(tank);
+    const identity = partsIdentity(tank) ?? null;
     updateProfile((p) =>
       recordPublished(p, tank.id, result.id, result.version, result.name, identity),
     );
@@ -1769,6 +1769,7 @@ export default function GameShell() {
                     onTryTank={tryInArena}
                     shareOf={() =>
                       arenaShare(
+                        // (The tanks and subscriptions as they are when Share is pressed.)
                         profile,
                         world.player.design,
                         // The address key names the driven tank only when one is driven by it.

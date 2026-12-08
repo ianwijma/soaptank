@@ -1,4 +1,5 @@
 import { buildIdentity, canonicalBuild, marksOfDesign } from './tank-build';
+import { decodeBuildCode } from './tank-code-v2';
 import { isWorkshopId } from './workshop-api';
 import type { Profile, TankDesign } from './types';
 
@@ -40,6 +41,18 @@ export function partsIdentity(tank: PartsOf): string | undefined {
   }
 }
 
+/**
+ * The same identity for a tank held as a code (a subscription): equal to `partsIdentity` of the
+ * tank the code makes. Undefined for a code that cannot be read.
+ */
+export function codeIdentity(code: string): string | undefined {
+  try {
+    return buildIdentity({ ...decodeBuildCode(code), ...marksOfDesign(false) });
+  } catch {
+    return undefined;
+  }
+}
+
 /** A published name is at most this long (the server's limit, in UTF-16 units to be safe). */
 const NAME_UNITS = 100;
 /** An identity is a 128-bit hash in hex. */
@@ -53,7 +66,8 @@ export const PUBLISHED_MAX = 200;
  * The profile with a published version noted: a new link, or the newer version on the old one.
  * The name stays what it was when none is given, and so does the identity of the parts: a publish
  * gives the identity of what it sent (`partsIdentity`), a link only moved to a saved copy of the
- * tank gives none and keeps the one of the version published. A profile with all its links takes
+ * tank gives none and keeps the one of the version published (`null`: a publish whose parts have no
+ * identity, which drops the old one). A profile with all its links takes
  * the new one and lets go of the oldest: a publish that went through is never left unnoted.
  */
 export function recordPublished(
@@ -62,7 +76,7 @@ export function recordPublished(
   id: string,
   version: number,
   name?: string,
-  identity?: string,
+  identity?: string | null,
 ): Profile {
   if (!isWorkshopId(id) || !Number.isInteger(version) || version < 1 || version > MAX_VERSION)
     return profile;
@@ -72,8 +86,13 @@ export function recordPublished(
   const kept = others.slice(Math.max(0, others.length - PUBLISHED_MAX + 1));
   const shown =
     name !== undefined && name !== '' && name.length <= NAME_UNITS ? name : before?.name;
+  // `null`: a publish whose parts have no identity: the old one stands for an older version.
   const heldIdentity =
-    identity !== undefined && IDENTITY.test(identity) ? identity : before?.identity;
+    identity === null
+      ? undefined
+      : identity !== undefined && IDENTITY.test(identity)
+        ? identity
+        : before?.identity;
   return {
     ...profile,
     published: [
@@ -92,7 +111,7 @@ export function recordPublished(
 
 /** The link of an own tank of this workshop id, if its library tank is still there. */
 export function ownPublished(
-  profile: Pick<Profile, 'published' | 'tanks'>,
+  profile: { readonly published: readonly PublishedLink[]; readonly tanks: readonly TankDesign[] },
   id: string,
 ): { link: PublishedLink; tank: TankDesign } | null {
   const link = profile.published.find((held) => held.id === id);

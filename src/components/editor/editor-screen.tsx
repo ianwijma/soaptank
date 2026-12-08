@@ -57,7 +57,7 @@ import { readEditorAnimation, rememberEditorAnimation } from '@/game/services/ed
 import { savedRoles, withRoles, type TankRoles } from '@/game/services/tank-code-build';
 import { Icon } from '../ui';
 import { PublishDialog, type PublishTarget } from '../publish-dialog';
-import { ownShare } from '@/game/core/published';
+import { ownShare, type OwnShare } from '@/game/core/published';
 import { tankLink } from '@/game/core/workshop-tank-page';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
@@ -214,7 +214,9 @@ export function EditorScreen({
   const nextKey = useRef(0);
   // The windows over the editor: the tank code window and the share panel (the tank it shares).
   const [entering, setEntering] = useState(false);
-  const [sharing, setSharing] = useState<TankDesign | null>(null);
+  // The tank being shared, and what Share gives for it, worked out when it was pressed (it hashes
+  // the tank's parts).
+  const [sharing, setSharing] = useState<{ tank: TankDesign; give: OwnShare } | null>(null);
   // The publish flow, open on the saved tank it publishes (null: closed).
   const [publishing, setPublishing] = useState<PublishTarget | null>(null);
   // The tank the last save wrote to the library, for Publish to take.
@@ -503,7 +505,8 @@ export function EditorScreen({
       setNotice(problem instanceof Error ? problem.message : 'This tank cannot be shared.');
       return;
     }
-    setSharing(tank);
+    // The tank as it is now: still the published version gives the workshop link, else the code.
+    setSharing({ tank, give: ownShare(publish?.link, tank) });
   }
 
   /**
@@ -766,20 +769,18 @@ export function EditorScreen({
         </>
       )}
       {entering ? <TankCodeDialog onLoad={loadCode} onClose={() => setEntering(false)} /> : null}
-      {sharing
-        ? (() => {
-            // The tank as it is now: still the published version gives the workshop link, else the code.
-            const give = ownShare(publish?.link, sharing);
-            return (
-              <SharePanel
-                tank={sharing}
-                link={give.kind === 'link' ? tankLink(location.origin, give.id, null) : undefined}
-                reason={give.kind === 'code' ? give.reason : undefined}
-                onClose={() => setSharing(null)}
-              />
-            );
-          })()
-        : null}
+      {sharing ? (
+        <SharePanel
+          tank={sharing.tank}
+          link={
+            sharing.give.kind === 'link'
+              ? tankLink(location.origin, sharing.give.id, null)
+              : undefined
+          }
+          reason={sharing.give.kind === 'code' ? sharing.give.reason : undefined}
+          onClose={() => setSharing(null)}
+        />
+      ) : null}
       {publishing && publish ? (
         <PublishDialog
           session={publish.session}
