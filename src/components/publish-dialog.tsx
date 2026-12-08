@@ -2,7 +2,6 @@
 import { useMemo, useState } from 'react';
 import type { AccountInfo } from '@/game/core/account-api';
 import {
-  BOTH_ROLES,
   PUBLISH_HANDLE_MAX,
   PUBLISH_NAME_MAX,
   PUBLISH_NOTE_MAX,
@@ -50,6 +49,8 @@ export interface PublishTarget {
   tier: number;
   /** Set when the player already published this tank: the next version goes to it. */
   version: { id: string; next: number; name: string } | null;
+  /** The roles the tank was saved with (the Save step's boxes); both when none were ticked. */
+  roles: PublishRoles;
 }
 
 const STEP_LABEL: Record<PublishStep, string> = {
@@ -62,12 +63,15 @@ export function PublishDialog({
   session,
   client,
   target,
+  onRoles,
   onPublished,
   onClose,
 }: {
   session: AccountSession;
   client: Pick<AccountClient, 'request'>;
   target: PublishTarget;
+  /** The player changed a role box here: the editor takes the same value into its Save step. */
+  onRoles?: (roles: PublishRoles) => void;
   onPublished: (result: Published) => void;
   onClose: () => void;
 }) {
@@ -94,6 +98,7 @@ export function PublishDialog({
               account={account}
               client={client}
               target={target}
+              onRoles={onRoles}
               busy={busy}
               setBusy={setBusy}
               onPublished={onPublished}
@@ -216,6 +221,7 @@ function Steps({
   account,
   client,
   target,
+  onRoles,
   busy,
   setBusy,
   onPublished,
@@ -225,6 +231,7 @@ function Steps({
   account: AccountInfo;
   client: Pick<AccountClient, 'request'>;
   target: PublishTarget;
+  onRoles?: (roles: PublishRoles) => void;
   busy: boolean;
   setBusy: (busy: boolean) => void;
   onPublished: (result: Published) => void;
@@ -246,7 +253,13 @@ function Steps({
   const [handle, setHandle] = useState('');
   const [name, setName] = useState(() => suggestedName(design.name));
   const [note, setNote] = useState('');
-  const [roles, setRoles] = useState<PublishRoles>(BOTH_ROLES);
+  // The roles saved with the tank: the same value the Save step shows (decision 40).
+  const [roles, setRoles] = useState<PublishRoles>(target.roles);
+  const changeRoles = (next: PublishRoles) => {
+    setRoles(next);
+    // A choice with no role is refused here (Next stays off); the editor keeps the last valid one.
+    if (next.enemy || next.player) onRoles?.(next);
+  };
   const [error, setError] = useState('');
 
   const code = useMemo(() => {
@@ -411,7 +424,7 @@ function Steps({
               <input
                 type="checkbox"
                 checked={roles.enemy}
-                onChange={(event) => setRoles({ ...roles, enemy: event.target.checked })}
+                onChange={(event) => changeRoles({ ...roles, enemy: event.target.checked })}
               />
               Usable as an enemy
             </label>
@@ -419,7 +432,7 @@ function Steps({
               <input
                 type="checkbox"
                 checked={roles.player}
-                onChange={(event) => setRoles({ ...roles, player: event.target.checked })}
+                onChange={(event) => changeRoles({ ...roles, player: event.target.checked })}
               />
               Usable by the player
             </label>

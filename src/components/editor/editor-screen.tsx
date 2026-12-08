@@ -54,6 +54,7 @@ import type { AccountClient } from '@/game/services/account-client';
 import type { AccountSession } from '@/game/services/account-session';
 import type { Published } from '@/game/services/account-publish';
 import { readEditorAnimation, rememberEditorAnimation } from '@/game/services/editor-animation';
+import { savedRoles, withRoles, type TankRoles } from '@/game/services/tank-code-build';
 import { Icon } from '../ui';
 import { PublishDialog, type PublishTarget } from '../publish-dialog';
 import { SharePanel } from '../share-panel';
@@ -202,6 +203,10 @@ export function EditorScreen({
   const [publishing, setPublishing] = useState<PublishTarget | null>(null);
   // The tank the last save wrote to the library, for Publish to take.
   const savedTank = useRef<TankDesign | null>(null);
+  // The roles the player ticked in the Save step (decision 40): null until they have (or the
+  // tank's code holds some), then the tank is saved with both marks in its code. Until then the
+  // boxes show the one role the tank has.
+  const [roles, setRoles] = useState<TankRoles | null>(() => savedRoles(initial));
   // What the last button press could not do, said in words until the next press.
   const [notice, setNotice] = useState('');
   // In a run the tank is the player's, whatever its stored role says (the level's budget and the
@@ -291,9 +296,19 @@ export function EditorScreen({
   useEffect(() => {
     if (handedOn.current.design === design && handedOn.current.timeline === timeline) return;
     handedOn.current = { design, timeline };
-    const stored = onWork?.({ design, history: timeline.history, redo: timeline.redo });
+    // The roles ticked go with the draft in the design's code, so a resumed draft shows them too.
+    // While the parts make no tank for the role, the draft holds the design as it is.
+    let kept = design;
+    if (roles) {
+      try {
+        kept = withRoles(design, roles);
+      } catch {
+        kept = design;
+      }
+    }
+    const stored = onWork?.({ design: kept, history: timeline.history, redo: timeline.redo });
     setDeviceFailed(stored === false);
-  }, [design, timeline, onWork]);
+  }, [design, timeline, onWork, roles]);
 
   // The browser's Back leaves like the Back button: a draft is kept, so nothing is asked. While a
   // window is open it does nothing, as in the old editor (the window closes first).
@@ -444,20 +459,33 @@ export function EditorScreen({
     if (new Set(tank.parts.map((part) => part.key)).size !== tank.parts.length)
       throw new Error('This tank code gives two parts the same key, so the editor cannot load it.');
     setTimeline(recordEditorEdit(timeline, tank.parts));
-    setDesign({ ...design, parts: structuredClone(tank.parts) });
+    // A code that marks both roles brings both (and the player's role the tank follows then); any
+    // other leaves the tank's roles as they are.
+    const marked = savedRoles(tank);
+    const both = marked !== null && marked.enemy && marked.player;
+    setDesign({ ...design, parts: structuredClone(tank.parts), ...(both && { avatar: true }) });
+    if (both) setRoles(marked);
     setTouched(true);
     setNotice('');
   }
 
   /** Share gives the code of the tank as it is now, held to the same finished-tank check as save. */
   function share() {
-    const tank = withCalculatedFields(
+    let tank = withCalculatedFields(
       design,
       tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }),
     );
     const missing = creatorSavePrerequisite(tank, 'share');
     setNotice(missing ?? '');
-    if (!missing) setSharing(tank);
+    if (missing) return;
+    // The code that is shared carries the roles the player ticked.
+    try {
+      tank = withChosenRoles(tank);
+    } catch (problem) {
+      setNotice(problem instanceof Error ? problem.message : 'This tank cannot be shared.');
+      return;
+    }
+    setSharing(tank);
   }
 
   /**
@@ -480,9 +508,20 @@ export function EditorScreen({
   // What the library was last given: the work is "saved" while the parts and the name still are
   // those (an undo back to them counts), so Save is not pressed twice for one tank.
   // The parts are compared by value: an undo gives back a copy of them, not the same array.
-  const [savedAt, setSavedAt] = useState<{ parts: string; name: string } | null>(null);
+  const [savedAt, setSavedAt] = useState<{ parts: string; name: string; roles: string } | null>(
+    null,
+  );
   const partsNow = useMemo(() => JSON.stringify(design.parts), [design.parts]);
-  const saved = savedAt !== null && savedAt.parts === partsNow && savedAt.name === design.name;
+  // The roles count too: ticking a box after a save makes the work unsaved again.
+  /** The roles the boxes show: the ticked ones, or the one role the tank has. */
+  const shownRoles: TankRoles = roles ?? { enemy: !design.avatar, player: design.avatar };
+  // Compared as shown: ticking a box and ticking it back is no change.
+  const rolesNow = JSON.stringify(shownRoles);
+  const saved =
+    savedAt !== null &&
+    savedAt.parts === partsNow &&
+    savedAt.name === design.name &&
+    savedAt.roles === rolesNow;
   // A run also holds a save to the level's tier and gun points (`creatorSaveLimitError`).
   const saveReason = editorSaveBlock(
     design,
@@ -490,6 +529,26 @@ export function EditorScreen({
     maxTier,
     run ? stats.gp.allowed : undefined,
   );
+  /**
+   * A box was ticked or unticked (in the Save step or in Publish, which writes the same value).
+   * At least one stays ticked (decision 120). The tank's one role follows "usable by the player",
+   * so the stats and the parts on offer are the player's while it is ticked (decision 40).
+   */
+  function changeRoles(next: TankRoles) {
+    if (!next.enemy && !next.player) {
+      setNotice('A tank must be usable as an enemy, by the player, or both.');
+      return;
+    }
+    if (next.enemy === shownRoles.enemy && next.player === shownRoles.player) return;
+    setRoles(next);
+    setDesign((was) => ({ ...was, avatar: next.player }));
+    setTouched(true);
+    setNotice('');
+  }
+  /** The tank with the roles the player chose in its code, for a save or a share. Throws the build's words. */
+  function withChosenRoles(tank: TankDesign): TankDesign {
+    return roles ? withRoles(tank, roles) : tank;
+  }
   /** The tap on the name took a new one: it is part of the work and of the draft, no undo step. */
   function rename(name: string) {
     setDesign((was) => ({ ...was, name }));
@@ -508,15 +567,22 @@ export function EditorScreen({
       design,
       tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }),
     );
-    const result = onSave({
-      ...tank,
-      name: design.name.trim(),
-      author: design.author || CREATOR_AUTHOR,
-    });
+    let toSave: TankDesign;
+    try {
+      toSave = withChosenRoles({
+        ...tank,
+        name: design.name.trim(),
+        author: design.author || CREATOR_AUTHOR,
+      });
+    } catch (problem) {
+      setNotice(problem instanceof Error ? problem.message : 'This tank cannot be saved.');
+      return null;
+    }
+    const result = onSave(toSave);
     if (!result) setNotice(EMPTY_CREATOR_SUBMISSION);
     else if ('refused' in result) setNotice(result.refused);
     else {
-      setSavedAt({ parts: partsNow, name: design.name });
+      setSavedAt({ parts: partsNow, name: design.name, roles: rolesNow });
       savedTank.current = result;
       // A run's save has installed the tank: the run goes on with it, so the editor is done.
       if (run) onExit();
@@ -538,6 +604,8 @@ export function EditorScreen({
       design: tank,
       tier: stats.tierNumber,
       version: link ? { id: link.id, next: link.version + 1, name: link.name } : null,
+      // What the boxes show, so Publish never starts from other roles than the Save step does.
+      roles: shownRoles,
     });
   }
 
@@ -605,6 +673,7 @@ export function EditorScreen({
         phone={phone}
         run={run !== undefined}
         animation={{ on: animate, onToggle: toggleAnimation }}
+        roles={run ? undefined : { ...shownRoles, onChange: changeRoles }}
         onRename={rename}
         onBack={() => onExit(true)}
         onUndo={() => move(undoEditorStep(timeline))}
@@ -685,6 +754,7 @@ export function EditorScreen({
           session={publish.session}
           client={publish.client}
           target={publishing}
+          onRoles={changeRoles}
           onClose={() => setPublishing(null)}
           onPublished={(result) => {
             setPublishing(null);
