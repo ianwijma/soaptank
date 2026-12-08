@@ -97,6 +97,10 @@ function readLink(name: string, value: string): string {
   }
   if (url.protocol !== 'https:' || url.username !== '' || url.password !== '')
     throw new Error(`${name} must be an https link, got "${value}".`);
+  // The game only shows a link on this host (`safeAppealUrl`): a setting it would drop is refused
+  // here, at start, rather than found out when a banned player sees the default instead.
+  if (url.hostname !== 'discord.gg' || url.port !== '')
+    throw new Error(`${name} must be a link on discord.gg, got "${value}".`);
   return url.href;
 }
 

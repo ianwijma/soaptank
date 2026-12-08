@@ -402,7 +402,15 @@ describe('what a ban takes away (decisions 15 and 86), and the appeal link', () 
     expect(
       readConfig({ ...env, SOAPTANK_APPEAL_URL: 'https://discord.gg/abc' }).auth!.appealUrl,
     ).toBe('https://discord.gg/abc');
-    for (const bad of ['http://discord.gg/abc', 'discord.gg/abc', 'https://u:p@discord.gg/abc'])
+    for (const bad of [
+      'http://discord.gg/abc',
+      'discord.gg/abc',
+      'https://u:p@discord.gg/abc',
+      // The game shows only a discord.gg link, so the server holds the setting to it too.
+      'https://forms.example.com/appeal',
+      'https://discord.gg.evil.example/abc',
+      'https://discord.gg:8443/abc',
+    ])
       expect(() => readConfig({ ...env, SOAPTANK_APPEAL_URL: bad })).toThrow(/SOAPTANK_APPEAL_URL/);
     // Alone it does not start a login.
     expect(readConfig({ SOAPTANK_APPEAL_URL: 'https://discord.gg/abc' }).auth).toBeNull();

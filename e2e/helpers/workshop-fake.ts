@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import type { Page } from '@playwright/test';
+import { isReportReason } from '../../src/game/core/report-reasons';
 
 /**
  * A stand-in for the workshop's API in the browser tests: the page's calls to the API host are
@@ -227,11 +228,17 @@ function tankAnswer(card: FakeCard, n: number | null) {
   };
 }
 
-/** Answers the list calls of the page from `cards`, `pageSize` to a page. */
+/**
+ * Answers the list calls of the page from `cards`, `pageSize` to a page. With `session` (the
+ * `FakeApi` of `fakeAccountApi`, registered before this) the login is the account fake's: whoever
+ * it says is logged in is `fake.me`, `GET /me/account` and the login and library calls are its
+ * own, and a handle changed here is changed there. Without it, `fake.me` is the login.
+ */
 export async function fakeWorkshop(
   page: Page,
   cards: FakeCard[],
   pageSize = 6,
+  session?: { account: { id: string; handle: string | null; banned: boolean } | null },
 ): Promise<FakeWorkshop> {
   const fake: FakeWorkshop = {
     calls: [],
@@ -271,16 +278,53 @@ export async function fakeWorkshop(
     // used, there are none, and the pack bar of Browse is not shown. Not a call of the list.
     if (url.pathname.startsWith('/packs'))
       return route.fulfill({ status: 404, headers: credentialed, json: { error: 'not_found' } });
+    if (session) {
+      // The login is the account fake's: its calls are not the workshop's, and `me` follows it.
+      if (
+        url.pathname.startsWith('/auth/') ||
+        url.pathname.startsWith('/me/library') ||
+        url.pathname === '/me/delete-account' ||
+        url.pathname === '/me/account'
+      )
+        return route.fallback();
+      fake.me = session.account && {
+        id: session.account.id,
+        handle: session.account.handle ?? '',
+        banned: session.account.banned,
+      };
+    }
     fake.calls.push(url.pathname + url.search);
     if (!up) return route.abort('connectionrefused');
     if (url.pathname === '/me/reports' && request.method() === 'POST') {
-      fake.reports.push(JSON.parse(request.postData() ?? '{}'));
+      // With a session the answer follows it, as the server's does: nobody 401, a ban 403.
+      if (session && !fake.me)
+        return route.fulfill({ status: 401, headers: credentialed, json: { error: 'login' } });
+      if (session && fake.me?.banned)
+        return route.fulfill({ status: 403, headers: credentialed, json: { error: 'banned' } });
+      const report = JSON.parse(request.postData() ?? '{}');
+      // The server's own list of reasons: any other word is refused (400), as it refuses it.
+      if (!isReportReason(report.reason))
+        return route.fulfill({ status: 400, headers: credentialed, json: { error: 'bad_body' } });
+      fake.reports.push(report);
       return route.fulfill({ status: fake.reportStatus, headers: credentialed, json: {} });
     }
     if (url.pathname === '/me/account') {
       if (!fake.me)
         return route.fulfill({ status: 401, headers: credentialed, json: { error: 'login' } });
-      return route.fulfill({ status: 200, headers: credentialed, json: { account: fake.me } });
+      // Without a session (with one the account fake answers): the real answer's shape
+      // (`server/src/routes/me.ts`), so the game's own login can read it too.
+      return route.fulfill({
+        status: 200,
+        headers: credentialed,
+        json: {
+          account: {
+            ...fake.me,
+            createdAt: 0,
+            appealUrl: null,
+            role: 'player',
+          },
+        },
+      });
     }
     if (url.pathname === '/me/tanks' && request.method() === 'GET') {
       if (!fake.me)
@@ -339,6 +383,7 @@ export async function fakeWorkshop(
           },
         });
       handles.set(fake.me.id, handle);
+      if (session?.account) session.account.handle = handle;
       return route.fulfill({ status: 200, headers: credentialed, json: { handle } });
     }
     const who = /^\/publishers\/([^/]+)$/.exec(url.pathname);

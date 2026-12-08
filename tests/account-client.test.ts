@@ -84,6 +84,12 @@ describe('reading what the account routes say', () => {
       'javascript:alert(1)',
       'http://discord.gg/x',
       'https://u:p@discord.gg/x',
+      // Only a Discord invite: another host, a look-alike, a sub-host or a port is not one.
+      'https://evil.example/x',
+      'https://discord.gg.evil.example/x',
+      'https://evildiscord.gg/x',
+      'https://cdn.discord.gg/x',
+      'https://discord.gg:8443/x',
       42,
     ])
       expect(readAccount({ account: account({ banned: true, appealUrl: bad }) }).appealUrl).toBe(

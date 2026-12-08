@@ -118,7 +118,7 @@ const NOT_OWN: OwnPage = {
 
 /**
  * Whether the visitor owns this publisher's page, and if so which of their tanks are hidden. The
- * game has no login yet, so the first call usually answers "nobody" and the page is the public one.
+ * player who has not logged in (the menu's pill) is answered "nobody" and sees the public page.
  * Nothing about the visitor is asked before the page is on screen, and nothing is kept.
  */
 export function useOwnPage(publisherId: string): OwnPage {

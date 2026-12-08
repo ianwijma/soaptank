@@ -407,6 +407,7 @@
     "workshop-address.spec.ts": "engine",
     "workshop-browse.spec.ts": "presentation",
     "workshop-entry.spec.ts": "presentation",
+    "workshop-login.spec.ts": "engine",
     "workshop-offline.spec.ts": "engine",
     "workshop-pack-install.spec.ts": "engine",
     "workshop-packbar.spec.ts": "presentation",
