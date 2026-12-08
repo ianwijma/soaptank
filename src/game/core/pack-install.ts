@@ -8,6 +8,9 @@ import type { WorkshopPack, WorkshopPackTank } from './workshop-api';
  * by itself, kept in the profile with its code so it plays with no server, and acting as an enemy
  * through the "Subscribed tanks" source (lane C2).
  *
+ * A tank the player picks a version of (the version picker) is theirs from then on, without the
+ * pack's mark (decision 166: `pickVersion`), so leaving or switching never removes it.
+ *
  * One pack is installed at a time. Switching to another shows the old pack's tanks with a "keep"
  * tick each, nothing ticked at first: a ticked tank stays as the player's own subscription (the
  * pack's mark comes off it), the others leave the library.

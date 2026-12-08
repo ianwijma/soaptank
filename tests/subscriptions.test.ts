@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import {
   SUBSCRIPTIONS_MAX,
   hasUnseenVersion,
+  markSeen,
+  noteLatest,
   pickVersion,
   subscribe,
   subscriptionOf,
@@ -101,6 +103,13 @@ describe('a subscription', () => {
     const odd2 = answer(1_000_000_000, 1_000_000_000);
     expect(pickVersion(sub(), odd2)).toBeNull();
     expect(pickVersion(sub(), answer(1, 3))?.version).toBe(1);
+  });
+
+  test('a pick takes the weekly pack’s mark off the tank (decision 166), and only a pick does', () => {
+    const packed = sub({ pack: '2026-12-04' });
+    expect(pickVersion(packed, answer(1, 3))?.pack).toBeUndefined();
+    expect(noteLatest(packed, 5).pack).toBe('2026-12-04');
+    expect(markSeen(packed).pack).toBe('2026-12-04');
   });
 });
 
