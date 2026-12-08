@@ -137,11 +137,18 @@ function TankDocks({
   const play = (replace: boolean) => {
     if (starting) return;
     setStarting(true);
-    void handlers.onPlayNow(tank, replace).then((answer) => {
-      setStarting(false);
-      if (answer.status === 'replace') setDialog('play');
-      else if (answer.status === 'said') setSaid(answer.text);
-    });
+    handlers.onPlayNow(tank, replace).then(
+      (answer) => {
+        setStarting(false);
+        if (answer.status === 'replace') setDialog('play');
+        else if (answer.status === 'said') setSaid(answer.text);
+      },
+      () => {
+        // A save that cannot be read leaves the button usable, and says so.
+        setStarting(false);
+        setSaid('Could not start a run. Try again.');
+      },
+    );
   };
   return (
     <div className="wk-tank" data-testid="workshop-tank" data-phone={phone ? '' : undefined}>

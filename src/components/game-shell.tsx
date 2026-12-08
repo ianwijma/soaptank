@@ -230,7 +230,12 @@ export default function GameShell() {
   // the enemy sources used last, once the profile holds the subscription (the run copies the
   // profile's tanks as they are, so the new tank must be in them before it begins). `replace`: the
   // run takes a saved run's place, which the player has said yes to.
-  const [playNow, setPlayNow] = useState<{ id: string; replace: boolean } | null>(null);
+  // `session`: the profile session it was asked in; another session never starts it.
+  const [playNow, setPlayNow] = useState<{
+    id: string;
+    replace: boolean;
+    session: number;
+  } | null>(null);
   // The key of the workshop tank the arena was opened on by its address (`?tank=<id>`), for the
   // address to keep naming it; null for any other visit. `openToken` moves on every screen change,
   // so an answer of the workshop that comes in after the player went elsewhere is dropped.
@@ -557,11 +562,19 @@ export default function GameShell() {
     );
   }
   useEffect(() => {
-    if (!playNow || !profile || !subscriptionOfId(profile.subscriptions, playNow.id)) return;
+    if (!playNow || !profile) return;
+    // A press that was overtaken (another profile session) starts nothing.
+    if (playNow.session !== liveSession.current) return setPlayNow(null);
+    if (!subscriptionOfId(profile.subscriptions, playNow.id)) return;
     setPlayNow(null);
     // A run begins as the basic tank, with the enemy sources the profile used last (quick play).
     beginRun(profile.enemySources, [], playNow.replace, true);
   }, [playNow, profile]);
+  // A press that is still waiting when the player leaves the workshop starts nothing (a library
+  // that filled up meanwhile leaves it waiting for a subscription that never comes).
+  useEffect(() => {
+    if (screen !== 'workshop') setPlayNow(null);
+  }, [screen]);
   function startRun() {
     if (!profile) return;
     const replace = replaceSave.current;
@@ -1250,8 +1263,12 @@ export default function GameShell() {
     },
     onPlayNow: async (tank, replace) => {
       if (!profile) return { status: 'said', text: '' };
+      const at = liveSession.current;
       // The save is read before anything changes, so a player who is asked loses nothing by saying no.
       const found = await findRun(profile.id);
+      // The player went elsewhere, or left this profile, while the save was read: nothing happens.
+      if (at !== liveSession.current || shownScreen.current !== 'workshop')
+        return { status: 'said', text: '' };
       // 'keep': the store did not say; the run then starts as Play does, and saves what it may.
       const saved = found.status !== 'none' && found.status !== 'keep';
       if (saved && !replace) return { status: 'replace' };
@@ -1265,7 +1282,7 @@ export default function GameShell() {
       else if (result.status !== 'already')
         return { status: 'said', text: subscribeRefusal(result.status) };
       // The run starts once the profile holds the subscription (see `playNow`).
-      setPlayNow({ id: tank.id, replace: saved });
+      setPlayNow({ id: tank.id, replace: saved, session: at });
       return { status: 'started' };
     },
     onUnsubscribe: (id) => {
