@@ -266,9 +266,6 @@ export function UpgradePanel({
             </button>
           ) : null}
           <footer className="upgrade-foot">
-            <span className="upgrade-soon">
-              <i>SOON</i> Workshop tanks
-            </span>
             {onBack && menu.motion.cardInputEnabled ? (
               <button
                 type="button"
