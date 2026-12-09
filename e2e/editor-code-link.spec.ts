@@ -36,7 +36,7 @@ const link = {
   roles: 'player',
 };
 
-async function openMenu(page: Page) {
+async function openMenu(page: Page, address = '/') {
   await page.addInitScript(
     ([tank, links]) => {
       // Seeded once: a reload in the app must not put the first state back.
@@ -57,9 +57,9 @@ async function openMenu(page: Page) {
     },
     [JSON.stringify(mine), JSON.stringify([link])],
   );
-  await page.goto('/');
+  await page.goto(address);
   await page.getByRole('button', { name: 'Play' }).click();
-  await waitForMainMenu(page);
+  if (address === '/') await waitForMainMenu(page);
 }
 const header = (page: Page) => page.getByLabel('Editor tools');
 const version = (page: Page) => header(page).locator('.editor-version');
@@ -132,6 +132,38 @@ test('another player’s code that carries the id of an own published tank opens
   expect(profile.published[0]).toEqual(link);
   expect(profile.published[1]).toMatchObject({ id: 'pub-4', version: 1 });
   expect(profile.published[1].localId).not.toBe('L10000001');
+  expect(errors).toEqual([]);
+});
+
+test('the address of the player’s own published tank still follows its link: v3, and Publish makes v4, not a second tank (#348)', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const api = await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann' }),
+    published: [
+      { id: 'pub-1', version: 1, name: 'Foam Fortress', code: '' },
+      { id: 'pub-1', version: 2, name: 'Foam Fortress', code: '' },
+      { id: 'pub-1', version: 3, name: 'Foam Fortress', code: '' },
+    ],
+  });
+  await rememberLogin(page);
+  await openMenu(page, '/editor?tank=pub-1');
+  await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
+  await expect(header(page).locator('.editor-rename')).toHaveText('Foam Fortress');
+  await expect(version(page)).toHaveText('v3');
+
+  await page.getByTestId('editor-publish').click();
+  const dialog = page.getByRole('dialog', { name: 'Publish', exact: true });
+  await expect(dialog).toContainText('New version of');
+  await expect(dialog).toContainText('This will be v4');
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Publish version' }).click();
+  await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
+  expect(api.bodies['POST /me/tanks'] ?? []).toHaveLength(0);
+  expect(api.bodies['POST /me/tanks/pub-1/versions'] ?? []).toHaveLength(1);
+  expect((await storedProfile(page)).published).toHaveLength(1);
   expect(errors).toEqual([]);
 });
 

@@ -26,8 +26,8 @@ export type WorkshopLoad =
       /** An own tank only: the version its working copy will be when it is published. */
       nextVersion?: number;
       /**
-       * An own tank's older version only: the workshop id of the published tank the copy stays
-       * linked to, so the editor's Publish makes the next version of it.
+       * An own tank (and its older versions): the workshop id of the published tank the editor stays
+       * linked to, so its Publish makes the next version of it.
        */
       publishedId?: string;
     }
@@ -55,6 +55,9 @@ export async function loadWorkshopTank(
       design: opening.tank,
       version: opening.link.version,
       nextVersion: opening.nextVersion,
+      // The editor follows this published tank by its workshop id, as for an older version: the
+      // library tank's own id is not what links it (`editedLink`).
+      publishedId: opening.link.id,
     };
   // An own tank's older version: its build, from a subscription that holds that very version (no
   // network) or from the workshop, linked to the published tank. The profile's library tank is the
