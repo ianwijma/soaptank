@@ -230,7 +230,7 @@ test('the pack plays with the workshop unreachable, after a reload', async ({ pa
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   expect(await stored(page)).toEqual(held);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })

@@ -40,7 +40,7 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await waitForMainMenu(page);
   await setStageScale(page, 1);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })

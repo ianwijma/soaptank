@@ -84,7 +84,7 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   const value = await saved();
   expect([value.h1, value.h2, value.h5]).toEqual(['ShiftLeft', 'KeyS', 'Semicolon']);
   expect([value.musicVolume, value.soundVolume]).toEqual([0.3, 0.9]);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
@@ -144,7 +144,7 @@ test('leaving the hotkeys with BACK or Escape discards the unsaved bindings', as
 
   // The same over a paused run, where Escape must not resume it.
   await dialog.getByRole('button', { name: 'DONE' }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
@@ -246,7 +246,7 @@ for (const device of [
     const context = await browser.newContext(device.use);
     const page = await context.newPage();
     await startGame(page);
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
     await page
       .getByRole('dialog', { name: 'Enemy sources' })
       .getByRole('button', { name: 'PLAY', exact: true })

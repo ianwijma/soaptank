@@ -47,7 +47,7 @@ test(`valid Shield Turrets editor save enables the optional local-enemy caller`,
   await leaveEditor(page);
   await page.getByRole('button', { name: 'Back to main menu', exact: true }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   const local = page.getByRole('checkbox', { name: /My enemy tanks/ });
   await expect(local).toBeEnabled();
   await expect(local).not.toBeChecked();

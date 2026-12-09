@@ -96,7 +96,7 @@ test('with the right button unbound the context menu is still blocked everywhere
   await page.goto('/');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
@@ -147,7 +147,7 @@ test('the right button fires once bound, with no context menu; a conflicting bin
     }),
   ).toEqual(['Mouse2', 'Space', 'KeyM']);
 
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
@@ -194,7 +194,7 @@ test('the map and pause work from mouse buttons', async ({ page }) => {
   );
   await page.goto('/');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
@@ -224,7 +224,7 @@ test('modifier pause binding resumes through the production dialog with either a
   );
   await page.goto('/');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })

@@ -55,6 +55,18 @@ const controls = [
     icon: 'workshop',
     size: 22,
   },
+  // Added in step 9 (workstream F, "Quick play"; decided 2026-12-06): Play starts a run at once
+  // with the enemy sources used last, and this opens the sources screen. It stands above the Enemy
+  // tank creator, on the right of Play (UNCONFIRMED place: the plan names the button, not where it
+  // stands). A stand-in glyph (sliders).
+  {
+    name: 'sources_btn',
+    label: 'Enemy sources',
+    hint: 'Enemy sources',
+    css: 'sources',
+    icon: 'sliders',
+    size: 22,
+  },
   // Only with Continue, under it. Words instead of a glyph: it replaces the saved run.
   { name: 'newGame_btn', label: 'New game', hint: 'New game', css: 'new-game' },
 ] as const;

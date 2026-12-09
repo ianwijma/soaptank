@@ -301,7 +301,7 @@ for (const device of devices) {
       });
       await openGame(page);
       expect(Math.abs((await stageWidth()) - 550 * menuScale)).toBeLessThan(1);
-      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
       await page
         .getByRole('dialog', { name: 'Enemy sources' })
         .getByRole('button', { name: 'PLAY', exact: true })

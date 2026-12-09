@@ -301,7 +301,7 @@ test('a new profile that cannot be written starts in memory with the same notice
 test('Tab and Shift+Tab stay inside any dialog, also right after it opens', async ({ page }) => {
   await openGame(page);
   await play(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   const sources = page.getByRole('dialog', { name: 'Enemy sources' });
   await expect(sources).toBeVisible();
   const inside = () =>

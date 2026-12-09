@@ -247,7 +247,7 @@ test('on the main menu a new version is offered, and reload takes it', async ({ 
   await dismissDialog(page);
   await expect(notice(page)).toBeVisible();
   // A dialog over the menu hides it.
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await expect(notice(page)).toHaveCount(0);
   // Escape does nothing while the menu is still moving.
   await expect(page.locator('.main-menu-overlay')).toHaveAttribute('data-menu-busy', 'false');

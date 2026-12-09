@@ -73,7 +73,7 @@ const notice = (page: Page) => page.locator('.save-notice');
 /** A new profile's first run, paused once and left, so that slot 1 holds its save. */
 async function leaveSavedRun(page: Page, { myEnemies = false, subscribed = false } = {}) {
   await openGame(page);
-  await button(page, 'Play').click();
+  await button(page, 'Enemy sources').click();
   if (myEnemies) await page.getByRole('checkbox', { name: /My enemy tanks/ }).check();
   if (subscribed) await page.getByRole('checkbox', { name: /Subscribed tanks/ }).check();
   await startRun(page);
@@ -90,8 +90,9 @@ test('Continue goes back to the saved field, level and place after a reload', as
   // Without a save, once it has been looked for: Play, and no New game.
   await expect(button(page, 'Play')).toBeEnabled();
   await expect(button(page, 'New game')).toHaveCount(0);
+  // Play starts the run at once (quick play: the sources used last).
   await button(page, 'Play').click();
-  await startRun(page);
+  await expectRunStarted(page);
   // Drive out of the start field: arriving in the next one is a save moment.
   await page.locator('.game-canvas').focus();
   await page.keyboard.down('KeyD');
@@ -229,7 +230,7 @@ test('a damaged save is reported, kept until New game, and then replaced', async
 
   // Play still plays, says that the run is not saved, and leaves the save as it is.
   await button(page, 'Play').click();
-  await startRun(page);
+  await expectRunStarted(page);
   await expect(notice(page)).toHaveText('THIS RUN IS NOT SAVED');
   await page.waitForTimeout(1000);
   await pause(page);
@@ -425,7 +426,7 @@ test('a save of a newer version is reported and never replaced without asking', 
   await expect(notice(page)).toContainText('NEWER VERSION · PLAY WILL NOT SAVE');
   await expect(button(page, 'Continue')).toHaveCount(0);
   await button(page, 'Play').click();
-  await startRun(page);
+  await expectRunStarted(page);
   await expect(notice(page)).toHaveText('THIS RUN IS NOT SAVED');
   await pause(page);
   await page.waitForTimeout(500);
@@ -509,7 +510,7 @@ test('a store that does not answer holds up Play only briefly', async ({ page })
   // Before the store itself gives up, after 5 seconds.
   expect(play.at - looking.at).toBeLessThan(4500);
   await button(page, 'Play').click();
-  await startRun(page);
+  await expectRunStarted(page);
   // Once the store has given up, the run says that it is not saved.
   await expect(notice(page)).toHaveText('THIS RUN IS NOT SAVED', { timeout: 20000 });
   expect(errors).toEqual([]);

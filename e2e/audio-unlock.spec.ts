@@ -29,7 +29,7 @@ test('after an interruption a tap wakes audio, late effects are dropped, new one
   await page.goto('/');
   await page.getByRole('button', { name: 'Play', exact: true }).tap();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).tap();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).tap();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })

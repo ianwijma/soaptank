@@ -826,6 +826,16 @@ export default function GameShell() {
       setSavedRun(found.status);
     }
   }
+  /**
+   * The menu's Play when there is no run to continue (plan, workstream F, "Quick play": "Play is
+   * quick play with the last-used enemy sources"): a normal run from the basic tank at once, with
+   * the sources the profile used last (a profile that never chose has the defaults the sources
+   * screen shows). The "Enemy sources" button opens that screen to change them.
+   */
+  function quickPlay() {
+    if (!profile) return;
+    beginRun(profile.enemySources, [], false, true);
+  }
   function openSources() {
     if (!menuMotion.open()) return;
     replaceSave.current = false;
@@ -1957,7 +1967,9 @@ export default function GameShell() {
                   if (menuMotion.busy || resuming.current) return;
                   if (name === 'play_btn') {
                     if (continues) void resumeRun();
-                    else if (savedRun !== 'unknown') openSources();
+                    else if (savedRun !== 'unknown') quickPlay();
+                  } else if (name === 'sources_btn') {
+                    if (savedRun !== 'unknown') openSources();
                   } else if (name === 'newGame_btn') {
                     if (!menuMotion.open()) return;
                     setOverlay('new-game');

@@ -6,7 +6,7 @@ import { expect, test } from './helpers/frame-paced-test';
 test('Info exit keeps the immediate pause key on the returned dialog', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
@@ -48,7 +48,7 @@ test(`tank information shows class attributes and returns to a frozen pause`, as
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click({ timeout: 60000 });
   await setStageScale(page, 1);
   await page
     .getByRole('dialog', { name: 'Enemy sources' })

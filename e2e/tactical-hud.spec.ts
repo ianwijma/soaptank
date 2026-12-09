@@ -42,7 +42,7 @@ test(`field readouts follow summoning, arrival, pause and draw size`, async ({ p
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click({ timeout: 60000 });
   await setStageScale(page, 1);
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page

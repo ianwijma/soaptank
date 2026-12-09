@@ -71,7 +71,9 @@ test('numeric registrations preserve authored placement/scale and stable symbol 
   // invented 902; New game has 901); the four authored ones are where and what they always were.
   // The sixth is the Workshop button of step 9 (decision 150), a stand-in as well (an invented 903).
   // (A Profiles button, an invented 900, stood between them from step 6 until decision 170.)
-  expect(MAIN_MENU.controls.map((p) => p.symbol)).toEqual([492, 494, 496, 500, 902, 903]);
+  // The seventh is the Enemy sources button of step 9 (workstream F, "Quick play"), a stand-in too
+  // (an invented 904): Play now starts a run, and this opens the sources screen.
+  expect(MAIN_MENU.controls.map((p) => p.symbol)).toEqual([492, 494, 496, 500, 902, 903, 904]);
   expect(MAIN_MENU.controls.map((p) => p.name)).toEqual([
     'play_btn',
     'settings_btn',
@@ -79,6 +81,7 @@ test('numeric registrations preserve authored placement/scale and stable symbol 
     'enemyCreator_btn',
     'arena_btn',
     'workshop_btn',
+    'sources_btn',
   ]);
   expect(MAIN_MENU.controls[0].matrix.a).toBe(3.399993896484375);
   expect(MAIN_MENU.controls[0].matrix.tx / 20).toBe(207.85);
@@ -147,4 +150,28 @@ test('the Workshop button sits in the row of Settings, to the right of the Test 
   // A press in its middle is the Workshop button, with or without a saved run.
   expect(menuTarget(middle(workshop), SAVED_MENU_CONTROLS)).toEqual({ name: 'workshop_btn' });
   expect(menuTarget(middle(workshop))).toEqual({ name: 'workshop_btn' });
+});
+test('the Enemy sources button stands on the right of Play, above the Enemy tank creator', () => {
+  const middle = (p: (typeof MAIN_MENU.controls)[number]) => ({
+    x: p.matrix.tx / 20 + (p.bounds.x + p.bounds.width / 2) * p.matrix.a,
+    y: p.matrix.ty / 20 + (p.bounds.y + p.bounds.height / 2) * p.matrix.d,
+  });
+  const [play, , , create, , , sources] = MAIN_MENU.controls;
+  expect(sources.name).toBe('sources_btn');
+  // The size of the other small buttons, in the column of the Enemy tank creator, clear above it.
+  expect(sources.bounds).toEqual(create.bounds);
+  expect(middle(sources).x).toBeCloseTo(middle(create).x, 5);
+  expect(sources.matrix.ty / 20 + sources.bounds.height).toBeLessThan(create.matrix.ty / 20);
+  // Clear of Play to its right, and inside the middle a phone held upright shows.
+  expect(sources.matrix.tx / 20).toBeGreaterThan(
+    play.matrix.tx / 20 + play.bounds.width * play.matrix.a,
+  );
+  const uprightLeft = (STAGE_WIDTH - UPRIGHT_WIDTH) / 2;
+  expect(sources.matrix.tx / 20).toBeGreaterThanOrEqual(uprightLeft);
+  expect(sources.matrix.tx / 20 + sources.bounds.width).toBeLessThanOrEqual(
+    STAGE_WIDTH - uprightLeft,
+  );
+  // A press in its middle is the Enemy sources button, with or without a saved run.
+  expect(menuTarget(middle(sources), SAVED_MENU_CONTROLS)).toEqual({ name: 'sources_btn' });
+  expect(menuTarget(middle(sources))).toEqual({ name: 'sources_btn' });
 });

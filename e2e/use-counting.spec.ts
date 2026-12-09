@@ -90,7 +90,7 @@ const sources = (page: Page) => page.getByRole('dialog', { name: 'Enemy sources'
 
 async function playWithSubscribed(page: Page, on: boolean) {
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   if (on) {
     await sources(page)
       .getByRole('checkbox', { name: /Subscribed tanks/ })
@@ -199,7 +199,7 @@ test('a tank taken on an upgrade screen counts for the run, once', async ({ page
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   await setStageScale(page, 1);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await sources(page).getByRole('button', { name: 'PLAY', exact: true }).click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
