@@ -3,8 +3,9 @@ import { builtInTanks } from './helpers/built-in-tanks';
 import { encodeFixtureBuild } from './helpers/tank-code';
 import { waitForMainMenu } from './helpers/main-menu';
 
-// Workstream G, G19: removed tanks leave the device the next time it is online. A subscription
-// whose tank the workshop no longer has is dropped, with a notice; with no answer nothing is.
+// Workstream G, G19 and decision 199: a subscription whose tank the workshop no longer has becomes
+// the player's own tank the next time the game is online, with no message; with no answer nothing
+// changes.
 const API_HOST = /^https:\/\/api-soaptank\.wijma\.cloud\//;
 const CODE = encodeFixtureBuild(builtInTanks.avatar_defaults[0]);
 const sub = (id: string, name: string) => ({
@@ -41,7 +42,10 @@ async function play(page: Page) {
   await waitForMainMenu(page);
 }
 
-test('a subscribed tank the workshop no longer has is dropped, and the player is told', async ({
+// Replaces "a subscribed tank the workshop no longer has is dropped, and the player is told"
+// (decision 199, 2026-12-09: a removed tank stays in the library as the player's own tank, and
+// nothing is said): same set-up, the other outcome.
+test('a subscribed tank the workshop no longer has stays as the player’s own tank, and nothing is said', async ({
   page,
 }) => {
   const seen: string[] = [];
@@ -60,16 +64,16 @@ test('a subscribed tank the workshop no longer has is dropped, and the player is
   });
   await withSubscriptions(page);
   await play(page);
-  await expect(page.locator('.address-notice')).toContainText(
-    'The tank Gone tank was removed from the workshop, so it left your tanks.',
-  );
-  // It tells of a tank that left the library, not of a link: no way to the workshop is offered.
-  await expect(
-    page.locator('.address-notice').getByRole('button', { name: 'WORKSHOP' }),
-  ).toHaveCount(0);
   await expect
     .poll(async () => (await stored(page)).subscriptions.map((s: { id: string }) => s.id))
     .toEqual(['kept-1']);
+  // The removed tank is an ordinary own tank now: the build of the version held, under its name,
+  // with no link to the workshop. The player is told nothing.
+  const profile = await stored(page);
+  expect(profile.tanks.map((tank: { name: string }) => tank.name)).toEqual(['Gone tank']);
+  expect(profile.tanks[0].sourceCode).toBe(CODE);
+  expect(profile.published ?? []).toEqual([]);
+  await expect(page.locator('.address-notice')).toHaveText('');
   expect(seen).toEqual(['/exists?tanks=kept-1,gone-1', '/tanks/gone-1']);
 });
 

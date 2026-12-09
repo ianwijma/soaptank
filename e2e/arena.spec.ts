@@ -652,7 +652,7 @@ test('the spawn list offers followed and weekly-pack tanks marked as an enemy, a
   expect(errors).toEqual([]);
 });
 
-test('a followed tank the workshop removed while the arena is open leaves the spawn list', async ({
+test('a followed tank the workshop removed while the arena is open moves to the player’s own tanks in the spawn list', async ({
   page,
 }) => {
   const errors = watchForPageErrors(page);
@@ -698,15 +698,23 @@ test('a followed tank the workshop removed while the arena is open leaves the sp
   ]);
   await select.selectOption('workshop:gone');
   answer();
-  await expect(page.locator('.address-notice')).toContainText('Gone foe');
-  // It is no longer offered, under no group (it is not the player's own tank), and not spawned.
+  // Decision 199: it leaves the subscribed tanks and stays as the player's own tank, which still
+  // fights, with no message. (Replaces the earlier expectation that it left the list with a notice.)
   await expect(select.locator('optgroup[label="Subscribed tanks"] option')).toHaveText([
     'Kept foe',
   ]);
-  await expect(select.locator('optgroup[label="My tanks"]')).toHaveCount(0);
-  await expect(select.locator('option', { hasText: 'Gone foe' })).toHaveCount(0);
+  await expect(page.locator('.address-notice')).toHaveText('');
+  // The arena in view keeps the list its World was made with; the next one lists the player's own
+  // tank (a tank of the profile), and it fights.
+  await page.goBack();
+  await waitForMainMenu(page);
+  await enter(page);
+  const own = panel(page).getByRole('combobox', { name: 'Enemy' });
+  await expect(own.locator('optgroup[label="My tanks"] option')).toHaveText(['Gone foe']);
+  await expect(own.locator('optgroup[label="Subscribed tanks"] option')).toHaveText(['Kept foe']);
+  await own.selectOption({ label: 'Gone foe' });
   await button(page, 'Spawn enemy').click();
-  expect(await standingFoes(page)).not.toContain('Gone foe');
+  await expect.poll(() => standingFoes(page)).toContain('Gone foe');
   expect(errors).toEqual([]);
 });
 

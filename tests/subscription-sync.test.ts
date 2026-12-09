@@ -62,7 +62,16 @@ class Workshop {
           throw new WorkshopError('not-found', 'no');
         return answer(id, version ?? latest, latest);
       },
-    }) as WorkshopClient;
+      // What the start-up check asks (decision 199): which of these tanks the workshop still has.
+      exists: async (ids: readonly string[]) => {
+        if (this.down) throw new WorkshopError('unreachable', 'down');
+        return {
+          exist: ids.filter((id) => this.tanks.has(id) && !this.gone.has(id)),
+          latest: new Map<string, number>(),
+          publisher: new Map<string, string>(),
+        };
+      },
+    }) as unknown as WorkshopClient;
 }
 
 const answer = (id: string, shown: number, latest: number) =>

@@ -20,6 +20,7 @@ import type { Profile } from '../core/types';
 import { AccountError, type AccountClient } from './account-client';
 import type { SyncHost, SyncOutcome, SyncStatus } from './library-sync';
 import { WorkshopError, workshop, type WorkshopClient } from './workshop-client';
+import { keepRemovedProfile, removedSubscriptions } from './workshop-removed';
 
 /**
  * The subscription sync (decision 185), the part that talks: one pass reads the account's
@@ -32,7 +33,9 @@ import { WorkshopError, workshop, type WorkshopClient } from './workshop-client'
  * tank that comes down is read from the workshop's own answer for that version, the way the
  * version picker reads it. A tank the workshop does not know (it was removed, or the version is
  * gone) is not taken down and not deleted from the account: it is left for a device that holds it
- * to drop at start-up (`workshop-removed.ts`), exactly as that device would on its own. Nothing
+ * to turn into the player's own tank at start-up (`workshop-removed.ts`, decision 199): the row
+ * leaves the account when that device's subscription goes (a delete like any other), and the tank
+ * reaches the other devices through the library sync. Nothing
  * here is ever worse than offline: no call at all is made for a player who is logged out.
  *
  * The device remembers what both sides agreed on in its own storage, by profile id (never in the
@@ -318,13 +321,23 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
       case 'pull-delete': {
         // Changed by the player since the plan: kept (the next pass sees a change against a delete).
         if (!stillPlanned(op.id)) return;
-        if (current(op.id)) {
+        const mine = current(op.id);
+        if (mine) {
+          // The row left the account because another device unsubscribed, or because it turned the
+          // removed tank into its own (decision 199). In the second case the tank must not be lost
+          // here: when the workshop says it is gone, this device keeps it as its own as well (the
+          // same tank if the library sync brought it down already). No answer, or an answer that
+          // the tank exists: an unsubscribe, as before.
+          const [gone] = await removedSubscriptions([mine], workshopClient);
+          if (!stillPlanned(op.id)) return;
           host.apply((profile) =>
-            stampLibrary(
-              { ...profile, subscriptions: unsubscribe(profile.subscriptions, op.id) },
-              subscribedKey(op.id),
-              0,
-            ),
+            gone
+              ? keepRemovedProfile(profile, [{ id: op.id }]).profile
+              : stampLibrary(
+                  { ...profile, subscriptions: unsubscribe(profile.subscriptions, op.id) },
+                  subscribedKey(op.id),
+                  0,
+                ),
           );
           result.deleted += 1;
         }

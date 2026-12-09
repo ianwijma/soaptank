@@ -9,6 +9,7 @@ import {
   type SyncOutcome,
   type SyncStatus,
 } from '@/game/services/library-sync';
+import { withLibraryLock } from '@/game/services/library-lock';
 import { browserSubSyncStore, stateOf, syncSubscriptions } from '@/game/services/subscription-sync';
 import type { Subscription } from '@/game/core/subscriptions';
 
@@ -126,8 +127,7 @@ export function useLibrarySync({
       // One pass at a time across the tabs of this device: they share the links, and two passes
       // would send the same new tank twice. A tab that waits reads the links fresh when its turn
       // comes.
-      const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-      outcome = locks ? await locks.request('soaptank-library-sync', pass) : await pass();
+      outcome = await withLibraryLock(pass);
     } catch {
       // A pass that fails in a way nobody planned changes nothing more; the next one tries again.
       outcome = null;

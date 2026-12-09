@@ -1,0 +1,409 @@
+import { describe, expect, test } from 'bun:test';
+import type { AccountSubscription, LibraryTank } from '../src/game/core/account-api';
+import type { SubRecord } from '../src/game/core/subscription-sync';
+import type { SyncRecord } from '../src/game/core/library-sync';
+import { defaultProfile } from '../src/game/core/profile-validation';
+import { subscriptionOf } from '../src/game/core/subscriptions';
+import { encodeBuildCode } from '../src/game/core/tank-code-v2';
+import type { Profile } from '../src/game/core/types';
+import { readWorkshopTank } from '../src/game/core/workshop-api';
+import { AccountError } from '../src/game/services/account-client';
+import { syncLibrary, type SyncHost, type SyncStore } from '../src/game/services/library-sync';
+import { syncSubscriptions, type SubSyncStore } from '../src/game/services/subscription-sync';
+import { WorkshopError, type WorkshopClient } from '../src/game/services/workshop-client';
+import { subscribeProfile } from '../src/game/services/workshop-library';
+import { keepRemovedProfile } from '../src/game/services/workshop-removed';
+
+/**
+ * Decision 199: a removed tank stays as the player's own, on every device, once. Two devices of one
+ * account, the library and the subscription sync (one pass is both, as `use-library-sync.ts` runs
+ * them), and the workshop that has removed a tank. What a device does at start-up is
+ * `keepRemovedProfile`; what is single is decided by the sync (the same name and code are linked,
+ * not copied).
+ */
+
+const part = (type: number, x = 0) => ({ type, x, y: 0, rotation: 0, scale: 10000, twin: -1 });
+const CODE = (n: number) =>
+  encodeBuildCode({ enemy: true, player: true, parts: [part(1003), part(2001, 500 + n)] });
+const T0 = 1_700_000_000_000;
+
+const tankPage = (id: string, version = 1) =>
+  readWorkshopTank({
+    id,
+    name: `Tank ${id}`,
+    publisher: { id: 'pub', handle: 'ann' },
+    latestVersion: version,
+    uses: { total: 7, recent: 1 },
+    createdAt: 1000,
+    updatedAt: 2000,
+    version: {
+      version,
+      changeNote: null,
+      publishedAt: 1000,
+      tier: 1,
+      usableAsEnemy: true,
+      usableByPlayer: true,
+      code: CODE(Number(id.replace(/\D/g, '')) || 1),
+      fromLevel: 4,
+      stats: null,
+      statsVersion: 1,
+    },
+    versions: [
+      {
+        version,
+        changeNote: null,
+        publishedAt: 1000,
+        tier: 1,
+        usableAsEnemy: true,
+        usableByPlayer: true,
+      },
+    ],
+  });
+
+/** The workshop: its tanks are there until `remove` says a moderator took one. */
+class Workshop {
+  gone = new Set<string>();
+  remove(id: string) {
+    this.gone.add(id);
+  }
+  client = (): WorkshopClient =>
+    ({
+      tank: async (id: string, version?: number) => {
+        if (this.gone.has(id)) throw new WorkshopError('not-found', 'no');
+        return tankPage(id, version ?? 1);
+      },
+      exists: async (ids: readonly string[]) => ({
+        exist: ids.filter((id) => !this.gone.has(id)),
+        latest: new Map<string, number>(),
+        publisher: new Map<string, string>(),
+      }),
+    }) as unknown as WorkshopClient;
+}
+
+/** One account: its library and its subscriptions. */
+class Account {
+  tanks: LibraryTank[] = [];
+  subs = new Map<string, AccountSubscription>();
+  order: string[] = [];
+  down = false;
+  /** The account library takes no more tanks (`library_full`). */
+  libraryFull = false;
+  clock = T0;
+  private next = 1;
+  private guard() {
+    if (this.down) throw new AccountError('unreachable', 'down');
+  }
+  library = {
+    list: async () => {
+      this.guard();
+      return [...this.tanks];
+    },
+    add: async (tank: { name: string; code: string }) => {
+      this.guard();
+      if (this.libraryFull) throw new AccountError('refused', 'full', 409, 'library_full');
+      const made = { id: `r${this.next++}`, ...tank, createdAt: this.clock };
+      this.tanks.unshift(made);
+      return made;
+    },
+    replace: async (id: string, tank: { name: string; code: string }) => {
+      this.guard();
+      const at = this.tanks.findIndex((held) => held.id === id);
+      if (at < 0) throw new AccountError('refused', 'no', 404, 'not_found');
+      this.tanks[at] = { id, ...tank, createdAt: this.clock };
+      return this.tanks[at]!;
+    },
+    remove: async (id: string) => {
+      this.guard();
+      const before = this.tanks.length;
+      this.tanks = this.tanks.filter((held) => held.id !== id);
+      if (this.tanks.length === before) throw new AccountError('refused', 'no', 404, 'not_found');
+    },
+  };
+  subscriptions = {
+    list: async () => {
+      this.guard();
+      return this.order.map((id) => this.subs.get(id)!).filter(Boolean);
+    },
+    put: async (
+      id: string,
+      state: { version: number; seenVersion: number; pack: string | null },
+    ) => {
+      this.guard();
+      if (!this.subs.has(id)) this.order.push(id);
+      const row = { id, ...state, changedAt: this.clock };
+      this.subs.set(id, row);
+      return row;
+    },
+    remove: async (id: string) => {
+      this.guard();
+      if (!this.subs.delete(id)) throw new AccountError('refused', 'no', 404, 'not_found');
+      this.order = this.order.filter((held) => held !== id);
+    },
+  };
+}
+
+let logins = 0;
+class Device {
+  profile: Profile;
+  links: Record<string, SyncRecord> = {};
+  records: Record<string, SubRecord> = {};
+  clock = T0;
+  constructor(
+    readonly account: Account,
+    readonly workshop: Workshop,
+    id: string,
+    readonly accountId: string,
+  ) {
+    this.profile = { ...defaultProfile(), id, name: 'Ann' };
+  }
+  host: SyncHost = {
+    profile: () => this.profile,
+    apply: (change) => {
+      this.profile = change(this.profile);
+    },
+    deleted: () => {},
+  };
+  private tanksStore: SyncStore = {
+    read: (id) => this.links[id] ?? null,
+    write: (id, record) => {
+      this.links[id] = structuredClone(record);
+    },
+  };
+  private subsStore: SubSyncStore = {
+    read: (id) => this.records[id] ?? null,
+    write: (id, record) => {
+      this.records[id] = structuredClone(record);
+    },
+  };
+  /** One pass, as the game runs it: the tanks, then the subscriptions. */
+  async sync() {
+    this.clock += 10 * 60 * 1000;
+    const tanks = await syncLibrary({
+      client: this.account,
+      store: this.tanksStore,
+      accountId: this.accountId,
+      host: this.host,
+      now: () => this.clock,
+    });
+    if (tanks.status !== 'done') return tanks;
+    return syncSubscriptions({
+      client: this.account,
+      store: this.subsStore,
+      accountId: this.accountId,
+      host: this.host,
+      now: () => this.clock,
+      workshop: this.workshop.client,
+    });
+  }
+  /** A pass that stops after the tanks (the subscription delete has not gone up yet). */
+  async syncTanksOnly() {
+    this.clock += 10 * 60 * 1000;
+    return syncLibrary({
+      client: this.account,
+      store: this.tanksStore,
+      accountId: this.accountId,
+      host: this.host,
+      now: () => this.clock,
+    });
+  }
+  subscribe(id: string) {
+    this.profile = subscribeProfile(this.profile, subscriptionOf(tankPage(id)), T0).profile;
+  }
+  /** The start-up check found these removed (the workshop answered "no such tank"). */
+  startUpFinds(...ids: string[]) {
+    // A tank is found removed because a moderator removed it: from here the workshop has no such tank.
+    for (const id of ids) this.workshop.remove(id);
+    this.profile = keepRemovedProfile(
+      this.profile,
+      ids.map((id) => ({ id })),
+    ).profile;
+  }
+  names() {
+    return this.profile.tanks.map((tank) => tank.name).sort();
+  }
+  subs() {
+    return this.profile.subscriptions.map((held) => held.id);
+  }
+}
+
+function world() {
+  const account = new Account();
+  const accountId = `acc-${++logins}`;
+  const workshop = new Workshop();
+  const a = new Device(account, workshop, 'pa', accountId);
+  const b = new Device(account, workshop, 'pb', accountId);
+  return { account, workshop, a, b };
+}
+
+/** Everything settled: more passes change nothing on either device or in the account. */
+async function settle(a: Device, b: Device) {
+  for (let i = 0; i < 3; i++) {
+    await a.sync();
+    await b.sync();
+  }
+}
+
+describe('a removed tank on two devices of one account (decision 199)', () => {
+  test('both find it removed at start-up: each ends with one own tank, the account with one, and no subscription anywhere', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    expect(b.subs()).toEqual(['t1']);
+
+    // The tank is removed. A starts first and syncs; B, a moment later, finds the same.
+    a.startUpFinds('t1');
+    await a.sync();
+    expect(account.tanks.map((tank) => tank.name)).toEqual(['Tank t1']);
+    expect([...account.subs.keys()]).toEqual([]);
+    b.startUpFinds('t1');
+    await settle(a, b);
+
+    expect(a.names()).toEqual(['Tank t1']);
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(account.tanks).toHaveLength(1);
+    expect(a.subs()).toEqual([]);
+    expect(b.subs()).toEqual([]);
+    expect(account.subs.size).toBe(0);
+  });
+
+  test('the same at the same time: both convert before either has synced, and still one tank is left', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    a.startUpFinds('t1');
+    b.startUpFinds('t1');
+    // A passes first: its tank goes up. B's pass then finds the same name and code and links them.
+    await a.sync();
+    await b.sync();
+    await settle(a, b);
+    expect(account.tanks).toHaveLength(1);
+    expect(a.names()).toEqual(['Tank t1']);
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(account.subs.size).toBe(0);
+  });
+
+  test('a device that syncs before its own start-up check gets the tank from the account, and the check then makes none', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    a.startUpFinds('t1');
+    await a.sync();
+    // B: the pass comes first (the tank comes down, the subscription follows the account) ...
+    await b.sync();
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(b.subs()).toEqual([]);
+    // ... and the check, which still names the tank, finds no subscription to turn into one.
+    b.startUpFinds('t1');
+    await settle(a, b);
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(account.tanks).toHaveLength(1);
+  });
+
+  test('the tank came down while this device still held the subscription: the start-up check keeps that tank and makes no second one', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    // A converts and its tank goes up, but its subscription delete has not (the pass stopped).
+    a.startUpFinds('t1');
+    await a.syncTanksOnly();
+    expect(account.tanks).toHaveLength(1);
+    expect([...account.subs.keys()]).toEqual(['t1']);
+    // B's tanks pass brings the tank down while the account still lists the subscription.
+    await b.syncTanksOnly();
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(b.subs()).toEqual(['t1']);
+    // B's start-up check then finds the removal: the tank it holds is the one that stays.
+    b.startUpFinds('t1');
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(b.subs()).toEqual([]);
+    await settle(a, b);
+    expect(account.tanks).toHaveLength(1);
+    expect(a.names()).toEqual(['Tank t1']);
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(account.subs.size).toBe(0);
+  });
+
+  test('an account library that is full: the device that did not convert keeps the tank too, when the row goes', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    account.libraryFull = true;
+    a.startUpFinds('t1');
+    await a.sync();
+    // The tank is on A only; the row has left the account.
+    expect(a.names()).toEqual(['Tank t1']);
+    expect(account.tanks).toEqual([]);
+    expect([...account.subs.keys()]).toEqual([]);
+    // B follows the row's delete, but the workshop says the tank is gone: B keeps it as its own.
+    await b.sync();
+    expect(b.subs()).toEqual([]);
+    expect(b.names()).toEqual(['Tank t1']);
+  });
+
+  test('a subscription another device unsubscribed from is still just removed here, when the tank exists', async () => {
+    const { a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    a.profile = { ...a.profile, subscriptions: [] };
+    await settle(a, b);
+    expect(b.subs()).toEqual([]);
+    expect(b.names()).toEqual([]);
+  });
+
+  test('deleting the tank on one device removes it on the other, and it does not come back', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    a.startUpFinds('t1');
+    b.startUpFinds('t1');
+    await settle(a, b);
+    expect(a.names()).toEqual(['Tank t1']);
+
+    a.profile = { ...a.profile, tanks: [] };
+    await a.sync();
+    expect(account.tanks).toEqual([]);
+    await b.sync();
+    expect(b.names()).toEqual([]);
+    await settle(a, b);
+    expect(a.names()).toEqual([]);
+    expect(b.names()).toEqual([]);
+    expect(account.tanks).toEqual([]);
+    expect(account.subs.size).toBe(0);
+  });
+
+  test('with the account out of reach the tank stays on the device and goes up later', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    account.down = true;
+    a.startUpFinds('t1');
+    expect((await a.sync()).status).toBe('offline');
+    expect(a.names()).toEqual(['Tank t1']);
+    account.down = false;
+    await settle(a, b);
+    expect(account.tanks.map((tank) => tank.name)).toEqual(['Tank t1']);
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(account.subs.size).toBe(0);
+  });
+
+  test('a tank that was never removed is not touched, and the one removed leaves only its own row', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    a.subscribe('t2');
+    await a.sync();
+    await b.sync();
+    a.startUpFinds('t1');
+    await settle(a, b);
+    expect(account.tanks.map((tank) => tank.name)).toEqual(['Tank t1']);
+    expect([...account.subs.keys()]).toEqual(['t2']);
+    expect(b.subs()).toEqual(['t2']);
+    expect(b.names()).toEqual(['Tank t1']);
+  });
+});
