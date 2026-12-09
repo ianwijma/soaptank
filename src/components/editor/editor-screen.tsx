@@ -117,18 +117,18 @@ function withKeptRoles(design: TankDesign, roles: TankRoles | null): TankDesign 
   }
 }
 /**
- * Whether the editor opens on the very build the library was last given (`savedBuild`, the tank a
- * Save wrote): the parts, the name and the roles are those. A draft made after the save differs, so
- * the work is then unsaved, as it was.
+ * What the library was last given, as the editor compares it (`savedAt`): the parts, the name and
+ * the roles of the tank a Save wrote. An editor that comes back from the arena starts from it, so
+ * "saved" is true exactly while the work is that build (an undo back to it included), as before
+ * the arena; a draft made after the save differs, so the work is then unsaved.
  */
-function opensOnSavedBuild(initial: TankDesign, savedBuild: TankDesign | null | undefined) {
-  if (!savedBuild) return false;
-  return (
-    JSON.stringify(initial.parts) === JSON.stringify(savedBuild.parts) &&
-    initial.name.trim() === savedBuild.name &&
-    initial.avatar === savedBuild.avatar &&
-    JSON.stringify(savedRoles(initial)) === JSON.stringify(savedRoles(savedBuild))
-  );
+function savedAtOf(saved: TankDesign) {
+  const roles = savedRoles(saved) ?? { enemy: !saved.avatar, player: saved.avatar };
+  return {
+    parts: JSON.stringify(saved.parts),
+    name: saved.name,
+    roles: JSON.stringify({ enemy: roles.enemy, player: roles.player }),
+  };
 }
 /** The mirror mode new parts are placed with until the player picks one: today's top-bottom. */
 const FIRST_MIRROR_MODE: MirrorMode = 'top-bottom';
@@ -277,9 +277,7 @@ export function EditorScreen({
   // The publish flow, open on the saved tank it publishes (null: closed).
   const [publishing, setPublishing] = useState<PublishTarget | null>(null);
   // The tank the last save wrote to the library, for Publish to take.
-  const savedTank = useRef<TankDesign | null>(
-    opensOnSavedBuild(initial, savedBuild) ? (savedBuild ?? null) : null,
-  );
+  const savedTank = useRef<TankDesign | null>(savedBuild ?? null);
   // The roles the player ticked in the Save step (decision 40): null until they have (or the
   // tank's code holds some), then the tank is saved with both marks in its code. Until then the
   // boxes show the one role the tank has. A brand-new tank has both ticked from the start (169).
@@ -600,15 +598,8 @@ export function EditorScreen({
   // those (an undo back to them counts), so Save is not pressed twice for one tank.
   // The parts are compared by value: an undo gives back a copy of them, not the same array.
   const [savedAt, setSavedAt] = useState<{ parts: string; name: string; roles: string } | null>(
-    // Back from a test in the arena on a build that was saved: it is saved still.
-    () =>
-      opensOnSavedBuild(initial, savedBuild)
-        ? {
-            parts: JSON.stringify(design.parts),
-            name: design.name,
-            roles: JSON.stringify(roles ?? { enemy: !design.avatar, player: design.avatar }),
-          }
-        : null,
+    // Back from a test in the arena after a save: what was saved is the build it compares with.
+    () => (savedBuild ? savedAtOf(savedBuild) : null),
   );
   const partsNow = useMemo(() => JSON.stringify(design.parts), [design.parts]);
   // The roles count too: ticking a box after a save makes the work unsaved again.
