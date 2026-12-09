@@ -74,6 +74,10 @@ test(`a full growth bar opens four suggested cards; Browse lists every tank; sta
   await expect(choose.first()).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(menu).toBeVisible();
+  // No "SOON Workshop tanks" footer (plan, workstream H, "As the player's tank": subscribed tanks
+  // are already among the choices).
+  await expect(menu).not.toContainText('SOON');
+  await expect(menu).not.toContainText('Workshop tanks');
 
   // Browse: a panel with every usable tank in groups by tier; the screen behind it is inert.
   const browse = menu.getByRole('button', { name: /^Browse and search all \d+ tanks/ });
