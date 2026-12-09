@@ -2529,6 +2529,7 @@ export default function GameShell() {
           onPacksSeen={markPacksSeen}
           onImportTank={copyToLibrary}
           onTryTank={tryCodeInArena}
+          onEditTank={editAsDraft}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
           backLabel={workshopFrom === 'library' ? 'My tanks' : 'Menu'}
           onBack={() => showScreen(workshopFrom === 'library' ? 'library' : 'menu')}
