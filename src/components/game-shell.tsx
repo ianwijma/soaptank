@@ -54,6 +54,7 @@ import type { TankPageHandlers } from './workshop/tank-page';
 import type { PackHandlers } from './workshop/pack-install';
 import { installedText, installedWeek, leftText, packMembers } from '@/game/core/pack-install';
 import { WORKSHOP_TANK_GONE, loadWorkshopTank } from '@/game/services/workshop-open';
+import { continuesOwnTank } from '@/game/core/workshop-open';
 import type { Subscription } from '@/game/core/subscriptions';
 import {
   copySubscription,
@@ -1890,8 +1891,27 @@ export default function GameShell() {
     },
     // "Open in editor" (decision 179): the version shown opens as an unsaved copy, by the one path
     // the code windows use too (`editAsDraft`). The editor's Back and the browser's Back return to
-    // this page, which `workshopPlace` still names.
+    // this page, which `workshopPlace` still names. On the player's own published tank it continues
+    // the tank instead (decision 214): the one path of the address `?tank=<own id>[&version=<n>]`
+    // (`openWorkshopTank`), with the version the page shows named when it is not the latest.
     onEdit: (tank) => {
+      if (
+        profile &&
+        continuesOwnTank(
+          profile,
+          accountView.state.status === 'in' ? accountView.state.account.id : null,
+          tank,
+        )
+      ) {
+        const shown = tank.version.version;
+        openWorkshopTank(
+          workshopTankKey({
+            id: tank.id,
+            version: shown === tank.latestVersion ? undefined : shown,
+          }),
+        );
+        return '';
+      }
       const draft = subscriptionDraft(subscriptionOf(tank));
       if (!draft) return 'This tank cannot be read by this version of the game.';
       editAsDraft(draft);

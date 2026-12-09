@@ -32,6 +32,25 @@ export type WorkshopOpening =
   | { kind: 'subscribed'; subscription: Subscription }
   | { kind: 'fetch'; reference: WorkshopReference };
 
+/**
+ * Whether "Open in editor" on a tank's page continues the tank (decision 214): the player's own
+ * published tank opens as its working copy, the same as the address `?tank=<own id>` (`own`,
+ * `own-version`), and Publish makes the next version. Own means the logged-in account is the
+ * tank's publisher (so logged out, or as another account, the tank is someone else's and opens as
+ * an unlinked copy, decision 179) and this device still holds the tank it published: the working
+ * copy is the library tank, which another device's tank is not (UNCONFIRMED: a tank published on
+ * another device opens as an unlinked copy here too).
+ */
+export function continuesOwnTank(
+  profile: Pick<Profile, 'published' | 'tanks'>,
+  accountId: string | null,
+  tank: { id: string; publisher: { id: string | null } },
+): boolean {
+  return (
+    accountId !== null && tank.publisher.id === accountId && ownPublished(profile, tank.id) !== null
+  );
+}
+
 export function openWorkshopReference(
   profile: Pick<Profile, 'published' | 'tanks' | 'subscriptions'>,
   reference: WorkshopReference,

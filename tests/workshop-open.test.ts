@@ -10,7 +10,7 @@ import {
 import type { Subscription } from '../src/game/core/subscriptions';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
 import type { TankDesign } from '../src/game/core/types';
-import { openWorkshopReference } from '../src/game/core/workshop-open';
+import { continuesOwnTank, openWorkshopReference } from '../src/game/core/workshop-open';
 import { STARTER } from '../src/game/data/catalog';
 
 const own = (id: string): TankDesign => ({ ...STARTER, id, name: id });
@@ -210,5 +210,36 @@ describe('what a workshop address opens', () => {
 
   test('an own tank whose library tank is gone is no longer own', () => {
     expect(openWorkshopReference({ ...base, tanks: [] }, { id: 'mine' }).kind).toBe('fetch');
+  });
+});
+
+describe('"Open in editor" on a tank page: the player’s own tank continues (decision 214)', () => {
+  const profile = {
+    ...defaultProfile(),
+    tanks: [own('L1')],
+    published: [{ id: 'mine', localId: 'L1', version: 3 }],
+  };
+  const page = (id: string, publisher: string | null) => ({ id, publisher: { id: publisher } });
+
+  test('the logged-in account is the publisher and the device holds the tank it published', () => {
+    expect(continuesOwnTank(profile, 'acc-1', page('mine', 'acc-1'))).toBe(true);
+  });
+  test('logged out, or as another account, the tank is someone else’s: an unlinked copy', () => {
+    expect(continuesOwnTank(profile, null, page('mine', 'acc-1'))).toBe(false);
+    expect(continuesOwnTank(profile, 'acc-2', page('mine', 'acc-1'))).toBe(false);
+  });
+  test('another player’s tank, or one whose publisher is gone, is never continued', () => {
+    expect(continuesOwnTank(profile, 'acc-1', page('mine', 'acc-9'))).toBe(false);
+    expect(continuesOwnTank(profile, 'acc-1', page('mine', null))).toBe(false);
+    // Not published from this device (no link): there is no working copy to continue.
+    expect(continuesOwnTank(profile, 'acc-1', page('elsewhere', 'acc-1'))).toBe(false);
+  });
+  test('a tank whose library tank is gone is not continued', () => {
+    expect(continuesOwnTank({ ...profile, tanks: [] }, 'acc-1', page('mine', 'acc-1'))).toBe(false);
+  });
+  test('the rule that decides "own" opens the same way as the address does', () => {
+    // The page asks for what the address `?tank=mine` asks for: the working copy, linked.
+    expect(openWorkshopReference(profile, { id: 'mine' }).kind).toBe('own');
+    expect(openWorkshopReference(profile, { id: 'mine', version: 2 }).kind).toBe('own-version');
   });
 });
