@@ -1,5 +1,6 @@
 import type { TankDesign } from './types';
 import { BUILTIN_TANK_IDS } from './profile-validation';
+import { subscriptionTankId } from './subscriptions';
 import { upgradeWeaponLine } from './upgrade-screen';
 import type { UsableTank } from '../simulation/usable-tanks';
 
@@ -32,6 +33,16 @@ export const BROWSE_FILTERS: readonly { filter: BrowseFilter; label: string }[] 
   { filter: 'builtin', label: 'Built-in' },
   { filter: 'mine', label: 'My tanks' },
 ];
+
+/**
+ * What a row of the Browse list calls where a tank comes from (decision 202): a built-in tank,
+ * a subscribed workshop tank ("Subscribed"), or the player's own ("My tank"). A subscribed tank
+ * stays under the "My tanks" filter; there is no filter of its own.
+ */
+export function tankSourceLabel(id: string): 'Built-in' | 'Subscribed' | 'My tank' {
+  if (BUILTIN_TANK_IDS.has(id)) return 'Built-in';
+  return id.startsWith(subscriptionTankId('')) ? 'Subscribed' : 'My tank';
+}
 
 /** The text a search looks in: the name, the author, the tier and the three weapon lines. */
 function searchText(usable: UsableTank): string {

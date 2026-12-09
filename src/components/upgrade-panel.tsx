@@ -2,13 +2,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { UpgradeMenu } from '@/game/services/upgrade-menu';
 import type { TankDesign } from '@/game/core/types';
-import { BUILTIN_TANK_IDS } from '@/game/core/profile-validation';
 import { upgradeWeaponLine } from '@/game/core/upgrade-screen';
 import {
   BROWSE_FILTERS,
   filterTanks,
   groupByTier,
   favoriteTanksOf,
+  tankSourceLabel,
   type BrowseFilter,
   type TierGroup,
 } from '@/game/core/upgrade-list';
@@ -474,7 +474,7 @@ function Group({
                 <span className="upgrade-row-name">
                   <b>{tank.name}</b>
                   <small>
-                    Tier {group.tier} · {BUILTIN_TANK_IDS.has(tank.id) ? 'Built-in' : 'My tank'}
+                    Tier {group.tier} · {tankSourceLabel(tank.id)}
                   </small>
                 </span>
                 <WeaponLines tank={tank} className="upgrade-row-lines" />
