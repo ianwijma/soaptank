@@ -77,10 +77,8 @@ for (const shown of PAGES) {
     const errors = watchForPageErrors(page);
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await stubShareWindow(page);
-    // A desktop: the browser may have a share window, the panel still only copies.
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
-    });
+    // A desktop: the browser may have a share window (stubbed above), the panel still only copies
+    // because the pointer is not a touch one.
     await openWorkshop(page, shown.address);
     await shown.open(page).click();
     const dialog = panel(page, shown.dialog);
@@ -176,6 +174,7 @@ test('a subscribed tank in My tanks has Share, which gives the link of the versi
   const link = `${origin(page)}/workshop/tank/duck/version/6`;
   await expect(dialog.getByLabel('Tank link')).toHaveValue(link);
   await dialog.getByRole('button', { name: 'COPY LINK' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Tank link copied.');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
   await dialog.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(dialog).toHaveCount(0);
