@@ -15,7 +15,7 @@ export function AddressNotice({
 }) {
   // The live region is always there, so that its text is announced when it appears.
   return (
-    <div className="address-notice" aria-live="polite">
+    <div className="address-notice" aria-live="polite" data-workshop={onWorkshop ? '' : undefined}>
       {text ? (
         <>
           <span>{text}</span>

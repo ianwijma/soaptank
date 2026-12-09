@@ -389,7 +389,7 @@ p {
   flex: 1 1 14em;
 }
 @media (max-width: 600px) {
-  .address-notice > span {
+  .address-notice[data-workshop] > span {
     flex-basis: 100%;
   }
 }

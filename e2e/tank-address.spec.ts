@@ -114,6 +114,23 @@ test('the notice for a tank that is not on this device offers the workshop, and 
   expect(errors).toEqual([]);
 });
 
+test('the notice that offers the workshop goes when the player leaves the screen it was for', async ({
+  page,
+}) => {
+  await withLibrary(page);
+  await page.goto('/editor?tank=local:L99999999');
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(notice(page).getByRole('button', { name: 'WORKSHOP' })).toBeVisible();
+  await page
+    .getByLabel('Editor tools')
+    .getByRole('button', { name: /^(Menu|Library)$/ })
+    .click();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  // Left behind, the button would act on a screen it knows nothing about.
+  await expect(page.locator('.address-notice')).toBeEmpty();
+});
+
 test('the same notice in the arena offers the workshop too', async ({ page }) => {
   await withLibrary(page);
   await page.goto('/arena?tank=local:L99999999');

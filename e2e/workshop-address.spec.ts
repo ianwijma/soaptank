@@ -278,6 +278,11 @@ test('an enemy the workshop does not have says so, and the arena opens on the ta
   await expect.poll(() => arenaAt(page).enemy).toBeNull();
   expect(arenaAt(page).tank).toBe('remote');
   expect(errors).toEqual([]);
+  // A tank gone from the workshop offers the workshop, in the arena too (plan, "Removed or
+  // missing tanks"); the arena's field is dropped as it opens.
+  await notice(page).getByRole('button', { name: 'WORKSHOP' }).click();
+  await expect(page.getByTestId('workshop-screen')).toBeVisible();
+  await expect(page.locator('.address-notice')).toBeEmpty();
 });
 
 test('Restart in the arena starts the field over and the address stops naming the opponent', async ({
