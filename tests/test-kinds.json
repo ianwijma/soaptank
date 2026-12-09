@@ -250,6 +250,7 @@
     "viewer-storage.test.ts": "engine",
     "wave-rule-membership.test.ts": "engine",
     "wave-selection.test.ts": "engine",
+    "weekly-pack-carry-over.test.ts": "engine",
     "weekly-pack-source.test.ts": "engine",
     "weapon-aim.test.ts": "engine",
     "weapon-targets.test.ts": "engine",

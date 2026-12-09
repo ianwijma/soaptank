@@ -86,7 +86,7 @@ test('a fresh browser has nothing to choose: Play is one click and makes the one
   expect(fit.height).toBe(450);
   expect(fit.bottom).toBeLessThanOrEqual(450);
   await play(page);
-  expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ version: 10, name: 'Player' });
+  expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ version: 11, name: 'Player' });
   expect(await item(page, SELECTED)).toBe('1');
   expect(errors).toEqual([]);
 });

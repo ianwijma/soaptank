@@ -8,7 +8,7 @@ import { encodeBuildCode, isBuildCode } from './tank-code-v2';
 import type { TankPart } from './types';
 
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 10;
+export const PROFILE_VERSION = 11;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -95,6 +95,26 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
   // 9 -> 10: the profile can subscribe to workshop tanks, and keeps when each library entry was
   // last changed. An older profile has no subscriptions and no times: its tanks count as oldest.
   (stored) => ({ ...stored, subscriptions: [], libraryChanged: {} }),
+  // 10 -> 11 (decision 176): the weekly pack became an enemy source of its own, apart from the
+  // subscribed tanks (decision 173). A profile that had "Subscribed tanks" ticked gets "Weekly
+  // pack" ticked too, once, so its fights do not change; the step never runs again, so a player who
+  // unticks it keeps it unticked. A profile without the subscribed source is left as it is. The
+  // ids are written out: a step keeps meaning what it meant on the day it was written.
+  (stored) => {
+    const choice = stored.enemySources as { sources?: unknown } | null | undefined;
+    const sources = choice && typeof choice === 'object' ? choice.sources : undefined;
+    if (
+      !Array.isArray(sources) ||
+      !sources.includes('subscribed') ||
+      sources.includes('weekly-pack')
+    )
+      return stored;
+    // Room is kept for it: a stored list never held more than 200 ids when this step was written.
+    return {
+      ...stored,
+      enemySources: { ...choice, sources: [...sources.slice(0, 199), 'weekly-pack'] },
+    };
+  },
 ];
 
 /** The new code (`ST2.…`) of a stored design's parts and role, or null when they are no build. */

@@ -61,6 +61,8 @@ function savedEnemySources(record: unknown): EnemySources | null {
   const stored = checkpoint?.enemySources as { mix?: unknown; sources?: unknown } | undefined;
   if (!stored || typeof stored !== 'object' || !Array.isArray(stored.sources)) return null;
   if (!SOURCE_MIXES.some((mix) => mix === stored.mix)) return null;
+  // No carry-over of the weekly pack here (decision 176): that happens once, in the profile's
+  // upgrade. A save of an older checkpoint format restarts with the sources it had.
   const choice = validEnemySources(stored);
   return choice.sources.length > 0 ? choice : null;
 }

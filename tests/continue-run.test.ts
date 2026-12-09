@@ -135,6 +135,23 @@ describe('findSavedRun', () => {
     });
   });
 
+  test('a save is never given the weekly pack at a restart: the carry-over is the profile’s, once (decision 176)', async () => {
+    for (const sources of [
+      ['library'],
+      ['subscribed'],
+      ['weekly-pack'],
+      ['subscribed', 'weekly-pack'],
+    ]) {
+      const stored = older();
+      stored.checkpoint.enemySources.mix = 'mixed';
+      stored.checkpoint.enemySources.sources = sources;
+      expect(await findSavedRun(1, 'ann', slot(stored))).toEqual({
+        ...outdated,
+        enemySources: { mix: 'mixed', sources },
+      });
+    }
+  });
+
   test('a save that names no source, or a damaged list, gives none', async () => {
     const none = older();
     delete (none.checkpoint.enemySources as { sources?: unknown }).sources;
