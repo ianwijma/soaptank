@@ -52,8 +52,10 @@ describe('the card of a subscribed tank', () => {
     expect(libraryCardOf(own(), AVATARS[1], []).card.publisher.id).toBeNull();
   });
 
-  test('has no figure for the last 30 days, which a subscription does not keep', () => {
-    expect(shown.facts.usesRecent).toBe(NO_FIGURE);
+  test('leaves the last 30 days out altogether, which a subscription does not keep (decision 203)', () => {
+    expect(shown.facts.usesRecent).toBeNull();
+    // The overall figure it does hold stays.
+    expect(shown.facts.usesTotal).toBe('12.1k');
   });
 
   test('carries the roles its code marks: both, enemy only', () => {
@@ -77,13 +79,13 @@ describe('the card of a subscribed tank', () => {
 });
 
 describe('the card of an own tank', () => {
-  test('says "by you", has no figure for uses, and no version mark when never published', () => {
+  test('says "by you", has no overall figure, leaves the last 30 days out (decision 203), and no version mark when never published', () => {
     const shown = libraryCardOf(own(), AVATARS[1], []);
     expect(shown.subscribed).toBe(false);
     expect(shown.facts.publisher).toBe('you');
     expect(shown.facts.version).toBe('');
     expect(shown.facts.usesTotal).toBe(NO_FIGURE);
-    expect(shown.facts.usesRecent).toBe(NO_FIGURE);
+    expect(shown.facts.usesRecent).toBeNull();
   });
 
   test('a published tank has the version it published', () => {

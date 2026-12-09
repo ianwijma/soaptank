@@ -20,7 +20,7 @@ function world() {
     const response = await app.request(path);
     return { response, body: (await response.json()) as any };
   };
-  return { connection, owner, get };
+  return { connection, owner, get, app };
 }
 
 describe('GET /exists?tanks=<ids>', () => {
@@ -86,12 +86,17 @@ describe('GET /exists?tanks=<ids>', () => {
   });
 
   test("names each tank's publisher as its own page does, the same for everyone", async () => {
-    const { connection, owner, get } = world();
+    const { connection, owner, get, app } = world();
     const other = addUser(connection, { handle: 'bo' });
     const mine = addTank(connection, owner);
     const theirs = addTank(connection, other);
     const { body, response } = await get(`/exists?tanks=${mine},${theirs},unknown`);
     expect(body.publisher).toEqual({ [mine]: owner, [theirs]: other });
+    // The same for everyone: an asker who is logged in as the publisher gets the same answer.
+    const asOwner = await app.request(`/exists?tanks=${mine},${theirs},unknown`, {
+      headers: { cookie: 'session=anything', authorization: 'Bearer anything' },
+    });
+    expect(await asOwner.json()).toEqual(body);
     expect((await get(`/tanks/${mine}`)).body.publisher.id).toBe(owner);
     expect((await get(`/tanks/${theirs}`)).body.publisher.id).toBe(other);
     // Nothing about the asker, and a public answer like the rest.

@@ -199,10 +199,12 @@ test('a publisher the subscription already has is kept, whatever the answer says
   page,
 }) => {
   await fakeWorkshop(page, 2);
-  await fakeExists(page, { latest: 2, publisher: 'pub-other' });
+  const asked = await fakeExists(page, { latest: 2, publisher: 'pub-other' });
   await withSubscriptionOnce(page, { latestVersion: 2, seenVersion: 2, publisherId: 'pub-bubble' });
   await openLibrary(page);
   await expect(card(page).getByRole('button', { name: 'Pick a version' })).toBeVisible();
+  // The start-up check ran and answered another publisher; the held one stays.
+  await expect.poll(() => asked).toEqual(['?tanks=duck']);
   await page.waitForTimeout(500);
   expect((await stored(page)).subscriptions[0].publisherId).toBe('pub-bubble');
 });

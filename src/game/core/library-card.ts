@@ -12,9 +12,11 @@ import type { TankDesign } from './types';
  * the screen draws it with the workshop's card.
  *
  * The workshop's uses are not held on the device, so a tank of the library shows a dash for the
- * figures it has not got (UNCONFIRMED: the mockup draws numbers for published and subscribed
- * tanks; the game keeps only the subscription's uses overall, and the player's own published tank
- * none). A tank that was never published has no version mark.
+ * overall figure it has not got (UNCONFIRMED: the mockup draws numbers for published and
+ * subscribed tanks; the game keeps only the subscription's uses overall, and the player's own
+ * published tank none). The "last 30 days" figure is left out of the card altogether, no dash and
+ * no call to the workshop (decision 203, maintainer, 2026-12-09). A tank that was never published
+ * has no version mark.
  */
 
 /** What a card shows where it has no figure. */
@@ -96,12 +98,12 @@ export function libraryCardOf(
     return {
       card,
       subscribed: true,
-      // The 30 days are not kept with a subscription.
       facts: {
         ...tankCardFacts(card),
         // A code that cannot be read has no tier to name.
         ...(design ? {} : { tierLabel: NO_FIGURE }),
-        usesRecent: NO_FIGURE,
+        // The 30 days are not kept with a subscription: the card leaves the figure out (decision 203).
+        usesRecent: null,
       },
     };
   }
@@ -132,7 +134,8 @@ export function libraryCardOf(
       // Not published: no version mark. Published: the figures are the workshop's, not held here.
       version: link ? `v${link.version}` : '',
       usesTotal: NO_FIGURE,
-      usesRecent: NO_FIGURE,
+      // No "last 30 days" at all, as on a subscribed card (decision 203).
+      usesRecent: null,
     },
   };
 }
