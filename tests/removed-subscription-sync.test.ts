@@ -72,6 +72,7 @@ class Workshop {
         if (this.gone.has(id)) throw new WorkshopError('not-found', 'no');
         return tankPage(id, version ?? 1);
       },
+      exists: async (ids: readonly string[]) => ids.filter((id) => !this.gone.has(id)),
     }) as unknown as WorkshopClient;
 }
 
@@ -81,6 +82,8 @@ class Account {
   subs = new Map<string, AccountSubscription>();
   order: string[] = [];
   down = false;
+  /** The account library takes no more tanks (`library_full`). */
+  libraryFull = false;
   clock = T0;
   private next = 1;
   private guard() {
@@ -93,6 +96,7 @@ class Account {
     },
     add: async (tank: { name: string; code: string }) => {
       this.guard();
+      if (this.libraryFull) throw new AccountError('refused', 'full', 409, 'library_full');
       const made = { id: `r${this.next++}`, ...tank, createdAt: this.clock };
       this.tanks.unshift(made);
       return made;
@@ -185,6 +189,17 @@ class Device {
       host: this.host,
       now: () => this.clock,
       workshop: this.workshop.client,
+    });
+  }
+  /** A pass that stops after the tanks (the subscription delete has not gone up yet). */
+  async syncTanksOnly() {
+    this.clock += 10 * 60 * 1000;
+    return syncLibrary({
+      client: this.account,
+      store: this.tanksStore,
+      accountId: this.accountId,
+      host: this.host,
+      now: () => this.clock,
     });
   }
   subscribe(id: string) {
@@ -281,6 +296,60 @@ describe('a removed tank on two devices of one account (decision 199)', () => {
     await settle(a, b);
     expect(b.names()).toEqual(['Tank t1']);
     expect(account.tanks).toHaveLength(1);
+  });
+
+  test('the tank came down while this device still held the subscription: the start-up check keeps that tank and makes no second one', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    // A converts and its tank goes up, but its subscription delete has not (the pass stopped).
+    a.startUpFinds('t1');
+    await a.syncTanksOnly();
+    expect(account.tanks).toHaveLength(1);
+    expect([...account.subs.keys()]).toEqual(['t1']);
+    // B's tanks pass brings the tank down while the account still lists the subscription.
+    await b.syncTanksOnly();
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(b.subs()).toEqual(['t1']);
+    // B's start-up check then finds the removal: the tank it holds is the one that stays.
+    b.startUpFinds('t1');
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(b.subs()).toEqual([]);
+    await settle(a, b);
+    expect(account.tanks).toHaveLength(1);
+    expect(a.names()).toEqual(['Tank t1']);
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(account.subs.size).toBe(0);
+  });
+
+  test('an account library that is full: the device that did not convert keeps the tank too, when the row goes', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    account.libraryFull = true;
+    a.startUpFinds('t1');
+    await a.sync();
+    // The tank is on A only; the row has left the account.
+    expect(a.names()).toEqual(['Tank t1']);
+    expect(account.tanks).toEqual([]);
+    expect([...account.subs.keys()]).toEqual([]);
+    // B follows the row's delete, but the workshop says the tank is gone: B keeps it as its own.
+    await b.sync();
+    expect(b.subs()).toEqual([]);
+    expect(b.names()).toEqual(['Tank t1']);
+  });
+
+  test('a subscription another device unsubscribed from is still just removed here, when the tank exists', async () => {
+    const { a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    a.profile = { ...a.profile, subscriptions: [] };
+    await settle(a, b);
+    expect(b.subs()).toEqual([]);
+    expect(b.names()).toEqual([]);
   });
 
   test('deleting the tank on one device removes it on the other, and it does not come back', async () => {

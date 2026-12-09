@@ -2004,7 +2004,10 @@ export default function GameShell() {
       if (answered.length === 0 || session !== liveSession.current) return;
       void withLibraryLock(() => {
         if (session !== liveSession.current) return;
-        updateProfile((p) => keepRemovedProfile(p, answered).profile);
+        // Through the sync's own host: the change shows in the sync's view of the profile at once,
+        // before the lock is given to the next pass (a plain `updateProfile` shows there only after
+        // the next draw, and that pass would work from the profile as it was).
+        syncHost.apply((p) => keepRemovedProfile(p, answered).profile);
       });
     });
   }, [pack, profile, session]);

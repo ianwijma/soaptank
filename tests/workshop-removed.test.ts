@@ -241,6 +241,27 @@ describe('a removed tank stays as the player’s own (decision 199)', () => {
     expect(keepRemovedProfile(profile, []).profile).toBe(profile);
   });
 
+  test('an own tank that is the same tank (same name and build) is the one that stays: no second is made, and the favorite mark goes to it', () => {
+    const sub = real('a', 'Pops');
+    const own = { ...subscriptionDesign(sub)!, id: 'L3', name: 'Pops' };
+    const profile: Profile = {
+      ...base([sub]),
+      tanks: [own],
+      favoriteTanks: ['workshop:a'],
+    };
+    const done = keepRemovedProfile(profile, [{ id: 'a' }]);
+    expect(done.profile.subscriptions).toEqual([]);
+    expect(done.profile.tanks).toEqual([own]);
+    expect(done.kept).toEqual([]);
+    expect(done.profile.nextTankId).toBe(profile.nextTankId);
+    expect(done.profile.favoriteTanks).toEqual(['L3']);
+    // Another name, or another build, is another tank: the removed one is kept as well.
+    const other = keepRemovedProfile({ ...profile, tanks: [{ ...own, name: 'Other' }] }, [
+      { id: 'a' },
+    ]);
+    expect(other.profile.tanks).toHaveLength(2);
+  });
+
   test('the version held at the time is the one kept, not the one the check saw', () => {
     const picked = { ...real('a', 'A', build(true, true, 9)), version: 4 };
     const done = keepRemovedProfile(base([picked]), [{ id: 'a' }]);

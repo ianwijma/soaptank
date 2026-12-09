@@ -2,7 +2,8 @@ import { subscribedKey } from '../core/library-order';
 import { subscriptionOfId, subscriptionTankId, type Subscription } from '../core/subscriptions';
 import type { Profile, TankDesign } from '../core/types';
 import { EXISTS_MAX_IDS, isWorkshopId } from '../core/workshop-api';
-import { copySubscription, unsubscribeProfile } from './workshop-library';
+import { OWN_NAME_MAX } from '../core/profile-validation';
+import { copySubscription, subscriptionDesign, unsubscribeProfile } from './workshop-library';
 import { WorkshopError, workshop, type WorkshopClient } from './workshop-client';
 
 /**
@@ -79,7 +80,8 @@ export interface KeptRemoved {
  * cannot become a tank because the library holds as many own tanks as a profile keeps stays a
  * subscription (nothing is lost) and is looked at again the next time the game starts.
  * Subscriptions the profile no longer holds (the player unsubscribed meanwhile, or the sync took
- * them) are not touched, so a tank is never made twice.
+ * them) are not touched, and a tank the player already holds as their own, same name and build,
+ * is the one that stays (no second is made), so a tank is never made twice.
  */
 export function keepRemovedProfile(
   profile: Profile,
@@ -89,29 +91,55 @@ export function keepRemovedProfile(
   const kept: TankDesign[] = [];
   const dropped: string[] = [];
   const full: string[] = [];
+  /** The favorite mark of the subscription goes to the tank that stands for it. */
+  const moveFavorite = (from: Profile, held: Subscription, tankId: string): Profile => {
+    const was = subscriptionTankId(held.id);
+    if (!from.favoriteTanks.includes(was)) return from;
+    const rest = from.favoriteTanks.filter((id) => id !== was);
+    return {
+      ...from,
+      favoriteTanks: rest.includes(tankId)
+        ? rest
+        : from.favoriteTanks.map((id) => (id === was ? tankId : id)),
+    };
+  };
   for (const gone of removed) {
     // The subscription as it is now (the player may have picked another version since the check).
     const held = subscriptionOfId(next.subscriptions, gone.id);
     if (!held) continue;
-    const key = subscribedKey(held.id);
-    const copy = copySubscription(next, held, next.libraryChanged[key] ?? 0);
-    if (copy.status === 'full') {
-      full.push(held.id);
-      continue;
-    }
-    if (copy.status === 'unreadable') {
+    const design = subscriptionDesign(held);
+    if (!design) {
       next = unsubscribeProfile(next, held.id);
       dropped.push(held.id);
       continue;
     }
-    const was = subscriptionTankId(held.id);
-    next = unsubscribeProfile(copy.profile, held.id);
-    if (next.favoriteTanks.includes(was))
-      next = {
-        ...next,
-        favoriteTanks: next.favoriteTanks.map((id) => (id === was ? copy.tank.id : id)),
-      };
+    // The player already holds this very tank as their own (an earlier copy, or the tank another
+    // device made and the sync brought down before this device found the removal): it is the one
+    // that stays, and no second is made, or the account would be sent the same tank twice.
+    const twin = next.tanks.find((tank) => sameTank(tank, design));
+    if (twin) {
+      next = moveFavorite(unsubscribeProfile(next, held.id), held, twin.id);
+      continue;
+    }
+    const key = subscribedKey(held.id);
+    const copy = copySubscription(next, held, next.libraryChanged[key] ?? 0);
+    if (copy.status !== 'copied') {
+      // The library holds as many own tanks as a profile keeps: nothing is lost, and the next
+      // start looks again. (A code that cannot be read was caught above.)
+      full.push(held.id);
+      continue;
+    }
+    next = moveFavorite(unsubscribeProfile(copy.profile, held.id), held, copy.tank.id);
     kept.push(copy.tank);
   }
   return { profile: next, kept, dropped, full };
+}
+
+/** The same tank: the name an own tank can keep and the same build, whichever code wrote it. */
+function sameTank(own: TankDesign, design: TankDesign): boolean {
+  return (
+    own.name === design.name.slice(0, OWN_NAME_MAX) &&
+    own.avatar === design.avatar &&
+    JSON.stringify(own.parts) === JSON.stringify(design.parts)
+  );
 }
