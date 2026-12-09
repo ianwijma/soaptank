@@ -235,6 +235,10 @@ test.describe('on a phone held upright', () => {
     await expect(sheet(page).locator('.editor-placed')).toBeVisible();
     await expect(sheet(page).locator('.editor-placed')).not.toContainText(/press and hold/i);
     await expect(sheet(page).locator('.editor-placed')).not.toContainText(/right-click/i);
+    // The other help line is still there: the paragraph was shortened, not removed.
+    await expect(sheet(page).locator('.editor-placed')).toContainText(
+      'Ctrl-click or Shift-click selects several.',
+    );
     expect(errors).toEqual([]);
   });
 
