@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import {
   defaultAccount,
   newFakeApi,
@@ -17,6 +17,12 @@ const WEEK = '2026-11-27';
 const WEEKS = [WEEK, '2026-11-20', '2026-11-13', '2026-11-06'];
 const PROFILE = 'soaptank.profile.v1';
 
+/** The second devices' contexts, closed after each test, a failed one too. */
+const extraContexts: BrowserContext[] = [];
+test.afterEach(async () => {
+  for (const context of extraContexts.splice(0)) await context.close();
+});
+
 /** The tab on a device that is open on the pack page. */
 async function openPacks(page: Page) {
   await page.goto('/workshop/packs');
@@ -33,10 +39,12 @@ async function setUp(page: Page, api: FakeApi) {
 }
 
 /** A second device: its own context (its own storage), the same account server. */
-async function device(browser: Browser, api: FakeApi) {
+async function device(browser: Browser, api: FakeApi, errors: string[]) {
   const { baseURL, viewport, serviceWorkers } = test.info().project.use;
   const context = await browser.newContext({ baseURL, viewport, serviceWorkers });
+  extraContexts.push(context);
   const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
   await setUp(page, api);
   await openPacks(page);
   return { page, context };
@@ -77,15 +85,16 @@ test('the held pack follows the account with its marks, and a tank kept on leavi
   const held = await stored(page);
   expect(held.length).toBeGreaterThan(1);
 
-  // Device A: every tank goes up with the pack's date, and nothing else of the pack.
+  // Device A: every tank goes up with the pack's date (a reference: no code goes up).
   await expect.poll(() => api.subscriptions.length).toBe(held.length);
   expect(api.subscriptions.every((row) => row.pack === WEEK)).toBe(true);
+  expect(JSON.stringify(api.bodies)).not.toContain('ST2.');
 
   // Device B, a new one: the same pack is held, with the same marks.
-  const b = await device(browser, api);
+  const b = await device(browser, api, errors);
   // The tanks come down one step at a time, so wait for all of them.
   await expect
-    .poll(async () => (await stored(b.page)).map((tank) => tank.id).sort())
+    .poll(async () => (await stored(b.page)).map((tank) => tank.id).sort(), { timeout: 30000 })
     .toEqual(held.map((tank) => tank.id).sort());
   await expect(b.page.getByTestId('pack-subscribed')).toBeVisible();
   const there = await stored(b.page);
@@ -107,9 +116,14 @@ test('the held pack follows the account with its marks, and a tank kept on leavi
   await expect.poll(async () => (await stored(page)).map((tank) => tank.id)).toEqual([kept.id]);
   expect((await stored(page))[0]!.pack).toBeUndefined();
   await expect(page.getByRole('button', { name: 'Subscribe to pack' })).toBeVisible();
+  // Nothing comes back: both devices read the account once more, and it still holds the one tank.
+  const reads = () => api.requests.filter((request) => request === 'GET /me/subscriptions').length;
+  const before = reads();
+  await wake(page);
   await wake(b.page);
-  await page.waitForTimeout(1500);
+  await expect.poll(reads).toBeGreaterThanOrEqual(before + 2);
+  await expect.poll(async () => (await stored(b.page)).map((tank) => tank.id)).toEqual([kept.id]);
   expect(api.subscriptions.map((row) => [row.id, row.pack])).toEqual([[kept.id, null]]);
+  expect((await stored(page)).map((tank) => tank.id)).toEqual([kept.id]);
   expect(errors).toEqual([]);
-  await b.context.close();
 });
