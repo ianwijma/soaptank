@@ -148,9 +148,11 @@ export function WorkshopTankCard({
         <span>
           <b data-testid="card-uses-total">{facts.usesTotal}</b> uses overall
         </span>
-        <span>
-          <b data-testid="card-uses-recent">{facts.usesRecent}</b> last 30 days
-        </span>
+        {facts.usesRecent === null ? null : (
+          <span>
+            <b data-testid="card-uses-recent">{facts.usesRecent}</b> last 30 days
+          </span>
+        )}
       </div>
       <div className="wk-card-info">
         {design ? (

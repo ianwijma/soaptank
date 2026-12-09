@@ -173,6 +173,21 @@ test('a tier row, "All" first and pressed, filters the cards by tier (decision 1
   await expect(cards(page)).toHaveCount(4);
 });
 
+test('no card of the library shows "last 30 days", with a dash or without (decision 203)', async ({
+  page,
+}) => {
+  const calls: string[] = [];
+  page.on('request', (request) => calls.push(request.url()));
+  await openLibrary(page, {});
+  await expect(cards(page).first()).toBeVisible();
+  await expect(page.getByTestId('card-uses-recent')).toHaveCount(0);
+  await expect(page.getByText('last 30 days')).toHaveCount(0);
+  // The overall figure is still on every card.
+  await expect(page.getByTestId('card-uses-total')).toHaveCount(await cards(page).count());
+  // And the library asks the workshop for no figure of its own.
+  expect(calls.filter((url) => /\/tanks\/[^/]+\/uses|recent/.test(url))).toEqual([]);
+});
+
 test('the cards of a row are as tall as each other and their parts are level', async ({ page }) => {
   await openLibrary(page, {});
   const rows = await cards(page).evaluateAll((all) =>
