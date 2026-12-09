@@ -13,6 +13,15 @@ import type { RenderScaleSource } from '@/game/services/render-scale';
 
 const NO_OFFSET = { x: 0, y: 0 } as const;
 
+/**
+ * The words a screen reader hears for the panel's fields, from the field's name in the original
+ * piece ("txtClass_txt"). The word is "Tier" everywhere (plan :348), whatever the field is called.
+ */
+const fieldLabel = (name: string) => {
+  const label = name.replace('txt', '').replace('_txt', '');
+  return label === 'Class' ? 'Tier' : label;
+};
+
 export function TankInfoPanel({
   pack,
   poses,
@@ -104,7 +113,7 @@ export function TankInfoPanel({
       <dl className="sr-only">
         {Object.entries(fields).map(([name, value]) => (
           <div key={name}>
-            <dt>{name.replace('txt', '').replace('_txt', '')}</dt>
+            <dt>{fieldLabel(name)}</dt>
             <dd>{value}</dd>
           </div>
         ))}
@@ -205,7 +214,7 @@ function InfoPiece({ name }: { name: string }) {
   if (name === 'ClassHealth_mc')
     return (
       <div className="tank-info-attributes">
-        {['Class', 'Speed', 'Armor'].map((label, i) => (
+        {['Tier', 'Speed', 'Armor'].map((label, i) => (
           <span key={label} style={{ left: 49 + i * 133 }}>
             <b>{label}</b>
             <i>{['□', '➜', '⬟'][i]}</i>

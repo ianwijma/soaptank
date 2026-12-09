@@ -41,6 +41,7 @@ export function WorkshopScreen({
   onPacksSeen,
   onImportTank,
   onTryTank,
+  onEditTank,
 }: {
   /**
    * The packs page was opened with this newest week in the list: the game puts it away as seen
@@ -49,10 +50,15 @@ export function WorkshopScreen({
   onPacksSeen?: (week: string) => void;
   /**
    * The Enter tank code window of the header (decision 172) offers what My tanks' window does:
-   * copy the pasted tank to the library, or try it in the arena.
+   * copy the pasted tank to the library, try it in the arena, or open it in the editor.
    */
   onImportTank: (tank: TankDesign) => void;
   onTryTank: (tank: TankDesign) => void;
+  /**
+   * "Open in editor" of the same window (plan, "Enter tank code"): the pasted tank opens as an
+   * unsaved copy the device holds as a draft at once, the one path every code window uses.
+   */
+  onEditTank: (tank: TankDesign) => void;
   tail: string | null;
   onPlace: (place: WorkshopPlace) => void;
   onBack: () => void;
@@ -178,6 +184,7 @@ export function WorkshopScreen({
         <TankCodeDialog
           onImport={onImportTank}
           onTry={onTryTank}
+          onEdit={onEditTank}
           // A pasted workshop link opens that tank's page here, in the workshop the player is in.
           onReference={(reference) =>
             onPlace({ page: 'tank', id: reference.id, version: reference.version ?? null })
