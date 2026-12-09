@@ -90,9 +90,10 @@ export function subscribedDesigns(subscriptions: readonly Subscription[]): TankD
 /**
  * The subscribed tanks marked usable as an enemy, as enemy designs (decision 160): a tank for the
  * enemy role, and a tank for both roles too. The second is also a player tank in
- * `subscribedDesigns`, so one subscription can be an upgrade choice and an enemy. Only the
- * subscribed tanks do this: the player's own library tank marked for both stays a player tank
- * (`designFromBuild`: "a build usable by the player is a player tank"). Each is at the version held.
+ * `subscribedDesigns`, so one subscription can be an upgrade choice and an enemy. The player's own
+ * library tank marked for both does the same (decision 183, `libraryEnemies`); as a design it is
+ * a player tank (`designFromBuild`: "a build usable by the player is a player tank"). Each is at
+ * the version held.
  *
  * `scope` (decision 173) splits the two enemy sources: `chosen` is the subscriptions without the
  * pack mark (the "Subscribed tanks" source), `pack` the ones that still carry it (the "Weekly
