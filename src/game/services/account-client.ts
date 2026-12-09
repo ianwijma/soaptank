@@ -6,7 +6,11 @@ import {
   readAccount,
   readLibrary,
   readLibraryTank,
+  readSubscription,
+  readSubscriptions,
+  subscriptionPath,
   type AccountInfo,
+  type AccountSubscription,
   type LibraryTank,
 } from '../core/account-api';
 import {
@@ -85,6 +89,16 @@ export interface AccountClient {
     add(tank: { name: string; code: string }): Promise<LibraryTank>;
     /** Replaces the name and the code of a tank, keeping its id (the sync, decision 168). */
     replace(id: string, tank: { name: string; code: string }): Promise<LibraryTank>;
+    remove(id: string): Promise<void>;
+  };
+  /** The account's subscriptions (decision 185): the sync's three calls. */
+  subscriptions: {
+    list(): Promise<AccountSubscription[]>;
+    /** Subscribes to the tank, or replaces what the account holds of it. */
+    put(
+      id: string,
+      state: { version: number; seenVersion: number; pack: string | null },
+    ): Promise<AccountSubscription>;
     remove(id: string): Promise<void>;
   };
   /** One call, for the pieces that read their own answer (publishing). */
@@ -210,6 +224,15 @@ export function createAccountClient(options: AccountClientOptions): AccountClien
     }
   }
 
+  /** The address of one subscription; an id that is not one never makes a request. */
+  function subscriptionAddress(id: string): string {
+    try {
+      return subscriptionPath(id);
+    } catch {
+      throw new AccountError('refused', 'This is not a subscribed tank.');
+    }
+  }
+
   /** Reads an answer; a bad one is `bad-answer`, never a raw error. */
   function read<T>(answer: unknown, reader: (value: unknown) => T): T {
     try {
@@ -259,6 +282,14 @@ export function createAccountClient(options: AccountClientOptions): AccountClien
           throw new AccountError('refused', 'This is not a tank of the account library.');
         }
         await request('DELETE', path);
+      },
+    },
+    subscriptions: {
+      list: async () => read(await request('GET', ACCOUNT_PATHS.subscriptions), readSubscriptions),
+      put: async (id, state) =>
+        read(await request('PUT', subscriptionAddress(id), state), readSubscription),
+      remove: async (id) => {
+        await request('DELETE', subscriptionAddress(id));
       },
     },
   };
