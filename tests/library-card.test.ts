@@ -4,6 +4,7 @@ import { ownKey, subscribedKey, type LibraryEntry } from '../src/game/core/libra
 import type { Subscription } from '../src/game/core/subscriptions';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
 import { AVATARS, ENEMIES } from '../src/game/data/catalog';
+import { withRoles } from '../src/game/services/tank-code-build';
 import { subscriptionDesign } from '../src/game/services/workshop-library';
 
 const part = (type: number, x = 0) => ({ type, x, y: 0, rotation: 0, scale: 10000, twin: -1 });
@@ -90,6 +91,33 @@ describe('the card of an own tank', () => {
     const enemy = libraryCardOf(own(ENEMIES[0]), ENEMIES[0], []);
     expect(enemy.facts.roles).toEqual(['Enemy']);
     expect(enemy.facts.fromLevel).toBeNull();
+  });
+
+  test('a tank marked for both roles says both, as a subscribed card does (decision 183)', () => {
+    const both = withRoles(AVATARS[1], { enemy: true, player: true });
+    expect(both.avatar).toBe(true);
+    const shown = libraryCardOf(own(both), both, []);
+    expect(shown.facts.roles).toEqual(['Player', 'Enemy']);
+    // It is also an upgrade choice, so it still has the level it starts at.
+    expect(shown.facts.fromLevel).toMatch(/^from level \d+$/);
+    expect(shown.card.usableByPlayer).toBe(true);
+    expect(shown.card.usableAsEnemy).toBe(true);
+    // The same marks on a subscribed card read the same.
+    const sub = held({ code: both.sourceCode! });
+    expect(libraryCardOf(subscribed(sub), subscriptionDesign(sub), []).facts.roles).toEqual(
+      shown.facts.roles,
+    );
+  });
+
+  test('a tank marked for one role says that role, and so does one changed since it was saved', () => {
+    const player = withRoles(AVATARS[1], { enemy: false, player: true });
+    expect(libraryCardOf(own(player), player, []).facts.roles).toEqual(['Player']);
+    const enemy = withRoles(ENEMIES[0], { enemy: true, player: false });
+    expect(libraryCardOf(own(enemy), enemy, []).facts.roles).toEqual(['Enemy']);
+    // A code whose parts are no longer the tank's is not its code: the design's one role stands.
+    const both = withRoles(AVATARS[1], { enemy: true, player: true });
+    const moved = { ...both, parts: both.parts.slice(1) };
+    expect(libraryCardOf(own(moved), moved, []).facts.roles).toEqual(['Player']);
   });
 });
 

@@ -1,5 +1,5 @@
 import { tankStats, usableFromLevel } from '../simulation/tank-stats';
-import type { PublishedLink } from './published';
+import { rolesOf as marksOf, type PublishedLink } from './published';
 import type { LibraryEntry } from './library-order';
 import { tankCardFacts, type TankCardFacts } from './workshop-card';
 import type { WorkshopCard } from './workshop-api';
@@ -51,6 +51,16 @@ function rolesOf(design: TankDesign, code: string | null): { player: boolean; en
 }
 
 /**
+ * The roles of a tank of the player's own: the marks of its saved code (a tank for both roles holds
+ * both, decision 183; a design holds one role), else its one role, as a subscribed card reads them.
+ */
+function ownRolesOf(tank: TankDesign): { player: boolean; enemy: boolean } {
+  const named = marksOf(tank);
+  if (named === undefined) return rolesOf(tank, null);
+  return { player: named !== 'enemy', enemy: named !== 'player' };
+}
+
+/**
  * The card of a library entry. `design` is the tank drawn: an own tank's, or a subscription's read
  * from its code (null when it cannot be read: the card still says what it can). `published` is the
  * player's own links to the workshop, for the version mark of an own published tank.
@@ -94,7 +104,7 @@ export function libraryCardOf(
     };
   }
   const tank = entry.tank;
-  const roles = rolesOf(tank, null);
+  const roles = ownRolesOf(tank);
   const tier = tankStats({ parts: tank.parts, role: roles.player ? 'player' : 'enemy' }).tier;
   const link = published.find((held) => held.localId === tank.id);
   const card: WorkshopCard = {
