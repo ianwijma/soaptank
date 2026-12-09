@@ -2,7 +2,15 @@ import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { writeTransaction, type Connection, type Db } from './db';
 import { foldHandle, holderOfHandle } from './handle-key';
 import { newId } from './ids';
-import { bans, libraryTanks, packEntries, sessions, tanks, users } from './schema';
+import {
+  bans,
+  libraryTanks,
+  librarySubscriptions,
+  packEntries,
+  sessions,
+  tanks,
+  users,
+} from './schema';
 
 /**
  * The life of an account (docs/backend-security.md section 9, decisions 73 to 75, 81, 82, 86): found
@@ -161,7 +169,8 @@ function softDelete(tx: Tx, userId: string, now: number): boolean {
  * Published tanks and filed reports stay (under "deleted user", without a name); the account row
  * stays as an empty shell. Returns false for an account that does not exist or is already erased.
  *
- * The private library goes too (decision 82): its tanks are deleted in the same transaction.
+ * The private library goes too (decision 82): its tanks, and the subscriptions that follow the
+ * account (decision 185), are deleted in the same transaction.
  */
 export function eraseAccount(
   connection: Pick<Connection, 'db'>,
@@ -177,6 +186,7 @@ export function eraseAccountIn(tx: Tx, userId: string, now: number): boolean {
   if (!account || account.erasedAt !== null) return false;
   if (account.deletedAt === null) softDelete(tx, userId, now);
   tx.delete(libraryTanks).where(eq(libraryTanks.userId, userId)).run();
+  tx.delete(librarySubscriptions).where(eq(librarySubscriptions.userId, userId)).run();
   const deleted = tx.select().from(users).where(eq(users.id, userId)).get()!;
   const discordId = deleted.keptDiscordId;
   tx.update(users)

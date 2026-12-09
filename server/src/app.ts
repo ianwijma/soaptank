@@ -9,6 +9,7 @@ import { authRoutes } from './routes/auth';
 import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
 import { existsRoutes } from './routes/exists';
 import { libraryRoutes } from './routes/library';
+import { subscriptionRoutes } from './routes/subscriptions';
 import { meRoutes } from './routes/me';
 import { moderationRoutes } from './routes/moderation';
 import { moderationOwnerRoutes } from './routes/moderation-owner';
@@ -82,6 +83,7 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   app.route('/', publishRoutes(connection, options));
   app.route('/', ownTankRoutes(connection, options));
   app.route('/', libraryRoutes(connection, options));
+  app.route('/', subscriptionRoutes(connection, options));
   app.route('/', packRoutes(connection));
 
   // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
