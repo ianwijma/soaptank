@@ -20,7 +20,7 @@ The browser run set `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, as CI does. The bot playt
 
 **Seen once since.** On 2026-12-02 `e2e/creator-palette-tabs.spec.ts` failed one CI run of pull request #31 on its tab paint comparison and passed when the same commit ran again. The change did not touch the editor.
 
-This does not rule out a test that fails now and then on one worker. If a test turns flaky later, it is fixed, or set aside with a note here. A flaky test of the editor or the tank viewer is set aside, not fixed (plan, section 5).
+This does not rule out a test that fails now and then on one worker. If a test turns flaky later, it is fixed, or set aside with a note here. A flaky test of the editor is set aside, not fixed (plan, section 5; the tank viewer is gone).
 
 **Slowest browser tests** in the baseline run. The other 135 tests took under 11 s each.
 
@@ -141,7 +141,7 @@ Every test file has one mark in `tests/test-kinds.json`. The mark decides what a
 | Kind             | What the file pins                                                                                                    | A failure means                                                                                             |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | **engine**       | Rules Soap Tank keeps: combat, movement, waves, progression, data, tank codes, the profile, the editor's rule modules | Something broke, unless the change was meant to alter that rule                                             |
-| **presentation** | Exact layouts, pixel comparisons, the 550×450 stage, artwork drawing, and the current editor and tank viewer screens  | Something broke, until the screen it covers is replaced on purpose. Then the test is retired in that change |
+| **presentation** | Exact layouts, pixel comparisons, the 550×450 stage, artwork drawing, and the current editor screens  | Something broke, until the screen it covers is replaced on purpose. Then the test is retired in that change |
 
 | Directory             | Engine | Presentation |
 | --------------------- | -----: | -----------: |
