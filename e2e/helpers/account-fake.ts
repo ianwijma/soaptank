@@ -24,10 +24,20 @@ export interface FakeLibraryTank {
   createdAt: number;
 }
 
+export interface FakeSubscription {
+  id: string;
+  version: number;
+  seenVersion: number;
+  pack: string | null;
+  changedAt: number;
+}
+
 export interface FakeApi {
   /** Who the API says is logged in; null for nobody. Set it, or let the fake login set it. */
   account: FakeAccount | null;
   library: FakeLibraryTank[];
+  /** The account's subscriptions (`/me/subscriptions`), in the order they were made. */
+  subscriptions: FakeSubscription[];
   /** The Discord name the fake login sends back; null: no fragment. */
   discordName: string | null;
   /** Make the API unreachable. */
@@ -58,11 +68,12 @@ export const defaultAccount = (over: Partial<FakeAccount> = {}): FakeAccount => 
   ...over,
 });
 
-export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {}): Promise<FakeApi> {
-  let librarySeq = 0;
-  const api: FakeApi = {
+/** The state of one fake server: serve it to one page, or to several (two devices of one account). */
+export function newFakeApi(initial: Partial<FakeApi> = {}): FakeApi {
+  return {
     account: null,
     library: [],
+    subscriptions: [],
     discordName: 'Ada Lovelace',
     down: false,
     requests: [],
@@ -73,6 +84,21 @@ export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {})
     published: [],
     ...initial,
   };
+}
+
+export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {}): Promise<FakeApi> {
+  const api = newFakeApi(initial);
+  await serveAccountApi(page, api);
+  return api;
+}
+
+let librarySeq = 0;
+
+/**
+ * Answers the account API of `page` from `api`. Called for a second page with the same `api`, it
+ * is the same account's server seen from another device (a second browser context).
+ */
+export async function serveAccountApi(page: Page, api: FakeApi): Promise<FakeApi> {
   await page.route(ACCOUNT_API, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -160,6 +186,40 @@ export async function fakeAccountApi(page: Page, initial: Partial<FakeApi> = {})
       const id = url.pathname.split('/').pop();
       api.library = api.library.filter((tank) => tank.id !== id);
       return json({ ok: true });
+    }
+    if (key === 'GET /me/subscriptions')
+      return api.account
+        ? json({ subscriptions: api.subscriptions })
+        : json({ error: 'not_logged_in' }, 401);
+    if (url.pathname.startsWith('/me/subscriptions/')) {
+      if (!api.account) return json({ error: 'not_logged_in' }, 401);
+      const id = url.pathname.split('/').pop()!;
+      const at = api.subscriptions.findIndex((held) => held.id === id);
+      if (request.method() === 'DELETE') {
+        if (at < 0) return json({ error: 'not_found' }, 404);
+        api.subscriptions.splice(at, 1);
+        return json({ ok: true });
+      }
+      if (request.method() === 'PUT') {
+        const sent = JSON.parse(body ?? '{}') as {
+          version: number;
+          seenVersion: number;
+          pack: string | null;
+        };
+        const kept = { id, ...sent, changedAt: Date.now() };
+        // As the server does: an identical put changes nothing, not even the time.
+        const same =
+          at >= 0 &&
+          api.subscriptions[at]!.version === sent.version &&
+          api.subscriptions[at]!.seenVersion === sent.seenVersion &&
+          api.subscriptions[at]!.pack === sent.pack;
+        if (at >= 0) {
+          if (!same) api.subscriptions[at] = kept;
+          return json(api.subscriptions[at]);
+        }
+        api.subscriptions.push(kept);
+        return json(kept, 201);
+      }
     }
     if (
       request.method() === 'POST' &&

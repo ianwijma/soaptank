@@ -128,6 +128,51 @@ export function readLibraryTank(answer: unknown): LibraryTank {
   return libraryTank(answer);
 }
 
+/**
+ * One subscription of the account (decision 185): a reference to a workshop tank. The code and the
+ * name are not in it; the game reads them from the workshop.
+ */
+export interface AccountSubscription {
+  /** The workshop's id of the tank. */
+  id: string;
+  version: number;
+  seenVersion: number;
+  /** The date of the weekly pack it came in with, or null for a tank the player chose. */
+  pack: string | null;
+  /** When it was last changed (milliseconds). */
+  changedAt: number;
+}
+
+const MAX_VERSION = 999_999_999;
+const PACK_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function accountSubscription(value: unknown): AccountSubscription {
+  const held = object(value, 'a subscription');
+  const { id, version, seenVersion, pack } = held;
+  if (typeof id !== 'string' || !ID.test(id)) throw new AccountAnswerError('bad tank id');
+  const whole = (n: unknown): n is number =>
+    typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_VERSION;
+  if (!whole(version)) throw new AccountAnswerError('bad version');
+  if (!whole(seenVersion) || seenVersion < version)
+    throw new AccountAnswerError('bad seen version');
+  if (pack !== null && !(typeof pack === 'string' && PACK_DAY.test(pack)))
+    throw new AccountAnswerError('bad pack');
+  return { id, version, seenVersion, pack, changedAt: time(held.changedAt, 'changedAt') };
+}
+
+/** `GET /me/subscriptions`. */
+export function readSubscriptions(answer: unknown): AccountSubscription[] {
+  const { subscriptions } = object(answer, 'the answer');
+  if (!Array.isArray(subscriptions) || subscriptions.length > 1000)
+    throw new AccountAnswerError('bad subscription list');
+  return subscriptions.map(accountSubscription);
+}
+
+/** `PUT /me/subscriptions/<id>`: the subscription as it was kept. */
+export function readSubscription(answer: unknown): AccountSubscription {
+  return accountSubscription(answer);
+}
+
 /** The path that starts a login, with the area to come back to (the server checks it again). */
 export function loginStartPath(returnPath: string): string {
   return `/auth/discord/start?return=${encodeURIComponent(returnPath)}`;
@@ -136,9 +181,15 @@ export function loginStartPath(returnPath: string): string {
 export const ACCOUNT_PATHS = {
   account: '/me/account',
   library: '/me/library',
+  subscriptions: '/me/subscriptions',
   logout: '/auth/logout',
   deleteAccount: '/me/delete-account',
 } as const;
+
+export function subscriptionPath(id: string): string {
+  if (!ID.test(id)) throw new AccountAnswerError('not a subscribed tank id');
+  return `/me/subscriptions/${id}`;
+}
 
 export function libraryTankPath(id: string): string {
   if (!ID.test(id)) throw new AccountAnswerError('not a library tank id');

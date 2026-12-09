@@ -1105,3 +1105,23 @@ test('a random walk about the workshop keeps the address and the frame in step (
 test('random walks about the workshop from 300 other seeds keep the invariant too', () => {
   for (let seed = 1; seed <= 300; seed++) workshopWalk(seed, 500);
 });
+
+test('a Save that moves the editor to the tank it wrote rewrites the entry, and a tank opened pushes', () => {
+  const run = new Run('/');
+  run.start();
+  run.commit(view('menu'));
+  run.commit(view('creator', { returnTo: 'menu', tank: 'L1' }));
+  expect(run.commands.at(-1)).toEqual({ type: 'push', address: '/editor', tank: 'L1' });
+  run.commands.length = 0;
+  // The Save wrote L2 and the editor now shows it: the same editing place.
+  run.commit(view('creator', { returnTo: 'menu', tank: 'L2', moved: true }));
+  expect(run.commands).toEqual([{ type: 'replace', address: '/editor', tank: 'L2' }]);
+  // A second Save rewrites again.
+  run.commands.length = 0;
+  run.commit(view('creator', { returnTo: 'menu', tank: 'L3', moved: true }));
+  expect(run.commands).toEqual([{ type: 'replace', address: '/editor', tank: 'L3' }]);
+  // Another tank opened in the editor (no move) is still a new place.
+  run.commands.length = 0;
+  run.commit(view('creator', { returnTo: 'menu', tank: 'L9' }));
+  expect(run.commands).toEqual([{ type: 'push', address: '/editor', tank: 'L9' }]);
+});
