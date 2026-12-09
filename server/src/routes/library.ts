@@ -5,7 +5,9 @@ import { readJsonObject } from '../json-body';
 import { tankBodyLimit } from '../limits';
 import {
   addToLibrary,
+  cleanKeptMark,
   cleanLibraryName,
+  type KeptMark,
   libraryCodeProblem,
   listLibrary,
   removeFromLibrary,
@@ -20,9 +22,14 @@ import { readSession, requireSession } from './session';
  * | Address | Body | Does |
  * | --- | --- | --- |
  * | `GET /me/library` | | The account's private tanks, newest first |
- * | `POST /me/library` | `{ name, code }` | Adds one tank; `201` with it, `409 library_full` at the limit |
- * | `PUT /me/library/<id>` | `{ name, code }` | Replaces one of the account's own tanks, keeping its id; `createdAt` becomes the time of the change; `404` for a tank that is not theirs |
+ * | `POST /me/library` | `{ name, code, kept? }` | Adds one tank; `201` with it, `409 library_full` at the limit |
+ * | `PUT /me/library/<id>` | `{ name, code, kept? }` | Replaces one of the account's own tanks, keeping its id; `createdAt` becomes the time of the change; `404` for a tank that is not theirs |
  * | `DELETE /me/library/<id>` | | Deletes one of the account's own tanks |
+ *
+ * `kept` is `{ maker, build }`: the mark of a tank kept from a removed workshop tank (decisions 208
+ * and 210), the maker's name as plain text and the identity (32 hex characters) of the build it was
+ * kept with. It is only carried: listed with the tank, stored when sent, and a `PUT` without it
+ * leaves the stored mark as it is. A mark in any other shape is `400 bad_kept`.
  *
  * One tank to a request, so a request weighs what any request that carries a tank weighs
  * (`tankBodyLimit`); the game sends its tanks one after the other. The account is the one in the
@@ -53,7 +60,7 @@ export function libraryRoutes(connection: Connection, options: LibraryRoutesOpti
 
   /** The name and the code of a request, checked; or the answer that refuses it. */
   async function readTank(c: Context<ActorEnv>) {
-    const read = await readJsonObject(c, ['name', 'code']);
+    const read = await readJsonObject(c, ['name', 'code', 'kept']);
     if (!read.ok) return { response: read.response };
     const name = cleanLibraryName(read.body.name);
     if (name === null)
@@ -68,7 +75,25 @@ export function libraryRoutes(connection: Connection, options: LibraryRoutesOpti
       return {
         response: c.json({ error: 'bad_code', field: 'code', message: problem }, 400),
       };
-    return { tank: { name, code: read.body.code as string } };
+    // The mark of a tank kept from a removed workshop tank (decisions 208, 210): optional, and
+    // refused when it is not what the game writes.
+    let kept: KeptMark | undefined;
+    if (read.body.kept !== undefined) {
+      const mark = cleanKeptMark(read.body.kept);
+      if (mark === null)
+        return {
+          response: c.json(
+            {
+              error: 'bad_kept',
+              field: 'kept',
+              message: 'The mark needs a maker and a build identity.',
+            },
+            400,
+          ),
+        };
+      kept = mark;
+    }
+    return { tank: { name, code: read.body.code as string, ...(kept ? { kept } : {}) } };
   }
 
   routes.post('/me/library', mayUse, tankBodyLimit(), async (c) => {

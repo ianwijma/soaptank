@@ -31,12 +31,43 @@ export interface AccountInfo {
   role: AccountRole;
 }
 
-/** One tank of the account library: private, a name and a code. */
+/**
+ * The mark of an own tank kept from a removed workshop tank (decisions 208 and 210): the maker's
+ * name, shown as plain text where the tank's author is shown, and the identity of the build it was
+ * kept with (`partsIdentity`), which Publish waits to see changed. The account carries it, so it
+ * follows the player to other devices.
+ */
+export interface KeptMark {
+  maker: string;
+  build: string;
+}
+
+/** One tank of the account library: private, a name and a code (and the kept mark, if it has one). */
 export interface LibraryTank {
   id: string;
   name: string;
   code: string;
   createdAt: number;
+  kept?: KeptMark;
+}
+
+/** A build identity: 128 bits in hex. */
+const BUILD_IDENTITY = /^[0-9a-f]{32}$/;
+
+/**
+ * The kept mark of an answer. A server that does not know the mark sends none; one that sends a
+ * mark this game cannot read is taken as sending none (the tank itself is not in doubt).
+ */
+export function readKeptMark(value: unknown): KeptMark | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const { maker, build } = value as Record<string, unknown>;
+  return typeof maker === 'string' &&
+    maker !== '' &&
+    maker.length <= 400 &&
+    typeof build === 'string' &&
+    BUILD_IDENTITY.test(build)
+    ? { maker, build }
+    : undefined;
 }
 
 const ROLES: readonly AccountRole[] = ['player', 'moderator', 'owner'];
@@ -113,7 +144,14 @@ function libraryTank(value: unknown): LibraryTank {
     throw new AccountAnswerError('bad tank name');
   if (typeof code !== 'string' || code.length > MAX_CODE_LENGTH)
     throw new AccountAnswerError('bad tank code');
-  return { id, name, code, createdAt: time(tank.createdAt, 'createdAt') };
+  const kept = readKeptMark(tank.kept);
+  return {
+    id,
+    name,
+    code,
+    createdAt: time(tank.createdAt, 'createdAt'),
+    ...(kept ? { kept } : {}),
+  };
 }
 
 /** `GET /me/library`. */

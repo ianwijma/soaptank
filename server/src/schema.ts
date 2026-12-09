@@ -117,6 +117,10 @@ export const libraryTanks = sqliteTable(
     name: text('name').notNull(),
     code: text('code').notNull(),
     createdAt: integer('created_at').notNull(),
+    /** Decision 208: the maker's name (plain text) of a tank kept from a removed workshop tank. */
+    keptMaker: text('kept_maker'),
+    /** Decision 210: the identity of the build it was kept with; Publish waits for another build. */
+    keptBuild: text('kept_build'),
   },
   (t) => [index('library_tanks_user_idx').on(t.userId, t.createdAt)],
 );

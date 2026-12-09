@@ -124,6 +124,23 @@ describe('reading what the account routes say', () => {
     ])
       expect(() => readLibrary(bad)).toThrow(AccountAnswerError);
   });
+
+  test('the library: the kept mark (decisions 208, 210) is read when whole, and otherwise left out', () => {
+    const tank = { id: 'L_1', name: 'Pops', code: CODE, createdAt: 5 };
+    const kept = { maker: 'Maker', build: 'a1b2c3d4e5f60718293a4b5c6d7e8f90' };
+    expect(readLibrary({ tanks: [{ ...tank, kept }] })).toEqual([{ ...tank, kept }]);
+    // A mark the game cannot read is no mark; the tank itself is not in doubt.
+    for (const bad of [
+      null,
+      'Maker',
+      {},
+      { maker: '', build: kept.build },
+      { maker: 5, build: kept.build },
+      { maker: 'Maker', build: 'nope' },
+      { maker: 'Maker', build: kept.build.toUpperCase() },
+    ])
+      expect(readLibrary({ tanks: [{ ...tank, kept: bad }] })).toEqual([tank]);
+  });
 });
 
 describe('the account client', () => {
@@ -170,6 +187,10 @@ describe('the account client', () => {
     expect(await s.client.library.list()).toEqual([tank]);
     expect(await s.client.library.add({ name: 'Pops', code: CODE })).toEqual(tank);
     expect(s.calls[1]!.init.body).toBe(JSON.stringify({ name: 'Pops', code: CODE }));
+    // The kept mark goes up with the tank (decisions 208, 210).
+    const kept = { maker: 'Maker', build: 'a1b2c3d4e5f60718293a4b5c6d7e8f90' };
+    await s.client.library.add({ name: 'Pops', code: CODE, kept });
+    expect(s.calls[2]!.init.body).toBe(JSON.stringify({ name: 'Pops', code: CODE, kept }));
     await s.client.library.remove('L_1');
   });
 

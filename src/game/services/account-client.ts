@@ -11,6 +11,7 @@ import {
   subscriptionPath,
   type AccountInfo,
   type AccountSubscription,
+  type KeptMark,
   type LibraryTank,
 } from '../core/account-api';
 import {
@@ -86,9 +87,15 @@ export interface AccountClient {
   deleteAccount(): Promise<void>;
   library: {
     list(): Promise<LibraryTank[]>;
-    add(tank: { name: string; code: string }): Promise<LibraryTank>;
-    /** Replaces the name and the code of a tank, keeping its id (the sync, decision 168). */
-    replace(id: string, tank: { name: string; code: string }): Promise<LibraryTank>;
+    add(tank: { name: string; code: string; kept?: KeptMark }): Promise<LibraryTank>;
+    /**
+     * Replaces the name and the code of a tank, keeping its id (the sync, decision 168). The kept
+     * mark (decisions 208, 210) is stored when sent; left out, the account's stays.
+     */
+    replace(
+      id: string,
+      tank: { name: string; code: string; kept?: KeptMark },
+    ): Promise<LibraryTank>;
     remove(id: string): Promise<void>;
   };
   /** The account's subscriptions (decision 185): the sync's three calls. */
