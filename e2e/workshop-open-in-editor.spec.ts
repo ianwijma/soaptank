@@ -186,7 +186,12 @@ test('after Save the address names the saved tank: one Back returns, and a reloa
   expect(path(page)).toBe(`/editor?tank=local:${saved.id}`);
 });
 
-test('after Save the browser’s Back first rewrites the editor’s old entry, then returns to the page', async ({
+// Replaces "after Save the browser’s Back first rewrites the editor’s old entry, then returns to
+// the page". That test pinned a dead first Back (the Save pushed an entry for the saved tank and
+// Back landed on the old one, with the editor staying). A Save is the same editing place, so it
+// rewrites the entry (`FrameView.moved`): one Back is the tank page. The plan has no word for the
+// dead step, and it would now follow every Save of a library tank and of a new tank.
+test('after Save the browser’s Back returns to the page at once: the Save rewrote the editor’s entry', async ({
   page,
 }) => {
   await fakeWorkshop(page, CARDS_WITH_VERSIONS);
@@ -200,12 +205,8 @@ test('after Save the browser’s Back first rewrites the editor’s old entry, t
   const [saved] = (await storedProfile(page)).tanks as TankDesign[];
   await expect.poll(() => path(page)).toBe(`/editor?tank=local:${saved.id}`);
 
-  // As for any editor whose tank changed (the save made the draft a library tank): the entry
-  // under it still names the draft and is rewritten to the saved tank on the first Back, which
-  // stays in the editor; the next Back is the tank page.
-  await page.goBack();
-  await expect.poll(() => path(page)).toBe(`/editor?tank=local:${saved.id}`);
-  await expect(page.locator('.editor-screen')).toBeVisible();
+  // The save made the draft a library tank and rewrote the editor's entry to it: the first Back
+  // leaves the editor, for the tank page.
   await page.goBack();
   await expect(page.locator('.editor-screen')).toHaveCount(0);
   await expect(page.getByTestId('workshop-tank')).toBeVisible();
