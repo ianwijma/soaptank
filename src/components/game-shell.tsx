@@ -133,7 +133,7 @@ import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
 import type { CreatorSaveResult } from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
-import type { EditorSnapshots } from '@/game/simulation/editor-history';
+import { initialEditorSnapshots, type EditorSnapshots } from '@/game/simulation/editor-history';
 import {
   dropEditorDraft,
   editorDraftKey,
@@ -318,6 +318,9 @@ export default function GameShell() {
   // opponent list for good); `opponentToPlace` is whether it is still to be put in the field.
   const [arenaOpponent, setArenaOpponent] = useState<TankDesign | null>(null);
   const opponentToPlace = useRef(false);
+  // The tank entered from a code that stands in the field as that opponent, as it was entered: the
+  // device holds it as a draft, and the address names it by its id (`shownTank`).
+  const [arenaPasted, setArenaPasted] = useState<TankDesign | null>(null);
   // The editor a test in the arena started from: leaving the arena returns to it, with its work.
   const arenaReturn = useRef<EditorContext | null>(null);
   // The editor a quick-play run started from (F7): leaving the run returns to it, with its work.
@@ -655,6 +658,7 @@ export default function GameShell() {
       setArenaTankKey(null);
       setArenaEnemyKey(null);
       setArenaOpponent(null);
+      setArenaPasted(null);
       opponentToPlace.current = false;
       arenaReturn.current = null;
       arenaSwitches.current = null;
@@ -933,6 +937,7 @@ export default function GameShell() {
     // A restart clears the field, the opponent with it: the address stops naming one.
     opponentToPlace.current = false;
     setArenaEnemyKey(null);
+    setArenaPasted(null);
     setWorld(null);
   }
   // The arena's World is made once the arena shows, however it was reached: the menu, Back or
@@ -942,6 +947,17 @@ export default function GameShell() {
   }, [screen, pack, profile, world]);
   /** A tank entered from a code joins the library, unless the library already has it. */
   function copyToLibrary(tank: TankDesign) {
+    // The library holds it now: a draft of it (held by "Try it") is no longer unsaved work.
+    // (Unless the player worked on it in the editor since: that work is the library tank's draft.)
+    const key = editorDraftKey(tank);
+    const held = drafts.current[key];
+    if (
+      held &&
+      editorDraftKey(held.design) === key &&
+      held.history.length === initialEditorSnapshots(held.base.parts).length &&
+      held.redo.length === 0
+    )
+      endDraft(key);
     updateProfile((p) => {
       const tanks = appendViewerTank(p.tanks, tank);
       // A tank that joined is the library's newest entry (decision 140).
@@ -1018,10 +1034,39 @@ export default function GameShell() {
       // The tank being driven stays the one driven (the last-used one when none was chosen), and
       // the pasted tank takes the place of the opponent the address named, if any.
       setArenaEnemyKey(null);
-      setArenaOpponent({ ...tank, id: ARENA_EDITOR_TEST_ID });
-      opponentToPlace.current = true;
+      standOpponent(tank);
     }
     showScreen('arena');
+  }
+  /** A tank entered from a code stands in the field as the opponent; the arena's address names it. */
+  function standOpponent(tank: TankDesign) {
+    setArenaPasted(tank);
+    setArenaOpponent({ ...tank, id: ARENA_EDITOR_TEST_ID });
+    opponentToPlace.current = true;
+  }
+  /**
+   * A tank tried from a code is held on the device as a draft (plan, "Enter tank code": "so
+   * reloading the editor or the arena keeps it. It joins the library only when the player saves
+   * it"): the arena's address names it by its id, and a reload finds it again. A tank the library
+   * holds as it is needs none, and one already held as a draft keeps its work.
+   */
+  function holdAsDraft(tank: TankDesign) {
+    const key = editorDraftKey(tank);
+    const own = library.current.find((held) => held.id === tank.id);
+    if (key in drafts.current || (own && editorDraftKey(own) === key)) return;
+    const draft = newEditorDraft(tank, tank.name);
+    // Only a draft the device holds is kept: the address names it, and a name a reload cannot find
+    // again would end in "Tank not found" (a full store, or a profile that lives in memory only).
+    if (!changeDeviceDraft(key, draft)) return;
+    drafts.current = keepEditorDraft(drafts.current, key, draft);
+  }
+  /**
+   * "Try it" in a code window: the tank came from a code, so the device holds it as a draft. (The
+   * library's own "Try" on a tank it holds, a subscribed one included, is `tryInArena` alone.)
+   */
+  function tryCodeInArena(tank: TankDesign) {
+    holdAsDraft(tank);
+    tryInArena(tank);
   }
   /**
    * "Open in editor" in the arena's code window: the pasted tank opens as an unsaved copy (it is
@@ -1402,12 +1447,18 @@ export default function GameShell() {
     // The arena names the tank driven and the opponent standing in the field (`tank=`, `enemy=`).
     if (screen === 'arena' && !arenaReturn.current && (arenaTankKey || arenaEnemyKey))
       return arenaKey(
-        arenaTankKey ?? (arenaChoice ? named(arenaChoice, false) : null),
+        arenaTankKey ?? (arenaChoice ? named(arenaChoice, true) : null),
         arenaEnemyKey,
       );
     if (screen === 'creator' && editor?.slotTank && editor.returnTo !== 'game')
       return named(editor.slotTank, true);
-    if (screen === 'arena' && arenaChoice && !arenaReturn.current) return named(arenaChoice, false);
+    // A tank tried from a code is held as a draft, and named as one. With no tank driven by name,
+    // the address names the one entered from a code that stands in the field as the opponent (one
+    // address names one tank: the driven tank wins, as `tank=` is the driven one).
+    if (screen === 'arena' && !arenaReturn.current) {
+      if (arenaChoice) return named(arenaChoice, true);
+      if (arenaPasted) return named(arenaPasted, true);
+    }
     // In the workshop the slot holds the place in the area (null: the list with no filters).
     if (screen === 'workshop') return workshopPlace;
     return null;
@@ -1485,9 +1536,19 @@ export default function GameShell() {
     const tankRef = workshopReferenceOfKey(tankKey),
       enemyRef = workshopReferenceOfKey(enemyKey);
     let local: TankDesign | undefined;
+    // A tank entered from a code and tried in the arena, held as a draft: driven if the player can
+    // drive it, else it stands in the field as the opponent (`tank=` names an enemy-role tank to
+    // fight, as it does for a workshop tank).
+    let pasted: TankDesign | undefined;
     if (tankKey !== null && !tankRef) {
       const kept = library.current.find((own) => own.id === tankKey);
+      // (Of two builds that share an id, the one held last, which is the one tried last.)
+      const drafted = Object.entries(drafts.current)
+        .filter(([key, held]) => held.base.id === tankKey && editorDraftKey(held.base) === key)
+        .at(-1)?.[1].base;
       if (kept && drivableInArena(kept)) local = kept;
+      else if (!kept && drafted && drivableInArena(drafted)) local = drafted;
+      else if (!kept && drafted) pasted = drafted;
       else setAddressNotice(kept ? TANK_NOT_DRIVABLE : TANK_NOT_FOUND);
     }
     // At the start, the address opens in the same step that loads the profile, before the state
@@ -1495,6 +1556,7 @@ export default function GameShell() {
     const held = profile ?? startedProfile.current;
     if ((!tankRef && !enemyRef) || !held) {
       if (local) setArenaChoice(local);
+      if (pasted) standOpponent(pasted);
       showScreen('arena');
       return;
     }
@@ -1513,15 +1575,18 @@ export default function GameShell() {
       const failed = [tank, enemy].find((answer) => answer && answer.status !== 'ready');
       if (failed && failed.status !== 'ready') setAddressNotice(failed.message);
       if (local) setArenaChoice(local);
+      if (pasted) standOpponent(pasted);
       if (tank?.status === 'ready') {
         if (drivableInArena(tank.design)) {
           setArenaChoice(tank.design);
           setArenaOpponent(null);
+          setArenaPasted(null);
           opponentToPlace.current = false;
         } else {
           // An enemy tank named as the tank is fought: it stands in the field against the
           // last-used player tank.
           setArenaChoice(null);
+          setArenaPasted(null);
           setArenaOpponent({ ...tank.design, avatar: false, id: ARENA_EDITOR_TEST_ID });
           opponentToPlace.current = true;
         }
@@ -1533,6 +1598,7 @@ export default function GameShell() {
         // The opponent stands in the field as an enemy whatever roles the tank is marked for (a
         // tank for both stands there with `avatar` off).
         setArenaOpponent({ ...enemy.design, avatar: false, id: ARENA_EDITOR_TEST_ID });
+        setArenaPasted(null);
         opponentToPlace.current = true;
         setArenaEnemyKey(enemyKey);
       }
@@ -1986,7 +2052,7 @@ export default function GameShell() {
                       refresh();
                     }}
                     onImportTank={copyToLibrary}
-                    onTryTank={tryInArena}
+                    onTryTank={tryCodeInArena}
                     shareOf={() =>
                       arenaShare(
                         // (The tanks and subscriptions as they are when Share is pressed.)
@@ -2282,6 +2348,7 @@ export default function GameShell() {
           onWorkshop={() => openWorkshopFrom('library')}
           onEdit={(t) => edit(t)}
           onTry={tryInArena}
+          onTryCode={tryCodeInArena}
           onReference={openReferencePage}
           onImport={copyToLibrary}
           accountSection={
@@ -2308,7 +2375,7 @@ export default function GameShell() {
           onOpenAccount={() => setAccountOpen(true)}
           onPacksSeen={markPacksSeen}
           onImportTank={copyToLibrary}
-          onTryTank={tryInArena}
+          onTryTank={tryCodeInArena}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
           backLabel={workshopFrom === 'library' ? 'My tanks' : 'Menu'}
           onBack={() => showScreen(workshopFrom === 'library' ? 'library' : 'menu')}

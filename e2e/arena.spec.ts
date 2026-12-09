@@ -346,6 +346,92 @@ test('"Try it" in the arena keeps the driven tank when an enemy is tried, and th
   expect(errors).toEqual([]);
 });
 
+// The plan, "Enter tank code": "Kept across a reload. A tank entered from a code is held on the
+// device as a draft, so reloading the editor or the arena keeps it. It joins the library only when
+// the player saves it."
+async function reloadArena(page: Page) {
+  await page.reload();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await arenaShown(page);
+}
+const libraryOf = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks);
+const draftsOf = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => key.startsWith('soaptank.editor-drafts.v1.')),
+  );
+async function tryCodeInArena(page: Page, sourceCode: string) {
+  await button(page, 'Enter tank code').click();
+  const dialog = page.getByRole('dialog', { name: 'Enter tank code' });
+  await dialog.getByRole('textbox', { name: 'Tank code' }).fill(sourceCode);
+  await dialog.getByRole('button', { name: 'TRY IT' }).click();
+  await arenaShown(page);
+}
+
+test('a tank tried from a player code is kept by a reload of the arena, out of the library', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const before = await libraryOf(page);
+  const chosen = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  await tryCodeInArena(page, chosen.sourceCode);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe(chosen.name);
+  // The device holds it as a draft: the address names it, and nothing joined the library.
+  expect(await draftsOf(page)).toHaveLength(1);
+  expect(new URL(page.url()).search).toBe(`?tank=local:${chosen.id}`);
+
+  await reloadArena(page);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe(chosen.name);
+  expect(new URL(page.url()).search).toBe(`?tank=local:${chosen.id}`);
+  expect(await libraryOf(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+// Review of the draft: a draft is unsaved work, so it ends when the tank is copied to the library.
+// (The library's own "Try" on a subscribed tank is `tryInArena` alone and holds none.)
+test('copying a tried tank to the library ends its draft', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const chosen = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  await tryCodeInArena(page, chosen.sourceCode);
+  expect(await draftsOf(page)).toHaveLength(1);
+
+  await button(page, 'Enter tank code').click();
+  const dialog = page.getByRole('dialog', { name: 'Enter tank code' });
+  await dialog.getByRole('textbox', { name: 'Tank code' }).fill(chosen.sourceCode);
+  await dialog.getByRole('button', { name: 'COPY TO LIBRARY' }).click();
+  await expect.poll(async () => (await libraryOf(page)).length).toBe(1);
+  await expect.poll(() => draftsOf(page)).toHaveLength(0);
+  expect(errors).toEqual([]);
+});
+
+test('an enemy tank tried from its code stands in the field after a reload of the arena', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const before = await libraryOf(page);
+  const foe = tanks.enemy_tanks[0];
+  await tryCodeInArena(page, foe.sourceCode);
+  const standing = () =>
+    withWorld(page, (world) =>
+      world.field.enemies.map((tank: { design: { name: string } }) => tank.design.name),
+    );
+  await expect.poll(standing).toEqual([foe.name]);
+  expect(await draftsOf(page)).toHaveLength(1);
+
+  await reloadArena(page);
+  expect(new URL(page.url()).search).toBe(`?tank=local:${foe.id}`);
+  await expect.poll(standing).toEqual([foe.name]);
+  expect(await withWorld(page, (world) => world.player.design.avatar as boolean)).toBe(true);
+  expect(await libraryOf(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
 test('"Try it" with the code of a tank marked for both roles drives it', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openGame(page);
