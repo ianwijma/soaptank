@@ -1386,11 +1386,13 @@ export default function GameShell() {
       ...editor,
       saved: true,
       ...(link ? { publishedId: link.id } : {}),
-      // The save is the player's own tank now: the address no longer names the workshop's but the
-      // new library tank, like any library tank's (a reload opens it).
+      // The save is the player's own tank now: the address names the new library tank, whatever the
+      // editor was opened on (a library tank, a new tank, a workshop tank or an unsaved copy), so a
+      // reload opens what was saved and not the tank it started from (plan, "the address names the
+      // tank being edited").
       workshopKey: undefined,
       draftCopy: undefined,
-      ...((editor.workshopKey || editor.draftCopy) && !inRun ? { slotTank: tank } : {}),
+      ...(!inRun ? { slotTank: tank } : {}),
       ...(!inRun
         ? {
             // (The id stays: it keys the mounted editor.)
