@@ -23,8 +23,9 @@ export interface Subscription {
   handle: string | null;
   /**
    * The id of the publisher's page (decisions 119, 122): the library card's author name links to
-   * it. None for a subscription made before the id was kept (it comes with the next look at the
-   * workshop, such as picking a version) and for a deleted user, who has no page.
+   * it. None for a subscription made before the id was kept (it comes only with a version picked
+   * in the version picker, or with subscribing again: a look that only notes the newest version
+   * does not carry it) and for a deleted user, who has no page.
    */
   publisherId?: string;
   /** The newest version the game has heard of. Never lower than `version`. */

@@ -71,7 +71,7 @@ export function libraryCardOf(
       id: held.id,
       name: held.name,
       // The id a subscription keeps lets the author's name link to the publisher's page; an older
-      // subscription has none until the workshop is looked at again.
+      // subscription has none until a version is picked or the tank is subscribed to again.
       publisher: { id: held.publisherId ?? null, handle: held.handle },
       version: held.version,
       code: held.code,
