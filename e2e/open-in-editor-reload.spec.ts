@@ -55,6 +55,16 @@ const places: Record<string, (page: Page) => Promise<void>> = {
     const arena = page.getByRole('region', { name: 'Test arena' });
     await arena.getByRole('button', { name: 'Enter tank code' }).click({ timeout: 30000 });
   },
+  // The workshop header's window (plan :731, decision 172): the same window, the same draft.
+  workshop: async (page) => {
+    await fakeWorkshop(page, fakeCards(10));
+    await openMenu(page);
+    await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await page
+      .getByTestId('workshop-screen')
+      .getByRole('button', { name: 'Enter tank code', exact: true })
+      .click();
+  },
 };
 
 /** Paste `code` into the open window and open it in the editor. */

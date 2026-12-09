@@ -71,6 +71,54 @@ test('a pasted workshop link opens that tank’s page in the workshop and adds n
   expect(errors).toEqual([]);
 });
 
+for (const [name, address] of [
+  ['Browse', '/workshop'],
+  ['a tank', `/workshop/tank/${CARDS[0].id}`],
+] as const)
+  test(`a pasted tank opens in the editor from the window on ${name}, adds nothing, and Back returns there`, async ({
+    page,
+  }) => {
+    const errors = watchForPageErrors(page);
+    await page.addInitScript(() => {
+      if (localStorage.getItem('soaptank.profile.v1')) return;
+      localStorage.setItem(
+        'soaptank.profile.v1',
+        JSON.stringify({
+          version: 1,
+          creatorHelpSeen: true,
+          tanks: [],
+          achievements: [],
+          progression: [],
+          nextTankId: 10000100,
+          settings: {},
+        }),
+      );
+    });
+    await openWorkshop(page, address);
+    await pill(page).click();
+    await window(page).getByRole('textbox', { name: 'Tank code' }).fill(pasted.sourceCode);
+    await window(page).getByRole('button', { name: 'OPEN IN EDITOR' }).click();
+    await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
+    await expect(page.getByLabel('Editor tools').locator('.editor-rename')).toContainText(
+      pasted.name,
+    );
+    // An unsaved copy: the library holds nothing, and the editor's address names the draft.
+    expect(new URL(page.url()).searchParams.get('tank')).toMatch(/^local:/);
+    expect(
+      await page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks),
+    ).toEqual([]);
+
+    // The editor's Back is named for the place it came from, and returns to it.
+    await page
+      .getByLabel('Editor tools')
+      .getByRole('button', { name: 'Workshop', exact: true })
+      .click();
+    await expect(page.locator('.editor-screen')).toHaveCount(0);
+    await expect(page.getByTestId('workshop-screen')).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe(address);
+    expect(errors).toEqual([]);
+  });
+
 test('a pasted tank is copied to the library from the workshop, and the pill is not in the menu', async ({
   page,
 }) => {
