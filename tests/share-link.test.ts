@@ -61,13 +61,13 @@ describe("what Share gives for a tank of the player's own", () => {
 
   test('a tank never published gives its code', () => {
     expect(ownShare(undefined, tank)).toEqual({ kind: 'code', reason: 'unpublished' });
-    expect(ownShare(editedLink(base, { initialId: 'L1' }), tank)).toEqual({
+    expect(ownShare(editedLink(base, { ownTank: 'L1' }), tank)).toEqual({
       kind: 'code',
       reason: 'unpublished',
     });
   });
   test('a published tank still as it was published gives the link, and a changed one its code', () => {
-    const link = editedLink(published, { initialId: 'L1' });
+    const link = editedLink(published, { ownTank: 'L1' });
     expect(ownShare(link, tank)).toEqual({ kind: 'link', id: 'pops', version: 2 });
     // The name is not part of it: the published name is permanent and the library's may differ.
     expect(ownShare(link, { ...tank, name: 'Renamed' })).toEqual({
@@ -80,13 +80,13 @@ describe("what Share gives for a tank of the player's own", () => {
   test('a save moves the link to the saved tank and keeps what was published: a changed save gives the code', () => {
     const changed = { ...moved(tank), id: 'L2' };
     const saved = recordPublished(published, 'L2', 'pops', 2);
-    const link = editedLink(saved, { initialId: 'L2' });
+    const link = editedLink(saved, { ownTank: 'L2' });
     expect(link?.identity).toBe(partsIdentity(tank));
     expect(ownShare(link, changed)).toEqual({ kind: 'code', reason: 'changed' });
     expect(ownShare(link, { ...tank, id: 'L2' })).toEqual({ kind: 'link', id: 'pops', version: 2 });
     // A new version publishes new parts: the link now stands for them.
     const next = recordPublished(saved, 'L2', 'pops', 3, undefined, partsIdentity(changed));
-    expect(ownShare(editedLink(next, { initialId: 'L2' }), changed)).toEqual({
+    expect(ownShare(editedLink(next, { ownTank: 'L2' }), changed)).toEqual({
       kind: 'link',
       id: 'pops',
       version: 3,
@@ -186,6 +186,16 @@ describe("what the arena's Share gives", () => {
     expect(arenaShare(profile, moved(tank), null)).toEqual({ reason: 'changed' });
     expect(arenaShare(profile, own('L7'), null)).toEqual({ reason: 'unpublished' });
   });
+  test('a tank from an old-format code that carries the id of an own published tank never gets that tank’s link', () => {
+    // Another player's build under the same id (an old code keeps its id): only its code is shared.
+    const foreign = { ...moved(tank), name: 'Other', author: 'Someone' };
+    expect(foreign.id).toBe(tank.id);
+    const give = arenaShare(profile, foreign, null);
+    expect(give).not.toHaveProperty('path');
+    expect(give).toEqual({ reason: 'changed' });
+    // And the library's share (an own tank, by its library id) keeps its link.
+    expect(arenaShare(profile, tank, null)).toEqual({ path: '/arena?tank=pops' });
+  });
   test('an own tank opened by its workshop id is the library copy: changed since gives the code', () => {
     const key = '\u0000workshop:pops';
     expect(arenaShare(profile, tank, key)).toEqual({ path: '/arena?tank=pops' });
@@ -249,7 +259,7 @@ describe('a change of only the roles since the tank was published (decision 177)
   });
   test('unchanged roles still give the link; changed roles give the code', () => {
     const profile = published(both('L1'));
-    const link = editedLink(profile, { initialId: 'L1' });
+    const link = editedLink(profile, { ownTank: 'L1' });
     expect(link?.roles).toBe('both');
     expect(ownShare(link, both('L1'))).toEqual({ kind: 'link', id: 'pops', version: 2 });
     for (const changed of [player('L1'), asEnemy('L1')])
@@ -258,7 +268,7 @@ describe('a change of only the roles since the tank was published (decision 177)
   test('publishing again with the new roles gives the link back', () => {
     const before = published(both('L1'));
     const now = player('L1');
-    expect(ownShare(editedLink(before, { initialId: 'L1' }), now).kind).toBe('code');
+    expect(ownShare(editedLink(before, { ownTank: 'L1' }), now).kind).toBe('code');
     const again = recordPublished(
       before,
       'L1',
@@ -268,7 +278,7 @@ describe('a change of only the roles since the tank was published (decision 177)
       partsIdentity(now),
       rolesOf(now),
     );
-    expect(ownShare(editedLink(again, { initialId: 'L1' }), now)).toEqual({
+    expect(ownShare(editedLink(again, { ownTank: 'L1' }), now)).toEqual({
       kind: 'link',
       id: 'pops',
       version: 3,
@@ -279,7 +289,7 @@ describe('a change of only the roles since the tank was published (decision 177)
     const saved = player('L2');
     const moved = recordPublished({ ...before, tanks: [...before.tanks, saved] }, 'L2', 'pops', 2);
     expect(moved.published[0]!.roles).toBe('both');
-    expect(ownShare(editedLink(moved, { initialId: 'L2' }), saved).kind).toBe('code');
+    expect(ownShare(editedLink(moved, { ownTank: 'L2' }), saved).kind).toBe('code');
   });
   test('a link made before the roles were kept counts as unchanged', () => {
     const tank = both('L1');
@@ -292,7 +302,7 @@ describe('a change of only the roles since the tank was published (decision 177)
       partsIdentity(tank),
     );
     expect(old.published[0]).not.toHaveProperty('roles');
-    expect(ownShare(editedLink(old, { initialId: 'L1' }), player('L1')).kind).toBe('link');
+    expect(ownShare(editedLink(old, { ownTank: 'L1' }), player('L1')).kind).toBe('link');
   });
   test('the roles survive the profile being read back, and only as one of the three words', () => {
     const profile = published(both('L1'));

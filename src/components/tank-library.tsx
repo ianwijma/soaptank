@@ -118,8 +118,7 @@ export function TankLibrary({
   // A published tank still as it was published gives its link; any other, its code. Worked out
   // when Share is pressed, not at every draw (it hashes the tank's parts).
   const give = useMemo(
-    () =>
-      sharing ? ownShare(editedLink({ published }, { initialId: sharing.id }), sharing) : null,
+    () => (sharing ? ownShare(editedLink({ published }, { ownTank: sharing.id }), sharing) : null),
     [sharing, published],
   );
   return (

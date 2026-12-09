@@ -226,6 +226,12 @@ interface EditorContext {
    * so the newest save is always the next version's working copy.
    */
   publishedId?: string;
+  /**
+   * The id of the player's own library tank the editor was opened on (My tanks, or the address of
+   * a library tank): the only tank whose published link the editor follows by an id. Absent for a
+   * tank from a code, a new tank and a workshop tank (`editedLink`).
+   */
+  ownTank?: string;
   /** The device refused the draft when the editor was left for the arena (the new editor says so). */
   unsaved?: boolean;
   /** The key of the workshop tank the editor was opened on by its address (`?tank=<id>`), if any. */
@@ -1202,7 +1208,7 @@ export default function GameShell() {
    */
   function editAsDraft(tank: TankDesign) {
     holdAsDraft(tank);
-    edit(tank, false, false, undefined, true);
+    edit(tank, false, false, { draftCopy: true });
   }
   /**
    * The new editor's "Test in arena": a player tank is driven, an enemy tank is the opponent of the
@@ -1337,13 +1343,21 @@ export default function GameShell() {
     showScreen('menu');
     setOverlay(null);
   }
+  /**
+   * Opens the editor. How it was opened says which published tank it follows (`ownTank`,
+   * `publishedId`; `editedLink`): never the id of `initial` itself, which a tank from a code can
+   * share with an own tank of the player's. `ownTank`: a tank of the player's library.
+   */
   function edit(
     initial: TankDesign,
     upgrade = false,
     blankName = screen === 'menu',
-    workshopKey?: string,
-    draftCopy = false,
-    publishedId?: string,
+    {
+      workshopKey,
+      draftCopy = false,
+      publishedId,
+      ownTank,
+    }: { workshopKey?: string; draftCopy?: boolean; publishedId?: string; ownTank?: string } = {},
   ) {
     world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
@@ -1368,6 +1382,7 @@ export default function GameShell() {
       workshopKey,
       draftCopy: draftCopy || undefined,
       ...(publishedId !== undefined ? { publishedId } : {}),
+      ...(ownTank !== undefined ? { ownTank } : {}),
     });
     showScreen('creator');
     setOverlay(null);
@@ -1456,7 +1471,7 @@ export default function GameShell() {
     // follows the newest one, so "open my published tank" always finds the latest working copy.
     const link = inRun
       ? undefined
-      : editedLink(profile, { initialId: editor.initial.id, publishedId: editor.publishedId });
+      : editedLink(profile, { ownTank: editor.ownTank, publishedId: editor.publishedId });
     if (link) updateProfile((p) => recordPublished(p, tank.id, link.id, link.version));
     // The draft is gone, so a test in the arena and back must find the saved build, not the one the
     // editor opened on: it becomes the starting point (a later change starts a draft again).
@@ -1630,13 +1645,13 @@ export default function GameShell() {
     if (id === undefined) return edit(newEnemyTank(author), false, true);
     if (workshopReferenceOfKey(id)) return openWorkshopTank(id);
     const kept = library.current.find((own) => own.id === id);
-    if (kept) return edit(kept, false, false);
+    if (kept) return edit(kept, false, false, { ownTank: kept.id });
     // A tank entered from a code is held as a draft, which the address names by the tank's id. It
     // is still an unsaved copy, as when it was opened (`editAsDraft`): a save is the address's tank.
     const draft = Object.entries(drafts.current).find(
       ([key, held]) => held.base.id === id && editorDraftKey(held.base) === key,
     );
-    if (draft) return edit(draft[1].base, false, false, undefined, true);
+    if (draft) return edit(draft[1].base, false, false, { draftCopy: true });
     setAddressNotice(TANK_NOT_FOUND, true, 'creator');
     edit(newEnemyTank(author), false, true);
   }
@@ -1672,7 +1687,7 @@ export default function GameShell() {
       }
       // An own tank's older version is its build as a copy that stays linked to the published tank
       // (plan, section 4): Publish makes the next version, not a new tank.
-      edit(loaded.design, false, false, key, false, loaded.publishedId);
+      edit(loaded.design, false, false, { workshopKey: key, publishedId: loaded.publishedId });
     });
   }
   /**
@@ -2600,7 +2615,7 @@ export default function GameShell() {
                   client: accountApi(),
                   link: (() => {
                     const held = editedLink(profile, {
-                      initialId: editor.initial.id,
+                      ownTank: editor.ownTank,
                       publishedId: editor.publishedId,
                     });
                     return held
@@ -2638,7 +2653,7 @@ export default function GameShell() {
           onOpenVersions={setPickingId}
           onBack={() => showScreen('menu')}
           onWorkshop={() => openWorkshopFrom('library')}
-          onEdit={(t) => edit(t)}
+          onEdit={(t) => edit(t, false, undefined, { ownTank: t.id })}
           onEditCode={editAsDraft}
           onTry={tryInArena}
           onTryCode={tryCodeInArena}

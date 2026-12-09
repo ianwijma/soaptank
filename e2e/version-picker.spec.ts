@@ -286,6 +286,42 @@ test('a tank held through the weekly pack never reads "Upgrade"; once its versio
   expect(errors).toEqual([]);
 });
 
+test('the picker of a tank held through the weekly pack keeps its "new versions" banner and NEW marks, though its card shows no "Upgrade" (decision 211)', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await fakeWorkshop(page);
+  await withSubscription(page, { pack: '2026-12-04' });
+  await openLibrary(page);
+  // v4 is out and the game has it noted (v2 held, v2 seen), but the pack tank never reads "Upgrade".
+  await expect(card(page).getByRole('button', { name: 'Pick a version' })).toBeVisible();
+  await expect(card(page).getByRole('button', { name: 'Upgrade' })).toHaveCount(0);
+
+  await card(page).getByRole('button', { name: 'Pick a version' }).click();
+  await expect(picker(page)).toBeVisible();
+  // The picker is the player's own look at the versions: the banner and the NEW marks stay.
+  await expect(picker(page).getByRole('status').first()).toContainText(
+    'v4 is new (4 Dec 2026). Your tank stays on v2 until you pick another.',
+  );
+  const columns = picker(page).locator('th.vp-col');
+  await expect(columns.locator('.vp-version b')).toHaveText(['v4', 'v3', 'v2', 'v1']);
+  await expect(columns.nth(0)).toContainText('NEW');
+  await expect(columns.nth(1)).toContainText('NEW');
+  await expect(columns.nth(2)).toContainText('YOURS');
+  // Looking at them counts as seen, and the tank stays a pack tank at the version it was.
+  await expect.poll(async () => (await stored(page)).subscriptions[0].seenVersion).toBe(4);
+  expect((await stored(page)).subscriptions[0]).toMatchObject({
+    version: 2,
+    code: CODES[1],
+    pack: '2026-12-04',
+  });
+  await picker(page).getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(card(page).getByRole('button', { name: 'Pick a version' })).toBeVisible();
+  await expect(card(page).getByRole('button', { name: 'Upgrade' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('a version the picker’s list does not show yet stays unseen: Upgrade stays after the picker is closed', async ({
   page,
 }) => {
