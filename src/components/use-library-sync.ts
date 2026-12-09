@@ -9,10 +9,13 @@ import {
   type SyncOutcome,
   type SyncStatus,
 } from '@/game/services/library-sync';
+import { browserSubSyncStore, stateOf, syncSubscriptions } from '@/game/services/subscription-sync';
+import type { Subscription } from '@/game/core/subscriptions';
 
 /**
  * Keeps the profile's tanks and the account library in step while a player is logged in (decision
- * 168): a pass when the login is known, a moment after the tanks change (so a Save goes up at
+ * 168), and the subscriptions with them (decision 185; the pass right after the tanks' own): a pass
+ * when the login is known, a moment after the tanks change (so a Save goes up at
  * once), when the network or the window comes back, and now and then. A player who is logged out,
  * or whose account cannot be reached, plays as before: a pass that fails changes nothing and is
  * tried again later, and the changes made meanwhile go up then.
@@ -32,6 +35,16 @@ export interface LibrarySyncView {
   last: Pick<SyncOutcome, 'pushed' | 'pulled' | 'deleted' | 'both'> | null;
 }
 
+/** What the account keeps of the subscriptions, as one text that changes when any of it does. */
+function syncedSubscriptions(subscriptions: readonly Subscription[] | undefined): string {
+  return (subscriptions ?? [])
+    .map((held) => {
+      const { version, seenVersion, pack } = stateOf(held);
+      return `${held.id}:${version}:${seenVersion}:${pack ?? ''}`;
+    })
+    .join(',');
+}
+
 export function useLibrarySync({
   client,
   accountId,
@@ -40,7 +53,7 @@ export function useLibrarySync({
   host,
   syncNow,
 }: {
-  client: Pick<AccountClient, 'library'>;
+  client: Pick<AccountClient, 'library' | 'subscriptions'>;
   /** The logged-in account; null when nobody is (nothing then runs). */
   accountId: string | null;
   /** Held back (the import offer is open: it decides first what goes up). */
@@ -84,14 +97,32 @@ export function useLibrarySync({
     setView((was) => ({ ...was, status: 'syncing' }));
     let outcome: SyncOutcome | null = null;
     try {
-      const pass = () =>
-        syncLibrary({
+      const pass = async (): Promise<SyncOutcome> => {
+        const tanks = await syncLibrary({
           client: clientRef.current,
           store: browserSyncStore(),
           accountId: who,
           host: hostRef.current,
           now: Date.now,
         });
+        // The subscriptions follow the account at the same moments (decision 185). An account that
+        // could not be reached for the tanks is not asked again for these.
+        if (tanks.status !== 'done') return tanks;
+        const subscriptions = await syncSubscriptions({
+          client: clientRef.current,
+          store: browserSubSyncStore(),
+          accountId: who,
+          host: hostRef.current,
+          now: Date.now,
+        });
+        return subscriptions.status === 'done' || subscriptions.status === 'skipped'
+          ? { ...tanks, notes: [...tanks.notes, ...subscriptions.notes] }
+          : {
+              ...tanks,
+              status: subscriptions.status,
+              notes: [...tanks.notes, ...subscriptions.notes],
+            };
+      };
       // One pass at a time across the tabs of this device: they share the links, and two passes
       // would send the same new tank twice. A tab that waits reads the links fresh when its turn
       // comes.
@@ -141,12 +172,14 @@ export function useLibrarySync({
   useEffect(() => {
     if (active) void run();
   }, [active, accountId, run]);
-  // The tanks changed: a pass a moment later.
+  // The tanks changed: a pass a moment later. So did a subscription's version, newest version seen
+  // or pack (not the figures a look at the workshop notes, which the account does not keep).
   const tanks = profile?.tanks;
   const stamps = profile?.libraryChanged;
+  const subscribed = syncedSubscriptions(profile?.subscriptions);
   useEffect(() => {
     if (active) later(SYNC_DELAY_MS);
-  }, [active, tanks, stamps, later]);
+  }, [active, tanks, stamps, subscribed, later]);
   // A screen asked for one.
   useEffect(() => {
     if (active && syncNow > 0) void run();
