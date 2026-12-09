@@ -12,6 +12,8 @@ import {
   validSubscriptions,
   type Subscription,
 } from '../src/game/core/subscriptions';
+import { leavePack } from '../src/game/core/pack-install';
+import { versionButtonLabel } from '../src/game/core/version-picker';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
 import { readWorkshopTank } from '../src/game/core/workshop-api';
 import { defaultProfile, validateProfile } from '../src/game/core/profile-validation';
@@ -142,6 +144,62 @@ describe('a subscription', () => {
     expect(pickVersion(packed, answer(1, 3))?.pack).toBeUndefined();
     expect(noteLatest(packed, 5).pack).toBe('2026-12-04');
     expect(markSeen(packed).pack).toBe('2026-12-04');
+  });
+});
+
+describe('"Upgrade" and the weekly pack (decision 206)', () => {
+  const newer = { latestVersion: 4, seenVersion: 2 };
+
+  test('a tank held through the pack never offers an upgrade, however new a version is', () => {
+    expect(hasUnseenVersion(sub({ ...newer }))).toBe(true);
+    expect(hasUnseenVersion(sub({ ...newer, pack: '2026-12-04' }))).toBe(false);
+    expect(versionButtonLabel(sub({ ...newer, pack: '2026-12-04' }))).toBe('Pick a version');
+    expect(versionButtonLabel(sub({ ...newer }))).toBe('Upgrade');
+  });
+
+  test('a pack tank kept with the keep tick is a normal subscription: it offers the upgrade', () => {
+    const left = leavePack([sub({ ...newer, pack: '2026-12-04' })], new Set(['abc_DEF-123']));
+    expect(left.subscriptions[0].pack).toBeUndefined();
+    expect(hasUnseenVersion(left.subscriptions[0])).toBe(true);
+  });
+
+  test('a pack tank whose version the player picked is a normal subscription from then on', () => {
+    const picked = pickVersion(sub({ ...newer, pack: '2026-12-04' }), answer(3, 4));
+    expect(picked?.pack).toBeUndefined();
+    // They saw v4 in the picker, so nothing is unseen yet; a version out later offers the upgrade.
+    expect(hasUnseenVersion(picked!)).toBe(false);
+    expect(hasUnseenVersion(noteLatest(picked!, 5))).toBe(true);
+  });
+
+  test('a newer version noted on a pack tank is kept, so it counts once the pack mark is gone', () => {
+    const packed = noteLatest(sub({ pack: '2026-12-04' }), 5);
+    expect(packed).toMatchObject({ latestVersion: 5, seenVersion: 2, pack: '2026-12-04' });
+    expect(hasUnseenVersion(packed)).toBe(false);
+    expect(hasUnseenVersion({ ...packed, pack: undefined })).toBe(true);
+  });
+});
+
+describe('what opening the version picker marks as seen', () => {
+  test('only up to the newest version its list showed, never lowering it', () => {
+    const known = sub({ latestVersion: 4, seenVersion: 2 });
+    // The list was a cached page that stops at v3: v4 (heard of at start-up) stays unseen.
+    expect(markSeen(known, 3)).toMatchObject({ latestVersion: 4, seenVersion: 3 });
+    expect(hasUnseenVersion(markSeen(known, 3))).toBe(true);
+    // A list that holds the newest one counts it; no list given counts every version known.
+    expect(markSeen(known, 4).seenVersion).toBe(4);
+    expect(markSeen(known).seenVersion).toBe(4);
+    // A list shorter than what was seen does not lower it, nor does one longer than what is known.
+    expect(markSeen(sub({ latestVersion: 4, seenVersion: 3 }), 2).seenVersion).toBe(3);
+    expect(markSeen(known, 9).seenVersion).toBe(4);
+  });
+
+  test('picking from a list that stops short leaves the newer version heard of unseen', () => {
+    const known = sub({ latestVersion: 4, seenVersion: 2 });
+    const picked = pickVersion(known, answer(3, 3));
+    expect(picked).toMatchObject({ version: 3, latestVersion: 4, seenVersion: 3 });
+    expect(hasUnseenVersion(picked!)).toBe(true);
+    // A page that lists the newest counts it.
+    expect(pickVersion(known, answer(3, 4))?.seenVersion).toBe(4);
   });
 });
 

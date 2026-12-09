@@ -86,16 +86,23 @@ export function publisherIdOf(publisher: { id: string | null }): { publisherId?:
   return publisher.id !== null && isWorkshopId(publisher.id) ? { publisherId: publisher.id } : {};
 }
 
-/** Whether a newer version is out that the player has not seen (decision 103: the button reads "Upgrade"). */
+/**
+ * Whether a newer version is out that the player has not seen (decision 103: the button reads
+ * "Upgrade"). Never for a tank held through the weekly pack (decision 206): a pack stays frozen,
+ * so its tanks do not offer an upgrade. The tank's page and the picker stay open to the player,
+ * and a version picked there makes it a normal subscription (the pack mark comes off, decisions
+ * 114 and 166), which follows this rule from then on; so does a tank kept with the "keep" tick.
+ */
 export function hasUnseenVersion(subscription: Subscription): boolean {
-  return subscription.latestVersion > subscription.seenVersion;
+  return subscription.pack === undefined && subscription.latestVersion > subscription.seenVersion;
 }
 
 /**
  * The subscription at another version: the player picked it in the version picker (back to an older
  * one, or on to a newer one; decision 103). The answer is the tank at that version. Picking
- * means the picker was open, so the newest version counts as seen (decision 128). Null when that
- * version is not one a stored profile would keep (see `subscribe`): the subscription stays as it is.
+ * means the picker was open, so the versions its page listed count as seen (decision 128), up to
+ * the page's newest and no further. Null when that version is not one a stored profile would keep
+ * (see `subscribe`): the subscription stays as it is.
  *
  * A tank that came in with a weekly pack is the player's own choice from here (decision 166): its
  * pack mark comes off, so leaving or switching the pack no longer removes it.
@@ -109,7 +116,9 @@ export function pickVersion(subscription: Subscription, tank: WorkshopTank): Sub
     name: tank.name,
     handle: tank.publisher.handle,
     latestVersion: latest,
-    seenVersion: latest,
+    // The picker's list held up to this page's newest version: a newer one the game heard of
+    // elsewhere (the start-up check) and the list did not show stays unseen.
+    seenVersion: Math.max(subscription.seenVersion, tank.latestVersion, tank.version.version),
     uses: tank.uses.total,
   };
   // The look at the workshop names the publisher: an older subscription gets its id now, and a
@@ -137,9 +146,14 @@ export function noteLatest(
   };
 }
 
-/** The player opened the version picker: every version known counts as seen (decision 128). */
-export function markSeen(subscription: Subscription): Subscription {
-  return { ...subscription, seenVersion: subscription.latestVersion };
+/**
+ * The player opened the version picker (decision 128): the versions it listed count as seen, that
+ * is `upTo` (the newest version the picker's list held) or, with none given, every version known.
+ * A version the game has heard of that the list did not show stays unseen. Never lowers it.
+ */
+export function markSeen(subscription: Subscription, upTo?: number): Subscription {
+  const seen = Math.min(upTo ?? subscription.latestVersion, subscription.latestVersion);
+  return { ...subscription, seenVersion: Math.max(subscription.seenVersion, seen) };
 }
 
 export function subscriptionOfId(

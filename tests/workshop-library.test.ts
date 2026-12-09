@@ -332,6 +332,26 @@ describe('versions and "seen" (decisions 102, 103, 128)', () => {
     expect(hasUnseenVersion(noteLatestProfile(seen, 'abc_DEF-123', 6).subscriptions[0])).toBe(true);
   });
 
+  test('opening the picker marks only the versions its list showed, and nothing newer', () => {
+    const noted = noteLatestProfile(held, 'abc_DEF-123', 5);
+    // A cached list that stops at v4: v5 (heard of at start-up) stays unseen.
+    const partly = markSeenProfile(noted, 'abc_DEF-123', 4);
+    expect(partly.subscriptions[0]).toMatchObject({ latestVersion: 5, seenVersion: 4 });
+    expect(hasUnseenVersion(partly.subscriptions[0])).toBe(true);
+    // Nothing more to mark: the same profile comes back.
+    expect(markSeenProfile(partly, 'abc_DEF-123', 4)).toBe(partly);
+    expect(markSeenProfile(partly, 'abc_DEF-123', 1)).toBe(partly);
+    expect(markSeenProfile(noted, 'missing', 5)).toBe(noted);
+  });
+
+  test('a pack tank is marked seen too, so the keep tick or a pick finds what the player saw', () => {
+    const packed = { ...held, subscriptions: [sub({ pack: '2026-12-04' })] };
+    const noted = noteLatestProfile(packed, 'abc_DEF-123', 5);
+    expect(hasUnseenVersion(noted.subscriptions[0])).toBe(false);
+    const seen = markSeenProfile(noted, 'abc_DEF-123', 5);
+    expect(seen.subscriptions[0]).toMatchObject({ seenVersion: 5, pack: '2026-12-04' });
+  });
+
   test('picking a version holds exactly that version and moves the tank to the front', () => {
     const older = pickVersionProfile(held, tankAt(1, 4), 500);
     const kept = older.subscriptions[0];

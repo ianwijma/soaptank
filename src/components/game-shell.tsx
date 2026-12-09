@@ -2539,12 +2539,17 @@ export default function GameShell() {
                 <VersionPicker
                   key={`${session}:${picking.id}`}
                   subscription={picking}
-                  onOpened={() => updateProfile((p) => markSeenProfile(p, picking.id))}
-                  // The newest version the workshop has is noted first, and then counts as seen: the
-                  // picker is open, which is what "seen" means (decision 128).
+                  // The newest version the workshop has is noted first, and the versions its list
+                  // showed then count as seen: the picker is open (decision 128). Only up to that
+                  // list: a version the game heard of from the start-up check that this (possibly
+                  // cached, older) list does not hold stays unseen.
                   onLatest={(latest, uses) =>
                     updateProfile((p) =>
-                      markSeenProfile(noteLatestProfile(p, picking.id, latest, uses), picking.id),
+                      markSeenProfile(
+                        noteLatestProfile(p, picking.id, latest, uses),
+                        picking.id,
+                        latest,
+                      ),
                     )
                   }
                   onPick={(tank) => updateProfile((p) => pickVersionProfile(p, tank, Date.now()))}
