@@ -283,7 +283,7 @@ describe('the request log: what must never be in it', () => {
     browser.take(started);
     const authorize = started.headers.get('location')!;
     const state = new URL(authorize).searchParams.get('state')!;
-    const verifier = new URL(authorize).searchParams.get('code_challenge')!;
+    const challenge = new URL(authorize).searchParams.get('code_challenge')!;
     const code = w.discord.approve(
       {
         id: '6262626262',
@@ -325,7 +325,7 @@ describe('the request log: what must never be in it', () => {
       browser.get('__Host-soaptank_login') ?? 'no-login-cookie',
       state,
       code,
-      verifier,
+      challenge,
       '5151515151',
       '6262626262',
       'grace.hopper',
