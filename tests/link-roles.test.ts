@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { LINK_NOT_AN_ENEMY, wrongRoleFor } from '../src/game/core/link-roles';
+import { LINK_NOT_AN_ENEMY, builtinOpponent, wrongRoleFor } from '../src/game/core/link-roles';
 import { decodeBuildCode, encodeBuildCode } from '../src/game/core/tank-code-v2';
 import type { TankDesign } from '../src/game/core/types';
-import { STARTER } from '../src/game/data/catalog';
+import { AVATARS, BOSSES, ENEMIES, STARTER } from '../src/game/data/catalog';
 import { designFromBuild, withRoles } from '../src/game/services/tank-code-build';
 
 // Decision 188 (maintainer, 2026-12-09): a link that names a tank in the wrong role is refused with
@@ -52,5 +52,30 @@ describe('a link that names a tank in the wrong role (decision 188)', () => {
   test('the words for a player tank named as the opponent say it and where the arena opens', () => {
     expect(LINK_NOT_AN_ENEMY).toContain('player tank');
     expect(LINK_NOT_AN_ENEMY).toContain('The arena opens without it.');
+  });
+});
+
+describe('a built-in tank named as the opponent (decisions 187, 188 and 196)', () => {
+  test('every built-in enemy tank is a ready opponent, and it is usable as one', () => {
+    expect(ENEMIES.length).toBeGreaterThan(0);
+    for (const design of ENEMIES) {
+      const found = builtinOpponent(design.id);
+      expect(found.status).toBe('ready');
+      if (found.status === 'ready') {
+        expect(found.design).toBe(design);
+        expect(wrongRoleFor('enemy', found.design)).toBe(false);
+      }
+    }
+  });
+
+  test('every built-in player tank is in the wrong role as an opponent', () => {
+    expect(AVATARS.length).toBeGreaterThan(0);
+    for (const design of AVATARS) expect(builtinOpponent(design.id)).toEqual({ status: 'wrong' });
+  });
+
+  test('a boss, the starter or an id that does not exist is no opponent', () => {
+    for (const id of [...BOSSES.map((design) => design.id), 'nothing-here'])
+      if (!ENEMIES.some((design) => design.id === id))
+        expect(builtinOpponent(id)).toEqual({ status: 'unknown' });
   });
 });

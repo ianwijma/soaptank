@@ -1,3 +1,4 @@
+import { AVATARS, ENEMIES } from '../data/catalog';
 import { rolesOf } from './published';
 import type { TankDesign } from './types';
 
@@ -16,6 +17,19 @@ export type LinkSlot = 'tank' | 'enemy';
 export function wrongRoleFor(slot: LinkSlot, design: TankDesign): boolean {
   const roles = rolesOf(design) ?? (design.avatar ? 'player' : 'enemy');
   return slot === 'tank' ? roles === 'enemy' : roles === 'player';
+}
+
+/**
+ * The built-in tank `enemy=builtin:<id>` names (decision 196): an enemy tank is the opponent, a
+ * built-in player tank is in the wrong role (`wrong`: refused like any tank for the player alone),
+ * and any other id (a boss, the piñata, one that does not exist) is none (`unknown`).
+ */
+export type BuiltinOpponent =
+  { status: 'ready'; design: TankDesign } | { status: 'wrong' } | { status: 'unknown' };
+export function builtinOpponent(id: string): BuiltinOpponent {
+  const enemy = ENEMIES.find((design) => design.id === id);
+  if (enemy) return { status: 'ready', design: enemy };
+  return AVATARS.some((design) => design.id === id) ? { status: 'wrong' } : { status: 'unknown' };
 }
 
 /**

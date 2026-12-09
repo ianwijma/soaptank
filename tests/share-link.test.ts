@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { builtinTankKey } from '../src/game/core/app-frame';
 import { arenaShare } from '../src/game/core/arena-share';
 import { defaultProfile } from '../src/game/core/profile-validation';
 import { canonicalBuild, marksOfDesign } from '../src/game/core/tank-build';
@@ -154,6 +155,21 @@ describe("what the arena's Share gives", () => {
     });
     // A driven tank with no link is shared as its code, whatever stands against it.
     expect(arenaShare(profile, moved(tank), null, foe)).toEqual({ reason: 'changed' });
+    expect(arenaShare(profile, own('L9'), null, foe)).toEqual({ reason: 'unpublished' });
+  });
+  test('a built-in opponent is named in the link as enemy=builtin:<id> (decision 196)', () => {
+    const foe = builtinTankKey('E10000027');
+    expect(arenaShare(profile, tank, '\u0000workshop:abc@3', foe)).toEqual({
+      path: '/arena?tank=abc&version=3&enemy=builtin:E10000027',
+    });
+    expect(arenaShare(profile, subscribed, null, foe)).toEqual({
+      path: '/arena?tank=held&version=4&enemy=builtin:E10000027',
+    });
+    // Nothing chosen to drive: the opponent alone is the link.
+    expect(arenaShare(profile, tank, null, foe, false)).toEqual({
+      path: '/arena?enemy=builtin:E10000027',
+    });
+    // A driven tank with no link is shared as its code, as it is beside any opponent.
     expect(arenaShare(profile, own('L9'), null, foe)).toEqual({ reason: 'unpublished' });
   });
   test('an edited copy of a subscribed tank, or a version before the one held, is not that tank', () => {
