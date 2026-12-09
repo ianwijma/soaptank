@@ -277,13 +277,26 @@ export function workshopExistsPath(ids: readonly string[]): string {
 
 type Json = Record<string, unknown>;
 
+/** What the workshop says of the tanks asked about: which are there, and their newest versions. */
+export interface WorkshopExistence {
+  /** The asked ids that name a published tank that is not removed. */
+  exist: string[];
+  /**
+   * The newest version of each of those tanks. A server that does not give it yet (an older one)
+   * gives none: nothing is then noted, and nothing else changes.
+   */
+  latest: ReadonlyMap<string, number>;
+}
+
 /**
- * The answer of "which still exist": the asked ids that do. An answer that names an id that was
- * not asked, or is not a list of ids, is refused whole: the game drops tanks on this answer, so it
- * must not guess from a half-read one.
+ * The answer of "which still exist": the asked ids that do, with the newest version of each. An
+ * answer that names an id that was not asked, or is not a list of ids, or gives a newest version
+ * for a tank that does not exist or that is not a version number, is refused whole: the game drops
+ * tanks on this answer, so it must not guess from a half-read one.
  */
-export function readWorkshopExists(value: unknown, asked: readonly string[]): string[] {
-  const exist = record(value, 'the answer').exist;
+export function readWorkshopExists(value: unknown, asked: readonly string[]): WorkshopExistence {
+  const answer = record(value, 'the answer');
+  const exist = answer.exist;
   if (!Array.isArray(exist)) throw new WorkshopAnswerError('the answer has no list');
   const wanted = new Set(asked);
   const found = new Set<string>();
@@ -292,7 +305,17 @@ export function readWorkshopExists(value: unknown, asked: readonly string[]): st
       throw new WorkshopAnswerError('the answer names a tank that was not asked about');
     found.add(id);
   }
-  return [...found];
+  const latest = new Map<string, number>();
+  if (answer.latest !== undefined) {
+    for (const [id, version] of Object.entries(record(answer.latest, 'the newest versions'))) {
+      if (!found.has(id))
+        throw new WorkshopAnswerError('the answer gives a newest version for a tank not named');
+      if (!wholeNumber(version, 1, 999_999_999))
+        throw new WorkshopAnswerError('a newest version is not a version number');
+      latest.set(id, version);
+    }
+  }
+  return { exist: [...found], latest };
 }
 const record = (value: unknown, what: string): Json => {
   if (typeof value !== 'object' || value === null || Array.isArray(value))

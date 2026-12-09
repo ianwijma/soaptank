@@ -215,6 +215,22 @@ export function noteLatestProfile(
   return held ? replaceSubscription(profile, noteLatest(held, latestVersion, uses)) : profile;
 }
 
+/**
+ * The start-up look at the workshop gave the newest version of the subscribed tanks (`exists`):
+ * each newer one is noted, and nothing else moves, so the library shows "Upgrade" without the
+ * player having opened the version picker (decisions 102, 103: only opening the picker marks it
+ * seen). A version no newer than the one known, and a tank that is not subscribed, change nothing
+ * (the same profile comes back, so nothing is written).
+ */
+export function noteLatestVersions(profile: Profile, latest: ReadonlyMap<string, number>): Profile {
+  let next = profile;
+  for (const [id, version] of latest) {
+    const held = subscriptionOfId(next.subscriptions, id);
+    if (held && version > held.latestVersion) next = noteLatestProfile(next, id, version);
+  }
+  return next;
+}
+
 /** The player opened the version picker of a tank: its newest version counts as seen. */
 export function markSeenProfile(profile: Profile, id: string): Profile {
   const held = subscriptionOfId(profile.subscriptions, id);
