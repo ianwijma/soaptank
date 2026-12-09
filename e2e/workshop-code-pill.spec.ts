@@ -115,9 +115,45 @@ for (const [name, address] of [
       .click();
     await expect(page.locator('.editor-screen')).toHaveCount(0);
     await expect(page.getByTestId('workshop-screen')).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe(address);
+    await expect.poll(() => new URL(page.url()).pathname).toBe(address);
+    // The window did not wait behind the editor: the page is as it was before the window opened.
+    await expect(window(page)).toHaveCount(0);
     expect(errors).toEqual([]);
   });
+
+test('the browser’s Back from an editor opened from the window returns to the workshop page', async ({
+  page,
+}) => {
+  await openWorkshop(page, `/workshop/tank/${CARDS[0].id}`);
+  await pill(page).click();
+  await window(page).getByRole('textbox', { name: 'Tank code' }).fill(pasted.sourceCode);
+  await window(page).getByRole('button', { name: 'OPEN IN EDITOR' }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
+  await page.goBack();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  await expect(page.getByTestId('workshop-screen')).toBeVisible();
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/workshop/tank/${CARDS[0].id}`);
+  await expect(window(page)).toHaveCount(0);
+});
+
+test('a pasted workshop link or a bad code offers no way to the editor', async ({ page }) => {
+  await openWorkshop(page, '/workshop');
+  await pill(page).click();
+  const open = window(page).getByRole('button', { name: 'OPEN IN EDITOR' });
+  // A link names a page, not a tank to edit: the window offers the page instead.
+  await window(page)
+    .getByRole('textbox', { name: 'Tank code' })
+    .fill(`https://soaptank.net/workshop/tank/${CARDS[3].id}`);
+  await expect(window(page).getByRole('button', { name: 'OPEN IN WORKSHOP' })).toBeVisible();
+  await expect(open).toHaveCount(0);
+  // Nothing readable: the window says so, and pressing the button opens no editor.
+  await window(page).getByRole('textbox', { name: 'Tank code' }).fill('not a tank code');
+  await expect(window(page).getByRole('alert')).toBeVisible();
+  await open.click();
+  await expect(window(page).getByRole('alert')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  await expect(page.getByTestId('workshop-screen')).toBeVisible();
+});
 
 test('a pasted tank is copied to the library from the workshop, and the pill is not in the menu', async ({
   page,
