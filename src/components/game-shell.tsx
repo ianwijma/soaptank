@@ -216,8 +216,11 @@ interface EditorContext {
   unsaved?: boolean;
   /** The key of the workshop tank the editor was opened on by its address (`?tank=<id>`), if any. */
   workshopKey?: string;
-  /** Opened by "Open in editor" on a workshop tank's page: a save is then the address's tank. */
-  workshopCopy?: boolean;
+  /**
+   * Opened as an unsaved copy of a tank that is not the library's (`editAsDraft`: a pasted code, a
+   * workshop tank): a save is then the address's tank.
+   */
+  draftCopy?: boolean;
 }
 interface UpgradeContext {
   menu: UpgradeMenu;
@@ -1082,13 +1085,18 @@ export default function GameShell() {
     tryInArena(tank);
   }
   /**
-   * "Open in editor" in the arena's code window: the pasted tank opens as an unsaved copy (it is
-   * the player's own once saved). The editor returns to the arena, as the entry below it in the
-   * history says (the browser's Back must agree with the editor's own); the arena's field is
-   * dropped by the way out, so it opens again fresh.
+   * "Open in editor" for a tank that is not the library's: the pasted tank in the code windows (My
+   * tanks and the arena), the workshop tank on its page. It opens as an unsaved copy, and the
+   * device holds it as a draft from this moment (plan, "Enter tank code", "Kept across a reload":
+   * `holdAsDraft`), so a reload of the editor finds it before any change; it is the player's own
+   * once saved, and the address then names the saved tank (`draftCopy`). The editor returns to the
+   * screen it came from, as the entry below it in the history says (the browser's Back must agree
+   * with the editor's own); the arena's field is dropped by the way out, so it opens again fresh.
+   * One path for every place.
    */
-  function editFromArena(tank: TankDesign) {
-    edit(tank, false, false);
+  function editAsDraft(tank: TankDesign) {
+    holdAsDraft(tank);
+    edit(tank, false, false, undefined, true);
   }
   /**
    * The new editor's "Test in arena": a player tank is driven, an enemy tank is the opponent of the
@@ -1221,7 +1229,7 @@ export default function GameShell() {
     upgrade = false,
     blankName = screen === 'menu',
     workshopKey?: string,
-    workshopCopy = false,
+    draftCopy = false,
   ) {
     world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
@@ -1244,7 +1252,7 @@ export default function GameShell() {
       returnTo: screen,
       upgrade,
       workshopKey,
-      workshopCopy: workshopCopy || undefined,
+      draftCopy: draftCopy || undefined,
     });
     showScreen('creator');
     setOverlay(null);
@@ -1345,8 +1353,8 @@ export default function GameShell() {
       // The save is the player's own tank now: the address no longer names the workshop's but the
       // new library tank, like any library tank's (a reload opens it).
       workshopKey: undefined,
-      workshopCopy: undefined,
-      ...((editor.workshopKey || editor.workshopCopy) && !inRun ? { slotTank: tank } : {}),
+      draftCopy: undefined,
+      ...((editor.workshopKey || editor.draftCopy) && !inRun ? { slotTank: tank } : {}),
       ...(!inRun
         ? {
             // (The id stays: it keys the mounted editor.)
@@ -1675,15 +1683,13 @@ export default function GameShell() {
         ? 'Your library is full. Remove a tank to make room.'
         : 'This tank cannot be read by this version of the game.';
     },
-    // "Open in editor" (decision 179): the version shown opens as an unsaved copy, the way a tank
-    // entered from a code does (`edit`, as the code windows use it). The device holds it as a draft
-    // first (`holdAsDraft`, as "Try it" does for a code), so a reload of the editor finds it. The
-    // editor's Back and the browser's Back return to this page, which `workshopPlace` still names.
+    // "Open in editor" (decision 179): the version shown opens as an unsaved copy, by the one path
+    // the code windows use too (`editAsDraft`). The editor's Back and the browser's Back return to
+    // this page, which `workshopPlace` still names.
     onEdit: (tank) => {
       const draft = subscriptionDraft(subscriptionOf(tank));
       if (!draft) return 'This tank cannot be read by this version of the game.';
-      holdAsDraft(draft);
-      edit(draft, false, false, undefined, true);
+      editAsDraft(draft);
       return '';
     },
     onUse: (tank, as) => {
@@ -2101,7 +2107,7 @@ export default function GameShell() {
                         !!arenaChoice,
                       )
                     }
-                    onEditTank={editFromArena}
+                    onEditTank={editAsDraft}
                     onReference={openReferencePage}
                     onRestart={restartArena}
                   />
@@ -2385,6 +2391,7 @@ export default function GameShell() {
           onBack={() => showScreen('menu')}
           onWorkshop={() => openWorkshopFrom('library')}
           onEdit={(t) => edit(t)}
+          onEditCode={editAsDraft}
           onTry={tryInArena}
           onTryCode={tryCodeInArena}
           onReference={openReferencePage}
