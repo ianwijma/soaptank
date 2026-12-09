@@ -17,6 +17,8 @@ export interface FakeCard {
   publisher: { id: string | null; handle: string | null };
   version: number;
   code: string;
+  /** A version whose code is not the card's own (the page of that version shows it). */
+  versionCodes?: Record<number, string>;
   tier: number;
   fromLevel: number | null;
   usableAsEnemy: boolean;
@@ -212,7 +214,7 @@ function tankAnswer(card: FakeCard, n: number | null) {
       tier: card.tier,
       usableAsEnemy: card.usableAsEnemy,
       usableByPlayer: card.usableByPlayer,
-      code: card.code,
+      code: card.versionCodes?.[shown] ?? card.code,
       fromLevel: card.fromLevel,
       stats: null,
       statsVersion: 1,

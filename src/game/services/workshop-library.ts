@@ -50,6 +50,25 @@ export function subscriptionDesign(subscription: Subscription): TankDesign | nul
 }
 
 /**
+ * The tank "Open in editor" on a workshop tank's page opens (decision 179): an unsaved copy of the
+ * version the page shows, as a tank entered from a code is opened. It carries no subscription and
+ * no workshop id; its id is the code's own (`C…`, as for a pasted code), so the address and a
+ * reload find the draft the device holds. Name and author are what Copy to library gives (the
+ * workshop's name, the publisher's handle), and saving it adds a tank of the player's own.
+ */
+export function subscriptionDraft(subscription: Subscription): TankDesign | null {
+  const design = subscriptionDesign(subscription);
+  if (!design) return null;
+  return {
+    ...design,
+    id: designFromBuild(decodeBuildCode(subscription.code), subscription.code).id,
+    // An own tank's name is kept to 100 characters (`validateDesign`), or it would vanish on reload.
+    name: design.name.slice(0, OWN_NAME_MAX),
+    difficulty: difficulty(design),
+  };
+}
+
+/**
  * The subscribed tanks as designs, each at the version the player holds (an unreadable one is
  * left out). What runs and the upgrade menu use (G13): a run copies these designs, so a version
  * picked later does not change a run that has begun.

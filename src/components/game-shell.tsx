@@ -58,6 +58,7 @@ import {
   subscribeProfile,
   subscribedDesigns,
   subscribedEnemyDesigns,
+  subscriptionDraft,
   unsubscribeProfile,
   type CopyResult,
 } from '@/game/services/workshop-library';
@@ -1669,6 +1670,17 @@ export default function GameShell() {
         ? 'Your library is full. Remove a tank to make room.'
         : 'This tank cannot be read by this version of the game.';
     },
+    // "Open in editor" (decision 179): the version shown opens as an unsaved copy, the way a tank
+    // entered from a code does (`edit`, as the code windows use it). The device holds it as a draft
+    // first (`holdAsDraft`, as "Try it" does for a code), so a reload of the editor finds it. The
+    // editor's Back and the browser's Back return to this page, which `workshopPlace` still names.
+    onEdit: (tank) => {
+      const draft = subscriptionDraft(subscriptionOf(tank));
+      if (!draft) return 'This tank cannot be read by this version of the game.';
+      holdAsDraft(draft);
+      edit(draft, false, false);
+      return '';
+    },
     onUse: (tank, as) => {
       // The version the page shows, named: with none named, a tank of the player's own opens
       // as its working copy and a subscription as the version held, not the one on the page.
@@ -2305,7 +2317,9 @@ export default function GameShell() {
                 ? 'Upgrade'
                 : editor.returnTo === 'arena'
                   ? 'Arena'
-                  : 'Menu'
+                  : editor.returnTo === 'workshop'
+                    ? 'Workshop'
+                    : 'Menu'
           }
           level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : 6}
           run={

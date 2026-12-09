@@ -18,6 +18,7 @@ test('the actions follow the role marks (decisions 3b and 40)', () => {
   expect(ids({ usableByPlayer: true, usableAsEnemy: false })).toEqual([
     'subscribe',
     'copy',
+    'edit',
     'try',
     'play',
     'share',
@@ -25,17 +26,33 @@ test('the actions follow the role marks (decisions 3b and 40)', () => {
   expect(ids({ usableByPlayer: false, usableAsEnemy: true })).toEqual([
     'subscribe',
     'copy',
+    'edit',
     'fight',
     'share',
   ]);
   expect(ids({ usableByPlayer: true, usableAsEnemy: true })).toEqual([
     'subscribe',
     'copy',
+    'edit',
     'try',
     'play',
     'fight',
     'share',
   ]);
+});
+
+test('Open in editor is offered for every tank, whatever its role marks, and says it is unsaved (decision 179)', () => {
+  for (const marks of [
+    { usableByPlayer: true, usableAsEnemy: false },
+    { usableByPlayer: false, usableAsEnemy: true },
+    { usableByPlayer: true, usableAsEnemy: true },
+  ]) {
+    for (const subscribed of [false, true]) {
+      const edit = tankActions(marks, subscribed).find((action) => action.id === 'edit')!;
+      expect(edit.label).toBe('Open in editor');
+      expect(edit.hint).toContain('unsaved');
+    }
+  }
 });
 
 test('Play now needs the player mark, as Try it does, and says what it does (plan row G13)', () => {

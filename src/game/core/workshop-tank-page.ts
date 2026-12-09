@@ -9,7 +9,7 @@ import { workshopTail } from './workshop-address';
  */
 
 /** The actions of the left dock, in order. Report is apart: it sits at the foot of the dock. */
-export type TankActionId = 'subscribe' | 'copy' | 'try' | 'play' | 'fight' | 'share';
+export type TankActionId = 'subscribe' | 'copy' | 'edit' | 'try' | 'play' | 'fight' | 'share';
 
 export interface TankAction {
   id: TankActionId;
@@ -33,6 +33,8 @@ export function tankActions(
       ? { id: 'subscribe', label: 'Subscribed', hint: 'In your library. Press to remove it.' }
       : { id: 'subscribe', label: 'Subscribe', hint: 'Adds the tank to your library.' },
     { id: 'copy', label: 'Copy to library', hint: 'Your own copy that you can change.' },
+    // Decision 179: for any tank, whatever its role marks, as Copy to library is.
+    { id: 'edit', label: 'Open in editor', hint: 'An unsaved copy. Save it to keep it.' },
   ];
   if (marks.usableByPlayer) {
     actions.push({ id: 'try', label: 'Try it', hint: 'Drive it in the test arena.' });
