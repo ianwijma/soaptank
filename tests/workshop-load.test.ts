@@ -116,6 +116,45 @@ describe('opening a workshop address', () => {
     expect(profile.subscriptions[0].version).toBe(2);
   });
 
+  test("an own tank opened with a version is that version's build, linked to the published tank (plan, section 4)", async () => {
+    const server = fake((id, version) => answer(id, version ?? 5, ENEMY));
+    const older = await loadWorkshopTank(profile, { id: 'mine', version: 2 }, server.client);
+    expect(older).toMatchObject({
+      status: 'ready',
+      source: 'own-version',
+      version: 2,
+      // The next version is after the newest one published (3), not after the one named.
+      nextVersion: 4,
+      publishedId: 'mine',
+    });
+    // The build is the workshop's version 2, not the library tank (the working copy of version 4).
+    expect(older.status === 'ready' && older.design.id).toBe('workshop:mine');
+    expect(server.calls).toEqual([['mine', 2]]);
+
+    // Without the workshop, a version no subscription holds cannot open: it says so, and opens nothing.
+    const offline = await loadWorkshopTank(
+      profile,
+      { id: 'mine', version: 2 },
+      fake(() => new WorkshopError('unreachable', 'down')).client,
+    );
+    expect(offline).toMatchObject({ status: 'unavailable', reason: 'offline' });
+    // A subscription that holds that very version opens it with no call.
+    const held2 = { ...held, id: 'mine', version: 2 };
+    const quiet = fake(() => new WorkshopError('unreachable', 'down'));
+    const fromSubscription = await loadWorkshopTank(
+      { ...profile, subscriptions: [held2] },
+      { id: 'mine', version: 2 },
+      quiet.client,
+    );
+    expect(fromSubscription).toMatchObject({
+      status: 'ready',
+      source: 'own-version',
+      version: 2,
+      publishedId: 'mine',
+    });
+    expect(quiet.calls).toEqual([]);
+  });
+
   test('a removed or missing tank says so, and a workshop that cannot be reached says that', async () => {
     const gone = await loadWorkshopTank(
       profile,

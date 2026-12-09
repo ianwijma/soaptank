@@ -172,6 +172,34 @@ test('an own published tank opens as the library tank, with no call to the works
   expect(seen).toEqual([]);
 });
 
+test('an own published tank opened with a version is linked, so a Save keeps the link to the tank', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  // The player's own tank `mine` is at version 3; the address asks for the older version 2.
+  const seen = await fakeWorkshop(page, { mine: { code: PLAYER_CODE, latest: 3 } });
+  await withProfile(page);
+  await page.goto('/editor?tank=mine&version=2');
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(shownName(page)).toHaveText('Remote mine');
+  // Linked to the published tank (the next version is 4), not an unlinked copy.
+  await expect(page.getByLabel('Editor tools').locator('.editor-version')).toHaveText('v3');
+  expect(where(page)).toEqual({ path: '/editor', tank: 'mine', version: '2' });
+  expect(seen).toEqual(['/tanks/mine/versions/2']);
+  await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
+  await expect(page.getByLabel('Editor tools').getByText('Saved to library')).toBeVisible();
+  // The link followed the save: one link for `mine`, on the tank the save made.
+  const links = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).published,
+  );
+  expect(links).toHaveLength(1);
+  expect(links[0]).toMatchObject({ id: 'mine', version: 3 });
+  expect(links[0].localId).not.toBe(own.id);
+  await expect(page.getByLabel('Editor tools').locator('.editor-version')).toHaveText('v3');
+  expect(errors).toEqual([]);
+});
+
 test('the arena asks the workshop for a version the player does not hold, once, and keeps it in the address', async ({
   page,
 }) => {

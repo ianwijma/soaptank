@@ -304,6 +304,24 @@ export const useDeviceBuckets = sqliteTable(
   ],
 );
 
+/**
+ * A cache purge that did not go through, waiting for the `purge-retry` job (`jobs/purge-retry.ts`;
+ * docs/backend-security.md, section 7). `paths` is a JSON list of the API's own paths, nothing
+ * personal. `attempts` is how many retries were made; `nextAttemptAt` is when the next is due
+ * (milliseconds since 1970). The row is deleted when a retry works or the last one has failed.
+ */
+export const purgeFailures = sqliteTable(
+  'purge_failures',
+  {
+    id: text('id').primaryKey(),
+    paths: text('paths').notNull(),
+    failedAt: integer('failed_at').notNull(),
+    attempts: integer('attempts').notNull(),
+    nextAttemptAt: integer('next_attempt_at').notNull(),
+  },
+  (t) => [index('purge_failures_due_idx').on(t.nextAttemptAt)],
+);
+
 /** A built pack. One per kind and week, so building the same week again finds it. */
 export const packs = sqliteTable(
   'packs',

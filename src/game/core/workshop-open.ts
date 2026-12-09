@@ -12,6 +12,10 @@ import type { WorkshopReference } from './workshop-reference';
  * - **own**: the player published this tank (and still has it in the library). With no version
  *   named, the editor opens it as the working copy of the NEXT version (`nextVersion`: the newest
  *   version the player published, plus one).
+ * - **own-version**: the player published this tank and names one of its versions (plan, section 4:
+ *   "With a version number, the next version starts from that older version"). The build is that
+ *   version's (the workshop has it, or a subscription holds it); the working copy stays linked to the
+ *   published tank, so Publish makes the next version after the newest one published.
  * - **subscribed**: the player is subscribed, and holds the version asked for (or no version was
  *   asked: the one held). Opens from the profile, with no network.
  * - **fetch**: the workshop must be asked: the tank is not in the library, or another version of
@@ -19,6 +23,12 @@ import type { WorkshopReference } from './workshop-reference';
  */
 export type WorkshopOpening =
   | { kind: 'own'; link: PublishedLink; tank: TankDesign; nextVersion: number }
+  | {
+      kind: 'own-version';
+      link: PublishedLink;
+      reference: WorkshopReference & { version: number };
+      nextVersion: number;
+    }
   | { kind: 'subscribed'; subscription: Subscription }
   | { kind: 'fetch'; reference: WorkshopReference };
 
@@ -26,11 +36,17 @@ export function openWorkshopReference(
   profile: Pick<Profile, 'published' | 'tanks' | 'subscriptions'>,
   reference: WorkshopReference,
 ): WorkshopOpening {
-  // A version named on an own tank is a look at that published version, not the working copy
-  // (UNCONFIRMED: the plan names only the address without a version).
-  if (reference.version === undefined) {
-    const own = ownPublished(profile, reference.id);
-    if (own) return { kind: 'own', ...own, nextVersion: own.link.version + 1 };
+  const own = ownPublished(profile, reference.id);
+  if (own) {
+    const nextVersion = own.link.version + 1;
+    return reference.version === undefined
+      ? { kind: 'own', ...own, nextVersion }
+      : {
+          kind: 'own-version',
+          link: own.link,
+          reference: { ...reference, version: reference.version },
+          nextVersion,
+        };
   }
   const held = profile.subscriptions.find((subscription) => subscription.id === reference.id);
   if (held && (reference.version === undefined || reference.version === held.version))

@@ -5,7 +5,7 @@ import { migrateDatabase } from '../src/migrate';
 import { migrationsUpTo, throwawayDirectory } from './helpers';
 
 /**
- * Migration 0014 adds the table of the account's subscriptions (decision 185). A database that
+ * Migration 0015 adds the table of the account's subscriptions (decision 185). A database that
  * already holds accounts, tanks and private library tanks must keep every row, and the new table
  * must refuse what the rules refuse.
  */
@@ -14,13 +14,13 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-describe('migration 0014 (library_subscriptions)', () => {
+describe('migration 0015 (library_subscriptions)', () => {
   test('existing rows survive; the new table has its checks, keys and index', () => {
     const dir = throwawayDirectory();
     cleanups.push(dir.remove);
     const connection = openDatabase(join(dir.path, 'soaptank.sqlite'));
     cleanups.push(() => connection.close());
-    migrateDatabase(connection, migrationsUpTo(14, join(dir.path, 'old-migrations')));
+    migrateDatabase(connection, migrationsUpTo(15, join(dir.path, 'old-migrations')));
     const { sqlite } = connection;
     expect(
       sqlite.query("select name from sqlite_master where name = 'library_subscriptions'").all(),

@@ -98,21 +98,49 @@ export async function flushErrorReports(): Promise<void> {
   ]);
 }
 
-/** Writes one structured line. */
+/** True while the reporter is handling a line: an `error` line written then is only logged. */
+let reporting = false;
+
+/** Hands an `error` line to the reporter. Never throws, and never calls the reporter from inside it. */
+function handOn(line: ErrorReport): void {
+  // The reporter must not be able to start itself again: an `error` line that the reporter (or
+  // something it calls) writes while it works is in the log and goes no further. The built-in
+  // reporter writes `warn` lines only (`error_report_failed`, `error_report_refused`), so a failing
+  // tracker never reports itself.
+  if (reporting) return;
+  reporting = true;
+  try {
+    reporter.report(line);
+  } catch {
+    // A broken tracker must not turn one failure into two.
+  } finally {
+    reporting = false;
+  }
+}
+
+/**
+ * Writes one structured line. Every `error` line is also handed to the error-report hook, here and
+ * nowhere else, so no call site can forget it (docs/deployment.md, "Monitoring": "every `error`
+ * line is also posted"). The hook limits how many it posts a minute (`REPORTS_PER_MINUTE`).
+ */
 export function logEvent(level: LogLevel, event: string, fields: LogFields = {}): ErrorReport {
   const line: ErrorReport = { time: new Date().toISOString(), level, event, ...fields };
-  (level === 'error' ? sink.err : sink.out)(JSON.stringify(line));
+  try {
+    (level === 'error' ? sink.err : sink.out)(JSON.stringify(line));
+  } finally {
+    // Also when the sink failed: the tracker is the way to hear of a log that cannot be written.
+    if (level === 'error') handOn(line);
+  }
   return line;
 }
 
 /**
- * Logs a failure and hands it to the reporter. Never throws: a broken logger or tracker must not
- * turn one failure into two.
+ * Logs a failure with the error's name, message and stack (and so reports it, as every `error`
+ * line). Never throws: a broken logger or tracker must not turn one failure into two.
  */
 export function reportError(event: string, error: unknown, fields: LogFields = {}): void {
   try {
-    const line = logEvent('error', event, { ...fields, ...describeError(error) });
-    reporter.report(line);
+    logEvent('error', event, { ...fields, ...describeError(error) });
   } catch {
     // Nothing more can be done about a failure of the failure reporting.
   }
