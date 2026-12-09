@@ -1,5 +1,5 @@
 import { asc, eq, lte, sql } from 'drizzle-orm';
-import { writeTransaction, type Connection } from '../db';
+import type { Connection } from '../db';
 import { newId } from '../ids';
 import { logEvent, reportError } from '../monitoring';
 import { attemptPurge, PURGE_TIMEOUT_MS, type CachePurge } from '../purge';
@@ -44,31 +44,27 @@ export function purgeRetryDelay(failures: number): number {
   return Math.min(PURGE_RETRY_BASE_MS * 2 ** Math.max(0, failures - 1), PURGE_RETRY_CAP_MS);
 }
 
-/** Writes down a purge that failed; the first retry is due after the base wait. */
+/**
+ * Writes down a purge that failed; the first retry is due after the base wait. Every failure is a
+ * row of its own, also when the same paths wait already: a new change asks for a new purge, and
+ * folding it into a row that is on its last tries, or that the job is deleting at that moment, would
+ * lose it.
+ */
 export function recordPurgeFailure(
   connection: Pick<Connection, 'db'>,
   paths: readonly string[],
   now: number,
 ): void {
-  const unique = JSON.stringify([...new Set(paths)]);
-  writeTransaction(connection, (tx) => {
-    // The same paths already waiting (a purge asked for twice while the cache is down) are one row.
-    const waiting = tx
-      .select({ id: purgeFailures.id })
-      .from(purgeFailures)
-      .where(eq(purgeFailures.paths, unique))
-      .get();
-    if (waiting) return;
-    tx.insert(purgeFailures)
-      .values({
-        id: newId(),
-        paths: unique,
-        failedAt: now,
-        attempts: 0,
-        nextAttemptAt: now + purgeRetryDelay(1),
-      })
-      .run();
-  });
+  connection.db
+    .insert(purgeFailures)
+    .values({
+      id: newId(),
+      paths: JSON.stringify([...new Set(paths)]),
+      failedAt: now,
+      attempts: 0,
+      nextAttemptAt: now + purgeRetryDelay(1),
+    })
+    .run();
 }
 
 /**

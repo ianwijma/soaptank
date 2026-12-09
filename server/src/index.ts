@@ -105,6 +105,9 @@ if (jobName !== undefined) {
     failure ??= { error };
   }
   if (failure) await stopWith('job_failed', failure.error, { job: jobName });
+  // A job can report too (`purge-retry` reports each purge that fails again): wait for what is on
+  // its way, or the exit would cut it off.
+  await flushErrorReports();
   process.exit(0);
 }
 
