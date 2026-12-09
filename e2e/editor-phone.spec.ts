@@ -226,6 +226,22 @@ test.describe('on a phone held upright', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the Placed sheet has no hint line about press and hold or right-click (decision 190)', async ({
+    page,
+  }) => {
+    const errors = watchForPageErrors(page);
+    await openTank(page);
+    await tab(page, 'Placed').tap();
+    await expect(sheet(page).locator('.editor-placed')).toBeVisible();
+    await expect(sheet(page).locator('.editor-placed')).not.toContainText(/press and hold/i);
+    await expect(sheet(page).locator('.editor-placed')).not.toContainText(/right-click/i);
+    // The other help line is still there: the paragraph was shortened, not removed.
+    await expect(sheet(page).locator('.editor-placed')).toContainText(
+      'Ctrl-click or Shift-click selects several.',
+    );
+    expect(errors).toEqual([]);
+  });
+
   test('the Placed sheet: press and hold opens the five-item menu, a part is sent to the top', async ({
     page,
   }) => {
