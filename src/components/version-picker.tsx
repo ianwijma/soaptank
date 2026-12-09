@@ -37,23 +37,24 @@ function designOfCode(code: string | undefined, subscription: Subscription): Tan
  * newest on the left, the picture on top with the version in it, the publisher's note under it and
  * the facts below, so every version compares in one view. A click on a picture switches the tank
  * to that version at once (UNCONFIRMED: the mockup also draws a "Use" button, which a switch at
- * once leaves no job). Opening the picker counts the newest version as seen (decision 128), which
- * is what turns the library's "Upgrade" back to "Pick a version".
+ * once leaves no job). Opening the picker counts the versions its list shows as seen (decision
+ * 128), which is what turns the library's "Upgrade" back to "Pick a version"; with no list (the
+ * workshop cannot be reached) nothing counts, and a version the list does not hold stays unseen.
  *
  * The workshop is asked when the picker opens, and only then. With no connection the picker shows
  * the version the player holds and says so.
  */
 export function VersionPicker({
   subscription,
-  onOpened,
   onLatest,
   onPick,
   onClose,
 }: {
   subscription: Subscription;
-  /** The picker opened: the newest version known counts as seen. */
-  onOpened: () => void;
-  /** The workshop's newest version, and the tank's uses, found on opening. */
+  /**
+   * The workshop's newest version (the newest its list shows, which then counts as seen), and the
+   * tank's uses, found on opening.
+   */
   onLatest: (latestVersion: number, uses: number) => void;
   /** The player picked a version: the tank at that version. */
   onPick: (tank: WorkshopTank) => void;
@@ -72,12 +73,11 @@ export function VersionPicker({
   const art = useShortWindow() ? SHORT_PICTURE_SIZE : PICTURE_SIZE;
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
-  const callbacks = useRef({ onOpened, onLatest });
-  callbacks.current = { onOpened, onLatest };
+  const callbacks = useRef({ onLatest });
+  callbacks.current = { onLatest };
   const id = subscription.id;
   useEffect(() => {
     let open = true;
-    callbacks.current.onOpened();
     void loadPickerVersions(id, {
       cancelled: () => !open,
       onTank: (tank) => {

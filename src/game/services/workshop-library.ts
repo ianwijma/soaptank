@@ -1,7 +1,6 @@
 import { ownKey, stampLibrary, subscribedKey } from '../core/library-order';
 import { OWN_NAME_MAX, OWN_TANKS_MAX } from '../core/profile-validation';
 import {
-  hasUnseenVersion,
   markSeen,
   noteLatest,
   pickVersion,
@@ -249,10 +248,18 @@ export function notePublishers(profile: Profile, publishers: ReadonlyMap<string,
   return next;
 }
 
-/** The player opened the version picker of a tank: its newest version counts as seen. */
-export function markSeenProfile(profile: Profile, id: string): Profile {
+/**
+ * The player opened the version picker of a tank: the versions its list showed count as seen, up to
+ * `upTo` (the newest version in that list; none given: every version known). A version the list did
+ * not show stays unseen. Nothing to mark: the same profile comes back. A pack tank is marked too,
+ * though it never offers "Upgrade" (`hasUnseenVersion`): once it is picked or kept as a normal
+ * subscription, what the player saw in the picker still counts.
+ */
+export function markSeenProfile(profile: Profile, id: string, upTo?: number): Profile {
   const held = subscriptionOfId(profile.subscriptions, id);
-  return held && hasUnseenVersion(held) ? replaceSubscription(profile, markSeen(held)) : profile;
+  if (!held) return profile;
+  const next = markSeen(held, upTo);
+  return next.seenVersion === held.seenVersion ? profile : replaceSubscription(profile, next);
 }
 
 function replaceSubscription(profile: Profile, next: Subscription): Profile {
