@@ -717,7 +717,13 @@ export function EditorScreen({
    * a refused save says why and stops here), then the flow opens on that saved tank.
    */
   function openPublish() {
-    if (!publish || keptBlock) return;
+    if (!publish) return;
+    // A tank kept from a removed workshop tank, still as it was kept (decision 210): not offered,
+    // and the press says why, as a refused Save does.
+    if (keptBlock) {
+      setNotice(keptBlock);
+      return;
+    }
     const tank = saved && savedTank.current ? savedTank.current : saveTank();
     if (!tank) return;
     const link = publish.link;

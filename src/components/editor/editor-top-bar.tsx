@@ -76,7 +76,7 @@ function OverflowMenu({
   publishBlock,
   roles,
 }: {
-  /** Why Publish is off though the build has it (decision 210); shown as its title. */
+  /** Why Publish is withheld though the build has it (decision 210); its title, and what a press says. */
   publishBlock?: string;
   /** The two role switches of the Save step, in the menu on a phone (absent in a run). */
   roles?: RoleBoxes;
@@ -162,7 +162,8 @@ function OverflowMenu({
       type="button"
       role="menuitem"
       className="editor-overflow-item"
-      disabled={!run || !!withheld}
+      disabled={!run}
+      aria-disabled={withheld ? true : undefined}
       title={withheld ?? (run ? undefined : SOON)}
       onClick={() => {
         close(false);
@@ -274,8 +275,9 @@ export function EditorTopBar({
   roles,
 }: {
   /**
-   * Why Publish is off though the game can publish (decision 210: a tank kept from a removed
-   * workshop tank, with its build unchanged); the button is off and says it as its title.
+   * Why Publish is withheld though the game can publish (decision 210: a tank kept from a removed
+   * workshop tank, with its build unchanged). The button looks off and says it as its title, and
+   * stays pressable, so that the press can say it in the editor's notice, as a refused Save does.
    */
   publishBlock?: string;
   /** The role boxes of the Save step; absent in a run (the tank is the player's there). */
@@ -414,7 +416,8 @@ export function EditorTopBar({
             type="button"
             className="editor-pill"
             data-testid="editor-publish"
-            disabled={!onPublish || !!publishBlock}
+            disabled={!onPublish}
+            aria-disabled={publishBlock ? true : undefined}
             title={publishBlock ?? (onPublish ? undefined : SOON)}
             onClick={onPublish}
           >

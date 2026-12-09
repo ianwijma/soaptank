@@ -70,6 +70,16 @@ async function removedOnStart(page: Page) {
 }
 
 const publish = (page: Page) => page.getByTestId('editor-publish');
+/** Publish looks off and says why (as a refused Save does); it stays pressable so a press can say it. */
+async function expectWithheld(page: Page) {
+  await expect(publish(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(publish(page)).toHaveAttribute('title', REASON);
+}
+async function expectOffered(page: Page) {
+  await expect(publish(page)).toBeEnabled();
+  await expect(publish(page)).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(publish(page)).not.toHaveAttribute('title', REASON);
+}
 const card = (page: Page, name: string) =>
   page.locator('.saved-tanks article').filter({ has: page.getByText(name, { exact: true }) });
 
@@ -90,22 +100,25 @@ test('the card says "by <maker>" in plain text, and Publish waits for another bu
 
   // Publish is withheld as it is (decision 210), with the reason; it can be played and edited.
   await loadTankFromLibrary(page, 'Gone tank');
-  await expect(publish(page)).toBeDisabled();
-  await expect(publish(page)).toHaveAttribute('title', REASON);
+  await expectWithheld(page);
+  // A press says why, in the editor's notice, and opens nothing.
+  // (`force`: Playwright counts aria-disabled as not enabled, but the button takes the press.)
+  await publish(page).click({ force: true });
+  await expect(page.locator('.editor-notice')).toContainText(REASON);
+  await expect(page.getByTestId('publish-card')).toHaveCount(0);
   // A rename is no change of the build.
   await renameTank(page, 'Renamed kept tank');
-  await expect(publish(page)).toBeDisabled();
+  await expectWithheld(page);
   // Another build is a new tank: Publish is offered.
   await placePartAt(page, 'Small Bubble', 90, 90);
-  await expect(publish(page)).toBeEnabled();
-  await expect(publish(page)).not.toHaveAttribute('title', REASON);
+  await expectOffered(page);
 
   // Saved, it is an own tank with the mark still on it, and the author is still the maker.
   await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
   await expect(
     page.getByLabel('Editor tools').getByRole('button', { name: 'Saved', exact: true }),
   ).toBeVisible();
-  await expect(publish(page)).toBeEnabled();
+  await expectOffered(page);
   await leaveEditor(page);
   const profile = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), PROFILE);
   const saved = profile.tanks.find((tank: { name: string }) => tank.name === 'Renamed kept tank');
@@ -121,13 +134,13 @@ test('a roles-only change does not offer Publish', async ({ page }) => {
   await removedOnStart(page);
   await openMyTanks(page);
   await loadTankFromLibrary(page, 'Gone tank');
-  await expect(publish(page)).toBeDisabled();
+  await expectWithheld(page);
   // The kept tank is for the player alone: adding the enemy role is a change of the roles only.
   const asEnemy = page.getByTestId('editor-roles').getByRole('checkbox', { name: 'as an enemy' });
   await expect(asEnemy).not.toBeChecked();
   await asEnemy.check();
   await expect(asEnemy).toBeChecked();
-  await expect(publish(page)).toBeDisabled();
+  await expectWithheld(page);
 });
 
 const CARDS = fakeCards(40);
@@ -196,11 +209,10 @@ test('the mark and the author reach the second device of the account', async ({
     await expect(shown.locator('.wk-card-publisher')).toHaveText(maker);
     await expect(shown.locator('button.wk-card-publisher')).toHaveCount(0);
     await loadTankFromLibrary(b.page, removed.name);
-    await expect(publish(b.page)).toBeDisabled();
-    await expect(publish(b.page)).toHaveAttribute('title', REASON);
+    await expectWithheld(b.page);
     // A change of the build offers Publish there too.
     await placePartAt(b.page, 'Small Bubble', 90, 90);
-    await expect(publish(b.page)).toBeEnabled();
+    await expectOffered(b.page);
   } finally {
     await b.context.close();
   }
