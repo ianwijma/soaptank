@@ -1,6 +1,7 @@
 // The app frame's addresses (docs/v2-plan.md, section 4, "One app frame"): which address each
 // screen of the frame has, and what the browser's Back and Forward may do. Pure data, no browser.
 
+import { isWorkshopId } from './workshop-api';
 import { parseWorkshopReference, type WorkshopReference } from './workshop-reference';
 
 /** The screens the frame switches between. The menu and a run share one address. */
@@ -111,6 +112,13 @@ export function parseAddressTank(search: string, arena = false): string | null {
   const params = new URLSearchParams(text);
   const enemies = params.getAll('enemy'),
     versions = params.getAll('enemy-version');
+  // A built-in tank (`enemy=builtin:<id>`) has no version.
+  const builtin =
+    enemies.length === 1 && versions.length === 0 && enemies[0].startsWith(BUILTIN_PREFIX)
+      ? enemies[0].slice(BUILTIN_PREFIX.length)
+      : null;
+  if (builtin !== null)
+    return arenaKey(tank, isWorkshopId(builtin) ? builtinTankKey(builtin) : null);
   const opponent =
     enemies.length === 1 && versions.length <= 1
       ? parseWorkshopReference(
@@ -123,10 +131,28 @@ export function parseAddressTank(search: string, arena = false): string | null {
 }
 
 /**
+ * A built-in tank as the arena's opponent (`enemy=builtin:<id>`, decision 196, plan section 4): its
+ * key starts with a character no address can carry, so it is never taken for a library or workshop
+ * tank's. Built-in ids have the shape of a workshop id, and the prefix, which no workshop id can
+ * hold, is what tells them apart.
+ */
+const BUILTIN_KEY = '\u0000builtin:';
+const BUILTIN_PREFIX = 'builtin:';
+export function builtinTankKey(id: string): string {
+  return `${BUILTIN_KEY}${id}`;
+}
+/** The built-in tank id a key names, or null for any other key (or an id of a wrong shape). */
+export function builtinIdOfKey(key: string | null | undefined): string | null {
+  if (!key?.startsWith(BUILTIN_KEY)) return null;
+  const id = key.slice(BUILTIN_KEY.length);
+  return isWorkshopId(id) ? id : null;
+}
+
+/**
  * The arena's address names up to two tanks: the one driven (`tank=`) and the opponent (`enemy=`,
- * always a workshop tank). Both travel as the one key the history carries: the driven tank's key
- * (none: empty), then a separator no library id can hold and the opponent's key. Null when the
- * address names neither.
+ * a workshop tank, or a built-in one as `builtin:<id>`). Both travel as the one key the history
+ * carries: the driven tank's key (none: empty), then a separator no library id can hold and the
+ * opponent's key. Null when the address names neither.
  */
 const ENEMY_PART = '\u0001enemy:';
 export function arenaKey(tank: string | null, enemy: string | null): string | null {
@@ -168,6 +194,9 @@ export function addressText(address: FrameAddress, tank: string | null = null): 
     query.push(`enemy=${opponent.id}`);
     if (opponent.version !== undefined) query.push(`enemy-version=${opponent.version}`);
   }
+  // A built-in tank is named `builtin:<id>`, as a library tank is `local:<id>` (decision 196).
+  const builtin = address === '/arena' ? builtinIdOfKey(enemy) : null;
+  if (builtin !== null) query.push(`enemy=${BUILTIN_PREFIX}${builtin}`);
   return query.length > 0 ? `${address}?${query.join('&')}` : address;
 }
 

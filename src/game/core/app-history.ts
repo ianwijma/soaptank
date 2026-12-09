@@ -54,7 +54,8 @@ export interface FrameView {
   /**
    * The tank shown took the place of the one the entry names because of a Save in the editor: the
    * same editing place, so its address is rewritten, not pushed (Back leaves the editor at once
-   * and does not stop on the tank the save started from).
+   * and does not stop on the tank the save started from). The same for the arena's opponent
+   * changing by "Spawn enemy": what the address names changes, with no new place to come back to.
    */
   moved?: boolean;
 }

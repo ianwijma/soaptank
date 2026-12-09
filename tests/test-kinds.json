@@ -299,6 +299,7 @@
     "aim-contracts.spec.ts": "engine",
     "app-frame.spec.ts": "engine",
     "arena-link-roles.spec.ts": "engine",
+    "arena-builtin-enemy-link.spec.ts": "engine",
     "arena.spec.ts": "engine",
     "art-buckets.spec.ts": "presentation",
     "artwork.spec.ts": "presentation",

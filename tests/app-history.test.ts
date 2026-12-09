@@ -564,6 +564,34 @@ test('an entry the frame wrote that the shown tank has left is a new place: it i
   expect(run.commands.at(-1)).toEqual({ type: 'push', address: '/arena', tank: 'L1' });
 });
 
+test('what the arena names changing in place (a spawned opponent) rewrites the entry, and pushes no step', () => {
+  const run = new Run('/arena', view('menu'), 'L1');
+  run.start();
+  run.commit(view('arena', { tank: 'L1' }));
+  run.commands.length = 0;
+  // "Spawn enemy": the same area and driven tank, the address now names an opponent too.
+  run.commit(view('arena', { tank: 'L1+E1', moved: true }));
+  run.commit(view('arena', { tank: 'L1+E2', moved: true }));
+  expect(run.pushes()).toEqual([]);
+  expect(run.commands).toEqual([
+    { type: 'replace', address: '/arena', tank: 'L1+E1' },
+    { type: 'replace', address: '/arena', tank: 'L1+E2' },
+  ]);
+  expect(run.state).toMatchObject({ browser: '/arena', browserTank: 'L1+E2' });
+  // Another tank opened in the area (not `moved`) is still a new place.
+  run.commit(view('arena', { tank: 'L2' }));
+  expect(run.commands.at(-1)).toEqual({ type: 'push', address: '/arena', tank: 'L2' });
+});
+
+test('a moved view never rewrites the entry of another area', () => {
+  const run = new Run('/arena', view('menu'), 'L1');
+  run.start();
+  run.commit(view('arena', { tank: 'L1' }));
+  run.commands.length = 0;
+  run.commit(view('library', { moved: true }));
+  expect(run.commands.at(-1)).toEqual({ type: 'push', address: '/library', tank: undefined });
+});
+
 test('the menu never takes a tank from an address, and opens without one', () => {
   const run = new Run('/', view('menu'), 'L1');
   expect(run.start()).toEqual({ type: 'apply', action: 'open-menu' });

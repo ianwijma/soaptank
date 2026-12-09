@@ -3,6 +3,8 @@ import {
   addressOf,
   addressText,
   arenaKey,
+  builtinIdOfKey,
+  builtinTankKey,
   entryScreen,
   parseAddress,
   parseAddressTank,
@@ -263,6 +265,51 @@ test('the arena address is written from the key and read back as the same key', 
   const both = arenaKey('L1', foe);
   expect(addressText('/editor', both)).not.toContain('enemy');
   expect(addressText('/library', both)).toBe('/library');
+});
+
+test('the arena names a built-in opponent as enemy=builtin:<id>, beside local: and a bare workshop id (decision 196)', () => {
+  const read = (search: string) => splitArenaKey(parseAddressTank(search, true));
+  const key = builtinTankKey('E10000027');
+  expect(builtinIdOfKey(key)).toBe('E10000027');
+  // Read back from the address, alone and beside either kind of driven tank.
+  expect(read('?enemy=builtin:E10000027')).toEqual({ tank: null, enemy: key });
+  expect(read('?tank=local:L1&enemy=builtin:E10000027')).toEqual({ tank: 'L1', enemy: key });
+  expect(read('?tank=abc&version=3&enemy=builtin:E10000027')).toEqual({
+    tank: workshopTankKey({ id: 'abc', version: 3 }),
+    enemy: key,
+  });
+  // Written from the key, and read back as the same key.
+  for (const [tank, written] of [
+    [null, '/arena?enemy=builtin:E10000027'],
+    ['L1', '/arena?tank=local:L1&enemy=builtin:E10000027'],
+  ] as const) {
+    expect(addressText('/arena', arenaKey(tank, key))).toBe(written);
+    expect(parseAddressTank(written.slice(written.indexOf('?')), true)).toBe(arenaKey(tank, key));
+  }
+  // A built-in key is none of the others: no workshop reference, not a library id.
+  expect(workshopReferenceOfKey(key)).toBeNull();
+  expect(builtinIdOfKey(workshopTankKey({ id: 'E10000027' }))).toBeNull();
+  expect(builtinIdOfKey('E10000027')).toBeNull();
+  expect(builtinIdOfKey(null)).toBeNull();
+  // The bare id still names a workshop tank, even when a built-in tank has that id.
+  expect(read('?enemy=E10000027')).toEqual({
+    tank: null,
+    enemy: workshopTankKey({ id: 'E10000027' }),
+  });
+  // Only the arena names one: the editor's address never does.
+  expect(parseAddressTank('?tank=local:L1&enemy=builtin:E10000027')).toBe('L1');
+  expect(addressText('/editor', arenaKey('L1', key))).toBe('/editor?tank=local:L1');
+  // A forged, repeated or versioned name is none; the tank still reads.
+  for (const bad of [
+    'enemy=builtin:',
+    'enemy=builtin:a%20b',
+    'enemy=builtin:E1&enemy=builtin:E2',
+    'enemy=builtin:E1&enemy=foe',
+    'enemy=builtin:E1&enemy-version=2',
+    'enemy=builtin:builtin:E1',
+    'enemy=BUILTIN:E1',
+  ])
+    expect(read(`?tank=local:L1&${bad}`)).toEqual({ tank: 'L1', enemy: null });
 });
 
 test('an unknown address is refused wherever the frame is', () => {
