@@ -384,7 +384,27 @@ test('a tank tried from a player code is kept by a reload of the arena, out of t
 
   await reloadArena(page);
   expect(await withWorld(page, (world) => world.player.design.name)).toBe(chosen.name);
+  expect(new URL(page.url()).search).toBe(`?tank=local:${chosen.id}`);
   expect(await libraryOf(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+// Review of the draft: a draft is unsaved work, so it ends when the tank is copied to the library.
+// (The library's own "Try" on a subscribed tank is `tryInArena` alone and holds none.)
+test('copying a tried tank to the library ends its draft', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const chosen = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  await tryCodeInArena(page, chosen.sourceCode);
+  expect(await draftsOf(page)).toHaveLength(1);
+
+  await button(page, 'Enter tank code').click();
+  const dialog = page.getByRole('dialog', { name: 'Enter tank code' });
+  await dialog.getByRole('textbox', { name: 'Tank code' }).fill(chosen.sourceCode);
+  await dialog.getByRole('button', { name: 'COPY TO LIBRARY' }).click();
+  await expect.poll(async () => (await libraryOf(page)).length).toBe(1);
+  await expect.poll(() => draftsOf(page)).toHaveLength(0);
   expect(errors).toEqual([]);
 });
 
@@ -405,6 +425,7 @@ test('an enemy tank tried from its code stands in the field after a reload of th
   expect(await draftsOf(page)).toHaveLength(1);
 
   await reloadArena(page);
+  expect(new URL(page.url()).search).toBe(`?tank=local:${foe.id}`);
   await expect.poll(standing).toEqual([foe.name]);
   expect(await withWorld(page, (world) => world.player.design.avatar as boolean)).toBe(true);
   expect(await libraryOf(page)).toEqual(before);

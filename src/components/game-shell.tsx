@@ -133,7 +133,7 @@ import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
 import type { CreatorSaveResult } from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
-import type { EditorSnapshots } from '@/game/simulation/editor-history';
+import { initialEditorSnapshots, type EditorSnapshots } from '@/game/simulation/editor-history';
 import {
   dropEditorDraft,
   editorDraftKey,
@@ -947,6 +947,17 @@ export default function GameShell() {
   }, [screen, pack, profile, world]);
   /** A tank entered from a code joins the library, unless the library already has it. */
   function copyToLibrary(tank: TankDesign) {
+    // The library holds it now: a draft of it (held by "Try it") is no longer unsaved work.
+    // (Unless the player worked on it in the editor since: that work is the library tank's draft.)
+    const key = editorDraftKey(tank);
+    const held = drafts.current[key];
+    if (
+      held &&
+      editorDraftKey(held.design) === key &&
+      held.history.length === initialEditorSnapshots(held.base.parts).length &&
+      held.redo.length === 0
+    )
+      endDraft(key);
     updateProfile((p) => {
       const tanks = appendViewerTank(p.tanks, tank);
       // A tank that joined is the library's newest entry (decision 140).
@@ -1010,7 +1021,6 @@ export default function GameShell() {
   function tryInArena(tank: TankDesign) {
     // Already in the arena: drop its World, so the next one takes the new tank.
     if (screen === 'arena') setWorld(null);
-    holdAsDraft(tank);
     if (drivableInArena(tank)) {
       setArenaChoice(tank);
       setArenaTankKey(null);
@@ -1045,8 +1055,18 @@ export default function GameShell() {
     const own = library.current.find((held) => held.id === tank.id);
     if (key in drafts.current || (own && editorDraftKey(own) === key)) return;
     const draft = newEditorDraft(tank, tank.name);
+    // Only a draft the device holds is kept: the address names it, and a name a reload cannot find
+    // again would end in "Tank not found" (a full store, or a profile that lives in memory only).
+    if (!changeDeviceDraft(key, draft)) return;
     drafts.current = keepEditorDraft(drafts.current, key, draft);
-    changeDeviceDraft(key, draft);
+  }
+  /**
+   * "Try it" in a code window: the tank came from a code, so the device holds it as a draft. (The
+   * library's own "Try" on a tank it holds, a subscribed one included, is `tryInArena` alone.)
+   */
+  function tryCodeInArena(tank: TankDesign) {
+    holdAsDraft(tank);
+    tryInArena(tank);
   }
   /**
    * "Open in editor" in the arena's code window: the pasted tank opens as an unsaved copy (it is
@@ -1522,9 +1542,10 @@ export default function GameShell() {
     let pasted: TankDesign | undefined;
     if (tankKey !== null && !tankRef) {
       const kept = library.current.find((own) => own.id === tankKey);
-      const drafted = Object.entries(drafts.current).find(
-        ([key, held]) => held.base.id === tankKey && editorDraftKey(held.base) === key,
-      )?.[1].base;
+      // (Of two builds that share an id, the one held last, which is the one tried last.)
+      const drafted = Object.entries(drafts.current)
+        .filter(([key, held]) => held.base.id === tankKey && editorDraftKey(held.base) === key)
+        .at(-1)?.[1].base;
       if (kept && drivableInArena(kept)) local = kept;
       else if (!kept && drafted && drivableInArena(drafted)) local = drafted;
       else if (!kept && drafted) pasted = drafted;
@@ -2031,7 +2052,7 @@ export default function GameShell() {
                       refresh();
                     }}
                     onImportTank={copyToLibrary}
-                    onTryTank={tryInArena}
+                    onTryTank={tryCodeInArena}
                     shareOf={() =>
                       arenaShare(
                         // (The tanks and subscriptions as they are when Share is pressed.)
@@ -2327,6 +2348,7 @@ export default function GameShell() {
           onWorkshop={() => openWorkshopFrom('library')}
           onEdit={(t) => edit(t)}
           onTry={tryInArena}
+          onTryCode={tryCodeInArena}
           onReference={openReferencePage}
           onImport={copyToLibrary}
           accountSection={
@@ -2353,7 +2375,7 @@ export default function GameShell() {
           onOpenAccount={() => setAccountOpen(true)}
           onPacksSeen={markPacksSeen}
           onImportTank={copyToLibrary}
-          onTryTank={tryInArena}
+          onTryTank={tryCodeInArena}
           onPlace={(place: WorkshopPlace) => setWorkshopPlace(workshopTail(place) || null)}
           backLabel={workshopFrom === 'library' ? 'My tanks' : 'Menu'}
           onBack={() => showScreen(workshopFrom === 'library' ? 'library' : 'menu')}

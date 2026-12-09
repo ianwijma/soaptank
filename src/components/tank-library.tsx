@@ -44,6 +44,7 @@ export function TankLibrary({
   onEdit,
   onImport,
   onTry,
+  onTryCode,
   onReference,
   onDelete,
   onBack,
@@ -71,6 +72,8 @@ export function TankLibrary({
   onImport: (t: TankDesign) => void;
   /** Drive a tank from a code in the arena, without adding it to the library. */
   onTry: (t: TankDesign) => void;
+  /** The same for a tank from a pasted code (which the device holds as a draft); else `onTry`. */
+  onTryCode?: (t: TankDesign) => void;
   /** A workshop link pasted into the code window: the workshop opens on that tank's page. */
   onReference: (reference: WorkshopReference) => void;
   onDelete: (tank: TankDesign) => void;
@@ -300,7 +303,7 @@ export function TankLibrary({
       {pasting ? (
         <TankCodeDialog
           onImport={onImport}
-          onTry={onTry}
+          onTry={onTryCode ?? onTry}
           onEdit={onEdit}
           onReference={onReference}
           onClose={() => setPasting(false)}
