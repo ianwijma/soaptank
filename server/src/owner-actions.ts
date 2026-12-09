@@ -114,7 +114,7 @@ export function findAccountIdByDiscordId(
 /**
  * Erases an account on the person's request (decisions 74 and 82), as `eraseAccount` does, and
  * writes `account_erased` in the same transaction. False: it was erased already (no entry). The
- * private library goes with the account (`eraseAccountIn` deletes it).
+ * private library and the subscriptions go with the account (`eraseAccountIn` deletes them).
  */
 export function eraseWithLog(
   connection: Pick<Connection, 'db'>,

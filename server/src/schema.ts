@@ -122,6 +122,35 @@ export const libraryTanks = sqliteTable(
 );
 
 /**
+ * A workshop tank an account is subscribed to (decision 185): a reference, never a copy. It holds
+ * the version the player has, the newest version they have seen and, for a tank that came in with
+ * the weekly pack, the pack's date (`pack`; the held pack is the tanks that carry one). The code
+ * and the name come from the workshop's own tables. `createdAt` is when it was subscribed (the
+ * order of the library); `changedAt` is the last change, which the game's sync reads as the time of
+ * the change. Stays with a soft-deleted account, deleted by a full erasure.
+ */
+export const librarySubscriptions = sqliteTable(
+  'library_subscriptions',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    tankId: text('tank_id')
+      .notNull()
+      .references(() => tanks.id),
+    version: integer('version').notNull(),
+    seenVersion: integer('seen_version').notNull(),
+    pack: text('pack'),
+    createdAt: integer('created_at').notNull(),
+    changedAt: integer('changed_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.tankId] }),
+    index('library_subscriptions_user_idx').on(t.userId, t.createdAt),
+  ],
+);
+
+/**
  * A server setting the owner can change: a whole number under a key the code knows
  * (`settings.ts`). No row means the key's default.
  */
