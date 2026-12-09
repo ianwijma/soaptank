@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { builtInTanks as tanks } from './helpers/built-in-tanks';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
+import { encodeFixtureBothRoles } from './helpers/tank-code';
 import { SHIELDED, touch } from './helpers/touch';
 import { boxOf, waitForHud, withWorld } from './helpers/wide-window';
 
@@ -238,15 +239,11 @@ test('"Try it" in the code window drives that tank and keeps it out of the libra
   const field = code.getByRole('textbox', { name: 'Tank code' });
   const tryIt = code.getByRole('button', { name: 'TRY IT' });
 
-  // A bad code and an enemy tank's code say why, and nothing opens.
+  // A bad code says why, and nothing opens. (An enemy tank's code is no longer refused: it stands
+  // in the field as the opponent, in the test that follows this one.)
   await field.fill('not a code');
   await tryIt.click();
   await expect(code.getByRole('alert')).toHaveText('Paste a complete tank code.');
-  await field.fill(tanks.enemy_tanks[0].sourceCode);
-  await tryIt.click();
-  await expect(code.getByRole('alert')).toHaveText(
-    'This is an enemy tank. Only a player tank can be driven.',
-  );
 
   const chosen = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
   await field.fill(chosen.sourceCode);
@@ -262,6 +259,72 @@ test('"Try it" in the code window drives that tank and keeps it out of the libra
   await waitForMainMenu(page);
   await enter(page);
   expect(await withWorld(page, (world) => world.player.design.name)).not.toBe(chosen.name);
+  expect(errors).toEqual([]);
+});
+
+// Replaces the refusal this file pinned before ("This is an enemy tank. Only a player tank can be
+// driven."): the plan says "try it in the arena (driven if it is a player-role tank, as the opponent
+// if it is an enemy-role tank)" (docs/v2-plan.md, "Enter tank code").
+test('"Try it" with an enemy tank\'s code stands it in the field as the opponent, out of the library', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await page.getByRole('button', { name: 'My tanks', exact: true }).click();
+  const saved = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks);
+  const before = await saved();
+  await page.getByRole('button', { name: 'ENTER TANK CODE' }).click();
+  const code = page.getByRole('dialog', { name: 'Enter tank code' });
+  const foe = tanks.enemy_tanks[0];
+  await code.getByRole('textbox', { name: 'Tank code' }).fill(foe.sourceCode);
+  await code.getByRole('button', { name: 'TRY IT' }).click();
+  await arenaShown(page);
+  expect(path(page)).toBe('/arena');
+  // The opponent stands in the field against the last-used (here the basic) player tank.
+  expect(await withWorld(page, (world) => world.player.design.avatar as boolean)).toBe(true);
+  await expect
+    .poll(() =>
+      withWorld(page, (world) =>
+        world.field.enemies.map((tank: { design: { name: string } }) => tank.design.name),
+      ),
+    )
+    .toEqual([foe.name]);
+  expect(await saved()).toEqual(before);
+
+  // From the arena's own window too; the new opponent takes the place of the one before.
+  const other = tanks.enemy_tanks[1];
+  await button(page, 'Enter tank code').click();
+  const again = page.getByRole('dialog', { name: 'Enter tank code' });
+  await again.getByRole('textbox', { name: 'Tank code' }).fill(other.sourceCode);
+  await again.getByRole('button', { name: 'TRY IT' }).click();
+  await arenaShown(page);
+  await expect
+    .poll(() =>
+      withWorld(page, (world) =>
+        world.field.enemies.map((tank: { design: { name: string } }) => tank.design.name),
+      ),
+    )
+    .toEqual([other.name]);
+  expect(await saved()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('"Try it" with the code of a tank marked for both roles drives it', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const chosen = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  await button(page, 'Enter tank code').click();
+  const code = page.getByRole('dialog', { name: 'Enter tank code' });
+  await code.getByRole('textbox', { name: 'Tank code' }).fill(encodeFixtureBothRoles(chosen));
+  await code.getByRole('button', { name: 'TRY IT' }).click();
+  await arenaShown(page);
+  // A tank for both roles can be named by either; "try it" drives it, as the arena's address does:
+  // the player's tank is the pasted one (a tank from a code has an id made from its build).
+  expect(await withWorld(page, (world) => world.player.design.id as string)).toMatch(/^C/);
+  expect(await withWorld(page, (world) => world.player.design.avatar as boolean)).toBe(true);
+  expect(await withWorld(page, (world) => world.field.enemies.length as number)).toBe(0);
   expect(errors).toEqual([]);
 });
 

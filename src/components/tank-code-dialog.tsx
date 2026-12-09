@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { drivableInArena } from '@/game/core/arena-setup';
 import type { TankDesign } from '@/game/core/types';
 import { pastedReference, type WorkshopReference } from '@/game/core/workshop-reference';
 import { decodeTankCode } from '@/game/services/tank-code';
@@ -42,7 +41,10 @@ export function TankCodeDialog({
   onImport?: (t: TankDesign) => void;
   /** Offers "load in editor": the pasted tank becomes the editor's work, one undo step. */
   onLoad?: (t: TankDesign) => void;
-  /** Offers "try it": the pasted tank is driven in the arena and stays out of the library. */
+  /**
+   * Offers "try it": the pasted tank is tried in the arena and stays out of the library. A player
+   * tank is driven; an enemy tank stands in the field as the opponent (plan, "What it does").
+   */
   onTry?: (t: TankDesign) => void;
   /**
    * Offers "open in editor" where the editor is not already the window's screen: the pasted tank
@@ -166,13 +168,9 @@ export function TankCodeDialog({
           <button
             className="game-button"
             disabled={busy || !code}
-            onClick={() =>
-              void read((design) => {
-                if (!drivableInArena(design))
-                  throw new Error('This is an enemy tank. Only a player tank can be driven.');
-                onTry(design);
-              })
-            }
+            // (A player tank is driven and an enemy tank stands in the field as the opponent: the
+            // caller decides, by the role rule.)
+            onClick={() => void read((design) => onTry(design))}
           >
             TRY IT
           </button>
