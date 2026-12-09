@@ -71,11 +71,8 @@ import {
   unsubscribeProfile,
   type CopyResult,
 } from '@/game/services/workshop-library';
-import {
-  checkSubscriptions,
-  dropRemovedProfile,
-  removedNotice,
-} from '@/game/services/workshop-removed';
+import { withLibraryLock } from '@/game/services/library-lock';
+import { checkSubscriptions, keepRemovedProfile } from '@/game/services/workshop-removed';
 import { usesOfDesigns } from '@/game/core/use-reports';
 import { usesReporter } from '@/game/services/use-reports';
 import {
@@ -1993,9 +1990,12 @@ export default function GameShell() {
     };
   }, [stage]);
   if (profile) library.current = profile.tanks;
-  // Removed tanks leave the device the next time it is online (G19): once per game start, a player
-  // who holds subscribed tanks asks the workshop which of them are still there and drops the rest.
-  // A workshop that does not answer drops nothing, and the game never waits for it.
+  // Removed tanks stay as the player's own (G19, decision 199): once per game start, a player who
+  // holds subscribed tanks asks the workshop which of them are still there, and the rest become
+  // their own tanks, with no message. A workshop that does not answer changes nothing, and the game
+  // never waits for it. The change waits for a pass of the account sync that is running (one lock),
+  // and takes what the profile holds then: a subscription the player removed meanwhile, or the sync
+  // took, is left alone, so a tank is made once.
   const removalChecked = useRef(0);
   // The subscriptions as they are now, for an answer that comes in after the player changed them.
   const subscriptionsNow = useRef<readonly Subscription[]>([]);
@@ -2007,10 +2007,6 @@ export default function GameShell() {
     void checkSubscriptions(profile.subscriptions).then(({ gone, latest, publishers }) => {
       // The player left this profile meanwhile: the answer is not theirs to act on.
       if (session !== liveSession.current) return;
-      // A tank the player unsubscribed from meanwhile is not told about.
-      const removed = gone.filter((tank) =>
-        subscriptionsNow.current.some((held) => held.id === tank.id),
-      );
       // The same answer gave the newest version of the tanks still there: noted, not marked seen,
       // so the library says "Upgrade" with no look at the version picker (decisions 102, 103).
       // Only a version newer than the one known is a change to write.
@@ -2026,11 +2022,18 @@ export default function GameShell() {
           subscriptionsNow.current.some((held) => held.id === id && held.publisherId === undefined),
         ),
       );
-      if (removed.length === 0 && learned.size === 0 && named.size === 0) return;
-      updateProfile((p) =>
-        notePublishers(noteLatestVersions(dropRemovedProfile(p, removed), learned), named),
-      );
-      if (removed.length > 0) setAddressNotice(removedNotice(removed));
+      if (gone.length === 0 && learned.size === 0 && named.size === 0) return;
+      void withLibraryLock(() => {
+        if (session !== liveSession.current) return;
+        // Through the sync's own host: the change shows in the sync's view of the profile at once,
+        // before the lock is given to the next pass (a plain `updateProfile` shows there only after
+        // the next draw, and that pass would work from the profile as it was). A removed tank
+        // becomes the player's own, with no message (decision 199); it takes the subscriptions the
+        // profile holds now, so one the player or the sync removed meanwhile is left alone.
+        syncHost.apply((p) =>
+          notePublishers(noteLatestVersions(keepRemovedProfile(p, gone).profile, learned), named),
+        );
+      });
     });
   }, [pack, profile, session]);
   // Counting uses (G9): what an earlier visit could not tell the workshop is sent when the game
