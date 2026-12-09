@@ -36,6 +36,12 @@ export interface SubscriptionCheck {
   /** The subscriptions the workshop says are gone (confirmed by the tank's own page). */
   gone: Subscription[];
   /**
+   * The ids the workshop said are still there. A tank in neither list got no clear answer (the
+   * request failed, or the page of a tank the list left out failed with anything but "no such
+   * tank"): nothing is known about it, and the caller must not act as if it were there or gone.
+   */
+  exist: Set<string>;
+  /**
    * The newest version the workshop gave for each subscribed tank that is still there (a tank
    * that is not there, or an answer without it, is not in it). Noted, never marked as seen
    * (decision 102: a new version "shows as available").
@@ -59,6 +65,7 @@ export async function checkSubscriptions(
   client: () => WorkshopClient = workshop,
 ): Promise<SubscriptionCheck> {
   const gone: Subscription[] = [];
+  const there = new Set<string>();
   const latest = new Map<string, number>();
   const publishers = new Map<string, string>();
   // A stored id the workshop could not have given (an odd old record) is not asked about, so it
@@ -70,6 +77,7 @@ export async function checkSubscriptions(
     try {
       const answer = await client().exists(chunk.map((held) => held.id));
       const exist = new Set(answer.exist);
+      for (const held of chunk) if (exist.has(held.id)) there.add(held.id);
       missing = chunk.filter((held) => !exist.has(held.id));
       // A tank the list names has its newest version; one it leaves out has none to note.
       for (const [id, version] of answer.latest) if (exist.has(id)) latest.set(id, version);
@@ -84,12 +92,14 @@ export async function checkSubscriptions(
     for (const held of missing) {
       try {
         await client().tank(held.id);
+        // The list left it out but its own page answers: it is there (a stale list).
+        there.add(held.id);
       } catch (error) {
         if (error instanceof WorkshopError && error.kind === 'not-found') gone.push(held);
       }
     }
   }
-  return { gone, latest, publishers };
+  return { gone, exist: there, latest, publishers };
 }
 
 export interface KeptRemoved {

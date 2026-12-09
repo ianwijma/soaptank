@@ -66,7 +66,12 @@ function page(id: string): WorkshopTank {
  */
 function fake(
   reply: (ids: readonly string[], call: number) => string[] | WorkshopExistence | WorkshopError,
-  options: { there?: string[]; tankError?: WorkshopError } = {},
+  options: {
+    there?: string[];
+    tankError?: WorkshopError;
+    /** A failure of the page of one tank only. */
+    tankErrorFor?: Record<string, WorkshopError>;
+  } = {},
 ) {
   const asked: (readonly string[])[] = [];
   const looked: string[] = [];
@@ -76,6 +81,7 @@ function fake(
     tank: async (id) => {
       looked.push(id);
       if (options.tankError) throw options.tankError;
+      if (options.tankErrorFor?.[id]) throw options.tankErrorFor[id];
       if (options.there?.includes(id)) return page(id);
       throw new WorkshopError('not-found', 'No such tank.');
     },
@@ -198,6 +204,24 @@ describe('the newest version of the subscribed tanks, from the same request', ()
     const server = fake(() => answer(['a'], [['b', 5]]));
     const { latest } = await checkSubscriptions([held('a'), held('b')], server.client);
     expect([...latest]).toEqual([]);
+  });
+
+  test('the tanks the workshop said exist are named, and a tank with no clear answer is in neither list (decision 216)', async () => {
+    const subs = [held('a'), held('b'), held('c'), held('d')];
+    // 'a' is listed; 'b' is left out but its own page answers (a stale list); 'c' is left out and
+    // its page says no such tank; 'd' is left out and its page fails with something else.
+    const server = fake((ids) => ids.filter((id) => id === 'a'), {
+      there: ['b'],
+      tankErrorFor: { d: new WorkshopError('server', 'boom') },
+    });
+    const check = await checkSubscriptions(subs, server.client);
+    expect([...check.exist].sort()).toEqual(['a', 'b']);
+    expect(check.gone.map((s) => s.id)).toEqual(['c']);
+    // No answer at all: nothing is known.
+    const down = fake(() => new WorkshopError('unreachable', 'x'));
+    const none = await checkSubscriptions(subs, down.client);
+    expect(none.exist.size).toBe(0);
+    expect(none.gone).toEqual([]);
   });
 
   test('no answer, and no subscription, give nothing and ask nothing', async () => {

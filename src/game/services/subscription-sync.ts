@@ -20,7 +20,7 @@ import type { Profile } from '../core/types';
 import { AccountError, type AccountClient } from './account-client';
 import type { SyncHost, SyncOutcome, SyncStatus } from './library-sync';
 import { WorkshopError, workshop, type WorkshopClient } from './workshop-client';
-import { keepRemovedProfile, removedSubscriptions } from './workshop-removed';
+import { checkSubscriptions, keepRemovedProfile } from './workshop-removed';
 
 /**
  * The subscription sync (decision 185), the part that talks: one pass reads the account's
@@ -221,6 +221,38 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
     return next;
   }
 
+  /**
+   * Deletes the account's row of a removed tank this device does not hold (decision 216, the
+   * maintainer's word of 2026-12-10). Only the workshop's clear "no such tank" for the tank itself
+   * (its newest version, not the version the row names: a missing version of a tank that exists is
+   * no removal) does it; an unreachable workshop, any other answer, and a tank its publisher only
+   * hid (the page is still served: subscribers keep it, decision 110) change nothing. The device
+   * shows no note: the player never had the tank here. A device that holds the tank turns it into
+   * the player's own tank at start-up without the row (`keepRemovedProfile`), and when its own pass
+   * finds the row gone (`pull-delete`) the same look keeps it; so the deletion loses nothing a
+   * holder still has.
+   */
+  async function dropGhostRow(id: string) {
+    try {
+      await workshopClient().tank(id);
+      return;
+    } catch (error) {
+      if (!(error instanceof WorkshopError && error.kind === 'not-found')) return;
+    }
+    // The player may have subscribed to it here while the workshop was answering: the device then
+    // holds it, and turns it into its own tank itself.
+    if (current(id)) return;
+    try {
+      await client.subscriptions.remove(id);
+    } catch (error) {
+      // Already gone from the account: that is what was wanted.
+      if (!(error instanceof AccountError && error.status === 404)) throw error;
+    }
+    delete record.agreed[id];
+    result.deleted += 1;
+    save();
+  }
+
   async function pull(id: string) {
     const remote = remoteById.get(id);
     if (!remote) return;
@@ -243,6 +275,10 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
       } catch (error) {
         if (error instanceof WorkshopError && error.kind === 'not-found') {
           refused.add(key);
+          // A row this device does not hold, whose tank the workshop has removed, is a ghost: no
+          // device can make the tank its own any more unless it holds the build itself, and a
+          // device that does needs no row for that (decision 216).
+          if (!mine) await dropGhostRow(id);
           return;
         }
         throw error;
@@ -326,9 +362,15 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
           // The row left the account because another device unsubscribed, or because it turned the
           // removed tank into its own (decision 199). In the second case the tank must not be lost
           // here: when the workshop says it is gone, this device keeps it as its own as well (the
-          // same tank if the library sync brought it down already). No answer, or an answer that
-          // the tank exists: an unsubscribe, as before.
-          const [gone] = await removedSubscriptions([mine], workshopClient);
+          // same tank if the library sync brought it down already). An answer that the tank
+          // exists: an unsubscribe, as before. **No clear answer: nothing is done** (decision 216:
+          // a device that never held the tank may have deleted a removed tank's row, so this
+          // device may hold the only copy; an unsubscribe on a workshop that did not answer would
+          // lose it). The row stays unlinked from the account, and the next pass, or the start-up
+          // check, looks again.
+          const check = await checkSubscriptions([mine], workshopClient);
+          const gone = check.gone.length > 0;
+          if (!gone && !check.exist.has(op.id)) return;
           if (!stillPlanned(op.id)) return;
           host.apply((profile) =>
             gone

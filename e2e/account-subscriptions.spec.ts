@@ -70,7 +70,10 @@ test('a subscription made on one device appears on the other at login, and unsub
   const api = newFakeApi({ account: defaultAccount({ handle: 'ann' }) });
   await serveAccountApi(page, api);
   await rememberLogin(page);
-  await fakeWorkshop(page, CARDS, 6, api);
+  // A subscription that left the account is unsubscribed here only on a clear "the tank exists"
+  // from the workshop (decision 216: no answer changes nothing), so the workshop answers `/exists`.
+  const workshopA = await fakeWorkshop(page, CARDS, 6, api);
+  workshopA.existence = true;
   await page.goto(`/workshop/tank/${first.id}`);
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
