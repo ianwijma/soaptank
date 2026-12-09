@@ -58,7 +58,7 @@ import { readEditorAnimation, rememberEditorAnimation } from '@/game/services/ed
 import { savedRoles, withRoles, type TankRoles } from '@/game/services/tank-code-build';
 import { Icon } from '../ui';
 import { PublishDialog, type PublishTarget } from '../publish-dialog';
-import { ownShare, type OwnShare } from '@/game/core/published';
+import { ownShare, type OwnShare, type PublishedRoles } from '@/game/core/published';
 import { tankLink } from '@/game/core/workshop-tank-page';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
@@ -135,7 +135,13 @@ export function EditorScreen({
   publish?: {
     session: AccountSession;
     client: Pick<AccountClient, 'request'>;
-    link: { id: string; version: number; name: string; identity?: string } | null;
+    link: {
+      id: string;
+      version: number;
+      name: string;
+      identity?: string;
+      roles?: PublishedRoles;
+    } | null;
     onPublished: (tank: TankDesign, result: Published) => void;
   };
   initial: TankDesign;

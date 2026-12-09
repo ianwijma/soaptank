@@ -107,6 +107,27 @@ test('a first publish: handle, details with the card, confirm, then the tank pag
       profile.tanks.find((t: TankDesign) => t.id === profile.published[0].localId).parts,
     ),
   );
+  // And the roles of that library tank, so Share can tell a change of only the role boxes since
+  // (decision 177). The dialog ticked "as an enemy" after the tank was saved: that is not on the
+  // library tank, which is the one published, so it is no change of it.
+  expect(profile.published[0].roles).toBe('player');
+  // So Share in My tanks gives the workshop link of the tank just published, not its code (the
+  // tank it was saved from is not published: its code). In the app, not by a reload, which would
+  // seed the profile again.
+  await page.getByTestId('workshop-screen').locator('.wk-top > button').first().click();
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  const cards = page.getByTestId('workshop-card').filter({ hasText: 'Foam Fortress' });
+  const share = page.getByRole('dialog', { name: 'Share tank', exact: true });
+  const gave: string[] = [];
+  for (let at = 0; at < (await cards.count()); at += 1) {
+    await cards.nth(at).getByRole('button', { name: 'Share', exact: true }).click();
+    gave.push(await share.getByRole('textbox').inputValue());
+    await share.getByRole('button', { name: 'Back', exact: true }).click();
+  }
+  expect(gave.length).toBeGreaterThan(0);
+  expect(gave.filter((text) => /\/workshop\/tank\/pub-1$/.test(text))).toHaveLength(1);
+  expect(gave.filter((text) => text.startsWith('ST2.'))).toHaveLength(gave.length - 1);
   expect(errors).toEqual([]);
 });
 

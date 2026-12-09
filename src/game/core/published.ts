@@ -1,5 +1,5 @@
 import { buildIdentity, canonicalBuild, marksOfDesign } from './tank-build';
-import { decodeBuildCode } from './tank-code-v2';
+import { decodeBuildCode, isBuildCode } from './tank-code-v2';
 import { isWorkshopId } from './workshop-api';
 import type { Profile, TankDesign } from './types';
 
@@ -24,10 +24,55 @@ export interface PublishedLink {
    * before it was kept: that tank is taken as unchanged (UNCONFIRMED).
    */
   identity?: string;
+  /**
+   * The roles this version was published for (`rolesName`), kept beside the identity for Share
+   * alone (decision 177): a change of only the role boxes since counts as a change. Absent on a link
+   * made before it was kept: the roles are taken as unchanged.
+   */
+  roles?: PublishedRoles;
+}
+
+/** The two role marks of a tank as one word: usable as an enemy, by the player, or both. */
+export type PublishedRoles = 'enemy' | 'player' | 'both';
+const ROLES: readonly string[] = ['enemy', 'player', 'both'];
+export function rolesName(marks: { enemy: boolean; player: boolean }): PublishedRoles | undefined {
+  return marks.enemy && marks.player
+    ? 'both'
+    : marks.player
+      ? 'player'
+      : marks.enemy
+        ? 'enemy'
+        : undefined;
 }
 
 /** A tank, of which only the parts count here. */
 type PartsOf = Pick<TankDesign, 'parts'> & Partial<TankDesign>;
+
+/**
+ * The roles a tank holds, for Share's comparison with the roles published (decision 177): the
+ * marks of its code while the code still belongs to its role (a design holds one role, `avatar`;
+ * both marks live only in the code), else the one role of the design. Undefined when the tank says
+ * neither. This is not part of the build's identity, which ignores the roles (plan, section 9).
+ */
+export function rolesOf(
+  tank: Partial<Pick<TankDesign, 'avatar' | 'sourceCode' | 'parts'>>,
+): PublishedRoles | undefined {
+  if (tank.avatar === undefined) return undefined;
+  try {
+    if (tank.sourceCode && isBuildCode(tank.sourceCode)) {
+      const marks = decodeBuildCode(tank.sourceCode);
+      // A code whose parts are no longer the tank's is not its code (as `savedRoles` reads it).
+      const same =
+        tank.parts === undefined ||
+        JSON.stringify(marks.parts) ===
+          JSON.stringify(canonicalBuild(tank.parts, marksOfDesign(tank.avatar)).parts);
+      if (same && marks.player === tank.avatar) return rolesName(marks);
+    }
+  } catch {
+    // A code that cannot be read holds no roles: the design's own role stands.
+  }
+  return tank.avatar ? 'player' : 'enemy';
+}
 
 /**
  * The identity of a tank's parts alone: the same build gives the same text whatever its name,
@@ -77,6 +122,7 @@ export function recordPublished(
   version: number,
   name?: string,
   identity?: string | null,
+  roles?: PublishedRoles,
 ): Profile {
   if (!isWorkshopId(id) || !Number.isInteger(version) || version < 1 || version > MAX_VERSION)
     return profile;
@@ -93,6 +139,8 @@ export function recordPublished(
       : identity !== undefined && IDENTITY.test(identity)
         ? identity
         : before?.identity;
+  // The roles of the version published; a link only moved to a saved copy keeps the old ones.
+  const heldRoles = roles !== undefined && ROLES.includes(roles) ? roles : before?.roles;
   return {
     ...profile,
     published: [
@@ -104,6 +152,7 @@ export function recordPublished(
         version: Math.max(version, before?.version ?? 0),
         ...(shown !== undefined ? { name: shown } : {}),
         ...(heldIdentity !== undefined ? { identity: heldIdentity } : {}),
+        ...(heldRoles !== undefined ? { roles: heldRoles } : {}),
       },
     ],
   };
@@ -145,12 +194,17 @@ export type OwnShare =
   | { kind: 'link'; id: string; version: number }
   | { kind: 'code'; reason: 'unpublished' | 'changed' };
 export function ownShare(
-  link: Pick<PublishedLink, 'id' | 'version' | 'identity'> | null | undefined,
+  link: Pick<PublishedLink, 'id' | 'version' | 'identity' | 'roles'> | null | undefined,
   tank: PartsOf,
 ): OwnShare {
   if (!link) return { kind: 'code', reason: 'unpublished' };
   if (link.identity !== undefined && partsIdentity(tank) !== link.identity)
     return { kind: 'code', reason: 'changed' };
+  // A change of only the role boxes counts as a change too (decision 177), until it is published again.
+  if (link.roles !== undefined) {
+    const now = rolesOf(tank);
+    if (now !== undefined && now !== link.roles) return { kind: 'code', reason: 'changed' };
+  }
   return { kind: 'link', id: link.id, version: link.version };
 }
 
@@ -166,7 +220,7 @@ export function validPublished(value: unknown, tanks: readonly TankDesign[]): Pu
   const kept: PublishedLink[] = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const { id, localId, version, name, identity } = entry as Record<string, unknown>;
+    const { id, localId, version, name, identity, roles } = entry as Record<string, unknown>;
     if (!isWorkshopId(id) || typeof localId !== 'string' || !own.has(localId)) continue;
     if (!Number.isInteger(version) || (version as number) < 1 || (version as number) > MAX_VERSION)
       continue;
@@ -179,6 +233,9 @@ export function validPublished(value: unknown, tanks: readonly TankDesign[]): Pu
       version: version as number,
       ...(typeof name === 'string' && name !== '' && name.length <= NAME_UNITS ? { name } : {}),
       ...(typeof identity === 'string' && IDENTITY.test(identity) ? { identity } : {}),
+      ...(typeof roles === 'string' && ROLES.includes(roles)
+        ? { roles: roles as PublishedRoles }
+        : {}),
     });
     if (kept.length >= PUBLISHED_MAX) break;
   }

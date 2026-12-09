@@ -38,7 +38,7 @@ export function arenaShare(
     subscriptions: readonly Subscription[];
     tanks: readonly TankDesign[];
   },
-  driven: Pick<TankDesign, 'id' | 'parts'>,
+  driven: Pick<TankDesign, 'id' | 'parts'> & Partial<Pick<TankDesign, 'avatar' | 'sourceCode'>>,
   key: string | null,
   enemy: string | null = null,
   chosen = true,
@@ -67,7 +67,7 @@ export function arenaShare(
 
 function fromOwn(
   link: PublishedLink | undefined,
-  driven: Pick<TankDesign, 'parts'>,
+  driven: Pick<TankDesign, 'parts'> & Partial<Pick<TankDesign, 'avatar' | 'sourceCode'>>,
   enemy: string | null,
 ): ArenaShare {
   const give = ownShare(link, driven);

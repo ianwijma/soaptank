@@ -120,6 +120,101 @@ test('My tanks: a published tank changed since gives its code, an unpublished on
   expect(errors).toEqual([]);
 });
 
+// A change of only the role boxes counts as a change since published (decision 177), for Share alone:
+// links made with the roles they were published for (`roles`).
+async function seedRoles(page: Page, roles: Record<string, 'player' | 'both'>) {
+  await page.addInitScript(
+    (record) => {
+      if (!localStorage.getItem('soaptank.profile.v1'))
+        localStorage.setItem('soaptank.profile.v1', JSON.stringify(record));
+    },
+    {
+      version: 10,
+      creatorHelpSeen: true,
+      tanks,
+      achievements: [],
+      progression: [],
+      nextTankId: 10000100,
+      settings: {},
+      subscriptions: [subscription],
+      published: [
+        {
+          id: 'pumice',
+          localId: 'L10000001',
+          version: 3,
+          identity: partsIdentityOf(tanks[0].parts),
+          roles: roles.pumice,
+        },
+        {
+          id: 'dish',
+          localId: 'L10000002',
+          version: 1,
+          identity: partsIdentityOf(tanks[1].parts),
+          roles: roles.dish,
+        },
+      ],
+    },
+  );
+}
+
+test('My tanks: a published tank whose roles changed since gives its code, until it is published again', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  // Pumice was published for both roles and holds the player's only; Soap Dish still holds its own.
+  await seedRoles(page, { pumice: 'both', dish: 'player' });
+  await openLibrary(page);
+  await card(page, 'Pumice').getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(codeBox(page)).toHaveValue(/^ST2\./);
+  await expect(linkBox(page)).toHaveCount(0);
+  await expect(panel(page)).toContainText('changed after it was published');
+  await panel(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await card(page, 'Soap Dish').getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(linkBox(page)).toHaveValue(`${origin(page)}/workshop/tank/dish`);
+  expect(errors).toEqual([]);
+});
+
+test('the editor follows the role boxes: ticking another role gives the code, unticking it the link', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await seedRoles(page, { pumice: 'player', dish: 'player' });
+  await openApp(page, '/editor?tank=local:L10000001');
+  await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  await share.click();
+  await expect(linkBox(page)).toHaveValue(`${origin(page)}/workshop/tank/pumice`);
+  await panel(page).getByRole('button', { name: 'Back', exact: true }).click();
+  // Only the role boxes change: the parts are the ones published.
+  const asEnemy = page.getByTestId('editor-roles').getByRole('checkbox', { name: 'as an enemy' });
+  await asEnemy.check();
+  await share.click();
+  await expect(codeBox(page)).toHaveValue(/^ST2\./);
+  await expect(panel(page)).toContainText('changed after it was published');
+  await panel(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await asEnemy.uncheck();
+  await share.click();
+  await expect(linkBox(page)).toHaveValue(`${origin(page)}/workshop/tank/pumice`);
+  expect(errors).toEqual([]);
+});
+
+test('the arena gives the code of a driven tank whose roles changed since published', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await seedRoles(page, { pumice: 'both', dish: 'player' });
+  await openApp(page, '/arena?tank=local:L10000001');
+  await arena(page).getByRole('button', { name: 'Share tank' }).click({ timeout: 60000 });
+  await expect(codeBox(page)).toHaveValue(/^ST2\./);
+  await expect(panel(page)).toContainText('changed after it was published');
+  await panel(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await page.goto('/arena?tank=local:L10000002');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await arena(page).getByRole('button', { name: 'Share tank' }).click({ timeout: 60000 });
+  await expect(linkBox(page)).toHaveValue(`${origin(page)}/arena?tank=dish`);
+  expect(errors).toEqual([]);
+});
+
 test('the editor gives the link of a tank still as published', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openApp(page, '/editor?tank=local:L10000001');

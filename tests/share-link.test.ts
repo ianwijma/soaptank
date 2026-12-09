@@ -8,8 +8,10 @@ import {
   ownShare,
   partsIdentity,
   recordPublished,
+  rolesOf,
   validPublished,
 } from '../src/game/core/published';
+import { withRoles } from '../src/game/services/tank-code-build';
 import type { Subscription } from '../src/game/core/subscriptions';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
 import type { TankDesign } from '../src/game/core/types';
@@ -191,6 +193,107 @@ describe('a publish that could not be given an identity', () => {
     expect(
       recordPublished(first, 'L1', 'pops', 2, undefined, null).published[0],
     ).not.toHaveProperty('identity');
+  });
+});
+
+// Decision 177: a change of only the role boxes counts as a change since published, for Share alone.
+// The build's identity still ignores the roles (plan, section 9: how the marks enter it stays open).
+describe('a change of only the roles since the tank was published (decision 177)', () => {
+  const player = (id: string): TankDesign => withRoles(own(id), { enemy: false, player: true });
+  const both = (id: string): TankDesign => withRoles(own(id), { enemy: true, player: true });
+  const asEnemy = (id: string): TankDesign => withRoles(own(id), { enemy: true, player: false });
+  /** The profile after the tank was published for the roles it holds. */
+  const published = (tank: TankDesign) =>
+    recordPublished(
+      { ...defaultProfile(), tanks: [tank] },
+      tank.id,
+      'pops',
+      2,
+      'Pops',
+      partsIdentity(tank),
+      rolesOf(tank),
+    );
+
+  test('the roles of a tank: its one role, or the marks of its code while the code is still its own', () => {
+    expect(rolesOf(player('L1'))).toBe('player');
+    expect(rolesOf(both('L1'))).toBe('both');
+    expect(rolesOf(asEnemy('L1'))).toBe('enemy');
+    // A tank with no code holds its design's one role; a design that says neither says nothing.
+    expect(rolesOf({ avatar: true })).toBe('player');
+    expect(rolesOf({ avatar: false })).toBe('enemy');
+    expect(rolesOf({})).toBeUndefined();
+    // A code that marks another player role than the design's is not the design's.
+    expect(rolesOf({ ...both('L1'), avatar: false })).toBe('enemy');
+    // Nor is a code whose parts are no longer the tank's.
+    expect(rolesOf({ ...both('L1'), parts: moved(both('L1')).parts })).toBe('player');
+  });
+  test('the roles are not part of the identity of the parts', () => {
+    expect(partsIdentity(both('L1'))).toBe(partsIdentity(player('L1')));
+    expect(partsIdentity(asEnemy('L1'))).toBe(partsIdentity(player('L1')));
+  });
+  test('unchanged roles still give the link; changed roles give the code', () => {
+    const profile = published(both('L1'));
+    const link = editedLink(profile, { initialId: 'L1' });
+    expect(link?.roles).toBe('both');
+    expect(ownShare(link, both('L1'))).toEqual({ kind: 'link', id: 'pops', version: 2 });
+    for (const changed of [player('L1'), asEnemy('L1')])
+      expect(ownShare(link, changed)).toEqual({ kind: 'code', reason: 'changed' });
+  });
+  test('publishing again with the new roles gives the link back', () => {
+    const before = published(both('L1'));
+    const now = player('L1');
+    expect(ownShare(editedLink(before, { initialId: 'L1' }), now).kind).toBe('code');
+    const again = recordPublished(
+      before,
+      'L1',
+      'pops',
+      3,
+      undefined,
+      partsIdentity(now),
+      rolesOf(now),
+    );
+    expect(ownShare(editedLink(again, { initialId: 'L1' }), now)).toEqual({
+      kind: 'link',
+      id: 'pops',
+      version: 3,
+    });
+  });
+  test('a link only moved to a saved copy keeps the roles of the version published', () => {
+    const before = published(both('L1'));
+    const saved = player('L2');
+    const moved = recordPublished({ ...before, tanks: [...before.tanks, saved] }, 'L2', 'pops', 2);
+    expect(moved.published[0]!.roles).toBe('both');
+    expect(ownShare(editedLink(moved, { initialId: 'L2' }), saved).kind).toBe('code');
+  });
+  test('a link made before the roles were kept counts as unchanged', () => {
+    const tank = both('L1');
+    const old = recordPublished(
+      { ...defaultProfile(), tanks: [tank] },
+      'L1',
+      'pops',
+      2,
+      'Pops',
+      partsIdentity(tank),
+    );
+    expect(old.published[0]).not.toHaveProperty('roles');
+    expect(ownShare(editedLink(old, { initialId: 'L1' }), player('L1')).kind).toBe('link');
+  });
+  test('the roles survive the profile being read back, and only as one of the three words', () => {
+    const profile = published(both('L1'));
+    expect(validPublished(profile.published, profile.tanks)[0]!.roles).toBe('both');
+    const forged = [{ ...profile.published[0], roles: 'everyone' }];
+    expect(validPublished(forged, profile.tanks)[0]).not.toHaveProperty('roles');
+  });
+  test("the arena's link follows the same rule for the driven tank", () => {
+    const tank = both('L1');
+    const profile = { ...published(tank), subscriptions: [] };
+    expect(arenaShare(profile, tank, null)).toEqual({ path: '/arena?tank=pops' });
+    expect(arenaShare(profile, player('L1'), null)).toEqual({ reason: 'changed' });
+    // Opened by the workshop id alone, an own tank is the library copy too.
+    expect(arenaShare(profile, player('L1'), '\u0000workshop:pops')).toEqual({
+      reason: 'changed',
+    });
+    expect(arenaShare(profile, tank, '\u0000workshop:pops')).toEqual({ path: '/arena?tank=pops' });
   });
 });
 
