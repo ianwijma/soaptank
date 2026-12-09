@@ -32,7 +32,11 @@ export interface TankCardFacts {
   /** "v3". */
   version: string;
   usesTotal: string;
-  usesRecent: string;
+  /**
+   * The "last 30 days" figure, or null for a card that leaves it out altogether (the cards of the
+   * library: the device does not hold the figure, and a dash is no answer; decision 203).
+   */
+  usesRecent: string | null;
 }
 
 /**

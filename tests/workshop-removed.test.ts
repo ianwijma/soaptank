@@ -15,7 +15,11 @@ import {
 } from '../src/game/core/workshop-api';
 import { hasUnseenVersion } from '../src/game/core/subscriptions';
 import { WorkshopError, type WorkshopClient } from '../src/game/services/workshop-client';
-import { noteLatestVersions, subscriptionDesign } from '../src/game/services/workshop-library';
+import {
+  noteLatestVersions,
+  notePublishers,
+  subscriptionDesign,
+} from '../src/game/services/workshop-library';
 import {
   checkSubscriptions,
   keepRemovedProfile,
@@ -81,7 +85,9 @@ function fake(
       asked.push(ids);
       const result = reply(ids, asked.length - 1);
       if (result instanceof WorkshopError) throw result;
-      return Array.isArray(result) ? { exist: result, latest: new Map() } : result;
+      return Array.isArray(result)
+        ? { exist: result, latest: new Map(), publisher: new Map() }
+        : result;
     },
   });
   return { client, asked, looked };
@@ -158,9 +164,14 @@ describe('which subscribed tanks the workshop no longer has', () => {
 });
 
 describe('the newest version of the subscribed tanks, from the same request', () => {
-  const answer = (exist: string[], latest: [string, number][]): WorkshopExistence => ({
+  const answer = (
+    exist: string[],
+    latest: [string, number][],
+    publisher: [string, string][] = [],
+  ): WorkshopExistence => ({
     exist,
     latest: new Map(latest),
+    publisher: new Map(publisher),
   });
 
   test('the start-up look gives each tank that is there its newest version, in one request', async () => {
@@ -228,6 +239,73 @@ describe('the newest version of the subscribed tanks, from the same request', ()
     const next = noteLatestVersions(profile, new Map([['a', 4]]));
     expect(next.subscriptions[0]).toMatchObject({ latestVersion: 4, seenVersion: 3 });
     expect(hasUnseenVersion(next.subscriptions[0])).toBe(true);
+  });
+});
+
+describe('the publisher of the subscribed tanks, from the same request (audit 6, follow-up on #361)', () => {
+  const answer = (exist: string[], publisher: [string, string][]): WorkshopExistence => ({
+    exist,
+    latest: new Map(),
+    publisher: new Map(publisher),
+  });
+
+  test('the start-up look gives each tank that is there its publisher, in the one request', async () => {
+    const server = fake((ids) =>
+      answer(
+        ids.filter((id) => id !== 'c'),
+        [
+          ['a', 'pub-ann'],
+          ['b', 'pub-bo'],
+        ],
+      ),
+    );
+    const { publishers } = await checkSubscriptions(
+      [held('a'), held('b'), held('c')],
+      server.client,
+    );
+    expect([...publishers]).toEqual([
+      ['a', 'pub-ann'],
+      ['b', 'pub-bo'],
+    ]);
+    expect(server.asked).toEqual([['a', 'b', 'c']]);
+  });
+
+  test('a tank the answer leaves out has no publisher to note, even if one is listed; no answer gives none', async () => {
+    const server = fake(() => answer(['a'], [['b', 'pub-bo']]));
+    expect([
+      ...(await checkSubscriptions([held('a'), held('b')], server.client)).publishers,
+    ]).toEqual([]);
+    const down = fake(() => new WorkshopError('unreachable', 'x'));
+    expect([...(await checkSubscriptions([held('a')], down.client)).publishers]).toEqual([]);
+    const none = fake(() => []);
+    expect((await checkSubscriptions([], none.client)).publishers.size).toBe(0);
+    expect(none.asked).toEqual([]);
+  });
+
+  test('a subscription with no publisher gets the one given; one that has it keeps it', () => {
+    const profile = {
+      ...defaultProfile(),
+      subscriptions: [held('a'), { ...held('b'), publisherId: 'pub-old' }, held('c')],
+    };
+    const next = notePublishers(
+      profile,
+      new Map([
+        ['a', 'pub-ann'],
+        ['b', 'pub-other'],
+      ]),
+    );
+    expect(next.subscriptions[0].publisherId).toBe('pub-ann');
+    expect(next.subscriptions[1]).toBe(profile.subscriptions[1]);
+    // A tank with no listed publisher (a deleted account) stays without one; nothing else moves.
+    expect(next.subscriptions[2]).toBe(profile.subscriptions[2]);
+    expect(next.subscriptions[0]).toMatchObject({ version: 1, latestVersion: 1, seenVersion: 1 });
+  });
+
+  test('nothing to fill in changes nothing: a tank not held, an id that is no id, an empty answer', () => {
+    const profile = { ...defaultProfile(), subscriptions: [held('a')] };
+    expect(notePublishers(profile, new Map([['zzz', 'pub-ann']]))).toBe(profile);
+    expect(notePublishers(profile, new Map([['a', 'not an id!']]))).toBe(profile);
+    expect(notePublishers(profile, new Map())).toBe(profile);
   });
 });
 

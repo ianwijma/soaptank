@@ -68,6 +68,7 @@ class Workshop {
         return {
           exist: ids.filter((id) => this.tanks.has(id) && !this.gone.has(id)),
           latest: new Map<string, number>(),
+          publisher: new Map<string, string>(),
         };
       },
     }) as unknown as WorkshopClient;

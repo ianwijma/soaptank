@@ -75,6 +75,7 @@ class Workshop {
       exists: async (ids: readonly string[]) => ({
         exist: ids.filter((id) => !this.gone.has(id)),
         latest: new Map<string, number>(),
+        publisher: new Map<string, string>(),
       }),
     }) as unknown as WorkshopClient;
 }

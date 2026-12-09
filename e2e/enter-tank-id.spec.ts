@@ -12,8 +12,11 @@ import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 // code."; a full tank code is never taken for an id. The workshop's API is a stand-in.
 test.describe.configure({ mode: 'parallel' });
 
-const CARDS = fakeCards(12);
-const tank = CARDS.find((card) => card.version > 1)!;
+// A bare id has the form the server issues: 22 characters, the last one A, Q, g or w
+// (`isIssuedId`). The stand-in's own ids are shorter, so one card is given one of that form.
+const ISSUED = 'abcdefghijklmnopqrstuQ';
+const CARDS = fakeCards(12).map((card, i) => (i === 3 ? { ...card, id: ISSUED } : card));
+const tank = CARDS[3];
 const pasted: TankDesign & { sourceCode: string } = builtInTanks.avatar_defaults.find(
   (t: TankDesign) => t.id === 'A10000057',
 );
@@ -111,7 +114,7 @@ for (const [place, open] of Object.entries(entries))
 
 test('an id that names no tank gives the message a link to it gives', async ({ page }) => {
   const errors = watchForPageErrors(page);
-  const missing = 'NoSuchTank_0123456789';
+  const missing = 'NoSuchTank_0123456789Q';
   const shown = async (text: string) => {
     await entries.library(page);
     await field(page).fill(text);
@@ -137,7 +140,16 @@ test('text that is no code, no link and no id keeps "Paste a complete tank code.
   await entries.library(page);
   const alert = window(page).getByRole('alert');
   // Blanks inside, a character outside the id shape, and too long for an id: not ids.
-  for (const text of ['not a code', 'abc!', 'abc.def', 'a'.repeat(65)]) {
+  // (And a piece of a code, or an id of another length: `ST3`, a short word, 21 characters.)
+  for (const text of [
+    'not a code',
+    'abc!',
+    'abc.def',
+    'a'.repeat(65),
+    'ST3',
+    'abc123',
+    'a'.repeat(21),
+  ]) {
     await field(page).fill(text);
     await expect(alert).toHaveText('Paste a complete tank code.');
     await expect(window(page).getByRole('button', { name: 'OPEN IN WORKSHOP' })).toHaveCount(0);

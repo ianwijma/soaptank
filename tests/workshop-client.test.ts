@@ -289,6 +289,35 @@ describe('a call that works', () => {
     }
   });
 
+  test('the same request gives the publisher of each tank that has one; an older server gives none', async () => {
+    const server = fakeServer(() =>
+      json({ exist: ['b_2', 'a-1'], latest: { b_2: 4 }, publisher: { 'a-1': 'pub_Ann' } }),
+    );
+    const found = await clientOn(server.fetcher).exists(['a-1', 'b_2']);
+    expect(server.calls).toHaveLength(1);
+    // The tank of a deleted account has none: it is simply not listed.
+    expect([...found.publisher]).toEqual([['a-1', 'pub_Ann']]);
+    const old = fakeServer(() => json({ exist: ['a-1'] }));
+    expect([...(await clientOn(old.fetcher).exists(['a-1'])).publisher]).toEqual([]);
+  });
+
+  test('a publisher that is no id, or for a tank not named, refuses the whole answer', async () => {
+    for (const publisher of [
+      { 'a-1': 'not an id!' },
+      { 'a-1': 3 },
+      { 'a-1': null },
+      { 'a-1': '' },
+      { other: 'pub-1' },
+      { gone: 'pub-1' },
+      ['pub-1'],
+      'x',
+      null,
+    ]) {
+      const server = fakeServer(() => json({ exist: ['a-1'], publisher }));
+      expect(await failure(clientOn(server.fetcher).exists(['a-1', 'gone']))).toBe('bad-answer');
+    }
+  });
+
   test('an answer to "which exist" that is not what was asked is refused, and nothing is guessed', async () => {
     for (const body of [{}, { exist: 'a-1' }, { exist: ['other'] }, { exist: [3] }, []]) {
       const server = fakeServer(() => json(body));

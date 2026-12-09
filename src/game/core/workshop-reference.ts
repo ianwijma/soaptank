@@ -48,21 +48,26 @@ export function parseWorkshopReference(text: string): WorkshopReference | null {
   return reference(tank[0], version[0]);
 }
 /**
- * An old-format tank code is hex text of at least 38 characters (`tank-code-encrypted.ts`). Such text
- * has the shape of an id too (a long id is up to 64 characters of `A-Za-z0-9_-`), so it is never read
- * as one: a tank code must never be mistaken for an id. A workshop id is 22 characters long
- * (`server/src/ids.ts`), so no id is lost by it.
+ * The form of an id the server issues (`newId` in `server/src/ids.ts`: 16 random bytes as URL-safe
+ * text without padding; the plan's "Ids are 22 URL-safe characters"): 22 characters of `A-Za-z0-9_-`, and the last
+ * one carries only four bits, so it is one of `A`, `Q`, `g`, `w`. This is the one definition of it;
+ * `tests/tank-code-v2.test.ts` checks it against `newId`. (The addresses accept a wider shape, `ID`
+ * above, which the older tests and links use; only a bare id pasted into the code window is held to
+ * this one.)
  */
-const OLD_CODE_SHAPE = /^[a-f0-9]{38,}$/i;
+const ISSUED_ID = /^[A-Za-z0-9_-]{21}[AQgw]$/;
+export const isIssuedId = (text: string): boolean => ISSUED_ID.test(text);
 
 /**
  * A bare workshop tank id, as a player pastes it into the "enter tank code" window (decision 191):
- * the id shape the addresses accept and nothing else, no blanks, no host, no path. A new code starts
- * with `ST<n>.` and a link has a `/`, a `:` or a `.`, none of which an id holds, and an old code is
- * kept out by `OLD_CODE_SHAPE`. The text is read as it is: blanks are the caller's to trim.
+ * exactly the form the server issues and nothing else, no blanks, no host, no path. Text that is
+ * not that is never an id, so no tank code is: a new code starts `ST<n>.` and holds a point, an old
+ * code is hex text of 38 characters or more, and a piece of a code (`ST3`, the text after the
+ * point of a short code) is neither 22 characters ending in one of four letters nor, mostly, an
+ * id. The text is read as it is: blanks are the caller's to trim.
  */
 export function bareTankId(text: string): string | null {
-  return ID.test(text) && !OLD_CODE_SHAPE.test(text) ? text : null;
+  return isIssuedId(text) ? text : null;
 }
 /** The address path of a reference, the form a link carries. */
 export function workshopReferencePath(ref: WorkshopReference): string {

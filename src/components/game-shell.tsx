@@ -67,6 +67,7 @@ import {
   subscribedEnemyDesigns,
   subscriptionDraft,
   noteLatestVersions,
+  notePublishers,
   unsubscribeProfile,
   type CopyResult,
 } from '@/game/services/workshop-library';
@@ -2003,7 +2004,7 @@ export default function GameShell() {
     if (!pack || !profile || removalChecked.current === session) return;
     removalChecked.current = session;
     if (profile.subscriptions.length === 0) return;
-    void checkSubscriptions(profile.subscriptions).then(({ gone, latest }) => {
+    void checkSubscriptions(profile.subscriptions).then(({ gone, latest, publishers }) => {
       // The player left this profile meanwhile: the answer is not theirs to act on.
       if (session !== liveSession.current) return;
       // The same answer gave the newest version of the tanks still there: noted, not marked seen,
@@ -2014,7 +2015,14 @@ export default function GameShell() {
           subscriptionsNow.current.some((held) => held.id === id && version > held.latestVersion),
         ),
       );
-      if (gone.length === 0 && learned.size === 0) return;
+      // And the publisher's id of a subscription made before the game kept it: filled in from the
+      // same answer, with no request of its own, so the library card's author name links.
+      const named = new Map(
+        [...publishers].filter(([id]) =>
+          subscriptionsNow.current.some((held) => held.id === id && held.publisherId === undefined),
+        ),
+      );
+      if (gone.length === 0 && learned.size === 0 && named.size === 0) return;
       void withLibraryLock(() => {
         if (session !== liveSession.current) return;
         // Through the sync's own host: the change shows in the sync's view of the profile at once,
@@ -2022,7 +2030,9 @@ export default function GameShell() {
         // the next draw, and that pass would work from the profile as it was). A removed tank
         // becomes the player's own, with no message (decision 199); it takes the subscriptions the
         // profile holds now, so one the player or the sync removed meanwhile is left alone.
-        syncHost.apply((p) => noteLatestVersions(keepRemovedProfile(p, gone).profile, learned));
+        syncHost.apply((p) =>
+          notePublishers(noteLatestVersions(keepRemovedProfile(p, gone).profile, learned), named),
+        );
       });
     });
   }, [pack, profile, session]);

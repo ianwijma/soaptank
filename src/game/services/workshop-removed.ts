@@ -40,6 +40,12 @@ export interface SubscriptionCheck {
    * (decision 102: a new version "shows as available").
    */
   latest: Map<string, number>;
+  /**
+   * The publisher's id of each subscribed tank that is still there and has a publisher page. The
+   * game fills it in on a subscription that has none (made before the game kept it), from this
+   * same answer and with no request of its own.
+   */
+  publishers: Map<string, string>;
 }
 
 /**
@@ -53,6 +59,7 @@ export async function checkSubscriptions(
 ): Promise<SubscriptionCheck> {
   const gone: Subscription[] = [];
   const latest = new Map<string, number>();
+  const publishers = new Map<string, string>();
   // A stored id the workshop could not have given (an odd old record) is not asked about, so it
   // can neither be dropped nor stop the others from being looked at.
   const askable = subscriptions.filter((held) => isWorkshopId(held.id));
@@ -65,6 +72,7 @@ export async function checkSubscriptions(
       missing = chunk.filter((held) => !exist.has(held.id));
       // A tank the list names has its newest version; one it leaves out has none to note.
       for (const [id, version] of answer.latest) if (exist.has(id)) latest.set(id, version);
+      for (const [id, owner] of answer.publisher) if (exist.has(id)) publishers.set(id, owner);
     } catch {
       // This part could not be answered; it is looked at again the next time the game starts.
       continue;
@@ -80,7 +88,7 @@ export async function checkSubscriptions(
       }
     }
   }
-  return { gone, latest };
+  return { gone, latest, publishers };
 }
 
 export interface KeptRemoved {
