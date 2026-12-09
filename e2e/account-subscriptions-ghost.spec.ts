@@ -102,14 +102,23 @@ test('a device that never held a removed tank deletes its row from the account, 
   expect(api.library).toEqual([]);
 
   // A comes back: it keeps the tank as its own, by its start-up check (which needs no row) or by its
-  // pass finding the row gone (which of the two is a race, so the one-time note is not asserted
-  // here), and the tank reaches B through the account library.
+  // pass finding the row gone (which of the two wins is a race, and it must not matter: decision
+  // 209 says the player is told, whichever path converts), and the tank reaches B through the
+  // account library.
   await play(a.page, '/');
   await waitForMainMenu(a.page);
   await expect.poll(async () => (await stored(a.page)).tanks).toEqual([removed.name]);
+  // Told once, with the note's words, on the device that made the tank.
+  const note = `${removed.name} was removed from the workshop. It stays in your library as your own tank.`;
+  await expect(a.page.locator('.address-notice')).toContainText(note);
+  expect(
+    (await a.page.locator('.address-notice').innerText()).split('was removed from the workshop'),
+  ).toHaveLength(2);
   await expect.poll(() => api.library.map((tank) => tank.name)).toEqual([removed.name]);
   await b.page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(async () => (await stored(b.page)).tanks).toEqual([removed.name]);
+  // B only brought the tank down from the account: it says nothing (told once per account).
+  await expect(b.page.locator('.address-notice')).toHaveText('');
   await openMyTanks(b.page);
   await expect(b.page.locator('.wk-grid > li').filter({ hasText: removed.name })).toHaveCount(1);
   expect(api.subscriptions).toEqual([]);

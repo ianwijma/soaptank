@@ -12,13 +12,14 @@ import { syncLibrary, type SyncHost, type SyncStore } from '../src/game/services
 import { syncSubscriptions, type SubSyncStore } from '../src/game/services/subscription-sync';
 import { WorkshopError, type WorkshopClient } from '../src/game/services/workshop-client';
 import { subscribeProfile } from '../src/game/services/workshop-library';
-import { keepRemovedProfile } from '../src/game/services/workshop-removed';
+import { onKeptNote, resetKeptNotes } from '../src/game/services/kept-notes';
+import { keepAndTell } from '../src/game/services/workshop-removed';
 
 /**
  * Decision 199: a removed tank stays as the player's own, on every device, once. Two devices of one
  * account, the library and the subscription sync (one pass is both, as `use-library-sync.ts` runs
  * them), and the workshop that has removed a tank. What a device does at start-up is
- * `keepRemovedProfile`; what is single is decided by the sync (the same name and code are linked,
+ * `keepAndTell`; what is single is decided by the sync (the same name and code are linked,
  * not copied).
  */
 
@@ -219,10 +220,11 @@ class Device {
   startUpFinds(...ids: string[]) {
     // A tank is found removed because a moderator removed it: from here the workshop has no such tank.
     for (const id of ids) this.workshop.remove(id);
-    this.profile = keepRemovedProfile(
-      this.profile,
+    // The game's start-up check converts through the same function the sync does (decision 209).
+    keepAndTell(
+      this.host,
       ids.map((id) => ({ id })),
-    ).profile;
+    );
   }
   names() {
     return this.profile.tanks.map((tank) => tank.name).sort();
@@ -250,6 +252,97 @@ async function settle(a: Device, b: Device) {
     await b.sync();
   }
 }
+
+/** The notes the game would show (decision 209): one entry is one note, with the tank names in it. */
+function listen() {
+  resetKeptNotes();
+  const told: string[][] = [];
+  onKeptNote((names) => told.push(names));
+  /** Lets the queued delivery (a microtask) run. */
+  const settled = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return told;
+  };
+  return { told, settled };
+}
+
+describe('the one-time note for a removed tank kept as the player’s own, from every path (decision 209)', () => {
+  test('the start-up check tells it once, and a start-up that finds nothing new tells nothing', async () => {
+    const { a } = world();
+    const note = listen();
+    a.subscribe('t1');
+    await a.sync();
+    a.startUpFinds('t1');
+    expect(await note.settled()).toEqual([['Tank t1']]);
+    a.startUpFinds('t1');
+    expect(await note.settled()).toEqual([['Tank t1']]);
+  });
+
+  test('the sync pass that finds the row gone and keeps the tank tells it once: the holder offline, the row deleted by a device that never held the tank (decision 216)', async () => {
+    const { account, workshop, a, b } = world();
+    const note = listen();
+    a.subscribe('t1');
+    await a.sync();
+    workshop.remove('t1');
+    // B never held the tank: it deletes the row and says nothing.
+    await b.sync();
+    expect([...account.subs.keys()]).toEqual([]);
+    expect(await note.settled()).toEqual([]);
+    // A comes back: its pass finds the row gone and the tank gone, keeps it, and tells it once.
+    await a.sync();
+    expect(a.names()).toEqual(['Tank t1']);
+    expect(await note.settled()).toEqual([['Tank t1']]);
+    await settle(a, b);
+    expect(await note.settled()).toEqual([['Tank t1']]);
+  });
+
+  test('several tanks kept in one pass are one note that counts them', async () => {
+    const { workshop, a, b } = world();
+    const note = listen();
+    a.subscribe('t1');
+    a.subscribe('t2');
+    await a.sync();
+    workshop.remove('t1');
+    workshop.remove('t2');
+    await b.sync();
+    await a.sync();
+    expect(a.names()).toEqual(['Tank t1', 'Tank t2']);
+    const told = await note.settled();
+    expect(told).toHaveLength(1);
+    expect([...told[0]!].sort()).toEqual(['Tank t1', 'Tank t2']);
+  });
+
+  test('a tank another device made and the sync brought down is not told here, and a device that only deletes a row it does not hold tells nothing', async () => {
+    const { a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    const note = listen();
+    // A finds the tank gone at start-up and makes it (told on A); the tank goes up to the account.
+    a.startUpFinds('t1');
+    expect(await note.settled()).toEqual([['Tank t1']]);
+    await a.sync();
+    // B's pass brings the tank down first: it is the same tank, so there is nothing to keep, and
+    // nothing is told on B.
+    note.told.length = 0;
+    await b.sync();
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(b.subs()).toEqual([]);
+    expect(await note.settled()).toEqual([]);
+  });
+
+  test('a note queued before the game is up waits for it', async () => {
+    const { a } = world();
+    resetKeptNotes();
+    a.subscribe('t1');
+    await a.sync();
+    a.startUpFinds('t1');
+    const told: string[][] = [];
+    onKeptNote((names) => told.push(names));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(told).toEqual([['Tank t1']]);
+  });
+});
 
 describe('a removed tank on two devices of one account (decision 199)', () => {
   test('both find it removed at start-up: each ends with one own tank, the account with one, and no subscription anywhere', async () => {

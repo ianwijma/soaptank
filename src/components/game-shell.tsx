@@ -72,7 +72,8 @@ import {
   type CopyResult,
 } from '@/game/services/workshop-library';
 import { withLibraryLock } from '@/game/services/library-lock';
-import { checkSubscriptions, keepRemovedProfile } from '@/game/services/workshop-removed';
+import { checkSubscriptions, keepAndTell } from '@/game/services/workshop-removed';
+import { onKeptNote } from '@/game/services/kept-notes';
 import { keptNotice } from '@/game/core/kept-tank';
 import { usesOfDesigns } from '@/game/core/use-reports';
 import { usesReporter } from '@/game/services/use-reports';
@@ -2031,19 +2032,25 @@ export default function GameShell() {
         // the next draw, and that pass would work from the profile as it was). A removed tank
         // becomes the player's own (decision 199); it takes the subscriptions the profile holds
         // now, so one the player or the sync removed meanwhile is left alone.
-        let made: string[] = [];
-        syncHost.apply((p) => {
-          const kept = keepRemovedProfile(p, gone);
-          made = kept.kept.map((tank) => tank.name);
-          return notePublishers(noteLatestVersions(kept.profile, learned), named);
-        });
-        // The one-time note (decision 209): only a tank that was made just now is told, so a tank
-        // another device made and the sync brought down says nothing here (told once per account,
-        // by the device that made it), and a start-up that finds nothing new says nothing.
-        if (made.length > 0) setAddressNotice(keptNotice(made));
+        // The one function that converts also queues the one-time note (decision 209, shown by the
+        // listener below): only a tank that was made just now is told, so a tank another device
+        // made and the sync brought down says nothing here (told once per account, by the device
+        // that made it), and a start-up that finds nothing new says nothing.
+        keepAndTell(syncHost, gone, (kept) =>
+          notePublishers(noteLatestVersions(kept, learned), named),
+        );
       });
     });
   }, [pack, profile, session]);
+  // The note for tanks made from removed subscriptions, from whichever path made them (the
+  // start-up check above, or the subscription sync finding the row gone): decision 209.
+  useEffect(
+    () =>
+      onKeptNote((names) =>
+        setAddressNoticeState({ text: keptNotice(names), workshop: false, place: undefined }),
+      ),
+    [],
+  );
   // Counting uses (G9): what an earlier visit could not tell the workshop is sent when the game
   // starts, when the network is back and when the page is hidden. It is silent and the game never
   // waits for it; with nothing waiting, no request is made.
