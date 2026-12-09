@@ -67,6 +67,7 @@ import {
   subscribedEnemyDesigns,
   subscriptionDraft,
   noteLatestVersions,
+  notePublishers,
   unsubscribeProfile,
   type CopyResult,
 } from '@/game/services/workshop-library';
@@ -2003,7 +2004,7 @@ export default function GameShell() {
     if (!pack || !profile || removalChecked.current === session) return;
     removalChecked.current = session;
     if (profile.subscriptions.length === 0) return;
-    void checkSubscriptions(profile.subscriptions).then(({ gone, latest }) => {
+    void checkSubscriptions(profile.subscriptions).then(({ gone, latest, publishers }) => {
       // The player left this profile meanwhile: the answer is not theirs to act on.
       if (session !== liveSession.current) return;
       // A tank the player unsubscribed from meanwhile is not told about.
@@ -2018,8 +2019,17 @@ export default function GameShell() {
           subscriptionsNow.current.some((held) => held.id === id && version > held.latestVersion),
         ),
       );
-      if (removed.length === 0 && learned.size === 0) return;
-      updateProfile((p) => noteLatestVersions(dropRemovedProfile(p, removed), learned));
+      // And the publisher's id of a subscription made before the game kept it: filled in from the
+      // same answer, with no request of its own, so the library card's author name links.
+      const named = new Map(
+        [...publishers].filter(([id]) =>
+          subscriptionsNow.current.some((held) => held.id === id && held.publisherId === undefined),
+        ),
+      );
+      if (removed.length === 0 && learned.size === 0 && named.size === 0) return;
+      updateProfile((p) =>
+        notePublishers(noteLatestVersions(dropRemovedProfile(p, removed), learned), named),
+      );
       if (removed.length > 0) setAddressNotice(removedNotice(removed));
     });
   }, [pack, profile, session]);
