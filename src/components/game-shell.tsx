@@ -138,7 +138,7 @@ import { WorkshopScreen } from './workshop/workshop-screen';
 import { usePackList } from './workshop/use-packs';
 import { asksForPacks, unseenWeek } from '@/game/core/pack-seen';
 import { readPacksSeen, rememberPacksSeen } from '@/game/services/pack-seen';
-import { workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
+import { NO_FILTERS, workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
 import { arenaShare } from '@/game/core/arena-share';
 import { editedLink, partsIdentity, recordPublished, rolesOf } from '@/game/core/published';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
@@ -722,6 +722,22 @@ export default function GameShell() {
       setEditor(null);
     }
     openWorkshopFrom('menu');
+  }
+  /**
+   * A subscribed card's author name in My tanks (decision 119): the workshop opens on that
+   * publisher's page, and Back leads to My tanks.
+   */
+  function openPublisherFromLibrary(publisher: { id: string; handle: string | null }) {
+    setWorkshopFrom('library');
+    setWorkshopPlace(
+      workshopTail({
+        page: 'publisher',
+        id: publisher.id,
+        name: publisher.handle,
+        filters: NO_FILTERS,
+      }),
+    );
+    showScreen('workshop');
   }
   /** The workshop's list, opened from the menu or from My tanks (decision 150). */
   function openWorkshopFrom(from: 'menu' | 'library') {
@@ -2503,6 +2519,7 @@ export default function GameShell() {
           onTry={tryInArena}
           onTryCode={tryCodeInArena}
           onReference={openReferencePage}
+          onPublisher={openPublisherFromLibrary}
           onImport={copyToLibrary}
           accountSection={
             accountView.state.status === 'in' ? (

@@ -70,7 +70,9 @@ export function libraryCardOf(
     const card: WorkshopCard = {
       id: held.id,
       name: held.name,
-      publisher: { id: null, handle: held.handle },
+      // The id a subscription keeps lets the author's name link to the publisher's page; an older
+      // subscription has none until the workshop is looked at again.
+      publisher: { id: held.publisherId ?? null, handle: held.handle },
       version: held.version,
       code: held.code,
       tier,

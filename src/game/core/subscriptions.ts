@@ -21,6 +21,12 @@ export interface Subscription {
   name: string;
   /** The publisher's handle as of the last look; `null` is a deleted user. */
   handle: string | null;
+  /**
+   * The id of the publisher's page (decisions 119, 122): the library card's author name links to
+   * it. None for a subscription made before the id was kept (it comes with the next look at the
+   * workshop, such as picking a version) and for a deleted user, who has no page.
+   */
+  publisherId?: string;
   /** The newest version the game has heard of. Never lower than `version`. */
   latestVersion: number;
   /**
@@ -66,11 +72,17 @@ export function subscriptionOf(tank: WorkshopTank): Subscription {
     code: tank.version.code,
     name: tank.name,
     handle: tank.publisher.handle,
+    ...publisherIdOf(tank.publisher),
     latestVersion: Math.max(tank.latestVersion, tank.version.version),
     // Opening the tank page showed every version, so the newest is seen.
     seenVersion: Math.max(tank.latestVersion, tank.version.version),
     uses: tank.uses.total,
   };
+}
+
+/** The publisher's id as a subscription keeps it: a page's id, or nothing for a deleted user. */
+export function publisherIdOf(publisher: { id: string | null }): { publisherId?: string } {
+  return publisher.id !== null && isWorkshopId(publisher.id) ? { publisherId: publisher.id } : {};
 }
 
 /** Whether a newer version is out that the player has not seen (decision 103: the button reads "Upgrade"). */
@@ -99,6 +111,10 @@ export function pickVersion(subscription: Subscription, tank: WorkshopTank): Sub
     seenVersion: latest,
     uses: tank.uses.total,
   };
+  // The look at the workshop names the publisher: an older subscription gets its id now, and a
+  // deleted user's goes.
+  delete picked.publisherId;
+  Object.assign(picked, publisherIdOf(tank.publisher));
   delete picked.pack;
   return validSubscription(picked);
 }
@@ -190,6 +206,7 @@ function validSubscription(value: unknown): Subscription | null {
     code: s.code,
     name: s.name,
     handle: s.handle,
+    ...(isWorkshopId(s.publisherId) ? { publisherId: s.publisherId } : {}),
     latestVersion: latest,
     seenVersion: seen,
     uses: whole(s.uses, 0, Number.MAX_SAFE_INTEGER) ? s.uses : 0,
