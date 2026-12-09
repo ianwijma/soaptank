@@ -48,7 +48,8 @@ const BUILD_IDENTITY = /^[0-9a-f]{32}$/;
 
 /**
  * The kept mark of a request, checked: a maker's name cleaned as a tank name is, and a build
- * identity. Null for anything else. A mark the game did not write is refused, not repaired.
+ * identity. Null for anything else. A mark of another shape is refused, not repaired; the maker's
+ * name itself is cleaned and cut to the length of a tank name, as a tank's name is.
  */
 export function cleanKeptMark(raw: unknown): KeptMark | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
