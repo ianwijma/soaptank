@@ -93,6 +93,12 @@ import {
   saveProfile,
 } from '@/game/services/profile';
 import { changeStoredDraft, readEditorDrafts } from '@/game/services/editor-drafts';
+import { decodeArenaOpponent, encodeArenaOpponent } from '@/game/core/arena-opponent';
+import {
+  clearArenaOpponent,
+  readArenaOpponent,
+  writeArenaOpponent,
+} from '@/game/services/arena-opponent';
 import {
   getSelectedSlot,
   PROFILE_CHANGED,
@@ -665,6 +671,8 @@ export default function GameShell() {
       setArenaEnemyKey(null);
       setArenaOpponent(null);
       setArenaPasted(null);
+      // The arena is left: a reload of the next one finds no opponent.
+      clearArenaOpponent();
       opponentToPlace.current = false;
       arenaReturn.current = null;
       arenaSwitches.current = null;
@@ -961,6 +969,18 @@ export default function GameShell() {
   useEffect(() => {
     if (screen === 'arena' && pack && profile && !world) startArena(profile);
   }, [screen, pack, profile, world]);
+  // A pasted opponent beside a driven tank has no name in the address (it names one tank): the tab
+  // notes which draft stands as the opponent of which driven tank, so that a reload puts it back.
+  // (With no tank driven the address names the opponent itself.) Only the arena writes or clears
+  // it: the screens before it (the start, the first load) must leave it for `openArenaWith`.
+  useEffect(() => {
+    if (screen !== 'arena' || !profile?.id) return;
+    const driven = arenaTankKey ?? (arenaChoice ? splitArenaKey(shownTank()).tank : null);
+    // (Only a tank in the field is driven: an enemy-role tank the address names is not.)
+    if (arenaPasted && arenaChoice && !arenaReturn.current)
+      writeArenaOpponent(encodeArenaOpponent(profile.id, driven, editorDraftKey(arenaPasted)));
+    else clearArenaOpponent();
+  }, [screen, profile?.id, arenaPasted, arenaChoice, arenaTankKey, arenaEnemyKey]);
   /** A tank entered from a code joins the library, unless the library already has it. */
   function copyToLibrary(tank: TankDesign) {
     // The library holds it now: a draft of it (held by "Try it") is no longer unsaved work.
@@ -1578,6 +1598,29 @@ export default function GameShell() {
     // At the start, the address opens in the same step that loads the profile, before the state
     // holds it: the profile just loaded is the one to look in.
     const held = profile ?? startedProfile.current;
+    // A pasted opponent beside the tank the address names (a reload of the arena): the draft the
+    // device holds stands in the field again. `tank=` names the driven tank, and `enemy=` a
+    // workshop opponent takes the place of it.
+    let restored = false;
+    if (!pasted && !enemyRef) {
+      const key = decodeArenaOpponent(readArenaOpponent(), held?.id, tankKey);
+      // The record is used up: only the arena that shows next writes it again.
+      clearArenaOpponent();
+      // The draft the device holds, or the tank the library holds since (copied or saved).
+      const base = key
+        ? (drafts.current[key]?.base ?? held?.tanks.find((tank) => editorDraftKey(tank) === key))
+        : undefined;
+      if (key && base && editorDraftKey(base) === key) {
+        pasted = base;
+        restored = true;
+      }
+    }
+    // The opponent stands beside the driven tank: with the tank gone it is not put back (the
+    // address would then name the opponent).
+    if (restored && tankKey && !local && !tankRef) {
+      pasted = undefined;
+      restored = false;
+    }
     if ((!tankRef && !enemyRef) || !held) {
       if (local) setArenaChoice(local);
       if (pasted) standOpponent(pasted);
@@ -1599,13 +1642,19 @@ export default function GameShell() {
       const failed = [tank, enemy].find((answer) => answer && answer.status !== 'ready');
       if (failed && failed.status !== 'ready') setAddressNotice(failed.message);
       if (local) setArenaChoice(local);
+      // (A restored opponent needs the driven workshop tank to have loaded and to be drivable.)
+      if (restored && tankRef && !(tank?.status === 'ready' && drivableInArena(tank.design)))
+        pasted = undefined;
       if (pasted) standOpponent(pasted);
       if (tank?.status === 'ready') {
         if (drivableInArena(tank.design)) {
           setArenaChoice(tank.design);
-          setArenaOpponent(null);
-          setArenaPasted(null);
-          opponentToPlace.current = false;
+          // (The opponent a reload puts back stays: it stands beside this driven tank.)
+          if (!pasted) {
+            setArenaOpponent(null);
+            setArenaPasted(null);
+            opponentToPlace.current = false;
+          }
         } else {
           // An enemy tank named as the tank is fought: it stands in the field against the
           // last-used player tank.
