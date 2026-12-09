@@ -1,5 +1,6 @@
 import { FIELD_RADIUS, STEPS_PER_SECOND } from '../core/constants';
 import { arenaPlace } from '../core/arena-setup';
+import { libraryEnemies } from '../core/library-enemy';
 import { length } from '../core/math';
 import type { Tank, TankDesign, Vec } from '../core/types';
 import { ENEMIES, tankRadius } from '../data/catalog';
@@ -71,25 +72,28 @@ export const damagePerSecond = (target: PracticeTarget, frame: number) =>
 
 /**
  * An enemy the arena can spawn, by its design id: a built-in one, or an enemy-role tank of the
- * library (`library`). A player tank is never an opponent (role rule, plan workstream G), and a
- * built-in design wins over a library design with the same id.
+ * library (`library`), a tank for both roles in its enemy form (decision 183). A player-only tank
+ * is never an opponent (role rule, plan workstream G), and a built-in design wins over a library
+ * design with the same id.
  */
 export const arenaEnemy = (id: string, library: readonly TankDesign[] = []) =>
   ENEMIES.find((design) => design.id === id) ??
-  library.find((design) => design.id === id && !design.avatar);
+  libraryEnemies(library).find((design) => design.id === id);
 
 /**
- * The enemy-role tanks of the library, the ones the arena can spawn besides the built-in ones. Two
- * library tanks can share an id; the first one is the one the arena knows (`arenaEnemy`), so only
- * that one is listed.
+ * The tanks of the library that fight as enemies (the enemy-role ones, and the ones marked for both
+ * roles in their enemy form, decision 183), the ones the arena can spawn besides the built-in ones.
+ * Two library tanks can share an id; the first one is the one the arena knows (`arenaEnemy`), so
+ * only that one is listed.
  */
-export const arenaLibraryEnemies = (library: readonly TankDesign[]) =>
-  library.filter(
+export const arenaLibraryEnemies = (library: readonly TankDesign[]) => {
+  const enemies = libraryEnemies(library);
+  return enemies.filter(
     (design, index) =>
-      !design.avatar &&
       !ENEMIES.some((builtin) => builtin.id === design.id) &&
-      library.findIndex((other) => other.id === design.id) === index,
+      enemies.findIndex((other) => other.id === design.id) === index,
   );
+};
 
 /** The arena's spawn list by source, after the built-in roster. */
 export interface ArenaEnemySources {
@@ -105,11 +109,13 @@ export interface ArenaEnemySources {
 
 /**
  * What the arena can spawn besides the built-in roster (plan, workstream F; role rule, workstream
- * G): the library's enemy-role tanks, then the subscribed ones and the weekly pack's, each marked
+ * G): the library's tanks marked usable as an enemy (an enemy-role one, or one for both roles in
+ * its enemy form, decision 183), then the subscribed ones and the weekly pack's, each marked
  * usable as an enemy. `subscribed` and `weekly` are `subscribedEnemyDesigns` of the profile's
  * subscriptions, so a tank for both roles is offered (decision 160) and each is at the version
  * held; a tank that is not held is not in them. A design is listed once, in the first source that
- * has its id, and never when a built-in design has it. A player tank is never listed.
+ * has its id, and never when a built-in design has it. A tank for the player alone is never
+ * listed.
  */
 export function arenaEnemySources(
   library: readonly TankDesign[],

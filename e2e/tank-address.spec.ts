@@ -96,6 +96,50 @@ test('a link to a tank the library does not have opens a new tank and says so', 
   expect(errors).toEqual([]);
 });
 
+test('the notice for a tank that is not on this device offers the workshop, and the button opens it', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await withLibrary(page);
+  await page.goto('/editor?tank=local:L99999999');
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(notice(page)).toContainText('This tank is not in your library');
+  // The old words promised a workshop "later": now there is a way to it.
+  await expect(notice(page)).not.toContainText('will be');
+  await notice(page).getByRole('button', { name: 'WORKSHOP' }).click();
+  await expect(page.getByTestId('workshop-screen')).toBeVisible();
+  // The notice is spent once the way was taken.
+  await expect(page.locator('.address-notice')).toBeEmpty();
+  expect(errors).toEqual([]);
+});
+
+test('the notice that offers the workshop goes when the player leaves the screen it was for', async ({
+  page,
+}) => {
+  await withLibrary(page);
+  await page.goto('/editor?tank=local:L99999999');
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(notice(page).getByRole('button', { name: 'WORKSHOP' })).toBeVisible();
+  await page
+    .getByLabel('Editor tools')
+    .getByRole('button', { name: /^(Menu|Library)$/ })
+    .click();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  // Left behind, the button would act on a screen it knows nothing about.
+  await expect(page.locator('.address-notice')).toBeEmpty();
+});
+
+test('the same notice in the arena offers the workshop too', async ({ page }) => {
+  await withLibrary(page);
+  await page.goto('/arena?tank=local:L99999999');
+  await pressPlay(page);
+  await expect(notice(page)).toContainText('This tank is not in your library');
+  await notice(page).getByRole('button', { name: 'WORKSHOP' }).click();
+  await expect(page.getByTestId('workshop-screen')).toBeVisible();
+});
+
 test('Back from a link to a tank that is gone leaves it, and does not stop on it', async ({
   page,
 }) => {

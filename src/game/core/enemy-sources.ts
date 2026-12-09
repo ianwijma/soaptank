@@ -3,6 +3,7 @@
  * built-in ones, and how they mix with them. A profile keeps the last choice, a run takes a copy
  * when it starts and keeps it for good, and the run save stores it.
  */
+import { libraryEnemies } from './library-enemy';
 import type { TankDesign } from './types';
 
 /** Built-in tanks only, built-in and community tanks together, or community tanks only. */
@@ -90,7 +91,8 @@ export function withWeeklyPack(choice: EnemySources, on: boolean): EnemySources 
  * The community tanks a choice puts in the pool: the player's library and, when that source is on,
  * the subscribed tanks (`subscribed`: their designs, each at the version the player holds) and the
  * weekly pack's tanks (`weekly`, each its own source). Only tanks the waves can use count: an
- * avatar is the player's, not an enemy. A choice of built-in only has none. The library's tanks
+ * avatar is the player's, not an enemy. A library tank marked for both roles counts, in its enemy
+ * form (`libraryEnemies`, decision 183). A choice of built-in only has none. The library's tanks
  * come first, then the subscribed ones, then the pack's.
  */
 export function communityTanks(
@@ -102,7 +104,7 @@ export function communityTanks(
   if (choice.mix === 'builtin') return [];
   const canFill = (tank: TankDesign) => !tank.avatar;
   return [
-    ...(choice.sources.includes(LIBRARY_SOURCE) ? library.filter(canFill) : []),
+    ...(choice.sources.includes(LIBRARY_SOURCE) ? libraryEnemies(library) : []),
     ...(choice.sources.includes(SUBSCRIBED_SOURCE) ? subscribed.filter(canFill) : []),
     ...(choice.sources.includes(WEEKLY_PACK_SOURCE) ? weekly.filter(canFill) : []),
   ];
