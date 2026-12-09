@@ -92,7 +92,9 @@ for (const [place, open] of Object.entries(entries))
     await field(page).fill(`  ${tank.id}\n`);
     await expect(window(page).getByRole('alert')).toHaveCount(0);
     await expect(window(page).locator('.code-tank')).toHaveCount(0);
-    await expect(window(page).getByText('This looks like the id of a tank in the workshop.')).toBeVisible();
+    await expect(
+      window(page).getByText('This looks like the id of a tank in the workshop.'),
+    ).toBeVisible();
     for (const name of ['COPY TO LIBRARY', 'LOAD IN EDITOR', 'OPEN IN EDITOR', 'TRY IT'])
       await expect(window(page).getByRole('button', { name })).toHaveCount(0);
 
