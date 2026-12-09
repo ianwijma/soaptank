@@ -20,7 +20,10 @@ import { resolveConflict } from './library-sync';
  *    lost for good by it: the version and the "newer version seen" mark are picked again with one
  *    press.
  * 4. **A delete against a change** keeps the changed one, and a pass that could not read the
- *    account does nothing at all.
+ *    account does nothing at all. UNCONFIRMED adaptation: own tanks do not follow the delete of
+ *    every tank at once (an account that answers with nothing may have lost them); subscriptions
+ *    do, because leaving a pack with nothing kept is exactly that, and a subscription is one press
+ *    away.
  *
  * What a subscription holds that is worth syncing is the version held, the newest version seen and
  * the weekly pack's date (the held pack is the subscriptions that carry one; the "keep" ticks are
@@ -117,12 +120,11 @@ export function planSubscriptionSync({ record, locals, remotes }: SubPlanInput):
     }
   }
 
-  // An account that answers with nothing at all, while this device had several subscriptions
-  // agreed with it, is more likely an account that lost them than a player who removed every tank
-  // on another device. In doubt nothing here is deleted: the tanks go up again. (As for own tanks.)
-  if (remotes.length === 0 && Object.keys(record.agreed).length > 1)
-    for (const [at, op] of ops.entries())
-      if (op.kind === 'pull-delete') ops[at] = { kind: 'push', id: op.id };
+  // UNCONFIRMED adaptation: the own tanks do not follow a delete of every tank (an account that
+  // answers with nothing is more likely one that lost them), and a subscription sync that did the
+  // same would undo leaving a pack with nothing kept: the other device would put every tank back.
+  // A subscription is a reference to a public tank, one press to subscribe to again, so here the
+  // account's word is followed, an empty list too.
 
   // Never agreed: the same on both sides are linked, a different pair is a conflict, the rest are
   // new to the other side.

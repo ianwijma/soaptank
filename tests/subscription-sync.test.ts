@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { AccountSubscription } from '../src/game/core/account-api';
-import { subscribedKey } from '../src/game/core/library-order';
+import { libraryOrder, subscribedKey } from '../src/game/core/library-order';
 import { installedWeek } from '../src/game/core/pack-install';
 import { defaultProfile } from '../src/game/core/profile-validation';
 import {
@@ -96,6 +96,31 @@ const answer = (id: string, shown: number, latest: number) =>
     })),
   });
 
+/** A weekly pack of one tier holding these tanks, each at this version. */
+const packOf = (week: string, ids: string[], version: number): WorkshopPack =>
+  readWorkshopPack({
+    week,
+    perTier: 1,
+    builtAt: T0,
+    tiers: [
+      {
+        tier: 1,
+        tanks: ids.map((id, rank) => ({
+          rank: rank + 1,
+          id,
+          version,
+          name: `Tank ${id}`,
+          publisher: { id: 'pub', handle: 'ann' },
+          code: CODE(version),
+          usableAsEnemy: true,
+          usableByPlayer: true,
+          tier: 1,
+          fromLevel: 1,
+        })),
+      },
+    ],
+  });
+
 class Account {
   held = new Map<string, AccountSubscription>();
   down = false;
@@ -174,7 +199,8 @@ class Device {
       store: this.store,
       accountId: this.accountId,
       host: this.host,
-      now: () => this.clock,
+      // Time passes between two stamps, as it does for a player.
+      now: () => ++this.clock,
       workshop: this.workshop.client,
     });
   }
@@ -272,42 +298,22 @@ describe('the subscription sync', () => {
     };
     b.profile = markSeenProfile(b.profile, 't1');
     await b.sync();
-    a.profile = {
-      ...a.profile,
-      subscriptions: a.profile.subscriptions.map((held) => ({ ...held, latestVersion: 4 })),
-    };
+    // A has not heard of version 4 yet: a version the account has seen is one that exists, so A
+    // learns of it (its newest known moves up with the seen one) and has nothing left to do.
+    expect(a.held('t1')!.latestVersion).toBe(3);
     workshop.asked = [];
-    await a.sync();
-    expect(a.held('t1')!.seenVersion).toBe(4);
+    expect(await a.sync()).toMatchObject({ pulled: 1 });
+    expect(a.held('t1')).toMatchObject({ seenVersion: 4, latestVersion: 4 });
     expect(workshop.asked).toEqual([]);
+    expect(await a.sync()).toMatchObject({ pushed: 0, pulled: 0, deleted: 0 });
+    expect(await b.sync()).toMatchObject({ pushed: 0, pulled: 0, deleted: 0 });
   });
 
   test('the held weekly pack follows the account, with the pack mark of each tank', async () => {
     const { workshop, a, b } = world();
     const week = '2026-12-04';
     for (const id of ['p1', 'p2', 'p3']) workshop.add(id, 2);
-    const pack: WorkshopPack = readWorkshopPack({
-      week,
-      perTier: 1,
-      builtAt: T0,
-      tiers: [
-        {
-          tier: 1,
-          tanks: ['p1', 'p2', 'p3'].map((id, rank) => ({
-            rank: rank + 1,
-            id,
-            version: 2,
-            name: `Tank ${id}`,
-            publisher: { id: 'pub', handle: 'ann' },
-            code: CODE(2),
-            usableAsEnemy: true,
-            usableByPlayer: true,
-            tier: 1,
-            fromLevel: 1,
-          })),
-        },
-      ],
-    });
+    const pack = packOf(week, ['p1', 'p2', 'p3'], 2);
     a.profile = installPackProfile(a.profile, pack, new Set(), T0).profile;
     await a.sync();
     await b.sync();
@@ -459,10 +465,83 @@ describe('the subscription sync', () => {
     a.subscribe('t1', T0);
     a.subscribe('t2', T0 + 1);
     await a.sync();
-    b.clock = T0 + 10;
     await b.sync();
-    expect(b.profile.libraryChanged[subscribedKey('t1')]).toBeGreaterThan(0);
-    expect(b.profile.libraryChanged[subscribedKey('t2')]).toBeGreaterThan(0);
+    const order = (device: Device) => libraryOrder(device.profile).map((entry) => entry.key);
+    // The same order on both: the one subscribed last first.
+    expect(order(a)).toEqual([subscribedKey('t2'), subscribedKey('t1')]);
+    expect(order(b)).toEqual(order(a));
+    expect(b.profile.libraryChanged[subscribedKey('t1')]).toBeLessThan(
+      b.profile.libraryChanged[subscribedKey('t2')]!,
+    );
+  });
+
+  test('leaving the pack with nothing kept on one device empties the other, and nothing comes back', async () => {
+    const { workshop, a, b } = world();
+    const week = '2026-12-04';
+    for (const id of ['p1', 'p2', 'p3']) workshop.add(id, 1);
+    a.profile = installPackProfile(
+      a.profile,
+      packOf(week, ['p1', 'p2', 'p3'], 1),
+      new Set(),
+      T0,
+    ).profile;
+    await a.sync();
+    await b.sync();
+    expect(installedWeek(b.profile.subscriptions)).toBe(week);
+    b.profile = leavePackProfile(b.profile, new Set()).profile;
+    await b.sync();
+    expect(b.ids()).toEqual([]);
+    // A follows the account's empty list and does not put the tanks back.
+    expect(await a.sync()).toMatchObject({ deleted: 3, pushed: 0 });
+    expect(a.ids()).toEqual([]);
+    expect(await b.sync()).toMatchObject({ pulled: 0, pushed: 0 });
+    expect(b.ids()).toEqual([]);
+  });
+
+  test('a tank unsubscribed while the workshop was answering stays unsubscribed', async () => {
+    const { workshop, account, a, b } = world();
+    workshop.add('t1', 2);
+    a.subscribe('t1', T0);
+    await a.sync();
+    await b.sync();
+    // B holds it at version 2. A picks version 1 (a change to pull), and while B reads that
+    // version from the workshop its player unsubscribes.
+    a.profile = pickVersionProfile(a.profile, answer('t1', 1, 2), T0 + 5 * MINUTE);
+    await a.sync();
+    const client = workshop.client;
+    workshop.client = () => {
+      const real = client();
+      return {
+        tank: async (id: string, version?: number) => {
+          const tank = await real.tank(id, version);
+          b.unsubscribe('t1');
+          return tank;
+        },
+      } as WorkshopClient;
+    };
+    await b.sync();
+    // Not put back by the pass that was waiting for the workshop.
+    expect(b.ids()).toEqual([]);
+    expect(account.held.has('t1')).toBe(true);
+    // The next pass rules on it by the rules of the own tanks: a delete against a change keeps the change.
+    workshop.client = client;
+    await b.sync();
+    expect(b.ids()).toEqual(['t1']);
+  });
+
+  test('an account that is full still takes a change of a tank it holds', async () => {
+    const { workshop, account, a } = world();
+    workshop.add('t1', 2);
+    workshop.add('t2', 1);
+    a.subscribe('t1', T0, 1);
+    await a.sync();
+    account.full = 1;
+    a.subscribe('t2', T0 + 1);
+    a.profile = pickVersionProfile(a.profile, answer('t1', 2, 2), T0 + 5 * MINUTE);
+    const done = await a.sync();
+    expect(done.notes.join(' ')).toMatch(/account holds as many subscriptions/);
+    expect(account.held.get('t1')).toMatchObject({ version: 2 });
+    expect(account.held.has('t2')).toBe(false);
   });
 
   test('a profile switched in the middle of a pass is left alone', async () => {

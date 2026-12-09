@@ -168,7 +168,8 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
 
   async function push(id: string) {
     const sub = current(id);
-    if (!sub || accountFull) return;
+    // A full account still takes a change of a tank it holds.
+    if (!sub || (accountFull && !remoteById.has(id))) return;
     const state = stateOf(sub);
     const key = refusedKey(accountId, id, state);
     if (refused.has(key)) return;
@@ -204,8 +205,15 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
     tank: Parameters<typeof subscriptionOf>[0],
   ): Subscription {
     const base = subscriptionOf(tank);
-    const seen = Math.min(Math.max(remote.state.seenVersion, base.version), base.latestVersion);
-    const next: Subscription = { ...base, seenVersion: seen };
+    // A version the account has seen is a version that exists: the newest known is at least that
+    // (the workshop's answer may be a cached one a minute old). The state is then the account's,
+    // exactly, so the next pass finds nothing to do.
+    const seen = Math.max(remote.state.seenVersion, base.version);
+    const next: Subscription = {
+      ...base,
+      seenVersion: seen,
+      latestVersion: Math.max(base.latestVersion, seen),
+    };
     if (remote.state.pack !== null) next.pack = remote.state.pack;
     return next;
   }
@@ -219,12 +227,10 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
     if (mine && !stillPlanned(id)) return;
     let next: Subscription;
     if (mine && mine.version === remote.state.version) {
-      // Only the newest version seen or the pack date moved: no need to read the tank again.
-      const seen = Math.min(
-        Math.max(remote.state.seenVersion, mine.version),
-        Math.max(mine.latestVersion, mine.version),
-      );
-      next = { ...mine, seenVersion: seen };
+      // Only the newest version seen or the pack date moved: no need to read the tank again. A
+      // version the account has seen exists, so the newest known is at least that.
+      const seen = Math.max(remote.state.seenVersion, mine.version);
+      next = { ...mine, seenVersion: seen, latestVersion: Math.max(mine.latestVersion, seen) };
       if (remote.state.pack === null) delete next.pack;
       else next.pack = remote.state.pack;
     } else {
@@ -240,6 +246,9 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
       }
       next = fromAccount(remote, tank);
       if (mine) next.latestVersion = Math.max(next.latestVersion, mine.latestVersion);
+      // The player may have changed the tank while the workshop was answering (an unsubscribe, a
+      // picked version, a subscribe): then nothing is changed here, and the next pass rules on it.
+      if (!stillPlanned(id)) return;
     }
     if (!mine) {
       const room = subscribe(host.profile().subscriptions, next);

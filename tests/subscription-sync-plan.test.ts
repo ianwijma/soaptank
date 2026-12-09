@@ -154,26 +154,30 @@ describe('the plan of the subscription sync', () => {
     ]);
   });
 
-  test('an account that answers with nothing while several were agreed is not taken as deleting them all', () => {
-    const agreed = record({ a: state(1), b: state(1) });
+  test('an account that answers with nothing is followed, unlike for own tanks: leaving a pack with nothing kept must stick', () => {
+    // UNCONFIRMED adaptation: the own tanks put everything back here (an account may have lost it).
+    const agreed = record({ a: state(1, 1, '2026-12-04'), b: state(1, 1, '2026-12-04') });
     expect(
       planSubscriptionSync({
         record: agreed,
-        locals: [local('a', state(1)), local('b', state(1))],
+        locals: [local('a', state(1, 1, '2026-12-04')), local('b', state(1, 1, '2026-12-04'))],
+        remotes: [],
+      }),
+    ).toEqual([
+      { kind: 'pull-delete', id: 'a' },
+      { kind: 'pull-delete', id: 'b' },
+    ]);
+    // A tank the player changed meanwhile is still kept, and goes up again.
+    expect(
+      planSubscriptionSync({
+        record: agreed,
+        locals: [local('a', state(2, 2, null), T), local('b', state(1, 1, '2026-12-04'))],
         remotes: [],
       }),
     ).toEqual([
       { kind: 'push', id: 'a' },
-      { kind: 'push', id: 'b' },
+      { kind: 'pull-delete', id: 'b' },
     ]);
-    // One agreed tank removed on another device is a delete like any other.
-    expect(
-      planSubscriptionSync({
-        record: record({ a: state(1) }),
-        locals: [local('a', state(1))],
-        remotes: [],
-      }),
-    ).toEqual([{ kind: 'pull-delete', id: 'a' }]);
   });
 
   test('the pack mark is part of the state', () => {
