@@ -134,7 +134,7 @@ export function TankCodeDialog({
       {reference ? (
         <p role="status">
           {bareId
-            ? 'This is the id of a tank in the workshop.'
+            ? 'This looks like the id of a tank in the workshop.'
             : 'This is a link to a tank in the workshop.'}{' '}
           Opening it shows the tank's page; nothing is added to your library.
         </p>
