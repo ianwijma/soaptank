@@ -251,6 +251,72 @@ test('a tank the workshop gives no newer version for stays "Pick a version", and
   expect((await stored(page)).subscriptions[0].publisherId).toBeUndefined();
 });
 
+test('a tank held through the weekly pack never reads "Upgrade"; once its version is picked it is a normal subscription and does (decision 206)', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await fakeWorkshop(page, 3);
+  const state = { latest: 3 };
+  await fakeExists(page, state);
+  await withSubscriptionOnce(page, { latestVersion: 2, seenVersion: 2, pack: '2026-12-04' });
+  await openLibrary(page);
+  // v3 is out and the game has heard of it, but the pack stays frozen: no "Upgrade".
+  await expect.poll(async () => (await stored(page)).subscriptions[0].latestVersion).toBe(3);
+  await expect(card(page).getByRole('button', { name: 'Pick a version' })).toBeVisible();
+  await expect(card(page).getByRole('button', { name: 'Upgrade' })).toHaveCount(0);
+  expect((await stored(page)).subscriptions[0]).toMatchObject({
+    seenVersion: 2,
+    pack: '2026-12-04',
+  });
+
+  // The picker stays open to the player; a version picked there takes the pack mark off.
+  await card(page).getByRole('button', { name: 'Pick a version' }).click();
+  await picker(page).getByRole('button', { name: 'Switch to v3' }).click();
+  await expect
+    .poll(async () => (await stored(page)).subscriptions[0])
+    .toMatchObject({ version: 3, latestVersion: 3, seenVersion: 3 });
+  expect((await stored(page)).subscriptions[0].pack).toBeUndefined();
+  await picker(page).getByRole('button', { name: 'Close', exact: true }).last().click();
+
+  // From then on it follows the normal rule: a version out later reads "Upgrade".
+  state.latest = 4;
+  await openLibrary(page);
+  await expect(card(page).getByRole('button', { name: 'Upgrade' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a version the picker’s list does not show yet stays unseen: Upgrade stays after the picker is closed', async ({
+  page,
+}) => {
+  // The tank's page is a cached, older one (it ends at v2) while the start-up check already knows v3.
+  await fakeWorkshop(page, 2);
+  await fakeExists(page, { latest: 3 });
+  await withSubscriptionOnce(page, { latestVersion: 2, seenVersion: 2 });
+  await openLibrary(page);
+  await expect(card(page).getByRole('button', { name: 'Upgrade' })).toBeVisible();
+  await card(page).getByRole('button', { name: 'Upgrade' }).click();
+  await expect(picker(page).locator('th.vp-col')).toHaveCount(2);
+  await expect(picker(page).locator('th[data-version="3"]')).toHaveCount(0);
+  await picker(page).getByRole('button', { name: 'Close', exact: true }).last().click();
+  // v3 was never listed, so it is still new to the player.
+  await expect(card(page).getByRole('button', { name: 'Upgrade' })).toBeVisible();
+  expect((await stored(page)).subscriptions[0]).toMatchObject({ latestVersion: 3, seenVersion: 2 });
+});
+
+test('with the workshop out of reach opening the picker marks nothing as seen', async ({
+  page,
+}) => {
+  await page.route(API_HOST, (route) => route.abort('connectionrefused'));
+  await withSubscription(page, { latestVersion: 4, seenVersion: 2 });
+  await openLibrary(page);
+  await card(page).getByRole('button', { name: 'Upgrade' }).click();
+  await expect(picker(page)).toContainText('The workshop cannot be reached now');
+  await picker(page).getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(card(page).getByRole('button', { name: 'Upgrade' })).toBeVisible();
+  expect((await stored(page)).subscriptions[0]).toMatchObject({ latestVersion: 4, seenVersion: 2 });
+});
+
 test('the picker lists the versions newest on the left, marks yours and the new ones, and counts as seen', async ({
   page,
 }) => {
