@@ -104,6 +104,32 @@ const MAX_TIER = 6;
 const startsWithBothRoles = (tank: TankDesign, resumed: boolean) =>
   tank.id === 'new' && savedRoles(tank) === null && (!resumed || tank.avatar);
 const BOTH_ROLES: TankRoles = { enemy: true, player: true };
+/**
+ * The design as the session keeps it: the roles ticked go with it in its code, so a resumed draft
+ * shows them too. While the parts make no tank for the role, it is the design as it is.
+ */
+function withKeptRoles(design: TankDesign, roles: TankRoles | null): TankDesign {
+  if (!roles) return design;
+  try {
+    return withRoles(design, roles);
+  } catch {
+    return design;
+  }
+}
+/**
+ * Whether the editor opens on the very build the library was last given (`savedBuild`, the tank a
+ * Save wrote): the parts, the name and the roles are those. A draft made after the save differs, so
+ * the work is then unsaved, as it was.
+ */
+function opensOnSavedBuild(initial: TankDesign, savedBuild: TankDesign | null | undefined) {
+  if (!savedBuild) return false;
+  return (
+    JSON.stringify(initial.parts) === JSON.stringify(savedBuild.parts) &&
+    initial.name.trim() === savedBuild.name &&
+    initial.avatar === savedBuild.avatar &&
+    JSON.stringify(savedRoles(initial)) === JSON.stringify(savedRoles(savedBuild))
+  );
+}
 /** The mirror mode new parts are placed with until the player picks one: today's top-bottom. */
 const FIRST_MIRROR_MODE: MirrorMode = 'top-bottom';
 
@@ -131,7 +157,13 @@ export function EditorScreen({
   onPlay,
   exitGuard,
   publish,
+  savedBuild,
 }: {
+  /**
+   * The tank the last Save wrote, when the editor comes back (from the arena) on that very build:
+   * it is saved still, so Save says "Saved" and Publish takes that tank, not a second copy.
+   */
+  savedBuild?: TankDesign | null;
   /**
    * Publishing from the editor (workstream G, G3): the login state, the client, the tank's link
    * when it was published before (the next version goes to it), and what to do once it is out.
@@ -183,9 +215,10 @@ export function EditorScreen({
   onSave: (tank: TankDesign) => CreatorSaveResult;
   /**
    * Drives (a player tank) or fights (an enemy tank) the finished build in the test arena. The work
-   * is already in the session, and the arena returns here when it is left.
+   * is already in the session (or, once saved, the `work` holds it: a save ends the draft), and the
+   * arena returns here when it is left, with the work as it was, its undo and redo included.
    */
-  onTestInArena: (tank: TankDesign) => void;
+  onTestInArena: (tank: TankDesign, work: EditorWork) => void;
   /**
    * A workshop link pasted into the code window: the editor is left for that tank's workshop page.
    * The work stays as the draft it already is.
@@ -244,7 +277,9 @@ export function EditorScreen({
   // The publish flow, open on the saved tank it publishes (null: closed).
   const [publishing, setPublishing] = useState<PublishTarget | null>(null);
   // The tank the last save wrote to the library, for Publish to take.
-  const savedTank = useRef<TankDesign | null>(null);
+  const savedTank = useRef<TankDesign | null>(
+    opensOnSavedBuild(initial, savedBuild) ? (savedBuild ?? null) : null,
+  );
   // The roles the player ticked in the Save step (decision 40): null until they have (or the
   // tank's code holds some), then the tank is saved with both marks in its code. Until then the
   // boxes show the one role the tank has. A brand-new tank has both ticked from the start (169).
@@ -342,14 +377,7 @@ export function EditorScreen({
     handedOn.current = { design, timeline };
     // The roles ticked go with the draft in the design's code, so a resumed draft shows them too.
     // While the parts make no tank for the role, the draft holds the design as it is.
-    let kept = design;
-    if (roles) {
-      try {
-        kept = withRoles(design, roles);
-      } catch {
-        kept = design;
-      }
-    }
+    const kept = withKeptRoles(design, roles);
     const stored = onWork?.({ design: kept, history: timeline.history, redo: timeline.redo });
     setDeviceFailed(stored === false);
   }, [design, timeline, onWork, roles]);
@@ -540,7 +568,12 @@ export function EditorScreen({
    */
   function test() {
     const { tank, missing } = finishedBuild('test');
-    if (!missing) onTestInArena(tank);
+    if (!missing)
+      onTestInArena(tank, {
+        design: withKeptRoles(design, roles),
+        history: timeline.history,
+        redo: timeline.redo,
+      });
   }
   /**
    * Play (quick play, row F7) asks the same check as the arena test, and says what is missing in
@@ -567,7 +600,15 @@ export function EditorScreen({
   // those (an undo back to them counts), so Save is not pressed twice for one tank.
   // The parts are compared by value: an undo gives back a copy of them, not the same array.
   const [savedAt, setSavedAt] = useState<{ parts: string; name: string; roles: string } | null>(
-    null,
+    // Back from a test in the arena on a build that was saved: it is saved still.
+    () =>
+      opensOnSavedBuild(initial, savedBuild)
+        ? {
+            parts: JSON.stringify(design.parts),
+            name: design.name,
+            roles: JSON.stringify(roles ?? { enemy: !design.avatar, player: design.avatar }),
+          }
+        : null,
   );
   const partsNow = useMemo(() => JSON.stringify(design.parts), [design.parts]);
   // The roles count too: ticking a box after a save makes the work unsaved again.
