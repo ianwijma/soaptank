@@ -148,6 +148,11 @@ test('a tank marked for both is driven by `tank=`, with no message', async ({ pa
   await open(page, '/arena?tank=either');
   await expect(notice(page)).toHaveCount(0);
   expect(arenaAt(page)).toEqual({ path: '/arena', tank: 'either', enemy: null });
+  // The tank is the one the player drives, and nothing stands against it.
+  expect(await withWorld(page, (world) => world.player.design.name as string)).toBe(
+    'Remote either',
+  );
+  expect(await standing(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -158,6 +163,11 @@ test('a tank marked for both stands as the opponent of `enemy=`, with no message
   await open(page, '/arena?enemy=either');
   await expect(notice(page)).toHaveCount(0);
   await expect(arena(page).getByRole('combobox', { name: 'Enemy' })).toContainText('Remote either');
+  // It stands in the field as an enemy, and the player drives the tank used last.
+  await expect.poll(() => standing(page)).toEqual(['Remote either']);
+  expect(await withWorld(page, (world) => world.player.design.name as string)).not.toBe(
+    'Remote either',
+  );
   expect(arenaAt(page)).toEqual({ path: '/arena', tank: null, enemy: 'either' });
   expect(errors).toEqual([]);
 });
