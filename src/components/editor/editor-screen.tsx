@@ -583,17 +583,27 @@ export function EditorScreen({
   // The version label's mark (decision 182): the work is no longer the version published, by
   // Share's own test, on the tank Share would give (the ticked roles in its code). An edit shows it
   // at once; an undo back to the published build and roles takes it away.
-  const publishedLink = publish?.link;
+  // Keyed on what the test reads (the shell hands a new link object on every render, and a rename
+  // or a drag changes `design`), so it is not run again while none of that changed.
+  const publishedIdentity = publish?.link?.identity;
+  const publishedRoles = publish?.link?.roles;
+  const hasLink = publish?.link !== undefined;
+  const { parts: designParts, avatar: designAvatar, sourceCode: designCode } = design;
   const changedSince = useMemo(() => {
-    if (!publishedLink) return false;
-    let tank: TankDesign = design;
+    if (!hasLink) return false;
+    let tank: Pick<TankDesign, 'parts' | 'avatar' | 'sourceCode'> = {
+      parts: designParts,
+      avatar: designAvatar,
+      sourceCode: designCode,
+    };
     try {
-      if (roles) tank = withRoles(design, roles);
+      if (roles) tank = withRoles({ ...design, ...tank }, roles);
     } catch {
       // A build that cannot carry its roles is judged as the design holds it.
     }
-    return changedSincePublished(publishedLink, tank);
-  }, [publishedLink, design, roles]);
+    return changedSincePublished({ identity: publishedIdentity, roles: publishedRoles }, tank);
+    // `design` is read only for what `withRoles` carries along; the test reads the keys above.
+  }, [hasLink, publishedIdentity, publishedRoles, designParts, designAvatar, designCode, roles]);
   // A run also holds a save to the level's tier and gun points (`creatorSaveLimitError`).
   const saveReason = editorSaveBlock(
     design,
