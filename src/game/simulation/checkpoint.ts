@@ -123,6 +123,12 @@ export interface Checkpoint {
 function copyDesign(design: TankDesign): TankDesign {
   return {
     ...(typeof design.sourceCode === 'string' && { sourceCode: design.sourceCode }),
+    // The kept mark (decisions 208, 210) goes with the tank a resumed run edits, so a save from the
+    // in-run editor still has its maker and its kept build.
+    ...(typeof design.keptFrom?.maker === 'string' &&
+      typeof design.keptFrom.build === 'string' && {
+        keptFrom: { maker: design.keptFrom.maker, build: design.keptFrom.build },
+      }),
     id: design.id,
     name: design.name,
     author: design.author,

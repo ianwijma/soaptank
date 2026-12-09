@@ -93,7 +93,11 @@ const remoteOf = (held: LibraryTank): RemoteTank => ({
   name: held.name,
   code: held.code,
   changedAt: held.createdAt,
+  ...(held.kept ? { kept: held.kept } : {}),
 });
+
+/** The mark a tank sends with its name and code (decisions 208, 210); nothing for any other tank. */
+const keptOf = (tank: TankDesign) => (tank.keptFrom ? { kept: tank.keptFrom } : {});
 
 /** The tanks of the profile the sync takes in (built-in tanks are not the player's own). */
 function ownTanks(profile: Profile): TankDesign[] {
@@ -187,7 +191,7 @@ async function pass(options: SyncOptions): Promise<SyncOutcome> {
     if (!tank) return;
     if (accountFull) return;
     const code = await encodeTankCode(tank);
-    const added = await client.library.add({ name: tank.name, code });
+    const added = await client.library.add({ name: tank.name, code, ...keptOf(tank) });
     record.links[localId] = linkOf(tank, code, added);
     result.pushed += 1;
     save();
@@ -252,7 +256,9 @@ async function pass(options: SyncOptions): Promise<SyncOutcome> {
       const tank: TankDesign = {
         ...design,
         id: old.id,
-        author: old.author,
+        // The maker of a tank kept from a removed workshop tank stays its author (decision 208).
+        author: design.keptFrom ? design.author : old.author,
+        ...(design.keptFrom || old.keptFrom ? { keptFrom: design.keptFrom ?? old.keptFrom } : {}),
         name: cutName(remote.name),
         difficulty: difficulty(design),
       };
@@ -294,7 +300,11 @@ async function pass(options: SyncOptions): Promise<SyncOutcome> {
         const tank = current(op.localId);
         if (!tank) return;
         const code = await encodeTankCode(tank);
-        const replaced = await client.library.replace(op.remoteId, { name: tank.name, code });
+        const replaced = await client.library.replace(op.remoteId, {
+          name: tank.name,
+          code,
+          ...keptOf(tank),
+        });
         record.links[op.localId] = linkOf(tank, code, replaced);
         result.pushed += 1;
         save();

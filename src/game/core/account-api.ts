@@ -1,4 +1,5 @@
 import { MAX_CODE_LENGTH } from './tank-code-v2';
+import type { KeptMark } from './types';
 
 /**
  * What the account side of the API says and how the game reads it (plan, workstream G, "Library",
@@ -31,16 +32,8 @@ export interface AccountInfo {
   role: AccountRole;
 }
 
-/**
- * The mark of an own tank kept from a removed workshop tank (decisions 208 and 210): the maker's
- * name, shown as plain text where the tank's author is shown, and the identity of the build it was
- * kept with (`partsIdentity`), which Publish waits to see changed. The account carries it, so it
- * follows the player to other devices.
- */
-export interface KeptMark {
-  maker: string;
-  build: string;
-}
+/** The mark of a kept tank (decisions 208, 210) is the tank's own (`TankDesign.keptFrom`); the account carries it. */
+export type { KeptMark };
 
 /** One tank of the account library: private, a name and a code (and the kept mark, if it has one). */
 export interface LibraryTank {

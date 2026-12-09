@@ -64,6 +64,7 @@ import {
   type OwnShare,
   type PublishedRoles,
 } from '@/game/core/published';
+import { keptPublishBlock } from '@/game/core/kept-tank';
 import { tankLink } from '@/game/core/workshop-tank-page';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
@@ -636,6 +637,12 @@ export function EditorScreen({
     return changedSincePublished({ identity: publishedIdentity, roles: publishedRoles }, tank);
     // `design` is read only for what `withRoles` carries along; the test reads the keys above.
   }, [hasLink, publishedIdentity, publishedRoles, designParts, designAvatar, designCode, roles]);
+  // A tank kept from a removed workshop tank is not offered for Publish while its build is the one
+  // it was kept with (decision 210): a rename or a change of the roles alone does not count.
+  const keptBlock = useMemo(
+    () => keptPublishBlock({ parts: designParts, keptFrom: design.keptFrom }),
+    [designParts, design.keptFrom],
+  );
   // A run also holds a save to the level's tier and gun points (`creatorSaveLimitError`).
   const saveReason = editorSaveBlock(
     design,
@@ -711,6 +718,12 @@ export function EditorScreen({
    */
   function openPublish() {
     if (!publish) return;
+    // A tank kept from a removed workshop tank, still as it was kept (decision 210): not offered,
+    // and the press says why, as a refused Save does.
+    if (keptBlock) {
+      setNotice(keptBlock);
+      return;
+    }
     const tank = saved && savedTank.current ? savedTank.current : saveTank();
     if (!tank) return;
     const link = publish.link;
@@ -803,6 +816,7 @@ export function EditorScreen({
         onTest={test}
         onPlay={play}
         onPublish={publish && !run ? openPublish : undefined}
+        publishBlock={keptBlock ?? undefined}
       />
       {notice ? (
         <p className="editor-notice" role="alert">

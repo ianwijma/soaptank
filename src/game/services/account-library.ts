@@ -65,7 +65,11 @@ export async function uploadTanks(
     const name = item.name.trim() || item.tank.name;
     try {
       const code = await encodeTankCode(item.tank);
-      await client.library.add({ name, code });
+      await client.library.add({
+        name,
+        code,
+        ...(item.tank.keptFrom ? { kept: item.tank.keptFrom } : {}),
+      });
       result.done += 1;
     } catch (error) {
       const { message, stop } = reasonOf(error);
@@ -91,7 +95,13 @@ export async function uploadTanks(
 export function accountTankDesign(held: LibraryTank): TankDesign | null {
   try {
     const design = designFromBuild(decodeBuildCode(held.code), held.code);
-    return { ...design, name: held.name, id: `account-${held.id}` };
+    return {
+      ...design,
+      name: held.name,
+      id: `account-${held.id}`,
+      // A tank kept from a removed workshop tank keeps its maker as its author (decision 208).
+      ...(held.kept ? { keptFrom: held.kept, author: held.kept.maker } : {}),
+    };
   } catch {
     return null;
   }
@@ -127,7 +137,9 @@ export function copyAccountTank(profile: Profile, held: LibraryTank, now: number
   const tank: TankDesign = {
     ...design,
     name: cutName(held.name),
-    author: profile.name,
+    // The player's name, but never for a tank kept from a removed workshop tank: its maker stays
+    // its author (decision 208).
+    author: design.keptFrom ? design.author : profile.name,
     id: `L${profile.nextTankId}`,
     difficulty: difficulty(design),
   };

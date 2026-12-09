@@ -73,8 +73,11 @@ function OverflowMenu({
   onEnterCode,
   onShare,
   onPublish,
+  publishBlock,
   roles,
 }: {
+  /** Why Publish is withheld though the build has it (decision 210); its title, and what a press says. */
+  publishBlock?: string;
   /** The two role switches of the Save step, in the menu on a phone (absent in a run). */
   roles?: RoleBoxes;
   /** Absent on the desktop: Save, Enter tank code, Share and Publish are in the bar there. */
@@ -149,13 +152,19 @@ function OverflowMenu({
       {label}
     </button>
   );
-  const item = (label: string, icon: 'code' | 'share' | 'publish', run?: () => void) => (
+  const item = (
+    label: string,
+    icon: 'code' | 'share' | 'publish',
+    run?: () => void,
+    withheld?: string,
+  ) => (
     <button
       type="button"
       role="menuitem"
       className="editor-overflow-item"
       disabled={!run}
-      title={run ? undefined : SOON}
+      aria-disabled={withheld ? true : undefined}
+      title={withheld ?? (run ? undefined : SOON)}
       onClick={() => {
         close(false);
         run?.();
@@ -203,7 +212,7 @@ function OverflowMenu({
           ) : null}
           {run || !save ? null : item('Enter tank code', 'code', onEnterCode)}
           {run || !save ? null : item('Share', 'share', onShare)}
-          {run || !save ? null : item('Publish', 'publish', onPublish)}
+          {run || !save ? null : item('Publish', 'publish', onPublish, publishBlock)}
           {run || !save || !roles ? null : (
             <>
               {roleItem('Usable as an enemy', roles.enemy, !roles.player, () =>
@@ -262,8 +271,15 @@ export function EditorTopBar({
   onTest,
   onPlay,
   onPublish,
+  publishBlock,
   roles,
 }: {
+  /**
+   * Why Publish is withheld though the game can publish (decision 210: a tank kept from a removed
+   * workshop tank, with its build unchanged). The button looks off and says it as its title, and
+   * stays pressable, so that the press can say it in the editor's notice, as a refused Save does.
+   */
+  publishBlock?: string;
   /** The role boxes of the Save step; absent in a run (the tank is the player's there). */
   roles?: RoleBoxes;
   name: string;
@@ -336,6 +352,7 @@ export function EditorTopBar({
           onEnterCode={onEnterCode}
           onShare={onShare}
           onPublish={onPublish}
+          publishBlock={publishBlock}
           roles={roles}
         />
       </header>
@@ -400,7 +417,8 @@ export function EditorTopBar({
             className="editor-pill"
             data-testid="editor-publish"
             disabled={!onPublish}
-            title={onPublish ? undefined : SOON}
+            aria-disabled={publishBlock ? true : undefined}
+            title={publishBlock ?? (onPublish ? undefined : SOON)}
             onClick={onPublish}
           >
             <Icon name="publish" size={20} />

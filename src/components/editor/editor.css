@@ -120,8 +120,9 @@
 .editor-save:hover:not(:disabled) {
   background: #c9faff50;
 }
-/* A Save that is refused stays pressable, so that the press can say why. */
+/* A Save (or a Publish, decision 210) that is refused stays pressable, so that the press can say why. */
 .editor-save[aria-disabled='true'],
+.editor-pill[aria-disabled='true'],
 .editor-overflow-item[aria-disabled='true'] {
   opacity: 0.55;
 }

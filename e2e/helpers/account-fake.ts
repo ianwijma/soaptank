@@ -22,6 +22,8 @@ export interface FakeLibraryTank {
   name: string;
   code: string;
   createdAt: number;
+  /** The kept mark of a tank kept from a removed workshop tank (decisions 208, 210). */
+  kept?: { maker: string; build: string };
 }
 
 export interface FakeSubscription {
@@ -176,10 +178,12 @@ export async function serveAccountApi(page: Page, api: FakeApi): Promise<FakeApi
     if (request.method() === 'PUT' && url.pathname.startsWith('/me/library/')) {
       if (!api.account) return json({ error: 'not_logged_in' }, 401);
       const id = url.pathname.split('/').pop();
-      const sent = JSON.parse(body ?? '{}') as { name: string; code: string };
+      const sent = JSON.parse(body ?? '{}') as Pick<FakeLibraryTank, 'name' | 'code' | 'kept'>;
       const at = api.library.findIndex((tank) => tank.id === id);
       if (at < 0) return json({ error: 'not_found' }, 404);
-      api.library[at] = { id: id!, ...sent, createdAt: Date.now() };
+      // As the server does: a mark that comes is stored, a request without one leaves the stored one.
+      const kept = sent.kept ?? api.library[at]!.kept;
+      api.library[at] = { id: id!, ...sent, createdAt: Date.now(), ...(kept ? { kept } : {}) };
       return json(api.library[at]);
     }
     if (request.method() === 'DELETE' && url.pathname.startsWith('/me/library/')) {

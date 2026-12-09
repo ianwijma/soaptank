@@ -94,11 +94,25 @@ function validSourceCode(code: unknown): boolean {
   return code.length <= 200000 && /^([a-f0-9]{3})(?:[a-f0-9]{32})+([a-f0-9]{3})$/i.test(code);
 }
 
+/** The kept mark of a tank (decisions 208, 210): a maker's name and a build identity. */
+function validKeptMark(mark: unknown): boolean {
+  if (!mark || typeof mark !== 'object') return false;
+  const { maker, build } = mark as Record<string, unknown>;
+  return (
+    typeof maker === 'string' &&
+    maker !== '' &&
+    maker.length <= 400 &&
+    typeof build === 'string' &&
+    /^[0-9a-f]{32}$/.test(build)
+  );
+}
+
 export function validateDesign(value: unknown): value is TankDesign {
   if (!value || typeof value !== 'object') return false;
   const t = value as TankDesign;
   return (
     (t.sourceCode === undefined || validSourceCode(t.sourceCode)) &&
+    (t.keptFrom === undefined || validKeptMark(t.keptFrom)) &&
     typeof t.name === 'string' &&
     t.name.length <= OWN_NAME_MAX &&
     typeof t.id === 'string' &&

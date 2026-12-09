@@ -130,7 +130,9 @@ export function libraryCardOf(
     subscribed: false,
     facts: {
       ...tankCardFacts(card),
-      publisher: 'you',
+      // A tank kept from a removed workshop tank keeps its maker, as plain text with no link: the
+      // player is not shown as its author (decision 208).
+      publisher: tank.keptFrom?.maker ?? 'you',
       // Not published: no version mark. Published: the figures are the workshop's, not held here.
       version: link ? `v${link.version}` : '',
       usesTotal: NO_FIGURE,
