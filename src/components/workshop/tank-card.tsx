@@ -61,7 +61,9 @@ export function WorkshopTankCard({
   const facts = given ?? tankCardFacts(card),
     read = useCardDesign(tank === undefined ? card.code : null),
     design = tank === undefined ? read : tank,
-    linked = !!facts.publisher && !!onPublisher && !given;
+    // A card with its own facts (the library's) links the name only when it knows the publisher's
+    // page: a tank of the player's own, or an old subscription, has none to open.
+    linked = !!facts.publisher && !!onPublisher && (!given || card.publisher.id !== null);
   return (
     <article
       className={className ? `wk-card ${className}` : 'wk-card'}
