@@ -224,6 +224,8 @@ describe('a change of only the roles since the tank was published (decision 177)
     expect(rolesOf({})).toBeUndefined();
     // A code that marks another player role than the design's is not the design's.
     expect(rolesOf({ ...both('L1'), avatar: false })).toBe('enemy');
+    // Nor is a code whose parts are no longer the tank's.
+    expect(rolesOf({ ...both('L1'), parts: moved(both('L1')).parts })).toBe('player');
   });
   test('the roles are not part of the identity of the parts', () => {
     expect(partsIdentity(both('L1'))).toBe(partsIdentity(player('L1')));

@@ -55,13 +55,18 @@ type PartsOf = Pick<TankDesign, 'parts'> & Partial<TankDesign>;
  * neither. This is not part of the build's identity, which ignores the roles (plan, section 9).
  */
 export function rolesOf(
-  tank: Partial<Pick<TankDesign, 'avatar' | 'sourceCode'>>,
+  tank: Partial<Pick<TankDesign, 'avatar' | 'sourceCode' | 'parts'>>,
 ): PublishedRoles | undefined {
   if (tank.avatar === undefined) return undefined;
   try {
     if (tank.sourceCode && isBuildCode(tank.sourceCode)) {
       const marks = decodeBuildCode(tank.sourceCode);
-      if (marks.player === tank.avatar) return rolesName(marks);
+      // A code whose parts are no longer the tank's is not its code (as `savedRoles` reads it).
+      const same =
+        tank.parts === undefined ||
+        JSON.stringify(marks.parts) ===
+          JSON.stringify(canonicalBuild(tank.parts, marksOfDesign(tank.avatar)).parts);
+      if (same && marks.player === tank.avatar) return rolesName(marks);
     }
   } catch {
     // A code that cannot be read holds no roles: the design's own role stands.

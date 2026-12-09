@@ -128,7 +128,7 @@ import { asksForPacks, unseenWeek } from '@/game/core/pack-seen';
 import { readPacksSeen, rememberPacksSeen } from '@/game/services/pack-seen';
 import { workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
 import { arenaShare } from '@/game/core/arena-share';
-import { editedLink, partsIdentity, recordPublished, rolesName } from '@/game/core/published';
+import { editedLink, partsIdentity, recordPublished, rolesOf } from '@/game/core/published';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
 import type { CreatorSaveResult } from '@/game/simulation/editor-save';
@@ -964,14 +964,12 @@ export default function GameShell() {
    * A tank was published from the editor (G3): the library tank it was published from is now linked
    * to the workshop's, and the player lands on the tank's workshop page (decision 126).
    */
-  function afterPublish(
-    tank: TankDesign,
-    result: Published,
-    roles: { enemy: boolean; player: boolean },
-  ) {
-    // The parts and the roles that went out are noted too, so Share knows a change made since.
+  function afterPublish(tank: TankDesign, result: Published) {
+    // The parts and the roles that went out are noted too, so Share knows a change made since. The
+    // roles are those of the library tank that was published, as Share reads them (a role box the
+    // publish dialog changed after the save is not on it, and is no change of it).
     const identity = partsIdentity(tank) ?? null;
-    const published = rolesName(roles);
+    const published = rolesOf(tank);
     updateProfile((p) =>
       recordPublished(p, tank.id, result.id, result.version, result.name, identity, published),
     );

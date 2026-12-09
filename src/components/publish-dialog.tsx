@@ -72,8 +72,7 @@ export function PublishDialog({
   target: PublishTarget;
   /** The player changed a role box here: the editor takes the same value into its Save step. */
   onRoles?: (roles: PublishRoles) => void;
-  /** The version went out, for the roles the code was marked with (the boxes as they were then). */
-  onPublished: (result: Published, roles: PublishRoles) => void;
+  onPublished: (result: Published) => void;
   onClose: () => void;
 }) {
   const { state } = useAccountState(session);
@@ -235,7 +234,7 @@ function Steps({
   onRoles?: (roles: PublishRoles) => void;
   busy: boolean;
   setBusy: (busy: boolean) => void;
-  onPublished: (result: Published, roles: PublishRoles) => void;
+  onPublished: (result: Published) => void;
   onClose: () => void;
 }) {
   const { design, tier } = target;
@@ -319,7 +318,7 @@ function Steps({
             note,
             ...(needsHandle ? { handle } : {}),
           });
-      onPublished(result, roles);
+      onPublished(result);
     } catch (failure) {
       const reason = publishFailure(failure, { onVersion: version !== null });
       setError(

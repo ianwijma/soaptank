@@ -142,7 +142,7 @@ export function EditorScreen({
       identity?: string;
       roles?: PublishedRoles;
     } | null;
-    onPublished: (tank: TankDesign, result: Published, roles: TankRoles) => void;
+    onPublished: (tank: TankDesign, result: Published) => void;
   };
   initial: TankDesign;
   /** The undo history of work taken up again; absent for a tank just opened. */
@@ -827,9 +827,9 @@ export function EditorScreen({
           target={publishing}
           onRoles={changeRoles}
           onClose={() => setPublishing(null)}
-          onPublished={(result, published) => {
+          onPublished={(result) => {
             setPublishing(null);
-            publish.onPublished(publishing.design, result, published);
+            publish.onPublished(publishing.design, result);
           }}
         />
       ) : null}
