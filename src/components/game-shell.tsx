@@ -236,6 +236,11 @@ interface EditorContext {
    */
   moved?: boolean;
   /**
+   * The tank the last Save wrote (outside a run). The editor that comes back from the arena on that
+   * very build is still saved (`EditorScreen`'s `savedBuild`), so a further Save writes no copy.
+   */
+  savedTank?: TankDesign;
+  /**
    * Opened as an unsaved copy of a tank that is not the library's (`editAsDraft`: a pasted code, a
    * workshop tank): a save is then the address's tank.
    */
@@ -1204,9 +1209,16 @@ export default function GameShell() {
    * last-used player tank (the basic one if there is none). The editor stays as it is in the
    * session; leaving the arena brings it back (`backToEditor`).
    */
-  function testFromEditor(tank: TankDesign) {
+  function testFromEditor(tank: TankDesign, work: EditorWork) {
     if (!editor) return;
-    arenaReturn.current = editor;
+    // The editor comes back as it is now: a saved build has no draft (a save ends it), so the work
+    // and its undo and redo are held here; any draft the session has is the same work.
+    arenaReturn.current = {
+      ...editor,
+      initial: work.design,
+      history: work.history,
+      redo: work.redo,
+    };
     if (drivableInArena(tank)) {
       setArenaChoice(tank);
       setArenaOpponent(null);
@@ -1460,7 +1472,9 @@ export default function GameShell() {
       workshopKey: undefined,
       draftCopy: undefined,
       // The draft a later edit makes is the saved tank's: that is the key a reload looks it up by.
-      ...(!inRun ? { slotTank: tank, draftKey: editorDraftKey(tank), moved: true } : {}),
+      ...(!inRun
+        ? { slotTank: tank, draftKey: editorDraftKey(tank), moved: true, savedTank: tank }
+        : {}),
       ...(!inRun
         ? {
             // (The id stays: it keys the mounted editor.)
@@ -2519,6 +2533,7 @@ export default function GameShell() {
           initialRedo={editor.redo}
           resumed={editor.resumed ?? false}
           unsaved={editor.unsaved}
+          savedBuild={editor.savedTank}
           backLabel={
             editor.returnTo === 'library'
               ? 'Library'

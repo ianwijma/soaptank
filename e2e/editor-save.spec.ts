@@ -201,7 +201,13 @@ test('an undo back to the saved build says saved again, so it is not saved twice
   expect(errors).toEqual([]);
 });
 
-test('after a save, a test in the arena and back finds the saved build', async ({ page }) => {
+// Replaces "after a save, a test in the arena and back finds the saved build", which asserted
+// `Save` after the way back. That pinned a rebuilt editor that forgot the save, so a second press
+// wrote a second library copy of the same build. The plan (E19, "Test … returns to the editor
+// exactly as it was") says the opposite: it was saved, and it is saved.
+test('after a save, a test in the arena and back leaves the build saved, and no second copy is written', async ({
+  page,
+}) => {
   const errors = watchForPageErrors(page);
   await openTank(page, fine);
   await nameButton(page).click();
@@ -215,7 +221,72 @@ test('after a save, a test in the arena and back finds the saved build', async (
   await page.goBack();
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(nameButton(page)).toHaveText('Brawler Two');
+  // As it was: saved, with nothing to save again.
+  await expect(saveButton(page)).toHaveText('Saved');
+  await expect(saveButton(page)).toBeDisabled();
+  await expect(header(page).getByText('Saved to library')).toBeVisible();
+  // The library holds the tank once.
+  await header(page).getByRole('button', { name: 'Library' }).click();
+  await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+  expect(await inLibrary(page, 'Brawler Two')).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('after a save, a test in the arena and back keeps the undo history, and a change is unsaved again', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page, fine);
+  // One edit before the save: a part removed, which undo takes back.
+  const spot = await at(page, { x: -60, y: 10 });
+  await page.mouse.click(spot.x, spot.y);
+  await expect(canvas(page)).toHaveAttribute('data-selected', '1');
+  await page.keyboard.press('Delete');
+  await expect(canvas(page)).toHaveAttribute('data-parts', String(fine.parts.length - 1));
+  await saveButton(page).click();
+  await expect(saveButton(page)).toHaveText('Saved');
+
+  await page.getByRole('button', { name: 'Test in arena', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible({ timeout: 30000 });
+  await page.goBack();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(canvas(page)).toHaveAttribute('data-parts', String(fine.parts.length - 1));
+  await expect(saveButton(page)).toHaveText('Saved');
+  // The undo history came back with it: undoing the removal makes the build unsaved, redo is saved.
+  const undo = header(page).getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(canvas(page)).toHaveAttribute('data-parts', String(fine.parts.length));
   await expect(saveButton(page)).toHaveText('Save');
+  await header(page).getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(canvas(page)).toHaveAttribute('data-parts', String(fine.parts.length - 1));
+  await expect(saveButton(page)).toHaveText('Saved');
+  expect(errors).toEqual([]);
+});
+
+test('a change after a save, a test in the arena and back: an undo to the saved build says saved', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page, fine);
+  await saveButton(page).click();
+  await expect(saveButton(page)).toHaveText('Saved');
+  const spot = await at(page, { x: -60, y: 10 });
+  await page.mouse.click(spot.x, spot.y);
+  await expect(canvas(page)).toHaveAttribute('data-selected', '1');
+  await page.keyboard.press('Delete');
+  await expect(saveButton(page)).toHaveText('Save');
+
+  await page.getByRole('button', { name: 'Test in arena', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible({ timeout: 30000 });
+  await page.goBack();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(canvas(page)).toHaveAttribute('data-parts', String(fine.parts.length - 1));
+  await expect(saveButton(page)).toHaveText('Save');
+  // As before the arena: the undo gives back the saved build, which is saved (so no second copy).
+  await header(page).getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(canvas(page)).toHaveAttribute('data-parts', String(fine.parts.length));
+  await expect(saveButton(page)).toHaveText('Saved');
   expect(errors).toEqual([]);
 });
 
