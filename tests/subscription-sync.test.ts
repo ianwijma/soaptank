@@ -475,6 +475,33 @@ describe('the subscription sync', () => {
     );
   });
 
+  test('a pack tank whose version is picked on one device is a normal subscription on the other, and stays when the pack is left', async () => {
+    const { workshop, a, b } = world();
+    const week = '2026-12-04';
+    for (const id of ['p1', 'p2']) workshop.add(id, 2);
+    a.profile = installPackProfile(a.profile, packOf(week, ['p1', 'p2'], 1), new Set(), T0).profile;
+    await a.sync();
+    await b.sync();
+    expect(b.held('p1')!.pack).toBe(week);
+
+    // A picks version 2 of p1: a picked version is the player's own, with no pack mark.
+    a.profile = pickVersionProfile(a.profile, answer('p1', 2, 2), T0 + 5 * MINUTE);
+    expect(a.held('p1')!.pack).toBeUndefined();
+    await a.sync();
+    await b.sync();
+    expect(b.held('p1')).toMatchObject({ version: 2, code: CODE(2) });
+    expect(b.held('p1')!.pack).toBeUndefined();
+    expect(b.held('p2')!.pack).toBe(week);
+
+    // B leaves the pack with nothing ticked: p2 goes, p1 stays on both devices.
+    b.profile = leavePackProfile(b.profile, new Set()).profile;
+    await b.sync();
+    await a.sync();
+    expect(b.ids()).toEqual(['p1']);
+    expect(a.ids()).toEqual(['p1']);
+    expect(await a.sync()).toMatchObject({ pushed: 0, pulled: 0, deleted: 0 });
+  });
+
   test('leaving the pack with nothing kept on one device empties the other, and nothing comes back', async () => {
     const { workshop, a, b } = world();
     const week = '2026-12-04';

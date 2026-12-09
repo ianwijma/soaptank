@@ -292,6 +292,7 @@
   "e2e": {
     "account-library.spec.ts": "engine",
     "account-login.spec.ts": "engine",
+    "account-subscriptions-pack.spec.ts": "engine",
     "account-subscriptions.spec.ts": "engine",
     "actor-artwork.spec.ts": "presentation",
     "actor-behaviors.spec.ts": "engine",
