@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { builtInTanks as tanks } from './helpers/built-in-tanks';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
-import { encodeFixtureBothRoles } from './helpers/tank-code';
+import { encodeFixtureBothRoles, encodeFixtureBuild } from './helpers/tank-code';
 import { SHIELDED, touch } from './helpers/touch';
 import { boxOf, waitForHud, withWorld } from './helpers/wide-window';
 
@@ -429,6 +429,159 @@ test('an enemy tank tried from its code stands in the field after a reload of th
   await expect.poll(standing).toEqual([foe.name]);
   expect(await withWorld(page, (world) => world.player.design.avatar as boolean)).toBe(true);
   expect(await libraryOf(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+// The pasted opponent next to a driven tank (plan, "Enter tank code": "held on the device as a
+// draft, so reloading ... the arena keeps it"). The address names one tank, so the opponent is
+// restored from the draft the device holds; no code goes into the address.
+const HELD_SUBSCRIPTION = {
+  id: 'held',
+  version: 2,
+  code: encodeFixtureBuild(tanks.avatar_defaults[1]),
+  name: 'Held tank',
+  handle: 'ann',
+  latestVersion: 2,
+  seenVersion: 2,
+  uses: 3,
+};
+/** A profile that follows one workshop tank; the workshop itself is out of reach. */
+async function withHeldTank(page: Page) {
+  await page.route(/^https:\/\/api-soaptank\.wijma\.cloud\//, (route) =>
+    route.abort('connectionrefused'),
+  );
+  await page.addInitScript((subscription) => {
+    // Only the first load seeds it: a reload keeps what the player did.
+    if (localStorage.getItem('soaptank.profile.v1') === null)
+      localStorage.setItem(
+        'soaptank.profile.v1',
+        JSON.stringify({
+          version: 10,
+          creatorHelpSeen: true,
+          tanks: [],
+          achievements: [],
+          progression: [],
+          nextTankId: 10000100,
+          settings: {},
+          subscriptions: [subscription],
+        }),
+      );
+  }, HELD_SUBSCRIPTION);
+}
+const standingFoes = (page: Page) =>
+  withWorld(page, (world) =>
+    world.field.enemies.map((tank: { design: { name: string } }) => tank.design.name),
+  );
+
+test('a pasted opponent next to a tank driven from a tried code is kept by a reload', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const driven = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  const foe = tanks.enemy_tanks[0];
+  await tryCodeInArena(page, driven.sourceCode);
+  await tryCodeInArena(page, foe.sourceCode);
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe(driven.name);
+
+  await reloadArena(page);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe(driven.name);
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+  // The address names the driven tank only, and holds no code.
+  expect(new URL(page.url()).search).toBe(`?tank=local:${driven.id}`);
+  expect(errors).toEqual([]);
+});
+
+test('a pasted opponent next to the library\'s "Try" of a followed tank is kept by a reload', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await withHeldTank(page);
+  await openGame(page);
+  await page.getByRole('button', { name: 'My tanks', exact: true }).click();
+  await page
+    .locator('.subscribed-tank')
+    .filter({ hasText: 'Held tank' })
+    .getByRole('button', { name: 'Try', exact: true })
+    .click();
+  await arenaShown(page);
+  const foe = tanks.enemy_tanks[0];
+  await tryCodeInArena(page, foe.sourceCode);
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+
+  await reloadArena(page);
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+  expect(new URL(page.url()).search).not.toContain('enemy');
+  expect(errors).toEqual([]);
+});
+
+test('a pasted opponent next to a workshop tank named in the address is kept by a reload', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await withHeldTank(page);
+  await page.goto('/arena?tank=held&version=2');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await arenaShown(page);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe('Held tank');
+  const foe = tanks.enemy_tanks[0];
+  await tryCodeInArena(page, foe.sourceCode);
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+  expect(new URL(page.url()).search).toBe('?tank=held&version=2');
+
+  await reloadArena(page);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe('Held tank');
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+  expect(new URL(page.url()).search).toBe('?tank=held&version=2');
+  expect(errors).toEqual([]);
+});
+
+test('a pasted opponent the player copied to the library is still put back by a reload', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const driven = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  const foe = tanks.enemy_tanks[0];
+  await tryCodeInArena(page, driven.sourceCode);
+  await tryCodeInArena(page, foe.sourceCode);
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+  // The same code, copied to the library: its draft ends (the library holds the tank as it is).
+  await button(page, 'Enter tank code').click();
+  const dialog = page.getByRole('dialog', { name: 'Enter tank code' });
+  await dialog.getByRole('textbox', { name: 'Tank code' }).fill(foe.sourceCode);
+  await dialog.getByRole('button', { name: 'COPY TO LIBRARY' }).click();
+  await expect.poll(async () => (await libraryOf(page)).length).toBe(1);
+
+  await reloadArena(page);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe(driven.name);
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+  expect(errors).toEqual([]);
+});
+
+test('a pasted opponent is not kept once the arena was left', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const driven = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  const foe = tanks.enemy_tanks[0];
+  await tryCodeInArena(page, driven.sourceCode);
+  await tryCodeInArena(page, foe.sourceCode);
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+  // Out to the menu and into the arena again, then a reload: a fresh arena has no opponent.
+  await page.getByRole('button', { name: 'Pause game' }).click();
+  await page
+    .getByRole('dialog', { name: 'Paused', exact: true })
+    .getByRole('button', { name: 'Main menu', exact: true })
+    .click();
+  await waitForMainMenu(page);
+  await enter(page);
+  expect(await standingFoes(page)).toEqual([]);
+  await reloadArena(page);
+  expect(await standingFoes(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
 
