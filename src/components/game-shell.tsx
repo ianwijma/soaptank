@@ -161,6 +161,7 @@ import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
 import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
 import { ownKey, stampLibrary } from '@/game/core/library-order';
+import { LINK_NOT_AN_ENEMY, wrongRoleFor } from '@/game/core/link-roles';
 import { VersionPicker } from './version-picker';
 import { AccountDialog, AccountPill, useAccountState } from './account-layer';
 import { ImportDialog } from './account-import';
@@ -1624,8 +1625,10 @@ export default function GameShell() {
    * is taken at once; a workshop tank is asked of the workshop (or the profile), the screen waits
    * for the answers, and an answer that comes in after the player went elsewhere is dropped.
    * A tank that cannot be had opens what a missing library tank does, with a message, and the
-   * other name still opens. A `tank=` that names an enemy-role tank is fought as the opponent, as
-   * it always was. "Try it" and "Fight it" on a workshop tank's page come here with a key each.
+   * other name still opens. A workshop tank named in the wrong role (an enemy tank as `tank=`, a
+   * player tank as `enemy=`) is refused the same way (decision 188); one marked for both is
+   * taken in either place. "Try it" and "Fight it" on a workshop tank's page come here with a key
+   * each.
    */
   function openArenaWith(tankKey: string | null, enemyKey: string | null) {
     const tankRef = workshopReferenceOfKey(tankKey),
@@ -1692,37 +1695,35 @@ export default function GameShell() {
       if (token !== openToken.current || answered !== liveSession.current) return;
       loading.current = 0;
       const failed = [tank, enemy].find((answer) => answer && answer.status !== 'ready');
-      if (failed && failed.status !== 'ready') {
-        const gone = failed.reason === 'not-found';
-        setAddressNotice(failed.message, gone, gone ? 'arena' : undefined);
-      }
+      // A tank named in the wrong role is refused (decision 188): the arena opens without it, as
+      // for a tank that could not be had.
+      const wrongTank = tank?.status === 'ready' && wrongRoleFor('tank', tank.design),
+        wrongEnemy = enemy?.status === 'ready' && wrongRoleFor('enemy', enemy.design);
+      const lost = failed && failed.status !== 'ready' ? failed : null;
+      const gone = lost?.reason === 'not-found';
+      const said = [
+        lost?.message ?? '',
+        wrongTank ? TANK_NOT_DRIVABLE : '',
+        wrongEnemy ? LINK_NOT_AN_ENEMY : '',
+      ].filter(Boolean);
+      if (said.length > 0) setAddressNotice(said.join(' '), gone, gone ? 'arena' : undefined);
       if (local) setArenaChoice(local);
       // (A restored opponent needs the driven workshop tank to have loaded and to be drivable.)
       if (restored && tankRef && !(tank?.status === 'ready' && drivableInArena(tank.design)))
         pasted = undefined;
       if (pasted) standOpponent(pasted);
-      if (tank?.status === 'ready') {
-        if (drivableInArena(tank.design)) {
-          setArenaChoice(tank.design);
-          // (The opponent a reload puts back stays: it stands beside this driven tank.)
-          if (!pasted) {
-            setArenaOpponent(null);
-            setArenaPasted(null);
-            opponentToPlace.current = false;
-          }
-        } else {
-          // An enemy tank named as the tank is fought: it stands in the field against the
-          // last-used player tank.
-          setArenaChoice(null);
+      // (An enemy tank named as the tank is refused above, and is not named by the address.)
+      if (tank?.status === 'ready' && !wrongTank) {
+        setArenaChoice(tank.design);
+        // (The opponent a reload puts back stays: it stands beside this driven tank.)
+        if (!pasted) {
+          setArenaOpponent(null);
           setArenaPasted(null);
-          setArenaOpponent({ ...tank.design, avatar: false, id: ARENA_EDITOR_TEST_ID });
-          opponentToPlace.current = true;
+          opponentToPlace.current = false;
         }
-        // An enemy-role tank named as the tank is dropped for the opponent `enemy=` names: the
-        // address does not name what is not in the field.
-        setArenaTankKey(drivableInArena(tank.design) || enemy?.status !== 'ready' ? tankKey : null);
+        setArenaTankKey(tankKey);
       }
-      if (enemy?.status === 'ready') {
+      if (enemy?.status === 'ready' && !wrongEnemy) {
         // The opponent stands in the field as an enemy whatever roles the tank is marked for (a
         // tank for both stands there with `avatar` off).
         setArenaOpponent({ ...enemy.design, avatar: false, id: ARENA_EDITOR_TEST_ID });

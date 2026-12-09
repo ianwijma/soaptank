@@ -215,15 +215,21 @@ test('the arena asks the workshop for a version the player does not hold, once, 
   expect(errors).toEqual([]);
 });
 
-test('an enemy tank from the workshop is fought in the arena', async ({ page }) => {
+// Replaces "an enemy tank from the workshop is fought in the arena", which pinned that a `tank=`
+// that names an enemy-role tank stands it in the field with no message. Decision 188 (maintainer,
+// 2026-12-09): a link that names a tank in the wrong role is refused with a message and the arena
+// opens without that tank. The new cases are in `e2e/arena-link-roles.spec.ts`.
+test('an enemy tank named as `tank=` is refused with a message, and the arena opens without it (decision 188)', async ({
+  page,
+}) => {
   const errors = watchForPageErrors(page);
   await fakeWorkshop(page, { foe: { code: ENEMY_CODE, latest: 1 } });
   await withProfile(page);
   await page.goto('/arena?tank=foe');
   await pressPlay(page);
   await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
-  expect(where(page)).toEqual({ path: '/arena', tank: 'foe', version: null });
-  await expect(notice(page)).toHaveCount(0);
+  await expect(notice(page)).toContainText('enemy tank and cannot be driven');
+  expect(where(page)).toEqual({ path: '/arena', tank: null, version: null });
   expect(errors).toEqual([]);
 });
 

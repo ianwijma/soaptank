@@ -3,7 +3,7 @@ import { builtInTanks } from './helpers/built-in-tanks';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
-import { encodeFixtureBuild, partsIdentityOf } from './helpers/tank-code';
+import { encodeFixtureBothRoles, partsIdentityOf } from './helpers/tank-code';
 
 // Share gives the workshop link of a published tank (docs/v2-plan.md, section 4, "Share button";
 // step 9, rows D5 and F5), and the code only when the tank is not published or was changed since:
@@ -27,7 +27,9 @@ const tanks = [
 const subscription = {
   id: 'duck',
   version: 6,
-  code: encodeFixtureBuild(builtInTanks.avatar_defaults[4]),
+  // Marked for both roles, so that it can be driven (`tank=duck`) and stand as the opponent
+  // (`enemy=duck`): the arena refuses a tank named in the wrong role (decision 188).
+  code: encodeFixtureBothRoles(builtInTanks.avatar_defaults[4]),
   name: 'Rubber Duck',
   handle: 'bubblesmith',
   latestVersion: 7,
