@@ -462,7 +462,6 @@ export function EditorPlaced({
       </p>
       <p className="editor-placed-help">
         <span>Ctrl-click or Shift-click selects several. Drag a grip to reorder.</span>
-        <span>Right-click for the menu; on a touch screen press and hold.</span>
       </p>
       {menu ? (
         <EditorRowMenu

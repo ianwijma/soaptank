@@ -141,6 +141,24 @@ test('the list shows the front first with names, counts and a mirror mark; searc
   expect(errors).toEqual([]);
 });
 
+// Decision 190 (the hint decision 159 ruled out): the list does not say how to open the menu. The
+// right-click and the press and hold themselves keep working (the tests below).
+test('the list has no hint line about the menu, and a right-click still opens it (decision 190)', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openTank(page, overlap);
+  const list = page.locator('.editor-placed');
+  await expect(list).not.toContainText(/right-click/i);
+  await expect(list).not.toContainText(/press and hold/i);
+  await expect(list).not.toContainText('for the menu');
+  // The line about selecting several and reordering stays.
+  await expect(list).toContainText('Ctrl-click or Shift-click selects several.');
+  await row(page, 'solo').locator('.editor-row-main').click({ button: 'right' });
+  await expect(menu(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('rows that scroll out of sight in front are counted', async ({ page }) => {
   const errors = watchForPageErrors(page);
   const many = Array.from({ length: 30 }, (_, i) =>
