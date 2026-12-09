@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
+import { withBothRoleMarks } from './helpers/tank-code';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 
 // The workshop's tank page (step 9, row G6): a live drawing between the editor's docks, the actions
@@ -205,7 +206,13 @@ test('Fight it on a tank marked for both roles stands it in the field as the opp
   page,
 }) => {
   const both = CARDS.find((c) => c.usableByPlayer && c.usableAsEnemy)!;
-  await fakeWorkshop(page, CARDS);
+  // The workshop takes a tank's marks from its code (`server/src/tank-submission.ts`): this card's
+  // code marks both roles, as its card says. (Decision 188: the arena refuses a link that names a
+  // tank in the wrong role, by the marks of its code.)
+  await fakeWorkshop(
+    page,
+    CARDS.map((card) => (card === both ? { ...card, code: withBothRoleMarks(card.code) } : card)),
+  );
   await openTank(page, `/workshop/tank/${both.id}`);
   await action(page, 'fight').click();
   // "Fight it" names the tank as the opponent (`enemy=`, decision 3), not as the tank to drive.

@@ -66,6 +66,16 @@ export const encodeFixtureBuild = (tank: TankDesign) =>
     ],
     { input: JSON.stringify(tank), encoding: 'utf8' },
   ).trim();
+/** The same build as a code in the new format that marks both roles (the workshop's marks come from the code). */
+export const withBothRoleMarks = (code: string) =>
+  execFileSync(
+    'bun',
+    [
+      '-e',
+      "import { decodeBuildCode, encodeBuildCode } from './src/game/core/tank-code-v2'; console.log(encodeBuildCode({ ...decodeBuildCode(await Bun.stdin.text()), enemy: true, player: true }));",
+    ],
+    { input: code, encoding: 'utf8' },
+  ).trim();
 /** The two role marks of a code in the new format, read with the production codec in Bun. */
 export const marksOfCode = (code: string): { enemy: boolean; player: boolean } =>
   JSON.parse(
