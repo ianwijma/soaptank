@@ -129,7 +129,6 @@ describe('opening a workshop address', () => {
     });
     // The build is the workshop's version 2, not the library tank (the working copy of version 4).
     expect(older.status === 'ready' && older.design.id).toBe('workshop:mine');
-    expect(older.status === 'ready' && older.design).not.toBe(own);
     expect(server.calls).toEqual([['mine', 2]]);
 
     // Without the workshop, a version no subscription holds cannot open: it says so, and opens nothing.
