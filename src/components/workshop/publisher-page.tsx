@@ -18,7 +18,7 @@ import {
 import { BubbleText } from '../ui';
 import { FilterBand } from './filter-band';
 import { ChangeHandleDialog } from './publisher-dialogs';
-import { ShareLinkDialog } from './tank-dialogs';
+import { ShareLinkPanel } from '../share-panel';
 import { WorkshopTankCard } from './tank-card';
 import { useScrollToMore, useWorkshopList } from './use-workshop-list';
 import { useOwnPage, useWorkshopPublisher } from './use-workshop-publisher';
@@ -269,10 +269,12 @@ export function PublisherPage({
         <div ref={end} className="wk-end" aria-hidden="true" />
       </div>
       {sharing ? (
-        <ShareLinkDialog
+        <ShareLinkPanel
           kind="publisher"
+          dialogTitle="Share this page"
+          title={handle}
+          explanation={`Anyone with this link sees ${handle}'s tanks.`}
           link={publisherLink(location.origin, id, null)}
-          tankName={handle}
           onClose={() => setSharing(false)}
         />
       ) : null}

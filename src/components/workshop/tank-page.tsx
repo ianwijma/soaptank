@@ -17,7 +17,8 @@ import {
 } from '@/game/core/workshop-tank-page';
 import { TankPreview } from '../tank-preview';
 import { usePhoneUpright } from '../editor/use-phone-upright';
-import { PlayNowDialog, ReportDialog, ShareLinkDialog, UnsubscribeDialog } from './tank-dialogs';
+import { PlayNowDialog, ReportDialog, UnsubscribeDialog } from './tank-dialogs';
+import { ShareLinkPanel } from '../share-panel';
 import { useCardDesign } from './use-card-design';
 import { useWorkshopTank } from './use-workshop-tank';
 import { WorkshopNotice } from './workshop-notice';
@@ -326,9 +327,12 @@ function TankDocks({
         />
       ) : null}
       {dialog === 'share' ? (
-        <ShareLinkDialog
+        <ShareLinkPanel
+          kind="tank"
+          dialogTitle="Share this tank"
+          title={tank.name}
+          explanation={`Anyone with this link sees ${tank.name} in the workshop.`}
           link={tankLink(location.origin, tank.id, shown)}
-          tankName={tank.name}
           onClose={() => setDialog(null)}
         />
       ) : null}

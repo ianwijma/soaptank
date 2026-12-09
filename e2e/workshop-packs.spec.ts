@@ -143,12 +143,22 @@ test('an unreachable workshop says so and tries again on the button', async ({ p
   await expect(page.getByTestId('pack-title')).toHaveText('Week 49');
 });
 
-test("Share copies the pack's link", async ({ page, context }) => {
+// Replaces "Share copies the pack's link" (it copied at once, with no panel): on a desktop Share
+// now shows the link in the one Share panel, and COPY LINK copies the same link.
+test("Share shows the pack's link in the panel, and COPY LINK copies it", async ({
+  page,
+  context,
+}) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await setUp(page);
   await openWorkshop(page, `/workshop/packs/${WEEKS[1]}`);
   await page.getByRole('button', { name: 'Share' }).click();
-  await expect(page.getByTestId('share-note')).toHaveText('Link copied');
+  const dialog = page.getByRole('dialog', { name: 'Share this pack', exact: true });
+  await expect(dialog.getByLabel('Pack link')).toHaveValue(
+    `${new URL(page.url()).origin}/workshop/packs/${WEEKS[1]}`,
+  );
+  await dialog.getByRole('button', { name: 'COPY LINK' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Pack link copied.');
   const link = await page.evaluate(() => navigator.clipboard.readText());
   expect(link).toBe(`${new URL(page.url()).origin}/workshop/packs/${WEEKS[1]}`);
 });

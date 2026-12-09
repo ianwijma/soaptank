@@ -115,9 +115,12 @@ test('a subscribed tank is read-only: the mark, the version, and the version but
     'true',
   );
   await expect(duck.getByRole('button', { name: 'Unsubscribe' })).toBeVisible();
-  // No Edit, JSON, Share or Delete on a tank that is not the player's.
-  for (const name of ['Edit', 'JSON', 'Share', 'Delete'])
+  // No Edit, JSON or Delete on a tank that is not the player's. Share is there now (plan, "Share
+  // button": library entries; it was in this list before audit 5, row 6): it gives the link of the
+  // version held (`e2e/share-everywhere.spec.ts`).
+  for (const name of ['Edit', 'JSON', 'Delete'])
     await expect(duck.getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect(duck.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
 });
 
 test('Delete asks to confirm, and Unsubscribe too', async ({ page }) => {

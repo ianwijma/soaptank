@@ -11,7 +11,7 @@ import { tankLink } from '@/game/core/workshop-tank-page';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import { versionButtonLabel } from '@/game/core/version-picker';
 import { subscriptionDesign, type CopyResult } from '@/game/services/workshop-library';
-import { SharePanel } from './share-panel';
+import { SharePanel, ShareLinkPanel } from './share-panel';
 import { TankCodeDialog } from './tank-code-dialog';
 import { TierRow } from './workshop/filter-band';
 import { WorkshopTankCard } from './workshop/tank-card';
@@ -91,6 +91,9 @@ export function TankLibrary({
     [deleting, setDeleting] = useState<TankDesign | null>(null),
     [pasting, setPasting] = useState(false),
     [sharing, setSharing] = useState<TankDesign | null>(null),
+    // A subscribed tank's Share (plan, "Share button": library entries): the workshop link of the
+    // version held, the one the card shows.
+    [sharingSubscription, setSharingSubscription] = useState<Subscription | null>(null),
     [leaving, setLeaving] = useState<string | null>(null),
     [notice, setNotice] = useState(''),
     // The tier row (decision 130): "All" until the player picks a tier.
@@ -250,6 +253,13 @@ export function TankLibrary({
                         Try
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      className="wk-link"
+                      onClick={() => setSharingSubscription(entry.subscription)}
+                    >
+                      Share
+                    </button>
                     {design && onCopy ? (
                       <button
                         type="button"
@@ -313,6 +323,16 @@ export function TankLibrary({
           onEdit={onEditCode ?? onEdit}
           onReference={onReference}
           onClose={() => setPasting(false)}
+        />
+      ) : null}
+      {sharingSubscription ? (
+        <ShareLinkPanel
+          kind="tank"
+          dialogTitle="Share tank"
+          title={sharingSubscription.name}
+          explanation="Anyone with this link sees the tank in the workshop."
+          link={tankLink(location.origin, sharingSubscription.id, sharingSubscription.version)}
+          onClose={() => setSharingSubscription(null)}
         />
       ) : null}
       {sharing && give ? (
