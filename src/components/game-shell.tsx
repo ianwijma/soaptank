@@ -15,7 +15,12 @@ import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { STARTER } from '@/game/data/catalog';
 import { newEnemyTank } from '@/game/simulation/new-tank';
 import { World } from '@/game/simulation/world';
-import { arenaEnemy, arenaLibraryEnemies, arenaSpawnPoint } from '@/game/simulation/arena';
+import {
+  arenaEnemy,
+  arenaEnemySources,
+  arenaSpawnPoint,
+  type ArenaEnemySources,
+} from '@/game/simulation/arena';
 import {
   ARENA_EDITOR_TEST_ID,
   ARENA_SPAWN_DISTANCE,
@@ -333,6 +338,8 @@ export default function GameShell() {
   // The tank entered from a code that stands in the field as that opponent, as it was entered: the
   // device holds it as a draft, and the address names it by its id (`shownTank`).
   const [arenaPasted, setArenaPasted] = useState<TankDesign | null>(null);
+  /** The arena's spawn list by source, as it was when its World began. */
+  const [arenaEnemies, setArenaEnemies] = useState<ArenaEnemySources | undefined>();
   // The editor a test in the arena started from: leaving the arena returns to it, with its work.
   const arenaReturn = useRef<EditorContext | null>(null);
   // The editor a quick-play run started from (F7): leaving the run returns to it, with its work.
@@ -917,9 +924,15 @@ export default function GameShell() {
   function startArena(current: Profile) {
     // A tank tested from the editor is the opponent as it is in the editor, beside the library's.
     const library = arenaOpponent ? [arenaOpponent, ...current.tanks] : current.tanks;
+    // The enemy tanks of the arena's opponent list (the library's, the subscribed ones and the
+    // weekly pack's, each at the version held); there are no waves to use them.
+    const enemies = arenaEnemySources(
+      library,
+      subscribedEnemyDesigns(current.subscriptions, 'chosen'),
+      subscribedEnemyDesigns(current.subscriptions, 'pack'),
+    );
     const next = new World(
-      // The library's enemy tanks, for the arena's opponent list; there are no waves to use them.
-      arenaLibraryEnemies(library),
+      enemies.all,
       [arenaTank(current.progression, STARTER, arenaChoice)],
       undefined,
       stage.effects,
@@ -948,6 +961,7 @@ export default function GameShell() {
     startingWorld.current = next;
     keeper.current = null;
     setPace(1);
+    setArenaEnemies(enemies);
     setWorld(next);
     setMusicRequest({ mode: 'game' });
   }
@@ -2124,6 +2138,9 @@ export default function GameShell() {
                 (world.mode === 'playing' || world.mode === 'paused') ? (
                   <ArenaPanel
                     world={world}
+                    enemies={arenaEnemies}
+                    subscribedEnemies={subscribedEnemies}
+                    weeklyEnemies={weeklyEnemies}
                     shown={world.mode === 'playing'}
                     stickHeld={stickHeld}
                     open={device.kind !== 'phone'}
