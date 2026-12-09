@@ -120,9 +120,29 @@ for (const [place, open] of Object.entries(places)) {
     expect(await readEditorParts(page)).toEqual(parts);
     expect((await stored(page)).tanks).toHaveLength(1);
   });
+
+  test(`a tank opened from the ${place}, reloaded and then saved, is the saved tank at the next reload`, async ({
+    page,
+  }) => {
+    await open(page);
+    await openCodeInEditor(page, pasted.sourceCode);
+    // The editor was opened by the address after this reload, not from the window: still an unsaved
+    // copy, whose save is the address's tank.
+    await reload(page);
+    const parts = await readEditorParts(page);
+    await save(page);
+    const [saved] = (await stored(page)).tanks;
+    await expect.poll(() => path(page)).toBe(`/editor?tank=local:${saved.id}`);
+
+    await reload(page);
+    expect(path(page)).toBe(`/editor?tank=local:${saved.id}`);
+    await expect(rename(page)).toContainText(pasted.name);
+    expect(await readEditorParts(page)).toEqual(parts);
+    expect((await stored(page)).tanks).toHaveLength(1);
+  });
 }
 
-test('a pasted tank and a workshop tank with the same build are two drafts: a reload opens the one the address names', async ({
+test('a pasted tank and a workshop tank with the same build are two drafts, each found again by its own address', async ({
   page,
 }) => {
   const cards = fakeCards(40);
@@ -153,4 +173,12 @@ test('a pasted tank and a workshop tank with the same build are two drafts: a re
   await reload(page);
   expect(path(page)).toBe(pastedAddress);
   await expect(rename(page)).not.toHaveText(card.name);
+
+  // The workshop tank's draft is still held, under its own address.
+  await page.goto(workshopAddress);
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
+  await waitForEditorView(page);
+  await expect(rename(page)).toHaveText(card.name);
+  expect(path(page)).toBe(workshopAddress);
 });

@@ -1527,11 +1527,12 @@ export default function GameShell() {
     if (workshopReferenceOfKey(id)) return openWorkshopTank(id);
     const kept = library.current.find((own) => own.id === id);
     if (kept) return edit(kept, false, false);
-    // A tank entered from a code is held as a draft, which the address names by the tank's id.
+    // A tank entered from a code is held as a draft, which the address names by the tank's id. It
+    // is still an unsaved copy, as when it was opened (`editAsDraft`): a save is the address's tank.
     const draft = Object.entries(drafts.current).find(
       ([key, held]) => held.base.id === id && editorDraftKey(held.base) === key,
     );
-    if (draft) return edit(draft[1].base, false, false);
+    if (draft) return edit(draft[1].base, false, false, undefined, true);
     setAddressNotice(TANK_NOT_FOUND);
     edit(newEnemyTank(author), false, true);
   }
