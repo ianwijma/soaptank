@@ -35,6 +35,20 @@ export interface PublishedLink {
 /** The two role marks of a tank as one word: usable as an enemy, by the player, or both. */
 export type PublishedRoles = 'enemy' | 'player' | 'both';
 const ROLES: readonly string[] = ['enemy', 'player', 'both'];
+
+/**
+ * The version label under the editor's tank name (plan, workstream E, "Top left": "The tank's name
+ * and its current version … A tank that was never published shows 'Not published'"): the newest
+ * version the player published, written as the tank page writes a version ("v3"). A tank changed
+ * since (parts or roles) keeps showing that version: it is the current published one, and the
+ * editor's Publish is what makes the next. No version, or one that is no version number, is "Not
+ * published".
+ */
+export function versionLabel(version: number | null | undefined): string {
+  return typeof version === 'number' && Number.isInteger(version) && version >= 1
+    ? `v${version}`
+    : 'Not published';
+}
 export function rolesName(marks: { enemy: boolean; player: boolean }): PublishedRoles | undefined {
   return marks.enemy && marks.player
     ? 'both'

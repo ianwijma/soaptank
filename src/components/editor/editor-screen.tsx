@@ -716,6 +716,8 @@ export function EditorScreen({
         // A run's edit keeps no draft (Back drops it), so the bar does not say one is kept.
         draft={run ? 'none' : deviceFailed ? 'unsaved' : resumed || touched ? 'saved' : 'none'}
         saved={saved}
+        // A run's edit is no published tank's: it carries no link (`publish` is absent).
+        version={publish?.link?.version}
         save={{
           state: saved ? 'saved' : saveReason ? 'blocked' : 'ready',
           reason: saveReason ?? '',
