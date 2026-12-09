@@ -241,9 +241,9 @@ interface UpgradeContext {
   tanks: UsableTank[];
   suggested: TankDesign[];
 }
-/** What a link to a tank says when the library does not have it (the workshop comes later). */
+/** What a link to a tank says when the library does not have it (the notice offers the workshop). */
 const TANK_NOT_FOUND =
-  'This tank is not in your library, so the link opens a new tank. Tanks of other players will be in the workshop.';
+  'This tank is not in your library, so the link opens a new tank. The workshop may have it.';
 const TANK_NOT_DRIVABLE =
   'This tank is an enemy tank and cannot be driven. The arena opens with the tank you used last.';
 export default function GameShell() {
@@ -385,7 +385,10 @@ export default function GameShell() {
   // profile, before the state that holds it is drawn.
   const library = useRef<TankDesign[]>([]);
   // What a link to a tank of the library found: the tank is not there (or not for this screen).
-  const [addressNotice, setAddressNotice] = useState('');
+  // A tank that is gone or not on this device offers the workshop (plan, "Removed or missing tanks").
+  const [addressNotice, setAddressNoticeState] = useState({ text: '', workshop: false });
+  const setAddressNotice = (text: string, workshop = false) =>
+    setAddressNoticeState({ text, workshop });
   // Play started without being able to write the profile: changes may not be saved.
   const [startUnsaved, setStartUnsaved] = useState(false);
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
@@ -1547,7 +1550,7 @@ export default function GameShell() {
       ([key, held]) => held.base.id === id && editorDraftKey(held.base) === key,
     );
     if (draft) return edit(draft[1].base, false, false, undefined, true);
-    setAddressNotice(TANK_NOT_FOUND);
+    setAddressNotice(TANK_NOT_FOUND, true);
     edit(newEnemyTank(author), false, true);
   }
   /**
@@ -1575,7 +1578,7 @@ export default function GameShell() {
       if (token !== openToken.current || answered !== liveSession.current) return;
       loading.current = 0;
       if (loaded.status !== 'ready') {
-        setAddressNotice(loaded.message);
+        setAddressNotice(loaded.message, loaded.reason === 'not-found');
         edit(newEnemyTank(held.name), false, true);
         return;
       }
@@ -1608,7 +1611,8 @@ export default function GameShell() {
       if (kept && drivableInArena(kept)) local = kept;
       else if (!kept && drafted && drivableInArena(drafted)) local = drafted;
       else if (!kept && drafted) pasted = drafted;
-      else setAddressNotice(kept ? TANK_NOT_DRIVABLE : TANK_NOT_FOUND);
+      else if (kept) setAddressNotice(TANK_NOT_DRIVABLE);
+      else setAddressNotice(TANK_NOT_FOUND, true);
     }
     // At the start, the address opens in the same step that loads the profile, before the state
     // holds it: the profile just loaded is the one to look in.
@@ -1655,7 +1659,8 @@ export default function GameShell() {
       if (token !== openToken.current || answered !== liveSession.current) return;
       loading.current = 0;
       const failed = [tank, enemy].find((answer) => answer && answer.status !== 'ready');
-      if (failed && failed.status !== 'ready') setAddressNotice(failed.message);
+      if (failed && failed.status !== 'ready')
+        setAddressNotice(failed.message, failed.reason === 'not-found');
       if (local) setArenaChoice(local);
       // (A restored opponent needs the driven workshop tank to have loaded and to be drivable.)
       if (restored && tankRef && !(tank?.status === 'ready' && drivableInArena(tank.design)))
@@ -2500,7 +2505,18 @@ export default function GameShell() {
           shown={showsUpdateNotice({ ...updateState, updateReady }) && !updateDialogShown}
           onReload={() => appUpdate.apply()}
         />
-        <AddressNotice text={addressNotice} onDismiss={() => setAddressNotice('')} />
+        <AddressNotice
+          text={addressNotice.text}
+          onDismiss={() => setAddressNotice('')}
+          onWorkshop={
+            addressNotice.workshop
+              ? () => {
+                  setAddressNotice('');
+                  openWorkshopFrom('menu');
+                }
+              : undefined
+          }
+        />
         <KeysNotice
           text={
             updateState.onMainMenu && profile && !profile.unsetKeysNoticeDismissed

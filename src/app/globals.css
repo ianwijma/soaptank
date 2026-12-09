@@ -379,6 +379,20 @@ p {
   line-height: 1.5;
   white-space: normal;
 }
+/* Two buttons (the workshop, dismiss) do not squeeze the sentence on a narrow window: they drop
+   under it. */
+.address-notice {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.address-notice > span {
+  flex: 1 1 14em;
+}
+@media (max-width: 600px) {
+  .address-notice > span {
+    flex-basis: 100%;
+  }
+}
 .main-stage {
   position: relative;
   width: var(--visible-width);
