@@ -445,12 +445,15 @@ const HELD_SUBSCRIPTION = {
   seenVersion: 2,
   uses: 3,
 };
-/** A profile that follows one workshop tank; the workshop itself is out of reach. */
-async function withHeldTank(page: Page) {
+/**
+ * A profile that follows some workshop tanks; the workshop itself is out of reach (every call to
+ * its server is refused, so a call a spec did not expect shows as a failed request).
+ */
+async function withSubscriptions(page: Page, subscriptions: Record<string, unknown>[]) {
   await page.route(/^https:\/\/api-soaptank\.wijma\.cloud\//, (route) =>
     route.abort('connectionrefused'),
   );
-  await page.addInitScript((subscription) => {
+  await page.addInitScript((held) => {
     // Only the first load seeds it: a reload keeps what the player did.
     if (localStorage.getItem('soaptank.profile.v1') === null)
       localStorage.setItem(
@@ -463,11 +466,12 @@ async function withHeldTank(page: Page) {
           progression: [],
           nextTankId: 10000100,
           settings: {},
-          subscriptions: [subscription],
+          subscriptions: held,
         }),
       );
-  }, HELD_SUBSCRIPTION);
+  }, subscriptions);
 }
+const withHeldTank = (page: Page) => withSubscriptions(page, [HELD_SUBSCRIPTION]);
 const standingFoes = (page: Page) =>
   withWorld(page, (world) =>
     world.field.enemies.map((tank: { design: { name: string } }) => tank.design.name),
@@ -582,6 +586,87 @@ test('a pasted opponent is not kept once the arena was left', async ({ page }) =
   expect(await standingFoes(page)).toEqual([]);
   await reloadArena(page);
   expect(await standingFoes(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+// The spawn list also offers the subscribed tanks and the weekly pack's tanks that are marked usable
+// as an enemy (plan, workstream F "Opponents"; role rule of workstream G; decision 160).
+const follow = (id: string, name: string, code: string, over: Record<string, unknown> = {}) => ({
+  id,
+  version: 3,
+  code,
+  name,
+  handle: 'ann',
+  latestVersion: 3,
+  seenVersion: 3,
+  uses: 2,
+  ...over,
+});
+
+test('the spawn list offers followed and weekly-pack tanks marked as an enemy, and spawns them', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  const [foeOne, foeTwo] = tanks.enemy_tanks;
+  const calls: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith('https://api-soaptank.wijma.cloud/')) calls.push(request.url());
+  });
+  await withSubscriptions(page, [
+    follow('chosen', 'Followed foe', encodeFixtureBuild(foeOne)),
+    follow('driver', 'Followed driver', encodeFixtureBuild(tanks.avatar_defaults[1])),
+    follow('both', 'Followed both', encodeFixtureBothRoles(foeTwo)),
+    follow('packed', 'Pack foe', encodeFixtureBuild(foeTwo), { pack: '2026-12-07' }),
+  ]);
+  await openGame(page);
+  await enter(page);
+  const select = panel(page).getByRole('combobox', { name: 'Enemy' });
+  const options = (group: string) => select.locator(`optgroup[label="${group}"] option`);
+  // A tank for the player alone is not an opponent; one for both roles is (decision 160).
+  await expect(options('Subscribed tanks')).toHaveText(['Followed foe', 'Followed both']);
+  await expect(options('Weekly pack')).toHaveText(['Pack foe']);
+  await expect(select.locator('optgroup[label="My tanks"]')).toHaveCount(0);
+  await expect(select.locator('option', { hasText: 'Followed driver' })).toHaveCount(0);
+
+  for (const id of ['workshop:chosen', 'workshop:both', 'workshop:packed']) {
+    await select.selectOption(id);
+    await button(page, 'Spawn enemy').click();
+  }
+  await expect
+    .poll(() =>
+      withWorld(page, (world) =>
+        world.field.enemies.map((tank: { design: { id: string; avatar: boolean } }) => [
+          tank.design.id,
+          tank.design.avatar,
+        ]),
+      ),
+    )
+    .toEqual([
+      ['workshop:chosen', false],
+      ['workshop:both', false],
+      ['workshop:packed', false],
+    ]);
+  // The list is made from the profile alone: the only calls are the app's own checks of what the
+  // player follows (the tanks still exist, the weekly packs), none is made for a tank to spawn.
+  expect(calls.map((url) => new URL(url).pathname)).toEqual(['/exists', '/packs']);
+  expect(errors).toEqual([]);
+});
+
+test('the spawn list holds nothing of the workshop for a player who follows nothing', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  const calls: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith('https://api-soaptank.wijma.cloud/')) calls.push(request.url());
+  });
+  await openGame(page);
+  await enter(page);
+  const select = panel(page).getByRole('combobox', { name: 'Enemy' });
+  await expect(select.locator('optgroup')).toHaveText(/./);
+  await expect(select.locator('optgroup[label="Subscribed tanks"]')).toHaveCount(0);
+  await expect(select.locator('optgroup[label="Weekly pack"]')).toHaveCount(0);
+  expect(calls).toEqual([]);
   expect(errors).toEqual([]);
 });
 

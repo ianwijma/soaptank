@@ -15,6 +15,7 @@
     "arena-opponent.test.ts": "engine",
     "app-update.test.ts": "engine",
     "arena-screen.test.ts": "engine",
+    "arena-enemy-sources.test.ts": "engine",
     "arena.test.ts": "engine",
     "art-buckets.test.ts": "presentation",
     "art-clip.test.ts": "presentation",

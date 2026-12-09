@@ -91,6 +91,49 @@ export const arenaLibraryEnemies = (library: readonly TankDesign[]) =>
       library.findIndex((other) => other.id === design.id) === index,
   );
 
+/** The arena's spawn list by source, after the built-in roster. */
+export interface ArenaEnemySources {
+  /** The player's own enemy-role tanks (the library). */
+  mine: TankDesign[];
+  /** The subscribed tanks the player chose, marked usable as an enemy, at the version held. */
+  subscribed: TankDesign[];
+  /** The tanks that still carry the weekly pack's mark, the same way. */
+  weekly: TankDesign[];
+  /** All of them, in list order: what the arena's World knows as its enemies. */
+  all: TankDesign[];
+}
+
+/**
+ * What the arena can spawn besides the built-in roster (plan, workstream F; role rule, workstream
+ * G): the library's enemy-role tanks, then the subscribed ones and the weekly pack's, each marked
+ * usable as an enemy. `subscribed` and `weekly` are `subscribedEnemyDesigns` of the profile's
+ * subscriptions, so a tank for both roles is offered (decision 160) and each is at the version
+ * held; a tank that is not held is not in them. A design is listed once, in the first source that
+ * has its id, and never when a built-in design has it. A player tank is never listed.
+ */
+export function arenaEnemySources(
+  library: readonly TankDesign[],
+  subscribed: readonly TankDesign[] = [],
+  weekly: readonly TankDesign[] = [],
+): ArenaEnemySources {
+  const mine = arenaLibraryEnemies(library);
+  const taken = new Set(mine.map((design) => design.id));
+  const fresh = (source: readonly TankDesign[]) =>
+    arenaLibraryEnemies(source).filter((design) => {
+      if (taken.has(design.id)) return false;
+      taken.add(design.id);
+      return true;
+    });
+  const followed = fresh(subscribed);
+  const packed = fresh(weekly);
+  return {
+    mine,
+    subscribed: followed,
+    weekly: packed,
+    all: [...mine, ...followed, ...packed],
+  };
+}
+
 /**
  * Whether an enemy spawned at `at` is still inside the field after its first move, by the rule
  * that removes one outside it. One spawned further out would die at once and count as a kill.

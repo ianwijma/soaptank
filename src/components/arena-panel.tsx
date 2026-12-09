@@ -43,6 +43,8 @@ const PACE_NAMES: Record<Pace, [string, string]> = {
  */
 export function ArenaPanel({
   world,
+  subscribedEnemies = [],
+  weeklyEnemies = [],
   shown = true,
   stickHeld,
   open: startsOpen,
@@ -58,6 +60,13 @@ export function ArenaPanel({
   onRestart,
 }: {
   world: World;
+  /**
+   * The subscribed tanks the player chose and the weekly pack's, marked usable as an enemy: which
+   * of the World's spawn list each belongs to. The World's own list decides what is offered, so a
+   * tank not held when the arena began is not.
+   */
+  subscribedEnemies?: readonly TankDesign[];
+  weeklyEnemies?: readonly TankDesign[];
   /**
    * Whether the panel itself shows. While the game is paused it does not, but its windows stay,
    * so a code being typed survives a switch to another app (which pauses the game).
@@ -86,8 +95,15 @@ export function ArenaPanel({
   /** What shows now. A held stick folds it without changing what the player chose. */
   const unfolded = open && !stickHeld;
   const [enemy, setEnemy] = useState(ENEMIES[0].id);
-  /** The library's enemy tanks, listed after the built-in roster. */
-  const library = arenaLibraryEnemies(world.localTanks);
+  /** The enemy tanks, listed after the built-in roster: the player's own, then the followed ones. */
+  const listed = arenaLibraryEnemies(world.localTanks);
+  const inGroup = (group: readonly TankDesign[]) => {
+    const ids = new Set(group.map((design) => design.id));
+    return listed.filter((design) => ids.has(design.id));
+  };
+  const followed = inGroup(subscribedEnemies);
+  const packed = inGroup(weeklyEnemies).filter((design) => !followed.includes(design));
+  const library = listed.filter((design) => !followed.includes(design) && !packed.includes(design));
   // What Share gives, worked out once when it is pressed (it hashes the tank's parts).
   const [sharing, setSharing] = useState<ArenaShare | null>(null),
     [entering, setEntering] = useState(false);
@@ -172,6 +188,24 @@ export function ArenaPanel({
                 {library.length ? (
                   <optgroup label="My tanks">
                     {library.map((design) => (
+                      <option key={design.id} value={design.id}>
+                        {design.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                {followed.length ? (
+                  <optgroup label="Subscribed tanks">
+                    {followed.map((design) => (
+                      <option key={design.id} value={design.id}>
+                        {design.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                {packed.length ? (
+                  <optgroup label="Weekly pack">
+                    {packed.map((design) => (
                       <option key={design.id} value={design.id}>
                         {design.name}
                       </option>
