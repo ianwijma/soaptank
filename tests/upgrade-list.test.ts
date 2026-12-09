@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { AVATARS } from '../src/game/data/catalog';
-import { favoriteTanksOf, filterTanks, groupByTier } from '../src/game/core/upgrade-list';
+import {
+  BROWSE_FILTERS,
+  favoriteTanksOf,
+  filterTanks,
+  groupByTier,
+  tankSourceLabel,
+} from '../src/game/core/upgrade-list';
+import { subscriptionTankId } from '../src/game/core/subscriptions';
 import { upgradeWeaponLine, upgradeWeaponSummary } from '../src/game/core/upgrade-screen';
 import { usableTanks } from '../src/game/simulation/usable-tanks';
 
@@ -81,6 +88,24 @@ describe('filterTanks', () => {
     expect(names(filterTanks(both, 'builtin', '', none))).not.toContain('L10000001');
     expect(names(filterTanks(both, 'mine', 'boat', none))).toEqual(['L10000001']);
     expect(filterTanks(both, 'mine', 'zzzz', none)).toEqual([]);
+  });
+
+  test('a subscribed tank is labelled "Subscribed" and stays under "My tanks", with no filter of its own (decision 202)', () => {
+    const [a] = usable;
+    const subscribed = { ...a, tank: { ...a.tank, id: subscriptionTankId('duck'), name: 'Duck' } };
+    const own = { ...a, tank: { ...a.tank, id: 'L10000001', name: 'Mine' } };
+    expect(tankSourceLabel(a.tank.id)).toBe('Built-in');
+    expect(tankSourceLabel(own.tank.id)).toBe('My tank');
+    expect(tankSourceLabel(subscribed.tank.id)).toBe('Subscribed');
+    const both = [...usable, own, subscribed];
+    expect(names(filterTanks(both, 'mine', '', none))).toEqual(['L10000001', 'workshop:duck']);
+    expect(names(filterTanks(both, 'builtin', '', none))).not.toContain('workshop:duck');
+    expect(BROWSE_FILTERS.map((entry) => entry.label)).toEqual([
+      'All',
+      'Favorites',
+      'Built-in',
+      'My tanks',
+    ]);
   });
 });
 

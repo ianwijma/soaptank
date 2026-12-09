@@ -4,6 +4,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale, stageScale } from './helpers/stage-scale';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { renameTank } from './helpers/journey/editor';
+import { encodeFixtureBuild } from './helpers/tank-code';
 import { withWorld } from './helpers/wide-window';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
@@ -206,6 +207,59 @@ test(`a full growth bar opens four suggested cards; Browse lists every tank; sta
   // The menu fades out over its 39 frames: a slow machine takes longer than the default wait.
   await expect(menu).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByLabel('Tank health')).toContainText(`${name}:`);
+  expect(errors).toEqual([]);
+});
+
+// Decision 202 (maintainer, 2026-12-09): a subscribed tank's row says "Subscribed", not "My tank",
+// and it stays under the "My tanks" filter; there is no filter chip of its own.
+test('a subscribed tank in the Browse list is labelled "Subscribed" and is found under "My tanks"', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const starter = avatars[0];
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await startRun(page, {
+    ...baseProfile,
+    version: 10,
+    nextTankId: 10000001,
+    tanks: [],
+    progression: [starter],
+    subscriptions: [
+      {
+        id: 'duck',
+        version: 2,
+        code: encodeFixtureBuild(avatars.find((t) => t.name === 'Sturdy')!),
+        name: 'Rubber Duck',
+        handle: 'bubblesmith',
+        latestVersion: 2,
+        seenVersion: 2,
+        uses: 5,
+      },
+    ],
+  });
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu).toBeVisible({ timeout: 30000 });
+  await menu.getByRole('button', { name: /^Browse and search all/ }).click();
+  const panel = menu.getByRole('region', { name: 'All tanks' });
+  await expect(panel).toBeVisible();
+  for (const head of await panel.locator('.upgrade-group-head').all())
+    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
+  const duck = panel.locator('.upgrade-row[data-tank="workshop:duck"]');
+  await expect(duck).toContainText('Subscribed');
+  await expect(duck).not.toContainText('My tank');
+  // A built-in tank still says Built-in.
+  await expect(panel.locator(`.upgrade-row[data-tank="${starter.id}"]`)).toContainText('Built-in');
+  // The filters are the same four; the subscribed tank is under "My tanks", not under "Built-in".
+  const show = panel.getByRole('group', { name: 'Show' });
+  await expect(show.getByRole('button')).toHaveText(['All', 'Favorites', 'Built-in', 'My tanks']);
+  await show.getByRole('button', { name: 'My tanks', exact: true }).click();
+  await expect(duck).toBeVisible();
+  await show.getByRole('button', { name: 'Built-in', exact: true }).click();
+  await expect(duck).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
