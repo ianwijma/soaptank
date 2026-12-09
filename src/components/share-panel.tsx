@@ -32,14 +32,12 @@ export function SharePanel({
   onClose: () => void;
 }) {
   return link ? (
-    <ShareText
+    <ShareLinkPanel
+      kind="tank"
       title={tank.name || 'Soap Tank tank'}
-      label="Tank link"
-      text={link}
+      link={link}
       explanation="Anyone with this link sees the tank in the workshop."
-      copyName="COPY LINK"
-      copied="Tank link copied."
-      by="link"
+      dialogTitle="Share tank"
       onClose={onClose}
     />
   ) : (
@@ -47,9 +45,53 @@ export function SharePanel({
   );
 }
 
+/** What a link to a workshop page is called in its panel. */
+const LINK_WORDS = {
+  tank: { label: 'Tank link', copied: 'Tank link copied.' },
+  publisher: { label: 'Page link', copied: 'Page link copied.' },
+  pack: { label: 'Pack link', copied: 'Pack link copied.' },
+} as const;
+
+/**
+ * The one panel every Share button gives for a link (plan, section 4, "Share button": the link
+ * with a copy button, and the phone's own share window where the browser has one): the editor, the
+ * arena and My tanks, and the workshop's tank, publisher and pack pages.
+ */
+export function ShareLinkPanel({
+  kind,
+  title,
+  link,
+  explanation,
+  dialogTitle,
+  onClose,
+}: {
+  kind: keyof typeof LINK_WORDS;
+  /** The name the share window gives the link. */
+  title: string;
+  link: string;
+  explanation: string;
+  dialogTitle: string;
+  onClose: () => void;
+}) {
+  return (
+    <ShareText
+      title={title}
+      dialogTitle={dialogTitle}
+      label={LINK_WORDS[kind].label}
+      text={link}
+      explanation={explanation}
+      copyName="COPY LINK"
+      copied={LINK_WORDS[kind].copied}
+      by="link"
+      onClose={onClose}
+    />
+  );
+}
+
 /** The panel for a link: the link in a box, a copy button, and the share window where there is one. */
 function ShareText({
   title,
+  dialogTitle = 'Share tank',
   label,
   text,
   explanation,
@@ -59,6 +101,7 @@ function ShareText({
   onClose,
 }: {
   title: string;
+  dialogTitle?: string;
   label: string;
   text: string;
   explanation: string;
@@ -70,7 +113,7 @@ function ShareText({
   const [status, setStatus] = useState(''),
     [shareWindow] = useState(hasShareWindow);
   return (
-    <Dialog title="Share tank" onClose={onClose}>
+    <Dialog title={dialogTitle} onClose={onClose}>
       <p className="share-explanation">{explanation}</p>
       <textarea
         className="tank-code"

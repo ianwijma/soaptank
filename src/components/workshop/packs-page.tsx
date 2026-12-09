@@ -17,8 +17,8 @@ import {
 } from '@/game/core/workshop-packs';
 import { newerWeek } from '@/game/core/pack-install';
 import { DELETED_USER } from '@/game/core/workshop-card';
-import { shareLink, type ShareResult } from '@/game/services/share-link';
 import { Icon } from '../ui';
+import { ShareLinkPanel } from '../share-panel';
 import { TankPreview } from '../tank-preview';
 import { useCardDesign } from './use-card-design';
 import { PackInstall, type PackHandlers } from './pack-install';
@@ -293,31 +293,28 @@ function PackHead({
   );
 }
 
-const SHARE_WORDS: Record<ShareResult, string> = {
-  shared: 'Shared',
-  copied: 'Link copied',
-  cancelled: '',
-  failed: 'Could not copy. Copy this link:',
-};
-
-/** Share (decision 115): the pack's link, to the share sheet or the clipboard. */
+/**
+ * Share (decision 115): the pack's link in the panel every Share button gives (the link with a
+ * copy button, and the phone's own share window where there is one).
+ */
 function ShareButton({ week, title }: { week: string; title: string }) {
-  const [result, setResult] = useState<ShareResult | null>(null);
-  const link = () => `${window.location.origin}${packPath(week)}`;
+  const [open, setOpen] = useState(false);
   return (
     <span className="wk-share">
-      <button
-        type="button"
-        className="editor-pill"
-        onClick={async () => setResult(await shareLink(link(), `Soap Tank ${title}`))}
-      >
+      <button type="button" className="editor-pill" onClick={() => setOpen(true)}>
         <Icon name="share" size={18} />
         Share
       </button>
-      <span className="wk-share-note" role="status" data-testid="share-note">
-        {result ? SHARE_WORDS[result] : ''}
-        {result === 'failed' ? <code>{link()}</code> : null}
-      </span>
+      {open ? (
+        <ShareLinkPanel
+          kind="pack"
+          dialogTitle="Share this pack"
+          title={`Soap Tank ${title}`}
+          explanation={`Anyone with this link sees the weekly pack ${title}.`}
+          link={`${window.location.origin}${packPath(week)}`}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
     </span>
   );
 }

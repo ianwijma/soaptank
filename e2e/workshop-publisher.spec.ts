@@ -81,7 +81,11 @@ test('Share gives a link to the page', async ({ page }) => {
   await openWorkshop(page, '/workshop/user/pub-foam');
   await page.getByRole('button', { name: 'Share', exact: true }).click();
   await expect(page.getByLabel('Page link')).toHaveValue(/\/workshop\/user\/pub-foam$/);
-  await page.locator('.wk-dialog-actions').getByRole('button', { name: 'Close' }).click();
+  // The shared panel's own button closes it (it was "Close" in the page's old dialog).
+  await page
+    .getByRole('dialog', { name: 'Share this page' })
+    .getByRole('button', { name: 'Back' })
+    .click();
   await expect(page.getByLabel('Page link')).toHaveCount(0);
 });
 
