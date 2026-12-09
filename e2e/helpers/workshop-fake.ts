@@ -272,7 +272,7 @@ export async function fakeWorkshop(
         status: 204,
         headers: {
           ...credentialed,
-          'access-control-allow-methods': 'GET, POST, PATCH, PUT',
+          'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE',
           'access-control-allow-headers': 'Content-Type',
         },
       });
@@ -285,6 +285,7 @@ export async function fakeWorkshop(
       if (
         url.pathname.startsWith('/auth/') ||
         url.pathname.startsWith('/me/library') ||
+        url.pathname.startsWith('/me/subscriptions') ||
         url.pathname === '/me/delete-account' ||
         url.pathname === '/me/account'
       )
@@ -406,7 +407,11 @@ export async function fakeWorkshop(
     }
     const one = /^\/tanks\/([^/]+)(?:\/versions\/(\d+))?$/.exec(url.pathname);
     if (one) {
-      const card = cards.find((c) => c.id === one[1]);
+      // A tank of a fake pack (`fakePacks`: `<card id>-w<week>-<rank>`) is the page of its card.
+      const packOf = /^(.*)-w\d+-\d+$/.exec(one[1]);
+      const own = cards.find((c) => c.id === one[1]);
+      const base = packOf ? cards.find((c) => c.id === packOf[1]) : undefined;
+      const card = own ?? (base ? { ...base, id: one[1] } : undefined);
       const n = one[2] === undefined ? null : Number(one[2]);
       if (!card || fake.gone.has(card.id) || (n !== null && n > card.version))
         return route.fulfill({ status: 404, headers: credentialed, json: { error: 'not_found' } });
