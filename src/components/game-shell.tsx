@@ -1005,14 +1005,18 @@ export default function GameShell() {
   function tryInArena(tank: TankDesign) {
     // Already in the arena: drop its World, so the next one takes the new tank.
     if (screen === 'arena') setWorld(null);
-    setArenaTankKey(null);
     if (drivableInArena(tank)) {
       setArenaChoice(tank);
-      // (An opponent named by the address stays: the next World stands it in the field again, and
-      // the address goes on naming it.)
+      setArenaTankKey(null);
+      // An opponent standing in the field stays there: the next World places it again (`startArena`
+      // lets go of the flag once it has), and the address goes on naming it.
+      const standing = world?.field.enemies.some(
+        (enemy) => enemy.design.id === ARENA_EDITOR_TEST_ID,
+      );
+      if (screen === 'arena' && standing && arenaOpponent) opponentToPlace.current = true;
     } else {
-      setArenaChoice(null);
-      // The pasted tank takes the place of the opponent the address named, if any.
+      // The tank being driven stays the one driven (the last-used one when none was chosen), and
+      // the pasted tank takes the place of the opponent the address named, if any.
       setArenaEnemyKey(null);
       setArenaOpponent({ ...tank, id: ARENA_EDITOR_TEST_ID });
       opponentToPlace.current = true;

@@ -310,6 +310,42 @@ test('"Try it" with an enemy tank\'s code stands it in the field as the opponent
   expect(errors).toEqual([]);
 });
 
+// Review findings on the enemy-code "try it": trying an enemy tank must not swap out the tank being
+// driven, and trying a player tank must not remove the opponent standing in the field.
+test('"Try it" in the arena keeps the driven tank when an enemy is tried, and the opponent when a player tank is', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const tryCode = async (sourceCode: string) => {
+    await button(page, 'Enter tank code').click();
+    const dialog = page.getByRole('dialog', { name: 'Enter tank code' });
+    await dialog.getByRole('textbox', { name: 'Tank code' }).fill(sourceCode);
+    await dialog.getByRole('button', { name: 'TRY IT' }).click();
+    await arenaShown(page);
+  };
+  const foes = () =>
+    withWorld(page, (world) =>
+      world.field.enemies.map((tank: { design: { name: string } }) => tank.design.name),
+    );
+  const driven = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  const other = tanks.avatar_defaults.find((tank) => tank.id !== 'A10000057' && tank.sourceCode)!;
+  const foe = tanks.enemy_tanks[0];
+
+  await tryCode(driven.sourceCode);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe(driven.name);
+  // An enemy tried now stands in the field; the tank driven stays the one driven.
+  await tryCode(foe.sourceCode);
+  await expect.poll(foes).toEqual([foe.name]);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe(driven.name);
+  // A player tank tried now is driven; the opponent stays where it was.
+  await tryCode(other.sourceCode);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe(other.name);
+  await expect.poll(foes).toEqual([foe.name]);
+  expect(errors).toEqual([]);
+});
+
 test('"Try it" with the code of a tank marked for both roles drives it', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openGame(page);
