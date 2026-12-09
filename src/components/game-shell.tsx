@@ -1264,6 +1264,7 @@ export default function GameShell() {
     blankName = screen === 'menu',
     workshopKey?: string,
     draftCopy = false,
+    publishedId?: string,
   ) {
     world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
@@ -1287,6 +1288,7 @@ export default function GameShell() {
       upgrade,
       workshopKey,
       draftCopy: draftCopy || undefined,
+      ...(publishedId !== undefined ? { publishedId } : {}),
     });
     showScreen('creator');
     setOverlay(null);
@@ -1579,7 +1581,9 @@ export default function GameShell() {
         edit(newEnemyTank(held.name), false, true);
         return;
       }
-      edit(loaded.design, false, false, key);
+      // An own tank's older version is its build as a copy that stays linked to the published tank
+      // (plan, section 4): Publish makes the next version, not a new tank.
+      edit(loaded.design, false, false, key, false, loaded.publishedId);
     });
   }
   /**
