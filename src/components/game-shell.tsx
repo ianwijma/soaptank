@@ -66,13 +66,14 @@ import {
   subscribedDesigns,
   subscribedEnemyDesigns,
   subscriptionDraft,
+  noteLatestVersions,
   unsubscribeProfile,
   type CopyResult,
 } from '@/game/services/workshop-library';
 import {
+  checkSubscriptions,
   dropRemovedProfile,
   removedNotice,
-  removedSubscriptions,
 } from '@/game/services/workshop-removed';
 import { usesOfDesigns } from '@/game/core/use-reports';
 import { usesReporter } from '@/game/services/use-reports';
@@ -2002,16 +2003,24 @@ export default function GameShell() {
     if (!pack || !profile || removalChecked.current === session) return;
     removalChecked.current = session;
     if (profile.subscriptions.length === 0) return;
-    void removedSubscriptions(profile.subscriptions).then((answered) => {
+    void checkSubscriptions(profile.subscriptions).then(({ gone, latest }) => {
       // The player left this profile meanwhile: the answer is not theirs to act on.
-      if (answered.length === 0 || session !== liveSession.current) return;
+      if (session !== liveSession.current) return;
       // A tank the player unsubscribed from meanwhile is not told about.
-      const removed = answered.filter((gone) =>
-        subscriptionsNow.current.some((held) => held.id === gone.id),
+      const removed = gone.filter((tank) =>
+        subscriptionsNow.current.some((held) => held.id === tank.id),
       );
-      if (removed.length === 0) return;
-      updateProfile((p) => dropRemovedProfile(p, removed));
-      setAddressNotice(removedNotice(removed));
+      // The same answer gave the newest version of the tanks still there: noted, not marked seen,
+      // so the library says "Upgrade" with no look at the version picker (decisions 102, 103).
+      // Only a version newer than the one known is a change to write.
+      const learned = new Map(
+        [...latest].filter(([id, version]) =>
+          subscriptionsNow.current.some((held) => held.id === id && version > held.latestVersion),
+        ),
+      );
+      if (removed.length === 0 && learned.size === 0) return;
+      updateProfile((p) => noteLatestVersions(dropRemovedProfile(p, removed), learned));
+      if (removed.length > 0) setAddressNotice(removedNotice(removed));
     });
   }, [pack, profile, session]);
   // Counting uses (G9): what an earlier visit could not tell the workshop is sent when the game

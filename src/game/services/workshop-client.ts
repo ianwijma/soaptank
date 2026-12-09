@@ -12,6 +12,7 @@ import {
   workshopPackPath,
   workshopPublisherPath,
   workshopTankPath,
+  type WorkshopExistence,
   type WorkshopPack,
   type WorkshopPackSummary,
   type WorkshopPage,
@@ -80,10 +81,11 @@ export interface WorkshopClient {
   /** A publisher: their handle and the totals of their page. `not-found` when they have no page. */
   publisher(id: string): Promise<WorkshopPublisherPage>;
   /**
-   * Which of these tanks (1 to 100 ids) the workshop still has: published and not removed. The
-   * game drops a removed tank from what a player holds on this answer (G19).
+   * Which of these tanks (1 to 100 ids) the workshop still has: published and not removed, and the
+   * newest version of each. The game drops a removed tank from what a player holds on this answer
+   * (G19), and notes the newest version, so a subscription can offer "Upgrade" (decision 102).
    */
-  exists(ids: readonly string[]): Promise<string[]>;
+  exists(ids: readonly string[]): Promise<WorkshopExistence>;
   /** The weeks that have a weekly pack, the newest first (G12). */
   packs(): Promise<WorkshopPackSummary[]>;
   /** One weekly pack by the date of its Friday (decision 111); `not-found` when it has none. */

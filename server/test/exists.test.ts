@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { createApp } from '../src/app';
 import type { Connection } from '../src/db';
 import { MAX_EXISTS_IDS } from '../src/routes/exists';
-import { tanks } from '../src/schema';
+import { tankVersions, tanks } from '../src/schema';
 import { NOW, TEST_AUTH, addTank, addUser, throwawayDatabase } from './helpers';
 
 const open: Connection[] = [];
@@ -30,7 +30,7 @@ describe('GET /exists?tanks=<ids>', () => {
     const b = addTank(connection, owner);
     const { response, body } = await get(`/exists?tanks=${b},unknown,${a},${b}`);
     expect(response.status).toBe(200);
-    expect(body).toEqual({ exist: [b, a] });
+    expect(body).toEqual({ exist: [b, a], latest: { [b]: 1, [a]: 1 } });
     expect(response.headers.get('cache-control')).toBe('public, s-maxage=60');
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
   });
@@ -44,7 +44,10 @@ describe('GET /exists?tanks=<ids>', () => {
       .set({ removedAt: NOW, removedBy: owner })
       .where(eq(tanks.id, removed))
       .run();
-    expect((await get(`/exists?tanks=${kept},${removed}`)).body).toEqual({ exist: [kept] });
+    expect((await get(`/exists?tanks=${kept},${removed}`)).body).toEqual({
+      exist: [kept],
+      latest: { [kept]: 1 },
+    });
     connection.db
       .update(tanks)
       .set({ removedAt: null, removedBy: null })
@@ -52,6 +55,7 @@ describe('GET /exists?tanks=<ids>', () => {
       .run();
     expect((await get(`/exists?tanks=${kept},${removed}`)).body).toEqual({
       exist: [kept, removed],
+      latest: { [kept]: 1, [removed]: 1 },
     });
   });
 
@@ -67,7 +71,55 @@ describe('GET /exists?tanks=<ids>', () => {
     const orphan = addTank(connection, gone);
     expect((await get(`/exists?tanks=${hidden},${orphan}`)).body).toEqual({
       exist: [hidden, orphan],
+      latest: { [hidden]: 1, [orphan]: 1 },
     });
+  });
+
+  test('gives the newest version of each tank, as its own page does, after a new version is out', async () => {
+    const { connection, owner, get } = world();
+    const grown = addTank(connection, owner);
+    const same = addTank(connection, owner);
+    // A second and a third version of `grown`, published later (the version rows stay as they are).
+    for (const version of [2, 3]) {
+      connection.db
+        .insert(tankVersions)
+        .values({
+          tankId: grown,
+          version,
+          code: 'ST2.example',
+          usableAsEnemy: true,
+          usableByPlayer: false,
+          publishedAt: NOW + version,
+          tier: 1,
+          stats: '{}',
+          statsVersion: 1,
+        })
+        .run();
+    }
+    connection.db.update(tanks).set({ latestVersion: 3 }).where(eq(tanks.id, grown)).run();
+    const { body } = await get(`/exists?tanks=${grown},${same}`);
+    expect(body).toEqual({ exist: [grown, same], latest: { [grown]: 3, [same]: 1 } });
+    // The tank's own page says the same number.
+    expect((await get(`/tanks/${grown}`)).body.latestVersion).toBe(3);
+  });
+
+  test('a removed tank and an unknown id have no newest version, and a hidden tank keeps its own', async () => {
+    const { connection, owner, get } = world();
+    const kept = addTank(connection, owner);
+    const hidden = addTank(connection, owner);
+    const removed = addTank(connection, owner);
+    connection.db
+      .update(tanks)
+      .set({ hiddenFromPublisherPage: true })
+      .where(eq(tanks.id, hidden))
+      .run();
+    connection.db
+      .update(tanks)
+      .set({ removedAt: NOW, removedBy: owner })
+      .where(eq(tanks.id, removed))
+      .run();
+    const { body } = await get(`/exists?tanks=${kept},${hidden},${removed},unknown`);
+    expect(body).toEqual({ exist: [kept, hidden], latest: { [kept]: 1, [hidden]: 1 } });
   });
 
   test('takes up to the most ids and no more', async () => {
@@ -76,7 +128,7 @@ describe('GET /exists?tanks=<ids>', () => {
     const ids = (n: number) => [real, ...Array.from({ length: n - 1 }, (_, i) => `x${i}`)];
     const ok = await get(`/exists?tanks=${ids(MAX_EXISTS_IDS).join(',')}`);
     expect(ok.response.status).toBe(200);
-    expect(ok.body).toEqual({ exist: [real] });
+    expect(ok.body).toEqual({ exist: [real], latest: { [real]: 1 } });
     const tooMany = await get(`/exists?tanks=${ids(MAX_EXISTS_IDS + 1).join(',')}`);
     expect(tooMany.response.status).toBe(400);
     expect(tooMany.response.headers.get('cache-control')).toBe('no-store');
