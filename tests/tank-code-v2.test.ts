@@ -15,6 +15,8 @@ import {
   isBuildCode,
 } from '../src/game/core/tank-code-v2';
 import {
+  bareTankId,
+  isPastedBareId,
   parseWorkshopReference,
   pastedReference,
   readPastedTank,
@@ -265,6 +267,69 @@ test('the code window asks pasted text for a reference: only a reference answers
     'a'.repeat(200_001),
   ])
     expect(pastedReference(other)).toBeNull();
+});
+
+// Decision 191 (maintainer, 2026-12-09): a bare workshop tank id pasted into the code window opens
+// that tank's page as a pasted link does. A full code is never taken for an id.
+test('a bare tank id is a reference: only the id shape, never a code, link or text with blanks', () => {
+  // A server id (22 characters of base64url) and the shorter ids the address readers accept.
+  const serverId = 'aB3_-xYz0123456789AbCd';
+  expect(serverId).toHaveLength(22);
+  // (64 is the longest; 'g' is no hex digit: a hex text of 38 or more is an old code, below.)
+  for (const id of [serverId, 'abc123', 'a', 'g'.repeat(64), 'ST3', 'My-Tank_7'])
+    expect(bareTankId(id)).toBe(id);
+  expect(pastedReference(serverId)).toEqual({ id: serverId });
+  expect(pastedReference(`  ${serverId}\n`)).toEqual({ id: serverId });
+  expect(readPastedTank(` ${serverId} `)).toEqual({
+    kind: 'reference',
+    reference: { id: serverId },
+  });
+  expect(isPastedBareId(` ${serverId} `)).toBe(true);
+  // Not an id: empty, blanks inside, one character too many, characters outside the shape.
+  for (const other of [
+    '',
+    ' ',
+    'not a code',
+    'a'.repeat(65),
+    'abc!',
+    'abc.def',
+    'abc/def',
+    'local:L1',
+    'abc?x=1',
+    'zzzé',
+  ]) {
+    expect(bareTankId(other)).toBeNull();
+    expect(pastedReference(other)).toBeNull();
+  }
+  expect(() => readPastedTank('not a code')).toThrow('Paste a complete tank code.');
+  expect(() => readPastedTank('abc!')).toThrow('Paste a complete tank code.');
+  // A link keeps being read as a link, and is not "a bare id".
+  expect(pastedReference('/workshop/tank/abc')).toEqual({ id: 'abc' });
+  expect(isPastedBareId('/workshop/tank/abc')).toBe(false);
+  expect(isPastedBareId('https://soaptank.net/workshop/tank/abc')).toBe(false);
+  // The address reader itself still does not take a bare id: only the code window does.
+  expect(parseWorkshopReference('abc123')).toBeNull();
+});
+
+test('a full tank code is never mistaken for an id: every code of the stored examples, the built-in tanks and an old code', () => {
+  for (const { code } of examples) {
+    expect(bareTankId(code)).toBeNull();
+    expect(pastedReference(code)).toBeNull();
+    expect(isPastedBareId(code)).toBe(false);
+    expect(readPastedTank(code).kind).toBe('code');
+  }
+  // An old (hex) code is no id, however short: the shortest it can be is 38 characters.
+  expect(bareTankId(OLD_STARTER_CODE)).toBeNull();
+  expect(pastedReference(OLD_STARTER_CODE)).toBeNull();
+  for (const length of [38, 64]) {
+    const hex = 'ab12'.repeat(20).slice(0, length);
+    expect(bareTankId(hex)).toBeNull();
+    expect(pastedReference(hex)).toBeNull();
+  }
+  // Shorter hex text is an id (a server id is 22 characters, of which any can be a hex digit).
+  expect(bareTankId('ab12'.repeat(5))).toBe('ab12'.repeat(5));
+  // A new code starts `ST<n>.`, and the point is outside the id shape.
+  expect(bareTankId('ST3.AAAA')).toBeNull();
 });
 
 test('pasted text is a full code or a reference, and bad text says so', () => {

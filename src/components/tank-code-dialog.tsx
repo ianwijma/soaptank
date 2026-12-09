@@ -1,7 +1,11 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TankDesign } from '@/game/core/types';
-import { pastedReference, type WorkshopReference } from '@/game/core/workshop-reference';
+import {
+  isPastedBareId,
+  pastedReference,
+  type WorkshopReference,
+} from '@/game/core/workshop-reference';
 import { decodeTankCode } from '@/game/services/tank-code';
 import { tankStats } from '@/game/simulation/tank-stats';
 import { TankPreview } from './tank-preview';
@@ -60,7 +64,9 @@ export function TankCodeDialog({
     [shown, setShown] = useState<TankDesign | null>(null);
   // Set when the pasted text is a workshop link or reference instead of a code. Read with the text,
   // not after it, so the buttons never belong to the text before.
-  const reference = useMemo(() => pastedReference(code), [code]);
+  const reference = useMemo(() => pastedReference(code), [code]),
+    // A bare tank id (decision 191) is said as one; a link is said as a link.
+    bareId = useMemo(() => isPastedBareId(code), [code]);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -109,7 +115,7 @@ export function TankCodeDialog({
           : onTry
             ? 'Paste a tank code to see the tank, then copy it to your library or try it in the arena.'
             : 'Paste a tank code to see the tank, then copy it to your library.'}{' '}
-        A link to a tank in the workshop opens its page.
+        A link to a tank in the workshop, or the tank&apos;s id, opens its page.
       </p>
       <textarea
         // Shorter once the tank is shown, so the tank and the buttons stay in the window.
@@ -127,8 +133,10 @@ export function TankCodeDialog({
       ) : null}
       {reference ? (
         <p role="status">
-          This is a link to a tank in the workshop. Opening it shows the tank's page; nothing is
-          added to your library.
+          {bareId
+            ? 'This is the id of a tank in the workshop.'
+            : 'This is a link to a tank in the workshop.'}{' '}
+          Opening it shows the tank's page; nothing is added to your library.
         </p>
       ) : null}
       {shown ? (

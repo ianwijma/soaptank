@@ -333,6 +333,7 @@
     "editor-test-arena.spec.ts": "presentation",
     "effect-ownership.spec.ts": "presentation",
     "enter-tank-code.spec.ts": "presentation",
+    "enter-tank-id.spec.ts": "presentation",
     "enter-tank-reference.spec.ts": "presentation",
     "open-in-editor-reload.spec.ts": "engine",
     "open-in-editor.spec.ts": "presentation",
