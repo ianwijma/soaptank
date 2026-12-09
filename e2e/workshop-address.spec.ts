@@ -306,6 +306,11 @@ test('an enemy the workshop does not have says so, and the arena opens on the ta
   await expect.poll(() => arenaAt(page).enemy).toBeNull();
   expect(arenaAt(page).tank).toBe('remote');
   expect(errors).toEqual([]);
+  // A tank gone from the workshop offers the workshop, in the arena too (plan, "Removed or
+  // missing tanks"); the arena's field is dropped as it opens.
+  await notice(page).getByRole('button', { name: 'WORKSHOP' }).click();
+  await expect(page.getByTestId('workshop-screen')).toBeVisible();
+  await expect(page.locator('.address-notice')).toBeEmpty();
 });
 
 test('Restart in the arena starts the field over and the address stops naming the opponent', async ({
@@ -365,9 +370,14 @@ test('a tank the workshop does not have says so and opens a new tank', async ({ 
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect.poll(() => where(page).tank).toBeNull();
   await expect(notice(page)).toContainText('This tank is not in the workshop');
+  // A removed tank offers the workshop (plan, "Removed or missing tanks").
+  await notice(page).getByRole('button', { name: 'WORKSHOP' }).click();
+  await expect(page.getByTestId('workshop-screen')).toBeVisible();
 });
 
-test('a workshop that cannot be reached says so, and the game still opens', async ({ page }) => {
+test('a workshop that cannot be reached says so, offers no way to it, and the game still opens', async ({
+  page,
+}) => {
   const errors = watchForPageErrors(page);
   await page.route(API_HOST, (route) => route.abort('connectionrefused'));
   await withProfile(page);
@@ -376,6 +386,7 @@ test('a workshop that cannot be reached says so, and the game still opens', asyn
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect.poll(() => where(page).tank).toBeNull();
   await expect(notice(page)).toContainText('the workshop cannot be reached');
+  await expect(notice(page).getByRole('button', { name: 'WORKSHOP' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

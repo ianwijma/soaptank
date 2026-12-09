@@ -63,6 +63,10 @@ test('a subscribed tank the workshop no longer has is dropped, and the player is
   await expect(page.locator('.address-notice')).toContainText(
     'The tank Gone tank was removed from the workshop, so it left your tanks.',
   );
+  // It tells of a tank that left the library, not of a link: no way to the workshop is offered.
+  await expect(
+    page.locator('.address-notice').getByRole('button', { name: 'WORKSHOP' }),
+  ).toHaveCount(0);
   await expect
     .poll(async () => (await stored(page)).subscriptions.map((s: { id: string }) => s.id))
     .toEqual(['kept-1']);

@@ -241,9 +241,9 @@ interface UpgradeContext {
   tanks: UsableTank[];
   suggested: TankDesign[];
 }
-/** What a link to a tank says when the library does not have it (the workshop comes later). */
+/** What a link to a tank says when the library does not have it (the notice offers the workshop). */
 const TANK_NOT_FOUND =
-  'This tank is not in your library, so the link opens a new tank. Tanks of other players will be in the workshop.';
+  'This tank is not in your library, so the link opens a new tank. The workshop may have it.';
 const TANK_NOT_DRIVABLE =
   'This tank is an enemy tank and cannot be driven. The arena opens with the tank you used last.';
 export default function GameShell() {
@@ -385,7 +385,25 @@ export default function GameShell() {
   // profile, before the state that holds it is drawn.
   const library = useRef<TankDesign[]>([]);
   // What a link to a tank of the library found: the tank is not there (or not for this screen).
-  const [addressNotice, setAddressNotice] = useState('');
+  // A tank that is gone or not on this device offers the workshop (plan, "Removed or missing tanks").
+  // `place` is the screen it was raised for: the notice that offers the workshop goes when the
+  // player leaves that screen, so the button never acts on a screen it knows nothing about.
+  const [addressNotice, setAddressNoticeState] = useState<{
+    text: string;
+    workshop: boolean;
+    place?: Screen;
+  }>({ text: '', workshop: false });
+  const setAddressNotice = (text: string, workshop = false, place?: Screen) =>
+    setAddressNoticeState({ text, workshop, place });
+  const noticeSeenOn = useRef<object | null>(null);
+  useEffect(() => {
+    if (!addressNotice.place) return;
+    if (screen === addressNotice.place) noticeSeenOn.current = addressNotice;
+    else if (noticeSeenOn.current === addressNotice) {
+      noticeSeenOn.current = null;
+      setAddressNoticeState({ text: '', workshop: false });
+    }
+  }, [screen, addressNotice]);
   // Play started without being able to write the profile: changes may not be saved.
   const [startUnsaved, setStartUnsaved] = useState(false);
   const [menuMotion, setMenuMotion] = useState(() => new MainMenuMotion());
@@ -690,6 +708,19 @@ export default function GameShell() {
       setMusicRequest({ mode: 'menu' });
     }
     setScreen(next);
+  }
+  /**
+   * The workshop's list, from the notice of a tank that is gone or not on this device (plan,
+   * "Removed or missing tanks"). The editor it was raised for is left as any other way out leaves
+   * it (its work stays the draft it is), and the arena's field is dropped by `showScreen`.
+   */
+  function openWorkshopFromNotice() {
+    setAddressNotice('');
+    if (editor) {
+      editorLeft.current = true;
+      setEditor(null);
+    }
+    openWorkshopFrom('menu');
   }
   /** The workshop's list, opened from the menu or from My tanks (decision 150). */
   function openWorkshopFrom(from: 'menu' | 'library') {
@@ -1549,7 +1580,7 @@ export default function GameShell() {
       ([key, held]) => held.base.id === id && editorDraftKey(held.base) === key,
     );
     if (draft) return edit(draft[1].base, false, false, undefined, true);
-    setAddressNotice(TANK_NOT_FOUND);
+    setAddressNotice(TANK_NOT_FOUND, true, 'creator');
     edit(newEnemyTank(author), false, true);
   }
   /**
@@ -1577,7 +1608,8 @@ export default function GameShell() {
       if (token !== openToken.current || answered !== liveSession.current) return;
       loading.current = 0;
       if (loaded.status !== 'ready') {
-        setAddressNotice(loaded.message);
+        const gone = loaded.reason === 'not-found';
+        setAddressNotice(loaded.message, gone, gone ? 'creator' : undefined);
         edit(newEnemyTank(held.name), false, true);
         return;
       }
@@ -1612,7 +1644,8 @@ export default function GameShell() {
       if (kept && drivableInArena(kept)) local = kept;
       else if (!kept && drafted && drivableInArena(drafted)) local = drafted;
       else if (!kept && drafted) pasted = drafted;
-      else setAddressNotice(kept ? TANK_NOT_DRIVABLE : TANK_NOT_FOUND);
+      else if (kept) setAddressNotice(TANK_NOT_DRIVABLE);
+      else setAddressNotice(TANK_NOT_FOUND, true, 'arena');
     }
     // At the start, the address opens in the same step that loads the profile, before the state
     // holds it: the profile just loaded is the one to look in.
@@ -1659,7 +1692,10 @@ export default function GameShell() {
       if (token !== openToken.current || answered !== liveSession.current) return;
       loading.current = 0;
       const failed = [tank, enemy].find((answer) => answer && answer.status !== 'ready');
-      if (failed && failed.status !== 'ready') setAddressNotice(failed.message);
+      if (failed && failed.status !== 'ready') {
+        const gone = failed.reason === 'not-found';
+        setAddressNotice(failed.message, gone, gone ? 'arena' : undefined);
+      }
       if (local) setArenaChoice(local);
       // (A restored opponent needs the driven workshop tank to have loaded and to be drivable.)
       if (restored && tankRef && !(tank?.status === 'ready' && drivableInArena(tank.design)))
@@ -2504,7 +2540,11 @@ export default function GameShell() {
           shown={showsUpdateNotice({ ...updateState, updateReady }) && !updateDialogShown}
           onReload={() => appUpdate.apply()}
         />
-        <AddressNotice text={addressNotice} onDismiss={() => setAddressNotice('')} />
+        <AddressNotice
+          text={addressNotice.text}
+          onDismiss={() => setAddressNotice('')}
+          onWorkshop={addressNotice.workshop ? openWorkshopFromNotice : undefined}
+        />
         <KeysNotice
           text={
             updateState.onMainMenu && profile && !profile.unsetKeysNoticeDismissed
