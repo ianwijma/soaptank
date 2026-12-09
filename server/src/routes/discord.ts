@@ -17,6 +17,7 @@ import type { Connection } from '../db';
 import { logEvent } from '../monitoring';
 import { noCachePurge, purgeQuietly, type CachePurge } from '../purge';
 import { purgePathsOfAccount } from '../removal';
+import { noteAccount } from '../request-log';
 import { purgeExpiredSessions, startSession } from '../sessions';
 import { setSessionCookie } from './session';
 
@@ -160,6 +161,8 @@ export function discordRoutes(
     if (returned) await purgeQuietly(purge, purgePathsOfAccount(connection, userId));
     const session = startSession(connection, userId, user.twoStep, now());
     setSessionCookie(c, session.id);
+    // The request that logs in is the account's first logged-in one (the internal id only).
+    noteAccount(c, userId);
     const name = cleanName(user.displayName);
     const hash = name === null ? '' : `${DISPLAY_NAME_KEY}=${encodeURIComponent(name)}`;
     return c.redirect(returnUrl(auth.gameOrigin, login.returnPath, hash), 302);

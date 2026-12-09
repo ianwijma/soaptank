@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { Connection } from '../db';
+import { noteAccount } from '../request-log';
 import { endAllSessions, endSession, useSession } from '../sessions';
 import { clearSessionCookie, sessionIdOf } from './session';
 
@@ -20,7 +21,12 @@ export function authRoutes(connection: Connection, options: AuthRoutesOptions = 
   // Log out: the session of this browser ends.
   routes.post('/auth/logout', (c) => {
     const id = sessionIdOf(c);
-    if (id !== undefined) endSession(connection, id);
+    if (id !== undefined) {
+      // A lookup first, only so the request log knows whose it is; not a use, the session ends.
+      const session = useSession(connection, id, now(), false);
+      if (session) noteAccount(c, session.account.id);
+      endSession(connection, id);
+    }
     clearSessionCookie(c);
     return c.json({ ok: true });
   });
@@ -30,7 +36,10 @@ export function authRoutes(connection: Connection, options: AuthRoutesOptions = 
     const id = sessionIdOf(c);
     // A lookup, not a use: the session is about to end, so it is not extended first.
     const session = id === undefined ? null : useSession(connection, id, now(), false);
-    if (session) endAllSessions(connection, session.account.id);
+    if (session) {
+      noteAccount(c, session.account.id);
+      endAllSessions(connection, session.account.id);
+    }
     clearSessionCookie(c);
     return c.json({ ok: true });
   });

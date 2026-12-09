@@ -373,14 +373,22 @@ describe('the configuration of the hook', () => {
 });
 
 describe('GET /healthz checks the database', () => {
-  test('a healthy database: 200 ok, nothing logged', async () => {
+  // Replaces "a healthy database: 200 ok, nothing logged". Every request is logged now, the probe's
+  // too (docs/backend-security.md, section 9); what stays true is that a healthy database writes
+  // no health line, and no error.
+  test('a healthy database: 200 ok, the probe is logged as a request and nothing else', async () => {
     const { out, err } = watch();
     const app = createApp(database());
     expect((await app.request('/healthz')).status).toBe(200);
-    expect(out).toEqual([]);
     expect(err).toEqual([]);
+    expect(out.map((line) => JSON.parse(line))).toMatchObject([
+      { level: 'info', event: 'request', method: 'GET', path: '/healthz', status: 200 },
+    ]);
   });
 
+  // Replaces "…: 503, logged once, and again on recovery": the same checks on the health lines
+  // (`healthz_failed` once, `healthz_recovered` once), with the request lines of the probes left
+  // out of the comparison and checked on their own.
   test('a database from another version of the program is not served: 503, logged once, and again on recovery', async () => {
     const { lines } = watch();
     const connection = database();
@@ -394,9 +402,13 @@ describe('GET /healthz checks the database', () => {
     connection.sqlite.run("delete from __drizzle_migrations where hash = 'new'");
     expect((await app.request('/healthz')).status).toBe(200);
     expect((await app.request('/healthz')).status).toBe(200);
-    expect(lines()).toMatchObject([
+    const all = lines();
+    expect(all.filter((line) => line.event !== 'request')).toMatchObject([
       { level: 'error', event: 'healthz_failed', problem: expect.stringMatching(/migrations/) },
       { level: 'info', event: 'healthz_recovered' },
+    ]);
+    expect(all.filter((line) => line.event === 'request').map((line) => line.status)).toEqual([
+      503, 503, 503, 200, 200,
     ]);
   });
 
