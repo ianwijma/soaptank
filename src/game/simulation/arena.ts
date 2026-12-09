@@ -135,6 +135,26 @@ export function arenaEnemySources(
 }
 
 /**
+ * The spawn list as it shows now: `sources` is what the World began with, `subscribed` and `weekly`
+ * are the subscribed tanks as the profile holds them now (`subscribedEnemyDesigns`). A followed
+ * tank that is in neither is no longer held (an unsubscribe, or a removal the workshop reported
+ * since) and is left out, though the World still knows its design. Each followed tank is listed
+ * under the source it has now: a pack tank the player kept is a chosen one.
+ */
+export function heldArenaEnemies(
+  sources: ArenaEnemySources,
+  subscribed: readonly TankDesign[],
+  weekly: readonly TankDesign[],
+) {
+  const began = [...sources.subscribed, ...sources.weekly];
+  const held = (now: readonly TankDesign[]) =>
+    began.filter((design) => now.some((other) => other.id === design.id));
+  const followed = held(subscribed);
+  const packed = held(weekly).filter((design) => !followed.includes(design));
+  return { mine: sources.mine, followed, packed };
+}
+
+/**
  * Whether an enemy spawned at `at` is still inside the field after its first move, by the rule
  * that removes one outside it. One spawned further out would die at once and count as a kill.
  */

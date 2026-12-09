@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Subscription } from '../src/game/core/subscriptions';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
 import { ENEMIES } from '../src/game/data/catalog';
-import { arenaEnemy, arenaEnemySources } from '../src/game/simulation/arena';
+import { arenaEnemy, arenaEnemySources, heldArenaEnemies } from '../src/game/simulation/arena';
 import { subscribedEnemyDesigns } from '../src/game/services/workshop-library';
 
 const part = (type: number, x = 0) => ({ type, x, y: 0, rotation: 0, scale: 10000, twin: -1 });
@@ -86,6 +86,38 @@ describe('the arena spawn list by role and source', () => {
     expect(sources.all.map((design) => design.name)).toEqual(['Own with the same id']);
     const builtin = arenaEnemySources([], [{ ...ENEMIES[0], name: 'Imposter' }], []);
     expect(builtin.all).toEqual([]);
+  });
+
+  test('a followed tank no longer held is left out of the list as it shows now', () => {
+    const began = sourcesOf([
+      sub('keep', ENEMY),
+      sub('gone', ENEMY),
+      sub('packed', ENEMY, { pack: '2026-12-07' }),
+    ]);
+    // Dropped meanwhile: an unsubscribe or a removal the workshop reported.
+    const now = [sub('keep', ENEMY), sub('packed', ENEMY, { pack: '2026-12-07' })];
+    const shown = heldArenaEnemies(
+      began,
+      subscribedEnemyDesigns(now, 'chosen'),
+      subscribedEnemyDesigns(now, 'pack'),
+    );
+    expect(ids(shown.followed)).toEqual(['workshop:keep']);
+    expect(ids(shown.packed)).toEqual(['workshop:packed']);
+    expect(shown.mine).toEqual([]);
+    // The World's own list still knows the dropped design: the panel must not offer it.
+    expect(ids(began.all)).toContain('workshop:gone');
+  });
+
+  test('a pack tank the player kept shows as a chosen one, and a tank new since is not added', () => {
+    const began = sourcesOf([sub('p', ENEMY, { pack: '2026-12-07' })]);
+    const now = [sub('p', ENEMY), sub('fresh', ENEMY)];
+    const shown = heldArenaEnemies(
+      began,
+      subscribedEnemyDesigns(now, 'chosen'),
+      subscribedEnemyDesigns(now, 'pack'),
+    );
+    expect(ids(shown.followed)).toEqual(['workshop:p']);
+    expect(shown.packed).toEqual([]);
   });
 
   test('the arena spawns what the list holds, and nothing else of the subscriptions', () => {

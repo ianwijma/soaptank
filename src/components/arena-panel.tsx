@@ -7,9 +7,11 @@ import { ENEMIES } from '@/game/data/catalog';
 import { PACES, type Pace } from '@/game/services/slow-motion';
 import {
   arenaEnemy,
-  arenaLibraryEnemies,
+  arenaEnemySources,
   arenaReadout,
   arenaSpawnPoint,
+  heldArenaEnemies,
+  type ArenaEnemySources,
 } from '@/game/simulation/arena';
 import type { World } from '@/game/simulation/world';
 import type { ArenaShare } from '@/game/core/arena-share';
@@ -43,6 +45,7 @@ const PACE_NAMES: Record<Pace, [string, string]> = {
  */
 export function ArenaPanel({
   world,
+  enemies,
   subscribedEnemies = [],
   weeklyEnemies = [],
   shown = true,
@@ -60,10 +63,11 @@ export function ArenaPanel({
   onRestart,
 }: {
   world: World;
+  /** The spawn list by source, as it was made when the World began (`arenaEnemySources`). */
+  enemies?: ArenaEnemySources;
   /**
-   * The subscribed tanks the player chose and the weekly pack's, marked usable as an enemy: which
-   * of the World's spawn list each belongs to. The World's own list decides what is offered, so a
-   * tank not held when the arena began is not.
+   * The subscribed tanks the player chose and the weekly pack's, as the profile holds them now: a
+   * followed tank of `enemies` that is in neither is no longer held, and is not offered.
    */
   subscribedEnemies?: readonly TankDesign[];
   weeklyEnemies?: readonly TankDesign[];
@@ -94,16 +98,26 @@ export function ArenaPanel({
   const [open, setOpen] = useState(startsOpen);
   /** What shows now. A held stick folds it without changing what the player chose. */
   const unfolded = open && !stickHeld;
-  const [enemy, setEnemy] = useState(ENEMIES[0].id);
-  /** The enemy tanks, listed after the built-in roster: the player's own, then the followed ones. */
-  const listed = arenaLibraryEnemies(world.localTanks);
-  const inGroup = (group: readonly TankDesign[]) => {
-    const ids = new Set(group.map((design) => design.id));
-    return listed.filter((design) => ids.has(design.id));
-  };
-  const followed = inGroup(subscribedEnemies);
-  const packed = inGroup(weeklyEnemies).filter((design) => !followed.includes(design));
-  const library = listed.filter((design) => !followed.includes(design) && !packed.includes(design));
+  const [chosenEnemy, setEnemy] = useState(ENEMIES[0].id);
+  /**
+   * The enemy tanks, listed after the built-in roster: the player's own, then the followed ones. A
+   * followed tank the player no longer holds (an unsubscribe, or a removal the workshop reported
+   * since the arena began) is not offered, though the World still knows its design.
+   */
+  const {
+    mine: library,
+    followed,
+    packed,
+  } = heldArenaEnemies(
+    enemies ?? arenaEnemySources(world.localTanks),
+    subscribedEnemies,
+    weeklyEnemies,
+  );
+  // A choice that is no longer in the list falls back to the first built-in enemy.
+  const offered = [...ENEMIES, ...library, ...followed, ...packed].some(
+    (design) => design.id === chosenEnemy,
+  );
+  const enemy = offered ? chosenEnemy : ENEMIES[0].id;
   // What Share gives, worked out once when it is pressed (it hashes the tank's parts).
   const [sharing, setSharing] = useState<ArenaShare | null>(null),
     [entering, setEntering] = useState(false);

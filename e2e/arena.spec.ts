@@ -648,7 +648,65 @@ test('the spawn list offers followed and weekly-pack tanks marked as an enemy, a
     ]);
   // The list is made from the profile alone: the only calls are the app's own checks of what the
   // player follows (the tanks still exist, the weekly packs), none is made for a tank to spawn.
-  expect(calls.map((url) => new URL(url).pathname)).toEqual(['/exists', '/packs']);
+  expect(calls.map((url) => new URL(url).pathname).sort()).toEqual(['/exists', '/packs']);
+  expect(errors).toEqual([]);
+});
+
+test('a followed tank the workshop removed while the arena is open leaves the spawn list', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  const [foeOne, foeTwo] = tanks.enemy_tanks;
+  let answer: () => void = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/^https:\/\/api-soaptank\.wijma\.cloud\//, async (route) => {
+    const url = new URL(route.request().url());
+    const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+    if (url.pathname.startsWith('/tanks/'))
+      return route.fulfill({ status: 404, headers: cors, body: '{}' });
+    if (url.pathname !== '/exists') return route.abort('connectionrefused');
+    // The start-up check of removed tanks answers only when the test lets it: after the arena began.
+    await answered;
+    return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ exist: ['kept'] }) });
+  });
+  await page.addInitScript(
+    (held) =>
+      localStorage.setItem(
+        'soaptank.profile.v1',
+        JSON.stringify({
+          version: 10,
+          creatorHelpSeen: true,
+          tanks: [],
+          achievements: [],
+          progression: [],
+          nextTankId: 10000100,
+          settings: {},
+          subscriptions: held,
+        }),
+      ),
+    [
+      follow('kept', 'Kept foe', encodeFixtureBuild(foeOne)),
+      follow('gone', 'Gone foe', encodeFixtureBuild(foeTwo)),
+    ],
+  );
+  await openGame(page);
+  await enter(page);
+  const select = panel(page).getByRole('combobox', { name: 'Enemy' });
+  await expect(select.locator('optgroup[label="Subscribed tanks"] option')).toHaveText([
+    'Kept foe',
+    'Gone foe',
+  ]);
+  await select.selectOption('workshop:gone');
+  answer();
+  await expect(page.locator('.address-notice')).toContainText('Gone foe');
+  // It is no longer offered, under no group (it is not the player's own tank), and not spawned.
+  await expect(select.locator('optgroup[label="Subscribed tanks"] option')).toHaveText([
+    'Kept foe',
+  ]);
+  await expect(select.locator('optgroup[label="My tanks"]')).toHaveCount(0);
+  await expect(select.locator('option', { hasText: 'Gone foe' })).toHaveCount(0);
+  await button(page, 'Spawn enemy').click();
+  expect(await standingFoes(page)).not.toContain('Gone foe');
   expect(errors).toEqual([]);
 });
 
@@ -663,7 +721,7 @@ test('the spawn list holds nothing of the workshop for a player who follows noth
   await openGame(page);
   await enter(page);
   const select = panel(page).getByRole('combobox', { name: 'Enemy' });
-  await expect(select.locator('optgroup')).toHaveText(/./);
+  await expect(select.locator('optgroup[label="Built in"]')).toHaveCount(1);
   await expect(select.locator('optgroup[label="Subscribed tanks"]')).toHaveCount(0);
   await expect(select.locator('optgroup[label="Weekly pack"]')).toHaveCount(0);
   expect(calls).toEqual([]);
