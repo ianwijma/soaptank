@@ -144,7 +144,7 @@ async function withSubscriptionOnce(page: Page, over: Record<string, unknown> = 
   );
 }
 
-test('a version published after the player last looked reads "Upgrade" at the next start, with no storage touched and no picker opened', async ({
+test('a version published after the player last looked reads "Upgrade" at the next start, with the storage not faked and no picker opened', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -192,8 +192,11 @@ test('a tank the workshop gives no newer version for stays "Pick a version", and
 }) => {
   await fakeWorkshop(page, 2);
   // An older server answers with the list of tanks only.
+  const asked: string[] = [];
   await page.route(API_HOST, (route) => {
-    if (new URL(route.request().url()).pathname !== '/exists') return route.fallback();
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/exists') return route.fallback();
+    asked.push(url.search);
     return route.fulfill({
       status: 200,
       headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
@@ -203,7 +206,8 @@ test('a tank the workshop gives no newer version for stays "Pick a version", and
   await withSubscriptionOnce(page, { latestVersion: 2, seenVersion: 2 });
   await openLibrary(page);
   await expect(card(page).getByRole('button', { name: 'Pick a version' })).toBeVisible();
-  await page.waitForTimeout(500);
+  // The start-up check did run, and what it answered (no newest versions) changed nothing.
+  await expect.poll(() => asked).toEqual(['?tanks=duck']);
   expect((await stored(page)).subscriptions[0]).toMatchObject({ latestVersion: 2, seenVersion: 2 });
 });
 
