@@ -4,7 +4,7 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 
 | #   | Decision                                                                                                                                       | Written into                           |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 1   | Feedback route waits for the backend (9.5); no route in the game container.                                                                    | docs/feedback-plan.md, docs/v2-plan.md |
+| 1   | Feedback route waits for the backend (step 9); no route in the game container.                                                                    | docs/feedback-plan.md, docs/v2-plan.md |
 | 2   | GitHub credential: fine-grained token, limited to `soaptank-feedback`.                                                                         | docs/feedback-plan.md                  |
 | 3   | Feedback button only in menus and the pause panel, never over the game.                                                                        | docs/feedback-plan.md                  |
 | 4   | Attachments live on an `attachments` branch in `soaptank-feedback` and show inline in the issue.                                               | docs/feedback-plan.md                  |
