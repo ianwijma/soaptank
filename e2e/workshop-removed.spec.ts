@@ -20,8 +20,12 @@ const sub = (id: string, name: string) => ({
 });
 
 async function withSubscriptions(page: Page) {
+  // Only when the device holds no profile yet, so a reload in a test keeps what the game made.
   await page.addInitScript(
-    (record) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(record)),
+    (record) => {
+      if (!localStorage.getItem('soaptank.profile.v1'))
+        localStorage.setItem('soaptank.profile.v1', JSON.stringify(record));
+    },
     {
       version: 10,
       creatorHelpSeen: true,
@@ -42,10 +46,11 @@ async function play(page: Page) {
   await waitForMainMenu(page);
 }
 
-// Replaces "a subscribed tank the workshop no longer has is dropped, and the player is told"
-// (decision 199, 2026-12-09: a removed tank stays in the library as the player's own tank, and
-// nothing is said): same set-up, the other outcome.
-test('a subscribed tank the workshop no longer has stays as the player’s own tank, and nothing is said', async ({
+// Replaces "a subscribed tank the workshop no longer has stays as the player's own tank, and
+// nothing is said" (decision 199 as built in #370), which pinned the missing message: decision 209
+// (2026-12-10) says the player is told once, in the game's notice style. Same set-up; the notice is
+// now what is checked, and the reload checks it is not said a second time.
+test('a subscribed tank the workshop no longer has stays as the player’s own tank, and the player is told once', async ({
   page,
 }) => {
   const seen: string[] = [];
@@ -68,13 +73,60 @@ test('a subscribed tank the workshop no longer has stays as the player’s own t
     .poll(async () => (await stored(page)).subscriptions.map((s: { id: string }) => s.id))
     .toEqual(['kept-1']);
   // The removed tank is an ordinary own tank now: the build of the version held, under its name,
-  // with no link to the workshop. The player is told nothing.
+  // with no link to the workshop; its maker stays its author and it carries the kept mark.
   const profile = await stored(page);
   expect(profile.tanks.map((tank: { name: string }) => tank.name)).toEqual(['Gone tank']);
   expect(profile.tanks[0].sourceCode).toBe(CODE);
+  expect(profile.tanks[0].author).toBe('ann');
+  expect(profile.tanks[0].keptFrom).toEqual({
+    maker: 'ann',
+    build: expect.stringMatching(/^[0-9a-f]{32}$/),
+  });
   expect(profile.published ?? []).toEqual([]);
-  await expect(page.locator('.address-notice')).toHaveText('');
+  // The player is told once (decision 209), in the game's notice.
+  await expect(page.locator('.address-notice')).toContainText(
+    'Gone tank was removed from the workshop. It stays in your library as your own tank.',
+  );
   expect(seen).toEqual(['/exists?tanks=kept-1,gone-1', '/tanks/gone-1']);
+  // Not again: the next start finds the tank already the player's own, and the other subscription
+  // still there, so it asks again and says nothing.
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await expect.poll(() => seen.length).toBeGreaterThan(2);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.address-notice')).toHaveText('');
+  expect((await stored(page)).tanks.map((tank: { name: string }) => tank.name)).toEqual([
+    'Gone tank',
+  ]);
+});
+
+test('several removed tanks are one note that counts them (decision 209)', async ({ page }) => {
+  await page.route(API_HOST, (route) => {
+    const url = new URL(route.request().url());
+    const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+    if (url.pathname.startsWith('/tanks/'))
+      return route.fulfill({ status: 404, headers: cors, body: '{}' });
+    return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ exist: [] }) });
+  });
+  await page.addInitScript(
+    (record) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(record)),
+    {
+      version: 10,
+      creatorHelpSeen: true,
+      tanks: [],
+      achievements: [],
+      progression: [],
+      nextTankId: 10000100,
+      settings: {},
+      subscriptions: ['A', 'B', 'C', 'D'].map((name, at) => sub(`gone-${at}`, `Tank ${name}`)),
+    },
+  );
+  await play(page);
+  await expect(page.locator('.address-notice')).toContainText(
+    '4 tanks were removed from the workshop. They stay in your library as your own tanks: Tank A, Tank B, Tank C and 1 more.',
+  );
+  expect((await stored(page)).tanks).toHaveLength(4);
 });
 
 test('with the workshop out of reach nothing is dropped and nothing is said', async ({ page }) => {

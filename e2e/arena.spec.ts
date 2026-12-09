@@ -699,11 +699,14 @@ test('a followed tank the workshop removed while the arena is open moves to the 
   await select.selectOption('workshop:gone');
   answer();
   // Decision 199: it leaves the subscribed tanks and stays as the player's own tank, which still
-  // fights, with no message. (Replaces the earlier expectation that it left the list with a notice.)
+  // fights. Decision 209 (2026-12-10): the player is told once, in the notice. (Replaces the
+  // expectation of #370 that nothing is said, which pinned the missing message.)
   await expect(select.locator('optgroup[label="Subscribed tanks"] option')).toHaveText([
     'Kept foe',
   ]);
-  await expect(page.locator('.address-notice')).toHaveText('');
+  await expect(page.locator('.address-notice')).toContainText(
+    'Gone foe was removed from the workshop. It stays in your library as your own tank.',
+  );
   // The arena in view keeps the list its World was made with; the next one lists the player's own
   // tank (a tank of the profile), and it fights.
   await page.goBack();

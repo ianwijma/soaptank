@@ -1,6 +1,6 @@
 import { SOURCE_COUNT_MAX, SOURCE_ID_MAX, SOURCE_MIXES } from '../core/enemy-sources';
 import { TIER_COUNT, LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
-import type { Stats, TankDesign, TankPart } from '../core/types';
+import type { KeptMark, Stats, TankDesign, TankPart } from '../core/types';
 import { TUTORIAL } from '../core/tutorial';
 import { ENEMIES, PARTS, partById } from '../data/catalog';
 import rules from '../data/rules.json';
@@ -67,6 +67,8 @@ const part = shape<TankPart>({
 });
 const design = shape<TankDesign>({
   sourceCode: optional(string),
+  // Never written into a checkpoint (`copyDesign` leaves it behind: a run has no use for it).
+  keptFrom: optional(shape<KeptMark>({ maker: string, build: string })),
   id: string,
   name: string,
   author: string,

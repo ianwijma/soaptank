@@ -73,6 +73,7 @@ import {
 } from '@/game/services/workshop-library';
 import { withLibraryLock } from '@/game/services/library-lock';
 import { checkSubscriptions, keepRemovedProfile } from '@/game/services/workshop-removed';
+import { keptNotice } from '@/game/core/kept-tank';
 import { usesOfDesigns } from '@/game/core/use-reports';
 import { usesReporter } from '@/game/services/use-reports';
 import {
@@ -2028,11 +2029,18 @@ export default function GameShell() {
         // Through the sync's own host: the change shows in the sync's view of the profile at once,
         // before the lock is given to the next pass (a plain `updateProfile` shows there only after
         // the next draw, and that pass would work from the profile as it was). A removed tank
-        // becomes the player's own, with no message (decision 199); it takes the subscriptions the
-        // profile holds now, so one the player or the sync removed meanwhile is left alone.
-        syncHost.apply((p) =>
-          notePublishers(noteLatestVersions(keepRemovedProfile(p, gone).profile, learned), named),
-        );
+        // becomes the player's own (decision 199); it takes the subscriptions the profile holds
+        // now, so one the player or the sync removed meanwhile is left alone.
+        let made: string[] = [];
+        syncHost.apply((p) => {
+          const kept = keepRemovedProfile(p, gone);
+          made = kept.kept.map((tank) => tank.name);
+          return notePublishers(noteLatestVersions(kept.profile, learned), named);
+        });
+        // The one-time note (decision 209): only a tank that was made just now is told, so a tank
+        // another device made and the sync brought down says nothing here (told once per account,
+        // by the device that made it), and a start-up that finds nothing new says nothing.
+        if (made.length > 0) setAddressNotice(keptNotice(made));
       });
     });
   }, [pack, profile, session]);

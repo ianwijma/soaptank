@@ -1,3 +1,4 @@
+import { withKeptMark } from '../core/kept-tank';
 import { subscribedKey } from '../core/library-order';
 import { subscriptionOfId, subscriptionTankId, type Subscription } from '../core/subscriptions';
 import type { Profile, TankDesign } from '../core/types';
@@ -165,8 +166,16 @@ export function keepRemovedProfile(
       full.push(held.id);
       continue;
     }
-    next = moveFavorite(unsubscribeProfile(copy.profile, held.id), held, copy.tank.id);
-    kept.push(copy.tank);
+    // The mark (decisions 208, 210): the maker stays the author, as plain text, and the build it
+    // was kept with is what Publish waits to see changed. Its author is the maker (`copySubscription`
+    // gave it the publisher's name as the card showed it), not the player.
+    const tank = withKeptMark(copy.tank);
+    const marked: Profile = {
+      ...copy.profile,
+      tanks: copy.profile.tanks.map((own) => (own.id === tank.id ? tank : own)),
+    };
+    next = moveFavorite(unsubscribeProfile(marked, held.id), held, tank.id);
+    kept.push(tank);
   }
   return { profile: next, kept, dropped, full };
 }

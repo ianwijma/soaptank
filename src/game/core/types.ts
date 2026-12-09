@@ -51,9 +51,24 @@ export interface TankPart extends Vec {
    */
   hit?: number;
 }
+/**
+ * The mark of an own tank kept from a removed workshop tank (decisions 199, 208 and 210): the
+ * maker's name, shown as plain text where the tank's author is shown, and the identity of the build
+ * it was kept with (`partsIdentity`), which Publish waits to see changed.
+ */
+export interface KeptMark {
+  maker: string;
+  build: string;
+}
+
 export interface TankDesign {
   /** Encoded identity, retained for wave-roster lookups. */
   sourceCode?: string;
+  /**
+   * Set on an own tank that was a subscribed workshop tank until the workshop removed it. The
+   * author of such a tank is its maker (decision 208), never the player; it follows the account.
+   */
+  keptFrom?: KeptMark;
   id: string;
   name: string;
   author: string;
