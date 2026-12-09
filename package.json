@@ -21,7 +21,7 @@
     "server:dev": "bun --watch server/src/index.ts",
     "server:build": "bun build server/src/index.ts --target=bun --outfile=server/dist/index.js",
     "server:start": "bun server/src/index.ts",
-    "test:server": "bun test server/test",
+    "test:server": "bun test --preload ./server/test/quiet-logs.ts server/test",
     "format": "prettier --write --ignore-unknown src tests server e2e tools recordings *.ts *.json *.mjs",
     "format:check": "prettier --check --ignore-unknown src tests server e2e tools recordings *.ts *.json *.mjs"
   },

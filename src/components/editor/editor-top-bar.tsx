@@ -27,15 +27,18 @@ function NameSub({
   draft,
   saved,
   version,
+  changed,
 }: {
   draft: 'none' | 'saved' | 'unsaved';
   saved: boolean;
   /** The newest version the player published of this tank; none: never published. */
   version?: number | null;
+  /** The work is no longer that version (parts or roles): the label says so. */
+  changed?: boolean;
 }) {
   return (
     <div className="editor-name-sub">
-      <span className="editor-version">{publishedVersionLabel(version)}</span>
+      <span className="editor-version">{publishedVersionLabel(version, changed)}</span>
       {saved ? (
         <span className="editor-draft">
           Saved<span className="editor-draft-more"> to library</span>
@@ -243,6 +246,7 @@ export function EditorTopBar({
   draft,
   saved,
   version,
+  changed,
   save,
   canUndo,
   canRedo,
@@ -274,6 +278,8 @@ export function EditorTopBar({
   saved: boolean;
   /** The newest version published of this tank (the label under the name); absent: never. */
   version?: number | null;
+  /** The work is no longer that version, by Share's test (parts or roles): "v3, changed". */
+  changed?: boolean;
   save: SaveButton;
   canUndo: boolean;
   canRedo: boolean;
@@ -306,7 +312,7 @@ export function EditorTopBar({
           <Icon name="back" size={22} />
         </button>
         <EditorName name={name} onRename={onRename}>
-          <NameSub draft={draft} saved={saved} version={version} />
+          <NameSub draft={draft} saved={saved} version={version} changed={changed} />
         </EditorName>
         {run ? null : (
           <>
@@ -357,7 +363,7 @@ export function EditorTopBar({
           </button>
         }
       >
-        <NameSub draft={draft} saved={saved} version={version} />
+        <NameSub draft={draft} saved={saved} version={version} changed={changed} />
         {roles && !run ? <RoleChecks roles={roles} /> : null}
       </EditorName>
       <button

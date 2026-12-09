@@ -40,13 +40,15 @@ const ROLES: readonly string[] = ['enemy', 'player', 'both'];
  * The version label under the editor's tank name (plan, workstream E, "Top left": "The tank's name
  * and its current version … A tank that was never published shows 'Not published'"): the newest
  * version the player published, written as the tank page writes a version ("v3"). A tank changed
- * since (parts or roles) keeps showing that version: it is the current published one, and the
- * editor's Publish is what makes the next. No version, or one that is no version number, is "Not
- * published".
+ * since (parts or roles; `changedSincePublished`, the test Share uses) keeps showing that version
+ * with a mark: "v3, changed" (decision 182). No version, or one that is no version number, is "Not
+ * published", whatever `changed` says.
  */
-export function publishedVersionLabel(version: number | null | undefined): string {
+export function publishedVersionLabel(version: number | null | undefined, changed = false): string {
   return typeof version === 'number' && Number.isInteger(version) && version >= 1
-    ? `v${version}`
+    ? changed
+      ? `v${version}, changed`
+      : `v${version}`
     : 'Not published';
 }
 export function rolesName(marks: { enemy: boolean; player: boolean }): PublishedRoles | undefined {
@@ -212,14 +214,29 @@ export function ownShare(
   tank: PartsOf,
 ): OwnShare {
   if (!link) return { kind: 'code', reason: 'unpublished' };
-  if (link.identity !== undefined && partsIdentity(tank) !== link.identity)
-    return { kind: 'code', reason: 'changed' };
+  if (changedSincePublished(link, tank)) return { kind: 'code', reason: 'changed' };
+  return { kind: 'link', id: link.id, version: link.version };
+}
+
+/**
+ * Whether a tank is no longer the version its link says was published: its parts differ from the
+ * published ones, or only its roles do (decision 177). One test for Share (`ownShare`) and for the
+ * editor's version label (decision 182), so the two never disagree. A change undone back to the
+ * published build and roles is no change. A link that holds no identity (or no roles), made before
+ * it was kept, counts as unchanged there. No link: nothing was published, so nothing changed.
+ */
+export function changedSincePublished(
+  link: Pick<PublishedLink, 'identity' | 'roles'> | null | undefined,
+  tank: PartsOf,
+): boolean {
+  if (!link) return false;
+  if (link.identity !== undefined && partsIdentity(tank) !== link.identity) return true;
   // A change of only the role boxes counts as a change too (decision 177), until it is published again.
   if (link.roles !== undefined) {
     const now = rolesOf(tank);
-    if (now !== undefined && now !== link.roles) return { kind: 'code', reason: 'changed' };
+    if (now !== undefined && now !== link.roles) return true;
   }
-  return { kind: 'link', id: link.id, version: link.version };
+  return false;
 }
 
 /**

@@ -58,7 +58,12 @@ import { readEditorAnimation, rememberEditorAnimation } from '@/game/services/ed
 import { savedRoles, withRoles, type TankRoles } from '@/game/services/tank-code-build';
 import { Icon } from '../ui';
 import { PublishDialog, type PublishTarget } from '../publish-dialog';
-import { ownShare, type OwnShare, type PublishedRoles } from '@/game/core/published';
+import {
+  changedSincePublished,
+  ownShare,
+  type OwnShare,
+  type PublishedRoles,
+} from '@/game/core/published';
 import { tankLink } from '@/game/core/workshop-tank-page';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
@@ -575,6 +580,30 @@ export function EditorScreen({
     savedAt.parts === partsNow &&
     savedAt.name === design.name &&
     savedAt.roles === rolesNow;
+  // The version label's mark (decision 182): the work is no longer the version published, by
+  // Share's own test, on the tank Share would give (the ticked roles in its code). An edit shows it
+  // at once; an undo back to the published build and roles takes it away.
+  // Keyed on what the test reads (the shell hands a new link object on every render, and a rename
+  // or a drag changes `design`), so it is not run again while none of that changed.
+  const publishedIdentity = publish?.link?.identity;
+  const publishedRoles = publish?.link?.roles;
+  const hasLink = publish?.link !== undefined;
+  const { parts: designParts, avatar: designAvatar, sourceCode: designCode } = design;
+  const changedSince = useMemo(() => {
+    if (!hasLink) return false;
+    let tank: Pick<TankDesign, 'parts' | 'avatar' | 'sourceCode'> = {
+      parts: designParts,
+      avatar: designAvatar,
+      sourceCode: designCode,
+    };
+    try {
+      if (roles) tank = withRoles({ ...design, ...tank }, roles);
+    } catch {
+      // A build that cannot carry its roles is judged as the design holds it.
+    }
+    return changedSincePublished({ identity: publishedIdentity, roles: publishedRoles }, tank);
+    // `design` is read only for what `withRoles` carries along; the test reads the keys above.
+  }, [hasLink, publishedIdentity, publishedRoles, designParts, designAvatar, designCode, roles]);
   // A run also holds a save to the level's tier and gun points (`creatorSaveLimitError`).
   const saveReason = editorSaveBlock(
     design,
@@ -718,6 +747,7 @@ export function EditorScreen({
         saved={saved}
         // A run's edit is no published tank's: it carries no link (`publish` is absent).
         version={publish?.link?.version}
+        changed={changedSince}
         save={{
           state: saved ? 'saved' : saveReason ? 'blocked' : 'ready',
           reason: saveReason ?? '',

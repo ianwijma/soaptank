@@ -284,6 +284,8 @@ The pod is hardened like the game's (see [deployment.md](deployment.md)): non-ro
 
 **Logged per request:** time, method, path, status, duration, account id if logged in. **No client address** (IP addresses are not kept, decided 2026-12-07). The only place the API holds an address is its per-address request counters, in memory, never written and lost on a restart (section 6).
 
+**As built (the request log, `server/src/request-log.ts`).** One `info` line `request` for every request with `method`, `path` (no query), `status`, `durationMs` and, for a request that is logged in, `accountId` (the internal id): see "Monitoring" in `docs/deployment.md`. UNCONFIRMED readings: `/healthz` is logged like any request, because the design names no exception; a request counts as logged in when a route behind a login read its session (or, for a login, a log out and a log out everywhere, found the account), so a public address, which never reads the session, logs no account id.
+
 **Never logged:** client addresses, cookies, `Authorization` headers, the login `code` and `state` (the query of `/auth/` routes is cut off), Discord tokens, the Discord display name, request bodies, secrets.
 
 **Error reports** go to the self-hosted tracker with cookies, headers, bodies, URL queries and the client address removed.
