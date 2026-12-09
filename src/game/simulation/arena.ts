@@ -109,11 +109,13 @@ export interface ArenaEnemySources {
 
 /**
  * What the arena can spawn besides the built-in roster (plan, workstream F; role rule, workstream
- * G): the library's enemy-role tanks, then the subscribed ones and the weekly pack's, each marked
+ * G): the library's tanks marked usable as an enemy (an enemy-role one, or one for both roles in
+ * its enemy form, decision 183), then the subscribed ones and the weekly pack's, each marked
  * usable as an enemy. `subscribed` and `weekly` are `subscribedEnemyDesigns` of the profile's
  * subscriptions, so a tank for both roles is offered (decision 160) and each is at the version
  * held; a tank that is not held is not in them. A design is listed once, in the first source that
- * has its id, and never when a built-in design has it. A player tank is never listed.
+ * has its id, and never when a built-in design has it. A tank for the player alone is never
+ * listed.
  */
 export function arenaEnemySources(
   library: readonly TankDesign[],

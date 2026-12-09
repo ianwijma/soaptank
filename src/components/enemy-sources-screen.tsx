@@ -1,4 +1,5 @@
 'use client';
+import { useMemo } from 'react';
 import { enemyPool } from '@/game/core/enemy-pool';
 import {
   DEFAULT_ENEMY_SOURCES,
@@ -61,8 +62,10 @@ export function EnemySourcesScreen({
   onPlay: () => void;
   onClose: () => void;
 }) {
-  // The saved tanks that fight: enemy-role ones and the ones marked for both roles (decision 183).
-  const saved = libraryEnemies(library).length;
+  // The saved tanks that fight: enemy-role ones and the ones marked for both roles (decision 183),
+  // worked out once and handed on: an enemy form is its own enemy form.
+  const fighting = useMemo(() => libraryEnemies(library), [library]);
+  const saved = fighting.length;
   const followed = subscribed.filter((tank) => !tank.avatar).length;
   const packed = weekly.filter((tank) => !tank.avatar).length;
   // Saved tanks are in the pool only while a mix that takes community tanks is chosen.
@@ -93,9 +96,9 @@ export function EnemySourcesScreen({
           : withWeeklyPack(next, true),
     );
   };
-  const pool = enemyPool(choice, library, subscribed, weekly);
+  const pool = enemyPool(choice, fighting, subscribed, weekly);
   // The share of community tanks a mixed pool would have, for the bar of the mix cards.
-  const mixed = enemyPool({ mix: 'mixed', sources: choice.sources }, library, subscribed, weekly);
+  const mixed = enemyPool({ mix: 'mixed', sources: choice.sources }, fighting, subscribed, weekly);
   const share = mixed.total
     ? (mixed.names.filter((n) => n.mine || n.subscribed || n.weekly).length / mixed.total) * 100
     : 0;

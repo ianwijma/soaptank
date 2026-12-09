@@ -7,6 +7,7 @@ import type { TankDesign } from '../src/game/core/types';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import { saveCreatedTank } from '../src/game/services/profile';
 import { withRoles } from '../src/game/services/tank-code-build';
+import { tankStats } from '../src/game/simulation/tank-stats';
 import { arenaEnemy, arenaEnemySources, arenaLibraryEnemies } from '../src/game/simulation/arena';
 import { World } from '../src/game/simulation/world';
 
@@ -30,6 +31,18 @@ describe('a library tank with both role boxes is an enemy too (decision 183)', (
     expect([form.id, form.name, form.parts]).toEqual([both.id, both.name, both.parts]);
     // The tank itself stays the player's: the form is a copy, never a change to the library.
     expect(both.avatar).toBe(true);
+  });
+
+  test('the enemy form has the stats of the enemy role', () => {
+    const both = bothRoles('L1');
+    const enemy = tankStats({ parts: both.parts, role: 'enemy' });
+    const form = libraryEnemyForm(both)!;
+    expect([form.classId, form.life, form.reward, form.speed]).toEqual([
+      enemy.tier,
+      enemy.health,
+      enemy.reward,
+      enemy.speed,
+    ]);
   });
 
   test('an enemy-role tank is itself, a player-only tank is no enemy', () => {
