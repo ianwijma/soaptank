@@ -49,6 +49,8 @@ class Workshop {
   down = false;
   /** The read of a tank's own page (no version) fails, as a workshop that stumbles would. */
   latestDown = false;
+  /** The workshop's list still names the removed tanks (a stale list, or a fault on the tank pages only). */
+  listsGone = false;
   /** Runs when a tank's own page (no version) is read. */
   onLatest?: () => void;
   asked: string[] = [];
@@ -74,7 +76,7 @@ class Workshop {
       exists: async (ids: readonly string[]) => {
         if (this.down) throw new WorkshopError('unreachable', 'down');
         return {
-          exist: ids.filter((id) => this.tanks.has(id) && !this.gone.has(id)),
+          exist: ids.filter((id) => this.tanks.has(id) && (this.listsGone || !this.gone.has(id))),
           latest: new Map<string, number>(),
           publisher: new Map<string, string>(),
         };
@@ -459,6 +461,18 @@ describe('the subscription sync', () => {
     expect([...account.held.keys()]).toEqual(['t1']);
   });
 
+  test('a tank page that says "no such tank" while the workshop list still names the tank deletes nothing (the deletion needs both answers)', async () => {
+    const { workshop, account, a, b } = world();
+    workshop.add('t1');
+    a.subscribe('t1', T0);
+    await a.sync();
+    workshop.gone.add('t1');
+    workshop.listsGone = true;
+    const first = await b.sync();
+    expect(first.deleted).toBe(0);
+    expect([...account.held.keys()]).toEqual(['t1']);
+  });
+
   test('a workshop that is out of reach deletes nothing either', async () => {
     const { workshop, account, a, b } = world();
     workshop.add('t1');
@@ -470,15 +484,24 @@ describe('the subscription sync', () => {
   });
 
   test('a device that holds the tank is not given a ghost-row deletion: it keeps its subscription for its own start-up to convert', async () => {
-    const { workshop, account, a } = world();
-    workshop.add('t1');
-    a.subscribe('t1', T0);
+    const { workshop, account, a, b } = world();
+    workshop.add('t1', 2);
+    a.subscribe('t1', T0, 1);
     await a.sync();
+    await b.sync();
+    // A moves to version 2 and the account follows; then the tank is removed. B holds the tank and
+    // pulls version 2: the workshop says "no such tank" for it, but B holds the tank, so the row
+    // is not deleted and the tank itself is not even asked about.
+    a.profile = pickVersionProfile(a.profile, answer('t1', 2, 2), T0 + 5 * MINUTE);
+    await a.sync();
+    expect(account.held.get('t1')).toMatchObject({ version: 2 });
     workshop.gone.add('t1');
-    // A's own pass: it holds the tank, so nothing is deleted here (pull is about a row it lacks).
-    const done = await a.sync();
+    workshop.asked = [];
+    const done = await b.sync();
+    expect(workshop.asked).toContain('t1@2');
+    expect(workshop.asked).not.toContain('t1@undefined');
     expect(done.deleted).toBe(0);
-    expect(a.ids()).toEqual(['t1']);
+    expect(b.ids()).toEqual(['t1']);
     expect([...account.held.keys()]).toEqual(['t1']);
   });
 

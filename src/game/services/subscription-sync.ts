@@ -239,6 +239,16 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
     } catch (error) {
       if (!(error instanceof WorkshopError && error.kind === 'not-found')) return;
     }
+    // The deletion cannot be undone, so the tank's own address is not trusted alone (a fault that
+    // answered 404 for every tank page would take every row): the workshop's list must leave the
+    // tank out too, the same two answers as the start-up check (`checkSubscriptions`). A list that
+    // cannot be had, or that has the tank, changes nothing.
+    try {
+      const answer = await workshopClient().exists([id]);
+      if (answer.exist.includes(id)) return;
+    } catch {
+      return;
+    }
     // The player may have subscribed to it here while the workshop was answering: the device then
     // holds it, and turns it into its own tank itself.
     if (current(id)) return;
@@ -366,8 +376,8 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
           // exists: an unsubscribe, as before. **No clear answer: nothing is done** (decision 216:
           // a device that never held the tank may have deleted a removed tank's row, so this
           // device may hold the only copy; an unsubscribe on a workshop that did not answer would
-          // lose it). The row stays unlinked from the account, and the next pass, or the start-up
-          // check, looks again.
+          // lose it). The agreed state stays as it was, so the next pass,
+          // or the start-up check, looks again.
           const check = await checkSubscriptions([mine], workshopClient);
           const gone = check.gone.length > 0;
           if (!gone && !check.exist.has(op.id)) return;
