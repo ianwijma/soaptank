@@ -51,6 +51,13 @@ export interface FrameView {
    * with no filters), and the sequencer treats it the same way: carried beside the address.
    */
   tank?: string | null;
+  /**
+   * The tank shown took the place of the one the entry names because of a Save in the editor: the
+   * same editing place, so its address is rewritten, not pushed (Back leaves the editor at once
+   * and does not stop on the tank the save started from). The same for the arena's opponent
+   * changing by "Spawn enemy": what the address names changes, with no new place to come back to.
+   */
+  moved?: boolean;
 }
 
 type AppliedAction = 'open-menu' | 'open-library' | 'open-editor' | 'open-arena' | 'open-workshop';
@@ -92,12 +99,8 @@ export type FrameEvent =
   | { type: 'navigate'; address: FrameAddress }
   /** Play was pressed: show the area the address names now. */
   | { type: 'start' }
-  /**
-   * React committed a screen: the frame now shows `view.screen`. `replace`: what changed is only
-   * what the address names in the area shown (the arena's opponent after "Spawn enemy"), which is
-   * no new place to come back to: the entry is rewritten, not pushed on.
-   */
-  | { type: 'screen'; replace?: boolean }
+  /** React committed a screen: the frame now shows `view.screen`. */
+  | { type: 'screen' }
   /** The browser moved to another entry (`address` null: a path the frame has no area for). */
   | { type: 'pop'; address: FrameAddress | null; tank?: string | null }
   /** Time passed (a push, a stage step): see whether a waiting traversal can go on. */
@@ -207,14 +210,15 @@ function rewrite(state: FrameHistory, address: FrameAddress, tank: string | null
  * frame writes, so a link to a missing tank is rewritten to the address of what is shown (and not
  * pushed on top: Back would stop on the link, and the frame would push again). The same holds for
  * any entry the frame did not write, in the area it shows. An entry the frame wrote that the
- * shown tank has left (another tank was opened in the area) is a new place: it is pushed.
+ * shown tank has left (another tank was opened in the area) is a new place: it is pushed, unless
+ * the tank only moved by a Save (`moved`): the same editing place, so the entry is rewritten.
  */
-function settleIdle(state: FrameHistory): FrameStep {
+function settleIdle(state: FrameHistory, moved = false): FrameStep {
   const idle = { ...state, phase: 'idle' as const, applied: false };
   // The entry shows what the frame shows: from now on it is the frame's own place.
   if (idle.frame === idle.browser && idle.frameTank === idle.browserTank)
     return step({ ...idle, written: true });
-  return !idle.written && idle.frame === idle.browser
+  return (!idle.written || moved) && idle.frame === idle.browser
     ? rewrite(idle, idle.frame, idle.frameTank)
     : push(idle, idle.frame, idle.frameTank);
 }
@@ -312,9 +316,7 @@ export function advance(state: FrameHistory, event: FrameEvent, view: FrameView)
       // The commit of a traversal's area change: the browser already moved, nothing is pushed.
       if (shown.phase === 'settling' && shown.applied)
         return drain({ ...shown, phase: 'idle', applied: false }, view);
-      if (shown.phase === 'idle' && event.replace && shown.written && shown.frame === shown.browser)
-        return rewrite({ ...shown, applied: false }, shown.frame, shown.frameTank);
-      if (shown.phase === 'idle') return settleIdle(shown);
+      if (shown.phase === 'idle') return settleIdle(shown, view.moved === true);
       return step(shown); // another step is in flight; it settles the address when it ends
     }
     case 'pop':
