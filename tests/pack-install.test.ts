@@ -107,6 +107,11 @@ describe('installing a pack', () => {
     expect(packMembers(done.subscriptions).map((s) => s.id)).toEqual(['a1', 'b1']);
   });
 
+  test('a pack tank keeps its publisher’s id, so the library card’s author name links (decision 119)', () => {
+    const done = installPack([], WEEK_49);
+    expect(done.subscriptions.map((s) => s.publisherId)).toEqual(['ann-id', 'ann-id', 'ann-id']);
+  });
+
   test('the pack that is installed already adds only what is missing, and removes nothing', () => {
     const first = installPack([], WEEK_49).subscriptions.filter((s) => s.id !== 'a2');
     const again = installPack(first, WEEK_49);
