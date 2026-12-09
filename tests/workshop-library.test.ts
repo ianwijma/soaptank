@@ -17,6 +17,8 @@ import {
   subscribedDesigns,
   subscribedEnemyDesigns,
   subscriptionDesign,
+  subscriptionDraft,
+  subscriptionDraftId,
   unsubscribeProfile,
 } from '../src/game/services/workshop-library';
 
@@ -251,6 +253,52 @@ describe('copy to library (decision 102)', () => {
     expect(copySubscription(defaultProfile(), sub({ code: 'ST2.AAAA' }), 1).status).toBe(
       'unreadable',
     );
+  });
+});
+
+describe('open in editor (decision 179)', () => {
+  test('is an unsaved copy of the version shown: no subscription, no workshop id, the copy’s name and author', () => {
+    const profile = { ...defaultProfile(), subscriptions: [sub()], nextTankId: 10000005 };
+    const draft = subscriptionDraft(profile.subscriptions[0])!;
+    const copy = copySubscription(profile, profile.subscriptions[0], 1);
+    if (copy.status !== 'copied') throw new Error(copy.status);
+    // The name, the author, the build and the role marks are what Copy to library gives.
+    expect(draft.name).toBe(copy.tank.name);
+    expect(draft.author).toBe('ann');
+    expect(draft.author).toBe(copy.tank.author);
+    expect(draft.sourceCode).toBe(BOTH);
+    expect(draft.avatar).toBe(copy.tank.avatar);
+    expect(draft.parts).toEqual(copy.tank.parts);
+    expect(validateDesign(draft)).toBe(true);
+    // Nothing in it names the workshop: the editor's address finds it as a tank of the device.
+    expect(draft.id.startsWith('workshop:')).toBe(false);
+    expect(draft.id).toBe('Wabc_DEF-123.v2');
+    expect(draft.id).toBe(subscriptionDraftId(sub()));
+    // Another tank, or a pasted code, with the same build is another draft with its own address.
+    expect(subscriptionDraft(sub({ id: 'other-tank' }))!.id).not.toBe(draft.id);
+    expect(designFromBuild(decodeBuildCode(BOTH), BOTH).id).not.toBe(draft.id);
+    // Making it changes no profile: it is not in the library, and nothing was subscribed or counted.
+    expect(profile.tanks).toEqual([]);
+    expect(profile.nextTankId).toBe(10000005);
+  });
+
+  test('a publisher who left is named as Copy to library names them', () => {
+    expect(subscriptionDraft(sub({ handle: null }))!.author).toBe(DELETED_USER);
+  });
+
+  test('is the version asked for, not the newest: two versions are two different drafts', () => {
+    const one = subscriptionDraft(sub({ version: 1, code: ENEMY, latestVersion: 2 }))!;
+    const two = subscriptionDraft(sub({ version: 2, code: BOTH, latestVersion: 2 }))!;
+    expect(one.sourceCode).toBe(ENEMY);
+    expect(two.sourceCode).toBe(BOTH);
+    expect(one.id).not.toBe(two.id);
+    // The same version is the same draft every time, so a reload finds it again.
+    expect(subscriptionDraft(sub({ version: 2, code: BOTH }))!.id).toBe(two.id);
+  });
+
+  test('a name over the limit is cut as a copy is, and a code that cannot be read gives none', () => {
+    expect(subscriptionDraft(sub({ name: 'x'.repeat(300) }))!.name).toHaveLength(100);
+    expect(subscriptionDraft(sub({ code: 'ST2.AAAA' }))).toBeNull();
   });
 });
 

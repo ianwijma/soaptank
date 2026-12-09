@@ -34,6 +34,11 @@ export interface TankPageHandlers {
   onSubscribe: (tank: WorkshopTank) => string;
   onUnsubscribe: (id: string) => string;
   onCopy: (tank: WorkshopTank) => string;
+  /**
+   * "Open in editor" (decision 179): the version shown opens in the editor as an unsaved copy. It
+   * answers a sentence only when it cannot (the tank cannot be read), as the others do.
+   */
+  onEdit: (tank: WorkshopTank) => string;
   /** Opens the test arena on the tank (driven, or fought when it is an enemy's). */
   onUse: (tank: WorkshopTank, as: 'try' | 'fight') => void;
   /**
@@ -132,6 +137,7 @@ function TankDocks({
     if (action === 'subscribe')
       return subscribed ? setDialog('unsubscribe') : setSaid(handlers.onSubscribe(tank));
     if (action === 'copy') return setSaid(handlers.onCopy(tank));
+    if (action === 'edit') return setSaid(handlers.onEdit(tank));
     if (action === 'try' || action === 'fight') return handlers.onUse(tank, action);
     if (action === 'play') return play(false);
     setDialog('share');

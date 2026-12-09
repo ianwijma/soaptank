@@ -423,6 +423,7 @@
     "workshop-header-pill.spec.ts": "presentation",
     "workshop-login.spec.ts": "engine",
     "workshop-offline.spec.ts": "engine",
+    "workshop-open-in-editor.spec.ts": "engine",
     "workshop-pack-install.spec.ts": "engine",
     "workshop-packbar.spec.ts": "presentation",
     "workshop-packs.spec.ts": "presentation",
