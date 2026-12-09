@@ -996,14 +996,31 @@ export default function GameShell() {
     );
     showScreen('workshop');
   }
-  /** Opens the arena driving `tank`, for a caller that has a player tank to try. */
+  /**
+   * Opens the arena on a tank to try (plan, "Enter tank code": "driven if it is a player-role tank,
+   * as the opponent if it is an enemy-role tank"). A tank usable by the player is driven (one marked
+   * for both too, as the arena's address does: `drivableInArena`); an enemy tank stands in the field
+   * as the opponent of the last-used player tank.
+   */
   function tryInArena(tank: TankDesign) {
-    // Already in the arena: drop its World, so the next one drives the new tank.
+    // Already in the arena: drop its World, so the next one takes the new tank.
     if (screen === 'arena') setWorld(null);
-    setArenaChoice(tank);
-    setArenaTankKey(null);
-    // (An opponent named by the address stays: the next World stands it in the field again, and the
-    // address goes on naming it.)
+    if (drivableInArena(tank)) {
+      setArenaChoice(tank);
+      setArenaTankKey(null);
+      // An opponent standing in the field stays there: the next World places it again (`startArena`
+      // lets go of the flag once it has), and the address goes on naming it.
+      const standing = world?.field.enemies.some(
+        (enemy) => enemy.design.id === ARENA_EDITOR_TEST_ID,
+      );
+      if (screen === 'arena' && standing && arenaOpponent) opponentToPlace.current = true;
+    } else {
+      // The tank being driven stays the one driven (the last-used one when none was chosen), and
+      // the pasted tank takes the place of the opponent the address named, if any.
+      setArenaEnemyKey(null);
+      setArenaOpponent({ ...tank, id: ARENA_EDITOR_TEST_ID });
+      opponentToPlace.current = true;
+    }
     showScreen('arena');
   }
   /**
