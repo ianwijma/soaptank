@@ -10,6 +10,7 @@ import {
   CURRENT_FORMULAS,
   hasStaleStats,
   recalculateStaleStats,
+  recalculateWithRetry,
   type StatsFormulas,
 } from '../src/stats-recalculation';
 import { calculateStoredStats, checkTankCode } from '../src/tank-submission';
@@ -160,10 +161,9 @@ describe('recalculating the stored tier when the formulas change', () => {
 
   test('a start with the formula version unchanged recalculates nothing', async () => {
     const { connection, seed, version } = world();
-    seed('foam', ['code-4']);
-    // The stored rows are version 1; the program's formula version is still 1.
+    // The stored rows were calculated with the program's own formula version: a normal start.
+    seed('foam', ['code-4'], { statsVersion: STAT_FORMULA_VERSION });
     expect(CURRENT_FORMULAS.version).toBe(STAT_FORMULA_VERSION);
-    expect(STAT_FORMULA_VERSION).toBe(1);
     const before = version('foam', 1);
     const { value, lines } = await logged(() => recalculateStaleStats(connection));
     expect(value.recalculated).toBe(0);
@@ -216,6 +216,63 @@ describe('recalculating the stored tier when the formulas change', () => {
       recalculated: 2,
     });
     expect([version('a', 1).tier, version('b', 1).tier]).toEqual([2, 3]);
+  });
+
+  test('a run the data file failed is tried again after a wait, and gives up after its attempts', async () => {
+    const { connection, seed, version } = world();
+    seed('a', ['code-2']);
+    seed('b', ['code-3']);
+    connection.sqlite.run(
+      "create trigger refuse_b before update on tank_versions when new.tank_id = 'b' begin select raise(abort, 'busy'); end",
+    );
+    const waits: number[] = [];
+    const errors: string[] = [];
+    const restore = setMonitoringForTests({
+      reporter: { report: (line) => errors.push(String(line.event)) },
+    });
+    try {
+      // The file is free again by the third try.
+      const result = await recalculateWithRetry(connection, {
+        formulas: TEST_FORMULAS,
+        retryMs: 1000,
+        wait: async (ms) => {
+          waits.push(ms);
+          if (waits.length === 2) connection.sqlite.run('drop trigger refuse_b');
+        },
+      });
+      expect(result).toMatchObject({ recalculated: 2, failed: 0 });
+      expect(waits).toEqual([1000, 2000]);
+      expect(errors).toEqual(['stats_recalculation_failed', 'stats_recalculation_failed']);
+      expect([version('a', 1).tier, version('b', 1).tier]).toEqual([2, 3]);
+
+      // A file that never answers: it stops after its attempts, and a stop ends the waiting.
+      seed('c', ['code-4']);
+      connection.sqlite.run(
+        "create trigger refuse_c before update on tank_versions when new.tank_id = 'c' begin select raise(abort, 'busy'); end",
+      );
+      expect(
+        await recalculateWithRetry(connection, {
+          formulas: { ...TEST_FORMULAS, version: 3 },
+          attempts: 3,
+          wait: async () => {},
+        }),
+      ).toBeNull();
+      let stopped = false;
+      const waited: number[] = [];
+      expect(
+        await recalculateWithRetry(connection, {
+          formulas: { ...TEST_FORMULAS, version: 3 },
+          shouldStop: () => stopped,
+          wait: async (ms) => {
+            waited.push(ms);
+            stopped = true;
+          },
+        }),
+      ).toBeNull();
+      expect(waited).toHaveLength(1);
+    } finally {
+      restore();
+    }
   });
 
   test('every version of every tank is done, removed and hidden ones too; a newer result is left', async () => {
@@ -271,6 +328,36 @@ describe('recalculating the stored tier when the formulas change', () => {
       recalculated: 0,
       failed: 1,
     });
+  });
+
+  test('a tier the table would refuse, or that is no whole number, is a failed tank, not a failed run', async () => {
+    const { connection, seed, version } = world();
+    const tiers: Record<string, number> = { zero: 0, nine: 9, half: 4.5, nan: Number.NaN };
+    const odd: StatsFormulas = {
+      version: 2,
+      calculate: (code) =>
+        code in tiers
+          ? { tier: tiers[code], stats: {} }
+          : { tier: Number(code.slice(-1)), stats: {} },
+    };
+    seed('a', ['code-2']);
+    for (const name of Object.keys(tiers)) seed(`odd-${name}`, [name]);
+    seed('z', ['code-3']);
+    const throwing: StatsFormulas = {
+      ...odd,
+      calculate: (code) => {
+        if (code === 'boom') throw new Error('the formulas threw');
+        return odd.calculate(code);
+      },
+    };
+    seed('boom', ['boom']);
+    const result = await recalculateStaleStats(connection, { formulas: throwing, batchSize: 2 });
+    expect(result).toMatchObject({ recalculated: 2, failed: 5, interrupted: false });
+    for (const name of Object.keys(tiers))
+      expect(version(`odd-${name}`, 1)).toEqual({ tier: 1, stats: '{}', stats_version: 1 });
+    expect(version('boom', 1).stats_version).toBe(1);
+    // The rows after the odd ones were done.
+    expect([version('a', 1).tier, version('z', 1).tier]).toEqual([2, 3]);
   });
 
   test('the log holds counts only', async () => {
@@ -353,7 +440,10 @@ describe('the program recalculates at start, once', () => {
     return port as number;
   }
   /** Starts the program on the data file, waits until it listens, stops it, returns what it logged. */
-  async function startAndStop(databasePath: string): Promise<string[]> {
+  async function startAndStop(
+    databasePath: string,
+    work: number | (() => boolean) = 300,
+  ): Promise<string[]> {
     const port = await freePort();
     const child = Bun.spawn(['bun', ENTRY], {
       env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATABASE_PATH: databasePath },
@@ -369,11 +459,75 @@ describe('the program recalculates at start, once', () => {
       }
     }
     // The work is done in the turns beside the requests; give it a moment.
-    await Bun.sleep(300);
+    if (typeof work === 'number') await Bun.sleep(work);
+    else for (let tries = 0; tries < 600 && !work(); tries++) await Bun.sleep(50);
     child.kill('SIGTERM');
     expect(await child.exited).toBe(0);
     return (await new Response(child.stdout).text()).split('\n').filter(Boolean);
   }
+
+  test('a stop in the middle of a long run ends cleanly, and the next start finishes the work', async () => {
+    const dir = throwawayDirectory();
+    cleanups.push(dir.remove);
+    const databasePath = join(dir.path, 'soaptank.sqlite');
+    const part = (type: number, x = 0) => ({ type, x, y: 0, rotation: 0, scale: 10000, twin: -1 });
+    const code = encodeBuildCode({
+      enemy: true,
+      player: false,
+      parts: [part(1003), part(2001, 500)],
+    });
+    const rows = 4000;
+    const prepared = openDatabase(databasePath);
+    migrateDatabase(prepared);
+    prepared.sqlite.run("insert into users (id, created_at) values ('maker', 1)");
+    prepared.sqlite.run('begin');
+    prepared.sqlite.run(
+      'insert into tanks (id, owner_id, name, latest_version, created_at, updated_at) values (?, ?, ?, ?, 1, 1)',
+      ['t1', 'maker', 'T', rows],
+    );
+    for (let version = 1; version <= rows; version++)
+      prepared.sqlite.run(
+        "insert into tank_versions (tank_id, version, code, usable_as_enemy, usable_by_player, published_at, tier, stats, stats_version) values ('t1', ?, ?, 1, 0, 1, 6, '{}', 0)",
+        [version, code],
+      );
+    prepared.sqlite.run('commit');
+    prepared.close();
+    const behind = () => {
+      const check = openDatabase(databasePath);
+      const { n } = check.sqlite
+        .query<{ n: number }, []>('select count(*) as n from tank_versions where stats_version = 0')
+        .get()!;
+      check.close();
+      return n;
+    };
+
+    // Stopped as soon as it listens: whether the run was cut or had just finished, the program
+    // exits cleanly (it never touches the closed data file) and no row is half done.
+    const port = await freePort();
+    const child = Bun.spawn(['bun', ENTRY], {
+      env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATABASE_PATH: databasePath },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    for (let tries = 0; tries < 100; tries++) {
+      try {
+        await fetch(`http://127.0.0.1:${port}/healthz`);
+        break;
+      } catch {
+        await Bun.sleep(20);
+      }
+    }
+    child.kill('SIGTERM');
+    expect(await child.exited).toBe(0);
+    expect(await new Response(child.stderr).text()).not.toMatch(/stats_recalculation_failed/);
+    expect(behind()).toBeLessThanOrEqual(rows);
+
+    // The next start takes up what is left, and the one after it finds nothing to do.
+    await startAndStop(databasePath, () => behind() === 0);
+    expect(behind()).toBe(0);
+    const third = (await startAndStop(databasePath)).map((line) => JSON.parse(line));
+    expect(third.map((line) => line.event)).not.toContain('stats_recalculation_started');
+  }, 60000);
 
   test('a row calculated with an older formula version is brought up; the next start does nothing', async () => {
     const dir = throwawayDirectory();

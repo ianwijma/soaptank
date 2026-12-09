@@ -1,7 +1,7 @@
 import { and, asc, eq, lt, sql } from 'drizzle-orm';
 import { STAT_FORMULA_VERSION } from '../../src/game/simulation/tank-stats';
 import { writeTransaction, type Connection } from './db';
-import { logEvent } from './monitoring';
+import { logEvent, reportError } from './monitoring';
 import { tankVersions } from './schema';
 import { calculateStoredStats, type RoleStats } from './tank-submission';
 
@@ -88,6 +88,10 @@ export function hasStaleStats(connection: Pick<Connection, 'db'>, version: numbe
 
 const nextTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+/** The table's own rule for a stored tier (`tank_versions_tier_known`): a whole number from 1 to 8. */
+const isStorableTier = (tier: unknown): tier is number =>
+  typeof tier === 'number' && Number.isInteger(tier) && tier >= 1 && tier <= 8;
+
 /**
  * Brings every stored result calculated with an older formula version up to `formulas.version`.
  * Does nothing, and costs one indexed look, when none is. Never throws for a tank: one that does
@@ -157,7 +161,15 @@ export async function recalculateStaleStats(
     for (const row of behind) {
       looked++;
       after = { tankId: row.tankId, version: row.version };
-      const calculated = formulas.calculate(row.code);
+      let calculated: ReturnType<StatsFormulas['calculate']> = null;
+      try {
+        calculated = formulas.calculate(row.code);
+      } catch {
+        // A build that cannot be calculated is a failed tank, never a failed run.
+      }
+      // A tier the table would refuse (or store as something that is no tier) is no result either:
+      // the formulas gave a number the rest of the program cannot use.
+      if (calculated && !isStorableTier(calculated.tier)) calculated = null;
       if (calculated)
         done.push({
           tankId: row.tankId,
@@ -208,4 +220,45 @@ export async function recalculateStaleStats(
     ms: clock() - started,
   });
   return result;
+}
+
+/** How long to wait before a run is tried again after the data file failed it (UNCONFIRMED). */
+export const RECALCULATION_RETRY_MS = 30_000;
+/** How many times a run is tried in all; each wait is twice the one before (UNCONFIRMED). */
+export const RECALCULATION_ATTEMPTS = 5;
+
+/**
+ * The run the program starts with: `recalculateStaleStats`, tried again after a wait when the data
+ * file itself failed it (another program held the write lock for longer than the wait for it, for
+ * instance, as a scheduled job can), so that stale tiers do not stay for the whole life of the
+ * process. Each failure is reported. Gives the result, or null when it gave up or was stopped.
+ */
+export async function recalculateWithRetry(
+  connection: Connection,
+  options: RecalculationOptions & {
+    attempts?: number;
+    retryMs?: number;
+    wait?: (ms: number) => Promise<void>;
+  } = {},
+): Promise<RecalculationResult | null> {
+  const attempts = options.attempts ?? RECALCULATION_ATTEMPTS;
+  const retryMs = options.retryMs ?? RECALCULATION_RETRY_MS;
+  const wait =
+    options.wait ??
+    ((ms: number) =>
+      new Promise<void>((resolve) => {
+        // A wait never keeps the program alive.
+        const timer = setTimeout(resolve, ms);
+        timer.unref?.();
+      }));
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await recalculateStaleStats(connection, options);
+    } catch (error) {
+      reportError('stats_recalculation_failed', error, { attempt });
+      if (attempt >= attempts || options.shouldStop?.()) return null;
+      await wait(retryMs * 2 ** (attempt - 1));
+      if (options.shouldStop?.()) return null;
+    }
+  }
 }

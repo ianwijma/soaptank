@@ -6,7 +6,7 @@ import { openDatabase } from './db';
 import { JOBS, isJobName } from './jobs';
 import { MAX_TANK_REQUEST_BYTES } from './limits';
 import { migrateDatabase } from './migrate';
-import { recalculateStaleStats } from './stats-recalculation';
+import { recalculateWithRetry } from './stats-recalculation';
 import {
   flushErrorReports,
   installErrorReporter,
@@ -121,7 +121,7 @@ logEvent('info', 'listening', { host: server.hostname, port: server.port });
 // (`stats-recalculation.ts`). With nothing behind it costs one indexed look. It stops between two
 // batches when the program is told to stop, and the next start takes the rest up.
 let stopping = false;
-void recalculateStaleStats(connection, { shouldStop: () => stopping }).catch((error) =>
+void recalculateWithRetry(connection, { shouldStop: () => stopping }).catch((error) =>
   reportError('stats_recalculation_failed', error),
 );
 
