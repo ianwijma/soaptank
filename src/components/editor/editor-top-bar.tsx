@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTapAway } from '../use-tap-away';
+import { publishedVersionLabel } from '@/game/core/published';
 import { Icon } from '../ui';
 import { EditorName, RoleChecks, type RoleBoxes, type SaveState } from './editor-save';
 
@@ -22,10 +23,19 @@ export interface SaveButton {
 const saveLabel = (save: SaveButton) => (save.state === 'saved' ? 'Saved' : 'Save');
 
 /** The line under the name: the version label and whether the work is saved or kept as a draft. */
-function NameSub({ draft, saved }: { draft: 'none' | 'saved' | 'unsaved'; saved: boolean }) {
+function NameSub({
+  draft,
+  saved,
+  version,
+}: {
+  draft: 'none' | 'saved' | 'unsaved';
+  saved: boolean;
+  /** The newest version the player published of this tank; none: never published. */
+  version?: number | null;
+}) {
   return (
     <div className="editor-name-sub">
-      <span className="editor-version">Not published</span>
+      <span className="editor-version">{publishedVersionLabel(version)}</span>
       {saved ? (
         <span className="editor-draft">
           Saved<span className="editor-draft-more"> to library</span>
@@ -232,6 +242,7 @@ export function EditorTopBar({
   backLabel,
   draft,
   saved,
+  version,
   save,
   canUndo,
   canRedo,
@@ -261,6 +272,8 @@ export function EditorTopBar({
   draft: 'none' | 'saved' | 'unsaved';
   /** The work is what the library holds (it was saved and nothing changed since). */
   saved: boolean;
+  /** The newest version published of this tank (the label under the name); absent: never. */
+  version?: number | null;
   save: SaveButton;
   canUndo: boolean;
   canRedo: boolean;
@@ -293,7 +306,7 @@ export function EditorTopBar({
           <Icon name="back" size={22} />
         </button>
         <EditorName name={name} onRename={onRename}>
-          <NameSub draft={draft} saved={saved} />
+          <NameSub draft={draft} saved={saved} version={version} />
         </EditorName>
         {run ? null : (
           <>
@@ -344,7 +357,7 @@ export function EditorTopBar({
           </button>
         }
       >
-        <NameSub draft={draft} saved={saved} />
+        <NameSub draft={draft} saved={saved} version={version} />
         {roles && !run ? <RoleChecks roles={roles} /> : null}
       </EditorName>
       <button
