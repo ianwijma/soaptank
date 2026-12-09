@@ -298,6 +298,9 @@ export default function GameShell() {
   // names (`enemy=<id>`, decision 3): a link to the arena, or "Fight it" on a tank's page. It is
   // let go of when the field is started over; null for any other visit.
   const [arenaEnemyKey, setArenaEnemyKey] = useState<string | null>(null);
+  // Set when "Spawn enemy" changed the opponent the address names: that is no new place for Back
+  // to come to, so the history entry is rewritten (read once by the effect that feeds the frame).
+  const opponentSpawned = useRef(false);
   const openToken = useRef(0);
   // The token of the workshop tank an address is being opened on (0: none). The frame's history
   // gets no screen commit while it is set: a commit of the screen the player came from would be
@@ -1710,7 +1713,8 @@ export default function GameShell() {
       if (local) setArenaChoice(local);
       if (pasted) standOpponent(pasted);
       standBuiltin();
-      if (builtinSaid) setAddressNotice(builtinSaid, false, 'arena');
+      if (builtinSaid)
+        setAddressNotice(builtinSaid, false, builtin?.status === 'unknown' ? 'arena' : undefined);
       showScreen('arena');
       return;
     }
@@ -1989,7 +1993,9 @@ export default function GameShell() {
   const shownTankId = shownTank();
   useEffect(() => {
     // Before the start screen is done a loaded address (such as /editor) waits for its area.
-    if (pack && loading.current === 0) feedLatest.current({ type: 'screen' });
+    if (pack && loading.current === 0)
+      feedLatest.current({ type: 'screen', replace: opponentSpawned.current });
+    opponentSpawned.current = false;
   }, [pack, screen, shownTankId]);
   const settings = profile?.settings;
   // One value for the canvas HUD and the overlays, from the real view, the device kind, the
@@ -2241,9 +2247,20 @@ export default function GameShell() {
                       // tank only the library holds is not named (decision 187), and takes the
                       // place of a built-in one.
                       if (done && command.type === 'arena-spawn-enemy') {
-                        if (ENEMIES.some((design) => design.id === command.id))
-                          setArenaEnemyKey(builtinTankKey(command.id));
-                        else if (builtinIdOfKey(arenaEnemyKey) !== null) setArenaEnemyKey(null);
+                        const named = ENEMIES.some((design) => design.id === command.id)
+                          ? builtinTankKey(command.id)
+                          : builtinIdOfKey(arenaEnemyKey) !== null
+                            ? null
+                            : arenaEnemyKey;
+                        if (named !== arenaEnemyKey) {
+                          // The address changes with no new place: its entry is rewritten.
+                          opponentSpawned.current = true;
+                          // A workshop opponent the address named is no longer named: the next
+                          // World does not stand it in the field again.
+                          if (workshopReferenceOfKey(arenaEnemyKey))
+                            opponentToPlace.current = false;
+                          setArenaEnemyKey(named);
+                        }
                       }
                       refresh();
                     }}

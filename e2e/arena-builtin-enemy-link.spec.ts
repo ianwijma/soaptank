@@ -86,11 +86,14 @@ test('an opponent spawned from the list is named, and the Share link names it to
   // Choosing one in the list names nothing: the list always has one chosen.
   await arena(page).getByRole('combobox', { name: 'Enemy' }).selectOption(FOE.id);
   expect(enemyOf(page)).toBeNull();
+  const entries = await page.evaluate(() => history.length);
   await arena(page).getByRole('button', { name: 'Spawn enemy' }).click();
   await expect.poll(() => enemyOf(page)).toBe(`builtin:${FOE.id}`);
   // Another built-in opponent takes the name: the address names one opponent.
   await spawn(page, OTHER_FOE.id);
   await expect.poll(() => enemyOf(page)).toBe(`builtin:${OTHER_FOE.id}`);
+  // The address changes in place: no step is added for Back to stop on.
+  expect(await page.evaluate(() => history.length)).toBe(entries);
   // The link is the arena's address with the same opponent (no tank was chosen to drive).
   await arena(page).getByRole('button', { name: 'Share tank' }).click();
   await expect(

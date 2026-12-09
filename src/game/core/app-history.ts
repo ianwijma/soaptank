@@ -92,8 +92,12 @@ export type FrameEvent =
   | { type: 'navigate'; address: FrameAddress }
   /** Play was pressed: show the area the address names now. */
   | { type: 'start' }
-  /** React committed a screen: the frame now shows `view.screen`. */
-  | { type: 'screen' }
+  /**
+   * React committed a screen: the frame now shows `view.screen`. `replace`: what changed is only
+   * what the address names in the area shown (the arena's opponent after "Spawn enemy"), which is
+   * no new place to come back to: the entry is rewritten, not pushed on.
+   */
+  | { type: 'screen'; replace?: boolean }
   /** The browser moved to another entry (`address` null: a path the frame has no area for). */
   | { type: 'pop'; address: FrameAddress | null; tank?: string | null }
   /** Time passed (a push, a stage step): see whether a waiting traversal can go on. */
@@ -308,6 +312,8 @@ export function advance(state: FrameHistory, event: FrameEvent, view: FrameView)
       // The commit of a traversal's area change: the browser already moved, nothing is pushed.
       if (shown.phase === 'settling' && shown.applied)
         return drain({ ...shown, phase: 'idle', applied: false }, view);
+      if (shown.phase === 'idle' && event.replace && shown.written && shown.frame === shown.browser)
+        return rewrite({ ...shown, applied: false }, shown.frame, shown.frameTank);
       if (shown.phase === 'idle') return settleIdle(shown);
       return step(shown); // another step is in flight; it settles the address when it ends
     }
