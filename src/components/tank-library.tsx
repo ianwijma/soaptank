@@ -42,6 +42,7 @@ export function TankLibrary({
   onUnsubscribe,
   onOpenVersions,
   onEdit,
+  onEditCode,
   onImport,
   onTry,
   onTryCode,
@@ -69,6 +70,11 @@ export function TankLibrary({
    */
   onOpenVersions?: (id: string) => void;
   onEdit: (t: TankDesign) => void;
+  /**
+   * "Open in editor" in the Enter tank code window: the pasted tank opens as an unsaved copy the
+   * device holds as a draft. Without it the window opens it as a library tank is opened.
+   */
+  onEditCode?: (t: TankDesign) => void;
   onImport: (t: TankDesign) => void;
   /** Drive a tank from a code in the arena, without adding it to the library. */
   onTry: (t: TankDesign) => void;
@@ -304,7 +310,7 @@ export function TankLibrary({
         <TankCodeDialog
           onImport={onImport}
           onTry={onTryCode ?? onTry}
-          onEdit={onEdit}
+          onEdit={onEditCode ?? onEdit}
           onReference={onReference}
           onClose={() => setPasting(false)}
         />
