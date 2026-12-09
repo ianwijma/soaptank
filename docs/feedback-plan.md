@@ -10,7 +10,7 @@ A Feedback button in the menus and the pause panel. The player writes a message.
 
 | #   | Item                                                   | Feasible | Notes                                                                                                                                                                                                                                                                                                                                                                   |
 | --- | ------------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Button in menus and pause panel, text becomes an issue | Yes      | Every address (`/`, `/editor`, `/library`, `/arena`) renders `GameShell` from `src/app/(frame)/layout`, so the menus and the pause panel share one frame. The button is never drawn over the game. The 404 page sits outside the frame and gets none. The token stays on the backend (section 3).                                                                       |
+| 1   | Button in menus and pause panel, text becomes an issue | Yes      | Every address (`/`, `/editor`, `/library`, `/arena`, `/workshop`) renders `GameShell` from `src/app/(frame)/layout`, so the menus and the pause panel share one frame. The button is never drawn over the game. The 404 page sits outside the frame and gets none. The token stays on the backend (section 3).                                                                       |
 | 2   | Screenshot of the game, not the pause menu             | Yes      | The game is a Pixi 8 WebGL canvas (`src/game/render/pixi-renderer.ts`). The pause panel, settings and other panels are DOM laid over it, so the canvas itself does not show them. `preserveDrawingBuffer` is off, so capture with Pixi's `renderer.extract` or right after a draw. The HUD bars and minimap are on the canvas and stay in the picture, which is wanted. |
 | 3   | Save file and recording                                | Partly   | The profile (localStorage) and the run checkpoint (IndexedDB `soaptank.runs`) can be attached now. No recording is made in the browser today; the bot tools make recordings. Because every choice already enters the rules through one recorded channel (plan section 5, phase 2), an in-browser recorder from the last checkpoint is possible as a later phase.        |
 | 4   | Game details                                           | Yes      | Most details exist (section 5). Game version and commit do not reach the browser yet; the image build has to pass them in.                                                                                                                                                                                                                                              |
@@ -19,8 +19,8 @@ A Feedback button in the menus and the pause panel. The player writes a message.
 ## 3. Where it runs
 
 - **Today.** The game is a Next.js standalone server (`output: 'standalone'`, `Dockerfile`) on the homelab k3s cluster behind Cloudflare Tunnel, at `soaptank.wijma.cloud`, with previews at `soaptank-pr-<n>.wijma.cloud` (`docs/deployment.md`). It already has route handlers (`src/app/healthz/route.ts`, `src/app/sw.js/route.ts`). No API routes, no secrets, no CSP.
-- **Planned.** A Bun and Hono backend at an `api.` subdomain (plan section 4), not built yet, due in step 9.5 (backend).
-- **Decided (#1).** The route, `POST /api/feedback`, lives in the backend. No route is added to the game container, so L1 starts after step 9.5 (backend). The GitHub credential is a secret of the backend. The browser never holds a token.
+- **Built.** A Bun and Hono backend at `api-soaptank.wijma.cloud` (plan section 4), built in step 9. The feedback route is not on it yet.
+- **Decided (#1).** The route, `POST /api/feedback`, lives in the backend. No route is added to the game container, so L1 starts after the backend, which step 9 built. The GitHub credential is a secret of the backend. The browser never holds a token.
 - The game page (a Next page) only needs the dialog and a call to the backend. Before writing that client code, read the relevant guide in `node_modules/next/dist/docs/` (this Next version differs from older ones).
 
 ```mermaid
@@ -48,7 +48,7 @@ Decided (#2): a fine-grained personal access token, limited to the repository `s
 Decided (#10): Turnstile plus a rate limit.
 
 - **Cloudflare Turnstile** on the dialog (Cloudflare is already in front). Invisible mode for most players. The server checks the token before anything else.
-- **Origin of requests.** The backend VPS accepts connections from Cloudflare IP ranges only (or through a Cloudflare tunnel), so `CF-Connecting-IP` can be trusted.
+- **Origin of requests.** The backend (a container in the homelab, decided on 2026-12-06; the rented VPS was dropped) accepts connections from Cloudflare IP ranges only (or through a Cloudflare tunnel), so `CF-Connecting-IP` can be trusted.
 - **Rate limit** (#21): 2 reports per hour per address (`CF-Connecting-IP`) and 20 per day in total. A Cloudflare rate-limit rule on `/api/feedback` works across instances, but the free plan counts only over short periods. If the plan cannot do an hour, the limit is kept app-side in the backend's own store (its database), never in process memory (`docs/v2-plan.md`, backend section). Only a hash of the address is stored, with a time, and old rows are dropped.
 - **Origin and CORS allow-list.** The route accepts browser requests only from the game domains (`soaptank.net`, `soaptank.wijma.cloud`) and the preview domains (`soaptank-pr-<n>.wijma.cloud`); other origins get no CORS headers and are refused. The Turnstile hostname list must cover the preview hosts too.
 - **Previews (#17).** A report from a preview goes to the same repository with the label `preview` and a link to the preview's PR. The backend gets the PR number from the build values in the request or from the `Origin` (`soaptank-pr-<n>`).
@@ -137,7 +137,7 @@ All from what the code has today, unless marked "to add".
 
 ## 9. Phases
 
-1. **L1. Text reports.** Starts after step 9.5 (the backend). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to the same repository with the label `preview` and a link to the preview's PR (#17). Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). After sending, the dialog shows the issue number. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
+1. **L1. Text reports.** Starts after the backend (built in step 9). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to the same repository with the label `preview` and a link to the preview's PR (#17). Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). After sending, the dialog shows the issue number. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
 2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch with single-commit upload (Git Data API, retry on ref conflict), the inline-image spike for the private repository, the unzipped-size check, error capture.
 3. **L3. Triage agent.** Labels created in both repositories (including `triaged`), the agent's instructions for a run by hand, the solved Action in `soaptank`.
 4. **L4. Recording (later, after L3).** An in-browser input recorder from the last checkpoint, so a report can be replayed with the recorded-runs tools (#13).
@@ -146,8 +146,8 @@ Each phase is a few small pull requests, as `docs/delivery.md` describes.
 
 ## 10. Fit into the current plan
 
-- Step 8 is done. Step 9 (community track) is next and runs as its own thread. Its last step, step 9.5 (backend), brings the backend.
-- Feedback needs the backend (#1): the route lives there, not in the game container. L1 starts after step 9.5 (backend) and blocks nothing before it.
+- Steps 8 and 9 are done. Step 9 (the community track) brought the backend as its last sub-step.
+- Feedback needs the backend (#1): the route lives there, not in the game container. L1 starts after the backend (built in step 9) and blocks nothing before it.
 - **Reuses:** the app frame (`GameShell`), the run checkpoint from C, the recorded channel from phase 2, the stats function from K.
 - **Gives back:** the error capture is a first piece of "Monitoring. Error reporting" (section 4, Operations). The consent text feeds the planned `/privacy` page.
 - **Needed by:** step 11, public launch (L1 and L2; #15). Players at launch should have a way to report problems, and the privacy page must cover feedback.
@@ -156,7 +156,7 @@ Each phase is a few small pull requests, as `docs/delivery.md` describes.
 
 In section 8, after the paragraph on **J. Own artwork and sound**:
 
-> **L. Feedback from the game** starts after step 9.5 (the backend) and is needed before step 11: a Feedback button in the menus and the pause panel sends the player's message, a picture of the game, the save and game details through a route on the backend to issues in the private repository `ianwijma/soaptank-feedback` (L1 text reports, L2 attachments). A triage agent, run by hand, groups new reports into issues in `soaptank` and links both ways (L3). An in-browser recording from the last checkpoint comes later, after L3 (L4). The plan is in `docs/feedback-plan.md`.
+> **L. Feedback from the game** starts after the backend (built in step 9) and is needed before step 11: a Feedback button in the menus and the pause panel sends the player's message, a picture of the game, the save and game details through a route on the backend to issues in the private repository `ianwijma/soaptank-feedback` (L1 text reports, L2 attachments). A triage agent, run by hand, groups new reports into issues in `soaptank` and links both ways (L3). An in-browser recording from the last checkpoint comes later, after L3 (L4). The plan is in `docs/feedback-plan.md`.
 
 In step 11, "the artwork overhaul and the publishing terms" became:
 
