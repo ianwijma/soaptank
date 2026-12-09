@@ -175,6 +175,56 @@ test('after Save of an edited library tank the address names the saved tank, and
   expect(errors).toEqual([]);
 });
 
+test('an edit made after a Save is the saved tank’s draft: a reload keeps it', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await withLibrary(page);
+  await page.goto('/editor?tank=local:L10000001');
+  await pressPlay(page);
+  await expect(editorName(page)).toHaveText(first.name);
+  await waitForEditorView(page);
+  await renameTo(page, 'Saved then edited');
+  await saveTankButton(page).click();
+  await expect(toolbar(page).getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
+  await expect.poll(() => where(page).tank).toMatch(/^local:L\d+$/);
+  const saved = where(page).tank;
+  const before = (await readEditorParts(page)).length;
+  await placePartAt(page, 'Small Bubble', 150, 150);
+  const after = (await readEditorParts(page)).length;
+  expect(after).toBeGreaterThan(before);
+  await page.reload();
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  expect(where(page)).toEqual({ path: '/editor', tank: saved });
+  await expect(editorName(page)).toHaveText('Saved then edited');
+  // The edit came back with the tank, and it did not go to the tank the save started from.
+  expect((await readEditorParts(page)).length).toBe(after);
+  expect(errors).toEqual([]);
+});
+
+test('Back after a Save leaves the editor at once, not on the tank the save started from', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await withLibrary(page);
+  await page.goto('/editor');
+  await pressPlay(page);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  await editInLibrary(page, first.name);
+  await expect(editorName(page)).toHaveText(first.name);
+  await renameTo(page, 'Saved once');
+  await saveTankButton(page).click();
+  await expect(toolbar(page).getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
+  await expect.poll(() => where(page).tank).toMatch(/^local:L\d+$/);
+  expect(where(page).tank).not.toBe('local:L10000001');
+  // The save rewrote the entry of the editor: Back is the library, one step, not a dead step.
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('after Save of a new tank the address names it, and a reload opens it, not a blank tank', async ({
   page,
 }) => {

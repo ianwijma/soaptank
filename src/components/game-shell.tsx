@@ -228,6 +228,11 @@ interface EditorContext {
   /** The key of the workshop tank the editor was opened on by its address (`?tank=<id>`), if any. */
   workshopKey?: string;
   /**
+   * A Save moved the editor's place to the tank it wrote (`slotTank`): the address of that move is
+   * written over the entry, not pushed on top of it (`FrameView.moved`).
+   */
+  moved?: boolean;
+  /**
    * Opened as an unsaved copy of a tank that is not the library's (`editAsDraft`: a pasted code, a
    * workshop tank): a save is then the address's tank.
    */
@@ -1392,7 +1397,8 @@ export default function GameShell() {
       // tank being edited").
       workshopKey: undefined,
       draftCopy: undefined,
-      ...(!inRun ? { slotTank: tank } : {}),
+      // The draft a later edit makes is the saved tank's: that is the key a reload looks it up by.
+      ...(!inRun ? { slotTank: tank, draftKey: editorDraftKey(tank), moved: true } : {}),
       ...(!inRun
         ? {
             // (The id stays: it keys the mounted editor.)
@@ -1535,6 +1541,7 @@ export default function GameShell() {
       dialogOpen: screen === 'menu' && overlay !== null,
       busy: menuMotion.busy,
       tank: shownTank(),
+      moved: screen === 'creator' && editor?.moved === true,
     };
   }
   /** The editor opens the tank `?tank=local:<id>` names: the library's, or an unsaved draft's. */
