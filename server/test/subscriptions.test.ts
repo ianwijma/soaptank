@@ -8,7 +8,7 @@ import { GAME, closeWorldsAfterEach, moderationWorld, type Who } from './moderat
 /**
  * The account's subscriptions (decision 185): a reference to a workshop tank, the version held,
  * the version seen and the weekly pack's date. Own only, allowed to a banned account, kept by a soft
- * delete and a return, gone with a full erasure.
+ * delete, gone with a full erasure.
  */
 closeWorldsAfterEach();
 
@@ -172,10 +172,28 @@ describe('the account subscriptions', () => {
     ] as const) {
       const response = await w.put(ann, tank, body);
       expect(response.status, tank).toBe(404);
+      // The same answer for every one of them: nothing says which it was.
+      expect(await response.json(), tank).toEqual({ error: 'not_found' });
     }
     // A tank its publisher hid is still one to subscribe to (decision 110).
     expect((await w.put(ann, hidden, mine)).status).toBe(201);
     expect(await w.list(ann)).toHaveLength(1);
+  });
+
+  test('a tank removed after it was subscribed to cannot be changed, only unsubscribed from', async () => {
+    const w = world();
+    const ann = w.login({ discordId: '9016', handle: 'Ann' });
+    const id = w.tank(2);
+    await w.put(ann, id, { version: 1, seenVersion: 1, pack: '2026-12-04' });
+    w.connection.db
+      .update(tanks)
+      .set({ removedAt: NOW, removedBy: w.maker })
+      .where(eq(tanks.id, id))
+      .run();
+    // The game drops a removed tank at start-up (the exists check); until then the row is its own.
+    expect((await w.put(ann, id, { version: 1, seenVersion: 1, pack: null })).status).toBe(404);
+    expect((await w.remove(ann, id)).status).toBe(200);
+    expect(await w.list(ann)).toEqual([]);
   });
 
   test('the version seen is not below the version held and not above the tank newest', async () => {
@@ -203,7 +221,16 @@ describe('the account subscriptions', () => {
       expect(await code({ ...mine, version })).toBe('bad_version');
     for (const seenVersion of [0, 1.5, '1', null, undefined])
       expect(await code({ ...mine, seenVersion })).toBe('bad_seen');
-    for (const pack of ['', 'week 1', '2026-12-4', '2026-12-04 ', 5, undefined])
+    for (const pack of [
+      '',
+      'week 1',
+      '2026-12-4',
+      '2026-12-04 ',
+      '2026-99-99',
+      '2026-02-30',
+      5,
+      undefined,
+    ])
       expect(await code({ ...mine, pack })).toBe('bad_pack');
     expect(await code({ ...mine, owner: 'other' })).toBe('unknown_field');
     expect(await code({ ...mine, userId: 'other' })).toBe('unknown_field');

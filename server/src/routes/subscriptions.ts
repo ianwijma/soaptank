@@ -32,6 +32,13 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const PACK_WEEK = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_VERSION = 999_999_999;
 
+/** A real calendar day as `YYYY-MM-DD`: the date of a weekly pack. */
+const isDay = (value: string): boolean => {
+  if (!PACK_WEEK.test(value)) return false;
+  const at = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === value;
+};
+
 const whole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_VERSION;
 
@@ -72,7 +79,7 @@ export function subscriptionRoutes(
         },
         400,
       );
-    if (pack !== null && !(typeof pack === 'string' && PACK_WEEK.test(pack)))
+    if (pack !== null && !(typeof pack === 'string' && isDay(pack)))
       return c.json(
         { error: 'bad_pack', field: 'pack', message: 'A pack is named by its date, or null.' },
         400,
