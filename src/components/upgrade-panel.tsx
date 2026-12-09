@@ -265,8 +265,8 @@ export function UpgradePanel({
               Browse and search all {tanks.length} tanks
             </button>
           ) : null}
-          <footer className="upgrade-foot">
-            {onBack && menu.motion.cardInputEnabled ? (
+          {onBack && menu.motion.cardInputEnabled ? (
+            <footer className="upgrade-foot">
               <button
                 type="button"
                 className="game-button upgrade-back"
@@ -275,8 +275,8 @@ export function UpgradePanel({
               >
                 BACK
               </button>
-            ) : null}
-          </footer>
+            </footer>
+          ) : null}
         </div>
         {!whole && browsing ? browse : null}
       </div>
