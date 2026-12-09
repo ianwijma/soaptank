@@ -182,6 +182,12 @@ export interface FakeWorkshop {
   /** Ids the server no longer has (a removed tank): 404. */
   gone: Set<string>;
   /**
+   * Answers `GET /exists` (the start-up check of subscribed tanks, decision 199): the asked ids the
+   * cards have and `gone` does not (a hidden tank still exists). Off by default, so a page that
+   * holds subscriptions makes the call and gets no answer, as before.
+   */
+  existence: boolean;
+  /**
    * Who is logged in, for `GET /me/account` (null: nobody, 401). The login is the game's future
    * one: the page's calls carry the cookie, and this stand-in does not check it.
    */
@@ -248,6 +254,7 @@ export async function fakeWorkshop(
     reports: [],
     reportStatus: 201,
     gone: new Set(),
+    existence: false,
     me: null,
     hidden: new Set(),
     patches: [],
@@ -416,6 +423,16 @@ export async function fakeWorkshop(
       if (!card || fake.gone.has(card.id) || (n !== null && n > card.version))
         return route.fulfill({ status: 404, headers: credentialed, json: { error: 'not_found' } });
       return route.fulfill({ status: 200, headers: credentialed, json: tankAnswer(card, n) });
+    }
+    if (url.pathname === '/exists' && fake.existence) {
+      const asked = (url.searchParams.get('tanks') ?? '').split(',');
+      const there = asked.filter((id) => {
+        const base = /^(.*)-w\d+-\d+$/.exec(id)?.[1];
+        const known =
+          cards.some((card) => card.id === id) || cards.some((card) => card.id === base);
+        return known && !fake.gone.has(id);
+      });
+      return route.fulfill({ status: 200, headers: credentialed, json: { exist: there } });
     }
     if (url.pathname !== '/tanks')
       return route.fulfill({ status: 404, json: { error: 'not_found' } });

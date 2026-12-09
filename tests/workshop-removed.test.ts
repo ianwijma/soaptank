@@ -1,13 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { defaultProfile } from '../src/game/core/profile-validation';
+import { libraryOrder } from '../src/game/core/library-order';
+import { libraryEnemies } from '../src/game/core/library-enemy';
+import { installedWeek } from '../src/game/core/pack-install';
+import { OWN_TANKS_MAX, defaultProfile } from '../src/game/core/profile-validation';
+import { rolesOf } from '../src/game/core/published';
 import type { Subscription } from '../src/game/core/subscriptions';
+import { encodeBuildCode } from '../src/game/core/tank-code-v2';
+import type { Profile } from '../src/game/core/types';
 import { EXISTS_MAX_IDS, readWorkshopTank, type WorkshopTank } from '../src/game/core/workshop-api';
 import { WorkshopError, type WorkshopClient } from '../src/game/services/workshop-client';
-import {
-  dropRemovedProfile,
-  removedNotice,
-  removedSubscriptions,
-} from '../src/game/services/workshop-removed';
+import { subscriptionDesign } from '../src/game/services/workshop-library';
+import { keepRemovedProfile, removedSubscriptions } from '../src/game/services/workshop-removed';
 
 const held = (id: string, name = id): Subscription => ({
   id,
@@ -144,38 +147,120 @@ describe('which subscribed tanks the workshop no longer has', () => {
   });
 });
 
-describe('dropping them from the profile', () => {
-  const profile = {
+/** The tank of a removed subscription as one that is its own (decision 199). */
+describe('a removed tank stays as the player’s own (decision 199)', () => {
+  const part = (type: number, x = 0) => ({ type, x, y: 0, rotation: 0, scale: 10000, twin: -1 });
+  const build = (enemy: boolean, player: boolean, n = 0) =>
+    encodeBuildCode({ enemy, player, parts: [part(1003), part(2001, 500 + n)] });
+  const real = (id: string, name = id, code = build(true, true)): Subscription => ({
+    ...held(id, name),
+    code,
+  });
+  const base = (subscriptions: Subscription[]): Profile => ({
     ...defaultProfile(),
-    subscriptions: [held('a'), held('b'), held('c')],
-    favoriteTanks: ['workshop:b'],
-  };
-
-  test('a removed tank leaves the subscriptions and the others stay as they are', () => {
-    const next = dropRemovedProfile(profile, [held('b')]);
-    expect(next.subscriptions.map((s) => s.id)).toEqual(['a', 'c']);
-    expect(next.subscriptions[0]).toBe(profile.subscriptions[0]);
-    // The player's own tanks are never touched.
-    expect(next.tanks).toBe(profile.tanks);
+    nextTankId: 7,
+    subscriptions,
   });
 
-  test('nothing removed changes nothing, and an unknown tank is ignored', () => {
-    expect(dropRemovedProfile(profile, [])).toBe(profile);
-    expect(dropRemovedProfile(profile, [held('zzz')]).subscriptions).toHaveLength(3);
+  test('it becomes an own tank with the build of the version held, under the name it showed, and is no subscription any more', () => {
+    const profile = base([real('a'), real('b', 'Pops'), real('c')]);
+    const done = keepRemovedProfile(profile, [{ id: 'b' }]);
+    expect(done.profile.subscriptions.map((s) => s.id)).toEqual(['a', 'c']);
+    // The others are as they were.
+    expect(done.profile.subscriptions[0]).toBe(profile.subscriptions[0]);
+    expect(done.kept).toHaveLength(1);
+    const tank = done.profile.tanks[0]!;
+    expect(done.profile.tanks).toEqual([tank]);
+    expect(tank).toMatchObject({
+      id: 'L7',
+      name: 'Pops',
+      author: 'ann',
+      sourceCode: profile.subscriptions[1]!.code,
+    });
+    expect(done.profile.nextTankId).toBe(8);
+    // It is the build the subscription drew, whatever else is stored about it.
+    expect(tank.parts).toEqual(subscriptionDesign(profile.subscriptions[1]!)!.parts);
+    expect(done.dropped).toEqual([]);
+    expect(done.full).toEqual([]);
   });
-});
 
-describe('what the player is told', () => {
-  test('one tank by name, several by count with the first few names', () => {
-    expect(removedNotice([])).toBe('');
-    expect(removedNotice([held('a', 'Pops')])).toBe(
-      'The tank Pops was removed from the workshop, so it left your tanks.',
-    );
-    expect(removedNotice([held('a', 'A'), held('b', 'B')])).toBe(
-      '2 tanks were removed from the workshop, so they left your tanks: A, B.',
-    );
-    expect(
-      removedNotice(['A', 'B', 'C', 'D', 'E'].map((name) => held(name.toLowerCase(), name))),
-    ).toBe('5 tanks were removed from the workshop, so they left your tanks: A, B, C and 2 more.');
+  test('it keeps the roles of its code: an enemy tank fights, a tank for both is a choice and an enemy, a player tank is no enemy', () => {
+    const profile = base([
+      real('e', 'E', build(true, false, 1)),
+      real('p', 'P', build(false, true, 2)),
+      real('b', 'B', build(true, true, 3)),
+    ]);
+    const done = keepRemovedProfile(profile, [{ id: 'e' }, { id: 'p' }, { id: 'b' }]);
+    expect(done.profile.subscriptions).toEqual([]);
+    expect(done.profile.tanks.map((tank) => [tank.name, rolesOf(tank)])).toEqual([
+      ['E', 'enemy'],
+      ['P', 'player'],
+      ['B', 'both'],
+    ]);
+    // As the subscriptions were: the enemy and the tank for both fight, the player's tank does not.
+    expect(libraryEnemies(done.profile.tanks).map((tank) => tank.name)).toEqual(['E', 'B']);
+    expect(done.profile.tanks.map((tank) => tank.id)).toEqual(['L7', 'L8', 'L9']);
+  });
+
+  test('it keeps its place in the library order and its favorite mark, and leaves no stamp behind', () => {
+    const profile: Profile = {
+      ...base([real('a'), real('b'), real('c')]),
+      libraryChanged: { 'workshop:a': 100, 'workshop:b': 200, 'workshop:c': 300 },
+      favoriteTanks: ['workshop:b', 'workshop:c'],
+    };
+    const done = keepRemovedProfile(profile, [{ id: 'b' }]).profile;
+    expect(libraryOrder(done).map((entry) => entry.key)).toEqual([
+      'workshop:c',
+      'own:L7',
+      'workshop:a',
+    ]);
+    expect(done.libraryChanged).toEqual({ 'workshop:a': 100, 'own:L7': 200, 'workshop:c': 300 });
+    expect(done.favoriteTanks).toEqual(['L7', 'workshop:c']);
+  });
+
+  test('a pack tank that was removed stays too, with no pack mark, and the pack is gone when none is left', () => {
+    const pack = (id: string): Subscription => ({ ...real(id), pack: '2026-12-04' });
+    const profile = base([pack('a'), pack('b')]);
+    expect(installedWeek(profile.subscriptions)).toBe('2026-12-04');
+    const one = keepRemovedProfile(profile, [{ id: 'a' }]).profile;
+    expect(one.tanks.map((tank) => tank.name)).toEqual(['a']);
+    expect(installedWeek(one.subscriptions)).toBe('2026-12-04');
+    const both = keepRemovedProfile(profile, [{ id: 'a' }, { id: 'b' }]).profile;
+    expect(both.tanks).toHaveLength(2);
+    expect(installedWeek(both.subscriptions)).toBeNull();
+  });
+
+  test('a subscription the profile no longer holds is not turned into a tank, so a tank is made once, and again changes nothing', () => {
+    const profile = base([real('a')]);
+    const first = keepRemovedProfile(profile, [{ id: 'a' }, { id: 'a' }, { id: 'zzz' }]);
+    expect(first.profile.tanks).toHaveLength(1);
+    expect(first.kept).toHaveLength(1);
+    const again = keepRemovedProfile(first.profile, [{ id: 'a' }]);
+    expect(again.profile).toBe(first.profile);
+    expect(again.kept).toEqual([]);
+    expect(keepRemovedProfile(profile, []).profile).toBe(profile);
+  });
+
+  test('the version held at the time is the one kept, not the one the check saw', () => {
+    const picked = { ...real('a', 'A', build(true, true, 9)), version: 4 };
+    const done = keepRemovedProfile(base([picked]), [{ id: 'a' }]);
+    expect(done.profile.tanks[0]!.sourceCode).toBe(picked.code);
+  });
+
+  test('a subscription whose code cannot be read is dropped; one that finds the library full stays a subscription', () => {
+    const unreadable = held('bad');
+    const done = keepRemovedProfile(base([unreadable, real('ok')]), [{ id: 'bad' }, { id: 'ok' }]);
+    expect(done.dropped).toEqual(['bad']);
+    expect(done.profile.tanks.map((tank) => tank.name)).toEqual(['ok']);
+
+    const crowded = base([real('a')]);
+    crowded.tanks = Array.from({ length: OWN_TANKS_MAX }, (_, i) => ({
+      ...subscriptionDesign(real('x'))!,
+      id: `L${i}`,
+      name: `T${i}`,
+    }));
+    const stuck = keepRemovedProfile(crowded, [{ id: 'a' }]);
+    expect(stuck.full).toEqual(['a']);
+    expect(stuck.profile).toBe(crowded);
   });
 });

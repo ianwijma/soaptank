@@ -32,7 +32,9 @@ import { WorkshopError, workshop, type WorkshopClient } from './workshop-client'
  * tank that comes down is read from the workshop's own answer for that version, the way the
  * version picker reads it. A tank the workshop does not know (it was removed, or the version is
  * gone) is not taken down and not deleted from the account: it is left for a device that holds it
- * to drop at start-up (`workshop-removed.ts`), exactly as that device would on its own. Nothing
+ * to turn into the player's own tank at start-up (`workshop-removed.ts`, decision 199): the row
+ * leaves the account when that device's subscription goes (a delete like any other), and the tank
+ * reaches the other devices through the library sync. Nothing
  * here is ever worse than offline: no call at all is made for a player who is logged out.
  *
  * The device remembers what both sides agreed on in its own storage, by profile id (never in the

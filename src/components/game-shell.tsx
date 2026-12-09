@@ -69,11 +69,8 @@ import {
   unsubscribeProfile,
   type CopyResult,
 } from '@/game/services/workshop-library';
-import {
-  dropRemovedProfile,
-  removedNotice,
-  removedSubscriptions,
-} from '@/game/services/workshop-removed';
+import { withLibraryLock } from '@/game/services/library-lock';
+import { keepRemovedProfile, removedSubscriptions } from '@/game/services/workshop-removed';
 import { usesOfDesigns } from '@/game/core/use-reports';
 import { usesReporter } from '@/game/services/use-reports';
 import {
@@ -1991,13 +1988,13 @@ export default function GameShell() {
     };
   }, [stage]);
   if (profile) library.current = profile.tanks;
-  // Removed tanks leave the device the next time it is online (G19): once per game start, a player
-  // who holds subscribed tanks asks the workshop which of them are still there and drops the rest.
-  // A workshop that does not answer drops nothing, and the game never waits for it.
+  // Removed tanks stay as the player's own (G19, decision 199): once per game start, a player who
+  // holds subscribed tanks asks the workshop which of them are still there, and the rest become
+  // their own tanks, with no message. A workshop that does not answer changes nothing, and the game
+  // never waits for it. The change waits for a pass of the account sync that is running (one lock),
+  // and takes what the profile holds then: a subscription the player removed meanwhile, or the sync
+  // took, is left alone, so a tank is made once.
   const removalChecked = useRef(0);
-  // The subscriptions as they are now, for an answer that comes in after the player changed them.
-  const subscriptionsNow = useRef<readonly Subscription[]>([]);
-  subscriptionsNow.current = profile?.subscriptions ?? [];
   useEffect(() => {
     if (!pack || !profile || removalChecked.current === session) return;
     removalChecked.current = session;
@@ -2005,13 +2002,10 @@ export default function GameShell() {
     void removedSubscriptions(profile.subscriptions).then((answered) => {
       // The player left this profile meanwhile: the answer is not theirs to act on.
       if (answered.length === 0 || session !== liveSession.current) return;
-      // A tank the player unsubscribed from meanwhile is not told about.
-      const removed = answered.filter((gone) =>
-        subscriptionsNow.current.some((held) => held.id === gone.id),
-      );
-      if (removed.length === 0) return;
-      updateProfile((p) => dropRemovedProfile(p, removed));
-      setAddressNotice(removedNotice(removed));
+      void withLibraryLock(() => {
+        if (session !== liveSession.current) return;
+        updateProfile((p) => keepRemovedProfile(p, answered).profile);
+      });
     });
   }, [pack, profile, session]);
   // Counting uses (G9): what an earlier visit could not tell the workshop is sent when the game
