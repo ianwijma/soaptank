@@ -34,7 +34,10 @@ async function openPacks(page: Page) {
 async function setUp(page: Page, api: FakeApi) {
   await rememberLogin(page);
   await serveAccountApi(page, api);
-  await fakeWorkshop(page, fakeCards(80), 6, api);
+  // A subscription that left the account is unsubscribed on a clear "the tank exists" from the
+  // workshop (decision 216: no answer changes nothing), so the workshop answers `/exists`.
+  const workshop = await fakeWorkshop(page, fakeCards(80), 6, api);
+  workshop.existence = true;
   await fakePacks(page, WEEKS, 4);
 }
 
