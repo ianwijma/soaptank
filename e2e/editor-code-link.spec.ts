@@ -151,8 +151,8 @@ test('the same code opened in the editor from the arena is not published either,
   await window.getByRole('button', { name: 'OPEN IN EDITOR' }).click();
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
   await expect(version(page)).toHaveText('Not published');
-  // The editor is changed: still not published, never "changed".
-  await expect(version(page)).not.toContainText('changed');
+  // Never "v3, changed": the code's tank is not the player's published one.
+  await expect(version(page)).not.toContainText('v3');
 
   // The player's own tank, opened from My tanks, is v3 as it was.
   await page.goto('/');
