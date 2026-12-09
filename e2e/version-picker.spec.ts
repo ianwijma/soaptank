@@ -106,7 +106,7 @@ test('a newer version unseen turns the button to Upgrade, and nothing asks the w
  * The workshop's start-up look at what is held (`/exists`) as the API answers it: the tanks that
  * are there and the newest version of each. `state.latest` is what the publisher has put out now.
  */
-async function fakeExists(page: Page, state: { latest: number }) {
+async function fakeExists(page: Page, state: { latest: number; publisher?: string }) {
   const asked: string[] = [];
   await page.route(API_HOST, (route) => {
     const url = new URL(route.request().url());
@@ -119,6 +119,9 @@ async function fakeExists(page: Page, state: { latest: number }) {
       body: JSON.stringify({
         exist: ids.filter((id) => id === 'duck'),
         latest: ids.includes('duck') ? { duck: state.latest } : {},
+        ...(state.publisher && ids.includes('duck')
+          ? { publisher: { duck: state.publisher } }
+          : {}),
       }),
     });
   });
@@ -171,6 +174,39 @@ test('a version published after the player last looked reads "Upgrade" at the ne
   expect(errors).toEqual([]);
 });
 
+test('a subscription made before the game kept the publisher gets it at the next start, from the same request, and the author name links', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const seen = await fakeWorkshop(page, 2);
+  const asked = await fakeExists(page, { latest: 2, publisher: 'pub-bubble' });
+  // No `publisherId` in the stored subscription, as one made before the game kept it.
+  await withSubscriptionOnce(page, { latestVersion: 2, seenVersion: 2 });
+  await openLibrary(page);
+  await expect
+    .poll(async () => (await stored(page)).subscriptions[0])
+    .toMatchObject({ publisherId: 'pub-bubble', version: 2, latestVersion: 2, seenVersion: 2 });
+  // The author's name on the card is now a link to the publisher's page.
+  await expect(card(page).getByRole('button', { name: 'bubblesmith' })).toBeVisible();
+  // One request, the start-up check: the tank's own pages and the publisher's were not asked.
+  expect(asked).toEqual(['?tanks=duck']);
+  expect(seen).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('a publisher the subscription already has is kept, whatever the answer says', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, 2);
+  await fakeExists(page, { latest: 2, publisher: 'pub-other' });
+  await withSubscriptionOnce(page, { latestVersion: 2, seenVersion: 2, publisherId: 'pub-bubble' });
+  await openLibrary(page);
+  await expect(card(page).getByRole('button', { name: 'Pick a version' })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect((await stored(page)).subscriptions[0].publisherId).toBe('pub-bubble');
+});
+
 test('opening the picker after that counts the new version as seen, and the button goes back', async ({
   page,
 }) => {
@@ -209,6 +245,8 @@ test('a tank the workshop gives no newer version for stays "Pick a version", and
   // The start-up check did run, and what it answered (no newest versions) changed nothing.
   await expect.poll(() => asked).toEqual(['?tanks=duck']);
   expect((await stored(page)).subscriptions[0]).toMatchObject({ latestVersion: 2, seenVersion: 2 });
+  // And no publisher was given, so none is made up.
+  expect((await stored(page)).subscriptions[0].publisherId).toBeUndefined();
 });
 
 test('the picker lists the versions newest on the left, marks yours and the new ones, and counts as seen', async ({

@@ -286,13 +286,19 @@ export interface WorkshopExistence {
    * gives none: nothing is then noted, and nothing else changes.
    */
   latest: ReadonlyMap<string, number>;
+  /**
+   * The publisher's id of each of those tanks that has a publisher page (a tank of a deleted
+   * account has none). A server that does not give it yet gives none: nothing is then filled in.
+   */
+  publisher: ReadonlyMap<string, string>;
 }
 
 /**
- * The answer of "which still exist": the asked ids that do, with the newest version of each. An
- * answer that names an id that was not asked, or is not a list of ids, or gives a newest version
- * for a tank that does not exist or that is not a version number, is refused whole: the game drops
- * tanks on this answer, so it must not guess from a half-read one.
+ * The answer of "which still exist": the asked ids that do, with the newest version and the
+ * publisher's id of each. An answer that names an id that was not asked, or is not a list of ids,
+ * or gives a newest version or a publisher for a tank that does not exist, or one that is not a
+ * version number or an id, is refused whole: the game drops tanks on this answer, so it must not
+ * guess from a half-read one.
  */
 export function readWorkshopExists(value: unknown, asked: readonly string[]): WorkshopExistence {
   const answer = record(value, 'the answer');
@@ -315,7 +321,17 @@ export function readWorkshopExists(value: unknown, asked: readonly string[]): Wo
       latest.set(id, version);
     }
   }
-  return { exist: [...found], latest };
+  const publisher = new Map<string, string>();
+  if (answer.publisher !== undefined) {
+    for (const [id, owner] of Object.entries(record(answer.publisher, 'the publishers'))) {
+      if (!found.has(id))
+        throw new WorkshopAnswerError('the answer gives a publisher for a tank not named');
+      if (typeof owner !== 'string' || !isWorkshopId(owner))
+        throw new WorkshopAnswerError('a publisher is not an id');
+      publisher.set(id, owner);
+    }
+  }
+  return { exist: [...found], latest, publisher };
 }
 const record = (value: unknown, what: string): Json => {
   if (typeof value !== 'object' || value === null || Array.isArray(value))

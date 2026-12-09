@@ -15,7 +15,7 @@ import {
 import { installPack, leavePack, type PackInstalled, type PackLeft } from '../core/pack-install';
 import { decodeBuildCode } from '../core/tank-code-v2';
 import type { Profile, TankDesign } from '../core/types';
-import type { WorkshopPack, WorkshopTank } from '../core/workshop-api';
+import { isWorkshopId, type WorkshopPack, type WorkshopTank } from '../core/workshop-api';
 import { difficulty } from '../data/catalog';
 import { normalizeDesign } from '../simulation/design-stats';
 import { designFromBuild } from './tank-code-build';
@@ -227,6 +227,24 @@ export function noteLatestVersions(profile: Profile, latest: ReadonlyMap<string,
   for (const [id, version] of latest) {
     const held = subscriptionOfId(next.subscriptions, id);
     if (held && version > held.latestVersion) next = noteLatestProfile(next, id, version);
+  }
+  return next;
+}
+
+/**
+ * The start-up look at the workshop also gave each subscribed tank's publisher id (`exists`): a
+ * subscription made before the game kept it has none, so the library card's author name could not
+ * link to the publisher's page. It is filled in where it is missing, with no action from the player
+ * and no call of its own; one that is held already is never changed, and a tank that is not
+ * subscribed, or whose id is not an id, changes nothing (the same profile comes back, so nothing is
+ * written).
+ */
+export function notePublishers(profile: Profile, publishers: ReadonlyMap<string, string>): Profile {
+  let next = profile;
+  for (const [id, publisherId] of publishers) {
+    const held = subscriptionOfId(next.subscriptions, id);
+    if (!held || held.publisherId !== undefined || !isWorkshopId(publisherId)) continue;
+    next = replaceSubscription(next, { ...held, publisherId });
   }
   return next;
 }
