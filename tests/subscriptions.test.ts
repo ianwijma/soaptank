@@ -29,11 +29,15 @@ const sub = (over: Partial<Subscription> = {}): Subscription => ({
   uses: 10,
   ...over,
 });
-const answer = (shown: number, latest: number) =>
+const answer = (
+  shown: number,
+  latest: number,
+  publisher: { id: string | null; handle: string | null } = { id: null, handle: null },
+) =>
   readWorkshopTank({
     id: 'abc_DEF-123',
     name: 'Pops',
-    publisher: { id: null, handle: null },
+    publisher,
     latestVersion: latest,
     uses: { total: 10, recent: 3 },
     createdAt: 1000,
@@ -76,6 +80,34 @@ describe('a subscription', () => {
       uses: 10,
     });
     expect(hasUnseenVersion(made)).toBe(false);
+  });
+
+  test('keeps the publisher’s id with it, so the library card’s author name can link (decision 119)', () => {
+    const ann = { id: 'pub_ANN-1', handle: 'ann' };
+    expect(subscriptionOf(answer(2, 2, ann))).toMatchObject({
+      handle: 'ann',
+      publisherId: 'pub_ANN-1',
+    });
+    // A deleted user has no page: no id is kept (and no key with an undefined value).
+    expect('publisherId' in subscriptionOf(answer(2, 2))).toBe(false);
+    // The id survives the stored form; one that is not an id does not.
+    const stored = validSubscriptions(
+      JSON.parse(JSON.stringify([sub({ publisherId: 'pub_ANN-1' })])),
+    );
+    expect(stored[0].publisherId).toBe('pub_ANN-1');
+    expect('publisherId' in validSubscriptions([sub({ publisherId: 'not an id!' })])[0]).toBe(
+      false,
+    );
+    expect('publisherId' in validSubscriptions([sub()])[0]).toBe(false);
+  });
+
+  test('a pick brings the publisher’s id to an older subscription, and a deleted user takes it away', () => {
+    const ann = { id: 'pub_ANN-1', handle: 'ann' };
+    expect(pickVersion(sub(), answer(1, 3, ann))?.publisherId).toBe('pub_ANN-1');
+    const gone = pickVersion(sub({ publisherId: 'pub_ANN-1' }), answer(1, 3));
+    expect(gone && 'publisherId' in gone).toBe(false);
+    // A look that only notes the newest version leaves the id as it is.
+    expect(noteLatest(sub({ publisherId: 'pub_ANN-1' }), 4).publisherId).toBe('pub_ANN-1');
   });
 
   test('a newer version than the one seen makes the picker read Upgrade (decisions 102, 103)', () => {

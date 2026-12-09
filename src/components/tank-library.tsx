@@ -47,6 +47,7 @@ export function TankLibrary({
   onTry,
   onTryCode,
   onReference,
+  onPublisher,
   onDelete,
   onBack,
   accountSection,
@@ -82,6 +83,11 @@ export function TankLibrary({
   onTryCode?: (t: TankDesign) => void;
   /** A workshop link pasted into the code window: the workshop opens on that tank's page. */
   onReference: (reference: WorkshopReference) => void;
+  /**
+   * The author's name on a subscribed card (decision 119): the workshop opens on that publisher's
+   * page. A subscription with no publisher id kept, and a deleted user, have no page: plain text.
+   */
+  onPublisher?: (publisher: { id: string; handle: string | null }) => void;
   onDelete: (tank: TankDesign) => void;
   onBack: () => void;
   /** Opens the workshop (decision 150), to find tanks by others for this library. */
@@ -237,6 +243,17 @@ export function TankLibrary({
                     tank={design}
                     mark={SUBSCRIBED_MARK}
                     className="subscribed-tank"
+                    onPublisher={
+                      onPublisher
+                        ? (card) =>
+                            card.publisher.id === null
+                              ? undefined
+                              : onPublisher({
+                                  id: card.publisher.id,
+                                  handle: card.publisher.handle,
+                                })
+                        : undefined
+                    }
                   >
                     <button
                       type="button"

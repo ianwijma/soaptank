@@ -360,6 +360,7 @@
     "legal-pages.spec.ts": "presentation",
     "library-both-role-enemy.spec.ts": "presentation",
     "library-cards.spec.ts": "presentation",
+    "library-publisher-link.spec.ts": "presentation",
     "load-progress.spec.ts": "presentation",
     "lower-effect-paint.spec.ts": "presentation",
     "main-effects.spec.ts": "presentation",

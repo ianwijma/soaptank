@@ -40,6 +40,17 @@ describe('the card of a subscribed tank', () => {
     expect(shown.facts.usesTotal).toBe('12.1k');
   });
 
+  test('names the publisher’s id when the subscription kept it, none when it did not (decision 119)', () => {
+    expect(shown.card.publisher).toEqual({ id: null, handle: 'bubblesmith' });
+    const kept = held({ publisherId: 'pub-bubble' });
+    expect(libraryCardOf(subscribed(kept), subscriptionDesign(kept), []).card.publisher).toEqual({
+      id: 'pub-bubble',
+      handle: 'bubblesmith',
+    });
+    // A tank of the player's own has no publisher page.
+    expect(libraryCardOf(own(), AVATARS[1], []).card.publisher.id).toBeNull();
+  });
+
   test('has no figure for the last 30 days, which a subscription does not keep', () => {
     expect(shown.facts.usesRecent).toBe(NO_FIGURE);
   });

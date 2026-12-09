@@ -1962,16 +1962,6 @@ p {
   font-size: 9px;
   color: #cdebf2;
 }
-.upgrade-soon i {
-  margin-right: 5px;
-  padding: 1px 6px;
-  border: 1px solid #ffd1ba88;
-  border-radius: 999px;
-  font-style: normal;
-  font-size: 7px;
-  letter-spacing: 1px;
-  color: #ffd1ba;
-}
 /* The Back button of the menu that Edit opens (maintainer, 2026-12-03). */
 .upgrade-back {
   margin-left: auto;

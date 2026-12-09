@@ -1,4 +1,4 @@
-import { subscribe, type Subscription } from './subscriptions';
+import { publisherIdOf, subscribe, type Subscription } from './subscriptions';
 import type { WorkshopPack, WorkshopPackTank } from './workshop-api';
 
 /**
@@ -26,6 +26,7 @@ export function packSubscription(tank: WorkshopPackTank, week: string): Subscrip
     code: tank.code,
     name: tank.name,
     handle: tank.publisher.handle,
+    ...publisherIdOf(tank.publisher),
     latestVersion: tank.version,
     seenVersion: tank.version,
     uses: 0,
