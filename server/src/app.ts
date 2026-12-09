@@ -15,6 +15,7 @@ import { moderationOwnerRoutes } from './routes/moderation-owner';
 import { moderationUserRoutes } from './routes/moderation-users';
 import { PRIVATE_PREFIXES, privateGuard } from './routes/private';
 import type { CachePurge } from './purge';
+import { requestLog } from './request-log';
 import { ownTankRoutes } from './routes/own-tanks';
 import { packRoutes } from './routes/packs';
 import { publishRoutes } from './routes/publish';
@@ -44,6 +45,10 @@ export interface AppOptions extends TankRoutesOptions {
  */
 export function createApp(connection: Connection, options: AppOptions = {}) {
   const app = new Hono();
+
+  // One log line per request, `/healthz` and unknown addresses included (`request-log.ts`). First of
+  // all, so it sees every answer and times the whole request.
+  app.use('*', requestLog());
 
   // The container's liveness and readiness probe, like the game's own (docs/deployment.md). It
   // also asks the database a question, so a pod whose data file is unusable is not kept in.
