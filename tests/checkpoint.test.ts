@@ -75,6 +75,26 @@ describe('captureCheckpoint', () => {
     }
   });
 
+  test('keeps the kept mark of a tank (decisions 208, 210), and only its two fields', () => {
+    const kept = {
+      ...STARTER,
+      id: 'saved-avatar',
+      avatar: true,
+      keptFrom: { maker: 'bubblesmith', build: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', extra: 1 },
+    } as unknown as TankDesign;
+    const checkpoint = capture(new World([], [], 17, undefined, undefined, [kept]));
+    expect(JSON.parse(JSON.stringify(checkpoint))).toStrictEqual(checkpoint);
+    expect(checkpoint.avatarLibrary[0].keptFrom).toEqual({
+      maker: 'bubblesmith',
+      build: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
+    });
+    // A tank with no mark has no field for it.
+    const plain = capture(
+      new World([], [], 17, undefined, undefined, [{ ...STARTER, avatar: true }]),
+    );
+    expect(Object.keys(plain.avatarLibrary[0])).not.toContain('keptFrom');
+  });
+
   test('takes only finite numbers and string links from what profile validation lets in', () => {
     const odd = {
       ...STARTER,

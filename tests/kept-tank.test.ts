@@ -80,6 +80,15 @@ describe('the mark a removed tank is kept with (decisions 208, 210)', () => {
     expect('keptFrom' in done.profile.tanks[0]!).toBe(false);
   });
 
+  test('the maker is never empty and never longer than the account keeps, so a stored mark stays valid', () => {
+    const blank = withKeptMark({ ...kept(), author: '  ' });
+    expect(blank.keptFrom!.maker).toBe('deleted user');
+    const long = withKeptMark({ ...kept(), author: 'x'.repeat(300) });
+    expect(long.keptFrom!.maker).toHaveLength(100);
+    expect(validateDesign(blank)).toBe(true);
+    expect(validateDesign(long)).toBe(true);
+  });
+
   test('a tank with parts that make no build has no mark', () => {
     expect(keptMarkOf({ ...kept(), parts: [] })).toBeUndefined();
     const bare = { ...kept(), parts: [] } as TankDesign;

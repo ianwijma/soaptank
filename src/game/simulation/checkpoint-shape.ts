@@ -67,7 +67,6 @@ const part = shape<TankPart>({
 });
 const design = shape<TankDesign>({
   sourceCode: optional(string),
-  // Never written into a checkpoint (`copyDesign` leaves it behind: a run has no use for it).
   keptFrom: optional(shape<KeptMark>({ maker: string, build: string })),
   id: string,
   name: string,

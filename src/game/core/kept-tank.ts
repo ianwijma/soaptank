@@ -16,7 +16,10 @@ const NOTE_NAMES = 3;
  */
 export function keptMarkOf(tank: TankDesign): KeptMark | undefined {
   const build = partsIdentity(tank);
-  return build === undefined ? undefined : { maker: tank.author, build };
+  // A maker is never empty and at most as long as the server keeps (a stored mark must stay valid).
+  return build === undefined
+    ? undefined
+    : { maker: tank.author.slice(0, 100).trim() || 'deleted user', build };
 }
 
 /** The tank with its mark (an own tank made from a removed workshop tank). */
