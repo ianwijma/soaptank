@@ -15,13 +15,21 @@ export type WorkshopLoad =
   | {
       status: 'ready';
       /** Where it came from: the player's own published tank, a subscription, or the workshop. */
-      source: 'own' | 'subscribed' | 'workshop';
-      /** The tank as a design. An own tank is the library tank itself. */
+      source: 'own' | 'own-version' | 'subscribed' | 'workshop';
+      /**
+       * The tank as a design. An own tank is the library tank itself; an own tank's older version
+       * (`own-version`) is that version's build, as a copy.
+       */
       design: TankDesign;
       /** The version this is (the latest published one for an own tank). */
       version: number;
       /** An own tank only: the version its working copy will be when it is published. */
       nextVersion?: number;
+      /**
+       * An own tank's older version only: the workshop id of the published tank the copy stays
+       * linked to, so the editor's Publish makes the next version of it.
+       */
+      publishedId?: string;
     }
   | { status: 'unavailable'; reason: 'not-found' | 'offline' | 'unreadable'; message: string };
 
@@ -48,15 +56,58 @@ export async function loadWorkshopTank(
       version: opening.link.version,
       nextVersion: opening.nextVersion,
     };
+  // An own tank's older version: its build, from a subscription that holds that very version (no
+  // network) or from the workshop, linked to the published tank. The profile's library tank is the
+  // working copy of the NEXT version and is not that older build.
+  if (opening.kind === 'own-version') {
+    const held = profile.subscriptions.find(
+      (subscription) =>
+        subscription.id === opening.reference.id &&
+        subscription.version === opening.reference.version,
+    );
+    const heldDesign = held && subscriptionDesign(held);
+    if (held && heldDesign)
+      return {
+        status: 'ready',
+        source: 'own-version',
+        design: heldDesign,
+        version: held.version,
+        nextVersion: opening.nextVersion,
+        publishedId: opening.link.id,
+      };
+    const fetched = await fetchDesign(opening.reference, client);
+    return fetched.status === 'ready'
+      ? {
+          status: 'ready',
+          source: 'own-version',
+          design: fetched.design,
+          version: fetched.version,
+          nextVersion: opening.nextVersion,
+          publishedId: opening.link.id,
+        }
+      : fetched;
+  }
   if (opening.kind === 'subscribed') {
     const design = subscriptionDesign(opening.subscription);
     return design
       ? { status: 'ready', source: 'subscribed', design, version: opening.subscription.version }
       : { status: 'unavailable', reason: 'unreadable', message: WORKSHOP_TANK_UNREADABLE };
   }
+  const fetched = await fetchDesign(opening.reference, client);
+  return fetched.status === 'ready' ? { ...fetched, source: 'workshop' } : fetched;
+}
+
+/** The tank (at a version, or the latest) asked of the workshop, as a design. */
+async function fetchDesign(
+  reference: WorkshopReference,
+  client: () => WorkshopClient,
+): Promise<
+  | { status: 'ready'; source: 'workshop'; design: TankDesign; version: number }
+  | Extract<WorkshopLoad, { status: 'unavailable' }>
+> {
   let tank;
   try {
-    tank = await client().tank(opening.reference.id, opening.reference.version);
+    tank = await client().tank(reference.id, reference.version);
   } catch (error) {
     // The workshop says "no such tank" (never there, or removed); anything else is "not now".
     return error instanceof WorkshopError && error.kind === 'not-found'

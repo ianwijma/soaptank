@@ -161,11 +161,20 @@ describe('what a workshop address opens', () => {
     expect(opening.nextVersion).toBe(4);
   });
 
-  test('a version named on an own tank is a look at that version, so the workshop is asked', () => {
-    expect(openWorkshopReference(base, { id: 'mine', version: 2 })).toEqual({
-      kind: 'fetch',
-      reference: { id: 'mine', version: 2 },
-    });
+  // Replaces "a version named on an own tank is a look at that version, so the workshop is asked"
+  // (it pinned an unlinked copy and a note that the plan names only the address without a version;
+  // the plan, section 4 and workstream E, names it: "With a version number, the next version starts
+  // from that older version").
+  test('an own tank opened with a version is the next version, started from that older version', () => {
+    const opening = openWorkshopReference(base, { id: 'mine', version: 2 });
+    if (opening.kind !== 'own-version') throw new Error(opening.kind);
+    // The build is version 2's (asked of the workshop), the link is the published tank's, and the
+    // next version is the one after the newest published (3), not after the one named.
+    expect(opening.reference).toEqual({ id: 'mine', version: 2 });
+    expect(opening.link).toEqual({ id: 'mine', localId: 'L1', version: 3 });
+    expect(opening.nextVersion).toBe(4);
+    // The newest version named is the same: still a copy of that build, linked.
+    expect(openWorkshopReference(base, { id: 'mine', version: 3 }).kind).toBe('own-version');
   });
 
   test('a subscribed tank opens from the profile, at the version held, with no network', () => {
