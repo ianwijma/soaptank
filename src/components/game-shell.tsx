@@ -216,6 +216,8 @@ interface EditorContext {
   unsaved?: boolean;
   /** The key of the workshop tank the editor was opened on by its address (`?tank=<id>`), if any. */
   workshopKey?: string;
+  /** Opened by "Open in editor" on a workshop tank's page: a save is then the address's tank. */
+  workshopCopy?: boolean;
 }
 interface UpgradeContext {
   menu: UpgradeMenu;
@@ -1219,6 +1221,7 @@ export default function GameShell() {
     upgrade = false,
     blankName = screen === 'menu',
     workshopKey?: string,
+    workshopCopy = false,
   ) {
     world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
@@ -1241,6 +1244,7 @@ export default function GameShell() {
       returnTo: screen,
       upgrade,
       workshopKey,
+      workshopCopy: workshopCopy || undefined,
     });
     showScreen('creator');
     setOverlay(null);
@@ -1341,7 +1345,8 @@ export default function GameShell() {
       // The save is the player's own tank now: the address no longer names the workshop's but the
       // new library tank, like any library tank's (a reload opens it).
       workshopKey: undefined,
-      ...(editor.workshopKey && !inRun ? { slotTank: tank } : {}),
+      workshopCopy: undefined,
+      ...((editor.workshopKey || editor.workshopCopy) && !inRun ? { slotTank: tank } : {}),
       ...(!inRun
         ? {
             // (The id stays: it keys the mounted editor.)
@@ -1678,7 +1683,7 @@ export default function GameShell() {
       const draft = subscriptionDraft(subscriptionOf(tank));
       if (!draft) return 'This tank cannot be read by this version of the game.';
       holdAsDraft(draft);
-      edit(draft, false, false);
+      edit(draft, false, false, undefined, true);
       return '';
     },
     onUse: (tank, as) => {

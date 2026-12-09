@@ -111,7 +111,7 @@ test('the tank is not in the library until it is saved, and then it is the playe
   const [saved] = profile.tanks as TankDesign[];
   expect(saved.name).toBe(three.name);
   // The author is what Copy to library gives: the publisher's handle.
-  expect(saved.author).toBe(three.publisher.handle ?? 'Deleted user');
+  expect(saved.author).toBe(three.publisher.handle ?? 'deleted user');
   expect(saved.id).toMatch(/^L\d+$/);
   // It is the player's own: no subscription came with it, and the saved draft is gone.
   expect(profile.subscriptions ?? []).toEqual([]);
@@ -127,7 +127,7 @@ test('a reload of the editor keeps the tank', async ({ page }) => {
   await openInEditor(page);
   const parts = await readEditorParts(page);
   const address = path(page);
-  expect(address).toMatch(/^\/editor\?tank=local:C/);
+  expect(address).toMatch(/^\/editor\?tank=local:W/);
 
   // A reload shows the start screen first; Play then opens the editor the address names.
   await page.reload();
@@ -139,6 +139,79 @@ test('a reload of the editor keeps the tank', async ({ page }) => {
   expect(await readEditorParts(page)).toEqual(parts);
   // Still not in the library.
   expect((await storedProfile(page)).tanks).toEqual([]);
+});
+
+test('another tank with the same build is another draft: a reload opens the one the address names', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, CARDS_WITH_VERSIONS);
+  // Version 1 of `three` is `other`'s build, so the two drafts hold the same parts.
+  await openTank(page, `/workshop/tank/${other.id}`);
+  await openInEditor(page);
+  const first = path(page);
+  await page.goBack();
+  await expect(page.getByTestId('workshop-tank')).toBeVisible();
+  await page.goto(`/workshop/tank/${three.id}/version/1`);
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.getByTestId('workshop-tank')).toBeVisible({ timeout: 60000 });
+  await openInEditor(page);
+  expect(path(page)).not.toBe(first);
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
+  await expect(page.getByLabel('Editor tools').locator('.editor-rename')).toHaveText(three.name);
+});
+
+test('after Save the address names the saved tank: one Back returns, and a reload opens it', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, CARDS_WITH_VERSIONS);
+  const address = `/workshop/tank/${three.id}/version/2`;
+  await openTank(page, address);
+  await openInEditor(page);
+  await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
+  await expect(
+    page.getByLabel('Editor tools').getByRole('button', { name: 'Saved', exact: true }),
+  ).toBeVisible();
+  const [saved] = (await storedProfile(page)).tanks as TankDesign[];
+  await expect.poll(() => path(page)).toBe(`/editor?tank=local:${saved.id}`);
+
+  // The saved tank, not a blank one, comes back after a reload.
+  await page.reload();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
+  await waitForEditorView(page);
+  await expect(page.getByLabel('Editor tools').locator('.editor-rename')).toHaveText(three.name);
+  expect(path(page)).toBe(`/editor?tank=local:${saved.id}`);
+});
+
+test('after Save the browser’s Back first rewrites the editor’s old entry, then returns to the page', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, CARDS_WITH_VERSIONS);
+  const address = `/workshop/tank/${three.id}/version/2`;
+  await openTank(page, address);
+  await openInEditor(page);
+  await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
+  await expect(
+    page.getByLabel('Editor tools').getByRole('button', { name: 'Saved', exact: true }),
+  ).toBeVisible();
+  const [saved] = (await storedProfile(page)).tanks as TankDesign[];
+  await expect.poll(() => path(page)).toBe(`/editor?tank=local:${saved.id}`);
+
+  // As for any editor whose tank changed (the save made the draft a library tank): the entry
+  // under it still names the draft and is rewritten to the saved tank on the first Back, which
+  // stays in the editor; the next Back is the tank page.
+  await page.goBack();
+  await expect.poll(() => path(page)).toBe(`/editor?tank=local:${saved.id}`);
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  await expect(page.getByTestId('workshop-tank')).toBeVisible();
+  expect(path(page)).toBe(address);
+  // The saved tank stays in the library, once.
+  expect((await storedProfile(page)).tanks).toHaveLength(1);
 });
 
 test('Back from the editor returns to the tank page: the editor’s button and the browser’s', async ({

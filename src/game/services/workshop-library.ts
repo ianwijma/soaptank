@@ -50,18 +50,28 @@ export function subscriptionDesign(subscription: Subscription): TankDesign | nul
 }
 
 /**
+ * The id of the draft "Open in editor" makes: the workshop tank and the version, so that the
+ * editor's address (`?tank=local:<id>`) names one draft, whatever else holds the same build (another
+ * tank, another version, a pasted code). It starts with `W`, never with `workshop:`, so nothing
+ * mistakes it for the subscribed tank, and it is no library id (`L…`): saving gives the copy its own.
+ */
+export function subscriptionDraftId(subscription: Pick<Subscription, 'id' | 'version'>): string {
+  return `W${subscription.id}.v${subscription.version}`;
+}
+
+/**
  * The tank "Open in editor" on a workshop tank's page opens (decision 179): an unsaved copy of the
  * version the page shows, as a tank entered from a code is opened. It carries no subscription and
- * no workshop id; its id is the code's own (`C…`, as for a pasted code), so the address and a
- * reload find the draft the device holds. Name and author are what Copy to library gives (the
- * workshop's name, the publisher's handle), and saving it adds a tank of the player's own.
+ * no workshop id (`subscriptionDraftId`), so the address and a reload find the draft the device
+ * holds. Name and author are what Copy to library gives (the workshop's name, the publisher's
+ * handle), and saving it adds a tank of the player's own.
  */
 export function subscriptionDraft(subscription: Subscription): TankDesign | null {
   const design = subscriptionDesign(subscription);
   if (!design) return null;
   return {
     ...design,
-    id: designFromBuild(decodeBuildCode(subscription.code), subscription.code).id,
+    id: subscriptionDraftId(subscription),
     // An own tank's name is kept to 100 characters (`validateDesign`), or it would vanish on reload.
     name: design.name.slice(0, OWN_NAME_MAX),
     difficulty: difficulty(design),

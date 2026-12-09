@@ -18,6 +18,7 @@ import {
   subscribedEnemyDesigns,
   subscriptionDesign,
   subscriptionDraft,
+  subscriptionDraftId,
   unsubscribeProfile,
 } from '../src/game/services/workshop-library';
 
@@ -271,7 +272,11 @@ describe('open in editor (decision 179)', () => {
     expect(validateDesign(draft)).toBe(true);
     // Nothing in it names the workshop: the editor's address finds it as a tank of the device.
     expect(draft.id.startsWith('workshop:')).toBe(false);
-    expect(draft.id).toBe(designFromBuild(decodeBuildCode(BOTH), BOTH).id);
+    expect(draft.id).toBe('Wabc_DEF-123.v2');
+    expect(draft.id).toBe(subscriptionDraftId(sub()));
+    // Another tank, or a pasted code, with the same build is another draft with its own address.
+    expect(subscriptionDraft(sub({ id: 'other-tank' }))!.id).not.toBe(draft.id);
+    expect(designFromBuild(decodeBuildCode(BOTH), BOTH).id).not.toBe(draft.id);
     // Making it changes no profile: it is not in the library, and nothing was subscribed or counted.
     expect(profile.tanks).toEqual([]);
     expect(profile.nextTankId).toBe(10000005);
