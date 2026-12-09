@@ -184,8 +184,10 @@ test('no card of the library shows "last 30 days", with a dash or without (decis
   await expect(page.getByText('last 30 days')).toHaveCount(0);
   // The overall figure is still on every card.
   await expect(page.getByTestId('card-uses-total')).toHaveCount(await cards(page).count());
-  // And the library asks the workshop for no figure of its own.
-  expect(calls.filter((url) => /\/tanks\/[^/]+\/uses|recent/.test(url))).toEqual([]);
+  // And the library asks the workshop for nothing to fill a figure: the only calls are the
+  // start-up check of the held tanks (`/exists`), which is not for a figure.
+  const asked = calls.filter((url) => API_HOST.test(url));
+  expect(asked.filter((url) => !/\/exists\?/.test(url))).toEqual([]);
 });
 
 test('the cards of a row are as tall as each other and their parts are level', async ({ page }) => {
