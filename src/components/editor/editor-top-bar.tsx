@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTapAway } from '../use-tap-away';
-import { versionLabel } from '@/game/core/published';
+import { publishedVersionLabel } from '@/game/core/published';
 import { Icon } from '../ui';
 import { EditorName, RoleChecks, type RoleBoxes, type SaveState } from './editor-save';
 
@@ -35,7 +35,7 @@ function NameSub({
 }) {
   return (
     <div className="editor-name-sub">
-      <span className="editor-version">{versionLabel(version)}</span>
+      <span className="editor-version">{publishedVersionLabel(version)}</span>
       {saved ? (
         <span className="editor-draft">
           Saved<span className="editor-draft-more"> to library</span>

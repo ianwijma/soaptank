@@ -44,7 +44,7 @@ const ROLES: readonly string[] = ['enemy', 'player', 'both'];
  * editor's Publish is what makes the next. No version, or one that is no version number, is "Not
  * published".
  */
-export function versionLabel(version: number | null | undefined): string {
+export function publishedVersionLabel(version: number | null | undefined): string {
   return typeof version === 'number' && Number.isInteger(version) && version >= 1
     ? `v${version}`
     : 'Not published';

@@ -104,15 +104,18 @@ test('publishing a new version updates the label, with no reload', async ({ page
     .filter({ has: page.getByText('Foam Fortress', { exact: true }) });
   const edits = await entries.count();
   expect(edits).toBeGreaterThan(0);
-  // Whichever copy is the linked one shows v2; the library tank the link names is the one.
-  let shown = '';
+  // The publish saved first, so the library holds the old copy and the new one. The link names
+  // the new one: exactly one entry shows v2 and every other copy shows "Not published".
+  const shown: string[] = [];
   for (let at = 0; at < edits; at += 1) {
     await entries.nth(at).getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.locator('.editor-screen')).toBeVisible();
-    shown = (await version(page).textContent()) ?? '';
-    if (shown === 'v2') break;
+    shown.push((await version(page).textContent()) ?? '');
     await page.getByLabel('Editor tools').getByRole('button', { name: 'Library' }).click();
     await expect(page.locator('.editor-screen')).toHaveCount(0);
   }
-  expect(shown).toBe('v2');
+  expect(shown.filter((label) => label === 'v2')).toHaveLength(1);
+  expect(shown.filter((label) => label !== 'v2').every((label) => label === 'Not published')).toBe(
+    true,
+  );
 });
