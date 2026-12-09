@@ -9,8 +9,12 @@ import { LIST_CACHE_SECONDS, openToAnySite, publicRead } from './public';
  * player holds). One request for many ids. Public, like the tank reads: no login, the same for
  * everyone, cacheable, open to any site.
  *
- * `GET /exists?tanks=<id>,<id>,...` answers `{ exist: [<id>, ...] }`: the ids that name a tank
- * that is published and not removed, in the order asked, each once. A tank its publisher hid still
+ * `GET /exists?tanks=<id>,<id>,...` answers `{ exist: [<id>, ...], latest: { <id>: <n>, ... } }`:
+ * the ids that name a tank that is published and not removed, in the order asked, each once, and
+ * the newest version number of each of them (the number the tank's own page calls
+ * `latestVersion`; the game notes it so a subscription can read "Upgrade" with no look at the
+ * version picker, decisions 102 and 103). `latest` holds the same tanks as `exist`, nothing else
+ * about them, and is the same for everyone. A tank its publisher hid still
  * exists (it is reachable by its link, and subscribers keep it, decision 110); a tank whose
  * publisher deleted the account still exists (it shows as "deleted user", decision 73). An id that
  * names no tank, or a tank moderation removed, is left out, and the answer does not tell which of
@@ -55,15 +59,22 @@ export function existsRoutes(connection: Connection) {
         400,
       );
 
-    const found = new Set(
-      db
-        .select({ id: tanks.id })
-        .from(tanks)
-        .where(and(inArray(tanks.id, asked), isNull(tanks.removedAt)))
-        .all()
-        .map((row) => row.id),
-    );
-    return c.json({ exist: asked.filter((id) => found.has(id)) });
+    // The newest version of each is the tank's own `latestVersion`, as its page gives it (the
+    // data file's foreign key makes that version a row of the tank). Versions are never removed or
+    // hidden one by one (a removal takes the whole tank out, above), so the version list and this
+    // number cannot disagree.
+    const rows = db
+      .select({ id: tanks.id, latest: tanks.latestVersion })
+      .from(tanks)
+      .where(and(inArray(tanks.id, asked), isNull(tanks.removedAt)))
+      .all();
+    const newest = new Map(rows.map((row) => [row.id, row.latest]));
+    const latest: Record<string, number> = {};
+    for (const id of asked) {
+      const version = newest.get(id);
+      if (version !== undefined) latest[id] = version;
+    }
+    return c.json({ exist: asked.filter((id) => newest.has(id)), latest });
   });
 
   return routes;

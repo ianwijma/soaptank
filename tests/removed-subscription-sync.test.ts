@@ -72,7 +72,10 @@ class Workshop {
         if (this.gone.has(id)) throw new WorkshopError('not-found', 'no');
         return tankPage(id, version ?? 1);
       },
-      exists: async (ids: readonly string[]) => ids.filter((id) => !this.gone.has(id)),
+      exists: async (ids: readonly string[]) => ({
+        exist: ids.filter((id) => !this.gone.has(id)),
+        latest: new Map<string, number>(),
+      }),
     }) as unknown as WorkshopClient;
 }
 

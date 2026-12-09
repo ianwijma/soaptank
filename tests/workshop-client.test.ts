@@ -256,7 +256,37 @@ describe('a call that works', () => {
     const server = fakeServer(() => json({ exist: ['b_2', 'a-1'] }));
     const found = await clientOn(server.fetcher).exists(['a-1', 'b_2', 'gone', 'a-1']);
     expect(server.calls.map((c) => c.url)).toEqual([`${API}/exists?tanks=a-1,b_2,gone`]);
-    expect(found.sort()).toEqual(['a-1', 'b_2']);
+    expect(found.exist.sort()).toEqual(['a-1', 'b_2']);
+    // An older server gives no newest versions: none are read.
+    expect([...found.latest]).toEqual([]);
+  });
+
+  test('the same request gives the newest version of each tank that exists', async () => {
+    const server = fakeServer(() => json({ exist: ['b_2', 'a-1'], latest: { b_2: 4, 'a-1': 1 } }));
+    const found = await clientOn(server.fetcher).exists(['a-1', 'b_2', 'gone']);
+    expect(server.calls).toHaveLength(1);
+    expect(found.exist.sort()).toEqual(['a-1', 'b_2']);
+    expect([...found.latest].sort()).toEqual([
+      ['a-1', 1],
+      ['b_2', 4],
+    ]);
+  });
+
+  test('a newest version that is not a version, or for a tank not named, refuses the whole answer', async () => {
+    for (const latest of [
+      { 'a-1': 0 },
+      { 'a-1': 1.5 },
+      { 'a-1': '2' },
+      { 'a-1': 1_000_000_000 },
+      { other: 2 },
+      { gone: 2 },
+      [2],
+      'x',
+      null,
+    ]) {
+      const server = fakeServer(() => json({ exist: ['a-1'], latest }));
+      expect(await failure(clientOn(server.fetcher).exists(['a-1', 'gone']))).toBe('bad-answer');
+    }
   });
 
   test('an answer to "which exist" that is not what was asked is refused, and nothing is guessed', async () => {

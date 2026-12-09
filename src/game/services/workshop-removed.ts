@@ -27,7 +27,32 @@ export async function removedSubscriptions(
   subscriptions: readonly Subscription[],
   client: () => WorkshopClient = workshop,
 ): Promise<Subscription[]> {
+  return (await checkSubscriptions(subscriptions, client)).gone;
+}
+
+/** What the start-up look at the subscribed tanks found. */
+export interface SubscriptionCheck {
+  /** The subscriptions the workshop says are gone (confirmed by the tank's own page). */
+  gone: Subscription[];
+  /**
+   * The newest version the workshop gave for each subscribed tank that is still there (a tank
+   * that is not there, or an answer without it, is not in it). Noted, never marked as seen
+   * (decision 102: a new version "shows as available").
+   */
+  latest: Map<string, number>;
+}
+
+/**
+ * The one start-up look at the subscribed tanks (`exists`, one request for up to 100): which are
+ * gone, and the newest version of the others, so "Upgrade" can show with no look at the version
+ * picker (decisions 102, 103 and 128). With no subscription, no request is made. Never throws.
+ */
+export async function checkSubscriptions(
+  subscriptions: readonly Subscription[],
+  client: () => WorkshopClient = workshop,
+): Promise<SubscriptionCheck> {
   const gone: Subscription[] = [];
+  const latest = new Map<string, number>();
   // A stored id the workshop could not have given (an odd old record) is not asked about, so it
   // can neither be dropped nor stop the others from being looked at.
   const askable = subscriptions.filter((held) => isWorkshopId(held.id));
@@ -35,8 +60,11 @@ export async function removedSubscriptions(
     const chunk = askable.slice(start, start + EXISTS_MAX_IDS);
     let missing: Subscription[];
     try {
-      const exist = new Set(await client().exists(chunk.map((held) => held.id)));
+      const answer = await client().exists(chunk.map((held) => held.id));
+      const exist = new Set(answer.exist);
       missing = chunk.filter((held) => !exist.has(held.id));
+      // A tank the list names has its newest version; one it leaves out has none to note.
+      for (const [id, version] of answer.latest) if (exist.has(id)) latest.set(id, version);
     } catch {
       // This part could not be answered; it is looked at again the next time the game starts.
       continue;
@@ -52,7 +80,7 @@ export async function removedSubscriptions(
       }
     }
   }
-  return gone;
+  return { gone, latest };
 }
 
 export interface KeptRemoved {

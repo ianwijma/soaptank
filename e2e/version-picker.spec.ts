@@ -102,6 +102,115 @@ test('a newer version unseen turns the button to Upgrade, and nothing asks the w
   expect(seen).toEqual([]);
 });
 
+/**
+ * The workshop's start-up look at what is held (`/exists`) as the API answers it: the tanks that
+ * are there and the newest version of each. `state.latest` is what the publisher has put out now.
+ */
+async function fakeExists(page: Page, state: { latest: number }) {
+  const asked: string[] = [];
+  await page.route(API_HOST, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/exists') return route.fallback();
+    const ids = (url.searchParams.get('tanks') ?? '').split(',');
+    asked.push(url.search);
+    return route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        exist: ids.filter((id) => id === 'duck'),
+        latest: ids.includes('duck') ? { duck: state.latest } : {},
+      }),
+    });
+  });
+  return asked;
+}
+/** The profile is put in on the first load only: a later start keeps what the game wrote. */
+async function withSubscriptionOnce(page: Page, over: Record<string, unknown> = {}) {
+  await page.addInitScript(
+    (record) => {
+      if (localStorage.getItem('soaptank.profile.v1') === null)
+        localStorage.setItem('soaptank.profile.v1', JSON.stringify(record));
+    },
+    {
+      version: 10,
+      creatorHelpSeen: true,
+      tanks: [],
+      achievements: [],
+      progression: [],
+      nextTankId: 10000100,
+      settings: {},
+      subscriptions: [{ ...subscription, ...over }],
+    },
+  );
+}
+
+test('a version published after the player last looked reads "Upgrade" at the next start, with the storage not faked and no picker opened', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const seen = await fakeWorkshop(page, 2);
+  // The player holds v2 and has seen v2: nothing newer is known.
+  const state = { latest: 2 };
+  const asked = await fakeExists(page, state);
+  await withSubscriptionOnce(page, { latestVersion: 2, seenVersion: 2 });
+  await openLibrary(page);
+  await expect(card(page).getByRole('button', { name: 'Pick a version' })).toBeVisible();
+  expect(asked).toEqual(['?tanks=duck']);
+
+  // The publisher puts out v3 (nothing is written to the device). The next start learns of it.
+  state.latest = 3;
+  await openLibrary(page);
+  await expect(card(page).getByRole('button', { name: 'Upgrade' })).toBeVisible();
+  // Noted, not seen: the tank is still v2, and the newest is v3 until the picker is opened.
+  await expect
+    .poll(async () => (await stored(page)).subscriptions[0])
+    .toMatchObject({ version: 2, latestVersion: 3, seenVersion: 2 });
+  // The tank's own pages were not asked: the same start-up request gave the number.
+  expect(seen).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('opening the picker after that counts the new version as seen, and the button goes back', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, 3);
+  const state = { latest: 3 };
+  await fakeExists(page, state);
+  await withSubscriptionOnce(page, { latestVersion: 2, seenVersion: 2 });
+  await openLibrary(page);
+  await expect(card(page).getByRole('button', { name: 'Upgrade' })).toBeVisible();
+  await card(page).getByRole('button', { name: 'Upgrade' }).click();
+  await expect(picker(page)).toBeVisible();
+  await expect
+    .poll(async () => (await stored(page)).subscriptions[0])
+    .toMatchObject({ latestVersion: 3, seenVersion: 3 });
+});
+
+test('a tank the workshop gives no newer version for stays "Pick a version", and an old server changes nothing', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, 2);
+  // An older server answers with the list of tanks only.
+  const asked: string[] = [];
+  await page.route(API_HOST, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/exists') return route.fallback();
+    asked.push(url.search);
+    return route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+      body: JSON.stringify({ exist: ['duck'] }),
+    });
+  });
+  await withSubscriptionOnce(page, { latestVersion: 2, seenVersion: 2 });
+  await openLibrary(page);
+  await expect(card(page).getByRole('button', { name: 'Pick a version' })).toBeVisible();
+  // The start-up check did run, and what it answered (no newest versions) changed nothing.
+  await expect.poll(() => asked).toEqual(['?tanks=duck']);
+  expect((await stored(page)).subscriptions[0]).toMatchObject({ latestVersion: 2, seenVersion: 2 });
+});
+
 test('the picker lists the versions newest on the left, marks yours and the new ones, and counts as seen', async ({
   page,
 }) => {

@@ -66,11 +66,12 @@ import {
   subscribedDesigns,
   subscribedEnemyDesigns,
   subscriptionDraft,
+  noteLatestVersions,
   unsubscribeProfile,
   type CopyResult,
 } from '@/game/services/workshop-library';
 import { withLibraryLock } from '@/game/services/library-lock';
-import { keepRemovedProfile, removedSubscriptions } from '@/game/services/workshop-removed';
+import { checkSubscriptions, keepRemovedProfile } from '@/game/services/workshop-removed';
 import { usesOfDesigns } from '@/game/core/use-reports';
 import { usesReporter } from '@/game/services/use-reports';
 import {
@@ -1995,19 +1996,33 @@ export default function GameShell() {
   // and takes what the profile holds then: a subscription the player removed meanwhile, or the sync
   // took, is left alone, so a tank is made once.
   const removalChecked = useRef(0);
+  // The subscriptions as they are now, for an answer that comes in after the player changed them.
+  const subscriptionsNow = useRef<readonly Subscription[]>([]);
+  subscriptionsNow.current = profile?.subscriptions ?? [];
   useEffect(() => {
     if (!pack || !profile || removalChecked.current === session) return;
     removalChecked.current = session;
     if (profile.subscriptions.length === 0) return;
-    void removedSubscriptions(profile.subscriptions).then((answered) => {
+    void checkSubscriptions(profile.subscriptions).then(({ gone, latest }) => {
       // The player left this profile meanwhile: the answer is not theirs to act on.
-      if (answered.length === 0 || session !== liveSession.current) return;
+      if (session !== liveSession.current) return;
+      // The same answer gave the newest version of the tanks still there: noted, not marked seen,
+      // so the library says "Upgrade" with no look at the version picker (decisions 102, 103).
+      // Only a version newer than the one known is a change to write.
+      const learned = new Map(
+        [...latest].filter(([id, version]) =>
+          subscriptionsNow.current.some((held) => held.id === id && version > held.latestVersion),
+        ),
+      );
+      if (gone.length === 0 && learned.size === 0) return;
       void withLibraryLock(() => {
         if (session !== liveSession.current) return;
         // Through the sync's own host: the change shows in the sync's view of the profile at once,
         // before the lock is given to the next pass (a plain `updateProfile` shows there only after
-        // the next draw, and that pass would work from the profile as it was).
-        syncHost.apply((p) => keepRemovedProfile(p, answered).profile);
+        // the next draw, and that pass would work from the profile as it was). A removed tank
+        // becomes the player's own, with no message (decision 199); it takes the subscriptions the
+        // profile holds now, so one the player or the sync removed meanwhile is left alone.
+        syncHost.apply((p) => noteLatestVersions(keepRemovedProfile(p, gone).profile, learned));
       });
     });
   }, [pack, profile, session]);

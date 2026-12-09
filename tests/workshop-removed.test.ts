@@ -7,10 +7,20 @@ import { rolesOf } from '../src/game/core/published';
 import type { Subscription } from '../src/game/core/subscriptions';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
 import type { Profile } from '../src/game/core/types';
-import { EXISTS_MAX_IDS, readWorkshopTank, type WorkshopTank } from '../src/game/core/workshop-api';
+import {
+  EXISTS_MAX_IDS,
+  readWorkshopTank,
+  type WorkshopExistence,
+  type WorkshopTank,
+} from '../src/game/core/workshop-api';
+import { hasUnseenVersion } from '../src/game/core/subscriptions';
 import { WorkshopError, type WorkshopClient } from '../src/game/services/workshop-client';
-import { subscriptionDesign } from '../src/game/services/workshop-library';
-import { keepRemovedProfile, removedSubscriptions } from '../src/game/services/workshop-removed';
+import { noteLatestVersions, subscriptionDesign } from '../src/game/services/workshop-library';
+import {
+  checkSubscriptions,
+  keepRemovedProfile,
+  removedSubscriptions,
+} from '../src/game/services/workshop-removed';
 
 const held = (id: string, name = id): Subscription => ({
   id,
@@ -51,7 +61,7 @@ function page(id: string): WorkshopTank {
  * page of a tank says "no such tank" unless `there` names it (or `tankError` is another failure).
  */
 function fake(
-  reply: (ids: readonly string[], call: number) => string[] | WorkshopError,
+  reply: (ids: readonly string[], call: number) => string[] | WorkshopExistence | WorkshopError,
   options: { there?: string[]; tankError?: WorkshopError } = {},
 ) {
   const asked: (readonly string[])[] = [];
@@ -71,7 +81,7 @@ function fake(
       asked.push(ids);
       const result = reply(ids, asked.length - 1);
       if (result instanceof WorkshopError) throw result;
-      return result;
+      return Array.isArray(result) ? { exist: result, latest: new Map() } : result;
     },
   });
   return { client, asked, looked };
@@ -144,6 +154,80 @@ describe('which subscribed tanks the workshop no longer has', () => {
     const server = fake((ids, call) => (call === 0 ? new WorkshopError('server', 'x') : []));
     const gone = await removedSubscriptions(subs, server.client);
     expect(gone.map((s) => s.id)).toEqual([`t${EXISTS_MAX_IDS}`]);
+  });
+});
+
+describe('the newest version of the subscribed tanks, from the same request', () => {
+  const answer = (exist: string[], latest: [string, number][]): WorkshopExistence => ({
+    exist,
+    latest: new Map(latest),
+  });
+
+  test('the start-up look gives each tank that is there its newest version, in one request', async () => {
+    const subs = [held('a'), held('b'), held('c')];
+    const server = fake((ids) =>
+      answer(
+        ids.filter((id) => id !== 'c'),
+        [
+          ['a', 3],
+          ['b', 1],
+        ],
+      ),
+    );
+    const { gone, latest } = await checkSubscriptions(subs, server.client);
+    expect(gone.map((s) => s.id)).toEqual(['c']);
+    expect([...latest]).toEqual([
+      ['a', 3],
+      ['b', 1],
+    ]);
+    expect(server.asked).toEqual([['a', 'b', 'c']]);
+  });
+
+  test('a tank the answer leaves out has no newest version to note, even if one is listed', async () => {
+    const server = fake(() => answer(['a'], [['b', 5]]));
+    const { latest } = await checkSubscriptions([held('a'), held('b')], server.client);
+    expect([...latest]).toEqual([]);
+  });
+
+  test('no answer, and no subscription, give nothing and ask nothing', async () => {
+    const down = fake(() => new WorkshopError('unreachable', 'x'));
+    expect([...(await checkSubscriptions([held('a')], down.client)).latest]).toEqual([]);
+    const none = fake(() => []);
+    const check = await checkSubscriptions([], none.client);
+    expect(check.gone).toEqual([]);
+    expect(check.latest.size).toBe(0);
+    expect(none.asked).toEqual([]);
+  });
+
+  test('a newer version is noted and not marked seen, so the tank reads "Upgrade"', () => {
+    const profile = { ...defaultProfile(), subscriptions: [held('a'), held('b')] };
+    const next = noteLatestVersions(profile, new Map([['a', 4]]));
+    const a = next.subscriptions.find((s) => s.id === 'a')!;
+    expect(a).toMatchObject({ version: 1, latestVersion: 4, seenVersion: 1 });
+    expect(hasUnseenVersion(a)).toBe(true);
+    // The tank that was not named is as it was.
+    expect(next.subscriptions[1]).toBe(profile.subscriptions[1]);
+  });
+
+  test('a version no newer than the known one, and a tank not held, change nothing', () => {
+    const profile = {
+      ...defaultProfile(),
+      subscriptions: [{ ...held('a'), version: 2, latestVersion: 3, seenVersion: 3 }],
+    };
+    expect(noteLatestVersions(profile, new Map([['a', 3]]))).toBe(profile);
+    expect(noteLatestVersions(profile, new Map([['a', 1]]))).toBe(profile);
+    expect(noteLatestVersions(profile, new Map([['zzz', 9]]))).toBe(profile);
+    expect(noteLatestVersions(profile, new Map())).toBe(profile);
+  });
+
+  test('a version seen in the picker stays seen until a newer one comes', () => {
+    const profile = {
+      ...defaultProfile(),
+      subscriptions: [{ ...held('a'), latestVersion: 3, seenVersion: 3 }],
+    };
+    const next = noteLatestVersions(profile, new Map([['a', 4]]));
+    expect(next.subscriptions[0]).toMatchObject({ latestVersion: 4, seenVersion: 3 });
+    expect(hasUnseenVersion(next.subscriptions[0])).toBe(true);
   });
 });
 
