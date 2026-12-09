@@ -79,6 +79,25 @@ export function statsOfBuild(build: TankBuild): RoleStats {
   return stats;
 }
 
+/** The one tier of a build, from the size of its body: the same for both roles. */
+export const tierOfStats = (stats: RoleStats): number => (stats.enemy ?? stats.player)!.tier;
+
+/**
+ * What a stored version caches of its build: the tier and the stats of the marked roles, worked out
+ * from the code alone, with the same functions a publish uses. Null when the code does not read or
+ * marks no role (a stored code does, so null means the formulas or the reader changed).
+ */
+export function calculateStoredStats(code: string): { tier: number; stats: RoleStats } | null {
+  try {
+    const build = decodeBuildCode(code);
+    if (rolesOf(build).length === 0) return null;
+    const stats = statsOfBuild(build);
+    return { tier: tierOfStats(stats), stats };
+  } catch {
+    return null;
+  }
+}
+
 /** The editor's rules for one role, as its Save, Share and Test do: a message, or null. */
 function roleProblem(parts: TankPart[], tier: number, role: TankRole): string | null {
   const asPlayer = role === 'player';
@@ -114,7 +133,7 @@ export function checkTankCode(input: unknown): TankCheck {
     return refuse('A tank must be usable as an enemy, usable by the player, or both.');
   const parts = designPartsFromBuild(build);
   const stats = statsOfBuild(build);
-  const tier = (stats.enemy ?? stats.player)!.tier;
+  const tier = tierOfStats(stats);
   for (const role of roles) {
     const problem = roleProblem(parts, tier, role);
     if (problem) return refuse(roles.length > 1 ? `As ${role}: ${problem}` : problem);

@@ -6,6 +6,7 @@ import { openDatabase } from './db';
 import { JOBS, isJobName } from './jobs';
 import { MAX_TANK_REQUEST_BYTES } from './limits';
 import { migrateDatabase } from './migrate';
+import { recalculateStaleStats } from './stats-recalculation';
 import {
   flushErrorReports,
   installErrorReporter,
@@ -115,10 +116,18 @@ const server = Bun.serve({
 });
 logEvent('info', 'listening', { host: server.hostname, port: server.port });
 
+// A stored tier is a cached result of the build: when the stat formulas are newer than the ones a
+// row was calculated with, the rows are worked out again, in small batches beside the requests
+// (`stats-recalculation.ts`). With nothing behind it costs one indexed look. It stops between two
+// batches when the program is told to stop, and the next start takes the rest up.
+let stopping = false;
+void recalculateStaleStats(connection, { shouldStop: () => stopping }).catch((error) =>
+  reportError('stats_recalculation_failed', error),
+);
+
 // Kubernetes stops a pod with SIGTERM: finish the requests under way, then close the data file
 // so the write-ahead log is folded back in. A report that is still on its way gets a few seconds
 // (`flushErrorReports`) before the program ends.
-let stopping = false;
 function stop() {
   if (stopping) return;
   stopping = true;

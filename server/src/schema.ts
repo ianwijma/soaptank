@@ -167,8 +167,9 @@ export const tanks = sqliteTable(
 /**
  * One version of a tank, fixed for good: the code, the two marks (decision 3b: usable as an enemy,
  * usable by the player, or both), the change note and the time never change. `tier`, `stats` and
- * `statsVersion` are a cached result of the build (recalculated when the formulas change):
- * `stats` is JSON of the stats for the marked roles.
+ * `statsVersion` are a cached result of the build (recalculated when the formulas change, at the
+ * next start: `stats-recalculation.ts`): `stats` is JSON of the stats for the marked roles, and
+ * `statsVersion` the formula version they were calculated with.
  */
 export const tankVersions = sqliteTable(
   'tank_versions',
@@ -189,6 +190,8 @@ export const tankVersions = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.tankId, t.version] }),
     index('tank_versions_tier_idx').on(t.tier),
+    // "Is any stored result older than the formulas?" (`stats-recalculation.ts`): one look.
+    index('tank_versions_stats_version_idx').on(t.statsVersion),
   ],
 );
 
