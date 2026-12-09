@@ -970,7 +970,8 @@ export default function GameShell() {
   useEffect(() => {
     if (screen !== 'arena' || !profile?.id) return;
     const driven = arenaTankKey ?? (arenaChoice ? splitArenaKey(shownTank()).tank : null);
-    if (arenaPasted && (arenaChoice || arenaTankKey) && !arenaReturn.current)
+    // (Only a tank in the field is driven: an enemy-role tank the address names is not.)
+    if (arenaPasted && arenaChoice && !arenaReturn.current)
       writeArenaOpponent(encodeArenaOpponent(profile.id, driven, editorDraftKey(arenaPasted)));
     else clearArenaOpponent();
   }, [screen, profile?.id, arenaPasted, arenaChoice, arenaTankKey, arenaEnemyKey]);
@@ -1586,10 +1587,25 @@ export default function GameShell() {
     // A pasted opponent beside the tank the address names (a reload of the arena): the draft the
     // device holds stands in the field again. `tank=` names the driven tank, and `enemy=` a
     // workshop opponent takes the place of it.
+    let restored = false;
     if (!pasted && !enemyRef) {
       const key = decodeArenaOpponent(readArenaOpponent(), held?.id, tankKey);
-      const base = key ? drafts.current[key]?.base : undefined;
-      if (key && base && editorDraftKey(base) === key) pasted = base;
+      // The record is used up: only the arena that shows next writes it again.
+      clearArenaOpponent();
+      // The draft the device holds, or the tank the library holds since (copied or saved).
+      const base = key
+        ? (drafts.current[key]?.base ?? held?.tanks.find((tank) => editorDraftKey(tank) === key))
+        : undefined;
+      if (key && base && editorDraftKey(base) === key) {
+        pasted = base;
+        restored = true;
+      }
+    }
+    // The opponent stands beside the driven tank: with the tank gone it is not put back (the
+    // address would then name the opponent).
+    if (restored && tankKey && !local && !tankRef) {
+      pasted = undefined;
+      restored = false;
     }
     if ((!tankRef && !enemyRef) || !held) {
       if (local) setArenaChoice(local);
@@ -1612,6 +1628,9 @@ export default function GameShell() {
       const failed = [tank, enemy].find((answer) => answer && answer.status !== 'ready');
       if (failed && failed.status !== 'ready') setAddressNotice(failed.message);
       if (local) setArenaChoice(local);
+      // (A restored opponent needs the driven workshop tank to have loaded and to be drivable.)
+      if (restored && tankRef && !(tank?.status === 'ready' && drivableInArena(tank.design)))
+        pasted = undefined;
       if (pasted) standOpponent(pasted);
       if (tank?.status === 'ready') {
         if (drivableInArena(tank.design)) {

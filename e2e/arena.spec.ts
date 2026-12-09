@@ -538,6 +538,30 @@ test('a pasted opponent next to a workshop tank named in the address is kept by 
   expect(errors).toEqual([]);
 });
 
+test('a pasted opponent the player copied to the library is still put back by a reload', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openGame(page);
+  await enter(page);
+  const driven = tanks.avatar_defaults.find((tank) => tank.id === 'A10000057')!;
+  const foe = tanks.enemy_tanks[0];
+  await tryCodeInArena(page, driven.sourceCode);
+  await tryCodeInArena(page, foe.sourceCode);
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+  // The same code, copied to the library: its draft ends (the library holds the tank as it is).
+  await button(page, 'Enter tank code').click();
+  const dialog = page.getByRole('dialog', { name: 'Enter tank code' });
+  await dialog.getByRole('textbox', { name: 'Tank code' }).fill(foe.sourceCode);
+  await dialog.getByRole('button', { name: 'COPY TO LIBRARY' }).click();
+  await expect.poll(async () => (await libraryOf(page)).length).toBe(1);
+
+  await reloadArena(page);
+  expect(await withWorld(page, (world) => world.player.design.name)).toBe(driven.name);
+  await expect.poll(() => standingFoes(page)).toEqual([foe.name]);
+  expect(errors).toEqual([]);
+});
+
 test('a pasted opponent is not kept once the arena was left', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await openGame(page);
