@@ -12,6 +12,7 @@ import {
   type EnemySources,
   type SourceMix,
 } from '@/game/core/enemy-sources';
+import { libraryEnemies } from '@/game/core/library-enemy';
 import type { TankDesign } from '@/game/core/types';
 import { shortDate, weekTitle } from '@/game/core/workshop-packs';
 import { ENEMIES } from '@/game/data/catalog';
@@ -60,7 +61,8 @@ export function EnemySourcesScreen({
   onPlay: () => void;
   onClose: () => void;
 }) {
-  const saved = library.filter((tank) => !tank.avatar).length;
+  // The saved tanks that fight: enemy-role ones and the ones marked for both roles (decision 183).
+  const saved = libraryEnemies(library).length;
   const followed = subscribed.filter((tank) => !tank.avatar).length;
   const packed = weekly.filter((tank) => !tank.avatar).length;
   // Saved tanks are in the pool only while a mix that takes community tanks is chosen.
