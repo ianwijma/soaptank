@@ -42,7 +42,9 @@ test('Info exit keeps the immediate pause key on the returned dialog', async ({ 
   await expect(page.locator('body')).toHaveAttribute('data-info-return-focus', 'Paused');
 });
 
-test(`tank information shows class attributes and returns to a frozen pause`, async ({ page }) => {
+// Was "tank information shows class attributes and returns to a frozen pause": the word is "Tier"
+// everywhere (plan :348); everything else the test checks is as it was.
+test(`tank information shows tier attributes and returns to a frozen pause`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
@@ -62,8 +64,10 @@ test(`tank information shows class attributes and returns to a frozen pause`, as
   const dialog = page.getByRole('dialog', { name: 'Tank information', exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(
-    'Class1Speed1Armor100%PrimaryWeaponsBasic CannonSecondaryWeaponsN/APassiveWeaponsN/A',
+    'Tier1Speed1Armor100%PrimaryWeaponsBasic CannonSecondaryWeaponsN/APassiveWeaponsN/A',
   );
+  // What is drawn says "Tier" too, not only what the screen reader hears (plan :348).
+  await expect(dialog.locator('.tank-info-attributes b')).toHaveText(['Tier', 'Speed', 'Armor']);
   await expect(dialog.locator('.tank-portrait canvas')).toBeVisible();
   // The piece rests at 359.5 of the 550x450 panel, with no view offset: the portrait's real
   // rectangle is inside the panel and the window, and nothing is cut off.
