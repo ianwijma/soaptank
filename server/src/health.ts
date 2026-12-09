@@ -13,7 +13,9 @@ import { knownMigrationCount } from './migrate';
  *    true for a healthy pod.
  *
  * The answer to a probe says only `ok` or `database unavailable`; what was wrong goes to the log,
- * once each time the state changes (a probe every ten seconds would otherwise fill it).
+ * once each time the state changes (a probe every ten seconds would otherwise fill it). The failure
+ * is an `error` line, so it also reaches the error-report hook (`logEvent` hands every `error`
+ * line on), once per change, and the hook's own limit applies on top.
  */
 export interface Health {
   ok: boolean;
