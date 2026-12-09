@@ -1969,7 +1969,14 @@ export default function GameShell() {
                     if (continues) void resumeRun();
                     else if (savedRun !== 'unknown') quickPlay();
                   } else if (name === 'sources_btn') {
-                    if (savedRun !== 'unknown') openSources();
+                    if (savedRun === 'unknown') return;
+                    // Over a run that can be continued, the sources are the next game's: the
+                    // way there asks first, as New game does (a run started from the screen
+                    // would not be saved beside that save).
+                    if (continues) {
+                      if (!menuMotion.open()) return;
+                      setOverlay('new-game');
+                    } else openSources();
                   } else if (name === 'newGame_btn') {
                     if (!menuMotion.open()) return;
                     setOverlay('new-game');

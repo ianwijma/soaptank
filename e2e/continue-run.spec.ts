@@ -165,6 +165,35 @@ test('New game asks first; cancel keeps the save and confirming replaces it', as
   expect(errors).toEqual([]);
 });
 
+// Review of the quick play: the Enemy sources button over a saved run must not start an unsaved run
+// beside it, so it asks first, as New game does (docs/v2-plan.md says nothing of this case).
+test('Enemy sources over a saved run asks first, like New game; cancel keeps the save', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await leaveSavedRun(page);
+  const saved = await checkpoint(page);
+
+  const ask = page.getByRole('dialog', { name: 'Start a new game?', exact: true });
+  await button(page, 'Enemy sources').click();
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'CANCEL' }).click();
+  await expect(ask).toHaveCount(0);
+  await waitForMainMenu(page);
+  expect(await checkpoint(page)).toEqual(saved);
+  await expect(button(page, 'Continue')).toBeVisible();
+
+  // Confirmed, the screen opens and its PLAY replaces the save, which is saved again.
+  await button(page, 'Enemy sources').click();
+  await ask.getByRole('button', { name: 'NEW GAME' }).click();
+  await startRun(page);
+  await expect
+    .poll(async () => (await checkpoint(page))?.stats.frames ?? Infinity)
+    .toBeLessThan(saved.stats.frames);
+  await expect(notice(page)).toBeEmpty();
+  expect(errors).toEqual([]);
+});
+
 /** The stored texts of slot 1: the current checkpoint and its backup. */
 const records = (page: Page) =>
   page.evaluate(async () => {
