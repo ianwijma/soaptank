@@ -55,6 +55,18 @@ const controls = [
     icon: 'workshop',
     size: 22,
   },
+  // Added in step 9 (workstream F, "Quick play"; decided 2026-12-06): Play starts a run at once
+  // with the enemy sources used last, and this opens the sources screen. It stands above the Enemy
+  // tank creator, on the right of Play (UNCONFIRMED place: the plan names the button, not where it
+  // stands). A stand-in glyph (sliders).
+  {
+    name: 'sources_btn',
+    label: 'Enemy sources',
+    hint: 'Enemy sources',
+    css: 'sources',
+    icon: 'sliders',
+    size: 22,
+  },
   // Only with Continue, under it. Words instead of a glyph: it replaces the saved run.
   { name: 'newGame_btn', label: 'New game', hint: 'New game', css: 'new-game' },
 ] as const;
@@ -119,7 +131,12 @@ export function MainMenu({
     // A press on any registered target clears the message before the busy guard runs.
     setMessage('');
     if (motion.busy || motion.parked || isCovered.current) return;
-    if (target.name === 'play_btn' && mainNow.current === 'loading') return;
+    // (Enemy sources waits as well: it must know whether there is a save to ask about.)
+    if (
+      (target.name === 'play_btn' || target.name === 'sources_btn') &&
+      mainNow.current === 'loading'
+    )
+      return;
     const control = controls.find((c) => c.name === target.name);
     if (control) callbacks.current.onAction(control.name);
   };
@@ -217,7 +234,8 @@ export function MainMenu({
             const piece = SAVED_MENU_CONTROLS[index];
             const resumes = control.name === 'play_btn' && hasSave;
             const waits = control.name === 'play_btn' && main === 'loading';
-            const state = resumes ? ' menu-continue' : waits ? ' menu-waiting' : '';
+            const sourcesWait = control.name === 'sources_btn' && main === 'loading';
+            const state = resumes ? ' menu-continue' : waits || sourcesWait ? ' menu-waiting' : '';
             const tagged = control.name === 'workshop_btn' && workshopNew;
             return (
               <button
@@ -226,7 +244,7 @@ export function MainMenu({
                 aria-label={
                   resumes ? 'Continue' : waits ? 'Looking for a saved run' : control.label
                 }
-                aria-disabled={waits || undefined}
+                aria-disabled={waits || sourcesWait || undefined}
                 aria-describedby={tagged ? 'menu-workshop-new' : undefined}
                 data-menu-control={control.name}
                 // A held finger shows the caption the way the keyboard's focus does.

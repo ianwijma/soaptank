@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { watchAudio, musicPlaying, musicState, suspendAudio, soundPlayed } from './helpers/audio';
 async function play(page: Page) {
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })

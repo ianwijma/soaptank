@@ -40,7 +40,8 @@ export function Icon({
     | 'publish'
     | 'profile'
     | 'target'
-    | 'workshop';
+    | 'workshop'
+    | 'sliders';
   size?: number;
 }) {
   const paths = {
@@ -107,6 +108,15 @@ export function Icon({
         <circle cx="12" cy="12" r="9" />
         <circle cx="12" cy="12" r="4.5" />
         <circle cx="12" cy="12" r="0.8" fill="currentColor" />
+      </>
+    ),
+    // Three sliders: the stand-in glyph of the menu's Enemy sources button.
+    sliders: (
+      <>
+        <path d="M4 6h9m5 0h2M4 12h3m5 0h8M4 18h11m5 0h1" />
+        <circle cx="15.5" cy="6" r="2.5" />
+        <circle cx="9.5" cy="12" r="2.5" />
+        <circle cx="17.5" cy="18" r="2.5" />
       </>
     ),
     // A shop front with an awning: the stand-in glyph of the menu's Workshop button.

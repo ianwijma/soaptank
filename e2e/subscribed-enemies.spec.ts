@@ -60,7 +60,7 @@ test('the Subscribed tanks source is off until ticked, then adds the enemy-role 
   const errors = watchForPageErrors(page);
   await withSubscriptions(page, FOLLOWED);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await expect(dialog(page)).toBeVisible();
   // Off by default, with the pool the built-in tanks only; the player's tank is not counted.
   await expect(tile(page)).not.toBeChecked();
@@ -97,7 +97,7 @@ test('the choice is kept when the run starts, and the run begins with the follow
   const errors = watchForPageErrors(page);
   await withSubscriptions(page, FOLLOWED);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await tile(page).check();
   await dialog(page).getByRole('radio', { name: 'Community only' }).check();
   await dialog(page).getByRole('button', { name: 'PLAY', exact: true }).click();
@@ -109,7 +109,7 @@ test('the choice is kept when the run starts, and the run begins with the follow
 test('with no subscribed tank the source cannot be chosen', async ({ page }) => {
   await withSubscriptions(page, []);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await expect(tile(page)).toBeDisabled();
   await expect(dialog(page).getByText('0 enemy tanks you follow')).toBeVisible();
   await expect(dialog(page).getByRole('radio', { name: 'Mixed' })).toBeDisabled();
@@ -121,7 +121,7 @@ test('a subscribed tank for the player alone is never an enemy, even with the so
 }) => {
   await withSubscriptions(page, [FOLLOWED[2]]);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   // Only a tank for the player: nothing to follow as an enemy.
   await expect(tile(page)).toBeDisabled();
   await expect(dialog(page).getByText('0 enemy tanks you follow')).toBeVisible();
@@ -136,7 +136,7 @@ test('a subscribed tank for both roles joins the enemies when the source is on (
     subscription('both-one', 'Both ways', encodeFixtureBothRoles(builtInTanks.avatar_defaults[0])),
   ]);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await expect(dialog(page).getByText('1 enemy tanks you follow')).toBeVisible();
   await expect(total(page)).toHaveText(String(BUILT_IN));
   await tile(page).check();

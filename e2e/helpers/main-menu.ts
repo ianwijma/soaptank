@@ -1,12 +1,16 @@
 import { expect, type Page } from '@playwright/test';
 
-/** Opens the choice of tanks for a new run, over a saved run if there is one. */
+/**
+ * Opens the enemy sources screen for a new run, over a saved run if there is one (without one it
+ * is the menu's own "Enemy sources" button: Play starts a run at once).
+ */
 export async function openRunSetup(page: Page) {
   const main = page.getByRole('button', { name: /^(Play|Continue)$/ });
   // It takes a press once the saved run has been looked for.
   await expect(main).toBeEnabled({ timeout: 60000 });
   const fresh = page.getByRole('button', { name: 'New game', exact: true });
-  if (!(await fresh.count())) return main.click();
+  if (!(await fresh.count()))
+    return page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await fresh.click();
   await page
     .getByRole('dialog', { name: 'Start a new game?', exact: true })

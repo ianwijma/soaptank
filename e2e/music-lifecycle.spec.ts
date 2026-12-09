@@ -66,7 +66,7 @@ test('muted game entry does not replace the menu track remembered by paused Sett
   await page.getByRole('slider', { name: 'Music volume' }).fill('0');
   await expect.poll(async () => (await musicState(page))[0]?.paused).toBe(true);
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources', exact: true })
     .getByRole('button', { name: 'PLAY', exact: true })

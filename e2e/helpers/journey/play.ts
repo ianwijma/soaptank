@@ -30,7 +30,10 @@ const pausedDialog = (page: Page) => page.getByRole('dialog', { name: 'Paused', 
 const upgradeDialog = (page: Page) =>
   page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
 
-/** Main menu Play (New game when there is a saved run), then the tank sources dialog. */
+/**
+ * Main menu Enemy sources (New game when there is a saved run), then the sources dialog: Play
+ * itself starts a run at once now (quick play), so the dialog is reached through its own button.
+ */
 async function startRun(page: Page, savedAvatars: boolean, replaces = false) {
   if (replaces) {
     await page.getByRole('button', { name: 'New game', exact: true }).click();
@@ -38,7 +41,7 @@ async function startRun(page: Page, savedAvatars: boolean, replaces = false) {
       .getByRole('dialog', { name: 'Start a new game?', exact: true })
       .getByRole('button', { name: 'NEW GAME', exact: true })
       .click();
-  } else await page.getByRole('button', { name: 'Play', exact: true }).click();
+  } else await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   const sources = page.getByRole('dialog', { name: 'Enemy sources' });
   const saved = sources.getByRole('checkbox', { name: 'Use saved avatars from previous game' });
   if (savedAvatars) await saved.check();

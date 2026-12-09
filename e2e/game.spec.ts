@@ -19,7 +19,7 @@ test('smoke path: menu, local enemy creator, settings, exploration and pause', a
   await page.getByRole('slider', { name: 'Sound volume' }).fill('0');
   await page.screenshot();
   await page.getByRole('button', { name: 'DONE' }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })

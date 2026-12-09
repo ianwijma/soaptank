@@ -682,6 +682,13 @@ p {
   width: 40px;
   height: 31px;
 }
+/* The Enemy sources button: above the Enemy tank creator, on the right of Play (UNCONFIRMED place). */
+.menu-sources {
+  left: 366px;
+  top: 185px;
+  width: 40px;
+  height: 31px;
+}
 /* "NEW" on the Workshop button while a weekly pack the player has not opened is out: the packs
    page's own "New" pill (white glass, teal letters), at the orb's upper right. */
 .menu-new-tag {

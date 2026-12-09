@@ -66,7 +66,7 @@ test('the Weekly pack tile replaces the "Coming with the workshop" placeholder',
 }) => {
   await withSubscriptions(page, HELD);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await expect(dialog(page)).toBeVisible();
   await expect(dialog(page).getByText('Coming with the workshop')).toHaveCount(0);
   await expect(dialog(page).getByText('Installed packs')).toHaveCount(0);
@@ -79,7 +79,7 @@ test('the Weekly pack tile is off until ticked, shows the pack’s date and tank
   const errors = watchForPageErrors(page);
   await withSubscriptions(page, HELD);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await expect(weeklyTile(page)).not.toBeChecked();
   await expect(weeklyTile(page)).toBeEnabled();
   await expect(dialog(page).getByText('Week 49 · 4 Dec · 2 enemy tanks')).toBeVisible();
@@ -109,7 +109,7 @@ test('a kept tank counts under Subscribed tanks, the pack tanks under Weekly pac
 }) => {
   await withSubscriptions(page, HELD);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await expect(dialog(page).getByText('1 enemy tanks you follow')).toBeVisible();
   await subscribedTile(page).check();
   await expect(total(page)).toHaveText(String(BUILT_IN + 1));
@@ -128,7 +128,7 @@ test('a kept tank counts under Subscribed tanks, the pack tanks under Weekly pac
 test('with no pack subscribed the tile is disabled and says so', async ({ page }) => {
   await withSubscriptions(page, [HELD[2]]);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await expect(weeklyTile(page)).toBeDisabled();
   await expect(
     dialog(page).getByText('No weekly pack subscribed. Install one in the workshop.'),
@@ -147,7 +147,7 @@ test('a pack with no tank for the enemy role is shown, disabled, and not called 
   );
   await withSubscriptions(page, [playerOnly]);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await expect(weeklyTile(page)).toBeDisabled();
   await expect(dialog(page).getByText('Week 49 · 4 Dec · no enemy tanks')).toBeVisible();
   await expect(dialog(page).getByText('No weekly pack subscribed')).toHaveCount(0);
@@ -159,7 +159,7 @@ test('the choice is kept when the run starts, and the run begins with the pack t
   const errors = watchForPageErrors(page);
   await withSubscriptions(page, HELD);
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await weeklyTile(page).check();
   await dialog(page).getByRole('radio', { name: 'Community only' }).check();
   await dialog(page).getByRole('button', { name: 'PLAY', exact: true }).click();
@@ -173,7 +173,7 @@ test('a profile stored with the Weekly pack on shows it on again after a restart
 }) => {
   await withSubscriptions(page, HELD, { mix: 'community', sources: ['weekly-pack'] });
   await openGame(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await expect(dialog(page).getByRole('radio', { name: 'Community only' })).toBeChecked();
   await expect(weeklyTile(page)).toBeChecked();
   await expect(subscribedTile(page)).not.toBeChecked();

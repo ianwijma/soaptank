@@ -557,10 +557,11 @@ for (const phone of [
       await openMenu(page);
       const notice = page.locator('.keys-notice');
       await expect(notice).toContainText('NO KEY SET');
-      // The notice's text and button, and the menu's six buttons (seven before decision 170).
+      // The notice's text and button, and the menu's seven buttons (the Enemy sources button of
+      // quick play joined the six: that is one more laid out and clear of the notice).
       expect(
         await expectLaidOut(page, phone, '.keys-notice span, .keys-notice button, .menu-orb'),
-      ).toBe(8);
+      ).toBe(9);
       await notice.getByRole('button', { name: 'DISMISS' }).tap();
       await expect(notice).toBeEmpty();
     });

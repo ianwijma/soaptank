@@ -329,8 +329,9 @@ for (const device of devices) {
       await page.goto('/');
       await point(page.getByRole('button', { name: 'Play' }));
       await waitForMainMenu(page);
-      // The menu maps the pointer through the stage's scale: its Play button opens the sources.
-      await point(page.getByRole('button', { name: 'Play', exact: true }));
+      // The menu maps the pointer through the stage's scale: its Enemy sources button (Play starts
+      // a run at once now) opens the sources.
+      await point(page.getByRole('button', { name: 'Enemy sources', exact: true }));
       await expect(page.getByRole('dialog', { name: 'Enemy sources' })).toBeVisible();
     });
 

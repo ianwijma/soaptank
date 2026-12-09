@@ -36,7 +36,7 @@ test(`efficiency lasts for the session and its coupled settings are saved`, asyn
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(efficiency(page, true)).toBeChecked();
   await page.getByRole('button', { name: 'DONE' }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })

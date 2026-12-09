@@ -52,7 +52,7 @@ async function startGuardedRun(page: Page) {
     timeout: 60000,
   });
   await setStageScale(page, 1);
-  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60000 });
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click({ timeout: 60000 });
   await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })

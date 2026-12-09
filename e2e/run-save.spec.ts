@@ -38,7 +38,7 @@ test('a run is saved to IndexedDB when it is paused', async ({ page }) => {
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
   expect((await stored(page)).save).toBeNull();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page.getByRole('button', { name: 'PLAY', exact: true }).click();
   // The start of the run is a save moment of its own.
   await expect.poll(async () => (await stored(page)).save?.checkpoint.stats.frames).toBe(0);

@@ -36,7 +36,7 @@ export async function beginRun(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await fixNextRunSeed(page, 185);
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
