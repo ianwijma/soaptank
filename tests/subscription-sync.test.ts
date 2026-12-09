@@ -47,6 +47,12 @@ class Workshop {
   tanks = new Map<string, number>();
   gone = new Set<string>();
   down = false;
+  /** The read of a tank's own page (no version) fails, as a workshop that stumbles would. */
+  latestDown = false;
+  /** The workshop's list still names the removed tanks (a stale list, or a fault on the tank pages only). */
+  listsGone = false;
+  /** Runs when a tank's own page (no version) is read. */
+  onLatest?: () => void;
   asked: string[] = [];
   add(id: string, latest = 1) {
     this.tanks.set(id, latest);
@@ -57,6 +63,10 @@ class Workshop {
       tank: async (id: string, version?: number) => {
         this.asked.push(`${id}@${version}`);
         if (this.down) throw new WorkshopError('unreachable', 'down');
+        if (version === undefined) {
+          this.onLatest?.();
+          if (this.latestDown) throw new WorkshopError('unreachable', 'down');
+        }
         const latest = this.tanks.get(id);
         if (latest === undefined || this.gone.has(id) || (version ?? latest) > latest)
           throw new WorkshopError('not-found', 'no');
@@ -66,7 +76,7 @@ class Workshop {
       exists: async (ids: readonly string[]) => {
         if (this.down) throw new WorkshopError('unreachable', 'down');
         return {
-          exist: ids.filter((id) => this.tanks.has(id) && !this.gone.has(id)),
+          exist: ids.filter((id) => this.tanks.has(id) && (this.listsGone || !this.gone.has(id))),
           latest: new Map<string, number>(),
           publisher: new Map<string, string>(),
         };
@@ -399,7 +409,10 @@ describe('the subscription sync', () => {
     expect([...account.held.keys()]).toEqual(['t1']);
   });
 
-  test('a tank the workshop no longer has is not brought down and not deleted from the account, and not asked for again', async () => {
+  // Replaces "a tank the workshop no longer has is not brought down and not deleted from the
+  // account" (which pinned the ghost row staying for good): decision 216 (2026-12-10) says a device
+  // that does not hold the tank deletes the row when the workshop says "no such tank".
+  test('a tank the workshop no longer has is not brought down, and a device that does not hold it deletes the account row, with no note and no second look (decision 216)', async () => {
     const { workshop, account, a, b } = world();
     workshop.add('keep');
     workshop.add('removed');
@@ -409,12 +422,101 @@ describe('the subscription sync', () => {
     workshop.gone.add('removed');
     const first = await b.sync();
     expect(first.status).toBe('done');
+    expect(first.notes).toEqual([]);
     expect(b.ids()).toEqual(['keep']);
-    // Still in the account: the device that holds it drops it at start-up (workshop-removed.ts).
-    expect([...account.held.keys()].sort()).toEqual(['keep', 'removed']);
+    // The row is gone from the account; the tank was never on this device, so nothing else moves.
+    expect([...account.held.keys()]).toEqual(['keep']);
+    expect(first.deleted).toBe(1);
+    expect(workshop.asked).toContain('removed@undefined');
     workshop.asked = [];
     await b.sync();
     expect(workshop.asked).toEqual([]);
+  });
+
+  test('a row whose version is missing but whose tank exists is not deleted (no such version is no removal)', async () => {
+    const { workshop, account, a, b } = world();
+    workshop.add('t1', 3);
+    a.subscribe('t1', T0, 3);
+    await a.sync();
+    // The workshop now only goes up to version 2 for this tank (a version cannot be read), but the
+    // tank's own page answers.
+    workshop.tanks.set('t1', 2);
+    expect((await b.sync()).status).toBe('done');
+    expect(b.ids()).toEqual([]);
+    expect([...account.held.keys()]).toEqual(['t1']);
+  });
+
+  test('a workshop that cannot answer about the tank itself deletes nothing: the row stays and is looked at again', async () => {
+    const { workshop, account, a, b } = world();
+    workshop.add('t1');
+    a.subscribe('t1', T0);
+    await a.sync();
+    workshop.gone.add('t1');
+    // The version read says "no such tank", the read of the tank itself fails: not a clear answer.
+    // (Looked at again the next time the game starts: the refusal is remembered per page load.)
+    workshop.latestDown = true;
+    const first = await b.sync();
+    expect(first.deleted).toBe(0);
+    expect(first.status).toBe('done');
+    expect([...account.held.keys()]).toEqual(['t1']);
+  });
+
+  test('a tank page that says "no such tank" while the workshop list still names the tank deletes nothing (the deletion needs both answers)', async () => {
+    const { workshop, account, a, b } = world();
+    workshop.add('t1');
+    a.subscribe('t1', T0);
+    await a.sync();
+    workshop.gone.add('t1');
+    workshop.listsGone = true;
+    const first = await b.sync();
+    expect(first.deleted).toBe(0);
+    expect([...account.held.keys()]).toEqual(['t1']);
+  });
+
+  test('a workshop that is out of reach deletes nothing either', async () => {
+    const { workshop, account, a, b } = world();
+    workshop.add('t1');
+    a.subscribe('t1', T0);
+    await a.sync();
+    workshop.down = true;
+    expect((await b.sync()).status).toBe('offline');
+    expect([...account.held.keys()]).toEqual(['t1']);
+  });
+
+  test('a device that holds the tank is not given a ghost-row deletion: it keeps its subscription for its own start-up to convert', async () => {
+    const { workshop, account, a, b } = world();
+    workshop.add('t1', 2);
+    a.subscribe('t1', T0, 1);
+    await a.sync();
+    await b.sync();
+    // A moves to version 2 and the account follows; then the tank is removed. B holds the tank and
+    // pulls version 2: the workshop says "no such tank" for it, but B holds the tank, so the row
+    // is not deleted and the tank itself is not even asked about.
+    a.profile = pickVersionProfile(a.profile, answer('t1', 2, 2), T0 + 5 * MINUTE);
+    await a.sync();
+    expect(account.held.get('t1')).toMatchObject({ version: 2 });
+    workshop.gone.add('t1');
+    workshop.asked = [];
+    const done = await b.sync();
+    expect(workshop.asked).toContain('t1@2');
+    expect(workshop.asked).not.toContain('t1@undefined');
+    expect(done.deleted).toBe(0);
+    expect(b.ids()).toEqual(['t1']);
+    expect([...account.held.keys()]).toEqual(['t1']);
+  });
+
+  test('the player subscribing to the tank on this device while the workshop answers keeps the row', async () => {
+    const { workshop, account, a, b } = world();
+    workshop.add('t1');
+    a.subscribe('t1', T0);
+    await a.sync();
+    workshop.gone.add('t1');
+    // The device came to hold the tank (the player subscribed) while the workshop was answering:
+    // it holds the tank now and turns it into its own at start-up itself, so no deletion.
+    workshop.onLatest = () => b.subscribe('t1', T0);
+    const done = await b.sync();
+    expect(done.deleted).toBe(0);
+    expect([...account.held.keys()]).toEqual(['t1']);
   });
 
   test('a tank the account says it does not know stays on the device, once tried per state', async () => {
