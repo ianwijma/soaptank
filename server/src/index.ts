@@ -4,6 +4,7 @@ import { cloudflarePurge } from './cloudflare-purge';
 import { readConfig } from './config';
 import { openDatabase } from './db';
 import { JOBS, isJobName } from './jobs';
+import { recordingPurge } from './jobs/purge-retry';
 import { MAX_TANK_REQUEST_BYTES } from './limits';
 import { migrateDatabase } from './migrate';
 import { recalculateWithRetry } from './stats-recalculation';
@@ -68,6 +69,13 @@ const connection = await startupStep(() => {
   return opened;
 });
 
+// Cloudflare's purge, only when its two variables are set (and the login's, which bring the API's
+// own origin). Without it nothing is purged and nothing is recorded for a retry.
+const cloudflare =
+  config.cachePurge && config.auth
+    ? cloudflarePurge({ ...config.cachePurge, origin: config.auth.apiOrigin })
+    : undefined;
+
 // A job name after the command runs that job against the data file instead of serving (see
 // `jobs/index.ts`): `bun index.js rollup`. It prints its result as one line of JSON and exits.
 const jobName = process.argv[2];
@@ -81,7 +89,13 @@ if (jobName !== undefined) {
   // never hides the first one).
   let failure: { error: unknown } | null = null;
   try {
-    console.log(JSON.stringify(JOBS[jobName]!({ connection, now: Date.now() })));
+    // A job may be asynchronous (`purge-retry` calls Cloudflare with the API's own variables).
+    const result = await JOBS[jobName]!({
+      connection,
+      now: Date.now(),
+      purge: cloudflare ?? null,
+    });
+    console.log(JSON.stringify(result));
   } catch (error) {
     failure = { error };
   }
@@ -91,6 +105,9 @@ if (jobName !== undefined) {
     failure ??= { error };
   }
   if (failure) await stopWith('job_failed', failure.error, { job: jobName });
+  // A job can report too (`purge-retry` reports each purge that fails again): wait for what is on
+  // its way, or the exit would cut it off.
+  await flushErrorReports();
   process.exit(0);
 }
 
@@ -103,15 +120,9 @@ const server = Bun.serve({
   maxRequestBodySize: MAX_TANK_REQUEST_BYTES,
   fetch: createApp(connection, {
     auth: config.auth,
-    // Without the two Cloudflare variables nothing is purged (the default).
-    ...(config.cachePurge && config.auth
-      ? {
-          purge: cloudflarePurge({
-            ...config.cachePurge,
-            origin: config.auth.apiOrigin,
-          }),
-        }
-      : {}),
+    // Without the two Cloudflare variables nothing is purged (the default). A purge that fails is
+    // written to the data file for the `purge-retry` job (`jobs/purge-retry.ts`).
+    ...(cloudflare ? { purge: recordingPurge(connection, cloudflare) } : {}),
   }).fetch,
 });
 logEvent('info', 'listening', { host: server.hostname, port: server.port });

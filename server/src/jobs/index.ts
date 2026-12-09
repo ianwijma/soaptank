@@ -1,4 +1,6 @@
 import type { Connection } from '../db';
+import type { CachePurge } from '../purge';
+import { retryFailedPurges } from './purge-retry';
 import { rollUpUses } from './rollup';
 import { buildWeeklyPacks } from './weekly-pack';
 
@@ -18,11 +20,18 @@ export interface JobContext {
   connection: Connection;
   /** The clock, in milliseconds. A test hands in a fixed one. */
   now: number;
+  /**
+   * The cache purge the job may use (`purge-retry`): Cloudflare's, when its variables are set, else
+   * left out. The other jobs never touch it.
+   */
+  purge?: CachePurge | null;
 }
 
+/** A job may be asynchronous (`purge-retry` calls Cloudflare); the program waits for it. */
 export const JOBS: Record<string, (context: JobContext) => unknown> = {
   'weekly-pack': ({ connection, now }) => buildWeeklyPacks(connection, now),
   rollup: ({ connection, now }) => rollUpUses(connection, now),
+  'purge-retry': ({ connection, now, purge }) => retryFailedPurges(connection, purge ?? null, now),
 };
 
 export const isJobName = (name: string) => Object.hasOwn(JOBS, name);
