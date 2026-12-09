@@ -100,8 +100,9 @@ export function hasUnseenVersion(subscription: Subscription): boolean {
 /**
  * The subscription at another version: the player picked it in the version picker (back to an older
  * one, or on to a newer one; decision 103). The answer is the tank at that version. Picking
- * means the picker was open, so the newest version counts as seen (decision 128). Null when that
- * version is not one a stored profile would keep (see `subscribe`): the subscription stays as it is.
+ * means the picker was open, so the versions its page listed count as seen (decision 128), up to
+ * the page's newest and no further. Null when that version is not one a stored profile would keep
+ * (see `subscribe`): the subscription stays as it is.
  *
  * A tank that came in with a weekly pack is the player's own choice from here (decision 166): its
  * pack mark comes off, so leaving or switching the pack no longer removes it.
