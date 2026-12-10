@@ -186,7 +186,7 @@ test('Save stores a name without spaces at its start and end; spaces inside stay
   page,
 }) => {
   const errors = watchForPageErrors(page);
-  // A name kept with spaces around it (an imported file) is stored trimmed by Save.
+  // A file with spaces around the name joins the library trimmed, and Save of it stores it trimmed.
   await openTank(page, tankOf('pad224', '  Padded  Tank ', fine.parts));
   await saveButton(page).click();
   await expect(saveButton(page)).toHaveText('Saved');
@@ -200,9 +200,9 @@ test('Save stores a name without spaces at its start and end; spaces inside stay
         ).filter((tank) => tank.name === wanted).length,
       name,
     );
-  // (The imported file's own entry keeps its name: only what Save writes is trimmed.)
-  expect(await stored('Padded  Tank')).toBe(1);
-  expect(await stored('  Padded  Tank ')).toBe(1);
+  // The file's own entry joined the library trimmed too (every way in does), so Save made a second.
+  expect(await stored('Padded  Tank')).toBe(2);
+  expect(await stored('  Padded  Tank ')).toBe(0);
 
   // A name typed with spaces around it is taken without them, and saved so.
   await nameButton(page).click();

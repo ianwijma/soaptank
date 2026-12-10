@@ -18,6 +18,7 @@ import type { Profile, TankDesign } from '../core/types';
 import { isWorkshopId, type WorkshopPack, type WorkshopTank } from '../core/workshop-api';
 import { difficulty } from '../data/catalog';
 import { normalizeDesign } from '../simulation/design-stats';
+import { savedTankName } from '../simulation/editor-save';
 import { designFromBuild } from './tank-code-build';
 import { workshop, type WorkshopClient } from './workshop-client';
 
@@ -295,7 +296,8 @@ export function copySubscription(
   const tank: TankDesign = {
     ...design,
     // An own tank's name is kept to 100 characters (`validateDesign`), or it would vanish on reload.
-    name: design.name.slice(0, OWN_NAME_MAX),
+    // Without spaces at its start and end, as every tank joining the library (decision 224).
+    name: savedTankName(design.name.slice(0, OWN_NAME_MAX)),
     id: taken.id,
     difficulty: difficulty(design),
   };
