@@ -56,6 +56,17 @@ test('a tier 7 wave rolled before the first update still lets the after-boss bat
     expect(roster.units.has(key)).toBe(true);
 });
 
+test('a built-in kept for a tier 7 wave rolled first does not stay beside a community tank', () => {
+  const rule = rules.Tier7Unit as (typeof rules)[keyof typeof rules];
+  const base = ENEMIES.find((tank) => matchesRule(tank, rule))!;
+  const community = { ...base, id: 'L10000009', name: 'Community seven', avatar: false };
+  const roster = new UnitRoster(new Random(781), [community], 'community');
+  expect(matchesRule(community, rule)).toBe(true);
+  roster.tanksFor('Tier7Unit');
+  roster.update(1, true);
+  expect(names(roster.units.get('Tier7Unit')!)).toEqual(['Community seven']);
+});
+
 test('seed 781 loads the initial batch, then the seven and ten batches, then seventeen', () => {
   const roster = new UnitRoster(new Random(781));
   expect(table(roster)).toEqual(initialTable);

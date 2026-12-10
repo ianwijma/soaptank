@@ -259,7 +259,9 @@ export class UnitRoster {
       // few built-in ones shows mostly the community ones (decided on 2026-12-06).
       const pool = this.mix === 'community' ? local : [...local, ...builtin];
       if (!pool.length) continue;
-      const list = this.units.get(key) ?? [],
+      // The built-in tank `tanksFor` kept under a key not loaded yet is a stand-in: the load
+      // replaces it, so a community-only roster holds no built-in next to a community tank.
+      const list = this.pendingAfterBoss.has(key) ? [] : (this.units.get(key) ?? []),
         tank = pool[this.rng.int(0, pool.length - 1)];
       if (!list.some((t) => t.id === tank.id)) list.push(tank);
       this.units.set(key, list);
