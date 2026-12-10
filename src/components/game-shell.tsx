@@ -170,7 +170,7 @@ import {
 import { TankLibrary } from './tank-library';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
-import { removeViewerTank } from '@/game/core/viewer-storage';
+import { removeViewerTank, sameViewerTank } from '@/game/core/viewer-storage';
 import { LINK_NOT_AN_ENEMY, builtinOpponent, wrongRoleFor } from '@/game/core/link-roles';
 import { VersionPicker } from './version-picker';
 import { AccountDialog, AccountPill, useAccountState } from './account-layer';
@@ -1083,8 +1083,13 @@ export default function GameShell() {
   }, [screen, profile?.id, arenaPasted, arenaChoice, arenaTankKey, arenaEnemyKey]);
   /** A tank entered from a code joins the library, unless the library already has it. */
   function copyToLibrary(tank: TankDesign) {
+    if (!profile) return;
+    const now = Date.now();
+    // It joins under a fresh library id of its own (decision 218), never the id the code carried.
+    // (The id is known here, before the profile changes, to move what was named by the old one.)
+    const joined = importTank(profile, tank, now);
+    const own = joined === profile ? undefined : joined.tanks[joined.tanks.length - 1];
     // The library holds it now: a draft of it (held by "Try it") is no longer unsaved work.
-    // (Unless the player worked on it in the editor since: that work is the library tank's draft.)
     const key = editorDraftKey(tank);
     const held = drafts.current[key];
     if (
@@ -1094,8 +1099,34 @@ export default function GameShell() {
       held.redo.length === 0
     )
       endDraft(key);
-    // It joins under a fresh library id of its own (decision 218), never the id the code carried.
-    updateProfile((p) => importTank(p, tank, Date.now()));
+    else if (held && own) {
+      // The player worked on it in the editor since: that work is the new library tank's draft, so
+      // it moves to the tank's key (the key holds the id), and Edit on the tank finds it.
+      const base = structuredClone(own);
+      const moved: EditorDraft = { ...held, base, design: { ...held.design, id: own.id } };
+      endDraft(key);
+      changeDeviceDraft(editorDraftKey(base), moved);
+      drafts.current = keepEditorDraft(drafts.current, editorDraftKey(base), moved);
+    }
+    // A tank the arena holds by the id of the code (tried or standing as the opponent, named by
+    // its address) is the library tank now: the address names it by its new id.
+    if (own) {
+      const renamed = (it: TankDesign | null) =>
+        it && it.id === tank.id && sameViewerTank(it, tank) && it.avatar === tank.avatar
+          ? { ...it, id: own.id }
+          : null;
+      const driven = renamed(arenaChoice);
+      if (driven) {
+        setArenaChoice(driven);
+        if (arenaTankKey === tank.id) setArenaTankKey(own.id);
+      }
+      const opponent = renamed(arenaPasted);
+      if (opponent) {
+        setArenaPasted(opponent);
+        if (arenaEnemyKey === tank.id) setArenaEnemyKey(own.id);
+      }
+    }
+    updateProfile((p) => importTank(p, tank, now));
   }
   /**
    * "Copy to library" on a subscribed tank: an editable copy of the version held (decision 102).
