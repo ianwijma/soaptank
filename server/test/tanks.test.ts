@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { designPartsFromBuild } from '../../src/game/core/tank-build';
+import { AVATARS } from '../../src/game/data/catalog';
 import { decodeBuildCode, encodeBuildCode } from '../../src/game/core/tank-code-v2';
 import { usableFromLevel } from '../../src/game/simulation/tank-stats';
 import { createApp } from '../src/app';
@@ -334,6 +335,30 @@ describe('what a list holds', () => {
       },
     ]);
     expect(typeof body.items[0].fromLevel).toBe('number');
+  });
+
+  test('a tier 7 tank that fits level 6 is usable from level 6, after the first boss', async () => {
+    const { connection, get } = setup();
+    const ann = addUser(connection, { handle: 'ann' });
+    // The Dreadnought's body with one light weapon: tier 7, and the weapon points fit level 6.
+    const build = decodeBuildCode(AVATARS.find((tank) => tank.id === 'A10000070')!.sourceCode!);
+    let kept = false;
+    const code = encodeBuildCode({
+      ...build,
+      parts: build.parts
+        .filter((part) => part.type < 2000 || (part.type === 2003 && !kept && (kept = true)))
+        .map((part) => ({ ...part, twin: -1 })),
+    });
+    const checked = checkTankCode(code);
+    if (!checked.ok) throw new Error(checked.error);
+    const fields = versionFieldsOf(checked.tank);
+    expect(fields.tier).toBe(7);
+    seedTank(connection, ann, {
+      name: 'Slim Dread',
+      versions: [{ code, tier: fields.tier, enemy: true, player: true }],
+    });
+    const { body } = await get('/tanks?tier=7');
+    expect(body.items[0].fromLevel).toBe(6);
   });
 
   test('a tank only enemies use has no level, and a code that cannot be read does not break the list', async () => {
