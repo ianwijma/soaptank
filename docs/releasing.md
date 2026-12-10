@@ -6,12 +6,13 @@ Each release is:
 
 | What | Where |
 | --- | --- |
-| The image `ghcr.io/ianwijma/soaptank:X.Y.Z` | GitHub Container Registry, linux/amd64. The tag is the version without the `v`. |
+| The image `ghcr.io/ianwijma/soaptank:X.Y.Z` | GitHub Container Registry, linux/amd64. The tag is the version without the `v`. The game. |
+| The image `ghcr.io/ianwijma/soaptank-server:X.Y.Z` | The same registry, platform, tag and release commit. The backend. The homelab pins it by hand; the release does not deploy it ([deployment.md](deployment.md), "Putting the backend on the homelab"). |
 | The git tag `vX.Y.Z` | On the release commit on `develop`, which sets `"version"` in `package.json`. |
-| The GitHub Release `vX.Y.Z` | Its notes start with the image reference and its digest, followed by GitHub's generated notes. |
+| The GitHub Release `vX.Y.Z` | Its notes start with both image references and their digests, followed by GitHub's generated notes. |
 | Production on `X.Y.Z` (stable releases only) | A `Soap Tank: deploy vX.Y.Z` commit on the homelab repository's `develop` branch, which Argo CD syncs. |
 
-A release does not move the `develop` or `sha-…` image tags and there is no `latest` tag: those are the Images workflow's ([deployment.md](deployment.md), "Images"). The release commit is pushed with the workflow's own token, so it starts neither CI nor the Images workflow; the release image is the only image of that commit.
+A release does not move the `develop` or `sha-…` image tags and there is no `latest` tag: those are the Images workflow's ([deployment.md](deployment.md), "Images"). The release commit is pushed with the workflow's own token, so it starts neither CI nor the Images workflow; the two release images are the only images of that commit.
 
 The version lives in `package.json` only: `bun.lock` does not record it. It is the version of the deployment, not of saves or tank codes.
 
@@ -31,7 +32,7 @@ The version lives in `package.json` only: `bun.lock` does not record it. It is t
 7. Click **Run workflow**.
 8. Open the run's summary. The plan is there within a minute: the current and new version, the latest GitHub Release and git tag, the image that will be pushed, whether production will change, any blockers, and the changes since the last release. Then the CI checks and the image build run side by side.
 9. When all of those are green the run continues by itself. To stop it, click **Cancel run** while the checks are still running.
-10. Wait for **Build image** and **Release** to go green and check the new GitHub Release. For a stable release, wait for **Deploy** too: its summary links the homelab commit. Argo CD rolls it out within a few minutes.
+10. Wait for **Build image**, **Build server image** and **Release** to go green and check the new GitHub Release. For a stable release, wait for **Deploy** too: its summary links the homelab commit. Argo CD rolls it out within a few minutes.
 
 One release runs at a time. A second run waits for the first; starting a third replaces the waiting one.
 
@@ -49,19 +50,20 @@ Release candidates, step by step (keep the same **Version bump** each time):
 ### What the workflow does
 
 - **Plan:** works out the new version (`tools/release/next-version.mjs`) and writes the summary (`tools/release/plan.sh`). It stops on a blocker: the tag or GitHub Release already exists, or a stable version isn't newer than the latest stable GitHub Release.
-- **Checks:** once the plan is green, the CI workflow (the whole `ci.yml`, browser suite included) and a build of the image without push run at the same time.
+- **Checks:** once the plan is green, the CI workflow (the whole `ci.yml`, browser suite included, and the backend image started and asked for `/healthz`) and a build of the game's image without push run at the same time.
 - **Version:** once every check is green, commits the new version to `develop` (`chore(release): vX.Y.Z`) and pushes a `vX.Y.Z` tag. If `develop` got new commits after the run started, it stops instead.
 - **Build image:** checks out the tag, builds the image and pushes it as `X.Y.Z`, with the version, the commit and the commit time as `org.opencontainers.image.*` labels.
-- **Release:** creates the GitHub Release with the image reference, its digest and the generated notes (`tools/release/publish.sh`).
+- **Build server image:** the same from the same tag for the backend (`server/Dockerfile`), pushed as `soaptank-server:X.Y.Z`, next to **Build image**. Nothing deploys it.
+- **Release:** waits for both images, then creates the GitHub Release with both image references, their digests and the generated notes (`tools/release/publish.sh`).
 - **Deploy:** for a stable release only, sets `newTag` in the homelab repository and pushes it ([Deployment](#deployment)).
 
-A dry run stops after **Version**, which commits and tags on the runner only. Nothing is pushed, released or deployed; the image was built, unpushed, by the checks.
+A dry run stops after **Version**, which commits and tags on the runner only. Nothing is pushed, released or deployed; the game's image was built, unpushed, and the backend's image was built and started, by the checks.
 
 ### If it fails
 
 - **Deploy failed:** click **Re-run failed jobs**. If production already has the version, it commits nothing and succeeds. A push that keeps being rejected (someone else pushing to the homelab's `develop`) is retried 3 times after a `git pull --rebase`; a rebase conflict on the same lines needs a look at the homelab repository first.
 - **Deploy failed: "Production already runs X, which is newer than Y":** the job was re-run for an older release after a newer one deployed. It refuses and changes nothing, so an old release cannot roll production back. To go back on purpose, revert the deploy commit (see "Roll back").
-- **Build image or Release failed:** click **Re-run failed jobs**. It builds the tag that was already pushed, without bumping again. A release that was already created is kept; if the image was built again, the digest in its notes is corrected.
+- **Build image, Build server image or Release failed:** click **Re-run failed jobs**. It builds the tag that was already pushed, without bumping again. A release that was already created is kept; if the image was built again, the digest in its notes is corrected.
 - **Plan failed with "Could not look up" or "Could not check":** GitHub or the remote couldn't be queried, so the blockers weren't checked. Run it again later.
 - **Checks failed:** the same checks as CI; fix `develop` and start a new run.
 - **Version failed at the push:** `develop` got new commits after the run started. Start a new run; nothing was pushed.

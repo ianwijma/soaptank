@@ -32,9 +32,15 @@ curl localhost:8080/healthz
 
 The build uses Node for `next build` and Bun for the install, with pinned base images (`node:22.23.5-alpine3.24`, `oven/bun:1.3.9-alpine`). Under Bun's own runtime `next build` fails.
 
+### The game's API address
+
+The game finds the community backend through the build variable `NEXT_PUBLIC_WORKSHOP_API_URL`, which `next build` writes into the pages (`src/game/services/workshop-client.ts`). Not set, it is the built-in default `https://api-soaptank.wijma.cloud`; set to an empty value, it turns the workshop off. The login and moderation addresses use the same origin.
+
+**No image build passes it today.** The root `Dockerfile` has no `ARG` for it (only `BUILD_COMMIT` and `BUILD_RELEASE`), `.github/actions/build-image` passes no such build argument, and `.dockerignore` drops `.env*`. So every image, release or not, has the default compiled in, and it cannot be changed by a manifest or an environment variable of the pod: moving the API means a new build with the variable (the `ARG` and the build argument are still to add), or a code change. While the API stays at `api-soaptank.wijma.cloud`, which is also what the backend's `SOAPTANK_API_ORIGIN` says, nothing needs to change.
+
 ## The backend container
 
-The community backend (`server/`: Bun, Hono, Drizzle, SQLite) is a second container, in the same homelab cluster behind Cloudflare, like the game (maintainer decisions of 2026-12-06: no rented VPS). Its address is `https://api-soaptank.wijma.cloud` (decision 70); the program only knows its own address from `SOAPTANK_API_ORIGIN`, so a later switch is Cloudflare and the manifest, not code. Not deployed yet: the image is built by `images.yml`, and the steps to put it on the cluster are in "Putting the backend on the homelab" below. They are done in person; nothing in this repository deploys anything.
+The community backend (`server/`: Bun, Hono, Drizzle, SQLite) is a second container, in the same homelab cluster behind Cloudflare, like the game (maintainer decisions of 2026-12-06: no rented VPS). Its address is `https://api-soaptank.wijma.cloud` (decision 70); the program only knows its own address from `SOAPTANK_API_ORIGIN`, so for the server a later switch is Cloudflare and the manifest, not code (the game's address for it is a build setting, see "The game's API address"). Not deployed yet: the image is built by `images.yml` (and by `release.yml` for a release), and the steps to put it on the cluster are in "Putting the backend on the homelab" below. They are done in person; nothing in this repository deploys anything.
 
 `server/Dockerfile` builds it from the repository root, because the server imports the game's own rule code (`src/game/core`, `src/game/simulation`, `src/game/data`).
 
@@ -106,7 +112,7 @@ Self-hosted in the homelab (decision 11). The code (`server/src/monitoring.ts`, 
 
 Everything here is done by the maintainer, in person, in this order. The code and this repository touch no real service: no Discord application, no DNS, no tunnel, no Cloudflare zone, no cluster. The manifests (Deployment, Service, volume, CronJobs, Secrets) live in the homelab repository (`ianwijma/homelab`), not here. Values marked UNCONFIRMED are starting choices that need your decision.
 
-**1. The image.** `images.yml` builds `ghcr.io/ianwijma/soaptank-server` (UNCONFIRMED name) after CI passes on `develop`, tagged `sha-<short sha>` (pin this one) and `develop` (moves; never deploy it). The API Deployment and all four CronJobs (`weekly-pack`, `rollup`, `purge-retry` and `backup`) use the **same** `sha-` tag, always changed together, so a job never runs a different schema than the API. The first start with a new image runs its migrations; rolling back to an older image against a migrated file makes `/healthz` answer 503 (see "Monitoring"), so restore the backup from before the update instead of rolling the image back (see "Backups").
+**1. The image.** `images.yml` builds `ghcr.io/ianwijma/soaptank-server` (UNCONFIRMED name) after CI passes on `develop`, tagged `sha-<short sha>` and `develop` (moves; never deploy it). A release (`release.yml`) also builds it from the release commit and pushes it as `soaptank-server:X.Y.Z`, the same version as the game's `soaptank:X.Y.Z` and its only tag. **For a release, pin `ghcr.io/ianwijma/soaptank-server:X.Y.Z`**; the release run does not deploy it, and the GitHub Release names both images and digests. Between releases, pin a `sha-` tag. Both packages, `soaptank` and `soaptank-server`, are **public**: the homelab pulls them without a pull secret, so no `imagePullSecret` is needed (an anonymous read of both worked on 2026-12-10; the package settings could not be read). The API Deployment and all four CronJobs (`weekly-pack`, `rollup`, `purge-retry` and `backup`) use the **same** tag, always changed together, so a job never runs a different schema than the API. The first start with a new image runs its migrations; rolling back to an older image against a migrated file makes `/healthz` answer 503 (see "Monitoring"), so restore the backup from before the update instead of rolling the image back (see "Backups").
 
 **2. The Discord application** (https://discord.com/developers/applications → New Application).
 - Name it as players should see it on the "Authorize" screen.
@@ -117,6 +123,12 @@ Everything here is done by the maintainer, in person, in this order. The code an
 **3. The owner's Discord id.** Discord → Settings → Advanced → Developer Mode on, then right-click your own name → Copy User ID: digits only. That is `SOAPTANK_OWNER_DISCORD_ID` (set in the Secret or the manifest at deploy time; the id is never written in this repository). The owner is whoever logs in with that id, never a database row.
 
 **4. DNS and the tunnel for `api-soaptank.wijma.cloud`.** In the homelab's Cloudflare Tunnel configuration add the public hostname `api-soaptank.wijma.cloud` with the service `http://<the API's Service name>.<namespace>.svc:8080`, and let Cloudflare create the proxied CNAME to the tunnel. After it is up, `https://api-soaptank.wijma.cloud/healthz` answers `200 ok`. Because every request then arrives through the tunnel, set `SOAPTANK_BEHIND_CLOUDFLARE=true`. Never `true` if the pod can also be reached directly, and never `false` behind the tunnel (all players would share one counter).
+
+**4a. Only the tunnel reaches the API** (backend-security.md, section 6, the paragraph after the two layers of limits; and "What the maintainer must do in person"). Give the API no way in except the tunnel: for example no Ingress for it, no NodePort, LoadBalancer or hostPort, and a Service of type `ClusterIP`. Otherwise Cloudflare's rate-limit rule, cache rule and HTTPS-only setting can be walked around, and `SOAPTANK_BEHIND_CLOUDFLARE=true` would trust a header anyone can send. Check from outside the cluster: the node's address on port 8080 (and on any node port) does not answer, while `https://api-soaptank.wijma.cloud/healthz` does.
+
+**4b. The NetworkPolicy** (backend-security.md, section 8, the last paragraph). One policy in the API's namespace. In: only the tunnel's pod (cloudflared) and the uptime check. Out: DNS, the error tracker (if `SOAPTANK_ERROR_REPORT_URL` is set) and HTTPS (port 443) to the internet, for Discord and the Cloudflare API. A plain NetworkPolicy cannot name hosts, so a tighter limit on the outgoing side needs an egress proxy or IP ranges (left open in the security document, BE9).
+
+**4c. k3s secrets encryption** (backend-security.md, section 8, rules; "What the maintainer must do in person": "before the first secret"). Turn on `--secrets-encryption` on the k3s server, so the Secrets of step 5 are not stored in plain text in k3s's datastore. Do it before the first Secret is made; one made earlier has to be rewritten to be encrypted. Check with `k3s secrets-encrypt status`.
 
 **5. Secrets and settings.** Make a Kubernetes Secret (sealed or in your secret store, never in a repository) and the Deployment's environment:
 
@@ -140,6 +152,8 @@ The CronJobs `weekly-pack`, `rollup` and `backup` (step 9) need only `DATABASE_P
 
 **7. The Cloudflare cache rule** (zone `wijma.cloud` → Caching → Cache Rules). The program says what may be cached in each answer (`Cache-Control`), but Cloudflare only keeps a JSON answer if a rule says so. One rule, hostname `api-soaptank.wijma.cloud`, path starts with `/tanks`, `/packs`, `/exists` or `/publishers/`: **Eligible for cache**, Edge TTL **"Use cache-control header if present, bypass cache if not"**, Browser TTL **"Respect origin"**, cache key unchanged (the query string stays part of it). No rule for any other path: they are not cached by default, and the program sends `no-store` on them anyway. Check with `curl -sI https://api-soaptank.wijma.cloud/tanks | grep -i cf-cache-status`: `MISS`, then `HIT` on the second request. `/healthz`, `/auth`, `/me`, `/moderation` and `/uses` must never show `HIT`. (UNCONFIRMED: the exact names of the settings in Cloudflare's dashboard.)
 
+**7a. The Cloudflare rate-limit rule and HTTPS only** (backend-security.md, section 6, layer 1; and "What the maintainer must do in person"). In the same zone (Security → WAF → Rate limiting rules; UNCONFIRMED: the dashboard's names), one rate-limit rule in front of the whole host `api-soaptank.wijma.cloud`, as a coarse flood guard; the free plan has one rule. The security document gives no numbers, so the threshold is yours to choose (UNCONFIRMED). It sits at Cloudflare's edge and counts per address there; the API's own per-account, per-device and per-address limits are in the program and need no setup. Also set the zone to HTTPS only for this host. Both only help if step 4a holds: a way in around the tunnel walks around them.
+
 **8. The purge token** (optional but wanted: without it a removed tank stays in Cloudflare for up to 60 seconds, a removed tank inside a weekly pack for up to a day). Cloudflare → My Profile → API Tokens → Create Token → custom: **Zone → Cache Purge → Purge**, zone resources **Include → Specific zone → `wijma.cloud`**, nothing else, optionally restricted to the cluster's outgoing address. Copy the **Zone ID** (the zone's Overview page, right column) as `SOAPTANK_CLOUDFLARE_ZONE_ID` and the token as `SOAPTANK_CLOUDFLARE_PURGE_TOKEN`. A purge sends the full addresses (`https://api-soaptank.wijma.cloud/tanks/<id>`) in calls of at most 30. A call that fails does not stop the others; a failed purge is a `cache_purge_failed` line in the log, is retried by the `purge-retry` job (step 9) and never undoes the removal. A maker page asked with `?name=` is another address in the cache and is left to its 60 seconds, like the lists. Try it once after the first start: remove a test tank as a moderator, then fetch its address (`404`, `cf-cache-status` not `HIT`).
 
 **9. The jobs.** Four CronJobs (`weekly-pack`, `rollup`, `purge-retry` and the backup below) on the **same image tag** as the API, command `bun index.js <job>`, `concurrencyPolicy: Forbid`, the same `/data` volume, `DATABASE_PATH` as for the API (no other variable is needed, except for `purge-retry`, below, and the backup's `SOAPTANK_BACKUP_DIR`). The pod that runs a job mounts the same persistent volume, so give the CronJob the same node as the API if the volume is `ReadWriteOnce` (`podAffinity` on the API's label); the data file is WAL, so a job and the API write one file safely.
@@ -156,7 +170,7 @@ Each prints one line of JSON and exits 0, or logs `job_failed` and exits 1. The 
 
 The fourth CronJob makes the backup, on the same image tag, the same `/data` volume (and node) and the folder of step 6 mounted at `/backups` (`SOAPTANK_BACKUP_DIR=/backups`, optionally `SOAPTANK_BACKUP_KEEP`), command `bun index.js backup`, once a night, `concurrencyPolicy: Forbid`. It is safe while the API runs. The pod must run as uid 1000 and the folder must be writable for it. See "Backups" for what it does and for the restore steps.
 
-**10. After the first start.** `curl https://api-soaptank.wijma.cloud/healthz` → `200 ok`; log in from the game as yourself (you are the owner); then `kubectl logs` shows `listening` and no `startup_failed`. Put the uptime check on `/healthz` (see "Monitoring"). Run one backup by hand and restore it into a throwaway folder before you rely on it.
+**10. After the first start.** `curl https://api-soaptank.wijma.cloud/healthz` → `200 ok`; log in from the game as yourself (you are the owner); then `kubectl logs` shows `listening` and no `startup_failed`. Put the uptime check on `/healthz` (see "Monitoring"). Run one backup by hand and restore it into a throwaway folder before you rely on it. Then check the safeguards of 4a to 4c and 7a once: the node address does not answer, the NetworkPolicy is applied, `k3s secrets-encrypt status` says enabled, and the rate-limit rule is on.
 
 ### The data
 
@@ -201,6 +215,8 @@ docker run --rm --read-only --tmpfs /tmp -v soaptank-data:/data -e SOAPTANK_NO_L
 curl localhost:8080/healthz
 ```
 
+CI does the same on every pull request (the `server` job of `ci.yml`, `tools/server-image-smoke.sh`): it builds the image, starts it with a throwaway `/data`, a read-only root and only `SOAPTANK_NO_LOGIN=true`, calls `GET /healthz` and prints the container's log when that fails. A release's checks run it too.
+
 Without Docker: `bun run server:dev` (watches the code) or `bun run server:start`; the file is `./data/soaptank.sqlite` (git-ignored). `bun run test:server` runs the backend's tests, each on a throwaway database.
 
 ### Backups
@@ -228,14 +244,14 @@ Both print the problem on stderr and exit with 1 when they refuse. The tests (`s
 
 ## Images
 
-`.github/workflows/images.yml` builds the image after CI passes on a push to `develop`, and pushes it to GHCR:
+`.github/workflows/images.yml` builds the images after CI passes on a push to `develop`, and pushes them to GHCR: the game as `ghcr.io/ianwijma/soaptank` and the backend as `ghcr.io/ianwijma/soaptank-server`. Both are public packages, pulled without a secret.
 
 | Tag | Meaning |
 | --- | --- |
-| `sha-<short sha>` | Immutable, one per commit. For pinning a commit by hand. |
-| `develop` | Moves to the newest build. For humans; never deploy it. |
-| `X.Y.Z` | A release, pushed by `release.yml`. Production runs the newest one. |
-| `pr-<n>-<head sha>` | A preview, pushed by `preview.yml`. Deleted when the PR closes. |
+| `sha-<short sha>` | Immutable, one per commit. For pinning a commit by hand. Both images. |
+| `develop` | Moves to the newest build. For humans; never deploy it. Both images. |
+| `X.Y.Z` | A release, pushed by `release.yml`: `soaptank:X.Y.Z` (production runs the newest one) and `soaptank-server:X.Y.Z`, built from the release commit with the same version. The release run deploys only the game; the homelab pins the server's tag by hand (step 1 of "Putting the backend on the homelab"). |
+| `pr-<n>-<head sha>` | A preview of the game, pushed by `preview.yml`. Deleted when the PR closes. |
 
 There is no `latest`. It can also be run by hand from the Actions tab (`workflow_dispatch`, `develop` only). The build itself (Dockerfile, labels, cache) is the composite action `.github/actions/build-image`, which `preview.yml` and `release.yml` use too.
 
