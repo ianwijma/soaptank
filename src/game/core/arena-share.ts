@@ -62,7 +62,11 @@ export function arenaShare(
   // (the last-used tank), is not that tank.
   if (subscription && codeIdentity(subscription.code) === partsIdentity(driven))
     return path(subscription.id, subscription.version);
-  return fromOwn(editedLink(held, { initialId: driven.id }), driven, enemy);
+  // By the id the arena's tank carries (an editor's test of unsaved work carries its library tank's).
+  // A link is given only for the build that was published, so a tank from an old-format code that
+  // carries an own tank's id never gets that tank's link: it only reads "changed" (a code is
+  // shared either way).
+  return fromOwn(editedLink(held, { ownTank: driven.id }), driven, enemy);
 }
 
 function fromOwn(

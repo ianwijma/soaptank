@@ -78,12 +78,12 @@ describe('published tanks', () => {
 
   test('the editor finds its link by the library tank it opened on, then by the workshop id it follows', () => {
     const linked = recordPublished(profile, 'L1', 'pops', 1);
-    expect(editedLink(linked, { initialId: 'L1' })).toEqual({
+    expect(editedLink(linked, { ownTank: 'L1' })).toEqual({
       id: 'pops',
       localId: 'L1',
       version: 1,
     });
-    expect(editedLink(linked, { initialId: 'L2' })).toBeUndefined();
+    expect(editedLink(linked, { ownTank: 'L2' })).toBeUndefined();
     // A save wrote a new library tank and re-pointed the link: the editor still opened on L1.
     const saved = recordPublished(
       { ...linked, tanks: [...linked.tanks, own('L3')] },
@@ -91,9 +91,23 @@ describe('published tanks', () => {
       'pops',
       1,
     );
-    expect(editedLink(saved, { initialId: 'L1', publishedId: 'pops' })?.localId).toBe('L3');
-    expect(editedLink(saved, { initialId: 'L1' })).toBeUndefined();
-    expect(editedLink(saved, { initialId: 'L1', publishedId: 'other' })).toBeUndefined();
+    expect(editedLink(saved, { ownTank: 'L1', publishedId: 'pops' })?.localId).toBe('L3');
+    expect(editedLink(saved, { ownTank: 'L1' })).toBeUndefined();
+    expect(editedLink(saved, { ownTank: 'L1', publishedId: 'other' })).toBeUndefined();
+  });
+
+  test('an editor opened on a tank from a code follows no link, whatever id the code carries (an old-format code keeps its id)', () => {
+    // The player's own L1 is published; another player's code carries the id L1 as well.
+    const linked = recordPublished(profile, 'L1', 'pops', 3, 'Pops', 'a'.repeat(32));
+    const foreignId = 'L1';
+    // The editor opened from the code names no own tank: the id of the tank it shows is not asked.
+    expect(editedLink(linked, {})).toBeUndefined();
+    expect(editedLink(linked, { publishedId: undefined })).toBeUndefined();
+    // Opened on the own library tank (My tanks, the address of a library tank): the link, by its id.
+    expect(editedLink(linked, { ownTank: foreignId })?.id).toBe('pops');
+    // Following a workshop id it was opened on: that link, and only that one.
+    expect(editedLink(linked, { publishedId: 'pops' })?.localId).toBe('L1');
+    expect(editedLink(linked, { publishedId: 'someone-elses' })).toBeUndefined();
   });
 
   test('a link to a tank that is not in the library, a bad id or a bad version is refused', () => {

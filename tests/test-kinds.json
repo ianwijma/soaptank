@@ -327,6 +327,7 @@
     "editor-canvas.spec.ts": "presentation",
     "editor-address.spec.ts": "engine",
     "editor-available.spec.ts": "presentation",
+    "editor-code-link.spec.ts": "engine",
     "editor-code-share.spec.ts": "presentation",
     "share-everywhere.spec.ts": "presentation",
     "editor-frame.spec.ts": "presentation",

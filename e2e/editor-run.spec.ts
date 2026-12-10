@@ -74,6 +74,25 @@ test('an edit in a run opens the editor in run mode: no code, Share, Publish or 
   expect(errors).toEqual([]);
 });
 
+test('a published tank edited in a run shows "Not published": a run’s edit carries no link (decision 194)', async ({
+  page,
+}) => {
+  // The run's tank is the player's own L10000001, which is published (v3).
+  const published: TankDesign = { ...guard, id: 'L10000001', name: 'Foam Fortress' };
+  const { edit, errors } = await startSeededRun(
+    page,
+    [STARTER, ...Array(6).fill(published)] as TankDesign[],
+    RUN,
+    { tanks: [published], published: [{ id: 'pub-1', localId: 'L10000001', version: 3 }] },
+  );
+  await openCurrentTankEditor(page, edit);
+  await expect(header(page).locator('.editor-rename')).toHaveText('Foam Fortress');
+  await expect(header(page).locator('.editor-version')).toHaveText('Not published');
+  // An edit changes nothing of that: no "changed" mark of a version the run's tank does not follow.
+  await expect(header(page).locator('.editor-version')).not.toContainText('v3');
+  expect(errors).toEqual([]);
+});
+
 test('a save in a run puts the edited tank into the run and leaves the editor', async ({
   page,
 }) => {

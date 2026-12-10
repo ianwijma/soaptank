@@ -91,7 +91,14 @@ describe('opening a workshop address', () => {
   test('what the profile holds opens with no call to the workshop', async () => {
     const server = fake(() => new WorkshopError('unreachable', 'down'));
     const ownOpen = await loadWorkshopTank(profile, { id: 'mine' }, server.client);
-    expect(ownOpen).toMatchObject({ status: 'ready', source: 'own', version: 3, nextVersion: 4 });
+    expect(ownOpen).toMatchObject({
+      status: 'ready',
+      source: 'own',
+      version: 3,
+      nextVersion: 4,
+      // The editor opened on it follows the published tank by this id.
+      publishedId: 'mine',
+    });
     expect(ownOpen.status === 'ready' && ownOpen.design).toBe(own);
     const subscribed = await loadWorkshopTank(profile, { id: 'held' }, server.client);
     expect(subscribed).toMatchObject({ status: 'ready', source: 'subscribed', version: 2 });
