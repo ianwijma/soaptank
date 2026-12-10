@@ -147,9 +147,11 @@ test('a tank hidden during the visit stays on your page when a filter changes, t
   const fake = await fakeWorkshop(page, CARDS);
   fake.me = OWN;
   await openWorkshop(page, '/workshop/user/pub-foam');
-  const first = page.locator('.wk-card:not([data-hidden])').first();
-  const id = (await first.getAttribute('data-tank-id'))!;
-  const tier = FOAM.find((c) => c.id === id)!.tier;
+  // A tier with more than one tank, so the list of that tier is not empty once one is hidden.
+  const shared = FOAM.find((c) => FOAM.filter((o) => o.tier === c.tier).length > 1)!;
+  const id = shared.id;
+  const tier = shared.tier;
+  const first = page.locator(`[data-tank-id="${id}"]`);
   await first.getByTestId('hide-tank').click();
   await expect(page.locator(`[data-tank-id="${id}"]`)).toHaveAttribute('data-hidden', 'true');
   // The server leaves a hidden tank out of every list: a new list must not lose it from the page.

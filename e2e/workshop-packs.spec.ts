@@ -43,7 +43,7 @@ test('this week is directly under the header, with a column for every tier', asy
   expect(panel!.y).toBeGreaterThan(top!.y + top!.height - 1);
   expect(panel!.y - (top!.y + top!.height)).toBeLessThan(30);
   // One column per tier; the first seven tanks of a full tier, then "+ n more".
-  await expect(page.locator('.wk-col')).toHaveCount(6);
+  await expect(page.locator('.wk-col')).toHaveCount(8);
   const first = page.locator('.wk-col[data-tier="1"]');
   await expect(first.getByTestId('pack-row')).toHaveCount(7);
   await expect(first.getByTestId('col-count')).toHaveText('10 tanks');
@@ -197,7 +197,7 @@ test('a phone on its side shows one tier at a time, with the tier bubbles', asyn
   await openWorkshop(page, '/workshop/packs');
   await expect(page.getByTestId('pack-title')).toHaveText('Week 49');
   const bubbles = page.getByRole('group', { name: 'Tier' }).getByRole('button');
-  await expect(bubbles).toHaveCount(6);
+  await expect(bubbles).toHaveCount(8);
   await expect(page.locator('.wk-col:visible')).toHaveCount(1);
   await bubbles.nth(1).click();
   await expect(page.locator('.wk-col:visible')).toHaveAttribute('data-tier', '2');

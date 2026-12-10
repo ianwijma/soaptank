@@ -50,7 +50,7 @@ test('the screen shows the pool of the choice and a tier chart that follows it',
   const counts = async () =>
     (await dialog(page).locator('.sources-count').allTextContents()).map(Number);
   expect((await counts()).reduce((sum, n) => sum + n, 0)).toBe(BUILT_IN);
-  expect(await counts()).toHaveLength(6);
+  expect(await counts()).toHaveLength(8);
 
   // Switching the library on mixes the tanks in, and the chart counts them.
   const library = dialog(page).getByRole('checkbox', { name: /My enemy tanks/ });
