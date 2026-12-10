@@ -56,7 +56,7 @@ test('a field at triple size is crossed into and stays inside its own wall', () 
   expect(world.field.enemies.length).toBeGreaterThan(0);
 });
 
-const tierOf =(designs: { classId: number }[]) => designs.filter((d) => d.classId >= 7).length;
+const tierOf = (designs: { classId: number }[]) => designs.filter((d) => d.classId >= 7).length;
 
 function shares(distance: number, afterBoss: boolean) {
   let seven = 0,
