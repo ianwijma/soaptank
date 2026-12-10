@@ -56,12 +56,70 @@ describe('POST /me/delete-account', () => {
     ).toMatchObject({ bannedAt: NOW - 1, deletedAt: NOW, keptDiscordId: '4002' });
   });
 
-  test('a moderator or the owner may delete their own account too', async () => {
+  // Decision 220: the owner's account is never deleted from the game; a moderator is
+  // un-appointed first.
+  const deletedAt = (w: ReturnType<typeof moderationWorld>, id: string) =>
+    w.connection.db.select().from(users).where(eq(users.id, id)).get()!.deletedAt;
+
+  test('the owner is refused, and nothing changes', async () => {
     const w = moderationWorld();
-    const mod = w.moderator('mod');
-    expect((await w.post(mod, '/me/delete-account', {})).status).toBe(200);
     const boss = w.owner();
-    expect((await w.post(boss, '/me/delete-account', {})).status).toBe(200);
+    const response = await w.post(boss, '/me/delete-account', {});
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: 'owner_cannot_delete',
+      message: 'The owner account cannot be deleted from the game.',
+    });
+    expect(deletedAt(w, boss.userId)).toBeNull();
+    // The session lives on and nothing was purged.
+    expect(response.headers.get('set-cookie') ?? '').not.toMatch(/soaptank_session=;/);
+    expect((await w.get(boss, '/me/account')).status).toBe(200);
+    expect(w.purged).toEqual([]);
+  });
+
+  test('a moderator is refused until they are un-appointed, then may delete', async () => {
+    const w = moderationWorld();
+    const boss = w.owner();
+    const mod = w.moderator('mod');
+    const response = await w.post(mod, '/me/delete-account', {});
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: 'moderator_cannot_delete',
+      message:
+        'A moderator account cannot be deleted. Ask the owner to remove you as a moderator first.',
+    });
+    expect(deletedAt(w, mod.userId)).toBeNull();
+    expect((await w.get(mod, '/me/account')).status).toBe(200);
+
+    // Un-appointed (a former moderator is a plain player again): the same session may delete.
+    expect(
+      (await w.post(boss, `/moderation/accounts/${mod.userId}/remove-moderator`, {})).status,
+    ).toBe(200);
+    expect((await w.post(mod, '/me/delete-account', {})).status).toBe(200);
+    expect(deletedAt(w, mod.userId)).toBe(NOW);
+  });
+
+  test('a moderator whose powers are paused or who is banned is still a moderator: refused', async () => {
+    const w = moderationWorld();
+    // Two-step login off: the powers are paused, the appointment stands.
+    const old = w.login({ discordId: 'mod-old', handle: 'old', role: 'moderator' }, false);
+    expect((await w.post(old, '/me/delete-account', {})).status).toBe(403);
+    const banned = w.login({
+      discordId: 'mod-banned',
+      handle: 'banned-mod',
+      role: 'moderator',
+      bannedAt: NOW - 1,
+    });
+    expect((await w.post(banned, '/me/delete-account', {})).status).toBe(403);
+    expect(deletedAt(w, old.userId)).toBeNull();
+    expect(deletedAt(w, banned.userId)).toBeNull();
+  });
+
+  test('a plain player may delete', async () => {
+    const w = moderationWorld();
+    const ann = w.login({ discordId: '4010', handle: 'Ann' });
+    expect((await w.post(ann, '/me/delete-account', {})).status).toBe(200);
+    expect(deletedAt(w, ann.userId)).toBe(NOW);
   });
 
   test('a failed purge does not undo the deletion', async () => {

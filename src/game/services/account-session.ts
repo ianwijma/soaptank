@@ -219,6 +219,15 @@ export class AccountSession {
         this.set({ status: 'out' });
         return false;
       }
+      // The owner's account and a moderator's cannot be deleted (decision 220): the server says
+      // why, in words the player can read as they are.
+      if (
+        error instanceof AccountError &&
+        (error.code === 'owner_cannot_delete' || error.code === 'moderator_cannot_delete')
+      ) {
+        this.set(this.state, DELETE_BLOCKED[error.code]);
+        return false;
+      }
       if (!(error instanceof AccountError && error.status === 409)) {
         // An answer that never came may still have been acted on: "as far as the game can tell".
         this.set(
@@ -233,6 +242,13 @@ export class AccountSession {
     return true;
   }
 }
+
+/** What the account window says when the server refuses the delete for the account's role. */
+const DELETE_BLOCKED = {
+  owner_cannot_delete: 'The owner account cannot be deleted from the game.',
+  moderator_cannot_delete:
+    'A moderator account cannot be deleted. Ask the owner to remove you as a moderator first.',
+} as const;
 
 function reasonOf(error: unknown, outcome: string): string {
   if (error instanceof AccountError) {
