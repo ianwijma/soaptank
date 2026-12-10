@@ -1,4 +1,6 @@
 import data from '../data/waves.json';
+import postBoss from '../data/post-boss-waves.json';
+import { growthAtDistance } from '../core/field-radius';
 import rules from '../data/rules.json';
 import batches from '../data/roster.json';
 import { BOSSES, ENEMIES, PINATA, costs, isSupport } from '../data/catalog';
@@ -57,18 +59,74 @@ export function availableWaves(distance: number, includeLocal = false): WaveOpti
       (w.maxDistance === undefined || d <= w.maxDistance),
   );
 }
+type MixGroup = 'far' | 'tier7' | 'tier8';
+
+/** The share of far, tier 7 and tier 8 waves at a distance after the first boss (percent). */
+export function postBossMix(distance: number): Record<MixGroup, number> | null {
+  const d = Math.floor(distance);
+  const band = postBoss.mix.find(
+    (b: { minDistance: number; maxDistance?: number }) =>
+      d >= b.minDistance && (b.maxDistance === undefined || d <= b.maxDistance),
+  );
+  return band ? { far: band.far, tier7: band.tier7, tier8: band.tier8 } : null;
+}
+
+/** The mix group of a wave at a distance, drawn from the world's rng. Far when no mix applies. */
+function rollMixGroup(distance: number, rng: Random): MixGroup {
+  const mix = postBossMix(distance);
+  if (!mix) return 'far';
+  const ticket = rng.int(0, 99);
+  return ticket < mix.far ? 'far' : ticket < mix.far + mix.tier7 ? 'tier7' : 'tier8';
+}
+
+/** Tier 7 and tier 8 tanks scale the boss odds by this factor (decision 45). */
+export function tierOddsFactor(tier: number): number {
+  return tier >= 8 ? 1.5 : 1;
+}
+/** The chance that an unvisited field is a boss field: tier 7/8 player, after the first boss. */
+export function bossChance(distance: number, tier: number): number {
+  if (tier < 7) return 0;
+  const d = Math.floor(distance);
+  return Math.min(0.25, (0.02 + 0.004 * Math.max(0, d - 10)) * tierOddsFactor(tier));
+}
+/** The chance that an unvisited, non-boss field's wave is a mini boss wave. */
+export function miniBossChance(distance: number, tier: number): number {
+  if (tier < 7) return 0;
+  return Math.min(0.4, (0.08 + 0.006 * Math.floor(distance)) * tierOddsFactor(tier));
+}
+
+/**
+ * What a wave roll adds after the first boss. Before the boss none of it applies and no extra
+ * number is drawn, so a run's rolls up to the boss are as they were.
+ */
+export interface PostBossRoll {
+  /** The player's tier decides the mini boss wave's tier. */
+  miniBossTier?: 7 | 8;
+}
+
 export function rollWave(
   distance: number,
   rng: Random,
   localTanks: readonly TankDesign[] = [],
   roster?: UnitRoster,
+  /** Set after the first boss: the tier 7/8 mix applies from distance 20, see `post-boss-waves.json`. */
+  after?: PostBossRoll,
 ): { scale: number; designs: TankDesign[] } {
+  // Fields grow with distance: the size, and the number of tanks in the wave, by the same factor.
+  const growth = growthAtDistance(distance);
+  let list: WaveOption[];
+  if (after?.miniBossTier) {
+    list = postBoss.miniBoss[after.miniBossTier === 8 ? 'tier8' : 'tier7'];
+  } else {
+    const group = after ? rollMixGroup(distance, rng) : 'far';
+    list = group === 'far' ? availableWaves(distance, localTanks.length > 0) : postBoss[group];
+  }
   // Adding an instruction draws NUM while constructing every available option.
-  const options = availableWaves(distance, localTanks.length > 0).map((option) => ({
+  const options = list.map((option) => ({
     ...option,
     instructions: option.instructions.map((instruction) => ({
       key: instruction.key,
-      count: rng.int(instruction.min, instruction.max),
+      count: Math.round(rng.int(instruction.min, instruction.max) * growth),
     })),
   }));
   const ticket = rng.int(
@@ -103,11 +161,26 @@ export function rollWave(
     previousIndex = index;
     for (let i = 0; i < instruction.count; i++) designs.push(pool[index]);
   }
-  return { scale: option.scale, designs };
+  return { scale: option.scale * growth, designs };
+}
+/** The bosses a boss field may roll at a distance and tier. */
+export function bossPool(
+  _distance: number,
+  _tier: number,
+  firstBoss = false,
+): readonly TankDesign[] {
+  // The very first boss encounter always meets the first boss.
+  if (firstBoss) return BOSSES.slice(0, 1);
+  // WP11 hook: the second boss (Hive Mother, B10000002) joins here only at distance >= 30 or
+  // tier 8: `return d >= 30 || tier >= 8 ? BOSSES : BOSSES.slice(0, 1)`. Today there is one.
+  return BOSSES.slice(0, 1);
 }
 /** The boss table has a sentinel at0; the roll still draws for a singleton. */
-export function rollBossWave(rng: Random): { scale: number; designs: TankDesign[] } {
-  return { scale: 1, designs: [BOSSES[rng.int(1, BOSSES.length) - 1]] };
+export function rollBossWave(
+  rng: Random,
+  pool: readonly TankDesign[] = BOSSES,
+): { scale: number; designs: TankDesign[] } {
+  return { scale: 1, designs: [pool[rng.int(1, pool.length) - 1]] };
 }
 export class UnitRoster {
   units = new Map<string, TankDesign[]>();
@@ -183,8 +256,10 @@ export class UnitRoster {
       this.units.set(key, list);
     }
   }
-  update(distance: number) {
+  update(distance: number, afterFirstBoss = false) {
     this.traversed++;
+    // Tier 7/8 keys join the roster only after the first boss (never through the batches above).
+    if (afterFirstBoss && !this.units.has(batches.afterBoss[0])) this.load(batches.afterBoss);
     const suffix = this.localTanks.length ? 'Local' : 'Default';
     if (distance >= 7 && this.stage === 1) {
       this.load(batches[`seven${suffix}`]);

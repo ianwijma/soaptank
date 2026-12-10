@@ -60,9 +60,10 @@ test('mini bosses are tougher than the units of their tier', () => {
   expect(life('Leviathan')).toBeGreaterThan(Math.max(life('Colossus'), life('Tempest')));
 });
 
-test('the far rosters list the tier 7 and 8 keys, and every key is a rule', () => {
-  for (const list of [roster.repeatDefault, roster.repeatLocal])
-    for (const key of ['Tier7Unit', 'Tier7MiniBoss', 'Tier8Unit', 'Tier8MiniBoss'])
-      expect(list).toContain(key);
+test('the tier 7 and 8 keys are only in the after-boss batch, and every key is a rule', () => {
+  const tierKeys = ['Tier7Unit', 'Tier7MiniBoss', 'Tier8Unit', 'Tier8MiniBoss'];
+  expect(roster.afterBoss).toEqual(tierKeys);
+  for (const [name, list] of Object.entries(roster))
+    if (name !== 'afterBoss') for (const key of tierKeys) expect(list).not.toContain(key);
   for (const list of Object.values(roster)) for (const key of list) expect(key in rules).toBe(true);
 });

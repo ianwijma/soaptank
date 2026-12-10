@@ -26,16 +26,12 @@ const initialTable = {
   LightHeavy: ['Hide and Seek'],
   HeavyMiniBoss: ['Biomass'],
 };
-// The other repeat keys draw names they already hold, so three keys gain a name. The four tier 7
-// and 8 keys are new in the table and take their first tank.
+// The other repeat keys draw names they already hold, so three keys gain a name. The tier 7 and 8
+// keys are not in the repeat batch: they load only after the first boss (`afterBoss`).
 const REPEAT_ADDED = {
   SmallDeadHead: ['Swift'],
   LightHeavy: ['Rocketz'],
   HeavyFighter: ['Icarus'],
-  Tier7Unit: ['Bastion'],
-  Tier7MiniBoss: ['Warlord'],
-  Tier8Unit: ['Colossus'],
-  Tier8MiniBoss: ['Leviathan'],
 };
 // The names each key gained between two tables.
 const addedNames = (before: Record<string, string[]>, after: Record<string, string[]>) =>
@@ -196,23 +192,26 @@ test('seed 781 rolls these waves from its own roster at each distance', () => {
   const roster = new UnitRoster(rng);
   const rolls = [-1, 0, 1, 2, 3, 5, 7, 9.5].map((distance) => {
     const wave = rollWave(distance, rng, [], roster);
-    return [distance, wave.scale, names(wave.designs)];
+    // Re-pinned for step 10 (fields grow with distance): the size is the option's scale times
+    // `1 + floor(d) / 60`, and each count is rounded after the same factor.
+    return [distance, Math.round(wave.scale * 1000) / 1000, names(wave.designs)];
   });
   expect(rolls).toEqual([
     [-1, 1, ['Squirt', 'Squirt', 'Whispy', 'Pillbug', 'Pillbug']],
     [0, 1, ['Floaty', 'Floaty', 'Whispy', 'Whispy', 'Whispy', 'Squirt', 'Squirt']],
-    [1, 1, ['Floaty', 'Whispy', 'Whispy', 'Whispy', 'Whispy']],
-    [2, 1, ['Floaty', 'Whispy', 'Whispy', 'Whispy']],
-    [3, 1, ['Whispy', 'Pew Pew', 'Pew Pew', 'Whispy']],
-    [5, 1.2, ['Floaty', 'Pew Pew', 'Pew Pew', 'Pew Pew', 'Squirt', 'Squirt', 'Squirt', 'Whispy']],
-    [7, 1.2, ['Floaty', 'Floaty', 'Gnat', 'Gnat', 'Squirt', 'Squirt', 'Rockets']],
+    [1, 1.017, ['Floaty', 'Whispy', 'Whispy', 'Whispy', 'Whispy']],
+    [2, 1.033, ['Floaty', 'Whispy', 'Whispy', 'Whispy']],
+    [3, 1.05, ['Whispy', 'Pew Pew', 'Pew Pew', 'Whispy']],
+    [5, 1.3, ['Floaty', 'Pew Pew', 'Pew Pew', 'Pew Pew', 'Squirt', 'Squirt', 'Squirt', 'Whispy']],
+    [7, 1.34, ['Floaty', 'Floaty', 'Gnat', 'Gnat', 'Squirt', 'Squirt', 'Rockets']],
     [
       9.5,
-      1.3,
+      1.495,
       [
         'Floaty',
         'Floaty',
         'Floaty',
+        'Rockets',
         'Rockets',
         'Rockets',
         'Rockets',
@@ -325,7 +324,7 @@ test('a new seeded world fills its first field with these enemies, positions and
   expect(table(world.roster)).toEqual(initialTable);
   world.jump({ x: 1, y: 0 });
   const next = world.transit!.next;
-  expect(next.scale).toBe(1);
+  expect(next.scale).toBeCloseTo(1 + 1 / 60, 10); // distance 1: the field has grown a little
   // The wave is what it was before the piñata: its own stream leaves the rules' draws alone.
   const wave = next.enemies.filter((tank) => !tank.pinata);
   expect(wave.map((tank) => [tank.design.name, tank.x, tank.y, tank.rotation])).toEqual([

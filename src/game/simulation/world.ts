@@ -86,7 +86,7 @@ import { createTank, deactivateTankData } from './tank';
 import { spawnPickups, tickPickups } from './pickups';
 import { PickupDisplays, PickupChildRemovalError, clearPickups } from './pickup-display';
 import { damageTank } from './damage';
-import { rollBossWave, rollWave, UnitRoster } from './waves';
+import { bossChance, bossPool, miniBossChance, rollBossWave, rollWave, UnitRoster } from './waves';
 import { PINATA_UID_BASE, pinataReward, pinataSeed, rollPinata } from './pinata';
 import { pickSuggested, suggestSeed } from './suggested';
 import { PINATA } from '../data/catalog';
@@ -345,8 +345,9 @@ export class World {
   /** Spawning an ally attaches before recording its callback and live-array entry. */
   spawnAlly(design: TankDesign, point: Vec) {
     const field = this.currentWrapper;
-    // An ally design carries its own life (15 for the swarm and the mine layer, 60 for the gunship).
-    const ally = createTank(this.nextId(), design, 'ally', 0, 0, design.life, undefined, this);
+    // An ally design carries its own life (15 for the swarm and the mine layer, 60 for the
+    // gunship); `createTank` reads it, the one allowed place for a stored ally life.
+    const ally = createTank(this.nextId(), design, 'ally', 0, 0, undefined, undefined, this);
     ally.x = point.x;
     ally.y = point.y;
     this.attachActor(ally, field);
@@ -1748,20 +1749,32 @@ export class World {
     };
     this.fieldDisplays.create(next);
     if (!stored) {
-      const boss =
+      const distance = deadhead ? -1 : exactMath.hypot(col, row);
+      const firstBoss =
         !deadhead &&
         !this.bossTriggered &&
         this.progression.level === FIRST_BOSS_LEVEL &&
         this.growth >= BOSS_TRIGGER_GROWTH;
+      // After the first boss, a player with a tier 7 or 8 tank meets bosses and mini bosses by
+      // chance. Both rolls use the world rng, only then, so earlier rolls are unchanged. The
+      // wave's own rolls and the field's size follow in `rollWave`.
+      const tier = this.player.design.classId;
+      const later = !deadhead && !firstBoss && this.bossDefeated && tier >= 7;
+      const laterBoss = later && this.rng.next() < bossChance(distance, tier);
+      const miniBoss = later && !laterBoss && this.rng.next() < miniBossChance(distance, tier);
+      const boss = firstBoss || laterBoss;
       const wave = boss
-        ? rollBossWave(this.rng)
+        ? rollBossWave(this.rng, bossPool(distance, tier, firstBoss))
         : rollWave(
-            deadhead ? -1 : exactMath.hypot(col, row),
+            distance,
             this.rng,
             this.roster.localTanks,
             this.roster,
+            this.bossDefeated && !deadhead
+              ? { miniBossTier: miniBoss ? (tier >= 8 ? 8 : 7) : undefined }
+              : undefined,
           );
-      if (boss) this.bossTriggered = true;
+      if (firstBoss) this.bossTriggered = true;
       next.scale = wave.scale;
       next.boss = boss;
       for (const design of wave.designs) {
@@ -1835,7 +1848,7 @@ export class World {
       fieldGeometry.transitDiameter * next.scale +
       Math.trunc((fieldGeometry.transitDiameter * (this.currentField.scale - next.scale)) / 2) -
       4;
-    this.roster.update(exactMath.hypot(col, row));
+    this.roster.update(exactMath.hypot(col, row), this.bossDefeated);
     const offset = { x: dir.x * spacing, y: dir.y * spacing };
     const entry = 317 * next.scale; // BF_over_detail_mc markers: ±6340 twips.
     if (this.transit) {

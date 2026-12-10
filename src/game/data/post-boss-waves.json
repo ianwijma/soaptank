@@ -1,0 +1,86 @@
+{
+  "mix": [
+    { "minDistance": 20, "maxDistance": 29, "far": 70, "tier7": 30, "tier8": 0 },
+    { "minDistance": 30, "maxDistance": 44, "far": 40, "tier7": 40, "tier8": 20 },
+    { "minDistance": 45, "far": 20, "tier7": 40, "tier8": 40 }
+  ],
+  "tier7": [
+    {
+      "chance": 40,
+      "scale": 1.2,
+      "instructions": [
+        { "key": "Tier7Unit", "min": 2, "max": 3 },
+        { "key": "SmallDeadHead", "min": 1, "max": 2 }
+      ]
+    },
+    {
+      "chance": 30,
+      "scale": 1.3,
+      "instructions": [
+        { "key": "Tier7Unit", "min": 1, "max": 2 },
+        { "key": "SuperFighter", "min": 1, "max": 2 },
+        { "key": "SmallDeadHead", "min": 1, "max": 2 }
+      ]
+    },
+    {
+      "chance": 30,
+      "scale": 1.4,
+      "instructions": [
+        { "key": "Tier7Unit", "min": 3, "max": 4 },
+        { "key": "SmallDeadHead", "min": 1, "max": 1 }
+      ]
+    }
+  ],
+  "tier8": [
+    {
+      "chance": 40,
+      "scale": 1.3,
+      "instructions": [
+        { "key": "Tier8Unit", "min": 1, "max": 2 },
+        { "key": "SmallDeadHead", "min": 1, "max": 2 }
+      ]
+    },
+    {
+      "chance": 35,
+      "scale": 1.4,
+      "instructions": [
+        { "key": "Tier8Unit", "min": 1, "max": 1 },
+        { "key": "Tier7Unit", "min": 1, "max": 2 },
+        { "key": "SmallDeadHead", "min": 1, "max": 2 }
+      ]
+    },
+    {
+      "chance": 25,
+      "scale": 1.5,
+      "instructions": [
+        { "key": "Tier8Unit", "min": 2, "max": 3 },
+        { "key": "SmallDeadHead", "min": 1, "max": 1 }
+      ]
+    }
+  ],
+  "miniBoss": {
+    "tier7": [
+      {
+        "chance": 100,
+        "scale": 1.3,
+        "instructions": [
+          { "key": "Tier7MiniBoss", "min": 1, "max": 1 },
+          { "key": "Tier7Unit", "min": 1, "max": 2 },
+          { "key": "SmallDeadHead", "min": 1, "max": 2 }
+        ]
+      }
+    ],
+    "tier8": [
+      {
+        "chance": 100,
+        "scale": 1.4,
+        "instructions": [
+          { "key": "Tier8MiniBoss", "min": 1, "max": 1 },
+          { "key": "Tier8Unit", "min": 1, "max": 1 },
+          { "key": "Tier7Unit", "min": 1, "max": 2 },
+          { "key": "SmallDeadHead", "min": 1, "max": 2 }
+        ]
+      }
+    ]
+  }
+}

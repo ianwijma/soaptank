@@ -94,10 +94,13 @@ test('destination collision projects the actual avatar locally and restores its 
   bullet.speed = 0;
   runtime.bullets.push(bullet);
   const old = world.player;
+  const destinationScale = transit.next.scale;
   world.step(emptyInput());
   expect(world.player).toBe(old);
   expect(world.player.life).toBe(38);
-  expect(world.player.x).toBeCloseTo(-317 * world.field.scale);
+  // The destination is a field at distance 1 (1/60 larger); display truncation keeps 0.05.
+  expect(destinationScale).toBeCloseTo(1 + 1 / 60, 10);
+  expect(world.player.x).toBeCloseTo(-322.25, 5);
   expect(world.player.y).toBe(0);
   expect(bullet.dead).toBe(true);
   expect(world.mode).toBe('playing');

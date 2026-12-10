@@ -1,4 +1,5 @@
 import { FIELD_RADIUS } from './constants';
+import * as exactMath from './exact-math';
 import type { Field } from './types';
 
 /** What a radius is read from: a field, or just its size factor (a normal field of that scale). */
@@ -10,6 +11,26 @@ export type FieldSize = number | Pick<Field, 'scale' | 'boss'>;
  */
 export function fieldBaseRadius(field: Pick<Field, 'boss'>): number {
   return field.boss ? FIELD_RADIUS : FIELD_RADIUS;
+}
+
+/** Distance (whole fields) over which a field grows from its base size to double. */
+export const FIELD_GROWTH_DISTANCE = 60;
+export const FIELD_GROWTH_MAX = 2;
+
+/**
+ * How much bigger than its base a field is at a map position: `min(2, 1 + d / 60)` with
+ * d = floor(hypot(col, row)). A deadhead field (and a boss field, see the plan) does not grow.
+ * Applied once, to the field's stored size factor when the field is born (`World.jump`), so
+ * every reader of the size (`fieldRadius`, camera, art, transit) sees it.
+ */
+export function fieldGrowth(col: number, row: number, flat = false): number {
+  return flat ? 1 : growthAtDistance(exactMath.hypot(col, row));
+}
+
+/** `fieldGrowth` from a distance; a negative distance (the deadhead's -1) does not grow. */
+export function growthAtDistance(distance: number): number {
+  if (distance < 0) return 1;
+  return Math.min(FIELD_GROWTH_MAX, 1 + Math.floor(distance) / FIELD_GROWTH_DISTANCE);
 }
 
 /** The radius of a field's wall in pixels: every wall, exit, beam and spawn rule reads this. */

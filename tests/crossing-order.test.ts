@@ -20,7 +20,7 @@ test('the selected crossing frame still moves after its interface opens an upgra
   expect(crossing.age).toBe(1);
   // Current root's compound display setter truncates before the field Point read.
   expect(before).toBe(0);
-  expect(world.player.x).toBe(96.35);
+  expect(world.player.x).toBe(96.95); // the field at distance 1 is 1/60 larger (field growth)
   const position = world.player.x;
   world.step(emptyInput());
   expect(world.player.x).toBe(position);
