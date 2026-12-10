@@ -334,7 +334,7 @@ jobs:
             echo "|---|---|"
             echo "| \`${SERVER_IMAGE}:${VERSION}\` | \`${DIGEST}\` |"
             echo
-            echo "Deployed by the \`deploy\` job for a stable release (it pins \`${SERVER_IMAGE##*/}:${VERSION}\` in the homelab); a prerelease is not deployed."
+            echo "For a stable release the \`deploy\` job pins \`${SERVER_IMAGE##*/}:${VERSION}\` in the homelab when the kustomization has an entry for it; otherwise only the game is deployed and the job warns. A prerelease is not deployed."
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
@@ -428,7 +428,6 @@ jobs:
           if [[ -z "$server_current" || "$server_current" == "null" ]]; then
             server_current=""
             server_pinned=false
-            echo "::warning::${KUSTOMIZATION} has no newTag for ${SERVER_IMAGE}; only the game was deployed. Pin ${SERVER_IMAGE##*/}:${VERSION} by hand (docs/deployment.md, step 1)."
           else
             server_pinned=true
           fi
@@ -441,6 +440,10 @@ jobs:
           if [[ "$server_pinned" == true ]] && newer_than_version "$server_current"; then
             echo "::error::Production's server already runs ${server_current}, which is newer than ${VERSION}; nothing was changed. To go back on purpose, revert the deploy commit in ianwijma/homelab (docs/releasing.md, \"Roll back\")."
             exit 1
+          fi
+          # The guards passed, so the game will be deployed: now the warning is true.
+          if [[ "$server_pinned" != true ]]; then
+            echo "::warning::${KUSTOMIZATION} has no newTag for ${SERVER_IMAGE}; only the game is deployed. Pin ${SERVER_IMAGE##*/}:${VERSION} by hand (docs/deployment.md, step 1)."
           fi
 
           set_tag "$IMAGE"

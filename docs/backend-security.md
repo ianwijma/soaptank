@@ -9,6 +9,7 @@
 | Game (static files) | `https://soaptank.wijma.cloud`, also the release address |
 | API | `https://api-soaptank.wijma.cloud` |
 | PR previews of the game | `https://soaptank-pr-<n>.wijma.cloud` |
+| PR preview of the API | `https://api-soaptank-pr-<n>.wijma.cloud`: its own empty database, started with `SOAPTANK_NO_LOGIN=true` (no login, no secrets), no outbound traffic, and only Traefik may reach it (NetworkPolicy). Deleted with the preview ([deployment.md](deployment.md), "Preview deployments") |
 | Path into the cluster | Cloudflare edge, then the Cloudflare Tunnel, then Traefik's `public` entrypoint, then an Ingress, then the API pod |
 | Data | One SQLite file on a persistent volume |
 | Login | Discord, scope `identify` only |
