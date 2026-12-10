@@ -30,9 +30,10 @@ test(`valid Shield Turrets editor save enables the optional local-enemy caller`,
   ).toBeVisible();
   // Its typed-in numbers (life 20, reward 5, speed 2) are replaced by the calculated ones; the
   // class is calculated from the numeric size of the bodies.
+  // (The imported file took the first library id, decision 218; the saved copy is the second.)
   const saved = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks.find(
-      (tank: { id: string }) => tank.id === 'L10000001',
+      (tank: { id: string }) => tank.id === 'L10000002',
     ),
   );
   expect(saved).toMatchObject({
