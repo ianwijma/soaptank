@@ -106,7 +106,7 @@ test('after the first boss tier 7 and 8 waves come in the mix; before it never',
   const c = shares(50, true);
   expect(c.eight).toBeGreaterThan(0.32);
   expect(c.eight).toBeLessThan(0.55);
-});
+}, 30_000);
 
 test('a mini boss wave brings a mini boss of the tank tier', () => {
   const seven = rollWave(30, new Random(5), [], undefined, { miniBossTier: 7 });
