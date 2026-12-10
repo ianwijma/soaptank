@@ -1,7 +1,7 @@
 'use client';
 import type { World } from '@/game/simulation/world';
 import { Icon } from './ui';
-import { hudReadout } from '@/game/core/hud';
+import { hudReadout, waveCounterText } from '@/game/core/hud';
 import { DEFAULT_HUD_LAYOUT, pauseButtonRect, type HudLayout } from '@/game/core/hud-layout';
 import { tutorialDescription } from '@/game/core/tutorial';
 import { WorldMap } from './world-map';
@@ -39,6 +39,11 @@ export function GameHud({
           `Growth ${world.growth} of ${world.growthLength}. ` +
           `${hudReadout(world.player, world.secondaryCounter, world.growth, world.growthLength).bubblesLeft} Bubbles left.`}
       </p>
+      {world.waveArenaReadout() && (
+        <p className="sr-only" aria-label="Wave arena">
+          {`${waveCounterText(world.waveArenaReadout()!)}. The exits are closed until the last wave is cleared.`}
+        </p>
+      )}
       <p className="sr-only" aria-label="Field readouts">
         Allies: {world.tacticalHud.allies.length}. Enemy health readouts:{' '}
         {world.tacticalHud.passives.filter((indicator) => indicator.kind === 'health').length}.

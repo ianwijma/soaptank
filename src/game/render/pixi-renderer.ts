@@ -35,6 +35,7 @@ import { MinimapView } from './minimap-view';
 import { HudView } from './hud-view';
 import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
+import { FieldGates } from './field-gates';
 import { TacticalHudView } from './tactical-hud-view';
 import { TankView } from './tank-view';
 import { GROWTH_BUBBLE } from './growth-colors';
@@ -64,6 +65,7 @@ export class GameRenderer {
   private hud?: HudView;
   private editSlider?: EditSliderView;
   private captions?: FieldCaptions;
+  private gates = new FieldGates();
   private tacticalHud?: TacticalHudView;
   overlay = new Graphics();
   screenEffects = new Container();
@@ -211,6 +213,7 @@ export class GameRenderer {
     this.screenEffects.addChild(this.combatEffects.screen);
     this.root.addChild(
       this.fields,
+      this.gates.root,
       this.captions.root,
       this.combatEffects.bottom,
       this.underAvatars,
@@ -517,6 +520,7 @@ export class GameRenderer {
       ...state,
       transform: motion.field(state.field, 'actors'),
     }));
+    const walls: Parameters<FieldGates['update']>[1][number][] = [];
     for (const { field } of states) {
       const node = this.fieldNode(field),
         transform = motion.field(field, 'background'),
@@ -525,7 +529,9 @@ export class GameRenderer {
       node.alpha = transform.alpha ?? 1;
       node.position.set(transform.x, transform.y);
       node.scale.set(scale);
+      if (node.visible) walls.push({ field, transform });
     }
+    this.gates.update(world, walls);
     // Setup places HUD last; attaching a new field raises the screen layer at first crossing.
     const screenInFront = world.transit !== null || world.connections.size > 0;
     if (
@@ -728,6 +734,7 @@ export class GameRenderer {
     this.hud?.destroy();
     this.editSlider?.destroy();
     this.captions?.destroy();
+    this.gates.destroy();
     for (const view of this.underAvatarNodes.values()) view.destroy();
     this.underAvatarNodes.clear();
     this.tacticalHud?.destroy();

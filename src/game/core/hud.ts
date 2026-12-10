@@ -58,6 +58,10 @@ export function hudReadout(tank: Tank, counter: number, growth: number, growthLe
 }
 export type HudReadout = ReturnType<typeof hudReadout>;
 
+/** The wave arena's counter, shown with the bubble count and read out for screen readers. */
+export const waveCounterText = (arena: { wave: number; waves: number }) =>
+  `Wave ${arena.wave} of ${arena.waves}`;
+
 /** Interface motion, measured in game frames, including crossings. */
 export class HudState {
   lifeIdle = 75;

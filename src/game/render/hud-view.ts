@@ -1,5 +1,12 @@
 import { CanvasTextMetrics, Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { HUD, fireLayout, firePanelHeight, type HudReadout, type HudState } from '../core/hud';
+import {
+  HUD,
+  fireLayout,
+  firePanelHeight,
+  waveCounterText,
+  type HudReadout,
+  type HudState,
+} from '../core/hud';
 import { DEFAULT_HUD_LAYOUT, barsSlideY, weaponsSlideY, type HudLayout } from '../core/hud-layout';
 import { WEAPONS_PANEL, barsContent, clipName, nameRoom } from '../core/hud-panels';
 import type { World } from '../simulation/world';
@@ -125,7 +132,9 @@ export class HudView {
       alpha: 0.6,
       width: 0.75,
     });
-    const left = `${readout.bubblesLeft} Bubbles left`;
+    // In a closed wave arena the bubble count carries the wave counter in front of it.
+    const arena = world.waveArenaReadout();
+    const left = `${arena ? `${waveCounterText(arena)} - ` : ''}${readout.bubblesLeft} Bubbles left`;
     const shownName = this.shownName(readout.name, left, layout.barsWidth);
     this.placeLabel(this.lifeBar, 'name', shownName, name.x, name.y);
     this.placeLabel(this.lifeBar, 'life', left, count.x, count.y, true);

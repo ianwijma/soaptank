@@ -1,0 +1,31 @@
+{
+  "minDistance": 25,
+  "chance": 0.06,
+  "scale": 2,
+  "gap": 150,
+  "reward": 1000,
+  "waves": [
+    { "units": [{ "tier": 5, "count": 6 }] },
+    {
+      "units": [
+        { "tier": 6, "count": 4 },
+        { "key": "OpenMiniBoss", "count": 1 }
+      ]
+    },
+    { "units": [{ "key": "Tier7Unit", "count": 3 }] },
+    {
+      "units": [
+        { "key": "Tier7Unit", "count": 2 },
+        { "tier": 6, "count": 2 }
+      ]
+    },
+    { "units": [{ "key": "Tier8Unit", "count": 2 }] },
+    {
+      "units": [
+        { "key": "Tier8Unit", "count": 1 },
+        { "key": "Tier7MiniBoss", "count": 2 },
+        { "key": "Tier8MiniBoss", "count": 1 }
+      ]
+    }
+  ]
+}
