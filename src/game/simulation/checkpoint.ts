@@ -271,7 +271,8 @@ function readRun(world: World): Checkpoint {
     world.fallenBossId ??
     world
       .runtimeFor(currentWrapper)
-      .enemyRemovals.find((tank) => tank.boss && currentWrapper.enemies.includes(tank))?.design.id ??
+      .enemyRemovals.find((tank) => tank.boss && currentWrapper.enemies.includes(tank))?.design
+      .id ??
     null;
   return {
     version: CHECKPOINT_VERSION,
