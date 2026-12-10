@@ -266,7 +266,7 @@ describe('what the page says', () => {
 
   test('the poster has a column for every tier, the first seven tanks and "+ n more"', () => {
     const columns = columnsOf(readWorkshopPack(packAnswer()));
-    expect(columns.map((c) => c.tier)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(columns.map((c) => c.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(columns[0]!.first).toHaveLength(COLUMN_ROWS);
     expect(columns[0]!.more).toBe(3);
     expect(columns[0]!.count).toBe('10 tanks');

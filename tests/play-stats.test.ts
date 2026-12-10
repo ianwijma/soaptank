@@ -32,7 +32,14 @@ test('only a tank marked boss keeps its hand-set stored stats', () => {
     weaponPoints: expect.any(Number),
   });
   // The same design looked up without the flag (waves, roster, viewer) is calculated.
-  expect(playStats(boss)).toMatchObject({ life: 1000, speed: 0.15, reward: 414, difficulty: 22 });
+  // Its build calculates to tier 8 now (stat formulas version 2); the hand-set class 6 stays.
+  expect(playStats(boss)).toMatchObject({
+    life: 1972,
+    speed: 0.08,
+    reward: 500,
+    difficulty: 24,
+    tier: 8,
+  });
   expect(playStats(boss, true)).not.toBe(playStats(boss));
 });
 
@@ -48,7 +55,7 @@ test('a design that borrows the boss id, or copies the boss exactly, is not a bo
   expect(playStats(imposter)).toMatchObject({ life: 1, reward: 1, speed: 2.8 });
   // Boss treatment is how a tank entered the game, not what its design looks like.
   expect(playStats(structuredClone(boss))).toEqual(playStats(boss));
-  expect(playStats({ ...boss }).reward).toBe(414);
+  expect(playStats({ ...boss }).reward).toBe(500);
 });
 
 test('an exact copy of the boss design from a profile file spawns with calculated stats', () => {
@@ -59,7 +66,9 @@ test('an exact copy of the boss design from a profile file spawns with calculate
   expect(validateDesign(JSON.parse(JSON.stringify(boss)))).toBe(false);
   const copy = JSON.parse(JSON.stringify(legacyDesign(boss))) as TankDesign;
   expect(validateDesign(copy)).toBe(true);
-  expect(matchesRule(copy, rules.OpenMiniBoss)).toBe(true);
+  // The copy's life is calculated at 1972 now, past OpenMiniBoss's cap of 1000.
+  expect(matchesRule(copy, rules.OpenMiniBoss)).toBe(false);
+  expect(matchesRule(copy, '11,2,8;16,2,98')).toBe(true);
   const roster = new UnitRoster(new Random(3), [copy]);
   for (const pool of roster.units.values()) for (const tank of pool) expect(tank).not.toBe(boss);
 
@@ -70,8 +79,8 @@ test('an exact copy of the boss design from a profile file spawns with calculate
   const tank = world.spawnEnemy(copy, { x: 200, y: 0 });
   importActorFixtures(world);
   expect(tank.boss).toBe(false);
-  expect([tank.maxLife, tank.life, tank.reward]).toEqual([1000, 1000, 414]);
-  expect(actorSpeed(tank)).toBe(0.15);
+  expect([tank.maxLife, tank.life, tank.reward]).toEqual([1972, 1972, 500]);
+  expect(actorSpeed(tank)).toBe(0.08);
   const drops: number[] = [];
   const drop = world.dropBubbles.bind(world);
   world.dropBubbles = (pos, amount) => {
@@ -79,7 +88,7 @@ test('an exact copy of the boss design from a profile file spawns with calculate
     drop(pos, amount);
   };
   world.damage(tank, 5000);
-  expect(drops).toEqual([414]);
+  expect(drops).toEqual([500]);
 });
 
 test('the real boss encounter spawns the boss: reward 200, speed 0.1, life 1000, kept on revisit', () => {

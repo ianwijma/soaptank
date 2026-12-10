@@ -9,13 +9,17 @@ describe('weapon points allowed', () => {
   test('a player tank has its level budget, an enemy one and a half times the top level', () => {
     // [tier, level, player, enemy]
     const examples = [
-      [1, 0, 2, 19],
-      [1, 1, 2, 19],
-      [1, 6, 13, 19],
-      [3, 1, 0, 24],
-      [3, 2, 5, 24],
-      [6, 4, 0, 37],
-      [6, 6, 25, 37],
+      [1, 0, 2, 30],
+      [1, 1, 2, 30],
+      [1, 6, 13, 30],
+      [1, 8, 20, 30],
+      [3, 1, 0, 37],
+      [3, 2, 5, 37],
+      [6, 4, 0, 58],
+      [6, 6, 25, 58],
+      [7, 5, 0, 66],
+      [7, 8, 44, 66],
+      [8, 8, 48, 72],
     ];
     for (const [tier, level, player, enemy] of examples) {
       expect(weaponPointsAllowed(tier, 'player', level)).toBe(player);
@@ -32,7 +36,11 @@ describe('distance to the next tier', () => {
       [3466, 4135],
       [7600, 1],
       [29700, 1],
-      [29701, null],
+      [29701, 17100],
+      [46800, 1],
+      [46801, 26900],
+      [73700, 1],
+      [73701, null],
     ];
     for (const [size, distance] of examples) expect(distanceToNextTier(size)).toBe(distance);
   });

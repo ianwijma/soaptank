@@ -116,7 +116,7 @@ describe('the address of a list', () => {
 
   test('refuses a tier that is not a whole number from 1 to the top tier', async () => {
     await refused('/tanks?tier=0', 'tier');
-    await refused('/tanks?tier=7', 'tier');
+    await refused('/tanks?tier=9', 'tier');
     await refused('/tanks?tier=2.5', 'tier');
     await refused('/tanks?tier=abc', 'tier');
     await refused('/tanks?tier=', 'tier');

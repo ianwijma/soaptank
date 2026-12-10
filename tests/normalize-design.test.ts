@@ -62,8 +62,8 @@ test('the 75 built-in tanks: normalizeDesign changes only what play recalculates
     // Never touched: parts, name, author, id, role and sourceCode, so identity (sourceCode) holds.
     const { classId: c0, speed: _s, life: _l, reward: _r, difficulty: _d, ...before } = tank;
     expect([tank.name, unchanged]).toEqual([tank.name, before]);
-    // The stored tier of every built-in tank is the calculated one.
-    expect([tank.name, classId]).toEqual([tank.name, c0]);
+    // The stored tier of every built-in tank is the calculated one (the boss keeps its hand-set 6).
+    if (!BOSSES.includes(tank)) expect([tank.name, classId]).toEqual([tank.name, c0]);
     if (tank.avatar) {
       // An avatar: its stored speed is its tier's, life and reward placeholders stay as they are.
       expect(normal).toEqual({ ...tank });
@@ -377,15 +377,16 @@ test('F2: an enemy-flagged design edited in a run gets the player budget, not th
   expect(stats.tier).toBe(1);
   expect(gp).toBeGreaterThan(gunBudget(1, 1));
   // What the creator used to compute in a run for a design flagged enemy: 19 points at level 1.
-  expect(creatorBudget(1, 1, false)).toBe(Math.floor(gunBudget(1, 6) * 1.5));
+  // Now one and a half times the level-8 budget (decision 41).
+  expect(creatorBudget(1, 1, false)).toBe(Math.floor(gunBudget(1, 8) * 1.5));
   expect(creatorSaveLimitError(talon.parts, 1, 2, creatorBudget(1, 1, false))).toBe(0);
   // In a run the design is played as the player's tank (`asPlayer`): 2 points at level 1.
   expect(creatorBudget(1, 1, true)).toBe(gunBudget(1, 1));
   expect(creatorBudget(1, 1, true)).toBe(2);
   expect(creatorSaveLimitError(talon.parts, 1, 2, creatorBudget(1, 1, true))).toBe(2);
   // The standalone creator is unchanged: an enemy keeps its own budget, an avatar its level's.
-  for (let tier = 1; tier <= 6; tier++) {
-    expect(creatorBudget(tier, 6, false)).toBe(Math.floor(gunBudget(tier, 6) * 1.5));
+  for (let tier = 1; tier <= 8; tier++) {
+    expect(creatorBudget(tier, 6, false)).toBe(Math.floor(gunBudget(tier, 8) * 1.5));
     expect(creatorBudget(tier, 6, true)).toBe(gunBudget(tier, 6));
   }
 });

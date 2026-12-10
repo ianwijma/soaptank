@@ -291,7 +291,7 @@ test('a storage failure on save reports false instead of throwing', () => {
 test('importing returns the parsed design and rejects invalid JSON or designs', () => {
   expect(importDesign(JSON.stringify(enemy))).toEqual(enemy);
   expect(() => importDesign('{not json')).toThrow(SyntaxError);
-  expect(() => importDesign(JSON.stringify({ ...enemy, classId: 7 }))).toThrow(
+  expect(() => importDesign(JSON.stringify({ ...enemy, classId: 9 }))).toThrow(
     'This file does not contain a valid local tank design.',
   );
 });

@@ -20,24 +20,30 @@ import {
   TIER_COUNT,
   TIERS,
   classLimitForLevel,
+  buildPointsCap,
+  repulsorPush,
+  spikePush,
 } from '../src/game/core/tiers';
 import { upgradeClasses } from '../src/game/core/upgrade-offers';
 
-// A frozen copy of the values the tables held before they moved into data/tiers.json.
+// A frozen copy of the table (decisions 25, 26, 40 to 42, 49 to 53): eight tiers, eight gun levels.
 const FROZEN = {
   maxLife: [50, 100, 170, 250, 400, 800, 2000],
-  speed: [1, 0.9, 0.8, 0.45, 0.4, 0.3],
-  armor: [1, 1.1, 1.2, 2, 2.5, 3],
+  speed: [1, 0.9, 0.8, 0.45, 0.4, 0.3, 0.225, 0.17],
+  armor: [1, 1.1, 1.2, 2, 2.5, 3, 3.6, 4.3],
   gunBudget: [
-    [2, 3, 5, 7, 10, 13],
-    [2, 4, 6, 8, 11, 14],
-    [0, 5, 7, 10, 13, 16],
-    [0, 0, 10, 13, 16, 20],
-    [0, 0, 0, 15, 18, 22],
-    [0, 0, 0, 0, 20, 25],
+    [2, 3, 5, 7, 10, 13, 16, 20],
+    [2, 4, 6, 8, 11, 14, 18, 23],
+    [0, 5, 7, 10, 13, 16, 20, 25],
+    [0, 0, 10, 13, 16, 20, 25, 31],
+    [0, 0, 0, 15, 18, 22, 28, 35],
+    [0, 0, 0, 0, 20, 25, 31, 39],
+    [0, 0, 0, 0, 0, 28, 35, 44],
+    [0, 0, 0, 0, 0, 0, 38, 48],
   ],
-  pixels: [3465, 7600, 12370, 18850, 29700, Infinity],
-  rings: [35, 55, 75, 100, 137.5, 175],
+  pixels: [3465, 7600, 12370, 18850, 29700, 46800, 73700, Infinity],
+  rings: [35, 55, 75, 100, 137.5, 175, 222.5, 283.5],
+  buildPoints: [100, 100, 100, 100, 100, 100, 150, 200],
 };
 
 function sameNumbers(actual: readonly number[], expected: readonly number[]) {
@@ -46,7 +52,7 @@ function sameNumbers(actual: readonly number[], expected: readonly number[]) {
 }
 
 describe('tier and level tables', () => {
-  test('the derived constants hold exactly the old values', () => {
+  test('the derived constants hold exactly the table values', () => {
     // The old bar lengths are now the growth bar lengths.
     sameNumbers(GROWTH_LENGTH, FROZEN.maxLife);
     sameNumbers(CLASS_SPEED, FROZEN.speed);
@@ -55,6 +61,26 @@ describe('tier and level tables', () => {
     sameNumbers(CLASS_RINGS, FROZEN.rings);
     expect(GUN_BUDGET.length).toBe(FROZEN.gunBudget.length);
     FROZEN.gunBudget.forEach((row, i) => sameNumbers(GUN_BUDGET[i], row));
+  });
+
+  test('the build point cap is per tier: 100 up to tier 6, then 150 and 200', () => {
+    sameNumbers(
+      TIERS.map((t) => t.buildPoints),
+      FROZEN.buildPoints,
+    );
+    FROZEN.buildPoints.forEach((cap, i) => expect(buildPointsCap(i + 1)).toBe(cap));
+    // Outside the table the nearest row answers.
+    expect(buildPointsCap(0)).toBe(100);
+    expect(buildPointsCap(9)).toBe(200);
+  });
+
+  test('tier 7 and 8 pushes come from a table, tiers 1 to 6 keep their formulas', () => {
+    for (let tier = 1; tier <= 6; tier++) {
+      expect(spikePush(tier)).toBe(8 - tier);
+      expect(repulsorPush(tier)).toBe(15 - 2 * tier);
+    }
+    expect([spikePush(7), spikePush(8)]).toEqual([1.5, 1.1]);
+    expect([repulsorPush(7), repulsorPush(8)]).toEqual([2.1, 1.5]);
   });
 
   test("the editor's largest extent is the last ring of the table", () => {
@@ -67,17 +93,17 @@ describe('tier and level tables', () => {
     expect(validPlacement(at(last + 1), TIER_COUNT, TIER_COUNT)).toBe(false);
   });
 
-  test('the counts come from the table and are 6 tiers and 7 levels today', () => {
+  test('the counts come from the table: 8 tiers, 7 levels until step 10 opens levels 7 and 8', () => {
     expect(TIER_COUNT).toBe(TIERS.length);
     expect(LEVEL_COUNT).toBe(LEVELS.length);
     expect(MAX_LEVEL).toBe(LEVELS.length - 1);
-    expect(TIER_COUNT).toBe(6);
+    expect(TIER_COUNT).toBe(8);
     expect(LEVEL_COUNT).toBe(7);
     expect(MAX_LEVEL).toBe(6);
   });
 
-  test('every tier has one weapon-point entry per level above 0', () => {
-    for (const tier of TIERS) expect(tier.gunPoints.length).toBe(MAX_LEVEL);
+  test('every tier lists a gun-point entry for each of the 8 levels above 0', () => {
+    for (const tier of TIERS) expect(tier.gunPoints.length).toBe(8);
   });
 
   test('the body size limit rises by tier and only the last tier has none', () => {

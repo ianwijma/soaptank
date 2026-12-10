@@ -1,10 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  EDITOR_BP_CAP,
-  editorStatsBar,
-  meterShare,
-  type EditorMeter,
-} from '../src/game/core/editor-stats-bar';
+import { editorStatsBar, meterShare, type EditorMeter } from '../src/game/core/editor-stats-bar';
 import { addressText } from '../src/game/core/app-frame';
 import type { TankPart } from '../src/game/core/types';
 import { costs, STARTER } from '../src/game/data/catalog';
@@ -27,7 +22,7 @@ describe('the new editor stats bar', () => {
   test('an empty enemy tank starts at the bottom of every number', () => {
     const bar = editorStatsBar([], false, 6);
     expect(bar.gp).toEqual({ used: 0, allowed: creatorBudget(1, 6, false), over: false });
-    expect(bar.bp).toEqual({ used: 0, allowed: EDITOR_BP_CAP, over: false });
+    expect(bar.bp).toEqual({ used: 0, allowed: 100, over: false });
     expect(bar.tier).toBe('Tier 1');
     // Only a player-role design has a level to be usable from.
     expect(bar.usableFrom).toBe('—');
@@ -82,7 +77,7 @@ describe('the new editor stats bar', () => {
       bar = editorStatsBar(heavy, true, 6);
     expect(bar.gp.used).toBeGreaterThan(bar.gp.allowed);
     expect(bar.gp.over).toBe(true);
-    expect(bar.bp.used).toBeGreaterThan(EDITOR_BP_CAP);
+    expect(bar.bp.used).toBeGreaterThan(bar.bp.allowed);
     expect(bar.bp.over).toBe(true);
   });
 

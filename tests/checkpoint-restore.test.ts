@@ -211,7 +211,7 @@ describe('restoreCheckpoint', () => {
     // Another stat-formula version is not a mismatch.
     expect(restoreCheckpoint({ ...checkpoint, statFormulaVersion: 99 }).ok).toBe(true);
     // Only one set of formulas exists. A second one must be chosen by the stored version here.
-    expect(STAT_FORMULA_VERSION).toBe(1);
+    expect(STAT_FORMULA_VERSION).toBe(2);
   });
 
   test('gives a typed failure for a malformed checkpoint, and never throws', () => {

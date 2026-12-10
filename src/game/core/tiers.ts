@@ -11,6 +11,8 @@ export interface TierRow {
   readonly ring: number;
   /** The most body pixels a tank of this tier may have. Absent: no upper limit. */
   readonly maxBodyPixels?: number;
+  /** The most build points (BP, the complexity cap) a tank of this tier may have. */
+  readonly buildPoints: number;
   /** Weapon points available at each level 1, 2, 3, … (one entry per level above 0). */
   readonly gunPoints: readonly number[];
 }
@@ -30,6 +32,29 @@ export const TIER_COUNT = TIERS.length;
 export const LEVEL_COUNT = LEVELS.length;
 /** The highest level: levels count from 0. */
 export const MAX_LEVEL = LEVEL_COUNT - 1;
+
+/**
+ * The most build points a tank of this tier may have. A tier outside the table reads the nearest
+ * row (the lowest for 0 or less, the highest above the table).
+ */
+export function buildPointsCap(tier: number): number {
+  return TIERS[Math.min(TIER_COUNT, Math.max(1, tier)) - 1].buildPoints;
+}
+
+/** Spike push multiplier of a hit tank of tier 7 and 8 (decision 50); tiers 1 to 6 use `8 - tier`. */
+const SPIKE_PUSH_HIGH_TIER: readonly number[] = [1.5, 1.1];
+/** Repulsor push multiplier of a hit tank of tier 7 and 8 (decision 51); tiers 1 to 6 use `15 - 2 * tier`. */
+const REPULSOR_PUSH_HIGH_TIER: readonly number[] = [2.1, 1.5];
+
+/** How hard a spike hit pushes a tank of this tier: `8 - tier` up to tier 6, a table above. */
+export function spikePush(tier: number): number {
+  return tier <= 6 ? 8 - tier : SPIKE_PUSH_HIGH_TIER[Math.min(tier, 8) - 7];
+}
+
+/** How hard a repulsor pushes an enemy of this tier: `15 - 2 * tier` up to tier 6, a table above. */
+export function repulsorPush(tier: number): number {
+  return tier <= 6 ? 15 - 2 * tier : REPULSOR_PUSH_HIGH_TIER[Math.min(tier, 8) - 7];
+}
 
 /** The run's highest level before workstream I's unlock. Every level cap reads this. */
 export const PLAYER_MAX_LEVEL = 6;

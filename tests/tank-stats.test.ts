@@ -6,11 +6,14 @@ import { difficulty } from '../src/game/data/catalog';
 import {
   DENSITY_CAP,
   HEALTH_DIVISOR,
+  ENEMY_TIER_SPEED,
   MAX_HEALTH,
   MAX_REWARD,
+  PLAYER_HEALTH_FACTOR,
   STAT_FORMULA_VERSION,
   WEAPON_LOAD_CAP,
   tankStats,
+  weaponPointsAllowed,
   type StatPart,
   type TankRole,
 } from '../src/game/simulation/tank-stats';
@@ -133,8 +136,8 @@ const SYNTHETIC_EXAMPLES: [string, TankRole, Row][] = [
   ['scatter-100-tiny', 'player', [3200, 1, 103, 1, 1.5, 'aim', 5, 0, 1]],
   ['one-bubble-6-mg', 'enemy', [180, 1, 1, 2.8, 4.2, 'velocity', 1, 42, 30]],
   ['one-bubble-6-mg', 'player', [180, 1, 50, 1, 1.5, 'aim', 1, 42, 30]],
-  ['monster-400', 'enemy', [200902, 6, 1000, 0.15, 0.225, 'velocity', 500, 400, 244]],
-  ['monster-400', 'player', [200902, 6, 1000, 0.3, 0.45, 'velocity', 500, 400, 244]],
+  ['monster-400', 'enemy', [200902, 8, 2500, 0.08, 0.12, 'velocity', 500, 400, 246]],
+  ['monster-400', 'player', [200902, 8, 2500, 0.17, 0.255, 'velocity', 500, 400, 246]],
   ['hidden-399-dots', 'enemy', [3491, 2, 1, 0.9, 1.35, 'velocity', 1, 0, -1]],
   ['hidden-399-dots', 'player', [3491, 2, 50, 0.9, 1.35, 'aim', 1, 0, -1]],
   ['hidden-99-small', 'enemy', [3491, 2, 1, 0.9, 1.35, 'velocity', 1, 0, -1]],
@@ -143,7 +146,7 @@ const SYNTHETIC_EXAMPLES: [string, TankRole, Row][] = [
   ['hidden-ring-396', 'player', [30622, 6, 50, 0.3, 0.45, 'velocity', 16, 21, 12]],
 ];
 const expected = (row: Row) => ({
-  version: 1,
+  version: 2,
   size: row[0],
   tier: row[1],
   health: row[2],
@@ -157,8 +160,8 @@ const expected = (row: Row) => ({
 
 // Today's player speed factor per tier (tiers.json), written out: changing it changes the stats
 // of formula version 1, so it must show here.
-const PLAYER_SPEED = [1, 0.9, 0.8, 0.45, 0.4, 0.3];
-const PLAYER_TURN_RATE = [1.5, 1.35, 1.2, 0.675, 0.6, 0.45];
+const PLAYER_SPEED = [1, 0.9, 0.8, 0.45, 0.4, 0.3, 0.225, 0.17];
+const PLAYER_TURN_RATE = [1.5, 1.35, 1.2, 0.675, 0.6, 0.45, 0.3375, 0.255];
 
 // The 43 built-in enemies in the enemy role: name -> [health, speed, reward, difficulty].
 // Written out so that any formula change shows as a diff of this table.
@@ -209,8 +212,8 @@ const ENEMY_SNAPSHOT: Record<string, [number, number, number, number]> = {
 };
 
 describe('stored examples', () => {
-  test('the formula version is 1', () => {
-    expect(STAT_FORMULA_VERSION).toBe(1);
+  test('the formula version is 2', () => {
+    expect(STAT_FORMULA_VERSION).toBe(2);
   });
   for (const [name, id, role, row] of BUILT_IN_EXAMPLES)
     test(`${name} as ${role}`, () => {
@@ -238,7 +241,8 @@ describe('built-in tanks', () => {
     expect(all.length).toBe(75);
     for (const tank of all) {
       const result = stats(tank.parts, tank.avatar ? 'player' : 'enemy');
-      expect(result.tier).toBe(tank.classId);
+      // The boss keeps its hand-set class 6; its build calculates to tier 8 (decision 49).
+      expect(result.tier).toBe(BOSSES.includes(tank) ? 8 : tank.classId);
       expect(result.size).toBe(bodySize(tank.parts));
     }
   });
@@ -252,8 +256,29 @@ describe('built-in tanks', () => {
       expect(result.facing).toBe(tank.classId <= 3 ? 'aim' : 'velocity');
     }
   });
-  test('the weapon load caps are today’s level-6 gun budgets', () => {
-    expect(WEAPON_LOAD_CAP).toEqual(TIERS.map((t) => t.gunPoints[t.gunPoints.length - 1]));
+  test('the weapon load caps are the level-6 gun budgets of tiers 1 to 6 and level 8 of 7 and 8', () => {
+    expect(WEAPON_LOAD_CAP).toEqual([13, 14, 16, 20, 22, 25, 44, 48]);
+    TIERS.forEach((t, i) => expect(WEAPON_LOAD_CAP[i]).toBe(t.gunPoints[i < 6 ? 5 : 7]));
+  });
+  test('the health cap is 2500 and tiers 7 and 8 take the tier 6 health factor and speeds', () => {
+    expect(MAX_HEALTH).toBe(2500);
+    expect(PLAYER_HEALTH_FACTOR).toEqual([2.78, 2.38, 1.95, 1.23, 1.32, 2.61, 2.61, 2.61]);
+    expect(ENEMY_TIER_SPEED).toEqual([2.8, 0.9, 0.5, 0.2, 0.2, 0.15, 0.11, 0.08]);
+    // A huge build reaches tier 8 and a health above the old cap of 1000.
+    const huge = tankStats({ parts: SYNTHETIC['monster-400'], role: 'enemy' });
+    expect(huge.tier).toBe(8);
+    expect(huge.speed).toBe(0.08);
+    expect(huge.health).toBeGreaterThan(1000);
+    expect(huge.health).toBeLessThanOrEqual(MAX_HEALTH);
+    const player = tankStats({ parts: SYNTHETIC['monster-400'], role: 'player' });
+    expect(player.speed).toBe(0.17);
+    expect(player.facing).toBe('velocity');
+  });
+  test('an enemy of every tier may carry one and a half times the level-8 budget', () => {
+    TIERS.forEach((t, i) =>
+      expect(weaponPointsAllowed(i + 1, 'enemy', 0)).toBe(Math.floor(t.gunPoints[7] * 1.5)),
+    );
+    expect(weaponPointsAllowed(8, 'enemy', 3)).toBe(72);
   });
   test('the 43 enemies match the snapshot', () => {
     expect(ENEMIES.length).toBe(43);

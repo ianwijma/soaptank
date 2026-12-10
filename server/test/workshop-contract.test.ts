@@ -130,7 +130,7 @@ describe('the client reads what the server answers', () => {
       id: made.id,
       latestVersion: 2,
       uses: { total: 7, recent: 7 },
-      version: { version: 2, changeNote: 'More guns', code: made.code, statsVersion: 1 },
+      version: { version: 2, changeNote: 'More guns', code: made.code, statsVersion: 2 },
     });
     expect(latest.versions.map((v) => v.version)).toEqual([1, 2]);
     expect(latest.version.stats).toHaveProperty('enemy');

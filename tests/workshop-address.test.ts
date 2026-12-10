@@ -48,7 +48,7 @@ test('"All" is a tier of its own, and no tier in the address is a different thin
 });
 
 test('a filter that means nothing is dropped, so a link with junk reads as the list', () => {
-  for (const bad of ['?tier=0', '?tier=7', '?tier=2.5', '?tier=abc', '?tier=', '?tier=01']) {
+  for (const bad of ['?tier=0', '?tier=9', '?tier=2.5', '?tier=abc', '?tier=', '?tier=01']) {
     expect(parseWorkshopPlace('/workshop', bad), bad).toEqual(BROWSE_PLACE);
   }
   expect(parseWorkshopPlace('/workshop', '?type=any&sort=best&x=1&q=')).toEqual(BROWSE_PLACE);

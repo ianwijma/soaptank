@@ -77,6 +77,16 @@ export function tankRadius(design: TankDesign) {
 export function gunBudget(classId: number, level: number) {
   return GUN_BUDGET[classId - 1]?.[Math.max(0, level - 1)] ?? 0;
 }
+/** Enemy weapon points are this much of the tier's top-level gun budget (decision 41). */
+export const ENEMY_BUDGET_FACTOR = 1.5;
+/**
+ * The weapon points an enemy tank of this tier may carry: one and a half times the budget at the
+ * last level the gun table lists (its length, not `MAX_LEVEL`), for every tier.
+ */
+export function enemyGunBudget(classId: number) {
+  const levels = GUN_BUDGET[classId - 1]?.length ?? 0;
+  return Math.floor(gunBudget(classId, levels) * ENEMY_BUDGET_FACTOR);
+}
 export function isSupport(t: TankDesign) {
   return t.parts.some((p) => [4003, 4024, 6002].includes(p.type));
 }

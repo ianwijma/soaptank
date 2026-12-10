@@ -1,7 +1,7 @@
 import type { TankPart } from '../core/types';
 import { weaponPointsAllowed } from './tank-stats';
 import { CLASS_RINGS } from '../core/constants';
-import { PLAYER_MAX_CLASS } from '../core/tiers';
+import { buildPointsCap, PLAYER_MAX_CLASS } from '../core/tiers';
 import { costs, partById } from '../data/catalog';
 import { invalidParts } from './editor-transform';
 
@@ -83,7 +83,7 @@ export function creatorEditError(
   budget: number,
 ): CreatorEditError {
   const total = costs(parts);
-  if (Math.max(0, total.bp) > 100) return 6;
+  if (Math.max(0, total.bp) > buildPointsCap(classId)) return 6;
   if (maxClass < PLAYER_MAX_CLASS && classId > maxClass) return 1;
   if (((budget - Math.max(0, total.gp)) | 0) < 0) return 2;
   if (classId > maxClass) return 5;

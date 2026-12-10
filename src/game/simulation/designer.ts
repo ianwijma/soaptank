@@ -1,9 +1,9 @@
 import * as exactMath from '../core/exact-math';
 import { creatorSavePrerequisite } from '../core/creator-save';
 import { CLASS_PIXELS, CLASS_RINGS, MAX_RING } from '../core/constants';
-import { costs, gunBudget, partById } from '../data/catalog';
+import { costs, enemyGunBudget, gunBudget, partById } from '../data/catalog';
 import { partUnlocked } from '../core/part-unlocks';
-import { MAX_LEVEL, PLAYER_MAX_CLASS } from '../core/tiers';
+import { buildPointsCap, PLAYER_MAX_CLASS } from '../core/tiers';
 import type { TankDesign, TankPart } from '../core/types';
 // Placement checks the rectangular selection area for classes 5/6; save validation
 // separately checks the max-class ring for classes 1..5.
@@ -33,10 +33,9 @@ export function validateBuild(
     design.parts.some((p) => partExtent(p) > CLASS_RINGS[maxClass - 1])
   )
     errors.push(`Place every part inside the Tier ${maxClass} ring.`);
-  if (bp > 100) errors.push('Exceeds maximum complexity (100 BP).');
-  const budget = design.avatar
-    ? gunBudget(design.classId, level)
-    : Math.floor(gunBudget(design.classId, MAX_LEVEL) * 1.5);
+  const bpCap = buildPointsCap(design.classId);
+  if (bp > bpCap) errors.push(`Exceeds maximum complexity (${bpCap} BP).`);
+  const budget = design.avatar ? gunBudget(design.classId, level) : enemyGunBudget(design.classId);
   if (gp > budget) errors.push(`Not enough Gun Points: ${gp} / ${budget}.`);
   const behaviors = new Set(
     design.parts.filter((p) => p.type >= 6000 && p.type < 7000).map((p) => p.type),

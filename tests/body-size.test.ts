@@ -91,7 +91,10 @@ test('the circle table equals a fresh walk of the class pose', () => {
 
 test('every built-in tank gets its stored tier', () => {
   expect(TANKS).toHaveLength(75);
-  const wrong = TANKS.filter((t) => classFromPixelCount(bodySize(t.parts)) !== t.classId);
+  // The boss keeps its hand-set class 6; its build calculates to tier 8 (decision 49).
+  const wrong = TANKS.filter(
+    (t) => !BOSSES.includes(t) && classFromPixelCount(bodySize(t.parts)) !== t.classId,
+  );
   expect(wrong.map((t) => t.name)).toEqual([]);
 });
 

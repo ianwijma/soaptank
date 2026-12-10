@@ -33,9 +33,10 @@ test('recording an upgrade caps the class allowance at the top tier', () => {
   expect(allowance.value).toBe(6);
 });
 
-test('a saved design accepts class 6 and rejects class 7', () => {
+test('a saved design accepts classes 1 to 8 and rejects class 9', () => {
   expect(validateDesign({ ...STARTER, classId: 6 })).toBe(true);
-  expect(validateDesign({ ...STARTER, classId: 7 })).toBe(false);
+  expect(validateDesign({ ...STARTER, classId: 8 })).toBe(true);
+  expect(validateDesign({ ...STARTER, classId: 9 })).toBe(false);
   expect(validateDesign({ ...STARTER, classId: 0 })).toBe(false);
 });
 

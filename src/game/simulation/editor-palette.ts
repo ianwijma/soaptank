@@ -1,5 +1,6 @@
 import type { PartDefinition } from '../core/types';
 import { partUnlocked } from '../core/part-unlocks';
+import { buildPointsCap } from '../core/tiers';
 
 export interface PaletteContext {
   avatar: boolean;
@@ -16,7 +17,7 @@ export type AffordabilityReason =
 /** The affordability update checks one object, independently of symmetry and locks. */
 export function paletteState(part: PartDefinition, context: PaletteContext) {
   let reason: AffordabilityReason = null;
-  if (context.bp + part.bp > 100) reason = 'complexity';
+  if (context.bp + part.bp > buildPointsCap(context.classId)) reason = 'complexity';
   else if (part.gp > context.budget - context.gp) reason = 'gun-points';
   else if (
     part.classCost &&
@@ -41,10 +42,14 @@ export function orderedPalette(parts: readonly PartDefinition[], context: Palett
   );
 }
 
-export function affordabilityHint(part: PartDefinition, reason: AffordabilityReason) {
+export function affordabilityHint(
+  part: PartDefinition,
+  reason: AffordabilityReason,
+  tier: number = 1,
+) {
   switch (reason) {
     case 'complexity':
-      return 'Exceeds maximum complexity (100 BP).';
+      return `Exceeds maximum complexity (${buildPointsCap(tier)} BP).`;
     case 'gun-points':
       return 'Not enough Gun Points.';
     case 'minimum-class':
