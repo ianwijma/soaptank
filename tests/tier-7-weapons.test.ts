@@ -153,6 +153,22 @@ test('Prism Beam holds three beams at -15, 0 and +15 degrees that reach 520 pixe
   expect(world.player.guns[0].beamRefs).toBeUndefined();
 });
 
+test('Cluster Barrage bursts into its seekers on the first enemy it hits, before the fuse (decision 59)', () => {
+  const { world } = setup(3018, 60);
+  world.fireGun(world.player, world.player.guns[0], east);
+  const shell = world.bullets[0];
+  expect(shell.kind).toBe('cluster');
+  let frames = 0;
+  while (!shell.dead && frames < 39) {
+    step(world, 1);
+    frames++;
+  }
+  expect(shell.dead).toBe(true);
+  expect(frames).toBeLessThan(40);
+  // The ring is born next to the enemy, so some seekers may have landed in the same frame.
+  expect(live(world, 'seeker').length).toBeGreaterThan(0);
+});
+
 test('Cluster Barrage fires a heavy shell that bursts after 40 frames into 6 homing seekers', () => {
   const { world, enemy } = setup(3018, 380);
   enemy.y = 150;
