@@ -263,6 +263,14 @@ function readRun(world: World): Checkpoint {
   const { rng, unlockedParts } = world.keptDraws;
   const { player, currentWrapper } = world;
   const roster = world.roster.snapshot();
+  // A boss destroyed on this very frame is still a queued removal: its id is not in
+  // `fallenBossId` yet, and the tank is not captured, so the id is kept from the queue here.
+  const fallen =
+    world.fallenBossId ??
+    world
+      .runtimeFor(currentWrapper)
+      .enemyRemovals.find((tank) => tank.boss && currentWrapper.enemies.includes(tank))?.design.id ??
+    null;
   return {
     version: CHECKPOINT_VERSION,
     statFormulaVersion: STAT_FORMULA_VERSION,
@@ -316,7 +324,7 @@ function readRun(world: World): Checkpoint {
       triggered: world.bossTriggered,
       defeated: world.bossDefeated,
       beaten: [...world.bossesBeaten],
-      ...(world.fallenBossId !== null && { fallen: world.fallenBossId }),
+      ...(fallen !== null && { fallen }),
     },
     enemySources: {
       localTanks: world.localTanks.map(copyDesign),

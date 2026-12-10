@@ -182,6 +182,21 @@ describe('saving during the fight', () => {
     return result.world;
   }
 
+  test('a save on the frame the boss is destroyed keeps its win and badge', () => {
+    const { world, boss } = hiveWorld();
+    world.enemyFire = false;
+    boss.reward = 0;
+    world.damage(boss, 1e9);
+    // The removal is queued, not flushed: the capture happens before the next step.
+    expect(boss.dead).toBe(true);
+    const back = reload(world);
+    back.enemyFire = false;
+    for (let i = 0; i < 300 && back.mode === 'playing'; i++) back.step(emptyInput());
+    expect(back.mode).not.toBe('playing');
+    expect(back.achievements.has(HIVE_BADGE)).toBe(true);
+    expect(back.bossesBeaten).toEqual(['B10000001', HIVE_MOTHER_ID]);
+  });
+
   test('the escort rings already called are not called again after Continue', () => {
     const { world, boss } = hiveWorld();
     world.enemyFire = false;
