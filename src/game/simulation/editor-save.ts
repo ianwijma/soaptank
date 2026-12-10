@@ -6,7 +6,12 @@ import { editorSaveCheck } from './editor-validation';
  * What a save request answers: the saved tank, nothing (an empty submission), or a refusal with
  * the message to show (the World would not install the build). A refusal stores nothing.
  */
-export type CreatorSaveResult = TankDesign | { refused: string } | undefined;
+export type CreatorSaveResult =
+  | TankDesign
+  | { refused: string }
+  /** Kept in the library for this session only: the device cannot store it (`MEMORY_ONLY_MESSAGE`). */
+  | { memoryOnly: TankDesign }
+  | undefined;
 
 /** Shown when a save is asked of a build with nothing in it. */
 export const EMPTY_CREATOR_SUBMISSION = 'You cannot submit tanks with nothing in them...Thanks!';
@@ -38,6 +43,14 @@ export const EDITOR_NAME_MAX = 25;
  * tank is not saved and Save can be pressed again.
  */
 export const SAVE_FAILED_MESSAGE = 'The tank could not be saved on this device. Try Save again.';
+
+/**
+ * Shown after a Save when the browser's storage cannot be used at all (the profile lives only in
+ * memory, decision 230): the tank is in the library for this session and can be played and
+ * published, but it is not on the device.
+ */
+export const MEMORY_ONLY_MESSAGE =
+  'The tank is kept until this tab closes. It is not stored on this device.';
 
 /** Shown when Save is pressed on a tank without a name. */
 export const NAME_REQUIRED_MESSAGE = 'Give the tank a name to save it.';
