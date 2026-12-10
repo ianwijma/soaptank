@@ -26,6 +26,7 @@ const INVENTORY: Record<string, Kind> = {
   bossTriggered: 'plain',
   bossDefeated: 'plain',
   bossesBeaten: 'plain',
+  fallenBossId: 'plain',
   secondaryCounter: 'plain',
   uid: 'plain',
   pinataCount: 'plain',

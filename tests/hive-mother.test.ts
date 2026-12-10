@@ -4,6 +4,8 @@ import { fieldRadius } from '../src/game/core/field-radius';
 import { Random } from '../src/game/core/math';
 import { BOSSES } from '../src/game/data/catalog';
 import { moveActor } from '../src/game/simulation/actor-movement';
+import { captureCheckpoint } from '../src/game/simulation/checkpoint';
+import { restoreCheckpoint } from '../src/game/simulation/checkpoint-restore';
 import {
   HIVE_BADGE,
   HIVE_ESCORT_COUNT,
@@ -168,6 +170,56 @@ describe('phases', () => {
     expect(tiers(world)).toHaveLength(2 * HIVE_ESCORT_COUNT);
     frames(world, 10);
     expect(tiers(world)).toHaveLength(2 * HIVE_ESCORT_COUNT);
+  });
+});
+
+describe('saving during the fight', () => {
+  function reload(world: World) {
+    const saved = captureCheckpoint(world);
+    if (!saved.safe) throw new Error(saved.reason);
+    const result = restoreCheckpoint(JSON.parse(JSON.stringify(saved.checkpoint)));
+    if (!result.ok) throw new Error(result.reason);
+    return result.world;
+  }
+
+  test('the escort rings already called are not called again after Continue', () => {
+    const { world, boss } = hiveWorld();
+    world.enemyFire = false;
+    boss.life = boss.maxLife * 0.5;
+    frames(world, 1);
+    expect(boss.escortRings).toBe(1);
+    const back = reload(world);
+    back.enemyFire = false;
+    const again = back.field.enemies.find((tank) => tank.boss)!;
+    expect(again.escortRings).toBe(1);
+    const count = back.field.enemies.length;
+    frames(back, 10);
+    expect(back.field.enemies.length).toBe(count);
+    again.life = again.maxLife * 0.2;
+    frames(back, 1);
+    expect(back.field.enemies.length).toBe(count + HIVE_ESCORT_COUNT);
+  });
+
+  test('a save between the boss and its last escort still ends in the win screen and badge', () => {
+    const { world, boss } = hiveWorld();
+    world.enemyFire = false;
+    boss.life = boss.maxLife * 0.2;
+    frames(world, 2);
+    boss.reward = 0;
+    world.damage(boss, 1e9);
+    frames(world, 5);
+    expect(world.field.enemies.some((tank) => tank.boss)).toBe(false);
+    expect(world.mode).toBe('playing');
+    const back = reload(world);
+    back.enemyFire = false;
+    for (const escort of [...back.field.enemies]) {
+      escort.reward = 0;
+      back.kill(escort);
+    }
+    for (let i = 0; i < 300 && back.mode === 'playing'; i++) back.step(emptyInput());
+    expect(back.mode).not.toBe('playing');
+    expect(back.achievements.has(HIVE_BADGE)).toBe(true);
+    expect(back.bossesBeaten).toEqual(['B10000001', HIVE_MOTHER_ID]);
   });
 });
 

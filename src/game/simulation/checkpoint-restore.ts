@@ -71,6 +71,7 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
   world.bossTriggered = checkpoint.boss.triggered;
   world.bossDefeated = checkpoint.boss.defeated;
   world.bossesBeaten = [...checkpoint.boss.beaten];
+  world.fallenBossId = checkpoint.boss.fallen ?? null;
 
   // Equal designs are one object, so their stats are worked out once.
   const designs = new Map<string, TankDesign>();
@@ -182,6 +183,7 @@ function buildNpc(
   );
   tank.rotation = saved.rotation;
   tank.reward = saved.reward;
+  if (saved.escortRings) tank.escortRings = saved.escortRings;
   tank.hiddenParts = new Set(saved.hiddenParts);
   tank.removedParts = new Set(saved.removedParts);
   for (const key of saved.removedParts) removeTankChild(tank, `part:${key}`);

@@ -450,7 +450,7 @@ export class World {
   /** The ids of the bosses beaten in this run, in the order they fell. Saved in the checkpoint. */
   bossesBeaten: string[] = [];
   /** The id of the boss removed in the field being completed; read once by `completeField`. */
-  private fallenBossId: string | null = null;
+  fallenBossId: string | null = null;
   /** The wave arena the player is in or on the way to, if any. Never saved. */
   waveArena: WaveArena | null = null;
   /** Map keys of wave arenas that were left unfinished: met again, they start over (never saved). */

@@ -102,6 +102,7 @@ const npc = shape<CheckpointNpc>({
   design,
   boss: boolean,
   pinata: optional(boolean),
+  escortRings: optional(integer(0, 2)),
   life: number,
   maxLife: number,
   reward: number,
@@ -205,6 +206,7 @@ const checkpoint = shape<Checkpoint>({
     triggered: boolean,
     defeated: boolean,
     beaten: list(string, 0, BOSS_ID_LIMIT),
+    fallen: optional(string),
   }),
   enemySources: shape<Checkpoint['enemySources']>({
     localTanks: list(design, 0, SAFETY_MAX_SAVED_TANKS),

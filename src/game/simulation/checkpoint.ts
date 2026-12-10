@@ -29,6 +29,8 @@ export interface CheckpointNpc extends Vec {
   boss: boolean;
   /** Present and true for the piñata; its `reward` is the one it was spawned with. */
   pinata?: boolean;
+  /** The Hive Mother only: the escort rings it has called. Present when above 0. */
+  escortRings?: number;
   life: number;
   maxLife: number;
   reward: number;
@@ -103,6 +105,8 @@ export interface Checkpoint {
     defeated: boolean;
     /** The ids of the bosses beaten in this run. */
     beaten: string[];
+    /** The boss that has fallen in the field being completed, until the field's last enemy goes. */
+    fallen?: string;
   };
   enemySources: {
     localTanks: TankDesign[];
@@ -187,6 +191,7 @@ function copyNpc(tank: Tank, place: Vec & { rotation: number }, player: Tank): C
     design: copyDesign(tank.design),
     boss: tank.boss,
     ...(tank.pinata && { pinata: true }),
+    ...(tank.escortRings && { escortRings: tank.escortRings }),
     life: tank.life,
     maxLife: tank.maxLife,
     reward: tank.reward,
@@ -311,6 +316,7 @@ function readRun(world: World): Checkpoint {
       triggered: world.bossTriggered,
       defeated: world.bossDefeated,
       beaten: [...world.bossesBeaten],
+      ...(world.fallenBossId !== null && { fallen: world.fallenBossId }),
     },
     enemySources: {
       localTanks: world.localTanks.map(copyDesign),
