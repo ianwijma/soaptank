@@ -197,6 +197,28 @@ describe('a name is trimmed on every way into the library', () => {
     const result = keepRemovedProfile(profile, [{ id: 'gone_1' }]);
     expect(result.kept[0].name).toBe('Spaced  Out');
   });
+  test('a workshop name cut to 100 characters is trimmed after the cut, as an account name is', () => {
+    const name = `${'a'.repeat(99)} b`;
+    const result = copySubscription(libraryWithMine(), { ...subscription, name }, 9);
+    expect(result.status === 'copied' && result.tank.name).toBe('a'.repeat(99));
+  });
+  test('a removed tank still matches the own tank stored with spaces around its name (no second copy)', () => {
+    const copied = copySubscription(libraryWithMine(), subscription, 9);
+    if (copied.status !== 'copied') throw new Error('expected a copy');
+    // The tank as an older game stored it: the same build, its name with spaces around it.
+    const stored = copied.profile.tanks.map((tank) =>
+      tank.id === copied.tank.id ? { ...tank, name: ` ${tank.name} ` } : tank,
+    );
+    const profile = {
+      ...copied.profile,
+      tanks: stored,
+      subscriptions: [{ ...subscription, id: 'gone_1' }],
+    };
+    const result = keepRemovedProfile(profile, [{ id: 'gone_1' }]);
+    expect(result.kept).toHaveLength(0);
+    expect(result.profile.tanks).toHaveLength(profile.tanks.length);
+    expect(result.profile.subscriptions).toHaveLength(0);
+  });
   test('a cut that leaves a space at the end is trimmed again', () => {
     const name = `${'a'.repeat(99)} b`;
     const held: LibraryTank = { id: 'acct_1', name, code: OTHER_CODE, createdAt: 1 };

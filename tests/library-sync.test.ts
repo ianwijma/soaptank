@@ -392,6 +392,47 @@ describe('two devices changing the same tank', () => {
   });
 });
 
+// Decision 224: a name that comes down from the account is stored trimmed. The next pass must see
+// nothing to do: no second upload, no copy.
+describe('a name with spaces around it in the account', () => {
+  test('a tank pulled down with it is stored trimmed, and the next pass leaves both sides alone', async () => {
+    const account = new Account();
+    account.tanks.push({ id: 'r9', name: '  Padded  Name ', code: codeOf(5), createdAt: T0 });
+    const b = new Device(account, 'pb');
+    expect(await b.sync()).toMatchObject({ status: 'done', pulled: 1, pushed: 0 });
+    expect(b.names()).toEqual(['Padded  Name']);
+    account.calls = [];
+    expect(await b.sync()).toMatchObject({ pulled: 0, pushed: 0, deleted: 0, both: 0 });
+    expect(account.calls).toEqual(['list']);
+    expect(b.profile.tanks).toHaveLength(1);
+    expect(account.tanks).toHaveLength(1);
+    // Another device that pulls it ends with one tank as well.
+    const c = new Device(account, 'pc');
+    await c.sync();
+    expect(c.names()).toEqual(['Padded  Name']);
+    expect(accountNames(account)).toEqual(['  Padded  Name ']);
+  });
+
+  test('a replace from the account takes the name trimmed, and the next pass is quiet', async () => {
+    const account = new Account();
+    const a = new Device(account, 'pa');
+    const b = new Device(account, 'pb');
+    a.save(1, 'Pops', T0);
+    await a.sync();
+    await b.sync();
+    // The account's tank changes (its own copy of the name has spaces around it).
+    account.clock = T0 + HOUR;
+    Object.assign(account.tanks[0]!, { name: '  Pops  Two ', createdAt: T0 + HOUR });
+    expect(await b.sync()).toMatchObject({ pulled: 1, pushed: 0, both: 0 });
+    expect(b.names()).toEqual(['Pops  Two']);
+    account.calls = [];
+    expect(await b.sync()).toMatchObject({ pulled: 0, pushed: 0, deleted: 0, both: 0 });
+    expect(account.calls).toEqual(['list']);
+    expect(b.profile.tanks).toHaveLength(1);
+    expect(account.tanks).toHaveLength(1);
+  });
+});
+
 describe('while a pass runs', () => {
   /** Two linked tanks, Y first (so its step runs before X's), and a hook that edits X during Y's. */
   async function setup() {

@@ -3,7 +3,8 @@ import { subscribedKey } from '../core/library-order';
 import { subscriptionOfId, subscriptionTankId, type Subscription } from '../core/subscriptions';
 import type { Profile, TankDesign } from '../core/types';
 import { EXISTS_MAX_IDS, isWorkshopId } from '../core/workshop-api';
-import { OWN_NAME_MAX } from '../core/profile-validation';
+import { savedTankName } from '../simulation/editor-save';
+import { cutName } from './account-library';
 import { queueKeptNote } from './kept-notes';
 import { copySubscription, subscriptionDesign, unsubscribeProfile } from './workshop-library';
 import { WorkshopError, workshop, type WorkshopClient } from './workshop-client';
@@ -217,10 +218,14 @@ export function keepAndTell(
   return names;
 }
 
-/** The same tank: the name an own tank can keep and the same build, whichever code wrote it. */
+/**
+ * The same tank: the name an own tank can keep (a copy is named by `cutName`: trimmed, cut,
+ * trimmed) and the same build, whichever code wrote it. The own tank's name is trimmed too, so a
+ * name stored with spaces around it (before decision 224) still matches.
+ */
 function sameTank(own: TankDesign, design: TankDesign): boolean {
   return (
-    own.name === design.name.slice(0, OWN_NAME_MAX) &&
+    savedTankName(own.name) === cutName(design.name) &&
     own.avatar === design.avatar &&
     JSON.stringify(own.parts) === JSON.stringify(design.parts)
   );
