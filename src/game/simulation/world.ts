@@ -1897,6 +1897,8 @@ export class World {
     } else {
       next.scale = stored.scale;
       next.cleared = this.fields.get(`${col},${row}`)?.cleared ?? false;
+      // A boss field stays one when it is left and met again.
+      next.boss = this.fields.get(`${col},${row}`)?.boss ?? false;
       next.enemies = this.cache.restore(stored);
       for (const tank of next.enemies) this.attachActor(tank, next);
       // Cached attachment resets only the offensive primary target.
