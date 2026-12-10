@@ -70,6 +70,8 @@ export interface Checkpoint {
   pinataRng?: number;
   /** The state of the upgrade screen's suggestion generator; a save without it starts from the seed. */
   suggestRng?: number;
+  /** The map cells (`col,row`) of wave arenas that were left unfinished: met again, they start over. */
+  arenaSites?: string[];
   level: number;
   /** The player's tank of every level the run has had one for. */
   history: TankDesign[];
@@ -277,6 +279,7 @@ function readRun(world: World): Checkpoint {
     rng,
     pinataRng: world.pinataRng.state,
     suggestRng: world.suggestRng.state,
+    arenaSites: [...world.arenaSites],
     level: world.progression.level,
     history: world.progression.history.map(copyDesign),
     tank: {

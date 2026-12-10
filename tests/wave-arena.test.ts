@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { captureCheckpoint } from '../src/game/simulation/checkpoint';
+import { restoreCheckpoint } from '../src/game/simulation/checkpoint-restore';
 import { FIELD_RADIUS } from '../src/game/core/constants';
 import { fieldRadius } from '../src/game/core/field-radius';
 import { waveCounterText } from '../src/game/core/hud';
@@ -223,6 +224,28 @@ test('dying inside throws the tank out and the arena starts over when met again'
   expect(world.field.enemies).toHaveLength(0);
   frames(world, 1);
   expect(world.field.enemies).toHaveLength(6);
+});
+
+test('a reload after a death in the arena keeps the arena: it starts over when met again (decision 46)', () => {
+  const world = arenaWorld();
+  frames(world, 1);
+  world.player.life = 0;
+  frames(world, 1);
+  while (world.transit) frames(world, 1);
+  expect(world.arenaSites.has('31,0')).toBe(true);
+  const saved = captureCheckpoint(world);
+  if (!saved.safe) throw new Error(saved.reason);
+  const result = restoreCheckpoint(JSON.parse(JSON.stringify(saved.checkpoint)));
+  if (!result.ok) throw new Error(result.reason);
+  const back = result.world;
+  expect(back.arenaSites.has('31,0')).toBe(true);
+  back.enemyFire = false;
+  // Met again, the cell is an arena at wave 0, not a normal wave or a boss.
+  back.mapPosition = { col: 30, row: 0 };
+  back.jump({ x: 1, y: 0 });
+  while (back.transit) frames(back, 1);
+  expect(back.waveArena).not.toBeNull();
+  expect(back.waveArena!.wave).toBe(0);
 });
 
 test('a death above level 0 downgrades the tank and still throws it out', () => {

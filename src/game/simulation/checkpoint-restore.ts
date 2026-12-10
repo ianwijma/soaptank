@@ -72,6 +72,8 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
   world.bossDefeated = checkpoint.boss.defeated;
   world.bossesBeaten = [...checkpoint.boss.beaten];
   world.fallenBossId = checkpoint.boss.fallen ?? null;
+  // A wave arena that was left unfinished stays an arena, and starts over, after a reload.
+  for (const site of checkpoint.arenaSites ?? []) world.arenaSites.add(site);
 
   // Equal designs are one object, so their stats are worked out once.
   const designs = new Map<string, TankDesign>();
