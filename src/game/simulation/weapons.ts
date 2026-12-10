@@ -1,4 +1,5 @@
-import { FIELD_RADIUS, SIMULATION_BOX } from '../core/constants';
+import { SIMULATION_BOX } from '../core/constants';
+import { fieldRadius } from '../core/field-radius';
 import * as exactMath from '../core/exact-math';
 import { angleTo, direction, distance, length, rotate } from '../core/math';
 import { fireDamageBeam } from './beams';
@@ -229,7 +230,7 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
       x: t.x + point.x - SIMULATION_BOX.cx,
       y: t.y + point.y - SIMULATION_BOX.cy,
     };
-    const limit = FIELD_RADIUS * world.currentWrapper.scale,
+    const limit = fieldRadius(world.currentWrapper),
       l = length(dest);
     if (l > limit) {
       dest.x *= limit / l;

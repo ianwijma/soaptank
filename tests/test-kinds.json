@@ -95,6 +95,7 @@
     "field-display.test.ts": "presentation",
     "field-population.test.ts": "presentation",
     "field-queries.test.ts": "presentation",
+    "field-radius.test.ts": "engine",
     "field-runtime.test.ts": "engine",
     "field-visit.test.ts": "engine",
     "forcefield-lifecycle.test.ts": "engine",

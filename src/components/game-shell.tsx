@@ -174,7 +174,7 @@ import {
 } from '@/game/core/editor-session';
 import { TankLibrary } from './tank-library';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
-import { classLimitForLevel } from '@/game/core/tiers';
+import { classLimitForLevel, PLAYER_MAX_LEVEL } from '@/game/core/tiers';
 import { removeViewerTank, sameViewerTank } from '@/game/core/viewer-storage';
 import { LINK_NOT_AN_ENEMY, builtinOpponent, wrongRoleFor } from '@/game/core/link-roles';
 import { VersionPicker } from './version-picker';
@@ -1037,8 +1037,7 @@ export default function GameShell() {
     // own "spawn enemy" puts it.
     if (arenaOpponent && opponentToPlace.current) {
       const design = arenaEnemy(arenaOpponent.id, next.localTanks);
-      const at =
-        design && arenaSpawnPoint(design, next.player, next.field.scale, ARENA_SPAWN_DISTANCE);
+      const at = design && arenaSpawnPoint(design, next.player, next.field, ARENA_SPAWN_DISTANCE);
       if (at) next.command({ type: 'arena-spawn-enemy', id: arenaOpponent.id, at });
     }
     // A built-in opponent the address names (`enemy=builtin:<id>`) stands in the field as well:
@@ -1046,8 +1045,7 @@ export default function GameShell() {
     const builtin = builtinIdOfKey(arenaEnemyKey);
     if (builtin) {
       const design = arenaEnemy(builtin, next.localTanks);
-      const at =
-        design && arenaSpawnPoint(design, next.player, next.field.scale, ARENA_SPAWN_DISTANCE);
+      const at = design && arenaSpawnPoint(design, next.player, next.field, ARENA_SPAWN_DISTANCE);
       if (at) next.command({ type: 'arena-spawn-enemy', id: builtin, at });
     }
     startingWorld.current = next;
@@ -2723,7 +2721,7 @@ export default function GameShell() {
                     ? 'Workshop'
                     : 'Menu'
           }
-          level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : 6}
+          level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : PLAYER_MAX_LEVEL}
           run={
             editor.returnTo === 'game'
               ? {

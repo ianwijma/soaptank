@@ -1,13 +1,9 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
-import {
-  BOSS_TRIGGER_GROWTH,
-  FIELD_RADIUS,
-  GROWTH_LENGTH,
-  SIMULATION_BOX,
-} from '../core/constants';
-import { classLimitForLevel, LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
+import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
+import { fieldRadius } from '../core/field-radius';
+import { classLimitForLevel, LEVEL_COUNT, MAX_LEVEL, PLAYER_MAX_LEVEL } from '../core/tiers';
 import { direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
@@ -744,7 +740,7 @@ export class World {
         break;
       case 'arena-spawn-enemy': {
         const design = this.arena ? arenaEnemy(command.id, this.localTanks) : undefined;
-        if (!design || !fitsInField(design, command.at, this.currentField.scale)) return false;
+        if (!design || !fitsInField(design, command.at, this.currentField)) return false;
         this.spawnEnemy(design, command.at);
         this.revision++;
         break;
@@ -878,7 +874,7 @@ export class World {
     this.stats.frames++;
     // State0 detects an exit before interface/field/avatar work. Its initiation frame
     // still reaches the avatar run; subsequent state2 frames skip it.
-    if (!this.transit && length(this.player) > FIELD_RADIUS * this.field.scale)
+    if (!this.transit && length(this.player) > fieldRadius(this.field))
       this.jump(nearestExit(this.player));
     this.interfaceFrame(input);
     this.tickActiveFields(input);
@@ -1033,7 +1029,7 @@ export class World {
     const target = tank === this.practiceTarget?.tank;
     // Nothing pushes the damage target away.
     if (target) tank.velocity = { x: 0, y: 0 };
-    moveActor(tank, this.currentField.scale, this.rng, this.player);
+    moveActor(tank, this.currentField, this.rng, this.player);
     if (tank.status.jam > 0) tank.status.jam--;
     if (tank.status.jam === 0) this.tickGuns(tank, input);
     tickStatusDecoration(tank);
@@ -1043,7 +1039,7 @@ export class World {
       tank.dead ||
       boss ||
       target ||
-      length(tank) + tank.radius / 2 <= FIELD_RADIUS * this.currentField.scale
+      length(tank) + tank.radius / 2 <= fieldRadius(this.currentField)
     )
       return;
     if (tank.side === 'enemy') {
@@ -1438,7 +1434,7 @@ export class World {
       }
       return;
     }
-    if (this.growth >= this.growthLength && this.progression.level < 6) {
+    if (this.growth >= this.growthLength && this.progression.level < PLAYER_MAX_LEVEL) {
       this.progression.level++;
       // The new level's bar empties here, once, also while the upgrade menu is open. What is
       // collected after this moment stays, whether the tank is placed by the menu or re-earned.
@@ -1721,7 +1717,7 @@ export class World {
       const boss =
         !deadhead &&
         !this.bossTriggered &&
-        this.progression.level === 6 &&
+        this.progression.level === PLAYER_MAX_LEVEL &&
         this.growth >= BOSS_TRIGGER_GROWTH;
       const wave = boss
         ? rollBossWave(this.rng)

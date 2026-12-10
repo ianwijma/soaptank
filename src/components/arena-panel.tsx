@@ -234,12 +234,7 @@ export function ArenaPanel({
                     // A large design is placed nearer the middle, where it fits the field.
                     const at =
                       design &&
-                      arenaSpawnPoint(
-                        design,
-                        world.player,
-                        world.field.scale,
-                        ARENA_SPAWN_DISTANCE,
-                      );
+                      arenaSpawnPoint(design, world.player, world.field, ARENA_SPAWN_DISTANCE);
                     if (at) onCommand({ type: 'arena-spawn-enemy', id: enemy, at });
                   })
                 }

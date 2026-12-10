@@ -7,7 +7,17 @@ import {
   GUN_BUDGET,
   GROWTH_LENGTH,
 } from '../src/game/core/constants';
-import { LEVEL_COUNT, LEVELS, MAX_LEVEL, TIER_COUNT, TIERS } from '../src/game/core/tiers';
+import {
+  LEVEL_COUNT,
+  LEVELS,
+  MAX_LEVEL,
+  PLAYER_MAX_CLASS,
+  PLAYER_MAX_LEVEL,
+  TIER_COUNT,
+  TIERS,
+  classLimitForLevel,
+} from '../src/game/core/tiers';
+import { upgradeClasses } from '../src/game/core/upgrade-offers';
 
 // A frozen copy of the values the tables held before they moved into data/tiers.json.
 const FROZEN = {
@@ -69,5 +79,16 @@ describe('tier and level tables', () => {
       }
     });
     expect(CLASS_PIXELS[CLASS_PIXELS.length - 1]).toBe(Infinity);
+  });
+
+  test('the run caps are one rule and still 6', () => {
+    expect(PLAYER_MAX_LEVEL).toBe(6);
+    expect(PLAYER_MAX_CLASS).toBe(6);
+    for (let level = 0; level <= 8; level++)
+      expect(classLimitForLevel(level)).toBe(Math.min(PLAYER_MAX_CLASS, level + 1));
+    expect(classLimitForLevel(0)).toBe(1);
+    expect(classLimitForLevel(6)).toBe(6);
+    expect(upgradeClasses(6)).toEqual([5, 6]);
+    expect(upgradeClasses(1)).toEqual([1, 2]);
   });
 });

@@ -1,4 +1,4 @@
-import { FIELD_RADIUS } from '../core/constants';
+import { fieldRadius, type FieldSize } from '../core/field-radius';
 import * as exactMath from '../core/exact-math';
 import { direction, length } from '../core/math';
 import { displayPixel } from '../core/display-values';
@@ -54,9 +54,9 @@ export function fireDamageBeam(world: World, owner: Tank, gun: GunState) {
 }
 
 /** Returns the first sampled point beyond the authored bubble wall. */
-export function beamWallDistance(origin: Vec, angle: number, scale: number, step: number) {
+export function beamWallDistance(origin: Vec, angle: number, field: FieldSize, step: number) {
   const unit = direction(angle),
-    radius = FIELD_RADIUS * scale;
+    radius = fieldRadius(field);
   let n = 0;
   for (; n < radius * 2; n += step)
     if (length({ x: origin.x + unit.x * n, y: origin.y + unit.y * n }) > radius) break;
@@ -66,7 +66,7 @@ export function beamWallDistance(origin: Vec, angle: number, scale: number, step
 export function tickDamageBeam(world: World, beam: Projectile, targets: Tank[]) {
   const origin = world.bulletGlobal(beam);
   if (!origin) return;
-  const radius = FIELD_RADIUS * world.field.scale,
+  const radius = fieldRadius(world.field),
     unit = actorDirection(beam.angle, 1);
   let min = 99999,
     max = -1;
