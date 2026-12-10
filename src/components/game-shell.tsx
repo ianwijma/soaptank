@@ -158,7 +158,7 @@ import {
 } from '@/game/core/published';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
-import type { CreatorSaveResult } from '@/game/simulation/editor-save';
+import { SAVE_FAILED_MESSAGE, type CreatorSaveResult } from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import { initialEditorSnapshots, type EditorSnapshots } from '@/game/simulation/editor-history';
 import {
@@ -644,7 +644,7 @@ export default function GameShell() {
       });
   }, [world, profile?.tanks, subscribed]);
   /** Saves the profile and shows whether the browser took it. */
-  function persist(next: Profile) {
+  function persist(next: Profile): boolean {
     const saved = saveProfile(next);
     setStorageError(!saved);
     if (saved) setStartUnsaved(false);
@@ -653,6 +653,7 @@ export default function GameShell() {
       const ended = endedDrafts.current.splice(0);
       for (const key of ended) changeDeviceDraft(key, null);
     }
+    return saved;
   }
   /**
    * Changes the profile of this session. A call that belongs to an earlier session (this function
@@ -1500,19 +1501,39 @@ export default function GameShell() {
     if (saved.status === 'refused' || saved.status === 'install-failed')
       return { refused: CREATOR_EDIT_ERRORS[1] };
     const tank = saved.tank;
-    // Saved: nothing of this build is unsaved. A later edit starts a draft again. Before the write
-    // below, which is what lets the device forget the draft.
-    if (tank && editor.draftKey) endDraft(editor.draftKey);
-    // An in-run save was adopted and written above; the others (no run, or nothing to install) here.
-    // (`install` always records the progression, which writes the profile.)
-    if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
-    if (!tank) return;
     // A tank the player published is edited under a new library id with every save: the link
     // follows the newest one, so "open my published tank" always finds the latest working copy.
-    const link = inRun
-      ? undefined
-      : editedLink(profile, { ownTank: editor.ownTank, publishedId: editor.publishedId });
-    if (link) updateProfile((p) => recordPublished(p, tank.id, link.id, link.version));
+    const link =
+      inRun || !tank
+        ? undefined
+        : editedLink(profile, { ownTank: editor.ownTank, publishedId: editor.publishedId });
+    if (!inRun && tank) {
+      // Outside a run the write to the device comes first, and it decides (decision 230): when the
+      // device refuses it the library, the counter and the draft stay as they were, the editor is
+      // told, and its work is unsaved, so Save can be pressed again. The draft ends only with the
+      // write that holds the tank (`persist`).
+      let next = withLibrary(profile, saved.profile);
+      if (link) next = recordPublished(next, tank.id, link.id, link.version);
+      const key = editor.draftKey;
+      const keptDrafts = drafts.current;
+      const alreadyEnded = !!key && endedDrafts.current.includes(key);
+      if (key) endDraft(key);
+      if (!persist(next)) {
+        drafts.current = keptDrafts;
+        if (key && !alreadyEnded)
+          endedDrafts.current = endedDrafts.current.filter((k) => k !== key);
+        return { refused: SAVE_FAILED_MESSAGE };
+      }
+      setProfile(next);
+    } else {
+      // Saved: nothing of this build is unsaved. A later edit starts a draft again. Before the
+      // write below, which is what lets the device forget the draft.
+      if (tank && editor.draftKey) endDraft(editor.draftKey);
+      // An in-run save was adopted and written above; an empty one (nothing to install) here.
+      // (`install` always records the progression, which writes the profile.)
+      if (!tank) updateProfile((p) => withLibrary(p, saved.profile));
+    }
+    if (!tank) return;
     // The draft is gone, so a test in the arena and back must find the saved build, not the one the
     // editor opened on: it becomes the starting point (a later change starts a draft again).
     // Only outside a run: the editor stays open after a save and has the arena to go to.

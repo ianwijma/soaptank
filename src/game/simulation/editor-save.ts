@@ -33,6 +33,12 @@ export function acceptsCreatorNameEdit(previous: string, next: string) {
 /** The longest tank name, as the old save window's name field allowed. */
 export const EDITOR_NAME_MAX = 25;
 
+/**
+ * Shown when the device refuses the write of a Save (storage full or blocked, decision 230): the
+ * tank is not saved and Save can be pressed again.
+ */
+export const SAVE_FAILED_MESSAGE = 'The tank could not be saved on this device. Try Save again.';
+
 /** Shown when Save is pressed on a tank without a name. */
 export const NAME_REQUIRED_MESSAGE = 'Give the tank a name to save it.';
 

@@ -182,6 +182,67 @@ test('Save writes the tank to the library under its new name and then says it is
   expect(errors).toEqual([]);
 });
 
+test('a Save the device refuses shows an error and stays unsaved; a retry that works says Saved (decision 230)', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  // The device's storage refuses every write of the profile while `__refuseProfile` is set.
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (
+        (window as unknown as { __refuseProfile?: boolean }).__refuseProfile &&
+        key.startsWith('soaptank.profile')
+      )
+        throw new DOMException('full', 'QuotaExceededError');
+      return set.call(this, key, value);
+    };
+  });
+  const refuse = (on: boolean) =>
+    page.evaluate((value) => {
+      (window as unknown as { __refuseProfile: boolean }).__refuseProfile = value;
+    }, on);
+  /** How many library entries the device holds under this name. */
+  const held = (name: string) =>
+    page.evaluate(
+      (wanted) =>
+        (
+          JSON.parse(localStorage.getItem('soaptank.profile.v1') ?? '{"tanks":[]}').tanks as {
+            name: string;
+          }[]
+        ).filter((tank) => tank.name === wanted).length,
+      name,
+    );
+  await openTank(page, fine);
+  // (The imported file's own entry is the one the device holds before Save.)
+  expect(await held('Save Tank')).toBe(1);
+
+  await refuse(true);
+  await saveButton(page).click();
+  // An error in the editor's notice; no "Saved" anywhere; Save can be pressed again.
+  await expect(alert(page)).toHaveText(
+    'The tank could not be saved on this device. Try Save again.',
+  );
+  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(header(page).getByText('Saved to library')).toHaveCount(0);
+  await expect(header(page).getByText('Saved', { exact: true })).toHaveCount(0);
+  // The game still warns that the device is not taking writes.
+  await expect(page.locator('.save-notice')).toHaveText('LOCAL SAVING UNAVAILABLE');
+  expect(await held('Save Tank')).toBe(1);
+
+  // The retry, with the device taking writes again, saves it once.
+  await refuse(false);
+  await saveButton(page).click();
+  await expect(saveButton(page)).toHaveText('Saved');
+  await expect(saveButton(page)).toBeDisabled();
+  await expect(header(page).getByText('Saved to library')).toBeVisible();
+  await expect(alert(page)).toHaveCount(0);
+  await expect(page.locator('.save-notice')).toHaveText('');
+  expect(await held('Save Tank')).toBe(2);
+  expect(errors).toEqual([]);
+});
+
 test('an undo back to the saved build says saved again, so it is not saved twice', async ({
   page,
 }) => {
