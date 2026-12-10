@@ -31,10 +31,10 @@ export function markedUsableByPlayer(tank: TankDesign): boolean {
  * not marked for the player, or a weapon no run unlocks, or more weapon points than the tier's
  * budget ever holds. The tier comes from the stats of the build, as everywhere else.
  */
-export function usability(tank: TankDesign): UsableTank | null {
+export function usability(tank: TankDesign, firstBossBeaten = false): UsableTank | null {
   if (!markedUsableByPlayer(tank)) return null;
   const { tier } = tankStats({ parts: tank.parts, role: 'player' }),
-    fromLevel = usableFromLevel(tier, tank.parts);
+    fromLevel = usableFromLevel(tier, tank.parts, firstBossBeaten);
   return fromLevel === null ? null : { tank, tier, fromLevel };
 }
 
@@ -52,14 +52,15 @@ export function usableTanks(
   tanks: readonly TankDesign[],
   level: number,
   unlockedParts?: readonly number[],
+  firstBossBeaten = false,
 ): UsableTank[] {
   const usable: UsableTank[] = [];
   for (const tank of tanks) {
-    const found = usability(tank);
+    const found = usability(tank, firstBossBeaten);
     if (!found) continue;
     if (
       unlockedParts
-        ? usableAtLevel(found.tier, tank.parts, level, unlockedParts)
+        ? usableAtLevel(found.tier, tank.parts, level, unlockedParts, firstBossBeaten)
         : found.fromLevel <= level
     )
       usable.push(found);

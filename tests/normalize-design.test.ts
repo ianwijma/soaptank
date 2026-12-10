@@ -334,7 +334,7 @@ test('F1: at level 1 a saved tier 3 body-only tank is neither offered nor instal
     sturdy = avatarOfClass(2);
   expect(tankStats({ parts: tank.parts, role: 'player' }).tier).toBe(3);
   expect(costs(tank.parts).gp).toBe(0);
-  expect(classLimitForLevel(1)).toBe(2);
+  expect(classLimitForLevel(1, false)).toBe(2);
   const world = new World([], [STARTER, sturdy], 1, undefined, undefined, [tank]);
   expect(world.progression.level).toBe(1);
   // Offers: the saved tank matches class, gun points and tier of class 3's slot, but class 3 is
@@ -362,7 +362,7 @@ test('F1: at level 1 a saved tier 3 body-only tank is neither offered nor instal
 test('F1: the same body-only tank is installable where the level allows its class', () => {
   const tank = bodyOnlyOfClass3('L10000011');
   const world = new World([], [STARTER, STARTER, STARTER], 1);
-  expect(classLimitForLevel(world.progression.level)).toBe(3);
+  expect(classLimitForLevel(world.progression.level, false)).toBe(3);
   expect(world.editPlayer(tank)).toBe(true);
   expect(world.player.design.id).toBe(tank.id);
 });
@@ -618,14 +618,14 @@ test('G1d: a successful save is stored once, installed once, and the progression
 test('G2: a history that starts above the level’s class limit still gets an offer', () => {
   const tier4 = avatarOfClass(4),
     saved = bodyOnlyOfClass3('L10000021');
-  expect(classLimitForLevel(1)).toBe(2);
+  expect(classLimitForLevel(1, false)).toBe(2);
   for (let level = 1; level <= 6; level++) {
     const history = Array.from({ length: level + 1 }, () => tier4),
       world = new World([], history, 1, undefined, undefined, [saved]);
     expect(world.progression.level).toBe(level);
     const offers = world.getOffers();
     expect(offers.length, `level ${level}`).toBeGreaterThan(0);
-    expect(offers.every((o) => o.classId <= classLimitForLevel(level))).toBe(true);
+    expect(offers.every((o) => o.classId <= classLimitForLevel(level, false))).toBe(true);
   }
   // The reviewer's case: level 1, only classes 3 to 5 would be offered, all above the limit of 2.
   const world = new World([], [tier4, tier4], 1, undefined, undefined, [saved]);

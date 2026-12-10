@@ -56,19 +56,31 @@ export function repulsorPush(tier: number): number {
   return tier <= 6 ? 15 - 2 * tier : REPULSOR_PUSH_HIGH_TIER[Math.min(tier, 8) - 7];
 }
 
-/** The run's highest level before workstream I's unlock. Every level cap reads this. */
-export const PLAYER_MAX_LEVEL = 6;
-/** The run's highest class (tier) before workstream I's unlock. Every tier cap reads this. */
-export const PLAYER_MAX_CLASS = 6;
+/** The run's highest level. Every level cap reads this. */
+export const PLAYER_MAX_LEVEL = 8;
+/** The run's highest class (tier). Every tier cap reads this. */
+export const PLAYER_MAX_CLASS = 8;
+/** The level at which the first boss appears. Levels 7 and 8 open only after it is beaten. */
+export const FIRST_BOSS_LEVEL = 6;
+/** The highest class (tier) before the first boss is beaten. */
+export const PRE_BOSS_MAX_CLASS = 6;
 
 /**
- * The highest class (tier) a player's tank may have at a level: one above the level, at most
- * `PLAYER_MAX_CLASS`.
+ * The highest class (tier) a player's tank may have at a level. Before the first boss is beaten:
+ * one above the level, at most 6. After: level 6 allows 7, level 7 and up allow 8.
  * The one place this limit is read: the creator's cap, the viewer's eligibility, the profile's
  * class allowance and the World's upgrade offers and installs all take it from here.
  */
-export function classLimitForLevel(level: number): number {
-  return Math.min(PLAYER_MAX_CLASS, level + 1);
+export function classLimitForLevel(level: number, firstBossBeaten: boolean): number {
+  return Math.min(firstBossBeaten ? PLAYER_MAX_CLASS : PRE_BOSS_MAX_CLASS, level + 1);
+}
+
+/**
+ * The first-boss state for code outside a run (editor, library, profile): reaching level 7 needs
+ * the first boss, so a profile whose highest level is 7 or more has beaten it.
+ */
+export function firstBossBeatenForLevel(highestLevel: number): boolean {
+  return highestLevel > FIRST_BOSS_LEVEL;
 }
 
 /**

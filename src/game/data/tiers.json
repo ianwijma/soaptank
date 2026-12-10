@@ -71,6 +71,8 @@
     { "growth": 250 },
     { "growth": 400 },
     { "growth": 800 },
-    { "growth": 2000 }
+    { "growth": 2000 },
+    { "growth": 5000 },
+    { "growth": 12500 }
   ]
 }

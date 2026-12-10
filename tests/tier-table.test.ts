@@ -15,8 +15,10 @@ import {
   LEVEL_COUNT,
   LEVELS,
   MAX_LEVEL,
+  FIRST_BOSS_LEVEL,
   PLAYER_MAX_CLASS,
   PLAYER_MAX_LEVEL,
+  firstBossBeatenForLevel,
   TIER_COUNT,
   TIERS,
   classLimitForLevel,
@@ -28,7 +30,7 @@ import { upgradeClasses } from '../src/game/core/upgrade-offers';
 
 // A frozen copy of the table (decisions 25, 26, 40 to 42, 49 to 53): eight tiers, eight gun levels.
 const FROZEN = {
-  maxLife: [50, 100, 170, 250, 400, 800, 2000],
+  maxLife: [50, 100, 170, 250, 400, 800, 2000, 5000, 12500],
   speed: [1, 0.9, 0.8, 0.45, 0.4, 0.3, 0.225, 0.17],
   armor: [1, 1.1, 1.2, 2, 2.5, 3, 3.6, 4.3],
   gunBudget: [
@@ -93,13 +95,13 @@ describe('tier and level tables', () => {
     expect(validPlacement(at(last + 1), TIER_COUNT, TIER_COUNT)).toBe(false);
   });
 
-  test('the counts come from the table: 8 tiers, 7 levels until step 10 opens levels 7 and 8', () => {
+  test('the counts come from the table: 8 tiers, 9 levels (0 to 8)', () => {
     expect(TIER_COUNT).toBe(TIERS.length);
     expect(LEVEL_COUNT).toBe(LEVELS.length);
     expect(MAX_LEVEL).toBe(LEVELS.length - 1);
     expect(TIER_COUNT).toBe(8);
-    expect(LEVEL_COUNT).toBe(7);
-    expect(MAX_LEVEL).toBe(6);
+    expect(LEVEL_COUNT).toBe(9);
+    expect(MAX_LEVEL).toBe(8);
   });
 
   test('every tier lists a gun-point entry for each of the 8 levels above 0', () => {
@@ -121,14 +123,25 @@ describe('tier and level tables', () => {
     expect(CLASS_PIXELS[CLASS_PIXELS.length - 1]).toBe(Infinity);
   });
 
-  test('the run caps are one rule and still 6', () => {
-    expect(PLAYER_MAX_LEVEL).toBe(6);
-    expect(PLAYER_MAX_CLASS).toBe(6);
-    for (let level = 0; level <= 8; level++)
-      expect(classLimitForLevel(level)).toBe(Math.min(PLAYER_MAX_CLASS, level + 1));
-    expect(classLimitForLevel(0)).toBe(1);
-    expect(classLimitForLevel(6)).toBe(6);
-    expect(upgradeClasses(6)).toEqual([5, 6]);
+  test('the run caps are 8 levels and 8 classes; the first boss gates levels 7 and 8', () => {
+    expect(PLAYER_MAX_LEVEL).toBe(8);
+    expect(PLAYER_MAX_CLASS).toBe(8);
+    expect(FIRST_BOSS_LEVEL).toBe(6);
+    for (let level = 0; level <= 8; level++) {
+      expect(classLimitForLevel(level, false)).toBe(Math.min(6, level + 1));
+      expect(classLimitForLevel(level, true)).toBe(Math.min(PLAYER_MAX_CLASS, level + 1));
+    }
+    expect(classLimitForLevel(0, false)).toBe(1);
+    expect(classLimitForLevel(6, false)).toBe(6);
+    expect(classLimitForLevel(6, true)).toBe(7);
+    expect(classLimitForLevel(7, true)).toBe(8);
+    expect(classLimitForLevel(8, true)).toBe(8);
     expect(upgradeClasses(1)).toEqual([1, 2]);
+  });
+
+  test('outside a run, level 7 or higher counts as the first boss beaten', () => {
+    expect(firstBossBeatenForLevel(6)).toBe(false);
+    expect(firstBossBeatenForLevel(7)).toBe(true);
+    expect(firstBossBeatenForLevel(8)).toBe(true);
   });
 });

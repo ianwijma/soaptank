@@ -8,7 +8,7 @@ import { encodeBuildCode, isBuildCode } from './tank-code-v2';
 import type { TankPart } from './types';
 
 /** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 11;
+export const PROFILE_VERSION = 12;
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -115,6 +115,10 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
       enemySources: { ...choice, sources: [...sources.slice(0, 199), 'weekly-pack'] },
     };
   },
+  // 11 -> 12: levels 7 and 8 exist: `highestLevel` may reach 8 and the progression holds up to 9
+  // entries. Every stored value stays valid as it is, so nothing changes; the version is the mark
+  // that keeps an older game from reading a profile that may hold levels it does not know.
+  (stored) => stored,
 ];
 
 /** The new code (`ST2.…`) of a stored design's parts and role, or null when they are no build. */

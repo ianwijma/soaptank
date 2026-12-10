@@ -70,6 +70,7 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
   world.restoreUnlockedParts(checkpoint.unlockedParts);
   world.bossTriggered = checkpoint.boss.triggered;
   world.bossDefeated = checkpoint.boss.defeated;
+  world.bossesBeaten = [...checkpoint.boss.beaten];
 
   // Equal designs are one object, so their stats are worked out once.
   const designs = new Map<string, TankDesign>();

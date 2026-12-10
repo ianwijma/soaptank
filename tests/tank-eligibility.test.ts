@@ -117,7 +117,7 @@ test('the gates use the current level while the class label keeps the stored pro
     capacityLabel: '',
   });
 });
-test('enemy designs use the level-six budgets, a 1.5 multiplier floored, and their own parts', () => {
+test('enemy designs use the level-eight budgets, a 1.5 multiplier floored, and their own parts', () => {
   const limits = { level: 0, maxClass: 1 };
   expect(refused(tank([4001], { avatar: false, classId: 6 }), limits)).toBe(false);
   expect(tankLoadEligibility(tank([3001], { avatar: false }), limits).missingParts).toBe(true);
@@ -125,10 +125,10 @@ test('enemy designs use the level-six budgets, a 1.5 multiplier floored, and the
   const enemy = {
     ...STARTER,
     avatar: false,
-    parts: Array.from({ length: 20 }, (_, i) => ({ ...STARTER.parts[1], key: String(i) })),
+    parts: Array.from({ length: 31 }, (_, i) => ({ ...STARTER.parts[1], key: String(i) })),
   };
   expect(tankLoadEligibility(enemy, { ...profile, level: 0, maxClass: 1 })).toMatchObject({
-    budget: 19,
+    budget: 30,
     overGunPoints: true,
     overClass: false,
     missingParts: false,

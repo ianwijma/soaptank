@@ -317,13 +317,18 @@ describe('captureCheckpoint', () => {
     world.growth = BOSS_TRIGGER_GROWTH;
     cross(world, 1);
     const checkpoint = capture(world);
-    expect(checkpoint.boss).toEqual({ triggered: true, defeated: false });
+    expect(checkpoint.boss).toEqual({ triggered: true, defeated: false, beaten: [] });
     const field = checkpoint.map.fields.at(-1)!;
     expect(field.boss).toBe(true);
     expect(field.kept!.enemies.map((enemy) => enemy.boss)).toEqual([true]);
     expect(field.kept!.enemies[0].design.id).toBe(world.currentWrapper.enemies[0].design.id);
     world.bossDefeated = true;
-    expect(capture(world).boss).toEqual({ triggered: true, defeated: true });
+    world.bossesBeaten = ['B10000001'];
+    expect(capture(world).boss).toEqual({
+      triggered: true,
+      defeated: true,
+      beaten: ['B10000001'],
+    });
   });
 
   test('holds the visit, and the destroyed enemies the statistics have yet to count', () => {

@@ -72,8 +72,8 @@ describe('usable-from level', () => {
       [1, [1001, 2002, 2002], 3],
       // Tier 4 has no weapon points below level 3.
       [4, [1001, 2001], 3],
-      // Over even the top level's budget of tier 1 (13).
-      [1, [1001, ...Array.from({ length: 14 }, () => 2001)], null],
+      // Over even the top level's budget of tier 1 (20).
+      [1, [1001, ...Array.from({ length: 21 }, () => 2001)], null],
     ];
     for (const [tier, types, level] of examples)
       expect(usableFromLevel(tier, parts(...types))).toBe(level);

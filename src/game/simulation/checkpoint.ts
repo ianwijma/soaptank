@@ -4,7 +4,7 @@ import { STAT_FORMULA_VERSION } from './tank-stats';
 import type { FieldConnection, World } from './world';
 
 /** The version of the checkpoint's own shape. Only a change of it makes a save no longer match. */
-export const CHECKPOINT_VERSION = 1;
+export const CHECKPOINT_VERSION = 2;
 
 /** The clocks of one of an enemy's or ally's parts. Its targets and shots are not held. */
 export interface CheckpointGun {
@@ -97,7 +97,13 @@ export interface Checkpoint {
      */
     uncounted: string[];
   };
-  boss: { triggered: boolean; defeated: boolean };
+  boss: {
+    triggered: boolean;
+    /** The first boss is beaten. */
+    defeated: boolean;
+    /** The ids of the bosses beaten in this run. */
+    beaten: string[];
+  };
   enemySources: {
     localTanks: TankDesign[];
     /**
@@ -299,7 +305,11 @@ function readRun(world: World): Checkpoint {
         .enemyRemovals.filter((tank) => currentWrapper.enemies.includes(tank))
         .map((tank) => tank.rosterIdentity),
     },
-    boss: { triggered: world.bossTriggered, defeated: world.bossDefeated },
+    boss: {
+      triggered: world.bossTriggered,
+      defeated: world.bossDefeated,
+      beaten: [...world.bossesBeaten],
+    },
     enemySources: {
       localTanks: world.localTanks.map(copyDesign),
       mix: world.enemySources.mix,

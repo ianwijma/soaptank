@@ -129,7 +129,9 @@ describe('World.usableOffers', () => {
     // Up to one default per adjacent tier, none above the level's limit (`getOffers`).
     for (let level = 1; level <= MAX_LEVEL; level++) {
       const offers = worldAt(level).getOffers();
-      expect(offers.length).toBeGreaterThan(0);
+      // No built-in tank has class 7 or 8 yet, so levels 7 and 8 may offer none by default; the
+      // upgrade screen then lists the usable tanks.
+      if (level <= 6) expect(offers.length).toBeGreaterThan(0);
       expect(offers.length).toBeLessThanOrEqual(3);
     }
   });

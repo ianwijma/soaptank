@@ -173,7 +173,7 @@ describe('World suggestions', () => {
   // tank. On the new screen the same fallback stands in when nothing can be suggested.
   test('a history above the tier limit still gets four suggestions the player can pick', () => {
     const tier4 = AVATARS.find((avatar) => normalizeDesign(avatar).classId === 4)!;
-    expect(classLimitForLevel(2)).toBeLessThan(4);
+    expect(classLimitForLevel(2, false)).toBeLessThan(4);
     const world = new World([], [tier4, tier4], 5);
     world.growth = world.growthLength;
     world.step(emptyInput());
@@ -182,7 +182,7 @@ describe('World suggestions', () => {
     expect(world.offers.length).toBeGreaterThan(0);
     expect(world.suggested).toHaveLength(SUGGESTED_COUNT);
     for (const tank of world.suggested)
-      expect(classLimitForLevel(2)).toBeGreaterThanOrEqual(tank.classId);
+      expect(classLimitForLevel(2, false)).toBeGreaterThanOrEqual(tank.classId);
     expect(world.acceptsUpgrade(world.suggested[0])).toBe(true);
     world.selectUpgrade(world.suggested[0]);
     expect(world.mode).not.toBe('upgrade');

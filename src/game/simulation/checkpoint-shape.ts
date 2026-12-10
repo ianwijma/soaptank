@@ -23,6 +23,8 @@ const SAFETY_MAX_FIELDS = 10_000;
 const SAFETY_MAX_CONNECTIONS = 4 * SAFETY_MAX_FIELDS;
 /** Ten times what a loaded profile keeps; a session can save more before it is loaded again. */
 const SAFETY_MAX_SAVED_TANKS = 2000;
+/** More than the built-in bosses there will ever be; each is beaten once per run. */
+const BOSS_ID_LIMIT = 100;
 
 type Check = (value: unknown) => boolean;
 const number: Check = (value) => Number.isFinite(value);
@@ -199,7 +201,11 @@ const checkpoint = shape<Checkpoint>({
     visit: shape<Checkpoint['map']['visit']>({ starting: boolean, completed: boolean }),
     uncounted: list(string, 0, SAFETY_MAX_FIELD_ENEMIES),
   }),
-  boss: shape<Checkpoint['boss']>({ triggered: boolean, defeated: boolean }),
+  boss: shape<Checkpoint['boss']>({
+    triggered: boolean,
+    defeated: boolean,
+    beaten: list(string, 0, BOSS_ID_LIMIT),
+  }),
   enemySources: shape<Checkpoint['enemySources']>({
     localTanks: list(design, 0, SAFETY_MAX_SAVED_TANKS),
     mix: optional((value) => SOURCE_MIXES.some((mix) => mix === value)),

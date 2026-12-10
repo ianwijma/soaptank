@@ -4,7 +4,7 @@ import { costs } from '../src/game/data/catalog';
 import type { TankPart } from '../src/game/core/types';
 import geometry from '../src/game/data/part-geometry.json';
 
-const context: AddContext = { avatar: true, level: 6, maxTier: 6 };
+const context: AddContext = { avatar: true, level: 6, maxTier: 8 };
 const body = (key: string, x: number): TankPart => ({
   key,
   type: 1003,

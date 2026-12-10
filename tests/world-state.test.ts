@@ -25,6 +25,7 @@ const INVENTORY: Record<string, Kind> = {
   achievements: 'plain',
   bossTriggered: 'plain',
   bossDefeated: 'plain',
+  bossesBeaten: 'plain',
   secondaryCounter: 'plain',
   uid: 'plain',
   pinataCount: 'plain',
@@ -51,6 +52,7 @@ const INVENTORY: Record<string, Kind> = {
   pendingCommands: 'transient',
   lastStepCommands: 'transient',
   lastFrameKind: 'transient',
+  fallenBossId: 'transient',
   stepping: 'transient',
   deferredCommands: 'transient',
   // index

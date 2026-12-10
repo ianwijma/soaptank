@@ -71,7 +71,7 @@ test('default-tank lookup takes the last exact local avatar, never under-budget 
 test('adjacent slots keep class order and offline fallback consumes preference rolls without randomizing defaults', () => {
   expect(upgradeClasses(1)).toEqual([1, 2]);
   expect(upgradeClasses(3)).toEqual([2, 3, 4]);
-  expect(upgradeClasses(6)).toEqual([5, 6]);
+  expect(upgradeClasses(6)).toEqual([5, 6, 7]);
   for (const seed of [1, 2, 3, 10]) {
     const world = new World([], [], seed);
     world.progression.level = 1;

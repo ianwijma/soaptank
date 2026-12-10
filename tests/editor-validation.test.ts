@@ -48,9 +48,9 @@ test('editor checks complexity before class, then GP before the later class bran
   expect(creatorEditError(complex, 6, 1, -1)).toBe(6);
   expect(creatorEditError(complex.slice(1), 1, 1, 0)).toBe(0);
   expect(creatorEditError([part(4013)], 2, 1, 0)).toBe(1);
-  expect(creatorEditError([part(4013)], 7, 6, 0)).toBe(2);
-  expect(creatorEditError([part(4013)], 7, 6, 1)).toBe(5);
-  expect(creatorEditError([part(4013)], 1, 6, 0.9)).toBe(0); // the integer conversion truncates the difference
+  expect(creatorEditError([part(4013)], 9, 8, 0)).toBe(2);
+  expect(creatorEditError([part(4013)], 9, 8, 1)).toBe(5);
+  expect(creatorEditError([part(4013)], 1, 8, 0.9)).toBe(0); // the integer conversion truncates the difference
   expect(CREATOR_EDIT_ERRORS[1]).toBe('Exceeds maximum tank size');
 });
 test('the complexity cap is per tier: 100 up to tier 6, 150 at tier 7, 200 at tier 8', () => {
@@ -109,7 +109,7 @@ test('final size gate uses body radius/scale, weapon centers, inclusive rings an
   const weapon = { ...part(4013), x: 35, radius: 200, scale: 2 };
   expect(creatorEditError([weapon], 1, 1, 100)).toBe(0);
   expect(creatorEditError([{ ...weapon, x: 35.001 }], 1, 1, 100)).toBe(1);
-  expect(creatorEditError([{ ...body, x: 1000 }], 1, 6, 100)).toBe(0);
+  expect(creatorEditError([{ ...body, x: 1000 }], 1, 8, 100)).toBe(0);
   expect(creatorEditError([{ ...body, x: NaN }], 1, 1, 100)).toBe(0);
 });
 test('setup/import snapshots, no-op acceptance and unlimited undo retain independent part copies', () => {

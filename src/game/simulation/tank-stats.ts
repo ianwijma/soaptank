@@ -1,6 +1,6 @@
 import type { TankPart } from '../core/types';
 import { partUnlocked, RunPartUnlocks } from '../core/part-unlocks';
-import { classLimitForLevel, MAX_LEVEL, TIERS } from '../core/tiers';
+import { classLimitForLevel, firstBossBeatenForLevel, MAX_LEVEL, TIERS } from '../core/tiers';
 import { costs, enemyGunBudget, gunBudget, partById } from '../data/catalog';
 import { bodyCells } from './body-size';
 import { classFromPixelCount } from './designer';
@@ -145,13 +145,17 @@ export function weaponPointsAllowed(tier: number, role: TankRole, level: number)
  * workstream H, "Usable"). Unlocked means what a run unlocks by that level (`RunPartUnlocks`).
  * The tank's role is for the caller to check. `null`: at no level.
  */
-export function usableFromLevel(tier: number, parts: readonly Pick<TankPart, 'type'>[]) {
+export function usableFromLevel(
+  tier: number,
+  parts: readonly Pick<TankPart, 'type'>[],
+  firstBossBeaten = false,
+) {
   const points = costs(parts).gp,
     run = new RunPartUnlocks();
   for (let level = 0; level <= MAX_LEVEL; level++) {
     run.unlockThrough(level);
     if (
-      tier <= classLimitForLevel(level) &&
+      tier <= classLimitForLevel(level, firstBossBeaten || firstBossBeatenForLevel(level)) &&
       points <= weaponPointsAllowed(tier, 'player', level) &&
       parts.every((p) => partUnlocked(partById(p.type)?.id ?? p.type, level, run.parts))
     )
@@ -171,9 +175,10 @@ export function usableAtLevel(
   parts: readonly Pick<TankPart, 'type'>[],
   level: number,
   unlockedParts: readonly number[],
+  firstBossBeaten = false,
 ) {
   return (
-    tier <= classLimitForLevel(level) &&
+    tier <= classLimitForLevel(level, firstBossBeaten || firstBossBeatenForLevel(level)) &&
     costs(parts).gp <= weaponPointsAllowed(tier, 'player', level) &&
     parts.every((p) => partUnlocked(partById(p.type)?.id ?? p.type, level, unlockedParts))
   );

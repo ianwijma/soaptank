@@ -250,6 +250,7 @@
     "turrets.test.ts": "engine",
     "tutorial.test.ts": "presentation",
     "under-avatar-size.test.ts": "presentation",
+    "unlock-levels.test.ts": "engine",
     "upgrade-frame.test.ts": "engine",
     "upgrade-list.test.ts": "presentation",
     "upgrade-menu.test.ts": "presentation",

@@ -3,7 +3,13 @@ import * as exactMath from '../core/exact-math';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
 import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
 import { fieldRadius } from '../core/field-radius';
-import { classLimitForLevel, LEVEL_COUNT, MAX_LEVEL, PLAYER_MAX_LEVEL } from '../core/tiers';
+import {
+  classLimitForLevel,
+  FIRST_BOSS_LEVEL,
+  LEVEL_COUNT,
+  MAX_LEVEL,
+  PLAYER_MAX_LEVEL,
+} from '../core/tiers';
 import { direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
@@ -430,6 +436,10 @@ export class World {
   viewArea: HudView['visible'] = DEFAULT_VIEW_AREA;
   bossTriggered = false;
   bossDefeated = false;
+  /** The ids of the bosses beaten in this run, in the order they fell. Saved in the checkpoint. */
+  bossesBeaten: string[] = [];
+  /** The id of the boss removed in the field being completed; read once by `completeField`. */
+  private fallenBossId: string | null = null;
   secondaryCounter = 0;
   /** Rule state: hit tests read the offset. The shake setting only decides whether it is drawn. */
   readonly shake = new ScreenShake();
@@ -1341,6 +1351,7 @@ export class World {
     for (const tank of runtime.enemyRemovals) {
       const index = this.field.enemies.indexOf(tank);
       if (index < 0) continue;
+      if (tank.boss) this.fallenBossId = tank.design.id;
       const key = this.roster.lookupKey(tank.rosterIdentity);
       if (key.includes('DeadHead')) this.stats.deadheads++;
       if (key.includes('Fighter')) this.stats.fighters++;
@@ -1387,6 +1398,9 @@ export class World {
     // The completion check uses the current wrapper, even if the next one called it.
     if (this.currentField.boss && !this.bossDefeated) {
       this.bossDefeated = true;
+      const bossId = this.fallenBossId;
+      if (bossId !== null && !this.bossesBeaten.includes(bossId)) this.bossesBeaten.push(bossId);
+      this.fallenBossId = null;
       if (this.flow.state === 'playing') {
         this.flow.openWin();
         this.backgroundState(false);
@@ -1434,12 +1448,16 @@ export class World {
       }
       return;
     }
-    if (this.growth >= this.growthLength && this.progression.level < PLAYER_MAX_LEVEL) {
+    // Level 6 is the boss level: the levels above it open once the first boss is beaten.
+    const mayRise =
+      this.progression.level < FIRST_BOSS_LEVEL ||
+      (this.progression.level < PLAYER_MAX_LEVEL && this.firstBossBeaten);
+    if (this.growth >= this.growthLength && mayRise) {
       this.progression.level++;
       // The new level's bar empties here, once, also while the upgrade menu is open. What is
       // collected after this moment stays, whether the tank is placed by the menu or re-earned.
       this.growth = 0;
-      this.profileClass.recordUpgrade(this.progression.level);
+      this.profileClass.recordUpgrade(this.progression.level, this.firstBossBeaten);
       this.emit('upgrade');
       const design = this.progression.history[this.progression.level];
       if (design) this.rebuildPlayer(design);
@@ -1474,7 +1492,11 @@ export class World {
     // is offered then, the lookup a fresh profile uses for the level's own class. It draws no
     // random numbers. Level 0 has no default tank (no upgrade happens there).
     if (!offers.length) {
-      const fallback = defaultUpgradeTank(library, classLimitForLevel(level), level);
+      const fallback = defaultUpgradeTank(
+        library,
+        classLimitForLevel(level, this.firstBossBeaten),
+        level,
+      );
       if (fallback) offers.push(fallback);
     }
     return offers;
@@ -1502,6 +1524,7 @@ export class World {
       [...AVATARS, ...this.avatarLibrary],
       this.progression.level,
       unlocks.parts,
+      this.firstBossBeaten,
     ))
       byId.set(found.tank.id, found);
     return [...byId.values()];
@@ -1525,7 +1548,14 @@ export class World {
   }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
   private withinClassLimit(design: TankDesign) {
-    return design.classId <= classLimitForLevel(this.progression.level);
+    return design.classId <= classLimitForLevel(this.progression.level, this.firstBossBeaten);
+  }
+  /**
+   * Whether the first boss is beaten in this run. A level above 6 can only be reached after it, so
+   * a run that starts at such a level counts as having beaten it.
+   */
+  get firstBossBeaten() {
+    return this.bossDefeated || this.progression.level > FIRST_BOSS_LEVEL;
   }
   /** Headless choice adapter; the browser separates placement from presentation completion. */
   selectUpgrade(design: TankDesign) {
@@ -1717,7 +1747,7 @@ export class World {
       const boss =
         !deadhead &&
         !this.bossTriggered &&
-        this.progression.level === PLAYER_MAX_LEVEL &&
+        this.progression.level === FIRST_BOSS_LEVEL &&
         this.growth >= BOSS_TRIGGER_GROWTH;
       const wave = boss
         ? rollBossWave(this.rng)

@@ -496,7 +496,7 @@ describe('catalog and wave tables', () => {
     expect(ENEMIES.every((t) => t.parts.length > 0 && t.parts.every((p) => ids.has(p.type)))).toBe(
       true,
     );
-    expect(GROWTH_LENGTH).toEqual([50, 100, 170, 250, 400, 800, 2000]);
+    expect(GROWTH_LENGTH).toEqual([50, 100, 170, 250, 400, 800, 2000, 5000, 12500]);
   });
   test('early wave options select by the distance branch', () => {
     expect(availableWaves(1)).toHaveLength(2);

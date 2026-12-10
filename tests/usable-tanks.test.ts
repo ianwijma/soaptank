@@ -142,7 +142,7 @@ describe('usable tanks: the four checks', () => {
   test('more points than the tier ever holds are usable at no level', () => {
     const tank = library(
       'L1',
-      Array.from({ length: 14 }, () => 2001),
+      Array.from({ length: 21 }, () => 2001),
     );
     expect(usability(tank)).toBeNull();
   });
