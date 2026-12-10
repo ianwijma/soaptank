@@ -134,8 +134,13 @@ jobs:
       - run: 'echo "Recorded-run replays are disabled, see #145"'
 
   # The backend's own tests (server/test), each on a throwaway database, and its
-  # container bundle. No browser and no Next build. The server also runs the
-  # game's rule code, so any change under src can break it; it runs on every event.
+  # container bundle, then the container itself: the image is built from
+  # server/Dockerfile and started, and its health check must answer (so a broken
+  # Dockerfile is found here, not in the cluster). No browser and no Next build.
+  # The server also runs the game's rule code, so any change under src can break
+  # it; it runs on every event. The image check is a step of this job, not a job
+  # of its own, so the gate's needs and the job count (see "Choose the browser
+  # slices") stay as they are.
   server:
     name: Backend tests
     runs-on: ubuntu-24.04
@@ -150,6 +155,16 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run test:server
       - run: bun run server:build
+      # The image as the homelab runs it: user 1000, read-only root, an empty throwaway /data.
+      # Started three times (tools/server-image-smoke.sh): without a login, with the login on
+      # (made-up placeholder values, no secret), and with one login setting missing, which must
+      # refuse to start. The first two must answer /healthz. Nothing is pushed. The container log
+      # is printed when a check fails. The CronJob commands (`bun index.js rollup` and the others)
+      # are not started here.
+      - name: Build the server image
+        run: docker build --file server/Dockerfile --tag soaptank-server:ci .
+      - name: Start the server image and call /healthz
+        run: bash tools/server-image-smoke.sh soaptank-server:ci
 
   # The full browser suite runs on every event, pull requests included. The
   # quick smoke test is one of its tests (e2e/game.spec.ts).

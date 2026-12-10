@@ -6,13 +6,14 @@
 # Environment:
 #   VERSION, TAG, PRERELEASE     from tools/release/next-version.mjs (PRERELEASE: true|false)
 #   BUMP, RELEASE_TYPE, DRY_RUN  the workflow inputs
-#   IMAGE                        the image repository, ghcr.io/ianwijma/soaptank
+#   IMAGE                        the game's image repository, ghcr.io/ianwijma/soaptank
+#   SERVER_IMAGE                 the backend's image repository, ghcr.io/ianwijma/soaptank-server
 #   GH_TOKEN                     for the gh CLI
 #   GITHUB_STEP_SUMMARY, GITHUB_REF_NAME  set by GitHub Actions
 set -euo pipefail
 
 : "${VERSION:?}" "${TAG:?}" "${PRERELEASE:?}" "${BUMP:?}" "${RELEASE_TYPE:?}" "${DRY_RUN:?}"
-: "${IMAGE:?}"
+: "${IMAGE:?}" "${SERVER_IMAGE:?}"
 summary="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 cd "$(dirname "$0")/../.."
 
@@ -81,7 +82,7 @@ if [[ "$last_tag" == none ]]; then range=HEAD; else range="${last_tag}..HEAD"; f
 {
   echo "## Release plan: \`${current}\` → \`${VERSION}\`"
   if [[ "$DRY_RUN" == "true" ]]; then
-    echo "> **Dry run:** nothing will be pushed, released or deployed. The image is built but not pushed."
+    echo "> **Dry run:** nothing will be pushed, released or deployed. The game's image is built but not pushed, and the backend's image is built and started by the checks."
   fi
   echo
   echo "| | Now | After this release |"
@@ -93,8 +94,8 @@ if [[ "$last_tag" == none ]]; then range=HEAD; else range="${last_tag}..HEAD"; f
   echo
   echo "- **Version bump:** \`${BUMP}\`, **release type:** \`${RELEASE_TYPE}\`"
   echo "- **Commit:** \`$(git rev-parse --short HEAD)\` on \`${GITHUB_REF_NAME:-HEAD}\`"
-  echo "- **Image pushed by the release:** \`${IMAGE}:${VERSION}\` (linux/amd64)"
-  echo "- **Deployed to production:** ${production}"
+  echo "- **Images pushed by the release:** \`${IMAGE}:${VERSION}\` (the game) and \`${SERVER_IMAGE}:${VERSION}\` (the backend), linux/amd64"
+  echo "- **Deployed to production:** ${production} (the game only: the backend's tag is pinned in the homelab by hand)"
   echo
   echo "### Blockers"
   if (( ${#blockers[@]} )); then

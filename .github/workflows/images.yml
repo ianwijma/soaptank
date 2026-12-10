@@ -44,9 +44,10 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
   # The backend's image (server/Dockerfile), same commit and same tags, under its own name. The
-  # API and the two jobs (`weekly-pack`, `rollup`) run this one image at one tag. Nothing deploys it:
-  # the homelab pins a `sha-<short sha>` tag by hand (docs/deployment.md, "Putting the backend on the
-  # homelab"). UNCONFIRMED: the name `ghcr.io/ianwijma/soaptank-server`.
+  # API and the four CronJobs (`weekly-pack`, `rollup`, `purge-retry` and `backup`) run this one
+  # image at one tag. Nothing deploys it: the homelab pins a tag by hand, a `sha-<short sha>` one
+  # from here or, for a release, `X.Y.Z` from release.yml (docs/deployment.md, "Putting the backend
+  # on the homelab"). UNCONFIRMED: the name `ghcr.io/ianwijma/soaptank-server`.
   push-server:
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop') ||
