@@ -66,6 +66,7 @@ import {
   subscribeProfile,
   subscribedDesigns,
   subscribedEnemyDesigns,
+  subscriptionDesign,
   subscriptionDraft,
   noteLatestVersions,
   notePublishers,
@@ -1947,8 +1948,12 @@ export default function GameShell() {
           return '';
         }
         // An older version: the page holds its build, so the editor opens on it without a second
-        // ask of the workshop (which could fail and leave a blank editor), linked to the tank.
-        const held = subscriptionDraft(subscriptionOf(tank));
+        // ask of the workshop (which could fail and leave a blank editor), linked to the tank. The
+        // design is the one the address `?tank=<id>&version=<n>` makes (`subscriptionDesign`, as
+        // `loadWorkshopTank` builds it), not the unsaved copy of another tank's page
+        // (`subscriptionDraft`, its own id): the draft is kept under the design's id, so a reload,
+        // which opens by the address, must find the same one.
+        const held = subscriptionDesign(subscriptionOf(tank));
         if (!held) return 'This tank cannot be read by this version of the game.';
         openToken.current += 1;
         edit(held, false, false, {
