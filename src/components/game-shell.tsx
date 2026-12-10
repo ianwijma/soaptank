@@ -100,6 +100,7 @@ import {
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen } from '@/game/services/win-screen';
 import {
+  applySave,
   importTank,
   loadProfile,
   loadProfileOfSlot,
@@ -1474,14 +1475,6 @@ export default function GameShell() {
     // The profile as the shell knows it now, with the changes of the sync that no render has shown
     // yet (the closure's `profile` may be a render behind).
     const base = latestProfile.current ?? profile;
-    // Only what the save itself changes is written onto the current profile.
-    const withLibrary = (p: Profile, next: Profile): Profile => ({
-      ...p,
-      tanks: next.tanks,
-      nextTankId: next.nextTankId,
-      achievements: next.achievements,
-      libraryChanged: next.libraryChanged,
-    });
     // A profile that lives only in memory (no slot: the browser's storage cannot be used) has no
     // write that could succeed. A Save then works in memory and says so (decision 230); a write
     // that fails on a device that does store is a failed Save.
@@ -1499,11 +1492,13 @@ export default function GameShell() {
           if (!inRun) return;
           // The library with the tank is written before the World installs it (decision 230): a
           // refused write leaves the run as it was and the editor open on unsaved work.
-          if (!persist(withLibrary(base, next)) && !memoryOnly) {
+          if (!persist(next) && !memoryOnly) {
             writeRefused = true;
             return;
           }
-          updateProfile((p) => withLibrary(p, next), false);
+          // Only what the save itself changes is put onto the profile as it is by then.
+          latestProfile.current = next;
+          updateProfile((live) => applySave(live, base, next), false);
         },
         install: (tank) => {
           if (!inRun) return true;
@@ -1532,8 +1527,9 @@ export default function GameShell() {
       // told, and its work is unsaved, so Save can be pressed again. The draft ends only with the
       // write that holds the tank (`persist`).
       if (session !== liveSession.current) return { refused: SAVE_FAILED_MESSAGE };
+      // What the Save changes, put onto a profile: the new tank, the counter, the stamps.
       const build = (from: Profile): Profile => {
-        const next = withLibrary(from, saved.profile);
+        const next = applySave(from, base, saved.profile);
         return link ? recordPublished(next, tank.id, link.id, link.version) : next;
       };
       const next = build(base);
@@ -1551,8 +1547,10 @@ export default function GameShell() {
         return { refused: SAVE_FAILED_MESSAGE };
       }
       keptInMemory = !stored;
-      // Against the profile as it is when the update runs, as the sync's changes are: an update
-      // queued in the same batch is not put back.
+      // A sync step that runs before the next render reads a profile that holds the new tank.
+      latestProfile.current = next;
+      // The Save is applied onto the profile as it is when the update runs, as the sync's changes
+      // are: an update queued in the same batch is not put back.
       updateProfile((live) => (live === base ? next : build(live)), false);
     } else {
       // Saved: nothing of this build is unsaved. A later edit starts a draft again. Before the
@@ -1560,7 +1558,7 @@ export default function GameShell() {
       if (tank && editor.draftKey) endDraft(editor.draftKey);
       // An in-run save was adopted and written above; an empty one (nothing to install) here.
       // (`install` always records the progression, which writes the profile.)
-      if (!tank) updateProfile((p) => withLibrary(p, saved.profile));
+      if (!tank) updateProfile((live) => applySave(live, base, saved.profile));
     }
     if (!tank) return;
     // The draft is gone, so a test in the arena and back must find the saved build, not the one the

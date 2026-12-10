@@ -176,7 +176,10 @@ test('a save in a run that the device refuses shows the error, keeps the editor 
   await header(page).getByRole('button', { name: /^Save/ }).click();
   await expect(page.locator('.editor-screen')).toHaveCount(0);
   await expect(page.getByLabel('Tank health')).toContainText('Run Edit:');
-  expect(await names()).toContain('Run Edit');
+  // Once: the refused press left no tank behind, and the retry wrote one.
+  expect((await names()).filter((name) => name === 'Run Edit')).toHaveLength(1);
+  // The run holds it as its tank (one health bar line, not a second tank).
+  await expect(page.getByLabel('Tank health')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 

@@ -129,6 +129,31 @@ export function saveCreatedTankInRun(
   return { status: 'saved' as const, profile: saved.profile, tank };
 }
 /**
+ * What a Save changed (`saved`, made from `base`) put onto `live`, the profile as it is when the
+ * update runs: the tanks the Save added (never one `live` already holds by id, so no double), the
+ * id counter (never lowered), the achievements it earned and the stamps of the tanks it added. Every
+ * other field of `live`, and any change of these made meanwhile, stays. With `live` equal to `base`
+ * the answer is `saved`.
+ */
+export function applySave(live: Profile, base: Profile, saved: Profile): Profile {
+  if (live === base) return saved;
+  const known = new Set(base.tanks.map((tank) => tank.id));
+  const added = saved.tanks.filter((tank) => !known.has(tank.id));
+  const fresh = added.filter((tank) => !live.tanks.some((held) => held.id === tank.id));
+  const libraryChanged = { ...live.libraryChanged };
+  for (const tank of fresh) {
+    const stamp = saved.libraryChanged[ownKey(tank.id)];
+    if (stamp !== undefined) libraryChanged[ownKey(tank.id)] = stamp;
+  }
+  return {
+    ...live,
+    tanks: fresh.length ? [...live.tanks, ...fresh] : live.tanks,
+    nextTankId: Math.max(live.nextTankId, saved.nextTankId),
+    achievements: [...new Set([...live.achievements, ...saved.achievements])],
+    libraryChanged,
+  };
+}
+/**
  * The profile of the slot the game plays (see `profile-slots.ts`). `steps` and `current` default
  * to the real chain; tests pass their own.
  */
