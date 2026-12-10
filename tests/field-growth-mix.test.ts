@@ -11,13 +11,15 @@ import {
   rollWave,
   UnitRoster,
 } from '../src/game/simulation/waves';
-import { World } from '../src/game/simulation/world';
+import { World, emptyInput } from '../src/game/simulation/world';
 
-test('a field grows by 1 + d / 60 up to double, d the floored distance; a deadhead stays flat', () => {
+test('a field grows by 1 + d / 60 up to triple, d the floored distance; a deadhead stays flat', () => {
   expect(fieldGrowth(0, 0)).toBe(1);
   expect(fieldGrowth(30, 0)).toBe(1.5);
   expect(fieldGrowth(60, 0)).toBe(2);
-  expect(fieldGrowth(90, 0)).toBe(2);
+  expect(fieldGrowth(90, 0)).toBe(2.5);
+  expect(fieldGrowth(120, 0)).toBe(3);
+  expect(fieldGrowth(500, 0)).toBe(3);
   expect(fieldGrowth(3, 4)).toBeCloseTo(1 + 5 / 60, 12);
   expect(fieldGrowth(30, 0, true)).toBe(1);
   expect(growthAtDistance(-1)).toBe(1);
@@ -37,7 +39,24 @@ test('a wave has its size and its tank counts multiplied by the growth', () => {
   expect(rollWave(-1, new Random(9)).scale).toBe(1);
 });
 
-const tierOf = (designs: { classId: number }[]) => designs.filter((d) => d.classId >= 7).length;
+test('a field at triple size is crossed into and stays inside its own wall', () => {
+  const world = new World([], [], 781);
+  world.enemyFire = false;
+  world.mapPosition = { col: 119, row: 0 };
+  world.jump({ x: 1, y: 0 });
+  const next = world.transit!.next;
+  expect(next.scale).toBeGreaterThanOrEqual(3);
+  const radius = fieldRadius(next);
+  expect(radius).toBeGreaterThanOrEqual(FIELD_RADIUS * 3);
+  for (let i = 0; i < 600 && world.transit; i++) world.step(emptyInput());
+  expect(world.transit).toBeNull();
+  expect(world.field).toBe(next);
+  expect(Math.hypot(world.player.x, world.player.y)).toBeLessThan(radius);
+  // The wall of the old field is smaller than the new one's: the spacing of the transit follows.
+  expect(world.field.enemies.length).toBeGreaterThan(0);
+});
+
+const tierOf =(designs: { classId: number }[]) => designs.filter((d) => d.classId >= 7).length;
 
 function shares(distance: number, afterBoss: boolean) {
   let seven = 0,

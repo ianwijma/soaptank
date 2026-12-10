@@ -13,12 +13,13 @@ export function fieldBaseRadius(field: Pick<Field, 'boss'>): number {
   return field.boss ? FIELD_RADIUS : FIELD_RADIUS;
 }
 
-/** Distance (whole fields) over which a field grows from its base size to double. */
+/** Distance (whole fields) over which a field grows by its own base size (decision 55). */
 export const FIELD_GROWTH_DISTANCE = 60;
-export const FIELD_GROWTH_MAX = 2;
+/** Triple the base size, reached at distance 120. */
+export const FIELD_GROWTH_MAX = 3;
 
 /**
- * How much bigger than its base a field is at a map position: `min(2, 1 + d / 60)` with
+ * How much bigger than its base a field is at a map position: `min(3, 1 + d / 60)` with
  * d = floor(hypot(col, row)). A deadhead field (and a boss field, see the plan) does not grow.
  * Applied once, to the field's stored size factor when the field is born (`World.jump`), so
  * every reader of the size (`fieldRadius`, camera, art, transit) sees it.
