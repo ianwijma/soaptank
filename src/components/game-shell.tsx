@@ -159,7 +159,11 @@ import {
 } from '@/game/core/published';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
-import { SAVE_FAILED_MESSAGE, type CreatorSaveResult } from '@/game/simulation/editor-save';
+import {
+  SAVE_FAILED_MESSAGE,
+  editorMaxTier,
+  type CreatorSaveResult,
+} from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import { initialEditorSnapshots, type EditorSnapshots } from '@/game/simulation/editor-history';
 import {
@@ -2734,6 +2738,11 @@ export default function GameShell() {
                 }
               : undefined
           }
+          maxTier={editorMaxTier(
+            profile.progression.length - 1,
+            profile.achievements,
+            editor.initial.classId,
+          )}
           onWork={keepWork}
           onExit={exitEditor}
           onSave={saveTank}

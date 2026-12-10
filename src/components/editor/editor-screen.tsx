@@ -153,6 +153,7 @@ export function EditorScreen({
   backLabel,
   level,
   run,
+  maxTier: openMaxTier,
   onWork,
   onExit,
   onSave,
@@ -205,6 +206,8 @@ export function EditorScreen({
    * (the run goes on with the tank). Back returns to the upgrade screen.
    */
   run?: { maxTier: number; unlockedParts?: readonly number[] };
+  /** Outside a run: the highest tier this profile builds (tier 7 and 8 need the first boss win). */
+  maxTier?: number;
   /**
    * The build and its history, each time an edit has changed them. It answers whether the device
    * holds the draft (false: only the session does, a reload would lose it).
@@ -293,7 +296,7 @@ export function EditorScreen({
   // In a run the tank is the player's, whatever its stored role says (the level's budget and the
   // unlocked parts hold), and no tier above the level's limit is built.
   const asPlayer = run !== undefined || design.avatar;
-  const maxTier = run?.maxTier ?? MAX_TIER;
+  const maxTier = run?.maxTier ?? openMaxTier ?? MAX_TIER;
   const stats = useMemo(
     () => editorStatsBar(design.parts, design.avatar, level, asPlayer),
     [design.parts, design.avatar, level, asPlayer],

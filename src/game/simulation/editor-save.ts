@@ -1,5 +1,7 @@
 import { creatorSavePrerequisite } from '../core/creator-save';
+import { firstBossBeatenForLevel, PLAYER_MAX_CLASS, PRE_BOSS_MAX_CLASS } from '../core/tiers';
 import type { TankDesign } from '../core/types';
+import { FIRST_BOSS_BADGE } from './hive-mother';
 import { editorSaveCheck } from './editor-validation';
 
 /**
@@ -12,6 +14,20 @@ export type CreatorSaveResult =
   /** Kept in the library for this session only: the device cannot store it (`MEMORY_ONLY_MESSAGE`). */
   | { memoryOnly: TankDesign }
   | undefined;
+
+/**
+ * The highest tier the editor outside a run builds (decision 54): tier 7 and 8 need the first boss
+ * beaten (its badge, or a highest level above 6). A tank saved before that, with a tier above the
+ * limit, is kept: it may still be edited up to its own tier, never past it.
+ */
+export function editorMaxTier(
+  highestLevel: number,
+  achievements: readonly string[],
+  openedTier: number,
+): number {
+  const beaten = achievements.includes(FIRST_BOSS_BADGE) || firstBossBeatenForLevel(highestLevel);
+  return Math.max(beaten ? PLAYER_MAX_CLASS : PRE_BOSS_MAX_CLASS, openedTier);
+}
 
 /** Shown when a save is asked of a build with nothing in it. */
 export const EMPTY_CREATOR_SUBMISSION = 'You cannot submit tanks with nothing in them...Thanks!';

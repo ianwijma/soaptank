@@ -4,6 +4,7 @@ import {
   EDITOR_NAME_MAX,
   NAME_REQUIRED_MESSAGE,
   acceptsEditorName,
+  editorMaxTier,
   editorSaveBlock,
   renamedTank,
   savedTankName,
@@ -23,6 +24,14 @@ const part = (type: number, over: Partial<TankPart> = {}): TankPart => ({
 });
 const bubble = part(1001);
 const gun = part(4001);
+
+test('outside a run, tier 7 and 8 builds need the first boss win; a tank saved above keeps its tier (decision 54)', () => {
+  expect(editorMaxTier(1, [], 1)).toBe(6);
+  expect(editorMaxTier(8, [], 1)).toBe(8);
+  expect(editorMaxTier(6, ['Boss Badge'], 1)).toBe(8);
+  expect(editorMaxTier(0, [], 7)).toBe(7);
+  expect(editorMaxTier(0, [], 8)).toBe(8);
+});
 
 test('a name may hold letters, digits, space, underscore, hyphen and apostrophe, up to 25', () => {
   expect(acceptsEditorName('', "Bubble Brawler_2-b's")).toBe(true);
