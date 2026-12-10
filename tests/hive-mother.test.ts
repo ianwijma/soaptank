@@ -14,6 +14,7 @@ import {
   bossFieldScale,
   bossPosition,
 } from '../src/game/simulation/hive-mother';
+import { fireDamageBeam } from '../src/game/simulation/beams';
 import { playStats } from '../src/game/simulation/play-stats';
 import { createTank } from '../src/game/simulation/tank';
 import { bossPool, rollBossWave } from '../src/game/simulation/waves';
@@ -259,6 +260,21 @@ describe('weapons', () => {
     expect(beam).toBe(true);
     expect(orb).toBe(true);
     expect(world.player.life).toBeLessThan(before);
+  });
+});
+
+describe('a declined beam', () => {
+  test('a Prism Beam the world declines is not kept: the next trigger makes it', () => {
+    const { world, boss } = hiveWorld();
+    const gun = boss.guns.find((g) => g.part.type === 2024)!;
+    // The same gate as a crossing: no enemy shot is made.
+    world.enemyFire = false;
+    fireDamageBeam(world, boss, gun);
+    expect(gun.beamRefs).toBeUndefined();
+    world.enemyFire = true;
+    fireDamageBeam(world, boss, gun);
+    expect(gun.beamRefs?.length).toBe(3);
+    for (const beam of gun.beamRefs!) expect(world.bullets).toContain(beam);
   });
 });
 

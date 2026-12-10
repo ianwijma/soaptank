@@ -38,6 +38,7 @@ export function fireDamageBeam(world: World, owner: Tank, gun: GunState) {
     });
     return;
   }
+  let accepted = true;
   const beams = offsets.map((offset) => {
     const angle = actorAngle(aimed + offset);
     const beam = createProjectile(world.nextId(), {
@@ -57,13 +58,17 @@ export function fireDamageBeam(world: World, owner: Tank, gun: GunState) {
       // Keep the existing accepted-shot entropy adapter pending constructor evidence.
       orbit: world.transit ? 0 : world.rng.int(0, 359),
     });
-    world.addBullet(beam, owner, undefined, () => {
+    const added = world.addBullet(beam, owner, undefined, () => {
       beam.x = origin.x;
       beam.y = origin.y;
       beam.angle = beam.heading = angle;
     });
+    accepted &&= added;
     return beam;
   });
+  // Only the original beam cannon keeps a beam that spawning declined. A beam of the newer mounts
+  // (the Prism Beam) that was declined, in a crossing say, is made again by the next trigger.
+  if (!accepted && gun.part.type !== 2017) return;
   gun.beamRef = beams[0];
   gun.beamRefs = beams;
   gun.beamId = beams[0].uid;
