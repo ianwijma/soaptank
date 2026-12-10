@@ -108,12 +108,10 @@ test('a device that never held a removed tank deletes its row from the account, 
   await play(a.page, '/');
   await waitForMainMenu(a.page);
   await expect.poll(async () => (await stored(a.page)).tanks).toEqual([removed.name]);
-  // Told once, with the note's words, on the device that made the tank.
+  // Told, with the note's words, on the device that made the tank. (That it is told only once is
+  // pinned in the unit tests: a second delivery would replace the same words here.)
   const note = `${removed.name} was removed from the workshop. It stays in your library as your own tank.`;
   await expect(a.page.locator('.address-notice')).toContainText(note);
-  expect(
-    (await a.page.locator('.address-notice').innerText()).split('was removed from the workshop'),
-  ).toHaveLength(2);
   await expect.poll(() => api.library.map((tank) => tank.name)).toEqual([removed.name]);
   await b.page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(async () => (await stored(b.page)).tanks).toEqual([removed.name]);

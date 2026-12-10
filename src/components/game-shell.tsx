@@ -1994,7 +1994,7 @@ export default function GameShell() {
   if (profile) library.current = profile.tanks;
   // Removed tanks stay as the player's own (G19, decision 199): once per game start, a player who
   // holds subscribed tanks asks the workshop which of them are still there, and the rest become
-  // their own tanks, with no message. A workshop that does not answer changes nothing, and the game
+  // their own tanks, and the player is told once (decision 209, `keepAndTell`). A workshop that does not answer changes nothing, and the game
   // never waits for it. The change waits for a pass of the account sync that is running (one lock),
   // and takes what the profile holds then: a subscription the player removed meanwhile, or the sync
   // took, is left alone, so a tank is made once.
