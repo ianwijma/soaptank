@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, type PointerEvent } from 'react';
-import { CLASS_RINGS } from '@/game/core/constants';
+import { MAX_RING } from '@/game/core/constants';
 import {
   centerOn,
   minimapFrame,
@@ -40,7 +40,7 @@ export function EditorMinimap({
   const canvas = useRef<HTMLCanvasElement>(null),
     dragging = useRef(false),
     dpr = usePixelRatio();
-  const ring = CLASS_RINGS[CLASS_RINGS.length - 1];
+  const ring = MAX_RING;
   // The world the map shows: the largest ring and every part, so nothing is cut off.
   const world = useMemo(() => {
     const reachOf = new Map(parts.map((p) => [p, reach.get(p.key)] as const)),

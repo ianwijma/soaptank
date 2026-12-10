@@ -25,6 +25,8 @@ export const GUN_BUDGET: readonly (readonly number[])[] = TIERS.map((t) => t.gun
 export const CLASS_PIXELS: readonly number[] = TIERS.map((t) => t.maxBodyPixels ?? Infinity);
 // The creator's rings (symbol 819): authored radii.
 export const CLASS_RINGS: readonly number[] = TIERS.map((t) => t.ring);
+/** The largest ring: the last row of the tier table. The editor's workspace extent. */
+export const MAX_RING: number = CLASS_RINGS[CLASS_RINGS.length - 1];
 export const FIELD_RADIUS = 423.75;
 export const BULLET_RADIUS = 415;
 /** A volume (0 to 1) moves in this many steps: the sliders, and a stored value is rounded to one. */

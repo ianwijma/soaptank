@@ -4,10 +4,13 @@ import { clampDrawSize, defaultDrawSize } from '../src/game/core/draw-size';
 test.each([
   [2, 2],
   [0.5, 0.5],
+  [0.25, 0.25],
   [3, 3],
-  [0, 0.5],
-  [-4, 0.5],
-  [-Infinity, 0.5],
+  [0, 0.25],
+  [-4, 0.25],
+  [-Infinity, 0.25],
+  [0.37, 0.25],
+  [0.38, 0.5],
   [9, 3],
   [Infinity, 3],
   [NaN, 2],
@@ -24,7 +27,7 @@ test.each([
 test('every result is a step in range and clamping is idempotent', () => {
   for (let v = -1; v <= 4; v += 0.013) {
     const c = clampDrawSize(v);
-    expect(c).toBeGreaterThanOrEqual(0.5);
+    expect(c).toBeGreaterThanOrEqual(0.25);
     expect(c).toBeLessThanOrEqual(3);
     expect(c * 4).toBe(Math.round(c * 4));
     expect(clampDrawSize(c)).toBe(c);

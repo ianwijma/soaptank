@@ -1,6 +1,6 @@
 import * as exactMath from '../core/exact-math';
 import { creatorSavePrerequisite } from '../core/creator-save';
-import { CLASS_PIXELS, CLASS_RINGS } from '../core/constants';
+import { CLASS_PIXELS, CLASS_RINGS, MAX_RING } from '../core/constants';
 import { costs, gunBudget, partById } from '../data/catalog';
 import { partUnlocked } from '../core/part-unlocks';
 import { MAX_LEVEL, PLAYER_MAX_CLASS } from '../core/tiers';
@@ -8,7 +8,7 @@ import type { TankDesign, TankPart } from '../core/types';
 // Placement checks the rectangular selection area for classes 5/6; save validation
 // separately checks the max-class ring for classes 1..5.
 export function canPlacePart(part: TankPart, currentClass: number, maxClass: number) {
-  if (currentClass >= 5) return Math.abs(part.x) <= 175 && Math.abs(part.y) <= 175;
+  if (currentClass >= 5) return Math.abs(part.x) <= MAX_RING && Math.abs(part.y) <= MAX_RING;
   return partExtent(part) <= CLASS_RINGS[maxClass - 1];
 }
 function partExtent(part: TankPart) {

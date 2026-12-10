@@ -6,7 +6,11 @@ import {
   CLASS_SPEED,
   GUN_BUDGET,
   GROWTH_LENGTH,
+  MAX_RING,
 } from '../src/game/core/constants';
+import type { TankPart } from '../src/game/core/types';
+import { canPlacePart } from '../src/game/simulation/designer';
+import { validPlacement } from '../src/game/simulation/editor-placement';
 import {
   LEVEL_COUNT,
   LEVELS,
@@ -51,6 +55,16 @@ describe('tier and level tables', () => {
     sameNumbers(CLASS_RINGS, FROZEN.rings);
     expect(GUN_BUDGET.length).toBe(FROZEN.gunBudget.length);
     FROZEN.gunBudget.forEach((row, i) => sameNumbers(GUN_BUDGET[i], row));
+  });
+
+  test("the editor's largest extent is the last ring of the table", () => {
+    const last = TIERS[TIERS.length - 1].ring;
+    expect(MAX_RING).toBe(last);
+    const at = (x: number) => ({ x, y: 0, radius: 1, scale: 1, type: 1 }) as unknown as TankPart;
+    expect(canPlacePart(at(last), TIER_COUNT, TIER_COUNT)).toBe(true);
+    expect(canPlacePart(at(last + 1), TIER_COUNT, TIER_COUNT)).toBe(false);
+    expect(validPlacement(at(last), TIER_COUNT, TIER_COUNT)).toBe(true);
+    expect(validPlacement(at(last + 1), TIER_COUNT, TIER_COUNT)).toBe(false);
   });
 
   test('the counts come from the table and are 6 tiers and 7 levels today', () => {
