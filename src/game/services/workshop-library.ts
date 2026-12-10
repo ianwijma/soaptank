@@ -1,3 +1,4 @@
+import { takeLibraryId } from '../core/library-id';
 import { ownKey, stampLibrary, subscribedKey } from '../core/library-order';
 import { OWN_NAME_MAX, OWN_TANKS_MAX } from '../core/profile-validation';
 import {
@@ -290,18 +291,19 @@ export function copySubscription(
   const design = subscriptionDesign(subscription);
   if (!design) return { status: 'unreadable', profile };
   if (profile.tanks.length >= OWN_TANKS_MAX) return { status: 'full', profile };
+  const taken = takeLibraryId(profile);
   const tank: TankDesign = {
     ...design,
     // An own tank's name is kept to 100 characters (`validateDesign`), or it would vanish on reload.
     name: design.name.slice(0, OWN_NAME_MAX),
-    id: `L${profile.nextTankId}`,
+    id: taken.id,
     difficulty: difficulty(design),
   };
   return {
     status: 'copied',
     tank,
     profile: stampLibrary(
-      { ...profile, tanks: [...profile.tanks, tank], nextTankId: profile.nextTankId + 1 },
+      { ...profile, tanks: [...profile.tanks, tank], nextTankId: taken.nextTankId },
       ownKey(tank.id),
       now,
     ),

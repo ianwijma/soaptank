@@ -17,7 +17,12 @@ export function builtInTank(pick: (tank: TankDesign) => boolean): TankDesign {
 }
 
 /** A profile that holds `progression`: the run it starts continues from the last tank. */
-export async function seedProgression(page: Page, progression: TankDesign[]) {
+export async function seedProgression(
+  page: Page,
+  progression: TankDesign[],
+  /** More of the stored profile: library tanks, published links. */
+  more: Record<string, unknown> = {},
+) {
   await page.addInitScript(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
@@ -30,6 +35,7 @@ export async function seedProgression(page: Page, progression: TankDesign[]) {
       nextTankId: 10000001,
       settings: DEFAULT_SETTINGS,
       progression,
+      ...more,
     },
   );
 }
@@ -38,8 +44,13 @@ export async function seedProgression(page: Page, progression: TankDesign[]) {
  * Starts a run from a seeded progression ("Use saved avatars from previous game") and stands in the
  * start field with the Edit control available. `address` is the page to load (`/` by default).
  */
-export async function startSeededRun(page: Page, progression: TankDesign[], address = '/') {
-  await seedProgression(page, progression);
+export async function startSeededRun(
+  page: Page,
+  progression: TankDesign[],
+  address = '/',
+  more: Record<string, unknown> = {},
+) {
+  await seedProgression(page, progression, more);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(address);

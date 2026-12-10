@@ -1,3 +1,4 @@
+import { takeLibraryId } from '../core/library-id';
 import { ownKey, stampLibrary } from '../core/library-order';
 import {
   PROFILE_UPGRADES,
@@ -12,6 +13,7 @@ import {
   validateSettings,
 } from '../core/profile-validation';
 import type { Profile, TankDesign } from '../core/types';
+import { viewerTankExists } from '../core/viewer-storage';
 import { difficulty } from '../data/catalog';
 import { normalizeDesign } from '../simulation/design-stats';
 import {
@@ -37,6 +39,7 @@ const bothRoles = (design: TankDesign) => {
  * saved tank is the library's newest entry (decision 140: last changed or added first).
  */
 export function saveCreatedTank(profile: Profile, design: TankDesign, now?: number) {
+  const taken = takeLibraryId(profile);
   const tank: TankDesign = {
     ...design,
     // The one thing a code holds that the design does not is the second role mark (decision 40,
@@ -44,13 +47,13 @@ export function saveCreatedTank(profile: Profile, design: TankDesign, now?: numb
     // Any other code is dropped, as it says nothing the design's own role does not.
     sourceCode: bothRoles(design) ? design.sourceCode : undefined,
     difficulty: difficulty(design),
-    id: `L${profile.nextTankId}`,
+    id: taken.id,
   };
   const tanks = [...profile.tanks.filter((previous) => previous.id !== tank.id), tank];
   const saved: Profile = {
     ...profile,
     tanks,
-    nextTankId: profile.nextTankId + 1,
+    nextTankId: taken.nextTankId,
     achievements:
       tanks.filter((tank) => !BUILTIN_TANK_IDS.has(tank.id)).length >= 3
         ? [...new Set([...profile.achievements, 'Tank Creator'])]
@@ -66,6 +69,26 @@ export function submitCreatedTank(profile: Profile, design: TankDesign, now?: nu
   if (!design.parts.length || design.author === '' || design.name === '')
     return { tank: null, profile: { ...profile, nextTankId: profile.nextTankId + 1 } };
   return saveCreatedTank(profile, design, now);
+}
+/**
+ * A tank from a code or a file joins the library as the player's own (the code windows' "Copy to
+ * library", the import of a file; decision 218). It gets a fresh library id (`takeLibraryId`), never
+ * the id it came with, so it can not be taken for one of the player's own tanks that has that id.
+ * The library already holding the same tank (the same author, name and build, as before) is left
+ * as it is. A tank that joined is the library's newest entry (decision 140).
+ */
+export function importTank(profile: Profile, tank: TankDesign, now: number): Profile {
+  if (viewerTankExists(profile.tanks, tank)) return profile;
+  const taken = takeLibraryId(profile);
+  return stampLibrary(
+    {
+      ...profile,
+      tanks: [...profile.tanks, { ...tank, id: taken.id }],
+      nextTankId: taken.nextTankId,
+    },
+    ownKey(taken.id),
+    now,
+  );
 }
 /** What the save needs from its surroundings (the editor opened from a run). */
 export interface InRunSave {

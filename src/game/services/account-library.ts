@@ -1,4 +1,5 @@
 import type { LibraryTank } from '../core/account-api';
+import { takeLibraryId } from '../core/library-id';
 import { ownKey, stampLibrary } from '../core/library-order';
 import { OWN_NAME_MAX, OWN_TANKS_MAX } from '../core/profile-validation';
 import { decodeBuildCode } from '../core/tank-code-v2';
@@ -134,20 +135,21 @@ export function copyAccountTank(profile: Profile, held: LibraryTank, now: number
   if (profile.tanks.length >= OWN_TANKS_MAX) return { status: 'full', profile };
   const design = accountTankDesign(held);
   if (!design) return { status: 'unreadable', profile };
+  const taken = takeLibraryId(profile);
   const tank: TankDesign = {
     ...design,
     name: cutName(held.name),
     // The player's name, but never for a tank kept from a removed workshop tank: its maker stays
     // its author (decision 208).
     author: design.keptFrom ? design.author : profile.name,
-    id: `L${profile.nextTankId}`,
+    id: taken.id,
     difficulty: difficulty(design),
   };
   return {
     status: 'copied',
     tank,
     profile: stampLibrary(
-      { ...profile, tanks: [...profile.tanks, tank], nextTankId: profile.nextTankId + 1 },
+      { ...profile, tanks: [...profile.tanks, tank], nextTankId: taken.nextTankId },
       ownKey(tank.id),
       now,
     ),

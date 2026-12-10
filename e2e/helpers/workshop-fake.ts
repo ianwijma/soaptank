@@ -294,7 +294,10 @@ export async function fakeWorkshop(
         url.pathname.startsWith('/me/library') ||
         url.pathname.startsWith('/me/subscriptions') ||
         url.pathname === '/me/delete-account' ||
-        url.pathname === '/me/account'
+        url.pathname === '/me/account' ||
+        // A publish (a new tank, or a version of one) is the account fake's too.
+        (request.method() === 'POST' &&
+          /^\/me\/tanks(\/[A-Za-z0-9_-]+\/versions)?$/.test(url.pathname))
       )
         return route.fallback();
       fake.me = session.account && {

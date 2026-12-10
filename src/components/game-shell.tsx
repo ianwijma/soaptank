@@ -53,7 +53,12 @@ import { subscriptionOf, subscriptionOfId } from '@/game/core/subscriptions';
 import type { TankPageHandlers } from './workshop/tank-page';
 import type { PackHandlers } from './workshop/pack-install';
 import { installedText, installedWeek, leftText, packMembers } from '@/game/core/pack-install';
-import { WORKSHOP_TANK_GONE, loadWorkshopTank } from '@/game/services/workshop-open';
+import {
+  WORKSHOP_TANK_GONE,
+  loadWorkshopTank,
+  ownVersionDesign,
+} from '@/game/services/workshop-open';
+import { continuesOwnTank } from '@/game/core/workshop-open';
 import type { Subscription } from '@/game/core/subscriptions';
 import {
   copySubscription,
@@ -72,7 +77,8 @@ import {
   type CopyResult,
 } from '@/game/services/workshop-library';
 import { withLibraryLock } from '@/game/services/library-lock';
-import { checkSubscriptions, keepRemovedProfile } from '@/game/services/workshop-removed';
+import { checkSubscriptions, keepAndTell } from '@/game/services/workshop-removed';
+import { onKeptNote } from '@/game/services/kept-notes';
 import { keptNotice } from '@/game/core/kept-tank';
 import { usesOfDesigns } from '@/game/core/use-reports';
 import { usesReporter } from '@/game/services/use-reports';
@@ -94,6 +100,7 @@ import {
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen } from '@/game/services/win-screen';
 import {
+  importTank,
   loadProfile,
   loadProfileOfSlot,
   saveCreatedTankInRun,
@@ -142,7 +149,13 @@ import { asksForPacks, unseenWeek } from '@/game/core/pack-seen';
 import { readPacksSeen, rememberPacksSeen } from '@/game/services/pack-seen';
 import { NO_FILTERS, workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
 import { arenaShare } from '@/game/core/arena-share';
-import { editedLink, partsIdentity, recordPublished, rolesOf } from '@/game/core/published';
+import {
+  editedLink,
+  ownPublished,
+  partsIdentity,
+  recordPublished,
+  rolesOf,
+} from '@/game/core/published';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
 import type { CreatorSaveResult } from '@/game/simulation/editor-save';
@@ -161,8 +174,7 @@ import {
 import { TankLibrary } from './tank-library';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
-import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
-import { ownKey, stampLibrary } from '@/game/core/library-order';
+import { removeViewerTank, sameViewerTank } from '@/game/core/viewer-storage';
 import { LINK_NOT_AN_ENEMY, builtinOpponent, wrongRoleFor } from '@/game/core/link-roles';
 import { VersionPicker } from './version-picker';
 import { AccountDialog, AccountPill, useAccountState } from './account-layer';
@@ -226,6 +238,12 @@ interface EditorContext {
    * so the newest save is always the next version's working copy.
    */
   publishedId?: string;
+  /**
+   * The id of the player's own library tank the editor was opened on (My tanks, or the address of
+   * a library tank): the only tank whose published link the editor follows by an id. Absent for a
+   * tank from a code, a new tank and a workshop tank (`editedLink`).
+   */
+  ownTank?: string;
   /** The device refused the draft when the editor was left for the arena (the new editor says so). */
   unsaved?: boolean;
   /** The key of the workshop tank the editor was opened on by its address (`?tank=<id>`), if any. */
@@ -1069,8 +1087,13 @@ export default function GameShell() {
   }, [screen, profile?.id, arenaPasted, arenaChoice, arenaTankKey, arenaEnemyKey]);
   /** A tank entered from a code joins the library, unless the library already has it. */
   function copyToLibrary(tank: TankDesign) {
+    if (!profile) return;
+    const now = Date.now();
+    // It joins under a fresh library id of its own (decision 218), never the id the code carried.
+    // (The id is known here, before the profile changes, to move what was named by the old one.)
+    const joined = importTank(profile, tank, now);
+    const own = joined === profile ? undefined : joined.tanks[joined.tanks.length - 1];
     // The library holds it now: a draft of it (held by "Try it") is no longer unsaved work.
-    // (Unless the player worked on it in the editor since: that work is the library tank's draft.)
     const key = editorDraftKey(tank);
     const held = drafts.current[key];
     if (
@@ -1080,11 +1103,34 @@ export default function GameShell() {
       held.redo.length === 0
     )
       endDraft(key);
-    updateProfile((p) => {
-      const tanks = appendViewerTank(p.tanks, tank);
-      // A tank that joined is the library's newest entry (decision 140).
-      return tanks === p.tanks ? p : stampLibrary({ ...p, tanks }, ownKey(tank.id), Date.now());
-    });
+    else if (held && own) {
+      // The player worked on it in the editor since: that work is the new library tank's draft, so
+      // it moves to the tank's key (the key holds the id), and Edit on the tank finds it.
+      const base = structuredClone(own);
+      const moved: EditorDraft = { ...held, base, design: { ...held.design, id: own.id } };
+      endDraft(key);
+      changeDeviceDraft(editorDraftKey(base), moved);
+      drafts.current = keepEditorDraft(drafts.current, editorDraftKey(base), moved);
+    }
+    // A tank the arena holds by the id of the code (tried or standing as the opponent, named by
+    // its address) is the library tank now: the address names it by its new id.
+    if (own) {
+      const renamed = (it: TankDesign | null) =>
+        it && it.id === tank.id && sameViewerTank(it, tank) && it.avatar === tank.avatar
+          ? { ...it, id: own.id }
+          : null;
+      const driven = renamed(arenaChoice);
+      if (driven) {
+        setArenaChoice(driven);
+        if (arenaTankKey === tank.id) setArenaTankKey(own.id);
+      }
+      const opponent = renamed(arenaPasted);
+      if (opponent) {
+        setArenaPasted(opponent);
+        if (arenaEnemyKey === tank.id) setArenaEnemyKey(own.id);
+      }
+    }
+    updateProfile((p) => importTank(p, tank, now));
   }
   /**
    * "Copy to library" on a subscribed tank: an editable copy of the version held (decision 102).
@@ -1202,7 +1248,7 @@ export default function GameShell() {
    */
   function editAsDraft(tank: TankDesign) {
     holdAsDraft(tank);
-    edit(tank, false, false, undefined, true);
+    edit(tank, false, false, { draftCopy: true });
   }
   /**
    * The new editor's "Test in arena": a player tank is driven, an enemy tank is the opponent of the
@@ -1337,13 +1383,21 @@ export default function GameShell() {
     showScreen('menu');
     setOverlay(null);
   }
+  /**
+   * Opens the editor. How it was opened says which published tank it follows (`ownTank`,
+   * `publishedId`; `editedLink`): never the id of `initial` itself, which a tank from a code can
+   * share with an own tank of the player's. `ownTank`: a tank of the player's library.
+   */
   function edit(
     initial: TankDesign,
     upgrade = false,
     blankName = screen === 'menu',
-    workshopKey?: string,
-    draftCopy = false,
-    publishedId?: string,
+    {
+      workshopKey,
+      draftCopy = false,
+      publishedId,
+      ownTank,
+    }: { workshopKey?: string; draftCopy?: boolean; publishedId?: string; ownTank?: string } = {},
   ) {
     world?.command({ type: 'pause' });
     upgradeRef.current?.menu.showChild('creator');
@@ -1368,6 +1422,7 @@ export default function GameShell() {
       workshopKey,
       draftCopy: draftCopy || undefined,
       ...(publishedId !== undefined ? { publishedId } : {}),
+      ...(ownTank !== undefined ? { ownTank } : {}),
     });
     showScreen('creator');
     setOverlay(null);
@@ -1456,7 +1511,7 @@ export default function GameShell() {
     // follows the newest one, so "open my published tank" always finds the latest working copy.
     const link = inRun
       ? undefined
-      : editedLink(profile, { initialId: editor.initial.id, publishedId: editor.publishedId });
+      : editedLink(profile, { ownTank: editor.ownTank, publishedId: editor.publishedId });
     if (link) updateProfile((p) => recordPublished(p, tank.id, link.id, link.version));
     // The draft is gone, so a test in the arena and back must find the saved build, not the one the
     // editor opened on: it becomes the starting point (a later change starts a draft again).
@@ -1630,13 +1685,13 @@ export default function GameShell() {
     if (id === undefined) return edit(newEnemyTank(author), false, true);
     if (workshopReferenceOfKey(id)) return openWorkshopTank(id);
     const kept = library.current.find((own) => own.id === id);
-    if (kept) return edit(kept, false, false);
+    if (kept) return edit(kept, false, false, { ownTank: kept.id });
     // A tank entered from a code is held as a draft, which the address names by the tank's id. It
     // is still an unsaved copy, as when it was opened (`editAsDraft`): a save is the address's tank.
     const draft = Object.entries(drafts.current).find(
       ([key, held]) => held.base.id === id && editorDraftKey(held.base) === key,
     );
-    if (draft) return edit(draft[1].base, false, false, undefined, true);
+    if (draft) return edit(draft[1].base, false, false, { draftCopy: true });
     setAddressNotice(TANK_NOT_FOUND, true, 'creator');
     edit(newEnemyTank(author), false, true);
   }
@@ -1672,7 +1727,7 @@ export default function GameShell() {
       }
       // An own tank's older version is its build as a copy that stays linked to the published tank
       // (plan, section 4): Publish makes the next version, not a new tank.
-      edit(loaded.design, false, false, key, false, loaded.publishedId);
+      edit(loaded.design, false, false, { workshopKey: key, publishedId: loaded.publishedId });
     });
   }
   /**
@@ -1874,8 +1929,42 @@ export default function GameShell() {
     },
     // "Open in editor" (decision 179): the version shown opens as an unsaved copy, by the one path
     // the code windows use too (`editAsDraft`). The editor's Back and the browser's Back return to
-    // this page, which `workshopPlace` still names.
+    // this page, which `workshopPlace` still names. On the player's own published tank it continues
+    // the tank instead (decision 214): the one path of the address `?tank=<own id>[&version=<n>]`
+    // (`openWorkshopTank`), with the version the page shows named when it is not the latest.
     onEdit: (tank) => {
+      // The account is still being checked (a reload of the page with a remembered login): whether
+      // this is the player's own tank is not known yet, and an unlinked copy of it would be wrong.
+      if (accountView.state.status === 'checking' && profile && ownPublished(profile, tank.id))
+        return 'Checking your account. Try again in a moment.';
+      if (
+        profile &&
+        continuesOwnTank(
+          profile,
+          accountView.state.status === 'in' ? accountView.state.account.id : null,
+          tank,
+        )
+      ) {
+        const shown = tank.version.version;
+        if (shown === tank.latestVersion) {
+          openWorkshopTank(workshopTankKey({ id: tank.id }));
+          return '';
+        }
+        // An older version: the page holds its build, so the editor opens on it without a second
+        // ask of the workshop (which could fail and leave a blank editor), linked to the tank. The
+        // design is the one the address `?tank=<id>&version=<n>` makes (`ownVersionDesign`, the
+        // same source as `loadWorkshopTank`), not the unsaved copy of another tank's page
+        // (`subscriptionDraft`, its own id): the draft is kept under the design's id, so a reload,
+        // which opens by the address, must find the same one.
+        const held = ownVersionDesign(profile, tank);
+        if (!held) return 'This tank cannot be read by this version of the game.';
+        openToken.current += 1;
+        edit(held, false, false, {
+          workshopKey: workshopTankKey({ id: tank.id, version: shown }),
+          publishedId: tank.id,
+        });
+        return '';
+      }
       const draft = subscriptionDraft(subscriptionOf(tank));
       if (!draft) return 'This tank cannot be read by this version of the game.';
       editAsDraft(draft);
@@ -1993,7 +2082,7 @@ export default function GameShell() {
   if (profile) library.current = profile.tanks;
   // Removed tanks stay as the player's own (G19, decision 199): once per game start, a player who
   // holds subscribed tanks asks the workshop which of them are still there, and the rest become
-  // their own tanks, with no message. A workshop that does not answer changes nothing, and the game
+  // their own tanks, and the player is told once (decision 209, `keepAndTell`). A workshop that does not answer changes nothing, and the game
   // never waits for it. The change waits for a pass of the account sync that is running (one lock),
   // and takes what the profile holds then: a subscription the player removed meanwhile, or the sync
   // took, is left alone, so a tank is made once.
@@ -2031,19 +2120,25 @@ export default function GameShell() {
         // the next draw, and that pass would work from the profile as it was). A removed tank
         // becomes the player's own (decision 199); it takes the subscriptions the profile holds
         // now, so one the player or the sync removed meanwhile is left alone.
-        let made: string[] = [];
-        syncHost.apply((p) => {
-          const kept = keepRemovedProfile(p, gone);
-          made = kept.kept.map((tank) => tank.name);
-          return notePublishers(noteLatestVersions(kept.profile, learned), named);
-        });
-        // The one-time note (decision 209): only a tank that was made just now is told, so a tank
-        // another device made and the sync brought down says nothing here (told once per account,
-        // by the device that made it), and a start-up that finds nothing new says nothing.
-        if (made.length > 0) setAddressNotice(keptNotice(made));
+        // The one function that converts also queues the one-time note (decision 209, shown by the
+        // listener below): only a tank that was made just now is told, so a tank another device
+        // made and the sync brought down says nothing here (told once per account, by the device
+        // that made it), and a start-up that finds nothing new says nothing.
+        keepAndTell(syncHost, gone, (kept) =>
+          notePublishers(noteLatestVersions(kept, learned), named),
+        );
       });
     });
   }, [pack, profile, session]);
+  // The note for tanks made from removed subscriptions, from whichever path made them (the
+  // start-up check above, or the subscription sync finding the row gone): decision 209.
+  useEffect(
+    () =>
+      onKeptNote((names) =>
+        setAddressNoticeState({ text: keptNotice(names), workshop: false, place: undefined }),
+      ),
+    [],
+  );
   // Counting uses (G9): what an earlier visit could not tell the workshop is sent when the game
   // starts, when the network is back and when the page is hidden. It is silent and the game never
   // waits for it; with nothing waiting, no request is made.
@@ -2600,7 +2695,7 @@ export default function GameShell() {
                   client: accountApi(),
                   link: (() => {
                     const held = editedLink(profile, {
-                      initialId: editor.initial.id,
+                      ownTank: editor.ownTank,
                       publishedId: editor.publishedId,
                     });
                     return held
@@ -2638,7 +2733,7 @@ export default function GameShell() {
           onOpenVersions={setPickingId}
           onBack={() => showScreen('menu')}
           onWorkshop={() => openWorkshopFrom('library')}
-          onEdit={(t) => edit(t)}
+          onEdit={(t) => edit(t, false, undefined, { ownTank: t.id })}
           onEditCode={editAsDraft}
           onTry={tryInArena}
           onTryCode={tryCodeInArena}

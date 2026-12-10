@@ -20,8 +20,10 @@ import {
   notePublishers,
   subscriptionDesign,
 } from '../src/game/services/workshop-library';
+import { onKeptNote, resetKeptNotes } from '../src/game/services/kept-notes';
 import {
   checkSubscriptions,
+  keepAndTell,
   keepRemovedProfile,
   removedSubscriptions,
 } from '../src/game/services/workshop-removed';
@@ -66,7 +68,12 @@ function page(id: string): WorkshopTank {
  */
 function fake(
   reply: (ids: readonly string[], call: number) => string[] | WorkshopExistence | WorkshopError,
-  options: { there?: string[]; tankError?: WorkshopError } = {},
+  options: {
+    there?: string[];
+    tankError?: WorkshopError;
+    /** A failure of the page of one tank only. */
+    tankErrorFor?: Record<string, WorkshopError>;
+  } = {},
 ) {
   const asked: (readonly string[])[] = [];
   const looked: string[] = [];
@@ -76,6 +83,7 @@ function fake(
     tank: async (id) => {
       looked.push(id);
       if (options.tankError) throw options.tankError;
+      if (options.tankErrorFor?.[id]) throw options.tankErrorFor[id];
       if (options.there?.includes(id)) return page(id);
       throw new WorkshopError('not-found', 'No such tank.');
     },
@@ -198,6 +206,24 @@ describe('the newest version of the subscribed tanks, from the same request', ()
     const server = fake(() => answer(['a'], [['b', 5]]));
     const { latest } = await checkSubscriptions([held('a'), held('b')], server.client);
     expect([...latest]).toEqual([]);
+  });
+
+  test('the tanks the workshop said exist are named, and a tank with no clear answer is in neither list (decision 216)', async () => {
+    const subs = [held('a'), held('b'), held('c'), held('d')];
+    // 'a' is listed; 'b' is left out but its own page answers (a stale list); 'c' is left out and
+    // its page says no such tank; 'd' is left out and its page fails with something else.
+    const server = fake((ids) => ids.filter((id) => id === 'a'), {
+      there: ['b'],
+      tankErrorFor: { d: new WorkshopError('server', 'boom') },
+    });
+    const check = await checkSubscriptions(subs, server.client);
+    expect([...check.exist].sort()).toEqual(['a', 'b']);
+    expect(check.gone.map((s) => s.id)).toEqual(['c']);
+    // No answer at all: nothing is known.
+    const down = fake(() => new WorkshopError('unreachable', 'x'));
+    const none = await checkSubscriptions(subs, down.client);
+    expect(none.exist.size).toBe(0);
+    expect(none.gone).toEqual([]);
   });
 
   test('no answer, and no subscription, give nothing and ask nothing', async () => {
@@ -390,6 +416,46 @@ describe('a removed tank stays as the player’s own (decision 199)', () => {
     const both = keepRemovedProfile(profile, [{ id: 'a' }, { id: 'b' }]).profile;
     expect(both.tanks).toHaveLength(2);
     expect(installedWeek(both.subscriptions)).toBeNull();
+  });
+
+  test('keepAndTell, the one way a held subscription is kept (decision 209): it applies the change, queues the names of the tanks made, and tells nothing for a tank that was there or is not held', async () => {
+    resetKeptNotes();
+    const told: string[][] = [];
+    onKeptNote((names) => told.push(names));
+    let profile = base([real('a', 'Alpha'), real('b', 'Beta')]);
+    const host = {
+      apply: (change: (p: Profile) => Profile) => {
+        profile = change(profile);
+      },
+    };
+    const names = keepAndTell(host, [{ id: 'a' }, { id: 'b' }, { id: 'zzz' }], (p) => ({
+      ...p,
+      nextTankId: p.nextTankId + 10,
+    }));
+    expect(names).toEqual(['Alpha', 'Beta']);
+    expect(profile.tanks.map((tank) => tank.name)).toEqual(['Alpha', 'Beta']);
+    expect(profile.subscriptions).toEqual([]);
+    // `after` changed the same profile in the same step.
+    expect(profile.nextTankId).toBe(7 + 2 + 10);
+    // Again: nothing is held, so nothing is made and nothing is told.
+    expect(keepAndTell(host, [{ id: 'a' }, { id: 'b' }])).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(told).toEqual([['Alpha', 'Beta']]);
+    resetKeptNotes();
+  });
+
+  test('keepAndTell takes the names from the first run of the change, when the host runs it again on the live profile', () => {
+    resetKeptNotes();
+    let profile = base([real('a', 'Alpha')]);
+    const host = {
+      apply: (change: (p: Profile) => Profile) => {
+        profile = change(profile);
+        // The game's host runs the change again on the profile that is live by then.
+        change(profile);
+      },
+    };
+    expect(keepAndTell(host, [{ id: 'a' }])).toEqual(['Alpha']);
+    resetKeptNotes();
   });
 
   test('a subscription the profile no longer holds is not turned into a tank, so a tank is made once, and again changes nothing', () => {

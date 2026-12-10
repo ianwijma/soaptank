@@ -4,6 +4,7 @@ import { subscriptionOfId, subscriptionTankId, type Subscription } from '../core
 import type { Profile, TankDesign } from '../core/types';
 import { EXISTS_MAX_IDS, isWorkshopId } from '../core/workshop-api';
 import { OWN_NAME_MAX } from '../core/profile-validation';
+import { queueKeptNote } from './kept-notes';
 import { copySubscription, subscriptionDesign, unsubscribeProfile } from './workshop-library';
 import { WorkshopError, workshop, type WorkshopClient } from './workshop-client';
 
@@ -36,6 +37,12 @@ export interface SubscriptionCheck {
   /** The subscriptions the workshop says are gone (confirmed by the tank's own page). */
   gone: Subscription[];
   /**
+   * The ids the workshop said are still there. A tank in neither list got no clear answer (the
+   * request failed, or the page of a tank the list left out failed with anything but "no such
+   * tank"): nothing is known about it, and the caller must not act as if it were there or gone.
+   */
+  exist: Set<string>;
+  /**
    * The newest version the workshop gave for each subscribed tank that is still there (a tank
    * that is not there, or an answer without it, is not in it). Noted, never marked as seen
    * (decision 102: a new version "shows as available").
@@ -59,6 +66,7 @@ export async function checkSubscriptions(
   client: () => WorkshopClient = workshop,
 ): Promise<SubscriptionCheck> {
   const gone: Subscription[] = [];
+  const there = new Set<string>();
   const latest = new Map<string, number>();
   const publishers = new Map<string, string>();
   // A stored id the workshop could not have given (an odd old record) is not asked about, so it
@@ -70,6 +78,7 @@ export async function checkSubscriptions(
     try {
       const answer = await client().exists(chunk.map((held) => held.id));
       const exist = new Set(answer.exist);
+      for (const held of chunk) if (exist.has(held.id)) there.add(held.id);
       missing = chunk.filter((held) => !exist.has(held.id));
       // A tank the list names has its newest version; one it leaves out has none to note.
       for (const [id, version] of answer.latest) if (exist.has(id)) latest.set(id, version);
@@ -84,12 +93,14 @@ export async function checkSubscriptions(
     for (const held of missing) {
       try {
         await client().tank(held.id);
+        // The list left it out but its own page answers: it is there (a stale list).
+        there.add(held.id);
       } catch (error) {
         if (error instanceof WorkshopError && error.kind === 'not-found') gone.push(held);
       }
     }
   }
-  return { gone, latest, publishers };
+  return { gone, exist: there, latest, publishers };
 }
 
 export interface KeptRemoved {
@@ -178,6 +189,32 @@ export function keepRemovedProfile(
     kept.push(tank);
   }
   return { profile: next, kept, dropped, full };
+}
+
+/**
+ * The one way a held subscription becomes a kept own tank, whichever path finds the tank gone (the
+ * start-up check in the game, or the subscription sync when the row left the account): it applies
+ * `keepRemovedProfile` through the host and queues the one-time note for the tanks it made
+ * (decision 209, `kept-notes.ts`). `after` changes the same profile in the same step. Only tanks
+ * made just now are told: a tank another device made and the sync brought down, and a tank the
+ * player already held, make none. Returns the names of the tanks made.
+ */
+export function keepAndTell(
+  host: { apply(change: (profile: Profile) => Profile): void },
+  removed: readonly Pick<Subscription, 'id'>[],
+  after: (profile: Profile) => Profile = (profile) => profile,
+): string[] {
+  // `apply` may run the change again on the live profile later; the names are those of the first
+  // run, which is the one that is synchronous.
+  let made: string[] | undefined;
+  host.apply((profile) => {
+    const kept = keepRemovedProfile(profile, removed);
+    made ??= kept.kept.map((tank) => tank.name);
+    return after(kept.profile);
+  });
+  const names = made ?? [];
+  queueKeptNote(names);
+  return names;
 }
 
 /** The same tank: the name an own tank can keep and the same build, whichever code wrote it. */

@@ -12,13 +12,14 @@ import { syncLibrary, type SyncHost, type SyncStore } from '../src/game/services
 import { syncSubscriptions, type SubSyncStore } from '../src/game/services/subscription-sync';
 import { WorkshopError, type WorkshopClient } from '../src/game/services/workshop-client';
 import { subscribeProfile } from '../src/game/services/workshop-library';
-import { keepRemovedProfile } from '../src/game/services/workshop-removed';
+import { onKeptNote, resetKeptNotes } from '../src/game/services/kept-notes';
+import { keepAndTell } from '../src/game/services/workshop-removed';
 
 /**
  * Decision 199: a removed tank stays as the player's own, on every device, once. Two devices of one
  * account, the library and the subscription sync (one pass is both, as `use-library-sync.ts` runs
  * them), and the workshop that has removed a tank. What a device does at start-up is
- * `keepRemovedProfile`; what is single is decided by the sync (the same name and code are linked,
+ * `keepAndTell`; what is single is decided by the sync (the same name and code are linked,
  * not copied).
  */
 
@@ -63,20 +64,26 @@ const tankPage = (id: string, version = 1) =>
 /** The workshop: its tanks are there until `remove` says a moderator took one. */
 class Workshop {
   gone = new Set<string>();
+  /** The workshop cannot be reached (the account still can). */
+  down = false;
   remove(id: string) {
     this.gone.add(id);
   }
   client = (): WorkshopClient =>
     ({
       tank: async (id: string, version?: number) => {
+        if (this.down) throw new WorkshopError('unreachable', 'down');
         if (this.gone.has(id)) throw new WorkshopError('not-found', 'no');
         return tankPage(id, version ?? 1);
       },
-      exists: async (ids: readonly string[]) => ({
-        exist: ids.filter((id) => !this.gone.has(id)),
-        latest: new Map<string, number>(),
-        publisher: new Map<string, string>(),
-      }),
+      exists: async (ids: readonly string[]) => {
+        if (this.down) throw new WorkshopError('unreachable', 'down');
+        return {
+          exist: ids.filter((id) => !this.gone.has(id)),
+          latest: new Map<string, number>(),
+          publisher: new Map<string, string>(),
+        };
+      },
     }) as unknown as WorkshopClient;
 }
 
@@ -213,10 +220,11 @@ class Device {
   startUpFinds(...ids: string[]) {
     // A tank is found removed because a moderator removed it: from here the workshop has no such tank.
     for (const id of ids) this.workshop.remove(id);
-    this.profile = keepRemovedProfile(
-      this.profile,
+    // The game's start-up check converts through the same function the sync does (decision 209).
+    keepAndTell(
+      this.host,
       ids.map((id) => ({ id })),
-    ).profile;
+    );
   }
   names() {
     return this.profile.tanks.map((tank) => tank.name).sort();
@@ -228,7 +236,9 @@ class Device {
 
 function world() {
   const account = new Account();
-  const accountId = `acc-${++logins}`;
+  // Not `acc-N` like the other sync test file: the sync remembers refused tanks per account id for
+  // the page load, and the two files run in one process.
+  const accountId = `removed-acc-${++logins}`;
   const workshop = new Workshop();
   const a = new Device(account, workshop, 'pa', accountId);
   const b = new Device(account, workshop, 'pb', accountId);
@@ -242,6 +252,97 @@ async function settle(a: Device, b: Device) {
     await b.sync();
   }
 }
+
+/** The notes the game would show (decision 209): one entry is one note, with the tank names in it. */
+function listen() {
+  resetKeptNotes();
+  const told: string[][] = [];
+  onKeptNote((names) => told.push(names));
+  /** Lets the queued delivery (a microtask) run. */
+  const settled = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return told;
+  };
+  return { told, settled };
+}
+
+describe('the one-time note for a removed tank kept as the player’s own, from every path (decision 209)', () => {
+  test('the start-up check tells it once, and a start-up that finds nothing new tells nothing', async () => {
+    const { a } = world();
+    const note = listen();
+    a.subscribe('t1');
+    await a.sync();
+    a.startUpFinds('t1');
+    expect(await note.settled()).toEqual([['Tank t1']]);
+    a.startUpFinds('t1');
+    expect(await note.settled()).toEqual([['Tank t1']]);
+  });
+
+  test('the sync pass that finds the row gone and keeps the tank tells it once: the holder offline, the row deleted by a device that never held the tank (decision 216)', async () => {
+    const { account, workshop, a, b } = world();
+    const note = listen();
+    a.subscribe('t1');
+    await a.sync();
+    workshop.remove('t1');
+    // B never held the tank: it deletes the row and says nothing.
+    await b.sync();
+    expect([...account.subs.keys()]).toEqual([]);
+    expect(await note.settled()).toEqual([]);
+    // A comes back: its pass finds the row gone and the tank gone, keeps it, and tells it once.
+    await a.sync();
+    expect(a.names()).toEqual(['Tank t1']);
+    expect(await note.settled()).toEqual([['Tank t1']]);
+    await settle(a, b);
+    expect(await note.settled()).toEqual([['Tank t1']]);
+  });
+
+  test('several tanks kept in one pass are one note that counts them', async () => {
+    const { workshop, a, b } = world();
+    const note = listen();
+    a.subscribe('t1');
+    a.subscribe('t2');
+    await a.sync();
+    workshop.remove('t1');
+    workshop.remove('t2');
+    await b.sync();
+    await a.sync();
+    expect(a.names()).toEqual(['Tank t1', 'Tank t2']);
+    const told = await note.settled();
+    expect(told).toHaveLength(1);
+    expect([...told[0]!].sort()).toEqual(['Tank t1', 'Tank t2']);
+  });
+
+  test('a tank another device made and the sync brought down is not told here, and a device that only deletes a row it does not hold tells nothing', async () => {
+    const { a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    await b.sync();
+    const note = listen();
+    // A finds the tank gone at start-up and makes it (told on A); the tank goes up to the account.
+    a.startUpFinds('t1');
+    expect(await note.settled()).toEqual([['Tank t1']]);
+    await a.sync();
+    // B's pass brings the tank down first: it is the same tank, so there is nothing to keep, and
+    // nothing is told on B.
+    note.told.length = 0;
+    await b.sync();
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(b.subs()).toEqual([]);
+    expect(await note.settled()).toEqual([]);
+  });
+
+  test('a note queued before the game is up waits for it', async () => {
+    const { a } = world();
+    resetKeptNotes();
+    a.subscribe('t1');
+    await a.sync();
+    a.startUpFinds('t1');
+    const told: string[][] = [];
+    onKeptNote((names) => told.push(names));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(told).toEqual([['Tank t1']]);
+  });
+});
 
 describe('a removed tank on two devices of one account (decision 199)', () => {
   test('both find it removed at start-up: each ends with one own tank, the account with one, and no subscription anywhere', async () => {
@@ -391,6 +492,88 @@ describe('a removed tank on two devices of one account (decision 199)', () => {
     expect(account.tanks.map((tank) => tank.name)).toEqual(['Tank t1']);
     expect(b.names()).toEqual(['Tank t1']);
     expect(account.subs.size).toBe(0);
+  });
+
+  test('(decision 216) a tank held on no device that is up is not lost when a device that never held it deletes the row: the holder, offline meanwhile, still converts its own copy', async () => {
+    const { account, workshop, a, b } = world();
+    // A (the holder) subscribed and synced; then A goes offline for good, and a moderator removes
+    // the tank. B never held it: it is online and reads the account's row.
+    a.subscribe('t1');
+    await a.sync();
+    expect([...account.subs.keys()]).toEqual(['t1']);
+    workshop.remove('t1');
+    const first = await b.sync();
+    // B deletes the ghost row: no tank on B, no note, nothing else touched.
+    expect(first.notes).toEqual([]);
+    expect([...account.subs.keys()]).toEqual([]);
+    expect(b.subs()).toEqual([]);
+    expect(b.names()).toEqual([]);
+    expect(account.tanks).toEqual([]);
+
+    // A comes back and its game starts: the start-up check finds the tank gone and converts it. The
+    // conversion needs no row. It goes up as an own tank, and B gets it.
+    a.startUpFinds('t1');
+    await settle(a, b);
+    expect(a.names()).toEqual(['Tank t1']);
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(account.tanks.map((tank) => tank.name)).toEqual(['Tank t1']);
+    expect([...account.subs.keys()]).toEqual([]);
+    expect(a.subs()).toEqual([]);
+    expect(b.subs()).toEqual([]);
+  });
+
+  test('(decision 216) the same, but the holder syncs before its start-up check ran: the row is already gone, and the same look keeps the tank as its own', async () => {
+    const { account, workshop, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    workshop.remove('t1');
+    await b.sync();
+    expect([...account.subs.keys()]).toEqual([]);
+
+    // A's pass sees its subscription's row gone from the account (as if another device
+    // unsubscribed): the workshop says the tank is gone, so A keeps it as its own instead of
+    // dropping it (`pull-delete`).
+    await a.sync();
+    expect(a.subs()).toEqual([]);
+    expect(a.names()).toEqual(['Tank t1']);
+    await settle(a, b);
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(account.tanks.map((tank) => tank.name)).toEqual(['Tank t1']);
+    expect([...account.subs.keys()]).toEqual([]);
+  });
+
+  test('(decision 216) the holder finds its row gone while the workshop does not answer: it keeps the subscription (and the tank it may hold alone) and converts it when the workshop answers', async () => {
+    const { account, workshop, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    workshop.remove('t1');
+    await b.sync();
+    expect([...account.subs.keys()]).toEqual([]);
+
+    // A is back online for the account but the workshop does not answer: an unsubscribe here would
+    // lose the only copy of the tank, so nothing is done.
+    workshop.down = true;
+    await a.sync();
+    expect(a.subs()).toEqual(['t1']);
+    expect(a.names()).toEqual([]);
+    // The workshop answers: the same look finds it gone, and A keeps the tank as its own.
+    workshop.down = false;
+    await settle(a, b);
+    expect(a.subs()).toEqual([]);
+    expect(a.names()).toEqual(['Tank t1']);
+    expect(b.names()).toEqual(['Tank t1']);
+    expect(account.tanks.map((tank) => tank.name)).toEqual(['Tank t1']);
+    expect([...account.subs.keys()]).toEqual([]);
+  });
+
+  test('(decision 216) a tank that exists is never deleted by a device that does not hold it, and a hidden one is a tank that exists', async () => {
+    const { account, a, b } = world();
+    a.subscribe('t1');
+    await a.sync();
+    // The workshop still serves the tank (a tank its publisher hid is served: subscribers keep it).
+    await b.sync();
+    expect(b.subs()).toEqual(['t1']);
+    expect([...account.subs.keys()]).toEqual(['t1']);
   });
 
   test('a tank that was never removed is not touched, and the one removed leaves only its own row', async () => {

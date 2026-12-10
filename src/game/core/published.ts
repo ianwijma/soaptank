@@ -186,18 +186,27 @@ export function ownPublished(
 
 /**
  * The link the editor's work belongs to: the one for the workshop id it already follows
- * (`publishedId`, set after the first save or publish from this editor), else the one of the library
- * tank the editor was opened on. A save writes a new library tank each time, so the second finds its
- * link by the workshop id, not by the id the editor opened on.
+ * (`publishedId`, set after the first save or publish from this editor), else the one of the
+ * player's own library tank the editor was opened on (`ownTank`). A save writes a new library tank
+ * each time, so the second finds its link by the workshop id, not by the id the editor opened on.
+ *
+ * `ownTank` is given only by the way the editor was opened: on a tank of the player's library. It is
+ * never the id of a tank that came from a code or a workshop page, because that id is not the
+ * player's: an old-format code keeps the id it was made with, and every player's ids start at the
+ * same number, so it often equals the id of an own, published tank (a link by that id would put
+ * another player's build on the player's own workshop tank).
  */
 export function editedLink(
   profile: { readonly published: readonly PublishedLink[] },
-  editor: { initialId: string; publishedId?: string },
+  editor: { ownTank?: string; publishedId?: string },
 ): PublishedLink | undefined {
   return (
     (editor.publishedId !== undefined
       ? profile.published.find((held) => held.id === editor.publishedId)
-      : undefined) ?? profile.published.find((held) => held.localId === editor.initialId)
+      : undefined) ??
+    (editor.ownTank !== undefined
+      ? profile.published.find((held) => held.localId === editor.ownTank)
+      : undefined)
   );
 }
 

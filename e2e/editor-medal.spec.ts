@@ -54,10 +54,12 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
   ).toBeVisible();
   await expect.poll(async () => (await read()).tanks.length).toBe(3);
   const profile = await read();
+  // Replaced by decision 218: the imported files get library ids of their own (they were kept as
+  // `imported-0` and `imported-1`), and the saved copy takes the next one.
   expect(profile.tanks.map((tank: { id: string }) => tank.id)).toEqual([
-    'imported-0',
-    'imported-1',
     'L10000001',
+    'L10000002',
+    'L10000003',
   ]);
   expect(profile.tanks[2].sourceCode).toBeUndefined();
   expect(profile.tanks[2].name).toBe('Edited copy');
@@ -67,7 +69,7 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
   expect(profile.tanks[0].difficulty).toBe(-12345);
   expect(profile.tanks[0].name).toBe('Imported 0');
   expect(profile.achievements).toContain('Tank Creator');
-  expect(profile.nextTankId).toBe(10000002);
+  expect(profile.nextTankId).toBe(10000004);
   // A reload would reopen the editor at /editor; the test starts the page again from the menu.
   await page.goto('/');
   expect((await read()).achievements).toContain('Tank Creator');
