@@ -155,3 +155,52 @@ describe('a removed workshop tank kept as an own tank', () => {
     expect(result.profile.subscriptions).toHaveLength(0);
   });
 });
+
+// Decision 224: a tank's name is stored without spaces at its start and end, however the tank
+// comes into the library. Spaces inside stay; tanks already stored are not migrated.
+describe('a name is trimmed on every way into the library', () => {
+  const padded = '  Spaced  Out ';
+  const subscription: Subscription = {
+    id: 'abc_DEF-123',
+    version: 1,
+    code: OTHER_CODE,
+    name: padded,
+    handle: 'ann',
+    latestVersion: 1,
+    seenVersion: 1,
+    uses: 1,
+  };
+  test('a file or a code (importTank)', () => {
+    const joined = importTank(libraryWithMine(), { ...foreign, name: padded }, 1);
+    expect(joined.tanks[1].name).toBe('Spaced  Out');
+  });
+  test('a tank that is there under the trimmed name is found, not copied again', () => {
+    const once = importTank(libraryWithMine(), foreign, 1);
+    const again = importTank(once, { ...foreign, name: ` ${foreign.name} ` }, 2);
+    expect(again).toBe(once);
+  });
+  test('a name of spaces only is an empty name, as an empty one is stored today', () => {
+    expect(importTank(libraryWithMine(), { ...foreign, name: '   ' }, 1).tanks[1].name).toBe('');
+    expect(importTank(libraryWithMine(), { ...foreign, name: '' }, 1).tanks[1].name).toBe('');
+  });
+  test('"Copy to library" of a workshop tank', () => {
+    const result = copySubscription(libraryWithMine(), subscription, 9);
+    expect(result.status === 'copied' && result.tank.name).toBe('Spaced  Out');
+  });
+  test('"Copy to this device" of an account tank', () => {
+    const held: LibraryTank = { id: 'acct_1', name: padded, code: OTHER_CODE, createdAt: 1 };
+    const result = copyAccountTank(libraryWithMine(), held, 9);
+    expect(result.status === 'copied' && result.tank.name).toBe('Spaced  Out');
+  });
+  test('a removed workshop tank kept as an own tank', () => {
+    const profile = libraryWithMine({ subscriptions: [{ ...subscription, id: 'gone_1' }] });
+    const result = keepRemovedProfile(profile, [{ id: 'gone_1' }]);
+    expect(result.kept[0].name).toBe('Spaced  Out');
+  });
+  test('a cut that leaves a space at the end is trimmed again', () => {
+    const name = `${'a'.repeat(99)} b`;
+    const held: LibraryTank = { id: 'acct_1', name, code: OTHER_CODE, createdAt: 1 };
+    const result = copyAccountTank(libraryWithMine(), held, 9);
+    expect(result.status === 'copied' && result.tank.name).toBe('a'.repeat(99));
+  });
+});

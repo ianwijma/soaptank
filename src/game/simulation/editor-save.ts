@@ -6,7 +6,12 @@ import { editorSaveCheck } from './editor-validation';
  * What a save request answers: the saved tank, nothing (an empty submission), or a refusal with
  * the message to show (the World would not install the build). A refusal stores nothing.
  */
-export type CreatorSaveResult = TankDesign | { refused: string } | undefined;
+export type CreatorSaveResult =
+  | TankDesign
+  | { refused: string }
+  /** Kept in the library for this session only: the device cannot store it (`MEMORY_ONLY_MESSAGE`). */
+  | { memoryOnly: TankDesign }
+  | undefined;
 
 /** Shown when a save is asked of a build with nothing in it. */
 export const EMPTY_CREATOR_SUBMISSION = 'You cannot submit tanks with nothing in them...Thanks!';
@@ -33,6 +38,20 @@ export function acceptsCreatorNameEdit(previous: string, next: string) {
 /** The longest tank name, as the old save window's name field allowed. */
 export const EDITOR_NAME_MAX = 25;
 
+/**
+ * Shown when the device refuses the write of a Save (storage full or blocked, decision 230): the
+ * tank is not saved and Save can be pressed again.
+ */
+export const SAVE_FAILED_MESSAGE = 'The tank could not be saved on this device. Try Save again.';
+
+/**
+ * Shown after a Save when the browser's storage cannot be used at all (the profile lives only in
+ * memory, decision 230): the tank is in the library for this session and can be played and
+ * published, but it is not on the device.
+ */
+export const MEMORY_ONLY_MESSAGE =
+  'The tank is kept until this tab closes. It is not stored on this device.';
+
 /** Shown when Save is pressed on a tank without a name. */
 export const NAME_REQUIRED_MESSAGE = 'Give the tank a name to save it.';
 
@@ -45,9 +64,17 @@ export function acceptsEditorName(previous: string, next: string): boolean {
   return next.length <= EDITOR_NAME_MAX && acceptsCreatorNameEdit(previous, next);
 }
 
+/**
+ * The name a tank is stored under (decision 224): spaces at the start and the end are removed,
+ * spaces inside stay. An empty result is the caller's to refuse (`editorSaveBlock`), as before.
+ */
+export function savedTankName(name: string): string {
+  return name.trim();
+}
+
 /** The name a rename takes: trimmed, or null when nothing is left (the old name stays). */
 export function renamedTank(text: string): string | null {
-  const name = text.trim();
+  const name = savedTankName(text);
   return name ? name : null;
 }
 
@@ -67,6 +94,6 @@ export function editorSaveBlock(
   return (
     creatorSavePrerequisite(design as TankDesign, 'save') ??
     (editorSaveCheck(design.parts, tier, maxTier, budget).message || null) ??
-    (design.name.trim() ? null : NAME_REQUIRED_MESSAGE)
+    (savedTankName(design.name) ? null : NAME_REQUIRED_MESSAGE)
   );
 }
