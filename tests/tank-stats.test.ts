@@ -163,9 +163,15 @@ const expected = (row: Row) => ({
 const PLAYER_SPEED = [1, 0.9, 0.8, 0.45, 0.4, 0.3, 0.225, 0.17];
 const PLAYER_TURN_RATE = [1.5, 1.35, 1.2, 0.675, 0.6, 0.45, 0.3375, 0.255];
 
-// The 43 built-in enemies in the enemy role: name -> [health, speed, reward, difficulty].
+// The 49 built-in enemies in the enemy role: name -> [health, speed, reward, difficulty].
 // Written out so that any formula change shows as a diff of this table.
 const ENEMY_SNAPSHOT: Record<string, [number, number, number, number]> = {
+  Bastion: [643, 0.11, 351, 23],
+  Skybreaker: [643, 0.11, 293, 19],
+  Warlord: [1104, 0.11, 500, 36],
+  Colossus: [1103, 0.08, 500, 31],
+  Tempest: [1103, 0.08, 473, 24],
+  Leviathan: [2267, 0.08, 500, 45],
   Loki: [99, 0.9, 57, 9],
   Biomass: [260, 0.2, 93, 9],
   'Silent Killer': [25, 2.8, 13, 4],
@@ -238,7 +244,7 @@ describe('stored examples', () => {
 describe('built-in tanks', () => {
   test('the tier equals the stored class, and the size is bodySize', () => {
     const all = [...AVATARS, ...ENEMIES, ...BOSSES];
-    expect(all.length).toBe(75);
+    expect(all.length).toBe(81);
     for (const tank of all) {
       const result = stats(tank.parts, tank.avatar ? 'player' : 'enemy');
       // The boss keeps its hand-set class 6; its build calculates to tier 8 (decision 49).
@@ -280,8 +286,8 @@ describe('built-in tanks', () => {
     );
     expect(weaponPointsAllowed(8, 'enemy', 3)).toBe(72);
   });
-  test('the 43 enemies match the snapshot', () => {
-    expect(ENEMIES.length).toBe(43);
+  test('the 49 enemies match the snapshot', () => {
+    expect(ENEMIES.length).toBe(49);
     const actual: Record<string, number[]> = {};
     for (const tank of ENEMIES) {
       const s = stats(tank.parts, 'enemy');

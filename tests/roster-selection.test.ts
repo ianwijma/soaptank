@@ -26,11 +26,16 @@ const initialTable = {
   LightHeavy: ['Hide and Seek'],
   HeavyMiniBoss: ['Biomass'],
 };
-// The other repeat keys draw names they already hold, so three keys gain a name.
+// The other repeat keys draw names they already hold, so three keys gain a name. The four tier 7
+// and 8 keys are new in the table and take their first tank.
 const REPEAT_ADDED = {
   SmallDeadHead: ['Swift'],
   LightHeavy: ['Rocketz'],
   HeavyFighter: ['Icarus'],
+  Tier7Unit: ['Bastion'],
+  Tier7MiniBoss: ['Warlord'],
+  Tier8Unit: ['Colossus'],
+  Tier8MiniBoss: ['Leviathan'],
 };
 // The names each key gained between two tables.
 const addedNames = (before: Record<string, string[]>, after: Record<string, string[]>) =>
