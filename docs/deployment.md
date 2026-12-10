@@ -215,7 +215,7 @@ docker run --rm --read-only --tmpfs /tmp -v soaptank-data:/data -e SOAPTANK_NO_L
 curl localhost:8080/healthz
 ```
 
-CI does the same on every pull request (the `server` job of `ci.yml`, `tools/server-image-smoke.sh`): it builds the image, starts it with a throwaway `/data`, a read-only root and only `SOAPTANK_NO_LOGIN=true`, calls `GET /healthz` and prints the container's log when that fails. A release's checks run it too.
+CI does the same on every pull request (the `server` job of `ci.yml`, `tools/server-image-smoke.sh`): it builds the image and starts it three times with a throwaway `/data` and a read-only root: with `SOAPTANK_NO_LOGIN=true`, with the six login variables set to made-up placeholders (both must answer `GET /healthz` with `200 ok`), and with one login variable missing (it must refuse to start). It prints the container's log when a check fails. The CronJob commands are not started there. A release's checks run it too.
 
 Without Docker: `bun run server:dev` (watches the code) or `bun run server:start`; the file is `./data/soaptank.sqlite` (git-ignored). `bun run test:server` runs the backend's tests, each on a throwaway database.
 

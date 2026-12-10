@@ -155,9 +155,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run test:server
       - run: bun run server:build
-      # The image as the homelab runs it: user 1000, read-only root, an empty throwaway /data, and
-      # no setting but SOAPTANK_NO_LOGIN=true (no secret). Nothing is pushed. The container log is
-      # printed when it fails (tools/server-image-smoke.sh).
+      # The image as the homelab runs it: user 1000, read-only root, an empty throwaway /data.
+      # Started three times (tools/server-image-smoke.sh): without a login, with the login on
+      # (made-up placeholder values, no secret), and with one login setting missing, which must
+      # refuse to start. The first two must answer /healthz. Nothing is pushed. The container log
+      # is printed when a check fails. The CronJob commands (`bun index.js rollup` and the others)
+      # are not started here.
       - name: Build the server image
         run: docker build --file server/Dockerfile --tag soaptank-server:ci .
       - name: Start the server image and call /healthz

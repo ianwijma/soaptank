@@ -30,7 +30,7 @@ The version lives in `package.json` only: `bun.lock` does not record it. It is t
 5. **Dry run** is ticked by default: it checks and builds everything without pushing, releasing or deploying. Untick it to release for real. There is no approval step after this: an unticked run releases, and a stable one deploys, as soon as its checks are green.
 6. **Prerelease identifier** (default `rc`) is only used for prereleases; `beta` gives `1.3.0-beta.0`.
 7. Click **Run workflow**.
-8. Open the run's summary. The plan is there within a minute: the current and new version, the latest GitHub Release and git tag, the image that will be pushed, whether production will change, any blockers, and the changes since the last release. Then the CI checks and the image build run side by side.
+8. Open the run's summary. The plan is there within a minute: the current and new version, the latest GitHub Release and git tag, the two images that will be pushed (the game's and the backend's), whether production will change, any blockers, and the changes since the last release. Then the CI checks and the image build run side by side.
 9. When all of those are green the run continues by itself. To stop it, click **Cancel run** while the checks are still running.
 10. Wait for **Build image**, **Build server image** and **Release** to go green and check the new GitHub Release. For a stable release, wait for **Deploy** too: its summary links the homelab commit. Argo CD rolls it out within a few minutes.
 
