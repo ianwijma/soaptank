@@ -86,6 +86,7 @@ import { createTank, deactivateTankData } from './tank';
 import { spawnPickups, tickPickups } from './pickups';
 import { PickupDisplays, PickupChildRemovalError, clearPickups } from './pickup-display';
 import { damageTank } from './damage';
+import { bossBadge, HIVE_MOTHER_ID, tickBossPhases } from './hive-mother';
 import { bossChance, bossPool, miniBossChance, rollBossWave, rollWave, UnitRoster } from './waves';
 import { PINATA_UID_BASE, pinataReward, pinataSeed, rollPinata } from './pinata';
 import {
@@ -1091,6 +1092,7 @@ export class World {
     if (target) tank.velocity = { x: 0, y: 0 };
     moveActor(tank, this.currentField, this.rng, this.player);
     if (tank.status.jam > 0) tank.status.jam--;
+    if (boss) tickBossPhases(this, tank);
     if (tank.status.jam === 0) this.tickGuns(tank, input);
     tickStatusDecoration(tank);
     this.tickProtection(tank);
@@ -1449,18 +1451,23 @@ export class World {
     this.stats.completed++;
     this.revision++;
     // The completion check uses the current wrapper, even if the next one called it.
-    if (this.currentField.boss && !this.bossDefeated) {
+    // The first win over each boss of a run shows the win screen and gives its badge; a repeat
+    // win over the same boss is a normal clear.
+    const bossId = this.currentField.boss ? this.fallenBossId : null;
+    if (this.currentField.boss) this.fallenBossId = null;
+    if (
+      this.currentField.boss &&
+      (bossId === null ? !this.bossDefeated : !this.bossesBeaten.includes(bossId))
+    ) {
       this.bossDefeated = true;
-      const bossId = this.fallenBossId;
-      if (bossId !== null && !this.bossesBeaten.includes(bossId)) this.bossesBeaten.push(bossId);
-      this.fallenBossId = null;
+      if (bossId !== null) this.bossesBeaten.push(bossId);
       if (this.flow.state === 'playing') {
         this.flow.openWin();
         this.backgroundState(false);
         this.onWinScreenOpen();
         this.emit('win');
       }
-      this.award('Boss Badge');
+      this.award(bossBadge(bossId));
       const cells = [...this.fields.values()];
       const col = this.transit?.next.col ?? this.currentField.col,
         row = this.transit?.next.row ?? this.currentField.row;
@@ -1470,7 +1477,8 @@ export class World {
         Math.abs(Math.min(0, row, ...cells.map((f) => f.row))),
         Math.max(0, row, ...cells.map((f) => f.row)),
       ];
-      if (extremes.includes(this.stats.visited)) this.award('Masochist');
+      if (bossId !== HIVE_MOTHER_ID && extremes.includes(this.stats.visited))
+        this.award('Masochist');
     }
     const runtime = this.runtimeFor(field);
     this.editSlider.trigger(this.progression.level, this.mapMode);

@@ -42,7 +42,8 @@ export function fireDamageBeam(world: World, owner: Tank, gun: GunState) {
     const angle = actorAngle(aimed + offset);
     const beam = createProjectile(world.nextId(), {
       owner: owner.uid,
-      enemy: false,
+      // A boss's beam hurts the player and the allies, not the enemies.
+      enemy: owner.side === 'enemy',
       kind: 'beam',
       symbol: 1992,
       x: 0,

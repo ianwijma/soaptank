@@ -244,7 +244,7 @@ describe('stored examples', () => {
 describe('built-in tanks', () => {
   test('the tier equals the stored class, and the size is bodySize', () => {
     const all = [...AVATARS, ...ENEMIES, ...BOSSES];
-    expect(all.length).toBe(81);
+    expect(all.length).toBe(82);
     for (const tank of all) {
       const result = stats(tank.parts, tank.avatar ? 'player' : 'enemy');
       // The boss keeps its hand-set class 6; its build calculates to tier 8 (decision 49).

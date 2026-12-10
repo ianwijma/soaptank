@@ -4,6 +4,7 @@ import * as exactMath from '../core/exact-math';
 import { displayPixel } from '../core/display-values';
 import { fieldRadius, type FieldSize } from '../core/field-radius';
 import { actorSpeed, enemyStats } from './play-stats';
+import { bossPosition } from './hive-mother';
 
 /** Vector arithmetic order, before display coordinate assignment. */
 export function actorHeading(from: Vec, to: Vec) {
@@ -17,7 +18,7 @@ const vectorLength = (v: Vec) => Math.sqrt(v.x * v.x + v.y * v.y);
 
 export type MovingActor = Pick<
   Tank,
-  'x' | 'y' | 'side' | 'design' | 'boss' | 'rotation' | 'radius' | 'velocity' | 'status'
+  'x' | 'y' | 'side' | 'design' | 'boss' | 'rotation' | 'radius' | 'velocity' | 'status' | 'age'
 > & { movement: ActorMovementState; guns?: Tank['guns'] };
 export const createActorMovement = (point: Vec = { x: 0, y: 0 }): ActorMovementState => ({
   frames: 0,
@@ -95,7 +96,10 @@ export function moveActor(t: MovingActor, field: FieldSize, rng: Random, avatar?
   // The game's own boss only: the flag set by its encounter, never the shape of the id.
   if (t.boss) {
     if (t.design.id.charAt(1) !== '1') return;
-    t.x = t.y = 0;
+    // The first boss holds the centre; the Hive Mother circles it (`bossPosition`).
+    const spot = bossPosition(t.design, actorSpeed(t), t.age);
+    t.x = displayPixel(spot.x);
+    t.y = displayPixel(spot.y);
     const primaries = t.guns?.filter((gun) => Math.floor(gun.part.type / 1000) === 4) ?? [];
     if (primaries[0]?.aim?.rotates)
       for (const gun of primaries) if (gun.aim) gun.aim.rotates = false;

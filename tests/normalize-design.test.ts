@@ -54,8 +54,8 @@ const avatarOfClass = (classId: number) => AVATARS.find((t) => t.classId === cla
 const enemyOfClass = (classId: number) =>
   ENEMIES.find((t) => t.classId === classId && !t.avatar && t.parts.length < 60)!;
 
-test('the 81 built-in tanks: normalizeDesign changes only what play recalculates anyway', () => {
-  expect(BUILT_IN).toHaveLength(81);
+test('the 82 built-in tanks: normalizeDesign changes only what play recalculates anyway', () => {
+  expect(BUILT_IN).toHaveLength(82);
   for (const tank of BUILT_IN) {
     const normal = normalizeDesign(tank);
     const { classId, speed, life, reward, difficulty, ...unchanged } = normal;

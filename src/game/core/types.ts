@@ -192,6 +192,8 @@ export interface Tank extends Vec {
    * of small bubbles. The renderer reads it for the shimmer.
    */
   pinata?: boolean;
+  /** The Hive Mother only: how many escort rings it has called (at most two). */
+  escortRings?: number;
   radius: number;
   velocity: Vec;
   /** The part of `velocity` that weapon pushes gave. Only the player's movement reads it. */

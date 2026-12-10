@@ -112,8 +112,9 @@ test('boss and mini boss chances by distance and tier', () => {
   expect(miniBossChance(20, 8)).toBeCloseTo((0.08 + 0.006 * 20) * 1.5, 12);
   expect(miniBossChance(200, 7)).toBe(0.4);
   expect(miniBossChance(200, 8)).toBe(0.4);
-  // The boss pool is the first boss alone until the second boss exists (WP11).
-  expect(bossPool(50, 8).length).toBe(1);
+  // The boss pool holds the second boss only far out or for tier 8 (see tests/hive-mother.test.ts).
+  expect(bossPool(50, 8).length).toBe(2);
+  expect(bossPool(20, 7).length).toBe(1);
 });
 
 test('the roster loads tier 7 and 8 keys only after the first boss', () => {

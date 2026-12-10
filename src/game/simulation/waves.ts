@@ -9,6 +9,7 @@ import type { SourceMix } from '../core/enemy-sources';
 import { Random } from '../core/math';
 import { tankRosterIdentity } from '../core/tank-identity';
 import { playStats } from './play-stats';
+import { bossFieldScale } from './hive-mother';
 
 export interface WaveOption {
   chance: number;
@@ -164,23 +165,24 @@ export function rollWave(
   return { scale: option.scale * growth, designs };
 }
 /** The bosses a boss field may roll at a distance and tier. */
-export function bossPool(
-  _distance: number,
-  _tier: number,
-  firstBoss = false,
-): readonly TankDesign[] {
+export function bossPool(distance: number, tier: number, firstBoss = false): readonly TankDesign[] {
   // The very first boss encounter always meets the first boss.
   if (firstBoss) return BOSSES.slice(0, 1);
-  // WP11 hook: the second boss (Hive Mother, B10000002) joins here only at distance >= 30 or
-  // tier 8: `return d >= 30 || tier >= 8 ? BOSSES : BOSSES.slice(0, 1)`. Today there is one.
-  return BOSSES.slice(0, 1);
+  // The second boss (the Hive Mother) joins only far out (distance 30) or for a tier 8 tank.
+  return Math.floor(distance) >= HIVE_MIN_DISTANCE || tier >= HIVE_MIN_TIER
+    ? BOSSES
+    : BOSSES.slice(0, 1);
 }
-/** The boss table has a sentinel at0; the roll still draws for a singleton. */
+/** The Hive Mother may be rolled at this distance, or with a tank of this tier (decision 37). */
+export const HIVE_MIN_DISTANCE = 30;
+export const HIVE_MIN_TIER = 8;
+/** One boss of the pool, uniformly; its field has the size that boss asks for. */
 export function rollBossWave(
   rng: Random,
   pool: readonly TankDesign[] = BOSSES,
 ): { scale: number; designs: TankDesign[] } {
-  return { scale: 1, designs: [pool[rng.int(1, pool.length) - 1]] };
+  const boss = pool[rng.int(1, pool.length) - 1];
+  return { scale: bossFieldScale(boss), designs: [boss] };
 }
 export class UnitRoster {
   units = new Map<string, TankDesign[]>();

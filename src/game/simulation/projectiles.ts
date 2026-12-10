@@ -126,7 +126,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
     target = targets.filter((t) => !t.dead).sort((a, c) => distance(a, b) - distance(c, b))[0];
   if (b.kind === 'infect' && !target) expireInfectionTarget(world, b);
   if (b.kind === 'beam') {
-    tickDamageBeam(world, b, world.field.enemies);
+    tickDamageBeam(world, b, targets);
     return;
   }
   if (b.kind === 'infect' && target) b.angle = angleTo(b, target);
