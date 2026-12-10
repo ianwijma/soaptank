@@ -46,6 +46,7 @@ import {
 } from '@/game/simulation/editor-transform';
 import {
   EMPTY_CREATOR_SUBMISSION,
+  MEMORY_ONLY_MESSAGE,
   editorSaveBlock,
   savedTankName,
   type CreatorSaveResult,
@@ -704,11 +705,14 @@ export function EditorScreen({
     if (!result) setNotice(EMPTY_CREATOR_SUBMISSION);
     else if ('refused' in result) setNotice(result.refused);
     else {
+      // A tank only in memory is in the library for this session: saved, with a word on it.
+      const tank = 'memoryOnly' in result ? result.memoryOnly : result;
+      if ('memoryOnly' in result) setNotice(MEMORY_ONLY_MESSAGE);
       setSavedAt({ parts: partsNow, name: design.name, roles: rolesNow });
-      savedTank.current = result;
+      savedTank.current = tank;
       // A run's save has installed the tank: the run goes on with it, so the editor is done.
       if (run) onExit();
-      return result;
+      return tank;
     }
     return null;
   }

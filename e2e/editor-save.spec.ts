@@ -2,7 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
-import { expectTankInLibrary, openMyTanks } from './helpers/journey/editor';
+import {
+  expectTankInLibrary,
+  leaveEditor,
+  openEditor,
+  openMyTanks,
+  placePart,
+} from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 import { marksOfCode } from './helpers/tank-code';
 
@@ -212,6 +218,108 @@ test('Save stores a name without spaces at its start and end; spaces inside stay
   await expect(saveButton(page)).toHaveText('Saved');
   expect(await stored('Typed  Name')).toBe(1);
   expect(await stored('   Typed  Name   ')).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('a Save the device refuses shows an error and stays unsaved; a retry that works says Saved (decision 230)', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  // The device's storage refuses every write of the profile while `__refuseProfile` is set.
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (
+        (window as unknown as { __refuseProfile?: boolean }).__refuseProfile &&
+        key.startsWith('soaptank.profile')
+      )
+        throw new DOMException('full', 'QuotaExceededError');
+      return set.call(this, key, value);
+    };
+  });
+  const refuse = (on: boolean) =>
+    page.evaluate((value) => {
+      (window as unknown as { __refuseProfile: boolean }).__refuseProfile = value;
+    }, on);
+  /** How many library entries the device holds under this name. */
+  const held = (name: string) =>
+    page.evaluate(
+      (wanted) =>
+        (
+          JSON.parse(localStorage.getItem('soaptank.profile.v1') ?? '{"tanks":[]}').tanks as {
+            name: string;
+          }[]
+        ).filter((tank) => tank.name === wanted).length,
+      name,
+    );
+  await openTank(page, fine);
+  // (The imported file's own entry is the one the device holds before Save.)
+  expect(await held('Save Tank')).toBe(1);
+
+  await refuse(true);
+  await saveButton(page).click();
+  // An error in the editor's notice; no "Saved" anywhere; Save can be pressed again.
+  await expect(alert(page)).toHaveText(
+    'The tank could not be saved on this device. Try Save again.',
+  );
+  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(header(page).getByText('Saved to library')).toHaveCount(0);
+  await expect(header(page).getByText('Saved', { exact: true })).toHaveCount(0);
+  // The game still warns that the device is not taking writes.
+  await expect(page.locator('.save-notice')).toHaveText('LOCAL SAVING UNAVAILABLE');
+  expect(await held('Save Tank')).toBe(1);
+
+  // The retry, with the device taking writes again, saves it once.
+  await refuse(false);
+  await saveButton(page).click();
+  await expect(saveButton(page)).toHaveText('Saved');
+  await expect(saveButton(page)).toBeDisabled();
+  await expect(header(page).getByText('Saved to library')).toBeVisible();
+  await expect(alert(page)).toHaveCount(0);
+  await expect(page.locator('.save-notice')).toHaveText('');
+  expect(await held('Save Tank')).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test('with no usable storage a Save works in memory and says the tank is not stored (decision 230)', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  // The browser's storage cannot be read or written: the profile lives only in this tab.
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    const get = Storage.prototype.getItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith('soaptank.profile')) throw new DOMException('no', 'SecurityError');
+      return set.call(this, key, value);
+    };
+    Storage.prototype.getItem = function (key: string) {
+      if (key.startsWith('soaptank.profile')) throw new DOMException('no', 'SecurityError');
+      return get.call(this, key);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await expect(page.locator('.save-notice')).toContainText('CHANGES MAY NOT BE SAVED');
+  await openEditor(page);
+  await placePart(page, 'Small Bubble');
+  await nameButton(page).click();
+  await nameField(page).fill('Tab Tank');
+  await page.keyboard.press('Enter');
+  await page.getByTestId('editor-roles').getByRole('checkbox', { name: 'by the player' }).uncheck();
+  await saveButton(page).click();
+  // Saved for the session, with the honest words; not the "try again" of a refused write.
+  await expect(saveButton(page)).toHaveText('Saved');
+  await expect(alert(page)).toHaveText(
+    'The tank is kept until this tab closes. It is not stored on this device.',
+  );
+  // It is in the library for this session.
+  await leaveEditor(page);
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  await expectTankInLibrary(page, 'Tab Tank');
   expect(errors).toEqual([]);
 });
 

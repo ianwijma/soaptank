@@ -128,6 +128,58 @@ test('a save in a run puts the edited tank into the run and leaves the editor', 
   expect(errors).toEqual([]);
 });
 
+test('a save in a run that the device refuses shows the error, keeps the editor open and the run as it was (decision 230)', async ({
+  page,
+}) => {
+  // The storage refuses every write of the profile while `__refuseProfile` is set.
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (
+        (window as unknown as { __refuseProfile?: boolean }).__refuseProfile &&
+        key.startsWith('soaptank.profile')
+      )
+        throw new DOMException('full', 'QuotaExceededError');
+      return set.call(this, key, value);
+    };
+  });
+  const refuse = (on: boolean) =>
+    page.evaluate((value) => {
+      (window as unknown as { __refuseProfile: boolean }).__refuseProfile = value;
+    }, on);
+  const minnow: TankDesign = { ...STARTER, id: 'run-minnow', name: 'Run Minnow' };
+  const { edit, errors } = await startSeededRun(page, [STARTER, ...Array(6).fill(minnow)], RUN);
+  const names = () =>
+    page.evaluate(() =>
+      (JSON.parse(localStorage.getItem('soaptank.profile.v1')!).tanks as { name: string }[]).map(
+        (tank) => tank.name,
+      ),
+    );
+  await openCurrentTankEditor(page, edit);
+  await header(page).locator('.editor-rename').click();
+  await header(page).getByRole('textbox', { name: 'Tank name' }).fill('Run Edit');
+  await page.keyboard.press('Enter');
+
+  await refuse(true);
+  await header(page).getByRole('button', { name: /^Save/ }).click();
+  // The same error as outside a run; the editor stays on unsaved work and nothing was installed.
+  await expect(page.locator('.editor-notice')).toHaveText(
+    'The tank could not be saved on this device. Try Save again.',
+  );
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(header(page).getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  await expect(header(page).getByText('Saved', { exact: true })).toHaveCount(0);
+  expect(await names()).not.toContain('Run Edit');
+
+  // A retry the device takes puts the tank into the run and leaves the editor.
+  await refuse(false);
+  await header(page).getByRole('button', { name: /^Save/ }).click();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  await expect(page.getByLabel('Tank health')).toContainText('Run Edit:');
+  expect(await names()).toContain('Run Edit');
+  expect(errors).toEqual([]);
+});
+
 test("a save in a run is refused above the level's tier, in the editor's own words", async ({
   page,
 }) => {

@@ -158,7 +158,7 @@ import {
 } from '@/game/core/published';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
-import type { CreatorSaveResult } from '@/game/simulation/editor-save';
+import { SAVE_FAILED_MESSAGE, type CreatorSaveResult } from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import { initialEditorSnapshots, type EditorSnapshots } from '@/game/simulation/editor-history';
 import {
@@ -644,7 +644,7 @@ export default function GameShell() {
       });
   }, [world, profile?.tanks, subscribed]);
   /** Saves the profile and shows whether the browser took it. */
-  function persist(next: Profile) {
+  function persist(next: Profile): boolean {
     const saved = saveProfile(next);
     setStorageError(!saved);
     if (saved) setStartUnsaved(false);
@@ -653,6 +653,7 @@ export default function GameShell() {
       const ended = endedDrafts.current.splice(0);
       for (const key of ended) changeDeviceDraft(key, null);
     }
+    return saved;
   }
   /**
    * Changes the profile of this session. A call that belongs to an earlier session (this function
@@ -1470,6 +1471,9 @@ export default function GameShell() {
     // tank; the install's progression update writes the whole profile. A refused write only shows
     // the bottom notice.
     const command = editor.upgrade ? 'place-upgrade' : 'edit-player';
+    // The profile as the shell knows it now, with the changes of the sync that no render has shown
+    // yet (the closure's `profile` may be a render behind).
+    const base = latestProfile.current ?? profile;
     // Only what the save itself changes is written onto the current profile.
     const withLibrary = (p: Profile, next: Profile): Profile => ({
       ...p,
@@ -1478,18 +1482,32 @@ export default function GameShell() {
       achievements: next.achievements,
       libraryChanged: next.libraryChanged,
     });
+    // A profile that lives only in memory (no slot: the browser's storage cannot be used) has no
+    // write that could succeed. A Save then works in memory and says so (decision 230); a write
+    // that fails on a device that does store is a failed Save.
+    const memoryOnly = slot.current === null;
+    // Set when the device refused the write that holds the new library tank (a run's save).
+    let writeRefused = false;
     const saved = saveCreatedTankInRun(
-      profile,
+      base,
       design,
       {
         accepts: (tank) =>
           !inRun || (editor.upgrade ? inRun.acceptsUpgrade(tank) : inRun.acceptsEdit(tank)),
         // Before the install, so every write the install's updates cause holds the library too.
         adopt: (next) => {
-          if (inRun) updateProfile((p) => withLibrary(p, next), false);
+          if (!inRun) return;
+          // The library with the tank is written before the World installs it (decision 230): a
+          // refused write leaves the run as it was and the editor open on unsaved work.
+          if (!persist(withLibrary(base, next)) && !memoryOnly) {
+            writeRefused = true;
+            return;
+          }
+          updateProfile((p) => withLibrary(p, next), false);
         },
         install: (tank) => {
           if (!inRun) return true;
+          if (writeRefused) return false;
           const installed = inRun.command({ type: command, design: tank });
           if (installed) inRun.command({ type: 'pause' });
           return installed;
@@ -1497,22 +1515,54 @@ export default function GameShell() {
       },
       Date.now(),
     );
+    if (writeRefused) return { refused: SAVE_FAILED_MESSAGE };
     if (saved.status === 'refused' || saved.status === 'install-failed')
       return { refused: CREATOR_EDIT_ERRORS[1] };
     const tank = saved.tank;
-    // Saved: nothing of this build is unsaved. A later edit starts a draft again. Before the write
-    // below, which is what lets the device forget the draft.
-    if (tank && editor.draftKey) endDraft(editor.draftKey);
-    // An in-run save was adopted and written above; the others (no run, or nothing to install) here.
-    // (`install` always records the progression, which writes the profile.)
-    if (!(inRun && tank)) updateProfile((p) => withLibrary(p, saved.profile));
-    if (!tank) return;
     // A tank the player published is edited under a new library id with every save: the link
     // follows the newest one, so "open my published tank" always finds the latest working copy.
-    const link = inRun
-      ? undefined
-      : editedLink(profile, { ownTank: editor.ownTank, publishedId: editor.publishedId });
-    if (link) updateProfile((p) => recordPublished(p, tank.id, link.id, link.version));
+    const link =
+      inRun || !tank
+        ? undefined
+        : editedLink(base, { ownTank: editor.ownTank, publishedId: editor.publishedId });
+    let keptInMemory = false;
+    if (!inRun && tank) {
+      // Outside a run the write to the device comes first, and it decides (decision 230): when the
+      // device refuses it the library, the counter and the draft stay as they were, the editor is
+      // told, and its work is unsaved, so Save can be pressed again. The draft ends only with the
+      // write that holds the tank (`persist`).
+      if (session !== liveSession.current) return { refused: SAVE_FAILED_MESSAGE };
+      const build = (from: Profile): Profile => {
+        const next = withLibrary(from, saved.profile);
+        return link ? recordPublished(next, tank.id, link.id, link.version) : next;
+      };
+      const next = build(base);
+      const key = editor.draftKey;
+      const keptDrafts = drafts.current;
+      const alreadyEnded = !!key && endedDrafts.current.includes(key);
+      if (key) endDraft(key);
+      // The write is outside the updater below: its answer is needed here, and an updater may run
+      // again (it must have no effects).
+      const stored = persist(next);
+      if (!stored && !memoryOnly) {
+        drafts.current = keptDrafts;
+        if (key && !alreadyEnded)
+          endedDrafts.current = endedDrafts.current.filter((k) => k !== key);
+        return { refused: SAVE_FAILED_MESSAGE };
+      }
+      keptInMemory = !stored;
+      // Against the profile as it is when the update runs, as the sync's changes are: an update
+      // queued in the same batch is not put back.
+      updateProfile((live) => (live === base ? next : build(live)), false);
+    } else {
+      // Saved: nothing of this build is unsaved. A later edit starts a draft again. Before the
+      // write below, which is what lets the device forget the draft.
+      if (tank && editor.draftKey) endDraft(editor.draftKey);
+      // An in-run save was adopted and written above; an empty one (nothing to install) here.
+      // (`install` always records the progression, which writes the profile.)
+      if (!tank) updateProfile((p) => withLibrary(p, saved.profile));
+    }
+    if (!tank) return;
     // The draft is gone, so a test in the arena and back must find the saved build, not the one the
     // editor opened on: it becomes the starting point (a later change starts a draft again).
     // Only outside a run: the editor stays open after a save and has the arena to go to.
@@ -1540,7 +1590,7 @@ export default function GameShell() {
         : {}),
     });
     refresh();
-    return tank;
+    return keptInMemory ? { memoryOnly: tank } : tank;
   }
   /**
    * The editor is left. `back`: the new editor's Back button (decision 42), which always returns to
