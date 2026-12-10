@@ -1,6 +1,7 @@
 import { openWorkshopReference } from '../core/workshop-open';
 import { subscriptionOf } from '../core/subscriptions';
 import type { Profile, TankDesign } from '../core/types';
+import type { WorkshopTank } from '../core/workshop-api';
 import type { WorkshopReference } from '../core/workshop-reference';
 import { subscriptionDesign } from './workshop-library';
 import { WorkshopError, workshop, type WorkshopClient } from './workshop-client';
@@ -42,6 +43,29 @@ export const WORKSHOP_TANK_OFFLINE =
 const WORKSHOP_TANK_UNREADABLE =
   'This tank cannot be read by this version of the game, so the link opens a new tank.';
 
+/** The subscription that holds this very version of the tank (no network is needed for it). */
+function heldVersion(profile: Pick<Profile, 'subscriptions'>, id: string, version: number) {
+  return profile.subscriptions.find(
+    (subscription) => subscription.id === id && subscription.version === version,
+  );
+}
+
+/**
+ * The design of an own tank's older version as the tank page's "Open in editor" opens it (decision
+ * 214): the very design the address `?tank=<id>&version=<n>` makes (`loadWorkshopTank`), so the
+ * draft of the unsaved work (kept under the design's id, name and build) is found again by a reload.
+ * A subscription that holds the version is the source (its name and publisher as they were kept),
+ * else the page's own tank at that version, which is what the address fetches.
+ */
+export function ownVersionDesign(
+  profile: Pick<Profile, 'subscriptions'>,
+  tank: WorkshopTank,
+): TankDesign | null {
+  return subscriptionDesign(
+    heldVersion(profile, tank.id, tank.version.version) ?? subscriptionOf(tank),
+  );
+}
+
 export async function loadWorkshopTank(
   profile: Pick<Profile, 'published' | 'tanks' | 'subscriptions'>,
   reference: WorkshopReference,
@@ -63,11 +87,7 @@ export async function loadWorkshopTank(
   // network) or from the workshop, linked to the published tank. The profile's library tank is the
   // working copy of the NEXT version and is not that older build.
   if (opening.kind === 'own-version') {
-    const held = profile.subscriptions.find(
-      (subscription) =>
-        subscription.id === opening.reference.id &&
-        subscription.version === opening.reference.version,
-    );
+    const held = heldVersion(profile, opening.reference.id, opening.reference.version);
     const heldDesign = held && subscriptionDesign(held);
     if (held && heldDesign)
       return {

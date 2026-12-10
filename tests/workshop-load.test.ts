@@ -7,11 +7,12 @@ import type { TankDesign } from '../src/game/core/types';
 import { readWorkshopTank, type WorkshopTank } from '../src/game/core/workshop-api';
 import { STARTER } from '../src/game/data/catalog';
 import { WorkshopError, type WorkshopClient } from '../src/game/services/workshop-client';
-import { subscriptionDesign, subscriptionDraft } from '../src/game/services/workshop-library';
+import { subscriptionDraft } from '../src/game/services/workshop-library';
 import {
   WORKSHOP_TANK_GONE,
   WORKSHOP_TANK_OFFLINE,
   loadWorkshopTank,
+  ownVersionDesign,
 } from '../src/game/services/workshop-open';
 
 const part = (type: number, x = 0) => ({ type, x, y: 0, rotation: 0, scale: 10000, twin: -1 });
@@ -174,13 +175,25 @@ describe('opening a workshop address', () => {
       { id: 'mine', version: 2 },
       fake(() => shown).client,
     );
-    const fromPage = subscriptionDesign(subscriptionOf(shown));
+    const fromPage = ownVersionDesign(profile, shown);
     expect(fromAddress.status === 'ready' && fromAddress.design).toEqual(fromPage!);
     expect(editorDraftKey(fromPage!)).toBe(
       editorDraftKey(fromAddress.status === 'ready' ? fromAddress.design : own),
     );
     // Not the id of the unsaved copy another player's page makes.
     expect(fromPage!.id).not.toBe(subscriptionDraft(subscriptionOf(shown))!.id);
+
+    // A subscription that holds that very version (a pack, or a subscription to the own tank made
+    // before the tank was renamed) is what the address opens, its name as it was kept; the button
+    // opens the same one, not the page's current name.
+    const renamed = { ...held, id: 'mine', version: 2, code: ENEMY, name: 'Old name' };
+    const withHeld = { ...profile, subscriptions: [renamed] };
+    const quiet = fake(() => new WorkshopError('unreachable', 'down'));
+    const heldAddress = await loadWorkshopTank(withHeld, { id: 'mine', version: 2 }, quiet.client);
+    const heldPage = ownVersionDesign(withHeld, shown);
+    expect(heldAddress.status === 'ready' && heldAddress.design).toEqual(heldPage!);
+    expect(heldPage!.name).toBe('Old name');
+    expect(editorDraftKey(heldPage!)).not.toBe(editorDraftKey(fromPage!));
   });
 
   test('a removed or missing tank says so, and a workshop that cannot be reached says that', async () => {
