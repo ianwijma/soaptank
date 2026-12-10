@@ -54,6 +54,7 @@ import type { TankPageHandlers } from './workshop/tank-page';
 import type { PackHandlers } from './workshop/pack-install';
 import { installedText, installedWeek, leftText, packMembers } from '@/game/core/pack-install';
 import { WORKSHOP_TANK_GONE, loadWorkshopTank } from '@/game/services/workshop-open';
+import { continuesOwnTank } from '@/game/core/workshop-open';
 import type { Subscription } from '@/game/core/subscriptions';
 import {
   copySubscription,
@@ -143,7 +144,13 @@ import { asksForPacks, unseenWeek } from '@/game/core/pack-seen';
 import { readPacksSeen, rememberPacksSeen } from '@/game/services/pack-seen';
 import { NO_FILTERS, workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
 import { arenaShare } from '@/game/core/arena-share';
-import { editedLink, partsIdentity, recordPublished, rolesOf } from '@/game/core/published';
+import {
+  editedLink,
+  ownPublished,
+  partsIdentity,
+  recordPublished,
+  rolesOf,
+} from '@/game/core/published';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
 import type { CreatorSaveResult } from '@/game/simulation/editor-save';
@@ -1890,8 +1897,38 @@ export default function GameShell() {
     },
     // "Open in editor" (decision 179): the version shown opens as an unsaved copy, by the one path
     // the code windows use too (`editAsDraft`). The editor's Back and the browser's Back return to
-    // this page, which `workshopPlace` still names.
+    // this page, which `workshopPlace` still names. On the player's own published tank it continues
+    // the tank instead (decision 214): the one path of the address `?tank=<own id>[&version=<n>]`
+    // (`openWorkshopTank`), with the version the page shows named when it is not the latest.
     onEdit: (tank) => {
+      // The account is still being checked (a reload of the page with a remembered login): whether
+      // this is the player's own tank is not known yet, and an unlinked copy of it would be wrong.
+      if (accountView.state.status === 'checking' && profile && ownPublished(profile, tank.id))
+        return 'Checking your account. Try again in a moment.';
+      if (
+        profile &&
+        continuesOwnTank(
+          profile,
+          accountView.state.status === 'in' ? accountView.state.account.id : null,
+          tank,
+        )
+      ) {
+        const shown = tank.version.version;
+        if (shown === tank.latestVersion) {
+          openWorkshopTank(workshopTankKey({ id: tank.id }));
+          return '';
+        }
+        // An older version: the page holds its build, so the editor opens on it without a second
+        // ask of the workshop (which could fail and leave a blank editor), linked to the tank.
+        const held = subscriptionDraft(subscriptionOf(tank));
+        if (!held) return 'This tank cannot be read by this version of the game.';
+        openToken.current += 1;
+        edit(held, false, false, {
+          workshopKey: workshopTankKey({ id: tank.id, version: shown }),
+          publishedId: tank.id,
+        });
+        return '';
+      }
       const draft = subscriptionDraft(subscriptionOf(tank));
       if (!draft) return 'This tank cannot be read by this version of the game.';
       editAsDraft(draft);
