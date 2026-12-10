@@ -81,6 +81,32 @@ const PLAYER_RUNS: PlayerRun[] = [
   },
   { family: 'star-burst', top: avatar('Super Striker'), facts: one((w) => playerShot(w, 'star')) },
   {
+    // The slug of the charged shot is in the air: nothing else fires a pierce shot of 2023.
+    family: 'rail-driver',
+    top: armed(2023, 'Rail Test'),
+    facts: one((w) => playerShot(w, 'pierce', [2023])),
+  },
+  {
+    // The three beams of one mount are held together.
+    family: 'prism-beam',
+    top: armed(2024, 'Prism Test'),
+    facts: one(
+      (w) =>
+        w.bullets.filter((b) => !b.dead && !b.enemy && b.kind === 'beam' && b.partType === 2024)
+          .length >= 3,
+    ),
+  },
+  {
+    // The shell has burst: six seekers of the barrage are in the air together.
+    family: 'cluster-barrage',
+    top: armed(3018, 'Barrage Test'),
+    facts: one(
+      (w) =>
+        w.bullets.filter((b) => !b.dead && !b.enemy && b.kind === 'seeker' && b.partType === 3018)
+          .length >= 6,
+    ),
+  },
+  {
     // Seekers steer: the angle of a seeker changes after it was fired. A plain shot never turns.
     family: 'seeker',
     top: avatar('Heavy Seeker'),

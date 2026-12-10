@@ -75,6 +75,21 @@ export const WEAPON_FAMILIES: Record<string, WeaponFamily> = {
   },
   beam: { parts: [2017], carrier: 'player', code: 'fireDamageBeam and tickDamageBeam (beams.ts)' },
   repulsor: { parts: [2018], carrier: 'player', code: 'kind push: tickRepulsor (repulsor.ts)' },
+  'rail-driver': {
+    parts: [2023],
+    carrier: 'player',
+    code: 'fireGun 2023: scheduleShot after the 40-frame charge, a pierce slug with one wall bounce (tickBullet, hasBounceLeft)',
+  },
+  'prism-beam': {
+    parts: [2024],
+    carrier: 'player',
+    code: 'fireDamageBeam with the weapon angles: three beams, tick 3 and reach 520 (beams.ts)',
+  },
+  'cluster-barrage': {
+    parts: [3018],
+    carrier: 'player',
+    code: 'kind cluster: tickCluster bursts into six homing seekers (cluster.ts)',
+  },
   'star-burst': {
     parts: [3005],
     carrier: 'player',

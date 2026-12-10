@@ -21,7 +21,8 @@ import { refreshHomingAvatar, tickHomingProjectile } from './homing-projectiles'
 import { tickWhip } from './whip';
 import { tickGrow } from './grow';
 import { tickFlak } from './flak';
-import { projectileOutside, reportProjectileMiss } from './projectile-boundary';
+import { hasBounceLeft, projectileOutside, reportProjectileMiss } from './projectile-boundary';
+import { tickCluster } from './cluster';
 import { deflectFirstEnemy, tickDeflected } from './bubble-buster';
 import { createProjectile } from './create-projectile';
 export { starSplit } from './starburst';
@@ -61,6 +62,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
   if (b.kind === 'grow') return tickGrow(world, b);
   if (b.kind === 'flak') return tickFlak(world, b);
   if (b.kind === 'star') return tickStarburst(world, b);
+  if (b.kind === 'cluster') return tickCluster(world, b);
   if (b.kind === 'push') return tickRepulsor(world, b);
   if (b.kind === 'spin') return tickSpinner(world, b);
   if (b.kind === 'sapper') return tickSapper(world, b);
@@ -103,9 +105,11 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
     !['apocalypse', 'beam', 'healBeam', 'turret'].includes(b.kind) &&
     projectileOutside(world, b)
   ) {
-    if (b.kind === 'ricochet' && (b.bounces ?? 0) <= 5) {
+    if ((b.kind === 'ricochet' && (b.bounces ?? 0) <= 5) || hasBounceLeft(b)) {
       b.bounces = (b.bounces ?? 0) + 1;
       b.angle = 2 * angleTo({ x: 0, y: 0 }, b) - b.angle + 180;
+      // A slug that bounced can hurt what it already passed through on the way back.
+      if (b.kind === 'pierce') b.hit.clear();
     } else {
       world.addCombatEffect(b, 'impact');
       if (b.kind === 'ricochet') reportProjectileMiss(world, b);

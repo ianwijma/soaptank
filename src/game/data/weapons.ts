@@ -12,6 +12,15 @@ export interface WeaponSpec {
   explode?: number;
   symbol?: number;
   splashDamage?: number;
+  /** Frames between the trigger and the shot (the Rail Driver's charge). */
+  charge?: number;
+  /** Wall bounces the shot makes before it is gone. */
+  bounces?: number;
+  /** A damage beam: frames of contact between two hits, and how far it reaches in pixels. */
+  tick?: number;
+  reach?: number;
+  /** A shell that bursts into homing seekers after `fuse` frames (or on contact). */
+  burst?: { fuse: number; count: number; speed: number; damage: number; life: number };
 }
 const shell = (
   rate: number,
@@ -38,6 +47,10 @@ export const WEAPONS: Record<number, WeaponSpec> = {
   2017: shell(3, 0, 1, { kind: 'beam' }),
   2018: shell(18, 8, 0, { kind: 'push' }),
   2022: shell(12, 10, 1, { parallel: 3 }),
+  // Tier 7: a 40-frame charge, then a slug that pierces everything and bounces once off the wall.
+  2023: shell(160, 30, 60, { kind: 'pierce', size: 1.6, charge: 40, bounces: 1 }),
+  // Tier 7: one trigger, three beams at -15, 0 and +15 degrees; one point per beam every 3 frames.
+  2024: shell(3, 0, 1, { kind: 'beam', angles: [-15, 0, 15], tick: 3, reach: 520 }),
   3001: shell(150, 6, 0, {
     status: 'sticky',
     angles: Array.from({ length: 36 }, (_, i) => i * 10),
@@ -58,6 +71,12 @@ export const WEAPONS: Record<number, WeaponSpec> = {
   3015: shell(120, 10, 4, { kind: 'rocket' }),
   3016: shell(240, 0, 0),
   3017: shell(2500, 3, 1000, { kind: 'apocalypse', size: 6, explode: 600 }),
+  // Tier 7: a heavy shell that bursts after 40 frames into six homing seekers.
+  3018: shell(120, 7, 40, {
+    kind: 'cluster',
+    size: 3,
+    burst: { fuse: 40, count: 6, speed: 6, damage: 12, life: 120 },
+  }),
   4001: shell(50, 7, 1, { symbol: 1717 }),
   4002: shell(120, 5, 2, { kind: 'seeker' }),
   4003: shell(200, 0, 0),

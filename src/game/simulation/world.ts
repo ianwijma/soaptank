@@ -81,7 +81,7 @@ import {
   orderSecondaries,
 } from './weapons';
 import { tickBullet, starSplit, releaseCarrier, explode } from './projectiles';
-import { stopDamageBeam } from './beams';
+import { isBeamCannon, stopDamageBeam } from './beams';
 import { createTank, deactivateTankData } from './tank';
 import { spawnPickups, tickPickups } from './pickups';
 import { PickupDisplays, PickupChildRemovalError, clearPickups } from './pickup-display';
@@ -961,7 +961,7 @@ export class World {
     return { visible: this.viewArea, zoom: this.viewZoom };
   }
   stopPrimaryFire() {
-    for (const gun of this.player.guns) if (gun.part.type === 2017) stopDamageBeam(this, gun);
+    for (const gun of this.player.guns) if (isBeamCannon(gun.part.type)) stopDamageBeam(this, gun);
   }
   startRocketTimer(owner: Tank, gun: GunState) {
     this.stepTimers.repeat(owner.uid, 5, 10, (index) => {
@@ -1245,9 +1245,12 @@ export class World {
           return;
         if (carrier.kind === 'shield') killMountedShield(carrier.owner, carrier.gun);
         else {
-          this.shake.shake(20);
-          this.mainEffects.flash();
-          this.spawnVolley(carrier.owner, carrier.gun, WEAPONS[3008]);
+          const type = carrier.gun.part.type;
+          if (type === 3008) {
+            this.shake.shake(20);
+            this.mainEffects.flash();
+          }
+          this.spawnVolley(carrier.owner, carrier.gun, WEAPONS[type]);
         }
       },
     };

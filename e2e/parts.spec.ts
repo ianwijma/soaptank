@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-const layouts = JSON.parse(
-  readFileSync(resolve('src/game/data/part-geometry.json'), 'utf8'),
-) as Record<number, { bounds: { x: number; y: number; width: number; height: number } }>;
+const layouts = {
+  ...JSON.parse(readFileSync(resolve('src/game/data/part-geometry.json'), 'utf8')),
+  ...JSON.parse(readFileSync(resolve('src/game/data/part-geometry-tier7.json'), 'utf8')),
+} as Record<number, { bounds: { x: number; y: number; width: number; height: number } }>;
 
 test(`gun and behavior silhouettes preserve catalog layouts and visible contact`, async ({
   page,
@@ -20,7 +21,7 @@ test(`gun and behavior silhouettes preserve catalog layouts and visible contact`
     body: JSON.stringify(proof),
     contentType: 'application/json',
   });
-  expect(proof.samples).toHaveLength(73);
+  expect(proof.samples).toHaveLength(76);
   for (const sample of proof.samples) {
     expect(sample.painted, String(sample.id)).toBeGreaterThan(40);
     expect(sample.contactRatio, String(sample.id)).toBeGreaterThan(0.98);
