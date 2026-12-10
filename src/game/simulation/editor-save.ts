@@ -64,9 +64,17 @@ export function acceptsEditorName(previous: string, next: string): boolean {
   return next.length <= EDITOR_NAME_MAX && acceptsCreatorNameEdit(previous, next);
 }
 
+/**
+ * The name a tank is stored under (decision 224): spaces at the start and the end are removed,
+ * spaces inside stay. An empty result is the caller's to refuse (`editorSaveBlock`), as before.
+ */
+export function savedTankName(name: string): string {
+  return name.trim();
+}
+
 /** The name a rename takes: trimmed, or null when nothing is left (the old name stays). */
 export function renamedTank(text: string): string | null {
-  const name = text.trim();
+  const name = savedTankName(text);
   return name ? name : null;
 }
 
@@ -86,6 +94,6 @@ export function editorSaveBlock(
   return (
     creatorSavePrerequisite(design as TankDesign, 'save') ??
     (editorSaveCheck(design.parts, tier, maxTier, budget).message || null) ??
-    (design.name.trim() ? null : NAME_REQUIRED_MESSAGE)
+    (savedTankName(design.name) ? null : NAME_REQUIRED_MESSAGE)
   );
 }

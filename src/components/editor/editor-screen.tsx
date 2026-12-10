@@ -48,6 +48,7 @@ import {
   EMPTY_CREATOR_SUBMISSION,
   MEMORY_ONLY_MESSAGE,
   editorSaveBlock,
+  savedTankName,
   type CreatorSaveResult,
 } from '@/game/simulation/editor-save';
 import { editorSaveCheck } from '@/game/simulation/editor-validation';
@@ -693,7 +694,7 @@ export function EditorScreen({
     try {
       toSave = withChosenRoles({
         ...tank,
-        name: design.name.trim(),
+        name: savedTankName(design.name),
         author: design.author || CREATOR_AUTHOR,
       });
     } catch (problem) {
