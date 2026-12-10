@@ -182,6 +182,39 @@ test('Save writes the tank to the library under its new name and then says it is
   expect(errors).toEqual([]);
 });
 
+test('Save stores a name without spaces at its start and end; spaces inside stay (decision 224)', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  // A file with spaces around the name joins the library trimmed, and Save of it stores it trimmed.
+  await openTank(page, tankOf('pad224', '  Padded  Tank ', fine.parts));
+  await saveButton(page).click();
+  await expect(saveButton(page)).toHaveText('Saved');
+  const stored = (name: string) =>
+    page.evaluate(
+      (wanted) =>
+        (
+          JSON.parse(localStorage.getItem('soaptank.profile.v1') ?? '{"tanks":[]}').tanks as {
+            name: string;
+          }[]
+        ).filter((tank) => tank.name === wanted).length,
+      name,
+    );
+  // The file's own entry joined the library trimmed too (every way in does), so Save made a second.
+  expect(await stored('Padded  Tank')).toBe(2);
+  expect(await stored('  Padded  Tank ')).toBe(0);
+
+  // A name typed with spaces around it is taken without them, and saved so.
+  await nameButton(page).click();
+  await nameField(page).fill('   Typed  Name   ');
+  await page.keyboard.press('Enter');
+  await saveButton(page).click();
+  await expect(saveButton(page)).toHaveText('Saved');
+  expect(await stored('Typed  Name')).toBe(1);
+  expect(await stored('   Typed  Name   ')).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('an undo back to the saved build says saved again, so it is not saved twice', async ({
   page,
 }) => {

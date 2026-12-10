@@ -6,6 +6,7 @@ import {
   acceptsEditorName,
   editorSaveBlock,
   renamedTank,
+  savedTankName,
 } from '../src/game/simulation/editor-save';
 import { PAST_EDGE_MESSAGE } from '../src/game/simulation/editor-validation';
 
@@ -42,6 +43,19 @@ test('a rename takes the trimmed text; nothing left keeps the old name', () => {
   expect(renamedTank('  Brawler  ')).toBe('Brawler');
   expect(renamedTank('   ')).toBeNull();
   expect(renamedTank('')).toBeNull();
+});
+
+test('a tank is stored without spaces at the start and the end of its name (decision 224)', () => {
+  expect(savedTankName(' My tank ')).toBe('My tank');
+  expect(savedTankName('   Wide   ')).toBe('Wide');
+  // Spaces inside the name stay as they are.
+  expect(savedTankName('  My  big tank  ')).toBe('My  big tank');
+  expect(savedTankName('Plain')).toBe('Plain');
+  // Nothing left is for Save to refuse, as before: the block says so, a rename keeps the old name.
+  expect(savedTankName('   ')).toBe('');
+  const build = { avatar: false, parts: [bubble] };
+  expect(editorSaveBlock({ ...build, name: '   ' }, 1, 6)).toBe(NAME_REQUIRED_MESSAGE);
+  expect(editorSaveBlock({ ...build, name: ' My tank ' }, 1, 6)).toBeNull();
 });
 
 test('Save is blocked, with the words of the old save click, for a tank without a bubble', () => {

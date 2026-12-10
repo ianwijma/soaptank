@@ -16,6 +16,7 @@ import type { Profile, TankDesign } from '../core/types';
 import { viewerTankExists } from '../core/viewer-storage';
 import { difficulty } from '../data/catalog';
 import { normalizeDesign } from '../simulation/design-stats';
+import { savedTankName } from '../simulation/editor-save';
 import {
   loadInMemoryProfile,
   loadSelectedProfile,
@@ -77,7 +78,9 @@ export function submitCreatedTank(profile: Profile, design: TankDesign, now?: nu
  * The library already holding the same tank (the same author, name and build, as before) is left
  * as it is. A tank that joined is the library's newest entry (decision 140).
  */
-export function importTank(profile: Profile, tank: TankDesign, now: number): Profile {
+export function importTank(profile: Profile, arriving: TankDesign, now: number): Profile {
+  // It joins under its trimmed name (decision 224), and is looked for under that name too.
+  const tank = { ...arriving, name: savedTankName(arriving.name) };
   if (viewerTankExists(profile.tanks, tank)) return profile;
   const taken = takeLibraryId(profile);
   return stampLibrary(

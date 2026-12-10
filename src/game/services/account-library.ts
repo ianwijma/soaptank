@@ -5,6 +5,7 @@ import { OWN_NAME_MAX, OWN_TANKS_MAX } from '../core/profile-validation';
 import { decodeBuildCode } from '../core/tank-code-v2';
 import type { Profile, TankDesign } from '../core/types';
 import { difficulty } from '../data/catalog';
+import { savedTankName } from '../simulation/editor-save';
 import { AccountError, type AccountClient } from './account-client';
 import { designFromBuild } from './tank-code-build';
 import { encodeTankCode } from './tank-code';
@@ -108,13 +109,18 @@ export function accountTankDesign(held: LibraryTank): TankDesign | null {
   }
 }
 
-/** The name cut to what a tank of the profile may be called, never in the middle of a character. */
+/**
+ * The name a tank coming into the library is given (decision 224: trimmed, however it arrives):
+ * the spaces at its start and end removed, cut to what a tank of the profile may be called, never
+ * in the middle of a character, and trimmed again where the cut left a space at the end.
+ */
 export function cutName(name: string): string {
-  let cut = name.slice(0, OWN_NAME_MAX);
+  const text = savedTankName(name);
+  let cut = text.slice(0, OWN_NAME_MAX);
   // A pair of UTF-16 units that was cut in half leaves a lone first half at the end.
   const last = cut.charCodeAt(cut.length - 1);
-  if (cut.length < name.length && last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
-  return cut;
+  if (cut.length < text.length && last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
+  return savedTankName(cut);
 }
 
 export type CopyAccountTank =
