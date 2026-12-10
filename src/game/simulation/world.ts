@@ -1818,7 +1818,7 @@ export class World {
       // chance. Both rolls use the world rng, only then, so earlier rolls are unchanged. The
       // wave's own rolls and the field's size follow in `rollWave`.
       const tier = this.player.design.classId;
-      const later = !deadhead && !firstBoss && this.bossDefeated && tier >= 7;
+      const later = !deadhead && !firstBoss && this.firstBossBeaten && tier >= 7;
       const laterBoss = later && this.rng.next() < bossChance(distance, tier);
       // A wave arena is met after the first boss, far out, in the same roll: never in a boss
       // field. A site that was left unfinished starts over, with no new draw.
@@ -1826,10 +1826,11 @@ export class World {
       const arenaField =
         !deadhead &&
         (this.arenaSites.has(key) ||
-          (!firstBoss && !laterBoss && this.bossDefeated && rollWaveArena(distance, this.rng)));
+          (!firstBoss && !laterBoss && this.firstBossBeaten && rollWaveArena(distance, this.rng)));
       const miniBoss =
         later && !laterBoss && !arenaField && this.rng.next() < miniBossChance(distance, tier);
-      const boss = firstBoss || laterBoss;
+      // An arena field is never a boss field, even when its boss roll came up.
+      const boss = (firstBoss || laterBoss) && !arenaField;
       const wave = arenaField
         ? { scale: ARENA_SCALE, designs: [] }
         : boss
@@ -1839,7 +1840,7 @@ export class World {
               this.rng,
               this.roster.localTanks,
               this.roster,
-              this.bossDefeated && !deadhead
+              this.firstBossBeaten && !deadhead
                 ? { miniBossTier: miniBoss ? (tier >= 8 ? 8 : 7) : undefined }
                 : undefined,
             );
@@ -1920,7 +1921,7 @@ export class World {
       fieldGeometry.transitDiameter * next.scale +
       Math.trunc((fieldGeometry.transitDiameter * (this.currentField.scale - next.scale)) / 2) -
       4;
-    this.roster.update(exactMath.hypot(col, row), this.bossDefeated);
+    this.roster.update(exactMath.hypot(col, row), this.firstBossBeaten);
     const offset = { x: dir.x * spacing, y: dir.y * spacing };
     const entry = 317 * next.scale; // BF_over_detail_mc markers: ±6340 twips.
     if (this.transit) {

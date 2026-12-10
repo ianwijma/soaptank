@@ -112,6 +112,19 @@ test('final size gate uses body radius/scale, weapon centers, inclusive rings an
   expect(creatorEditError([{ ...body, x: 1000 }], 1, 8, 100)).toBe(0);
   expect(creatorEditError([{ ...body, x: NaN }], 1, 1, 100)).toBe(0);
 });
+test('tiers 6 to 8 have no final ring check, as tier 6 never had one', () => {
+  const far = { ...part(4013), x: 150, y: 150 }; // 212 px out: past the 175 ring of tier 6
+  for (const max of [6, 7, 8]) {
+    expect(creatorEditError([far], 1, max, 100)).toBe(0);
+    expect(validateBuild({ ...starter, parts: [far] }, 1, max)).not.toContain(
+      `Place every part inside the Tier ${max} ring.`,
+    );
+  }
+  // Tier 5 still has its ring.
+  expect(creatorEditError([far], 1, 5, 100)).toBe(1);
+  // A design above the allowance is the "exceeds your Tier" error, not a ring error.
+  expect(creatorEditError([], 7, 6, 100)).toBe(5);
+});
 test('setup/import snapshots, no-op acceptance and unlimited undo retain independent part copies', () => {
   const initial = [part(1001)];
   const loaded = initialEditorSnapshots(initial);

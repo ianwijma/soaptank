@@ -262,3 +262,23 @@ test('nothing is saved inside the arena', () => {
   clearWave(world);
   expect(captureCheckpoint(world).safe).toBe(true);
 });
+
+test('an unfinished arena met again is never a boss field, even when the boss roll comes up', () => {
+  const world = new World([], [], 781);
+  world.bossDefeated = true;
+  world.enemyFire = false;
+  world.player.design = { ...world.player.design, classId: 7 };
+  world.mapPosition = { col: 30, row: 0 };
+  world.arenaSites.add('31,0');
+  const real = world.rng.next.bind(world.rng);
+  let first = true;
+  world.rng.next = () => {
+    if (!first) return real();
+    first = false;
+    return 0;
+  };
+  world.jump({ x: 1, y: 0 });
+  expect(world.waveArena).not.toBeNull();
+  expect(world.transit!.next.boss).toBe(false);
+  expect(world.field.enemies.some((tank) => tank.boss)).toBe(false);
+});

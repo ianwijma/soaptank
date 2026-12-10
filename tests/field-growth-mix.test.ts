@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { fieldGrowth, fieldRadius, growthAtDistance } from '../src/game/core/field-radius';
 import { FIELD_RADIUS } from '../src/game/core/constants';
 import { Random } from '../src/game/core/math';
-import { ENEMIES } from '../src/game/data/catalog';
+import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import {
   bossChance,
   bossPool,
@@ -143,6 +143,23 @@ function jumpWith(bossDefeated: boolean, tier: number, nextValue: number) {
   world.jump({ x: 1, y: 0 });
   return { world, draws, next: world.transit!.next };
 }
+
+test('a run continued at level 7 counts as past the first boss for every later roll', () => {
+  const world = new World([], Array(8).fill(STARTER), 17);
+  expect(world.progression.level).toBe(7);
+  expect(world.bossDefeated).toBe(false);
+  world.player.design = { ...world.player.design, classId: 7 };
+  const real = world.rng.next.bind(world.rng);
+  let first = true;
+  world.rng.next = () => {
+    if (!first) return real();
+    first = false;
+    return 0;
+  };
+  world.jump({ x: 1, y: 0 });
+  expect(world.transit!.next.boss).toBe(true);
+  expect(world.roster.units.has('Tier7Unit')).toBe(true);
+});
 
 test('a new field rolls a later boss only after the first boss and with a tier 7 or 8 tank', () => {
   // Before the first boss nothing is rolled, whatever the tier: the same draws as a tier 6 tank.

@@ -3,7 +3,7 @@ import { creatorSavePrerequisite } from '../core/creator-save';
 import { CLASS_PIXELS, CLASS_RINGS, MAX_RING } from '../core/constants';
 import { costs, enemyGunBudget, gunBudget, partById } from '../data/catalog';
 import { partUnlocked } from '../core/part-unlocks';
-import { buildPointsCap, PLAYER_MAX_CLASS } from '../core/tiers';
+import { buildPointsCap, PRE_BOSS_MAX_CLASS } from '../core/tiers';
 import type { TankDesign, TankPart } from '../core/types';
 // Placement checks the rectangular selection area for classes 5/6; save validation
 // separately checks the max-class ring for classes 1..5.
@@ -29,7 +29,7 @@ export function validateBuild(
   if (prerequisite) errors.push(prerequisite);
   if (design.classId > maxClass) errors.push(`This build exceeds Tier ${maxClass}.`);
   if (
-    maxClass < PLAYER_MAX_CLASS &&
+    maxClass < PRE_BOSS_MAX_CLASS &&
     design.parts.some((p) => partExtent(p) > CLASS_RINGS[maxClass - 1])
   )
     errors.push(`Place every part inside the Tier ${maxClass} ring.`);

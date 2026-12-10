@@ -1,7 +1,7 @@
 import type { TankPart } from '../core/types';
 import { weaponPointsAllowed } from './tank-stats';
 import { CLASS_RINGS } from '../core/constants';
-import { buildPointsCap, PLAYER_MAX_CLASS } from '../core/tiers';
+import { buildPointsCap, PRE_BOSS_MAX_CLASS } from '../core/tiers';
 import { costs, partById } from '../data/catalog';
 import { invalidParts } from './editor-transform';
 
@@ -43,7 +43,7 @@ export function creatorSaveLimitError(
   maxClass: number,
   budget: number,
 ): CreatorEditError {
-  if (maxClass < PLAYER_MAX_CLASS && classId > maxClass) return 1;
+  if (maxClass < PRE_BOSS_MAX_CLASS && classId > maxClass) return 1;
   if (((budget - Math.max(0, costs(parts).gp)) | 0) < 0) return 2;
   return classId > maxClass ? 5 : 0;
 }
@@ -84,7 +84,7 @@ export function creatorEditError(
 ): CreatorEditError {
   const total = costs(parts);
   if (Math.max(0, total.bp) > buildPointsCap(classId)) return 6;
-  if (maxClass < PLAYER_MAX_CLASS && classId > maxClass) return 1;
+  if (maxClass < PRE_BOSS_MAX_CLASS && classId > maxClass) return 1;
   if (((budget - Math.max(0, total.gp)) | 0) < 0) return 2;
   if (classId > maxClass) return 5;
   let behavior: number | undefined;
@@ -103,7 +103,7 @@ export function creatorEditError(
     }
   }
   // Only five radii are built. Index5 is undefined/NaN, so class6 has no final radial gate.
-  const radius = maxClass < PLAYER_MAX_CLASS ? CLASS_RINGS[maxClass - 1] : undefined;
+  const radius = maxClass < PRE_BOSS_MAX_CLASS ? CLASS_RINGS[maxClass - 1] : undefined;
   if (radius !== undefined)
     for (const part of parts) {
       let extent = Math.sqrt(part.x * part.x + part.y * part.y);
