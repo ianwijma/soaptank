@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { defaultAccount, fakeAccountApi, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
-import { readEditorParts, waitForEditorView } from './helpers/journey/editor';
+import { readEditorParts, renameTank, waitForEditorView } from './helpers/journey/editor';
 import { API_HOST, fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 
 // "Open in editor" on the page of the player's OWN published tank continues it (decision 214; plan
@@ -158,6 +158,38 @@ test('a reload of the editor opens the same working copy, still v3', async ({ pa
   expect(await readEditorParts(page)).toEqual(parts);
   expect(path(page)).toBe(`/editor?tank=${three.id}`);
 });
+
+// The plan: "A reload returns to the same tank." The unsaved work of the click is kept as a draft of
+// the tank the address names, so the button and the address must open the same design (and so the
+// same draft id), for the newest version and for an older one.
+for (const [label, address, expected] of [
+  ['the newest version', `/workshop/tank/${three.id}`, `/editor?tank=${three.id}`],
+  [
+    'an older version',
+    `/workshop/tank/${three.id}/version/1`,
+    `/editor?tank=${three.id}&version=1`,
+  ],
+] as const)
+  test(`unsaved work on the own tank opened from its page (${label}) is still there after a reload`, async ({
+    page,
+  }) => {
+    await setUp(page, [MINE]);
+    await openTank(page, address);
+    await openInEditor(page);
+    expect(path(page)).toBe(expected);
+    await renameTank(page, 'Unsaved Rename');
+    await expect(header(page).locator('.editor-rename')).toHaveText('Unsaved Rename');
+    await page.reload();
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
+    await waitForEditorView(page);
+    expect(path(page)).toBe(expected);
+    // The work, not the tank as it was opened, and still the published tank's next version.
+    await expect(header(page).locator('.editor-rename')).toHaveText('Unsaved Rename');
+    await expect(version(page)).toHaveText('v3');
+    // Nothing was saved by the reload.
+    expect((await storedProfile(page)).tanks).toHaveLength(1);
+  });
 
 test('with an older version on the page the next version starts from that build, still linked', async ({
   page,
