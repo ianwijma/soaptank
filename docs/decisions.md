@@ -57,3 +57,8 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 51  | Repulsor force keeps shrinking gently: tier 7 gets 2.1, tier 8 gets 1.5.                                                                         | docs/v2-plan.md                        |
 | 52  | Player health factor for tiers 7 and 8 is the tier 6 value (2.61).                                                                               | docs/v2-plan.md                        |
 | 53  | Maximum health rises from 1000 to 2500 for all tiers.                                                                                            | docs/v2-plan.md                        |
+| 54  | A saved tank that now counts as tier 7 or 8, for a player who has not beaten the boss, is kept. New tier 7/8 builds still need the boss win.     | docs/v2-plan.md                        |
+| 55  | Replaces the growth detail of #44: field growth is 1 + distance/60, capped at 3x (reached at distance 120).                                      | docs/v2-plan.md                        |
+| 56  | Arena waves and Hive Mother escorts use tier 5 enemies where tier 6 was named, because no built-in tier 6 enemy exists.                          | docs/v2-plan.md                        |
+| 57  | Arena reward is 1000 bubbles plus the Arena Badge.                                                                                               | docs/v2-plan.md                        |
+| 58  | Built-in tier 7 and 8 player tanks are added and offered on level-up at levels 7 and 8.                                                          | docs/v2-plan.md                        |
