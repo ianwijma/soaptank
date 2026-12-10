@@ -115,13 +115,13 @@ A recorded run is a stored play of the game: its start, every input and the chec
 
 ## Deployments
 
-The game runs on own infrastructure: one container in the homelab k3s cluster, behind Cloudflare. How releases work is in [releasing.md](releasing.md); the container, the images and the previews are in [deployment.md](deployment.md).
+The game runs on own infrastructure: the game and its API (the community backend), two containers in the homelab k3s cluster, behind Cloudflare. How releases work is in [releasing.md](releasing.md); the container, the images and the previews are in [deployment.md](deployment.md).
 
 | Event | Deployment |
 | --- | --- |
-| Pull request | None, unless it has the `preview` label: then `https://soaptank-pr-<n>.wijma.cloud` |
-| Merge to `develop` | None. The `sha-<short sha>` and `develop` images are pushed |
-| Release candidate | None. The `X.Y.Z-rc.N` image is pushed |
-| Full release | Production, `https://soaptank.wijma.cloud` |
+| Pull request | None, unless it has the `preview` label: then `https://soaptank-pr-<n>.wijma.cloud`, with its own API `https://api-soaptank-pr-<n>.wijma.cloud` and database, and no login |
+| Merge to `develop` | None. The `sha-<short sha>` and `develop` images of both the game and the server are pushed |
+| Release candidate | None. The `X.Y.Z-rc.N` images are pushed |
+| Full release | Production: the game `https://soaptank.wijma.cloud` and the API `https://api-soaptank.wijma.cloud` |
 
 A preview runs the pull request's code under `wijma.cloud`. Review a pull request before you label it; every later push deploys too.

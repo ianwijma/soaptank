@@ -95,7 +95,7 @@ if [[ "$last_tag" == none ]]; then range=HEAD; else range="${last_tag}..HEAD"; f
   echo "- **Version bump:** \`${BUMP}\`, **release type:** \`${RELEASE_TYPE}\`"
   echo "- **Commit:** \`$(git rev-parse --short HEAD)\` on \`${GITHUB_REF_NAME:-HEAD}\`"
   echo "- **Images pushed by the release:** \`${IMAGE}:${VERSION}\` (the game) and \`${SERVER_IMAGE}:${VERSION}\` (the backend), linux/amd64"
-  echo "- **Deployed to production:** ${production} (the game only: the backend's tag is pinned in the homelab by hand)"
+  echo "- **Deployed to production:** ${production} (the game and the backend: the backend's tag is set in the same homelab commit, when the kustomization has an entry for it)"
   echo
   echo "### Blockers"
   if (( ${#blockers[@]} )); then

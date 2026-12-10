@@ -1,11 +1,18 @@
 # Deployment
 
-The game runs as one container in the homelab k3s cluster, behind the Cloudflare Tunnel. The homelab repository (`ianwijma/homelab`) holds the Kubernetes manifests and the Argo CD apps; this repository builds the image. Releases and the production deploy are in [releasing.md](releasing.md).
+The game runs as two containers in the homelab k3s cluster: the game and its API (the community backend). Both are reached through the Cloudflare Tunnel. The homelab repository (`ianwijma/homelab`) holds the Kubernetes manifests and the Argo CD apps; this repository builds the two images. Releases and the production deploy are in [releasing.md](releasing.md).
 
-| Where | Address | Image tag |
+| | Production | Preview of PR `<n>` |
 | --- | --- | --- |
-| Production | https://soaptank.wijma.cloud | `X.Y.Z`, the newest stable release |
-| Preview of PR `<n>` | `https://soaptank-pr-<n>.wijma.cloud` | `pr-<n>-<head sha>` |
+| Game | `https://soaptank.wijma.cloud` | `https://soaptank-pr-<n>.wijma.cloud` |
+| API | `https://api-soaptank.wijma.cloud` | `https://api-soaptank-pr-<n>.wijma.cloud` |
+| Game image | `soaptank:X.Y.Z` | `soaptank:pr-<n>-<full head sha>` |
+| Server image | `soaptank-server:X.Y.Z` | `soaptank-server:pr-<n>-<full head sha>` |
+| Database | Longhorn volume, backed up nightly | own empty volume per PR, deleted when the preview ends |
+| Login | the six login variables | none: only `SOAPTANK_NO_LOGIN=true` |
+| API outbound traffic | DNS and HTTPS (443) | none at all |
+
+Both routes are the same: Cloudflare Tunnel, then Traefik's `public` entrypoint, then an Ingress, then a `ClusterIP` Service. There is no tunnel hostname per service, cloudflared does not talk to a pod directly, and the NetworkPolicy lets only Traefik in. Production runs the newest stable release. The previews are described in "Preview deployments".
 
 ## The container
 
@@ -34,13 +41,20 @@ The build uses Node for `next build` and Bun for the install, with pinned base i
 
 ### The game's API address
 
-The game finds the community backend through the build variable `NEXT_PUBLIC_WORKSHOP_API_URL`, which `next build` writes into the pages (`src/game/services/workshop-client.ts`). Not set, it is the built-in default `https://api-soaptank.wijma.cloud`; set to an empty value, it turns the workshop off. The login and moderation addresses use the same origin.
+The game finds the community backend through the build variable `NEXT_PUBLIC_WORKSHOP_API_URL`, which `next build` writes into the pages (`src/game/services/workshop-client.ts`). Not set, it is the built-in default `https://api-soaptank.wijma.cloud`; set to an empty value, it turns the workshop off in a local build. The login and moderation addresses use the same origin (every client call goes through `workshopBaseUrl()`).
 
-**No image build passes it today.** The root `Dockerfile` has no `ARG` for it (only `BUILD_COMMIT` and `BUILD_RELEASE`), `.github/actions/build-image` passes no such build argument, and `.dockerignore` drops `.env*`. So every image, release or not, has the default compiled in, and it cannot be changed by a manifest or an environment variable of the pod: moving the API means a new build with the variable (the `ARG` and the build argument are still to add), or a code change. While the API stays at `api-soaptank.wijma.cloud`, which is also what the backend's `SOAPTANK_API_ORIGIN` says, nothing needs to change.
+The root `Dockerfile` has an `ARG NEXT_PUBLIC_WORKSHOP_API_URL`, and `.github/actions/build-image` has an input `workshop-api-url` that becomes that build argument. `.dockerignore` drops `.env*`, so the build argument is the only way in.
+
+| Image | `workshop-api-url` | Compiled-in API |
+| --- | --- | --- |
+| Preview of PR `<n>` (`preview.yml`) | `https://api-soaptank-pr-<n>.wijma.cloud` | the preview's own API |
+| `develop` (`images.yml`) and release (`release.yml`) | not passed | the default, `https://api-soaptank.wijma.cloud` |
+
+An empty or missing input means the default: the Dockerfile unsets an empty value, so an image build cannot turn the workshop off. The address is compiled in, so a manifest or an environment variable of the pod cannot change it; moving the API means a new build. The workshop's own address is not pinned anywhere else: `sw.js` only handles same-origin GET requests, and `next.config.ts` sets no Content-Security-Policy.
 
 ## The backend container
 
-The community backend (`server/`: Bun, Hono, Drizzle, SQLite) is a second container, in the same homelab cluster behind Cloudflare, like the game (maintainer decisions of 2026-12-06: no rented VPS). Its address is `https://api-soaptank.wijma.cloud` (decision 70); the program only knows its own address from `SOAPTANK_API_ORIGIN`, so for the server a later switch is Cloudflare and the manifest, not code (the game's address for it is a build setting, see "The game's API address"). Not deployed yet: the image is built by `images.yml` (and by `release.yml` for a release), and the steps to put it on the cluster are in "Putting the backend on the homelab" below. They are done in person; nothing in this repository deploys anything.
+The community backend (`server/`: Bun, Hono, Drizzle, SQLite) is a second container, in the same homelab cluster behind Cloudflare, like the game (maintainer decisions of 2026-12-06: no rented VPS). Its production address is `https://api-soaptank.wijma.cloud` (decision 70); a preview has its own, see "Preview deployments". The program only knows its own address from `SOAPTANK_API_ORIGIN`, so for the server a later switch is Cloudflare and the manifest, not code (the game's address for it is a build setting, see "The game's API address"). Not deployed yet: the image is built by `images.yml` (and by `release.yml` for a release), and the steps to put it on the cluster are in "Putting the backend on the homelab" below. They are done in person; this repository only builds the images and, for a stable release, sets both tags in the homelab (step 1).
 
 `server/Dockerfile` builds it from the repository root, because the server imports the game's own rule code (`src/game/core`, `src/game/simulation`, `src/game/data`).
 
@@ -112,7 +126,7 @@ Self-hosted in the homelab (decision 11). The code (`server/src/monitoring.ts`, 
 
 Everything here is done by the maintainer, in person, in this order. The code and this repository touch no real service: no Discord application, no DNS, no tunnel, no Cloudflare zone, no cluster. The manifests (Deployment, Service, volume, CronJobs, Secrets) live in the homelab repository (`ianwijma/homelab`), not here. Values marked UNCONFIRMED are starting choices that need your decision.
 
-**1. The image.** `images.yml` builds `ghcr.io/ianwijma/soaptank-server` (UNCONFIRMED name) after CI passes on `develop`, tagged `sha-<short sha>` and `develop` (moves; never deploy it). A release (`release.yml`) also builds it from the release commit and pushes it as `soaptank-server:X.Y.Z`, the same version as the game's `soaptank:X.Y.Z` and its only tag. **For a release, pin `ghcr.io/ianwijma/soaptank-server:X.Y.Z`**; the release run does not deploy it, and the GitHub Release names both images and digests. Between releases, pin a `sha-` tag. Both packages, `soaptank` and `soaptank-server`, are **public**: the homelab pulls them without a pull secret, so no `imagePullSecret` is needed (an anonymous read of both worked on 2026-12-10; the package settings could not be read). The API Deployment and all four CronJobs (`weekly-pack`, `rollup`, `purge-retry` and `backup`) use the **same** tag, always changed together, so a job never runs a different schema than the API. The first start with a new image runs its migrations; rolling back to an older image against a migrated file makes `/healthz` answer 503 (see "Monitoring"), so restore the backup from before the update instead of rolling the image back (see "Backups").
+**1. The image.** `images.yml` builds `ghcr.io/ianwijma/soaptank-server` (UNCONFIRMED name) after CI passes on `develop`, tagged `sha-<short sha>` and `develop` (moves; never deploy it). A release (`release.yml`) also builds it from the release commit and pushes it as `soaptank-server:X.Y.Z`, the same version as the game's `soaptank:X.Y.Z` and its only tag. **For a release, the release run pins `ghcr.io/ianwijma/soaptank-server:X.Y.Z`** in the same homelab commit as the game, from a second `images` entry (`ghcr.io/ianwijma/soaptank-server`) in `kubernetes/apps/soaptank/production/kustomization.yaml`; the API Deployment and its four CronJobs take their tag from that one entry. If the entry is missing, the run deploys the game, warns, and the server must be pinned by hand. The GitHub Release names both images and digests. Between releases, pin a `sha-` tag by hand, e.g. `sha-85092a8` (what the entry holds today, per the homelab draft). Both packages, `soaptank` and `soaptank-server`, are **public**: the homelab pulls them without a pull secret, so no `imagePullSecret` is needed (an anonymous read of both worked on 2026-12-10; the package settings could not be read). The API Deployment and all four CronJobs (`weekly-pack`, `rollup`, `purge-retry` and `backup`) use the **same** tag, always changed together, so a job never runs a different schema than the API. The first start with a new image runs its migrations; rolling back to an older image against a migrated file makes `/healthz` answer 503 (see "Monitoring"), so restore the backup from before the update instead of rolling the image back (see "Backups").
 
 **2. The Discord application** (https://discord.com/developers/applications → New Application).
 - Name it as players should see it on the "Authorize" screen.
@@ -122,11 +136,11 @@ Everything here is done by the maintainer, in person, in this order. The code an
 
 **3. The owner's Discord id.** Discord → Settings → Advanced → Developer Mode on, then right-click your own name → Copy User ID: digits only. That is `SOAPTANK_OWNER_DISCORD_ID` (set in the Secret or the manifest at deploy time; the id is never written in this repository). The owner is whoever logs in with that id, never a database row.
 
-**4. DNS and the tunnel for `api-soaptank.wijma.cloud`.** In the homelab's Cloudflare Tunnel configuration add the public hostname `api-soaptank.wijma.cloud` with the service `http://<the API's Service name>.<namespace>.svc:8080`, and let Cloudflare create the proxied CNAME to the tunnel. After it is up, `https://api-soaptank.wijma.cloud/healthz` answers `200 ok`. Because every request then arrives through the tunnel, set `SOAPTANK_BEHIND_CLOUDFLARE=true`. Never `true` if the pod can also be reached directly, and never `false` behind the tunnel (all players would share one counter).
+**4. The route and DNS for `api-soaptank.wijma.cloud`.** The route is the Cloudflare Tunnel's existing route to Traefik's `public` entrypoint. There is no tunnel hostname per service. In the homelab add an Ingress for the host `api-soaptank.wijma.cloud` on that entrypoint, and a `ClusterIP` Service for the API pod (port 8080). In Cloudflare DNS the hostname needs a proxied CNAME to the tunnel (UNCONFIRMED: who creates it). After it is up, `https://api-soaptank.wijma.cloud/healthz` answers `200 ok`. Every request still arrives through Cloudflare, and Traefik passes `CF-Connecting-IP` on, so set `SOAPTANK_BEHIND_CLOUDFLARE=true`. Never `true` if the pod can also be reached without Cloudflare, and never `false` behind it (all players would share one counter).
 
-**4a. Only the tunnel reaches the API** (backend-security.md, section 6, the paragraph after the two layers of limits; and "What the maintainer must do in person"). Give the API no way in except the tunnel: for example no Ingress for it, no NodePort, LoadBalancer or hostPort, and a Service of type `ClusterIP`. Otherwise Cloudflare's rate-limit rule, cache rule and HTTPS-only setting can be walked around, and `SOAPTANK_BEHIND_CLOUDFLARE=true` would trust a header anyone can send. Check from outside the cluster: the node's address on port 8080 (and on any node port) does not answer, while `https://api-soaptank.wijma.cloud/healthz` does.
+**4a. Only that route reaches the API** (backend-security.md, section 6, the paragraph after the two layers of limits; and "What the maintainer must do in person"). The only way in is tunnel, Traefik's `public` entrypoint, Ingress, `ClusterIP` Service. Give the API no NodePort, LoadBalancer or hostPort. Traefik's `public` entrypoint itself must be reachable only from cloudflared: if it is exposed on the node or the LAN, a request could skip Cloudflare and forge `CF-Connecting-IP`. Otherwise Cloudflare's rate-limit rule, cache rule and HTTPS-only setting can be walked around, and `SOAPTANK_BEHIND_CLOUDFLARE=true` would trust a header anyone can send. Check from outside the cluster: the node's address on port 8080, any node port and Traefik's public entrypoint port on the node do not answer for the API host, while `https://api-soaptank.wijma.cloud/healthz` does.
 
-**4b. The NetworkPolicy** (backend-security.md, section 8, the last paragraph). One policy in the API's namespace. In: only the tunnel's pod (cloudflared) and the uptime check. Out: DNS, the error tracker (if `SOAPTANK_ERROR_REPORT_URL` is set) and HTTPS (port 443) to the internet, for Discord and the Cloudflare API. A plain NetworkPolicy cannot name hosts, so a tighter limit on the outgoing side needs an egress proxy or IP ranges (left open in the security document, BE9).
+**4b. The NetworkPolicy** (backend-security.md, section 8, the last paragraph). One policy in the API's namespace. In: only Traefik's pods (the uptime check goes through the public address). Out, production: DNS and HTTPS (port 443) to the internet, for Discord, the Cloudflare API and the error tracker (if `SOAPTANK_ERROR_REPORT_URL` is set). A plain NetworkPolicy cannot name hosts, so a tighter limit on the outgoing side needs an egress proxy or IP ranges (left open in the security document, BE9). A preview's API has no outbound traffic at all.
 
 **4c. k3s secrets encryption** (backend-security.md, section 8, rules; "What the maintainer must do in person": "before the first secret"). Turn on `--secrets-encryption` on the k3s server, so the Secrets of step 5 are not stored in plain text in k3s's datastore. Do it before the first Secret is made; one made earlier has to be rewritten to be encrypted. Check with `k3s secrets-encrypt status`.
 
@@ -170,7 +184,7 @@ Each prints one line of JSON and exits 0, or logs `job_failed` and exits 1. The 
 
 The fourth CronJob makes the backup, on the same image tag, the same `/data` volume (and node) and the folder of step 6 mounted at `/backups` (`SOAPTANK_BACKUP_DIR=/backups`, optionally `SOAPTANK_BACKUP_KEEP`), command `bun index.js backup`, once a night, `concurrencyPolicy: Forbid`. It is safe while the API runs. The pod must run as uid 1000 and the folder must be writable for it. See "Backups" for what it does and for the restore steps.
 
-**10. After the first start.** `curl https://api-soaptank.wijma.cloud/healthz` → `200 ok`; log in from the game as yourself (you are the owner); then `kubectl logs` shows `listening` and no `startup_failed`. Put the uptime check on `/healthz` (see "Monitoring"). Run one backup by hand and restore it into a throwaway folder before you rely on it. Then check the safeguards of 4a to 4c and 7a once: the node address does not answer, the NetworkPolicy is applied, `k3s secrets-encrypt status` says enabled, and the rate-limit rule is on.
+**10. After the first start.** `curl https://api-soaptank.wijma.cloud/healthz` → `200 ok`; log in from the game as yourself (you are the owner); then `kubectl logs` shows `listening` and no `startup_failed`. Put the uptime check on `/healthz` (see "Monitoring"). Run one backup by hand and restore it into a throwaway folder before you rely on it. Then check the safeguards of 4a to 4c and 7a once: the node address, the node ports and Traefik's public entrypoint port do not answer for the API host (4a), the NetworkPolicy is applied, `k3s secrets-encrypt status` says enabled, and the rate-limit rule is on.
 
 ### The data
 
@@ -250,8 +264,8 @@ Both print the problem on stderr and exit with 1 when they refuse. The tests (`s
 | --- | --- |
 | `sha-<short sha>` | Immutable, one per commit. For pinning a commit by hand. Both images. |
 | `develop` | Moves to the newest build. For humans; never deploy it. Both images. |
-| `X.Y.Z` | A release, pushed by `release.yml`: `soaptank:X.Y.Z` (production runs the newest one) and `soaptank-server:X.Y.Z`, built from the release commit with the same version. The release run deploys only the game; the homelab pins the server's tag by hand (step 1 of "Putting the backend on the homelab"). |
-| `pr-<n>-<head sha>` | A preview of the game, pushed by `preview.yml`. Deleted when the PR closes. |
+| `X.Y.Z` | A release, pushed by `release.yml`: `soaptank:X.Y.Z` (production runs the newest one) and `soaptank-server:X.Y.Z`, built from the release commit with the same version. The release run deploys both: the game's tag and, through the second `images` entry, the server's. With no server entry it warns and deploys the game only (step 1 of "Putting the backend on the homelab"). |
+| `pr-<n>-<head sha>` | A preview, pushed by `preview.yml`: both images, the game and the server. Deleted when the PR closes. |
 
 There is no `latest`. It can also be run by hand from the Actions tab (`workflow_dispatch`, `develop` only). The build itself (Dockerfile, labels, cache) is the composite action `.github/actions/build-image`, which `preview.yml` and `release.yml` use too.
 
@@ -269,13 +283,25 @@ The main menu (top right) shows the build:
 
 ## Preview deployments
 
-Any open PR from a branch in this repo can get its own copy of the game. The homelab's Argo CD ApplicationSet (pull request generator) deploys it; this repo builds the image.
+Any open PR from a branch in this repo can get its own copy of the game and of its API. The homelab's Argo CD ApplicationSet (pull request generator) deploys it; this repo builds the two images.
 
-**To get one, add the `preview` label to the PR.** Once the image is built, a comment on the PR gives the address, `https://soaptank-pr-<n>.wijma.cloud`, where `<n>` is the PR number.
+A preview is the game (`https://soaptank-pr-<n>.wijma.cloud`) and its own API (`https://api-soaptank-pr-<n>.wijma.cloud`), with its own empty database, no login (`SOAPTANK_NO_LOGIN=true`) and no outbound traffic. The game is built to talk to that API (see "The game's API address").
 
-**When it updates.** Every push to a labelled PR builds the image (without waiting for the CI checks, which run as the PR's own CI) from the PR's head commit and updates the comment. Argo CD polls, so the new commit goes live about 3 to 5 minutes after the comment changes. A new push cancels a build that is still running.
+**To get one, add the `preview` label to the PR.** Once both images are built, a comment on the PR gives the game's address, `https://soaptank-pr-<n>.wijma.cloud`, and the API's, where `<n>` is the PR number.
 
-**When it is deleted.** Removing the label, closing the PR or merging it deletes the preview (Argo CD stops seeing the PR), and the comment says so. Closing or merging also deletes the PR's images from GHCR. Removing the label keeps them, so adding it back on the same commit is quick.
+**When it updates.** Every push to a labelled PR builds both images (without waiting for the CI checks, which run as the PR's own CI) from the PR's head commit and updates the comment. Argo CD polls, so the new commit goes live about 3 to 5 minutes after the comment changes. A new push cancels a build that is still running.
+
+**When it is deleted.** Removing the label, closing the PR or merging it deletes the preview (Argo CD stops seeing the PR), and the comment says so. The database goes with it: the preview's volume is deleted. Closing or merging also deletes the PR's images (both packages) from GHCR. Removing the label keeps them, so adding it back on the same commit is quick.
+
+**What a tester can do.** This is the state today (open question for the maintainer: how testers get a login or content in a preview). With no login, the API answers like this:
+
+| Works | Does not work (`503 login_unavailable`) |
+| --- | --- |
+| The game itself: play, editor, local library | Login. The login button opens the API's `/auth/discord/start`, which shows a bare JSON `login_unavailable` page |
+| The workshop's public reads (`/tanks`, `/tanks/:id`, `/tanks/:id/versions/:n`, `/packs`, `/packs/:week`, `/exists`, `/publishers/:id`), open to any origin | Publishing (`POST /me/tanks`), reports, use counting, library sync, subscriptions, handle, settings: everything under `/auth`, `/me`, `/moderation` and `/uses` |
+| The workshop's empty states: the database starts empty, with no seed, and nothing can be published into it | Moderation. The 503 has no CORS headers, so the game sees it as "cannot be reached" and the moderation page says the server cannot be reached |
+
+**A fresh database.** A preview's database is kept across pushes to the PR. Migrations that already ran there are not run again: a migration the PR changes after it ran is neither re-run nor noticed (`/healthz` stays 200, and the tables may not match the code). A migration that is removed, or a count that otherwise no longer matches, makes `/healthz` answer 503 and the API gets no traffic, because `/healthz` compares only the number of migrations run with the number the image has. In both cases start over with an empty database: remove the `preview` label and add it again. That deletes the preview's namespace and its volume, so the next deploy starts empty. Expiry and closing the PR delete it too.
 
 **Expiry.** Once a day, the `preview` label is removed from every open PR whose head commit is more than 7 days old (committer date), and the comment says the preview expired. Add the label again to bring it back. Push a new commit first: on a commit that is still too old, the next daily run removes the label again.
 
@@ -288,18 +314,18 @@ Review a PR's changes before you label it, and remember that every later push de
 
 ### The contract with the homelab
 
-The tag is `pr-<n>-<head sha>`, where `<head sha>` is the full 40-character SHA of the PR's head commit (`github.event.pull_request.head.sha`), not the merge commit. The ApplicationSet builds the same tag from its `{{number}}` and `{{head_sha}}` parameters, so changing the format, the hostname or the label name means changing the homelab repo at the same time.
+The addresses and tags are in the table at the top of this file. The tag of both images (`soaptank` and `soaptank-server`) is `pr-<n>-<head sha>`, where `<head sha>` is the full 40-character SHA of the PR's head commit (`github.event.pull_request.head.sha`), not the merge commit. The ApplicationSet `soaptank-previews` builds the same tags from its `{{number}}` and `{{head_sha}}` parameters, and both hostnames from `{{number}}`. The route is the one at the top: Cloudflare Tunnel, Traefik's `public` entrypoint, an Ingress, a `ClusterIP` Service, and a NetworkPolicy that lets only Traefik in. Each PR gets its own volume, login is off and the API has no egress. Changing the tag format, either hostname, the label name, the routing, the volume, the login or the egress means changing the homelab repo at the same time.
 
-Preview images are built without a provenance attestation, so each tag is exactly one package version, and with a `cloud.wijma.soaptank.preview=pr-<n>` label, so a preview's digest never equals a `develop` image built from the same commit. Cleanup deletes only versions whose tags are all `pr-<n>-*`; `sha-*`, `develop`, release (`X.Y.Z`) and untagged versions are never touched. Older commits' `pr-<n>-*` tags stay until the PR closes.
+Preview images are built without a provenance attestation, so each tag is exactly one package version, and with a `cloud.wijma.soaptank.preview=pr-<n>` label, so a preview's digest never equals a `develop` image built from the same commit. Cleanup covers both packages and deletes only versions whose tags are all `pr-<n>-*`; `sha-*`, `develop`, release (`X.Y.Z`) and untagged versions are never touched. Older commits' `pr-<n>-*` tags stay until the PR closes.
 
 ### Workflows
 
 | File | Runs on | Does |
 | --- | --- | --- |
-| `.github/workflows/preview.yml` | `pull_request`: opened, synchronize, reopened, labeled, unlabeled, closed | Builds and pushes the image, keeps the sticky comment, deletes `pr-<n>-*` versions on close |
+| `.github/workflows/preview.yml` | `pull_request`: opened, synchronize, reopened, labeled, unlabeled, closed | Builds and pushes both images (the game with its preview API address), keeps the sticky comment, deletes the `pr-<n>-*` versions of both packages on close |
 | `.github/workflows/preview-expiry.yml` | Daily at 04:17 UTC, and by hand | Removes the label from PRs whose head commit is older than `MAX_AGE_DAYS` (7), updates the comment |
 | `.github/workflows/ci.yml` | Also `workflow_call` | The checks a release needs to pass first (a preview does not wait for them) |
-| `.github/actions/build-image` | Used by `images.yml`, `preview.yml` and `release.yml` | Builds and pushes the image |
+| `.github/actions/build-image` | Used by `images.yml`, `preview.yml` and `release.yml` | Builds and pushes an image: the game's, or with its `image` and `file` inputs the backend's. Has the input `workshop-api-url` |
 
 A labelled PR runs the CI suite once, as the PR's own CI. The preview builds in parallel and does not wait for it, so a preview can go live from a commit whose checks fail.
 

@@ -2,7 +2,8 @@ name: Preview expiry
 
 # Once a day, removes the `preview` label from open PRs whose head commit is older than
 # MAX_AGE_DAYS, and says so in the PR's preview comment. Argo CD then deletes the preview. Adding
-# the label again brings it back. The PR's images stay in GHCR until it is closed (preview.yml).
+# the label again brings it back, with an empty database. The PR's images (game and server) stay
+# in GHCR until it is closed (preview.yml).
 #
 # A label removed by this workflow's GITHUB_TOKEN does not trigger preview.yml, which is why this
 # workflow updates the comment itself.
@@ -69,8 +70,9 @@ jobs:
 
           The preview for this PR was removed because its head commit
           ([\`${sha::7}\`](https://github.com/$REPO/commit/$sha), $date) is more than $MAX_AGE_DAYS days old.
-          Add the \`$LABEL\` label again to bring it back. Push a new commit first, or the next daily
-          check expires it again."
+          The preview's database was deleted with it. Add the \`$LABEL\` label again to bring the
+          preview back with an empty database. Push a new commit first, or the next daily check
+          expires it again."
             id=$(gh api --paginate "repos/$REPO/issues/$pr/comments" \
               --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\")))][0].id // empty" | head -n1)
             if [ -n "$id" ]; then
