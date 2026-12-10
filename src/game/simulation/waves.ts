@@ -189,6 +189,8 @@ export class UnitRoster {
   stage = 1;
   traversed = 0;
   private tenLoaded = false;
+  /** After-boss keys that hold only the built-in tank `tanksFor` gave them, not yet loaded. */
+  private pendingAfterBoss = new Set<string>();
   /** The community tanks of the pool: none for a run of built-in tanks only. */
   readonly localTanks: readonly TankDesign[];
   /**
@@ -220,6 +222,7 @@ export class UnitRoster {
     this.stage = saved.stage;
     this.traversed = saved.traversed;
     this.tenLoaded = saved.tenLoaded;
+    this.pendingAfterBoss.clear();
   }
   /**
    * The tanks a wave takes for a rule key. A key with none, because no enabled tank matches its
@@ -234,7 +237,11 @@ export class UnitRoster {
     const rule = rules[key as keyof typeof rules];
     const builtin = ENEMIES.filter((t) => matchesRule(t, rule));
     const list = [builtin[this.rng.int(0, builtin.length - 1)]];
-    if (!this.lookupKey(tankRosterIdentity(list[0]))) this.units.set(key, list);
+    if (!this.lookupKey(tankRosterIdentity(list[0]))) {
+      this.units.set(key, list);
+      // A key of the after-boss batch kept this way has not been loaded: its load is still due.
+      if (batches.afterBoss.includes(key)) this.pendingAfterBoss.add(key);
+    }
     return list;
   }
   /** Walks the key-sorted unit table and returns its first exact identity match. */
@@ -256,12 +263,19 @@ export class UnitRoster {
         tank = pool[this.rng.int(0, pool.length - 1)];
       if (!list.some((t) => t.id === tank.id)) list.push(tank);
       this.units.set(key, list);
+      this.pendingAfterBoss.delete(key);
     }
   }
   update(distance: number, afterFirstBoss = false) {
     this.traversed++;
     // Tier 7/8 keys join the roster only after the first boss (never through the batches above).
-    if (afterFirstBoss && !this.units.has(batches.afterBoss[0])) this.load(batches.afterBoss);
+    // A first wave of a tier 7 or 8 rule may have kept a built-in tank under its key already
+    // (`tanksFor`): that does not count as loaded.
+    if (
+      afterFirstBoss &&
+      (!this.units.has(batches.afterBoss[0]) || this.pendingAfterBoss.has(batches.afterBoss[0]))
+    )
+      this.load(batches.afterBoss);
     const suffix = this.localTanks.length ? 'Local' : 'Default';
     if (distance >= 7 && this.stage === 1) {
       this.load(batches[`seven${suffix}`]);

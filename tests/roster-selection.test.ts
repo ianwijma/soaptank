@@ -46,6 +46,16 @@ function localEnemy(): TankDesign {
   return tank;
 }
 
+test('a tier 7 wave rolled before the first update still lets the after-boss batch load', () => {
+  const roster = new UnitRoster(new Random(781));
+  // The first crossing after the boss rolls a Tier7Unit wave before `update` runs.
+  roster.tanksFor('Tier7Unit');
+  expect(roster.units.has('Tier8Unit')).toBe(false);
+  roster.update(1, true);
+  for (const key of ['Tier7Unit', 'Tier7MiniBoss', 'Tier8Unit', 'Tier8MiniBoss'])
+    expect(roster.units.has(key)).toBe(true);
+});
+
 test('seed 781 loads the initial batch, then the seven and ten batches, then seventeen', () => {
   const roster = new UnitRoster(new Random(781));
   expect(table(roster)).toEqual(initialTable);
