@@ -9,7 +9,8 @@
 | Game (static files) | `https://soaptank.wijma.cloud`, also the release address |
 | API | `https://api-soaptank.wijma.cloud` |
 | PR previews of the game | `https://soaptank-pr-<n>.wijma.cloud` |
-| Path into the cluster | Cloudflare edge, then the Cloudflare Tunnel, then the API pod |
+| PR preview of the API | `https://api-soaptank-pr-<n>.wijma.cloud`: its own empty database, started with `SOAPTANK_NO_LOGIN=true` (no login, no secrets), no outbound traffic, and only Traefik may reach it (NetworkPolicy). Deleted with the preview ([deployment.md](deployment.md), "Preview deployments") |
+| Path into the cluster | Cloudflare edge, then the Cloudflare Tunnel, then Traefik's `public` entrypoint, then an Ingress, then the API pod |
 | Data | One SQLite file on a persistent volume |
 | Login | Discord, scope `identify` only |
 
@@ -219,7 +220,7 @@ Two layers:
 - **What abuse handling relies on:** the account (every logged-in request is logged with the account id), the per-account, per-device and per-address limits, bans and the owner's undo, the body size caps, and Cloudflare's rule at the edge. A flood or abuse from one address still cannot be traced back to it from the API's own data: the counters are gone after a restart and were never written.
 - **Implementation notes, not decided:** where the address is read from (Cloudflare sets `CF-Connecting-IP`; the API may trust it only for a request that came through the tunnel, see below); how old counters are dropped from memory (for example when their time bucket ends); and that the API runs as one pod, so one counter set is the whole count. With more pods, each would count alone.
 
-The API must still be reachable through the Cloudflare Tunnel alone. No other ingress, port or node address may lead to it; otherwise Cloudflare's rate-limit rule, cache rule and HTTPS-only setting can be walked around.
+The API must still be reachable only by the route Cloudflare edge, Cloudflare Tunnel, Traefik's `public` entrypoint, Ingress, API pod. No other entrypoint, port or node address may lead to it, and the network policy lets only Traefik in; otherwise Cloudflare's rate-limit rule, cache rule and HTTPS-only setting can be walked around.
 
 The device id is a random id the game makes and keeps on the device. It is easy to change, so it only slows down casual abuse (accepted in the plan, G "Popularity").
 
@@ -281,7 +282,7 @@ Rules:
 - Previews never get production secrets.
 - A leaked secret is replaced in Discord or Cloudflare first, then in the Secret, then the pod is restarted.
 
-The pod is hardened like the game's (see [deployment.md](deployment.md)): non-root user, read-only root file system, writable only on `/tmp` and the database volume. A network policy lets in only the tunnel and the uptime check. Going out, it allows DNS, the error tracker and HTTPS (port 443) to the internet for Discord and the Cloudflare API; a plain network policy cannot name hosts, so a tighter limit needs an egress proxy or IP ranges (left to BE9).
+The pod is hardened like the game's (see [deployment.md](deployment.md)): non-root user, read-only root file system, writable only on `/tmp` and the database volume. A network policy lets in only Traefik (the uptime check comes through the public address). Going out, it allows DNS, the error tracker and HTTPS (port 443) to the internet for Discord and the Cloudflare API; a plain network policy cannot name hosts, so a tighter limit needs an egress proxy or IP ranges (left to BE9).
 
 ## 9. Logs and personal data
 
@@ -355,8 +356,8 @@ A short privacy page goes live together with login, with the real facts: what is
 | Removed tank still served from cache | Purge on removal, retried when it fails; short cache times |
 | Inflated use counts | Per-device limit, per-address limit (memory only, reset by a restart), run id counted once, late-report window, Cloudflare's rule at the edge (section 6). Further inflation is accepted (plan G) |
 | Report flood or publish spam | Per-account limits; bans; a report alone removes nothing (plan G) |
-| Flood of requests | Cloudflare in front, its rate-limit rule, per-address limits in the API, body size caps; API only through the tunnel (section 6) |
-| Bypassing Cloudflare's rules by calling the API directly | API reachable through the tunnel only (section 6, BE9) |
+| Flood of requests | Cloudflare in front, its rate-limit rule, per-address limits in the API, body size caps; API only through the tunnel and Traefik (section 6) |
+| Bypassing Cloudflare's rules by calling the API directly | API reachable through the tunnel and Traefik only (section 6, BE9) |
 | A banned player deletes the account and starts over | A soft delete keeps the ban; after erasure the plain Discord id kept for the ban keeps it (decision 167, section 9) |
 | Leaked secret | Secrets only in the k3s Secret, encrypted at rest; rotation steps (section 8) |
 | Code from a pull request reaches production data | Previews have no login and never get production secrets; they read public data only, and are not in the allow-list |
@@ -439,7 +440,7 @@ What is not confirmed is listed next.
 | DNS: `api-soaptank.wijma.cloud` through the Cloudflare Tunnel | BE9 |
 | Turn on Discord two-step login for your own account and for each moderator you appoint; log in again at least every 7 days to keep the powers (section 4) | BE6 |
 | Handle requests for full erasure that come in through Discord: wipe the Discord id and the private library of the account (section 9) | G17 |
-| Make sure the API has no way in except the tunnel (no other ingress or node port) | BE9 |
+| Make sure the API has no way in except tunnel, Traefik's `public` entrypoint and Ingress (no other entrypoint, port or node address) | BE9 |
 | Cloudflare: the cache rule (public paths only), the rate-limit rule, HTTPS only | BE9 |
 | Cloudflare API token with Cache Purge on the one zone, into the k3s Secret | BE9, G14 |
 | Turn on k3s secrets encryption | Before the first secret |

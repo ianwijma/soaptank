@@ -1,16 +1,16 @@
 # Releasing
 
-The [Release workflow](../.github/workflows/release.yml) checks the code, bumps the version, tags it, builds the container image and pushes it, creates a GitHub Release and, for a stable release, deploys it to production ([Deployment](#deployment)). The same system runs the games site (`ianwijma/games`); this is its one-image version.
+The [Release workflow](../.github/workflows/release.yml) checks the code, bumps the version, tags it, builds the container image and pushes it, creates a GitHub Release and, for a stable release, deploys it to production ([Deployment](#deployment)). The same system runs the games site (`ianwijma/games`); this is its two-image version.
 
 Each release is:
 
 | What | Where |
 | --- | --- |
 | The image `ghcr.io/ianwijma/soaptank:X.Y.Z` | GitHub Container Registry, linux/amd64. The tag is the version without the `v`. The game. |
-| The image `ghcr.io/ianwijma/soaptank-server:X.Y.Z` | The same registry, platform, tag and release commit. The backend. The homelab pins it by hand; the release does not deploy it ([deployment.md](deployment.md), "Putting the backend on the homelab"). |
+| The image `ghcr.io/ianwijma/soaptank-server:X.Y.Z` | The same registry, platform, tag and release commit. The backend. For a stable release the Deploy job pins it too ([deployment.md](deployment.md), "Putting the backend on the homelab"). |
 | The git tag `vX.Y.Z` | On the release commit on `develop`, which sets `"version"` in `package.json`. |
 | The GitHub Release `vX.Y.Z` | Its notes start with both image references and their digests, followed by GitHub's generated notes. |
-| Production on `X.Y.Z` (stable releases only) | A `Soap Tank: deploy vX.Y.Z` commit on the homelab repository's `develop` branch, which Argo CD syncs. |
+| Production on `X.Y.Z` (stable releases only) | A `Soap Tank: deploy vX.Y.Z` commit on the homelab repository's `develop` branch, which pins both images and which Argo CD syncs. |
 
 A release does not move the `develop` or `sha-…` image tags and there is no `latest` tag: those are the Images workflow's ([deployment.md](deployment.md), "Images"). The release commit is pushed with the workflow's own token, so it starts neither CI nor the Images workflow; the two release images are the only images of that commit.
 
@@ -53,16 +53,16 @@ Release candidates, step by step (keep the same **Version bump** each time):
 - **Checks:** once the plan is green, the CI workflow (the whole `ci.yml`, browser suite included, and the backend image started and asked for `/healthz`) and a build of the game's image without push run at the same time.
 - **Version:** once every check is green, commits the new version to `develop` (`chore(release): vX.Y.Z`) and pushes a `vX.Y.Z` tag. If `develop` got new commits after the run started, it stops instead.
 - **Build image:** checks out the tag, builds the image and pushes it as `X.Y.Z`, with the version, the commit and the commit time as `org.opencontainers.image.*` labels.
-- **Build server image:** the same from the same tag for the backend (`server/Dockerfile`), pushed as `soaptank-server:X.Y.Z`, next to **Build image**. Nothing deploys it.
+- **Build server image:** the same from the same tag for the backend (`server/Dockerfile`), pushed as `soaptank-server:X.Y.Z`, next to **Build image**. The Deploy job pins it for a stable release.
 - **Release:** waits for both images, then creates the GitHub Release with both image references, their digests and the generated notes (`tools/release/publish.sh`).
-- **Deploy:** for a stable release only, sets `newTag` in the homelab repository and pushes it ([Deployment](#deployment)).
+- **Deploy:** for a stable release only, sets `newTag` for both images in the homelab repository, in one commit, and pushes it ([Deployment](#deployment)).
 
 A dry run stops after **Version**, which commits and tags on the runner only. Nothing is pushed, released or deployed; the game's image was built, unpushed, and the backend's image was built and started, by the checks.
 
 ### If it fails
 
 - **Deploy failed:** click **Re-run failed jobs**. If production already has the version, it commits nothing and succeeds. A push that keeps being rejected (someone else pushing to the homelab's `develop`) is retried 3 times after a `git pull --rebase`; a rebase conflict on the same lines needs a look at the homelab repository first.
-- **Deploy failed: "Production already runs X, which is newer than Y":** the job was re-run for an older release after a newer one deployed. It refuses and changes nothing, so an old release cannot roll production back. To go back on purpose, revert the deploy commit (see "Roll back").
+- **Deploy failed: "Production already runs X, which is newer than Y":** the job was re-run for an older release after a newer one deployed (the game's tag or the server's; the check is made for both before anything is edited). It refuses and changes nothing, so an old release cannot roll production back. To go back on purpose, revert the deploy commit (see "Roll back").
 - **Build image, Build server image or Release failed:** click **Re-run failed jobs**. It builds the tag that was already pushed, without bumping again. A release that was already created is kept; if the image was built again, the digest in its notes is corrected.
 - **Plan failed with "Could not look up" or "Could not check":** GitHub or the remote couldn't be queried, so the blockers weren't checked. Run it again later.
 - **Checks failed:** the same checks as CI; fix `develop` and start a new run.
@@ -77,9 +77,11 @@ Production runs from the homelab repository (`ianwijma/homelab`, default branch 
 images:
   - name: ghcr.io/ianwijma/soaptank
     newTag: 1.3.0
+  - name: ghcr.io/ianwijma/soaptank-server
+    newTag: 1.3.0
 ```
 
-**Deploy** changes `newTag` to the new version (without the `v`) with `yq`, commits it as `github-actions[bot]` with the message `Soap Tank: deploy vX.Y.Z` and a link to the release run, and pushes to `develop`. The run summary links the homelab commit. It fails if it can't find or change the `newTag`. If the file already holds the version, it commits nothing and succeeds, so a re-run is safe.
+**Deploy** changes `newTag` of both entries to the new version (without the `v`) with `yq`, commits it as `github-actions[bot]` with the message `Soap Tank: deploy vX.Y.Z` and a link to the release run, and pushes to `develop`. The run summary links the homelab commit. It fails if it can't find or change the game's `newTag`. A missing server entry is a warning, not a failure: the game is deployed, the run summary says the server was not pinned, and `soaptank-server:X.Y.Z` must be pinned by hand ([deployment.md](deployment.md), step 1). If the file already holds the version, it commits nothing and succeeds, so a re-run is safe.
 
 ### Which runs deploy
 
@@ -93,7 +95,7 @@ images:
 
 **Access:** the job checks out and pushes to `ianwijma/homelab` with the secret `HOMELAB_DEPLOY_KEY`, an SSH private key whose public half is a **write** deploy key on `ianwijma/homelab`. That key can push anything to the homelab repository, so the secret is kept in the `production` environment, which only jobs running on `develop` can use: a workflow on a pull request branch cannot read it. A workflow that runs as `develop` can (anything pushed to `develop`, and `pull_request_target`, `workflow_run` or scheduled workflows), so never use this environment in one that runs code from a pull request. The job itself has no permissions on this repository.
 
-**Roll back:** revert the `Soap Tank: deploy vX.Y.Z` commit on the homelab repository's `develop` branch. Argo CD syncs production back to the previous tag. The release itself (tag, image, GitHub Release) stays; the next stable release deploys over the revert as usual. To run any other version, set `newTag` by hand: a released `X.Y.Z` or a `sha-…` tag from `develop`.
+**Roll back:** revert the `Soap Tank: deploy vX.Y.Z` commit on the homelab repository's `develop` branch. Argo CD syncs production back to the previous tags, so the revert rolls back the game and the server. An older server against a data file the newer one already migrated answers `/healthz` 503 ([deployment.md](deployment.md), "Monitoring"). So rolling back the server means restoring the backup from before the update together with the revert ([deployment.md](deployment.md), "Backups", restore steps). A release without a new migration (compare `server/src/migrations/meta/_journal.json` between the two tags) can be reverted as it is. To roll back only the game, set the game's `newTag` back by hand and leave the server's. The release itself (tags, images, GitHub Release) stays; the next stable release deploys over the revert as usual. To run any other version, set `newTag` by hand: a released `X.Y.Z` or a `sha-…` tag from `develop`.
 
 ## Setup
 
@@ -103,7 +105,7 @@ For checking it or redoing it.
 2. **The `release` environment**, under **Settings → Environments**: no reviewers, and **Deployment branches and tags** limited to `develop`. To get an approval step before the version is committed, tick **Required reviewers** there and add yourself.
 3. **The `production` environment:** no reviewers, **Deployment branches and tags** limited to `develop`, and the environment secret `HOMELAB_DEPLOY_KEY`.
 4. **The deploy key** on `ianwijma/homelab` (**Settings → Deploy keys**), with write access.
-5. **The homelab's production kustomization** has an `images` entry with a `newTag` for `ghcr.io/ianwijma/soaptank`; the Deploy job changes it and fails if it is missing.
+5. **The homelab's production kustomization** has an `images` entry with a `newTag` for `ghcr.io/ianwijma/soaptank` and one for `ghcr.io/ianwijma/soaptank-server`; the Deploy job changes both. A missing game entry fails the job; a missing server entry is a warning and the server is pinned by hand.
 6. **Optional, allow other people to release:** a repository variable `RELEASE_ACTORS` with a list of GitHub logins. They also need write access to the repository.
 
 If you later protect `develop` with a rule that blocks direct pushes, add **GitHub Actions** to its bypass list. Otherwise the workflow can't push the release commit.

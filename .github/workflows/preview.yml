@@ -2,15 +2,17 @@ name: Preview
 
 # Per-PR preview deployments (see "Preview deployments" in docs/deployment.md).
 #
-# For an open PR from a branch in this repo that has the `preview` label, this pushes one image
+# For an open PR from a branch in this repo that has the `preview` label, this pushes two images
 # built from the PR's head commit (the CI checks are not run here; the PR's own CI runs them):
 #
-#   ghcr.io/ianwijma/soaptank:pr-<n>-<head sha>
+#   ghcr.io/ianwijma/soaptank:pr-<n>-<head sha>          the game, built to use the preview's API
+#   ghcr.io/ianwijma/soaptank-server:pr-<n>-<head sha>   the backend
 #
-# The homelab's Argo CD ApplicationSet (pull request generator, same label) builds this exact tag
-# from its {{number}} and {{head_sha}}, so do not change the format without changing it there.
+# The homelab's Argo CD ApplicationSet (pull request generator, same label) builds these exact tags
+# from its {{number}} and {{head_sha}}, and the API address https://api-soaptank-pr-<n>.wijma.cloud
+# the game is built with, so do not change either format without changing it there.
 # It then keeps one sticky comment on the PR up to date. Removing the label updates the comment;
-# closing or merging the PR also deletes every pr-<n>-* image version.
+# closing or merging the PR also deletes every pr-<n>-* version of both images.
 #
 # Security: only collaborators can add labels, and fork PRs are ignored entirely. Never switch this
 # to pull_request_target: it would run PR code with write access to this repo.
@@ -41,6 +43,9 @@ env:
   MARKER: "<!-- soaptank-preview -->"
   PR: ${{ github.event.pull_request.number }}
   HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  SERVER_IMAGE: ghcr.io/ianwijma/soaptank-server
+  # The preview's own API. The game is built with this address, and the comment shows it.
+  API: https://api-soaptank-pr-${{ github.event.pull_request.number }}.wijma.cloud
 
 jobs:
   image:
@@ -64,21 +69,86 @@ jobs:
           # The head commit, not the merge commit: the tag names the head SHA.
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # A commit previewed before the preview API has a game image with the production API built
+      # in and no server image. Reuse only when both images exist; otherwise build both.
+      - id: both
+        run: |
+          reuse=true
+          for ref in "ghcr.io/ianwijma/soaptank:pr-${PR}-${HEAD_SHA}" "${SERVER_IMAGE}:pr-${PR}-${HEAD_SHA}"; do
+            docker buildx imagetools inspect "$ref" > /dev/null 2>&1 || reuse=false
+          done
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/build-image
         with:
           sha: ${{ env.HEAD_SHA }}
           tags: pr-${{ env.PR }}-${{ env.HEAD_SHA }}
+          # The game talks to the preview's own API, not the production one.
+          workshop-api-url: ${{ env.API }}
           # The label makes a preview's digest differ from any develop image built from the same
           # commit, so deleting a preview version can never delete a develop one.
           labels: cloud.wijma.soaptank.preview=pr-${{ env.PR }}
           # One manifest per tag and no untagged attestation versions, so cleanup is exact.
           provenance: "false"
-          # Re-adding the label on the same commit reuses the image already pushed.
-          skip-existing: "true"
+          # Re-adding the label on the same commit reuses the images, when both exist.
+          skip-existing: ${{ steps.both.outputs.reuse }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  server-image:
+    # The backend of the preview, built in parallel with the game. Same conditions as `image`.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.state == 'open' && (
+        (github.event.action == 'labeled' && github.event.label.name == 'preview') ||
+        (contains(fromJSON('["opened", "synchronize", "reopened"]'), github.event.action) &&
+         contains(github.event.pull_request.labels.*.name, 'preview'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The head commit, not the merge commit: the tag names the head SHA.
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Same rule as the game's job: reuse only when the game and the server image both exist.
+      - id: both
+        run: |
+          reuse=true
+          for ref in "ghcr.io/ianwijma/soaptank:pr-${PR}-${HEAD_SHA}" "${SERVER_IMAGE}:pr-${PR}-${HEAD_SHA}"; do
+            docker buildx imagetools inspect "$ref" > /dev/null 2>&1 || reuse=false
+          done
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/build-image
+        with:
+          sha: ${{ env.HEAD_SHA }}
+          tags: pr-${{ env.PR }}-${{ env.HEAD_SHA }}
+          image: ${{ env.SERVER_IMAGE }}
+          file: server/Dockerfile
+          # Its own cache, so the game and the backend do not overwrite each other's.
+          cache-scope: soaptank-server
+          title: soaptank-server
+          description: Soap Tank, the community backend (Bun, Hono, SQLite)
+          # Same as the game's image: a preview digest never equals a develop or release one.
+          labels: cloud.wijma.soaptank.preview=pr-${{ env.PR }}
+          provenance: "false"
+          skip-existing: ${{ steps.both.outputs.reuse }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
   comment:
-    needs: image
+    needs: [image, server-image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -96,11 +166,20 @@ jobs:
           | | |
           | --- | --- |
           | **Site** | https://soaptank-pr-$PR.wijma.cloud |
+          | **API** | $API |
           | **Commit** | [\`$short\`](https://github.com/$REPO/commit/$HEAD_SHA) |
-          | **Image** | \`ghcr.io/ianwijma/soaptank:pr-$PR-$HEAD_SHA\` |
+          | **Game image** | \`ghcr.io/ianwijma/soaptank:pr-$PR-$HEAD_SHA\` |
+          | **Server image** | \`$SERVER_IMAGE:pr-$PR-$HEAD_SHA\` |
 
           Argo CD polls for changes, so this commit goes live about 3 to 5 minutes after this comment.
           Every push to this PR builds a new preview and updates this comment.
+
+          The preview has its own API and its own empty database, without login: Discord login,
+          accounts, publishing, reports, library sync and moderation are off. The database is kept
+          across pushes to this PR, and a migration that already ran here is not run again. To start
+          over with an empty database (after a migration was changed or removed, or when the API's
+          \`/healthz\` answers 503), remove the \`$LABEL\` label and add it again: that deletes the
+          preview and its database.
 
           The preview is deleted when this PR is closed or merged, when the \`$LABEL\` label is removed,
           or when it expires because the head commit is too old (see *Preview deployments* in
@@ -139,9 +218,9 @@ jobs:
         run: |
           if [ "$ACTION" = closed ]; then
             [ "$MERGED" = true ] && what=merged || what=closed
-            reason="this PR was $what. Its preview images have been deleted."
+            reason="this PR was $what. Its preview images (game and server) have been deleted."
           else
-            reason="the \`$LABEL\` label was removed. Add it again to bring the preview back."
+            reason="the \`$LABEL\` label was removed. Its database was deleted with it; adding the label again starts with an empty one."
           fi
           body="$MARKER
           ### Preview removed
@@ -157,8 +236,9 @@ jobs:
           fi
 
   cleanup:
-    # Delete every pr-<n>-* version of the package. Versions with any other tag (sha-*, develop,
-    # X.Y.Z) are never touched, and neither are untagged versions.
+    # Delete every pr-<n>-* version of both packages (the game and the server). Versions with any
+    # other tag (sha-*, develop, X.Y.Z) are never touched, and neither are untagged versions. One
+    # leg per package; a failing leg does not stop the other.
     if: >-
       github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository
@@ -166,11 +246,15 @@ jobs:
     timeout-minutes: 5
     permissions:
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [soaptank, soaptank-server]
     steps:
-      - name: Delete pr-${{ env.PR }}-* versions of soaptank
+      - name: Delete pr-${{ env.PR }}-* versions of ${{ matrix.image }}
         env:
           GH_TOKEN: ${{ github.token }}
-          IMAGE: soaptank
+          IMAGE: ${{ matrix.image }}
           OWNER: ${{ github.repository_owner }}
           OWNER_TYPE: ${{ github.event.repository.owner.type }}
         run: |

@@ -1,8 +1,9 @@
 name: Build image
 description: >-
   Build the game's image (ghcr.io/ianwijma/soaptank, the root Dockerfile) from the checked-out
-  source and push it. Used by images.yml (develop), preview.yml (pull request previews) and
-  release.yml (releases).
+  source and push it. With the image and file inputs it builds the backend image
+  (ghcr.io/ianwijma/soaptank-server) instead. Used by images.yml (develop), preview.yml (pull
+  request previews) and release.yml (releases).
   The caller checks out the commit to build first.
 
 inputs:
@@ -30,6 +31,12 @@ inputs:
       the commit hash. Leave it off for any build that is not that commit.
     required: false
     default: "false"
+  workshop-api-url:
+    description: >-
+      The game's API origin, baked into the build as NEXT_PUBLIC_WORKSHOP_API_URL. Empty keeps the
+      built-in default. Only the root Dockerfile reads it.
+    required: false
+    default: ""
   push:
     description: When "false", build the image without logging in or pushing it.
     required: false
@@ -128,6 +135,7 @@ runs:
         build-args: |
           BUILD_COMMIT=${{ inputs.sha }}
           BUILD_RELEASE=${{ inputs.release == 'true' && '1' || '' }}
+          ${{ inputs.workshop-api-url != '' && format('NEXT_PUBLIC_WORKSHOP_API_URL={0}', inputs.workshop-api-url) || '' }}
         push: ${{ inputs.push == 'true' }}
         provenance: ${{ inputs.provenance }}
         tags: ${{ steps.meta.outputs.tags }}

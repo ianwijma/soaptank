@@ -27,7 +27,7 @@ if [[ "$PRERELEASE" == "true" ]]; then
   deployed="A prerelease is not deployed."
 else
   kind=(--latest)
-  deployed="The game is deployed to https://soaptank.wijma.cloud by the release run."
+  deployed="The release run deploys the game (https://soaptank.wijma.cloud), and the backend (https://api-soaptank.wijma.cloud) when the homelab has an entry for it."
 fi
 
 # Everything up to and including this line is the image section.
@@ -39,7 +39,7 @@ images="## Container images
 | \`${IMAGE}:${VERSION}\` (the game) | \`${DIGEST}\` |
 | \`${SERVER_IMAGE}:${VERSION}\` (the backend) | \`${SERVER_DIGEST}\` |
 
-Both linux/amd64. ${deployed} The backend is not deployed by the release run: the homelab pins \`${SERVER_IMAGE##*/}:${VERSION}\` itself. How they run: [docs/deployment.md](https://github.com/${GITHUB_REPOSITORY:?}/blob/${TAG}/docs/deployment.md).
+Both linux/amd64. ${deployed} With an entry for the backend (\`${SERVER_IMAGE##*/}\`) in the kustomization, both tags are set in one commit; without it only the game's tag is set. How they run: [docs/deployment.md](https://github.com/${GITHUB_REPOSITORY:?}/blob/${TAG}/docs/deployment.md).
 
 ${marker}"
 

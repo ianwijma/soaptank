@@ -21,10 +21,12 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 # 4. `release` creates the GitHub Release, with both image references and their digests at the
 #    top of the notes.
 # 5. `deploy`, for a stable release only (never a prerelease or a dry run), sets `newTag: X.Y.Z`
-#    for the image in kubernetes/apps/soaptank/production/kustomization.yaml on the `develop`
-#    branch of ianwijma/homelab. It pushes with the HOMELAB_DEPLOY_KEY deploy key. Argo CD then
-#    rolls production to the new image. It deploys the game only: the backend's manifests and
-#    jobs live in the homelab, and the maintainer pins `soaptank-server:X.Y.Z` there
+#    for both images (the game and the backend) in
+#    kubernetes/apps/soaptank/production/kustomization.yaml on the `develop` branch of
+#    ianwijma/homelab, in one commit. It pushes with the HOMELAB_DEPLOY_KEY deploy key. Argo CD
+#    then rolls production to the new images. The backend's manifests and jobs live in the
+#    homelab. If the kustomization has no entry for the backend yet, `deploy` warns and deploys
+#    the game only; the maintainer then pins `soaptank-server:X.Y.Z` there by hand
 #    (docs/deployment.md, "Putting the backend on the homelab").
 #
 # A dry run stops after `version`, which commits and tags on the runner only: nothing is
@@ -282,8 +284,9 @@ jobs:
 
   # The backend's image from the same tag, so the release commit has a server image with the
   # game's version (images.yml never builds the release commit: the bot's push starts no CI). One
-  # tag, the version without the "v", like the game's. Nothing deploys it: the homelab pins
-  # `soaptank-server:X.Y.Z` itself (docs/deployment.md). The release below waits for it.
+  # tag, the version without the "v", like the game's. For a stable release the `deploy` job pins
+  # it in the homelab, together with the game; a prerelease is not deployed. The release below
+  # waits for it.
   images-server:
     name: Build server image ${{ needs.plan.outputs.version }}
     needs: [plan, version]
@@ -331,7 +334,7 @@ jobs:
             echo "|---|---|"
             echo "| \`${SERVER_IMAGE}:${VERSION}\` | \`${DIGEST}\` |"
             echo
-            echo "Not deployed by this run: the homelab pins \`${SERVER_IMAGE##*/}:${VERSION}\` itself."
+            echo "For a stable release the \`deploy\` job pins \`${SERVER_IMAGE##*/}:${VERSION}\` in the homelab when the kustomization has an entry for it; otherwise only the game is deployed and the job warns. A prerelease is not deployed."
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
@@ -361,10 +364,10 @@ jobs:
         run: tools/release/publish.sh
 
   # Production runs from the homelab repository: Argo CD syncs
-  # kubernetes/apps/soaptank/production from its `develop` branch. This job pins the new image
-  # there. Prereleases and dry runs never deploy. The `production` environment has no reviewers
-  # either: it only holds the deploy key, limits it to the default branch, and records the
-  # deployment.
+  # kubernetes/apps/soaptank/production from its `develop` branch. This job pins the new game
+  # and backend images there, in one commit. Prereleases and dry runs never deploy. The
+  # `production` environment has no reviewers either: it only holds the deploy key, limits it to
+  # the default branch, and records the deployment.
   deploy:
     name: Deploy ${{ needs.plan.outputs.tag }} to production
     needs: [plan, release]
@@ -394,7 +397,7 @@ jobs:
           fetch-depth: 0
           ssh-key: ${{ secrets.HOMELAB_DEPLOY_KEY }}
 
-      - name: Set the production image tag to ${{ needs.plan.outputs.version }}
+      - name: Set the production image tags to ${{ needs.plan.outputs.version }}
         id: edit
         run: |
           # yq (mikefarah v4) is preinstalled on ubuntu-latest. It keeps the comments.
@@ -403,26 +406,61 @@ jobs:
             exit 1
           fi
           tag_of() { IMAGE="$1" yq '.images[] | select(.name == strenv(IMAGE)) | .newTag' "$KUSTOMIZATION"; }
+          set_tag() {
+            IMAGE="$1" VERSION="$VERSION" \
+              yq -i '(.images[] | select(.name == strenv(IMAGE)) | .newTag) = strenv(VERSION)' "$KUSTOMIZATION"
+          }
+          # A re-run of an older release must not roll production back over a newer one. Only a
+          # stable X.Y.Z pin counts; a sha-… tag pinned by hand is replaced as usual. Both are
+          # stable versions here, so version sort orders them as SemVer does.
+          newer_than_version() {
+            [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$1" != "$VERSION" ]] &&
+              [[ "$(printf '%s\n' "$1" "$VERSION" | sort -V | tail -n1)" == "$1" ]]
+          }
+
           current="$(tag_of "$IMAGE")"
           if [[ -z "$current" || "$current" == "null" ]]; then
             echo "::error::${KUSTOMIZATION} has no newTag for ${IMAGE}."
             exit 1
           fi
-          # A re-run of an older release must not roll production back over a newer one. Only a
-          # stable X.Y.Z pin counts; a sha-… tag pinned by hand is replaced as usual. Both are
-          # stable versions here, so version sort orders them as SemVer does.
-          if [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$current" != "$VERSION" ]] &&
-            [[ "$(printf '%s\n' "$current" "$VERSION" | sort -V | tail -n1)" == "$current" ]]; then
+          # The backend may not have an entry yet: then only the game is deployed, with a warning.
+          server_current="$(tag_of "$SERVER_IMAGE")"
+          if [[ -z "$server_current" || "$server_current" == "null" ]]; then
+            server_current=""
+            server_pinned=false
+          else
+            server_pinned=true
+          fi
+
+          # Both checks come before the first edit, so a refusal changes nothing.
+          if newer_than_version "$current"; then
             echo "::error::Production already runs ${current}, which is newer than ${VERSION}; nothing was changed. To go back on purpose, revert the deploy commit in ianwijma/homelab (docs/releasing.md, \"Roll back\")."
             exit 1
           fi
-          IMAGE="$IMAGE" VERSION="$VERSION" \
-            yq -i '(.images[] | select(.name == strenv(IMAGE)) | .newTag) = strenv(VERSION)' "$KUSTOMIZATION"
+          if [[ "$server_pinned" == true ]] && newer_than_version "$server_current"; then
+            echo "::error::Production's server already runs ${server_current}, which is newer than ${VERSION}; nothing was changed. To go back on purpose, revert the deploy commit in ianwijma/homelab (docs/releasing.md, \"Roll back\")."
+            exit 1
+          fi
+          # The guards passed, so the game will be deployed: now the warning is true.
+          if [[ "$server_pinned" != true ]]; then
+            echo "::warning::${KUSTOMIZATION} has no newTag for ${SERVER_IMAGE}; only the game is deployed. Pin ${SERVER_IMAGE##*/}:${VERSION} by hand (docs/deployment.md, step 1)."
+          fi
+
+          set_tag "$IMAGE"
           after="$(tag_of "$IMAGE")"
           if [[ "$after" != "$VERSION" ]]; then
             echo "::error::Could not set newTag to ${VERSION} for ${IMAGE} in ${KUSTOMIZATION} (it holds '${after}')."
             exit 1
           fi
+          if [[ "$server_pinned" == true ]]; then
+            set_tag "$SERVER_IMAGE"
+            server_after="$(tag_of "$SERVER_IMAGE")"
+            if [[ "$server_after" != "$VERSION" ]]; then
+              echo "::error::Could not set newTag to ${VERSION} for ${SERVER_IMAGE} in ${KUSTOMIZATION} (it holds '${server_after}')."
+              exit 1
+            fi
+          fi
+          echo "server_pinned=${server_pinned}" >> "$GITHUB_OUTPUT"
           # A re-run after the push: production already has this version.
           if git diff --quiet -- "$KUSTOMIZATION"; then
             echo "Production already runs ${VERSION}; nothing to commit."
@@ -432,6 +470,11 @@ jobs:
           fi
           git diff -- "$KUSTOMIZATION"
           echo "previous=${IMAGE##*/}:${current}" >> "$GITHUB_OUTPUT"
+          if [[ "$server_pinned" == true ]]; then
+            echo "server_previous=${SERVER_IMAGE##*/}:${server_current}" >> "$GITHUB_OUTPUT"
+          else
+            echo "server_previous=" >> "$GITHUB_OUTPUT"
+          fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Commit and push to ${{ env.HOMELAB_BRANCH }}
@@ -459,6 +502,8 @@ jobs:
         env:
           CHANGED: ${{ steps.edit.outputs.changed }}
           PREVIOUS: ${{ steps.edit.outputs.previous }}
+          SERVER_PREVIOUS: ${{ steps.edit.outputs.server_previous }}
+          SERVER_PINNED: ${{ steps.edit.outputs.server_pinned }}
           SHA: ${{ steps.push.outputs.sha || steps.edit.outputs.sha }}
         run: |
           {
@@ -466,15 +511,27 @@ jobs:
               echo "## Deployed ${TAG} to production"
               echo
               echo "\`${IMAGE}:${VERSION}\` (was \`${PREVIOUS}\`), in \`${KUSTOMIZATION}\` on ianwijma/homelab \`${HOMELAB_BRANCH}\`."
+              if [[ "$SERVER_PINNED" == "true" ]]; then
+                echo
+                echo "\`${SERVER_IMAGE}:${VERSION}\` (was \`${SERVER_PREVIOUS}\`), in the same commit."
+              fi
               echo
               echo "Homelab commit: https://github.com/ianwijma/homelab/commit/${SHA}"
               echo
-              echo "Argo CD syncs it from there within a few minutes. To roll back, revert that commit."
+              echo "Argo CD syncs it from there within a few minutes. To roll back, revert that commit: it rolls back the game and the server; an older server against a migrated data file answers 503, see docs/releasing.md, \"Roll back\"."
             else
               echo "## Production already runs ${TAG}"
               echo
-              echo "\`${KUSTOMIZATION}\` on ianwijma/homelab \`${HOMELAB_BRANCH}\` already pins the image at \`${VERSION}\`; nothing was committed."
+              if [[ "$SERVER_PINNED" == "true" ]]; then
+                echo "\`${KUSTOMIZATION}\` on ianwijma/homelab \`${HOMELAB_BRANCH}\` already pins the game and the server at \`${VERSION}\`; nothing was committed."
+              else
+                echo "\`${KUSTOMIZATION}\` on ianwijma/homelab \`${HOMELAB_BRANCH}\` already pins the game at \`${VERSION}\`; nothing was committed."
+              fi
               echo
               echo "Last homelab commit to it: https://github.com/ianwijma/homelab/commit/${SHA}"
+            fi
+            if [[ "$SERVER_PINNED" != "true" ]]; then
+              echo
+              echo "> **Warning:** the server was not pinned: \`${KUSTOMIZATION}\` has no newTag for \`${SERVER_IMAGE}\`. Pin \`${SERVER_IMAGE##*/}:${VERSION}\` by hand (docs/deployment.md, step 1)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
