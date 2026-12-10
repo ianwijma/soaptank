@@ -3,7 +3,7 @@ import type { TankDesign } from '../src/game/core/types';
 import { defaultAccount, fakeAccountApi, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { readEditorParts, waitForEditorView } from './helpers/journey/editor';
-import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
+import { API_HOST, fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 
 // "Open in editor" on the page of the player's OWN published tank continues it (decision 214; plan
 // workstreams D and G): the working copy opens, the label shows the version, and Publish makes the
@@ -174,6 +174,44 @@ test('with an older version on the page the next version starts from that build,
   await expect(page.getByRole('dialog', { name: 'Publish', exact: true })).toContainText(
     'This will be v4',
   );
+});
+
+test('an older version opens from the page even when the workshop cannot be reached any more', async ({
+  page,
+}) => {
+  await setUp(page, [MINE]);
+  await openTank(page, `/workshop/tank/${three.id}/version/1`);
+  // The page holds the version it shows; the click must not ask the workshop for it again.
+  await page.route(API_HOST, (route) => route.abort());
+  await openInEditor(page);
+  expect(path(page)).toBe(`/editor?tank=${three.id}&version=1`);
+  await expect(version(page)).toHaveText('v3');
+  expect((await readEditorParts(page)).length).toBeGreaterThan(0);
+  // Not the blank tank an unreachable workshop would open.
+  await expect(header(page).locator('.editor-rename')).not.toHaveText(/^New /);
+});
+
+test('while the account is still being checked the button waits instead of copying the own tank', async ({
+  page,
+}) => {
+  await setUp(page, [MINE]);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(API_HOST, async (route) => {
+    if (route.request().url().endsWith('/me/account')) await held;
+    await route.fallback();
+  });
+  await page.goto(`/workshop/tank/${three.id}`);
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.getByTestId('workshop-tank')).toBeVisible({ timeout: 60000 });
+  await action(page, 'edit').click();
+  await expect(page.getByText('Checking your account')).toBeVisible();
+  await expect(page.locator('.editor-screen')).toHaveCount(0);
+  release();
+  await expect(page.locator('.account-pill')).toHaveText('ada');
+  await openInEditor(page);
+  expect(path(page)).toBe(`/editor?tank=${three.id}`);
+  await expect(version(page)).toHaveText('v3');
 });
 
 test('on another player’s tank, logged in, it stays an unlinked, unsaved copy', async ({
