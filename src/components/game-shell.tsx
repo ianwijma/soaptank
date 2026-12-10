@@ -96,6 +96,7 @@ import {
 import { UpgradeMenu } from '@/game/services/upgrade-menu';
 import { WinScreen } from '@/game/services/win-screen';
 import {
+  importTank,
   loadProfile,
   loadProfileOfSlot,
   saveCreatedTankInRun,
@@ -169,8 +170,7 @@ import {
 import { TankLibrary } from './tank-library';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
 import { classLimitForLevel } from '@/game/core/tiers';
-import { appendViewerTank, removeViewerTank } from '@/game/core/viewer-storage';
-import { ownKey, stampLibrary } from '@/game/core/library-order';
+import { removeViewerTank } from '@/game/core/viewer-storage';
 import { LINK_NOT_AN_ENEMY, builtinOpponent, wrongRoleFor } from '@/game/core/link-roles';
 import { VersionPicker } from './version-picker';
 import { AccountDialog, AccountPill, useAccountState } from './account-layer';
@@ -1094,11 +1094,8 @@ export default function GameShell() {
       held.redo.length === 0
     )
       endDraft(key);
-    updateProfile((p) => {
-      const tanks = appendViewerTank(p.tanks, tank);
-      // A tank that joined is the library's newest entry (decision 140).
-      return tanks === p.tanks ? p : stampLibrary({ ...p, tanks }, ownKey(tank.id), Date.now());
-    });
+    // It joins under a fresh library id of its own (decision 218), never the id the code carried.
+    updateProfile((p) => importTank(p, tank, Date.now()));
   }
   /**
    * "Copy to library" on a subscribed tank: an editable copy of the version held (decision 102).

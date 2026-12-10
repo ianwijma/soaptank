@@ -121,6 +121,7 @@
     "legal-text.test.ts": "presentation",
     "library-both-role-enemy.test.ts": "engine",
     "library-card.test.ts": "engine",
+    "library-id.test.ts": "engine",
     "library-order.test.ts": "engine",
     "library-sync.test.ts": "engine",
     "link-roles.test.ts": "engine",

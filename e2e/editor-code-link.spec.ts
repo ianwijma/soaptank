@@ -135,6 +135,70 @@ test('another player’s code that carries the id of an own published tank opens
   expect(errors).toEqual([]);
 });
 
+// Decision 218: a tank copied to the library from a code gets a fresh library id of its own, so it
+// can never be mistaken for the own tank whose id the code carries.
+test('COPY TO LIBRARY of a code that carries the id of an own published tank adds a second tank under a fresh id; the own tank is unchanged and still linked', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await fakeAccountApi(page, {
+    account: defaultAccount({ handle: 'ann' }),
+    published: [
+      { id: 'pub-1', version: 1, name: 'Foam Fortress', code: '' },
+      { id: 'pub-1', version: 2, name: 'Foam Fortress', code: '' },
+      { id: 'pub-1', version: 3, name: 'Foam Fortress', code: '' },
+    ],
+  });
+  await rememberLogin(page);
+  await openMenu(page);
+  await openMyTanks(page);
+  const copyOtherCode = async () => {
+    await page.getByRole('button', { name: 'ENTER TANK CODE' }).click();
+    const window = page.getByRole('dialog', { name: 'Enter tank code', exact: true });
+    await window.getByRole('textbox', { name: 'Tank code' }).fill(otherCode);
+    await expect(window.locator('.code-tank')).toContainText('Other Builder');
+    await window.getByRole('button', { name: 'COPY TO LIBRARY' }).click();
+    await expect(window).toBeHidden();
+  };
+  await copyOtherCode();
+
+  let profile = await storedProfile(page);
+  expect(profile.tanks).toHaveLength(2);
+  // The own tank: the same id, the same tank, and its link.
+  expect(profile.tanks[0]).toEqual(mine);
+  expect(profile.published).toEqual([link]);
+  // The copy: its own id, the counter's, never the one the code carried.
+  const copy = profile.tanks[1];
+  expect(copy.name).toBe('Other Builder');
+  expect(copy.id).toBe('L10000100');
+  expect(profile.nextTankId).toBe(10000101);
+
+  // The same code again is the tank the library already holds: no third tank.
+  await copyOtherCode();
+  expect((await storedProfile(page)).tanks).toHaveLength(2);
+
+  // Each opens as itself: the copy is not published, the own tank is v3.
+  const edit = (name: string) =>
+    page
+      .getByTestId('workshop-card')
+      .filter({ hasText: name })
+      .getByRole('button', { name: 'Edit', exact: true })
+      .first();
+  await edit('Other Builder').click();
+  await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
+  await expect(version(page)).toHaveText('Not published');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  await openMyTanks(page);
+  await edit('Foam Fortress').click();
+  await expect(version(page)).toHaveText('v3');
+  profile = await storedProfile(page);
+  expect(profile.published).toEqual([link]);
+  expect(errors).toEqual([]);
+});
+
 test('the address of the player’s own published tank still follows its link: v3, and Publish makes v4, not a second tank (#348)', async ({
   page,
 }) => {
