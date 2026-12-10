@@ -331,6 +331,24 @@ describe('logging out and deleting', () => {
     expect(w.device.get(HINT_KEY)).toBe('1');
   });
 
+  test('a delete the owner or a moderator may not make: refused with the reason, nothing changes (decision 220)', async () => {
+    const refuse = (code: string) => async () => {
+      throw new AccountError('refused', 'server words', 403, code);
+    };
+    const owner = await loggedIn({ deleteAccount: refuse('owner_cannot_delete') });
+    expect(await owner.session.deleteAccount()).toBe(false);
+    expect(owner.session.state).toMatchObject({ status: 'in' });
+    expect(owner.session.error).toBe('The owner account cannot be deleted from the game.');
+    expect(owner.w.device.get(HINT_KEY)).toBe('1');
+    const mod = await loggedIn({ deleteAccount: refuse('moderator_cannot_delete') });
+    expect(await mod.session.deleteAccount()).toBe(false);
+    expect(mod.session.state).toMatchObject({ status: 'in' });
+    expect(mod.session.error).toBe(
+      'A moderator account cannot be deleted. Ask the owner to remove you as a moderator first.',
+    );
+    expect(mod.w.device.get(HINT_KEY)).toBe('1');
+  });
+
   test('a session that had already ended: out and forgotten, and a delete is not claimed', async () => {
     const ended = () => {
       throw new AccountError('not-logged-in', 'gone', 401);
