@@ -63,7 +63,16 @@ export function editorSaveCheck(
   budget?: number,
 ): { blocked: boolean; limit: CreatorEditError; invalid: TankPart[]; message: string } {
   const invalid = invalidParts([...parts], tier, maxTier),
-    limit = budget === undefined ? 0 : creatorSaveLimitError(parts, tier, maxTier, budget);
+    // Without a budget (the editor outside a run) the tier is still held to the cap: a build that
+    // grew past it (scaled, a bigger hit size) is refused, as in a run.
+    limit =
+      budget === undefined
+        ? tier > maxTier
+          ? maxTier < PRE_BOSS_MAX_CLASS
+            ? 1
+            : 5
+          : 0
+        : creatorSaveLimitError(parts, tier, maxTier, budget);
   return {
     blocked: invalid.length > 0 || limit !== 0,
     limit,

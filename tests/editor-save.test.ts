@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
+import { editorStatsBar } from '../src/game/core/editor-stats-bar';
 import type { TankPart } from '../src/game/core/types';
+import { AVATARS } from '../src/game/data/catalog';
+import { setScale } from '../src/game/simulation/editor-transform';
 import {
   EDITOR_NAME_MAX,
   NAME_REQUIRED_MESSAGE,
@@ -24,6 +27,32 @@ const part = (type: number, over: Partial<TankPart> = {}): TankPart => ({
 });
 const bubble = part(1001);
 const gun = part(4001);
+
+test('before the boss, scaling a tier 6 build up to tier 8 cannot be saved, in or out of a run', () => {
+  const base = AVATARS.find((tank) => tank.id === 'A10000068')!;
+  const all = { keys: base.parts.map((p) => p.key), ghosts: [] };
+  const scaled = setScale([...base.parts], all, 300);
+  const tier = editorStatsBar(scaled, true, 8, true).tierNumber;
+  expect(tier).toBeGreaterThanOrEqual(7);
+  const design = { name: 'Big', avatar: true, parts: scaled };
+  // The standalone editor of a profile that has not beaten the boss: tier 6, no budget.
+  const cap = editorMaxTier(0, [], 6);
+  expect(cap).toBe(6);
+  expect(editorSaveBlock(design, tier, cap)).toBe('Exceeds your maximum Tier.');
+  // The same build in a run: the level's budget is given and the cap holds all the same.
+  expect(editorSaveBlock(design, tier, 6, 1e9)).toBe('Exceeds your maximum Tier.');
+  // A tank saved above the cap keeps its own tier: saving it unchanged is fine, growing it is not.
+  const saved = AVATARS.find((tank) => tank.id === 'A10000070')!;
+  const savedTier = editorStatsBar(saved.parts, true, 8, true).tierNumber;
+  expect(savedTier).toBe(7);
+  expect(editorSaveBlock(saved, savedTier, editorMaxTier(0, [], savedTier))).toBeNull();
+  expect(editorSaveBlock(saved, savedTier, editorMaxTier(0, [], 6))).toBe(
+    'Exceeds your maximum Tier.',
+  );
+  expect(editorSaveBlock(saved, 8, editorMaxTier(0, [], savedTier))).toBe(
+    'Exceeds your maximum Tier.',
+  );
+});
 
 test('outside a run, tier 7 and 8 builds need the first boss win; a tank saved above keeps its tier (decision 54)', () => {
   expect(editorMaxTier(1, [], 1)).toBe(6);
@@ -90,8 +119,9 @@ test('a part past the edge blocks saving, whatever the tier', () => {
 
 test('a run holds a save to the level’s tier and gun points, with the old creator’s words', () => {
   const tank = { name: 'T', avatar: true, parts: [bubble, gun] };
-  // Outside a run no budget is given, so nothing of the level is checked.
-  expect(editorSaveBlock(tank, 3, 2)).toBeNull();
+  // Outside a run no budget is given: the gun points are not checked, the tier cap still is.
+  expect(editorSaveBlock(tank, 3, 3)).toBeNull();
+  expect(editorSaveBlock(tank, 3, 2)).toBe('Exceeds maximum tank size');
   // In a run the tier over the level's limit and the gun points over its budget refuse the save.
   expect(editorSaveBlock(tank, 3, 2, 99)).toBe('Exceeds maximum tank size');
   expect(editorSaveBlock(tank, 1, 2, 0)).toBe('Not enough Gun Points!');
