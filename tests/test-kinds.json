@@ -233,6 +233,7 @@
     "suggested.test.ts": "engine",
     "tactical-hud.test.ts": "presentation",
     "tank-art.test.ts": "presentation",
+    "builtin-high-tier-avatars.test.ts": "engine",
     "tier-7-8-enemies.test.ts": "engine",
     "tier-7-weapons.test.ts": "engine",
     "tier-counts.test.ts": "engine",

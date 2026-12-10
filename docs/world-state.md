@@ -39,6 +39,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `bossTriggered` | plain | Boss wave has started | yes |
 | `bossDefeated` | plain | First boss is dead | yes |
 | `bossesBeaten` | plain | Ids of the bosses beaten in this run | yes |
+| `fallenBossId` | plain | Id of the boss removed in the field being completed; `completeField` reads it once and clears it. Saved, so a save between the boss and the field's last enemy keeps the win | yes |
 | `secondaryCounter` | plain | Secondary weapon use counter | yes |
 | `uid` | plain | Next id for tanks, shots and effects | no (ids are, the counter is not) |
 | `pinataCount` | plain | How many piñatas were spawned; their ids start at `PINATA_UID_BASE`, apart from `uid` | no (the counter is not) |
@@ -65,7 +66,6 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `pendingCommands` | transient | Commands applied since the step began | no |
 | `lastStepCommands` | transient | The latest frame's commands | no |
 | `lastFrameKind` | transient | `step` or `artwork` | no |
-| `fallenBossId` | transient | Id of the boss removed in the field being completed; `completeField` reads it once and clears it | no |
 | `stepping` | transient | True while a step runs | no |
 | `deferredCommands` | transient | Commands issued during a step | no |
 | `runtimes` | index | `WeakMap` Field to `FieldRuntime` (shots, pickups, allies, queues) | partly (current field's shots, pickups, allies) |

@@ -55,7 +55,6 @@ const INVENTORY: Record<string, Kind> = {
   pendingCommands: 'transient',
   lastStepCommands: 'transient',
   lastFrameKind: 'transient',
-  fallenBossId: 'transient',
   stepping: 'transient',
   deferredCommands: 'transient',
   // index

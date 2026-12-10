@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MAX_LEVEL } from '../src/game/core/tiers';
+import { classLimitForLevel, MAX_LEVEL } from '../src/game/core/tiers';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { AVATARS, STARTER } from '../src/game/data/catalog';
 import { World } from '../src/game/simulation/world';
@@ -42,7 +42,7 @@ describe('World.usableOffers', () => {
       for (const u of worldAt(level).usableOffers()) {
         expect(u.tank.avatar).toBe(true);
         expect(u.fromLevel).toBeLessThanOrEqual(level);
-        expect(u.tier).toBeLessThanOrEqual(Math.min(6, level + 1));
+        expect(u.tier).toBeLessThanOrEqual(classLimitForLevel(level, level > 6));
       }
   });
 

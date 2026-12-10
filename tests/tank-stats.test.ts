@@ -161,7 +161,7 @@ const expected = (row: Row) => ({
 // Today's player speed factor per tier (tiers.json), written out: changing it changes the stats
 // of formula version 1, so it must show here.
 const PLAYER_SPEED = [1, 0.9, 0.8, 0.45, 0.4, 0.3, 0.225, 0.17];
-const PLAYER_TURN_RATE = [1.5, 1.35, 1.2, 0.675, 0.6, 0.45, 0.3375, 0.255];
+const PLAYER_TURN_RATE = [1.5, 1.35, 1.2, 0.675, 0.6, 0.45, 0.338, 0.255];
 
 // The 49 built-in enemies in the enemy role: name -> [health, speed, reward, difficulty].
 // Written out so that any formula change shows as a diff of this table.
@@ -244,7 +244,7 @@ describe('stored examples', () => {
 describe('built-in tanks', () => {
   test('the tier equals the stored class, and the size is bodySize', () => {
     const all = [...AVATARS, ...ENEMIES, ...BOSSES];
-    expect(all.length).toBe(82);
+    expect(all.length).toBe(88);
     for (const tank of all) {
       const result = stats(tank.parts, tank.avatar ? 'player' : 'enemy');
       // The boss keeps its hand-set class 6; its build calculates to tier 8 (decision 49).
@@ -254,7 +254,7 @@ describe('built-in tanks', () => {
   });
   test('players move at the player speed of their tier, which is today’s', () => {
     expect(TIERS.map((t) => t.speed)).toEqual(PLAYER_SPEED);
-    expect(AVATARS.length).toBe(31);
+    expect(AVATARS.length).toBe(37);
     for (const tank of AVATARS) {
       const result = stats(tank.parts, 'player');
       expect(result.speed).toBe(PLAYER_SPEED[tank.classId - 1]);

@@ -17,8 +17,8 @@ import { convertBuiltInTank } from '../tools/builtin-tanks/convert';
 const entries = [tankData.avatar_defaults, tankData.enemy_tanks, tankData.bosses].flat();
 const designs = [AVATARS, ENEMIES, BOSSES].flat();
 
-test('the 82 built-in tanks are stored as a header and a new full code, no parts', () => {
-  expect(entries).toHaveLength(82);
+test('the 88 built-in tanks are stored as a header and a new full code, no parts', () => {
+  expect(entries).toHaveLength(88);
   for (const entry of entries) {
     expect(Object.keys(entry).sort()).toEqual(
       [
@@ -36,8 +36,8 @@ test('the 82 built-in tanks are stored as a header and a new full code, no parts
     );
     expect(entry.code.startsWith('ST2.')).toBe(true);
   }
-  expect(new Set(entries.map((entry) => entry.id)).size).toBe(82);
-  expect(new Set(entries.map((entry) => entry.code)).size).toBe(82);
+  expect(new Set(entries.map((entry) => entry.id)).size).toBe(88);
+  expect(new Set(entries.map((entry) => entry.code)).size).toBe(88);
 });
 
 test('each built-in code is a valid build in its one standard form, marked for its role', () => {

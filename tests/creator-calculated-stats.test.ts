@@ -15,7 +15,7 @@ const TANKS = [...AVATARS, ...ENEMIES, ...BOSSES];
 const byId = (id: string) => TANKS.find((t) => t.id === id)!;
 
 test('the creator’s tier of every built-in tank is its stored tier', () => {
-  expect(TANKS).toHaveLength(82);
+  expect(TANKS).toHaveLength(88);
   // The boss keeps its hand-set class 6 (decision 49); its build now calculates to tier 8.
   const wrong = TANKS.filter(
     (t) =>
