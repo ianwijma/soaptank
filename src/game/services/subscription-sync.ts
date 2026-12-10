@@ -20,7 +20,8 @@ import type { Profile } from '../core/types';
 import { AccountError, type AccountClient } from './account-client';
 import type { SyncHost, SyncOutcome, SyncStatus } from './library-sync';
 import { WorkshopError, workshop, type WorkshopClient } from './workshop-client';
-import { checkSubscriptions, keepRemovedProfile } from './workshop-removed';
+import { holdKeptNotes } from './kept-notes';
+import { checkSubscriptions, keepAndTell } from './workshop-removed';
 
 /**
  * The subscription sync (decision 185), the part that talks: one pass reads the account's
@@ -107,11 +108,15 @@ const refusedKey = (accountId: string, id: string, state: SubState) =>
   `${accountId}:${id}:${state.version}:${state.seenVersion}:${state.pack ?? ''}`;
 
 export async function syncSubscriptions(options: SubSyncOptions): Promise<SyncOutcome> {
+  // The tanks this pass keeps as the player's own are one note, told when the pass ends.
+  const release = holdKeptNotes();
   try {
     return await pass(options);
   } catch (error) {
     if (error instanceof ProfileChanged) return outcome('skipped');
     throw error;
+  } finally {
+    release();
   }
 }
 
@@ -228,7 +233,7 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
    * no removal) does it; an unreachable workshop, any other answer, and a tank its publisher only
    * hid (the page is still served: subscribers keep it, decision 110) change nothing. The device
    * shows no note: the player never had the tank here. A device that holds the tank turns it into
-   * the player's own tank at start-up without the row (`keepRemovedProfile`), and when its own pass
+   * the player's own tank at start-up without the row (`keepAndTell`), and when its own pass
    * finds the row gone (`pull-delete`) the same look keeps it; so the deletion loses nothing a
    * holder still has.
    */
@@ -382,15 +387,17 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
           const gone = check.gone.length > 0;
           if (!gone && !check.exist.has(op.id)) return;
           if (!stillPlanned(op.id)) return;
-          host.apply((profile) =>
-            gone
-              ? keepRemovedProfile(profile, [{ id: op.id }]).profile
-              : stampLibrary(
-                  { ...profile, subscriptions: unsubscribe(profile.subscriptions, op.id) },
-                  subscribedKey(op.id),
-                  0,
-                ),
-          );
+          // A tank kept here is told like one the start-up check keeps (decision 209): the one
+          // function that converts also queues the note.
+          if (gone) keepAndTell(host, [{ id: op.id }]);
+          else
+            host.apply((profile) =>
+              stampLibrary(
+                { ...profile, subscriptions: unsubscribe(profile.subscriptions, op.id) },
+                subscribedKey(op.id),
+                0,
+              ),
+            );
           result.deleted += 1;
         }
         delete record.agreed[op.id];

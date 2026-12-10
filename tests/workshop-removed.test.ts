@@ -20,8 +20,10 @@ import {
   notePublishers,
   subscriptionDesign,
 } from '../src/game/services/workshop-library';
+import { onKeptNote, resetKeptNotes } from '../src/game/services/kept-notes';
 import {
   checkSubscriptions,
+  keepAndTell,
   keepRemovedProfile,
   removedSubscriptions,
 } from '../src/game/services/workshop-removed';
@@ -414,6 +416,46 @@ describe('a removed tank stays as the player’s own (decision 199)', () => {
     const both = keepRemovedProfile(profile, [{ id: 'a' }, { id: 'b' }]).profile;
     expect(both.tanks).toHaveLength(2);
     expect(installedWeek(both.subscriptions)).toBeNull();
+  });
+
+  test('keepAndTell, the one way a held subscription is kept (decision 209): it applies the change, queues the names of the tanks made, and tells nothing for a tank that was there or is not held', async () => {
+    resetKeptNotes();
+    const told: string[][] = [];
+    onKeptNote((names) => told.push(names));
+    let profile = base([real('a', 'Alpha'), real('b', 'Beta')]);
+    const host = {
+      apply: (change: (p: Profile) => Profile) => {
+        profile = change(profile);
+      },
+    };
+    const names = keepAndTell(host, [{ id: 'a' }, { id: 'b' }, { id: 'zzz' }], (p) => ({
+      ...p,
+      nextTankId: p.nextTankId + 10,
+    }));
+    expect(names).toEqual(['Alpha', 'Beta']);
+    expect(profile.tanks.map((tank) => tank.name)).toEqual(['Alpha', 'Beta']);
+    expect(profile.subscriptions).toEqual([]);
+    // `after` changed the same profile in the same step.
+    expect(profile.nextTankId).toBe(7 + 2 + 10);
+    // Again: nothing is held, so nothing is made and nothing is told.
+    expect(keepAndTell(host, [{ id: 'a' }, { id: 'b' }])).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(told).toEqual([['Alpha', 'Beta']]);
+    resetKeptNotes();
+  });
+
+  test('keepAndTell takes the names from the first run of the change, when the host runs it again on the live profile', () => {
+    resetKeptNotes();
+    let profile = base([real('a', 'Alpha')]);
+    const host = {
+      apply: (change: (p: Profile) => Profile) => {
+        profile = change(profile);
+        // The game's host runs the change again on the profile that is live by then.
+        change(profile);
+      },
+    };
+    expect(keepAndTell(host, [{ id: 'a' }])).toEqual(['Alpha']);
+    resetKeptNotes();
   });
 
   test('a subscription the profile no longer holds is not turned into a tank, so a tank is made once, and again changes nothing', () => {

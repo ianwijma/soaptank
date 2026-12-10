@@ -114,6 +114,7 @@
     "input-devices.test.ts": "engine",
     "input-wide-view.test.ts": "engine",
     "input.test.ts": "engine",
+    "kept-notes.test.ts": "engine",
     "kept-tank-sync.test.ts": "engine",
     "kept-tank.test.ts": "engine",
     "layer-imports.test.ts": "engine",

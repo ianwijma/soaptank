@@ -4,6 +4,7 @@ import { subscriptionOfId, subscriptionTankId, type Subscription } from '../core
 import type { Profile, TankDesign } from '../core/types';
 import { EXISTS_MAX_IDS, isWorkshopId } from '../core/workshop-api';
 import { OWN_NAME_MAX } from '../core/profile-validation';
+import { queueKeptNote } from './kept-notes';
 import { copySubscription, subscriptionDesign, unsubscribeProfile } from './workshop-library';
 import { WorkshopError, workshop, type WorkshopClient } from './workshop-client';
 
@@ -188,6 +189,32 @@ export function keepRemovedProfile(
     kept.push(tank);
   }
   return { profile: next, kept, dropped, full };
+}
+
+/**
+ * The one way a held subscription becomes a kept own tank, whichever path finds the tank gone (the
+ * start-up check in the game, or the subscription sync when the row left the account): it applies
+ * `keepRemovedProfile` through the host and queues the one-time note for the tanks it made
+ * (decision 209, `kept-notes.ts`). `after` changes the same profile in the same step. Only tanks
+ * made just now are told: a tank another device made and the sync brought down, and a tank the
+ * player already held, make none. Returns the names of the tanks made.
+ */
+export function keepAndTell(
+  host: { apply(change: (profile: Profile) => Profile): void },
+  removed: readonly Pick<Subscription, 'id'>[],
+  after: (profile: Profile) => Profile = (profile) => profile,
+): string[] {
+  // `apply` may run the change again on the live profile later; the names are those of the first
+  // run, which is the one that is synchronous.
+  let made: string[] | undefined;
+  host.apply((profile) => {
+    const kept = keepRemovedProfile(profile, removed);
+    made ??= kept.kept.map((tank) => tank.name);
+    return after(kept.profile);
+  });
+  const names = made ?? [];
+  queueKeptNote(names);
+  return names;
 }
 
 /** The same tank: the name an own tank can keep and the same build, whichever code wrote it. */
