@@ -49,7 +49,8 @@ test('the three new weapons are tier 7 parts for class 7, in the catalog and in 
     [2024, 'Prism Beam', 7, 5, 7, false, 7],
     [3018, 'Cluster Barrage', 6, 5, 7, false, 7],
   ]);
-  expect(PARTS.filter((p) => p.id >= 2000 && p.tier === 7)).toHaveLength(3);
+  // The three of this file and the Gunship Bay (tests/gunship-singularity.test.ts).
+  expect(PARTS.filter((p) => p.id >= 2000 && p.tier === 7)).toHaveLength(4);
   expect(partUnlocked(2023, 6)).toBe(false);
   expect(partUnlocked(2023, 7)).toBe(true);
   const design = {

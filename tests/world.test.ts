@@ -490,7 +490,7 @@ describe('gameplay rules', () => {
 });
 describe('catalog and wave tables', () => {
   test('all parts have linked artwork symbols and all built-in parts exist', () => {
-    expect(PARTS).toHaveLength(93);
+    expect(PARTS).toHaveLength(100);
     expect(PARTS.every((p) => p.symbol > 0)).toBe(true);
     const ids = new Set(PARTS.map((p) => p.id));
     expect(ENEMIES.every((t) => t.parts.length > 0 && t.parts.every((p) => ids.has(p.type)))).toBe(

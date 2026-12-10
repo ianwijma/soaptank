@@ -90,6 +90,22 @@ export const WEAPON_FAMILIES: Record<string, WeaponFamily> = {
     carrier: 'player',
     code: 'kind cluster: tickCluster bursts into six homing seekers (cluster.ts)',
   },
+  'gunship-bay': {
+    parts: [3019],
+    carrier: 'player',
+    code: 'fireGun 3019: spawnAlly with the gunship design (60 life, at most four alive)',
+  },
+  'gunship-guns': {
+    parts: [7002, 7003],
+    carrier: 'player',
+    equipped: [3019],
+    code: "a gunship ally's machine gun and seekers: tickGuns of an ally (weapon-targets.ts aim)",
+  },
+  singularity: {
+    parts: [3020],
+    carrier: 'player',
+    code: 'kind singularity: tickSingularity pulls tanks in, hurts on contact and explodes (singularity.ts)',
+  },
   'star-burst': {
     parts: [3005],
     carrier: 'player',

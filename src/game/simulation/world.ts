@@ -345,7 +345,8 @@ export class World {
   /** Spawning an ally attaches before recording its callback and live-array entry. */
   spawnAlly(design: TankDesign, point: Vec) {
     const field = this.currentWrapper;
-    const ally = createTank(this.nextId(), design, 'ally', 0, 0, 15, undefined, this);
+    // An ally design carries its own life (15 for the swarm and the mine layer, 60 for the gunship).
+    const ally = createTank(this.nextId(), design, 'ally', 0, 0, design.life, undefined, this);
     ally.x = point.x;
     ally.y = point.y;
     this.attachActor(ally, field);

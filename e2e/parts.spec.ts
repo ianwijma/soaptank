@@ -21,7 +21,7 @@ test(`gun and behavior silhouettes preserve catalog layouts and visible contact`
     body: JSON.stringify(proof),
     contentType: 'application/json',
   });
-  expect(proof.samples).toHaveLength(76);
+  expect(proof.samples).toHaveLength(80);
   for (const sample of proof.samples) {
     expect(sample.painted, String(sample.id)).toBeGreaterThan(40);
     expect(sample.contactRatio, String(sample.id)).toBeGreaterThan(0.98);

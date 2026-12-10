@@ -21,6 +21,12 @@ export interface WeaponSpec {
   reach?: number;
   /** A shell that bursts into homing seekers after `fuse` frames (or on contact). */
   burst?: { fuse: number; count: number; speed: number; damage: number; life: number };
+  /**
+   * A slow orb that pulls the other side's tanks within `range` pixels by `pull` pixels per frame,
+   * hurts those it touches every `every` frames (`damage` is that hit), and explodes (`explode`,
+   * `splashDamage`) when `life` frames are over.
+   */
+  singularity?: { life: number; range: number; pull: number; every: number };
 }
 const shell = (
   rate: number,
@@ -77,6 +83,16 @@ export const WEAPONS: Record<number, WeaponSpec> = {
     size: 3,
     burst: { fuse: 40, count: 6, speed: 6, damage: 12, life: 120 },
   }),
+  // Tier 7: spawns a gunship ally (the design is in allies.json); at most four live at once.
+  3019: shell(300, 0, 0),
+  // Tier 8: a slow orb that pulls tanks in for 180 frames, then explodes.
+  3020: shell(400, 2, 2, {
+    kind: 'singularity',
+    size: 3,
+    explode: 200,
+    splashDamage: 60,
+    singularity: { life: 180, range: 220, pull: 3, every: 6 },
+  }),
   4001: shell(50, 7, 1, { symbol: 1717 }),
   4002: shell(120, 5, 2, { kind: 'seeker' }),
   4003: shell(200, 0, 0),
@@ -112,4 +128,7 @@ export const WEAPONS: Record<number, WeaponSpec> = {
   5004: shell(12, 4, 0, { kind: 'flak' }),
   5006: shell(20, 3, 7, { kind: 'orbital' }),
   7001: shell(12, 10, 1),
+  // The gunship ally's two guns: a machine gun (2003's numbers) and seekers (3009's).
+  7002: shell(6, 10, 1),
+  7003: shell(90, 6, 10, { kind: 'seeker' }),
 };

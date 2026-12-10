@@ -253,6 +253,7 @@ export type ProjectileKind =
   | 'infect'
   | 'star'
   | 'cluster'
+  | 'singularity'
   | 'apocalypse'
   | 'beam'
   | 'healBeam'

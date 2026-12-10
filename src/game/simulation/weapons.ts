@@ -272,10 +272,12 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     convertDrones(world, t);
     return;
   }
-  if (id === 3007 || id === 3016) {
-    const design: TankDesign = id === 3007 ? allyData.swarm : allyData.mine,
+  if (id === 3007 || id === 3016 || id === 3019) {
+    const design: TankDesign =
+        id === 3007 ? allyData.swarm : id === 3019 ? allyData.gunship : allyData.mine,
       key = design.id;
-    const max = t.guns.filter((g) => g.part.type === id).length;
+    // The gunship bay keeps four gunships alive however many bays there are.
+    const max = id === 3019 ? 4 : t.guns.filter((g) => g.part.type === id).length;
     const field = world.currentWrapper;
     if (world.runtimeFor(field).allies.filter((a) => a.design.id === key).length >= max) return;
     const global = world.actorParents.fieldGlobal(world.muzzle(t, gun), world.field)!,

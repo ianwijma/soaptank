@@ -1,7 +1,7 @@
 /** Effective manual aim: setup, subclass writes and empty avatar aim overrides. */
 const fixedAvatar = new Set([
-  3001, 3002, 3003, 3004, 3006, 3007, 3008, 3010, 3011, 3012, 3013, 3016, 3017, 5003, 5004, 5005,
-  5006,
+  3001, 3002, 3003, 3004, 3006, 3007, 3008, 3010, 3011, 3012, 3013, 3016, 3017, 3019, 5003, 5004,
+  5005, 5006,
 ]);
 /** Constructor rotate-flag assignments, including Healer's true override of Aggressor. */
 const fixedNpc = new Set([

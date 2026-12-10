@@ -23,6 +23,7 @@ import { tickGrow } from './grow';
 import { tickFlak } from './flak';
 import { hasBounceLeft, projectileOutside, reportProjectileMiss } from './projectile-boundary';
 import { tickCluster } from './cluster';
+import { tickSingularity } from './singularity';
 import { deflectFirstEnemy, tickDeflected } from './bubble-buster';
 import { createProjectile } from './create-projectile';
 export { starSplit } from './starburst';
@@ -63,6 +64,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
   if (b.kind === 'flak') return tickFlak(world, b);
   if (b.kind === 'star') return tickStarburst(world, b);
   if (b.kind === 'cluster') return tickCluster(world, b);
+  if (b.kind === 'singularity') return tickSingularity(world, b);
   if (b.kind === 'push') return tickRepulsor(world, b);
   if (b.kind === 'spin') return tickSpinner(world, b);
   if (b.kind === 'sapper') return tickSapper(world, b);

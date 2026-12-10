@@ -107,6 +107,27 @@ const PLAYER_RUNS: PlayerRun[] = [
     ),
   },
   {
+    // A gunship ally is made: the design is the bay's own.
+    family: 'gunship-bay',
+    top: armed(3019, 'Gunship Test'),
+    facts: one((w) => w.allies.some((a) => a.design.id === allyData.gunship.id)),
+  },
+  {
+    // The gunship's own guns: a shot of the player's side from 7002 and one from 7003.
+    family: 'gunship-guns',
+    top: armed(3019, 'Gunship Guns Test'),
+    facts: () => ({
+      machineGun: (w) => playerShot(w, 'shell', [7002]),
+      seekers: (w) => playerShot(w, 'seeker', [7003]),
+    }),
+  },
+  {
+    // The orb is in the air: nothing else fires a singularity.
+    family: 'singularity',
+    top: armed(3020, 'Singularity Test'),
+    facts: one((w) => playerShot(w, 'singularity', [3020])),
+  },
+  {
     // Seekers steer: the angle of a seeker changes after it was fired. A plain shot never turns.
     family: 'seeker',
     top: avatar('Heavy Seeker'),
