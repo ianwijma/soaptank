@@ -205,6 +205,35 @@ test('ripple remains ready until a target is close, then replaces ally force and
   expect(world.player.velocity.x).toBeLessThan(0);
 });
 
+test('ripple pushes a tier 7 or 8 player away, gently, never inward (decision 51 values)', () => {
+  const pushed = (tier: number) => {
+    const world = setup(),
+      enemy = createTank(
+        100,
+        {
+          ...STARTER,
+          avatar: false,
+          speed: 0,
+          parts: [STARTER.parts[0], { ...STARTER.parts[1], type: 4024 }],
+        },
+        'enemy',
+        80,
+        0,
+      );
+    world.player.design = { ...world.player.design, classId: tier };
+    enemy.guns[0].counter = 80;
+    importActorFixtures(world);
+    tickGuns(world, enemy, emptyInput());
+    return world.player.velocity.x;
+  };
+  // Same distance, so the push follows the tier's force alone: 3, 2.1 and 1.5 at tiers 6, 7, 8.
+  const [six, seven, eight] = [pushed(6), pushed(7), pushed(8)];
+  expect(eight).toBeLessThan(0);
+  expect(Math.abs(seven)).toBeLessThan(Math.abs(six));
+  expect(seven).toBeCloseTo((six * 2.1) / 3, 5);
+  expect(eight).toBeCloseTo((six * 1.5) / 3, 5);
+});
+
 test('neutralizer consumes its fuse flag, immediately creates scaled clips and cools only while armed', () => {
   const world = setup(3017),
     enemy = createTank(

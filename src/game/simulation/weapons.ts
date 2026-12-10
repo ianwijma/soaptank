@@ -27,6 +27,7 @@ import { projectileFlags } from './projectile-flags';
 import { recordLayerMine } from './mine-layers';
 import mineArt from '../data/mine-art.json';
 import { fireSapper } from './sapper';
+import { repulsorPush } from '../core/tiers';
 import { convertDrones } from './converter';
 import { tickBehavior } from './behaviors';
 import { weaponAimPoint, finishWeaponAim } from './weapon-targets';
@@ -317,7 +318,8 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
       if (gap < 120) {
         const force = direction(
           angleTo(t, pos),
-          (((15 - 2 * e.design.classId) * (120 - gap)) / 120) * (e.side === 'player' ? 1 : 2),
+          // The repulsor's force by tier: `15 - 2 * tier` up to tier 6, then 2.1 and 1.5 (never inward).
+          ((repulsorPush(e.design.classId) * (120 - gap)) / 120) * (e.side === 'player' ? 1 : 2),
         );
         if (e.side === 'player') pushTank(e, force);
         else e.velocity = force;
