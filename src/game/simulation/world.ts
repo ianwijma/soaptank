@@ -1541,7 +1541,8 @@ export class World {
     this.partUnlocks.unlockThrough(level);
     const offers: TankDesign[] = [];
     const library = [...AVATARS, ...this.avatarLibrary];
-    for (const classId of upgradeClasses(current)) {
+    const limit = classLimitForLevel(level, this.firstBossBeaten);
+    for (const classId of upgradeClasses(current, level > FIRST_BOSS_LEVEL ? limit : undefined)) {
       // A fresh profile still rolls its default-vs-search preference, because the draw
       // advances the random stream; both routes reach the default tank since online
       // search is unavailable.

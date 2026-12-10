@@ -83,6 +83,9 @@ test('the level 7 and level 8 upgrade offers hold the new tanks', () => {
   levelUp(world);
   expect(world.progression.level).toBe(7);
   expect(world.offers.map((offer) => offer.id)).toContain('A10000070');
+  // The tier 8 tank is offered too, though the player drives a tier 6 tank (decisions 39 and 58).
+  expect(world.player.design.classId).toBe(6);
+  expect(world.offers.map((offer) => offer.id)).toContain('A10000073');
   world.selectUpgrade(tank('A10000070'));
   if (world.mode === 'secondary-help') world.closeSecondaryHelp();
   levelUp(world);
