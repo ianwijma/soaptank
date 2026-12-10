@@ -32,7 +32,11 @@ export function fireDamageBeam(world: World, owner: Tank, gun: GunState) {
     aimed = owner.rotation + gun.angle;
   // Beams that were left in another field (this tank went away and came back) are gone: the
   // original beam cannon keeps its own, a newer mount makes its beams again in this field.
-  if (gun.beamRefs && gun.part.type !== 2017 && !gun.beamRefs.every((b) => world.bullets.includes(b)))
+  if (
+    gun.beamRefs &&
+    gun.part.type !== 2017 &&
+    !gun.beamRefs.every((b) => world.bullets.includes(b))
+  )
     stopDamageBeam(world, gun);
   if (gun.beamRefs) {
     gun.beamRefs.forEach((beam, index) => {

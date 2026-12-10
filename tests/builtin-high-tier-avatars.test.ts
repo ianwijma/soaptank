@@ -78,6 +78,19 @@ function levelUp(world: World) {
   world.step(emptyInput());
 }
 
+test('the level 7 and 8 built-in tier 7 and 8 offers are always Suggested, whatever the seed', () => {
+  for (const seed of [1, 2, 3, 17, 99, 781]) {
+    const world = new World([], [...Array(6).fill(STARTER), tank('A10000068')], seed);
+    world.bossDefeated = true;
+    levelUp(world);
+    expect(world.progression.level).toBe(7);
+    const ids = world.suggested.map((t) => t.id);
+    expect(ids).toEqual(expect.arrayContaining(['A10000070', 'A10000073']));
+    expect(ids.length).toBeLessThanOrEqual(4);
+    expect(new Set(ids).size).toBe(ids.length);
+  }
+});
+
 test('the level 7 and level 8 upgrade offers hold the new tanks', () => {
   const world = afterBoss();
   levelUp(world);

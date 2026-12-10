@@ -97,7 +97,7 @@ import {
   tickWaveArena,
   type WaveArenaReadout,
 } from './wave-arena';
-import { pickSuggested, suggestSeed } from './suggested';
+import { pickSuggested, suggestSeed, SUGGESTED_COUNT } from './suggested';
 import { PINATA } from '../data/catalog';
 import { tickStatusDecoration, tickStatusTail } from './status';
 import fieldGeometry from '../data/field-geometry.json';
@@ -1609,6 +1609,19 @@ export class World {
       this.suggestRng,
       this.player.design.id,
     );
+    // The built-in tier 7 and 8 tanks offered at levels 7 and 8 (decision 58) are always among the
+    // suggestions, not left to the draw: they take the last slots, after the favorites. The draw
+    // itself is made as before.
+    const required = this.offers.filter(
+      (offer) =>
+        offer.classId >= 7 &&
+        offer.id !== this.player.design.id &&
+        AVATARS.some((avatar) => avatar.id === offer.id),
+    );
+    if (required.length) {
+      const rest = picked.filter((tank) => !required.some((r) => r.id === tank.id));
+      return [...rest.slice(0, Math.max(0, SUGGESTED_COUNT - required.length)), ...required];
+    }
     return picked.length ? picked : [...this.offers];
   }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */

@@ -433,8 +433,9 @@ test('a build over the tier its level allows says so, not that a part is past th
   expect(check.limit).toBe(1);
   expect(check.blocked).toBe(true);
   expect(check.message).toBe('Exceeds maximum tank size');
-  // Without a budget (outside a run) the limit is not checked and the edge is named.
-  expect(editorSaveCheck(big, 3, 1).message).toBe(PAST_EDGE_MESSAGE);
+  // Without a budget (outside a run) the tier cap is checked all the same; a build within it names the edge.
+  expect(editorSaveCheck(big, 3, 1).message).toBe('Exceeds maximum tank size');
+  expect(editorSaveCheck(big, 1, 1).message).toBe(PAST_EDGE_MESSAGE);
 });
 
 test('a group on a mirror line keeps its direction: the rotation tells the copy from the part', () => {
