@@ -278,6 +278,26 @@ describe('a declined beam', () => {
   });
 });
 
+describe('leaving and returning', () => {
+  test('the Hive Mother fires her Prism Beam again in the field she returns to', () => {
+    const { world, boss } = hiveWorld();
+    const gun = boss.guns.find((g) => g.part.type === 2024)!;
+    world.player.maxLife = world.player.life = 100000;
+    frames(world, 30);
+    expect(gun.beamRefs?.length).toBe(3);
+    const before = gun.beamRefs!;
+    world.jump({ x: -1, y: 0 });
+    while (world.transit) world.step(emptyInput());
+    world.jump({ x: 1, y: 0 });
+    while (world.transit) world.step(emptyInput());
+    expect(world.field.enemies).toContain(boss);
+    frames(world, 30);
+    expect(gun.beamRefs?.length).toBe(3);
+    for (const beam of gun.beamRefs!) expect(world.bullets).toContain(beam);
+    expect(gun.beamRefs).not.toEqual(before);
+  });
+});
+
 describe('the first win', () => {
   test('the first win over the Hive Mother opens the win screen and gives the Hive Badge', () => {
     const { world, boss } = hiveWorld();
