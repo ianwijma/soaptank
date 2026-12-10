@@ -276,7 +276,8 @@ const PLAYER_RUNS: PlayerRun[] = [
       };
     },
     enemies: [SEEKER_POD],
-    seed: 3,
+    // Seed 6: after step 10 the old seed 3 never met the pod before the run ended.
+    seed: 6,
   },
   {
     // An orbital-only avatar: nothing else of the avatar can hurt. An enemy lost life in the frame
@@ -432,7 +433,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         c.shots(w, (b) => b.kind === 'seekerMine' && b.partType === 4021 && !!b.mineState?.armed)
           .length > 0,
     }),
-    seed: 8,
+    seed: 6,
   },
   {
     family: 'mine-pod',
@@ -454,7 +455,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         c.shots(w, (b) => b.kind === 'shell' && b.partType === undefined && b.symbol === 1717)
           .length > 0,
     }),
-    seed: 12,
+    seed: 5,
     dash: true,
   },
   {
@@ -464,7 +465,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     facts: (c) => ({
       acted: (w) => c.shots(w, (b) => b.kind === 'sapper' && b.returning === true).length > 0,
     }),
-    seed: 10,
+    seed: 8,
   },
   {
     family: 'turret',
@@ -479,7 +480,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     facts: (c) => ({
       acted: (w) => c.shots(w, (b) => b.kind === 'seeker' && b.partType === undefined).length >= 6,
     }),
-    seed: 18,
+    seed: 8,
   },
   {
     family: 'spawner',
@@ -551,20 +552,20 @@ const ENEMY_RUNS: EnemyRun[] = [
             (g) => g.part.type === 4026 && g.spikeContacts?.some((k) => k.target === w.player),
           ),
     }),
-    seed: 3,
+    seed: 1,
     wait: true,
   },
   {
     family: 'ink',
     design: INK_POD,
     facts: (c) => ({ acted: statusFrom(c, 4018, 'ink') }),
-    seed: 23,
+    seed: 5,
   },
   {
     family: 'jam',
     design: JAM_POD,
     facts: (c) => ({ acted: statusFrom(c, 4025, 'jam') }),
-    seed: 23,
+    seed: 5,
   },
   {
     family: 'enemy-seeker',
@@ -576,7 +577,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         acted: (w) => turning.seen(w, (b) => b.enemy && b.owner === c.uid && b.partType === 4002),
       };
     },
-    seed: 3,
+    seed: 1,
   },
   {
     family: 'rocket-burst',
@@ -603,7 +604,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     design: SUPPRESS_POD,
     // After its delay the machine gun fires a run of shots.
     facts: (c) => ({ acted: (w) => c.shots(w, (b) => b.partType === 4017).length >= 2 }),
-    seed: 11,
+    seed: 2,
     dash: true,
   },
   {
@@ -612,7 +613,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     facts: (c) => ({
       acted: (w) => c.shots(w, (b) => b.kind === 'orbital' && b.partType === 4010).length >= 2,
     }),
-    seed: 11,
+    seed: 2,
     dash: true,
   },
   {
@@ -641,7 +642,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         },
       };
     },
-    seed: 3,
+    seed: 1,
   },
   {
     family: 'phasing',
@@ -662,7 +663,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         },
       };
     },
-    seed: 3,
+    seed: 1,
   },
   {
     family: 'aggressor',
@@ -736,7 +737,7 @@ const ENEMY_RUNS: EnemyRun[] = [
     design: STICKY_POD,
     // The aimed sticky shot of the tracked carrier reached the avatar and the avatar is sticky.
     facts: (c) => ({ acted: statusFrom(c, 4011, 'sticky') }),
-    seed: 23,
+    seed: 5,
   },
   {
     family: 'shell-fixed-aim',
@@ -749,7 +750,7 @@ const ENEMY_RUNS: EnemyRun[] = [
         return new Set(angles).size >= 8;
       },
     }),
-    seed: 11,
+    seed: 4,
     dash: true,
   },
 ];
@@ -801,7 +802,7 @@ const enemyRun = ({ family, design, facts, seed, dash, wait }: EnemyRun): RunSou
  */
 const NEUTRALIZER_RUN = source(
   'weapon-neutralizer',
-  configOf(7, historyTo(variant(avatar('Infiltrator'), 'A903017', 'Doom Test', { add: [3017] })), [
+  configOf(14, historyTo(variant(avatar('Infiltrator'), 'A903017', 'Doom Test', { add: [3017] })), [
     NEUTRAL_POD,
   ]),
   30000,

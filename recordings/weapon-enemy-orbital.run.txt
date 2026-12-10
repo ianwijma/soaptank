@@ -1,264 +1,331 @@
 soaptank-run 2
-config {"seed":11,"localTanks":[{"id":"E9100021","name":"Orbital Pod","author":"Soap Tank tests","avatar":false,"classId":2,"life":14,"reward":15,"speed":0.6,"difficulty":1,"parts":[{"key":"18_mc","type":1101,"twin":"19_mc","x":40,"y":-20,"rotation":0,"scale":0.9078947368421052,"radius":7},{"key":"19_mc","type":1101,"twin":"18_mc","x":40,"y":20,"rotation":0,"scale":0.9078947368421052,"radius":7},{"key":"10_mc","type":1102,"twin":"11_mc","x":-17,"y":-26,"rotation":0,"scale":1,"radius":12.6},{"key":"11_mc","type":1102,"twin":"10_mc","x":-17,"y":26,"rotation":0,"scale":1,"radius":12.6},{"key":"12_mc","type":1102,"twin":"13_mc","x":15,"y":-25,"rotation":0,"scale":0.7236842105263157,"radius":12.6},{"key":"13_mc","type":1102,"twin":"12_mc","x":15,"y":25,"rotation":0,"scale":0.7236842105263157,"radius":12.6},{"key":"14_mc","type":1102,"twin":"","x":30,"y":0,"rotation":0,"scale":0.5263157894736842,"radius":12.6},{"key":"16_mc","type":1101,"twin":"17_mc","x":40,"y":-11,"rotation":0,"scale":1,"radius":7},{"key":"17_mc","type":1101,"twin":"16_mc","x":40,"y":11,"rotation":0,"scale":1,"radius":7},{"key":"15_mc","type":1102,"twin":"","x":40,"y":0,"rotation":0,"scale":1,"radius":12.6},{"key":"1_mc","type":1004,"twin":"","x":0,"y":0,"rotation":0,"scale":1,"radius":28.75},{"key":"22_mc","type":1201,"twin":"23_mc","x":-24,"y":-16,"rotation":0,"scale":1,"radius":7},{"key":"23_mc","type":1201,"twin":"22_mc","x":-24,"y":16,"rotation":0,"scale":1,"radius":7},{"key":"24_mc","type":4010,"twin":"","x":0,"y":0,"rotation":0,"scale":1,"radius":27.25}]}],"history":[{"sourceCode":"ca3ba60a3c5b9ef26fdcf5ef01958b4d5aa9e53e103851550052e050137f2a9e852a07373abf776b205ef395c14cad331eb605cec19ca596d33ab18d83dde59944839e82291e34be870431c254400a23f37462df12dd0790bf40b35f172f89f93e05d19d0c96be9dca8581126e294a0c4782d49fc73ab5d72dd3afcf1f1b66a0fa62daf5791322a3bc174d5f4205d845342b5a","id":"A10000063","name":"Basic Tank","author":"Unknown author","avatar":true,"classId":1,"life":1,"reward":1,"speed":1,"difficulty":0,"parts":[{"key":"4_mc","type":1003,"twin":"","x":0,"y":0,"rotation":0,"scale":0.8552631578947368,"radius":22.5},{"key":"5_mc","type":2001,"twin":"","x":-1,"y":0,"rotation":0,"scale":0.9342105263157896,"radius":11.825}]},{"sourceCode":"e8454c8cdfb6d9518b8315b8fbeeb28cf4bfa5b2160107fcb3ed4ade795a30020818967322b14e43a181b4a8fc2b3fa960aae3b4f788c26e51cd9676ee34e368c7541ab498cf63a9f7b6841103a6873ef73145aa6b9d2121597b1d6444103588d597025af568cea582537200cf8f533cc85674e0ec0bb2605c855f26e1fdf7c922eb1070c297ca61a919da5f0179034edd68cb52ad01fd390acf455bd798a2cad15325e68c118c6f388e14863b38982659173dff6b4323a6a0365026f12e05ccbb41636d747d8995c342cd08498f84b06bed7fdbd390cbc12cbe0f4b16ca00439f11cec0f1cfe1abc3935811d2869a8b6372d17a4014d76dba864487b4ee7114d333302d560f1cea50e2660ac1a5a9d811c5d74591922c166f7f55cf0fa4855c9848fe1e3b3fadcae5f8dab198a5d9298a6eacffb726c0b5a7e3c7d2bb9d5809860263aed4f70842308739f7147a34866618a76d00aa52099288987b6b050442eaaedc4acb011b765d91272671a30cb47235ee59fa145120978cf7ed63cc1b13d541217860e7df25f7eeeba2bea5c0e25896c30ae1dd8befe98aa9206d1a29cb85e3c048fa3034984c1d5ac49bbe57950cb316db6d0d00bc7aafff9c8ff205edae7cc73f36ef4d5d432d04ef81f616ee108ce554924f4dc73928df35615cce8edd0c9c11bd5a44f603a051b809cde1f7a22eb7a577473718447c6e7aa311f5b92e22317ef4443ee7941666620770f39dc9f9f5e20bd17a6124f7498a58e9a1d3ab2e589fa1f824961099b4c1af01ef58566c4f68927455b9a76d5b43c40690cda6a0abf79462cea29b6d0c7e5956782a77b394","id":"A10000039","name":"Sturdy","author":"Unknown author","avatar":true,"classId":2,"life":1,"reward":1,"speed":0.9,"difficulty":1,"parts":[{"key":"6_mc","type":1101,"twin":"7_mc","x":9,"y":-22,"rotation":0,"scale":1,"radius":7},{"key":"7_mc","type":1101,"twin":"6_mc","x":9,"y":22,"rotation":0,"scale":1,"radius":7},{"key":"8_mc","type":1101,"twin":"9_mc","x":15,"y":-18,"rotation":0,"scale":1,"radius":7},{"key":"9_mc","type":1101,"twin":"8_mc","x":15,"y":18,"rotation":0,"scale":1,"radius":7},{"key":"10_mc","type":1101,"twin":"11_mc","x":-12,"y":-20,"rotation":0,"scale":1,"radius":7},{"key":"11_mc","type":1101,"twin":"10_mc","x":-12,"y":20,"rotation":0,"scale":1,"radius":7},{"key":"12_mc","type":1101,"twin":"13_mc","x":-19,"y":-14,"rotation":0,"scale":1,"radius":7},{"key":"13_mc","type":1101,"twin":"12_mc","x":-19,"y":14,"rotation":0,"scale":1,"radius":7},{"key":"1_mc","type":1003,"twin":"","x":1,"y":0,"rotation":0,"scale":0.9342105263157896,"radius":22.5},{"key":"4_mc","type":1002,"twin":"5_mc","x":18,"y":-28,"rotation":0,"scale":0.763157894736842,"radius":12.6},{"key":"5_mc","type":1002,"twin":"4_mc","x":18,"y":28,"rotation":0,"scale":0.763157894736842,"radius":12.6},{"key":"2_mc","type":1002,"twin":"3_mc","x":-22,"y":-26,"rotation":0,"scale":1,"radius":12.6},{"key":"3_mc","type":1002,"twin":"2_mc","x":-22,"y":26,"rotation":0,"scale":1,"radius":12.6},{"key":"14_mc","type":1201,"twin":"15_mc","x":-18,"y":-9,"rotation":0,"scale":1,"radius":7},{"key":"15_mc","type":1201,"twin":"14_mc","x":-18,"y":9,"rotation":0,"scale":1,"radius":7},{"key":"16_mc","type":2002,"twin":"","x":1,"y":0,"rotation":0,"scale":0.7105263157894737,"radius":27.25}]},{"sourceCode":"d3b4feae5cebcf9ea159084f83d2409f9951b1475f49fdab93c6d890ecdd0357bdb7dbd11d2e2dc91fdb7ed6650d865a78b86d7b407cd3681ab00b3ca6c9a6fbcbc3772ca3e05cbd72ec03c428199d6e377ec3c5ea77966cab4de44b10c9b402d8dde39918bfa5562e26dd0c4dc51fa964368a1328d8f3de1bd8ecd2091e88cdd0ffe59966c31cd87a3fa6fbeeb6831ce299b1302a3af7cf2844068ba8464c723a5a00ce676aaf8034c8ba582fc86c6a2f13c87f9d20d647f8920121698d8a17c8bfcdc8fc3aeccd5735425c00fd6b3eceb76e0b02a754fc2775e971c1ac358d6c22c1435cb8209813c5e8d7b76da508ac992f6655dbe8c182e5bc2c6c76b5b81563fb03f1edced292f4d0bdc228081de3daef32abc2695afa6a832947d8cc1e644d99ceea51c0fef5e0b594a5ba3eaab2d3ebab4e3ff986e86ea7247824dcccf72952bf815bb9a4b2846265d8febf7f0a1218e3dfae8d5fe3f9843f13f32c3444e870c1faa78625205e003d051344bd485743050108f46fd827d8823bb636b09d685fc31caba0fe9a868ccf137072a586c2eaf653894cdedbc9a007aa226d558c9ab65aa2c687e9ade483304820f7bd5c8c84a8da733a9c3234b0ac78a82973c34f5d770a31977c2a7b566cdcfe47d9090ab65aa2c687e9ade483304820f7bd5c8ec04079a7f8847aabfd28b343f5ae632233c3341ff7be629749268817b8c5a9b8effadbc55db85c7105b8c18c7805b177186f3b3ab162746fec1c74530de6c0c08bbb48f6c231ff1ac1efc18556387045f0194c737b7ab890677df8ba36005a5ae648414f2f3d02390cb0bb0cee62ada7d902de801d467952aefa052b9e11f848810090fbe58030a61abc1fcfe1f7fcad15a73ffe95ff0f85759bbaf40ce0cbf39390d16485e2358b33e55d43f0631a276fc6be50982831b74e350e7daa422a1307edbddc6bc78da477dc96c8e5f688a39390d16485e2358b33e55d43f0631a25d0f6c9c80b6b88d30229dfc99d13595c2e79942fb8cd7ac7c974cf975881ae3365454d1ca81dcb51a0c07b5cf4c96411e67923745be1f298ca32da874635dc043599331a454060a9792896fd1053b15ce2b79431d4195f09b7ee3ba3833c19d9b4f204aa19832f72c280c95ba2d42f55c46d083676e10780a0d93592ddbc1fd0d2190b694cba0b0a2c98e02a0946a739ae46297eabf445972b968a8057d2c27aa428037590f6d31cda636bbe4a05264f301e11f37fbee11b7f2a90d6d933542d460ee87cb0680a036a6f3967281b08bba0","id":"A10000042","name":"Punisher","author":"Unknown author","avatar":true,"classId":3,"life":1,"reward":1,"speed":0.8,"difficulty":2,"parts":[{"key":"22_mc","type":3009,"twin":"","x":60,"y":0,"rotation":0,"scale":1,"radius":9.85},{"key":"20_mc","type":1102,"twin":"21_mc","x":59,"y":-12,"rotation":0,"scale":0.5,"radius":12.6},{"key":"21_mc","type":1102,"twin":"20_mc","x":59,"y":12,"rotation":0,"scale":0.5,"radius":12.6},{"key":"9_mc","type":1102,"twin":"10_mc","x":-32,"y":-31,"rotation":0,"scale":1,"radius":12.6},{"key":"10_mc","type":1102,"twin":"9_mc","x":-32,"y":31,"rotation":0,"scale":1,"radius":12.6},{"key":"7_mc","type":1101,"twin":"8_mc","x":21,"y":-11,"rotation":0,"scale":1,"radius":7},{"key":"8_mc","type":1101,"twin":"7_mc","x":21,"y":11,"rotation":0,"scale":1,"radius":7},{"key":"5_mc","type":1102,"twin":"6_mc","x":10,"y":-11,"rotation":0,"scale":0.8157894736842105,"radius":12.6},{"key":"6_mc","type":1102,"twin":"5_mc","x":10,"y":11,"rotation":0,"scale":0.8157894736842105,"radius":12.6},{"key":"1_mc","type":1004,"twin":"","x":-17,"y":0,"rotation":0,"scale":1,"radius":28.75},{"key":"2_mc","type":1003,"twin":"3_mc","x":-17,"y":-47,"rotation":0,"scale":0.8289473684210527,"radius":22.5},{"key":"3_mc","type":1003,"twin":"2_mc","x":-17,"y":47,"rotation":0,"scale":0.8289473684210527,"radius":22.5},{"key":"4_mc","type":1003,"twin":"","x":39,"y":0,"rotation":0,"scale":1,"radius":22.5},{"key":"11_mc","type":1201,"twin":"12_mc","x":-39,"y":-20,"rotation":0,"scale":1,"radius":7},{"key":"12_mc","type":1201,"twin":"11_mc","x":-39,"y":20,"rotation":0,"scale":1,"radius":7},{"key":"13_mc","type":1202,"twin":"","x":-43,"y":0,"rotation":0,"scale":0.9736842105263156,"radius":12.6},{"key":"14_mc","type":1202,"twin":"15_mc","x":5,"y":-44,"rotation":0,"scale":0.8421052631578947,"radius":12.6},{"key":"15_mc","type":1202,"twin":"14_mc","x":5,"y":44,"rotation":0,"scale":0.8421052631578947,"radius":12.6},{"key":"16_mc","type":1201,"twin":"17_mc","x":15,"y":-40,"rotation":0,"scale":0.8684210526315791,"radius":7},{"key":"17_mc","type":1201,"twin":"16_mc","x":15,"y":40,"rotation":0,"scale":0.8684210526315791,"radius":7},{"key":"18_mc","type":1201,"twin":"19_mc","x":-36,"y":-56,"rotation":0,"scale":1,"radius":7},{"key":"19_mc","type":1201,"twin":"18_mc","x":-36,"y":56,"rotation":0,"scale":1,"radius":7},{"key":"23_mc","type":2008,"twin":"","x":-17,"y":0,"rotation":0,"scale":0.8289473684210527,"radius":17.55}]},{"sourceCode":"e3644fb1065eecdc46bd90f274a6ac4421ffdb24a33c05ba944ebe2fac464b01f7afc1ad8c1e38451aa27532f55fcf27ecb9dc45cfd60582a34728405c53e58202d022f2ca9c5e27d1f97bf40b482ee9e0c320b2fbdf29f38f00b1a8e2149cb6df9ae67f70034f5b9a6246df20f65e27bcc0d74e3bdb23d20632362174b3e64a9651a0d4c288791e36aad34ca2f47faf559c2a4f52fd76dabd756eb732585032a96522fab3c140b774e025d1b540645cdd2371589cc16da80ce61e5688a9448f410c12912637726355182ecff95a38960b6d762e869c77ed3224cfbdb85cbf0e604fd9e3354ff590b0601bbf0eb37a073221c421374c5a1036dad348a997fd5f99ed53c807d895c5269a205db80dafabcd290dc08515c1a3fbb01e81b07aaaf2839e98f8269728118a6f4d7f128ade0d32b51655011ffb151606e08f66e9b087ee4a1058a04d312e3958cfdcb0770fad96278e76ebae157f9967ac4641569620e5d97bd8b9404d9ae8618abb15042b27d465ce84b6c0ef65cadb08fe5c2e8da8673f9f79f9352c1517ec1fcf37010d5a97d225adea82df8be020dd0283dcaab95678009d57a718f89584acf7c35c314a32d5e7d1328cf22c360da76ed01163111a96506bf252f1e678cbff5db8d5ec9b3b37b61a244509ac6c42be44c08d34be36eca1ae52226387d386b7b1693b5603865a1af6c7ea85a4cc2082170440f5dba5c5a3bbc5e7444e459ad35bd69ceb88e7a9c42c80299d6857fa3d7336b338ecf489cf6ceb4eedecf2b47ebd9b76d16d355ddbb61a848069263e35b4ac77cad9e832f05d3e94a94c29ca580056883f56bee35752cbfa936287cfe03e4bcf78c061648e383965bba13557efc4e8d8da5159a82ad61b1b87e932f14abf3a8877768a102bbc5a248971c0f814623e2a8e349ceeed6cd3a8794638593c3cdf0cb828c357acc4727aa7d8024a2b3c0ef6fe3e1bfc4db1274015c983e091886030c6ebae97245d547c052bf8eece28a4ecc0ab97f7a1354317a249f341f0e69e1b88bc24e47d56c32115871a791dc20e3ebb46b61e3f38f2f551a7ca4c7eda3318043bbd7cf5a686f6f56ad01e92be8fa90da29ab760c88d3db20902e6de63a0ff4a117eddc04cfc06a36e99bd7683846ab1c45edc1bdd25cf7c05f49f4366a8ab836c0893c6a4860d5e564aa313cce4ebaa54651901c00651a9aa2971d203eee1fac60811ef28b5378b8e6cd31b005aafed7ff4e4f5cf7b674c36098e6710523e7d0436b05d4bed44896a4cd1a5eb0a8a396e6dc3fb7abf3b227643f14f6ea3cf4c23f93ffd","id":"A10000048","name":"Guardian","author":"Unknown author","avatar":true,"classId":3,"life":1,"reward":1,"speed":0.8,"difficulty":4,"parts":[{"key":"20_mc","type":3015,"twin":"","x":21,"y":0,"rotation":0,"scale":1,"radius":15.475},{"key":"17_mc","type":1101,"twin":"18_mc","x":36,"y":-12,"rotation":0,"scale":0.7105263157894737,"radius":7},{"key":"18_mc","type":1101,"twin":"17_mc","x":36,"y":12,"rotation":0,"scale":0.7105263157894737,"radius":7},{"key":"15_mc","type":1101,"twin":"16_mc","x":-13,"y":44,"rotation":0,"scale":1.118421052631579,"radius":7},{"key":"16_mc","type":1101,"twin":"15_mc","x":-13,"y":-44,"rotation":0,"scale":1.118421052631579,"radius":7},{"key":"13_mc","type":1101,"twin":"14_mc","x":22,"y":36,"rotation":0,"scale":1.0921052631578947,"radius":7},{"key":"14_mc","type":1101,"twin":"13_mc","x":22,"y":-36,"rotation":0,"scale":1.0921052631578947,"radius":7},{"key":"11_mc","type":1102,"twin":"12_mc","x":5,"y":23,"rotation":0,"scale":0.8552631578947368,"radius":12.6},{"key":"12_mc","type":1102,"twin":"11_mc","x":5,"y":-23,"rotation":0,"scale":0.8552631578947368,"radius":12.6},{"key":"1_mc","type":1003,"twin":"","x":3,"y":0,"rotation":0,"scale":1.0921052631578947,"radius":22.5},{"key":"4_mc","type":1204,"twin":"","x":-36,"y":0,"rotation":0,"scale":1,"radius":28.75},{"key":"5_mc","type":1003,"twin":"6_mc","x":5,"y":-45,"rotation":0,"scale":0.75,"radius":22.5},{"key":"6_mc","type":1003,"twin":"5_mc","x":5,"y":45,"rotation":0,"scale":0.75,"radius":22.5},{"key":"7_mc","type":1002,"twin":"8_mc","x":-27,"y":-43,"rotation":0,"scale":1,"radius":12.6},{"key":"8_mc","type":1002,"twin":"7_mc","x":-27,"y":43,"rotation":0,"scale":1,"radius":12.6},{"key":"9_mc","type":1002,"twin":"10_mc","x":33,"y":-24,"rotation":0,"scale":1,"radius":12.6},{"key":"10_mc","type":1002,"twin":"9_mc","x":33,"y":24,"rotation":0,"scale":1,"radius":12.6},{"key":"19_mc","type":2016,"twin":"","x":3,"y":0,"rotation":0,"scale":0.6052631578947368,"radius":23.025},{"key":"21_mc","type":1201,"twin":"22_mc","x":-2,"y":-60,"rotation":0,"scale":1,"radius":7},{"key":"22_mc","type":1201,"twin":"21_mc","x":-2,"y":60,"rotation":0,"scale":1,"radius":7},{"key":"23_mc","type":1201,"twin":"24_mc","x":-37,"y":-50,"rotation":0,"scale":0.6842105263157895,"radius":7},{"key":"24_mc","type":1201,"twin":"23_mc","x":-37,"y":50,"rotation":0,"scale":0.6842105263157895,"radius":7}]},{"sourceCode":"45854805400f0b91ee6b29b20d7d2e856b35395f3a7ea569c06dfbf3928205543a012b03402de2496d0d58e78fc046400e9b4f644c7dd79df1c8957dd38df905a1c90e1fdcdba85aaa1169fa8b429151e1ae7834574b509f12fc32ef95c8625d47426684898ad3048180d156161a2e513ac3bbf56d3c3ab20e38de288d71c3ffc02dda4eb0c2290c0b2549dfb18c4135efdcbca2f998babd23d601bccb3735afb17eed35a2d0d67680a101f4442b5d0c29f4c0be4f232b20704ab349bb85db9af10642ef0f403463bdf9456a109491f519d73da647ab7446b3dca3916a126d84066053b05855159180da60556190ad5237e828e5a8a968ed7a76132dac055b8baae0299bc49744cbe0201fa0b07ec4a792b25f84ae4e522b822dd7c0215d1587121e4692233254a5efca4a45b0cf2316f857a5e924e24bbe56af8d8da14d68d5f6656e7c61baa7eb4332ed448ed8079443b1148bd9447db82baefbbba24beb88ef47f0cfcf9eb85f5756e5daa94cbd7d4b67af696260fb07295669f50a6bc6f9c2d8b1921b4e75fb3366b6815fc25e380dddd6e33eaea05fb4d7e8f4cc95c0206728340df7008750e8d7c2f6346f505e0fc22f89df180a1eb990c37ed088627b2b65b8b74a99484fccaea597fa94f4268668791f3eb9954b948e2660b65ae80d06a8b3b7b7c813abcba0e858cfedda3862980041cc84728cec26f9033d19e790975760129b50d3d982a8046a1c0dcdc56f1094364eda663e3eadadcc2c851a3d5d153cd78d1df852041845023e26d78451719e7450ca12992de71b8d75d8828ada511a2054a076f45a669649c4e30675eeb9662c204175b523198d5cc9f26869423b4bd77a06df11dfedd21fd524a1db7fca4095930bb0a316b4be8da64a98ff364c81df7de94bbca2186aa4e27f90ee75fccab643298fd9f2812d82fd317988c09161cd74e71c8d3047eb69e50ac1e0f9b0c265db67b7b0661edf06f1d276199fbc25391eb5a026621fdb08b716f988a9a4378beb6c72f82e1d853308083e531eb40d45fe84078373883c55223e1e54afec6832c01b85366f8ae3bcf379bdd53b4ed1d64c225915c1cb3cde40756cd87b010460a7b0dfe60b3a643ba12b180b9e91912a54e7360b2ea2c955c6964f7f1b42c0d3ee04dfa05b5ff670bfcdd2f386aa384b3ce504449d87eff6e08dbe37761c81ff5c7b639acba78e3f33642e4f66fa2229f035139d3a072e2ee655696385ccdc4b1a222791662fe97801eef49c77b013ccb0c80b07ccbf792efac085869b2aef3a839ee5703b3b202412bf4eb2c8642fc40033d05f5ebfddfc018a7933331758073933c25e21e57e0e839b8a214d4bd051862e887390342b10783450c86006e215716d23d3fa033b938921cc61eb1fd520d5d611d91873598c9ceb03cdd8f13a4872a7b4b45fea538f9a8c43b8d6fbc6f78999b78ca48c898c103f9dc5ec0322c3dca6ca3746a91c619dfcdab23d7dd39931cd90d75a166a2edccbdc48d8278b2e449bac7162fac0d64235e1ed108a147c12558ca443f4c5433ec7930be084cd8edb03644106fa9772fe6ceeff2b4267442b7c0a23194ca43216a840f389a7990e14df03ac394912dd73c173ab6cd4ebdc25857be53f8990d582d43f0e204daf50207d659f35829007669d5579bc3ab8b214e7a495ead009d3f9cc4773af9b1266909a668604457b71ae2774e543880fa9f7e0b47d0a051ae2263dac575bad5f23311d039ef5e904d698e57712cc342a6f06167afc5ab31f8f2a6c5631a69ee123d470b89f82c5d583ec0f864e8afdace65263567eb354ef65d481765d62f061853c29e05d6dcb7ca1996f0d1ceee8c3","id":"A10000058","name":"Shock and Awe","author":"Unknown author","avatar":true,"classId":3,"life":1,"reward":1,"speed":0.8,"difficulty":6,"parts":[{"key":"41_mc","type":1101,"twin":"42_mc","x":47,"y":-12,"rotation":0,"scale":1,"radius":7},{"key":"42_mc","type":1101,"twin":"41_mc","x":47,"y":12,"rotation":0,"scale":1,"radius":7},{"key":"38_mc","type":1104,"twin":"","x":24,"y":0,"rotation":0,"scale":0.6447368421052632,"radius":28.75},{"key":"31_mc","type":1103,"twin":"32_mc","x":2,"y":-27,"rotation":0,"scale":0.75,"radius":22.5},{"key":"32_mc","type":1103,"twin":"31_mc","x":2,"y":27,"rotation":0,"scale":0.75,"radius":22.5},{"key":"9_mc","type":1002,"twin":"10_mc","x":6,"y":-40,"rotation":0,"scale":0.7763157894736843,"radius":12.6},{"key":"10_mc","type":1002,"twin":"9_mc","x":6,"y":40,"rotation":0,"scale":0.7763157894736843,"radius":12.6},{"key":"11_mc","type":1002,"twin":"12_mc","x":-25,"y":-40,"rotation":0,"scale":0.7763157894736843,"radius":12.6},{"key":"12_mc","type":1002,"twin":"11_mc","x":-25,"y":40,"rotation":0,"scale":0.7763157894736843,"radius":12.6},{"key":"7_mc","type":1003,"twin":"8_mc","x":-9,"y":-48,"rotation":0,"scale":0.6052631578947368,"radius":22.5},{"key":"8_mc","type":1003,"twin":"7_mc","x":-9,"y":48,"rotation":0,"scale":0.6052631578947368,"radius":22.5},{"key":"15_mc","type":1101,"twin":"16_mc","x":18,"y":-39,"rotation":0,"scale":1.0526315789473684,"radius":7},{"key":"16_mc","type":1101,"twin":"15_mc","x":18,"y":39,"rotation":0,"scale":1.0526315789473684,"radius":7},{"key":"17_mc","type":1101,"twin":"18_mc","x":28,"y":-38,"rotation":0,"scale":0.7105263157894737,"radius":7},{"key":"18_mc","type":1101,"twin":"17_mc","x":28,"y":38,"rotation":0,"scale":0.7105263157894737,"radius":7},{"key":"19_mc","type":1101,"twin":"20_mc","x":-31,"y":-34,"rotation":0,"scale":1.118421052631579,"radius":7},{"key":"20_mc","type":1101,"twin":"19_mc","x":-31,"y":34,"rotation":0,"scale":1.118421052631579,"radius":7},{"key":"33_mc","type":1004,"twin":"","x":-5,"y":0,"rotation":0,"scale":1,"radius":28.75},{"key":"34_mc","type":1102,"twin":"35_mc","x":-28,"y":-13,"rotation":0,"scale":0.8684210526315791,"radius":12.6},{"key":"35_mc","type":1102,"twin":"34_mc","x":-28,"y":13,"rotation":0,"scale":0.8684210526315791,"radius":12.6},{"key":"36_mc","type":1201,"twin":"37_mc","x":-38,"y":-11,"rotation":0,"scale":1,"radius":7},{"key":"37_mc","type":1201,"twin":"36_mc","x":-38,"y":11,"rotation":0,"scale":1,"radius":7},{"key":"39_mc","type":1002,"twin":"40_mc","x":37,"y":-13,"rotation":0,"scale":0.8289473684210527,"radius":12.6},{"key":"40_mc","type":1002,"twin":"39_mc","x":37,"y":13,"rotation":0,"scale":0.8289473684210527,"radius":12.6},{"key":"43_mc","type":1201,"twin":"44_mc","x":-20,"y":-54,"rotation":0,"scale":1,"radius":7},{"key":"44_mc","type":1201,"twin":"43_mc","x":-20,"y":54,"rotation":0,"scale":1,"radius":7},{"key":"47_mc","type":3003,"twin":"48_mc","x":-9,"y":-50,"rotation":88.42105263157895,"scale":0.5526315789473684,"radius":20.25},{"key":"48_mc","type":3003,"twin":"47_mc","x":-9,"y":50,"rotation":-88.42105263157896,"scale":0.5526315789473684,"radius":20.25},{"key":"49_mc","type":2016,"twin":"","x":-4,"y":0,"rotation":0,"scale":1,"radius":23.025}]},{"sourceCode":"df572a9427d77cb4ac78c177a90c5abda86e31df59894f3b1062180a288374398f82d5ce92c2fac9c53f7be55930ea64ff7a5f8a2d462d9bc877c57fc7477b9433351d94a46c9088e06927e93e83c6db941c11c96c507d4cbddd618963870536a9feef58be2ce25c2217d34d2e7dfc83ef7f061505eacc422e60c0049247563c03c971bfbbcc8389f486fa5b4a49b83b9c3254872a9257fd8f28ede623c76928800d2a662452a469729cb4acd966a24f0e6214dfc83eb0be633bf417ff89a409367a73f2413873cd84dca111b15e74f20871f1dd249c728ce1ced3a0ee7f0b68d941bfb03364c589a2bbd12bf54c9eea6d06c98c4c449bb070404151221279300b059dc7823eccbb770a8f45c4f820d952b887b84e4580d81de7c111c6d51d2cefd27fd2d130cb8ffddc8538dcdced2d2968fdbb023a46135e89b86a172e71c9c94283605adc19840591c090d87448095e58e5cba2b26c1dbd51559cdf5dcb5c4736da41311e5632b56b4cccd90f12c84dc9bf82a8a0ceece3471060e7db41029898e5cba2b26c1dbd51559cdf5dcb5c4735b59a472511022f4c6ff6cdb9eda564ba187efab5983b5a6057483fdccd6ebe2e35e688d8b9fb191debd3c3cf9ee59943cd4bdbc0874798df8fe4eaa73ca078881197c102a4e491fd554cde8ca2244665f51afdbc22e3920db7c1a015d5386182861649679bbf903855198bdf00fe3df087e8e72f11a6d9808bd3f5c9527082f99bd1d479e86ca93d1460de8548ca76a23fe7f3af7b2874e65320e6258726163cad6211c4ba2b54302131d72b74cef74672f2c2d32ab92a95490d99a6e2a9f998be022f193b92ea6ba9e3bf262bd4defa05d1c3540ba9f58b70f075f867df28929b8d21cc5e56dd271d5a6e29037057be308ee2cc9613d76d8725d795df90c90184252c542a3c53385ba35c93f178f720ef670bfb9e97f1bdec75d7c9a24647cf412f64e26a5ebb05e1da3040ff6cd9b68afbb355b35f7fc335c354e11fe8c132f726c5b5e7038f58ae934c7ca19c596faed49299a8b0b7a3416ec4f6d7cb72898d37611ff13971ef8442fda6a69f1caddb27d2504b12b683a74d41e047e961ad500131cbce60a77723bbfc727761fca2c05313757969779ad0598823929221cb80ffc625229a6d395c1cce25ef9627ad500131cbce60a77723bbfc727761fca52c3725218dcfaed5c27354ad6d7891711092510b7dfd195d067e305f7368e804b9b8c544206a36041b117153ee643f74fe8fc5403c31ecc38cb743a602f722bf74f249d1f3c6325f593b4e887dcbecd858362e0c35ad96fe5cc45f66c12127fc2ef3dec128dba72e22ef0a5df6d12fee21fc25f93c083d16addf4c9679e78c9b0c35cd7381ca742df07f1ba05a1771320305dc56b658bd9a5e0da7c9ff3321b5cdd8ebc3ab50f52ff0e70de9e2507c7cff820cf4b446554931ba18ae2dbe18d2e4611af9e96397abe60dbec393586d553a0baa29ed32a5487b2e4cd74111e7e7ffa32eea7a6982d97e0c92e46e3c68852179e02d843fe0616c214d2a57e03432429f4a3648415ea1404a8025d8dd98f4b6e9b6da54e5a1847554c619ffce1301fde2d0a8185572dd46900c752d9989d209e7781d868737b3061f363d3a883a647638040c3f8aac31c6f368e2ce845e2ea9ec9fbc1cb164756239147ae2846d20dfc4328654f0f55185b1147d85780673b97dbd2cdea8b063f59b688045dc26927dae755dc55def716ced5be111ea832ac302c191860b849818e781ba2daae5e23b5154f90dbcfb15cb6d4f61a82df1fa6a59a3dcddf7bb8faeffe7b8a905df193e89c3eccf3970b38747db46a4fe79f0a6284ce0c00534c6f96f8c743fa8c2665b83872f936a128d48cf6951f92b60bd23525d60d678ebc868763131d7327b09bb","id":"A10000053","name":"Annihilator","author":"Unknown author","avatar":true,"classId":3,"life":1,"reward":1,"speed":0.8,"difficulty":7,"parts":[{"key":"52_mc","type":2009,"twin":"","x":43,"y":0,"rotation":0,"scale":0.7763157894736843,"radius":24.875},{"key":"50_mc","type":3015,"twin":"51_mc","x":-5,"y":-27,"rotation":0,"scale":1,"radius":15.475},{"key":"51_mc","type":3015,"twin":"50_mc","x":-5,"y":27,"rotation":0,"scale":1,"radius":15.475},{"key":"41_mc","type":1102,"twin":"40_mc","x":1,"y":11,"rotation":0,"scale":0.5657894736842105,"radius":12.6},{"key":"40_mc","type":1102,"twin":"41_mc","x":1,"y":-11,"rotation":0,"scale":0.5657894736842105,"radius":12.6},{"key":"24_mc","type":1102,"twin":"","x":13,"y":0,"rotation":0,"scale":1,"radius":12.6},{"key":"21_mc","type":1101,"twin":"","x":28,"y":0,"rotation":0,"scale":1,"radius":7},{"key":"7_mc","type":1103,"twin":"8_mc","x":-26,"y":-37,"rotation":0,"scale":0.7894736842105263,"radius":22.5},{"key":"8_mc","type":1103,"twin":"7_mc","x":-26,"y":37,"rotation":0,"scale":0.7894736842105263,"radius":22.5},{"key":"4_mc","type":1002,"twin":"","x":42,"y":0,"rotation":0,"scale":1,"radius":12.6},{"key":"9_mc","type":1102,"twin":"10_mc","x":-8,"y":-46,"rotation":0,"scale":0.763157894736842,"radius":12.6},{"key":"10_mc","type":1102,"twin":"9_mc","x":-8,"y":46,"rotation":0,"scale":0.763157894736842,"radius":12.6},{"key":"11_mc","type":1101,"twin":"12_mc","x":4,"y":-43,"rotation":0,"scale":0.9078947368421052,"radius":7},{"key":"12_mc","type":1101,"twin":"11_mc","x":4,"y":43,"rotation":0,"scale":0.9078947368421052,"radius":7},{"key":"13_mc","type":1002,"twin":"14_mc","x":-37,"y":-52,"rotation":0,"scale":0.75,"radius":12.6},{"key":"14_mc","type":1002,"twin":"13_mc","x":-37,"y":52,"rotation":0,"scale":0.75,"radius":12.6},{"key":"15_mc","type":1201,"twin":"16_mc","x":-49,"y":49,"rotation":0,"scale":1,"radius":7},{"key":"16_mc","type":1201,"twin":"15_mc","x":-49,"y":-49,"rotation":0,"scale":1,"radius":7},{"key":"17_mc","type":1201,"twin":"18_mc","x":-54,"y":43,"rotation":0,"scale":0.6973684210526316,"radius":7},{"key":"18_mc","type":1201,"twin":"17_mc","x":-54,"y":-43,"rotation":0,"scale":0.6973684210526316,"radius":7},{"key":"25_mc","type":1201,"twin":"26_mc","x":38,"y":-11,"rotation":0,"scale":0.5,"radius":7},{"key":"26_mc","type":1201,"twin":"25_mc","x":38,"y":11,"rotation":0,"scale":0.5,"radius":7},{"key":"27_mc","type":1001,"twin":"28_mc","x":-12,"y":-57,"rotation":0,"scale":0.6447368421052632,"radius":7},{"key":"28_mc","type":1001,"twin":"27_mc","x":-12,"y":57,"rotation":0,"scale":0.6447368421052632,"radius":7},{"key":"37_mc","type":1004,"twin":"","x":-28,"y":0,"rotation":0,"scale":1,"radius":28.75},{"key":"38_mc","type":1202,"twin":"39_mc","x":-10,"y":-26,"rotation":0,"scale":1,"radius":12.6},{"key":"39_mc","type":1202,"twin":"38_mc","x":-10,"y":26,"rotation":0,"scale":1,"radius":12.6},{"key":"42_mc","type":1102,"twin":"43_mc","x":-49,"y":-16,"rotation":0,"scale":1,"radius":12.6},{"key":"43_mc","type":1102,"twin":"42_mc","x":-49,"y":16,"rotation":0,"scale":1,"radius":12.6},{"key":"44_mc","type":1201,"twin":"45_mc","x":-58,"y":-24,"rotation":0,"scale":1,"radius":7},{"key":"45_mc","type":1201,"twin":"44_mc","x":-58,"y":24,"rotation":0,"scale":1,"radius":7},{"key":"46_mc","type":1201,"twin":"47_mc","x":-66,"y":-21,"rotation":0,"scale":0.6052631578947368,"radius":7},{"key":"47_mc","type":1201,"twin":"46_mc","x":-66,"y":21,"rotation":0,"scale":0.6052631578947368,"radius":7},{"key":"49_mc","type":2016,"twin":"","x":-28,"y":0,"rotation":0,"scale":1,"radius":23.025}]}],"secondaryHelpSeen":true}
+config {"seed":2,"localTanks":[{"id":"E9100021","name":"Orbital Pod","author":"Soap Tank tests","avatar":false,"classId":2,"life":14,"reward":15,"speed":0.6,"difficulty":1,"parts":[{"key":"part-0","type":1101,"twin":"part-1","x":40,"y":-20,"rotation":0,"scale":0.9079,"radius":7},{"key":"part-1","type":1101,"twin":"part-0","x":40,"y":20,"rotation":0,"scale":0.9079,"radius":7},{"key":"part-2","type":1102,"twin":"part-3","x":-17,"y":-26,"rotation":0,"scale":1,"radius":12.6},{"key":"part-3","type":1102,"twin":"part-2","x":-17,"y":26,"rotation":0,"scale":1,"radius":12.6},{"key":"part-4","type":1102,"twin":"part-5","x":15,"y":-25,"rotation":0,"scale":0.7237,"radius":12.6},{"key":"part-5","type":1102,"twin":"part-4","x":15,"y":25,"rotation":0,"scale":0.7237,"radius":12.6},{"key":"part-6","type":1102,"twin":"","x":30,"y":0,"rotation":0,"scale":0.5263,"radius":12.6},{"key":"part-7","type":1101,"twin":"part-8","x":40,"y":-11,"rotation":0,"scale":1,"radius":7},{"key":"part-8","type":1101,"twin":"part-7","x":40,"y":11,"rotation":0,"scale":1,"radius":7},{"key":"part-9","type":1102,"twin":"","x":40,"y":0,"rotation":0,"scale":1,"radius":12.6},{"key":"part-10","type":1004,"twin":"","x":0,"y":0,"rotation":0,"scale":1,"radius":28.75},{"key":"part-11","type":1201,"twin":"part-12","x":-24,"y":-16,"rotation":0,"scale":1,"radius":7},{"key":"part-12","type":1201,"twin":"part-11","x":-24,"y":16,"rotation":0,"scale":1,"radius":7},{"key":"part-13","type":4010,"twin":"","x":0,"y":0,"rotation":0,"scale":1,"radius":27.25}]}],"history":[{"sourceCode":"ST2.AgLrBwAAAOlCANEPxwEAAP5IAA","id":"A10000063","name":"Basic Tank","author":"Unknown author","avatar":true,"classId":1,"life":1,"reward":1,"speed":1,"difficulty":0,"parts":[{"key":"part-0","type":1003,"twin":"","x":0,"y":0,"rotation":0,"scale":0.8553,"radius":22.5},{"key":"part-1","type":2001,"twin":"","x":-1,"y":0,"rotation":0,"scale":0.9342,"radius":11.825}]},{"sourceCode":"ST2.AhDNCIgOryIAkE4CzQiIDrAiAJBOAc0IuBePHACQTgTNCLgXkBwAkE4DzQjfEp8fAJBOBs0I3xKgHwCQTgXNCNcd7xUAkE4IzQjXHfAVAJBOB-sHyAEAAP5IAOoHkBzfKwDQOwvqB5Ac4CsA0DsK6gevIs8oAJBODeoHryLQKACQTgyxCY8chw4AkE4PsQmPHIgOAJBODtIPyAEAAME3AA","id":"A10000039","name":"Sturdy","author":"Unknown author","avatar":true,"classId":2,"life":1,"reward":1,"speed":0.9,"difficulty":1,"parts":[{"key":"part-0","type":1101,"twin":"part-1","x":9,"y":-22,"rotation":0,"scale":1,"radius":7},{"key":"part-1","type":1101,"twin":"part-0","x":9,"y":22,"rotation":0,"scale":1,"radius":7},{"key":"part-2","type":1101,"twin":"part-3","x":15,"y":-18,"rotation":0,"scale":1,"radius":7},{"key":"part-3","type":1101,"twin":"part-2","x":15,"y":18,"rotation":0,"scale":1,"radius":7},{"key":"part-4","type":1101,"twin":"part-5","x":-12,"y":-20,"rotation":0,"scale":1,"radius":7},{"key":"part-5","type":1101,"twin":"part-4","x":-12,"y":20,"rotation":0,"scale":1,"radius":7},{"key":"part-6","type":1101,"twin":"part-7","x":-19,"y":-14,"rotation":0,"scale":1,"radius":7},{"key":"part-7","type":1101,"twin":"part-6","x":-19,"y":14,"rotation":0,"scale":1,"radius":7},{"key":"part-8","type":1003,"twin":"","x":1,"y":0,"rotation":0,"scale":0.9342,"radius":22.5},{"key":"part-9","type":1002,"twin":"part-10","x":18,"y":-28,"rotation":0,"scale":0.7632,"radius":12.6},{"key":"part-10","type":1002,"twin":"part-9","x":18,"y":28,"rotation":0,"scale":0.7632,"radius":12.6},{"key":"part-11","type":1002,"twin":"part-12","x":-22,"y":-26,"rotation":0,"scale":1,"radius":12.6},{"key":"part-12","type":1002,"twin":"part-11","x":-22,"y":26,"rotation":0,"scale":1,"radius":12.6},{"key":"part-13","type":1201,"twin":"part-14","x":-18,"y":-9,"rotation":0,"scale":1,"radius":7},{"key":"part-14","type":1201,"twin":"part-13","x":-18,"y":9,"rotation":0,"scale":1,"radius":7},{"key":"part-15","type":2002,"twin":"","x":1,"y":0,"rotation":0,"scale":0.7105,"radius":27.25}]},{"sourceCode":"ST2.AhfBF-BdAACQTgDOCJhc3xIAiCcDzgiYXOASAIgnAs4I_zG3MACQTgXOCP8xuDAAkE4EzQjoIJcRAJBOB80I6CCYEQCQTgbOCNAPlxEA3j8JzgjQD5gRAN4_COwHxxoAAJBOAOsHxxq3SQDhQAzrB8cauEkA4UAL6wf4PAAAkE4AsQn3PJ8fAJBOD7EJ9zygHwCQTg6yCZdDAACJTACyCegH30QA5UESsgnoB-BEAOVBEbEJuBe_PgDsQxSxCbgXwD4A7EMTsQmfOL9XAJBOFrEJnzjAVwCQThXYD8caAADhQAA","id":"A10000042","name":"Punisher","author":"Unknown author","avatar":true,"classId":3,"life":1,"reward":1,"speed":0.8,"difficulty":2,"parts":[{"key":"part-0","type":3009,"twin":"","x":60,"y":0,"rotation":0,"scale":1,"radius":9.85},{"key":"part-1","type":1102,"twin":"part-2","x":59,"y":-12,"rotation":0,"scale":0.5,"radius":12.6},{"key":"part-2","type":1102,"twin":"part-1","x":59,"y":12,"rotation":0,"scale":0.5,"radius":12.6},{"key":"part-3","type":1102,"twin":"part-4","x":-32,"y":-31,"rotation":0,"scale":1,"radius":12.6},{"key":"part-4","type":1102,"twin":"part-3","x":-32,"y":31,"rotation":0,"scale":1,"radius":12.6},{"key":"part-5","type":1101,"twin":"part-6","x":21,"y":-11,"rotation":0,"scale":1,"radius":7},{"key":"part-6","type":1101,"twin":"part-5","x":21,"y":11,"rotation":0,"scale":1,"radius":7},{"key":"part-7","type":1102,"twin":"part-8","x":10,"y":-11,"rotation":0,"scale":0.8158,"radius":12.6},{"key":"part-8","type":1102,"twin":"part-7","x":10,"y":11,"rotation":0,"scale":0.8158,"radius":12.6},{"key":"part-9","type":1004,"twin":"","x":-17,"y":0,"rotation":0,"scale":1,"radius":28.75},{"key":"part-10","type":1003,"twin":"part-11","x":-17,"y":-47,"rotation":0,"scale":0.8289,"radius":22.5},{"key":"part-11","type":1003,"twin":"part-10","x":-17,"y":47,"rotation":0,"scale":0.8289,"radius":22.5},{"key":"part-12","type":1003,"twin":"","x":39,"y":0,"rotation":0,"scale":1,"radius":22.5},{"key":"part-13","type":1201,"twin":"part-14","x":-39,"y":-20,"rotation":0,"scale":1,"radius":7},{"key":"part-14","type":1201,"twin":"part-13","x":-39,"y":20,"rotation":0,"scale":1,"radius":7},{"key":"part-15","type":1202,"twin":"","x":-43,"y":0,"rotation":0,"scale":0.9737,"radius":12.6},{"key":"part-16","type":1202,"twin":"part-17","x":5,"y":-44,"rotation":0,"scale":0.8421,"radius":12.6},{"key":"part-17","type":1202,"twin":"part-16","x":5,"y":44,"rotation":0,"scale":0.8421,"radius":12.6},{"key":"part-18","type":1201,"twin":"part-19","x":15,"y":-40,"rotation":0,"scale":0.8684,"radius":7},{"key":"part-19","type":1201,"twin":"part-18","x":15,"y":40,"rotation":0,"scale":0.8684,"radius":7},{"key":"part-20","type":1201,"twin":"part-21","x":-36,"y":-56,"rotation":0,"scale":1,"radius":7},{"key":"part-21","type":1201,"twin":"part-20","x":-36,"y":56,"rotation":0,"scale":1,"radius":7},{"key":"part-22","type":2008,"twin":"","x":-17,"y":0,"rotation":0,"scale":0.8289,"radius":17.55}]},{"sourceCode":"ST2.AhbHF-ggAACQTgDNCKA43xIAwTcDzQigOOASAME3As0IpxTgRACwVwXNCKcU30QAsFcEzQiwIqA4AKlVB80IsCKfOACpVQbOCOgH-CMA6UIJzgjoB_cjAOlCCOsH2AQAAKlVALQJnzgAAJBOAOsH6AenRgDMOg3rB-gHqEYAzDoM6geXKpdDAJBOD-oHlyqYQwCQTg7qB8gzvyUAkE4R6gfIM8AlAJBOEOAP2AQAAKUvALEJjwPfXQCQThSxCY8D4F0AkE4TsQnnOY9OALo1FrEJ5zmQTgC6NRU","id":"A10000048","name":"Guardian","author":"Unknown author","avatar":true,"classId":3,"life":1,"reward":1,"speed":0.8,"difficulty":4,"parts":[{"key":"part-0","type":3015,"twin":"","x":21,"y":0,"rotation":0,"scale":1,"radius":15.475},{"key":"part-1","type":1101,"twin":"part-2","x":36,"y":-12,"rotation":0,"scale":0.7105,"radius":7},{"key":"part-2","type":1101,"twin":"part-1","x":36,"y":12,"rotation":0,"scale":0.7105,"radius":7},{"key":"part-3","type":1101,"twin":"part-4","x":-13,"y":44,"rotation":0,"scale":1.1184,"radius":7},{"key":"part-4","type":1101,"twin":"part-3","x":-13,"y":-44,"rotation":0,"scale":1.1184,"radius":7},{"key":"part-5","type":1101,"twin":"part-6","x":22,"y":36,"rotation":0,"scale":1.0921,"radius":7},{"key":"part-6","type":1101,"twin":"part-5","x":22,"y":-36,"rotation":0,"scale":1.0921,"radius":7},{"key":"part-7","type":1102,"twin":"part-8","x":5,"y":23,"rotation":0,"scale":0.8553,"radius":12.6},{"key":"part-8","type":1102,"twin":"part-7","x":5,"y":-23,"rotation":0,"scale":0.8553,"radius":12.6},{"key":"part-9","type":1003,"twin":"","x":3,"y":0,"rotation":0,"scale":1.0921,"radius":22.5},{"key":"part-10","type":1204,"twin":"","x":-36,"y":0,"rotation":0,"scale":1,"radius":28.75},{"key":"part-11","type":1003,"twin":"part-12","x":5,"y":-45,"rotation":0,"scale":0.75,"radius":22.5},{"key":"part-12","type":1003,"twin":"part-11","x":5,"y":45,"rotation":0,"scale":0.75,"radius":22.5},{"key":"part-13","type":1002,"twin":"part-14","x":-27,"y":-43,"rotation":0,"scale":1,"radius":12.6},{"key":"part-14","type":1002,"twin":"part-13","x":-27,"y":43,"rotation":0,"scale":1,"radius":12.6},{"key":"part-15","type":1002,"twin":"part-16","x":33,"y":-24,"rotation":0,"scale":1,"radius":12.6},{"key":"part-16","type":1002,"twin":"part-15","x":33,"y":24,"rotation":0,"scale":1,"radius":12.6},{"key":"part-17","type":2016,"twin":"","x":3,"y":0,"rotation":0,"scale":0.6053,"radius":23.025},{"key":"part-18","type":1201,"twin":"part-19","x":-2,"y":-60,"rotation":0,"scale":1,"radius":7},{"key":"part-19","type":1201,"twin":"part-18","x":-2,"y":60,"rotation":0,"scale":1,"radius":7},{"key":"part-20","type":1201,"twin":"part-21","x":-37,"y":-50,"rotation":0,"scale":0.6842,"radius":7},{"key":"part-21","type":1201,"twin":"part-20","x":-37,"y":50,"rotation":0,"scale":0.6842,"radius":7}]},{"sourceCode":"ST2.Ah3NCLhJ3xIAkE4CzQi4SeASAJBOAdAIwCUAAK8yAM8IkAOXKgDMOgXPCJADmCoAzDoE6gewCb8-ANM8B-oHsAnAPgDTPAbqB4cnvz4A0zwJ6geHJ8A-ANM8COsHhw7_SgClLwvrB4cOgEsApS8KzQiQHPc8AJ5SDc0IkBz4PACeUgzNCOArrzsAwTcPzQjgK7A7AME3Ds0ItzCPNQCwVxHNCLcwkDUAsFcQ7AfnBwAAkE4AzgjfK6cUAOxDFM4I3yuoFADsQxOxCa87lxEAkE4WsQmvO5gRAJBOFeoH6DmnFADhQBjqB-g5qBQA4UAXsQmfH69UAJBOGrEJnx-wVACQThm7F4cOj06UigGWKxy7F4cOkE6TigGWKxvgD58GAACQTgA","id":"A10000058","name":"Shock and Awe","author":"Unknown author","avatar":true,"classId":3,"life":1,"reward":1,"speed":0.8,"difficulty":6,"parts":[{"key":"part-0","type":1101,"twin":"part-1","x":47,"y":-12,"rotation":0,"scale":1,"radius":7},{"key":"part-1","type":1101,"twin":"part-0","x":47,"y":12,"rotation":0,"scale":1,"radius":7},{"key":"part-2","type":1104,"twin":"","x":24,"y":0,"rotation":0,"scale":0.6447,"radius":28.75},{"key":"part-3","type":1103,"twin":"part-4","x":2,"y":-27,"rotation":0,"scale":0.75,"radius":22.5},{"key":"part-4","type":1103,"twin":"part-3","x":2,"y":27,"rotation":0,"scale":0.75,"radius":22.5},{"key":"part-5","type":1002,"twin":"part-6","x":6,"y":-40,"rotation":0,"scale":0.7763,"radius":12.6},{"key":"part-6","type":1002,"twin":"part-5","x":6,"y":40,"rotation":0,"scale":0.7763,"radius":12.6},{"key":"part-7","type":1002,"twin":"part-8","x":-25,"y":-40,"rotation":0,"scale":0.7763,"radius":12.6},{"key":"part-8","type":1002,"twin":"part-7","x":-25,"y":40,"rotation":0,"scale":0.7763,"radius":12.6},{"key":"part-9","type":1003,"twin":"part-10","x":-9,"y":-48,"rotation":0,"scale":0.6053,"radius":22.5},{"key":"part-10","type":1003,"twin":"part-9","x":-9,"y":48,"rotation":0,"scale":0.6053,"radius":22.5},{"key":"part-11","type":1101,"twin":"part-12","x":18,"y":-39,"rotation":0,"scale":1.0526,"radius":7},{"key":"part-12","type":1101,"twin":"part-11","x":18,"y":39,"rotation":0,"scale":1.0526,"radius":7},{"key":"part-13","type":1101,"twin":"part-14","x":28,"y":-38,"rotation":0,"scale":0.7105,"radius":7},{"key":"part-14","type":1101,"twin":"part-13","x":28,"y":38,"rotation":0,"scale":0.7105,"radius":7},{"key":"part-15","type":1101,"twin":"part-16","x":-31,"y":-34,"rotation":0,"scale":1.1184,"radius":7},{"key":"part-16","type":1101,"twin":"part-15","x":-31,"y":34,"rotation":0,"scale":1.1184,"radius":7},{"key":"part-17","type":1004,"twin":"","x":-5,"y":0,"rotation":0,"scale":1,"radius":28.75},{"key":"part-18","type":1102,"twin":"part-19","x":-28,"y":-13,"rotation":0,"scale":0.8684,"radius":12.6},{"key":"part-19","type":1102,"twin":"part-18","x":-28,"y":13,"rotation":0,"scale":0.8684,"radius":12.6},{"key":"part-20","type":1201,"twin":"part-21","x":-38,"y":-11,"rotation":0,"scale":1,"radius":7},{"key":"part-21","type":1201,"twin":"part-20","x":-38,"y":11,"rotation":0,"scale":1,"radius":7},{"key":"part-22","type":1002,"twin":"part-23","x":37,"y":-13,"rotation":0,"scale":0.8289,"radius":12.6},{"key":"part-23","type":1002,"twin":"part-22","x":37,"y":13,"rotation":0,"scale":0.8289,"radius":12.6},{"key":"part-24","type":1201,"twin":"part-25","x":-20,"y":-54,"rotation":0,"scale":1,"radius":7},{"key":"part-25","type":1201,"twin":"part-24","x":-20,"y":54,"rotation":0,"scale":1,"radius":7},{"key":"part-26","type":3003,"twin":"part-27","x":-9,"y":-50,"rotation":88.42,"scale":0.5526,"radius":20.25},{"key":"part-27","type":3003,"twin":"part-26","x":-9,"y":50,"rotation":-88.42,"scale":0.5526,"radius":20.25},{"key":"part-28","type":2016,"twin":"","x":-4,"y":0,"rotation":0,"scale":1,"radius":23.025}]},{"sourceCode":"ST2.AiLZD5hDAADTPADHF-cHlyoAkE4DxxfnB5gqAJBOAs4IyAGYEQCaLAXOCMgBlxEAmiwEzgioFAAAkE4AzQjgKwAAkE4AzwjPKOc5ANc9Cc8IzyjoOQDXPQjqB9BBAACQTgDOCL8M70cA0DsMzgi_DPBHANA7C80IoAaXQwD3Rg7NCKAGmEMA90YN6gfnOZ9RAMw6EOoH5zmgUQDMOg-xCcdMyEwAkE4SsQnHTMdMAJBOEbEJr1SYQwC-NhSxCa9Ul0MAvjYTsQmwO5cRAIgnFrEJsDuYEQCIJxXpB98Sh1kArzIY6QffEohZAK8yF-wH3ysAAJBOALIJzw_PKACQThuyCc8P0CgAkE4azgjHTP8YAJBOHc4Ix0yAGQCQThyxCc9avyUAkE4fsQnPWsAlAJBOHrEJj2fnIAClLyGxCY9n6CAApS8g4A_fKwAAkE4A","id":"A10000053","name":"Annihilator","author":"Unknown author","avatar":true,"classId":3,"life":1,"reward":1,"speed":0.8,"difficulty":7,"parts":[{"key":"part-0","type":2009,"twin":"","x":43,"y":0,"rotation":0,"scale":0.7763,"radius":24.875},{"key":"part-1","type":3015,"twin":"part-2","x":-5,"y":-27,"rotation":0,"scale":1,"radius":15.475},{"key":"part-2","type":3015,"twin":"part-1","x":-5,"y":27,"rotation":0,"scale":1,"radius":15.475},{"key":"part-3","type":1102,"twin":"part-4","x":1,"y":11,"rotation":0,"scale":0.5658,"radius":12.6},{"key":"part-4","type":1102,"twin":"part-3","x":1,"y":-11,"rotation":0,"scale":0.5658,"radius":12.6},{"key":"part-5","type":1102,"twin":"","x":13,"y":0,"rotation":0,"scale":1,"radius":12.6},{"key":"part-6","type":1101,"twin":"","x":28,"y":0,"rotation":0,"scale":1,"radius":7},{"key":"part-7","type":1103,"twin":"part-8","x":-26,"y":-37,"rotation":0,"scale":0.7895,"radius":22.5},{"key":"part-8","type":1103,"twin":"part-7","x":-26,"y":37,"rotation":0,"scale":0.7895,"radius":22.5},{"key":"part-9","type":1002,"twin":"","x":42,"y":0,"rotation":0,"scale":1,"radius":12.6},{"key":"part-10","type":1102,"twin":"part-11","x":-8,"y":-46,"rotation":0,"scale":0.7632,"radius":12.6},{"key":"part-11","type":1102,"twin":"part-10","x":-8,"y":46,"rotation":0,"scale":0.7632,"radius":12.6},{"key":"part-12","type":1101,"twin":"part-13","x":4,"y":-43,"rotation":0,"scale":0.9079,"radius":7},{"key":"part-13","type":1101,"twin":"part-12","x":4,"y":43,"rotation":0,"scale":0.9079,"radius":7},{"key":"part-14","type":1002,"twin":"part-15","x":-37,"y":-52,"rotation":0,"scale":0.75,"radius":12.6},{"key":"part-15","type":1002,"twin":"part-14","x":-37,"y":52,"rotation":0,"scale":0.75,"radius":12.6},{"key":"part-16","type":1201,"twin":"part-17","x":-49,"y":49,"rotation":0,"scale":1,"radius":7},{"key":"part-17","type":1201,"twin":"part-16","x":-49,"y":-49,"rotation":0,"scale":1,"radius":7},{"key":"part-18","type":1201,"twin":"part-19","x":-54,"y":43,"rotation":0,"scale":0.6974,"radius":7},{"key":"part-19","type":1201,"twin":"part-18","x":-54,"y":-43,"rotation":0,"scale":0.6974,"radius":7},{"key":"part-20","type":1201,"twin":"part-21","x":38,"y":-11,"rotation":0,"scale":0.5,"radius":7},{"key":"part-21","type":1201,"twin":"part-20","x":38,"y":11,"rotation":0,"scale":0.5,"radius":7},{"key":"part-22","type":1001,"twin":"part-23","x":-12,"y":-57,"rotation":0,"scale":0.6447,"radius":7},{"key":"part-23","type":1001,"twin":"part-22","x":-12,"y":57,"rotation":0,"scale":0.6447,"radius":7},{"key":"part-24","type":1004,"twin":"","x":-28,"y":0,"rotation":0,"scale":1,"radius":28.75},{"key":"part-25","type":1202,"twin":"part-26","x":-10,"y":-26,"rotation":0,"scale":1,"radius":12.6},{"key":"part-26","type":1202,"twin":"part-25","x":-10,"y":26,"rotation":0,"scale":1,"radius":12.6},{"key":"part-27","type":1102,"twin":"part-28","x":-49,"y":-16,"rotation":0,"scale":1,"radius":12.6},{"key":"part-28","type":1102,"twin":"part-27","x":-49,"y":16,"rotation":0,"scale":1,"radius":12.6},{"key":"part-29","type":1201,"twin":"part-30","x":-58,"y":-24,"rotation":0,"scale":1,"radius":7},{"key":"part-30","type":1201,"twin":"part-29","x":-58,"y":24,"rotation":0,"scale":1,"radius":7},{"key":"part-31","type":1201,"twin":"part-32","x":-66,"y":-21,"rotation":0,"scale":0.6053,"radius":7},{"key":"part-32","type":1201,"twin":"part-31","x":-66,"y":21,"rotation":0,"scale":0.6053,"radius":7},{"key":"part-33","type":2016,"twin":"","x":-28,"y":0,"rotation":0,"scale":1,"radius":23.025}]}],"secondaryHelpSeen":true}
 S 94 1 0 0000 375 225
 S 54 0 0 0000 375 225
-S 161 1 0 0000 375 225
+S 164 1 0 0000 375 225
 S 54 0 0 0000 375 225
-S 161 1 0 0000 375 225
+S 166 1 0 0000 375 225
 S 55 0 0 0000 375 225
-S 559 1 0 0000 375 225
+S 201 1 0 0000 375 225
 S 56 0 0 0000 375 225
-S 192 1 0 0000 375 225
+S 204 1 0 0000 375 225
 S 55 0 0 0000 375 225
-S 322 1 0 0000 375 225
+S 429 1 0 0000 375 225
 S 55 0 0 0000 375 225
-S 192 1 0 0000 375 225
-S 56 0 0 0000 375 225
-S 192 1 0 0000 375 225
+S 189 1 0 0000 375 225
 S 58 0 0 0000 375 225
-S 102 1 0 0000 375 225
-S 9 0 1 0000 375 225
-S 198 1 0 0000 375 225
+S 283 1 0 0000 375 225
+S 59 0 0 0000 375 225
+S 252 1 0 0000 375 225
+S 57 0 0 0000 375 225
+S 202 1 0 0000 375 225
+S 57 0 0 0000 375 225
+S 223 1 0 0000 375 225
+S 57 0 0 0000 375 225
+S 226 1 0 0000 375 225
 S 58 0 0 0000 375 225
-S 192 1 0 0000 375 225
-S 56 0 0 0000 375 225
-S 94 1 0 0000 375 225
-S 9 0 -1 0000 375 225
-S 13 1 0 0000 375 225
-S 7 0 -1 0000 375 225
-S 210 1 0 0000 375 225
-S 56 0 0 0000 375 225
-S 184 1 0 0000 375 225
-S 54 0 0 0000 375 225
-S 19 1 0 0000 375 225
-S 31 0 1 0000 375 225
+S 229 1 0 0000 375 225
+S 59 0 0 0000 375 225
+S 270 1 0 0000 375 225
+S 59 0 0 0000 375 225
+S 235 1 0 0000 375 225
+S 59 0 0 0000 375 225
+S 277 1 0 0000 375 225
+S 58 0 0 0000 375 225
+S 222 1 0 0000 375 225
+S 61 0 0 0000 375 225
+S 364 1 0 0000 375 225
+S 60 0 0 0000 375 225
+S 228 1 0 0000 375 225
+S 58 0 0 0000 375 225
+S 251 1 0 0000 375 225
+S 58 0 0 0000 375 225
+S 96 1 0 0000 375 225
+S 5 0 -1 0000 375 225
 S 2 1 0 0000 375 225
-S 5 0 1 0000 375 225
-S 54 0 0 0000 375 225
-S 17 1 0 0000 375 225
-S 20 0 -1 0000 375 225
-S 11 1 0 0000 375 225
-S 54 0 0 0000 375 225
-S 17 1 0 0000 375 225
-S 33 0 -1 0000 375 225
-S 39 1 0 0000 375 225
-S 25 0 1 0000 375 225
-S 91 1 0 0000 375 225
-S 54 0 0 0000 375 225
-S 54 1 0 0000 375 225
-S 16 0 -1 0000 375 225
-S 117 1 0 0000 375 225
-S 55 0 0 0000 375 225
-S 1 0.7071067811865476 0.7071067811865476 0011 424 101
-S 1 0.7071067811865476 0.7071067811865476 0011 422 99
-S 1 0.7071067811865476 0.7071067811865476 0011 420 96
-S 1 0.7071067811865476 0.7071067811865476 0011 417 93
-S 1 0.7071067811865476 0.7071067811865476 0011 415 90
-S 1 0.7071067811865476 0.7071067811865476 0011 411 86
-S 1 0.7071067811865476 0.7071067811865476 0011 408 83
-S 1 0.7071067811865476 0.7071067811865476 0011 404 78
-S 1 0.7071067811865476 0.7071067811865476 0011 399 74
-S 1 0.7071067811865476 0.7071067811865476 0011 395 69
-S 1 0.7071067811865476 0.7071067811865476 0011 390 63
-S 1 0.7071067811865476 0.7071067811865476 0011 385 58
-S 1 0.7071067811865476 0.7071067811865476 0011 380 52
-S 1 0.7071067811865476 0.7071067811865476 0011 374 47
-S 1 0.7071067811865476 0.7071067811865476 0011 369 41
-S 1 0.7071067811865476 0.7071067811865476 0011 364 36
-S 1 0.7071067811865476 0.7071067811865476 0011 358 30
-S 1 1 0 0011 440 -50
-S 1 1 0 0011 436 -56
-S 1 1 0 0011 431 -62
-S 1 1 0 0011 427 -68
-S 1 1 0 0011 422 -74
-S 1 0.7071067811865476 -0.7071067811865476 0011 417 -79
-S 1 0.7071067811865476 -0.7071067811865476 0011 412 -83
-S 1 0.7071067811865476 -0.7071067811865476 0011 407 -87
-S 1 0.7071067811865476 -0.7071067811865476 0011 397 -90
-S 1 0.7071067811865476 -0.7071067811865476 0011 386 -92
-S 1 0.7071067811865476 -0.7071067811865476 0011 375 -92
-S 1 0.7071067811865476 -0.7071067811865476 0011 364 -92
-S 1 0.7071067811865476 -0.7071067811865476 0011 358 -94
-S 1 0.7071067811865476 -0.7071067811865476 0011 353 -95
-S 1 0.7071067811865476 -0.7071067811865476 0011 347 -96
-S 1 0.7071067811865476 -0.7071067811865476 0011 342 -96
-S 1 0.7071067811865476 -0.7071067811865476 0011 336 -96
-S 1 0.7071067811865476 -0.7071067811865476 0011 326 -94
-S 1 0.7071067811865476 -0.7071067811865476 0011 316 -91
-S 1 0.7071067811865476 -0.7071067811865476 0011 306 -87
-S 1 0.7071067811865476 -0.7071067811865476 0011 297 -83
-S 1 0.7071067811865476 -0.7071067811865476 0011 288 -78
-S 1 0.7071067811865476 -0.7071067811865476 0011 279 -73
-S 1 0.7071067811865476 -0.7071067811865476 0011 270 -67
-S 1 0.7071067811865476 -0.7071067811865476 0011 262 -61
-S 1 0.7071067811865476 -0.7071067811865476 0011 254 -54
-S 1 0.7071067811865476 -0.7071067811865476 0011 247 -47
-S 1 0.7071067811865476 -0.7071067811865476 0011 240 -40
-S 1 0.7071067811865476 -0.7071067811865476 0011 233 -32
-S 1 0.7071067811865476 -0.7071067811865476 0011 227 -24
-S 1 0.7071067811865476 -0.7071067811865476 0011 221 -17
-S 1 0.7071067811865476 -0.7071067811865476 0011 216 -13
-S 1 0.7071067811865476 -0.7071067811865476 0011 211 -10
-S 1 0.7071067811865476 0.7071067811865476 0011 588 152
-S 1 0.7071067811865476 0.7071067811865476 0011 501 97
-S 1 0.7071067811865476 0.7071067811865476 0011 497 100
-S 1 0.7071067811865476 0.7071067811865476 0011 492 103
-S 1 0.7071067811865476 0.7071067811865476 0011 488 105
-S 1 0.7071067811865476 0.7071067811865476 0011 483 107
-S 1 0.7071067811865476 0.7071067811865476 0011 478 109
-S 1 0.7071067811865476 0.7071067811865476 0011 473 110
-S 1 0.7071067811865476 0.7071067811865476 0011 468 111
-S 1 0.7071067811865476 0.7071067811865476 0011 463 111
-S 1 0.7071067811865476 0.7071067811865476 0011 458 111
-S 1 0.7071067811865476 0.7071067811865476 0011 453 111
-S 1 0.7071067811865476 0.7071067811865476 0011 449 110
-S 1 0.7071067811865476 0.7071067811865476 0011 444 110
-S 1 0.7071067811865476 0.7071067811865476 0011 439 109
-S 1 0.7071067811865476 0.7071067811865476 0011 435 107
-S 1 0.7071067811865476 0.7071067811865476 0011 431 106
-S 1 0.7071067811865476 0.7071067811865476 0011 426 104
-S 1 0.7071067811865476 0.7071067811865476 0011 422 103
-S 1 0.7071067811865476 0.7071067811865476 0011 418 101
-S 1 0.7071067811865476 0.7071067811865476 0011 414 99
-S 1 0.7071067811865476 0.7071067811865476 0011 410 97
-S 1 0.7071067811865476 0.7071067811865476 0011 406 94
-S 1 0.7071067811865476 0.7071067811865476 0011 403 92
-S 1 0.7071067811865476 0.7071067811865476 0011 399 90
-S 1 0.7071067811865476 0.7071067811865476 0011 395 87
-S 1 0.7071067811865476 0.7071067811865476 0011 392 85
-S 1 0.7071067811865476 0.7071067811865476 0011 388 82
-S 1 0.7071067811865476 0.7071067811865476 0011 384 80
-S 1 0.7071067811865476 0.7071067811865476 0011 380 78
-S 1 0.7071067811865476 0.7071067811865476 0011 377 75
-S 1 0.7071067811865476 0.7071067811865476 0011 373 73
-S 1 0.7071067811865476 0.7071067811865476 0011 369 70
-S 1 0.7071067811865476 0.7071067811865476 0011 365 68
-S 1 0.7071067811865476 0.7071067811865476 0011 361 66
-S 1 0.7071067811865476 0.7071067811865476 0011 357 63
-S 1 0.7071067811865476 0.7071067811865476 0011 353 61
-S 1 0.7071067811865476 0.7071067811865476 0011 349 58
-S 1 0.7071067811865476 0.7071067811865476 0011 346 56
-S 1 0.7071067811865476 0.7071067811865476 0011 342 54
-S 1 0.7071067811865476 0.7071067811865476 0011 339 51
-S 1 0.7071067811865476 0.7071067811865476 0011 335 49
-S 1 1 0 0011 332 47
-S 1 1 0 0011 328 45
-S 1 1 0 0011 324 43
-S 1 1 0 0011 319 41
-S 1 1 0 0011 315 40
-S 1 1 0 0011 311 39
-S 1 1 0 0011 306 38
-S 1 1 0 0011 301 37
-S 1 1 0 0011 296 37
-S 1 1 0 0011 292 36
-S 1 1 0 0011 287 36
-S 1 1 0 0011 282 36
-S 1 1 0 0011 277 37
-S 1 1 0 0011 272 37
-S 1 1 0 0011 267 38
-S 1 1 0 0011 262 39
-S 1 0.7071067811865476 -0.7071067811865476 0011 401 -35
-S 1 0.7071067811865476 -0.7071067811865476 0011 396 -35
-S 1 0.7071067811865476 -0.7071067811865476 0011 390 -35
-S 1 0.7071067811865476 -0.7071067811865476 0011 385 -34
-S 1 0.7071067811865476 -0.7071067811865476 0011 380 -33
-S 1 0.7071067811865476 -0.7071067811865476 0011 374 -32
-S 1 0.7071067811865476 -0.7071067811865476 0011 369 -30
-S 1 0.7071067811865476 -0.7071067811865476 0011 364 -28
-S 1 0.7071067811865476 -0.7071067811865476 0011 359 -26
-S 1 1 0 0011 354 -24
-S 1 1 0 0011 349 -22
-S 1 1 0 0011 344 -21
-S 1 1 0 0011 339 -19
-S 1 1 0 0011 334 -18
-S 1 1 0 0011 328 -17
-S 1 0.7071067811865476 0.7071067811865476 0011 448 132
-F 50 0ec5dcd7a9d17751
-F 100 132963c96b54a5e9
-F 150 f4851a0adb346182
-F 200 cc0415154c03fa7f
-F 250 78ce2ea9b93e4f30
-F 300 f3eb36e41017d70e
-F 350 c46ebd6ddf0c13bb
-F 400 ba4fcbb8877f181b
-F 450 73c50f04171f045d
-F 500 cdfa9350ff305a5d
-F 550 82aae6db9d591949
-F 600 c1c009e461bfc410
-F 650 75086cb18a6044cb
-F 700 3ca217887f343d8f
-F 750 651515803906acf3
-F 800 65c51a287dd6b378
-F 850 fe6d84c99ca0acb0
-F 900 7387d289f4f41387
-F 950 fbb07d720a50f1f9
-F 1000 c535f5455c9521ec
-F 1050 56f0199a521d8319
-F 1100 44f0cd5513920720
-F 1150 ba2f750cf48bdf1d
-F 1200 8a3df729fd5c3275
-F 1250 602ee92095c8acc7
-F 1300 727e39644ba07da5
-F 1350 c64f3d0663c74b92
-F 1400 8ac32d6ba3ee0d79
-F 1450 a9a6137d905d7d40
-F 1500 b8784de4b4927732
-F 1550 04f1745288165ffa
-F 1600 d3372a132a101da9
-F 1650 dc3b3ca0468d1271
-F 1700 ff56484c6991f4f8
-F 1750 590f17cce3d8e534
-F 1800 beffea3d6644dffb
-F 1850 85f7743e51e93650
-F 1900 92f368dbf961829e
-F 1950 5c770bd6bbcde7b6
-F 2000 37e040b066742b70
-F 2050 3e9a15170e7efc50
-F 2100 8f33a3e70fe80fda
-F 2150 519f0003546823e2
-F 2200 bced5d1477d33a10
-F 2250 e9a4079cabd5d249
-F 2300 807198c9c55b318f
-F 2350 ba584dbd2b947367
-F 2400 5acbbcd22e8cb2b9
-F 2450 8fef473ed9fb8c9d
-F 2500 ebb04ad6980f16f3
-F 2550 921bebc5d874899e
-F 2600 5cf20a3b506b2de8
-F 2650 e35eb1e8ad28ac37
-F 2700 b86d31ca0facdd45
-F 2750 300d831268a72d2c
-F 2800 fd8b424d6c643ead
-F 2850 af797ccb09df662e
-F 2900 df13fb0f5e8efd7a
-F 2950 9bffdfa96ba7dac0
-F 3000 15239aab3f33c537
-F 3050 c1c25a9edf686da0
-F 3100 7e4f06fae3e49dcb
-F 3150 842524bb49ed9318
-F 3200 f8fc8c9ac81689b9
-F 3250 77e18e46f839ca99
-F 3300 e39b28f0e60eb3ac
-F 3350 fcadfd0c94b2d818
-F 3400 c33049bc16b17403
-F 3450 f5740ba32b92fdc2
-F 3500 3410d484934a7a0d
-F 3550 0864597dda1b130e
-F 3600 a278a5d725ad4cb0
-F 3650 de3b8582efe7144e
-F 3700 156c9270349527a3
-F 3750 f0c69d61879433dd
-F 3800 e6bc32647741faf8
-F 3850 f9ac4551209d404e
-F 3900 afb8fdfce1ca741c
-F 3950 f0274d816cd6138c
-F 4000 c94fd06d21c75e74
-F 4050 4afda90bdacba17e
-F 4100 39aedb15b3963a59
-F 4150 4fcb7ebb23b1bbbc
-F 4200 2f8f8bfdb0492649
-F 4250 7e9125e6ab332fcf
-F 4300 56dbe0251fc6fae5
-F 4350 edaf1a9c235dfa03
-F 4396 47d53e02a6d82fd9
-end 4396
+S 7 0 -1 0000 375 225
+S 21 1 0 0000 375 225
+S 26 0 -1 0000 375 225
+S 262 1 0 0000 375 225
+S 58 0 0 0000 375 225
+S 29 1 0 0000 375 225
+S 16 0 1 0000 375 225
+S 203 1 0 0000 375 225
+S 59 0 0 0000 375 225
+S 1 0.7071067811865476 0.7071067811865476 0011 508 113
+S 1 0.7071067811865476 0.7071067811865476 0011 505 112
+S 1 0.7071067811865476 0.7071067811865476 0011 502 110
+S 1 0.7071067811865476 0.7071067811865476 0011 498 107
+S 1 0.7071067811865476 0.7071067811865476 0011 494 105
+S 1 0.7071067811865476 0.7071067811865476 0011 490 102
+S 1 0.7071067811865476 0.7071067811865476 0011 486 99
+S 1 0.7071067811865476 0.7071067811865476 0011 482 96
+S 1 0.7071067811865476 0.7071067811865476 0011 478 92
+S 1 0.7071067811865476 0.7071067811865476 0011 473 88
+S 1 0.7071067811865476 0.7071067811865476 0011 468 84
+S 1 0.7071067811865476 0.7071067811865476 0011 464 80
+S 1 0.7071067811865476 0.7071067811865476 0011 459 76
+S 1 0.7071067811865476 0.7071067811865476 0011 454 71
+S 1 0.7071067811865476 0.7071067811865476 0011 448 67
+S 1 0.7071067811865476 0.7071067811865476 0011 443 63
+S 1 0.7071067811865476 0.7071067811865476 0011 438 59
+S 1 0.7071067811865476 0.7071067811865476 0011 433 54
+S 1 0.7071067811865476 0.7071067811865476 0011 428 50
+S 1 0.7071067811865476 0.7071067811865476 0011 422 46
+S 1 0.7071067811865476 0.7071067811865476 0011 417 41
+S 1 0.7071067811865476 0.7071067811865476 0011 412 37
+S 1 0.7071067811865476 0.7071067811865476 0011 406 32
+S 1 0.7071067811865476 0.7071067811865476 0011 401 28
+S 1 0.7071067811865476 0.7071067811865476 0011 395 23
+S 1 0.7071067811865476 0.7071067811865476 0011 390 19
+S 1 1 0 0011 384 14
+S 1 1 0 0011 378 10
+S 1 0.7071067811865476 0.7071067811865476 0011 461 112
+S 1 0.7071067811865476 0.7071067811865476 0011 456 108
+S 1 0.7071067811865476 0.7071067811865476 0011 451 104
+S 1 0.7071067811865476 0.7071067811865476 0011 447 99
+S 1 0.7071067811865476 0.7071067811865476 0011 442 95
+S 1 0.7071067811865476 0.7071067811865476 0011 437 90
+S 1 0.7071067811865476 0.7071067811865476 0011 432 86
+S 1 0.7071067811865476 0.7071067811865476 0011 427 81
+S 1 0.7071067811865476 0.7071067811865476 0011 422 77
+S 1 0.7071067811865476 0.7071067811865476 0011 418 72
+S 1 0.7071067811865476 0.7071067811865476 0011 413 68
+S 1 0.7071067811865476 0.7071067811865476 0011 408 63
+S 1 0.7071067811865476 0.7071067811865476 0011 403 58
+S 1 0.7071067811865476 0.7071067811865476 0011 397 54
+S 1 0.7071067811865476 0.7071067811865476 0011 392 49
+S 1 0.7071067811865476 0.7071067811865476 0011 387 44
+S 1 0.7071067811865476 0.7071067811865476 0011 382 39
+S 1 0.7071067811865476 0.7071067811865476 0011 377 34
+S 1 0.7071067811865476 0.7071067811865476 0011 371 29
+S 1 0.7071067811865476 0.7071067811865476 0011 366 24
+S 1 0.7071067811865476 0.7071067811865476 0011 360 19
+S 1 0.7071067811865476 0.7071067811865476 0011 355 14
+S 1 0.7071067811865476 0.7071067811865476 0011 349 9
+S 1 0.7071067811865476 0.7071067811865476 0011 344 4
+S 1 0.7071067811865476 0.7071067811865476 0011 338 -1
+S 1 1 0 0011 333 -6
+S 1 1 0 0011 327 -11
+S 1 1 0 0011 321 -16
+S 1 1 0 0011 314 -20
+S 1 1 0 0011 308 -24
+S 1 0.7071067811865476 -0.7071067811865476 0011 179 -136
+S 1 0.7071067811865476 -0.7071067811865476 0011 172 -139
+S 1 0.7071067811865476 -0.7071067811865476 0011 165 -141
+S 1 0.7071067811865476 -0.7071067811865476 0011 158 -143
+S 1 0.7071067811865476 -0.7071067811865476 0011 150 -145
+S 1 0.7071067811865476 -0.7071067811865476 0011 143 -146
+S 1 0.7071067811865476 -0.7071067811865476 0011 136 -147
+S 1 0.7071067811865476 -0.7071067811865476 0011 129 -148
+S 1 0.7071067811865476 -0.7071067811865476 0011 119 -142
+S 1 0.7071067811865476 0.7071067811865476 0011 519 499
+S 1 0.7071067811865476 0.7071067811865476 0011 513 502
+S 1 0.7071067811865476 0.7071067811865476 0011 507 506
+S 1 0.7071067811865476 0.7071067811865476 0011 501 508
+S 1 0.7071067811865476 -0.7071067811865476 0011 496 511
+S 1 1 0 0011 490 513
+S 1 0.7071067811865476 -0.7071067811865476 0011 484 516
+S 1 1 0 0011 478 519
+S 1 0.7071067811865476 -0.7071067811865476 0011 472 521
+S 1 1 0 0011 466 524
+S 1 0.7071067811865476 -0.7071067811865476 0011 460 527
+S 1 1 0 0011 454 530
+S 1 0.7071067811865476 -0.7071067811865476 0011 448 532
+S 1 1 0 0011 442 535
+S 1 1 0 0011 436 538
+S 1 1 0 0011 431 540
+S 1 0.7071067811865476 -0.7071067811865476 0011 321 -47
+S 1 0.7071067811865476 -0.7071067811865476 0011 314 -46
+S 1 0.7071067811865476 -0.7071067811865476 0011 308 -45
+S 1 0.7071067811865476 -0.7071067811865476 0011 301 -44
+S 1 0.7071067811865476 -0.7071067811865476 0011 295 -49
+S 1 0.7071067811865476 -0.7071067811865476 0011 289 -53
+S 1 0.7071067811865476 -0.7071067811865476 0011 284 -57
+S 1 0.7071067811865476 -0.7071067811865476 0011 280 -61
+S 1 0.7071067811865476 -0.7071067811865476 0011 275 -64
+S 1 0.7071067811865476 -0.7071067811865476 0011 271 -68
+S 1 0.7071067811865476 -0.7071067811865476 0011 268 -71
+S 1 0.7071067811865476 -0.7071067811865476 0011 265 -73
+S 1 0.7071067811865476 -0.7071067811865476 0011 263 -76
+S 1 0.7071067811865476 -0.7071067811865476 0011 260 -78
+S 1 0.7071067811865476 -0.7071067811865476 0011 259 -80
+S 1 0.7071067811865476 -0.7071067811865476 0011 258 -82
+S 1 0.7071067811865476 -0.7071067811865476 0011 257 -83
+S 1 0.7071067811865476 -0.7071067811865476 0011 257 -85
+S 1 0.7071067811865476 -0.7071067811865476 0011 256 -86
+S 1 1 0 0011 445 23
+S 1 1 0 0011 441 26
+S 1 1 0 0011 438 29
+S 1 1 0 0011 435 31
+S 1 1 0 0011 431 34
+S 1 0.7071067811865476 0.7071067811865476 0011 427 36
+S 1 0.7071067811865476 0.7071067811865476 0011 423 37
+S 1 0.7071067811865476 0.7071067811865476 0011 419 38
+S 1 0.7071067811865476 0.7071067811865476 0011 415 39
+S 1 0.7071067811865476 0.7071067811865476 0011 411 39
+S 1 0.7071067811865476 0.7071067811865476 0011 407 39
+S 1 0.7071067811865476 0.7071067811865476 0011 403 38
+S 1 0.7071067811865476 0.7071067811865476 0011 399 37
+S 1 0.7071067811865476 0.7071067811865476 0011 416 86
+S 1 0.7071067811865476 0.7071067811865476 0011 410 85
+S 1 0.7071067811865476 0.7071067811865476 0011 405 84
+S 1 0.7071067811865476 0.7071067811865476 0011 400 83
+S 1 0.7071067811865476 0.7071067811865476 0011 395 81
+S 1 0.7071067811865476 0.7071067811865476 0011 390 79
+S 1 0.7071067811865476 0.7071067811865476 0011 385 77
+S 1 0.7071067811865476 0.7071067811865476 0011 381 75
+S 1 0.7071067811865476 0.7071067811865476 0011 376 73
+S 1 0.7071067811865476 0.7071067811865476 0011 371 71
+S 1 0.7071067811865476 0.7071067811865476 0011 367 68
+S 1 0.7071067811865476 0.7071067811865476 0011 363 65
+S 1 0.7071067811865476 0.7071067811865476 0011 358 63
+S 1 0.7071067811865476 0.7071067811865476 0011 354 60
+S 1 0.7071067811865476 0.7071067811865476 0011 350 57
+S 1 0.7071067811865476 0.7071067811865476 0011 346 55
+S 1 0.7071067811865476 0.7071067811865476 0011 341 52
+S 1 0.7071067811865476 0.7071067811865476 0011 337 49
+S 1 0.7071067811865476 0.7071067811865476 0011 333 47
+S 1 0.7071067811865476 0.7071067811865476 0011 329 44
+S 1 0.7071067811865476 0.7071067811865476 0011 325 42
+S 1 0.7071067811865476 0.7071067811865476 0011 320 39
+S 1 1 0 0011 316 36
+S 1 1 0 0011 311 33
+S 1 1 0 0011 306 31
+F 50 ecbe2fa2260b7caa
+F 100 1447080340f65803
+F 150 ab4c2bf9f618c4ac
+F 200 a99a69eccd3f73cb
+F 250 367ab6042e4aba3d
+F 300 eac6a887d8bd7a01
+F 350 d868335e0b422de2
+F 400 d00a6911a64afde7
+F 450 49b3b7be23782adf
+F 500 8ec6f128126314b7
+F 550 22854ae588088c00
+F 600 636779fb0965746c
+F 650 e2eadc07fcc0a851
+F 700 5b0bdb08b8eb7183
+F 750 85fb799a63606d8a
+F 800 c0d7e8881710a0bd
+F 850 19e14b8f8a712fc5
+F 900 21b06500efa4f5be
+F 950 d00338dedef4bc35
+F 1000 65ce8a76d63b6fe4
+F 1050 4555ccf94f933675
+F 1100 0636ffb4bba65b64
+F 1150 645621745b9441b4
+F 1200 7669dc12642353ed
+F 1250 dff685a254348271
+F 1300 8bfc0a611b6ed606
+F 1350 317f14bdeca86c61
+F 1400 b9d194cd039c0553
+F 1450 b2277b85df3333de
+F 1500 7137b9b55c894c46
+F 1550 365c75e4067b2ee0
+F 1600 8fc84809a19f97c5
+F 1650 05a19682ddc39c0f
+F 1700 15ca143ab6e17679
+F 1750 e15a784e54794036
+F 1800 c5f75fd267f0453b
+F 1850 5874e8a0f93327f0
+F 1900 f4684ac97886a525
+F 1950 1561565b93e05bc8
+F 2000 a1f3e2f7e8e840ca
+F 2050 e16947862d2a69c4
+F 2100 00e0018b35a1f42b
+F 2150 a2588efcea8b0e95
+F 2200 220615e66816cd13
+F 2250 8428bc628ed78b92
+F 2300 5aa80f29a9cdfb48
+F 2350 083affd3764fc5af
+F 2400 01b95bd7ef219702
+F 2450 b52dd8c247da7288
+F 2500 a37c6b91831a32cc
+F 2550 651bed2f7bf9d43c
+F 2600 bd791c884fb9be47
+F 2650 880aac46a7004699
+F 2700 3ec00872fe352ad7
+F 2750 a824f9e89b9b8514
+F 2800 81d2656b69e3b8c9
+F 2850 d74c2c8b1e2854b0
+F 2900 f07b1b08bc56cf17
+F 2950 2e124cae491b458b
+F 3000 6ef88803b3cd95ae
+F 3050 73ccce1223a5e562
+F 3100 fa4591a902dc100d
+F 3150 bbc61ff04114214f
+F 3200 077a0e7c1b41e21b
+F 3250 a014e94d4c04f022
+F 3300 ff67f4c18630b8a1
+F 3350 fd541263d1ae8dc8
+F 3400 e1145fbd59e12988
+F 3450 02f030179cd8cb2e
+F 3500 9a0862b4b78a12fd
+F 3550 f893b743c1334304
+F 3600 0e5c5ddec4104276
+F 3650 b348dcaebdbe4753
+F 3700 90d2b2a2c6d9b094
+F 3750 3582af9230c53041
+F 3800 9758dd16d40e9335
+F 3850 88a815ecfda4c407
+F 3900 b7bd022d274c9d12
+F 3950 41b2955c43d4904f
+F 4000 1401cd04722f1ec3
+F 4050 daa5b563040f2628
+F 4100 c77a4ef53206e895
+F 4150 2b22143ee0c448d1
+F 4200 966773bacec08feb
+F 4250 9300a7479b1fbec2
+F 4300 555b02d62a75fbb2
+F 4350 59a0b5e8f751248d
+F 4400 b5245b50bcf57db8
+F 4450 1120c01040c7be92
+F 4500 9cec9b64ffafabd5
+F 4550 e8e311406e32c76b
+F 4600 09ef4b6871ced70c
+F 4650 38ce2f4e72600647
+F 4700 c4aa4bea59e9952f
+F 4750 42e57864ec08551f
+F 4800 2111a0320b1ac660
+F 4850 9d49eef915f948f4
+F 4900 997e3e63ba4382e9
+F 4950 a4191ff5ceb22fbc
+F 5000 6e253fdf701cbc53
+F 5050 e152db3a13e8be7d
+F 5100 bbb9dd9069e49812
+F 5150 4e28560627891c49
+F 5200 597ca6c64110d5e9
+F 5250 3005fd0632a34815
+F 5300 8c24e24eab887370
+F 5350 de4b477d0e0eeba3
+F 5400 d00b4fc64206733c
+F 5450 dc23974f3bc685f1
+F 5500 285ede2b2c07119e
+F 5550 af22d17a3339ee84
+F 5600 14429546112292bd
+F 5650 28e9be97bececcb0
+F 5700 9f04d7b0d16e1cd7
+F 5750 e85e2392d7cc2bff
+F 5800 cb9cb82d84f91437
+F 5850 19b128ced06ee5e9
+F 5900 bc6363677d9c98cd
+F 5950 9a0727b1913cd350
+F 6000 49b5a1fed5bc39c4
+F 6050 431b659b30544ffc
+F 6100 20dcc13de0c127a9
+F 6150 de856a799d2b1b9b
+F 6200 00e09df9584a4269
+F 6250 baa2ef8282c37da1
+F 6300 2e820adf67b58aad
+F 6350 919d9e3359cc37e3
+F 6400 a353b5cea1ea73c8
+F 6450 37db4bcba251b228
+F 6500 64eb5543444324af
+F 6550 003a97a1f2d9b73e
+F 6600 948479c489b54868
+F 6650 ead1406927fadbd9
+F 6700 e16d6120a2abf59c
+F 6750 cceb594d1247d09b
+F 6780 0734d10a3c2d5486
+end 6780

@@ -252,7 +252,8 @@ const hurt = (id: string) => (world: World) =>
  */
 const CUSTOM_ENEMIES = source(
   'custom-enemies',
-  configOf(6, [], [RUSTBUCKET, DRIFTWOOD, TWIN_INFILTRATOR]),
+  // Seed 4: after step 10 (fields grow, tier 7/8 enemies) the old seed 6 never met Driftwood.
+  configOf(4, [], [RUSTBUCKET, DRIFTWOOD, TWIN_INFILTRATOR]),
   9000,
   () => ({
     steer: botSteer(),

@@ -48,6 +48,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `avatarLibrary` | plain | Start configuration: avatar designs; a command can replace it | no |
 | `secondaryHelpSeen` | plain | Start configuration: help already seen | yes |
 | `arena` | plain | Start configuration: this world is the test arena | no |
+| `arenaSites` | plain | `Set` of map keys of wave arenas left unfinished; met again, they start over | no |
 | `invulnerable` | plain | Arena only: the player takes no damage | no |
 | `enemyFire` | plain | Arena only: whether enemy shots are made; true in every other world | no |
 | `player` | graph | The player's `Tank` | partly |
@@ -96,6 +97,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `actorArtwork` | instance | `ActorArtwork`: tank artwork lifetimes | no |
 | `effectEngine` | instance | `RegisteredEffects`: layers, clips, completion callbacks | no |
 | `pickupDisplays` | instance | `PickupDisplays`: pickup artwork and clocks | no |
+| `waveArena` | instance | `WaveArena`: the wave arena the player is in or on the way to, or null | no |
 | `fieldDisplays` | instance | `FieldDisplays`: field and avatar display poses | no |
 | `worldDisplays` | instance | `WorldDisplays`: world and layer matrices | no |
 | `actorParents` | instance | `ActorParents`: which tank is on which field | no |

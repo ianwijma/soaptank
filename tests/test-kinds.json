@@ -19,6 +19,8 @@
     "arena-screen.test.ts": "engine",
     "arena-enemy-sources.test.ts": "engine",
     "arena.test.ts": "engine",
+    "hive-mother.test.ts": "engine",
+    "wave-arena.test.ts": "engine",
     "art-buckets.test.ts": "presentation",
     "art-clip.test.ts": "presentation",
     "art-library.test.ts": "engine",
