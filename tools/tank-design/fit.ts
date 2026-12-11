@@ -30,12 +30,17 @@ Options:
   --reserve x,y,r;...   weapon spots kept free
   --mode auto|alpha|dark|light, --threshold 0..1, --fill-holes   how the mask is read
   --raster px           picture is read at this size (default 512)
-  --penalty n, --cell px, --no-thicken, --refine n`;
+  --penalty n, --cell px, --no-thicken, --refine n
+  --max-overlap f       target overlap 0..1, e.g. 0.15: bubbles that sit on others lose gain
+                        (overlap = 1 - union area / sum of circle areas; printed and on the sheet)
+  --min-radius px       smallest bubble the main pass may use (the outline pass can still go smaller)
+  --no-outline          skip the outline pass (the final pass of small bubbles that spends what is left)
+  --max-parts N         most body parts (default 400)`;
 
 const args = process.argv.slice(2);
 const flags = new Map<string, string>();
 const positional: string[] = [];
-const BOOLEAN = new Set(['no-scale', 'fill-holes', 'no-thicken']);
+const BOOLEAN = new Set(['no-scale', 'fill-holes', 'no-thicken', 'no-outline']);
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
   if (arg.startsWith('--')) {
@@ -70,6 +75,10 @@ const options: FitOptions = {
   cell: flag('cell') ? Number(flag('cell')) : undefined,
   refine: flag('refine') ? Number(flag('refine')) : undefined,
   autoThicken: !flag('no-thicken'),
+  maxOverlap: flag('max-overlap') ? Number(flag('max-overlap')) : undefined,
+  minRadius: flag('min-radius') ? Number(flag('min-radius')) : undefined,
+  noOutline: flag('no-outline') === 'true',
+  maxParts: flag('max-parts') ? Number(flag('max-parts')) : undefined,
   reserve: flag('reserve')
     ?.split(';')
     .filter(Boolean)
@@ -126,6 +135,7 @@ const tank = {
     mirror: fit.mirror,
     score: fit.score,
     scoreSource: fit.scoreSource,
+    overlap: fit.overlap,
     scale: fit.scale,
     thickenPx: fit.thickenPx,
     notes: fit.notes,
@@ -153,7 +163,7 @@ await sharp(Buffer.from(svg)).png().toFile(comparePath);
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 console.log(
-  `${name}: tier ${fit.tier} (asked ${fit.requestedTier}), IoU ${pct(fit.score.iou)} (plain ${pct(fit.scoreSource.iou)}), ` +
+  `${name}: tier ${fit.tier} (asked ${fit.requestedTier}), IoU ${pct(fit.score.iou)} (plain ${pct(fit.scoreSource.iou)}), overlap ${pct(fit.overlap)}, ` +
     `${fit.parts.length} parts, BP ${fit.bp}/${fit.bpBudget}, ${fit.bodyCells} cells, extent ${fit.extent.toFixed(0)}/${fit.ring}`,
 );
 for (const note of fit.notes) console.log(`  note: ${note}`);

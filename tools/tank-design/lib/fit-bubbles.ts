@@ -12,6 +12,7 @@ import { costs, partById } from '../../../src/game/data/catalog';
 import { bodyCells } from '../../../src/game/simulation/body-size';
 import { classFromPixelCount } from '../../../src/game/simulation/designer';
 import { distanceTransform, maskArea, type Mask } from './mask';
+import { overlapOfRaster, placedCircles, rasterCircles } from './overlap';
 
 /*
  * Pure: fits a tank body of plain bubbles to a silhouette.
@@ -75,6 +76,21 @@ export interface FitOptions {
   refine?: number;
   /** When the ring leaves too little body for the tier, grow the shape outward (default true). */
   autoThicken?: boolean;
+  /**
+   * Target overlap (0 to 1; see `overlap` in the result). A circle whose area is already covered
+   * by more than this fraction loses gain in proportion; the hill climb also pays per cell it
+   * paints twice. Default: no control.
+   */
+  maxOverlap?: number;
+  /**
+   * Smallest bubble radius (px) the main pass may use (default: the ladder's own floor). The
+   * outline pass, which spends what is left, may still use smaller ones.
+   */
+  minRadius?: number;
+  /** Skip the outline pass (the second greedy pass with the full radius ladder). */
+  noOutline?: boolean;
+  /** Most body parts; wins over `maxBodyParts` (the build limit of 400 is the ceiling). */
+  maxParts?: number;
 }
 
 export interface FitScore {
@@ -89,6 +105,8 @@ export interface FitResult {
   score: FitScore;
   /** Against the plain resampled picture (no symmetry, no thickening). */
   scoreSource: FitScore;
+  /** `1 - union / sum` of the body circle areas on the fit raster: 0 means no bubble overlaps another. */
+  overlap: number;
   tier: number;
   requestedTier: number;
   bodyCells: number;
@@ -146,6 +164,8 @@ class Field {
   readonly v: Float32Array;
   readonly prefix: Float32Array;
   readonly weight: Float32Array;
+  /** Row prefix sums of "this cell is already covered" (kept only when the overlap is controlled). */
+  readonly covPrefix: Float32Array | null;
 
   constructor(
     readonly N: number,
@@ -153,6 +173,8 @@ class Field {
     target: Uint8Array,
     neutral: Uint8Array,
     penalty: number,
+    /** Target overlap, or undefined for no control. */
+    readonly maxOverlap?: number,
   ) {
     this.H = N / 2;
     this.cnt = new Uint16Array(N * N);
@@ -160,18 +182,25 @@ class Field {
     for (let i = 0; i < N * N; i++) this.weight[i] = neutral[i] ? 0 : target[i] ? 1 : -penalty;
     this.v = new Float32Array(this.weight);
     this.prefix = new Float32Array(N * (N + 1));
+    this.covPrefix = maxOverlap === undefined ? null : new Float32Array(N * (N + 1));
     this.rebuild(0, N - 1);
   }
 
   rebuild(j0: number, j1: number) {
-    const { N, v, prefix } = this;
+    const { N, v, prefix, covPrefix, cnt } = this;
     for (let j = j0; j <= j1; j++) {
-      let sum = 0;
+      let sum = 0,
+        covered = 0;
       const row = j * (N + 1);
       prefix[row] = 0;
+      if (covPrefix) covPrefix[row] = 0;
       for (let i = 0; i < N; i++) {
         sum += v[j * N + i];
         prefix[row + i + 1] = sum;
+        if (covPrefix) {
+          covered += cnt[j * N + i] ? 1 : 0;
+          covPrefix[row + i + 1] = covered;
+        }
       }
     }
   }
@@ -180,6 +209,29 @@ class Field {
   resetFromCounts() {
     for (let i = 0; i < this.v.length; i++) this.v[i] = this.cnt[i] ? 0 : this.weight[i];
     this.rebuild(0, this.N - 1);
+  }
+
+  /** The share (0 to 1) of the circle's cells that earlier circles already cover. */
+  coveredShare(c: Circle): number {
+    const { N, covPrefix } = this;
+    if (!covPrefix) return 0;
+    const [j0, j1] = this.rowRange(c);
+    let cells = 0,
+      covered = 0;
+    for (let j = j0; j <= j1; j++) {
+      const s = this.span(c, j);
+      if (!s) continue;
+      cells += s[1] - s[0] + 1;
+      covered += covPrefix[j * (N + 1) + s[1] + 1] - covPrefix[j * (N + 1) + s[0]];
+    }
+    return cells === 0 ? 0 : covered / cells;
+  }
+
+  /** 1 when the circle overlaps no more than `maxOverlap`, falling to 0 as it overlaps more. */
+  overlapFactor(c: Circle): number {
+    if (this.maxOverlap === undefined) return 1;
+    const excess = this.coveredShare(c) - this.maxOverlap;
+    return excess <= 0 ? 1 : Math.max(0, 1 - (3 * excess) / (1 - this.maxOverlap));
   }
 
   rowRange(c: Circle): [number, number] {
@@ -215,6 +267,11 @@ class Field {
   }
 
   gainUnit(u: Unit): number {
+    const gain = this.rawGainUnit(u);
+    return gain > 0 && this.maxOverlap !== undefined ? gain * this.overlapFactor(u) : gain;
+  }
+
+  private rawGainUnit(u: Unit): number {
     if (!u.pair) return this.gainCircle(u);
     const { N, prefix } = this;
     let gain = 2 * this.gainCircle(u);
@@ -260,6 +317,7 @@ class Field {
         const k = j * N + i;
         if (sign === 1) {
           if (cnt[k] === 0) delta += weight[k];
+          else this.dup++;
           cnt[k]++;
         } else {
           cnt[k]--;
@@ -270,8 +328,12 @@ class Field {
     return delta;
   }
 
+  /** Cells the last `paintUnit(…, 1)` painted on top of cells that were already covered. */
+  dup = 0;
+
   paintUnit(u: Unit, sign: 1 | -1): number {
     let delta = 0;
+    this.dup = 0;
     for (const c of circlesOf(u)) delta += this.paint(c, sign);
     return delta;
   }
@@ -419,6 +481,8 @@ function greedy(ctx: Ctx): Unit[] {
 function refine(ctx: Ctx, units: Unit[], rounds: number) {
   const { field, limit, ladder } = ctx;
   const g = field.g;
+  // With an overlap target, every cell painted on top of another costs half a shape cell.
+  const dupCost = field.maxOverlap === undefined ? 0 : 0.5;
   const rMin = ladder[0],
     rMax = ladder[ladder.length - 1];
   const bpOf = (u: Unit) => {
@@ -432,7 +496,7 @@ function refine(ctx: Ctx, units: Unit[], rounds: number) {
       field.paintUnit(old, -1);
       const axis = ctx.mirror && !old.pair;
       let best = old,
-        bestValue = field.paintUnit(old, 1);
+        bestValue = field.paintUnit(old, 1) - dupCost * field.dup;
       field.paintUnit(old, -1);
       for (const dx of [-sigma, 0, sigma])
         for (const dy of axis ? [0] : [-sigma, 0, sigma])
@@ -444,7 +508,7 @@ function refine(ctx: Ctx, units: Unit[], rounds: number) {
             if (Math.hypot(u.x, u.y) + u.r > limit) continue;
             if (inReserve(ctx, u.x, u.y)) continue;
             if (bpOf(u) > bpOf(old) + ctx.bpLeft) continue;
-            const value = field.paintUnit(u, 1);
+            const value = field.paintUnit(u, 1) - dupCost * field.dup;
             field.paintUnit(u, -1);
             if (value > bestValue + 1e-6) {
               bestValue = value;
@@ -554,30 +618,8 @@ function scoreOf(covered: Uint8Array, target: Uint8Array, neutral: Uint8Array): 
 }
 
 /** Raster coverage of the true bubble circles (art offsets included). */
-function rasterOf(parts: readonly TankPart[], N: number, g: number): Uint8Array {
-  const H = N / 2,
-    out = new Uint8Array(N * N);
-  for (const p of parts) {
-    const circle = (bodyCircles as Record<string, { x: number; y: number; r: number }[]>)[
-      p.type
-    ]?.[0];
-    if (!circle) continue;
-    const cx = p.x + circle.x * p.scale,
-      cy = p.y + circle.y * p.scale,
-      r = circle.r * p.scale;
-    const j0 = Math.max(0, Math.ceil((cy - r) / g + H - 0.5)),
-      j1 = Math.min(N - 1, Math.floor((cy + r) / g + H - 0.5));
-    for (let j = j0; j <= j1; j++) {
-      const dy = (j + 0.5 - H) * g - cy,
-        h2 = r * r - dy * dy;
-      if (h2 < 0) continue;
-      const half = Math.sqrt(h2);
-      const i0 = Math.max(0, Math.ceil((cx - half) / g + H - 0.5)),
-        i1 = Math.min(N - 1, Math.floor((cx + half) / g + H - 0.5));
-      for (let i = i0; i <= i1; i++) out[j * N + i] = 1;
-    }
-  }
-  return out;
+function rasterOf(parts: readonly TankPart[], N: number, g: number) {
+  return rasterCircles(placedCircles(parts), N, g);
 }
 
 interface Attempt {
@@ -590,6 +632,7 @@ interface Attempt {
   covered: number;
   bp: number;
   score: FitScore;
+  overlap: number;
 }
 
 /** The family a bubble of this depth is drawn in. */
@@ -620,7 +663,7 @@ export function fitBubbles(mask: Mask, options: FitOptions = {}): FitResult {
   const reserve = options.reserve ?? [];
   const bpCap = buildPointsCap(tier);
   const bpBudget = Math.max(1, options.bpBudget ?? bpCap - (options.reserveBp ?? 0));
-  const maxParts = Math.min(400, options.maxBodyParts ?? 400);
+  const maxParts = Math.max(1, Math.min(400, options.maxParts ?? options.maxBodyParts ?? 400));
   const allowScale = options.allowScale !== false,
     minScale = options.minScale ?? 0.2;
   const sizes = (options.sizes ?? DEFAULT_SIZES).map(typeInfo);
@@ -641,6 +684,12 @@ export function fitBubbles(mask: Mask, options: FitOptions = {}): FitResult {
     }
   } else for (const s of [...sizes].sort((a, b) => a.r - b.r)) ladder.push(s.r);
   const ladderBp = ladder.map((r) => typeFor(r)!.info.bp);
+  // The main pass may be limited to bigger bubbles; the outline pass uses the whole ladder.
+  const mainLadder =
+    options.minRadius !== undefined && ladder.some((r) => r >= options.minRadius! - 1e-9)
+      ? ladder.filter((r) => r >= options.minRadius! - 1e-9)
+      : ladder;
+  const mainLadderBp = mainLadder.map((r) => typeFor(r)!.info.bp);
 
   // Neutral cells: the weapon spots.
   const neutral = new Uint8Array(N * N);
@@ -655,13 +704,13 @@ export function fitBubbles(mask: Mask, options: FitOptions = {}): FitResult {
     let target = mirror ? symmetrise(source, N) : source;
     target = thicken(target, N, g, thick);
     const depth = distanceTransform({ width: N, height: N, data: target });
-    const field = new Field(N, g, target, neutral, penalty);
+    const field = new Field(N, g, target, neutral, penalty, options.maxOverlap);
     const ctx: Ctx = {
       field,
       target,
       depth,
-      ladder,
-      ladderBp,
+      ladder: mainLadder,
+      ladderBp: mainLadderBp,
       mirror,
       limit: extentCap,
       reserve,
@@ -671,9 +720,14 @@ export function fitBubbles(mask: Mask, options: FitOptions = {}): FitResult {
     };
     const units = greedy(ctx);
     refine(ctx, units, Math.max(0, options.refine ?? 6));
-    field.resetFromCounts();
-    units.push(...greedy(ctx));
-    refine(ctx, units, 3);
+    if (!options.noOutline) {
+      // The outline pass: what is left of the budget goes to bubbles of any size.
+      field.resetFromCounts();
+      ctx.ladder = ladder;
+      ctx.ladderBp = ladderBp;
+      units.push(...greedy(ctx));
+      refine(ctx, units, 3);
+    }
 
     // Families by depth, then parts: big first so small bubbles sit on top.
     let maxDepth = 0;
@@ -714,6 +768,7 @@ export function fitBubbles(mask: Mask, options: FitOptions = {}): FitResult {
     const covered = bodyCells(parts).covered;
     const raster = rasterOf(parts, N, g);
     return {
+      overlap: overlapOfRaster(raster),
       parts,
       units,
       target,
@@ -722,7 +777,7 @@ export function fitBubbles(mask: Mask, options: FitOptions = {}): FitResult {
       thick,
       covered,
       bp: costs(parts).bp,
-      score: scoreOf(raster, target, neutral),
+      score: scoreOf(raster.cover, target, neutral),
     };
   };
 
@@ -802,12 +857,13 @@ export function fitBubbles(mask: Mask, options: FitOptions = {}): FitResult {
   );
   if (code.length > MAX_CODE_LENGTH)
     notes.push(`Code is ${code.length} long, over ${MAX_CODE_LENGTH}.`);
-  const rasterSource = scoreOf(rasterOf(result.parts, N, g), result.source, neutral);
+  const rasterSource = scoreOf(rasterOf(result.parts, N, g).cover, result.source, neutral);
 
   return {
     parts: result.parts,
     score: result.score,
     scoreSource: rasterSource,
+    overlap: result.overlap,
     tier: tankTier,
     requestedTier: tier,
     bodyCells: result.covered,

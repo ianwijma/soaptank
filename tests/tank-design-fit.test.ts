@@ -7,6 +7,7 @@ import { classFromPixelCount } from '../src/game/simulation/designer';
 import { bodyCells } from '../src/game/simulation/body-size';
 import { fitBubbles } from '../tools/tank-design/lib/fit-bubbles';
 import type { Mask } from '../tools/tank-design/lib/mask';
+import { overlapOfParts } from '../tools/tank-design/lib/overlap';
 
 /** A filled ellipse, taller than wide: 120 wide, 240 tall (its "up" is the long side). */
 function ellipse(width = 120, height = 240): Mask {
@@ -148,4 +149,27 @@ test('a slender shape is grown, with a note, to reach the tier', () => {
   const stuck = fitBubbles(bar, { tier: 7, mirror: 'y', autoThicken: false });
   expect(stuck.tier).toBeLessThan(7);
   expect(stuck.notes.some((n) => n.includes(`reached, not 7`))).toBe(true);
+});
+
+test('overlap is 1 - union / sum, and maxOverlap gives fewer, less overlapping parts', () => {
+  const plain = fitBubbles(ellipse(), { tier: 7, mirror: 'y' });
+  // Alone, maxOverlap packs more small bubbles to fill the gaps; with noOutline it has fewer parts.
+  const lean = fitBubbles(ellipse(), { tier: 7, mirror: 'y', maxOverlap: 0.1, noOutline: true });
+  expect(plain.overlap).toBeGreaterThan(0.5);
+  expect(lean.overlap).toBeLessThanOrEqual(0.12);
+  expect(lean.parts.length).toBeLessThan(plain.parts.length);
+  expect(lean.tier).toBe(7);
+  expect(lean.score.iou).toBeGreaterThan(0.9);
+  // The facts measure the same thing on their own raster.
+  expect(Math.abs(overlapOfParts(lean.parts) - lean.overlap)).toBeLessThan(0.03);
+});
+
+test('minRadius, noOutline and maxParts limit the parts', () => {
+  const plain = fitBubbles(ellipse(), { tier: 7, mirror: 'y' });
+  const noOutline = fitBubbles(ellipse(), { tier: 7, mirror: 'y', noOutline: true });
+  expect(noOutline.parts.length).toBeLessThan(plain.parts.length);
+  const big = fitBubbles(ellipse(), { tier: 7, mirror: 'y', minRadius: 20, noOutline: true });
+  expect(Math.min(...big.parts.map((p) => p.radius * p.scale))).toBeGreaterThanOrEqual(19);
+  const few = fitBubbles(ellipse(), { tier: 7, mirror: 'y', maxParts: 20 });
+  expect(few.parts.length).toBeLessThanOrEqual(20);
 });

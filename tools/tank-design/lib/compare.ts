@@ -90,7 +90,7 @@ export function compareSvg(input: CompareInput): string {
   const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
   const lines = [
     `${input.name}  |  tier ${fit.tier} (asked ${fit.requestedTier})  |  mirror ${fit.mirror}  |  forward = ${fit.orient === 'up' ? 'picture up' : 'picture right'}`,
-    `IoU ${pct(s.iou)}  precision ${pct(s.precision)}  recall ${pct(s.recall)}  (vs plain picture: IoU ${pct(o.iou)})`,
+    `IoU ${pct(s.iou)}  precision ${pct(s.precision)}  recall ${pct(s.recall)}  (vs plain picture: IoU ${pct(o.iou)})  |  overlap ${pct(fit.overlap)}`,
     `${fit.parts.length} parts  |  BP ${fit.bp}/${fit.bpBudget}  |  ${fit.bodyCells} body cells  |  extent ${fit.extent.toFixed(0)}/${fit.ring}${fit.thickenPx > 0 ? `  |  grown ${fit.thickenPx.toFixed(1)} px` : ''}`,
   ];
   const text = lines

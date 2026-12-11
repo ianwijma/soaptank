@@ -1,5 +1,5 @@
 import type { Rgb, TankShape } from '../../../src/game/render/tank-shapes';
-import { tankShapes } from '../../../src/game/render/tank-shapes';
+import { TankPose, tankShapes } from '../../../src/game/render/tank-shapes';
 import type { TankDesign } from '../../../src/game/core/types';
 
 /*
@@ -58,14 +58,28 @@ export function tankGroup(
   pxPerUnit: number,
   ring?: number,
 ): string {
+  return shapesGroup(tankShapes(design), cx, cy, pxPerUnit, ring);
+}
+
+function shapesGroup(
+  shapes: TankShape[],
+  cx: number,
+  cy: number,
+  pxPerUnit: number,
+  ring?: number,
+): string {
   const ringSvg = ring
     ? `<circle cx="0" cy="0" r="${num(ring)}" fill="none" stroke="#7f8ea3" stroke-opacity="0.45" stroke-width="${num(1 / pxPerUnit)}" stroke-dasharray="${num(6 / pxPerUnit)} ${num(4 / pxPerUnit)}"/>`
     : '';
-  return `<g transform="translate(${num(cx)} ${num(cy)}) scale(${num(pxPerUnit)})">${ringSvg}${tankShapes(design).map(shapeSvg).join('')}</g>`;
+  return `<g transform="translate(${num(cx)} ${num(cy)}) scale(${num(pxPerUnit)})">${ringSvg}${shapes.map(shapeSvg).join('')}</g>`;
 }
 
-/** A standalone SVG of one tank. */
-export function tankSvg(design: Pick<TankDesign, 'parts'>, options: TankSvgOptions = {}): string {
+/** The body of one picture (background, tank, label) at the origin of a `size` square. */
+function pictureBody(
+  shapes: TankShape[],
+  design: Pick<TankDesign, 'parts'>,
+  options: TankSvgOptions,
+): string {
   const size = options.size ?? 512;
   const label = options.label ?? [];
   const labelHeight = label.length ? label.length * 16 + 10 : 0;
@@ -80,5 +94,61 @@ export function tankSvg(design: Pick<TankDesign, 'parts'>, options: TankSvgOptio
         `<text x="${size / 2}" y="${drawn + 16 + i * 16}" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#e6edf5">${esc(line)}</text>`,
     )
     .join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${background}${tankGroup(design, size / 2, drawn / 2, pxPerUnit, options.ring)}${text}</svg>`;
+  return `${background}${shapesGroup(shapes, size / 2, drawn / 2, pxPerUnit, options.ring)}${text}`;
+}
+
+/** A standalone SVG of one tank. */
+export function tankSvg(design: Pick<TankDesign, 'parts'>, options: TankSvgOptions = {}): string {
+  const size = options.size ?? 512;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${pictureBody(tankShapes(design), design, options)}</svg>`;
+}
+
+/**
+ * The tank at `frames` poses, `step` game frames apart (frame 1, 1 + step, ...), as shapes. Pure and
+ * deterministic: `TankPose.step()` advances the animation by one frame, nothing reads a clock.
+ */
+export function tankFrames(
+  design: Pick<TankDesign, 'parts'>,
+  frames: number,
+  step: number,
+): TankShape[][] {
+  const pose = new TankPose(design);
+  const out: TankShape[][] = [];
+  for (let i = 0; i < Math.max(1, frames); i++) {
+    out.push(pose.shapes());
+    for (let k = 0; k < step; k++) pose.step();
+  }
+  return out;
+}
+
+/** One standalone SVG per frame of `tankFrames` (same scale in all). */
+export function tankFrameSvgs(
+  design: Pick<TankDesign, 'parts'>,
+  frames: number,
+  step: number,
+  options: TankSvgOptions = {},
+): string[] {
+  const size = options.size ?? 512;
+  return tankFrames(design, frames, step).map(
+    (shapes) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${pictureBody(shapes, design, options)}</svg>`,
+  );
+}
+
+/** The frames side by side in one SVG (frame i at x = i * size). */
+export function tankStripSvg(
+  design: Pick<TankDesign, 'parts'>,
+  frames: number,
+  step: number,
+  options: TankSvgOptions = {},
+): string {
+  const size = options.size ?? 512;
+  const all = tankFrames(design, frames, step);
+  const body = all
+    .map(
+      (shapes, i) =>
+        `<g transform="translate(${i * size} 0)">${pictureBody(shapes, design, options)}</g>`,
+    )
+    .join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size * all.length}" height="${size}" viewBox="0 0 ${size * all.length} ${size}">${body}</svg>`;
 }

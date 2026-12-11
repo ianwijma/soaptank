@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import sharp from 'sharp';
 import { contactSheetSvg, tankLabels, type SheetItem } from './lib/contact-sheet';
-import { tankSvg } from './lib/render-svg';
+import { tankFrameSvgs, tankStripSvg, tankSvg } from './lib/render-svg';
 import { parseItems, parseRowBreaks } from './lib/sheet-spec';
 import { tankFacts } from './lib/tank-facts';
 import {
@@ -26,6 +26,7 @@ import {
 
 const USAGE = `Usage:
   bun run tank:render <id|code|file.json> [--out x.png] [--size 512] [--ring] [--facts]
+  bun run tank:render <id|code|file.json> --frames 8 --step 5 --out x.webp   (or --strip --out x.png)
   bun run tank:render --sheet players|enemies|bosses|all --out x.png
   bun run tank:render --ids a,b,c [--files a.json,b.json] --out x.png
   bun run tank:render --items id:Dreadnought,file:a.json,id:Eclipse [--row-breaks 1,2] --out x.png
@@ -35,7 +36,19 @@ const USAGE = `Usage:
   JSON parts: "key" names a part; "twin" is a key or an index in "parts"; twins must be
     reciprocal groups of 2 to 4 (reported in facts.valid). "mirror": true adds a copy mirrored
     across y=0 (y -> -y, rotation -> -rotation) twinned with it; a part on y=0 gets no copy.
-  Facts: bodyCells (the cells the game turns into the tier) and tierRange (that tier's cell range).
+  "limbs": runs of parts along a path, expanded after "parts" (keys <key>-<i>):
+    { "path": [[x,y],...], "kind": "tentacle"|"smooth-tentacle"|"bubbles"|"wiggle",
+      "scale": n|[start,end], "type": 1002, "radius": [r0,r1], "gap": 0, "mirror": true, "key": "tailL" }
+    tentacle = part 1503 (41.8 px long at scale 1), smooth-tentacle = 1504 (45.55 px), wiggle = 1501
+    (13.1 px). Their art points to -x with the base at the part origin, so each part sits with its
+    base where the last one ended and turns by (path direction + 180 degrees). bubbles = a chain of
+    "type" bubbles whose radius runs r0 -> r1, touching (or "gap" px apart). Scale is 0.1 to 3.
+    "mirror": true adds y-mirrored twins of every part. See lib/limbs.ts.
+  Animation: --frames N [--step K] renders N frames K game frames apart (default 5), as an
+    animated WebP (--out x.webp), or all frames side by side in one image with --strip (--out x.png).
+  Facts: bodyCells (the cells the game turns into the tier) and tierRange (that tier's cell range);
+    overlap (1 - union / sum of body circle areas), maxCentre (largest |x| or |y| of any part centre;
+    tiers 5 and up allow 283.5), bodyExtent (as extent, body parts only), weaponScaleRange.
   Code: --code prints the tank code (as the editor loads it); --code-out file.txt writes it.
   A tank JSON with both "code" and "parts" uses "parts"; a differing code is ignored with a
   warning on stderr.
@@ -44,7 +57,7 @@ const USAGE = `Usage:
 const args = process.argv.slice(2);
 const flags = new Map<string, string>();
 const positional: string[] = [];
-const BOOLEAN = new Set(['ring', 'facts', 'same-scale', 'code']);
+const BOOLEAN = new Set(['ring', 'facts', 'same-scale', 'code', 'strip']);
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
   if (arg.startsWith('--')) {
@@ -176,14 +189,31 @@ async function single() {
   const size = Number(flag('size') ?? 512);
   const ring = flag('ring') ? facts.ring : undefined;
   const out = flag('out');
-  if (out) {
-    const svg = tankSvg(tank.design, {
-      size,
-      ring,
-      background: '#101a2b',
-      label: tankLabels(tank.name, facts).slice(0, 3),
-    });
-    await writeImage(svg, out);
+  const drawing = {
+    size,
+    ring,
+    background: '#101a2b',
+    label: tankLabels(tank.name, facts).slice(0, 3),
+  };
+  const frames = flag('frames') ? Math.max(1, Math.floor(Number(flag('frames')))) : 0;
+  const step = Math.max(1, Math.floor(Number(flag('step') ?? 5)));
+  if (out && frames) {
+    if (flag('strip')) await writeImage(tankStripSvg(tank.design, frames, step, drawing), out);
+    else if (out.endsWith('.webp')) {
+      // Every frame as a PNG, then joined as the pages of an animated WebP (frame time 1/12 s).
+      const pages = await Promise.all(
+        tankFrameSvgs(tank.design, frames, step, drawing).map((svg) =>
+          sharp(Buffer.from(svg)).png().toBuffer(),
+        ),
+      );
+      mkdirSync(dirname(out), { recursive: true });
+      await sharp(pages, { join: { animated: true } })
+        .webp({ loop: 0, delay: new Array(frames).fill(83) })
+        .toFile(out);
+      console.error(`wrote ${out}`);
+    } else fail('--frames needs --out x.webp (animated) or --strip with a .png/.svg --out.');
+  } else if (out) {
+    await writeImage(tankSvg(tank.design, drawing), out);
   }
   if (flag('facts-out')) writeJson(flag('facts-out')!, facts);
   if (flag('facts')) console.log(JSON.stringify(facts, null, 2));

@@ -11,6 +11,7 @@ import { decodeBuildCode, encodeBuildCode, isBuildCode } from '../../../src/game
 import type { TankDesign, TankPart } from '../../../src/game/core/types';
 import { AVATARS, BOSSES, ENEMIES } from '../../../src/game/data/catalog';
 import { tankStats } from '../../../src/game/simulation/tank-stats';
+import { expandLimbs, type Limb } from './limbs';
 
 /*
  * Pure: turns a tanks.json id, a tank code or a parsed tank JSON object into one design. No fs.
@@ -114,6 +115,8 @@ interface TankJson {
   tier?: number;
   code?: string;
   parts?: JsonPart[];
+  /** Runs of parts along a path; expanded after "parts" (see lib/limbs.ts). */
+  limbs?: Limb[];
 }
 
 /**
@@ -165,9 +168,10 @@ function fromObject(json: TankJson): LoadedTank {
   let design: TankDesign;
   let warning: string | undefined;
   const code = typeof json.code === 'string' ? json.code.trim() : '';
-  if (Array.isArray(json.parts)) {
-    // "parts" wins over "code" when both are given.
-    design = designOf(name, partsFromJson(json.parts), json.avatar ?? true);
+  if (Array.isArray(json.parts) || Array.isArray(json.limbs)) {
+    // "parts" (with "limbs" expanded after them) wins over "code" when both are given.
+    const listed = [...(json.parts ?? []), ...expandLimbs(json.limbs ?? [])];
+    design = designOf(name, partsFromJson(listed), json.avatar ?? true);
     if (code && !sameCode(code, design))
       warning = 'code ignored, parts used (the code differs from the parts)';
   } else if (code) design = designFromCode(code, name);

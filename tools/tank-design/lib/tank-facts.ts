@@ -5,6 +5,7 @@ import { costs, enemyGunBudget, gunBudget, partById } from '../../../src/game/da
 import { validateBuild } from '../../../src/game/simulation/designer';
 import { bodyCells } from '../../../src/game/simulation/body-size';
 import { tankStats } from '../../../src/game/simulation/tank-stats';
+import { overlapOfParts } from './overlap';
 
 /*
  * Pure: numbers about a tank design. "valid" lists the problems the game's own save check finds
@@ -37,6 +38,14 @@ export interface TankFacts {
   ring: number;
   /** Largest `|position| + radius * scale` of any body part; weapon parts count `|position|` only. */
   extent: number;
+  /** Largest `|position| + radius * scale` of the body parts only (weapons left out). */
+  bodyExtent: number;
+  /** Largest |x| or |y| of any part's centre. Tier 5 and up allow at most 283.5 (the square). */
+  maxCentre: number;
+  /** `1 - union / sum` of the body circle areas (0 = no overlap), measured on a 1.5 px raster. */
+  overlap: number;
+  /** Smallest and largest scale of the weapon parts (the editor allows 0.25 to 3), or null. */
+  weaponScaleRange: [number, number] | null;
   bodyTypes: Record<string, number>;
   weapons: Record<string, number>;
   /** Every part has a twin of its type at the same x and the opposite y, within 0.5 px. */
@@ -151,6 +160,17 @@ export function tankFacts(design: TankDesign): TankFacts {
     bpCap: buildPointsCap(tier),
     ring,
     extent: Math.round(extent * 10) / 10,
+    bodyExtent:
+      Math.round(Math.max(0, ...body.map((p) => Math.hypot(p.x, p.y) + p.radius * p.scale)) * 10) /
+      10,
+    maxCentre:
+      Math.round(
+        Math.max(0, ...design.parts.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))) * 10,
+      ) / 10,
+    overlap: Math.round(overlapOfParts(design.parts) * 1000) / 1000,
+    weaponScaleRange: weapons.length
+      ? [Math.min(...weapons.map((p) => p.scale)), Math.max(...weapons.map((p) => p.scale))]
+      : null,
     bodyTypes: count(body.map((p) => p.type)),
     weapons: count(weapons.map((p) => p.type)),
     mirrorSymmetric: isMirrorSymmetric(design.parts),
