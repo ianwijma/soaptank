@@ -286,8 +286,9 @@ export function EnemySourcesScreen({
               {pool.names.length > CHIPS ? <li>+ {pool.names.length - CHIPS} more</li> : null}
             </ul>
             <p className="sources-note">
-              A wave that no chosen tank fits uses a built-in tank instead. The run keeps these
-              choices until it ends.
+              Normal waves use only the chosen tanks; a wave that none fits uses the one that fits
+              best. Wave arenas and the Hive Mother&apos;s escorts are always built-in. The run
+              keeps these choices until it ends.
             </p>
           </div>
         </div>

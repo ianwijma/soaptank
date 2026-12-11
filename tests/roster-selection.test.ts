@@ -4,7 +4,13 @@ import { Random } from '../src/game/core/math';
 import { tankRosterIdentity } from '../src/game/core/tank-identity';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import rules from '../src/game/data/rules.json';
-import { availableWaves, matchesRule, rollWave, UnitRoster } from '../src/game/simulation/waves';
+import {
+  availableWaves,
+  matchesRule,
+  rollWave,
+  ruleFit,
+  UnitRoster,
+} from '../src/game/simulation/waves';
 import { World } from '../src/game/simulation/world';
 
 // Characterization: these pin today's seeded selections exactly. A change in any
@@ -65,6 +71,94 @@ test('a built-in kept for a tier 7 wave rolled first does not stay beside a comm
   roster.tanksFor('Tier7Unit');
   roster.update(1, true);
   expect(names(roster.units.get('Tier7Unit')!)).toEqual(['Community seven']);
+});
+
+// Decision 68: a run uses only the chosen sources. One community tank and no built-in ones
+// means every enemy of every wave is that tank, from the first wave on.
+test('a single community tank with no built-in tanks fills every wave from the first', () => {
+  const base = ENEMIES.find((tank) => tank.name === 'Horned Tank')!;
+  const only = { ...base, id: 'L10000010', name: 'Only community', avatar: false };
+  for (let seed = 1; seed <= 10; seed++) {
+    const rng = new Random(seed);
+    const roster = new UnitRoster(rng, [only], 'community');
+    for (let field = 0; field < 60; field++) {
+      const distance = field * 0.6;
+      roster.update(distance, field >= 30);
+      const wave = rollWave(distance, rng, [only], roster, field >= 30 ? {} : undefined);
+      expect(wave.designs.length).toBeGreaterThan(0);
+      expect(new Set(names(wave.designs))).toEqual(new Set(['Only community']));
+    }
+    for (const list of roster.units.values()) expect(names(list)).toEqual(['Only community']);
+  }
+});
+
+test('with community tanks only, a gap takes the chosen tank that fits the rule best', () => {
+  const rule = rules.HeavyMiniBoss as (typeof rules)[keyof typeof rules];
+  const near = ENEMIES.find((tank) => tank.name === 'Loki')!;
+  const far = ENEMIES.find((tank) => tank.name === 'Whispy')!;
+  const close = { ...near, id: 'L10000011', name: 'Close fit', avatar: false };
+  const poor = { ...far, id: 'L10000012', name: 'Poor fit', avatar: false };
+  expect(matchesRule(close, rule) || matchesRule(poor, rule)).toBe(false);
+  expect(ruleFit(close, rule)).toBeGreaterThan(ruleFit(poor, rule));
+  // One close fit among six poor ones: a random pick would take a poor one most of the time.
+  const poors = Array.from({ length: 6 }, (_, i) => ({ ...poor, id: `L1000002${i}` }));
+  for (let seed = 1; seed <= 30; seed++) {
+    const roster = new UnitRoster(new Random(seed), [...poors, close], 'community');
+    for (let i = 0; i < 5; i++)
+      expect(names(roster.tanksFor('HeavyMiniBoss'))).toEqual(['Close fit']);
+  }
+});
+
+// A stand-in under any key, not only the after-boss ones, gives way to the load of its batch.
+test('community only keeps no stand-in under a key, so each key holds only tanks its rule fits', () => {
+  const base = ENEMIES.find((tank) => tank.name === 'Horned Tank')!;
+  const locals = [0, 1].map((i) => ({ ...base, id: `L1000003${i}`, name: `Horned ${i}` }));
+  for (let seed = 1; seed <= 20; seed++) {
+    const roster = new UnitRoster(new Random(seed), locals, 'community');
+    // OpenFighter loads at distance 7; TinyDeadHead fits neither tank.
+    for (const key of ['OpenFighter', 'TinyDeadHead']) {
+      expect(roster.tanksFor(key)).toHaveLength(1);
+      expect(roster.units.has(key)).toBe(false);
+    }
+    for (const distance of [1, 3, 7, 9, 12, 17, 20, 30, 31]) roster.update(distance);
+    expect(roster.units.has('TinyDeadHead')).toBe(false);
+    expect(roster.units.get('OpenFighter')!.length).toBeGreaterThan(0);
+    for (const [key, list] of roster.units)
+      for (const tank of list)
+        expect(matchesRule(tank, rules[key as keyof typeof rules])).toBe(true);
+  }
+});
+
+test('a community run restored from a snapshot goes on exactly as the unbroken run', () => {
+  const base = ENEMIES.find((tank) => tank.name === 'Horned Tank')!;
+  const locals = [0, 1].map((i) => ({ ...base, id: `L1000004${i}`, name: `Horned ${i}` }));
+  const play = (roster: UnitRoster, rng: Random, from: number, to: number) => {
+    const waves: string[][] = [];
+    for (let field = from; field < to; field++) {
+      const distance = field * 0.6;
+      roster.update(distance);
+      waves.push(names(rollWave(distance, rng, locals, roster).designs));
+    }
+    return waves;
+  };
+  for (let seed = 1; seed <= 10; seed++) {
+    const rng = new Random(seed);
+    const unbroken = new UnitRoster(rng, locals, 'community');
+    const first = play(unbroken, rng, 0, 8);
+    // The save is taken before distance 7, while waves still ask for keys not loaded yet.
+    const saved = structuredClone(unbroken.snapshot());
+    const savedState = rng.state;
+    const rest = play(unbroken, rng, 8, 60);
+    const replay = new Random(seed);
+    const before = new UnitRoster(replay, locals, 'community');
+    expect(play(before, replay, 0, 8)).toEqual(first);
+    const resumedRng = new Random(1);
+    const resumed = new UnitRoster(resumedRng, locals, 'community');
+    resumed.restore(saved);
+    resumedRng.state = savedState;
+    expect(play(resumed, resumedRng, 8, 60)).toEqual(rest);
+    expect(table(resumed)).toEqual(table(unbroken));
+  }
 });
 
 test('seed 781 loads the initial batch, then the seven and ten batches, then seventeen', () => {
@@ -180,14 +274,21 @@ test.skip('mixed mode picks uniformly from the matching tanks, saved and built-i
   expect(local / total).toBeLessThan(0.45);
 });
 
-test('community mode picks only saved tanks where one fits, and built-in ones elsewhere', () => {
+test('community mode picks only saved tanks, also where none fits (decision 68)', () => {
   const locals = fighters(2);
   const { local, total } = shareOf('community', locals);
   expect(total).toBeGreaterThan(0);
   expect(local).toBe(total);
-  // A key no saved tank fits is filled when a wave asks for it, with a built-in tank.
+  // A key no saved tank fits is filled when a wave asks for it, with the saved tank that fits best.
   const roster = new UnitRoster(new Random(5), locals, 'community');
   expect(roster.units.get('TinyDeadHead')).toBeUndefined();
+  const list = roster.tanksFor('TinyDeadHead');
+  expect(list).toHaveLength(1);
+  expect(locals).toContain(list[0]);
+});
+
+test('community mode with no community tank in the pool keeps the built-in fallback', () => {
+  const roster = new UnitRoster(new Random(5), [], 'community');
   const list = roster.tanksFor('TinyDeadHead');
   expect(list).toHaveLength(1);
   expect(ENEMIES).toContain(list[0]);
