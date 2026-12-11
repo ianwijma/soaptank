@@ -1575,7 +1575,7 @@ export class World {
     if (classId < 7) return defaultUpgradeTank(library, classId, level);
     return (
       defaultUpgradeTank(this.avatarLibrary, classId, level) ??
-      builtinHighTierTank(AVATARS, classId, level, this.rng) ??
+      builtinHighTierTank(AVATARS, classId, level, this.rng, this.player.design.id) ??
       defaultUpgradeTank(library, classId, level)
     );
   }

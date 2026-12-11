@@ -3,6 +3,7 @@ import { buildPointsCap, TIERS } from '../../../src/game/core/tiers';
 import type { TankDesign } from '../../../src/game/core/types';
 import { costs, enemyGunBudget, gunBudget, partById } from '../../../src/game/data/catalog';
 import { validateBuild } from '../../../src/game/simulation/designer';
+import { editorSaveCheck } from '../../../src/game/simulation/editor-validation';
 import { bodyCells } from '../../../src/game/simulation/body-size';
 import { tankStats } from '../../../src/game/simulation/tank-stats';
 import { overlapOfParts } from './overlap';
@@ -143,6 +144,12 @@ export function tankFacts(design: TankDesign): TankFacts {
   // The stored class decides the caps in the game's own check; a design without one reads as computed.
   const checked = { ...design, classId: design.classId || tier };
   const valid = [...validateBuild(checked, 8, 8), ...twinProblems(design.parts)];
+  // The editor's own Save check (placement area and ring), the function Save uses, not a copy of it.
+  const placement = editorSaveCheck(design.parts, tier, 8);
+  if (placement.invalid.length)
+    valid.push(
+      `${placement.message} (${placement.invalid.length} part${placement.invalid.length > 1 ? 's' : ''}).`,
+    );
   if (design.classId && design.classId !== tier)
     valid.push(`Stored class ${design.classId} but the body computes to tier ${tier}.`);
   const max = CLASS_PIXELS[tier - 1];

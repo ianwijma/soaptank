@@ -341,7 +341,7 @@ describe('what a list holds', () => {
     const { connection, get } = setup();
     const ann = addUser(connection, { handle: 'ann' });
     // The Manta's body with one light weapon: tier 7, and the weapon points fit level 6.
-    const build = decodeBuildCode(AVATARS.find((tank) => tank.id === 'A10000070')!.sourceCode!);
+    const build = decodeBuildCode(AVATARS.find((tank) => tank.id === 'A10000078')!.sourceCode!);
     let kept = false;
     const code = encodeBuildCode({
       ...build,

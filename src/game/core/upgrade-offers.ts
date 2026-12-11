@@ -32,13 +32,15 @@ export function upgradeClasses(currentClass: number, limit?: number) {
 /**
  * The built-in tank offered for tier 7 or 8 (decision 64): one of the built-in tanks of this class
  * whose gun points are at or under the level's budget and whose parts the level has unlocked,
- * picked with the given rule rng. Null when the class is below 7 or nothing is eligible.
+ * picked with the given rule rng. Null when the class is below 7 or nothing is eligible. The tank
+ * with the id `excludeId` (the one the player drives) is never picked while another is eligible.
  */
 export function builtinHighTierTank(
   builtins: readonly TankDesign[],
   classId: number,
   level: number,
   rng: Random,
+  excludeId?: string,
 ) {
   if (classId < 7) return null;
   const budget = GUN_BUDGET[classId - 1]?.[level - 1] ?? 0;
@@ -49,7 +51,9 @@ export function builtinHighTierTank(
       costs(tank.parts).gp <= budget &&
       avatarLibraryTier(tank) <= level,
   );
-  return eligible.length ? rng.pick(eligible) : null;
+  const others = eligible.filter((tank) => tank.id !== excludeId);
+  const pool = others.length ? others : eligible;
+  return pool.length ? rng.pick(pool) : null;
 }
 
 /** Default-tank lookup: exact class/GP/tier, newest matching profile record first. */

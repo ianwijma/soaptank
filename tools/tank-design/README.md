@@ -21,7 +21,7 @@ Run either without arguments for the full usage text.
 bun run tank:render <id|code|file.json> [--out x.png] [--size 512] [--ring] [--facts]
 bun run tank:render --sheet players|enemies|bosses|all --out x.png
 bun run tank:render --ids a,b --files a.json,b.json --out x.png
-bun run tank:render --items id:Dreadnought,file:a.json@A,id:Eclipse --row-breaks 1,2 --out x.png
+bun run tank:render --items id:Manta,file:a.json@A,id:Maelstrom --row-breaks 1,2 --out x.png
 ```
 
 - `--items` keeps order and mixes ids and files (a bare entry is an id). `@label` after an entry (text after the last `@`) shows as the first label line: A/B versions side by side.

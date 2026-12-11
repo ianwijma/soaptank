@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { AVATARS, ENEMIES } from '../src/game/data/catalog';
+import { editorSaveCheck } from '../src/game/simulation/editor-validation';
 import {
   contactSheetSvg,
   sheetRows,
@@ -16,13 +17,13 @@ import {
   loadTank,
 } from '../tools/tank-design/lib/tank-load';
 
-const maelstrom = AVATARS.find((t) => t.id === 'A10000074')!;
+const maelstrom = AVATARS.find((t) => t.id === 'A10000082')!;
 
 test('loadTank resolves an id, a name, a code and a tank JSON', () => {
-  const byId = loadTank('A10000074');
+  const byId = loadTank('A10000082');
   expect(byId.name).toBe('Maelstrom');
   expect(byId.tier).toBe(8);
-  expect(loadTank('maelstrom').design.id).toBe('A10000074');
+  expect(loadTank('maelstrom').design.id).toBe('A10000082');
   const byCode = loadTank(maelstrom.sourceCode!);
   expect(byCode.design.parts).toHaveLength(maelstrom.parts.length);
   expect(byCode.tier).toBe(8);
@@ -65,7 +66,7 @@ test('a tank JSON with both parts and code uses the parts and warns when they di
 
 test('tankFacts counts a built-in tank and finds it valid', () => {
   // Manta: the one new tier 7 tank whose extent stays inside the tier ring (most tier 8 ones do not).
-  const f = tankFacts(AVATARS.find((t) => t.id === 'A10000070')!);
+  const f = tankFacts(AVATARS.find((t) => t.id === 'A10000078')!);
   expect(f.tier).toBe(7);
   expect(f.parts).toBe(76);
   expect(f.bodyParts + Object.values(f.weapons).reduce((a, b) => a + b, 0)).toBe(f.parts);
@@ -74,6 +75,20 @@ test('tankFacts counts a built-in tank and finds it valid', () => {
   expect(f.extent).toBeLessThanOrEqual(f.ring);
   expect(f.valid).toEqual([]);
   expect(Object.keys(f.bodyTypes).length).toBeGreaterThan(0);
+});
+
+test('facts use the editor Save check: a weapon at x = 283.54 is not valid', () => {
+  const manta = AVATARS.find((t) => t.id === 'A10000078')!;
+  const moved = {
+    ...manta,
+    parts: manta.parts.map((p) => (p.type >= 2000 ? { ...p, x: 283.54 } : p)),
+  };
+  const f = tankFacts(moved);
+  expect(f.maxCentre).toBe(283.5);
+  const check = editorSaveCheck(moved.parts, f.tier, 8);
+  expect(check.blocked).toBe(true);
+  expect(f.valid.join()).toContain(check.message);
+  expect(tankFacts(manta).valid).toEqual([]);
 });
 
 test('every built-in tank has facts, and the checked ones are valid', () => {
