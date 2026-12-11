@@ -28,7 +28,7 @@ import { killMountedShield } from './shields';
 import { MainEffects } from './main-effects';
 import { ScreenShake } from './screen-shake';
 import { RunPartUnlocks } from '../core/part-unlocks';
-import { defaultUpgradeTank, upgradeClasses } from '../core/upgrade-offers';
+import { builtinHighTierTank, defaultUpgradeTank, upgradeClasses } from '../core/upgrade-offers';
 import { ProfileClassAllowance } from '../core/profile-class';
 import type {
   CollisionTest,
@@ -1547,7 +1547,7 @@ export class World {
       // advances the random stream; both routes reach the default tank since online
       // search is unavailable.
       this.rng.int(1, 2);
-      const tank = defaultUpgradeTank(library, classId, level);
+      const tank = this.offerTank(library, classId, level);
       // The lookup matches by stored class, gun points and tier only; a tank above the level's
       // class limit (a saved tier 3 body at level 1) is not an offer.
       if (tank && this.withinClassLimit(tank)) offers.push(tank);
@@ -1557,7 +1557,7 @@ export class World {
     // is offered then, the lookup a fresh profile uses for the level's own class. It draws no
     // random numbers. Level 0 has no default tank (no upgrade happens there).
     if (!offers.length) {
-      const fallback = defaultUpgradeTank(
+      const fallback = this.offerTank(
         library,
         classLimitForLevel(level, this.firstBossBeaten),
         level,
@@ -1565,6 +1565,19 @@ export class World {
       if (fallback) offers.push(fallback);
     }
     return offers;
+  }
+  /**
+   * The offer for one class: the default tank of the lookup, except for tier 7 and 8, where a
+   * saved tank of the run's library with the exact budget still wins and otherwise a built-in tank
+   * at or under the budget is picked with the rule rng (decision 64).
+   */
+  private offerTank(library: readonly TankDesign[], classId: number, level: number) {
+    if (classId < 7) return defaultUpgradeTank(library, classId, level);
+    return (
+      defaultUpgradeTank(this.avatarLibrary, classId, level) ??
+      builtinHighTierTank(AVATARS, classId, level, this.rng) ??
+      defaultUpgradeTank(library, classId, level)
+    );
   }
   /**
    * Every tank the player can use at the current level (plan, workstream H, "Usable"): the built-in

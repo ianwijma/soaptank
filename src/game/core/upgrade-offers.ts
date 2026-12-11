@@ -2,6 +2,7 @@ import { GUN_BUDGET } from './constants';
 import type { TankDesign } from './types';
 import { costs, PART_BY_ID } from '../data/catalog';
 import { PLAYER_MAX_CLASS } from './tiers';
+import type { Random } from './math';
 
 /** This tier is cached when an avatar enters its local library. */
 export function avatarLibraryTier(tank: TankDesign) {
@@ -26,6 +27,29 @@ export function upgradeClasses(currentClass: number, limit?: number) {
   const classes = [currentClass - 1, currentClass, currentClass + 1];
   if (limit !== undefined && limit >= 7 && limit > currentClass + 1) classes.push(limit);
   return classes.filter((id) => id > 0 && id <= PLAYER_MAX_CLASS);
+}
+
+/**
+ * The built-in tank offered for tier 7 or 8 (decision 64): one of the built-in tanks of this class
+ * whose gun points are at or under the level's budget and whose parts the level has unlocked,
+ * picked with the given rule rng. Null when the class is below 7 or nothing is eligible.
+ */
+export function builtinHighTierTank(
+  builtins: readonly TankDesign[],
+  classId: number,
+  level: number,
+  rng: Random,
+) {
+  if (classId < 7) return null;
+  const budget = GUN_BUDGET[classId - 1]?.[level - 1] ?? 0;
+  const eligible = builtins.filter(
+    (tank) =>
+      tank.avatar &&
+      tank.classId === classId &&
+      costs(tank.parts).gp <= budget &&
+      avatarLibraryTier(tank) <= level,
+  );
+  return eligible.length ? rng.pick(eligible) : null;
 }
 
 /** Default-tank lookup: exact class/GP/tier, newest matching profile record first. */

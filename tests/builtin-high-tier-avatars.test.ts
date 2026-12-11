@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { AVATARS, costs, gunBudget, STARTER } from '../src/game/data/catalog';
 import { RunPartUnlocks } from '../src/game/core/part-unlocks';
 import { buildPointsCap } from '../src/game/core/tiers';
-import { defaultUpgradeTank } from '../src/game/core/upgrade-offers';
+import { builtinHighTierTank, defaultUpgradeTank } from '../src/game/core/upgrade-offers';
+import { Random } from '../src/game/core/math';
 import { validateBuild } from '../src/game/simulation/designer';
 import { playStats } from '../src/game/simulation/play-stats';
 import { usableTanks } from '../src/game/simulation/usable-tanks';
@@ -52,14 +53,40 @@ test('they use the new weapons, Singularity only from level 8', () => {
   expect(tank('A10000074').parts.some((part) => part.type === 3020)).toBe(true);
 });
 
-test('the default tank of a tier and level is the one built for it', () => {
+test('the exact-budget default tank of a tier and level is the one built for it', () => {
   for (const { id, tier, level, offered } of NEW)
     if (offered) expect(defaultUpgradeTank(AVATARS, tier, level)?.id).toBe(id);
   // Nothing of these tiers exists below level 7.
   expect(defaultUpgradeTank(AVATARS, 7, 6)).toBeNull();
-  // Open question to the owner: which built-ins fill the other slots (decision 61).
   expect(defaultUpgradeTank(AVATARS, 8, 7)).toBeNull();
   expect(defaultUpgradeTank(AVATARS, 7, 8)).toBeNull();
+});
+
+// Decision 64: any built-in tank of the tier at or under the level's budget, drawn with the rng.
+test('the built-in pick is eligible by budget and level, and deterministic per seed', () => {
+  const pick = (tier: number, level: number, seed: number) =>
+    builtinHighTierTank(AVATARS, tier, level, new Random(Math.imul(seed, 2654435761) >>> 0))?.id ??
+    null;
+  expect(pick(6, 7, 1)).toBeNull();
+  expect(pick(7, 6, 1)).toBeNull();
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 200; seed++) {
+    for (const [tier, level] of [
+      [7, 7],
+      [7, 8],
+      [8, 7],
+      [8, 8],
+    ] as const) {
+      const id = pick(tier, level, seed);
+      expect(id).toBe(pick(tier, level, seed));
+      if (!id) continue;
+      seen.add(id);
+      const design = tank(id);
+      expect(design.classId).toBe(tier);
+      expect(costs(design.parts).gp).toBeLessThanOrEqual(gunBudget(tier, level));
+    }
+  }
+  expect([...seen].sort()).toEqual(NEW.map((entry) => entry.id).sort());
 });
 
 test('they are usable from their level, and never at level 6', () => {
@@ -104,22 +131,46 @@ test('the level 7 and level 8 upgrade offers hold the new tanks', () => {
   levelUp(world);
   expect(world.progression.level).toBe(7);
   expect(world.offers.map((offer) => offer.id)).toContain('A10000071');
-  // Open question to the owner: which built-ins fill the other slots (decision 61).
-  // No tier 8 built-in has 38 gun points, so none is offered at level 7.
+  // Decision 64: at level 7 only Scorpion (35) is at or under the tier 7 budget, and no tier 8
+  // built-in fits the budget of 38.
   expect(world.player.design.classId).toBe(6);
   expect(world.offers.map((offer) => offer.id)).not.toContain('A10000073');
   world.selectUpgrade(tank('A10000071'));
   if (world.mode === 'secondary-help') world.closeSecondaryHelp();
   levelUp(world);
   expect(world.progression.level).toBe(8);
-  // Only Maelstrom has the level 8 budget of 48; no tier 7 built-in has 44.
+  // At level 8 every tier 7 and tier 8 built-in is at or under budget; one of each is offered.
   const ids = world.offers.map((offer) => offer.id);
-  expect(ids).toContain('A10000074');
-  expect(ids).not.toContain('A10000070');
-  expect(ids).not.toContain('A10000072');
+  const tier = (id: string) => tank(id).classId;
+  expect(ids.filter((id) => tier(id) === 7)).toHaveLength(1);
+  expect(ids.filter((id) => tier(id) === 8)).toHaveLength(1);
   // The level 7 tier 7 tank is offered at level 7 from a tier 7 tank as well.
   const seven = afterBoss();
   seven.progression.level = 7;
   seven.player.design = { ...seven.player.design, classId: 7 };
   expect(seven.getOffers().map((offer) => offer.id)).toEqual(expect.arrayContaining(['A10000071']));
 });
+
+test('over several seeds every one of the eight is offered, none above budget, per seed stable', () => {
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 40; seed++) {
+    const run = () => {
+      const world = new World([], [...Array(6).fill(STARTER), tank('A10000068')], seed);
+      world.bossDefeated = true;
+      levelUp(world);
+      const atSeven = world.offers.map((offer) => offer.id);
+      world.selectUpgrade(tank('A10000071'));
+      if (world.mode === 'secondary-help') world.closeSecondaryHelp();
+      levelUp(world);
+      return [...atSeven, ...world.offers.map((offer) => offer.id)];
+    };
+    const ids = run();
+    expect(run()).toEqual(ids);
+    for (const id of ids) {
+      const design = tank(id);
+      expect(costs(design.parts).gp).toBeLessThanOrEqual(gunBudget(design.classId, 8));
+      if (design.classId >= 7) seen.add(id);
+    }
+  }
+  expect([...seen].sort()).toEqual(NEW.map((entry) => entry.id).sort());
+}, 30000);
