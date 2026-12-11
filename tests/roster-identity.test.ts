@@ -20,7 +20,7 @@ function emptyRoster() {
 
 test('every built-in design carries a tank code, and its roster identity is its ID and that code', () => {
   const builtin = [AVATARS, ENEMIES, BOSSES].flat();
-  expect(builtin).toHaveLength(88);
+  expect(builtin).toHaveLength(90);
   for (const design of builtin) {
     // Compare booleans so a failed assertion cannot dump long codes.
     expect(typeof design.sourceCode === 'string').toBe(true);
