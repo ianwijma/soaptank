@@ -50,6 +50,19 @@ export function matchesRule(tank: TankDesign, rule: string): boolean {
     return op === '1' ? n === target : op === '2' ? n > target : n < target;
   });
 }
+/** How many clauses of a wave rule a design meets: the best-fit score when none meets them all. */
+export function ruleFit(tank: TankDesign, rule: string): number {
+  return rule.split(';').filter((clause) => matchesRule(tank, clause)).length;
+}
+/**
+ * The tanks of a pool that fit a rule best (decision 62): those that meet the most of its clauses
+ * (`ruleFit`). A tank that matches the rule meets them all.
+ */
+export function bestFits(pool: readonly TankDesign[], rule: string): TankDesign[] {
+  const scores = pool.map((tank) => ruleFit(tank, rule));
+  const best = Math.max(...scores);
+  return pool.filter((_, i) => scores[i] === best);
+}
 export function availableWaves(distance: number, includeLocal = false): WaveOption[] {
   const band = distance < 0 ? 'deadhead' : distance < 10 ? 'near' : distance < 20 ? 'mid' : 'far';
   const d = Math.floor(distance); // Distance bounds compare whole numbers.
@@ -196,8 +209,8 @@ export class UnitRoster {
   /**
    * `mix` says how the community tanks meet the built-in ones: `builtin` leaves them out, `mixed`
    * picks uniformly from every tank that matches the rule, built-in or not, and `community` picks
-   * from the community tanks alone while one matches (a rule none matches takes a built-in tank,
-   * see `tanksFor`).
+   * from the community tanks alone (a rule none matches takes the one that fits best, see
+   * `tanksFor`).
    */
   constructor(
     private rng: Random,
@@ -226,17 +239,28 @@ export class UnitRoster {
   }
   /**
    * The tanks a wave takes for a rule key. A key with none, because no enabled tank matches its
-   * rule, takes a built-in tank, so no wave comes up short. Every rule matches a built-in enemy
-   * (never the piñata, which is not in `ENEMIES`). The pick is kept under the key like a loaded
+   * rule, takes the community tank that fits it best in a community-only run (decision 62), else a
+   * built-in tank, so no wave comes up short. Every rule matches a built-in enemy (never the
+   * piñata, which is not in `ENEMIES`). A built-in pick is kept under the key like a loaded
    * one, so its kills count there, unless the roster already lists that tank: then it stays under
-   * its own key, which a second listing could take from it (`lookupKey`).
+   * its own key, which a second listing could take from it (`lookupKey`). A community stand-in is
+   * never kept: its kills count under the key a load gave it, if any.
    */
   tanksFor(key: string): TankDesign[] {
     const loaded = this.units.get(key);
     if (loaded?.length) return loaded;
     const rule = rules[key as keyof typeof rules];
-    const builtin = ENEMIES.filter((t) => matchesRule(t, rule));
-    const list = [builtin[this.rng.int(0, builtin.length - 1)]];
+    // Community only takes no built-in tank (decision 62): the chosen tank that fits the rule best
+    // stands in. A pool with no community tank at all keeps the built-in one.
+    const community = this.mix === 'community' ? this.localTanks.filter((t) => !t.avatar) : [];
+    const pool = community.length
+      ? bestFits(community, rule)
+      : ENEMIES.filter((t) => matchesRule(t, rule));
+    const list = [pool[this.rng.int(0, pool.length - 1)]];
+    // A community stand-in is not kept under the key: a later load finds the key empty, and the
+    // roster holds nothing a save would have to mark as a stand-in, so a restored run goes on as
+    // the unbroken one does.
+    if (community.length) return list;
     if (!this.lookupKey(tankRosterIdentity(list[0]))) {
       this.units.set(key, list);
       // A key of the after-boss batch kept this way has not been loaded: its load is still due.
@@ -260,7 +284,7 @@ export class UnitRoster {
       const pool = this.mix === 'community' ? local : [...local, ...builtin];
       if (!pool.length) continue;
       // The built-in tank `tanksFor` kept under a key not loaded yet is a stand-in: the load
-      // replaces it, so a community-only roster holds no built-in next to a community tank.
+      // replaces it. A community-only roster keeps no stand-in at all (`tanksFor`).
       const list = this.pendingAfterBoss.has(key) ? [] : (this.units.get(key) ?? []),
         tank = pool[this.rng.int(0, pool.length - 1)];
       if (!list.some((t) => t.id === tank.id)) list.push(tank);
