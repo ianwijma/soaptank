@@ -10,7 +10,7 @@ import { designFromCode } from './lib/tank-load';
 /*
  * bun run tank:fit <image.png|svg> --tier 8 [--mirror y] [--reserve-bp 40] [--name X] --out-dir DIR
  * Fits plain bubbles to the picture's silhouette. Writes DIR/<name>.json (tank JSON with parts,
- * code and facts), DIR/<name>.code.txt and DIR/<name>-compare.png.
+ * keys, twins and facts; no code), DIR/<name>.code.txt and DIR/<name>-compare.png.
  *
  * The picture's "up" becomes the tank's forward (+x); use --orient right to keep it as it is.
  */
@@ -109,8 +109,9 @@ const tank = {
   avatar: true,
   classId: fit.tier,
   tier: fit.tier,
-  code: fit.code,
+  // No "code" here: it stays in <name>.code.txt, so hand edits of "parts" do not warn "code ignored".
   parts: fit.parts.map((p) => ({
+    key: p.key,
     type: p.type,
     x: p.x,
     y: p.y,

@@ -1,11 +1,13 @@
 import {
   BUILT_IN_MIN_HIT,
   PLAYER_MIN_HIT,
+  canonicalBuild,
   designPartsFromBuild,
+  marksOfDesign,
   partRadius,
   type TankBuild,
 } from '../../../src/game/core/tank-build';
-import { decodeBuildCode, isBuildCode } from '../../../src/game/core/tank-code-v2';
+import { decodeBuildCode, encodeBuildCode, isBuildCode } from '../../../src/game/core/tank-code-v2';
 import type { TankDesign, TankPart } from '../../../src/game/core/types';
 import { AVATARS, BOSSES, ENEMIES } from '../../../src/game/data/catalog';
 import { tankStats } from '../../../src/game/simulation/tank-stats';
@@ -19,6 +21,8 @@ export interface LoadedTank {
   /** The tier computed from the body parts (not the stored class). */
   tier: number;
   design: TankDesign;
+  /** Set when the input held both a code and parts that disagree. */
+  warning?: string;
 }
 
 /** Which built-in group a tank id belongs to. */
@@ -72,14 +76,35 @@ export function designFromCode(code: string, name = 'Code tank'): TankDesign {
   return designOf(name, parts, build.player, { sourceCode: trimmed });
 }
 
+/**
+ * The tank code of a design's parts, as the editor loads it: the canonical build with the
+ * design's player or enemy mark. Mirror twins are kept when the parts have them.
+ */
+export function designCode(design: TankDesign): string {
+  return encodeBuildCode(canonicalBuild(design.parts, marksOfDesign(design.avatar)));
+}
+
+function sameCode(code: string, design: TankDesign): boolean {
+  try {
+    return designCode(design) === code;
+  } catch {
+    return false;
+  }
+}
+
 interface JsonPart {
   type: number;
   x?: number;
   y?: number;
   rotation?: number;
   scale?: number;
+  /** A key (string) or the index in the "parts" list (number) of the next part of the mirror group. */
   twin?: string | number;
   radius?: number;
+  /** A name for the part; default `part-<index>`. Twins may refer to it. */
+  key?: string;
+  /** Add a copy mirrored across y = 0 (y -> -y, rotation -> -rotation), linked as twins. */
+  mirror?: boolean;
 }
 interface TankJson {
   id?: string;
@@ -91,29 +116,65 @@ interface TankJson {
   parts?: JsonPart[];
 }
 
-function partsFromJson(parts: JsonPart[]): TankPart[] {
-  return parts.map((p, i) => ({
-    key: `part-${i}`,
-    type: p.type,
-    twin: typeof p.twin === 'string' ? p.twin : '',
-    x: p.x ?? 0,
-    y: p.y ?? 0,
-    rotation: p.rotation ?? 0,
-    scale: p.scale ?? 1,
-    radius: p.radius ?? partRadius(p.type),
-  }));
+/**
+ * Parts of a tank JSON. A part keeps its `key` (default `part-<index>`). `twin` is a key or an
+ * index into the list; a reference to nothing stays as written so `tankFacts` reports it.
+ * `"mirror": true` adds a copy after the part, mirrored across y = 0 and twinned with it; a part
+ * on y = 0 gets no copy.
+ */
+export function partsFromJson(parts: JsonPart[]): TankPart[] {
+  const keys = parts.map((p, i) => p.key ?? `part-${i}`);
+  const out: TankPart[] = [];
+  parts.forEach((p, i) => {
+    const y = p.y ?? 0;
+    const copy = p.mirror === true && y !== 0;
+    if (copy && p.twin !== undefined)
+      throw new Error(`Part ${i} has both "mirror" and "twin"; use one of them.`);
+    const twin =
+      typeof p.twin === 'string' ? p.twin : typeof p.twin === 'number' ? keyAt(keys, p.twin) : '';
+    const part: TankPart = {
+      key: keys[i],
+      type: p.type,
+      twin: copy ? `${keys[i]}-mirror` : twin,
+      x: p.x ?? 0,
+      y,
+      rotation: p.rotation ?? 0,
+      scale: p.scale ?? 1,
+      radius: p.radius ?? partRadius(p.type),
+    };
+    out.push(part);
+    if (copy)
+      out.push({
+        ...part,
+        key: `${keys[i]}-mirror`,
+        twin: keys[i],
+        y: -y,
+        rotation: part.rotation === 0 ? 0 : -part.rotation,
+      });
+  });
+  return out;
+}
+
+/** The key of list index `at`; a missing index gives a key nothing has, so it is reported. */
+function keyAt(keys: string[], at: number): string {
+  return keys[at] ?? `missing-part-${at}`;
 }
 
 function fromObject(json: TankJson): LoadedTank {
   const name = json.name ?? json.id ?? 'Tank';
   let design: TankDesign;
-  if (typeof json.code === 'string' && json.code) design = designFromCode(json.code, name);
-  else if (Array.isArray(json.parts))
+  let warning: string | undefined;
+  const code = typeof json.code === 'string' ? json.code.trim() : '';
+  if (Array.isArray(json.parts)) {
+    // "parts" wins over "code" when both are given.
     design = designOf(name, partsFromJson(json.parts), json.avatar ?? true);
+    if (code && !sameCode(code, design))
+      warning = 'code ignored, parts used (the code differs from the parts)';
+  } else if (code) design = designFromCode(code, name);
   else throw new Error('A tank JSON needs a "code" or a "parts" list.');
   if (json.id) design = { ...design, id: json.id };
   if (json.avatar !== undefined) design = { ...design, avatar: json.avatar };
-  return { name, tier: design.classId, design };
+  return { name, tier: design.classId, design, ...(warning ? { warning } : {}) };
 }
 
 /** The built-in tank with this id (or exact name, ignoring case), if any. */

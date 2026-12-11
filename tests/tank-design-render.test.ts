@@ -7,8 +7,14 @@ import {
   wrapLabel,
 } from '../tools/tank-design/lib/contact-sheet';
 import { tankSvg } from '../tools/tank-design/lib/render-svg';
+import { parseItems, parseRowBreaks } from '../tools/tank-design/lib/sheet-spec';
 import { isMirrorSymmetric, tankFacts } from '../tools/tank-design/lib/tank-facts';
-import { builtInTanks, loadTank } from '../tools/tank-design/lib/tank-load';
+import {
+  builtInTanks,
+  designCode,
+  designFromCode,
+  loadTank,
+} from '../tools/tank-design/lib/tank-load';
 
 const eclipse = AVATARS.find((t) => t.id === 'A10000074')!;
 
@@ -26,6 +32,35 @@ test('loadTank resolves an id, a name, a code and a tank JSON', () => {
   const byParts = loadTank({ name: 'P', parts: [{ type: 1001 }, { type: 2001, x: 10 }] });
   expect(byParts.design.parts.map((p) => p.type)).toEqual([1001, 2001]);
   expect(() => loadTank('nonsense')).toThrow();
+});
+
+test('designCode round-trips a design through designFromCode', () => {
+  const back = designFromCode(designCode(eclipse));
+  expect(back.avatar).toBe(true);
+  expect(back.parts).toHaveLength(eclipse.parts.length);
+  const near = (a: number, b: number) => Math.abs(a - b) <= 0.01;
+  eclipse.parts.forEach((p, i) => {
+    const q = back.parts[i];
+    expect(q.type).toBe(p.type);
+    expect(near(q.x, p.x) && near(q.y, p.y)).toBe(true);
+    expect(near(q.scale, p.scale)).toBe(true);
+    // rotations are folded, so compare modulo a full turn
+    const turn = Math.abs(q.rotation - p.rotation) % 360;
+    expect(Math.min(turn, 360 - turn) <= 0.01).toBe(true);
+    expect(q.twin === '').toBe(p.twin === '');
+  });
+  expect(designCode(back)).toBe(designCode(eclipse));
+});
+
+test('a tank JSON with both parts and code uses the parts and warns when they differ', () => {
+  const other = AVATARS.find((t) => t.id !== eclipse.id)!;
+  const parts = [{ type: 1001 }, { type: 2001, x: 10 }];
+  const both = loadTank({ name: 'B', code: eclipse.sourceCode, parts });
+  expect(both.design.parts.map((p) => p.type)).toEqual([1001, 2001]);
+  expect(both.warning).toContain('code ignored, parts used');
+  const same = loadTank({ name: 'S', code: designCode(both.design), parts });
+  expect(same.warning).toBeUndefined();
+  expect(loadTank({ name: 'O', code: other.sourceCode, parts }).warning).toBeDefined();
 });
 
 test('tankFacts counts a built-in tank and finds it valid', () => {
@@ -99,4 +134,75 @@ test('contactSheetSvg lays out every tank with its labels at one scale', () => {
   expect(svg).toContain('GP 48/48');
   expect(svg.match(/scale\(([\d.]+)\)/g)!.length).toBe(3);
   expect(new Set(svg.match(/scale\(([\d.]+)\)/g)).size).toBe(1);
+});
+
+test('facts report bodyCells and the cell range of the tier', () => {
+  const f = tankFacts(eclipse);
+  expect(f.bodyCells).toBeGreaterThanOrEqual(f.tierRange.min);
+  if (f.tierRange.max !== null) expect(f.bodyCells).toBeLessThanOrEqual(f.tierRange.max);
+  expect(tankFacts(AVATARS[0]).tierRange.min).toBe(0);
+});
+
+test('JSON parts keep keys and resolve twins by key or index', () => {
+  const t = loadTank({
+    parts: [
+      { key: 'a', type: 1001, y: 5, twin: 'b' },
+      { key: 'b', type: 1001, y: -5, twin: 0 },
+      { type: 2001, x: 8 },
+    ],
+  });
+  expect(t.design.parts.slice(0, 2).map((p) => [p.key, p.twin])).toEqual([
+    ['a', 'b'],
+    ['b', 'a'],
+  ]);
+  expect(tankFacts(t.design).valid).toEqual([]);
+});
+
+test('a wrong or one-sided twin shows up in facts.valid', () => {
+  const bad = (twin: string | number) =>
+    tankFacts(loadTank({ parts: [{ type: 1001, twin }, { type: 1001 }] }).design).valid;
+  expect(bad('nope').join()).toContain('not a part');
+  expect(bad(7).join()).toContain('not a part');
+  expect(bad(1).join()).toContain('does not return');
+  expect(bad(0).join()).toContain('own twin');
+});
+
+test('mirror adds a twinned copy across y=0 and skips parts on the axis', () => {
+  const t = loadTank({
+    parts: [
+      { type: 1001, x: 3, y: 6 },
+      { type: 2001, x: 8, y: 4, rotation: 30, mirror: true },
+      { type: 1001, mirror: true },
+    ],
+  });
+  const p = t.design.parts;
+  expect(p).toHaveLength(4);
+  expect(p[1].key).toBe('part-1');
+  expect(p[2]).toMatchObject({ key: 'part-1-mirror', y: -4, rotation: -30, twin: 'part-1' });
+  expect(p[1].twin).toBe('part-1-mirror');
+  expect(p[3].twin).toBe('');
+  expect(tankFacts(t.design).valid).toEqual([]);
+  expect(() => loadTank({ parts: [{ type: 1001, y: 2, mirror: true, twin: 0 }] })).toThrow();
+});
+
+test('extent counts the radius of body parts but only the centre of weapons', () => {
+  const body = tankFacts(loadTank({ parts: [{ type: 1005, x: 10 }] }).design).extent;
+  const weapon = tankFacts(loadTank({ parts: [{ type: 1001 }, { type: 2001, x: 10 }] }).design);
+  expect(body).toBeGreaterThan(10);
+  expect(weapon.extent).toBe(
+    Math.max(10, tankFacts(loadTank({ parts: [{ type: 1001 }] }).design).extent),
+  );
+});
+
+test('parseItems keeps order and kinds; parseRowBreaks validates', () => {
+  expect(parseItems('id:Dreadnought, file:/a/x.json,Eclipse')).toEqual([
+    { kind: 'id', value: 'Dreadnought' },
+    { kind: 'file', value: '/a/x.json' },
+    { kind: 'id', value: 'Eclipse' },
+  ]);
+  expect(() => parseItems('file:')).toThrow();
+  expect(parseRowBreaks('7,3,3', 9)).toEqual([3, 7]);
+  expect(() => parseRowBreaks('0', 5)).toThrow();
+  expect(() => parseRowBreaks('5', 5)).toThrow();
+  expect(() => parseRowBreaks('x', 5)).toThrow();
 });
