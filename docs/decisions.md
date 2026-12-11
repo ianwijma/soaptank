@@ -69,3 +69,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 63  | New built-in tanks follow the house style of tiers 1 to 6: loose bubbles of mixed sizes that overlap only at the edges; animated parts used sparingly. | tools/tank-design/README.md            |
 | 64  | Level-up offers any built-in tier 7/8 tank whose gun points are at or under the level's budget, picked at random; exact match is no longer needed for these. | docs/v2-plan.md                        |
 | 65  | The "make a tank from an image" skill for AI agents lives in this repo, next to the tank design tools. The in-app AI tank chat stays for after the first release. | tools/tank-design, project skill       |
+| 66  | Manta and Trident are trimmed to 35 gun points and Kraken to 38, so level 7 offers three tier 7 tanks and one tier 8 tank. Shapes stay the same. | src/game/data/tanks.json               |

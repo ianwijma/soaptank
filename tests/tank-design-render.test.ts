@@ -67,7 +67,7 @@ test('tankFacts counts a built-in tank and finds it valid', () => {
   // Manta: the one new tier 7 tank whose extent stays inside the tier ring (most tier 8 ones do not).
   const f = tankFacts(AVATARS.find((t) => t.id === 'A10000070')!);
   expect(f.tier).toBe(7);
-  expect(f.parts).toBe(78);
+  expect(f.parts).toBe(76);
   expect(f.bodyParts + Object.values(f.weapons).reduce((a, b) => a + b, 0)).toBe(f.parts);
   expect(f.bp).toBeLessThanOrEqual(f.bpCap);
   expect(f.gp).toBeLessThanOrEqual(f.gpCap);
